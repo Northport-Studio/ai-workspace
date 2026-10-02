@@ -1,14 +1,18 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { RequestError } from "@horus/shared";
+import type { AuthContext } from "./auth/session.ts";
 import type { AppDeps } from "./deps.ts";
+import { sessionLoader } from "./middleware/auth.ts";
 import { corsMiddleware } from "./middleware/cors.ts";
 import { originGuard } from "./middleware/origin-guard.ts";
 import { installV1Routes } from "./v1/index.ts";
 import { API_VERSION } from "./version.ts";
 
 export interface AppEnv {
+	Bindings: { ip?: string } | undefined;
 	Variables: {
 		deps: AppDeps;
+		auth: AuthContext | null;
 	};
 }
 
@@ -43,6 +47,7 @@ export function createApp(deps: AppDeps): App {
 		await next();
 	});
 	app.use("*", originGuard(deps.env));
+	app.use("*", sessionLoader(deps));
 
 	app.get("/health", (c) => c.json({ ok: true, version: API_VERSION, time: new Date().toISOString() }));
 

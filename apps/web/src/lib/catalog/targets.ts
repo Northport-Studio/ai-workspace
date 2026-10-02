@@ -1,11 +1,19 @@
-/** Pages the screenshot capture knows about. Plain data so bun scripts can import it. */
+/**
+ * Pages the screenshot capture knows about. In `path`, `:org` becomes the
+ * seeded org slug and `:inviteToken` a valid invite token.
+ * Plain data so bun scripts can import it.
+ */
 export interface CaptureTarget {
 	id: string;
 	path: string;
 	/** Selector that must be visible before the shot is taken. */
 	waitFor: string;
-	/** Needs a signed-in session and seeded data (captured by the e2e stack, not the static build). */
+	/** Needs the API and seeded data: captured only with `--stack`. */
 	needsStack?: boolean;
+	/** Seeded person to be signed in as. Omit for signed-out pages. */
+	as?: "alex" | "hannah" | "sam";
+	/** Interactions to perform before the shot (open a dialog, switch a tab). */
+	steps?: { click?: string; fill?: [selector: string, value: string]; waitFor?: string }[];
 }
 
 export const VIEWPORTS = [
@@ -20,4 +28,27 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-app", path: "/design-system?section=app", waitFor: "main" },
 	{ id: "design-system-canvas", path: "/design-system?section=canvas", waitFor: "main" },
 	{ id: "design-system-container", path: "/design-system?section=container", waitFor: "main" },
+
+	// Marketing and auth: static pages that need no API.
+	{ id: "home", path: "/", waitFor: "[data-bid='scene-container']" },
+	{ id: "signin", path: "/signin", waitFor: "form[data-page='signin'] button[type='submit']" },
+	{ id: "signup", path: "/signup", waitFor: "form[data-page='signup'] button[type='submit']" },
+
+	// Accounts: need the API and the seeded Northport org.
+	{ id: "verify", path: "/verify", waitFor: "form[data-page='verify'] [role='group'] input", needsStack: true, as: "alex" },
+	{ id: "setup", path: "/setup", waitFor: "form[data-setup-step='1'] input[name='slug']", needsStack: true, as: "alex" },
+	{ id: "org-workspaces", path: "/:org", waitFor: "[data-page='workspaces'] h1", needsStack: true, as: "alex" },
+	{ id: "org-runners", path: "/:org/runners", waitFor: "[data-page='runners'] h1", needsStack: true, as: "alex" },
+	{ id: "org-settings-general", path: "/:org/settings/general", waitFor: "[data-page='settings-general'] h2", needsStack: true, as: "alex" },
+	{
+		id: "org-settings-delete",
+		path: "/:org/settings/general",
+		waitFor: "[role='dialog'] input[name='confirm-name']",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-page='settings-general'] h2" }, { click: "text=Delete…" }],
+	},
+	{ id: "org-settings-members", path: "/:org/settings/members", waitFor: "[data-page='settings-members'] ul li", needsStack: true, as: "alex" },
+	{ id: "account", path: "/account", waitFor: "[data-page='account'] input[name='name']", needsStack: true, as: "alex" },
+	{ id: "invite", path: "/invite/:inviteToken", waitFor: "[data-page='invite'] h1", needsStack: true },
 ];

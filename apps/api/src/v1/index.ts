@@ -1,8 +1,16 @@
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
+import { registerAuthRoutes } from "./auth.ts";
 import { registerHealthRoutes } from "./health.ts";
+import { registerInviteRoutes } from "./invites.ts";
+import { registerOrgRoutes } from "./orgs.ts";
+import { registerTestSupportRoutes } from "./test-support.ts";
 
 /** One file per resource, each exporting `register<X>Routes(v1, deps)`. */
-export function installV1Routes(v1: App, _deps: AppDeps): void {
+export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerHealthRoutes(v1);
+	registerAuthRoutes(v1, deps);
+	registerOrgRoutes(v1, deps);
+	registerInviteRoutes(v1, deps);
+	registerTestSupportRoutes(v1, deps);
 }

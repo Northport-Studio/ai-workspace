@@ -28,14 +28,14 @@ manual check still open (listed at the bottom), `[ ]` not started.
 
 ## Phase 3 — Accounts
 
-- [ ] 17. Email + password auth and sessions
-- [ ] 18. Placeholder email sender
-- [ ] 19. Organizations, members, roles and invites
-- [ ] 20. Secret sealing
-- [ ] 21. Auth state and the auth pages
-- [ ] 22. Home page
-- [ ] 23. Org shell, org settings and the setup wizard
-- [ ] 24. Auth and tenant-isolation integration tests
+- [x] 17. Email + password auth and sessions
+- [x] 18. Placeholder email sender
+- [x] 19. Organizations, members, roles and invites
+- [x] 20. Secret sealing
+- [x] 21. Auth state and the auth pages
+- [x] 22. Home page
+- [x] 23. Org shell, org settings and the setup wizard
+- [x] 24. Auth and tenant-isolation integration tests
 
 ## Phase 4 — Runner core
 
@@ -108,9 +108,9 @@ manual check still open (listed at the bottom), `[ ]` not started.
 
 | Feature | Step | Status |
 | --- | --- | --- |
-| Sign up / sign in with email + password, verification code logged | 17, 18, 21 | pending |
-| Organizations, roles, invite by email or link | 19, 23 | pending |
-| Org setup wizard | 23 | pending |
+| Sign up / sign in with email + password, verification code logged | 17, 18, 21 | done |
+| Organizations, roles, invite by email or link | 19, 23 | done |
+| Org setup wizard | 23 | done (GitHub, bucket and agent steps link to settings added in later phases) |
 | Register your own runner; official and org runners | 25–27, 34 | pending |
 | POSIX user per workspace, group per org, `~` and `~/<container>` | 28, 30 | pending |
 | A Docker container per workspace and per task; agents only inside | 29, 55 | pending |

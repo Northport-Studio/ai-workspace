@@ -1,0 +1,107 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { body, cookieFrom, createTestApp, TEST_PASSWORD, type TestApp } from "../testing/harness.ts";
+
+let t: TestApp;
+beforeAll(async () => {
+	t = await createTestApp();
+});
+afterAll(() => t.close());
+
+const codeFor = (email: string) => t.lastEmail(email).match(/\b(\d{6})\b/)![1]!;
+
+describe("auth", () => {
+	test("sign up, read the session, sign out, sign in", async () => {
+		const alice = await t.signUp("alice@example.com", "Alice");
+		expect(alice.cookie).toStartWith("horus_session=");
+
+		const me = await body(await alice.get("/v1/auth/me"));
+		expect(me.user).toMatchObject({ email: "alice@example.com", name: "Alice", emailVerified: false });
+		expect(me.orgs).toEqual([]);
+
+		expect((await alice.post("/v1/auth/signout")).status).toBe(200);
+		expect((await alice.get("/v1/auth/me")).status).toBe(401);
+
+		const res = await t.request("/v1/auth/signin", { method: "POST", json: { email: "Alice@Example.com ", password: TEST_PASSWORD } });
+		expect(res.status).toBe(200);
+		expect((await t.request("/v1/auth/me", { cookie: cookieFrom(res) })).status).toBe(200);
+	});
+
+	test("the session cookie is HttpOnly and the token is not stored", async () => {
+		const res = await t.request("/v1/auth/signup", { method: "POST", json: { email: "cookie@example.com", password: TEST_PASSWORD, name: "C" }, ip: "10.9.9.1" });
+		const header = res.headers.get("set-cookie")!;
+		expect(header).toContain("HttpOnly");
+		expect(header).toContain("SameSite=Lax");
+		const token = cookieFrom(res).split("=")[1]!;
+		const rows = await t.deps.db.query.session.findMany();
+		expect(rows.some((r) => r.id === token)).toBe(false);
+	});
+
+	test("duplicate emails and weak passwords are rejected", async () => {
+		await t.signUp("dup@example.com");
+		const again = await t.request("/v1/auth/signup", { method: "POST", json: { email: "DUP@example.com", password: TEST_PASSWORD, name: "D" }, ip: "10.9.9.2" });
+		expect(again.status).toBe(409);
+		const weak = await t.request("/v1/auth/signup", { method: "POST", json: { email: "weak@example.com", password: "short", name: "W" }, ip: "10.9.9.3" });
+		expect(weak.status).toBe(400);
+		expect((await body(weak)).code).toBe("invalid_request");
+	});
+
+	test("unknown email and wrong password give the same answer", async () => {
+		await t.signUp("bob@example.com");
+		const wrong = await t.request("/v1/auth/signin", { method: "POST", json: { email: "bob@example.com", password: "not the password" }, ip: "10.8.0.1" });
+		const unknown = await t.request("/v1/auth/signin", { method: "POST", json: { email: "nobody@example.com", password: "not the password" }, ip: "10.8.0.2" });
+		expect(wrong.status).toBe(401);
+		expect(unknown.status).toBe(401);
+		expect(await body(wrong)).toEqual(await body(unknown));
+	});
+
+	test("sign-in is rate limited per email", async () => {
+		await t.signUp("limited@example.com");
+		const attempt = (password: string, ip: string) => t.request("/v1/auth/signin", { method: "POST", json: { email: "limited@example.com", password }, ip });
+		for (let i = 0; i < 5; i++) expect((await attempt("wrong password!", `10.7.0.${i}`)).status).toBe(401);
+		// Even the right password is refused once the window is full.
+		const blocked = await attempt(TEST_PASSWORD, "10.7.0.99");
+		expect(blocked.status).toBe(429);
+		expect((await body(blocked)).code).toBe("rate_limited");
+	});
+
+	test("email verification: wrong code, right code, resend replaces the code", async () => {
+		const carol = await t.signUp("carol@example.com");
+		const first = codeFor("carol@example.com");
+		const wrong = first === "000000" ? "000001" : "000000";
+		expect((await carol.post("/v1/auth/verify", { code: wrong })).status).toBe(400);
+
+		expect((await carol.post("/v1/auth/verify/resend")).status).toBe(200);
+		const second = codeFor("carol@example.com");
+		if (second !== first) expect((await carol.post("/v1/auth/verify", { code: first })).status).toBe(400);
+
+		const ok = await carol.post("/v1/auth/verify", { code: second });
+		expect(ok.status).toBe(200);
+		expect((await body(ok)).user.emailVerified).toBe(true);
+	});
+
+	test("changing the password signs out other sessions", async () => {
+		const dave = await t.signUp("dave@example.com");
+		const other = cookieFrom(await t.request("/v1/auth/signin", { method: "POST", json: { email: "dave@example.com", password: TEST_PASSWORD } }));
+		const changed = await dave.put("/v1/auth/password", { current: TEST_PASSWORD, next: "a brand new passphrase" });
+		expect(changed.status).toBe(200);
+		expect((await t.request("/v1/auth/me", { cookie: other })).status).toBe(401);
+		expect((await t.request("/v1/auth/me", { cookie: cookieFrom(changed) })).status).toBe(200);
+		const old = await t.request("/v1/auth/signin", { method: "POST", json: { email: "dave@example.com", password: TEST_PASSWORD }, ip: "10.6.0.1" });
+		expect(old.status).toBe(401);
+	});
+});
+
+describe("required email verification", () => {
+	test("unverified accounts can only verify", async () => {
+		const strict = await createTestApp({ REQUIRE_EMAIL_VERIFICATION: "true" });
+		const erin = await strict.signUp("erin@example.com");
+		expect((await erin.get("/v1/auth/me")).status).toBe(200);
+		const blocked = await erin.post("/v1/orgs", { name: "Erin Co" });
+		expect(blocked.status).toBe(403);
+		expect((await body(blocked)).code).toBe("email_unverified");
+		const code = strict.lastEmail("erin@example.com").match(/\b(\d{6})\b/)![1]!;
+		expect((await erin.post("/v1/auth/verify", { code })).status).toBe(200);
+		expect((await erin.post("/v1/orgs", { name: "Erin Co" })).status).toBe(200);
+		await strict.close();
+	});
+});

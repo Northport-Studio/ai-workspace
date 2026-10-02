@@ -11,8 +11,31 @@ export interface TestApp {
 	env: Env;
 	dbHandle: DbHandle;
 	/** Calls the app in-process, as a browser on the allowed origin would. */
-	request(path: string, init?: RequestInit & { json?: unknown; cookie?: string; origin?: string | null }): Promise<Response>;
+	request(path: string, init?: RequestInit & { json?: unknown; cookie?: string; origin?: string | null; ip?: string }): Promise<Response>;
+	/** Signs up a fresh user and returns a client that sends their session cookie. */
+	signUp(email: string, name?: string): Promise<TestUser>;
+	/** The verification code or invite link most recently "sent" to an address. */
+	lastEmail(to: string): string;
 	close(): Promise<void>;
+}
+
+export interface TestUser {
+	id: string;
+	email: string;
+	cookie: string;
+	get(path: string): Promise<Response>;
+	post(path: string, json?: unknown): Promise<Response>;
+	patch(path: string, json?: unknown): Promise<Response>;
+	put(path: string, json?: unknown): Promise<Response>;
+	delete(path: string): Promise<Response>;
+}
+
+export const TEST_PASSWORD = "correct horse battery";
+
+/** `name=value` from a Set-Cookie header, ready to send back. */
+export function cookieFrom(res: Response): string {
+	const header = res.headers.get("set-cookie") ?? "";
+	return header.split(";")[0] ?? "";
 }
 
 /** A fully migrated app on in-memory Postgres. Each call is isolated. */
@@ -22,12 +45,7 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
 	await dbHandle.migrate();
 	const deps = createDeps(env, dbHandle.db);
 	const app = createApp(deps);
-	return {
-		app,
-		deps,
-		env,
-		dbHandle,
-		async request(path, init = {}) {
+	const request: TestApp["request"] = async (path, init = {}) => {
 			const { json, cookie, origin, ...rest } = init;
 			const headers = new Headers(rest.headers);
 			if (origin !== null) headers.set("origin", origin ?? TEST_ORIGIN);
@@ -37,7 +55,36 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
 				headers.set("content-type", "application/json");
 				body = JSON.stringify(json);
 			}
-			return app.fetch(new Request(`http://api.test${path}`, { ...rest, headers, body }), { ip: "127.0.0.1" });
+		return app.fetch(new Request(`http://api.test${path}`, { ...rest, headers, body }), { ip: (init as { ip?: string }).ip ?? "127.0.0.1" });
+	};
+	const clientFor = (id: string, email: string, cookie: string): TestUser => ({
+		id,
+		email,
+		cookie,
+		get: (path) => request(path, { cookie }),
+		post: (path, json) => request(path, { method: "POST", cookie, json: json ?? {} }),
+		patch: (path, json) => request(path, { method: "PATCH", cookie, json: json ?? {} }),
+		put: (path, json) => request(path, { method: "PUT", cookie, json: json ?? {} }),
+		delete: (path) => request(path, { method: "DELETE", cookie }),
+	});
+	let signups = 0;
+	return {
+		app,
+		deps,
+		env,
+		dbHandle,
+		request,
+		async signUp(email, name = email.split("@")[0]!) {
+			// Each signup comes from its own address so the per-IP signup limit never trips in tests.
+			const res = await request("/v1/auth/signup", { method: "POST", json: { email, password: TEST_PASSWORD, name }, ip: `10.0.0.${++signups}` } as never);
+			if (res.status !== 200) throw new Error(`signup failed: ${res.status} ${await res.text()}`);
+			const { user } = (await res.json()) as { user: { id: string; email: string } };
+			return clientFor(user.id, user.email, cookieFrom(res));
+		},
+		lastEmail(to) {
+			const message = deps.mailer.list(to).at(-1);
+			if (!message) throw new Error(`no email was sent to ${to}`);
+			return message.text;
 		},
 		close: () => dbHandle.close(),
 	};

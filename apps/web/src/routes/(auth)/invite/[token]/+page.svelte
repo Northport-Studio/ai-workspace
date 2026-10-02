@@ -1,0 +1,74 @@
+<script lang="ts">
+	import { untrack } from "svelte";
+	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
+	import { Button, Spinner } from "@horus/shared/ui";
+	import { auth } from "#lib/state/auth.svelte.ts";
+	import { InviteState } from "#lib/state/invite.svelte.ts";
+	import { ROLE_LABEL, withNext } from "#lib/state/nav.ts";
+
+	const invite = new InviteState();
+	const token = $derived(page.params.token ?? "");
+	const here = $derived(`/invite/${token}`);
+	/** The session lookup has finished, so "signed out" is not shown for a moment to someone signed in. */
+	let sessionChecked = $state(false);
+
+	$effect(() => {
+		const current = token;
+		// Only the token re-runs this; the calls below read state of their own.
+		untrack(() => {
+			invite.load(current);
+			auth.ensureIfSeen().then(() => (sessionChecked = true));
+		});
+	});
+
+	async function join() {
+		const slug = await invite.accept(token);
+		if (!slug) return;
+		await auth.refresh();
+		await goto(`/${slug}`);
+	}
+
+	async function switchAccount() {
+		if (await auth.signOut()) await goto(withNext("/signin", here));
+	}
+</script>
+
+<svelte:head><title>{invite.preview ? `Join ${invite.preview.orgName}` : "Invite"} · Horus</title></svelte:head>
+
+{#if invite.status === "loading" || (invite.status === "ready" && !sessionChecked)}
+	<div class="flex justify-center py-[40px]"><Spinner size={18} /></div>
+{:else if invite.status === "ready" && invite.preview}
+	{@const preview = invite.preview}
+	<div class="flex flex-col gap-[8px]" data-page="invite">
+		<h1 class="m-0 text-balance text-[28px] font-semibold leading-[1.2] tracking-[-.02em]">{preview.invitedBy} invited you to {preview.orgName}</h1>
+		<p class="m-0 text-[14px] leading-[1.5] text-fg-3">
+			You will join as {preview.role === "member" ? "a" : "an"} <span class="text-fg">{ROLE_LABEL[preview.role]}</span>{#if preview.email}. This invite was sent to <span class="break-all text-fg">{preview.email}</span>{/if}.
+		</p>
+	</div>
+
+	{#if auth.status === "authed"}
+		{#if invite.error}<p class="m-0 text-[12.5px] leading-[1.45] text-red-text" role="alert">{invite.error}</p>{/if}
+		<Button full loading={invite.busy} onclick={join} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Join {preview.orgName}</Button>
+		<span class="text-center text-[12px] leading-[1.5] text-fg-5">
+			Signed in as <span class="break-all text-fg-3">{auth.user?.email}</span>.
+			<button type="button" class="border-none bg-transparent p-0 text-[12px] text-accent-text hover:text-accent-link-hover" onclick={switchAccount}>Use another account</button>
+		</span>
+	{:else}
+		<Button full href={withNext("/signup", here)} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Create an account</Button>
+		<Button full variant="outline" href={withNext("/signin", here)} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Sign in</Button>
+	{/if}
+{:else if invite.status === "invalid"}
+	<div class="flex flex-col gap-[8px]" data-page="invite-invalid">
+		<h1 class="m-0 text-[28px] font-semibold leading-[1.2] tracking-[-.02em]">This invite is no longer valid</h1>
+		<p class="m-0 text-[14px] leading-[1.5] text-fg-3">It may have expired, been revoked or already been used. Ask the person who invited you for a new one.</p>
+	</div>
+	<Button full variant="outline" href="/" class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Back to home</Button>
+{:else}
+	<div class="flex flex-col gap-[8px]" data-page="invite-failed">
+		<h1 class="m-0 text-[28px] font-semibold leading-[1.2] tracking-[-.02em]">We could not load this invite</h1>
+		<p class="m-0 text-[14px] leading-[1.5] text-fg-3" role="alert">{invite.error}</p>
+	</div>
+	<Button full variant="outline" onclick={() => invite.load(token)} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Try again</Button>
+	<span class="text-center text-[12px] text-fg-5"><a href="/">Back to home</a></span>
+{/if}

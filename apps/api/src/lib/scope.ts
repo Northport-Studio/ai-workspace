@@ -1,0 +1,49 @@
+import { isOrgAdmin, notFound, RequestError, type OrgRole } from "@horus/shared";
+import { and, eq, or } from "drizzle-orm";
+import type { Context } from "hono";
+import type { AppEnv } from "../app.ts";
+import type { AuthContext } from "../auth/session.ts";
+import type { Db } from "../db/client.ts";
+import { org, orgMember } from "../db/schema/index.ts";
+import { requireAuth } from "../middleware/auth.ts";
+
+export type OrgRow = typeof org.$inferSelect;
+
+export interface OrgScope {
+	auth: AuthContext;
+	org: OrgRow;
+	role: OrgRole;
+}
+
+/** Membership lookup by org id or slug. Returns null when the user is not a member (or the org does not exist). */
+export async function findMembership(db: Db, userId: string, orgRef: string): Promise<{ org: OrgRow; role: OrgRole } | null> {
+	const [row] = await db
+		.select({ org, role: orgMember.role })
+		.from(org)
+		.innerJoin(orgMember, and(eq(orgMember.orgId, org.id), eq(orgMember.userId, userId)))
+		.where(or(eq(org.id, orgRef), eq(org.slug, orgRef)));
+	return row ?? null;
+}
+
+/**
+ * The caller must belong to the org. A non-member gets 404, the same as a
+ * missing org, so org names and ids cannot be probed.
+ */
+export async function requireOrgMember(c: Context<AppEnv>, orgRef: string): Promise<OrgScope> {
+	const auth = requireAuth(c);
+	const found = await findMembership(c.get("deps").db, auth.user.id, orgRef);
+	if (!found) throw notFound("org_not_found");
+	return { auth, ...found };
+}
+
+export async function requireOrgAdmin(c: Context<AppEnv>, orgRef: string): Promise<OrgScope> {
+	const scope = await requireOrgMember(c, orgRef);
+	if (!isOrgAdmin(scope.role)) throw new RequestError(403, "forbidden", "Only org admins can do this.");
+	return scope;
+}
+
+export async function requireOrgOwner(c: Context<AppEnv>, orgRef: string): Promise<OrgScope> {
+	const scope = await requireOrgMember(c, orgRef);
+	if (scope.role !== "owner") throw new RequestError(403, "forbidden", "Only the org owner can do this.");
+	return scope;
+}
