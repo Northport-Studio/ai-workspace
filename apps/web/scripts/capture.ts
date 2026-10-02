@@ -96,6 +96,7 @@ for (const target of targets) {
 		await page.goto(baseUrl + path, { waitUntil: "networkidle" });
 		for (const step of target.steps ?? []) {
 			if (step.click) await page.click(step.click);
+			if (step.hover) await page.hover(step.hover);
 			if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", viewport.id));
 			if (step.waitFor) await page.waitForSelector(step.waitFor, { timeout: 15_000 });
 		}

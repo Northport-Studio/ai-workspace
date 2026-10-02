@@ -19,18 +19,85 @@
 			return null;
 		}
 	}
+
+	/** Marks a change made through a block handle, a drop or an upload: allowed whenever the person may write, also while the text is not being typed in. */
+	const BLOCK_OP = "blockOp";
+
+	interface BlockMarked {
+		pos: number;
+		mode: "menu" | "drag";
+	}
+
+	/** The block whose menu is open, or that is being dragged: drawn picked out, or faded. */
+	const blockMark = new PluginKey<BlockMarked | null>("blockMark");
+	const BlockMark = Extension.create({
+		name: "blockMark",
+		addProseMirrorPlugins() {
+			return [
+				new Plugin<BlockMarked | null>({
+					key: blockMark,
+					state: {
+						init: () => null,
+						apply: (tr, value) => {
+							const next = tr.getMeta(blockMark) as BlockMarked | null | undefined;
+							return next === undefined ? value : next;
+						},
+					},
+					props: {
+						decorations(state) {
+							const mark = blockMark.getState(state);
+							if (!mark || mark.pos < 0 || mark.pos >= state.doc.content.size) return null;
+							const node = state.doc.nodeAt(mark.pos);
+							return node ? DecorationSet.create(state.doc, [Decoration.node(mark.pos, mark.pos + node.nodeSize, { class: mark.mode === "drag" ? "block-dragging" : "block-active" })]) : null;
+						},
+					},
+				}),
+			];
+		},
+	});
+
+	const carriesFiles = (event: DragEvent): boolean => [...(event.dataTransfer?.types ?? [])].includes("Files");
 </script>
 
 <script lang="ts">
-	import { untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import { Editor, Extension } from "@tiptap/core";
 	import Collaboration, { isChangeOrigin } from "@tiptap/extension-collaboration";
 	import CollaborationCaret from "@tiptap/extension-collaboration-caret";
-	import { Plugin } from "@tiptap/pm/state";
+	import type { Node as PmNode } from "@tiptap/pm/model";
+	import { NodeSelection, Plugin, PluginKey, Selection } from "@tiptap/pm/state";
+	import { Transform } from "@tiptap/pm/transform";
+	import { Decoration, DecorationSet } from "@tiptap/pm/view";
 	import type * as Y from "yjs";
-	import { docExtensions } from "@yard/shared/doc";
+	import {
+		blockAround,
+		blockAt,
+		blockLabel,
+		deleteBlock,
+		docExtensions,
+		duplicateBlock,
+		gapAfter,
+		gapBelow,
+		insertBlocks,
+		KIND_GLYPH,
+		KIND_LABEL,
+		kindOf,
+		moveBlock,
+		relocate,
+		soleLink,
+		stepBlock,
+		TEXT_KINDS,
+		toggleLinkCard,
+		turnInto,
+		type BlockChange,
+		type TextKind,
+	} from "@yard/shared/doc";
 	import type { DocProvider } from "@yard/shared/realtime";
-	import { cx, portal } from "@yard/shared/ui";
+	import { cx, Icon, portal } from "@yard/shared/ui";
+	import { attachmentFor, attachmentViews, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
+	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
+	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
+	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
 	import { isPersonColor } from "./caret.ts";
 
 	interface Props {
@@ -44,12 +111,44 @@
 		/** Smaller type, for notes on the canvas. */
 		compact?: boolean;
 		placeholder?: string;
+		/**
+		 * The person may change the document, even while `editable` is off (a
+		 * note on the canvas that is not being typed in): blocks can then still
+		 * be moved by their handle and files dropped in. Defaults to `editable`.
+		 */
+		writable?: boolean;
+		/** A handle beside each block: drag to move it, click for its options. On unless turned off. */
+		blocks?: boolean;
+		/** A "+" beside the handle that adds a block below. Needs a wider margin, so only where there is room. */
+		plus?: boolean;
+		/** Showing and uploading workspace files. Without it attachments show as cards and none can be added. */
+		files?: EditorFiles | null;
+		/** Shared by the editors a block can be dragged between (see `block-dnd.svelte.ts`). */
+		dnd?: BlockDnd | null;
+		/** A block was changed through its handle while `editable` was off: the host should start editing here. */
+		onactivate?: () => void;
+		/** Files are being dragged over this editor, which will take them. */
+		onfilesover?: () => void;
 		onfocus?: () => void;
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, writable, blocks = true, plus = false, files = null, dnd = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
+	const canWrite = $derived(writable ?? editable);
+	const showBlocks = $derived(blocks && canWrite);
+	const canAttach = $derived(canWrite && !!files);
+	/** Room left of the text for the handle (and the "+"): the editor reaches that far into its container's padding. */
+	const gutter = $derived(compact ? 14 : plus ? 42 : 22);
+	const gripSize = $derived(compact ? { w: 14, h: 20, icon: 12 } : { w: 18, h: 24, icon: 14 });
+	const ownDnd = new BlockDnd();
+	const drags = $derived(dnd ?? ownDnd);
+	/** No hover on this device (a touch screen): the handle follows the caret instead. */
+	const touch = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
+
+	let wrapper = $state<HTMLDivElement>();
+	let grip = $state<HTMLButtonElement>();
+	let picker = $state<HTMLInputElement>();
 	let mount = $state<HTMLDivElement>();
 	let menu = $state<HTMLDivElement>();
 	let editor = $state.raw<Editor | null>(null);
@@ -68,7 +167,165 @@
 	const ReadOnlyGuard = Extension.create({
 		name: "readOnlyGuard",
 		addProseMirrorPlugins() {
-			return [new Plugin({ filterTransaction: (transaction) => this.editor.isEditable || !transaction.docChanged || isChangeOrigin(transaction) })];
+			return [new Plugin({ filterTransaction: (transaction) => this.editor.isEditable || !transaction.docChanged || isChangeOrigin(transaction) || (transaction.getMeta(BLOCK_OP) === true && canWrite) })];
+		},
+	});
+
+	// ── "/" at the start of an empty line: pick what the block becomes ──────
+
+	interface SlashOption {
+		id: TextKind | "divider" | "attach";
+		label: string;
+		glyph: string;
+	}
+
+	/** The open slash menu: the paragraph it is for, what was typed after the "/", and where the caret is on screen. */
+	let slash = $state.raw<{ pos: number; query: string; left: number; top: number } | null>(null);
+	let slashIndex = $state(0);
+	let slashPanel = $state<HTMLDivElement>();
+	/** A paragraph whose menu was closed with Escape stays closed until its text changes. */
+	let slashClosed: string | null = null;
+
+	const slashOptions = $derived.by((): SlashOption[] => {
+		const query = slash?.query.trim().toLowerCase() ?? "";
+		const all: SlashOption[] = [
+			...TEXT_KINDS.map((kind) => ({ id: kind, label: KIND_LABEL[kind], glyph: KIND_GLYPH[kind] })),
+			{ id: "divider", label: "Divider", glyph: "—" },
+			...(canAttach ? [{ id: "attach" as const, label: "Image or file", glyph: "+" }] : []),
+		];
+		return query ? all.filter((option) => option.label.toLowerCase().includes(query)) : all;
+	});
+
+	// The arrows can walk past what fits: the chosen row stays in view.
+	$effect(() => {
+		const index = slashIndex;
+		slashPanel?.querySelectorAll("[role='option']")[index]?.scrollIntoView({ block: "nearest" });
+	});
+
+	/** A paragraph of the document itself that holds nothing but "/" and a few letters, with the caret at its end. */
+	function slashAt(instance: Editor): typeof slash {
+		if (!showBlocks || !instance.isEditable || !instance.isFocused) return null;
+		const selection = instance.state.selection;
+		const at = selection.$from;
+		const paragraph = at.parent;
+		const typed = paragraph.textContent;
+		if (!selection.empty || at.depth !== 1 || paragraph.type.name !== "paragraph" || paragraph.childCount !== 1 || !/^\/[\w -]{0,20}$/.test(typed) || at.parentOffset !== paragraph.content.size) {
+			slashClosed = null;
+			return null;
+		}
+		if (slashClosed === typed) return null;
+		slashClosed = null;
+		const caret = instance.view.coordsAtPos(at.pos);
+		if (slash?.query !== typed.slice(1)) slashIndex = 0;
+		return { pos: at.before(1), query: typed.slice(1), left: caret.left, top: caret.bottom };
+	}
+
+	function chooseSlash(option: SlashOption | undefined): void {
+		const instance = editor;
+		const open = slash;
+		if (!instance || !open || !option) return;
+		slash = null;
+		const doc = instance.state.doc;
+		const paragraph = doc.nodeAt(open.pos);
+		if (!paragraph || paragraph.type.name !== "paragraph") return;
+		// The "/…" goes, then the now empty paragraph becomes what was chosen: one step.
+		const tr = new Transform(doc);
+		tr.delete(open.pos + 1, open.pos + 1 + paragraph.content.size);
+		let pos = open.pos;
+		if (option.id === "divider") {
+			tr.replaceWith(open.pos, open.pos + 2, [instance.schema.nodes.horizontalRule!.create(), instance.schema.nodes.paragraph!.create()]);
+			pos = open.pos + 1;
+		} else if (option.id !== "attach" && option.id !== "paragraph") {
+			const turned = turnInto(tr.doc, open.pos, option.id);
+			if (turned) {
+				for (const step of turned.tr.steps) tr.step(step);
+				pos = turned.pos;
+			}
+		}
+		apply({ tr, pos });
+		if (option.id === "attach") {
+			// The picture takes the empty line's place: it goes right above it.
+			pickerGap = open.pos;
+			picker?.click();
+		}
+	}
+
+	const SlashKeys = Extension.create({
+		name: "slashKeys",
+		// Before the editor's own keys: while the menu is open, Enter chooses and the arrows move in it.
+		priority: 1000,
+		addProseMirrorPlugins() {
+			return [
+				new Plugin({
+					props: {
+						handleKeyDown: (_view, event) => {
+							if (!slash || slashOptions.length === 0) return false;
+							const count = slashOptions.length;
+							if (event.key === "ArrowDown") slashIndex = (slashIndex + 1) % count;
+							else if (event.key === "ArrowUp") slashIndex = (slashIndex - 1 + count) % count;
+							else if (event.key === "Enter" || event.key === "Tab") chooseSlash(slashOptions[Math.min(slashIndex, count - 1)]);
+							else if (event.key === "Escape") {
+								// Only the menu closes: whatever the editor sits in (the canvas) does not also take the key.
+								event.stopPropagation();
+								slashClosed = `/${slash.query}`;
+								slash = null;
+							} else return false;
+							return true;
+						},
+					},
+				}),
+			];
+		},
+	});
+
+	/** The handle's menu and "move" without a pointer: for the block the caret is in. */
+	const BlockKeys = Extension.create({
+		name: "blockKeys",
+		addKeyboardShortcuts() {
+			const step = (direction: -1 | 1) => () => {
+				const state = this.editor.state;
+				const block = showBlocks ? blockAround(state.doc, state.selection.head) : null;
+				return !!block && apply(stepBlock(state.doc, block.pos, direction));
+			};
+			return {
+				"Mod-/": () => {
+					const instance = this.editor;
+					const block = showBlocks ? blockAround(instance.state.doc, instance.state.selection.head) : null;
+					const dom = block ? instance.view.nodeDOM(block.pos) : null;
+					if (!block || !(dom instanceof HTMLElement)) return false;
+					pointer = null;
+					place(instance, { ...block, rect: dom.getBoundingClientRect() });
+					held = { pos: block.pos, node: block.node };
+					menuOpen = true;
+					mark("menu");
+					return true;
+				},
+				"Mod-Shift-ArrowUp": step(-1),
+				"Mod-Shift-ArrowDown": step(1),
+			};
+		},
+	});
+
+	/** Files pasted into the text become attachments below the block the caret is in. */
+	const FilePaste = Extension.create({
+		name: "filePaste",
+		addProseMirrorPlugins() {
+			return [
+				new Plugin({
+					props: {
+						handlePaste: (view, event) => {
+							const data = event.clipboardData;
+							const list = [...(data?.files ?? [])];
+							// Text copied from an office document comes with a picture of itself; the text is what was meant.
+							if (!data || list.length === 0 || !canAttach || data.getData("text/plain") || data.getData("text/html")) return false;
+							event.preventDefault();
+							const block = blockAround(view.state.doc, view.state.selection.from);
+							void addFiles(list, block ? gapAfter(view.state.doc, block.pos) : view.state.doc.content.size);
+							return true;
+						},
+					},
+				}),
+			];
 		},
 	});
 
@@ -76,6 +333,8 @@
 
 	function refresh(instance: Editor) {
 		empty = instance.isEmpty;
+		follow(instance);
+		slash = slashAt(instance);
 		if (!instance.isEditable) {
 			bubble = null;
 			linkOpen = false;
@@ -107,6 +366,11 @@
 						...docExtensions(),
 						Collaboration.configure({ fragment: text }),
 						ReadOnlyGuard,
+						BlockMark,
+						BlockKeys,
+						SlashKeys,
+						FilePaste,
+						attachmentViews(() => files, compact),
 						...(live
 							? [
 									CollaborationCaret.configure({
@@ -148,7 +412,16 @@
 			editor = null;
 			bubble = null;
 			linkOpen = false;
+			handle = null;
+			line = null;
+			slash = null;
+			release();
 		};
+	});
+
+	// The right to write can go while a block is held (the runner went offline): the block is let go.
+	$effect(() => {
+		if (!showBlocks) untrack(release);
 	});
 
 	$effect(() => {
@@ -162,7 +435,7 @@
 	// The selection moves on screen when something scrolls or zooms under it.
 	$effect(() => {
 		const instance = editor;
-		if (!bubble || !instance) return;
+		if (!(bubble || slash) || !instance) return;
 		let frame = 0;
 		const follow = () => {
 			cancelAnimationFrame(frame);
@@ -207,6 +480,414 @@
 			.run();
 	}
 
+	// ── Blocks: the handle, its menu, drag and drop ─────────────────────────
+
+	interface Held {
+		pos: number;
+		node: PmNode;
+	}
+
+	/** Where the handle is (px inside the wrapper) and which block it is beside. */
+	let handle = $state.raw<(Held & { top: number; left: number }) | null>(null);
+	/** The block whose menu is open or that is being dragged; the handle stays with it. */
+	let held = $state.raw<Held | null>(null);
+	let menuOpen = $state(false);
+	/** The dragged block's label, following the pointer (viewport px). */
+	let ghost = $state.raw<{ x: number; y: number; label: string } | null>(null);
+	/** The drop line (px from the wrapper's top). */
+	let line = $state.raw<{ top: number } | null>(null);
+	/** Files on their way into this document. */
+	let uploads = $state.raw<{ id: number; name: string; progress: number }[]>([]);
+	let uploadSeq = 0;
+
+	/** The last place the pointer was over the editor, while it is hovering (typing ends that). */
+	let pointer: ScreenPoint | null = null;
+	let hoverFrame = 0;
+	let scrollFrame = 0;
+	let press: { id: number; x: number; y: number; dragging: boolean } | null = null;
+	/** Where files chosen in the picker go. */
+	let pickerGap: number | null = null;
+
+	/** The wrapper's place on screen. The canvas may be zoomed, so screen px are not CSS px: `scale` converts. */
+	function frameOf(): { left: number; top: number; scale: number } | null {
+		if (!wrapper) return null;
+		const frame = wrapper.getBoundingClientRect();
+		return { left: frame.left, top: frame.top, scale: frame.width / wrapper.offsetWidth || 1 };
+	}
+
+	function place(instance: Editor, box: BlockBox): void {
+		const frame = frameOf();
+		if (!frame) return;
+		const first = firstLineHeight(instance.view, box);
+		// Blocks of the document and the items of its lists share the margin; a nested item's handle sits beside the item.
+		const left = box.depth > 1 ? Math.max(0, (box.rect.left - frame.left) / frame.scale - gripSize.w - (compact ? 0 : 18)) : gutter - gripSize.w;
+		handle = { pos: box.pos, node: box.node, top: (box.rect.top - frame.top + first / 2) / frame.scale - gripSize.h / 2, left };
+	}
+
+	/** Puts the handle beside the block under the pointer; on a touch screen, beside the block the caret is in. */
+	function follow(instance: Editor): void {
+		if (!showBlocks) {
+			handle = null;
+			return;
+		}
+		if (held) {
+			syncHeld(instance);
+			return;
+		}
+		if (drags.active) return;
+		cancelAnimationFrame(hoverFrame);
+		hoverFrame = requestAnimationFrame(() => {
+			if (held || editor !== instance || instance.isDestroyed) return;
+			if (pointer) {
+				const box = blockAtPoint(instance.view, pointer.y);
+				if (box) place(instance, box);
+				else handle = null;
+			} else if (touch && instance.isEditable && instance.isFocused) {
+				const block = blockAround(instance.state.doc, instance.state.selection.head);
+				const dom = block ? instance.view.nodeDOM(block.pos) : null;
+				if (block && dom instanceof HTMLElement) place(instance, { ...block, rect: dom.getBoundingClientRect() });
+			} else handle = null;
+		});
+	}
+
+	/** The held block after the document changed: found again, or let go when it is gone. */
+	function syncHeld(instance: Editor): void {
+		const was = held;
+		if (!was) return;
+		const doc = instance.state.doc;
+		const at = was.pos < doc.content.size && doc.nodeAt(was.pos) === was.node ? was : relocate(doc, was);
+		if (!at) {
+			queueMicrotask(release);
+			return;
+		}
+		if (at.pos === was.pos && at.node === was.node) return;
+		held = { pos: at.pos, node: at.node };
+		const mode = blockMark.getState(instance.state)?.mode ?? "menu";
+		// Not inside the dispatch that brought the change.
+		queueMicrotask(() => {
+			if (held && !instance.isDestroyed) instance.view.dispatch(instance.state.tr.setMeta(blockMark, { pos: held.pos, mode }));
+		});
+	}
+
+	function mark(mode: "menu" | "drag" | null): void {
+		const instance = editor;
+		if (!instance || instance.isDestroyed) return;
+		instance.view.dispatch(instance.state.tr.setMeta(blockMark, mode && held ? { pos: held.pos, mode } : null));
+	}
+
+	/** Lets go of the held block: the menu closes, a drag ends without a drop. */
+	function release(): void {
+		const dragging = press?.dragging || ghost !== null;
+		const marked = held !== null;
+		press = null;
+		menuOpen = false;
+		held = null;
+		ghost = null;
+		if (dragging) {
+			// Only what this editor started: another one may be in the middle of a drag of its own.
+			drags.active = false;
+			drags.clear();
+		}
+		cancelAnimationFrame(scrollFrame);
+		window.removeEventListener("keydown", dragKey, true);
+		if (marked) mark(null);
+		if (editor && !editor.isDestroyed) follow(editor);
+	}
+
+	/**
+	 * Makes a change that came from a block handle, a drop or an upload: one
+	 * transaction, so it reaches everyone as one step and undoes as one.
+	 * With `select` the caret goes to the block afterwards and, where the text
+	 * was not being edited, editing starts (that is where its undo lives).
+	 */
+	function apply(change: BlockChange | null, select = true): boolean {
+		const instance = editor;
+		if (!instance || !change || !canWrite) return false;
+		const tr = instance.state.tr;
+		try {
+			for (const step of change.tr.steps) tr.step(step);
+		} catch {
+			// The document changed between working the change out and making it.
+			return false;
+		}
+		instance.view.dispatch(tr.setMeta(BLOCK_OP, true));
+		if (!select) return true;
+		if (!editable) onactivate?.();
+		void tick().then(() => {
+			if (instance.isDestroyed || !instance.isEditable) return;
+			const doc = instance.state.doc;
+			if (change.pos >= 0 && change.pos < doc.content.size) {
+				const node = doc.nodeAt(change.pos);
+				const selection = node && node.isAtom && NodeSelection.isSelectable(node) ? NodeSelection.create(doc, change.pos) : Selection.near(doc.resolve(change.pos + 1), 1);
+				instance.view.dispatch(instance.state.tr.setSelection(selection));
+			}
+			instance.view.focus();
+		});
+		return true;
+	}
+
+	function hover(event: PointerEvent): void {
+		if (event.pointerType === "touch" || !editor) return;
+		pointer = { x: event.clientX, y: event.clientY };
+		follow(editor);
+	}
+
+	function unhover(): void {
+		pointer = null;
+		if (!held && !touch) handle = null;
+	}
+
+	const zone: BlockZone = {
+		get element() {
+			return wrapper!;
+		},
+		get fragment() {
+			return fragment;
+		},
+		accepts: () => showBlocks && !!editor,
+		aim(point) {
+			const frame = frameOf();
+			const gap = editor && frame ? nearestGap(editor.view, point.y) : null;
+			if (!gap || !frame) return null;
+			line = { top: (gap.y - frame.top) / frame.scale };
+			return gap.pos;
+		},
+		clear() {
+			line = null;
+		},
+	};
+
+	$effect(() => {
+		const target = wrapper;
+		const shared = drags;
+		if (!target) return;
+		return untrack(() => shared.register(zone));
+	});
+
+	function gripDown(event: PointerEvent): void {
+		if (event.button !== 0 || !handle || !editor) return;
+		// The editor keeps its focus and its selection.
+		event.preventDefault();
+		press = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
+		if (!held || held.pos !== handle.pos) {
+			menuOpen = false;
+			held = { pos: handle.pos, node: handle.node };
+		}
+		try {
+			grip?.setPointerCapture(event.pointerId);
+		} catch {
+			// The pointer is already gone.
+		}
+	}
+
+	/** What scrolls the editor (the expanded note's page, a note with a fixed height), if anything does. */
+	function scroller(): HTMLElement | null {
+		for (let el = wrapper?.parentElement ?? null; el && el !== document.body; el = el.parentElement) {
+			if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
+		}
+		return null;
+	}
+
+	/** While a block is held near the top or bottom edge of a long note, the note scrolls under it. */
+	function edgeScroll(): void {
+		cancelAnimationFrame(scrollFrame);
+		const at = ghost;
+		const box = at && press?.dragging ? scroller() : null;
+		if (!at || !box) return;
+		const frame = box.getBoundingClientRect();
+		const reach = 40;
+		const speed = at.y < frame.top + reach ? -Math.ceil((frame.top + reach - at.y) / 4) : at.y > frame.bottom - reach ? Math.ceil((at.y - (frame.bottom - reach)) / 4) : 0;
+		if (speed !== 0 && at.x >= frame.left && at.x <= frame.right) {
+			const before = box.scrollTop;
+			box.scrollTop += Math.max(-14, Math.min(14, speed));
+			if (box.scrollTop !== before) aimAt(at);
+		}
+		scrollFrame = requestAnimationFrame(edgeScroll);
+	}
+
+	function aimAt(point: ScreenPoint): void {
+		const target = drags.aim(point);
+		// No line where letting go would leave the block in its place.
+		if (held && target?.zone === zone && target.gap >= held.pos && target.gap <= held.pos + held.node.nodeSize) zone.clear();
+	}
+
+	function dragKey(event: KeyboardEvent): void {
+		if (event.key !== "Escape") return;
+		event.preventDefault();
+		event.stopPropagation();
+		release();
+	}
+
+	function gripMove(event: PointerEvent): void {
+		if (!press || event.pointerId !== press.id || !held || !editor) return;
+		const point = { x: event.clientX, y: event.clientY };
+		if (!press.dragging) {
+			if (Math.hypot(point.x - press.x, point.y - press.y) < 4) return;
+			press.dragging = true;
+			menuOpen = false;
+			drags.active = true;
+			mark("drag");
+			window.addEventListener("keydown", dragKey, true);
+			scrollFrame = requestAnimationFrame(edgeScroll);
+		}
+		ghost = { ...point, label: blockLabel(held.node) };
+		aimAt(point);
+	}
+
+	function gripUp(event: PointerEvent): void {
+		const pressed = press;
+		if (!pressed || event.pointerId !== pressed.id) return;
+		press = null;
+		const block = held;
+		if (!pressed.dragging) {
+			// A press that did not travel opens (or closes) the block's options.
+			if (!block) return;
+			if (menuOpen) release();
+			else {
+				menuOpen = true;
+				mark("menu");
+			}
+			return;
+		}
+		const point = { x: event.clientX, y: event.clientY };
+		const target = drags.aim(point);
+		const instance = editor;
+		release();
+		if (!block || !instance) return;
+		if (target?.zone === zone) apply(moveBlock(instance.state.doc, block.pos, target.gap));
+		else if (target) drags.hooks.transfer?.({ element: wrapper!, fragment, pos: block.pos }, { fragment: target.zone.fragment, gap: target.gap });
+		else if (wrapper) drags.hooks.outside?.({ element: wrapper, fragment, pos: block.pos }, point);
+	}
+
+	/** Enter or Space on the handle: the same as a click. */
+	function gripClick(event: MouseEvent): void {
+		if (event.detail !== 0 || !handle) return;
+		held = { pos: handle.pos, node: handle.node };
+		menuOpen = true;
+		mark("menu");
+	}
+
+	const menuTarget = $derived.by((): BlockMenuTarget | null => {
+		const instance = editor;
+		const block = held;
+		if (!menuOpen || !instance || !block) return null;
+		const doc = instance.state.doc;
+		if (!blockAt(doc, block.pos)) return null;
+		const type = block.node.type.name;
+		return {
+			kind: kindOf(doc, block.pos),
+			attachment: type === "noteImage" ? "image" : type === "noteFile" ? "file" : type === "noteLink" ? "link" : null,
+			linkOnly: soleLink(block.node) !== null && doc.resolve(block.pos).depth === 0,
+			canMoveUp: stepBlock(doc, block.pos, -1) !== null,
+			canMoveDown: stepBlock(doc, block.pos, 1) !== null,
+			canAttach,
+		};
+	});
+
+	/** Runs one of the menu's choices on the block it was opened for. */
+	function act(change: (doc: PmNode, pos: number) => BlockChange | null): void {
+		const instance = editor;
+		const block = held;
+		release();
+		if (instance && block && blockAt(instance.state.doc, block.pos)) apply(change(instance.state.doc, block.pos));
+	}
+
+	function addBelow(): void {
+		const instance = editor;
+		const block = handle;
+		if (!instance || !block) return;
+		release();
+		apply(insertBlocks(instance.state.doc, gapAfter(instance.state.doc, block.pos), [instance.schema.nodes.paragraph!.create()]));
+	}
+
+	/** Opens the file picker; what is chosen goes below the block the caret is in, or at the end. */
+	export function attach(): void {
+		const instance = editor;
+		if (!instance || !canAttach) return;
+		const block = instance.isFocused ? blockAround(instance.state.doc, instance.state.selection.from) : null;
+		pickerGap = block ? gapAfter(instance.state.doc, block.pos) : instance.state.doc.content.size;
+		picker?.click();
+	}
+
+	function attachBelow(): void {
+		const instance = editor;
+		const block = held;
+		release();
+		if (!instance || !block) return;
+		pickerGap = gapAfter(instance.state.doc, block.pos);
+		picker?.click();
+	}
+
+	function picked(event: Event & { currentTarget: HTMLInputElement }): void {
+		const list = [...(event.currentTarget.files ?? [])];
+		// Cleared so choosing the same file again fires `change`.
+		event.currentTarget.value = "";
+		const instance = editor;
+		if (list.length && instance) void addFiles(list, pickerGap ?? instance.state.doc.content.size);
+		pickerGap = null;
+	}
+
+	/**
+	 * Uploads files and puts each into the document as a block, in order,
+	 * starting at `gap`. The place is remembered as "below this block", so it
+	 * holds while the bytes travel and other people keep writing.
+	 */
+	async function addFiles(list: File[], gap: number): Promise<void> {
+		const instance = editor;
+		const host = files;
+		if (!instance || !host || !canAttach) return;
+		const doc = instance.state.doc;
+		let above: PmNode | null = doc.resolve(Math.min(Math.max(0, gap), doc.content.size)).nodeBefore;
+		for (const file of list) {
+			const id = ++uploadSeq;
+			const name = file.name || "file";
+			uploads = [...uploads, { id, name, progress: 0 }];
+			try {
+				const uploaded = await host.upload(file, (fraction) => (uploads = uploads.map((upload) => (upload.id === id ? { ...upload, progress: fraction } : upload))));
+				if (instance.isDestroyed) return;
+				const node = attachmentFor(instance.schema, file, uploaded);
+				if (!node) throw new Error("The file did not arrive in the workspace.");
+				if (!apply(insertBlocks(instance.state.doc, gapBelow(instance.state.doc, above), [node]), false)) throw new Error("The note can no longer be changed.");
+				above = node;
+			} catch (err) {
+				host.failed?.(name, err);
+			} finally {
+				uploads = uploads.filter((upload) => upload.id !== id);
+			}
+		}
+	}
+
+	function filesOver(event: DragEvent): void {
+		if (!carriesFiles(event) || !canAttach || !editor) return;
+		// Taken here: whatever is around the editor (the canvas) does not also take them.
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+		onfilesover?.();
+		zone.aim({ x: event.clientX, y: event.clientY });
+	}
+
+	function filesLeft(event: DragEvent): void {
+		if (event.relatedTarget instanceof Node && wrapper?.contains(event.relatedTarget)) return;
+		line = null;
+	}
+
+	function filesDropped(event: DragEvent): void {
+		if (!carriesFiles(event) || !canAttach || !editor) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const gap = zone.aim({ x: event.clientX, y: event.clientY });
+		line = null;
+		const list = [...(event.dataTransfer?.files ?? [])];
+		if (list.length) void addFiles(list, gap ?? editor.state.doc.content.size);
+	}
+
+	$effect(() => () => {
+		cancelAnimationFrame(hoverFrame);
+		cancelAnimationFrame(scrollFrame);
+		window.removeEventListener("keydown", dragKey, true);
+	});
+
 	function toggle(mark: "bold" | "italic" | "code") {
 		const chain = editor?.chain().focus();
 		if (!chain) return;
@@ -250,12 +931,154 @@
 </script>
 
 <!-- The editor writes its own classes onto the mount node, so everything reactive sits on the wrapper. -->
-<div class={cx("relative", editable ? "cursor-text select-text" : "rich-static select-none")}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+	bind:this={wrapper}
+	data-block-zone
+	class={cx("relative", editable ? "cursor-text select-text" : "rich-static select-none")}
+	style={showBlocks ? `margin-left:-${gutter}px;padding-left:${gutter}px` : undefined}
+	onpointermove={hover}
+	onpointerleave={unhover}
+	onkeydown={() => {
+		// Typing: the handle gets out of the way until the pointer moves again.
+		pointer = null;
+		if (!held && !touch) handle = null;
+	}}
+	ondragenter={filesOver}
+	ondragover={filesOver}
+	ondragleave={filesLeft}
+	ondrop={filesDropped}
+>
 	<div bind:this={mount} class={compact ? "paper-doc compact min-h-[1.55em] break-words outline-none" : "paper-doc min-h-[1.65em] break-words outline-none"}></div>
 	{#if placeholder && empty}
-		<span class={cx("pointer-events-none absolute left-0 top-0 text-ink-5", compact ? "text-[13px] leading-[1.55]" : "text-[14px] leading-[1.65]")}>{placeholder}</span>
+		<span class={cx("pointer-events-none absolute top-0 text-ink-5", compact ? "text-[13px] leading-[1.55]" : "text-[14px] leading-[1.65]")} style="left:{showBlocks ? gutter : 0}px">{placeholder}</span>
+	{/if}
+
+	{#if showBlocks && handle}
+		{#if plus}
+			<button
+				type="button"
+				tabindex="-1"
+				data-nodrag="1"
+				data-block-add
+				aria-label="Add a block below"
+				title="Add a block below"
+				class="absolute z-[2] grid cursor-pointer place-items-center rounded-[4px] border-none bg-transparent p-0 text-ink-5 hover:bg-paper-fill hover:text-ink-3"
+				style="left:{handle.left - gripSize.w - 2}px;top:{handle.top}px;width:{gripSize.w}px;height:{gripSize.h}px"
+				onpointerdown={(event) => event.preventDefault()}
+				onclick={addBelow}
+			>
+				<Icon name="plus" size={gripSize.icon} />
+			</button>
+		{/if}
+		<!-- Pointer events, not the browser's drag and drop: that does not exist on touch screens. -->
+		<button
+			bind:this={grip}
+			type="button"
+			tabindex="-1"
+			data-nodrag="1"
+			data-block-handle
+			aria-label="Drag to move this block, click for its options"
+			aria-haspopup="menu"
+			aria-expanded={menuOpen}
+			title="Drag to move · Click for options"
+			class={cx(
+				"absolute z-[2] grid touch-none place-items-center rounded-[4px] border-none p-0 hover:bg-paper-fill hover:text-ink-3",
+				ghost ? "cursor-grabbing" : "cursor-grab",
+				// A finger needs more to land on than a pointer does; the extra reaches away from the text.
+				touch && "before:absolute before:-inset-y-[8px] before:-left-[12px] before:right-0 before:content-['']",
+				menuOpen || ghost ? "bg-paper-fill text-ink-3" : "bg-transparent text-ink-5",
+			)}
+			style="left:{handle.left}px;top:{handle.top}px;width:{gripSize.w}px;height:{gripSize.h}px"
+			onpointerdown={gripDown}
+			onpointermove={gripMove}
+			onpointerup={gripUp}
+			onpointercancel={release}
+			onclick={gripClick}
+		>
+			<Icon name="grip" size={gripSize.icon} />
+		</button>
+	{/if}
+
+	{#if line}
+		<span data-drop-line class="pointer-events-none absolute right-0 z-[2] h-[2px] rounded-full bg-accent" style="left:{showBlocks ? gutter : 0}px;top:{line.top - 1}px" aria-hidden="true"></span>
+	{/if}
+
+	{#if uploads.length}
+		<div class="mt-[6px] flex flex-col gap-[4px]" data-note-uploads>
+			{#each uploads as upload (upload.id)}
+				<div class="flex items-center gap-[8px] rounded-[7px] bg-paper-fill px-[8px] py-[5px] font-mono text-[10.5px] leading-[normal] text-ink-4" role="status">
+					<span class="min-w-0 flex-1 truncate">Uploading {upload.name}</span>
+					<span class="h-[3px] w-[48px] flex-none overflow-hidden rounded-full bg-paper-line-3"><span class="block h-full rounded-full bg-accent" style="width:{Math.round(upload.progress * 100)}%"></span></span>
+				</div>
+			{/each}
+		</div>
+	{/if}
+
+	{#if canAttach}
+		<input bind:this={picker} type="file" multiple hidden tabindex="-1" aria-label="Attach files to this note" data-note-attach onchange={picked} />
 	{/if}
 </div>
+
+{#if menuOpen && menuTarget}
+	<BlockMenu
+		anchor={grip ?? null}
+		target={menuTarget}
+		onturn={(kind: TextKind) => act((doc, pos) => turnInto(doc, pos, kind))}
+		oncard={() => act(toggleLinkCard)}
+		onopen={() => {
+			const node = held?.node;
+			release();
+			if (node) openAttachment(node, files);
+		}}
+		onattach={attachBelow}
+		onduplicate={() => act(duplicateBlock)}
+		onmove={(direction) => act((doc, pos) => stepBlock(doc, pos, direction))}
+		ondelete={() => act(deleteBlock)}
+		onclose={release}
+	/>
+{/if}
+
+{#if slash && editable && slashOptions.length}
+	<!-- The editor keeps focus: arrows, Enter and Escape are read there. -->
+	<div
+		use:portal
+		role="listbox"
+		aria-label="Turn this line into"
+		tabindex="-1"
+		data-nodrag="1"
+		data-slash-menu
+		bind:this={slashPanel}
+		class="fixed z-[60] flex max-h-[min(392px,calc(100vh-24px))] w-[208px] flex-col overflow-y-auto rounded-[10px] border border-line-3 bg-surface-4 p-[5px] text-fg shadow-menu"
+		style="left:{Math.max(8, Math.min(slash.left, window.innerWidth - 216))}px;{slash.top + 400 > window.innerHeight && slash.top > 420 ? `bottom:${window.innerHeight - slash.top + 28}px` : `top:${slash.top + 6}px`}"
+		onmousedown={(event) => event.preventDefault()}
+	>
+		{#each slashOptions as option, i (option.id)}
+			<button
+				type="button"
+				role="option"
+				aria-selected={i === slashIndex}
+				tabindex="-1"
+				class={cx("flex items-center gap-[9px] rounded-[7px] border-none p-[7px] text-left text-[13px] text-fg hover:bg-hover-3", i === slashIndex ? "bg-hover-3" : "bg-transparent")}
+				onclick={() => chooseSlash(option)}
+			>
+				<span class={cx("grid h-[20px] w-[24px] flex-none place-items-center rounded-[5px] bg-hover-3 text-fg-3", /^[\w.<>/]+$/.test(option.glyph) ? "font-mono text-[10.5px]" : "text-[14px] leading-none")} aria-hidden="true">{option.glyph}</span>
+				<span class="min-w-0 flex-1 truncate">{option.label}</span>
+			</button>
+		{/each}
+	</div>
+{/if}
+
+{#if ghost}
+	<div
+		use:portal
+		data-block-ghost
+		class="pointer-events-none fixed z-[70] max-w-[240px] truncate rounded-[8px] border border-paper-line-3 bg-paper px-[10px] py-[6px] text-[12.5px] leading-[normal] text-ink shadow-bar"
+		style="left:{ghost.x + 12}px;top:{ghost.y + 10}px"
+	>
+		{ghost.label}
+	</div>
+{/if}
 
 {#if bubble && editable}
 	<!-- The editor keeps focus (and its selection) while the menu is pressed. -->
@@ -330,6 +1153,24 @@
 	/* The empty paragraph editing leaves after a list or code block is room to type, not content. */
 	:global(.rich-static > .paper-doc > p:last-child:not(:first-child):has(> br:only-child)) {
 		display: none;
+	}
+
+	/* The block whose options are open is picked out; one being dragged fades where it still stands. */
+	:global(.paper-doc .block-active) {
+		border-radius: 3px;
+		background: var(--color-paper-selected);
+		box-shadow: 0 0 0 3px var(--color-paper-selected);
+	}
+
+	:global(.paper-doc .block-dragging) {
+		opacity: 0.35;
+	}
+
+	/* An attachment or a divider that is selected as a whole. */
+	:global(.paper-doc .ProseMirror-selectednode) {
+		border-radius: 8px;
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
 	}
 
 	:global(.collab-selection) {

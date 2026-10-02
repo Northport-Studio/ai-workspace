@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { blockWith, boxOf, byId, caretToEnd, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, caretToEnd, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
  * The workspace canvas with two people on it. The tests are one journey:
@@ -30,7 +30,16 @@ const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" }
 const selectionBar = (page: Page) => page.locator("[data-canvas]").innerText();
 const editable = (page: Page, id: string) => byId(page, id).locator(".ProseMirror").getAttribute("contenteditable");
 const editorFocused = (page: Page) => page.evaluate(() => document.activeElement?.classList.contains("ProseMirror") ?? false);
-const tiles = (page: Page, id: string) => byId(page, id).locator(".canvas-dots-inner > button").allInnerTexts();
+const tiles = (page: Page, id: string) => byId(page, id).locator("[data-context-item]").allInnerTexts();
+/** The size a block's frame is held at, as written on it: `auto` while its content decides the height. */
+const frameOf = (page: Page, id: string) => byId(page, id).evaluate((el) => ({ w: (el as HTMLElement).style.width, h: (el as HTMLElement).style.height }));
+const gripOf = async (page: Page, id: string, where: string) => {
+	const box = await boxOf(byId(page, id).getByRole("button", { name: `Resize from the ${where}` }));
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+const repoMenu = (page: Page) => page.getByRole("dialog", { name: "Add a repository" });
+/** The repo block of a repository (a code block can mention the same name in its text). */
+const repoBlockOf = (page: Page, name: string) => page.locator(TOP, { hasText: "REPO" }).filter({ hasText: name }).first();
 /** A point on the canvas with nothing on it or over it, wherever blocks have ended up. */
 async function emptySpot(page: Page): Promise<{ x: number; y: number }> {
 	const spot = await page.evaluate(() => {
@@ -60,6 +69,8 @@ interface StoredBlock {
 	type: string;
 	x: number;
 	y: number;
+	w?: number;
+	h?: number;
 	parent?: string;
 	title?: string;
 	file?: string;
@@ -151,7 +162,9 @@ describe("the workspace canvas, shared by two people", () => {
 	test(
 		"typing in a note shows for the other person, both ways, with the other's caret",
 		journey("canvas-typing", both, async () => {
-			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).dblclick();
+			// One click selects a note; a click on the selected note puts the caret in it. (A double-click opens it full size.)
+			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).click();
+			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).click();
 			await until("alex's note is editable", () => editable(alex, ids.brief), (v) => v === "true");
 			await until("alex's editor has focus", () => editorFocused(alex), Boolean);
 			await caretToEnd(alex, byId(alex, ids.brief).locator(".ProseMirror"));
@@ -159,7 +172,8 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("hannah sees alex's text", () => byId(hannah, ids.brief).innerText(), (t) => t.includes("ALEX-WAS-HERE"));
 			await until("hannah sees alex's caret", () => byId(hannah, ids.brief).locator(".collab-caret-label").allInnerTexts(), (l) => l.includes("Alex"));
 
-			await byId(hannah, ids.brief).locator("h2").dblclick();
+			await byId(hannah, ids.brief).locator("h2").click();
+			await byId(hannah, ids.brief).locator("h2").click();
 			await until("hannah's note is editable", () => editable(hannah, ids.brief), (v) => v === "true");
 			await until("hannah's editor has focus", () => editorFocused(hannah), Boolean);
 			await caretToEnd(hannah, byId(hannah, ids.brief).locator("h2"));
@@ -338,6 +352,269 @@ describe("the workspace canvas, shared by two people", () => {
 				expect(await byId(page, ids.rules).innerText()).toContain("3 blocks");
 			}
 			onCanvas -= 1;
+		}),
+		60_000,
+	);
+
+	test(
+		"a block is grabbed by its text, its buttons and its placeholder state, in one gesture; a note being edited moves by its frame and keeps its text selectable",
+		journey("canvas-grab-anywhere", both, async () => {
+			await alex.keyboard.press("Escape");
+			// By the text of a note that is not selected and not being edited.
+			const brief = await posOf(alex, ids.brief);
+			const text = await boxOf(byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }));
+			await drag(alex, { x: text.x + 60, y: text.y + 10 }, { x: text.x + 60, y: text.y + 50 });
+			expect(await posOf(alex, ids.brief)).toEqual({ x: brief.x, y: brief.y + 40 });
+			await until("hannah sees the note moved by its text", () => posOf(hannah, ids.brief), (p) => p.y === brief.y + 40);
+			expect(await editable(alex, ids.brief)).toBe("false");
+			expect(await alex.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
+
+			// By a button: the block moves and the button is not pressed.
+			const repo = await posOf(alex, ids.repo);
+			const explore = await boxOf(byId(alex, ids.repo).getByRole("button", { name: /Explore/ }));
+			await drag(alex, { x: explore.x + 30, y: explore.y + 10 }, { x: explore.x + 30, y: explore.y - 20 });
+			expect(await posOf(alex, ids.repo)).toEqual({ x: repo.x, y: repo.y - 30 });
+			expect(await alex.locator("[data-repo-explorer]").count()).toBe(0);
+
+			// A placeholder that has nothing attached yet moves like any block: by its label row and by its buttons.
+			await tools(alex).getByRole("button", { name: "Context" }).click();
+			const setup = blockWith(alex, "Add a context");
+			await setup.waitFor({ timeout: 5000 });
+			const setupId = (await setup.getAttribute("data-bid"))!;
+			const placed = await posOf(alex, setupId);
+			const label = await boxOf(setup.getByText("Add a context"));
+			await drag(alex, { x: label.x + 20, y: label.y + 6 }, { x: label.x + 50, y: label.y + 26 });
+			expect(await posOf(alex, setupId)).toEqual({ x: placed.x + 30, y: placed.y + 20 });
+			const create = await boxOf(setup.getByRole("button", { name: "Create" }));
+			await drag(alex, { x: create.x + 10, y: create.y + 10 }, { x: create.x + 30, y: create.y + 30 });
+			expect(await posOf(alex, setupId)).toEqual({ x: placed.x + 50, y: placed.y + 40 });
+			await until("hannah sees the placeholder where it was left", () => posOf(hannah, setupId).catch(() => null), (p) => !!p && p.x === placed.x + 50 && p.y === placed.y + 40);
+			// Dragging by "Create" did not press it: it is still the placeholder.
+			expect(await setup.getByRole("button", { name: "Create" }).count()).toBe(1);
+			await setup.getByRole("button", { name: "Cancel" }).click();
+			for (const page of both()) await until("the placeholder is gone", () => byId(page, setupId).count(), (n) => n === 0);
+
+			// A note that is being edited: its frame still moves it, and a drag across its text selects the text.
+			// One click selects it, a second one on the selected note puts the caret in it.
+			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).click();
+			expect(await editable(alex, ids.brief)).toBe("false");
+			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).click();
+			await until("the note is being edited", () => editable(alex, ids.brief), (v) => v === "true");
+			const editing = await posOf(alex, ids.brief);
+			const frame = await grip(byId(alex, ids.brief));
+			await drag(alex, frame, { x: frame.x, y: frame.y - 40 });
+			expect(await posOf(alex, ids.brief)).toEqual({ x: editing.x, y: editing.y - 40 });
+			expect(await editable(alex, ids.brief)).toBe("true");
+			const line = await boxOf(byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }));
+			await drag(alex, { x: line.x + 4, y: line.y + 10 }, { x: line.x + 120, y: line.y + 10 });
+			expect(await posOf(alex, ids.brief)).toEqual({ x: editing.x, y: editing.y - 40 });
+			expect((await alex.evaluate(() => getSelection()?.toString() ?? "")).length).toBeGreaterThan(3);
+			await alex.keyboard.press("Escape");
+			await until("alex stopped editing", () => editable(alex, ids.brief), (v) => v === "false");
+			await until("hannah sees the note back where it started", () => posOf(hannah, ids.brief), (p) => p.x === brief.x && p.y === brief.y);
+			await alex.keyboard.press("Escape");
+		}),
+		60_000,
+	);
+
+	test(
+		"a finger drags a block by its text too",
+		journey("canvas-touch-drag", both, async () => {
+			// A touch screen: the browser would take a finger on scrolling text for itself unless every part of a block says it may not.
+			const context = await e2e.browser.newContext({ viewport: WIDE, deviceScaleFactor: 1, hasTouch: true });
+			try {
+				const [name, value] = e2e.seeded.cookies.alex.split("=");
+				await context.addCookies([{ name: name!, value: value!, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" }]);
+				const phone = await context.newPage();
+				await phone.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+				await phone.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+				const cdp = await context.newCDPSession(phone);
+				const finger = async (from: { x: number; y: number }, by: { x: number; y: number }) => {
+					await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+					for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x + (by.x * i) / 8, y: from.y + (by.y * i) / 8 }] });
+					await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+				};
+				const start = await posOf(phone, ids.brief);
+				const text = await boxOf(byId(phone, ids.brief).locator("p", { hasText: "Teams with big libraries" }));
+				await finger({ x: text.x + 80, y: text.y + 10 }, { x: 40, y: 80 });
+				await until("the note followed the finger", () => posOf(phone, ids.brief), (p) => p.x === start.x + 40 && p.y === start.y + 80);
+				await until("alex sees it moved", () => posOf(alex, ids.brief), (p) => p.x === start.x + 40 && p.y === start.y + 80);
+				// And back, by its label row.
+				const label = await grip(byId(phone, ids.brief));
+				await finger(label, { x: -40, y: -80 });
+				await until("alex sees it back", () => posOf(alex, ids.brief), (p) => p.x === start.x && p.y === start.y);
+			} finally {
+				await context.close();
+			}
+		}),
+		60_000,
+	);
+
+	test(
+		"a block resizes from its corners and edges, never below its minimum, for both; a double-click on a grip gives the height back to the content",
+		journey("canvas-resize", both, async () => {
+			await byId(alex, ids.thread).click({ position: { x: 100, y: 12 } });
+			expect(await frameOf(alex, ids.thread)).toEqual({ w: "230px", h: "auto" });
+			// Far past the minimum: the corner stops at the smallest a link block can be.
+			let corner = await gripOf(alex, ids.thread, "bottom right corner");
+			await drag(alex, corner, { x: corner.x - 600, y: corner.y - 400 });
+			for (const page of both()) await until("the block stopped at its minimum size", () => frameOf(page, ids.thread), (f) => f.w === "180px" && f.h === "80px");
+			const at = await posOf(alex, ids.thread);
+			corner = await gripOf(alex, ids.thread, "bottom right corner");
+			await drag(alex, corner, { x: corner.x + 100, y: corner.y + 60 });
+			for (const page of both()) await until("the block grew", () => frameOf(page, ids.thread), (f) => f.w === "280px" && f.h === "140px");
+			// The content fills the frame it was given.
+			expect(await byId(alex, ids.thread).locator("> div").last().evaluate((el) => (el as HTMLElement).offsetHeight)).toBe(140);
+			// The top-left corner moves the block's origin and keeps the opposite corner where it is.
+			corner = await gripOf(alex, ids.thread, "top left corner");
+			await drag(alex, corner, { x: corner.x - 20, y: corner.y - 10 });
+			for (const page of both()) await until("the block grew to the top left", () => frameOf(page, ids.thread), (f) => f.w === "300px" && f.h === "150px");
+			expect(await posOf(alex, ids.thread)).toEqual({ x: at.x - 20, y: at.y - 10 });
+			await until("the runner's metadata has the new size", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.thread && b.w === 300 && b.h === 150 && b.x === at.x - 20), 15_000);
+
+			// A press on a grip that does not travel changes nothing; a double-click hands the height back to the content.
+			corner = await gripOf(alex, ids.thread, "bottom right corner");
+			await alex.mouse.dblclick(corner.x, corner.y);
+			for (const page of both()) await until("the height follows the content again", () => frameOf(page, ids.thread), (f) => f.w === "300px" && f.h === "auto");
+
+			// An edge on the side changes the width only: a block that sizes itself to its content keeps doing so.
+			await byId(alex, ids.code).click({ position: { x: 150, y: 12 } });
+			const edge = await gripOf(alex, ids.code, "right edge");
+			await drag(alex, edge, { x: edge.x + 60, y: edge.y + 30 });
+			for (const page of both()) await until("the code block is wider, as tall as its content", () => frameOf(page, ids.code), (f) => f.w === "350px" && f.h === "auto");
+			// One undo step per resize.
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("undo took the width back", () => frameOf(page, ids.code), (f) => f.w === "290px" && f.h === "auto");
+			await alex.keyboard.press("Escape");
+		}),
+		60_000,
+	);
+
+	test(
+		"the Repo tool opens a searchable menu; picking or creating a repository puts its block straight on the canvas",
+		journey("canvas-repo-menu", both, async () => {
+			const before = await topCount(alex);
+			await tools(alex).getByRole("button", { name: "Repo" }).click();
+			const menu = repoMenu(alex);
+			await menu.waitFor({ timeout: 5000 });
+			const search = menu.getByRole("combobox", { name: "Search repositories" });
+			await until("the search field has focus", () => search.evaluate((el) => el === document.activeElement), Boolean);
+			const options = () => menu.getByRole("option").allInnerTexts();
+			const listed = await until("the organization's repositories are listed", options, (o) => o.length === 2);
+			// Each row says what it is; the one that has a block already is marked.
+			expect(listed[0]).toContain("northport/atlas");
+			expect(listed[0]).toContain("On canvas");
+			expect(listed[0]).toContain("PRIVATE");
+			expect(listed[1]).toContain("northport/design-system");
+			expect(listed[1]).not.toContain("On canvas");
+			// No placeholder block: the canvas is untouched until something is picked.
+			expect(await topCount(alex)).toBe(before);
+
+			// Search narrows the list; the arrow keys and Enter pick.
+			await search.fill("design");
+			await until("the search narrowed the list", options, (o) => o.length === 1 && o[0]!.includes("northport/design-system"));
+			await search.press("ArrowDown");
+			await search.press("ArrowUp");
+			expect(await menu.getByRole("option", { selected: true }).innerText()).toContain("northport/design-system");
+			await search.press("Enter");
+			await menu.waitFor({ state: "detached", timeout: 10_000 });
+			for (const page of both()) await repoBlockOf(page, "northport/design-system").waitFor({ timeout: 10_000 });
+			onCanvas += 1;
+			const added = (await repoBlockOf(alex, "northport/design-system").getAttribute("data-bid"))!;
+			expect(await selectionOf(alex)).toEqual([added]);
+			// The block is there while the runner clones, and says when it is done.
+			for (const page of both()) await until("the clone finished", () => byId(page, added).innerText(), (t) => t.includes("read-only on the workspace"), 30_000);
+			// It took a free place: it covers no other block.
+			const mine = await boxOf(byId(alex, added));
+			const others = await alex.locator(`${TOP}:not([data-bid="${added}"])`).evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height })));
+			expect(others.filter((o) => o.x < mine.x + mine.width && o.x + o.width > mine.x && o.y < mine.y + mine.height && o.y + o.height > mine.y)).toEqual([]);
+
+			// A repository that is on the canvas already is shown, not added twice.
+			await tools(alex).getByRole("button", { name: "Repo" }).click();
+			await menu.waitFor({ timeout: 5000 });
+			await until("both are marked as on the canvas", options, (o) => o.length === 2 && o.every((text) => text.includes("On canvas")));
+			await menu.getByRole("option", { name: /northport\/atlas/ }).click();
+			await menu.waitFor({ state: "detached", timeout: 5000 });
+			expect(await selectionOf(alex)).toEqual([ids.repo]);
+			expect(await topCount(alex)).toBe(before + 1);
+
+			// A search that finds nothing offers to create it; the name field starts from what was typed.
+			await tools(alex).getByRole("button", { name: "Repo" }).click();
+			await menu.waitFor({ timeout: 5000 });
+			await menu.getByRole("combobox", { name: "Search repositories" }).fill("canvas made");
+			await until("nothing matches", options, (o) => o.length === 0);
+			await menu.getByRole("combobox", { name: "Search repositories" }).press("Enter");
+			const name = menu.getByRole("textbox", { name: "Name of the new repository" });
+			await name.waitFor({ timeout: 5000 });
+			expect(await name.inputValue()).toBe("canvas-made");
+			await name.press("Enter");
+			await menu.waitFor({ state: "detached", timeout: 15_000 });
+			for (const page of both()) await repoBlockOf(page, "/canvas-made").waitFor({ timeout: 10_000 });
+			onCanvas += 1;
+			const created = (await repoBlockOf(alex, "/canvas-made").getAttribute("data-bid"))!;
+			for (const page of both()) await until("the new repository is cloned", () => byId(page, created).innerText(), (t) => t.includes("read-only on the workspace"), 30_000);
+			// Never a setup block for a repository.
+			expect(await blockWith(alex, "Add a repository").count()).toBe(0);
+			await alex.keyboard.press("Escape");
+		}),
+		120_000,
+	);
+
+	test(
+		"a block dragged out of a context is a block on the canvas again, for both; a click on its tile still opens it",
+		journey("canvas-drag-out-of-context", both, async () => {
+			await alex.keyboard.press("Escape");
+			const before = await topCount(alex);
+			const tile = byId(alex, ids.rules).locator("[data-context-item]", { hasText: "Tokens only" });
+			const child = (await tile.getAttribute("data-context-item"))!;
+			// The tile is a preview of the note: its title and its text.
+			expect(await tile.innerText()).toContain("Never raw hex");
+
+			// A click that does not travel opens the context on that block.
+			await tile.click();
+			const overlay = alex.locator("[data-canvas] [role='dialog']");
+			await overlay.waitFor({ timeout: 5000 });
+			await alex.keyboard.press("Escape");
+			await until("the overlay closed", () => overlay.count(), (n) => n === 0);
+			await alex.keyboard.press("Escape");
+
+			// Let go over its own context: nothing changes.
+			const from = await boxOf(tile);
+			const home = await boxOf(byId(alex, ids.rules));
+			await drag(alex, { x: from.x + 30, y: from.y + 20 }, { x: home.x + home.width / 2, y: home.y + home.height - 30 });
+			expect(await topCount(alex)).toBe(before);
+			expect((await tiles(alex, ids.rules)).length).toBe(3);
+			expect(await overlay.count()).toBe(0);
+
+			// Pulled outside: a ghost shows where it would land, and letting go puts it there.
+			const free = await emptySpot(alex);
+			await alex.mouse.move(from.x + 30, from.y + 20);
+			await alex.mouse.down();
+			await alex.mouse.move(from.x + 40, from.y + 30, { steps: 2 });
+			await alex.mouse.move(free.x, free.y, { steps: 12 });
+			const ghost = alex.locator("[data-drop-ghost]");
+			await until("the ghost says what letting go does", () => ghost.innerText().catch(() => ""), (t) => t.includes("Tokens only") && t.includes("Release to put it on the canvas"));
+			// Nothing has moved yet for the other person.
+			expect(await topCount(hannah)).toBe(before);
+			await alex.mouse.up();
+			expect(await ghost.count()).toBe(0);
+			for (const page of both()) {
+				await until("the note is on the canvas again", () => topCount(page), (n) => n === before + 1);
+				await until("the context has one tile fewer", () => tiles(page, ids.rules), (t) => t.length === 2 && !t.some((x) => x.includes("Tokens only")));
+				expect(await byId(page, child).innerText()).toContain("Tokens only");
+			}
+			onCanvas += 1;
+			// It landed under the pointer, held by its label row, and is the selection.
+			const dropped = toCanvas(free, await viewOf(alex));
+			expect(await posOf(alex, child)).toEqual({ x: Math.round(dropped.x - 24), y: Math.round(dropped.y - 16) });
+			expect(await selectionOf(alex)).toEqual([child]);
+			await until("the runner's metadata has it out of the context", runnerBlocks, (blocks) => blocks.some((b) => b.id === child && !b.parent), 15_000);
+			// One step to undo, one to redo.
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("undo put it back inside", () => tiles(page, ids.rules), (t) => t.length === 3);
+			await alex.keyboard.press("Control+y");
+			for (const page of both()) await until("redo took it out again", () => topCount(page), (n) => n === before + 1);
+			await alex.keyboard.press("Escape");
 		}),
 		60_000,
 	);
@@ -561,7 +838,8 @@ describe("the workspace canvas, shared by two people", () => {
 			const before = { layout: await layout(alex), texts: await texts(alex) };
 
 			// The runner holds it: notes are markdown files in the workspace home, the blocks are in its metadata.
-			await until("the edited note is a file on the runner", () => runnerFiles("**/canvas/*.md"), (all) => all.some((c) => c.includes("ALEX-WAS-HERE") && c.includes("HANNAH-TOO") && c.includes("- [ ] EXPANDED-TODO")), 15_000);
+			// (A to-do list that follows a bullet list is written with the other list marker, so either is right here.)
+			await until("the edited note is a file on the runner", () => runnerFiles("**/canvas/*.md"), (all) => all.some((c) => c.includes("ALEX-WAS-HERE") && c.includes("HANNAH-TOO") && /^[-*] \[ \] EXPANDED-TODO$/m.test(c)), 15_000);
 			expect((await runnerFiles("**/canvas/*.md")).some((c) => c.includes("## Pasted heading"))).toBe(true);
 			const moved = await posOf(alex, ids.code);
 			await until(
@@ -611,7 +889,9 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(await byId(hannah, ids.thread).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI"]);
 			const count = await topCount(hannah);
 			await hannah.keyboard.press("Delete");
-			await byId(hannah, ids.brief).locator("h2").dblclick();
+			// The two clicks that would start editing a note.
+			await byId(hannah, ids.brief).locator("h2").click();
+			await byId(hannah, ids.brief).locator("h2").click();
 			expect(await hannah.getByRole("button", { name: /^Resize from/ }).count()).toBe(0);
 
 			// Still live: what Alex does arrives. By then her Delete and double-click would have had their effect too.

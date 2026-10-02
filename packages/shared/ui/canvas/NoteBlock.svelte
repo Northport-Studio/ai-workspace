@@ -23,9 +23,11 @@
 		maxLines?: number;
 		/** Rich-text editor content; replaces `preview`. */
 		children?: Snippet;
+		onpointerdown?: (event: PointerEvent) => void;
+		ondblclick?: (event: MouseEvent) => void;
 	}
 
-	let { author, preview = [], maxLines, children }: Props = $props();
+	let { author, preview = [], maxLines, children, onpointerdown, ondblclick }: Props = $props();
 
 	let body = $state<HTMLDivElement>();
 	let bodyWidth = $state(0);
@@ -39,12 +41,15 @@
 	});
 </script>
 
-<div class="flex flex-col gap-[5px] rounded-[12px] bg-paper px-[14px] py-[12px] leading-[normal] text-ink">
-	<span class="font-mono text-[10px] font-medium tracking-[.06em] text-ink-5">NOTE · {author.toUpperCase()}</span>
+<!-- `h-full`: in a block that was given a height the text takes the room under the label and scrolls. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="paper flex h-full flex-col gap-[5px] rounded-[12px] bg-paper px-[14px] py-[12px] leading-[normal] text-ink" {onpointerdown} {ondblclick}>
+	<span class="flex-none font-mono text-[10px] font-medium tracking-[.06em] text-ink-5">NOTE · {author.toUpperCase()}</span>
+	<!-- The body reaches the card's edges: the editor's block handles sit in that padding and must not be clipped. -->
 	<div
 		bind:this={body}
 		bind:clientWidth={bodyWidth}
-		class="relative overflow-hidden"
+		class={cx("relative -mx-[14px] min-h-0 flex-1 px-[14px]", maxLines === undefined ? "overflow-y-auto overflow-x-hidden overscroll-contain" : "overflow-hidden")}
 		style={maxLines === undefined ? undefined : `max-height:${Math.round(maxLines * LINE_PX)}px`}
 	>
 		{#if children}

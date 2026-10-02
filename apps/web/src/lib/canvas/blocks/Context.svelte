@@ -11,4 +11,5 @@
 	let { canvas, block }: Props = $props();
 </script>
 
-<ContextBox title={block.title} items={canvas.contextItems(block.id)} dropActive={canvas.dropTargetId === block.id} onitemclick={(id) => canvas.expand(block.id, id)} />
+<!-- A tile is a preview of the block inside; dragged out of the box it becomes a block on the canvas again (see `canvasGestures`). -->
+<ContextBox title={block.title} items={canvas.contextItems(block.id)} dropActive={canvas.dropTargetId === block.id} draggable={!canvas.readOnly} onitemclick={(id) => canvas.expand(block.id, id)} />

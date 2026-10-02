@@ -17,7 +17,7 @@
 	$effect(() => sources.use());
 	$effect(() => untrack(() => shell.setView("git")));
 
-	const containers = $derived(sources.containers.filter((container) => container.repos.some((repo) => repo.mode === "worktree")));
+	const containers = $derived(sources.containers.filter((container) => container.repos.some((repo) => repo.mode === "worktree" && !repo.worktreeRemoved)));
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="git">

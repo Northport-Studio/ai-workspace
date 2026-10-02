@@ -6,7 +6,7 @@ import { sessionLoader } from "./middleware/auth.ts";
 import { corsMiddleware } from "./middleware/cors.ts";
 import { securityHeaders } from "./middleware/headers.ts";
 import { originGuard } from "./middleware/origin-guard.ts";
-import { installPs1, installSh } from "./lib/install-scripts.ts";
+import { installPs1, installSh, runnerCompose } from "./lib/install-scripts.ts";
 import { installV1Routes } from "./v1/index.ts";
 import { API_VERSION } from "./version.ts";
 
@@ -61,6 +61,12 @@ export function createApp(deps: AppDeps): App {
 	app.get("/install.ps1", (c) => {
 		c.header("Cache-Control", "public, max-age=300");
 		return c.text(installPs1(deps.env.PUBLIC_API_URL));
+	});
+	// The same runner as one container, for hosts that deploy a compose file.
+	app.get("/runner-compose.yml", (c) => {
+		c.header("Cache-Control", "public, max-age=300");
+		c.header("Content-Type", "text/yaml; charset=utf-8");
+		return c.body(runnerCompose(deps.env.PUBLIC_API_URL));
 	});
 
 	const v1 = newRouter();

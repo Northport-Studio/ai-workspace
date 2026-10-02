@@ -105,13 +105,15 @@ from your web origin, because browsers upload straight to it.
 ## Runners
 
 Register one in the app (Runners → Register runner) and run the one-line
-installer it shows on the machine; details and the manual routes are in
+installer it shows on the machine, or deploy the compose file it shows
+(`GET /runner-compose.yml`, for Coolify and other compose hosts) with
+`RUNNER_TOKEN` and `RUNNER_API_URL` set; details and the manual routes are in
 [runner.md](runner.md). Official runners, shared by every organization, are
 registered by an account listed in `ADMIN_EMAILS`.
 
 The API hands out the runner builds itself, so the repository can stay
-private: `GET /install.sh`, `GET /install.ps1` and `/v1/runner/releases` are
-public and serve what `RUNNER_DIST_DIR` holds (`bun run build:runner`
+private: `GET /install.sh`, `GET /install.ps1`, `GET /runner-compose.yml` and
+`/v1/runner/releases` are public and serve what `RUNNER_DIST_DIR` holds (`bun run build:runner`
 output). The API image builds them for every platform, which adds about
 150 MB and a few minutes to `docker build`; pass
 `--build-arg RUNNER_TARGETS=linux-x64,darwin-arm64` to build fewer.

@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { tick } from "svelte";
-	import { CanvasToolbar, ConfirmDialog, EdgeLayer, Marquee, ModeSwitch, PresenceCursor, SelectionBar, Spinner, UploadDropzone, ZoomControl, type CanvasTool } from "@yard/shared/ui";
+	import { CanvasToolbar, ConfirmDialog, DropGhost, EdgeLayer, Marquee, ModeSwitch, Popover, PresenceCursor, RepoPicker, SelectionBar, Spinner, UploadDropzone, ZoomControl, type CanvasTool } from "@yard/shared/ui";
 	import CanvasBlock from "./CanvasBlock.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import ExpandOverlay from "./ExpandOverlay.svelte";
 	import { canvasGestures } from "./gestures.ts";
 	import LinkDialog from "./LinkDialog.svelte";
+	import { RepoMenuState } from "./repo-menu.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -13,7 +14,11 @@
 
 	let { canvas }: Props = $props();
 
+	let root = $state<HTMLDivElement>();
 	let layer = $state<HTMLDivElement>();
+	/** The toolbar's Repo button, which the repository menu hangs from. */
+	let repoAnchor = $state<HTMLElement | null>(null);
+	const repoMenu = $derived(new RepoMenuState(canvas));
 	let fileInput = $state<HTMLInputElement>();
 	let width = $state(0);
 	let height = $state(0);
@@ -24,7 +29,7 @@
 		{ id: "block", label: "+ Block", disabled: canvas.readOnly },
 		{ id: "upload", label: "Upload", disabled: canvas.readOnly },
 		{ id: "link", label: "Link", disabled: canvas.readOnly },
-		{ id: "repo", label: "Repo", disabled: canvas.readOnly },
+		{ id: "repo", label: "Repo", disabled: canvas.readOnly, expanded: repoMenu.open },
 		{ id: "context", label: "Context", disabled: canvas.readOnly },
 	]);
 
@@ -32,8 +37,37 @@
 		if (id === "block") canvas.addNote();
 		else if (id === "upload") fileInput?.click();
 		else if (id === "link") canvas.linkDialogOpen = true;
-		else if (id === "repo" || id === "context") canvas.addSetup(id);
+		else if (id === "repo") {
+			repoAnchor = root?.querySelector<HTMLElement>("[data-tool='repo']") ?? null;
+			repoMenu.toggle();
+		} else if (id === "context") canvas.addSetup(id);
 	}
+
+	/** After the menu put a block on the canvas the keys belong to the canvas again (Delete, the arrows). */
+	async function fromRepoMenu(work: Promise<void>) {
+		await work;
+		if (!repoMenu.open) root?.focus({ preventScroll: true });
+	}
+
+	// The menu belongs to someone who can edit: it goes when the canvas turns read-only under it.
+	$effect(() => {
+		if (canvas.readOnly && repoMenu.open) repoMenu.close();
+	});
+
+	/** A block being pulled out of a context: its title, and what letting go would do. */
+	const ghost = $derived.by(() => {
+		const extract = canvas.extract;
+		const block = extract ? canvas.byId.get(extract.id) : null;
+		if (!extract || !block) return null;
+		const over = extract.over ? canvas.byId.get(extract.over) : null;
+		const home = extract.over === extract.from;
+		return {
+			...extract,
+			title: canvas.titleOf(block),
+			tone: home ? ("idle" as const) : ("drop" as const),
+			hint: home ? "Drag it outside the context to take it out" : over ? `Release to move it into ${canvas.titleOf(over)}` : "Release to put it on the canvas",
+		};
+	});
 
 	function filesChosen(event: Event & { currentTarget: HTMLInputElement }) {
 		const files = [...(event.currentTarget.files ?? [])];
@@ -44,7 +78,8 @@
 
 	const selected = $derived(canvas.contextualSelection);
 	const summary = $derived(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : "Select blocks to use as context");
-	const cursor = $derived(canvas.mode === "hand" || canvas.spaceHeld ? "grab" : "default");
+	const moving = $derived(canvas.drag !== null || canvas.extract !== null);
+	const cursor = $derived(moving ? "grabbing" : canvas.mode === "hand" || canvas.spaceHeld ? "grab" : "default");
 	const status = $derived(
 		canvas.sync === "connecting"
 			? "Connecting…"
@@ -95,6 +130,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
+	bind:this={root}
 	use:canvasGestures={canvas}
 	bind:clientWidth={width}
 	bind:clientHeight={height}
@@ -106,9 +142,10 @@
 	data-mode={canvas.mode}
 	class="relative h-full w-full overflow-hidden bg-bg text-fg outline-none"
 >
+	<!-- `touch-action` stops at a scrolling element, and blocks have those inside: every descendant says it again, so a finger on a block's text drags the block instead of being taken by the browser. -->
 	<div
 		data-canvas-surface
-		class="canvas-dots absolute inset-0 touch-none select-none overflow-hidden"
+		class={["canvas-dots absolute inset-0 touch-none select-none overflow-hidden [&_*]:touch-none", moving && "[&_*]:cursor-grabbing!"]}
 		style="cursor:{cursor};background-position:{canvas.viewport.x}px {canvas.viewport.y}px;background-size:{20 * canvas.viewport.zoom}px {20 * canvas.viewport.zoom}px"
 	>
 		<div
@@ -121,6 +158,9 @@
 			{#each canvas.visible as block (block.id)}
 				<CanvasBlock {canvas} {block} />
 			{/each}
+			{#if ghost}
+				<DropGhost x={ghost.x} y={ghost.y} width={ghost.w} height={ghost.h} title={ghost.title} hint={ghost.hint} tone={ghost.tone} />
+			{/if}
 		</div>
 	</div>
 
@@ -172,6 +212,30 @@
 
 {#if canvas.linkDialogOpen}
 	<LinkDialog {canvas} />
+{/if}
+
+{#if repoMenu.open}
+	<Popover anchor={repoAnchor} placement="top-start" width={348} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
+		<RepoPicker
+			items={repoMenu.items}
+			query={repoMenu.query}
+			loading={repoMenu.loading}
+			activeId={repoMenu.activeId}
+			busyId={repoMenu.busyId}
+			error={repoMenu.error}
+			canCreate={repoMenu.canCreate}
+			creating={repoMenu.creating}
+			newName={repoMenu.newName}
+			createBusy={repoMenu.createBusy}
+			onquery={(value) => repoMenu.setQuery(value)}
+			onactive={(id) => repoMenu.setActive(id)}
+			onpick={(id) => void fromRepoMenu(repoMenu.pick(id))}
+			oncreateopen={() => repoMenu.openCreate()}
+			oncreateclose={() => repoMenu.closeCreate()}
+			onnewname={(value) => (repoMenu.newName = value)}
+			oncreate={() => void fromRepoMenu(repoMenu.create())}
+		/>
+	</Popover>
 {/if}
 
 {#if canvas.pendingMove}

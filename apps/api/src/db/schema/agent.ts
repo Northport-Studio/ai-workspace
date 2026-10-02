@@ -74,6 +74,8 @@ export interface RepoStats {
 	dirty: number;
 	pushed: boolean;
 	unpushed: number;
+	/** The checkout was removed when the container was done (the numbers are from just before). */
+	removed?: boolean;
 }
 
 export const containerRepo = pgTable(

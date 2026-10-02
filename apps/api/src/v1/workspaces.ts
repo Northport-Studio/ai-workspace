@@ -111,17 +111,31 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		}
 
 		if (runnerId && runnerId !== ws.runnerId) {
-			// Moving: the files travel through the org bucket, so one has to exist and both runners must be reachable.
 			if (ws.status !== "ready") throw new RequestError(409, "workspace_not_ready", "Only a ready workspace can be moved.");
 			const target = await workspaces.usableRunner(ws.orgId, runnerId);
 			if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "The runner you picked is offline.");
-			if (!(await deps.storage.bucketFor(ws.orgId))) throw new RequestError(409, "storage_required", "Moving a workspace copies its files through the organization's bucket. Configure storage first.");
-			if (ws.runnerId) {
-				if (!links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The current runner is offline, so the latest files cannot be uploaded. Try again when it is back.");
-				await links.call(ws.runnerId, "workspace.archive", { workspaceId: ws.id }, { timeoutMs: 10 * 60_000 });
+			const announceMoving = (row: typeof ws) => {
+				const payload = { workspaceId: row.id, status: row.status, error: row.error, runnerId: row.runnerId };
+				deps.broker.publish(`org:${row.orgId}`, "workspace.status", payload);
+				deps.broker.publish(`ws:${row.id}`, "workspace.status", payload);
+			};
+
+			if (ws.runnerId && links.isOnline(ws.runnerId)) {
+				// Both machines are there: the files go straight from one to the other. The workspace stays on its
+				// current runner until the copy is complete, so nothing is lost if it fails half way.
+				rooms.closeWorkspace(ws.id);
+				const moving = await workspaces.set(ws.id, { ...values, status: "provisioning", error: null });
+				announceMoving(moving!);
+				void workspaces.move(moving!, target);
+				return c.json(await workspaces.toDto(moving!, scope.role), 200);
 			}
+
+			// The current runner is not reachable: the newest copy is whatever last reached the organization's bucket.
+			if (ws.runnerId) throw new RequestError(409, "runner_offline", "The current runner is offline, so its files cannot be copied. Try again when it is back.");
+			if (!(await deps.storage.bucketFor(ws.orgId))) throw new RequestError(409, "storage_required", "This workspace has no runner to copy from, and the organization has no storage bucket to restore it from.");
 			rooms.closeWorkspace(ws.id);
 			const moved = await workspaces.set(ws.id, { ...values, runnerId: target.id, status: "provisioning", error: null });
+			announceMoving(moved!);
 			void workspaces.provision(moved!, { restore: true });
 			return c.json(await workspaces.toDto(moved!, scope.role, target), 200);
 		}
@@ -133,6 +147,8 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 			await links.call(ws.runnerId, "workspace.provision", { workspaceId: ws.id, orgId: ws.orgId, gpu: rest.useGpu }, { timeoutMs: 180_000 });
 		}
 
+		// A note about a move that did not happen has been seen once the settings are saved again.
+		if (ws.status === "ready" && ws.error && Object.keys(values).length) values.error = null;
 		const row = Object.keys(values).length ? await workspaces.set(ws.id, values) : ws;
 		// Name, defaults and who may open it: everyone with the workspace open reads it again.
 		if (Object.keys(values).length) deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, access: rest.orgAccess !== undefined });

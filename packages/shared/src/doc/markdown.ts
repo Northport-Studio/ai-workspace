@@ -1,12 +1,73 @@
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from "@tiptap/y-tiptap";
 import MarkdownIt from "markdown-it";
+import type Token from "markdown-it/lib/token.mjs";
 import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from "prosemirror-markdown";
 import type * as Y from "yjs";
-import { docSchema } from "./schema.ts";
+import { docSchema, isWebUrl, isWorkspacePath } from "./schema.ts";
 
-// Images and tables have no node in the schema, so they stay as literal text instead of failing the parse.
+// Tables have no node in the schema, and neither do images inside a sentence or from the web: they stay as literal text instead of failing the parse.
 const md = new MarkdownIt("commonmark", { html: false, linkify: false }).enable("strikethrough").disable(["image"]);
+/** Reads the one image an own-line `![title](path)` is; the main parser leaves images alone. */
+const imageMd = new MarkdownIt("commonmark", { html: false, linkify: false });
+
+const BYTES = /^(\d{1,15}) bytes$/;
+/** The title that marks an own-line web link as a link card. */
+const CARD = "card";
+
+/** Markdown-it percent-encodes link addresses; a workspace path is the decoded text. */
+function decodePath(address: string | null): string | null {
+	if (!address) return null;
+	try {
+		return address.split("/").map(decodeURIComponent).join("/");
+	} catch {
+		return null;
+	}
+}
+
+/** Everything that could end the address early, or read as markup, is percent-encoded. Other scripts stay readable. */
+const encodePath = (path: string): string => path.replace(/[\u0000-\u007f]/g, (c) => (/[A-Za-z0-9._~/@+,=-]/.test(c) ? c : `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`));
+const encodeUrl = (url: string): string => url.replace(/[\s()<>"\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+
+const plainText = (tokens: Token[] | null): string => (tokens ?? []).map((token) => (token.type === "text" || token.type === "text_special" || token.type === "code_inline" ? token.content : token.type === "softbreak" || token.type === "hardbreak" ? " " : "")).join("");
+
+/** The attachment a paragraph is, when its whole content is one of the forms described in `schema.ts`. */
+function attachmentOf(inline: Token): { type: string; attrs: Record<string, unknown> } | null {
+	const source = inline.content.trim();
+	if (source.startsWith("![")) {
+		const kids = imageMd.parseInline(source, {})[0]?.children ?? [];
+		const image = kids.length === 1 && kids[0]!.type === "image" ? kids[0]! : null;
+		const path = image && image.attrGet("title") === null ? decodePath(image.attrGet("src")) : null;
+		return image && isWorkspacePath(path) ? { type: "note_image", attrs: { path, title: plainText(image.children) } } : null;
+	}
+	const kids = inline.children ?? [];
+	const open = kids[0];
+	if (kids.length < 2 || open?.type !== "link_open" || kids[kids.length - 1]!.type !== "link_close" || kids.slice(1, -1).some((token) => token.type === "link_open" || token.type === "link_close")) return null;
+	const address = open.attrGet("href");
+	const mark = open.attrGet("title");
+	const title = plainText(kids.slice(1, -1));
+	if (mark === CARD) return isWebUrl(address) ? { type: "note_link", attrs: { url: address, title } } : null;
+	const path = decodePath(address);
+	const bytes = mark === null ? null : BYTES.exec(mark);
+	if (!isWorkspacePath(path) || (mark !== null && !bytes)) return null;
+	return { type: "note_file", attrs: { path, title, size: bytes ? Number(bytes[1]) : null } };
+}
+
+md.core.ruler.push("attachments", (state) => {
+	const tokens = state.tokens;
+	for (let i = 0; i + 2 < tokens.length; i++) {
+		const [open, inline, close] = [tokens[i]!, tokens[i + 1]!, tokens[i + 2]!];
+		// Only as a block of the document itself: the schema has no attachments inside lists or quotes.
+		if (open.type !== "paragraph_open" || open.level !== 0 || inline.type !== "inline" || close.type !== "paragraph_close") continue;
+		const found = attachmentOf(inline);
+		if (!found) continue;
+		const token = new state.Token(found.type, "", 0);
+		token.block = true;
+		token.map = open.map;
+		token.meta = found.attrs;
+		tokens.splice(i, 3, token);
+	}
+});
 
 const parser = new MarkdownParser(docSchema, md, {
 	blockquote: { block: "blockquote" },
@@ -18,6 +79,9 @@ const parser = new MarkdownParser(docSchema, md, {
 	code_block: { block: "codeBlock", noCloseToken: true },
 	fence: { block: "codeBlock", getAttrs: (tok) => ({ language: tok.info.trim() || null }), noCloseToken: true },
 	hr: { node: "horizontalRule" },
+	note_image: { node: "noteImage", getAttrs: (tok) => tok.meta },
+	note_file: { node: "noteFile", getAttrs: (tok) => tok.meta },
+	note_link: { node: "noteLink", getAttrs: (tok) => tok.meta },
 	hardbreak: { node: "hardBreak" },
 	em: { mark: "italic" },
 	strong: { mark: "bold" },
@@ -61,6 +125,22 @@ export function markdownToNode(markdown: string): PmNode {
 	return docSchema.nodeFromJSON(strip(liftTaskLists(parsed.toJSON() as Json)));
 }
 
+/** How many lists of one family stand directly before the child at `index`. */
+function listsBefore(parent: PmNode, index: number, family: (name: string) => boolean): number {
+	let count = 0;
+	for (let i = index - 1; i >= 0 && family(parent.child(i).type.name); i--) count++;
+	return count;
+}
+
+/**
+ * Two lists in a row read as one list unless the marker changes, so a list
+ * right after another takes the other marker (`*` after `-`, `1)` after
+ * `1.`). That keeps a to-do list apart from the bullets above it.
+ */
+const bullet = (parent: PmNode, index: number): string => (listsBefore(parent, index, (name) => name === "bulletList" || name === "taskList") % 2 ? "*" : "-");
+
+const oneLine = (value: unknown): string => String(value ?? "").replace(/\s+/g, " ").trim();
+
 const serializer = new MarkdownSerializer(
 	{
 		blockquote: (state, node) => state.wrapBlock("> ", null, node, () => state.renderContent(node)),
@@ -80,13 +160,33 @@ const serializer = new MarkdownSerializer(
 			state.write("---");
 			state.closeBlock(node);
 		},
-		bulletList: (state, node) => state.renderList(node, "  ", () => "- "),
-		orderedList: (state, node) => {
+		noteImage: (state, node) => {
+			state.write(`![${state.esc(oneLine(node.attrs.title))}](${encodePath(String(node.attrs.path ?? ""))})`);
+			state.closeBlock(node);
+		},
+		noteFile: (state, node) => {
+			const size = node.attrs.size as unknown;
+			state.write(`[${state.esc(oneLine(node.attrs.title))}](${encodePath(String(node.attrs.path ?? ""))}${typeof size === "number" && Number.isSafeInteger(size) && size >= 0 ? ` "${size} bytes"` : ""})`);
+			state.closeBlock(node);
+		},
+		noteLink: (state, node) => {
+			state.write(`[${state.esc(oneLine(node.attrs.title))}](${encodeUrl(String(node.attrs.url ?? ""))} "${CARD}")`);
+			state.closeBlock(node);
+		},
+		bulletList: (state, node, parent, index) => {
+			const mark = bullet(parent, index);
+			state.renderList(node, "  ", () => `${mark} `);
+		},
+		orderedList: (state, node, parent, index) => {
 			const start = (node.attrs.start as number) || 1;
-			state.renderList(node, "   ", (i) => `${start + i}. `);
+			const dot = listsBefore(parent, index, (name) => name === "orderedList") % 2 ? ")" : ".";
+			state.renderList(node, "   ", (i) => `${start + i}${dot} `);
 		},
 		listItem: (state, node) => state.renderContent(node),
-		taskList: (state, node) => state.renderList(node, "  ", (i) => `- [${node.child(i).attrs.checked ? "x" : " "}] `),
+		taskList: (state, node, parent, index) => {
+			const mark = bullet(parent, index);
+			state.renderList(node, "  ", (i) => `${mark} [${node.child(i).attrs.checked ? "x" : " "}] `);
+		},
 		taskItem: (state, node) => state.renderContent(node),
 		paragraph: (state, node) => {
 			state.renderInline(node);
@@ -121,9 +221,27 @@ export function nodeToMarkdown(node: PmNode): string {
 	return out ? `${out}\n` : "";
 }
 
+/** The document a collaborative fragment (a note or a spec) holds right now. A fragment nothing was written to yet reads as an empty document. */
+export function fragmentToNode(fragment: Y.XmlFragment): PmNode {
+	const node = yXmlFragmentToProseMirrorRootNode(fragment, docSchema);
+	return node.childCount === 0 ? docSchema.topNodeType.createAndFill()! : node;
+}
+
 /** The markdown a collaborative fragment (a note or a spec) materialises to. */
 export function fragmentToMarkdown(fragment: Y.XmlFragment): string {
 	return nodeToMarkdown(yXmlFragmentToProseMirrorRootNode(fragment, docSchema));
+}
+
+/**
+ * Makes a fragment hold `node`, changing only what differs so open editors
+ * keep their cursors. Runs inside the caller's transaction when there is one.
+ */
+export function applyNodeToFragment(fragment: Y.XmlFragment, node: PmNode, origin: unknown = "file"): void {
+	const doc = fragment.doc;
+	if (!doc) throw new Error("fragment is not attached to a document");
+	doc.transact(() => {
+		updateYFragment(doc, fragment, node, { mapping: new Map(), isOMark: new Map() });
+	}, origin);
 }
 
 /**
@@ -132,18 +250,18 @@ export function fragmentToMarkdown(fragment: Y.XmlFragment): string {
  * an agent, or by hand in a terminal).
  */
 export function applyMarkdownToFragment(fragment: Y.XmlFragment, markdown: string, origin: unknown = "file"): void {
-	const doc = fragment.doc;
-	if (!doc) throw new Error("fragment is not attached to a document");
-	const node = markdownToNode(markdown);
-	doc.transact(() => {
-		updateYFragment(doc, fragment, node, { mapping: new Map(), isOMark: new Map() });
-	}, origin);
+	applyNodeToFragment(fragment, markdownToNode(markdown), origin);
 }
 
 /** First heading or line of text, for block titles. */
 export function titleFromMarkdown(markdown: string, fallback = "Note"): string {
 	for (const line of markdown.split("\n")) {
-		const text = line.replace(/^#{1,6}\s+/, "").replace(/^[-*]\s+(\[[ xX]\]\s+)?/, "").trim();
+		const text = line
+			.replace(/^#{1,6}\s+/, "")
+			.replace(/^[-*]\s+(\[[ xX]\]\s+)?/, "")
+			// An attachment on its own line is called by its title.
+			.replace(/^!?\[([^\]]*)\]\([^)]*\)$/, "$1")
+			.trim();
 		if (text) return text.slice(0, 80);
 	}
 	return fallback;

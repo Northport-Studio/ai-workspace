@@ -9,6 +9,7 @@ import {
 	blockTitle,
 	deleteBlocks,
 	edgesFor,
+	emptySpot,
 	freeSpot,
 	isContextual,
 	linkToContainer,
@@ -21,16 +22,19 @@ import {
 	usageCounts,
 	DEFAULT_HEIGHT,
 	DEFAULT_WIDTH,
+	MIN_SIZE,
 	type BlockOf,
 	type CanvasSnapshot,
 	type NewBlock,
 } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
-import { avatarColor, linkEdgePath, sourceEdgePath, type BlockAction, type CanvasEdge, type CanvasMode, type ContextBoxItem, type LinkedBlock } from "@yard/shared/ui";
+import { avatarColor, linkEdgePath, sourceEdgePath, type BlockAction, type CanvasEdge, type CanvasMode, type ContextBoxItem, type LinkedBlock, type ResizeGrip } from "@yard/shared/ui";
+import { rangeText } from "#lib/code/roots.ts";
 import { personColor } from "#lib/editor/caret.ts";
-import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, MIN_SIZE, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
-import type { CanvasHost, CanvasPerson, RepoOption } from "./host.ts";
+import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
+import type { CanvasHost, CanvasPerson, MountedRepoInfo, RepoOption } from "./host.ts";
+import type { NoteDropHook } from "./note-dnd.ts";
 
 export type ContextSource = Awaited<ReturnType<CanvasHost["loadContexts"]>>[number];
 
@@ -39,6 +43,20 @@ export interface PendingMove {
 	contextId: string;
 	title: string;
 	ids: string[];
+}
+
+/** A block being pulled out of a context: where it would land, and what it is over. */
+export interface Extraction {
+	id: string;
+	/** The context it is leaving. */
+	from: string;
+	/** Its box on the canvas if it were let go now. */
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	/** The context under the pointer (its own included), or null over open canvas. */
+	over: string | null;
 }
 
 export interface RemotePerson {
@@ -97,12 +115,27 @@ export function formatBytes(bytes: number | undefined): string {
 
 const plainLine = (line: string): string =>
 	line
-		.replace(/^\s*(#{1,6}\s+|>\s+|[-*]\s+(\[[ xX]\]\s+)?|\d+\.\s+)/, "")
+		.replace(/^\s*(#{1,6}\s+|>\s+|[-*]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/, "")
 		.replace(/(\*\*|__|~~|`)/g, "")
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+		// Links, and the images and files a note holds, read as their text.
+		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
 		.trim();
 
 const firstName = (name: string): string => name.trim().split(/\s+/)[0] || "You";
+
+/** Short type label of an uploaded file: its extension, or the end of its media type. */
+export function fileKind(name: string, mime?: string): string {
+	const extension = name.includes(".") ? name.split(".").pop() : "";
+	return (extension || mime?.split("/").pop() || "file").toUpperCase().slice(0, 8);
+}
+
+const hostOf = (url: string): string => {
+	try {
+		return new URL(url).hostname.replace(/^www\./, "");
+	} catch {
+		return displayUrl(url);
+	}
+};
 
 /**
  * One canvas: its collaborative document, what is selected, where the
@@ -140,8 +173,10 @@ export class CanvasState {
 	marquee = $state.raw<Rect | null>(null);
 	/** Blocks being dragged and how far (canvas px). Written to the document on release. */
 	drag = $state.raw<{ ids: ReadonlySet<string>; dx: number; dy: number } | null>(null);
-	/** A block being resized and its box so far. */
-	resizing = $state.raw<(Rect & { id: string }) | null>(null);
+	/** A block being resized and its box so far. `auto`: only its width is changing and its height still follows its content. */
+	resizing = $state.raw<(Rect & { id: string; auto: boolean }) | null>(null);
+	/** A block being pulled out of a context by its tile. */
+	extract = $state.raw<Extraction | null>(null);
 	/** Frame the dragged blocks would be dropped on. */
 	dropTargetId = $state<string | null>(null);
 	pendingMove = $state.raw<PendingMove | null>(null);
@@ -170,6 +205,8 @@ export class CanvasState {
 	#teardownDoc: (() => void) | null = null;
 	readonly #stopEffects: () => void;
 
+	/** The resize in progress: the box it started from and the grip that is held. */
+	#resize: { origin: Rect; handle: ResizeGrip; moved: boolean } | null = null;
 	#cursor: Point | null = null;
 	#presenceAt = 0;
 	#presenceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -288,8 +325,9 @@ export class CanvasState {
 			ids.add(block.id);
 			if (block.type === "note") this.#scope(block.id);
 		}
-		// Things that pointed at a block someone removed.
-		if ([...this.selection].some((id) => !ids.has(id))) this.select([...this.selection].filter((id) => ids.has(id)));
+		// Things that pointed at a block someone removed, or moved into a context (it is no longer on the canvas to be selected).
+		const selectable = (id: string) => ids.has(id) && !this.byId.get(id)?.parent;
+		if ([...this.selection].some((id) => !selectable(id))) this.select([...this.selection].filter(selectable));
 		if (this.expandedId && !ids.has(this.expandedId)) this.collapse();
 		if (this.editingId && !ids.has(this.editingId)) this.editingId = null;
 		for (const id of this.heights.keys()) if (!ids.has(id)) this.heights.delete(id);
@@ -341,8 +379,20 @@ export class CanvasState {
 		return this.doc.getXmlFragment(noteFragmentName(blockId));
 	}
 
-	/** First two lines of a note as plain text, for tiles and titles. */
-	notePreview(blockId: string): { title: string; text: string } {
+	/** Lets a block drag end inside a note instead of on the canvas. Set by `note-dnd.ts`, which has the rest of it. */
+	noteDrop: NoteDropHook | null = null;
+
+	/**
+	 * One undo step that changes note text as well as blocks (a block moved
+	 * between a note and the canvas). `fragment` gives the text of a note that
+	 * is about to be created, already under undo. False when the canvas is read-only.
+	 */
+	editNotes(change: (edit: { doc: Y.Doc; origin: unknown; by: string; fragment: (noteId: string) => Y.XmlFragment }) => void): boolean {
+		return this.#edit((doc) => change({ doc, origin: this.#origin, by: firstName(this.host.user.name), fragment: (noteId) => this.#scope(noteId) }));
+	}
+
+	/** A note's first lines as plain text, for tiles and titles: `title` is the first, `text` the second, `lines` all of the first few. */
+	notePreview(blockId: string): { title: string; text: string; lines: string[] } {
 		void this.#textRevision;
 		let markdown = "";
 		try {
@@ -351,7 +401,7 @@ export class CanvasState {
 			// An empty or half-synced note has no text yet.
 		}
 		const lines = markdown.split("\n").map(plainLine).filter(Boolean);
-		return { title: lines[0] ?? "", text: lines[1] ?? "" };
+		return { title: lines[0] ?? "", text: lines[1] ?? "", lines: lines.slice(0, 6) };
 	}
 
 	// ── Derived views of the document ──────────────────────────────────────
@@ -390,15 +440,23 @@ export class CanvasState {
 	/** A block's box in canvas coordinates, including a drag or resize in progress. */
 	rectOf(block: Block): Rect {
 		const resizing = this.resizing;
-		if (resizing?.id === block.id) return resizing;
+		if (resizing?.id === block.id) return resizing.auto ? { ...resizing, h: this.heights.get(block.id) ?? resizing.h } : resizing;
 		const drag = this.drag;
 		const moved = drag?.ids.has(block.id) ? drag : null;
 		return {
 			x: block.x + (moved?.dx ?? 0),
 			y: block.y + (moved?.dy ?? 0),
 			w: block.w,
-			h: block.type === "image" ? (this.heights.get(block.id) ?? block.h ?? ESTIMATED_HEIGHT.image) : (block.h ?? this.heights.get(block.id) ?? ESTIMATED_HEIGHT[block.type]),
+			h: block.h ?? this.heights.get(block.id) ?? ESTIMATED_HEIGHT[block.type],
 		};
+	}
+
+	/** The height a block's frame is held at; undefined while its content decides. */
+	fixedHeight(block: Block): number | undefined {
+		const resizing = this.resizing;
+		if (resizing?.id === block.id) return resizing.auto ? undefined : resizing.h;
+		// A frame always has a height: it has no content to take one from.
+		return block.h ?? DEFAULT_HEIGHT[block.type];
 	}
 
 	/** The part of the canvas that is on screen, in canvas coordinates. */
@@ -435,11 +493,25 @@ export class CanvasState {
 	}
 
 	contextItems(contextId: string): ContextBoxItem[] {
-		return this.childrenOf(contextId).map((child) => {
-			const kind: ContextBoxItem["kind"] = child.type === "note" || child.type === "image" || child.type === "link" || child.type === "repo" ? child.type : "file";
-			if (child.type !== "note") return { id: child.id, kind, title: blockTitle(child) };
-			const preview = this.notePreview(child.id);
-			return { id: child.id, kind, title: preview.title || plainLine(child.title) || "Note", text: preview.text || undefined };
+		const extracting = this.extract?.id;
+		return this.childrenOf(contextId).map((child): ContextBoxItem => {
+			const base = { id: child.id, title: this.titleOf(child), lifted: child.id === extracting };
+			switch (child.type) {
+				case "note":
+					return { ...base, kind: "note", text: this.notePreview(child.id).lines.slice(1, 4).join("\n") || undefined };
+				case "image":
+					return { ...base, kind: "image", src: child.file && !child.uploading ? this.host.fileUrl(child.file) : undefined };
+				case "file":
+					return { ...base, kind: "file", meta: `${formatBytes(child.size)} · ${fileKind(child.title, child.mime)}` };
+				case "link":
+					return { ...base, kind: "link", meta: hostOf(child.url) };
+				case "repo":
+					return { ...base, kind: "repo", meta: child.branch };
+				case "code":
+					return { ...base, kind: "code", meta: `${child.path}${child.from === undefined ? "" : `:${rangeText(child.from, child.to)}`}` };
+				default:
+					return { ...base, kind: "file" };
+			}
 		});
 	}
 
@@ -904,7 +976,8 @@ export class CanvasState {
 	dragTo(dx: number, dy: number, pointer: Point): void {
 		if (!this.drag) return;
 		this.drag = { ids: this.drag.ids, dx, dy };
-		this.dropTargetId = this.#dropTargetAt(pointer, this.drag.ids);
+		// Over a note that would take the block, the note is the target and no frame is.
+		this.dropTargetId = this.noteDrop?.aim(this.drag.ids, pointer) ? null : this.#dropTargetAt(pointer, this.drag.ids);
 	}
 
 	/**
@@ -917,6 +990,12 @@ export class CanvasState {
 		const target = this.dropTargetId;
 		this.dropTargetId = null;
 		if (!drag) return;
+		if (!commit) this.noteDrop?.cancel();
+		else if (this.noteDrop?.drop([...drag.ids])) {
+			// The blocks went into a note (see `note-dnd.ts`).
+			this.drag = null;
+			return;
+		}
 		if (commit && target) {
 			this.drag = null;
 			this.dropOn(target, [...drag.ids]);
@@ -934,7 +1013,8 @@ export class CanvasState {
 
 	#accepts(target: Block, block: Block): boolean {
 		if (block.id === target.id || block.type === "container" || block.type === "setup" || block.type === "chatlog") return false;
-		if (target.type === "container") return true;
+		// A block the container already links is only being moved: it lands where it is let go.
+		if (target.type === "container") return !target.links.includes(block.id);
 		return target.type === "context" && block.type !== "context";
 	}
 
@@ -1011,36 +1091,152 @@ export class CanvasState {
 		if (this.expandedChildId === blockId) this.expandedChildId = null;
 	}
 
+	/** Lets go of a context's tile on another context, or on the canvas. */
+	#contextAt(pointer: Point): string | null {
+		let found: string | null = null;
+		for (const block of this.topLevel) if (block.type === "context" && contains(this.rectOf(block), pointer)) found = block.id;
+		return found;
+	}
+
+	/** Starts pulling a block out of its context. False when that is not possible. */
+	beginExtract(childId: string): boolean {
+		const child = this.byId.get(childId);
+		const context = child?.parent ? this.byId.get(child.parent) : null;
+		if (this.readOnly || !child || context?.type !== "context") return false;
+		this.extract = { id: childId, from: context.id, x: child.x, y: child.y, w: child.w, h: child.h ?? ESTIMATED_HEIGHT[child.type], over: context.id };
+		return true;
+	}
+
+	/** The pulled-out block follows the pointer (canvas px), held by its label row. */
+	extractTo(pointer: Point): void {
+		const extract = this.extract;
+		if (!extract) return;
+		const over = this.#contextAt(pointer);
+		this.extract = { ...extract, x: Math.round(pointer.x - 24), y: Math.round(pointer.y - 16), over };
+		this.dropTargetId = over && over !== extract.from ? over : null;
+	}
+
+	/**
+	 * Lets go of the pulled-out block: on open canvas it becomes a block there,
+	 * on another context it moves into that one, and back on its own context
+	 * nothing changes.
+	 */
+	endExtract(commit: boolean): void {
+		const extract = this.extract;
+		this.extract = null;
+		this.dropTargetId = null;
+		if (!extract || !commit || extract.over === extract.from) return;
+		const target = extract.over;
+		if (target) {
+			this.#edit((doc) => void moveIntoContext(doc, [extract.id], target, this.#origin));
+			return;
+		}
+		if (!this.#edit((doc) => moveOutOfContext(doc, extract.id, extract.x, extract.y, this.#origin))) return;
+		if (this.expandedChildId === extract.id) this.expandedChildId = null;
+		this.select([extract.id]);
+	}
+
+	/** Every block can be resized, except one whose file is still on its way. */
 	canResize(block: Block): boolean {
-		return !this.readOnly && (block.type === "context" || block.type === "container" || (block.type === "image" && !block.uploading));
+		return !this.readOnly && !((block.type === "image" || block.type === "file") && block.uploading);
 	}
 
-	beginResize(blockId: string): Rect | null {
+	/** Starts resizing from a corner or an edge. An edge on the side leaves a content-sized block's height to its content. */
+	beginResize(blockId: string, handle: ResizeGrip): boolean {
 		const block = this.byId.get(blockId);
-		if (!block || !this.canResize(block)) return null;
-		const rect = this.rectOf(block);
-		this.resizing = { id: blockId, ...rect };
-		return rect;
+		if (!block || !this.canResize(block)) return false;
+		const origin = this.rectOf(block);
+		const vertical = handle.includes("n") || handle.includes("s");
+		this.#resize = { origin, handle, moved: false };
+		this.resizing = { id: blockId, ...origin, auto: block.h === undefined && !vertical };
+		return true;
 	}
 
-	resizeTo(rect: Rect): void {
+	/** The held grip moved by `dx`,`dy` (canvas px) from where it was pressed. */
+	resizeBy(dx: number, dy: number): void {
 		const current = this.resizing;
+		const grip = this.#resize;
 		const block = current ? this.byId.get(current.id) : null;
-		if (!current || !block) return;
-		const min = MIN_SIZE[block.type] ?? { w: 120, h: 80 };
-		// A corner that hits the minimum stops; the opposite edge stays where it was.
-		const w = Math.max(min.w, rect.w);
-		const h = Math.max(min.h, rect.h);
-		const x = rect.x !== current.x && rect.w < min.w ? current.x + current.w - min.w : rect.x;
-		const y = rect.y !== current.y && rect.h < min.h ? current.y + current.h - min.h : rect.y;
-		this.resizing = { id: current.id, x, y, w, h };
+		if (!current || !grip || !block) return;
+		if (dx !== 0 || dy !== 0) grip.moved = true;
+		const { origin, handle } = grip;
+		const min = MIN_SIZE[block.type];
+		// A side that hits the minimum stops; the opposite side stays where it was.
+		let { x, y, w, h } = origin;
+		if (handle.includes("e")) w = Math.max(min.w, origin.w + dx);
+		if (handle.includes("w")) {
+			w = Math.max(min.w, origin.w - dx);
+			x = origin.x + origin.w - w;
+		}
+		if (handle.includes("s")) h = Math.max(min.h, origin.h + dy);
+		if (handle.includes("n")) {
+			h = Math.max(min.h, origin.h - dy);
+			y = origin.y + origin.h - h;
+		}
+		this.resizing = { id: current.id, x, y, w, h, auto: current.auto };
 	}
 
 	endResize(commit: boolean): void {
 		const rect = this.resizing;
+		const moved = this.#resize?.moved ?? false;
+		this.#resize = null;
 		if (!rect) return;
-		if (commit) this.#edit((doc) => void updateBlock(doc, rect.id, { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h) }, this.#origin));
+		// A press that never travelled is not a resize: the block keeps the size (and the automatic height) it had.
+		if (commit && moved) {
+			const size = rect.auto ? { w: Math.round(rect.w) } : { w: Math.round(rect.w), h: Math.round(rect.h) };
+			this.#edit((doc) => void updateBlock(doc, rect.id, { x: Math.round(rect.x), y: Math.round(rect.y), ...size }, this.#origin));
+		}
 		this.resizing = null;
+	}
+
+	/** Double-click on a grip: the height goes back to what the content asks for (a frame's to its default). */
+	resetSize(blockId: string): void {
+		const block = this.byId.get(blockId);
+		if (!block || !this.canResize(block)) return;
+		const h = DEFAULT_HEIGHT[block.type];
+		if (block.h === h) return;
+		this.#edit((doc) => void updateBlock(doc, blockId, { h } as Partial<Block>, this.#origin));
+	}
+
+	// ── Repositories ───────────────────────────────────────────────────────
+
+	/** The block of a repository that is already on this canvas. */
+	repoBlock(repoId: string): BlockOf<"repo"> | null {
+		return this.topLevel.find((block): block is BlockOf<"repo"> => block.type === "repo" && block.repoId === repoId) ?? null;
+	}
+
+	/** Selects a block and pans it into view. */
+	focusBlock(blockId: string): void {
+		const block = this.byId.get(blockId);
+		if (!block || block.parent) return;
+		this.select([blockId]);
+		this.#reveal(this.rectOf(block));
+	}
+
+	/**
+	 * Puts a mounted repository on the canvas: its block goes into the first
+	 * free place and is brought into view. A repository that already has a
+	 * block is shown instead of added twice.
+	 */
+	addRepo(repo: MountedRepoInfo): Block | null {
+		const existing = this.repoBlock(repo.repoId);
+		if (existing) {
+			this.focusBlock(existing.id);
+			return existing;
+		}
+		// With the heights that are on screen, not the ones assumed for blocks nobody measured.
+		const spot = emptySpot(
+			this.topLevel.map((block) => ({ ...block, h: this.rectOf(block).h })),
+			DEFAULT_WIDTH.repo,
+			ESTIMATED_HEIGHT.repo,
+		);
+		let block: Block | null = null;
+		this.#edit((doc) => {
+			block = addBlock(doc, { type: "repo", x: spot.x, y: spot.y, title: repo.title, repoId: repo.repoId, slug: repo.slug, branch: repo.branch, highlights: [], by: firstName(this.host.user.name) }, this.#origin);
+		});
+		if (!block) return null;
+		this.focusBlock((block as Block).id);
+		return block;
 	}
 
 	// ── Setup blocks ───────────────────────────────────────────────────────

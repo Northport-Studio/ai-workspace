@@ -92,6 +92,12 @@ export class BoxManager {
 		return spec;
 	}
 
+	/** True while any box is held by a terminal or an agent turn. */
+	anyBusy(): boolean {
+		for (const count of this.busy.values()) if (count > 0) return true;
+		return false;
+	}
+
 	touch(boxId: string): void {
 		this.lastUsed.set(boxId, Date.now());
 	}

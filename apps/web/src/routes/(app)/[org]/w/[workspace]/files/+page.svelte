@@ -28,7 +28,7 @@
 		...sources.containers.flatMap((container) => [
 			{ value: `container:${container.slug}`, label: container.title, hint: "container", root: { scope: "container", container: container.slug } as CodeRoot },
 			...container.repos
-				.filter((repo) => repo.mode === "worktree")
+				.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved)
 				.map((repo) => ({ value: `worktree:${container.slug}:${repo.slug}`, label: `${container.title} › ${repo.slug}`, hint: repo.branch, root: { scope: "worktree", container: container.slug, repo: repo.slug } as CodeRoot })),
 		]),
 	]);

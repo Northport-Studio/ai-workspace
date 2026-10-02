@@ -1,4 +1,5 @@
 import { api, unwrap } from "#lib/api.ts";
+import { updateKind } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import { errorText } from "./nav.ts";
 
@@ -25,8 +26,17 @@ export function runnerSpec(runner: Runner): string {
 	const os = caps.os === "linux" ? "Linux" : caps.os === "darwin" ? "macOS" : caps.os;
 	const parts = [os, `${caps.cpus} CPU`, `${Math.round(caps.memBytes / 2 ** 30)} GB`];
 	if (caps.gpu.length) parts.push(caps.gpu[0]!.replace(/^NVIDIA\s+(GeForce\s+)?/i, ""));
-	if (caps.driver === "process") parts.push("no isolation (test)");
+	// The process driver is direct mode: workspaces run on the machine itself, with no container around them.
+	if (caps.driver === "process") parts.push("direct · not containerized");
+	if (runner.version) parts.push(`v${runner.version}`);
 	return parts.join(" · ");
+}
+
+/** What to tell an admin when a runner is behind the newest build this API serves; null when it is current or never connected. */
+export function runnerUpdateNotice(runner: Runner, latest: string | null | undefined): string | null {
+	const kind = updateKind(runner.version, latest);
+	if (!kind) return null;
+	return `${kind === "major" ? "New major version" : "Update available"}: ${runner.version} → ${latest} · run: yard-runner update`;
 }
 
 /** The runners an organization can use: its own and the official ones. */
@@ -61,7 +71,7 @@ export class RunnersState {
 		try {
 			this.releases = await unwrap(api.GET("/v1/runner/releases"));
 		} catch {
-			this.releases = { latest: null, installScript: { sh: "", ps1: "" } };
+			this.releases = { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "" };
 		}
 	}
 

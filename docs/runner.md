@@ -14,9 +14,11 @@ port, no public IP and no TLS certificate.
   organization). That user's home directory is the workspace, so `~` is the
   workspace and `~/<container>` is a task.
 - Starts one **box** (a Docker container) per workspace and one per task
-  container. Boxes run as the workspace's uid.
+  container. Boxes run as the workspace's uid. Inside a box the workspace is
+  `/home/yws-…`; nothing in it shows the machine's own paths.
 - Runs git, shells, agent CLIs and anything from a repository **inside a
-  box**, never on the host.
+  box**, never on the host. (The exception is [direct mode](#direct-mode-no-containers),
+  which you have to choose and confirm.)
 - Mirrors workspace files to the organization's bucket using signed URLs it
   gets from the API. It never holds bucket credentials.
 
@@ -50,9 +52,18 @@ to be on the machine.
 
    The script downloads the newest build from the API, checks its SHA-256,
    puts `yard-runner` in `~/.yard/bin` (`/usr/local/bin` as root) and runs
-   `yard-runner up`, which checks Docker, builds the box image (a few
-   minutes the first time), enrols the runner and, on macOS and Linux,
-   installs it as a service that starts at login or boot.
+   `yard-runner up`. That asks once how workspaces should run:
+
+   ```
+   How should this runner run workspaces?
+     1) Docker (recommended): every workspace in its own container, isolated from this machine
+     2) Directly on this machine (discouraged): no containers
+   ```
+
+   Docker is the default (press Enter, or pass `--mode docker`). It then
+   checks Docker, builds the box image (a few minutes the first time),
+   enrols the runner and, on macOS and Linux, installs it as a service that
+   starts at login or boot.
 
 3. The runner turns **online** in Yard.
 
@@ -67,20 +78,25 @@ Everything the installer does is a subcommand, so each step can be repeated
 on its own:
 
 ```sh
-yard-runner up --api <url> --token <token> [--service]   # setup + enroll + start (or install the service)
+yard-runner up --api <url> --token <token> [--mode docker|direct] [--service]   # setup + enroll + start (or install the service)
 yard-runner setup [--rebuild]      # check Docker, build or pull the box image
 yard-runner enroll --api <url> --token <token>
 yard-runner start                  # run in the foreground
 yard-runner service install        # launchd (macOS) or systemd (Linux); `service uninstall` removes it
 yard-runner doctor                 # what this machine offers: docker, GPU, posix mode, box image
-yard-runner status                 # where it is enrolled
+yard-runner status                 # where it is enrolled, and whether a newer build exists
+yard-runner update [--check]       # install the newest build and restart the service
 ```
 
 Logs: `tail -f ~/.yard/logs/runner.log` on macOS, `journalctl --user -u
 yard-runner -f` on Linux (`journalctl -u yard-runner -f` as root).
 
 **macOS notes.** Docker Desktop shares `/Users` with containers by default,
-which is where the runner keeps workspaces (`~/.yard/home`). If you download
+which is where the runner keeps workspaces (`~/.yard/home`). While it runs,
+the runner holds a "no idle sleep" assertion (`caffeinate -i`), because a
+Mac that dozes off takes its workspaces offline; closing the lid still
+sleeps it, and the runner reconnects on wake. `RUNNER_KEEP_AWAKE=0` turns
+the assertion off. If you download
 the archive with a browser instead of the script, macOS quarantines it:
 `xattr -d com.apple.quarantine yard-runner` before running it.
 
@@ -95,25 +111,107 @@ ordinary user it behaves like the desktop install. The older checkout-based
 installer (`deploy/install-runner.sh`) and the container install below still
 work.
 
-### Install as a container
+### Install with Docker Compose (Coolify, Portainer, a server)
 
-Use this where you would rather not run the daemon as a host service.
+The runner itself can be a container. Copy this compose file into Coolify
+(or save it and run `docker compose -f runner-compose.yml up -d`) and set
+two variables: `RUNNER_TOKEN` (from **Runners → Register runner**, which
+also shows this file under **Docker Compose**) and `RUNNER_API_URL`. Your
+API serves the same file with its own URL filled in at
+`https://api.example.com/runner-compose.yml`; the copy in this repository
+is [`deploy/runner-compose.yml`](../deploy/runner-compose.yml).
 
-```sh
-export RUNNER_DATA_DIR=/var/lib/yard
-docker build -t yard-box:latest docker/box
-docker compose -f docker-compose.runner.yml run --rm runner enroll --api https://api.example.com --token <token>
-docker compose -f docker-compose.runner.yml up -d
+```yaml
+services:
+  yard-runner:
+    image: buildpack-deps:bookworm-curl
+    restart: unless-stopped
+    environment:
+      RUNNER_API_URL: ${RUNNER_API_URL:-https://api.example.com}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:?set RUNNER_TOKEN to the token from Yard -> Runners -> Register runner}
+      RUNNER_DATA_DIR: /var/lib/yard
+      RUNNER_MODE: docker
+      RUNNER_POSIX_MODE: numeric
+      RUNNER_AUTO_UPDATE: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/yard:/var/lib/yard
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        # …fetches the Docker CLI and the newest runner build from your API, then:
+        exec yard-runner up
 ```
 
-The data directory is mounted at the same path inside the runner container
-as on the host. That is required: when the runner asks Docker to bind-mount a
-workspace home into a box, the host's Docker daemon resolves the path.
+What to know about it:
 
-In this setup the runner uses `RUNNER_POSIX_MODE=numeric`: it allocates a
-distinct uid and gid for each workspace and chowns its home to them, but does
-not add entries to the host's `/etc/passwd`. Isolation between workspaces is
-the same; you just see numbers instead of names in `ls -l` on the host.
+- **Workspaces still get a container each.** The runner starts them as
+  siblings through the host's Docker socket, so the socket is mounted into
+  the runner (never into a workspace container). It is for a Linux host with
+  Docker Engine.
+- **`/var/lib/yard` must be the same path inside and outside.** When the
+  runner asks Docker to mount a workspace home into a box, the host's daemon
+  resolves that path.
+- **No image to publish.** The container is plain Debian; at start it
+  downloads the Docker CLI and the newest `yard-runner` from your API. That
+  also makes restarting the container the way to update it, and
+  `RUNNER_AUTO_UPDATE=1` lets it do so by itself between jobs.
+- **`RUNNER_POSIX_MODE=numeric`.** Each workspace gets its own uid and gid,
+  applied with `chown`, without adding accounts to the host. Isolation
+  between workspaces is the same as `host` mode; `ls -l` on the host shows
+  numbers instead of names.
+- The token is only ever in the environment: nothing is written to the
+  compose file.
+
+Building the runner image from a checkout instead (`docker-compose.runner.yml`
+and `apps/runner/Dockerfile` in this repository) still works the same way.
+
+### Direct mode (no containers)
+
+`yard-runner up --mode direct` (or answering `2` at the question) runs
+workspaces as ordinary processes on the machine. It is there for machines
+that cannot run Docker, and it is discouraged: the runner prints what it
+gives up and asks you to type `direct` before it continues (`--yes` skips
+the question in scripts).
+
+- **Not containerized.** Agents, terminals and everything a repository runs
+  can reach the machine's network and devices and use whatever is installed
+  on it. In Yard the runner is listed as `direct · not containerized`.
+- **As root on Linux** (with `setpriv` from util-linux) each workspace still
+  gets its own POSIX user and every command runs as that user, so one
+  workspace cannot read another's files or the runner's data. **Anywhere
+  else (macOS, an ordinary account) everything runs as you**, with your
+  files in reach.
+- Agent CLIs (`claude`, `codex`, `cursor-agent`), `git`, `python3` and
+  `bash` must be installed on the machine. A CLI may find accounts already
+  signed in there (the macOS keychain, for example) — one more reason to
+  prefer Docker, where every sign-in starts from an empty directory.
+
+The choice is saved in `config.json`; `yard-runner up --mode docker`
+switches back.
+
+### Updating
+
+A runner checks the API it is enrolled with for a newer build when it starts
+and every few hours. When there is one it logs `update_available`,
+`yard-runner status` says so, and the Runners page shows it next to the
+runner. Then:
+
+```sh
+yard-runner update          # download, verify the SHA-256, swap the executable, restart the service
+yard-runner update --check  # only say whether there is one
+```
+
+Nothing has to be downloaded or unpacked by hand. With
+`RUNNER_AUTO_UPDATE=1` the runner installs a newer build by itself, only
+while no terminal or agent turn is running, and exits so its service manager
+(launchd, systemd, Docker's restart policy) starts the new one. A runner
+started from a checkout is updated with `git pull` instead.
+
+Runners installed before `update` existed (0.1.0) are updated once by
+running the install script again; it replaces the executable and keeps the
+enrolment.
 
 ### Building the executables
 
@@ -143,14 +241,17 @@ Ids start at gid 61000 and uid 62000, are recorded in
 `<dataDir>/state/posix.json`, and are never reused.
 
 Inside a box the workspace account always exists (the runner mounts a small
-read-only `passwd` and `group`), so `whoami` prints `yws-…` and `~` expands
-to the workspace home.
+read-only `passwd` and `group`), so `whoami` prints `yws-…` and `~` is
+`/home/yws-…`: the workspace home, whatever its path on the host. (The home
+is also mounted at its host path, which the runner uses for its own
+commands and which keeps git's absolute worktree pointers valid.)
 
 ## Where things live
 
 ```
-<dataDir>/config.json           enrolment (API URL and token, mode 0600)
+<dataDir>/config.json           enrolment (API URL and token) and the chosen mode, mode 0600
 <dataDir>/box/                  the box image's build context, written by `setup`
+<dataDir>/tools/                direct mode only: the helper scripts boxes get from their image
 <dataDir>/logs/runner.log       output when installed as a service on macOS
 <dataDir>/home/yws-<id>/        a workspace (see docs/architecture.md)
 <dataDir>/run/<boxId>/          per-box runtime directory, mounted at /run/yard
@@ -226,7 +327,8 @@ machine where you are the only person with workspaces.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `RUNNER_DATA_DIR` | `/var/lib/yard` (root on Linux) or `~/.yard` | everything the runner owns |
-| `RUNNER_DRIVER` | `docker` | `process` is test-only and needs `RUNNER_UNSAFE_NO_ISOLATION=1` |
+| `RUNNER_MODE` | the choice saved at install, else `docker` | `docker`: one container per workspace. `direct`: no containers (see above) |
+| `RUNNER_DRIVER` | follows the mode | low-level switch used by tests: `process` needs `RUNNER_UNSAFE_NO_ISOLATION=1` |
 | `RUNNER_POSIX_MODE` | `host` as root on Linux, else `off` | see above |
 | `RUNNER_BOX_IMAGE` | `yard-box:latest` | image for boxes; `setup` pulls it when it names a registry, otherwise builds it |
 | `RUNNER_BOX_IDLE_MINUTES` | `30` | stop a box with no terminal, turn or request for this long (0 = never) |
@@ -234,7 +336,9 @@ machine where you are the only person with workspaces.
 | `RUNNER_SHARE_HOST_DISPLAY` | off | boxes use the machine's X display (see above) |
 | `RUNNER_TRASH_HOURS` | `24` | how long a deleted container's directory stays in `trash/` (0 = keep) |
 | `RUNNER_ARCHIVE_DAYS` | `30` | how long an archived workspace's local copy stays in `archive/` (0 = keep) |
-| `RUNNER_API_URL`, `RUNNER_TOKEN` | — | override the saved enrolment |
+| `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle-sleeping while the runner runs |
+| `RUNNER_AUTO_UPDATE` | off | install newer builds without being asked, between jobs |
+| `RUNNER_API_URL`, `RUNNER_TOKEN` | — | the enrolment, for a runner configured only by its environment (the compose install); they override a saved one |
 
 ## Trust model
 
@@ -242,8 +346,8 @@ machine where you are the only person with workspaces.
   runner's token (the API stores a hash of it). A runner serves only the
   workspaces the API has placed on it. Register org runners only with an API
   you trust: whoever controls the API can run code in boxes on your machine.
-- **What a box can touch:** the one workspace home, mounted read-write, and
-  its run directory. It runs as a non-root uid with every Linux capability
+- **What a box can touch:** the one workspace home, mounted read-write at
+  `/home/yws-…`, and its run directory. It runs as a non-root uid with every Linux capability
   dropped, `no-new-privileges`, a process limit, and no Docker socket. It has
   ordinary outbound network access.
 - **What a box cannot touch:** other workspaces (different uid, home mode
@@ -258,5 +362,20 @@ machine where you are the only person with workspaces.
   with symlinks checked, so a symlink committed to a repository cannot be
   used to read or write outside the workspace.
 
-The `process` driver has none of these protections. It runs commands as the
-runner's own user and exists so the test suite can run without Docker.
+Direct mode (the `process` driver) has no containers, so the points about
+boxes do not apply to it: a workspace is separated from the machine only by
+its POSIX user where there is one (root on Linux), and by nothing at all
+elsewhere. The same driver is what the test suite uses to run without
+Docker.
+
+## Staying connected
+
+The link is one WebSocket the runner opens. Both ends send a ping every
+15–20 seconds, so an idle link always carries traffic and proxies do not
+time it out; a runner can sit unused for days and stay online. If nothing
+arrives for 60 seconds the runner drops the socket and dials again within a
+second (`link_silent`, then `link_closed` and `link_connected` in its log).
+After the machine was asleep the runner first asks the API whether the link
+survived (`link_woke`) instead of assuming it did not. Workspaces on a
+runner that is offline are read-only until it is back; edits made to the
+canvas meanwhile are merged when it reconnects.

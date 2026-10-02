@@ -37,6 +37,7 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 					? { version: latest.version, builtAt: latest.builtAt, files: latest.files.map((f) => ({ ...f, url: `${base}/v1/runner/releases/${latest.version}/${f.name}` })) }
 					: null,
 				installScript: { sh: `${base}/install.sh`, ps1: `${base}/install.ps1` },
+				composeFile: `${base}/runner-compose.yml`,
 			} satisfies z.infer<typeof RunnerReleases>,
 			200,
 		);

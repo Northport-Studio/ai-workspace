@@ -3,19 +3,37 @@
  * `canvasGestures` is a Svelte action for the canvas root; the element
  * marked `data-canvas-surface` inside it is the pannable area.
  */
-import type { ResizeCorner } from "@yard/shared/ui";
+import type { ResizeGrip } from "@yard/shared/ui";
 import type { CanvasState } from "./canvas.svelte.ts";
 import { rectFromPoints, intersects, type Point, type Rect, type Viewport } from "./geometry.ts";
 
 /** Pointer travel before a press becomes a drag. */
 const DRAG_THRESHOLD = 4;
-const INTERACTIVE = "[data-nodrag], input, textarea, select, button, a[href], [contenteditable='true']";
+/** A press here belongs to what is under it (a field, text being edited, a floating bar) and never moves the block. */
+const NO_DRAG = "[data-nodrag], input, textarea, select, [contenteditable='true'], [contenteditable='']";
+/** Controls a block can still be grabbed by: a press that travels moves the block, and the control is not pressed. */
+const PRESSABLE = "button, a[href], [role='button']";
 
 type Gesture =
 	| { kind: "pan"; pointerId: number; start: Point; origin: Point; moved: boolean }
 	| { kind: "marquee"; pointerId: number; start: Point; base: ReadonlySet<string>; moved: boolean }
-	| { kind: "drag"; pointerId: number; start: Point; blockId: string; ids: string[]; wasSingle: boolean; shift: boolean; moved: boolean }
+	| { kind: "drag"; pointerId: number; start: Point; blockId: string; ids: string[]; wasSingle: boolean; shift: boolean; fromControl: boolean; moved: boolean }
+	/** A tile inside a context is being pulled out of it. */
+	| { kind: "extract"; pointerId: number; start: Point; childId: string; moved: boolean }
 	| { kind: "pinch"; distance: number; middle: Point; viewport: Viewport };
+
+/** The press landed on a scrollbar of the element under it, not on its content. */
+function onScrollbar(event: PointerEvent): boolean {
+	const el = event.target;
+	if (!(el instanceof HTMLElement) || event.pointerType === "touch") return false;
+	if (el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth) return false;
+	const box = el.getBoundingClientRect();
+	// Measured in the element's own (unzoomed) pixels.
+	const scale = box.width / el.offsetWidth || 1;
+	const x = (event.clientX - box.left) / scale - el.clientLeft;
+	const y = (event.clientY - box.top) / scale - el.clientTop;
+	return x >= el.clientWidth || y >= el.clientHeight;
+}
 
 /** True when keystrokes on `target` are text input and must not act on the canvas. */
 export function isTyping(target: EventTarget | null): boolean {
@@ -94,6 +112,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	function abort() {
 		flushFrame();
 		if (gesture?.kind === "drag") canvas.endDrag(false);
+		if (gesture?.kind === "extract") canvas.endExtract(false);
 		if (gesture?.kind === "marquee") canvas.marquee = null;
 		end();
 	}
@@ -108,6 +127,17 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		window.addEventListener("pointercancel", onCancel);
 	}
 
+	/** A drag that began on a button or a link must not also press it. */
+	function swallowClick() {
+		const stop = (click: MouseEvent) => {
+			click.stopPropagation();
+			click.preventDefault();
+		};
+		window.addEventListener("click", stop, { capture: true, once: true });
+		// The click, if one comes, is dispatched with the pointerup; nothing later is swallowed.
+		setTimeout(() => window.removeEventListener("click", stop, true), 0);
+	}
+
 	function onDown(event: PointerEvent) {
 		if (event.pointerType === "touch") {
 			touches.set(event.pointerId, local(event));
@@ -116,13 +146,14 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		if (gesture) return;
 		const target = event.target instanceof Element ? event.target : null;
 		const blockId = target?.closest<HTMLElement>("[data-bid]")?.dataset.bid ?? null;
-		const interactive = !!target?.closest(INTERACTIVE);
+		const noDrag = !!target?.closest(NO_DRAG) || onScrollbar(event);
+		const control = !!target?.closest(PRESSABLE);
 		const start = local(event);
 
 		if (event.button === 1 || canvas.mode === "hand" || canvas.spaceHeld) {
 			// Middle button would otherwise start the browser's autoscroll.
 			if (event.button === 1) event.preventDefault();
-			else if (event.button !== 0 || interactive) return;
+			else if (event.button !== 0 || noDrag || control) return;
 			begin({ kind: "pan", pointerId: event.pointerId, start, origin: { x: canvas.viewport.x, y: canvas.viewport.y }, moved: false });
 			return;
 		}
@@ -140,11 +171,28 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		if (canvas.editingId && canvas.editingId !== blockId) canvas.stopEditing();
 		if (event.shiftKey) canvas.toggle(blockId);
 		else if (!canvas.selection.has(blockId)) canvas.select([blockId]);
-		// Controls, editors and a note that is being edited keep the press for themselves.
-		if (interactive || canvas.editingId === blockId) return;
-		focusCanvas();
+		// Fields, text that is being edited and floating bars keep the press for themselves. Everything else
+		// on a block is a handle: its label row, its body, its buttons, and the frame of a note being edited.
+		if (noDrag) return;
+		const childId = target?.closest<HTMLElement>("[data-child]")?.dataset.child;
+		if (childId) {
+			// A tile inside a context: a press that travels pulls it out; one that does not is a click on the tile.
+			if (!canvas.readOnly) begin({ kind: "extract", pointerId: event.pointerId, start, childId, moved: false });
+			return;
+		}
+		if (!control) {
+			// The press is ours: no text selection, no browser drag of an image or a link, no focus left in a field.
+			event.preventDefault();
+			if (canvas.editingId !== blockId) focusCanvas();
+		}
 		const ids = canvas.selection.has(blockId) ? [...canvas.selection].filter((id) => !canvas.byId.get(id)?.parent) : [blockId];
-		begin({ kind: "drag", pointerId: event.pointerId, start, blockId, ids, wasSingle, shift: event.shiftKey, moved: false });
+		begin({ kind: "drag", pointerId: event.pointerId, start, blockId, ids, wasSingle, shift: event.shiftKey, fromControl: control, moved: false });
+	}
+
+	/** The browser's own drag (of a link, an image, selected text) would cancel the pointer mid-gesture. */
+	function onNativeDrag(event: DragEvent) {
+		if (event.target instanceof Element && event.target.closest(NO_DRAG)) return;
+		event.preventDefault();
 	}
 
 	function onMove(event: PointerEvent) {
@@ -175,7 +223,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			if (g.kind === "drag") {
 				if (canvas.readOnly) return abort();
 				canvas.beginDrag(g.ids);
-			}
+			} else if (g.kind === "extract" && !canvas.beginExtract(g.childId)) return abort();
 		}
 		if (g.kind === "pan") {
 			perFrame(() => canvas.panTo(g.origin.x + dx, g.origin.y + dy));
@@ -189,6 +237,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 				const hits = canvas.topLevel.filter((block) => intersects(canvas.rectOf(block), area)).map((block) => block.id);
 				canvas.select([...g.base, ...hits]);
 			});
+		} else if (g.kind === "extract") {
+			perFrame(() => canvas.extractTo(canvas.toCanvas(at)));
 		} else {
 			perFrame(() => {
 				const zoom = canvas.viewport.zoom;
@@ -206,14 +256,21 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		flushFrame();
 		if (g.kind === "marquee") {
 			canvas.marquee = null;
+		} else if (g.kind === "extract") {
+			if (g.moved) {
+				canvas.endExtract(true);
+				swallowClick();
+			}
 		} else if (g.kind === "drag") {
 			if (g.moved) {
 				canvas.endDrag(true);
-			} else if (!g.shift) {
+				swallowClick();
+			} else if (!g.shift && !g.fromControl) {
 				// A plain click on a note that was already the only selection starts editing it;
 				// a plain click inside a multi-selection narrows it to that block.
-				if (g.wasSingle && canvas.byId.get(g.blockId)?.type === "note") canvas.startEditing(g.blockId, { x: event.clientX, y: event.clientY });
-				else if (canvas.selection.size > 1) canvas.select([g.blockId]);
+				if (g.wasSingle && canvas.byId.get(g.blockId)?.type === "note") {
+					if (canvas.editingId !== g.blockId) canvas.startEditing(g.blockId, { x: event.clientX, y: event.clientY });
+				} else if (canvas.selection.size > 1) canvas.select([g.blockId]);
 			}
 		}
 		end();
@@ -228,7 +285,29 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		touches.delete(event.pointerId);
 	}
 
+	/**
+	 * Whether the wheel belongs to a scrolling area inside the block under it. Only a selected block
+	 * scrolls: over anything else the wheel pans the canvas, so moving across it is never interrupted.
+	 */
+	function scrollsInBlock(event: WheelEvent): boolean {
+		const target = event.target instanceof Element ? event.target : null;
+		const frame = target?.closest<HTMLElement>("[data-bid]");
+		const id = frame?.dataset.bid;
+		if (!frame || !id || !(canvas.selection.has(id) || canvas.editingId === id)) return false;
+		const vertical = Math.abs(event.deltaY) >= Math.abs(event.deltaX);
+		for (let el: Element | null = target; el && el !== frame; el = el.parentElement) {
+			if (!(el instanceof HTMLElement)) continue;
+			const room = vertical ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
+			if (room <= 1) continue;
+			const style = getComputedStyle(el);
+			if (/auto|scroll/.test(vertical ? style.overflowY : style.overflowX)) return true;
+		}
+		return false;
+	}
+
 	function onWheel(event: WheelEvent) {
+		// A pinch always zooms the canvas; a plain wheel over a selected block's scrolling text scrolls that.
+		if (!event.ctrlKey && !event.metaKey && scrollsInBlock(event)) return;
 		event.preventDefault();
 		const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.size.h : 1;
 		if (event.ctrlKey || event.metaKey) {
@@ -352,6 +431,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	surface.addEventListener("pointermove", onPointerTrack);
 	surface.addEventListener("pointerleave", onPointerLeave);
 	surface.addEventListener("wheel", onWheel, { passive: false });
+	surface.addEventListener("dragstart", onNativeDrag);
 	root.addEventListener("dragenter", onDragOver);
 	root.addEventListener("dragover", onDragOver);
 	root.addEventListener("dragleave", onDragLeave);
@@ -370,6 +450,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			surface.removeEventListener("pointermove", onPointerTrack);
 			surface.removeEventListener("pointerleave", onPointerLeave);
 			surface.removeEventListener("wheel", onWheel);
+			surface.removeEventListener("dragstart", onNativeDrag);
 			root.removeEventListener("dragenter", onDragOver);
 			root.removeEventListener("dragover", onDragOver);
 			root.removeEventListener("dragleave", onDragLeave);
@@ -383,13 +464,13 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 }
 
 /**
- * Starts resizing a block from one of its corner grips. The box follows the
- * pointer; the new size is written to the document on release.
+ * Starts resizing a block from a corner grip or an edge. The box follows the
+ * pointer; the new size is written to the document on release. A press that
+ * does not travel changes nothing, so a double-click can reset the size.
  */
-export function startResize(canvas: CanvasState, blockId: string, corner: ResizeCorner, event: PointerEvent): void {
+export function startResize(canvas: CanvasState, blockId: string, handle: ResizeGrip, event: PointerEvent): void {
 	if (event.button !== 0) return;
-	const origin = canvas.beginResize(blockId);
-	if (!origin) return;
+	if (!canvas.beginResize(blockId, handle)) return;
 	event.preventDefault();
 	const grip = event.currentTarget instanceof Element ? event.currentTarget : null;
 	try {
@@ -402,16 +483,7 @@ export function startResize(canvas: CanvasState, blockId: string, corner: Resize
 	const onMove = (move: PointerEvent) => {
 		if (move.pointerId !== event.pointerId) return;
 		const zoom = canvas.viewport.zoom;
-		const dx = (move.clientX - start.x) / zoom;
-		const dy = (move.clientY - start.y) / zoom;
-		const west = corner === "nw" || corner === "sw";
-		const north = corner === "nw" || corner === "ne";
-		canvas.resizeTo({
-			x: west ? origin.x + dx : origin.x,
-			y: north ? origin.y + dy : origin.y,
-			w: west ? origin.w - dx : origin.w + dx,
-			h: north ? origin.h - dy : origin.h + dy,
-		});
+		canvas.resizeBy((move.clientX - start.x) / zoom, (move.clientY - start.y) / zoom);
 	};
 	const finish = (commit: boolean) => (up: PointerEvent) => {
 		if (up.pointerId !== event.pointerId) return;

@@ -29,7 +29,7 @@ If a runner is offline its workspaces are read-only, served from the bucket.
 
 **Box** (`docker/box`) — the image boxes run: git, gh, ripgrep, node, bun,
 chromium, Xvfb, and the agent CLIs. A box runs as the workspace uid with the
-workspace home mounted at the same absolute path.
+workspace home mounted at `/home/<workspace user>`.
 
 ## Filesystem on a runner
 
@@ -58,8 +58,9 @@ or on Save.
 - **Runner link** (`packages/shared/src/protocol/link.ts`): JSON frames over
   `GET /ws/runner` with a bearer token. `hello` → `welcome`, bidirectional
   `rpc.req` / `rpc.res`, `stream.data` / `stream.end` for terminals, agent
-  turns and logins, `event`, `ping` / `pong`. Runners reconnect with backoff
-  (1 s → 30 s) and a 60 s silence watchdog.
+  turns and logins, `event`, `ping` / `pong` (sent by both ends, so an idle
+  link is never silent). Runners reconnect with backoff (1 s → 30 s) and a
+  60 s silence watchdog.
 - **Browser hub** (`packages/shared/src/protocol/ws.ts`): one socket per tab
   on `GET /ws`. JSON frames for subscriptions, presence and events; binary
   frames for Yjs sync, tagged with the document id.
@@ -72,6 +73,21 @@ Canvas, notes and specs are Yjs documents. The API keeps an in-memory replica
 per open document and relays updates; the runner holds the authoritative copy,
 writes it to plain files, and commits. When an agent edits one of those files,
 the runner diffs the change back into the document so open editors follow.
+
+A note is an ordered list of blocks: text (paragraphs, headings, list items,
+quotes, code, dividers) and attachments (an image, a file, a link card). The
+schema and its markdown form are one definition, used by the editor and by
+the runner (`packages/shared/src/doc/`): an attachment is a line of its own,
+`![title](uploads/sketch.png)` for an image, `[name](uploads/report.pdf)`
+for a file and `[title](https://… "card")` for a link card, so an agent that
+writes such a line into a note file attaches something too. Attachment paths
+are checked like every path stored in a canvas document (`isWorkspacePath`,
+the rules of `BlockPath`) before the browser asks for the file. What the
+block handle does (move, turn into, duplicate, delete) is a pure function
+from a document to a change (`doc/blocks.ts`): inside one editor it is
+applied as a single ProseMirror transaction, and between a note and the
+canvas (`apps/web/src/lib/canvas/note-dnd.ts`) as a single transaction on
+the collaborative document, which the canvas's undo takes back in one step.
 
 ## Agents and containers
 

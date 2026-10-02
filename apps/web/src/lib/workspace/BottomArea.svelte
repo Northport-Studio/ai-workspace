@@ -17,7 +17,7 @@
 	const terminals = $derived<(string | null)[]>([null, ...session.containers.filter((container) => container.status !== "creating").map((container) => container.slug)]);
 	const terminal = $derived(terminals.includes(session.terminalTab) ? session.terminalTab : null);
 	// One row per worktree a container works in.
-	const worktrees = $derived(session.containers.flatMap((container) => container.repos.filter((repo) => repo.mode === "worktree").map((repo) => ({ container, repo }))));
+	const worktrees = $derived(session.containers.flatMap((container) => container.repos.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved).map((repo) => ({ container, repo }))));
 
 	type Worktree = (typeof worktrees)[number];
 	/** A finished container's pushed branch without a pull request can get one from here. */

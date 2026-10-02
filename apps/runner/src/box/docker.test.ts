@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildExecArgs, buildRunArgs } from "./docker.ts";
+import { buildExecArgs, buildRunArgs, toBoxPath } from "./docker.ts";
 import type { BoxSpec } from "./driver.ts";
 
 const spec: BoxSpec = {
@@ -34,6 +34,7 @@ describe("docker run arguments", () => {
 	test("only the workspace home and the run dir are mounted, never the Docker socket", () => {
 		const mounts = args.flatMap((a, i) => (a === "-v" ? [args[i + 1]!] : []));
 		expect(mounts).toEqual([
+			"/var/lib/yard/home/yws-1:/home/yws-1",
 			"/var/lib/yard/home/yws-1:/var/lib/yard/home/yws-1",
 			"/var/lib/yard/run/ws-ws_1:/run/yard",
 			"/var/lib/yard/run/ws-ws_1/etc/passwd:/etc/passwd:ro",
@@ -42,8 +43,12 @@ describe("docker run arguments", () => {
 		expect(joined).not.toContain("docker.sock");
 	});
 
-	test("HOME is the workspace home and the image idles", () => {
-		expect(joined).toContain("-e HOME=/var/lib/yard/home/yws-1");
+	test("HOME and the working directory are /home/<user>, not the host's path, and the image idles", () => {
+		expect(joined).toContain("-e HOME=/home/yws-1");
+		expect(joined).toContain("-w /home/yws-1 ");
+		expect(toBoxPath(spec, "/var/lib/yard/home/yws-1/repos/app")).toBe("/home/yws-1/repos/app");
+		// Only the home is translated: a sibling whose name merely starts the same is not inside it.
+		expect(toBoxPath(spec, "/var/lib/yard/home/yws-12/x")).toBe("/var/lib/yard/home/yws-12/x");
 		expect(args.slice(-3)).toEqual(["yard-box:latest", "sleep", "infinity"]);
 	});
 

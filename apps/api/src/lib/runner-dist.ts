@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { compareVersions } from "@yard/shared";
 import { z } from "zod";
 
 /** `manifest.json` as written by scripts/build-runner.ts. */
@@ -19,19 +20,6 @@ const Manifest = z.object({
 export type RunnerManifest = z.infer<typeof Manifest>;
 
 const VERSION_DIR = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
-
-/** Numeric, then pre-release ordering good enough for `latest`. */
-function compareVersions(a: string, b: string): number {
-	const [am, ap = ""] = a.split("-", 2) as [string, string?];
-	const [bm, bp = ""] = b.split("-", 2) as [string, string?];
-	const an = am.split(".").map(Number);
-	const bn = bm.split(".").map(Number);
-	for (let i = 0; i < 3; i++) if (an[i]! !== bn[i]!) return an[i]! - bn[i]!;
-	if (ap === bp) return 0;
-	if (!ap) return 1;
-	if (!bp) return -1;
-	return ap < bp ? -1 : 1;
-}
 
 export interface ReleaseFile {
 	path: string;

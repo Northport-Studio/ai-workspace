@@ -201,6 +201,32 @@ export async function containerStatus(deps: Pick<ContainerDeps, "boxes" | "git" 
 	return { repos: out };
 }
 
+/** Removes worktree checkouts of a container that is done. The directory, spec and canvas stay. */
+export async function dropWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps">, account: WorkspaceAccount, input: { slug: string; repos: { slug: string; branch: string; deleteBranch: boolean }[] }): Promise<void> {
+	assertSlug(input.slug);
+	const workspaceSpec = await deps.boxes.ensure(deps.boxes.spec(account, null));
+	for (const repo of input.repos) {
+		if (!isValidRepoSlug(repo.slug)) continue;
+		await deps.gitOps
+			.removeWorktree(workspaceSpec, repoDir(account, repo.slug), worktreeDir(account, input.slug, repo.slug), { deleteBranch: repo.deleteBranch ? repo.branch : undefined })
+			.catch((err) => log.warn("worktree_remove_failed", { repo: repo.slug, error: String(err) }));
+	}
+}
+
+/** Checks worktrees out again (the container is being worked on once more). Ones that are still there are left alone. */
+export async function restoreWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps">, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }): Promise<void> {
+	assertSlug(input.slug);
+	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug));
+	for (const repo of input.repos) {
+		if (!isValidRepoSlug(repo.slug)) throw new RpcError("invalid_repo", "invalid repo");
+		const primary = repoDir(account, repo.slug);
+		if (!existsSync(join(primary, ".git"))) continue;
+		const target = worktreeDir(account, input.slug, repo.slug);
+		if (repo.mode === "worktree") await deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base);
+		else await deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base);
+	}
+}
+
 /** Removes a container's runtime: box, worktrees, live document. Its directory goes to trash for a grace period. */
 export async function removeContainer(
 	deps: ContainerDeps,

@@ -5,11 +5,27 @@ import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
 
 export const containerName = (id: string) => `yard-${id}`;
 
+/** Bumped when the mounts or settings of a box change: a box made with another layout is replaced, not reused. */
+export const BOX_LAYOUT = "2";
+
+/** Where a box sees its workspace home. Never the host's path: nothing inside should look like the machine it runs on. */
+export const boxHome = (spec: Pick<BoxSpec, "user">) => `/home/${spec.user}`;
+
+/** A host path under the workspace home, as people and agents see it inside the box. Anything else is returned unchanged. */
+export function toBoxPath(spec: Pick<BoxSpec, "user" | "home">, hostPath: string): string {
+	if (hostPath === spec.home) return boxHome(spec);
+	return hostPath.startsWith(`${spec.home}/`) ? boxHome(spec) + hostPath.slice(spec.home.length) : hostPath;
+}
+
 /**
  * `docker run` arguments for a box. The box runs as the workspace uid with
  * every capability dropped, cannot gain privileges, and sees only the
- * workspace home (at the same path as on the host, so git worktree pointers
- * stay valid) and its run directory. The Docker socket is never mounted.
+ * workspace home and its run directory. The Docker socket is never mounted.
+ *
+ * The home is mounted twice: at `/home/<user>`, which is `$HOME` and where
+ * terminals and agents work, and at the path it has on the host, which the
+ * runner uses for its own commands and which keeps the absolute pointers
+ * git writes into worktrees valid whichever way they were created.
  */
 export function buildRunArgs(spec: BoxSpec, image: string): string[] {
 	const args = [
@@ -32,12 +48,16 @@ export function buildRunArgs(spec: BoxSpec, image: string): string[] {
 		`yard.workspace=${spec.workspaceId}`,
 		"--label",
 		`yard.kind=${spec.kind}`,
+		"--label",
+		`yard.layout=${BOX_LAYOUT}`,
 		"-e",
-		`HOME=${spec.home}`,
+		`HOME=${boxHome(spec)}`,
 		"-e",
 		`USER=${spec.user}`,
 		"-w",
-		spec.workdir,
+		toBoxPath(spec, spec.workdir),
+		"-v",
+		`${spec.home}:${boxHome(spec)}`,
 		"-v",
 		`${spec.home}:${spec.home}`,
 		"-v",
@@ -82,6 +102,10 @@ export class DockerDriver implements BoxDriver {
 		return "/run/yard";
 	}
 
+	boxPath(spec: BoxSpec, hostPath: string): string {
+		return toBoxPath(spec, hostPath);
+	}
+
 	async running(id: string): Promise<boolean> {
 		const res = await this.exec0(["docker", "inspect", "-f", "{{.State.Running}}", containerName(id)]);
 		return res.code === 0 && res.stdout.trim() === "true";
@@ -95,17 +119,21 @@ export class DockerDriver implements BoxDriver {
 		} catch {
 			// Not root (development): the box user may not be able to write here.
 		}
-		writeFileSync(join(spec.runDir, "etc", "passwd"), `root:x:0:0:root:/root:/bin/sh\n${spec.user}:x:${spec.uid}:${spec.gid}:Yard workspace:${spec.home}:/bin/bash\n`, { mode: 0o644 });
+		writeFileSync(join(spec.runDir, "etc", "passwd"), `root:x:0:0:root:/root:/bin/sh\n${spec.user}:x:${spec.uid}:${spec.gid}:Yard workspace:${boxHome(spec)}:/bin/bash\n`, { mode: 0o644 });
 		writeFileSync(join(spec.runDir, "etc", "group"), `root:x:0:\n${spec.group}:x:${spec.gid}:\n`, { mode: 0o644 });
 	}
 
 	async ensure(spec: BoxSpec): Promise<void> {
 		this.prepareRunDir(spec);
-		const state = await this.exec0(["docker", "inspect", "-f", "{{.State.Running}}", containerName(spec.id)]);
-		if (state.code === 0 && state.stdout.trim() === "true") return;
+		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}} {{index .Config.Labels "yard.layout"}}', containerName(spec.id)]);
 		if (state.code === 0) {
-			const started = await this.exec0(["docker", "start", containerName(spec.id)]);
-			if (started.code === 0) return;
+			const [running, layout] = state.stdout.trim().split(" ");
+			if (layout === BOX_LAYOUT) {
+				if (running === "true") return;
+				const started = await this.exec0(["docker", "start", containerName(spec.id)]);
+				if (started.code === 0) return;
+			}
+			// Left over from an older runner, or it will not start: make a new one. Nothing is lost, the files live in the mounted home.
 			await this.exec0(["docker", "rm", "-f", containerName(spec.id)]);
 		}
 		const run = await this.exec0(["docker", ...buildRunArgs(spec, this.image)]);
@@ -127,6 +155,7 @@ export class DockerDriver implements BoxDriver {
 			stdout: proc.stdout as ReadableStream<Uint8Array>,
 			stderr: proc.stderr as ReadableStream<Uint8Array>,
 			write: interactive ? (data) => void proc.stdin?.write(data) : undefined,
+			drain: interactive ? async () => void (await proc.stdin?.flush()) : undefined,
 			closeStdin: interactive ? () => void proc.stdin?.end() : undefined,
 			exited: proc.exited,
 			kill: (signal) => proc.kill(signal),

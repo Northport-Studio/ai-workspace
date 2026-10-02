@@ -1,0 +1,108 @@
+<script lang="ts" module>
+	import { KIND_GLYPH, KIND_LABEL, TEXT_KINDS, type TextKind } from "@yard/shared/doc";
+
+	export interface BlockMenuTarget {
+		/** What the block is now; null for one that is not text (a divider, an attachment). */
+		kind: TextKind | null;
+		/** Set for an image, a file or a link card. */
+		attachment: "image" | "file" | "link" | null;
+		/** A paragraph that is nothing but a web link: it can be shown as a card. */
+		linkOnly: boolean;
+		canMoveUp: boolean;
+		canMoveDown: boolean;
+		/** Files can be uploaded into this document. */
+		canAttach: boolean;
+	}
+</script>
+
+<script lang="ts">
+	import { cx, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
+
+	interface Props {
+		/** The block handle the menu hangs off. */
+		anchor: HTMLElement | null;
+		target: BlockMenuTarget;
+		onturn: (kind: TextKind) => void;
+		/** A link paragraph becomes a card, or a card a paragraph. */
+		oncard: () => void;
+		/** Open an image or a link, download a file. */
+		onopen: () => void;
+		onattach: () => void;
+		onduplicate: () => void;
+		onmove: (direction: -1 | 1) => void;
+		ondelete: () => void;
+		onclose: () => void;
+	}
+
+	let { anchor, target, onturn, oncard, onopen, onattach, onduplicate, onmove, ondelete, onclose }: Props = $props();
+
+	let turning = $state(false);
+	let body = $state<HTMLDivElement>();
+
+	// The other list of choices replaced the one that had focus.
+	$effect(() => {
+		void turning;
+		const first = body?.querySelector<HTMLElement>('[role^="menuitem"]:not([disabled])');
+		queueMicrotask(() => first?.focus());
+	});
+
+	const OPEN = { image: "Open image", file: "Download", link: "Open link" };
+</script>
+
+{#snippet glyph(text: string)}
+	<!-- Letters in the mono face; the marks (bullet, box, quote) larger, as they are drawn in a note. -->
+	<span class={cx("grid h-[20px] w-[24px] flex-none place-items-center rounded-[5px] bg-hover-3 text-fg-3", /^[\w.<>/]+$/.test(text) ? "font-mono text-[10.5px]" : "text-[14px] leading-none")} aria-hidden="true">{text}</span>
+{/snippet}
+
+<Menu {anchor} placement="bottom-start" width={216} label="Block options" {onclose}>
+	<div bind:this={body} class="contents">
+		{#if turning}
+			<!-- Choosing a row here closes the menu; going back does not. -->
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<div class="contents" onclick={(event) => event.stopPropagation()}>
+				<MenuItem onselect={() => (turning = false)}>
+					{#snippet leading()}<span class="w-[24px] flex-none text-center text-fg-4" aria-hidden="true">‹</span>{/snippet}
+					<span class="text-fg-3">Turn into</span>
+				</MenuItem>
+			</div>
+			<MenuDivider />
+			{#each TEXT_KINDS as kind (kind)}
+				<MenuItem checked={target.kind === kind} onselect={() => onturn(kind)}>
+					{#snippet leading()}{@render glyph(KIND_GLYPH[kind])}{/snippet}
+					{KIND_LABEL[kind]}
+				</MenuItem>
+			{/each}
+		{:else}
+			{#if target.kind}
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+				<div class="contents" onclick={(event) => event.stopPropagation()}>
+					<MenuItem onselect={() => (turning = true)}>
+						<span class="flex items-center gap-[8px]">
+							<span class="min-w-0 flex-1">Turn into</span>
+							<span class="truncate text-[11.5px] text-fg-4">{KIND_LABEL[target.kind]}</span>
+							<span class="text-fg-4" aria-hidden="true">›</span>
+						</span>
+					</MenuItem>
+				</div>
+			{/if}
+			{#if target.linkOnly}
+				<MenuItem onselect={oncard}>Show as card</MenuItem>
+			{/if}
+			{#if target.attachment}
+				<MenuItem onselect={onopen}>{OPEN[target.attachment]}</MenuItem>
+				{#if target.attachment === "link"}
+					<MenuItem onselect={oncard}>Show as link</MenuItem>
+				{/if}
+			{/if}
+			{#if target.canAttach}
+				<MenuItem onselect={onattach}>Attach image or file below…</MenuItem>
+			{/if}
+			<MenuDivider />
+			<MenuItem onselect={onduplicate}>Duplicate</MenuItem>
+			<MenuItem disabled={!target.canMoveUp} onselect={() => onmove(-1)}>Move up</MenuItem>
+			<MenuItem disabled={!target.canMoveDown} onselect={() => onmove(1)}>Move down</MenuItem>
+			<MenuDivider />
+			<MenuItem tone="danger" onselect={ondelete}>Delete</MenuItem>
+		{/if}
+	</div>
+</Menu>

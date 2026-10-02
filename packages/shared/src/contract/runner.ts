@@ -39,6 +39,8 @@ export const CreatedRunner = z
 		/** One line that downloads the runner and starts it: macOS / Linux (`curl … | sh`) and Windows (PowerShell). */
 		installCommand: z.string(),
 		installCommandWindows: z.string(),
+		/** Running it as a container instead: the compose file (also served at `url`) and the two variables it needs. */
+		compose: z.object({ url: z.string(), file: z.string(), env: z.string() }),
 	})
 	.meta({ id: "CreatedRunner" });
 
@@ -66,6 +68,8 @@ export const RunnerReleases = z
 			.nullable(),
 		/** The public install scripts, which download `latest`. */
 		installScript: z.object({ sh: z.string(), ps1: z.string() }),
+		/** The runner as a container, for hosts that deploy a compose file. */
+		composeFile: z.string(),
 	})
 	.meta({ id: "RunnerReleases" });
 export type RunnerReleases = z.infer<typeof RunnerReleases>;

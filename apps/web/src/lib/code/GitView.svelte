@@ -22,7 +22,10 @@
 
 <div class="flex flex-col gap-[12px]" data-git-view={container.slug}>
 	{#each repos as repo (repo.slug)}
-		{#if repo.mode === "worktree"}
+		{#if repo.worktreeRemoved}
+			<!-- Cleaned up when the container was done; starting the container again checks it out from the remote. -->
+			<GitCard repo={repo.fullName} branch={`${repo.branch} · checkout removed`} additions={repo.additions} deletions={repo.deletions} readonly actionLabel={repo.pr?.state === "merged" ? "Merged" : "Done"} onaction={() => {}} />
+		{:else if repo.mode === "worktree"}
 			<WorktreeCard {workspaceId} {container} {repo} {readOnly} {toast} />
 		{:else}
 			<GitCard repo={repo.fullName} branch={`${repo.branch} · read-only`} additions={0} deletions={0} readonly actionLabel="Read-only" onaction={() => {}} />

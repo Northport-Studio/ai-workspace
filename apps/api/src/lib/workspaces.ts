@@ -138,6 +138,80 @@ export class Workspaces {
 		}
 	}
 
+	/**
+	 * Moves a workspace to another runner while its current one is online: the
+	 * home is copied straight across (no bucket involved), and only once the
+	 * new runner has all of it does the workspace switch over. Until then it
+	 * stays where it is, so a failed copy loses nothing. Runs in the
+	 * background; the row's status says how it went.
+	 */
+	async move(row: WorkspaceRow, target: Pick<RunnerRow, "id" | "name">): Promise<void> {
+		const { links } = this.deps;
+		const sourceId = row.runnerId;
+		if (!sourceId) return;
+		try {
+			await links.call(target.id, "workspace.provision", { workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu && (links.capabilities(target.id)?.gpu.length ?? 0) > 0 }, { timeoutMs: 180_000 });
+			await this.copy(row.id, sourceId, target.id);
+			const updated = await this.set(row.id, { runnerId: target.id, status: "ready", error: null, archivedAt: null });
+			if (updated) this.announce(updated);
+			// The old machine lets go last. Its copy stays in that runner's archive directory for a while.
+			await links.call(sourceId, "workspace.archive", { workspaceId: row.id, moved: true }, { timeoutMs: 10 * 60_000 }).catch((err) => {
+				console.error(JSON.stringify({ tag: "workspace_move_cleanup_failed", workspaceId: row.id, runnerId: sourceId, error: String(err instanceof Error ? err.message : err) }));
+			});
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			console.error(JSON.stringify({ tag: "workspace_move_failed", workspaceId: row.id, from: sourceId, to: target.id, error: message }));
+			await links.call(target.id, "workspace.remove", { workspaceId: row.id }).catch(() => {});
+			// Still on its old runner, untouched.
+			const updated = await this.set(row.id, { status: "ready", error: `Moving to ${target.name} did not work: ${message}`.slice(0, 300) });
+			if (updated) this.announce(updated);
+		}
+	}
+
+	/** Relays the export stream of one runner into the import stream of another. Resolves with the bytes copied. */
+	private async copy(workspaceId: string, sourceId: string, targetId: string): Promise<number> {
+		const { links } = this.deps;
+		const out = await links.openStream(sourceId, "workspace.export", { workspaceId }, { timeoutMs: 180_000 });
+		const into = await links.openStream(targetId, "workspace.import", { workspaceId }, { timeoutMs: 180_000 }).catch((err) => {
+			out.close();
+			throw err;
+		});
+		return new Promise<number>((resolve, reject) => {
+			let settled = false;
+			const settle = (error: Error | null, bytes = 0) => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(timer);
+				out.close();
+				into.close();
+				if (error) reject(error);
+				else resolve(bytes);
+			};
+			const timer = setTimeout(() => settle(new Error("the copy took longer than an hour")), 60 * 60_000);
+			timer.unref?.();
+			out.onData((chunk) => {
+				const c = chunk as { type?: string; message?: string };
+				if (c.type === "data") into.write(chunk);
+				else if (c.type === "end") into.write({ type: "end" });
+				else if (c.type === "error") settle(new Error(c.message ?? "the current runner could not pack the workspace"));
+			});
+			into.onData((chunk) => {
+				const c = chunk as { type?: string; message?: string; bytes?: number };
+				if (c.type === "ack") out.write(chunk);
+				else if (c.type === "done") settle(null, c.bytes ?? 0);
+				else if (c.type === "error") settle(new Error(c.message ?? "the new runner could not unpack the workspace"));
+			});
+			// A stream that ends without its last word means the runner went away.
+			out.onEnd((info) => {
+				if (info.error) settle(new Error("the current runner disconnected during the copy"));
+			});
+			into.onEnd((info) => {
+				// The final chunk and the end arrive together; let the chunk win.
+				setTimeout(() => settle(new Error(info.error ? "the new runner disconnected during the copy" : "the copy ended early")), 50);
+			});
+		});
+	}
+
 	private readonly mirroring = new Map<string, ReturnType<typeof setTimeout>>();
 
 	/**

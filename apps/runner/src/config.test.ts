@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { loadConfig } from "./config.ts";
 import { scrub, redact } from "./log.ts";
-import { configPath, loadPersistedConfig, savePersistedConfig } from "./persist.ts";
+import { dropPrivileges } from "./box/process.ts";
+import { configPath, loadPersistedConfig, savePersistedConfig, updatePersistedConfig } from "./persist.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "yard-runner-"));
 
@@ -24,6 +25,30 @@ describe("runner config", () => {
 		expect(loadPersistedConfig(dataDir)?.token).toBe("secret-token-value");
 		expect(loadConfig({ RUNNER_DATA_DIR: dataDir }).apiUrl).toBe("http://localhost:8787");
 		expect(readFileSync(configPath(dataDir), "utf8")).toContain("enrolledAt");
+	});
+
+	test("docker is the mode unless direct was chosen at install, and choosing it survives enrolment", () => {
+		const dataDir = tmp();
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir })).toMatchObject({ mode: "docker", driver: "docker", unsafeNoIsolation: false });
+
+		updatePersistedConfig(dataDir, { mode: "direct" });
+		updatePersistedConfig(dataDir, { apiUrl: "https://api.example.com", token: "yrn_token", enrolledAt: "2026-01-01T00:00:00Z" });
+		expect(loadPersistedConfig(dataDir)).toMatchObject({ mode: "direct", token: "yrn_token" });
+		// Direct mode is the process driver, allowed because a person confirmed it. Not root here, so no per-workspace users.
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir })).toMatchObject({ mode: "direct", driver: "process", unsafeNoIsolation: true, posixMode: "off" });
+		// The environment wins over the saved choice (a container is configured only by its environment).
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_MODE: "docker" })).toMatchObject({ mode: "docker", driver: "docker" });
+		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_MODE: "sideways" })).toThrow();
+	});
+
+	test("a runner can be configured by its environment alone", () => {
+		const config = loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_API_URL: "https://api.example.com/", RUNNER_TOKEN: "yrn_env", RUNNER_AUTO_UPDATE: "1" });
+		expect(config).toMatchObject({ apiUrl: "https://api.example.com", token: "yrn_env", autoUpdate: true, keepAwake: true });
+		expect(loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_KEEP_AWAKE: "0" }).keepAwake).toBe(false);
+	});
+
+	test("in direct mode with POSIX users, commands are dropped to the workspace user before they run", () => {
+		expect(dropPrivileges(62001, 61001)).toEqual(["setpriv", "--reuid=62001", "--regid=61001", "--clear-groups", "--no-new-privs", "--"]);
 	});
 
 	test("registered secrets are scrubbed from log lines", () => {

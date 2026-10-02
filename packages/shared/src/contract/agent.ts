@@ -152,6 +152,8 @@ export const ContainerRepo = z
 		dirty: z.number().int(),
 		pushed: z.boolean(),
 		unpushed: z.number().int(),
+		/** The checkout was deleted when the container was done; it comes back when the container is started again. */
+		worktreeRemoved: z.boolean(),
 		pr: ContainerPr.nullable(),
 	})
 	.meta({ id: "ContainerRepo" });

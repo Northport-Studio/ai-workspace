@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Link } from "./link.ts";
+import { RpcRegistry } from "./rpc.ts";
 import { createTestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 
@@ -120,5 +122,54 @@ describe("official runners", () => {
 		const rows = await strict.api.deps.db.query.runner.findMany();
 		expect(JSON.stringify(rows)).not.toContain(created.token);
 		await strict.stop();
+	});
+});
+
+describe("keeping the link alive", () => {
+	/** A stand-in API: welcomes the runner, then stays quiet. It never pings; it answers pings only when told to. */
+	function quietApi(answerPings: boolean) {
+		let connections = 0;
+		const server = Bun.serve({
+			port: 0,
+			fetch(req, srv) {
+				return srv.upgrade(req) ? undefined : new Response("no", { status: 400 });
+			},
+			websocket: {
+				open() {
+					connections++;
+				},
+				message(ws, raw) {
+					const message = JSON.parse(String(raw)) as { type: string; t?: number };
+					if (message.type === "hello") ws.send(JSON.stringify({ type: "welcome", runnerId: "rnr_quiet", serverTime: new Date().toISOString() }));
+					else if (message.type === "ping" && answerPings) ws.send(JSON.stringify({ type: "pong", t: message.t }));
+				},
+			},
+		});
+		return { url: `http://localhost:${server.port}`, connections: () => connections, stop: () => server.stop(true) };
+	}
+	const capabilities = () => ({ os: "linux", arch: "x64", hostname: "test", cpus: 1, memBytes: 1, docker: null, gpu: [], driver: "process" as const, posixMode: "off" as const }) as never;
+	const timings = { backoffMinMs: 20, pingEveryMs: 40, silenceMs: 200, watchdogEveryMs: 20 };
+
+	test("an idle link stays up on the runner's own pings", async () => {
+		const api = quietApi(true);
+		const link = new Link({ apiUrl: api.url, token: "t", registry: new RpcRegistry(), capabilities, ...timings });
+		link.start();
+		await link.waitUntilConnected(5000);
+		// Several silence windows pass with nothing to do.
+		await new Promise((resolve) => setTimeout(resolve, 900));
+		expect(link.connected).toBe(true);
+		expect(api.connections()).toBe(1);
+		link.stop();
+		api.stop();
+	});
+
+	test("a link that went dead is dropped and dialled again", async () => {
+		const api = quietApi(false);
+		const link = new Link({ apiUrl: api.url, token: "t", registry: new RpcRegistry(), capabilities, ...timings });
+		link.start();
+		await link.waitUntilConnected(5000);
+		await until(() => api.connections() >= 3, 8000, "reconnects after silence");
+		link.stop();
+		api.stop();
 	});
 });

@@ -16,7 +16,7 @@
 	const percent = $derived(Math.round(Math.min(1, Math.max(0, progress)) * 100));
 </script>
 
-<div class="flex flex-col gap-[5px] rounded-[12px] border border-line-soft bg-surface-3 p-[12px] leading-[normal]">
+<div class="flex h-full flex-col gap-[5px] overflow-hidden rounded-[12px] border border-line-soft bg-surface-3 p-[12px] leading-[normal]">
 	<span class="font-mono text-[10px] text-fg-4">FILE</span>
 	<span class="break-words text-[13px] font-medium">{name}</span>
 	<span class="truncate font-mono text-[11px] text-fg-4">

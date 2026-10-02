@@ -2,12 +2,19 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
+/** How workspaces run on this machine: each in its own Docker container, or as plain processes on the machine itself. */
+export const RunnerMode = z.enum(["docker", "direct"]);
+export type RunnerMode = z.infer<typeof RunnerMode>;
+
 const PersistedConfig = z.object({
-	apiUrl: z.string(),
-	token: z.string(),
-	enrolledAt: z.string(),
+	/** Absent until `enroll`: the mode is chosen first. */
+	apiUrl: z.string().optional(),
+	token: z.string().optional(),
+	enrolledAt: z.string().optional(),
 	/** Set by `setup` when it builds the GPU image, so `start` uses it without an environment variable. */
 	boxImage: z.string().optional(),
+	/** Chosen at install. `direct` was confirmed by a person who read that it is not containerized. */
+	mode: RunnerMode.optional(),
 });
 export type PersistedConfig = z.infer<typeof PersistedConfig>;
 
@@ -34,4 +41,11 @@ export function writeFileAtomic(file: string, contents: string, mode = 0o600): v
 
 export function savePersistedConfig(dataDir: string, config: PersistedConfig): void {
 	writeFileAtomic(configPath(dataDir), `${JSON.stringify(config, null, 2)}\n`);
+}
+
+/** Changes some fields and keeps the rest. */
+export function updatePersistedConfig(dataDir: string, patch: Partial<PersistedConfig>): PersistedConfig {
+	const next = { ...(loadPersistedConfig(dataDir) ?? {}), ...patch };
+	savePersistedConfig(dataDir, next);
+	return next;
 }

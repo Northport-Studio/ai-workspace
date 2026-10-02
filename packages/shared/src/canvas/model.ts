@@ -126,6 +126,26 @@ export const DEFAULT_WIDTH: Record<BlockType, number> = {
 };
 export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270 };
 
+/** Smallest size a block can be resized to: its label row and a line or two of content stay readable. */
+export const MIN_SIZE: Record<BlockType, { w: number; h: number }> = {
+	note: { w: 180, h: 80 },
+	image: { w: 120, h: 90 },
+	file: { w: 180, h: 80 },
+	link: { w: 180, h: 80 },
+	repo: { w: 220, h: 132 },
+	code: { w: 220, h: 110 },
+	context: { w: 200, h: 130 },
+	container: { w: 280, h: 160 },
+	chatlog: { w: 220, h: 96 },
+	setup: { w: 260, h: 160 },
+};
+
+/** A box no smaller than the block type allows. */
+export function clampSize(type: BlockType, w: number, h: number): { w: number; h: number } {
+	const min = MIN_SIZE[type];
+	return { w: Math.max(min.w, w), h: Math.max(min.h, h) };
+}
+
 /** Frames are drawn beneath ordinary blocks. */
 export const zIndexOf = (type: BlockType): number => (type === "container" || type === "context" ? 1 : 3);
 

@@ -10,7 +10,8 @@ import type { HostExec } from "./exec.ts";
  */
 export interface ServiceEnv {
 	dataDir: string;
-	driver: string;
+	/** `docker` or `direct`, as chosen at install. */
+	mode: string;
 	posixMode: string;
 	boxImage: string;
 	/** The program to run, without the trailing `start`: the compiled binary, or `bun …/cli.ts` in development. */
@@ -44,7 +45,7 @@ function envPairs(env: ServiceEnv): Record<string, string> {
 		PATH: SERVICE_PATH,
 		HOME: homedir(),
 		RUNNER_DATA_DIR: env.dataDir,
-		RUNNER_DRIVER: env.driver,
+		RUNNER_MODE: env.mode,
 		RUNNER_POSIX_MODE: env.posixMode,
 		RUNNER_BOX_IMAGE: env.boxImage,
 		...env.extra,
@@ -77,6 +78,9 @@ ${vars}
 	<true/>
 	<key>ThrottleInterval</key>
 	<integer>5</integer>
+	<!-- Not a background job: its timers must fire on time to keep the link to the API alive. -->
+	<key>ProcessType</key>
+	<string>Interactive</string>
 	<key>StandardOutPath</key>
 	<string>${xml(log)}</string>
 	<key>StandardErrorPath</key>
@@ -153,6 +157,14 @@ export async function uninstallService(exec: HostExec): Promise<string | null> {
 	}
 	rmSync(file, { force: true });
 	return file;
+}
+
+/** Restarts the installed service so it runs the executable that is on disk now. False when no service is installed. */
+export async function restartService(exec: HostExec): Promise<boolean> {
+	if (!existsSync(serviceFile())) return false;
+	if (process.platform === "darwin") return (await exec(["launchctl", "kickstart", "-k", `${domain()}/${serviceLabel}`])).code === 0;
+	if (process.platform === "linux") return (await exec([...(isRoot() ? ["systemctl"] : ["systemctl", "--user"]), "restart", "yard-runner"])).code === 0;
+	return false;
 }
 
 /** launchd domain: the system for root, the logged-in user's GUI session otherwise. */

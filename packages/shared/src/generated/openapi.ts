@@ -10867,6 +10867,11 @@ export interface components {
             command: string;
             installCommand: string;
             installCommandWindows: string;
+            compose: {
+                url: string;
+                file: string;
+                env: string;
+            };
         };
         CreateRunnerBody: {
             name: string;
@@ -10881,6 +10886,7 @@ export interface components {
                 sh: string;
                 ps1: string;
             };
+            composeFile: string;
         };
         RunnerReleaseFile: {
             name: string;
@@ -11385,6 +11391,7 @@ export interface components {
             dirty: number;
             pushed: boolean;
             unpushed: number;
+            worktreeRemoved: boolean;
             pr: {
                 number: number;
                 url: string;

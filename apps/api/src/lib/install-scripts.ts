@@ -19,6 +19,9 @@ export function installSh(apiUrl: string): string {
 #   --token <token>   from Yard -> Runners -> Register runner (or YARD_TOKEN)
 #   --api <url>       another API than the one this script came from
 #   --dir <path>      where to put the executable (default: /usr/local/bin as root, ~/.yard/bin otherwise)
+#   --mode <mode>     docker (default, recommended: one container per workspace) or direct (no containers;
+#                     discouraged). Without it the runner asks, and explains what direct mode gives up.
+#   --yes             with --mode direct: skip the confirmation
 #   --no-service      run in the foreground instead of installing a launchd/systemd service
 #   --insecure        allow a plain-http API URL
 set -eu
@@ -34,6 +37,8 @@ while [ $# -gt 0 ]; do
 		--api) API="$2"; shift 2 ;;
 		--dir) DIR="$2"; shift 2 ;;
 		--no-service) SERVICE=0; shift ;;
+		--mode) case "$2" in docker|direct) EXTRA="$EXTRA --mode $2" ;; *) echo "unknown mode: $2 (docker or direct)" >&2; exit 1 ;; esac; shift 2 ;;
+		--yes) EXTRA="$EXTRA --yes"; shift ;;
 		--insecure) EXTRA="$EXTRA --insecure"; shift ;;
 		*) echo "unknown option: $1" >&2; exit 1 ;;
 	esac
@@ -135,11 +140,69 @@ if (-not $Token) {
 `;
 }
 
-/** The one-liners shown next to a new runner's token. */
-export function installCommands(apiUrl: string, token: string): { sh: string; ps1: string } {
+/**
+ * `GET /runner-compose.yml`: the runner as one container, for hosts that
+ * deploy a compose file (Coolify, Portainer, plain `docker compose`). Two
+ * variables configure it: RUNNER_TOKEN and RUNNER_API_URL.
+ *
+ * The container is a plain Debian image that fetches the Docker CLI and the
+ * newest runner build from this API when it starts, so there is no image to
+ * publish or keep in step, and restarting it is how it updates.
+ */
+export function runnerCompose(apiUrl: string): string {
+	const api = safeUrl(apiUrl.replace(/\/$/, ""));
+	return `# Yard runner as a container (Coolify, Portainer, or: docker compose -f runner-compose.yml up -d).
+#
+# Set these where you deploy it:
+#   RUNNER_TOKEN     the token from Yard -> Runners -> Register runner
+#   RUNNER_API_URL   the Yard API to connect to (default: ${api})
+#
+# Workspaces still run one container each: the runner starts them as
+# siblings through the host's Docker socket, which is why the socket is
+# mounted here (into the runner only, never into a workspace container).
+# Workspace files live in /var/lib/yard on the host. That path has to be the
+# same inside and outside this container, because the workspace containers
+# mount it by its host path. For a Linux host with Docker Engine.
+services:
+  yard-runner:
+    image: buildpack-deps:bookworm-curl
+    restart: unless-stopped
+    environment:
+      RUNNER_API_URL: \${RUNNER_API_URL:-${api}}
+      RUNNER_TOKEN: \${RUNNER_TOKEN:?set RUNNER_TOKEN to the token from Yard -> Runners -> Register runner}
+      RUNNER_DATA_DIR: /var/lib/yard
+      RUNNER_MODE: docker
+      # Workspace files are owned by per-workspace numeric ids; no accounts are created on the host.
+      RUNNER_POSIX_MODE: numeric
+      # Installs a newer runner build by itself, between jobs. Restarting the container also fetches the newest one.
+      RUNNER_AUTO_UPDATE: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/yard:/var/lib/yard
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        # The Docker CLI and its build plugin; the daemon is the host's, through the socket.
+        if ! command -v docker >/dev/null 2>&1; then
+          case "$$(uname -m)" in x86_64) ARCH=amd64 ;; *) ARCH=arm64 ;; esac
+          curl -fsSL "https://download.docker.com/linux/static/stable/$$(uname -m)/docker-27.5.1.tgz" | tar -xz -C /usr/local/bin --strip-components=1 docker/docker
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          curl -fsSL "https://github.com/docker/buildx/releases/download/v0.19.3/buildx-v0.19.3.linux-$$ARCH" -o /usr/local/lib/docker/cli-plugins/docker-buildx
+          chmod 755 /usr/local/lib/docker/cli-plugins/docker-buildx
+        fi
+        curl -fsSL "$$RUNNER_API_URL/install.sh" | sh -s -- --dir /usr/local/bin
+        exec yard-runner up
+`;
+}
+
+/** The one-liners shown next to a new runner's token, and what a compose deployment needs. */
+export function installCommands(apiUrl: string, token: string): { sh: string; ps1: string; composeUrl: string; composeEnv: string } {
 	const api = apiUrl.replace(/\/$/, "");
 	return {
 		sh: `curl -fsSL ${api}/install.sh | sh -s -- --token ${token}`,
 		ps1: `$env:YARD_TOKEN = "${token}"; irm ${api}/install.ps1 | iex`,
+		composeUrl: `${api}/runner-compose.yml`,
+		composeEnv: `RUNNER_API_URL=${api}\nRUNNER_TOKEN=${token}`,
 	};
 }

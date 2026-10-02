@@ -38,7 +38,7 @@ interface Ctr {
 	error: string | null;
 	chatId: string;
 	criteria: { done: number; total: number };
-	repos: { slug: string; commits: number; dirty: number; pushed: boolean; pr: { number: number; state: string } | null }[];
+	repos: { slug: string; commits: number; dirty: number; pushed: boolean; worktreeRemoved: boolean; pr: { number: number; state: string } | null }[];
 }
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
 const createContainer = (title: string, instructions: string) => e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title, instructions, blockIds: [], repos: [] } });
@@ -223,7 +223,9 @@ describe("a container from selection to merged pull request", () => {
 			await fit(alex, "[data-container-canvas]");
 			expect(await alex.locator("[data-local-edits]").count()).toBe(0);
 			const edit = async (text: string) => {
-				await card.locator("h2").dblclick();
+				// A click selects the note, a second one edits it in place (a double-click would open it full size).
+				await card.locator("h2").click();
+				await card.locator("h2").click();
 				await until("the card is being edited", () => card.locator(".ProseMirror").getAttribute("contenteditable"), (v) => v === "true");
 				await caretToEnd(alex, card.locator("h2"));
 				await alex.keyboard.type(` ${text}`);
@@ -345,15 +347,19 @@ describe("a container from selection to merged pull request", () => {
 			expect(await link.getAttribute("href")).toContain("/pull/");
 			expect(await alex.locator("[data-spec-actions]").innerText()).toContain("PRs open");
 			expect((await containerOf(idA)).repos[0]!.pr?.state).toBe("open");
+			// The bottom panel's Git rows list the worktree.
+			await alex.locator("footer").getByText("Git", { exact: true }).click();
+			const gitRow = alex.locator("[data-git-panel]").filter({ hasText: `northport/atlas · ${TITLE_A}` });
+			await gitRow.waitFor(T);
 			await specAction(alex, "Merge PRs").click();
 			await alex.locator("[role='dialog']").getByRole("button", { name: "Merge PRs" }).click();
 			await alex.locator("[data-pr-link='merged']").waitFor(T);
 			await specAction(alex, "Delete container").waitFor(T);
 			await specAction(alex, "View merged PRs").waitFor(T);
 			expect((await containerOf(idA)).repos[0]!.pr?.state).toBe("merged");
-			// The bottom panel's Git rows list the worktree.
-			await alex.locator("footer").getByText("Git", { exact: true }).click();
-			await alex.locator("[data-git-panel]").filter({ hasText: `northport/atlas · ${TITLE_A}` }).waitFor(T);
+			// "Delete container worktrees when done": the merge was the moment. The checkout is gone, the container is not.
+			await until("the merged checkout is removed", () => containerOf(idA), (c) => c.repos[0]!.worktreeRemoved);
+			await until("its row leaves the Git panel", () => gitRow.count(), (n) => n === 0);
 			await alex.locator("[data-panel='git'] [aria-label='Close panel']").click();
 		}),
 		120_000,

@@ -46,12 +46,16 @@ export interface CanvasHost {
 	askAbout(blockIds: string[]): void;
 	/** Lists reusable contexts from the org's other workspaces (for the Context setup block). */
 	loadContexts(): Promise<{ workspaceName: string; blockId: string; title: string; blocks: unknown[]; notes: Record<string, string> }[]>;
-	/** Repositories that can be added to this canvas (for the Repo setup block). */
+	/** Repositories that can be added to this canvas (for the repository menu). */
 	loadRepos(): Promise<RepoOption[]>;
-	/** Mounts a repository in the workspace; resolves to what the repo block needs. */
-	addRepo(id: string): Promise<{ repoId: string; slug: string; title: string; branch: string }>;
+	/**
+	 * Mounts a repository in the workspace; resolves to what the repo block needs.
+	 * It waits for the clone unless `wait` is false: then it resolves as soon as the
+	 * runner has started cloning, and the repo block shows the progress.
+	 */
+	addRepo(id: string, options?: MountOptions): Promise<MountedRepoInfo>;
 	/** Creates a new repository on GitHub and mounts it. Absent when that is not possible. */
-	createRepo?(name: string): Promise<{ repoId: string; slug: string; title: string; branch: string }>;
+	createRepo?(name: string, options?: MountOptions): Promise<MountedRepoInfo>;
 	/** Live facts about a container, for its block on the canvas. Null while unknown. */
 	containerInfo(containerId: string): ContainerInfo | null;
 	/** The selection changed (the chat uses it as context). */
@@ -76,8 +80,29 @@ export interface CanvasHost {
 
 export interface RepoOption {
 	id: string;
+	/** `owner/name`. */
 	label: string;
+	/** One line about it: its description, or its visibility and default branch. */
 	description: string;
+	private?: boolean;
+	/** The repository's own description on GitHub, when it has one. */
+	about?: string;
+	/** Default branch. */
+	branch?: string;
+}
+
+/** What a repo block needs to know about a repository mounted in the workspace. */
+export interface MountedRepoInfo {
+	repoId: string;
+	slug: string;
+	/** `owner/name`. */
+	title: string;
+	branch: string;
+}
+
+export interface MountOptions {
+	/** False: do not wait for the clone to finish. */
+	wait?: boolean;
 }
 
 export interface ContainerInfo {

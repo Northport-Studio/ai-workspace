@@ -3,7 +3,7 @@ import type { components } from "@yard/shared/client";
 import { getContext, setContext } from "svelte";
 import { goto } from "$app/navigation";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
-import type { CanvasHost, CanvasPerson, ContainerInfo, RepoOption } from "#lib/canvas/host.ts";
+import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption } from "#lib/canvas/host.ts";
 import { ChatRegistry, type ChatController, type ChatScope } from "#lib/chat/chat.svelte.ts";
 import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
 import { API_URL } from "#lib/env.ts";
@@ -132,9 +132,9 @@ export class WorkspaceSession {
 	/** Repositories the Repo setup block offers: the organization's connected repositories. */
 	loadRepos: () => Promise<RepoOption[]> = () => this.#repos().loadRepos();
 	/** Mounts a repository in the workspace and waits for the clone. */
-	addRepo: (id: string) => Promise<MountedRepo> = (id) => this.#repos().addRepo(id);
+	addRepo: (id: string, options?: MountOptions) => Promise<MountedRepo> = (id, options) => this.#repos().addRepo(id, options);
 	/** Creates a repository on GitHub and mounts it. Null hides the option. */
-	createRepo: ((name: string) => Promise<MountedRepo>) | null = (name) => this.#repos().createRepo(name);
+	createRepo: ((name: string, options?: MountOptions) => Promise<MountedRepo>) | null = (name, options) => this.#repos().createRepo(name, options);
 
 	#repos(): RepoHost {
 		const ws = this.workspace;
@@ -521,7 +521,7 @@ export class WorkspaceSession {
 			return (await unwrap(api.GET("/v1/orgs/{org}/contexts", { params: { path: { org: ws.orgId }, query: { exclude: ws.id } } }))).contexts;
 		},
 		loadRepos: () => session.loadRepos(),
-		addRepo: (id) => session.addRepo(id),
+		addRepo: (id, options) => session.addRepo(id, options),
 		get createRepo() {
 			return session.createRepo ?? undefined;
 		},

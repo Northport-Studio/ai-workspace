@@ -90,6 +90,7 @@ export class Containers {
 				dirty: link.stats?.dirty ?? 0,
 				pushed: link.stats?.pushed ?? false,
 				unpushed: link.stats?.unpushed ?? 0,
+				worktreeRemoved: !!link.stats?.removed,
 				pr: link.prNumber && link.prUrl && link.prState ? { number: link.prNumber, url: link.prUrl, state: link.prState } : null,
 			})),
 			additions: row.additions,
@@ -250,6 +251,7 @@ export class Containers {
 		this.runnerOf(ws);
 		await agents.resolve(actor.id, choice, await agents.defaultsFor(ws, row));
 		if (row.status !== "ready") assertTransition(row.status, "ready");
+		await this.restoreWorktrees(row);
 		const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id, ...(choice.provider ? { provider: choice.provider, model: choice.model ?? null, effort: choice.effort ?? null } : {}) });
 		await this.syncBlock(next);
 		await chats.send(chatRow, actor, { text: "", ...choice }, "implement");
@@ -270,7 +272,50 @@ export class Containers {
 	async markDone(row: ContainerRow): Promise<ContainerRow> {
 		assertTransition(row.status, "done");
 		if (this.deps.chats.isRunning((await this.deps.chats.ensure(row.workspaceId, row.id)).id)) throw new RequestError(409, "agent_busy", "The agent is still working.");
-		return this.set(row.id, { status: "done", agentState: "idle" });
+		const next = await this.set(row.id, { status: "done", agentState: "idle" });
+		// Someone said it is finished: that, and a merged pull request, are the two moments checkouts are cleaned up.
+		await this.cleanupWorktrees(next, "clean");
+		return next;
+	}
+
+	/**
+	 * "Delete container worktrees when done". Runs when a person marks the
+	 * container done (`clean`: every checkout) and when a pull request is
+	 * merged (`merged`: that repository's checkout). The agent finishing on
+	 * its own does not count: its work still has to be reviewed and pushed.
+	 * A checkout with uncommitted or unpushed work is never removed.
+	 */
+	private async cleanupWorktrees(row: ContainerRow, which: "clean" | "merged"): Promise<void> {
+		const { db, links, chats } = this.deps;
+		try {
+			const ws = await this.workspaceOf(row);
+			if (!ws.deleteWorktreesWhenDone || !ws.runnerId || !links.isOnline(ws.runnerId)) return;
+			if (chats.isRunning((await chats.ensure(row.workspaceId, row.id)).id)) return;
+			await this.refresh(row);
+			const gone = (await this.repoRows(row.id)).filter(
+				({ link }) => link.mode === "worktree" && link.stats && !link.stats.removed && link.stats.dirty === 0 && link.stats.unpushed === 0 && (which === "clean" || link.prState === "merged"),
+			);
+			if (!gone.length) return;
+			await links.call(ws.runnerId, "container.dropWorktrees", { workspaceId: ws.id, slug: row.slug, repos: gone.map(({ link, repo: r }) => ({ slug: r.slug, branch: link.branch, deleteBranch: true })) }, { timeoutMs: 5 * 60_000 });
+			for (const { link, repo: r } of gone) await db.update(containerRepo).set({ stats: { ...link.stats!, removed: true } }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+			this.announce(row);
+		} catch (err) {
+			console.error(JSON.stringify({ tag: "worktree_cleanup_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) }));
+		}
+	}
+
+	/** Checks removed worktrees out again before the container is worked on. */
+	private async restoreWorktrees(row: ContainerRow): Promise<void> {
+		const { db, links } = this.deps;
+		const removed = (await this.repoRows(row.id)).filter(({ link }) => link.stats?.removed);
+		if (!removed.length) return;
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		await links.call(runnerId, "container.restoreWorktrees", { workspaceId: ws.id, slug: row.slug, repos: removed.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })) }, { timeoutMs: 5 * 60_000 });
+		for (const { link, repo: r } of removed) {
+			const { removed: _gone, ...stats } = link.stats!;
+			await db.update(containerRepo).set({ stats }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+		}
 	}
 
 	private async onTurnEnd(end: TurnEnd): Promise<void> {
@@ -446,6 +491,7 @@ export class Containers {
 			merged++;
 		}
 		if (!merged) throw new RequestError(409, "nothing_to_merge", "There is no open pull request to merge.");
+		await this.cleanupWorktrees(row, "merged");
 		const next = await this.byId(row.id);
 		this.announce(next!);
 		return next!;
@@ -456,6 +502,7 @@ export class Containers {
 		const row = await this.bySlug(workspaceId, slug);
 		if (!row) return;
 		await this.deps.db.update(containerRepo).set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, repoId)));
+		if (pr.state === "merged") await this.cleanupWorktrees(row, "merged");
 		this.announce(row);
 	}
 
@@ -464,11 +511,16 @@ export class Containers {
 		const { db, env, githubUsers } = this.deps;
 		const token = await githubUsers.token(actorId).catch(() => null);
 		if (!token) return;
+		let mergedNow = false;
 		for (const { link, repo: r } of await this.repoRows(row.id)) {
 			if (link.mode !== "worktree" || !link.prNumber) continue;
 			const pr = await findPull(env, token, r.fullName, link.branch).catch(() => null);
-			if (pr && pr.state !== link.prState) await db.update(containerRepo).set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+			if (!pr || pr.state === link.prState) continue;
+			await db.update(containerRepo).set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+			mergedNow ||= pr.state === "merged";
 		}
+		// Merged on GitHub itself: the same clean-up as merging from here.
+		if (mergedNow) await this.cleanupWorktrees(row, "merged");
 	}
 
 	/**

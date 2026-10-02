@@ -7,6 +7,7 @@
 		CodeLines,
 		ContainerBox,
 		ContextBox,
+		DropGhost,
 		EdgeLayer,
 		ExpandShell,
 		FileAttachmentBlock,
@@ -19,9 +20,11 @@
 		LocalEditsBar,
 		Marquee,
 		ModeSwitch,
+		NoteAttachment,
 		NoteBlock,
 		PresenceCursor,
 		RepoBlock,
+		RepoPicker,
 		RepoTree,
 		SelectionBar,
 		SetupBlock,
@@ -29,6 +32,7 @@
 		ZoomControl,
 		linkEdgePath,
 		sourceEdgePath,
+		REPO_PICKER_CREATE,
 		type BlockAction,
 		type CanvasEdge,
 		type CanvasMode,
@@ -39,7 +43,8 @@
 		type LinkedBlock,
 		type NotePreviewLine,
 		type RepoTreeNode,
-		type ResizeCorner,
+		type RepoPickerItem,
+		type ResizeGrip,
 	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
@@ -57,10 +62,34 @@
 		{ kind: "p", text: "Hannah's sketch shows a floating bar at the bottom of the grid; reuse BulkActionBar from the users screen rather than building a second one." },
 	];
 	const contextItems: ContextBoxItem[] = [
-		{ id: "ci1", kind: "note", title: "Tokens only", text: "Never raw hex." },
+		{ id: "ci1", kind: "note", title: "Tokens only", text: "Never raw hex.\nSpacing from the scale." },
 		{ id: "ci2", kind: "note", title: "Undo", text: "Destructive actions offer Undo." },
-		{ id: "ci3", kind: "image", title: "component-sheet.png" },
+		{ id: "ci3", kind: "image", title: "component-sheet.png", src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='120'%3E%3Crect width='230' height='120' fill='%23fbfaf8'/%3E%3Crect x='16' y='18' width='90' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='16' y='42' width='198' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='58' width='160' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='84' width='64' height='20' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E" },
 	];
+	/** One tile of every kind a context can hold. */
+	const contextKinds: ContextBoxItem[] = [
+		...contextItems,
+		{ id: "ci4", kind: "file", title: "asset-library-brief.pdf", meta: "2.4 MB · PDF" },
+		{ id: "ci5", kind: "link", title: "Support thread #4471", meta: "support.northport.dev" },
+		{ id: "ci6", kind: "code", title: "BulkActionBar.tsx", meta: "apps/web/src/users/BulkActionBar.tsx:1–14" },
+		{ id: "ci7", kind: "repo", title: "northport/atlas", meta: "main" },
+		{ id: "ci8", kind: "image", title: "still-uploading.png", lifted: true },
+	];
+
+	// ── RepoPicker ───────────────────────────────────────────────────────────
+	const pickerRepos: RepoPickerItem[] = [
+		{ id: "r1", name: "northport/atlas", private: true, description: "Web app, API and the design system", branch: "main", onCanvas: true },
+		{ id: "r2", name: "northport/mobile-app", private: true, description: "iOS and Android clients", branch: "develop" },
+		{ id: "r3", name: "northport/docs", private: false, branch: "main" },
+		{ id: "r4", name: "northport/infrastructure-and-deployment-automation", private: true, description: "Terraform modules, deploy pipelines and the runbooks that go with them", branch: "main" },
+		{ id: "r5", name: "northport/design-tokens", private: false, description: "Colour, type and spacing tokens", branch: "main" },
+	];
+	let pickerQuery = $state("");
+	let pickerActive = $state("r1");
+	let pickerCreating = $state(false);
+	let pickerName = $state("");
+	const pickerItems = $derived(pickerRepos.filter((repo) => `${repo.name} ${repo.description ?? ""}`.toLowerCase().includes(pickerQuery.trim().toLowerCase())));
+	const pickerShown = $derived(pickerItems.some((repo) => repo.id === pickerActive) || pickerActive === REPO_PICKER_CREATE ? pickerActive : (pickerItems[0]?.id ?? REPO_PICKER_CREATE));
 	const linked: LinkedBlock[] = [
 		{ id: "l1", kind: "link", title: "Support thread #4471" },
 		{ id: "cx1", kind: "context", title: "UI rules" },
@@ -89,7 +118,7 @@
 
 	// ── BlockFrame ───────────────────────────────────────────────────────────
 	let frameSelected = $state("fr2");
-	let lastResize = $state<ResizeCorner | null>(null);
+	let lastResize = $state<ResizeGrip | null>(null);
 
 	// ── SetupBlock ───────────────────────────────────────────────────────────
 	let newRepo = $state("");
@@ -215,7 +244,7 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge + grips, drop target, dimmed, local edit (amber badge)" surface="canvas">
+<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge + grips (corners and edges; double-click one to reset), drop target, dimmed, local edit, fixed height, being dragged" surface="canvas">
 	<div class="relative h-[250px] w-full">
 		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")}>
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
@@ -229,7 +258,8 @@
 			badge="IN 2 CONTAINERS"
 			resizable
 			onpointerdown={() => (frameSelected = "fr2")}
-			onresizestart={(corner) => (lastResize = corner)}
+			onresizestart={(grip) => (lastResize = grip)}
+			onresizereset={(grip) => (lastAction = `reset size from ${grip}`)}
 		>
 			{#snippet toolbar()}
 				<BlockActionBar actions={blockActions} onaction={(id) => (lastAction = id)} />
@@ -244,6 +274,12 @@
 		</BlockFrame>
 		<BlockFrame id="fr5" x={730} y={150} width={200} selected={false} badge="LOCAL EDIT" badgeTone="amber">
 			<LinkBlock title="Edited only in a container" url="figma.com/file/AL3" />
+		</BlockFrame>
+		<BlockFrame id="fr6" x={960} y={56} width={200} height={130} selected={false} resizable onresizestart={(grip) => (lastResize = grip)}>
+			<LinkBlock title="A height of its own: the content fills it" url="figma.com/file/AL3" />
+		</BlockFrame>
+		<BlockFrame id="fr7" x={1190} y={56} width={200} selected dragging>
+			<LinkBlock title="Being dragged" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<span class="absolute bottom-0 left-[10px] font-mono text-[11px] text-fg-4">last action: {lastAction} · last resize grip: {lastResize ?? "—"}</span>
 	</div>
@@ -272,7 +308,25 @@
 	<div class="w-[220px] self-start"><NoteBlock author="You" preview={[]} /></div>
 </Demo>
 
-<Demo name="ImageBlock" note="placeholder, uploading with progress, loaded, custom height" surface="canvas">
+<Demo name="NoteAttachment" note="blocks inside a note: image, image that is missing, file, link card; compact for the canvas" surface="paper">
+	<div class="flex w-[300px] flex-col gap-[8px] self-start">
+		<NoteAttachment
+			kind="image"
+			title="component-sheet.png"
+			src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='140'%3E%3Crect width='300' height='140' fill='%23ffffff'/%3E%3Crect x='18' y='20' width='110' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='18' y='46' width='264' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='18' y='62' width='200' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='18' y='96' width='70' height='22' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E"
+		/>
+		<NoteAttachment kind="image" title="hannah-sketch.png" meta="uploads/hannah-sketch.png" />
+		<NoteAttachment kind="file" title="support-export-4471.csv" meta="CSV · 48 KB" />
+		<NoteAttachment kind="link" title="Support thread #4471" meta="support.northport.dev/t/4471" />
+	</div>
+	<div class="flex w-[230px] flex-col gap-[5px] self-start">
+		<NoteAttachment kind="file" title="a-very-long-file-name-for-an-export-2026-10-02.pdf" meta="PDF · 2.4 MB" compact />
+		<NoteAttachment kind="link" title="Design doc" meta="example.com/design" compact />
+	</div>
+</Demo>
+
+<Demo name="ImageBlock" note="placeholder, uploading with progress, loaded, custom height, filling a resized block (scaled to fit)" surface="canvas">
+	<div class="h-[220px] w-[150px] self-start"><ImageBlock name="component-sheet.png" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='120'%3E%3Crect width='230' height='120' fill='%23fbfaf8'/%3E%3Crect x='16' y='18' width='90' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='16' y='42' width='198' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='58' width='160' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='84' width='64' height='20' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E" fill /></div>
 	<div class="w-[230px] self-start"><ImageBlock name="hannah-sketch.png" /></div>
 	<div class="w-[230px] self-start"><ImageBlock name="upload-9.png" uploading progress={0.62} /></div>
 	<div class="w-[230px] self-start">
@@ -304,7 +358,27 @@
 	<div class="w-[230px] self-start"><FileAttachmentBlock name="northport-asset-library-research-interviews-round-2.docx" size="412 KB" type="DOCX" /></div>
 </Demo>
 
-<Demo name="RepoBlock" note="idle, cloning, error" surface="canvas">
+<Demo name="RepoBlock" note="idle, cloning (still moves by its button), error, made taller: the top of the file tree" surface="canvas">
+	<div class="h-[300px] w-[280px] self-start">
+		<RepoBlock
+			name="northport/atlas"
+			branch="main"
+			highlights={2}
+			worktrees={1}
+			rows={[
+				{ path: "apps", name: "apps", dir: true, highlighted: true },
+				{ path: "docs", name: "docs", dir: true },
+				{ path: "packages", name: "packages", dir: true },
+				{ path: "scripts", name: "scripts", dir: true },
+				{ path: ".gitignore", name: ".gitignore", dir: false },
+				{ path: "README.md", name: "README.md", dir: false, highlighted: true },
+				{ path: "package.json", name: "package.json", dir: false },
+				{ path: "tsconfig.json", name: "tsconfig.json", dir: false },
+			]}
+			onexplore={() => (lastAction = "explore atlas")}
+		/>
+	</div>
+	<div class="h-[200px] w-[240px] self-start"><RepoBlock name="northport/docs" branch="main" highlights={0} worktrees={0} syncing rows={[]} rowsNote="The files show once the clone is done." onexplore={() => {}} /></div>
 	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} onexplore={() => (lastAction = "explore atlas")} /></div>
 	<div class="w-[280px] self-start"><RepoBlock name="northport/design-system" branch="main" highlights={0} worktrees={0} syncing onexplore={() => {}} /></div>
 	<div class="w-[280px] self-start">
@@ -312,7 +386,8 @@
 	</div>
 </Demo>
 
-<Demo name="FileBlock" note="plain lines, highlighted html with a line range, long path" surface="canvas">
+<Demo name="FileBlock" note="plain lines, highlighted html with a line range, long path, filling a resized block (scrolls)" surface="canvas">
+	<div class="h-[130px] w-[230px] self-start"><FileBlock path="users/BulkActionBar.tsx" repo="northport/atlas" html={bulkBarHtml.join("\n")} range=":1–6" /></div>
 	<div class="w-[290px] self-start"><FileBlock path="apps/web/src/users/BulkActionBar.tsx" repo="northport/atlas" lines={bulkBar.slice(0, 4)} /></div>
 	<div class="w-[290px] self-start"><FileBlock path="users/BulkActionBar.tsx" repo="northport/atlas" html={bulkBarHtml.slice(0, 4).join("\n")} range=":1–4" /></div>
 	<div class="w-[290px] self-start">
@@ -320,8 +395,9 @@
 	</div>
 </Demo>
 
-<Demo name="ContextBox" note="items, drop active, empty, clickable items" surface="canvas">
+<Demo name="ContextBox" note="solid card; a preview per kind (note, image, file, link, code, repo), one being dragged out; drop active; empty; clickable, draggable tiles" surface="canvas">
 	<div class="h-[230px] w-[300px]"><ContextBox title="UI rules" items={contextItems} /></div>
+	<div class="h-[320px] w-[420px]"><ContextBox title="Everything about bulk select" items={contextKinds} draggable onitemclick={(id) => (lastAction = `item ${id}`)} /></div>
 	<div class="h-[230px] w-[300px]"><ContextBox title="UI rules" items={contextItems} dropActive onitemclick={(id) => (lastAction = `item ${id}`)} /></div>
 	<div class="h-[230px] w-[300px]"><ContextBox title="Mobile guidelines" items={[]} /></div>
 </Demo>
@@ -347,7 +423,19 @@
 	</div>
 </Demo>
 
-<Demo name="ChatLogBlock" note="last lines by tone, long text, empty" surface="canvas">
+<Demo name="ChatLogBlock" note="last lines by tone, long text, empty, made taller (lines wrap and scroll)" surface="canvas">
+	<div class="h-[150px] w-[250px] self-start">
+		<ChatLogBlock
+			title="Bulk select in the asset library"
+			count={12}
+			wrap
+			lines={[
+				{ text: "› Use the floating bar from the sketch", tone: "user" },
+				{ text: "Working in this container. Local edits stay here unless you sync them.", tone: "muted" },
+				{ text: "09:14 Bulk select · Plan tasks across worktrees", tone: "accent" },
+			]}
+		/>
+	</div>
 	<div class="w-[290px] self-start">
 		<ChatLogBlock
 			title="Bulk select in the asset library"
@@ -406,6 +494,51 @@
 	</div>
 </Demo>
 
+<Demo name="RepoPicker" note="the toolbar's repository menu: search (try “docs”, arrow keys, Enter), on-canvas marker, adding, create open, loading, nothing connected" surface="canvas">
+	<div class="w-[348px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoPicker
+			items={pickerItems}
+			query={pickerQuery}
+			activeId={pickerShown}
+			canCreate
+			creating={pickerCreating}
+			newName={pickerName}
+			onquery={(value) => (pickerQuery = value)}
+			onactive={(id) => (pickerActive = id)}
+			onpick={(id) => (lastAction = `pick ${id}`)}
+			oncreateopen={() => {
+				pickerCreating = true;
+				if (pickerItems.length === 0) pickerName = pickerQuery.trim();
+			}}
+			oncreateclose={() => (pickerCreating = false)}
+			onnewname={(value) => (pickerName = value)}
+			oncreate={() => {
+				lastAction = `create ${pickerName}`;
+				pickerCreating = false;
+			}}
+		/>
+	</div>
+	<div class="w-[348px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoPicker items={pickerRepos.slice(0, 3)} query="" activeId="r2" busyId="r2" canCreate onquery={() => {}} onactive={() => {}} onpick={() => {}} />
+	</div>
+	<div class="w-[348px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoPicker items={[]} query="billing-service" activeId={REPO_PICKER_CREATE} canCreate creating newName="billing-service" error="billing-service could not be created. The GitHub app may not create repositories in this organization." onquery={() => {}} onactive={() => {}} onpick={() => {}} />
+	</div>
+	<div class="w-[348px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoPicker items={[]} query="" loading activeId={null} onquery={() => {}} onactive={() => {}} onpick={() => {}} />
+	</div>
+	<div class="w-[348px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoPicker items={[]} query="" activeId={REPO_PICKER_CREATE} canCreate onquery={() => {}} onactive={() => {}} onpick={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="DropGhost" note="where a block dragged out of a context would land; still over its own context" surface="canvas">
+	<div class="relative h-[130px] w-full">
+		<DropGhost x={10} y={10} width={280} height={110} title="Open questions" hint="Release to put it on the canvas" />
+		<DropGhost x={320} y={10} width={240} height={90} title="support.northport.dev/t/4471" hint="Drag it outside the context to take it out" tone="idle" />
+	</div>
+</Demo>
+
 <Demo name="EdgeLayer" note="solid repo → file, dashed container → linked block" surface="canvas">
 	<div class="relative h-[200px] w-full overflow-hidden">
 		<EdgeLayer
@@ -424,8 +557,10 @@
 	<div class="relative h-[120px] w-full"><Marquee x={30} y={16} width={260} height={84} /></div>
 </Demo>
 
-<Demo name="CanvasToolbar" note="first tool emphasised; disabled tools while read-only" surface="canvas">
+<Demo name="CanvasToolbar" note="first tool emphasised; a tool that opens a menu (closed, open); disabled tools while read-only" surface="canvas">
 	<CanvasToolbar {tools} ontool={(id) => (lastAction = `tool ${id}`)} />
+	<CanvasToolbar tools={tools.map((t) => (t.id === "repo" ? { ...t, expanded: false } : t))} ontool={(id) => (lastAction = `tool ${id}`)} />
+	<CanvasToolbar tools={tools.map((t) => (t.id === "repo" ? { ...t, expanded: true } : t))} ontool={(id) => (lastAction = `tool ${id}`)} />
 	<CanvasToolbar tools={tools.map((t) => ({ ...t, disabled: t.id !== "block" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
 	<CanvasToolbar tools={tools.map((t) => ({ ...t, primary: t.id === "upload" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
 </Demo>

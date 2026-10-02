@@ -4,6 +4,7 @@
 	import RepoExplorer from "#lib/code/RepoExplorer.svelte";
 	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
 	import { displayUrl, formatBytes, type CanvasState } from "./canvas.svelte.ts";
+	import { noteDnd, noteFiles } from "./note-dnd.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -44,9 +45,20 @@
 
 		{#if block.type === "note"}
 			<div class="paper min-h-0 flex-1 overflow-auto bg-paper text-ink">
-				<div class="expand-note mx-auto box-content flex max-w-[680px] flex-col gap-[8px] px-[28px] py-[30px]">
+				<!-- The left padding is the margin the block handles (and the "+") sit in. -->
+				<div class="expand-note mx-auto box-content flex max-w-[680px] flex-col gap-[8px] py-[30px] pl-[48px] pr-[20px] sm:pr-[48px]">
 					{#if fragment}
-						<RichEditor bind:this={editor} {fragment} provider={canvas.provider} user={canvas.user} editable={!canvas.readOnly} placeholder={canvas.readOnly ? undefined : "Write something…"} />
+						<RichEditor
+							bind:this={editor}
+							{fragment}
+							provider={canvas.provider}
+							user={canvas.user}
+							editable={!canvas.readOnly}
+							files={noteFiles(canvas)}
+							dnd={noteDnd(canvas)}
+							plus
+							placeholder={canvas.readOnly ? undefined : "Write something…"}
+						/>
 					{/if}
 					{#if !canvas.readOnly}
 						<div class="mt-[8px] flex flex-wrap gap-[6px]">
@@ -55,6 +67,7 @@
 									+ {item.label}
 								</button>
 							{/each}
+							<button type="button" class="rounded-[6px] border border-paper-line-3 bg-paper-white px-[10px] py-[5px] text-[12px] text-ink-3 hover:border-paper-check" onclick={() => editor?.attach()}>+ Image or file</button>
 						</div>
 					{/if}
 				</div>
@@ -107,8 +120,16 @@
 							{/if}
 						</div>
 						{#if picked && child.type === "note" && pickedFragment}
-							<div class="paper rounded-b-[10px] bg-paper px-[16px] py-[14px] text-ink">
-								<RichEditor fragment={pickedFragment} provider={canvas.provider} user={canvas.user} editable={!canvas.readOnly} placeholder={canvas.readOnly ? undefined : "Write something…"} />
+							<div class="paper rounded-b-[10px] bg-paper py-[14px] pl-[26px] pr-[16px] text-ink">
+								<RichEditor
+									fragment={pickedFragment}
+									provider={canvas.provider}
+									user={canvas.user}
+									editable={!canvas.readOnly}
+									files={noteFiles(canvas)}
+									dnd={noteDnd(canvas)}
+									placeholder={canvas.readOnly ? undefined : "Write something…"}
+								/>
 							</div>
 						{:else if picked && child.type === "image" && child.file}
 							<img src={canvas.host.fileUrl(child.file)} alt={child.title} class="max-h-[360px] w-full rounded-b-[10px] object-contain" />

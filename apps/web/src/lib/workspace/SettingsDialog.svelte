@@ -89,7 +89,7 @@
 			session.toast(`Moving to ${moved.runner?.name ?? "the new runner"}…`);
 			onsaved(moved);
 		} catch (err) {
-			// `storage_required` and `runner_offline` come with a sentence that says what to do.
+			// `runner_offline` and `storage_required` come with a sentence that says what to do.
 			error = errorText(err);
 			moveTo = null;
 		} finally {
@@ -130,7 +130,8 @@
 			/>
 			<div class="flex flex-col gap-[6px]">
 				<Select label="Runner" full value={workspace.runner?.id ?? ""} options={runnerOptions} placeholder="No runner" disabled={!canManage || moving} onchange={(value) => (moveTo = value)} />
-				<span class="text-[11.5px] text-fg-5">Moving copies files from persistent storage to the new runner. Containers restart.</span>
+				<span class="text-[11.5px] text-fg-5">Moving copies the workspace's files straight to the new runner. It stays where it is until the copy is complete; containers then restart.</span>
+				{#if workspace.status === "ready" && workspace.error}<span class="text-[11.5px] text-red" data-move-error>{workspace.error}</span>{/if}
 			</div>
 			<div class="flex flex-col gap-[6px] text-[12.5px] text-fg-3" role="group" aria-label="Default model for agents" data-default-agent>
 				<span>Default model for agents</span>
@@ -152,7 +153,7 @@
 			</div>
 			<ToggleRow
 				title="Delete container worktrees when done"
-				description="Branches stay on the remote; files stay in storage for the org retention period"
+				description="When its pull request is merged, or when you mark the container done. Checkouts with unpushed work are kept; branches stay on the remote."
 				checked={deleteWorktrees}
 				disabled={!canManage}
 				onchange={(checked) => (deleteWorktrees = checked)}
@@ -180,7 +181,7 @@
 {#if moveTo}
 	<ConfirmDialog
 		title={`Move to ${moveTarget?.name ?? "another runner"}?`}
-		body="Moving copies files from persistent storage to the new runner. Containers restart."
+		body="The workspace's files, repositories and container worktrees are copied straight from its current runner to the new one. Nobody can edit while that runs. If the copy fails, the workspace stays where it is."
 		confirmLabel="Move workspace"
 		busy={moving}
 		onconfirm={move}

@@ -59,7 +59,7 @@ its own small-window layout there.
 | Selected container, link lines | `yard-workspace`, container selected | `workspace-container-selected` | differs: corner grips on the selected container (it can be resized). Action bar, frame, lines and stage tracker match |
 | Blocks: note, link, context, repo, file, container, chat log | `yard-workspace`, default | `workspace-canvas` | differs: the file block shows eight highlighted lines and a line range; the repo block wraps its counts the same way. Other blocks match |
 | Image block | `yard-workspace`, default | none | not compared: the seed has no image and a capture step cannot upload one. The block is on `/design-system` |
-| Setup block · repository | `yard-workspace`, Repo pressed | `workspace-setup-repo` | match |
+| Repository menu | `yard-workspace`, Repo pressed | `workspace-repo-menu`, `workspace-repo-menu-create` | differs on purpose: the reference drops an "Add a repository" setup block on the canvas; the app opens a searchable menu from the Repo button (rows with visibility, description, default branch and an "On canvas" mark, plus "Create repository") and places the real repo block. Setup blocks of kind `repo` in older documents still render |
 | Setup block · context | `yard-workspace`, Context pressed | `workspace-setup-context` | differs: no reusable contexts are seeded, so the empty line shows instead of option rows |
 | Expand · note | `yard-workspace`, Expand on a note | `workspace-canvas-expand` | differs: while editing, an empty line to type on sits between the text and the + Text / Heading / List / To-do buttons. Header, page width, type and list marks match |
 | Expand · image | `yard-workspace`, Expand on an image | none | not compared (no image in the seed) |

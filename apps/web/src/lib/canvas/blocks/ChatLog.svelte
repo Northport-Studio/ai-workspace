@@ -15,4 +15,5 @@
 	const lines = $derived<ChatLogLine[]>((log?.last ?? []).map((line) => ({ text: `${line.role}: ${line.text}`, tone: line.role === "Agent" ? "muted" : line.role === "Yard" ? "accent" : "user" })));
 </script>
 
-<ChatLogBlock title={log?.deleted ? `${block.title} · deleted` : block.title} count={log?.messages ?? 0} {lines} />
+<!-- Made taller, it has room to show each line whole. -->
+<ChatLogBlock title={log?.deleted ? `${block.title} · deleted` : block.title} count={log?.messages ?? 0} {lines} wrap={canvas.fixedHeight(block) !== undefined} />

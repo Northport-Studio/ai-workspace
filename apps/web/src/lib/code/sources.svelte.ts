@@ -71,7 +71,7 @@ export class WorkspaceSources {
 
 	/** How many containers have a worktree of this repository. */
 	worktreesOf(repoId: string): number {
-		return this.containers.filter((container) => container.repos.some((repo) => repo.repoId === repoId && repo.mode === "worktree")).length;
+		return this.containers.filter((container) => container.repos.some((repo) => repo.repoId === repoId && repo.mode === "worktree" && !repo.worktreeRemoved)).length;
 	}
 }
 

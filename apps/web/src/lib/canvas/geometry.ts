@@ -59,9 +59,3 @@ export const ESTIMATED_HEIGHT: Record<BlockType, number> = {
 	setup: 240,
 };
 
-/** Smallest size a corner drag can make a block. */
-export const MIN_SIZE: Partial<Record<BlockType, { w: number; h: number }>> = {
-	context: { w: 200, h: 130 },
-	container: { w: 280, h: 160 },
-	image: { w: 120, h: 90 },
-};

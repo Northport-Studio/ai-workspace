@@ -15,7 +15,7 @@ export interface BoxSpec {
 	group: string;
 	uid: number;
 	gid: number;
-	/** Workspace home, mounted at the same absolute path inside the box. */
+	/** Workspace home on the host. A Docker box sees it at `/home/<user>` (and at this path too, see `buildRunArgs`). */
 	home: string;
 	/** Default working directory. */
 	workdir: string;
@@ -42,6 +42,8 @@ export interface ExecHandle {
 	stderr: ReadableStream<Uint8Array>;
 	/** Present when `interactive` was requested. */
 	write?(data: string | Uint8Array): void;
+	/** Resolves once everything written so far has been handed to the process. */
+	drain?(): Promise<void>;
 	closeStdin?(): void;
 	exited: Promise<number>;
 	kill(signal?: number): void;
@@ -53,6 +55,8 @@ export interface BoxDriver {
 	readonly toolsDir: string;
 	/** Path, as seen inside the box, of the directory mounted from `spec.runDir`. */
 	runPath(spec: BoxSpec): string;
+	/** A host path under the workspace home as it should be shown inside the box: the working directory of terminals and agents. */
+	boxPath(spec: BoxSpec, hostPath: string): string;
 	ensure(spec: BoxSpec): Promise<void>;
 	exec(spec: BoxSpec, argv: string[], options?: ExecOptions): ExecHandle;
 	stop(id: string): Promise<void>;

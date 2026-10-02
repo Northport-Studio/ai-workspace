@@ -15,7 +15,7 @@ export const Workspace = z
 		slug: z.string(),
 		name: z.string(),
 		status: WorkspaceStatus,
-		/** Why provisioning failed, when `status` is `error`. */
+		/** Why provisioning failed, when `status` is `error`. On a `ready` workspace: why the last move to another runner did not happen. */
 		error: z.string().nullable(),
 		runner: WorkspaceRunner.nullable(),
 		/** The caller's role here, after org role, explicit membership and org-wide access are combined. */

@@ -2,7 +2,7 @@
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerRow, Segmented, TextField } from "@yard/shared/ui";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { type CreatedRunner, fileSize, releaseLabel, type Runner, runnerSpec, RunnersState } from "#lib/state/runners.svelte.ts";
+	import { type CreatedRunner, fileSize, releaseLabel, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
 	const org = getOrgState();
@@ -23,23 +23,28 @@
 	let removing = $state<Runner | null>(null);
 	let removeBusy = $state(false);
 
-	type Platform = "unix" | "windows" | "installed";
+	type Platform = "unix" | "windows" | "compose" | "installed";
 	const PLATFORMS = [
 		{ value: "unix", label: "macOS / Linux" },
 		{ value: "windows", label: "Windows" },
-		{ value: "installed", label: "Already installed" },
+		{ value: "compose", label: "Compose" },
+		{ value: "installed", label: "Installed" },
 	];
 	/** Guess the person's own machine; they can switch. */
 	let platform = $state<Platform>(typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix");
 
 	const createdOnline = $derived(created ? (runners.runners.find((r) => r.id === created!.runner.id)?.online ?? false) : false);
-	const command = $derived(created ? (platform === "unix" ? created.installCommand : platform === "windows" ? created.installCommandWindows : created.command) : "");
+	const command = $derived(
+		created ? (platform === "unix" ? created.installCommand : platform === "windows" ? created.installCommandWindows : platform === "compose" ? created.compose.env : created.command) : "",
+	);
 	const commandHint = $derived(
 		platform === "unix"
-			? "Paste into a terminal on the machine. It downloads the runner, checks Docker, builds the container image (a few minutes the first time), connects, and keeps running as a service."
+			? "Paste into a terminal on the machine. It downloads the runner and asks how to run workspaces: in Docker containers (recommended, one per workspace) or directly on the machine (not containerized). Then it connects and keeps running as a service."
 			: platform === "windows"
 				? "Paste into PowerShell on the machine, with Docker Desktop running. Windows support is experimental."
-				: "On a machine that already has yard-runner. Add --service to keep it running in the background.",
+				: platform === "compose"
+					? "For Coolify, Portainer or plain docker compose on a Linux host: deploy the compose file below and set these two variables. Workspaces still get one container each."
+					: "On a machine that already has yard-runner. Add --service to keep it running in the background.",
 	);
 	const latest = $derived(runners.releases?.latest ?? null);
 
@@ -63,8 +68,13 @@
 	}
 
 	async function copyCommand() {
-		if (created && (await copyText(command))) toasts.show("Command copied");
+		if (created && (await copyText(command))) toasts.show(platform === "compose" ? "Variables copied" : "Command copied");
 		else toasts.show("Copy failed. Select the command and copy it by hand.", "error");
+	}
+
+	async function copyCompose() {
+		if (created && (await copyText(created.compose.file))) toasts.show("Compose file copied");
+		else toasts.show("Copy failed. Select the file and copy it by hand.", "error");
 	}
 
 	async function confirmRemove() {
@@ -102,7 +112,14 @@
 	{:else}
 		<div class="flex flex-col gap-[10px]" data-runner-list>
 			{#each runners.runners as runner (runner.id)}
-				<RunnerRow name={runner.name} kind={runner.kind} spec={runnerSpec(runner)} workspaces={runner.workspaceCount} online={runner.online}>
+				<RunnerRow
+					name={runner.name}
+					kind={runner.kind}
+					spec={runnerSpec(runner)}
+					workspaces={runner.workspaceCount}
+					online={runner.online}
+					notice={org.isAdmin && runner.kind === "org" ? (runnerUpdateNotice(runner, latest?.version) ?? undefined) : undefined}
+				>
 					{#snippet trailing()}
 						{#if org.isAdmin && runner.kind === "org"}
 							<Button variant="ghost" size="xs" onclick={() => (removing = runner)}>Remove</Button>
@@ -136,6 +153,13 @@
 			<p class="font-mono text-[11.5px] text-fg-4">
 				Unpack, then: ./yard-runner up --api &lt;api&gt; --token &lt;token&gt; --service
 			</p>
+			<p class="text-[12.5px] text-fg-4">
+				An installed runner updates itself with <span class="font-mono text-[11.5px] text-fg-3">yard-runner update</span>.
+				{#if runners.releases?.composeFile}
+					To host one as a container (Coolify, docker compose), use
+					<a class="text-accent-text underline-offset-2 hover:underline" href={runners.releases.composeFile} target="_blank" rel="noreferrer">runner-compose.yml</a>.
+				{/if}
+			</p>
 		</section>
 	{/if}
 </div>
@@ -155,12 +179,19 @@
 			<DialogHeader title="Start {created.runner.name}" description="Run this on the machine. The token is shown only now." />
 			<DialogBody>
 				<div class="flex flex-col gap-[10px]" data-runner-command>
-					<Segmented items={PLATFORMS} value={platform} onchange={(v) => (platform = v as Platform)} label="Platform" />
+					<div class="max-w-full overflow-x-auto"><Segmented items={PLATFORMS} value={platform} onchange={(v) => (platform = v as Platform)} label="How to run it" /></div>
 					<code class="select-all whitespace-pre-wrap break-all rounded-[9px] border border-line bg-input p-[12px] font-mono text-[12px] leading-[1.6] text-fg">{command}</code>
 					<div class="flex items-start gap-[10px]">
-						<Button variant="soft" size="sm" onclick={copyCommand}>Copy command</Button>
+						<Button variant="soft" size="sm" class="flex-none" onclick={copyCommand}>{platform === "compose" ? "Copy variables" : "Copy command"}</Button>
 						<span class="text-[12px] leading-[1.5] text-fg-4">{commandHint}</span>
 					</div>
+					{#if platform === "compose"}
+						<code class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-[9px] border border-line bg-input p-[12px] font-mono text-[11.5px] leading-[1.55] text-fg-3" data-runner-compose>{created.compose.file}</code>
+						<div class="flex items-center gap-[10px]">
+							<Button variant="soft" size="sm" class="flex-none" onclick={copyCompose}>Copy compose file</Button>
+							<a class="truncate font-mono text-[11.5px] text-accent-text underline-offset-2 hover:underline" href={created.compose.url} target="_blank" rel="noreferrer">{created.compose.url}</a>
+						</div>
+					{/if}
 				</div>
 				<div class="flex items-center gap-[9px] rounded-[9px] bg-input px-[12px] py-[10px] text-[12.5px]" data-runner-wait>
 					<span class="h-[8px] w-[8px] flex-none rounded-full {createdOnline ? 'bg-green' : 'bg-amber'}"></span>

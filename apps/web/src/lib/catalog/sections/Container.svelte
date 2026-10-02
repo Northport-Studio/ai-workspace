@@ -355,7 +355,7 @@
 
 <Demo name="ToggleRow" note="on, off without description" column>
 	<div class="flex max-w-[480px] flex-col gap-[12px]">
-		<ToggleRow title="Delete container worktrees when done" description="Branches stay on the remote; files stay in storage for the org retention period" checked={autoDelete} onchange={(v) => (autoDelete = v)} />
+		<ToggleRow title="Delete container worktrees when done" description="When its pull request is merged, or when you mark the container done. Checkouts with unpushed work are kept; branches stay on the remote." checked={autoDelete} onchange={(v) => (autoDelete = v)} />
 		<ToggleRow title="Require review before merge" checked={false} onchange={() => {}} />
 	</div>
 </Demo>

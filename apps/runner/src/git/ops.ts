@@ -245,7 +245,14 @@ export class GitOps {
 			if (existsSync(join(target, ".git"))) return;
 			// --no-track: the new branch must not count origin/<default> as its upstream, or "pushed" would look true before any push.
 			const exists = await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
-			const args = exists.code === 0 ? ["worktree", "add", "-q", target, branch] : ["worktree", "add", "-q", "--no-track", "-b", branch, target, base];
+			// The local branch may have been deleted with a finished container while its work lives on the remote: pick it up from there.
+			const remote = exists.code === 0 ? null : await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { allowFail: true });
+			const args =
+				exists.code === 0
+					? ["worktree", "add", "-q", target, branch]
+					: remote?.code === 0
+						? ["worktree", "add", "-q", "--track", "-b", branch, target, `origin/${branch}`]
+						: ["worktree", "add", "-q", "--no-track", "-b", branch, target, base];
 			await this.git.run(spec, primary, args);
 			await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
 		});

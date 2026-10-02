@@ -32,29 +32,32 @@
 	let { kind, title, options, loading = false, emptyText, newValue, newPlaceholder, newLabel, onpick, onnewinput, oncreate, oncancel }: Props = $props();
 </script>
 
-<div data-nodrag="1" class="flex cursor-default flex-col gap-[8px] rounded-[12px] border-[1.5px] border-dashed border-accent/55 bg-surface-3 p-[12px] leading-[normal]">
-	<div class="flex items-center gap-[8px]">
+<!-- A block like any other: it moves by its label row and by anything that is not a field. -->
+<div class="flex h-full flex-col gap-[8px] rounded-[12px] border-[1.5px] border-dashed border-accent/55 bg-surface-3 p-[12px] leading-[normal]">
+	<div class="flex flex-none items-center gap-[8px]">
 		<Badge class="px-[5px]!">{kind === "repo" ? "REPO" : "CONTEXT"}</Badge>
 		<span class="min-w-0 flex-1 text-[13px] font-semibold">{title}</span>
 		<button type="button" aria-label="Cancel" class="border-none bg-transparent px-[6px] py-[1px] font-sans text-[13.33px] text-fg-4 hover:text-fg" onclick={() => oncancel()}>×</button>
 	</div>
 	{#if loading}
-		<span class="flex items-center gap-[8px] px-[2px] py-[6px] text-[11px] text-fg-4"><Spinner size={10} />Loading…</span>
+		<span class="flex min-h-0 flex-1 items-start gap-[8px] px-[2px] py-[6px] text-[11px] text-fg-4"><Spinner size={10} />Loading…</span>
 	{:else}
-		{#each options as option (option.id)}
-			<button
-				type="button"
-				class="flex flex-col gap-[2px] rounded-[8px] border border-line bg-surface px-[10px] py-[8px] text-left text-fg hover:border-accent/50"
-				onclick={() => onpick(option.id)}
-			>
-				<span class="break-words font-mono text-[12.5px]">{option.label}</span>
-				<span class="text-[11px] text-fg-4">{option.description}</span>
-			</button>
-		{:else}
-			{#if emptyText}<span class="px-[2px] py-[6px] text-[11px] text-fg-4">{emptyText}</span>{/if}
-		{/each}
+		<div class="flex min-h-0 flex-1 flex-col gap-[8px] overflow-y-auto overscroll-contain">
+			{#each options as option (option.id)}
+				<button
+					type="button"
+					class="flex flex-none flex-col gap-[2px] rounded-[8px] border border-line bg-surface px-[10px] py-[8px] text-left text-fg hover:border-accent/50"
+					onclick={() => onpick(option.id)}
+				>
+					<span class="break-words font-mono text-[12.5px]">{option.label}</span>
+					<span class="text-[11px] text-fg-4">{option.description}</span>
+				</button>
+			{:else}
+				{#if emptyText}<span class="px-[2px] py-[6px] text-[11px] text-fg-4">{emptyText}</span>{/if}
+			{/each}
+		</div>
 	{/if}
-	<div class="flex gap-[6px]">
+	<div class="flex flex-none gap-[6px]">
 		<input
 			value={newValue}
 			placeholder={newPlaceholder}

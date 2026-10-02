@@ -15,11 +15,13 @@
 		/** Number of workspaces hosted on this runner. */
 		workspaces: number;
 		online: boolean;
+		/** Something to act on, shown under the hardware line: `Update available: 0.1.0 → 0.2.0 · yard-runner update`. */
+		notice?: string;
 		/** Menu or actions at the end of the row. */
 		trailing?: Snippet;
 	}
 
-	let { name, kind, spec, workspaces, online, trailing }: Props = $props();
+	let { name, kind, spec, workspaces, online, notice, trailing }: Props = $props();
 
 	const KINDS: Record<RunnerKind, string> = { official: "OFFICIAL", "official-pro": "OFFICIAL · PRO", org: "ORG" };
 </script>
@@ -32,6 +34,7 @@
 			<span class={cx("flex-none whitespace-nowrap rounded-[4px] px-[6px] py-[2px] font-mono text-[10px]", kind === "org" ? "bg-hover-2 text-fg-3" : "bg-accent/16 text-accent-text")}>{KINDS[kind]}</span>
 		</div>
 		<span class="text-[12px] text-fg-4">{spec}</span>
+		{#if notice}<span class="font-mono text-[11px] text-amber" data-runner-notice>{notice}</span>{/if}
 	</div>
 	<span class="text-[12.5px] text-fg-3">{workspaces} {workspaces === 1 ? "workspace" : "workspaces"}</span>
 	<span class={cx("font-mono text-[11.5px]", online ? "text-green" : "text-red")}>{online ? "online" : "offline"}</span>

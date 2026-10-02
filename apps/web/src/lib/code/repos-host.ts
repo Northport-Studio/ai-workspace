@@ -1,6 +1,6 @@
 /**
- * The repository functions of a `CanvasHost`: what the "Add a repository"
- * setup block needs from the page. The workspace frame spreads these into
+ * The repository functions of a `CanvasHost`: what the canvas's repository
+ * menu needs from the page. The workspace frame spreads these into
  * its host:
  *
  *   const repoHost = createRepoHost({ workspaceId: ws.id, org: ws.orgId, onCanvas: () => repoIdsOnTheCanvas });
@@ -8,11 +8,10 @@
  */
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
-import type { CanvasHost, RepoOption } from "#lib/canvas/host.ts";
+import type { CanvasHost, MountOptions, MountedRepoInfo, RepoOption } from "#lib/canvas/host.ts";
 
 type Repo = components["schemas"]["Repo"];
 type WorkspaceRepo = components["schemas"]["WorkspaceRepo"];
-type MountedRepoInfo = Awaited<ReturnType<CanvasHost["addRepo"]>>;
 
 export type RepoHost = Required<Pick<CanvasHost, "loadRepos" | "addRepo" | "createRepo">>;
 
@@ -52,20 +51,27 @@ export function createRepoHost(options: RepoHostOptions): RepoHost {
 		}
 	}
 
-	async function addRepo(id: string): Promise<MountedRepoInfo> {
-		return whenReady(await unwrap(api.POST("/v1/workspaces/{ws}/repos", { params: { path: { ws: workspaceId } }, body: { repoId: id } })));
+	const infoOf = (mount: WorkspaceRepo): MountedRepoInfo => ({ repoId: mount.repo.id, slug: mount.repo.slug, title: mount.repo.fullName, branch: mount.repo.defaultBranch });
+
+	async function addRepo(id: string, mountOptions: MountOptions = {}): Promise<MountedRepoInfo> {
+		const mount = await unwrap(api.POST("/v1/workspaces/{ws}/repos", { params: { path: { ws: workspaceId } }, body: { repoId: id } }));
+		// Not waiting: the repo block is on the canvas while the runner clones, and shows how that goes.
+		if (mountOptions.wait === false && mount.status !== "error") return infoOf(mount);
+		return whenReady(mount);
 	}
 
 	return {
 		async loadRepos(): Promise<RepoOption[]> {
 			const { repos } = await unwrap(api.GET("/v1/orgs/{org}/repos", { params: { path: { org } } }));
 			const taken = new Set(options.onCanvas?.() ?? []);
-			return repos.filter((repo) => !taken.has(repo.id)).map((repo) => ({ id: repo.id, label: repo.fullName, description: describe(repo) }));
+			return repos
+				.filter((repo) => !taken.has(repo.id))
+				.map((repo) => ({ id: repo.id, label: repo.fullName, description: describe(repo), private: repo.private, about: repo.description?.trim() || undefined, branch: repo.defaultBranch }));
 		},
 		addRepo,
-		async createRepo(name: string): Promise<MountedRepoInfo> {
+		async createRepo(name: string, mountOptions?: MountOptions): Promise<MountedRepoInfo> {
 			const repo = await unwrap(api.POST("/v1/orgs/{org}/repos/new", { params: { path: { org } }, body: { name, private: true } }));
-			return addRepo(repo.id);
+			return addRepo(repo.id, mountOptions);
 		},
 	};
 }

@@ -353,6 +353,56 @@ describe("history remote", () => {
 	});
 });
 
+describe("moving to another runner", () => {
+	test("the home is copied straight from one runner to the other, and the workspace only switches once it is all there", async () => {
+		const second = await stack.startRunner(alex, orgId, "northport-mac-02");
+		writeFileSync(join(home, "uploads", "moved.txt"), "travels with the workspace");
+		mkdirSync(join(home, "repos", "app", "node_modules", "left"), { recursive: true });
+		writeFileSync(join(home, "repos", "app", "main.ts"), "export {};\n");
+		writeFileSync(join(home, "repos", "app", "node_modules", "left", "index.js"), "// rebuilt by installing\n");
+		const before = await workspace();
+
+		const moving = await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { runnerId: second.runnerId } });
+		expect(moving.status).toBe("provisioning");
+		await until(async () => (await workspace()).status === "ready", 30_000, "the move");
+		const moved = await alex.json<{ runner: { id: string } | null; error: string | null; blockCount: number; head: string | null }>(`/v1/workspaces/${wsId}`);
+		expect(moved.error).toBeNull();
+		expect(moved.runner?.id).toBe(second.runnerId);
+
+		const there = second.test.runner.account(wsId).home;
+		expect(there).not.toBe(home);
+		expect(readFileSync(join(there, "uploads", "moved.txt"), "utf8")).toBe("travels with the workspace");
+		expect(existsSync(join(there, "repos", "app", "main.ts"))).toBe(true);
+		expect(existsSync(join(there, "repos", "app", "node_modules"))).toBe(false);
+		// The canvas and its history came along.
+		expect(moved.blockCount).toBe(before.blockCount);
+		expect(moved.head).toBe(before.head);
+		// The old machine let go: no account, and the home is out of the way (kept in its archive for a while).
+		await until(() => !existsSync(home), 10_000, "the old home to be archived");
+		expect(runner.test.runner.accounts.lookup(wsId)).toBeNull();
+
+		// And back again, so the rest of this file finds it where it was.
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { runnerId: runner.runnerId } });
+		await until(async () => (await alex.json<{ status: string; runner: { id: string } | null }>(`/v1/workspaces/${wsId}`)).runner?.id === runner.runnerId && (await workspace()).status === "ready", 30_000, "the move back");
+		expect(readFileSync(join(home, "uploads", "moved.txt"), "utf8")).toBe("travels with the workspace");
+		await until(() => second.test.runner.accounts.lookup(wsId) === null, 10_000, "the second runner to let go");
+	}, 120_000);
+
+	test("a move that cannot finish leaves the workspace where it was", async () => {
+		const third = await stack.startRunner(alex, orgId, "northport-flaky-03");
+		// The target dies as soon as it is asked to unpack.
+		third.test.runner.registry.stream("workspace.import", async () => {
+			await third.test.runner.stop();
+		});
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { runnerId: third.runnerId } });
+		await until(async () => (await workspace()).status === "ready", 30_000, "the failed move to settle");
+		const after = await alex.json<{ runner: { id: string } | null; error: string | null }>(`/v1/workspaces/${wsId}`);
+		expect(after.runner?.id).toBe(runner.runnerId);
+		expect(after.error).toContain("northport-flaky-03");
+		expect(readFileSync(join(home, "uploads", "moved.txt"), "utf8")).toBe("travels with the workspace");
+	}, 120_000);
+});
+
 describe("runner offline and archive", () => {
 	test("while the runner is away the workspace refuses edits but stays readable from storage", async () => {
 		await runner.test.runner.stop();

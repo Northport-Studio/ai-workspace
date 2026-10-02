@@ -209,11 +209,22 @@ export class Agents {
 				return this.loginState(account.id);
 			}
 			session.stream = stream;
-			stream.onData((chunk) => void this.onLoginEvent(session, chunk as AgentLoginEvent));
+			// Events are handled one at a time, and the end of the stream waits its turn: saving the
+			// credentials takes a moment, and the runner closes the stream right after sending them.
+			let handled: Promise<void> = Promise.resolve();
+			stream.onData((chunk) => {
+				handled = handled.then(() => this.onLoginEvent(session, chunk as AgentLoginEvent)).catch((err) => {
+					console.error(JSON.stringify({ tag: "agent_login_event_failed", accountId: session.accountId, error: String(err) }));
+					this.end(session, { phase: "error", error: "Signed in, but the credentials could not be saved. Start again." });
+				});
+			});
 			stream.onEnd((info) => {
-				session.stream = null;
-				if (session.state.phase === "authorized" || session.state.phase === "error" || session.state.phase === "expired") return;
-				this.end(session, { phase: "error", error: info.error === "runner_offline" ? "The runner went offline. Start again." : "The sign-in ended before it finished. Start again." });
+				void handled.then(() => {
+					session.stream = null;
+					if (session.state.phase === "authorized" || session.state.phase === "error" || session.state.phase === "expired") return;
+					const offline = info.error === "runner_offline" || info.error === "superseded";
+					this.end(session, { phase: "error", error: offline ? "The runner lost its connection during the sign-in. Start again." : "The sign-in ended before it finished. Start again." });
+				});
 			});
 		} catch (err) {
 			this.end(session, { phase: "error", error: err instanceof Error ? err.message : "Could not start the sign-in." });

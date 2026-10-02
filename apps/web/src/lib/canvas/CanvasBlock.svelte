@@ -23,7 +23,7 @@
 
 	const rect = $derived(canvas.rectOf(block));
 	const selected = $derived(canvas.selection.has(block.id));
-	const isFrame = $derived(block.type === "context" || block.type === "container");
+	const dragging = $derived(canvas.drag?.ids.has(block.id) ?? false);
 	// The action bar belongs to a single selection, in Select mode, while nothing is being dragged.
 	const actions = $derived(selected && canvas.selection.size === 1 && canvas.mode === "select" && !canvas.drag && !canvas.resizing ? canvas.actionsFor(block) : []);
 
@@ -42,14 +42,16 @@
 	x={rect.x}
 	y={rect.y}
 	width={rect.w}
-	height={isFrame ? rect.h : undefined}
+	height={canvas.fixedHeight(block)}
 	z={zIndexOf(block.type) + (selected ? 1 : 0)}
 	{selected}
 	badge={canvas.badgeFor(block)}
 	badgeTone={block.localEdit ? "amber" : "accent"}
+	{dragging}
 	resizable={canvas.canResize(block)}
 	ondblclick={dblclick}
-	onresizestart={(corner, event) => startResize(canvas, block.id, corner, event)}
+	onresizestart={(handle, event) => startResize(canvas, block.id, handle, event)}
+	onresizereset={() => canvas.resetSize(block.id)}
 	toolbar={actions.length ? toolbar : undefined}
 >
 	{#if block.type === "note"}

@@ -143,7 +143,8 @@ export const runnerMethods = {
 
 	/** Refills a freshly provisioned home from the org bucket (after moving the workspace to this runner). */
 	"workspace.restore": defineMethod(z.object({ workspaceId: z.string() }), z.object({ files: z.number().int() })),
-	"workspace.archive": defineMethod(z.object({ workspaceId: z.string() }), OkResult),
+	/** `moved`: the workspace now lives on another runner, which backs it up from there; this one only lets go. */
+	"workspace.archive": defineMethod(z.object({ workspaceId: z.string(), moved: z.boolean().optional() }), OkResult),
 	"workspace.remove": defineMethod(z.object({ workspaceId: z.string() }), OkResult),
 
 	/** Clones a repository under `~/repos/<slug>`, or fetches it when it is already there. */
@@ -168,6 +169,19 @@ export const runnerMethods = {
 	/** Stops the box, removes worktrees and moves the container directory to trash. */
 	"container.remove": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), branch: z.string(), deleteBranch: z.boolean() })) }),
+		OkResult,
+	),
+	/**
+	 * Removes a finished container's worktree checkouts and keeps the container
+	 * itself (spec, canvas, chat). `restoreWorktrees` checks them out again when
+	 * the container is worked on once more.
+	 */
+	"container.dropWorktrees": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), branch: z.string(), deleteBranch: z.boolean() })) }),
+		OkResult,
+	),
+	"container.restoreWorktrees": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })) }),
 		OkResult,
 	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
@@ -238,6 +252,15 @@ export const runnerStreams = {
 	/** Signs an agent CLI in, inside a throwaway sandbox. Chunks out are `AgentLoginEvent`s. */
 	"agent.login": z.object({ loginId: z.string(), provider: z.enum(["claude", "codex", "cursor", "fake"]) }),
 	"pty.open": z.object({ workspaceId: z.string(), container: z.string().optional(), terminalId: z.string(), cols: z.number().int(), rows: z.number().int() }),
+	/**
+	 * Moving a workspace between runners without a bucket. `export` packs the
+	 * home into a gzip'd tar: chunks out are `{ type: "data", data }` (base64),
+	 * then `{ type: "end", bytes }` or `{ type: "error", message }`; chunks in
+	 * are `{ type: "ack", n }`. `import` is the other end: it takes the data
+	 * chunks and `{ type: "end" }`, and answers `ack`, then `done` or `error`.
+	 */
+	"workspace.export": z.object({ workspaceId: z.string() }),
+	"workspace.import": z.object({ workspaceId: z.string() }),
 } as const;
 
 export type RunnerStream = keyof typeof runnerStreams;

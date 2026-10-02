@@ -1,11 +1,22 @@
 <script lang="ts" module>
 	export type ResizeCorner = "nw" | "ne" | "sw" | "se";
+	export type ResizeEdge = "n" | "e" | "s" | "w";
+	/** A corner grip or an edge of the frame. */
+	export type ResizeGrip = ResizeCorner | ResizeEdge;
 
 	const CORNERS: { id: ResizeCorner; label: string; pos: string }[] = [
 		{ id: "nw", label: "top left", pos: "-left-[5px] -top-[5px] cursor-nwse-resize" },
 		{ id: "ne", label: "top right", pos: "-right-[5px] -top-[5px] cursor-nesw-resize" },
 		{ id: "sw", label: "bottom left", pos: "-left-[5px] -bottom-[5px] cursor-nesw-resize" },
 		{ id: "se", label: "bottom right", pos: "-right-[5px] -bottom-[5px] cursor-nwse-resize" },
+	];
+
+	/** Strips along the edges, between the corner grips. They straddle the border, so most of each is outside the block. */
+	const EDGES: { id: ResizeEdge; label: string; pos: string }[] = [
+		{ id: "n", label: "top", pos: "inset-x-[10px] -top-[5px] h-[8px] cursor-ns-resize" },
+		{ id: "s", label: "bottom", pos: "inset-x-[10px] -bottom-[5px] h-[8px] cursor-ns-resize" },
+		{ id: "w", label: "left", pos: "inset-y-[10px] -left-[5px] w-[8px] cursor-ew-resize" },
+		{ id: "e", label: "right", pos: "inset-y-[10px] -right-[5px] w-[8px] cursor-ew-resize" },
 	];
 </script>
 
@@ -19,7 +30,7 @@
 		x: number;
 		y: number;
 		width: number;
-		/** Fixed height in px; when omitted the content decides. */
+		/** Fixed height in px; when omitted the content decides. The content fills a fixed height (`h-full`). */
 		height?: number;
 		/** Stacking order: frames (context, container) use 1, blocks 3. */
 		z?: number;
@@ -31,11 +42,15 @@
 		/** A drag is hovering this block and dropping would act on it. */
 		dropTarget?: boolean;
 		dimmed?: boolean;
-		/** Show the four corner grips. */
+		/** The block is being moved: it lifts off the canvas and the cursor closes. */
+		dragging?: boolean;
+		/** Corner grips and edge strips to resize with. */
 		resizable?: boolean;
 		onpointerdown?: (event: PointerEvent) => void;
 		ondblclick?: (event: MouseEvent) => void;
-		onresizestart?: (corner: ResizeCorner, event: PointerEvent) => void;
+		onresizestart?: (handle: ResizeGrip, event: PointerEvent) => void;
+		/** A grip or an edge was double-clicked: back to the size the content asks for. */
+		onresizereset?: (handle: ResizeGrip) => void;
 		/** Floats 40px above the block (usually a `BlockActionBar`). */
 		toolbar?: Snippet;
 		children: Snippet;
@@ -53,21 +68,35 @@
 		badgeTone = "accent",
 		dropTarget = false,
 		dimmed = false,
+		dragging = false,
 		resizable = false,
 		onpointerdown,
 		ondblclick,
 		onresizestart,
+		onresizereset,
 		toolbar,
 		children,
 	}: Props = $props();
+
+	function press(handle: ResizeGrip, event: PointerEvent) {
+		event.stopPropagation();
+		onresizestart?.(handle, event);
+	}
+
+	function reset(handle: ResizeGrip, event: MouseEvent) {
+		event.stopPropagation();
+		onresizereset?.(handle);
+	}
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	data-bid={id}
+	data-dragging={dragging ? "" : undefined}
 	class={cx(
-		"absolute cursor-grab rounded-[12px] leading-[normal] transition-opacity duration-100",
-		selected ? "shadow-selected" : "shadow-block",
+		"absolute rounded-[12px] leading-[normal] transition-[opacity,box-shadow] duration-100",
+		dragging ? "cursor-grabbing" : "cursor-grab",
+		selected ? "shadow-selected" : dragging ? "shadow-toolbar" : "shadow-block",
 		dimmed && "opacity-45",
 	)}
 	style="left:{x}px;top:{y}px;width:{width}px;height:{height === undefined ? 'auto' : `${height}px`};z-index:{z}"
@@ -78,7 +107,7 @@
 		<div data-nodrag="1" class="absolute -top-[40px] left-0 z-[6] cursor-default">{@render toolbar()}</div>
 	{/if}
 	{#if badge}
-		<span class={cx("absolute -right-[6px] -top-[9px] z-[2] whitespace-nowrap rounded-[5px] px-[6px] py-[2px] font-mono text-[9.5px] font-semibold text-on-light", badgeTone === "amber" ? "bg-amber-solid" : "bg-accent-text")}>
+		<span class={cx("pointer-events-none absolute -right-[6px] -top-[9px] z-[2] whitespace-nowrap rounded-[5px] px-[6px] py-[2px] font-mono text-[9.5px] font-semibold text-on-light", badgeTone === "amber" ? "bg-amber-solid" : "bg-accent-text")}>
 			{badge}
 		</span>
 	{/if}
@@ -92,21 +121,33 @@
 	{/if}
 
 	{#if resizable}
-		{#each CORNERS as corner (corner.id)}
+		{#each EDGES as edge (edge.id)}
 			<button
 				type="button"
 				tabindex="-1"
 				data-nodrag="1"
+				data-resize={edge.id}
+				aria-label="Resize from the {edge.label} edge"
+				class={cx("absolute z-[7] touch-none border-none bg-transparent p-0", edge.pos)}
+				onpointerdown={(event) => press(edge.id, event)}
+				ondblclick={(event) => reset(edge.id, event)}
+			></button>
+		{/each}
+		{#each CORNERS as corner (corner.id)}
+			<!-- The grip is 10px; its hit area reaches 6px further so a finger finds it. -->
+			<button
+				type="button"
+				tabindex="-1"
+				data-nodrag="1"
+				data-resize={corner.id}
 				aria-label="Resize from the {corner.label} corner"
 				class={cx(
-					"absolute z-[7] h-[10px] w-[10px] rounded-[3px] border border-accent bg-fg p-0 transition-opacity duration-100",
+					"absolute z-[8] h-[10px] w-[10px] touch-none rounded-[3px] border border-accent bg-fg p-0 transition-opacity duration-100 before:absolute before:-inset-[6px] before:content-['']",
 					corner.pos,
 					selected ? "opacity-100" : "opacity-0 hover:opacity-100",
 				)}
-				onpointerdown={(event) => {
-					event.stopPropagation();
-					onresizestart?.(corner.id, event);
-				}}
+				onpointerdown={(event) => press(corner.id, event)}
+				ondblclick={(event) => reset(corner.id, event)}
 			></button>
 		{/each}
 	{/if}

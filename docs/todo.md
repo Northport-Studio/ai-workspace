@@ -108,6 +108,21 @@ manual check still open (listed at the bottom), `[ ]` not started.
 
 - [~] 74. Compiled runner for macOS, Linux and Windows, served by the API with a one-line installer
 
+## Phase 11 — Canvas handling
+
+- [x] 75. Canvas handling: every block is grabbed anywhere (text, buttons, placeholders) and resized from corners and edges with a minimum per type; the Repo tool opens a searchable repository menu that places the repo block directly; a context is a solid card of previews and its blocks drag back out
+- [x] 76. Notes as blocks: a handle beside every block of a note (drag to reorder, click for Turn into / Duplicate / Delete / Move, `/` on an empty line); images, files and link cards as blocks of a note, attached from the menu, by paste or by dropping files on it; blocks drag between a note and the canvas in both directions; double-click expands a note
+
+## Phase 12 — Runners in the field
+
+- [x] 77. Agent sign-in no longer reports "ended before it finished" on success: login events are handled in order and the end of the stream waits for the credentials to be saved
+- [x] 78. The runner link stays up when idle: pings from both ends, sleep detection, a forced reconnect when a socket will not close; macOS runners hold a no-idle-sleep assertion
+- [~] 79. Install modes: Docker (default, one container per workspace, home at `/home/yws-…` inside it) or direct on the machine (confirmed, not containerized; one POSIX user per workspace as root on Linux)
+- [~] 80. The runner as a compose file (`/runner-compose.yml`, `deploy/runner-compose.yml`) configured by `RUNNER_TOKEN` and `RUNNER_API_URL`
+- [x] 81. Self-update: `yard-runner update`, update notices in the log, `status` and the Runners page, optional `RUNNER_AUTO_UPDATE`
+- [x] 82. Moving a workspace copies its home straight from one runner to the other; it switches only when the copy is complete
+- [x] 83. "Delete container worktrees when done" acts when a pull request is merged or the container is marked done by a person, never on unpushed work; starting the container again restores the checkout
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |
@@ -120,9 +135,11 @@ manual check still open (listed at the bottom), `[ ]` not started.
 | POSIX user per workspace, group per org, `~` and `~/<container>` | 28, 30 | done (host mode needs a root check on Linux) |
 | A Docker container per workspace and per task; agents only inside | 29, 55 | done (the Docker driver itself needs a manual check) |
 | Files on the runner and in the org's R2/S3/GCS bucket via signed URLs | 33 | done (a real bucket needs a manual check) |
-| Workspace per project on a chosen runner; move, archive | 36, 71 | done (moving between two runners needs a manual check) |
+| Workspace per project on a chosen runner; move (runner to runner, no bucket needed), archive | 36, 71, 82 | done |
+| Runner install modes (Docker / direct), compose install, self-update | 79–81 | done; the Docker box layout, direct mode as root and the compose file need a manual check |
 | Live collaboration and presence | 37, 38 | done |
-| Canvas: notes, images, links, repos, file blocks, contexts, containers | 39–41, 50 | done |
+| Canvas: notes, images, links, repos, file blocks, contexts, containers | 39–41, 50, 75 | done |
+| Notes as ordered blocks with attachments; blocks move between notes and the canvas | 76 | done |
 | Select / Hand modes, box-select, middle-mouse pan, Expand | 40, 41 | done |
 | Upload, drag-and-drop, paste images and text | 42 | done |
 | History with revert, batched saves, manual Save | 44 | done |
@@ -179,9 +196,33 @@ root, no real bucket). Each lists what was verified instead.
   (`apps/runner/src/workspace.test.ts`), and the read-only state in the
   browser with the runner stopped (without a bucket the page keeps the copy
   it already had).
-- **Moving a workspace to another runner (36).** Needs two runners and a
-  bucket. Verified instead: archive, restore from the bucket and
-  re-provisioning, each on their own.
+- **Box layout on a real Docker (79).** After updating a runner, open a
+  terminal in a workspace: `pwd` prints `/home/yws-…` and `git worktree
+  list` in a repository with containers still resolves. Boxes made by an
+  older runner are replaced on first use (label `yard.layout`). Verified
+  instead: the `docker run` arguments, and every feature through the
+  process driver.
+- **Direct mode as root on Linux (79).** `yard-runner up --mode direct` as
+  root: commands should run as the workspace's own user (`ps -o user= -p …`
+  shows `yws-…`), and one workspace's terminal must not be able to read
+  another's home. Verified instead: the mode choice and confirmation, the
+  `setpriv` arguments, and direct mode as an ordinary user (everything runs
+  as that user).
+- **Compose install (80).** Deploy `deploy/runner-compose.yml` on a Linux
+  host (Coolify or `docker compose`) with `RUNNER_TOKEN` and
+  `RUNNER_API_URL`; the runner should come online and build the box image.
+  The file parses and its boot script is syntax-checked, but no Docker
+  daemon was available to run it. The pinned Docker CLI and buildx versions
+  in it are the first thing to look at if it fails.
+- **Self-update on macOS and Windows, and through a service (81).** Verified
+  on Linux end to end against a local API (0.1.0 → 0.2.0, checksum, swap);
+  the launchd/systemd restart after it and the Windows rename were not run.
+- **Idle link on a sleeping Mac (78).** Leave a macOS runner idle for an
+  hour with the lid open: it should stay online (`keep_awake` in the log).
+  Close the lid and open it: `link_woke`, then either nothing or one
+  reconnect. Verified instead: a link that stays up on the runner's own
+  pings and one that is dropped and redialled when the API goes silent
+  (`apps/runner/src/link.test.ts`).
 - **A real GitHub App (47, 48).** Create the App as described in
   `docs/github-app.md`, set `GITHUB_APP_*`, install it from Settings →
   Repositories, connect an account, mount a private repository, push a
@@ -189,16 +230,17 @@ root, no real bucket). Each lists what was verified instead.
   whole flow against a stand-in GitHub with real git remotes
   (`apps/runner/src/github.test.ts`), including token refresh, webhook
   signatures and one person not seeing another's repositories.
-- **Real agent CLIs (54, 55).** On a runner with the box image: Account →
+- **Real agent CLIs (54, 55, 77).** On a runner with the box image: Account →
   Agents → add Claude Code, open the URL, paste the code; the same for
   Codex (device code) and Cursor. Then send one chat message with each and
   check that text streams, tool steps are listed and a to-do list shows as a
-  plan. The sign-in drivers and output parsers were written from the CLIs'
-  documented behaviour and captured samples
-  (`apps/runner/src/agent/adapters/__fixtures__/`), and the whole flow is
-  tested against a scripted CLI that speaks Claude Code's format; none of
-  the three real CLIs could be run here. If a CLI's output has changed,
-  the parser to adjust is in `apps/runner/src/agent/adapters/`.
+  plan. Verified: the Claude Code and Codex sign-in drivers against the real
+  CLIs up to the point a person has to act (the OAuth URL and the device
+  code come out), and the whole flow, including the moment the credentials
+  are saved, against a scripted CLI that speaks Claude Code's format.
+  Finishing a real sign-in, and a real turn, were not possible here. If a
+  CLI's output has changed, the parser to adjust is in
+  `apps/runner/src/agent/adapters/`.
 - **Virtual display and GPU (65, 66).** In a container terminal on a Docker
   runner: `yard-shot screen -o uploads/screen.png` after starting a window
   with `DISPLAY=$(yard-display)`. On an NVIDIA host with

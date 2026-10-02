@@ -77,7 +77,7 @@ export class TurnRunner {
 					env.GIT_COMMITTER_NAME = params.author.name;
 					env.GIT_COMMITTER_EMAIL = params.author.email;
 				}
-				const handle = this.deps.driver.exec(spec, adapter.argv(request), { cwd, env, stdin: params.prompt });
+				const handle = this.deps.driver.exec(spec, adapter.argv(request), { cwd: this.deps.driver.boxPath(spec, cwd), env, stdin: params.prompt });
 				kill = () => {
 					handle.kill(15);
 					// A CLI that ignores SIGTERM does not get to keep running.

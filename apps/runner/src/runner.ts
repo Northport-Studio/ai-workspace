@@ -10,9 +10,9 @@ import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { TurnRunner } from "./agent/turn.ts";
-import { containerStatus, copyBlocks, createContainer, removeContainer, type ContainerDeps } from "./container/lifecycle.ts";
+import { containerStatus, copyBlocks, createContainer, dropWorktrees, removeContainer, restoreWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
 import { DocStore } from "./doc/store.ts";
-import { paths, type RunnerConfig } from "./config.ts";
+import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot } from "./fs/jail.ts";
 import { isValidRepoSlug, repoDir, resolveRoot } from "./fs/layout.ts";
@@ -30,6 +30,7 @@ import { SyncEngine } from "./sync/engine.ts";
 import { sweepDirectory } from "./trash.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
+import { exportWorkspace, importWorkspace } from "./workspace/transfer.ts";
 
 export interface RunnerOptions {
 	/** Host command runner; replaced in tests. */
@@ -65,7 +66,14 @@ export class Runner {
 		const dirs = paths(config);
 		for (const dir of [config.homeRoot, dirs.state, dirs.run, dirs.archive, dirs.trash]) mkdirSync(dir, { recursive: true });
 
-		this.driver = config.driver === "docker" ? new DockerDriver(config.boxImage, exec) : new ProcessDriver(config.unsafeNoIsolation);
+		this.driver =
+			config.driver === "docker"
+				? new DockerDriver(config.boxImage, exec)
+				: new ProcessDriver(config.unsafeNoIsolation, {
+						asWorkspaceUser: config.mode === "direct" && config.posixMode === "host",
+						// A runner installed in direct mode has no checkout next to it: `up` unpacks the helpers into the data directory.
+						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
+					});
 		this.boxes = new BoxManager(config, this.driver);
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
 		const bundled = stateFile(dirs.state, "bundles", { heads: {} as Record<string, string> });
@@ -354,7 +362,7 @@ export class Runner {
 			const account = this.account(p.workspaceId);
 			await this.docs.closeWorkspace(p.workspaceId);
 			// One last upload so the bucket holds the final state; a failure must not block archiving.
-			await this.sync.sync(account).catch((err) => log.warn("archive_sync_failed", { workspaceId: p.workspaceId, error: String(err) }));
+			if (!p.moved) await this.sync.sync(account).catch((err) => log.warn("archive_sync_failed", { workspaceId: p.workspaceId, error: String(err) }));
 			await this.removeBoxes(p.workspaceId);
 			await this.accounts.removeWorkspace(p.workspaceId);
 			const target = join(paths(this.config).archive, `${account.user}-${Date.now()}`);
@@ -419,6 +427,14 @@ export class Runner {
 			const created = await createContainer(this.containerDeps(), account, p);
 			this.sync.schedule(account);
 			return { path: created.path };
+		});
+		r.method("container.dropWorktrees", async (p) => {
+			await dropWorktrees(this.containerDeps(), this.account(p.workspaceId), p);
+			return { ok: true as const };
+		});
+		r.method("container.restoreWorktrees", async (p) => {
+			await restoreWorktrees(this.containerDeps(), this.account(p.workspaceId), p);
+			return { ok: true as const };
 		});
 		r.method("container.remove", async (p) => {
 			const account = this.account(p.workspaceId);
@@ -498,6 +514,24 @@ export class Runner {
 				else if (c.type === "cancel") this.logins.cancel(p.loginId);
 			});
 			stream.onEnd(() => this.logins.cancel(p.loginId));
+		});
+
+		r.stream("workspace.export", async (p, stream) => {
+			const account = this.account(p.workspaceId);
+			// Everything in memory goes to disk first, so the archive holds the latest canvas.
+			await this.docs.closeWorkspace(p.workspaceId);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			const release = this.boxes.hold(spec.id);
+			stream.onEnd(release);
+			exportWorkspace(this.driver, spec, account.home, stream, release);
+		});
+		r.stream("workspace.import", async (p, stream) => {
+			const account = this.account(p.workspaceId);
+			await this.docs.closeWorkspace(p.workspaceId);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			const release = this.boxes.hold(spec.id);
+			stream.onEnd(release);
+			importWorkspace(this.driver, spec, account.home, stream, release);
 		});
 
 		r.stream("pty.open", async (p, stream) => {

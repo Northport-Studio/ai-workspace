@@ -22,7 +22,14 @@ import { RUNNER_VERSION } from "./version.ts";
 
 const BACKOFF_MIN_MS = 1_000;
 const BACKOFF_MAX_MS = 30_000;
+/** The runner pings on its own too: an idle link then carries traffic in both directions, which keeps proxies and NATs from dropping it. */
+const PING_EVERY_MS = 15_000;
 const SILENCE_MS = 60_000;
+const WATCHDOG_EVERY_MS = 5_000;
+/** After the machine slept, how long the API gets to answer a ping before the link is considered dead. */
+const WAKE_GRACE_MS = 10_000;
+/** A socket that does not finish closing (the network is gone) is abandoned after this long. */
+const CLOSE_GRACE_MS = 3_000;
 const CALL_TIMEOUT_MS = 30_000;
 
 export interface LinkOptions {
@@ -36,6 +43,9 @@ export interface LinkOptions {
 	onDisconnected?: () => void;
 	/** Overrides for tests. */
 	backoffMinMs?: number;
+	pingEveryMs?: number;
+	silenceMs?: number;
+	watchdogEveryMs?: number;
 }
 
 interface OpenStream {
@@ -104,15 +114,74 @@ export class Link implements ApiChannel {
 		const ws = new WebSocket(this.wsUrl(), { headers: { authorization: `Bearer ${this.options.token}` } } as never);
 		this.ws = ws;
 
+		const silenceMs = this.options.silenceMs ?? SILENCE_MS;
+		const watchdogEveryMs = this.options.watchdogEveryMs ?? WATCHDOG_EVERY_MS;
+		const pingEveryMs = this.options.pingEveryMs ?? PING_EVERY_MS;
+
+		// Runs once per socket, whichever comes first: its close event, or giving up on a close that never completes.
+		let closed = false;
+		const onClosed = (code: number, reason: string) => {
+			if (closed) return;
+			closed = true;
+			if (this.ws !== ws) return;
+			this.teardown();
+			this.options.onDisconnected?.();
+			if (this.stopped) return;
+			if (code === LinkCloseCode.tokenRejected || code === LinkCloseCode.helloInvalid || code === LinkCloseCode.versionMismatch) {
+				this.fatal = code === LinkCloseCode.tokenRejected ? "the API rejected this runner's token" : `the API refused the connection (${code} ${reason})`;
+				log.error("link_fatal", { code, reason });
+				this.options.onFatal?.(this.fatal);
+				return;
+			}
+			// Another process is connected with the same token: back off for longer.
+			const delay = code === LinkCloseCode.superseded ? BACKOFF_MAX_MS : this.backoff;
+			this.backoff = Math.min(BACKOFF_MAX_MS, this.backoff * 2);
+			log.warn("link_closed", { code, reason, retryInMs: delay });
+			this.reconnectTimer = setTimeout(() => this.connect(), delay);
+		};
+		/** Gives up on this socket: closes it, and does not wait for a closing handshake the other side may never send. */
+		const drop = (reason: string) => {
+			try {
+				ws.close(4000, reason);
+			} catch {
+				// Already closing.
+			}
+			setTimeout(() => {
+				if (closed) return;
+				(ws as { terminate?: () => void }).terminate?.();
+				onClosed(1006, reason);
+			}, CLOSE_GRACE_MS);
+		};
+
 		ws.addEventListener("open", async () => {
 			this.lastFrameAt = Date.now();
 			this.send({ type: "hello", protocol: LINK_PROTOCOL_VERSION, version: RUNNER_VERSION, capabilities: await this.options.capabilities() });
+			let lastTick = Date.now();
+			let lastPing = Date.now();
 			this.watchdog = setInterval(() => {
-				if (Date.now() - this.lastFrameAt > SILENCE_MS) {
-					log.warn("link_silent", { ms: Date.now() - this.lastFrameAt });
-					ws.close(4000, "silence");
+				const now = Date.now();
+				// A tick that comes far too late means the process was not running: the machine slept, or was
+				// suspended. The silence since then says nothing about the link, so ask, and give the API a moment.
+				const slept = now - lastTick > watchdogEveryMs * 4;
+				lastTick = now;
+				if (slept) {
+					log.info("link_woke", { pausedMs: now - this.lastFrameAt });
+					this.lastFrameAt = now - silenceMs + Math.min(WAKE_GRACE_MS, silenceMs / 2);
+					lastPing = now;
+					this.send({ type: "ping", t: now });
+					return;
 				}
-			}, 5_000);
+				if (now - this.lastFrameAt > silenceMs) {
+					log.warn("link_silent", { ms: now - this.lastFrameAt });
+					// Nothing was wrong on this side: try again straight away rather than backing off.
+					this.backoff = this.options.backoffMinMs ?? BACKOFF_MIN_MS;
+					return drop("silence");
+				}
+				if (now - lastPing >= pingEveryMs) {
+					lastPing = now;
+					this.send({ type: "ping", t: now });
+				}
+			}, watchdogEveryMs);
 		});
 
 		ws.addEventListener("message", (event) => {
@@ -126,24 +195,7 @@ export class Link implements ApiChannel {
 			if (parsed.success) void this.handle(parsed.data);
 		});
 
-		ws.addEventListener("close", (event) => {
-			if (this.ws !== ws) return;
-			this.teardown();
-			this.options.onDisconnected?.();
-			if (this.stopped) return;
-			const code = event.code;
-			if (code === LinkCloseCode.tokenRejected || code === LinkCloseCode.helloInvalid || code === LinkCloseCode.versionMismatch) {
-				this.fatal = code === LinkCloseCode.tokenRejected ? "the API rejected this runner's token" : `the API refused the connection (${code} ${event.reason})`;
-				log.error("link_fatal", { code, reason: event.reason });
-				this.options.onFatal?.(this.fatal);
-				return;
-			}
-			// Another process is connected with the same token: back off for longer.
-			const delay = code === LinkCloseCode.superseded ? BACKOFF_MAX_MS : this.backoff;
-			this.backoff = Math.min(BACKOFF_MAX_MS, this.backoff * 2);
-			log.warn("link_closed", { code, reason: event.reason, retryInMs: delay });
-			this.reconnectTimer = setTimeout(() => this.connect(), delay);
-		});
+		ws.addEventListener("close", (event) => onClosed(event.code, event.reason));
 
 		ws.addEventListener("error", () => {
 			// The close event follows and drives the retry.
@@ -180,6 +232,8 @@ export class Link implements ApiChannel {
 				return;
 			case "ping":
 				this.send({ type: "pong", t: message.t });
+				return;
+			case "pong":
 				return;
 			case "rpc.req":
 				return this.handleRequest(message.id, message.method, message.params);

@@ -96,11 +96,22 @@ describe("agent accounts", () => {
 		await until(async () => (await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`)).phase === "awaiting_code", 10_000, "the sign-in URL");
 		expect((await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`)).url).toBe("https://claude.ai/oauth/authorize?code=true&client_id=fake&state=xyz");
 
+		// A real database takes a moment to store the credentials, long enough for the end of the stream to arrive first.
+		const secrets0 = stack.api.deps.secrets;
+		const put = secrets0.put.bind(secrets0);
+		secrets0.put = async (...args: Parameters<typeof put>) => {
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			return put(...args);
+		};
 		expect((await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login/code`, { json: { code: "letmein" } })).phase).toBe("verifying");
 		await until(async () => (await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts[0]?.status === "active", 10_000, "authorized");
+		secrets0.put = put;
 		expect((await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts[0]).toMatchObject({ status: "active", isActive: true });
 		// The browser was told as it happened.
-		expect(alexEvents.filter((e) => e.name === "agent.login").map((e) => (e.payload as AgentLoginState).phase)).toEqual(expect.arrayContaining(["awaiting_code", "verifying", "authorized"]));
+		const phases = alexEvents.filter((e) => e.name === "agent.login").map((e) => (e.payload as AgentLoginState).phase);
+		expect(phases).toEqual(expect.arrayContaining(["awaiting_code", "verifying", "authorized"]));
+		// The runner closes the stream right after handing over the credentials; that must not read as a failure.
+		expect(phases).not.toContain("error");
 		// Nothing readable is stored.
 		const secrets = await stack.api.deps.db.query.secret.findMany();
 		expect(JSON.stringify(secrets)).not.toContain("fake-oauth-token");
@@ -346,6 +357,17 @@ describe("containers", () => {
 		const merged = await alex.json<Container>(`/v1/containers/${first.id}/merge`, { json: {} });
 		expect(merged.repos[0]!.pr).toMatchObject({ state: "merged" });
 		expect((await alex.request(`/v1/containers/${first.id}/merge`, { json: {} })).status).toBe(409);
+
+		// "Delete container worktrees when done": the agent finishing did not remove anything (the delete above was still
+		// refused for unpushed work); the merge did. The container, its spec and its chat stay.
+		expect(merged.repos[0]).toMatchObject({ worktreeRemoved: true });
+		expect(existsSync(join(dir("bulk-select"), "atlas"))).toBe(false);
+		expect(existsSync(join(dir("bulk-select"), "spec.md"))).toBe(true);
+		expect(await git(join(home, "repos", "atlas"), "branch", "--list", "ctr/bulk-select")).toBe("");
+		// Working on it again checks the branch out from where it was pushed.
+		await stack.api.deps.links.call(runner.runnerId, "container.restoreWorktrees", { workspaceId: wsId, slug: "bulk-select", repos: [{ slug: "atlas", mode: "worktree", branch: "ctr/bulk-select", base: "origin/main" }] });
+		expect(await git(join(dir("bulk-select"), "atlas"), "branch", "--show-current")).toBe("ctr/bulk-select");
+		expect(await git(join(dir("bulk-select"), "atlas"), "rev-parse", "HEAD")).toBe(await git(join(home, "repos", "atlas"), "rev-parse", "origin/ctr/bulk-select"));
 
 		expect((await alex.request(`/v1/containers/${first.id}`, { method: "DELETE" })).status).toBe(200);
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers).toEqual([]);

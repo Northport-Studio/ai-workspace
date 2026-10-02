@@ -144,7 +144,7 @@
 		container
 			? [
 					{ value: "", label: "Container files", hint: `~/${container.slug}`, root: { scope: "container", container: container.slug } },
-					...container.repos.filter((repo) => repo.mode === "worktree").map((repo) => ({ value: repo.slug, label: repo.slug, hint: repo.branch, root: { scope: "worktree", container: container.slug, repo: repo.slug } as CodeRoot })),
+					...container.repos.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved).map((repo) => ({ value: repo.slug, label: repo.slug, hint: repo.branch, root: { scope: "worktree", container: container.slug, repo: repo.slug } as CodeRoot })),
 				]
 			: [],
 	);
@@ -227,7 +227,7 @@
 			agentText={agentLine(container) ?? undefined}
 			additions={container.additions}
 			deletions={container.deletions}
-			worktrees={container.repos.map((repo) => (repo.mode === "worktree" ? `${repo.slug} @ ${repo.branch}` : `${repo.slug} · read-only`))}
+			worktrees={container.repos.map((repo) => (repo.worktreeRemoved ? `${repo.slug} · checkout removed (done)` : repo.mode === "worktree" ? `${repo.slug} @ ${repo.branch}` : `${repo.slug} · read-only`))}
 			onback={() => goto(base)}
 			onterminal={() => session.openTerminal(container.slug)}
 			ontitle={canEdit ? rename : undefined}

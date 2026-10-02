@@ -15,7 +15,7 @@ export interface CaptureTarget {
 	as?: "alex" | "hannah" | "sam";
 	/** Interactions to perform before the shot (open a dialog, switch a tab). */
 	/** In a `fill` value, `{viewport}` becomes the viewport id so repeated runs stay unique. */
-	steps?: { click?: string; fill?: [selector: string, value: string]; waitFor?: string }[];
+	steps?: { click?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string }[];
 }
 
 export const VIEWPORTS = [
@@ -51,6 +51,14 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ click: "text=+ Register runner" }, { fill: ["[role='dialog'] input", "my-pc-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }],
 	},
+	{
+		id: "org-runners-compose",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ click: "text=+ Register runner" }, { fill: ["[role='dialog'] input", "coolify-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: 'text="Compose"' }, { waitFor: "[data-runner-compose]" }],
+	},
 	{ id: "org-settings-storage", path: "/:org/settings/storage", waitFor: "[data-page='settings-storage'] [role='radiogroup']", needsStack: true, as: "alex" },
 	{ id: "org-settings-general", path: "/:org/settings/general", waitFor: "[data-page='settings-general'] h2", needsStack: true, as: "alex" },
 	{
@@ -82,6 +90,31 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "[aria-label='Block actions'] >> text=Expand" }],
+	},
+
+	// A note as blocks: the handle beside the block under the pointer, and its options.
+	{
+		id: "workspace-note-block-menu",
+		path: "/:org/w/:workspace",
+		waitFor: "[role='menu'][aria-label='Block options']",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { hover: "[data-canvas-layer] > [data-bid] .ProseMirror > p" }, { click: "[data-canvas-layer] > [data-bid] [data-block-handle]" }],
+	},
+	{
+		id: "workspace-note-expand-turn-into",
+		path: "/:org/w/:workspace",
+		waitFor: "[role='menu'][aria-label='Block options'] [role='menuitemradio']",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
+			{ click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" },
+			{ click: "[aria-label='Block actions'] >> text=Expand" },
+			{ hover: "[role='dialog'] .ProseMirror > p" },
+			{ click: "[role='dialog'] [data-block-handle]" },
+			{ click: "[role='menu'] >> text=Turn into" },
+		],
 	},
 
 	// GitHub, repositories and agent accounts. Alex is connected and signed in; Sam has neither.
@@ -333,12 +366,20 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 	},
 	{
-		id: "workspace-setup-repo",
+		id: "workspace-repo-menu",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-bid] >> text=Add a repository",
+		waitFor: "[role='dialog'][aria-label='Add a repository'] [role='option']",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] >> text=Repo" }, { waitFor: "[data-bid] input[placeholder='new-repo-name']" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] >> text=Repo" }],
+	},
+	{
+		id: "workspace-repo-menu-create",
+		path: "/:org/w/:workspace",
+		waitFor: "[role='dialog'][aria-label='Add a repository'] input[placeholder='new-repo-name']",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] >> text=Repo" }, { waitFor: "[role='dialog'][aria-label='Add a repository'] [role='option']" }, { click: "[data-repo-create]" }],
 	},
 	{
 		id: "workspace-setup-context",

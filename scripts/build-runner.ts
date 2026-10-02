@@ -68,8 +68,13 @@ Start it with the token from Yard → Runners → Register runner:
 That checks Docker, builds the box image the first time (a few minutes),
 enrols the runner and keeps it running${t.os === "windows" ? "" : " as a service (launchd on macOS, systemd on Linux)"}.
 
+The first run asks how workspaces should run: in Docker containers
+(recommended, the default) or directly on this machine (--mode direct: no
+containers, discouraged).
+
   yard-runner doctor          what this machine offers
-  yard-runner status          where it is enrolled
+  yard-runner status          where it is enrolled, and whether a newer build exists
+  yard-runner update          install the newest build and restart the service
   yard-runner service uninstall
 
 Settings and details: https://github.com/northport/yard (docs/runner.md).

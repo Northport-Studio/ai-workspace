@@ -40,7 +40,7 @@ export class PtySession {
 	start(cols: number, rows: number, command: string[] = ["bash", "-l"]): void {
 		const prompt = this.spec.container ? `~/${this.spec.container}` : "~/workspace";
 		this.handle = this.driver.exec(this.spec, ["python3", join(this.driver.toolsDir, "yard-pty.py"), "--", ...command], {
-			cwd: this.cwd,
+			cwd: this.driver.boxPath(this.spec, this.cwd),
 			interactive: true,
 			env: {
 				TERM: "xterm-256color",
