@@ -31,7 +31,9 @@ Postgres.
 | `bun run codegen` | regenerate `packages/shared/src/generated/openapi.ts` from the API |
 | `bun run db:generate` | create a migration from schema changes |
 | `bun run db:migrate` | apply migrations to `DATABASE_URL` |
-| `bun run check` | typecheck, tests, codegen and docs checks |
+| `bun run check:catalog` | every shared component is shown on `/design-system` |
+| `bun run capture -- --all [--split]` | screenshots at 1440×900 and 390×844 into `.context/visual-review/` |
+| `bun run check` | typecheck, tests, codegen, docs and catalog checks |
 
 ## Changing the API
 
@@ -59,3 +61,18 @@ file in `apps/api/drizzle/`. Migrations run automatically when the API boots.
 Reusable component → `packages/shared/ui` + a `/design-system` entry.
 View logic → a `*.svelte.ts` state module in `apps/web/src/lib/state/`.
 Route file → thin: creates state, passes data and callbacks to components.
+
+## Design system and screenshots
+
+Shared components live in `packages/shared/ui`, grouped as primitives,
+controls, app, canvas and container. `/design-system` shows every one of them
+in each state; `?section=<id>` shows a single group.
+
+```sh
+bun run build:web
+bun run capture -- --all --split     # one image per page and per component
+```
+
+The capture fails on console errors or horizontal overflow. It uses
+Playwright's Chromium; set `CHROMIUM_PATH` to use a system browser instead.
+Compare the output with the prototypes in `docs/design/reference/`.

@@ -1,0 +1,75 @@
+import { anchorTo, type Placement } from "../anchor.ts";
+import { isTopmost, registerDialog } from "../dialog-stack.ts";
+
+export interface FloatingOptions {
+	anchor: HTMLElement | null;
+	placement?: Placement;
+	gap?: number;
+	/** Make the panel at least as wide as the anchor (select listboxes). */
+	matchWidth?: boolean;
+	/** Pointer went down outside both the panel and its anchor. */
+	onoutside?: () => void;
+	/** Escape was pressed while this panel is the topmost overlay. */
+	onescape?: () => void;
+}
+
+/**
+ * Keeps a `position: fixed` panel next to its anchor (flipped and clamped by
+ * `anchorTo`) and reports outside presses and Escape. Use after `use:portal`.
+ */
+export function floating(node: HTMLElement, options: FloatingOptions) {
+	let current = options;
+	// Dismissible panels join the dialog stack so a Modal underneath ignores Escape.
+	const entry = options.onescape ? registerDialog() : null;
+
+	node.style.position = "fixed";
+	node.style.left = "0px";
+	node.style.top = "0px";
+	node.style.visibility = "hidden";
+
+	const place = () => {
+		const anchor = current.anchor;
+		if (!anchor) return;
+		const rect = anchor.getBoundingClientRect();
+		if (current.matchWidth) node.style.minWidth = `${rect.width}px`;
+		const pos = anchorTo(rect, { width: node.offsetWidth, height: node.offsetHeight }, current.placement, current.gap);
+		node.style.left = `${pos.left}px`;
+		node.style.top = `${pos.top}px`;
+		node.style.visibility = "visible";
+	};
+
+	const onDown = (event: PointerEvent) => {
+		const target = event.target as Node;
+		if (node.contains(target) || current.anchor?.contains(target)) return;
+		current.onoutside?.();
+	};
+	const onKey = (event: KeyboardEvent) => {
+		if (event.key !== "Escape" || !entry || !isTopmost(entry.id)) return;
+		event.stopPropagation();
+		event.preventDefault();
+		current.onescape?.();
+	};
+
+	place();
+	const observer = new ResizeObserver(place);
+	observer.observe(node);
+	window.addEventListener("resize", place);
+	window.addEventListener("scroll", place, true);
+	document.addEventListener("pointerdown", onDown, true);
+	document.addEventListener("keydown", onKey, true);
+
+	return {
+		update(next: FloatingOptions) {
+			current = next;
+			place();
+		},
+		destroy() {
+			observer.disconnect();
+			window.removeEventListener("resize", place);
+			window.removeEventListener("scroll", place, true);
+			document.removeEventListener("pointerdown", onDown, true);
+			document.removeEventListener("keydown", onKey, true);
+			entry?.release();
+		},
+	};
+}

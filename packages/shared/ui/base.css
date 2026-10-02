@@ -1,0 +1,288 @@
+/*
+ * Global element defaults and document styles. Layered so Tailwind utilities
+ * on a component always win over these.
+ */
+@layer base {
+	html,
+	body {
+		margin: 0;
+		height: 100%;
+		background: var(--color-bg);
+		color: var(--color-fg);
+		font-family: var(--font-sans);
+		-webkit-font-smoothing: antialiased;
+		text-rendering: optimizeLegibility;
+	}
+
+	a {
+		color: var(--color-accent-text);
+		text-decoration: none;
+	}
+
+	button,
+	input,
+	textarea,
+	select {
+		font-family: inherit;
+	}
+
+	button {
+		cursor: pointer;
+	}
+
+	button:disabled {
+		cursor: not-allowed;
+	}
+
+	input::placeholder,
+	textarea::placeholder {
+		color: var(--color-fg-5);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
+	}
+
+	input:focus-visible,
+	textarea:focus-visible,
+	[contenteditable]:focus-visible {
+		outline: none;
+	}
+
+	/* Thin scrollbars that sit on dark and paper surfaces alike */
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+	}
+
+	.paper * {
+		scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+	}
+}
+
+@layer components {
+	/* Dotted canvas background; offset follows the pan position */
+	.canvas-dots {
+		background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+		background-size: 20px 20px;
+	}
+
+	.canvas-dots-inner {
+		background-image: radial-gradient(var(--canvas-dot-inner) 1px, transparent 1px);
+		background-size: 14px 14px;
+	}
+
+	.placeholder-stripes {
+		background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.05) 0 6px, transparent 6px 12px);
+	}
+
+	/* Rich-text documents on paper: notes and spec */
+	.paper-doc {
+		color: var(--color-ink-2);
+		font-size: 14px;
+		line-height: 1.65;
+	}
+
+	.paper-doc h1 {
+		margin: 4px 0;
+		font-size: 26px;
+		font-weight: 600;
+		line-height: 1.2;
+		color: var(--color-ink);
+	}
+
+	.paper-doc h2 {
+		margin: 12px 0 0;
+		font-size: 16.5px;
+		font-weight: 600;
+		color: var(--color-ink);
+	}
+
+	.paper-doc h3 {
+		margin: 10px 0 0;
+		font-size: 14.5px;
+		font-weight: 600;
+		color: var(--color-ink);
+	}
+
+	.paper-doc p {
+		margin: 0;
+	}
+
+	.paper-doc > * + * {
+		margin-top: 8px;
+	}
+
+	.paper-doc ul,
+	.paper-doc ol {
+		margin: 0;
+		padding-left: 20px;
+	}
+
+	.paper-doc ul {
+		list-style: disc;
+	}
+
+	.paper-doc ol {
+		list-style: decimal;
+	}
+
+	.paper-doc li::marker {
+		color: var(--color-ink-5);
+	}
+
+	.paper-doc code {
+		font-family: var(--font-mono);
+		font-size: 0.9em;
+		background: var(--color-paper-fill);
+		border-radius: 4px;
+		padding: 1px 4px;
+	}
+
+	.paper-doc pre {
+		background: var(--color-ink);
+		color: var(--color-fg);
+		border-radius: 9px;
+		padding: 10px 12px;
+		font: 12.5px/1.7 var(--font-mono);
+		overflow: auto;
+	}
+
+	.paper-doc pre code {
+		background: transparent;
+		padding: 0;
+	}
+
+	.paper-doc blockquote {
+		margin: 0;
+		padding-left: 12px;
+		border-left: 3px solid var(--color-paper-line-3);
+		color: var(--color-ink-4);
+	}
+
+	.paper-doc a {
+		color: var(--color-accent-strong);
+		text-decoration: underline;
+	}
+
+	.paper-doc hr {
+		border: none;
+		border-top: 1px solid var(--color-paper-line);
+	}
+
+	/* To-do lists (Tiptap task list markup) */
+	.paper-doc ul[data-type="taskList"] {
+		list-style: none;
+		padding-left: 0;
+	}
+
+	.paper-doc ul[data-type="taskList"] > li {
+		display: flex;
+		gap: 10px;
+		align-items: flex-start;
+	}
+
+	.paper-doc ul[data-type="taskList"] > li > label {
+		flex: none;
+		margin-top: 4px;
+	}
+
+	.paper-doc ul[data-type="taskList"] > li > div {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.paper-doc ul[data-type="taskList"] input[type="checkbox"] {
+		appearance: none;
+		width: 14px;
+		height: 14px;
+		margin: 0;
+		border-radius: 4px;
+		border: 1.5px solid var(--color-paper-check);
+		background: transparent;
+		display: grid;
+		place-items: center;
+		cursor: pointer;
+	}
+
+	.paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked {
+		background: var(--color-paper-green);
+		border-color: var(--color-paper-green);
+	}
+
+	.paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked::after {
+		content: "✓";
+		color: #fff;
+		font-size: 9px;
+		line-height: 1;
+	}
+
+	/* Compact variant used by note blocks on the canvas */
+	.paper-doc.compact {
+		font-size: 13px;
+		line-height: 1.55;
+	}
+
+	.paper-doc.compact h1,
+	.paper-doc.compact h2 {
+		margin: 0;
+		font-size: 15.5px;
+		line-height: 1.35;
+	}
+
+	.paper-doc.compact h3 {
+		margin: 0;
+		font-size: 13.5px;
+	}
+
+	.paper-doc.compact > * + * {
+		margin-top: 5px;
+	}
+
+	/* Highlighted code (highlight.js token classes) */
+	.hljs-host .hljs-comment,
+	.hljs-host .hljs-quote {
+		color: var(--color-fg-6);
+		font-style: italic;
+	}
+
+	.hljs-host .hljs-keyword,
+	.hljs-host .hljs-selector-tag,
+	.hljs-host .hljs-literal,
+	.hljs-host .hljs-built_in {
+		color: var(--color-accent-text);
+	}
+
+	.hljs-host .hljs-string,
+	.hljs-host .hljs-attr,
+	.hljs-host .hljs-template-string {
+		color: var(--color-green);
+	}
+
+	.hljs-host .hljs-number,
+	.hljs-host .hljs-symbol,
+	.hljs-host .hljs-variable {
+		color: var(--color-amber);
+	}
+
+	.hljs-host .hljs-title,
+	.hljs-host .hljs-function,
+	.hljs-host .hljs-class,
+	.hljs-host .hljs-type {
+		color: var(--color-fg);
+	}
+
+	.hljs-host .hljs-tag,
+	.hljs-host .hljs-name,
+	.hljs-host .hljs-deletion {
+		color: var(--color-red-text);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		* {
+			animation-duration: 0.01ms !important;
+			transition-duration: 0.01ms !important;
+		}
+	}
+}

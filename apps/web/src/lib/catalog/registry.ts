@@ -1,0 +1,30 @@
+import type { Component } from "svelte";
+import App from "./sections/App.svelte";
+import { covers as appCovers } from "./sections/app.covers.ts";
+import Canvas from "./sections/Canvas.svelte";
+import { covers as canvasCovers } from "./sections/canvas.covers.ts";
+import Container from "./sections/Container.svelte";
+import { covers as containerCovers } from "./sections/container.covers.ts";
+import Controls from "./sections/Controls.svelte";
+import { covers as controlsCovers } from "./sections/controls.covers.ts";
+import Primitives from "./sections/Primitives.svelte";
+import { covers as primitivesCovers } from "./sections/primitives.covers.ts";
+import Tokens from "./sections/Tokens.svelte";
+
+export interface CatalogSection {
+	id: string;
+	title: string;
+	blurb: string;
+	component: Component;
+	/** Names of the shared components this section demonstrates. */
+	covers: string[];
+}
+
+export const CATALOG: CatalogSection[] = [
+	{ id: "tokens", title: "Tokens", blurb: "Colour, type and elevation. Components use these and nothing else.", component: Tokens, covers: [] },
+	{ id: "primitives", title: "Primitives", blurb: "Buttons, fields, badges and the dialog shell.", component: Primitives, covers: primitivesCovers },
+	{ id: "controls", title: "Controls & overlays", blurb: "Menus, selects, tabs, toasts, option rows and resizable panes.", component: Controls, covers: controlsCovers },
+	{ id: "app", title: "App chrome", blurb: "Header, sidebars, chat, footer, org pages.", component: App, covers: appCovers },
+	{ id: "canvas", title: "Canvas", blurb: "Blocks, frames, connectors and canvas tools.", component: Canvas, covers: canvasCovers },
+	{ id: "container", title: "Container", blurb: "Spec pane, agent plan, files, git and code.", component: Container, covers: containerCovers },
+];

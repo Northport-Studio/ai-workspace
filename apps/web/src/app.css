@@ -1,1 +1,6 @@
 @import "tailwindcss";
+@import "@horus/shared/ui/tokens.css";
+@import "@horus/shared/ui/base.css";
+
+/* Shared components live outside this app; tell Tailwind to scan them. */
+@source "../../../packages/shared/ui";

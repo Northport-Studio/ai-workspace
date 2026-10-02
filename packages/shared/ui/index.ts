@@ -1,0 +1,7 @@
+// Every component exported here must have an entry on /design-system
+// (`bun run check:catalog`). Groups are split so they can grow independently.
+export * from "./primitives.ts";
+export * from "./controls.ts";
+export * from "./app.ts";
+export * from "./canvas.ts";
+export * from "./container.ts";

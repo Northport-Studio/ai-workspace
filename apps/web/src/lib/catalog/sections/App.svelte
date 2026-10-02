@@ -1,0 +1,653 @@
+<script lang="ts">
+	import {
+		AppHeader,
+		AuthShell,
+		AvatarStack,
+		BottomPanel,
+		Button,
+		ChatActivity,
+		ChatMessage,
+		Composer,
+		ContextChips,
+		FeatureCard,
+		FooterBar,
+		FooterButton,
+		GitPanelRow,
+		HistoryList,
+		IconButton,
+		Icon,
+		MarketingNav,
+		MemberRow,
+		ModelPicker,
+		NotificationItem,
+		OfflineBanner,
+		OrgSwitcher,
+		PageHeader,
+		Pill,
+		QuestionsCard,
+		RunnerRow,
+		SavePanel,
+		SidebarContainerRow,
+		SidebarSectionLabel,
+		SidebarWorkspaceRow,
+		TextField,
+		UserBadge,
+		WorkspaceCard,
+		containerStatusInfo,
+		type ActivityStep,
+		type ComposerAttachment,
+		type ContainerStatus,
+		type PickerAgent,
+		type Question,
+		type QuestionAnswer,
+	} from "@horus/shared/ui";
+	import Demo from "../Demo.svelte";
+
+	const people = [
+		{ id: "u1", name: "Hannah Lee" },
+		{ id: "u2", name: "Sam Ortiz" },
+		{ id: "u3", name: "Alex Kim" },
+	];
+
+	// AppHeader
+	let leftOpen = $state(true);
+	let rightOpen = $state(true);
+	let headerEvent = $state("—");
+
+	// Sidebar
+	let sidebarView = $state("ws");
+	const containers: { id: string; title: string; status: ContainerStatus; agent: boolean; needsInput?: boolean; add: number; del: number }[] = [
+		{ id: "c0", title: "Bulk select in the asset grid", status: "creating", agent: true, add: 0, del: 0 },
+		{ id: "c1", title: "Billing banner copy", status: "draft", agent: false, add: 0, del: 0 },
+		{ id: "c2", title: "Asset grid keyboard navigation and focus rings across every view", status: "ready", agent: true, add: 184, del: 37 },
+		{ id: "c3", title: "Upload retry with backoff", status: "ready", agent: false, needsInput: true, add: 42, del: 6 },
+		{ id: "c4", title: "Undo for bulk delete", status: "done", agent: false, add: 96, del: 12 },
+	];
+
+	// Chat
+	const markdown = `<p>I added bulk select to <code>AssetGrid.tsx</code> and wired it to <code>BulkActionBar.tsx</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
+	const steps: ActivityStep[] = [
+		{ id: "s1", kind: "read", label: "Read spec.md" },
+		{ id: "s2", kind: "search", label: "Searched", detail: "useSelection in northport/atlas" },
+		{ id: "s3", kind: "edit", label: "Edited AssetGrid.tsx", detail: "+48 −6" },
+		{ id: "s4", kind: "edit", label: "Edited BulkActionBar.tsx", detail: "apps/web/src/components/assets/BulkActionBar.tsx" },
+		{ id: "s5", kind: "run", label: "Ran", detail: "pnpm test --filter atlas" },
+		{ id: "s6", kind: "other", label: "Updated the plan" },
+	];
+	let activityOpen = $state(true);
+	let activityDoneOpen = $state(false);
+
+	let chips = $state([
+		{ id: "b1", label: "Bulk select sketch" },
+		{ id: "b2", label: "northport/atlas" },
+		{ id: "b3", label: "BulkActionBar.tsx" },
+	]);
+
+	// Composer
+	let draft = $state("");
+	let working = $state(false);
+	let attachments = $state<ComposerAttachment[]>([
+		{ id: "a1", name: "bulk-select-sketch.png" },
+		{ id: "a2", name: "support-thread-export-2026-03.csv", progress: 0.45 },
+	]);
+	let queued = $state([{ id: "q1", text: "Also keep Undo working after a bulk delete" }]);
+	let sent = $state("—");
+	let pickerOpen = $state(false);
+	let nextId = 0;
+
+	const agents: PickerAgent[] = [
+		{
+			id: "claude",
+			label: "Claude Code",
+			connected: true,
+			models: [
+				{ id: "opus", label: "Claude Opus", hint: "Default" },
+				{ id: "sonnet", label: "Claude Sonnet", hint: "Fast" },
+			],
+		},
+		{ id: "codex", label: "Codex", connected: true, models: [{ id: "gpt", label: "OpenAI GPT" }] },
+		{ id: "cursor", label: "Cursor", connected: false, models: [{ id: "composer", label: "Cursor Composer" }] },
+	];
+	let agent = $state("claude");
+	let model = $state("opus");
+	let effort = $state("high");
+	const modelLabel = $derived(
+		`${agents.find((a) => a.id === agent)?.models.find((m) => m.id === model)?.label ?? "Model"} · ${effort[0]!.toUpperCase()}${effort.slice(1)}`,
+	);
+
+	function send() {
+		if (working) queued = [...queued, { id: `q${++nextId}`, text: draft }];
+		else sent = draft || `${attachments.length} attachment(s)`;
+		draft = "";
+	}
+
+	// Questions
+	const questions: Question[] = [
+		{ id: "scope", question: "Should bulk select also apply to the list view, or only the grid?", type: "choice", options: ["Grid only", "Grid and list", "Let me decide later"] },
+		{ id: "actions", question: "Which bulk actions should ship first?", type: "multi", options: ["Move", "Tag", "Download", "Delete"] },
+		{ id: "limit", question: "Is there a maximum number of assets a user can select at once?", type: "text" },
+	];
+	let answers = $state<Record<string, QuestionAnswer>>({ scope: "Grid and list", actions: ["Move", "Delete"] });
+	let submitting = $state(false);
+	let submitted = $state(false);
+
+	// Footer
+	let histOpen = $state(false);
+	let saveOpen = $state(false);
+	let panel = $state<"git" | "term" | null>("git");
+	let saveMessage = $state("");
+	let reverted = $state("—");
+	const commits = [
+		{ sha: "a91f2c0d", short: "a91f2c", message: "Linked support thread", isHead: true, when: "2m ago" },
+		{ sha: "7be4410a", short: "7be441", message: "Moved the bulk select sketch into the Asset grid context and renamed the frame", isHead: false, when: "1h ago" },
+		{ sha: "01aa3f9e", short: "01aa3f", message: "Workspace created", isHead: false, when: "Mon" },
+	];
+	const changes = ["Edited note “Bulk select”", "Moved 2 blocks", "Added link block"];
+
+	// Org
+	const orgs = [
+		{ id: "northport", name: "Northport", accent: true },
+		{ id: "halcyon", name: "Halcyon Labs" },
+	];
+	let orgId = $state("northport");
+	let orgOpen = $state(false);
+	let roles = $state<Record<string, string>>({ u3: "Owner", u1: "Editor", u2: "Editor" });
+	let notified = $state("—");
+</script>
+
+<Demo name="AppHeader" note="50px; org link and runner pill hide under 700px" column>
+	<div class="overflow-hidden rounded-[9px] border border-line">
+		<AppHeader
+			orgName="Northport"
+			orgHref="#AppHeader"
+			workspaceName="Asset library"
+			runnerName="northport-gpu-01"
+			runnerOnline
+			{leftOpen}
+			{rightOpen}
+			ontoggleleft={() => (leftOpen = !leftOpen)}
+			ontoggleright={() => (rightOpen = !rightOpen)}
+			onshare={() => (headerEvent = "share")}
+			onsettings={() => (headerEvent = "settings")}
+		>
+			{#snippet center()}<span class="text-[11.5px] text-fg-4">Explore — Draft — Working — Done</span>{/snippet}
+			{#snippet presence()}<AvatarStack {people} />{/snippet}
+		</AppHeader>
+	</div>
+	<div class="overflow-hidden rounded-[9px] border border-line">
+		<AppHeader
+			orgName="Northport"
+			orgHref="#AppHeader"
+			workspaceName="Asset library"
+			runnerName="horus-server-01"
+			runnerOnline={false}
+			containerTitle="Asset grid keyboard navigation and focus rings across every view"
+			{leftOpen}
+			{rightOpen}
+			ontoggleleft={() => (leftOpen = !leftOpen)}
+			ontoggleright={() => (rightOpen = !rightOpen)}
+			onshare={() => (headerEvent = "share")}
+			onsettings={() => (headerEvent = "settings")}
+		>
+			{#snippet center()}<span class="text-[11.5px] text-fg-4">Explore — Draft — Working — Done</span>{/snippet}
+			{#snippet presence()}<AvatarStack {people} />{/snippet}
+			{#snippet actions()}<IconButton label="Notifications" onclick={() => (headerEvent = "notifications")}><Icon name="bell" size={15} /></IconButton>{/snippet}
+		</AppHeader>
+	</div>
+	<div class="max-w-[420px] overflow-hidden rounded-[9px] border border-line">
+		<AppHeader
+			orgName="Northport"
+			orgHref="#AppHeader"
+			workspaceName="Asset library with a very long workspace name"
+			runnerName="northport-gpu-01"
+			runnerOnline
+			{leftOpen}
+			{rightOpen}
+			ontoggleleft={() => (leftOpen = !leftOpen)}
+			ontoggleright={() => (rightOpen = !rightOpen)}
+			onshare={() => (headerEvent = "share")}
+			onsettings={() => (headerEvent = "settings")}
+		/>
+	</div>
+	<span class="font-mono text-[11px] text-fg-5">left {leftOpen ? "open" : "closed"} · right {rightOpen ? "open" : "closed"} · last: {headerEvent}</span>
+</Demo>
+
+<Demo name="OfflineBanner" note="runner offline: the workspace is read-only" column>
+	<OfflineBanner runnerName="horus-server-01" lastSynced="4 min ago" />
+	<OfflineBanner runnerName="northport-gpu-01" />
+</Demo>
+
+<Demo name="SidebarWorkspaceRow" surface="deep">
+	<div class="flex w-[230px] flex-col gap-[6px]">
+		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={sidebarView === "ws"} onselect={() => (sidebarView = "ws")} />
+		<SidebarWorkspaceRow name="Marketing site redesign and launch plan" blockCount={1} active={false} onselect={() => (sidebarView = "ws")} />
+	</div>
+</Demo>
+
+<Demo name="SidebarSectionLabel" surface="deep">
+	<div class="flex w-[230px] flex-col">
+		<SidebarSectionLabel label="Containers · 2" />
+		<SidebarSectionLabel label="Containers · 5">
+			{#snippet trailing()}<button type="button" class="border-none bg-transparent p-0 font-mono text-[10px] text-accent-text">+ NEW</button>{/snippet}
+		</SidebarSectionLabel>
+	</div>
+</Demo>
+
+<Demo name="SidebarContainerRow" note="creating, draft, working (long title), needs input, done" surface="deep">
+	<div class="flex w-[230px] flex-col gap-[6px]">
+		{#each containers as c (c.id)}
+			<SidebarContainerRow
+				title={c.title}
+				status={c.status}
+				agentRunning={c.agent}
+				needsInput={c.needsInput}
+				additions={c.add}
+				deletions={c.del}
+				active={sidebarView === c.id}
+				onselect={() => (sidebarView = c.id)}
+			/>
+		{/each}
+	</div>
+	<div class="flex flex-col gap-[6px] self-start">
+		<span class="font-mono text-[10px] text-fg-5">containerStatusInfo()</span>
+		{#each ["creating", "draft", "ready", "done"] as const as status (status)}
+			{@const info = containerStatusInfo(status)}
+			<span class="flex items-center gap-[8px] font-mono text-[11px] text-fg-4">{status} → <Pill tone={info.tone} round>{info.label}</Pill> stage {info.stageIndex}</span>
+		{/each}
+	</div>
+</Demo>
+
+<Demo name="ChatMessage" note="user, other author, assistant text, markdown, streaming, log tones">
+	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
+		<ChatMessage role="assistant" text={'Workspace agent. Select blocks and use "Create spec" to start a container, or ask me about anything on the canvas.'} />
+		<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
+		<ChatMessage role="user" author="Hannah Lee" text="And make sure shift-click selects a range." />
+		<ChatMessage role="log" time="09:10" text="spec.md locked · 2 worktrees created" tone="accent" />
+		<ChatMessage role="assistant" html={markdown} />
+		<ChatMessage role="log" time="09:12" text="✓ Billing banner copy done" tone="green" />
+		<ChatMessage role="log" time="09:14" text="pnpm test failed in northport/atlas" tone="red" />
+		<ChatMessage role="log" time="09:15" text="agent stopped" />
+		<ChatMessage role="assistant" text="Looking at how AssetGrid.tsx tracks selection" streaming />
+		<ChatMessage role="assistant" html="<p>Range selection needs the last clicked index, so I am adding <code>anchorIndex</code></p>" streaming />
+	</div>
+</Demo>
+
+<Demo name="ChatActivity" note="running (open), finished (collapsed), empty">
+	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
+		<ChatActivity {steps} running open={activityOpen} ontoggle={() => (activityOpen = !activityOpen)} />
+		<ChatActivity {steps} running={false} summary="Edited 2 files and ran the tests" open={activityDoneOpen} ontoggle={() => (activityDoneOpen = !activityDoneOpen)} />
+		<ChatActivity steps={[]} running open ontoggle={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="ContextChips" note="selected blocks, or the empty pill">
+	<div class="flex w-[340px] flex-col gap-[12px] rounded-[9px] bg-surface p-[12px]">
+		<ContextChips {chips} emptyText="whole workspace · select blocks to focus" onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
+		<ContextChips chips={[]} emptyText="whole container · select cards to focus" onremove={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; Stop while working; disabled">
+	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-[9px] bg-surface p-[12px]">
+		<Composer
+			value={draft}
+			placeholder="Ask about the workspace or the open container…"
+			{working}
+			{modelLabel}
+			{attachments}
+			queued={working ? queued : []}
+			oninput={(v) => (draft = v)}
+			onsend={send}
+			onstop={() => (working = false)}
+			onattach={(files) => (attachments = [...attachments, ...files.map((f) => ({ id: `f${++nextId}`, name: f.name }))])}
+			onremoveattachment={(id) => (attachments = attachments.filter((a) => a.id !== id))}
+			onpickmodel={() => (pickerOpen = !pickerOpen)}
+			onremovequeued={(id) => (queued = queued.filter((q) => q.id !== id))}
+		/>
+		<div class="flex items-center gap-[8px]">
+			<Button size="xs" variant="outline" onclick={() => (working = !working)}>{working ? "Agent: working" : "Agent: idle"}</Button>
+			<span class="min-w-0 truncate font-mono text-[11px] text-fg-5">sent: {sent}</span>
+		</div>
+		{#if pickerOpen}
+			<div class="rounded-[10px] border border-line-3 bg-surface-4 shadow-menu">
+				<ModelPicker
+					{agents}
+					{agent}
+					{model}
+					{effort}
+					efforts={["low", "medium", "high"]}
+					onselect={(a, m) => {
+						agent = a;
+						model = m;
+						pickerOpen = false;
+					}}
+					oneffort={(e) => (effort = e)}
+					onconnect={() => {}}
+				/>
+			</div>
+		{/if}
+	</div>
+	<div class="w-[340px] self-start rounded-[9px] bg-surface p-[12px]">
+		<Composer
+			value=""
+			placeholder="Runner offline — chat is read-only"
+			working={false}
+			disabled
+			modelLabel="Claude Opus · High"
+			attachments={[]}
+			oninput={() => {}}
+			onsend={() => {}}
+			onstop={() => {}}
+			onattach={() => {}}
+			onremoveattachment={() => {}}
+			onpickmodel={() => {}}
+		/>
+	</div>
+</Demo>
+
+<Demo name="ModelPicker" note="panel content only; the page positions it above the model pill">
+	<div class="w-[280px] self-start rounded-[10px] border border-line-3 bg-surface-4 shadow-menu">
+		<ModelPicker
+			{agents}
+			{agent}
+			{model}
+			{effort}
+			efforts={["low", "medium", "high"]}
+			onselect={(a, m) => {
+				agent = a;
+				model = m;
+			}}
+			oneffort={(e) => (effort = e)}
+			onconnect={(a) => (sent = `connect ${a}`)}
+		/>
+	</div>
+</Demo>
+
+<Demo name="QuestionsCard" note="choice, multi and text; busy; answered summary">
+	<div class="flex w-[340px] flex-col gap-[8px] self-start">
+		<QuestionsCard
+			{questions}
+			{answers}
+			answered={submitted}
+			busy={submitting}
+			onanswer={(id, value) => (answers = { ...answers, [id]: value })}
+			onsubmit={() => {
+				submitting = true;
+				setTimeout(() => {
+					submitting = false;
+					submitted = true;
+				}, 900);
+			}}
+		/>
+		{#if submitted}<Button size="xs" variant="outline" onclick={() => (submitted = false)}>Reset</Button>{/if}
+	</div>
+	<div class="w-[340px] self-start">
+		<QuestionsCard {questions} answers={{ scope: "Grid only", actions: ["Move", "Tag", "Delete"], limit: "500, then show “Select all 1,204”" }} answered onanswer={() => {}} onsubmit={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="FooterBar" note="32px mono footer; popovers anchor to it" column>
+	<div class="pt-[150px]">
+		<FooterBar>
+			{#snippet left()}
+				<FooterButton
+					label="a91f2c · main ▾"
+					dot="accent"
+					active={histOpen}
+					onclick={() => {
+						histOpen = !histOpen;
+						saveOpen = false;
+					}}
+				/>
+				<FooterButton
+					label="● 3 unsaved"
+					tone="amber"
+					onclick={() => {
+						saveOpen = !saveOpen;
+						histOpen = false;
+					}}
+				/>
+				<FooterButton label="Git" active={panel === "git"} onclick={() => (panel = panel === "git" ? null : "git")} />
+				<FooterButton label="Terminal" active={panel === "term"} onclick={() => (panel = panel === "term" ? null : "term")} />
+				{#if histOpen}
+					<div class="absolute bottom-[38px] left-[8px] z-[25] max-h-[320px] w-[380px] overflow-auto rounded-[12px] border border-line-2 bg-surface-3 p-[8px] shadow-popover">
+						<HistoryList {commits} onrevert={(sha) => (reverted = sha)} />
+					</div>
+				{/if}
+				{#if saveOpen}
+					<div class="absolute bottom-[38px] left-[120px] z-[26] w-[340px] rounded-[12px] border border-line-2 bg-surface-3 p-[12px] shadow-popover">
+						<SavePanel {changes} message={saveMessage} oninput={(v) => (saveMessage = v)} onsave={() => (saveOpen = false)} />
+					</div>
+				{/if}
+			{/snippet}
+			{#snippet right()}
+				<span class="flex items-center gap-[6px]"><span class="h-[7px] w-[7px] rounded-full bg-green"></span>Persisted to R2 · runner online</span>
+			{/snippet}
+		</FooterBar>
+	</div>
+</Demo>
+
+<Demo name="FooterButton" note="default, active, dots, amber unsaved chip" surface="deep">
+	<FooterButton label="a91f2c · main ▾" dot="accent" onclick={() => {}} />
+	<FooterButton label="Git" onclick={() => {}} />
+	<FooterButton label="Terminal" active onclick={() => {}} />
+	<FooterButton label="● 3 unsaved" tone="amber" onclick={() => {}} />
+	<FooterButton label="runner online" dot="green" onclick={() => {}} />
+	<FooterButton label="runner offline" dot="red" onclick={() => {}} />
+	<FooterButton label="syncing" dot="amber" onclick={() => {}} />
+</Demo>
+
+<Demo name="HistoryList" note="head row tinted; Revert on older commits; loading; empty">
+	<div class="w-[380px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[8px] shadow-popover">
+		<HistoryList {commits} onrevert={(sha) => (reverted = sha)} />
+	</div>
+	<div class="flex w-[300px] flex-col gap-[10px] self-start">
+		<div class="rounded-[12px] border border-line-2 bg-surface-3 p-[8px]">
+			<HistoryList commits={[]} loading onrevert={() => {}} />
+		</div>
+		<div class="rounded-[12px] border border-line-2 bg-surface-3 p-[8px]">
+			<HistoryList commits={[]} title="CONTAINER HISTORY" empty="No commits yet. The first save creates one." onrevert={() => {}} />
+		</div>
+		<span class="font-mono text-[11px] text-fg-5">reverted: {reverted}</span>
+	</div>
+</Demo>
+
+<Demo name="SavePanel" note="save popover content; busy">
+	<div class="w-[340px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[12px] shadow-popover">
+		<SavePanel {changes} message={saveMessage} oninput={(v) => (saveMessage = v)} onsave={() => (saveMessage = "")} />
+	</div>
+	<div class="w-[340px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[12px] shadow-popover">
+		<SavePanel changes={["Edited note “Bulk select”"]} message="Tighten the bulk select note" busy oninput={() => {}} onsave={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="BottomPanel" note="230px shell: tabs, close, body" column>
+	{#if panel}
+		<BottomPanel onclose={() => (panel = null)}>
+			{#snippet tabs()}
+				{#each [["git", "Git"], ["term", "Terminal"]] as const as [id, label] (id)}
+					<button
+						type="button"
+						onclick={() => (panel = id)}
+						class="whitespace-nowrap rounded-[6px] border-none px-[10px] py-[4px] font-mono text-[11.5px] {panel === id ? 'bg-hover-2 text-fg' : 'bg-transparent text-fg-4'}"
+					>
+						{label}
+					</button>
+				{/each}
+			{/snippet}
+			{#if panel === "git"}
+				<div class="flex flex-col gap-[6px] px-[12px] py-[8px]">
+					<GitPanelRow repo="northport/atlas" container="Undo for bulk delete" branch="ctr/undo-for-bulk-delete" additions={96} deletions={12} actionLabel="Open PR" onaction={() => {}} />
+					<GitPanelRow repo="northport/design-system" container="Asset grid keyboard navigation" branch="ctr/asset-grid-keyboard-navigation" additions={184} deletions={37} actionLabel="View diff" onaction={() => {}} />
+				</div>
+			{:else}
+				<div class="px-[12px] py-[8px] font-mono text-[12px] leading-[1.6] text-fg-6">Workspace shell on northport-gpu-01</div>
+			{/if}
+		</BottomPanel>
+	{:else}
+		<Button size="sm" variant="outline" class="self-start" onclick={() => (panel = "git")}>Open panel</Button>
+	{/if}
+</Demo>
+
+<Demo name="GitPanelRow" note="worktree rows; long names; disabled action" surface="deep" column>
+	<GitPanelRow repo="northport/atlas" container="Undo for bulk delete" branch="ctr/undo-for-bulk-delete" additions={96} deletions={12} actionLabel="Open PR" onaction={() => {}} />
+	<GitPanelRow repo="northport/atlas" container="Billing banner copy" branch="ctr/billing-banner-copy" additions={0} deletions={0} actionLabel="View diff" actionDisabled onaction={() => {}} />
+	<div class="max-w-[460px]">
+		<GitPanelRow
+			repo="northport/design-system"
+			container="Asset grid keyboard navigation and focus rings across every view"
+			branch="ctr/asset-grid-keyboard-navigation-and-focus-rings"
+			additions={184}
+			deletions={37}
+			actionLabel="View diff"
+			onaction={() => {}}
+		/>
+	</div>
+</Demo>
+
+<Demo name="NotificationItem" note="needs input, done, error; unread and read">
+	<div class="flex w-[340px] flex-col gap-[2px] rounded-[10px] border border-line-3 bg-surface-4 p-[5px] shadow-menu">
+		<NotificationItem kind="needs_input" unread text="Upload retry with backoff needs your input: 2 questions about retry limits" when="2m ago" onselect={() => (notified = "needs_input")} />
+		<NotificationItem kind="done" unread text="Undo for bulk delete is done · 2 PRs ready to open" when="18m ago" onselect={() => (notified = "done")} />
+		<NotificationItem kind="error" unread={false} text="pnpm test failed in northport/atlas" when="1h ago" onselect={() => (notified = "error")} />
+		<NotificationItem kind="done" unread={false} text="Billing banner copy is done" when="Yesterday" onselect={() => (notified = "done")} />
+	</div>
+	<span class="font-mono text-[11px] text-fg-5">selected: {notified}</span>
+</Demo>
+
+<Demo name="OrgSwitcher" note="button + inline dropdown; arrows and Escape" surface="deep">
+	<div class="h-[170px] w-[220px] self-start">
+		<OrgSwitcher
+			{orgs}
+			currentId={orgId}
+			open={orgOpen}
+			ontoggle={() => (orgOpen = !orgOpen)}
+			onselect={(id) => {
+				orgId = id;
+				orgOpen = false;
+			}}
+			oncreate={() => (orgOpen = false)}
+		/>
+	</div>
+	<div class="w-[220px] self-start">
+		<OrgSwitcher orgs={[{ id: "long", name: "Northport International Holdings" }]} currentId="long" open={false} ontoggle={() => {}} onselect={() => {}} oncreate={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="UserBadge" note="static, or a button when onclick is set" surface="deep">
+	<UserBadge name="Alex Kim" role="Admin" seed="u3" />
+	<div class="w-[220px]"><UserBadge name="Hannah Lee" role="Member" seed="u1" onclick={() => {}} /></div>
+</Demo>
+
+<Demo name="PageHeader" note="title, description, trailing action" column>
+	<PageHeader title="Workspaces" description="One per project. The canvas persists like a design file; containers come and go for each task.">
+		{#snippet action()}<Button>+ New workspace</Button>{/snippet}
+	</PageHeader>
+	<PageHeader title="Settings" />
+</Demo>
+
+<Demo name="WorkspaceCard" note="online, agent working, read-only (75%), empty, long title" column>
+	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
+		<WorkspaceCard href="#WorkspaceCard" title="Asset library" runner="northport-gpu-01" runnerOnline blocks={14} repos={3} containers={2} agentWorking updated="Edited 2m ago" />
+		<WorkspaceCard href="#WorkspaceCard" title="Billing" runner="horus-standard" runnerOnline blocks={9} repos={2} containers={1} agentWorking={false} updated="Edited 1h ago" />
+		<WorkspaceCard href="#WorkspaceCard" title="Marketing site" runner="horus-server-01" runnerOnline={false} blocks={6} repos={1} containers={0} agentWorking={false} updated="Last week" />
+		<WorkspaceCard
+			href="#WorkspaceCard"
+			title="ML evals for the retrieval ranking experiments, second half"
+			runner="horus-gpu"
+			runnerOnline
+			blocks={1}
+			repos={1}
+			containers={1}
+			agentWorking
+			updated="Yesterday"
+		/>
+	</div>
+</Demo>
+
+<Demo name="RunnerRow" note="official, pro, org; offline; trailing actions" column>
+	<RunnerRow name="horus-standard" kind="official" spec="4 vCPU · 16 GB · included in plan" workspaces={1} online />
+	<RunnerRow name="horus-gpu" kind="official-pro" spec="16 vCPU · 64 GB · A10G GPU · metered" workspaces={1} online />
+	<RunnerRow name="northport-gpu-01" kind="org" spec="Linux · 32 CPU · 128 GB · RTX 4090" workspaces={2} online>
+		{#snippet trailing()}<IconButton label="Runner actions" variant="bare"><Icon name="dots" size={15} /></IconButton>{/snippet}
+	</RunnerRow>
+	<RunnerRow name="horus-server-01" kind="org" spec="Linux · 16 CPU · 64 GB" workspaces={0} online={false}>
+		{#snippet trailing()}<Button size="xs" variant="outline">Remove</Button>{/snippet}
+	</RunnerRow>
+</Demo>
+
+<Demo name="MemberRow" note="Share dialog rows; trailing role control" column>
+	<div class="max-w-[480px]">
+		{#each [{ id: "u3", name: "Alex Kim", email: "alex@northport.dev" }, { id: "u1", name: "Hannah Lee", email: "hannah@northport.dev" }, { id: "u2", name: "Sam Ortiz", email: "sam@northport.dev" }] as m (m.id)}
+			<MemberRow name={m.name} email={m.email} seed={m.id}>
+				{#snippet trailing()}
+					<select
+						aria-label="Role for {m.name}"
+						value={roles[m.id]}
+						onchange={(e) => (roles = { ...roles, [m.id]: e.currentTarget.value })}
+						class="rounded-[6px] border border-line-2 bg-input px-[8px] py-[5px] text-[12px] text-fg-2"
+					>
+						<option>Owner</option>
+						<option>Editor</option>
+						<option>Viewer</option>
+					</select>
+				{/snippet}
+			</MemberRow>
+		{/each}
+		<MemberRow name="Priya Nair" email="priya.nair.with.a.very.long.address@northport-international-holdings.dev">
+			{#snippet trailing()}<span class="text-[12px] text-fg-4">Invited</span>{/snippet}
+		</MemberRow>
+	</div>
+</Demo>
+
+<Demo name="MarketingNav" note="signed out and signed in; links hide on narrow screens" surface="deep" column>
+	<MarketingNav
+		links={[
+			{ label: "Product", href: "#product" },
+			{ label: "How it works", href: "#how" },
+			{ label: "Pricing", href: "#pricing" },
+			{ label: "Docs", href: "#docs" },
+		]}
+		signInHref="#MarketingNav"
+		startHref="#MarketingNav"
+		homeHref="#MarketingNav"
+	/>
+	<MarketingNav links={[{ label: "Product", href: "#product" }, { label: "Docs", href: "#docs" }]} signInHref="#MarketingNav" startHref="#MarketingNav" homeHref="#MarketingNav" signedIn />
+</Demo>
+
+<Demo name="FeatureCard" note="numbered “how it works” card" surface="deep" column>
+	<div class="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-[14px]">
+		<FeatureCard eyebrow="01 · CANVAS" title="Dump context, unstructured" body="Block notes, uploads, links, and live repos you can highlight down to the line. Chat with an agent that can generate assets or try code." />
+		<FeatureCard eyebrow="02 · SPEC" title="Approve every change" body="spec.md is written from a canvas commit. AI edits arrive as added and removed blocks that you approve before anything is committed." />
+		<FeatureCard eyebrow="03 · WORK" title="Worktrees per spec" body="Approval locks the spec and creates fresh worktrees across every repo. Watch tasks progress, queue instructions, or stop and redirect." />
+	</div>
+</Demo>
+
+<Demo name="AuthShell" note="380px column; wide = 980px wizard with aside" column>
+	<div class="overflow-hidden rounded-[9px] border border-line">
+		<AuthShell embedded homeHref="#AuthShell">
+			<div class="flex flex-col gap-[8px]">
+				<span class="text-[28px] font-semibold tracking-[-.02em]">Sign in to Horus</span>
+				<span class="text-[14px] text-fg-3">New here? Signing in creates your account.</span>
+			</div>
+			<TextField size="lg" inset={false} type="email" placeholder="you@company.com" value="" />
+			<Button size="lg" full>Continue</Button>
+		</AuthShell>
+	</div>
+	<div class="overflow-hidden rounded-[9px] border border-line">
+		<AuthShell embedded wide homeHref="#AuthShell">
+			{#snippet aside()}
+				<div class="flex flex-col gap-[4px] pt-[8px] text-[13.5px]">
+					<span class="rounded-[8px] bg-hover px-[10px] py-[8px] text-fg">1 · Organization</span>
+					<span class="px-[10px] py-[8px] text-fg-4">2 · GitHub</span>
+					<span class="px-[10px] py-[8px] text-fg-4">3 · Storage &amp; history</span>
+				</div>
+			{/snippet}
+			<div class="flex flex-col gap-[14px] rounded-[16px] border border-line bg-surface p-[24px]">
+				<span class="text-[22px] font-semibold">Set up your org</span>
+				<TextField label="Organization name" value="Northport" />
+				<TextField label="URL" prefix="horus.dev/" mono value="northport" />
+			</div>
+		</AuthShell>
+	</div>
+</Demo>

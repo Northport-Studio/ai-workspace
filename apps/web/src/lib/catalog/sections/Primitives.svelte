@@ -1,0 +1,169 @@
+<script lang="ts">
+	import {
+		Avatar,
+		AvatarStack,
+		Badge,
+		Button,
+		Checkbox,
+		Icon,
+		IconButton,
+		ICON_NAMES,
+		Logo,
+		Modal,
+		Pill,
+		Spinner,
+		StatusDot,
+		TextArea,
+		TextField,
+		Toggle,
+	} from "@horus/shared/ui";
+	import Demo from "../Demo.svelte";
+
+	let text = $state("Asset library");
+	let slug = $state("northport");
+	let area = $state("");
+	let checked = $state(true);
+	let on = $state(true);
+	let modal = $state(false);
+
+	const people = [
+		{ id: "u1", name: "Hannah Lee" },
+		{ id: "u2", name: "Sam Ortiz" },
+		{ id: "u3", name: "Alex Kim" },
+		{ id: "u4", name: "Priya Nair" },
+		{ id: "u5", name: "Jo Park" },
+	];
+</script>
+
+<Demo name="Button" note="variants × sizes; loading and disabled">
+	<Button>Create workspace</Button>
+	<Button variant="light">Start a workspace →</Button>
+	<Button variant="outline">Open the demo</Button>
+	<Button variant="soft">Add</Button>
+	<Button variant="ghost">Cancel</Button>
+	<Button variant="danger">Delete container</Button>
+	<Button variant="danger-outline" size="sm">Stop</Button>
+	<Button variant="amber" size="sm">Sync to workspace</Button>
+	<Button size="lg">Large</Button>
+	<Button size="sm">Small</Button>
+	<Button size="xs" variant="outline">Extract</Button>
+	<Button loading>Saving</Button>
+	<Button disabled>Disabled</Button>
+</Demo>
+
+<Demo name="IconButton" note="30×30 outline; bare for close buttons">
+	<IconButton label="Toggle sidebar">[</IconButton>
+	<IconButton label="Workspace settings"><Icon name="gear" size={15} /></IconButton>
+	<IconButton label="Active" active>]</IconButton>
+	<IconButton label="Close" variant="bare"><Icon name="close" size={14} /></IconButton>
+</Demo>
+
+<Demo name="Icon" note="inline set, no icon package">
+	{#each ICON_NAMES as name (name)}
+		<span class="flex w-[76px] flex-col items-center gap-[6px] text-fg-3">
+			<Icon {name} size={18} />
+			<span class="font-mono text-[10px] text-fg-5">{name}</span>
+		</span>
+	{/each}
+</Demo>
+
+<Demo name="TextField" note="label, prefix, mono, hint, error" column>
+	<div class="grid max-w-[720px] grid-cols-2 gap-[14px]">
+		<TextField label="Organization name" value={text} oninput={(v) => (text = v)} />
+		<TextField label="URL" prefix="horus.dev/" mono value={slug} oninput={(v) => (slug = v)} />
+		<TextField label="Email" type="email" placeholder="you@company.com" value="" hint="We send a 6-digit code." />
+		<TextField label="Password" type="password" value="short" error="Use at least 10 characters." />
+		<TextField size="sm" placeholder="Note (optional)" value="" />
+		<TextField label="Disabled" value="horus-standard" disabled />
+	</div>
+</Demo>
+
+<Demo name="TextArea" column>
+	<div class="max-w-[520px]">
+		<TextArea label="Instructions" rows={3} placeholder="What should this container do?" value={area} oninput={(v) => (area = v)} />
+	</div>
+</Demo>
+
+<Demo name="Checkbox">
+	<Checkbox {checked} label="Mount repo" onchange={(v) => (checked = v)} />
+	<Checkbox checked={false} label="Off" />
+	<Checkbox checked size={15} label="Small" />
+	<span class="rounded-[8px] bg-paper p-[10px]"><Checkbox checked tone="paper" size={14} label="Criterion met" /></span>
+	<span class="rounded-[8px] bg-paper p-[10px]"><Checkbox checked={false} tone="paper" size={14} label="Criterion open" /></span>
+</Demo>
+
+<Demo name="Toggle">
+	<Toggle checked={on} label="Delete worktrees when done" onchange={(v) => (on = v)} />
+	<Toggle checked={false} label="Off" />
+	<Toggle checked label="Disabled" disabled />
+</Demo>
+
+<Demo name="Badge" note="kind labels">
+	<Badge>REPO</Badge>
+	<Badge tone="accent-solid">CONTAINER</Badge>
+	<Badge tone="accent-light">CONTEXT</Badge>
+	<Badge tone="muted" size="xs">FILE · RO</Badge>
+	<Badge tone="amber" size="xs">LOCAL EDIT</Badge>
+	<Badge tone="accent-light">IN 2 CONTAINERS</Badge>
+	<Badge tone="paper-green" size="xs">A</Badge>
+	<Badge tone="paper-amber" size="xs">M</Badge>
+</Demo>
+
+<Demo name="Pill" note="status in mono">
+	<Pill tone="green">online</Pill>
+	<Pill tone="amber">read-only</Pill>
+	<Pill tone="red">offline</Pill>
+	<Pill tone="official">OFFICIAL</Pill>
+	<Pill tone="muted">ORG</Pill>
+	<Pill tone="accent" round>WRITING SPEC</Pill>
+	<Pill tone="amber" round>DRAFT</Pill>
+	<Pill tone="accent" round>WORKING</Pill>
+	<Pill tone="green" round>DONE</Pill>
+</Demo>
+
+<Demo name="StatusDot">
+	<StatusDot tone="green" label="online" />
+	<StatusDot tone="red" label="offline" />
+	<StatusDot tone="amber" />
+	<StatusDot tone="accent" size={7} halo label="agent running" />
+	<StatusDot tone="muted" />
+</Demo>
+
+<Demo name="Spinner">
+	<Spinner />
+	<Spinner size={16} />
+</Demo>
+
+<Demo name="Avatar" note="people are circles, orgs and workspaces are squares">
+	<Avatar name="Alex Kim" />
+	<Avatar name="Hannah Lee" />
+	<Avatar name="Sam Ortiz" size={22} />
+	<Avatar name="Northport" square accent letters={1} />
+	<Avatar name="Halcyon Labs" square letters={1} size={20} />
+</Demo>
+
+<Demo name="AvatarStack" note="presence in the header" surface="deep">
+	<AvatarStack people={people.slice(0, 3)} />
+	<AvatarStack {people} max={3} />
+</Demo>
+
+<Demo name="Logo">
+	<Logo />
+	<Logo markOnly />
+</Demo>
+
+<Demo name="Modal" note="scrim, Escape, focus trap">
+	<Button variant="outline" onclick={() => (modal = true)}>Open dialog</Button>
+	{#if modal}
+		<Modal label="Example dialog" width={460} onclose={() => (modal = false)}>
+			<div class="flex flex-col gap-[8px] p-[20px]">
+				<span class="text-[16px] font-semibold">Delete container "Billing banner copy"?</span>
+				<span class="text-[13px] leading-[1.55] text-fg-2">Its worktrees and container shell are removed. Linked blocks stay on the workspace canvas.</span>
+			</div>
+			<div class="flex justify-end gap-[8px] border-t border-line px-[20px] py-[12px]">
+				<Button variant="ghost" size="sm" onclick={() => (modal = false)}>Cancel</Button>
+				<Button variant="danger" size="sm" onclick={() => (modal = false)}>Delete container</Button>
+			</div>
+		</Modal>
+	{/if}
+</Demo>

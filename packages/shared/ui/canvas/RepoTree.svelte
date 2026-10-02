@@ -1,0 +1,78 @@
+<script lang="ts" module>
+	export interface RepoTreeNode {
+		path: string;
+		name: string;
+		/** Nesting level, 0 at the root. */
+		depth: number;
+		dir: boolean;
+		/** Directories only: children are shown. */
+		open?: boolean;
+		/** Has a `dir`/`file` highlight (filled star). */
+		highlighted: boolean;
+		/** The file open in the code pane. */
+		selected?: boolean;
+	}
+</script>
+
+<script lang="ts">
+	import { cx } from "../cx.ts";
+
+	interface Props {
+		/** Visible rows in display order (children of closed directories left out). */
+		nodes: RepoTreeNode[];
+		ontoggle: (path: string) => void;
+		onopen: (path: string) => void;
+		onstar: (path: string) => void;
+		onextract: (path: string) => void;
+	}
+
+	let { nodes, ontoggle, onopen, onstar, onextract }: Props = $props();
+</script>
+
+<div class="flex flex-col font-mono text-[12px] leading-[1.6]">
+	{#each nodes as node (node.path)}
+		<div
+			class={cx("flex items-center gap-[6px] rounded-[6px] py-[4px] pr-[6px]", node.selected && "bg-accent/16", node.dir ? "text-fg-3" : "text-fg")}
+			style="padding-left:{6 + node.depth * 14}px"
+		>
+			<button
+				type="button"
+				title="Highlight"
+				aria-label={node.highlighted ? `Remove highlight from ${node.name}` : `Highlight ${node.name}`}
+				aria-pressed={node.highlighted}
+				class={cx("flex-none border-none bg-transparent px-[2px] py-0", node.highlighted ? "text-star" : "text-fg-7 hover:text-fg-3")}
+				onclick={() => onstar(node.path)}
+			>
+				{node.highlighted ? "★" : "☆"}
+			</button>
+			{#if node.dir}
+				<button
+					type="button"
+					aria-expanded={!!node.open}
+					class="min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left text-inherit hover:text-fg"
+					onclick={() => ontoggle(node.path)}
+				>
+					{node.open ? "▾" : "▸"}
+					{node.name}
+				</button>
+			{:else}
+				<button
+					type="button"
+					aria-current={node.selected ? "true" : undefined}
+					class="min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left text-inherit"
+					onclick={() => onopen(node.path)}
+				>
+					{node.name}
+				</button>
+				<button
+					type="button"
+					title="Extract as block"
+					class="flex-none rounded-[4px] border border-line-3 bg-transparent px-[6px] py-[1px] font-sans text-[10.5px] text-fg-2 hover:bg-hover-3"
+					onclick={() => onextract(node.path)}
+				>
+					Extract
+				</button>
+			{/if}
+		</div>
+	{/each}
+</div>

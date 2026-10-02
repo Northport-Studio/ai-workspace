@@ -19,12 +19,12 @@ manual check still open (listed at the bottom), `[ ]` not started.
 
 ## Phase 2 — Design system
 
-- [ ] 11. Design tokens and base CSS in shared
-- [ ] 12. Form and display primitives
-- [ ] 13. Overlay, navigation and layout primitives
-- [ ] 14. Stateless product components
-- [ ] 15. `/design-system` page and the catalog check
-- [ ] 16. Screenshot capture script; compare against the design
+- [x] 11. Design tokens and base CSS in shared
+- [x] 12. Form and display primitives
+- [x] 13. Overlay, navigation and layout primitives
+- [x] 14. Stateless product components
+- [x] 15. `/design-system` page and the catalog check
+- [x] 16. Screenshot capture script; compare against the design
 
 ## Phase 3 — Accounts
 

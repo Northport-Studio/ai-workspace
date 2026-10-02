@@ -1,0 +1,17 @@
+export const covers = [
+	"Avatar",
+	"AvatarStack",
+	"Badge",
+	"Button",
+	"Checkbox",
+	"Icon",
+	"IconButton",
+	"Logo",
+	"Modal",
+	"Pill",
+	"Spinner",
+	"StatusDot",
+	"TextArea",
+	"TextField",
+	"Toggle",
+];
