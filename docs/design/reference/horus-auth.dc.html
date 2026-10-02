@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"><style>html,body{margin:0;background:#0b0a0f}a{color:#c8b8ff;text-decoration:none}a:hover{color:#e2d9ff}input::placeholder{color:#76747f}</style></helmet>
+<div style="min-height:100vh;background:radial-gradient(900px 500px at 50% -10%,rgba(124,92,240,.18),transparent 60%),#0b0a0f;color:#ecebf2;font-family:Geist,system-ui,sans-serif;display:flex;flex-direction:column">
+<div style="height:64px;display:flex;align-items:center;gap:10px;padding:0 28px"><a href="horus-home.dc.html" style="display:flex;align-items:center;gap:10px;color:#ecebf2"><span style="width:15px;height:15px;border-radius:50%;border:2px solid #ecebf2"></span><span style="font-weight:600;font-size:15px">Horus</span></a></div>
+
+<sc-if value="{{ isSignIn }}" hint-placeholder-val="{{ true }}">
+<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:24px">
+<div style="width:100%;max-width:380px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:28px;font-weight:600;letter-spacing:-.02em">Sign in to Horus</span><span style="font-size:14px;color:#a3a1ae">New here? Signing in creates your account.</span></div>
+<button onClick="{{ signIn }}" style="padding:12px;border-radius:10px;border:none;background:#ecebf2;color:#111;font:600 14px Geist,sans-serif;cursor:pointer">Continue with GitHub</button>
+<button onClick="{{ signIn }}" style="padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:transparent;color:#ecebf2;font:500 14px Geist,sans-serif;cursor:pointer">Continue with Google</button>
+<div style="display:flex;align-items:center;gap:10px;font-size:12px;color:#76747f"><span style="flex:1;height:1px;background:rgba(255,255,255,.08)"></span>or<span style="flex:1;height:1px;background:rgba(255,255,255,.08)"></span></div>
+<input value="{{ email }}" onChange="{{ onEmail }}" placeholder="you@company.com" style="padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#121117;color:#ecebf2;font:14px Geist,sans-serif;outline:none">
+<button onClick="{{ signIn }}" style="padding:12px;border-radius:10px;border:none;background:#9d7cff;color:#fff;font:600 14px Geist,sans-serif;cursor:pointer">Email me a sign-in link</button>
+<span style="font-size:12px;color:#76747f;text-align:center">Already set up? <a href="horus-org.dc.html">Go to your org</a></span>
+</div></div>
+</sc-if>
+
+<sc-if value="{{ isSetup }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;display:flex;justify-content:center;padding:24px 24px 60px">
+<div style="width:100%;max-width:980px;display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:40px">
+<div style="display:flex;flex-direction:column;gap:4px;padding-top:8px">
+<span style="font:500 10.5px 'Geist Mono',monospace;color:#8e8c99;letter-spacing:.08em;margin-bottom:10px">SET UP YOUR ORG</span>
+<sc-for list="{{ steps }}" as="s" hint-placeholder-count="5"><div onClick="{{ s.onClick }}" style="display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:9px;background:{{ s.bg }};cursor:pointer"><span style="width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font:600 11px 'Geist Mono',monospace;background:{{ s.dotBg }};color:{{ s.dotCol }};box-shadow:0 0 0 1px {{ s.ring }}">{{ s.mark }}</span><span style="font-size:13.5px;color:{{ s.col }}">{{ s.label }}</span></div></sc-for>
+</div>
+<div style="padding:28px;border-radius:16px;background:#121117;border:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:20px;min-width:0">
+
+<sc-if value="{{ s1 }}"><div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:22px;font-weight:600">Create your organization</span><span style="font-size:13.5px;color:#a3a1ae;line-height:1.5">An org holds workspaces, repos, global context and settings. Make another one later for a separate project or client.</span></div>
+<label style="display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#a3a1ae">Organization name<input value="{{ orgName }}" onChange="{{ onOrgName }}" style="padding:11px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:#0f0e13;color:#ecebf2;font:14px Geist,sans-serif;outline:none"></label>
+<label style="display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#a3a1ae">URL<div style="display:flex;align-items:center;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:#0f0e13;overflow:hidden"><span style="padding:11px 0 11px 11px;font:13px 'Geist Mono',monospace;color:#76747f">horus.dev/</span><input value="{{ slug }}" onChange="{{ onSlug }}" style="flex:1;min-width:0;padding:11px 11px 11px 2px;border:none;background:transparent;color:#ecebf2;font:13px 'Geist Mono',monospace;outline:none"></div></label></sc-if>
+
+<sc-if value="{{ s2 }}"><div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:22px;font-weight:600">Connect GitHub</span><span style="font-size:13.5px;color:#a3a1ae;line-height:1.5">Pick the repos Horus can mount. Workspaces read them; writable worktrees are only created after a spec is approved.</span></div>
+<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:#0f0e13;border:1px solid rgba(255,255,255,.08)"><span style="width:8px;height:8px;border-radius:50%;background:oklch(0.8 0.15 150)"></span><span style="font-size:13.5px;flex:1">GitHub App installed on <b>northport</b></span><span style="font-size:12px;color:#8e8c99">Manage</span></div>
+<div style="display:flex;flex-direction:column;gap:2px"><sc-for list="{{ repos }}" as="r" hint-placeholder-count="5"><div onClick="{{ r.onToggle }}" style="display:flex;align-items:center;gap:11px;padding:9px 8px;border-radius:8px;cursor:pointer" style-hover="background:rgba(255,255,255,.03)"><span style="width:16px;height:16px;border-radius:4px;border:1.5px solid {{ r.bd }};background:{{ r.bg }};color:#fff;font-size:10px;display:flex;align-items:center;justify-content:center">{{ r.mark }}</span><span style="font:13px 'Geist Mono',monospace;flex:1">{{ r.name }}</span><span style="font-size:12px;color:#76747f">{{ r.desc }}</span></div></sc-for></div></sc-if>
+
+<sc-if value="{{ s3 }}"><div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:22px;font-weight:600">Storage &amp; history</span><span style="font-size:13.5px;color:#a3a1ae;line-height:1.5">Workspaces are files under git. Choose where backups stream and where spec history is pushed.</span></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px"><sc-for list="{{ storage }}" as="o" hint-placeholder-count="3"><div onClick="{{ o.onClick }}" style="padding:14px;border-radius:11px;border:1.5px solid {{ o.bd }};background:{{ o.bg }};cursor:pointer;display:flex;flex-direction:column;gap:5px"><span style="font-size:14px;font-weight:600">{{ o.label }}</span><span style="font-size:12px;color:#8e8c99;line-height:1.4">{{ o.desc }}</span></div></sc-for></div>
+<label style="display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#a3a1ae">Bucket<input value="{{ bucket }}" onChange="{{ onBucket }}" style="padding:11px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:#0f0e13;color:#ecebf2;font:13px 'Geist Mono',monospace;outline:none"></label>
+<label style="display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#a3a1ae">Push workspace history to (optional)<input value="{{ remote }}" onChange="{{ onRemote }}" style="padding:11px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:#0f0e13;color:#ecebf2;font:13px 'Geist Mono',monospace;outline:none"></label></sc-if>
+
+<sc-if value="{{ s4 }}"><div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:22px;font-weight:600">Models &amp; integrations</span><span style="font-size:13.5px;color:#a3a1ae;line-height:1.5">Pick a default model. People can switch per message in any workspace.</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><sc-for list="{{ models }}" as="m" hint-placeholder-count="4"><div onClick="{{ m.onClick }}" style="display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:10px;border:1.5px solid {{ m.bd }};background:{{ m.bg }};cursor:pointer"><span style="width:14px;height:14px;border-radius:50%;border:1.5px solid {{ m.dot }};box-shadow:inset 0 0 0 3px #121117;background:{{ m.fill }}"></span><span style="font-size:14px;font-weight:500;flex:1">{{ m.label }}</span><span style="font-size:12px;color:#8e8c99">{{ m.desc }}</span></div></sc-for></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span style="font:500 10.5px 'Geist Mono',monospace;color:#8e8c99;letter-spacing:.06em">INTEGRATIONS</span><sc-for list="{{ integrations }}" as="it" hint-placeholder-count="3"><div style="display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:10px;background:#0f0e13;border:1px solid rgba(255,255,255,.08)"><span style="font-size:14px;font-weight:500;flex:1">{{ it.label }}</span><span style="font-size:12px;color:#8e8c99">{{ it.desc }}</span><button onClick="{{ it.onClick }}" style="width:38px;height:22px;border-radius:999px;border:none;background:{{ it.trackBg }};position:relative;cursor:pointer;padding:0"><span style="position:absolute;top:3px;left:{{ it.knob }};width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s"></span></button></div></sc-for></div></sc-if>
+
+<sc-if value="{{ s5 }}"><div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:22px;font-weight:600">Invite your team</span><span style="font-size:13.5px;color:#a3a1ae;line-height:1.5">Everyone can edit canvases and specs. Admins manage repos, models and storage.</span></div>
+<div style="display:flex;gap:8px"><input value="{{ invite }}" onChange="{{ onInvite }}" onKeyDown="{{ onInviteKey }}" placeholder="name@northport.dev" style="flex:1;min-width:0;padding:11px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:#0f0e13;color:#ecebf2;font:14px Geist,sans-serif;outline:none"><button onClick="{{ addInvite }}" style="padding:0 14px;border-radius:9px;border:none;background:#2c2a36;color:#ecebf2;font:13px Geist,sans-serif;cursor:pointer">Add</button></div>
+<div style="display:flex;flex-direction:column;gap:6px"><sc-for list="{{ invites }}" as="iv" hint-placeholder-count="2"><div style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;background:#0f0e13"><span style="font-size:13.5px;flex:1">{{ iv.email }}</span><span style="font-size:12px;color:#8e8c99">{{ iv.role }}</span></div></sc-for></div></sc-if>
+
+<div style="display:flex;align-items:center;gap:10px;padding-top:6px;border-top:1px solid rgba(255,255,255,.07)"><sc-if value="{{ canBack }}"><button onClick="{{ back }}" style="padding:10px 14px;border-radius:9px;border:none;background:transparent;color:#a3a1ae;font:13.5px Geist,sans-serif;cursor:pointer">Back</button></sc-if><div style="flex:1"></div><span style="font-size:12px;color:#76747f">{{ stepOf }}</span><sc-if value="{{ notLast }}"><button onClick="{{ next }}" style="padding:10px 18px;border-radius:9px;border:none;background:#9d7cff;color:#fff;font:600 13.5px Geist,sans-serif;cursor:pointer">Continue</button></sc-if><sc-if value="{{ isLast }}"><a href="horus-org.dc.html" style="padding:10px 18px;border-radius:9px;background:#ecebf2;color:#111;font:600 13.5px Geist,sans-serif">Finish &amp; open {{ orgName }} →</a></sc-if></div>
+</div></div></div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const REPOS = [['northport/atlas', 'Web app'], ['northport/design-system', 'Components'], ['northport/mobile-app', 'React Native'], ['northport/api', 'Go services'], ['northport/marketing-site', 'Astro']];
+class Component extends DCLogic {
+  state = { phase: 'signin', step: 0, email: '', orgName: 'Northport', slug: 'northport', repos: ['northport/atlas', 'northport/design-system', 'northport/mobile-app'], storage: 'r2', bucket: 'r2://northport-horus', remote: 'github.com/northport/horus-specs', model: 'opus', integ: { luma: true, figma: true, linear: false }, invite: '', invites: [{ email: 'hannah@northport.dev', role: 'Member' }, { email: 'sam@northport.dev', role: 'Admin' }] };
+  renderVals() {
+    const s = this.state; const labels = ['Organization', 'GitHub', 'Storage & history', 'Models & integrations', 'Invite team'];
+    const addInvite = () => { if (!s.invite.trim()) return; this.setState(x => ({ invites: [...x.invites, { email: x.invite.trim(), role: 'Member' }], invite: '' })); };
+    return {
+      isSignIn: s.phase === 'signin', isSetup: s.phase === 'setup', email: s.email, onEmail: e => this.setState({ email: e.target.value }), signIn: () => this.setState({ phase: 'setup' }),
+      steps: labels.map((label, i) => ({ label, mark: i < s.step ? '✓' : i + 1, bg: i === s.step ? 'rgba(157,124,255,.12)' : 'transparent', dotBg: i < s.step ? '#9d7cff' : i === s.step ? '#ecebf2' : 'transparent', dotCol: i < s.step ? '#fff' : i === s.step ? '#111' : '#8e8c99', ring: i <= s.step ? 'transparent' : 'rgba(255,255,255,.2)', col: i === s.step ? '#ecebf2' : i < s.step ? '#c4c2cd' : '#8e8c99', onClick: () => { if (i <= s.step) this.setState({ step: i }); } })),
+      s1: s.step === 0, s2: s.step === 1, s3: s.step === 2, s4: s.step === 3, s5: s.step === 4,
+      orgName: s.orgName, onOrgName: e => { const v = e.target.value; this.setState({ orgName: v, slug: v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') }); }, slug: s.slug, onSlug: e => this.setState({ slug: e.target.value }),
+      repos: REPOS.map(([name, desc]) => { const on = s.repos.includes(name); return { name, desc, mark: on ? '✓' : '', bg: on ? '#9d7cff' : 'transparent', bd: on ? '#9d7cff' : 'rgba(255,255,255,.25)', onToggle: () => this.setState(x => ({ repos: on ? x.repos.filter(r => r !== name) : [...x.repos, name] })) }; }),
+      storage: [['r2', 'Cloudflare R2', 'Continuous backup, no egress fees'], ['s3', 'Amazon S3', 'Your AWS account'], ['horus', 'Horus managed', 'We host it for you']].map(([k, label, desc]) => ({ label, desc, bd: s.storage === k ? '#9d7cff' : 'rgba(255,255,255,.1)', bg: s.storage === k ? 'rgba(157,124,255,.08)' : '#0f0e13', onClick: () => this.setState({ storage: k, bucket: k === 'r2' ? 'r2://northport-horus' : k === 's3' ? 's3://northport-horus' : 'managed' }) })),
+      bucket: s.bucket, onBucket: e => this.setState({ bucket: e.target.value }), remote: s.remote, onRemote: e => this.setState({ remote: e.target.value }),
+      models: [['opus', 'Claude Opus', 'Deepest reasoning'], ['sonnet', 'Claude Sonnet', 'Fast, balanced'], ['gpt', 'OpenAI GPT', 'Bring your key'], ['glm', 'GLM', 'Open weights']].map(([k, label, desc]) => ({ label, desc, bd: s.model === k ? '#9d7cff' : 'rgba(255,255,255,.1)', bg: s.model === k ? 'rgba(157,124,255,.08)' : '#0f0e13', dot: s.model === k ? '#9d7cff' : 'rgba(255,255,255,.3)', fill: s.model === k ? '#9d7cff' : 'transparent', onClick: () => this.setState({ model: k }) })),
+      integrations: [['luma', 'Luma', 'Image & video generation'], ['figma', 'Figma', 'Read frames as context'], ['linear', 'Linear', 'Link issues']].map(([k, label, desc]) => ({ label, desc, trackBg: s.integ[k] ? '#9d7cff' : '#3a3842', knob: s.integ[k] ? '19px' : '3px', onClick: () => this.setState(x => ({ integ: { ...x.integ, [k]: !x.integ[k] } })) })),
+      invite: s.invite, onInvite: e => this.setState({ invite: e.target.value }), onInviteKey: e => { if (e.key === 'Enter') addInvite(); }, addInvite, invites: s.invites,
+      canBack: s.step > 0, back: () => this.setState(x => ({ step: x.step - 1 })), next: () => this.setState(x => ({ step: x.step + 1 })), notLast: s.step < 4, isLast: s.step === 4, stepOf: `Step ${s.step + 1} of 5`
+    };
+  }
+}
+</script>
+</body>
+</html>

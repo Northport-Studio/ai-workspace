@@ -1,0 +1,63 @@
+import { z } from "zod";
+
+const csv = (fallback: string) =>
+	z
+		.string()
+		.optional()
+		.transform((v) => (v && v.trim() ? v : fallback).split(",").map((s) => s.trim()).filter(Boolean));
+
+const bool = (fallback: boolean) =>
+	z
+		.string()
+		.optional()
+		.transform((v) => (v == null || v === "" ? fallback : v === "1" || v.toLowerCase() === "true"));
+
+const optional = z
+	.string()
+	.optional()
+	.transform((v) => (v && v.trim() ? v.trim() : undefined));
+
+const EnvSchema = z.object({
+	NODE_ENV: z.string().default("development"),
+	PORT: z.coerce.number().int().default(8787),
+	PUBLIC_API_URL: z.string().default("http://localhost:8787"),
+	PUBLIC_WEB_URL: z.string().default("http://localhost:5173"),
+	WEB_ORIGINS: csv("http://localhost:5173"),
+	DATABASE_URL: optional,
+	MASTER_KEY_PATH: z.string().default("./.data/master.key"),
+	COOKIE_DOMAIN: optional,
+	REQUIRE_EMAIL_VERIFICATION: bool(false),
+	ADMIN_EMAILS: csv(""),
+	EMAIL_TRANSPORT: z.string().default("console"),
+	S3_ENDPOINT: optional,
+	S3_REGION: z.string().default("auto"),
+	S3_BUCKET: optional,
+	S3_ACCESS_KEY_ID: optional,
+	S3_SECRET_ACCESS_KEY: optional,
+	GITHUB_APP_ID: optional,
+	GITHUB_APP_SLUG: optional,
+	GITHUB_APP_PRIVATE_KEY: optional,
+	GITHUB_APP_CLIENT_ID: optional,
+	GITHUB_APP_CLIENT_SECRET: optional,
+	GITHUB_APP_WEBHOOK_SECRET: optional,
+	GITHUB_API_URL: z.string().default("https://api.github.com"),
+	GITHUB_WEB_URL: z.string().default("https://github.com"),
+	/** Test-only switches. Never set in production. */
+	HORUS_ENABLE_FAKE_AGENT: bool(false),
+	HORUS_TEST_ENDPOINTS: bool(false),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
+	const env = EnvSchema.parse(source);
+	if (env.NODE_ENV === "production") {
+		if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required in production");
+		if (env.HORUS_ENABLE_FAKE_AGENT || env.HORUS_TEST_ENDPOINTS) {
+			throw new Error("test-only switches are set in production");
+		}
+	}
+	return env;
+}
+
+export const isProduction = (env: Env) => env.NODE_ENV === "production";

@@ -1,0 +1,156 @@
+# Screens and states
+
+Each section names the reference prototype, the states to build, and the
+components (from `packages/shared/ui`) it is made of.
+
+## Home — `reference/horus-home.dc.html`
+
+- Top bar: logo mark (15px ring) + "Horus", nav links, Sign in, **Get started**.
+- Hero: caps pill, 72px headline, 19px lead, two CTAs (light primary, outline).
+- Product frame: 16px-radius bordered frame with a screenshot of the canvas.
+- "How it works": caps eyebrow, 40px heading, four numbered cards.
+- Three-column feature row, footer.
+- Components: `Button`, `Logo`, `MarketingCard`.
+
+## Auth — `reference/horus-auth.dc.html`
+
+- **Sign in / Sign up**: centered 380px column, 28px title, stacked full-width
+  controls with 10px radius. The prototype shows OAuth and magic-link buttons;
+  the app uses the same layout with email + password fields (see coding notes).
+- **Verify email**: same column, 6-digit code field.
+- **Set up your org** (5 steps): left step list (22px numbered dots, active row
+  tinted), right card with step content and a Back / Continue footer.
+  1. Organization: name + URL slug with `horus.dev/` prefix.
+  2. GitHub: installed-app row, repo checklist.
+  3. Storage & history: three provider cards, bucket field, optional history remote.
+  4. Models: radio rows for the default model. (Integrations toggles are out of scope.)
+  5. Invite team: email + Add, list with role.
+- Components: `TextField`, `Button`, `StepList`, `OptionCard`, `RadioRow`,
+  `Checkbox`, `Toggle`.
+
+## Org — `reference/horus-org.dc.html`
+
+- **Sidebar** (240px): org switcher button with coloured initial, dropdown
+  menu (orgs with check, "+ New organization"), nav rows with counts
+  (Workspaces, Runners, Settings), current user at the bottom.
+- **Workspaces**: title + description, **+ New workspace**, card grid
+  (min 300px). Card: title, runner state pill (`online` green / `read-only`
+  amber), `runner · name` in mono, counts (blocks, repos, containers, "agent
+  working" in violet), updated time. Read-only cards at 75% opacity.
+- **Runners**: list rows with status dot, mono name, kind badge (`OFFICIAL`
+  violet, `ORG` grey), spec line, workspace count, state. **+ Register runner**.
+- **Settings**: left sub-nav (General, Members, Repositories, Models,
+  Storage & git) and rows of label / description / value. Storage panel:
+  provider segmented buttons (R2, S3, GCS), bucket field, retention select
+  (30 days, 90 days, 1 year, Forever).
+- **New workspace dialog** (560px): name field, "WHICH RUNNER?" radio rows
+  (offline runners disabled at 50%), helper text, Cancel / Create workspace.
+- Components: `OrgSwitcher`, `NavRow`, `WorkspaceCard`, `RunnerRow`,
+  `SettingRow`, `Modal`, `OptionRow`, `Select`.
+
+## Workspace — `reference/horus-workspace.dc.html`
+
+### Frame
+
+- **Header** (50px): sidebar toggle `[`, org link, workspace name, runner
+  pill, optional `/ container title`, centered stage tracker
+  (Explore → Draft → Working → Done), presence avatars, Share, settings ⚙,
+  chat toggle `]`.
+- **Left sidebar**: workspace row (violet initial tile, "Workspace canvas ·
+  N blocks"), `CONTAINERS · N` label, container rows (agent dot with halo,
+  title, three progress segments, status in mono, `+adds −dels`), empty hint.
+- **Right sidebar**: "Chat" + scope pill, message list (user bubbles right,
+  agent text plain, log lines in mono with time), context chips row, composer
+  with model pill and Send.
+- **Footer** (32px, mono): `● hash · main ▾` (history popover with Revert),
+  `● N unsaved` (save popover with message field), Git, Terminal,
+  "Persisted to R2 · runner online".
+- **Bottom panel** (230px): tabs + close; Terminal (one tab per container plus
+  `workspace`) or Git (worktree rows with Open PR / View diff).
+- Components: `AppHeader`, `StageTracker`, `PresenceStack`, `SidebarWorkspaceRow`,
+  `SidebarContainerRow`, `ChatMessage`, `ContextChip`, `Composer`, `FooterBar`,
+  `HistoryPopover`, `SavePopover`, `BottomPanel`, `ResizeHandle`.
+
+### Canvas
+
+- Dotted background, pan offset, marquee selection rectangle.
+- Mode switch top-right: Select `V` / Hand `H`.
+- Toolbar bottom-left: **+ Block**, Upload, Link, Repo, Context.
+- Selection bar bottom-right: `SELECTION · N BLOCKS`, titles, **Create spec →**
+  (grey when nothing is selected).
+- Selected block: 2px violet ring; a floating action bar above a single
+  selection (Expand / Ask AI / Delete; containers: Open container / Terminal /
+  Delete…). Badge `IN N CONTAINER(S)` on linked blocks.
+- Connector lines: solid violet from repo to its file blocks; dashed light
+  violet from a container to its linked blocks when either end is selected.
+- Block types:
+  - **Note** — paper card, `NOTE · AUTHOR` label, headings, paragraphs,
+    bullets, to-dos.
+  - **Image** — dark card, preview area, filename in mono.
+  - **Link** — `LINK` label, title, URL in mono.
+  - **Repo** — `REPO` badge, name, "main · read-only on the workspace",
+    highlight and worktree counts, "Explore & extract files ⤢".
+  - **File** — violet-bordered, `FILE · RO` badge, path, first lines of code,
+    "from repo".
+  - **Context** — dashed violet frame, `CONTEXT` badge, title, count, item
+    grid, "Drop blocks here to group them".
+  - **Container** — solid violet frame, `CONTAINER` badge, title, status pill,
+    agent line, `+/−`, worktree count, linked-block grid, spec progress line,
+    "drop to link".
+  - **Chat log** — `CHAT LOG` badge, container title, message count, last lines.
+  - **Setup** — dashed frame for adding a repo or context: option rows plus a
+    "create new" field.
+- Components: `Canvas`, `BlockFrame`, `NoteBlock`, `ImageBlock`, `LinkBlock`,
+  `RepoBlock`, `FileBlock`, `ContextBox`, `ContainerBox`, `ChatLogBlock`,
+  `SetupBlock`, `EdgeLayer`, `CanvasToolbar`, `SelectionBar`, `ModeSwitch`.
+
+### Expand overlay (inset 20px inside the canvas)
+
+- Header: kind badge, title, Collapse.
+- **Note**: paper page, 680px column, larger type, "+ Text / Heading / List / To-do".
+- **Image**: zoom − / % / +.
+- **File**: full code.
+- **Repo explorer**: three columns — tree with highlight stars and Extract;
+  code with clickable line numbers, range + note + "Highlight lines/file";
+  highlights list with editable notes and the hint "Highlights set priority.
+  The agent can still read the whole repo."
+
+### Container view
+
+- Toolbar: ← Workspace, `CONTAINER` badge, title, status pill, agent line,
+  tabs (Canvas + spec / Files / Git), `+/−`, worktree pills
+  (`repo @ ctr/slug`), Terminal.
+- **Canvas + spec**: container canvas on the left (cards with kind, editable
+  title and text, `LOCAL EDIT` badge; "N block(s) edited only in this
+  container" bar with Discard / Sync to workspace), resize handle, paper spec
+  pane on the right.
+- **Spec pane states**:
+  - creating — "Writing spec.md…" with skeleton lines.
+  - draft — document + dark bar "Start working · locks spec.md…" with
+    Discard / **Start working →**.
+  - working — criteria progress bar, dark **Agent plan** card (steps with
+    ✓ / spinner / ○ and a kind tag), bar with spinner, step text and **Stop**.
+  - done — green bar: Push changes, **Open PRs →**, then Merge PRs, then
+    View merged PRs + Delete container.
+- **Files**: paper tree (210px) with `A` / `M` badges, path bar, editor.
+- **Git**: one card per worktree — repo, branch, `+/−`, action button,
+  commit list, dark diff block.
+
+### Dialogs
+
+- **Create spec** (600px): rich-text toolbar (B, I, List, @ Block, Attach)
+  over the instructions field, attachment chips, "CONTEXT FROM SELECTION"
+  chips, "WORKTREES" checklist with `new worktree` / `read-only`.
+- **Share** (520px): invite field, member rows with role select
+  (Owner / Editor / Viewer), "Anyone in <org>" access select, Copy link, Done.
+- **Workspace settings** (520px): name, runner select with move note, default
+  model, "Delete container worktrees when done" toggle, Archive.
+- **Confirm** (460px): title, body, Cancel + coloured action.
+- **Toast**: light pill, bottom center, 2.6 s.
+
+## Screens not in the prototype (built to the same system)
+
+Sign up, verify email, accept invite, account (profile, GitHub connection,
+agent accounts with the paste-code login), register-runner dialog, org
+settings for members/invites/GitHub/models, notifications menu, runner-offline
+read-only banner, `/design-system`.

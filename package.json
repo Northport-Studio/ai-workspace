@@ -1,0 +1,31 @@
+{
+  "name": "horus",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "bun": ">=1.3.5"
+  },
+  "scripts": {
+    "dev": "bun run scripts/dev.ts",
+    "dev:api": "bun --filter @horus/api dev",
+    "dev:web": "bun --filter @horus/web dev",
+    "dev:runner": "bun --filter @horus/runner dev",
+    "build:web": "bun --filter @horus/web build",
+    "typecheck": "bun --filter '*' typecheck",
+    "test": "bun --filter '*' test",
+    "check": "bun run typecheck && bun run test && bun run check:codegen && bun run check:docs",
+    "check:docs": "bun run scripts/check-docs.ts",
+    "check:codegen": "bun run packages/shared/scripts/codegen.ts --check",
+    "codegen": "bun run packages/shared/scripts/codegen.ts",
+    "db:generate": "bun --filter @horus/api db:generate",
+    "db:migrate": "bun --filter @horus/api db:migrate"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.0"
+  }
+}

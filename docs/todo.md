@@ -1,0 +1,145 @@
+# Build tracker
+
+One line per build step. `[x]` done and verified, `[~]` built but with a
+manual check still open (listed at the bottom), `[ ]` not started.
+`bun run check:docs` verifies every step number appears exactly once.
+
+## Phase 1 — Foundations
+
+- [x] 1. Extract the design and write the design inventory
+- [x] 2. Scaffold the bun workspace root
+- [x] 3. Write the development docs, roadmap and tracker
+- [x] 4. Create `packages/shared` with the contract, protocols and ids
+- [x] 5. Scaffold `apps/api` (Hono + OpenAPI + CORS + error mapping)
+- [x] 6. Add drizzle with a Postgres/PGlite dual driver and migrations
+- [x] 7. Generate OpenAPI types and the typed client into shared
+- [x] 8. Scaffold `apps/web` (SvelteKit SPA, Tailwind 4, direct API calls)
+- [x] 9. Scaffold `apps/runner` (CLI entry, config, logging)
+- [x] 10. Add CI and the root check pipeline
+
+## Phase 2 — Design system
+
+- [ ] 11. Design tokens and base CSS in shared
+- [ ] 12. Form and display primitives
+- [ ] 13. Overlay, navigation and layout primitives
+- [ ] 14. Stateless product components
+- [ ] 15. `/design-system` page and the catalog check
+- [ ] 16. Screenshot capture script; compare against the design
+
+## Phase 3 — Accounts
+
+- [ ] 17. Email + password auth and sessions
+- [ ] 18. Placeholder email sender
+- [ ] 19. Organizations, members, roles and invites
+- [ ] 20. Secret sealing
+- [ ] 21. Auth state and the auth pages
+- [ ] 22. Home page
+- [ ] 23. Org shell, org settings and the setup wizard
+- [ ] 24. Auth and tenant-isolation integration tests
+
+## Phase 4 — Runner core
+
+- [ ] 25. Runner registry
+- [ ] 26. API side of the runner link
+- [ ] 27. Runner link client and enrolment
+- [ ] 28. POSIX users and groups on the runner
+- [ ] 29. Box driver abstraction, Docker driver and the box image
+- [ ] 30. Workspace filesystem layout, path jail and file RPCs
+- [ ] 31. In-box git runner
+- [ ] 32. Terminals (PTY) end to end
+- [ ] 33. Object storage: presigning, org bucket config, uploads and runner sync
+- [ ] 34. Package the runner for servers and desktops
+- [ ] 35. Runner integration tests
+
+## Phase 5 — Workspaces, canvas, collaboration
+
+- [ ] 36. Workspaces (API, provisioning, settings, archive)
+- [ ] 37. Browser realtime hub
+- [ ] 38. Yjs document sync with runner-side persistence
+- [ ] 39. Canvas data model
+- [ ] 40. Canvas engine
+- [ ] 41. Block types, the note editor and Expand
+- [ ] 42. Ingest: upload, drag-and-drop and paste
+- [ ] 43. Workspace shell
+- [ ] 44. History, revert and manual save
+- [ ] 45. Share (workspace roles, invites, link access)
+- [ ] 46. Read-only mode when the runner is offline
+
+## Phase 6 — GitHub and code
+
+- [ ] 47. GitHub App (config, install, webhook, installation tokens)
+- [ ] 48. Per-user GitHub connections
+- [ ] 49. Repo import and attach to a workspace
+- [ ] 50. Repo explorer, highlights and file blocks
+- [ ] 51. Files tab (Monaco workbench per worktree)
+- [ ] 52. Git tab (commits, diffs, PRs)
+- [ ] 53. Footer Git panel
+
+## Phase 7 — Agents and the spec flow
+
+- [ ] 54. Agent credential vault and the CLI login flow
+- [ ] 55. Agent adapters and the turn runner
+- [ ] 56. Chat API (messages, queue, cancel, streaming, prompts)
+- [ ] 57. Chat UI
+- [ ] 58. Workspace agent
+- [ ] 59. Containers and the Create spec dialog
+- [ ] 60. Container view and the spec draft
+- [ ] 61. Container linking and sync-back
+- [ ] 62. Start working, progress and stop
+- [ ] 63. Done flow (push, PRs, merge, delete)
+- [ ] 64. Agent and chat integration tests
+
+## Phase 8 — Display and GPU
+
+- [ ] 65. Virtual display and screenshot capture
+- [ ] 66. GPU passthrough and the desktop runner profile
+
+## Phase 9 — Hardening
+
+- [ ] 67. Full-stack e2e harness
+- [ ] 68. E2E journeys
+- [ ] 69. Design parity sweep
+- [ ] 70. Security hardening
+- [ ] 71. Org settings and retention
+- [ ] 72. Hoster preparation (contract stubs, docs)
+- [ ] 73. Close out docs and the tracker
+
+## Feature parity with the product summary
+
+| Feature | Step | Status |
+| --- | --- | --- |
+| Sign up / sign in with email + password, verification code logged | 17, 18, 21 | pending |
+| Organizations, roles, invite by email or link | 19, 23 | pending |
+| Org setup wizard | 23 | pending |
+| Register your own runner; official and org runners | 25–27, 34 | pending |
+| POSIX user per workspace, group per org, `~` and `~/<container>` | 28, 30 | pending |
+| A Docker container per workspace and per task; agents only inside | 29, 55 | pending |
+| Files on the runner and in the org's R2/S3/GCS bucket via signed URLs | 33 | pending |
+| Workspace per project on a chosen runner; move, archive | 36, 71 | pending |
+| Live collaboration and presence | 37, 38 | pending |
+| Canvas: notes, images, links, repos, file blocks, contexts, containers | 39–41, 50 | pending |
+| Select / Hand modes, box-select, middle-mouse pan, Expand | 40, 41 | pending |
+| Upload, drag-and-drop, paste images and text | 42 | pending |
+| History with revert, batched saves, manual Save | 44 | pending |
+| Share: roles, org-wide access, link | 45 | pending |
+| Read-only when the runner is down | 46 | pending |
+| GitHub App; each user connects their own GitHub and commits as themselves | 47, 48 | pending |
+| Repo import; highlights with notes; extract files as blocks | 49, 50 | pending |
+| Files tab with syntax highlighting and editing | 51 | pending |
+| Git tab: commits, diffs, PRs; footer Git panel | 52, 53 | pending |
+| Claude / Codex / Cursor sign-in with the paste-code flow | 54 | pending |
+| Workspace agent and per-container agent chat with context chips | 56–58 | pending |
+| Create spec → container with worktrees on `ctr/<slug>` | 59 | pending |
+| Spec draft, collaborative refinement, container canvas, sync back | 60, 61 | pending |
+| Start working: plan, progress, stop, asks when context is missing | 62 | pending |
+| Done: push, open PRs, merge, delete container; chat log stays | 63 | pending |
+| Terminals per container | 32 | pending |
+| Screenshots, virtual display, GPU | 65, 66 | pending |
+| Retention for archived workspaces and deleted containers | 71 | pending |
+| End-to-end tests and screenshot verification | 16, 67–69 | pending |
+| Hosted apps for worktrees | 72 | later (stubs only) |
+| Luma integration | — | out of scope |
+
+## Needs a manual check
+
+Nothing yet.

@@ -1,0 +1,23 @@
+{
+  "name": "@horus/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./contract": "./src/contract/index.ts",
+    "./protocol": "./src/protocol/index.ts",
+    "./client": "./src/client/index.ts",
+    "./openapi": "./src/generated/openapi.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0"
+  }
+}
