@@ -1,13 +1,15 @@
 import { blockTitle, docIds, isContextual, type Block, type CanvasSnapshot } from "@horus/shared/canvas";
 import type { components } from "@horus/shared/client";
 import { getContext, setContext } from "svelte";
+import { goto } from "$app/navigation";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { CanvasHost, CanvasPerson, ContainerInfo, RepoOption } from "#lib/canvas/host.ts";
+import { ChatRegistry, type ChatController, type ChatScope } from "#lib/chat/chat.svelte.ts";
 import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
-import type { ContainerRepo } from "#lib/code/sources.svelte.ts";
 import { API_URL } from "#lib/env.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { uploadFile } from "#lib/uploads.ts";
+import { ContainersState } from "./containers.svelte.ts";
 import { HistoryState } from "./history.svelte.ts";
 import { WorkspaceLayout } from "./layout.svelte.ts";
 import { errorText } from "./nav.ts";
@@ -15,19 +17,7 @@ import { toasts } from "./toasts.svelte.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
 export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
-/** What the frame shows of a container. The list is filled once containers exist in the API. */
-export interface ContainerDto {
-	id: string;
-	slug: string;
-	title: string;
-	status: "creating" | "draft" | "ready" | "done";
-	agentState: "idle" | "running" | "awaiting_input" | "error";
-	additions: number;
-	deletions: number;
-	criteria: { done: number; total: number };
-	plan: { text: string; status: "pending" | "in_progress" | "completed" }[];
-	repos: ContainerRepo[];
-}
+export type ContainerDto = components["schemas"]["Container"];
 
 /** Someone with this workspace open, as presence reports them. */
 export interface PresentPerson extends CanvasPerson {
@@ -84,10 +74,16 @@ export class WorkspaceSession {
 	selection = $state.raw<Block[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */
 	blockCount = $state(0);
-	/** Containers of this workspace, oldest first. Read-only rows for now. */
-	containers = $state.raw<ContainerDto[]>([]);
-	/** Text in the chat composer. */
-	composer = $state("");
+	/** The workspace's containers, kept live. Set once the row is known. */
+	containerState = $state.raw<ContainersState | null>(null);
+	/** "Create spec →" was pressed with these blocks selected: the dialog is open. */
+	specRequest = $state.raw<{ blocks: { id: string; label: string }[] } | null>(null);
+	/** A container whose deletion is waiting to be confirmed. */
+	deleteRequest = $state.raw<{ id: string; slug: string; title: string } | null>(null);
+	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
+	chatScope = $state.raw<ChatScope | null>(null);
+	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
+	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user });
 	/** Terminal shown in the bottom panel: null is the workspace's, otherwise a container slug. */
 	terminalTab = $state<string | null>(null);
 	/** Container terminals that have been opened, each a tab next to `workspace`. */
@@ -122,9 +118,17 @@ export class WorkspaceSession {
 	// to whatever is here at the time.
 
 	/** "Create spec →" on the canvas selection. */
-	createSpec: (blockIds: string[]) => void = () => this.toast("Containers are not available yet");
-	/** A container block (or its sidebar row) was opened. */
-	openContainer: (containerId: string, slug: string) => void = () => this.toast("Containers are not available yet");
+	createSpec: (blockIds: string[]) => void = (blockIds) => {
+		const picked = new Set(blockIds);
+		this.specRequest = { blocks: this.selection.filter((block) => picked.has(block.id) && isContextual(block)).map((block) => ({ id: block.id, label: this.titleOf(block) || "Untitled" })) };
+	};
+	/** A container block (or its sidebar row) was opened. `tab` is "files" or "git"; the canvas and spec otherwise. */
+	openContainer: (containerId: string, slug: string, tab?: string) => void = (_containerId, slug, tab) => void goto(`${this.containerHref(slug)}${tab ? `?tab=${tab}` : ""}`);
+	/** "Delete…" on a container: asks first (the frame shows the confirm). */
+	deleteContainer: (containerId: string, slug: string) => void = (containerId, slug) => {
+		this.containerState?.clearError();
+		this.deleteRequest = { id: containerId, slug, title: this.containerState?.byId(containerId)?.title ?? slug };
+	};
 	/** Repositories the Repo setup block offers: the organization's connected repositories. */
 	loadRepos: () => Promise<RepoOption[]> = () => this.#repos().loadRepos();
 	/** Mounts a repository in the workspace and waits for the clone. */
@@ -138,23 +142,23 @@ export class WorkspaceSession {
 		return createRepoHost({ workspaceId: ws.id, org: ws.orgId });
 	}
 
-	/** Live facts for a container block. The default reads the list loaded from the API. */
-	containerInfo: (containerId: string) => ContainerInfo | null = (containerId) => {
-		const container = this.containers.find((c) => c.id === containerId);
-		if (!container) return null;
-		return {
-			status: container.status,
-			agentText: null,
-			needsInput: container.agentState === "awaiting_input",
-			additions: container.additions,
-			deletions: container.deletions,
-			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
-			specLine: container.criteria.total ? `spec.md · ${container.criteria.done}/${container.criteria.total} criteria` : "spec.md",
-		};
-	};
-	/** Send in the chat composer. Null keeps the composer disabled. */
-	onsend: ((text: string, context: Block[]) => void) | null = null;
+	/** Live facts for a container block. */
+	containerInfo: (containerId: string) => ContainerInfo | null = (containerId) => this.containerState?.info(containerId) ?? null;
 	// ── End of extension points ─────────────────────────────────────────
+
+	/** Containers of this workspace, oldest first. */
+	get containers(): ContainerDto[] {
+		return this.containerState?.items ?? [];
+	}
+
+	/** The container this tab has open, if any. */
+	get openContainerDto(): ContainerDto | null {
+		return this.containerState?.bySlug(this.view) ?? null;
+	}
+
+	containerHref(slug: string): string {
+		return `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/c/${slug}`;
+	}
 
 	get status(): WorkspaceDto["status"] | null {
 		return this.workspace?.status ?? null;
@@ -242,11 +246,14 @@ export class WorkspaceSession {
 		if (this.#greeting) clearTimeout(this.#greeting);
 		this.#greeting = null;
 		this.#canvas = null;
+		this.containerState?.dispose();
+		this.chats.dispose();
 	}
 
 	#start(ws: WorkspaceDto): void {
 		this.#id = ws.id;
 		this.history = new HistoryState(ws.id);
+		this.containerState = new ContainersState(ws.id);
 		hub.start();
 		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: () => this.#announce() }));
 
@@ -342,8 +349,8 @@ export class WorkspaceSession {
 		} else if (name === "history.changed") {
 			const p = payload as { container: string | null; head: string | null };
 			if (!p.container) this.history?.setHead(p.head);
-		} else if (name === "container.status") {
-			void this.loadContainers();
+		} else if (name === "container.status" || name === "container.plan" || name === "git.changed" || name === "chat.message") {
+			this.containerState?.handle(name, payload);
 		}
 	}
 
@@ -362,7 +369,7 @@ export class WorkspaceSession {
 	}
 
 	async loadContainers(): Promise<void> {
-		this.containers = [];
+		await this.containerState?.load();
 	}
 
 	// ── Actions ─────────────────────────────────────────────────────────
@@ -455,14 +462,18 @@ export class WorkspaceSession {
 	askAbout(blockIds: string[]): void {
 		const titles = blockIds.map((id) => this.selection.find((block) => block.id === id)).filter((block): block is Block => !!block).map((block) => this.titleOf(block));
 		this.layout.setRightOpen(true);
-		this.composer = titles.length ? `About "${titles.join('", "')}": ` : "About this: ";
+		this.chat.draft = titles.length ? `About "${titles.join('", "')}": ` : "About this: ";
 	}
 
-	send(): void {
-		const text = this.composer.trim();
-		if (!text || !this.onsend) return;
-		this.composer = "";
-		this.onsend(text, this.contextBlocks);
+	/** The chat the sidebar shows. Its composer (draft, context, attachments) lives on the controller. */
+	get chat(): ChatController {
+		return this.chats.for(this.chatScope);
+	}
+
+	/** The container page says which chat goes with it; `null` brings the workspace chat back. */
+	setChatScope(scope: ChatScope | null): void {
+		if ((scope?.chatId ?? null) === (this.chatScope?.chatId ?? null) && scope?.title === this.chatScope?.title) return;
+		this.chatScope = scope;
 	}
 
 	// ── The canvas host ─────────────────────────────────────────────────
@@ -472,34 +483,34 @@ export class WorkspaceSession {
 		return this.people.filter((person) => person.view === CANVAS_VIEW);
 	}
 
-	/** What `CanvasState` is built with. Getters read this session's state, so the canvas follows it. */
-	readonly canvasHost: CanvasHost = ((session: WorkspaceSession): CanvasHost => ({
+	/** What `CanvasState` is built with. Getters read this session's state, so the canvas follows it. `container` is a slug, or null for the workspace canvas. */
+	readonly #host = (session: WorkspaceSession, container: string | null, snapshot: () => CanvasSnapshot | null): CanvasHost => ({
 		get workspaceId() {
 			return session.#id;
 		},
-		container: null,
+		container,
 		get docId() {
-			return docIds.workspace(session.#id);
+			return container ? docIds.container(session.#id, container) : docIds.workspace(session.#id);
 		},
 		socket: hub,
 		get readOnly() {
 			return session.readOnly;
 		},
 		get snapshot() {
-			return session.snapshot;
+			return snapshot();
 		},
 		get user() {
 			return { id: session.user.id, name: session.user.name };
 		},
 		get people() {
-			return session.canvasPeople;
+			return container ? session.people.filter((person) => person.view === container) : session.canvasPeople;
 		},
 		sendPresence: (cursor, selection) => {
 			session.#presence = { cursor, selection };
 			session.#announce();
 		},
-		fileUrl: (path) => session.fileUrl(path),
-		upload: (file, onProgress) => uploadFile(session.#id, file, { onProgress }),
+		fileUrl: (path) => session.fileUrl(path, container),
+		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
 		toast: (text, tone) => session.toast(text, tone),
 		createSpec: (ids) => session.createSpec(ids),
 		openContainer: (id, slug) => session.openContainer(id, slug),
@@ -516,7 +527,21 @@ export class WorkspaceSession {
 		},
 		containerInfo: (id) => session.containerInfo(id),
 		selectionChanged: (blocks) => session.setSelection(blocks),
-	}))(this);
+		deleteContainer: (id, slug) => session.deleteContainer(id, slug),
+		linkToContainer: async (id, blockIds) => {
+			const containers = session.containerState;
+			if (!containers || !(await containers.link(id, blockIds))) throw new Error(containers?.error ?? "The blocks could not be linked.");
+		},
+		chatLog: (id) => session.containerState?.chatLog(id) ?? null,
+	});
+
+	/** The host of the workspace canvas. */
+	readonly canvasHost: CanvasHost = this.#host(this, null, () => this.snapshot);
+
+	/** The host of a container's canvas. `snapshot` supplies the last synced copy while the runner is offline. */
+	containerHost(slug: string, snapshot: () => CanvasSnapshot | null = () => null): CanvasHost {
+		return this.#host(this, slug, snapshot);
+	}
 }
 
 const SESSION = Symbol("horus.workspace-session");

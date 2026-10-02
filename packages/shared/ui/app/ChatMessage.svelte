@@ -68,7 +68,8 @@
 		margin: 0;
 	}
 
-	.chat-md > :global(* + *) {
+	/* `:not(:first-child)` rather than `* + *`: it has to outweigh the `margin: 0` on paragraphs and headings above. */
+	.chat-md > :global(:not(:first-child)) {
 		margin-top: 8px;
 	}
 

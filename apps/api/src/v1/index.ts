@@ -1,6 +1,10 @@
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
+import { registerAgentAccountRoutes } from "./agent-accounts.ts";
 import { registerAuthRoutes } from "./auth.ts";
+import { registerChatRoutes } from "./chats.ts";
+import { registerContainerRoutes } from "./containers.ts";
+import { registerNotificationRoutes } from "./notifications.ts";
 import { registerFsRoutes } from "./fs.ts";
 import { registerGithubRoutes } from "./github.ts";
 import { registerRepoRoutes } from "./repos.ts";
@@ -26,5 +30,9 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerGithubRoutes(v1, deps);
 	registerRepoRoutes(v1, deps);
 	registerFsRoutes(v1, deps);
+	registerAgentAccountRoutes(v1, deps);
+	registerChatRoutes(v1, deps);
+	registerContainerRoutes(v1, deps);
+	registerNotificationRoutes(v1, deps);
 	registerTestSupportRoutes(v1, deps);
 }

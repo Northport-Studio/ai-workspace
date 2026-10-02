@@ -6,6 +6,10 @@
 		name: string;
 		checked: boolean;
 		mode: WorktreeMode;
+		/** Cannot be chosen yet (still cloning, failed to clone). */
+		disabled?: boolean;
+		/** Short reason shown on the right of a disabled row, e.g. "cloning…". */
+		note?: string;
 	}
 </script>
 
@@ -41,12 +45,14 @@
 <div class="flex flex-col gap-[6px]">
 	<span class="font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">{label}</span>
 	{#each repos as repo (repo.id)}
-		<div class="flex items-center gap-[10px] rounded-[7px] px-[8px] py-[7px] hover:bg-white/3">
-			<label class="flex min-w-0 flex-1 cursor-pointer items-center gap-[10px]">
-				<Checkbox checked={repo.checked} size={15} onchange={() => ontoggle(repo.id)} />
+		<div class={cx("flex items-center gap-[10px] rounded-[7px] px-[8px] py-[7px]", repo.disabled ? "opacity-55" : "hover:bg-white/3")}>
+			<label class={cx("flex min-w-0 flex-1 items-center gap-[10px]", !repo.disabled && "cursor-pointer")}>
+				<Checkbox checked={repo.checked && !repo.disabled} size={15} disabled={repo.disabled} onchange={() => ontoggle(repo.id)} />
 				<span class="min-w-0 truncate font-mono text-[12.5px] text-fg">{repo.name}</span>
 			</label>
-			{#if repo.checked}
+			{#if repo.disabled}
+				{#if repo.note}<span class="flex-none font-mono text-[11px] text-fg-6">{repo.note}</span>{/if}
+			{:else if repo.checked}
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 				<div class="flex flex-none items-center gap-[2px] rounded-[6px] bg-input p-[2px]" role="radiogroup" aria-label="Mode for {repo.name}" tabindex="-1" onkeydown={(e) => modeKeydown(e, repo)}>
 					{#each MODES as mode (mode.value)}

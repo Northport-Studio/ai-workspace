@@ -187,4 +187,65 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	{ id: "workspace-files", path: "/:org/w/:workspace/files", waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line", needsStack: true, as: "alex" },
 	{ id: "workspace-git", path: "/:org/w/:workspace/git", waitFor: "[data-git-view] [data-worktree] [role='listbox']", needsStack: true, as: "alex" },
+
+	// Chat with the scripted agent, and the notifications menu. On a small window the chat starts closed: the first
+	// click opens it there and lands on the chat's own header (which does nothing) on a wide one.
+	{
+		id: "workspace-chat",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-sidebar='right'][data-chat-status='idle'] [data-chat-activity]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-bid]" },
+			{ click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ fill: ["[data-sidebar='right'] textarea", "@@say Here is a summary.\n@@write canvas/summary.md\n# Summary\n\nDone.\n@@end"] },
+			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
+		],
+	},
+	{
+		id: "workspace-chat-questions",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-sidebar='right'][data-chat-status='awaiting_input'] [data-chat-questions='open'] [role='radio']",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-bid]" },
+			{ click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ fill: ["[data-sidebar='right'] textarea", "@@ask Which table holds assets?|assets|files"] },
+			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
+		],
+	},
+	{
+		id: "workspace-notifications",
+		path: "/:org/w/:workspace",
+		waitFor: "[role='dialog'][aria-label='Notifications']",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-bid]" }, { click: "[data-notifications] button" }],
+	},
+
+	// Containers. `:container` is the seeded "Bulk select for assets" (a drafted spec, one worktree). The last two start the
+	// agent on it, so they come after the shots of the draft; "working" may already show the finished plan (the scripted agent is quick).
+	{
+		id: "workspace-create-spec",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-dialog='create-spec'] textarea",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Create spec →" }],
+	},
+	{ id: "container-draft", path: "/:org/w/:workspace/c/:container", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex" },
+	{ id: "container-files", path: "/:org/w/:workspace/c/:container?tab=files", waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line", needsStack: true, as: "alex" },
+	{ id: "container-git", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox']", needsStack: true, as: "alex" },
+	{
+		id: "container-working",
+		path: "/:org/w/:workspace/c/:container",
+		waitFor: "[data-spec-pane] [data-plan-card]",
+		needsStack: true,
+		as: "alex",
+		// "Start working →" on a draft; "Continue working" once an earlier shot has finished it.
+		steps: [{ waitFor: "[data-spec-actions] button:has-text('working')" }, { click: "[data-spec-actions] button:has-text('working')" }],
+	},
+	{ id: "container-done", path: "/:org/w/:workspace/c/:container", waitFor: "[data-view='container'][data-container-status='done'] [data-spec-actions] >> text=Push changes", needsStack: true, as: "alex" },
 ];

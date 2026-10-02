@@ -131,6 +131,7 @@
 		{ id: "r1", name: "northport/atlas", checked: true, mode: "worktree" },
 		{ id: "r2", name: "northport/design-system", checked: true, mode: "readonly" },
 		{ id: "r3", name: "northport/billing-service", checked: false, mode: "worktree" },
+		{ id: "r4", name: "northport/mobile", checked: false, mode: "worktree", disabled: true, note: "cloning…" },
 	]);
 	const toggleRepo = (id: string) => (repos = repos.map((r) => (r.id === id ? { ...r, checked: !r.checked } : r)));
 	const setMode = (id: string, mode: WorktreeMode) => (repos = repos.map((r) => (r.id === id ? { ...r, mode } : r)));
@@ -166,7 +167,7 @@
 
 <Demo name="ContainerToolbar" note="creating · draft · working · needs input · done; last action: {lastAction}" surface="deep" column>
 	<ContainerToolbar title="Bulk select" status="creating" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
-	<ContainerToolbar title="Bulk select" status="draft" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
+	<ContainerToolbar title="Bulk select" status="draft" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} ontitle={(title) => (lastAction = `rename to ${title}`)} tabs={tabSwitch} />
 	<ContainerToolbar title="Bulk select" status="ready" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
 	<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" needsInput additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch}>
 		{#snippet actions()}
@@ -227,7 +228,8 @@
 	<SpecActionBar state="draft" worktreeCount={1} busy />
 	<SpecActionBar state="working" stepText="step 3/6 · Selection state" onstop={() => (lastAction = "stop")} />
 	<SpecActionBar state="needs-input" onstop={() => (lastAction = "stop")} />
-	<SpecActionBar state="done" pr="none" onpush={() => (lastAction = "push")} onprimary={() => (lastAction = "open PRs")} />
+	<SpecActionBar state="done" pr="none" primaryDisabled onpush={() => (lastAction = "push")} onprimary={() => (lastAction = "open PRs")} />
+	<SpecActionBar state="done" pr="none" pushDisabled onpush={() => (lastAction = "push")} onprimary={() => (lastAction = "open PRs")} />
 	<SpecActionBar state="done" pr="open" doneText="atlas #823 · waiting for review" onprimary={() => (lastAction = "merge PRs")} />
 	<SpecActionBar state="done" pr="merged" onprimary={() => (lastAction = "view PRs")} ondelete={() => (lastAction = "delete")} />
 </Demo>
@@ -334,7 +336,7 @@
 	<SelectionChips chips={[]} onremove={() => {}} />
 </Demo>
 
-<Demo name="WorktreeChecklist" note="checked rows get the new worktree / read-only switch; empty" column>
+<Demo name="WorktreeChecklist" note="checked rows get the new worktree / read-only switch; a repo still cloning is disabled with a note; empty" column>
 	<div class="max-w-[560px]"><WorktreeChecklist {repos} ontoggle={toggleRepo} onmode={setMode} /></div>
 	<div class="max-w-[560px]"><WorktreeChecklist repos={[]} emptyText="Add a repo block to the workspace to give the container a worktree." ontoggle={() => {}} onmode={() => {}} /></div>
 </Demo>

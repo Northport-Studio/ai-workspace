@@ -5,7 +5,9 @@
 	import { page } from "$app/state";
 	import { AppHeader, AvatarStack, Button, OfflineBanner, ResizeHandle, Spinner, StageTracker } from "@horus/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
+	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
+	import { STAGE_OF } from "#lib/state/containers.svelte.ts";
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -13,6 +15,7 @@
 	import BottomArea from "#lib/workspace/BottomArea.svelte";
 	import ChatSidebar from "#lib/workspace/ChatSidebar.svelte";
 	import ContainersSidebar from "#lib/workspace/ContainersSidebar.svelte";
+	import NotificationsMenu from "#lib/workspace/NotificationsMenu.svelte";
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
@@ -76,6 +79,7 @@
 		openGit: () => session?.openGit(),
 		setView: (view) => session?.setView(view),
 		setSelection: (blocks) => session?.setSelection(blocks),
+		setChatScope: (scope) => session?.setChatScope(scope),
 	});
 
 	const workspace = $derived(session?.workspace ?? null);
@@ -119,6 +123,7 @@
 				workspaceName={workspace.name}
 				runnerName={workspace.runner?.name ?? "none"}
 				runnerOnline={session.runnerOnline}
+				containerTitle={session.openContainerDto?.title}
 				leftOpen={layout.leftOpen}
 				rightOpen={layout.rightOpen}
 				ontoggleleft={() => layout.toggleLeft()}
@@ -126,8 +131,9 @@
 				onshare={() => (shareOpen = true)}
 				onsettings={() => (settingsOpen = true)}
 			>
-				{#snippet center()}<div class="hidden items-center gap-[6px] min-[560px]:flex"><StageTracker stages={STAGES} current={0} /></div>{/snippet}
+				{#snippet center()}<div class="hidden items-center gap-[6px] min-[560px]:flex"><StageTracker stages={STAGES} current={session!.openContainerDto ? STAGE_OF[session!.openContainerDto.status] : 0} /></div>{/snippet}
 				{#snippet presence()}<span data-presence><AvatarStack people={session!.everyone} /></span>{/snippet}
+				{#snippet actions()}<NotificationsMenu />{/snippet}
 			</AppHeader>
 
 			{#if workspace.status === "ready" && !session.runnerOnline}
@@ -193,6 +199,7 @@
 			{#if settingsOpen}
 				<SettingsDialog {session} onsaved={saved} onarchived={archived} onclose={() => (settingsOpen = false)} />
 			{/if}
+			<ContainerDialogs {session} />
 		{/if}
 	{/key}
 </div>

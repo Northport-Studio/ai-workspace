@@ -6,3 +6,4 @@ export * from "./runner.ts";
 export * from "./storage.ts";
 export * from "./workspace.ts";
 export * from "./github.ts";
+export * from "./agent.ts";

@@ -62,6 +62,14 @@ export interface CanvasHost {
 	 * itself. When absent the action only points the person at the container.
 	 */
 	deleteContainer?(containerId: string, slug: string): void;
+	/**
+	 * Blocks were dropped on a container block. The host has them copied into
+	 * the container and the link recorded; it rejects with a readable message.
+	 * When absent the canvas only records the link in the document.
+	 */
+	linkToContainer?(containerId: string, blockIds: string[]): Promise<void>;
+	/** What a chat-log block shows: the container's chat, also after the container is gone. Null while unknown. */
+	chatLog?(containerId: string): { messages: number; last: { role: string; text: string }[]; deleted: boolean } | null;
 }
 
 export interface RepoOption {

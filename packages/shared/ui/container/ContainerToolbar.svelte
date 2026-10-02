@@ -21,13 +21,32 @@
 		worktrees: string[];
 		onback: () => void;
 		onterminal: () => void;
+		/** Makes the title editable: called with the new title on Enter or blur. */
+		ontitle?: (title: string) => void;
 		/** Tab switch (Canvas + spec / Files / Git), provided by the page. */
 		tabs?: Snippet;
 		/** Extra buttons before Terminal. */
 		actions?: Snippet;
 	}
 
-	let { title, status, needsInput = false, agentText, additions, deletions, worktrees, onback, onterminal, tabs, actions }: Props = $props();
+	let { title, status, needsInput = false, agentText, additions, deletions, worktrees, onback, onterminal, ontitle, tabs, actions }: Props = $props();
+
+	/** What is being typed into the title, while it differs from `title`. */
+	let draft = $state<string | null>(null);
+
+	function commitTitle() {
+		const next = draft?.trim();
+		draft = null;
+		if (next && next !== title) ontitle?.(next);
+	}
+
+	function titleKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+		if (event.key === "Enter") event.currentTarget.blur();
+		else if (event.key === "Escape") {
+			draft = null;
+			event.currentTarget.blur();
+		}
+	}
 
 	const STATUS: Record<ContainerToolbarStatus, { label: string; tone: string }> = {
 		creating: { label: "WRITING SPEC", tone: "bg-accent/18 text-accent-text" },
@@ -44,7 +63,23 @@
 <div class="flex flex-none flex-wrap items-center gap-[10px] border-b border-line bg-surface-2 px-[14px] py-[10px] text-fg">
 	<button type="button" class={OUTLINE} onclick={() => onback()}>← Workspace</button>
 	<Badge tone="accent-solid">CONTAINER</Badge>
-	<span class="min-w-0 truncate text-[15px] font-semibold">{title}</span>
+	{#if ontitle}
+		<!-- Sized by its text (the hidden twin), so the pills after it sit where they do beside a plain title. -->
+		<span class="inline-grid min-w-0 max-w-full text-[15px] font-semibold">
+			<span class="invisible col-start-1 row-start-1 truncate whitespace-pre px-[1px]" aria-hidden="true">{(draft ?? title) || " "}</span>
+			<input
+				value={draft ?? title}
+				aria-label="Container title"
+				maxlength="80"
+				class="col-start-1 row-start-1 w-full min-w-0 truncate rounded-[4px] border-none bg-transparent p-0 px-[1px] font-semibold text-fg outline-none hover:bg-white/4 focus:bg-input"
+				oninput={(e) => (draft = e.currentTarget.value)}
+				onblur={commitTitle}
+				onkeydown={titleKey}
+			/>
+		</span>
+	{:else}
+		<span class="min-w-0 truncate text-[15px] font-semibold">{title}</span>
+	{/if}
 	<span class={cx("flex-none whitespace-nowrap rounded-full px-[8px] py-[3px] font-mono text-[11px]", pill.tone)}>{pill.label}</span>
 	{#if agentText}
 		<span class="flex items-center gap-[6px] whitespace-nowrap font-mono text-[11px] text-accent-text">

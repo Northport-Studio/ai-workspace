@@ -64,7 +64,7 @@
 	{:else if block.type === "container"}
 		<Container {canvas} {block} />
 	{:else if block.type === "chatlog"}
-		<ChatLog {block} />
+		<ChatLog {canvas} {block} />
 	{:else if block.type === "repo"}
 		<Repo {canvas} {block} />
 	{:else if block.type === "code"}

@@ -1,0 +1,118 @@
+import type { PickerAgent } from "@horus/shared/ui";
+import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
+import type { AgentChoice, AgentProvider } from "./chat.svelte.ts";
+
+const KEY = "horus:chat-agent:";
+/** How the model pill names each agent: shorter than the product names in the picker. */
+const SHORT: Record<string, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", fake: "Scripted agent" };
+
+interface Defaults {
+	provider: string | null;
+	model: string | null;
+	effort: string | null;
+}
+
+function read(workspaceId: string): AgentChoice {
+	try {
+		const raw = JSON.parse(localStorage.getItem(KEY + workspaceId) ?? "null") as AgentChoice | null;
+		if (!raw || typeof raw.provider !== "string") return {};
+		return { provider: raw.provider, model: typeof raw.model === "string" ? raw.model : undefined, effort: typeof raw.effort === "string" ? raw.effort : undefined };
+	} catch {
+		return {};
+	}
+}
+
+/**
+ * Which agent, model and effort this person's messages in a workspace are
+ * sent with. Remembered per workspace on this browser. Until something is
+ * picked nothing is sent, and the server uses the workspace's default or the
+ * account the person used last.
+ */
+export class AgentChoiceState {
+	readonly accounts = new AgentAccountsState();
+	choice = $state.raw<AgentChoice>({});
+
+	constructor(
+		private readonly workspaceId: string,
+		/** The workspace's default agent. */
+		private readonly defaults: () => Defaults,
+	) {
+		this.choice = read(workspaceId);
+	}
+
+	load(): Promise<boolean> {
+		return this.accounts.load();
+	}
+
+	/** The scripted agent needs no account; every other agent needs one that is signed in. */
+	connected(provider: string): boolean {
+		return provider === "fake" || !!this.accounts.activeFor(provider);
+	}
+
+	/** The agent a message goes to: the pick, else what the server will fall back to. */
+	get provider(): string | null {
+		if (this.choice.provider) return this.choice.provider;
+		const fallback = this.defaults().provider;
+		if (fallback && this.connected(fallback)) return fallback;
+		const used = this.accounts.accounts.filter((account) => account.status === "active" && account.isActive).sort((a, b) => (b.lastUsedAt ?? "").localeCompare(a.lastUsedAt ?? ""))[0];
+		if (used) return used.provider;
+		return this.accounts.catalog.some((agent) => agent.provider === "fake") ? "fake" : fallback;
+	}
+
+	get model(): string {
+		if (this.choice.provider) return this.choice.model ?? "";
+		const fallback = this.defaults();
+		return fallback.provider === this.provider ? (fallback.model ?? "") : "";
+	}
+
+	get effort(): string {
+		const allowed = this.efforts;
+		const fallback = this.defaults();
+		const wanted = this.choice.provider ? this.choice.effort : fallback.provider === this.provider ? fallback.effort : null;
+		return wanted && allowed.includes(wanted) ? wanted : "";
+	}
+
+	/** Effort levels the selected agent offers. */
+	get efforts(): string[] {
+		return this.accounts.catalog.find((agent) => agent.provider === this.provider)?.efforts ?? [];
+	}
+
+	get agents(): PickerAgent[] {
+		return this.accounts.catalog.map((agent) => ({
+			id: agent.provider,
+			label: agent.name,
+			connected: this.connected(agent.provider),
+			models: agent.models.map((model) => ({ id: model.id, label: model.name })),
+		}));
+	}
+
+	/** Text of the model pill: `Claude Opus · High`. */
+	get label(): string {
+		const provider = this.provider;
+		if (!provider) return this.accounts.loaded ? "No agent connected" : "Agent";
+		const agent = this.accounts.catalog.find((entry) => entry.provider === provider);
+		const model = this.model ? (agent?.models.find((entry) => entry.id === this.model)?.name ?? this.model) : "";
+		const name = [SHORT[provider] ?? agent?.name ?? provider, model].filter(Boolean).join(" ");
+		return this.effort ? `${name} · ${this.effort[0]!.toUpperCase()}${this.effort.slice(1)}` : name;
+	}
+
+	select(provider: string, model: string): void {
+		const efforts = this.accounts.catalog.find((agent) => agent.provider === provider)?.efforts ?? [];
+		const effort = this.effort || this.choice.effort;
+		this.#set({ provider: provider as AgentProvider, model, effort: effort && efforts.includes(effort) ? effort : undefined });
+	}
+
+	setEffort(effort: string): void {
+		const provider = this.provider;
+		if (provider) this.#set({ provider: provider as AgentProvider, model: this.model, effort });
+	}
+
+	#set(choice: AgentChoice): void {
+		this.choice = choice;
+		try {
+			localStorage.setItem(KEY + this.workspaceId, JSON.stringify(choice));
+		} catch {
+			// Storage is full or blocked: the pick lasts until the page is closed.
+		}
+	}
+}

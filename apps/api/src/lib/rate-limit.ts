@@ -50,4 +50,9 @@ export const LIMITS = {
 	resend: { max: 4, windowMs: 10 * 60_000 },
 	invite: { max: 40, windowMs: 60 * 60_000 },
 	invitePreviewIp: { max: 60, windowMs: 10 * 60_000 },
+	/** Per person. Generous for real use; they stop a script (or a stolen session) from burning a runner or an agent account. */
+	agentLogin: { max: 12, windowMs: 60 * 60_000 },
+	chatSend: { max: 120, windowMs: 10 * 60_000 },
+	containerCreate: { max: 40, windowMs: 60 * 60_000 },
+	screenshot: { max: 120, windowMs: 60 * 60_000 },
 } as const satisfies Record<string, Limit>;

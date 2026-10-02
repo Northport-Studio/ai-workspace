@@ -69,25 +69,25 @@ manual check still open (listed at the bottom), `[ ]` not started.
 
 - [~] 47. GitHub App (config, install, webhook, installation tokens)
 - [~] 48. Per-user GitHub connections
-- [ ] 49. Repo import and attach to a workspace
+- [x] 49. Repo import and attach to a workspace
 - [x] 50. Repo explorer, highlights and file blocks
 - [x] 51. Files tab (Monaco workbench per worktree)
 - [x] 52. Git tab (commits, diffs, PRs)
-- [ ] 53. Footer Git panel
+- [x] 53. Footer Git panel
 
 ## Phase 7 — Agents and the spec flow
 
-- [ ] 54. Agent credential vault and the CLI login flow
-- [ ] 55. Agent adapters and the turn runner
-- [ ] 56. Chat API (messages, queue, cancel, streaming, prompts)
-- [ ] 57. Chat UI
-- [ ] 58. Workspace agent
-- [ ] 59. Containers and the Create spec dialog
-- [ ] 60. Container view and the spec draft
-- [ ] 61. Container linking and sync-back
-- [ ] 62. Start working, progress and stop
-- [ ] 63. Done flow (push, PRs, merge, delete)
-- [ ] 64. Agent and chat integration tests
+- [~] 54. Agent credential vault and the CLI login flow
+- [x] 55. Agent adapters and the turn runner
+- [x] 56. Chat API (messages, queue, cancel, streaming, prompts)
+- [x] 57. Chat UI
+- [x] 58. Workspace agent
+- [x] 59. Containers and the Create spec dialog
+- [x] 60. Container view and the spec draft
+- [x] 61. Container linking and sync-back
+- [x] 62. Start working, progress and stop
+- [x] 63. Done flow (push, PRs, merge, delete)
+- [x] 64. Agent and chat integration tests
 
 ## Phase 8 — Display and GPU
 
@@ -110,30 +110,30 @@ manual check still open (listed at the bottom), `[ ]` not started.
 | --- | --- | --- |
 | Sign up / sign in with email + password, verification code logged | 17, 18, 21 | done |
 | Organizations, roles, invite by email or link | 19, 23 | done |
-| Org setup wizard | 23 | done (GitHub, bucket and agent steps link to settings added in later phases) |
+| Org setup wizard | 23 | done |
 | Register your own runner; official and org runners | 25–27, 34 | done |
 | POSIX user per workspace, group per org, `~` and `~/<container>` | 28, 30 | done (host mode needs a root check on Linux) |
-| A Docker container per workspace and per task; agents only inside | 29, 55 | pending |
+| A Docker container per workspace and per task; agents only inside | 29, 55 | done (the Docker driver itself needs a manual check) |
 | Files on the runner and in the org's R2/S3/GCS bucket via signed URLs | 33 | done (a real bucket needs a manual check) |
 | Workspace per project on a chosen runner; move, archive | 36, 71 | done (retention sweep pending) |
 | Live collaboration and presence | 37, 38 | done |
-| Canvas: notes, images, links, repos, file blocks, contexts, containers | 39–41, 50 | canvas done; repo and container blocks get their data in phases 6 and 7 |
+| Canvas: notes, images, links, repos, file blocks, contexts, containers | 39–41, 50 | done |
 | Select / Hand modes, box-select, middle-mouse pan, Expand | 40, 41 | done |
 | Upload, drag-and-drop, paste images and text | 42 | done |
 | History with revert, batched saves, manual Save | 44 | done |
 | Share: roles, org-wide access, link | 45 | done |
 | Read-only when the runner is down | 46 | done (the stored copy needs a bucket: manual check) |
-| GitHub App; each user connects their own GitHub and commits as themselves | 47, 48 | API done; settings pages land with agent accounts (a real GitHub App needs a manual check) |
-| Repo import; highlights with notes; extract files as blocks | 49, 50 | explorer, highlights and extraction done; the import page lands with agent accounts |
+| GitHub App; each user connects their own GitHub and commits as themselves | 47, 48 | done (a real GitHub App needs a manual check) |
+| Repo import; highlights with notes; extract files as blocks | 49, 50 | done |
 | Files tab with syntax highlighting and editing | 51 | done |
-| Git tab: commits, diffs, PRs; footer Git panel | 52, 53 | Git view done; the footer panel fills in with containers |
-| Claude / Codex / Cursor sign-in with the paste-code flow | 54 | pending |
-| Workspace agent and per-container agent chat with context chips | 56–58 | pending |
-| Create spec → container with worktrees on `ctr/<slug>` | 59 | pending |
-| Spec draft, collaborative refinement, container canvas, sync back | 60, 61 | pending |
-| Start working: plan, progress, stop, asks when context is missing | 62 | pending |
-| Done: push, open PRs, merge, delete container; chat log stays | 63 | pending |
-| Terminals per container | 32 | done for the workspace; container tabs arrive with containers |
+| Git tab: commits, diffs, PRs; footer Git panel | 52, 53 | done |
+| Claude / Codex / Cursor sign-in with the paste-code flow | 54 | done against a scripted CLI; the real CLIs need a manual check |
+| Workspace agent and per-container agent chat with context chips | 56–58 | done |
+| Create spec → container with worktrees on `ctr/<slug>` | 59 | done |
+| Spec draft, collaborative refinement, container canvas, sync back | 60, 61 | done |
+| Start working: plan, progress, stop, asks when context is missing | 62 | done |
+| Done: push, open PRs, merge, delete container; chat log stays | 63 | done |
+| Terminals per container | 32 | done |
 | Screenshots, virtual display, GPU | 65, 66 | pending |
 | Retention for archived workspaces and deleted containers | 71 | pending |
 | End-to-end tests and screenshot verification | 16, 67–69 | pending |
@@ -177,3 +177,13 @@ root, no real bucket). Each lists what was verified instead.
   whole flow against a stand-in GitHub with real git remotes
   (`apps/runner/src/github.test.ts`), including token refresh, webhook
   signatures and one person not seeing another's repositories.
+- **Real agent CLIs (54, 55).** On a runner with the box image: Account →
+  Agents → add Claude Code, open the URL, paste the code; the same for
+  Codex (device code) and Cursor. Then send one chat message with each and
+  check that text streams, tool steps are listed and a to-do list shows as a
+  plan. The sign-in drivers and output parsers were written from the CLIs'
+  documented behaviour and captured samples
+  (`apps/runner/src/agent/adapters/__fixtures__/`), and the whole flow is
+  tested against a scripted CLI that speaks Claude Code's format; none of
+  the three real CLIs could be run here. If a CLI's output has changed,
+  the parser to adjust is in `apps/runner/src/agent/adapters/`.

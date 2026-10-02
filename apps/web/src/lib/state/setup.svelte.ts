@@ -1,7 +1,10 @@
 import { slugify } from "@horus/shared";
+import { AgentAccountsState, type AgentProvider } from "./agent-accounts.svelte.ts";
 import { auth } from "./auth.svelte.ts";
+import { GithubState } from "./github.svelte.ts";
 import { copyText } from "./nav.ts";
 import { OrgState, type Invite, type InviteRole } from "./orgs.svelte.ts";
+import { type GithubRepo, ReposState } from "./repos.svelte.ts";
 
 export const SETUP_STEPS = ["Organization", "GitHub", "Storage & history", "Models", "Invite team"];
 
@@ -19,6 +22,21 @@ export const RETENTION_OPTIONS = [
 	{ value: "0", label: "Forever" },
 ];
 type RetentionDays = 0 | 30 | 90 | 365;
+
+const GITHUB_STEP = 1;
+const MODELS_STEP = 3;
+
+/** Where the wizard was when the browser left for GitHub, so the way back lands on the same step. */
+const STEP_KEY = "horus.setup.step";
+const ORG_KEY = "horus.setup.org";
+
+/** The setup that is waiting for GitHub to send the browser back, if any. */
+export function pendingSetup(): { step: number; org: string } | null {
+	if (typeof sessionStorage === "undefined") return null;
+	const step = Number(sessionStorage.getItem(STEP_KEY));
+	const org = sessionStorage.getItem(ORG_KEY);
+	return org && Number.isInteger(step) && step > 0 && step < SETUP_STEPS.length ? { step, org } : null;
+}
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const SLUG_MAX = 40;
@@ -46,9 +64,31 @@ export class SetupWizard {
 	added = $state<Invite[]>([]);
 
 	readonly orgState = new OrgState();
+	// Steps 2 and 4 work on the org that step 1 created.
+	readonly github = new GithubState(() => this.org?.id);
+	readonly repos = new ReposState(() => this.org?.id);
+	readonly agents = new AgentAccountsState();
+
+	/** Coming back from GitHub: the org is being read again before the step shows. */
+	resuming = $state(pendingSetup() !== null);
 
 	get org() {
 		return this.orgState.org;
+	}
+
+	/** Step 2 has something to show for itself: the App is installed, or the person is connected. */
+	get githubReady(): boolean {
+		return this.github.installations.length > 0 || !!this.github.me?.connected;
+	}
+
+	/** Step 4: at least one agent is signed in. */
+	get agentReady(): boolean {
+		return this.agents.accounts.some((a) => a.status === "active");
+	}
+
+	/** Continue on the optional steps reads "Skip for now" until something is connected. */
+	get skippable(): boolean {
+		return (this.step === GITHUB_STEP && !this.githubReady) || (this.step === MODELS_STEP && !this.agentReady);
 	}
 
 	get isLast(): boolean {
@@ -70,7 +110,7 @@ export class SetupWizard {
 	goTo(index: number): void {
 		if (this.busy || index > this.step) return;
 		this.error = null;
-		this.step = index;
+		this.#enter(index);
 	}
 
 	back(): void {
@@ -84,7 +124,93 @@ export class SetupWizard {
 		this.error = null;
 		const ok = this.step === 0 ? await this.#createOrg() : this.step === 2 ? await this.#saveStorage() : true;
 		this.busy = false;
-		if (ok) this.step += 1;
+		if (ok) this.#enter(this.step + 1);
+	}
+
+	/** Shows a step and reads what it needs. */
+	#enter(index: number): void {
+		// A sign-in left half-way does not survive leaving the Models step.
+		if (this.step === MODELS_STEP && index !== MODELS_STEP) void this.agents.cancel();
+		this.step = index;
+		if (index === GITHUB_STEP) {
+			void this.github.load();
+			void this.repos.load();
+		} else if (index === MODELS_STEP) {
+			void this.agents.load();
+		}
+	}
+
+	/**
+	 * Picks the wizard up after GitHub sent the browser back: reads the org
+	 * again and returns to the remembered step. False when there was nothing
+	 * to resume.
+	 */
+	async resume(): Promise<boolean> {
+		const pending = pendingSetup();
+		this.forget();
+		if (!pending) {
+			this.resuming = false;
+			return false;
+		}
+		this.resuming = true;
+		await this.orgState.load(pending.org);
+		this.resuming = false;
+		const org = this.org;
+		if (!org || !this.orgState.isAdmin) {
+			this.orgState.org = null;
+			return false;
+		}
+		this.name = org.name;
+		this.slug = org.slug;
+		this.retention = String(org.retentionDays);
+		this.historyRemote = org.historyRemote ?? "";
+		this.#enter(pending.step);
+		return true;
+	}
+
+	/** Call right before the browser leaves for GitHub. */
+	remember(): void {
+		if (!this.org) return;
+		sessionStorage.setItem(STEP_KEY, String(this.step));
+		sessionStorage.setItem(ORG_KEY, this.org.slug);
+	}
+
+	/** The browser did not leave after all, or it is back. */
+	forget(): void {
+		if (typeof sessionStorage === "undefined") return;
+		sessionStorage.removeItem(STEP_KEY);
+		sessionStorage.removeItem(ORG_KEY);
+	}
+
+	/** Sends the browser to GitHub to install the App on the new org. */
+	async installGithub(): Promise<boolean> {
+		this.error = null;
+		this.remember();
+		if (await this.github.install("/setup")) return true;
+		this.forget();
+		return this.#fail(this.github.error);
+	}
+
+	/** Ticks or unticks a repository in the GitHub step: connects it to the org, or disconnects it. */
+	async toggleRepo(repo: GithubRepo): Promise<boolean> {
+		this.error = null;
+		const connected = this.repos.repos.find((r) => r.fullName === repo.fullName);
+		const ok = connected ? await this.repos.disconnect(connected.id) : await this.repos.connect(repo.fullName);
+		return ok || this.#fail(this.repos.error);
+	}
+
+	/** Starts signing in to an agent from the Models step. An agent that is already signed in is left alone. */
+	async connectAgent(provider: AgentProvider): Promise<boolean> {
+		if (this.agents.activeFor(provider)) return true;
+		this.error = null;
+		if (this.agents.login) await this.agents.cancel();
+		return this.agents.add(provider);
+	}
+
+	/** Stops timers and subscriptions when the page goes away. */
+	dispose(): void {
+		this.agents.dispose();
+		this.repos.dispose();
 	}
 
 	async #createOrg(): Promise<boolean> {

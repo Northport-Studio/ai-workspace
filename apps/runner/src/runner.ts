@@ -7,6 +7,9 @@ import { runInBox } from "./box/driver.ts";
 import { BoxManager } from "./box/manager.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
+import { LoginManager } from "./agent/login/manager.ts";
+import { TurnRunner } from "./agent/turn.ts";
+import { containerStatus, copyBlocks, createContainer, removeContainer, type ContainerDeps } from "./container/lifecycle.ts";
 import { DocStore } from "./doc/store.ts";
 import { paths, type RunnerConfig } from "./config.ts";
 import { hostExec, type HostExec } from "./exec.ts";
@@ -31,6 +34,8 @@ export interface RunnerOptions {
 	exec?: HostExec;
 	/** Shorter document timers for tests. */
 	docTimings?: { materializeMs?: number; autosaveMs?: number; pollMs?: number };
+	/** Multiplies the sign-in drivers' waits; tests use a small value. */
+	loginTimeScale?: number;
 }
 
 /** Everything a runner is, assembled once. Later features register more RPC handlers on `registry`. */
@@ -44,6 +49,8 @@ export class Runner {
 	readonly ptys = new PtyRegistry();
 	readonly sync: SyncEngine;
 	readonly docs: DocStore;
+	readonly turns: TurnRunner;
+	readonly logins: LoginManager;
 	link: Link | null = null;
 	/** How handlers reach the API. A no-op until the link is up. */
 	api: ApiChannel = nullChannel;
@@ -103,6 +110,20 @@ export class Runner {
 			touched: (account) => this.sync.schedule(account),
 			timings: options.docTimings,
 		});
+		this.turns = new TurnRunner({
+			driver: this.driver,
+			chown: (path) => this.chownAsRoot(path),
+			concurrency: config.agentConcurrency,
+			enableFake: config.enableFakeAgent,
+		});
+		this.logins = new LoginManager({
+			driver: this.driver,
+			// Sign-ins run in a box of their own, under an account that belongs to no workspace.
+			sandbox: async () => this.boxes.ensure(this.boxes.spec(await this.accounts.ensureWorkspace({ workspaceId: "ws_agentlogin", orgId: "org_agentlogin" }), null)),
+			chown: (path) => this.chownAsRoot(path),
+			enableFake: config.enableFakeAgent,
+			timeScale: options.loginTimeScale,
+		});
 		this.boxes.onStatus = (spec, running) =>
 			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running });
 
@@ -127,6 +148,25 @@ export class Runner {
 		// Primary clones are operated on from the workspace box; containers from their own.
 		const spec = await this.boxes.ensure(this.boxes.spec(account, ref.scope === "workspace" || ref.scope === "repo" ? null : (ref.container ?? null)));
 		return { account, root, spec };
+	}
+
+	/** Ownership for files under a box's run directory, by the box they belong to. */
+	private readonly runOwners = new Map<string, WorkspaceAccount>();
+
+	private chownAsRoot(path: string): void {
+		for (const [runDir, account] of this.runOwners) if (path.startsWith(runDir)) return this.accounts.chownTree(path, account);
+	}
+
+	private containerDeps(): ContainerDeps {
+		return {
+			boxes: this.boxes,
+			git: this.git,
+			gitOps: this.gitOps,
+			docs: this.docs,
+			owner: (a) => this.owner(a),
+			chown: (path, a) => this.accounts.chownTree(path, a),
+			trashDir: paths(this.config).trash,
+		};
 	}
 
 	/** The running box a canvas document's git commands execute in. */
@@ -352,6 +392,67 @@ export class Runner {
 			return { uploaded: result.uploaded, bytes: result.bytes };
 		});
 
+		r.method("container.create", async (p) => {
+			const account = this.account(p.workspaceId);
+			const created = await createContainer(this.containerDeps(), account, p);
+			this.sync.schedule(account);
+			return { path: created.path };
+		});
+		r.method("container.remove", async (p) => {
+			const account = this.account(p.workspaceId);
+			await this.sync.sync(account).catch(() => {});
+			await removeContainer(this.containerDeps(), account, p);
+			return { ok: true as const };
+		});
+		r.method("container.copyBlocks", async (p) => ({ copied: await copyBlocks(this.containerDeps(), this.account(p.workspaceId), p.slug, p.direction, p.blockIds) }));
+		r.method("container.status", (p) => containerStatus(this.containerDeps(), this.account(p.workspaceId), p.slug, p.repos));
+
+
+		r.stream("agent.turn", async (p, stream) => {
+			const account = this.account(p.workspaceId);
+			const container = p.container ?? null;
+			const spec = await this.boxes.ensure(this.boxes.spec(account, container));
+			this.runOwners.set(spec.runDir, account);
+			const release = this.boxes.hold(spec.id);
+			const ref = { workspaceId: p.workspaceId, container };
+			const cancel = this.turns.run(spec, spec.workdir, p, (event) => {
+				stream.write(event);
+				if (event.type !== "done") return;
+				release();
+				// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
+				void this.docs
+					.rescan(ref)
+					.catch(() => {})
+					.then(() => {
+						this.api.emit("git.changed", { workspaceId: p.workspaceId, container, repo: null });
+						this.sync.schedule(account);
+						stream.end(event.code);
+					});
+			});
+			stream.onData((chunk) => {
+				if ((chunk as { type?: string }).type === "cancel") cancel();
+			});
+			// The API went away mid-turn: stop the agent rather than let it run unobserved.
+			stream.onEnd(cancel);
+		});
+
+		r.stream("agent.login", async (p, stream) => {
+			const sandbox = await this.boxes.ensure(this.boxes.spec(await this.accounts.ensureWorkspace({ workspaceId: "ws_agentlogin", orgId: "org_agentlogin" }), null));
+			this.runOwners.set(sandbox.runDir, this.account("ws_agentlogin"));
+			await this.logins.start(
+				p.loginId,
+				p.provider,
+				(event) => stream.write(event),
+				() => stream.end(0),
+			);
+			stream.onData((chunk) => {
+				const c = chunk as { type?: string; code?: unknown };
+				if (c.type === "code" && typeof c.code === "string") this.logins.submitCode(p.loginId, c.code);
+				else if (c.type === "cancel") this.logins.cancel(p.loginId);
+			});
+			stream.onEnd(() => this.logins.cancel(p.loginId));
+		});
+
 		r.stream("pty.open", async (p, stream) => {
 			const account = this.account(p.workspaceId);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
@@ -410,6 +511,7 @@ export class Runner {
 	async stop(): Promise<void> {
 		this.link?.stop();
 		this.boxes.stopSweeper();
+		this.logins.stop();
 		this.docs.stop();
 		this.sync.stop();
 		this.ptys.closeAll();

@@ -25,6 +25,8 @@ export interface WorkspaceShell {
 	setView(view: string): void;
 	/** The canvas selection, shown as context chips in the chat. */
 	setSelection(blocks: Block[]): void;
+	/** Which chat the right sidebar shows: a container's while its page is open, the workspace's with `null`. */
+	setChatScope(scope: { containerId: string; chatId: string; title: string } | null): void;
 }
 
 const KEY = Symbol("horus.workspace-shell");

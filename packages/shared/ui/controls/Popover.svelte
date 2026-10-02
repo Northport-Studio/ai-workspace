@@ -9,8 +9,8 @@
 		placement?: Placement;
 		/** Width in pixels: 340 save popover, 380 history popover. */
 		width?: number;
-		/** Inner padding: 8 for lists (history), 12 for forms (save). */
-		padding?: 8 | 12;
+		/** Inner padding: 8 for lists (history), 12 for forms (save), 0 when the content brings its own (model picker). */
+		padding?: 0 | 8 | 12;
 		/** Scrolls past this height (history popover: 320). */
 		maxHeight?: number;
 		label: string;

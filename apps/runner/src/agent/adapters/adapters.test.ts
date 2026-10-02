@@ -1,0 +1,75 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "bun:test";
+import type { AgentEvent } from "@horus/shared/contract";
+import { newParseState } from "../adapter.ts";
+import { ADAPTERS } from "./index.ts";
+
+const parseFixture = (provider: "claude" | "codex" | "cursor"): AgentEvent[] => {
+	const state = newParseState();
+	return readFileSync(join(import.meta.dir, "__fixtures__", `${provider}.jsonl`), "utf8")
+		.split("\n")
+		.flatMap((line) => ADAPTERS[provider].parse(line, state));
+};
+
+describe("agent adapters", () => {
+	test("claude: session, streamed text, tools with results, the plan, usage", () => {
+		const events = parseFixture("claude");
+		expect(events[0]).toEqual({ type: "session", id: "3f1c2a6e-0f0e-4d39-9a51-2f5a7b0e9c11" });
+		expect(events.filter((e) => e.type === "text.delta").map((e) => (e as { text: string }).text).join("")).toBe("I'll start by reading the spec.");
+		expect(events).toContainEqual({ type: "tool", id: "toolu_01", phase: "start", kind: "read", label: "Read spec.md", detail: "/home/hws-1/bulk-select/spec.md" });
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_01", phase: "end", ok: true }));
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_03", phase: "end", kind: "run", ok: false }));
+		expect(events.find((e) => e.type === "todos")).toEqual({
+			type: "todos",
+			items: [
+				{ text: "Read spec.md and linked blocks", status: "completed" },
+				{ text: "Selection state + shift-range", status: "in_progress" },
+				{ text: "Run tests", status: "pending" },
+			],
+		});
+		expect(events.at(-1)).toEqual({ type: "usage", inputTokens: 1200, outputTokens: 340, costUsd: 0.1234 });
+	});
+
+	test("codex: thread id, commands, file changes, plan and final message", () => {
+		const events = parseFixture("codex");
+		expect(events[0]).toEqual({ type: "session", id: "0199a213-81c0-7800-8aa1-bbab2a035a53" });
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "item_1", phase: "end", kind: "run", ok: true }));
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", kind: "edit", label: "Edited useAssetSelection.ts", phase: "end" }));
+		expect((events.find((e) => e.type === "todos") as { items: { status: string }[] }).items.map((i) => i.status)).toEqual(["completed", "in_progress", "pending"]);
+		expect(events).toContainEqual({ type: "message", text: "Selection state is in place." });
+	});
+
+	test("cursor: session, tool calls and the reply", () => {
+		const events = parseFixture("cursor");
+		expect(events[0]).toEqual({ type: "session", id: "c6b62c6f-7ead-4fd6-9922-e952131177ff" });
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_vrtx_01", phase: "start", kind: "read", label: "Read spec.md" }));
+		expect(events).toContainEqual({ type: "message", text: "Selection state is in place." });
+	});
+
+	test("garbage, partial JSON and unknown events never throw", () => {
+		for (const adapter of Object.values(ADAPTERS)) {
+			const state = newParseState();
+			for (const line of ["", "not json", "{", '{"type":"mystery"}', '{"type":"assistant"}', '{"type":"assistant","message":{"content":"text"}}', "[1,2]", '{"type":"item.completed"}']) {
+				expect(() => adapter.parse(line, state)).not.toThrow();
+			}
+		}
+	});
+
+	test("headless turns never use plan mode, and credentials go through a config dir", () => {
+		const request = { credsDir: "/run/horus/creds/t1", toolsDir: "/opt/horus", model: "opus", resume: "abc" };
+		const argv = ADAPTERS.claude.argv(request).join(" ");
+		expect(argv).toContain("--permission-mode bypassPermissions");
+		expect(argv).toContain("--resume abc");
+		expect(argv).not.toContain("plan");
+		expect(ADAPTERS.claude.env(request).CLAUDE_CONFIG_DIR).toBe("/run/horus/creds/t1");
+		expect(ADAPTERS.codex.env(request).CODEX_HOME).toBe("/run/horus/creds/t1");
+		expect(ADAPTERS.codex.argv(request).slice(0, 4)).toEqual(["codex", "exec", "resume", "abc"]);
+	});
+
+	test("sign-in problems are recognised", () => {
+		expect(ADAPTERS.claude.isAuthError("Invalid API key · Please run /login")).toBe(true);
+		expect(ADAPTERS.claude.isAuthError("File not found")).toBe(false);
+		expect(ADAPTERS.codex.isAuthError("Not logged in. Run `codex login`")).toBe(true);
+	});
+});

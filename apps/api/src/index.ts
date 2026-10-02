@@ -28,6 +28,9 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	await dbHandle.migrate();
 
 	const deps = createDeps(env, dbHandle.db);
+	// Nothing survives a restart mid-turn: clear what the rows still claim is running.
+	await deps.chats.recover();
+	await deps.containers.recover();
 	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));
 	deps.wsRoutes.push(runnerLinkRoute(deps), terminalRoute(deps), hubRoute(deps));
 	const app = createApp(deps);
@@ -60,6 +63,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		port,
 		deps,
 		async stop() {
+			deps.containers.shutdown();
 			// Force-closing can wait on sockets whose close handlers are still running; do not let shutdown hang on them.
 			await Promise.race([server.stop(true), Bun.sleep(1_000)]);
 			if (!options.dbHandle) await dbHandle.close();

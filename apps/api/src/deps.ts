@@ -1,6 +1,9 @@
 import type { Db } from "./db/client.ts";
 import type { orgInvite } from "./db/schema/index.ts";
 import type { Env } from "./env.ts";
+import { Agents } from "./lib/agents.ts";
+import { ChatEngine } from "./lib/chat/engine.ts";
+import { Containers } from "./lib/containers.ts";
 import { Mailer } from "./lib/email.ts";
 import { GithubApp } from "./lib/github/app.ts";
 import { GithubUsers } from "./lib/github/user-auth.ts";
@@ -36,6 +39,10 @@ export interface AppDeps {
 	github: GithubApp;
 	githubUsers: GithubUsers;
 	repos: Repos;
+	/** People's agent accounts and their sign-in sessions. */
+	agents: Agents;
+	chats: ChatEngine;
+	containers: Containers;
 	/** Throw to stop a repository being removed from a workspace (e.g. containers still use it). */
 	repoUnmountGuards: ((workspaceId: string, repoId: string) => Promise<void>)[];
 	/** Called for every verified GitHub webhook delivery. */
@@ -71,6 +78,9 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		githubUsers: new GithubUsers(db, env, secrets),
 		githubWebhook: [],
 		repos: null as never,
+		agents: null as never,
+		chats: null as never,
+		containers: null as never,
 		repoUnmountGuards: [],
 		terminals: new Terminals(),
 		terminalClosed: [],
@@ -82,5 +92,9 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.workspaces.install();
 	deps.repos = new Repos(deps);
 	deps.repos.install();
+	deps.agents = new Agents(deps);
+	deps.chats = new ChatEngine(deps);
+	deps.containers = new Containers(deps);
+	deps.containers.install();
 	return deps;
 }

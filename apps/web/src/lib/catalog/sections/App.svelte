@@ -1,5 +1,10 @@
 <script lang="ts">
 	import {
+		AgentAccountRow,
+		AgentLoginPanel,
+		ConnectionCard,
+		RepoRow,
+		type AgentLoginView,
 		AppHeader,
 		AuthShell,
 		AvatarStack,
@@ -153,6 +158,20 @@
 	let orgOpen = $state(false);
 	let roles = $state<Record<string, string>>({ u3: "Owner", u1: "Editor", u2: "Editor" });
 	let notified = $state("—");
+
+	// Connections: GitHub, repositories, agent accounts
+	let connectionEvent = $state("—");
+	let loginCode = $state("");
+	const loginUrl = "https://claude.ai/oauth/authorize?code=true&client_id=9d1c250a";
+	const loginStates: { note: string; state: AgentLoginView; stale?: boolean; runnersHref?: string }[] = [
+		{ note: "starting", state: { phase: "starting", url: null, userCode: null, error: null } },
+		{ note: "awaiting_code", state: { phase: "awaiting_code", url: loginUrl, userCode: null, error: null } },
+		{ note: "verifying, stale", state: { phase: "verifying", url: loginUrl, userCode: null, error: null }, stale: true },
+		{ note: "awaiting_device", state: { phase: "awaiting_device", url: "https://auth.openai.com/codex/device", userCode: "QK7M-2XWP", error: null } },
+		{ note: "authorized", state: { phase: "authorized", url: null, userCode: null, error: null } },
+		{ note: "expired", state: { phase: "expired", url: null, userCode: null, error: "The sign-in took too long. Start again." } },
+		{ note: "error, no runner", state: { phase: "error", url: null, userCode: null, error: "Signing in needs a runner, and none of yours is online." }, runnersHref: "#AgentLoginPanel" },
+	];
 </script>
 
 <Demo name="AppHeader" note="50px; org link and runner pill hide under 700px" column>
@@ -649,5 +668,97 @@
 				<TextField label="URL" prefix="horus.dev/" mono value="northport" />
 			</div>
 		</AuthShell>
+	</div>
+</Demo>
+
+<Demo name="ConnectionCard" note="connected through the App, with a token, not connected (with an inline field), loading" column>
+	<div class="flex max-w-[640px] flex-col gap-[10px]">
+		<ConnectionCard service="GitHub" connected name="Alex Kim" login="alexkim" kind="GitHub App">
+			{#snippet actions()}<Button variant="ghost" size="sm" onclick={() => (connectionEvent = "disconnect")}>Disconnect</Button>{/snippet}
+		</ConnectionCard>
+		<ConnectionCard service="GitHub" connected login="hannah-lee-with-a-long-github-handle" kind="Token">
+			{#snippet actions()}<Button variant="ghost" size="sm" onclick={() => (connectionEvent = "disconnect")}>Disconnect</Button>{/snippet}
+		</ConnectionCard>
+		<ConnectionCard service="GitHub" connected={false} hint="Commits, pushes and pull requests are made as you.">
+			{#snippet actions()}
+				<Button size="sm" onclick={() => (connectionEvent = "connect")}>Connect GitHub</Button>
+				<Button variant="outline" size="sm" onclick={() => (connectionEvent = "token")}>Use a token instead</Button>
+			{/snippet}
+		</ConnectionCard>
+		<ConnectionCard service="GitHub" connected={false} hint="Commits, pushes and pull requests are made as you.">
+			<div class="flex items-start gap-[8px] border-t border-line pt-[14px]">
+				<TextField class="min-w-0 flex-1" size="sm" mono type="password" placeholder="github_pat_…" value="" />
+				<Button size="sm" onclick={() => (connectionEvent = "save token")}>Save token</Button>
+			</div>
+		</ConnectionCard>
+		<ConnectionCard service="GitHub" connected={false} loading />
+		<span class="font-mono text-[11px] text-fg-4">last event: {connectionEvent}</span>
+	</div>
+</Demo>
+
+<Demo name="RepoRow" note="private and public; long names truncate; trailing action or note" column>
+	<div class="flex max-w-[640px] flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[4px]">
+		<RepoRow fullName="northport/atlas" description="The Northport web app" private defaultBranch="main">
+			{#snippet trailing()}<Button variant="ghost" size="xs" onclick={() => (connectionEvent = "disconnect atlas")}>Disconnect</Button>{/snippet}
+		</RepoRow>
+		<div class="border-t border-line-dim">
+			<RepoRow fullName="northport/design-system" description="Components and tokens" private={false} defaultBranch="main">
+				{#snippet trailing()}<span class="text-[12px] text-fg-4">Connected</span>{/snippet}
+			</RepoRow>
+		</div>
+		<div class="border-t border-line-dim">
+			<RepoRow fullName="northport/billing-api" description="Invoices and plans" private defaultBranch="develop">
+				{#snippet trailing()}<Button variant="soft" size="xs" onclick={() => (connectionEvent = "connect billing-api")}>Connect</Button>{/snippet}
+			</RepoRow>
+		</div>
+		<div class="border-t border-line-dim">
+			<RepoRow
+				fullName="northport-international-holdings/customer-data-platform-ingestion-workers"
+				description="Ingestion workers for the customer data platform, including the nightly reconciliation jobs and the replay tooling"
+				private
+				defaultBranch="release/2026-03"
+			/>
+		</div>
+		<div class="border-t border-line-dim"><RepoRow fullName="northport/empty" private={false} /></div>
+	</div>
+</Demo>
+
+<Demo name="AgentAccountRow" note="signed in and active, signed in (second account), not signed in, expired; busy" column>
+	<div class="flex max-w-[640px] flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[2px]">
+		<AgentAccountRow agentName="Claude Code" label="Claude Code" status="active" active onsignin={() => (connectionEvent = "sign in again")} onremove={() => (connectionEvent = "remove")} />
+		<div class="border-t border-line-dim">
+			<AgentAccountRow agentName="Claude Code" label="Work account" status="active" onsignin={() => (connectionEvent = "sign in again")} onuse={() => (connectionEvent = "use this")} onremove={() => (connectionEvent = "remove")} />
+		</div>
+		<div class="border-t border-line-dim">
+			<AgentAccountRow agentName="Codex" status="pending" onsignin={() => (connectionEvent = "sign in")} onremove={() => (connectionEvent = "remove")} />
+		</div>
+		<div class="border-t border-line-dim">
+			<AgentAccountRow agentName="Cursor" label="hannah@northport.dev" status="expired" active onsignin={() => (connectionEvent = "sign in again")} onremove={() => (connectionEvent = "remove")} />
+		</div>
+		<div class="border-t border-line-dim">
+			<AgentAccountRow agentName="Codex" label="Removing…" status="active" busy onsignin={() => {}} onuse={() => {}} onremove={() => {}} />
+		</div>
+	</div>
+</Demo>
+
+<Demo name="AgentLoginPanel" note="sign-in dialog body: every phase of the paste-the-code and device flows" column>
+	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
+		{#each loginStates as item (item.note)}
+			<div class="flex min-w-0 flex-col gap-[10px] rounded-[12px] border border-line-2 bg-surface-2 p-[16px]">
+				<span class="font-mono text-[10.5px] tracking-[.05em] text-fg-4">{item.note.toUpperCase()}</span>
+				<AgentLoginPanel
+					agentName={item.state.phase === "awaiting_device" ? "Codex" : "Claude Code"}
+					state={item.state}
+					code={loginCode}
+					stale={item.stale}
+					runnersHref={item.runnersHref}
+					oncodechange={(v) => (loginCode = v)}
+					onsubmit={() => (connectionEvent = `submit ${loginCode}`)}
+					onrestart={() => (connectionEvent = "restart")}
+					oncancel={() => (connectionEvent = "cancel")}
+					oncopy={(text) => (connectionEvent = `copy ${text}`)}
+				/>
+			</div>
+		{/each}
 	</div>
 </Demo>

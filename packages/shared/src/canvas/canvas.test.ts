@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
-import { addBlock, blocksMap, deleteBlocks, docIds, edgesFor, getBlock, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, parseDocId, readBlocks, updateBlock, usageCounts } from "./index.ts";
+import { addBlock, blocksMap, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, parseDocId, readBlocks, updateBlock, usageCounts } from "./index.ts";
 
 function seeded() {
 	const doc = new Y.Doc();
@@ -70,5 +70,23 @@ describe("canvas operations", () => {
 		expect(parseDocId(docIds.container("ws_1", "bulk-select"))).toEqual({ workspaceId: "ws_1", container: "bulk-select" });
 		expect(parseDocId("ws:")).toBeNull();
 		expect(parseDocId("nope:ws_1")).toBeNull();
+	});
+});
+
+describe("emptySpot", () => {
+	const at = (x: number, y: number, w = 280, h?: number) => ({ id: `b${x}_${y}`, type: "note" as const, x, y, w, h, title: "" });
+
+	test("an empty canvas starts at the corner; a full row sends the block to the right of everything", () => {
+		expect(emptySpot([])).toEqual({ x: 60, y: 60 });
+		expect(emptySpot([at(40, 60)])).toEqual({ x: 360, y: 60 });
+	});
+
+	test("the result never overlaps a block, and a gap inside the used area is preferred", () => {
+		const blocks = [at(40, 60), at(680, 60), at(40, 400), at(360, 400), at(680, 400)];
+		const spot = emptySpot(blocks, 280, 200);
+		const overlaps = blocks.some((b) => spot.x < b.x + b.w && spot.x + 280 > b.x && spot.y < b.y + 220 && spot.y + 200 > b.y);
+		expect(overlaps).toBe(false);
+		// The hole between the two notes of the first row.
+		expect(spot).toEqual({ x: 360, y: 60 });
 	});
 });

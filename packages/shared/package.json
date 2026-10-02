@@ -18,7 +18,8 @@
     "./testing": "./src/testing/index.ts",
     "./doc": "./src/doc/index.ts",
     "./canvas": "./src/canvas/index.ts",
-    "./realtime": "./src/realtime/index.ts"
+    "./realtime": "./src/realtime/index.ts",
+    "./chat": "./src/chat/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

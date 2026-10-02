@@ -16,7 +16,7 @@ type GitStatus = components["schemas"]["GitStatus"];
 type GitCommit = components["schemas"]["GitCommit"];
 export type GitFileChange = components["schemas"]["GitFileChange"];
 type PullRequest = NonNullable<components["schemas"]["PullRequest"]>;
-type ContainerRepo = import("./sources.svelte.ts").ContainerRepo;
+type ContainerRepo = components["schemas"]["ContainerRepo"];
 
 export interface FileDiff {
 	lines: DiffLine[];

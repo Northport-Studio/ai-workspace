@@ -17,8 +17,8 @@ export interface TestRunner {
 /** A runner on a temp data dir using the process driver. No Docker, no root. */
 export function createTestRunner(env: Record<string, string> = {}): TestRunner {
 	const dataDir = mkdtempSync(join(tmpdir(), "horus-runner-"));
-	const config = loadConfig({ HORUS_DATA_DIR: dataDir, HORUS_RUNNER_DRIVER: "process", HORUS_UNSAFE_NO_ISOLATION: "1", HORUS_POSIX_MODE: "off", HORUS_BOX_IDLE_MINUTES: "0", ...env });
-	const runner = new Runner(config, { docTimings: { materializeMs: 30, autosaveMs: 60_000, pollMs: 60 } });
+	const config = loadConfig({ HORUS_DATA_DIR: dataDir, HORUS_RUNNER_DRIVER: "process", HORUS_UNSAFE_NO_ISOLATION: "1", HORUS_POSIX_MODE: "off", HORUS_BOX_IDLE_MINUTES: "0", HORUS_ENABLE_FAKE_AGENT: "1", ...env });
+	const runner = new Runner(config, { docTimings: { materializeMs: 30, autosaveMs: 60_000, pollMs: 60 }, loginTimeScale: 0.02 });
 	return {
 		runner,
 		config,

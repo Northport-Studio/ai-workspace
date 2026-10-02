@@ -1,0 +1,58 @@
+import { z } from "zod";
+
+export const AgentProvider = z.enum(["claude", "codex", "cursor", "fake"]);
+export type AgentProvider = z.infer<typeof AgentProvider>;
+
+export const AgentTodo = z.object({ text: z.string(), status: z.enum(["pending", "in_progress", "completed"]) });
+export type AgentTodo = z.infer<typeof AgentTodo>;
+
+export const ToolKind = z.enum(["read", "edit", "run", "search", "other"]);
+export type ToolKind = z.infer<typeof ToolKind>;
+
+/**
+ * What an agent turn emits, whatever CLI produced it. Each adapter on the
+ * runner turns its CLI's own output into these.
+ */
+export const AgentEvent = z.discriminatedUnion("type", [
+	/** The CLI's own session id, kept so the next turn can resume the conversation. */
+	z.object({ type: z.literal("session"), id: z.string() }),
+	/** A piece of the reply as it is being written. */
+	z.object({ type: z.literal("text.delta"), text: z.string() }),
+	/** A finished block of the reply. */
+	z.object({ type: z.literal("message"), text: z.string() }),
+	z.object({ type: z.literal("tool"), id: z.string(), phase: z.enum(["start", "end"]), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional() }),
+	/** The agent's current plan: the whole list each time it changes. */
+	z.object({ type: z.literal("todos"), items: z.array(AgentTodo) }),
+	z.object({ type: z.literal("usage"), inputTokens: z.number().optional(), outputTokens: z.number().optional(), costUsd: z.number().optional() }),
+	/** The turn is waiting for a free slot on the runner. */
+	z.object({ type: z.literal("queued"), position: z.number().int() }),
+	z.object({ type: z.literal("started") }),
+	/** `auth` marks failures caused by the agent account (expired sign-in, no subscription). */
+	z.object({ type: z.literal("error"), message: z.string(), auth: z.boolean().optional() }),
+	/** The agent account's credential files changed during the turn (tokens were refreshed). Base64 tar.gz. */
+	z.object({ type: z.literal("credentials"), bundle: z.string() }),
+	z.object({ type: z.literal("done"), code: z.number().int(), cancelled: z.boolean().optional() }),
+]);
+export type AgentEvent = z.infer<typeof AgentEvent>;
+
+/** What the API sends into a running turn. */
+export const AgentTurnInput = z.discriminatedUnion("type", [z.object({ type: z.literal("cancel") })]);
+
+/** What a login stream emits. */
+export const AgentLoginEvent = z.discriminatedUnion("type", [
+	/** Open this URL to authorise. Claude and Cursor then show a code to paste back. */
+	z.object({ type: z.literal("url"), url: z.string() }),
+	/** Device flow (Codex): enter this code on the page at `url`. */
+	z.object({ type: z.literal("device"), url: z.string(), userCode: z.string() }),
+	z.object({ type: z.literal("verifying") }),
+	/** Signed in. `bundle` is the credential directory as a base64 tar.gz. */
+	z.object({ type: z.literal("authorized"), bundle: z.string() }),
+	z.object({ type: z.literal("error"), message: z.string() }),
+]);
+export type AgentLoginEvent = z.infer<typeof AgentLoginEvent>;
+
+export const AgentLoginInput = z.discriminatedUnion("type", [
+	/** The code the provider showed after authorising. */
+	z.object({ type: z.literal("code"), code: z.string().min(1).max(500) }),
+	z.object({ type: z.literal("cancel") }),
+]);

@@ -14,6 +14,12 @@ export interface Seeded {
 	runners: { online: { id: string; token: string }; offline: { id: string; token: string } };
 	/** Set by `seedWorkspace` once a runner is online. */
 	workspace?: { id: string; slug: string };
+	/** Set by `seedGithub`: connected repositories by name. */
+	repos?: Record<string, { id: string; slug: string }>;
+	/** Canvas blocks worth pointing at, set by `seedWorkspace`. */
+	blocks?: { brief: string; thread: string };
+	/** Set by `seedAgents`: a container whose spec has been drafted. */
+	container?: { id: string; slug: string };
 }
 
 const PASSWORD = "correct horse battery";
@@ -64,7 +70,7 @@ export async function seed(apiUrl: string, origin: string): Promise<Seeded> {
  * Call after a runner has connected with `seeded.runners.online.token`.
  */
 export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ id: string; slug: string }> {
-	const { addBlock, docIds, linkToContainer, moveIntoContext, noteFragmentName } = await import("@horus/shared/canvas");
+	const { addBlock, docIds, linkToContainer, moveIntoContext, noteFragmentName, readBlocks } = await import("@horus/shared/canvas");
 	const { applyMarkdownToFragment } = await import("@horus/shared/doc");
 	const { DocProvider, HubSocket } = await import("@horus/shared/realtime");
 	const Y = await import("yjs");
@@ -97,7 +103,34 @@ export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ i
 	moveIntoContext(doc, [rule1.id, rule2.id], context.id);
 	note(370, 60, "Hannah", "## Open questions\n\n- [x] Does Undo cover moves?\n- [ ] Keyboard: ⌘A selects all visible\n- [ ] What about shared folders?\n", 240);
 	void linkToContainer;
-	void n1;
+	const thread = readBlocks(doc).find((b) => b.type === "link")!;
+	seeded.blocks = { brief: n1.id, thread: thread.id };
+
+	// The repository from the design, mounted and on the canvas with one highlighted file pulled out.
+	const atlas = seeded.repos?.atlas;
+	if (atlas) {
+		await call(apiUrl, origin, `/v1/workspaces/${created.id}/repos`, { json: { repoId: atlas.id }, cookie: cookies.alex });
+		for (let i = 0; i < 400; i++) {
+			const { repos } = (await (await call(apiUrl, origin, `/v1/workspaces/${created.id}/repos`, { cookie: cookies.alex })).json()) as { repos: { status: string; error: string | null }[] };
+			if (repos[0]?.status === "ready") break;
+			if (repos[0]?.status === "error") throw new Error(`clone failed: ${repos[0].error}`);
+			await new Promise((r) => setTimeout(r, 50));
+		}
+		const repo = addBlock(doc, {
+			type: "repo",
+			x: 660,
+			y: 60,
+			title: "northport/atlas",
+			repoId: atlas.id,
+			slug: atlas.slug,
+			by: "Alex",
+			highlights: [
+				{ id: "hl_1", kind: "file", path: "apps/web/src/users/BulkActionBar.tsx", note: "Reuse this bar; do not build a second one." },
+				{ id: "hl_2", kind: "dir", path: "apps/web/src/assets", note: "" },
+			],
+		});
+		addBlock(doc, { type: "code", x: 660, y: 250, repoBlockId: repo.id, repoId: atlas.id, path: "apps/web/src/users/BulkActionBar.tsx", from: 1, to: 14, by: "Alex" });
+	}
 
 	// Give the runner a moment to write files, then commit so history has an entry.
 	await new Promise((r) => setTimeout(r, 400));
@@ -106,4 +139,111 @@ export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ i
 	socket.stop();
 	seeded.workspace = created;
 	return created;
+}
+
+/** Follows one redirect by hand, the way a browser would, without sending cookies along. */
+const hop = async (url: string) => (await fetch(url, { redirect: "manual" })).headers.get("location")!;
+
+const BULK_ACTION_BAR = `import { Button } from "@northport/design-system";
+
+interface Props {
+  count: number;
+  onDelete(): void;
+  onMove(): void;
+  onClear(): void;
+}
+
+/** The bar that appears above a table while rows are selected. */
+export function BulkActionBar({ count, onDelete, onMove, onClear }: Props) {
+  if (count === 0) return null;
+  return (
+    <div className="bulk-bar" role="toolbar" aria-label="Bulk actions">
+      <span>{count} selected</span>
+      <Button onClick={onMove}>Move to folder</Button>
+      <Button tone="danger" onClick={onDelete}>Delete</Button>
+      <Button tone="ghost" onClick={onClear}>Clear</Button>
+    </div>
+  );
+}
+`;
+
+/**
+ * Sets up GitHub as the design has it: the App installed on `northport`,
+ * Alex and Hannah connected as themselves, and two repositories connected to
+ * the org (a third is left unconnected so the picker has something to offer).
+ */
+export async function seedGithub(seeded: Seeded, origin: string, github: import("@horus/shared/testing").FakeGithub): Promise<void> {
+	const { apiUrl, cookies, org } = seeded;
+	const all = ["northport/atlas", "northport/design-system", "northport/billing-api"];
+	github.addUser("alexkim", { name: "Alex Kim", email: "alexkim@users.noreply.github.com", repos: all });
+	github.addUser("hannahlee", { name: "Hannah Lee", repos: ["northport/atlas", "northport/design-system"] });
+	await github.addRepo("northport/atlas", {
+		description: "The Northport web app",
+		files: {
+			"README.md": "# atlas\n\nThe Northport web app.\n",
+			"package.json": '{\n  "name": "atlas",\n  "private": true\n}\n',
+			"apps/web/src/users/BulkActionBar.tsx": BULK_ACTION_BAR,
+			"apps/web/src/users/UserTable.tsx": 'import { BulkActionBar } from "./BulkActionBar";\n\nexport function UserTable() {\n  return <BulkActionBar count={0} onDelete={() => {}} onMove={() => {}} onClear={() => {}} />;\n}\n',
+			"apps/web/src/assets/AssetGrid.tsx": "export function AssetGrid() {\n  return <div className=\"asset-grid\" />;\n}\n",
+			"apps/web/src/assets/useAssets.ts": "export function useAssets() {\n  return { assets: [], loading: false };\n}\n",
+		},
+	});
+	await github.addRepo("northport/design-system", { description: "Components and tokens", files: { "README.md": "# design-system\n", "src/Button.tsx": "export function Button() {\n  return <button />;\n}\n" } });
+	await github.addRepo("northport/billing-api", { description: "Invoices and plans" });
+	github.addInstallation(1, "northport");
+
+	// Installing the App also connects the person who installed it.
+	github.actingAs("alexkim");
+	const install = (await (await call(apiUrl, origin, `/v1/orgs/${org.id}/github/install-url`, { json: {}, cookie: cookies.alex })).json()) as { url: string };
+	await hop(await hop(install.url));
+	github.actingAs("hannahlee");
+	const connect = (await (await call(apiUrl, origin, "/v1/github/connect-url", { json: { next: "/account" }, cookie: cookies.hannah })).json()) as { url: string };
+	await hop(await hop(connect.url));
+	github.actingAs("alexkim");
+
+	seeded.repos = {};
+	for (const fullName of all.slice(0, 2)) {
+		const repo = (await (await call(apiUrl, origin, `/v1/orgs/${org.id}/repos`, { json: { fullName }, cookie: cookies.alex })).json()) as { id: string; slug: string };
+		seeded.repos[repo.slug === "design-system" ? "designSystem" : repo.slug] = repo;
+	}
+}
+
+/**
+ * Signs Alex in to the scripted agent (through the same sign-in flow a real
+ * CLI uses) and creates the "Bulk select" container from the design, left
+ * as a drafted spec.
+ */
+export async function seedAgents(seeded: Seeded, origin: string): Promise<void> {
+	const { apiUrl, cookies, workspace } = seeded;
+	const get = async <T>(path: string) => (await (await call(apiUrl, origin, path, { cookie: cookies.alex })).json()) as T;
+	const wait = async (what: string, check: () => Promise<boolean>) => {
+		for (let i = 0; i < 600; i++) {
+			if (await check()) return;
+			await new Promise((r) => setTimeout(r, 50));
+		}
+		throw new Error(`seed: timed out waiting for ${what}`);
+	};
+
+	const account = (await (await call(apiUrl, origin, "/v1/agent-accounts", { json: { provider: "fake", label: "Scripted agent" }, cookie: cookies.alex })).json()) as { id: string };
+	await call(apiUrl, origin, `/v1/agent-accounts/${account.id}/login`, { json: {}, cookie: cookies.alex });
+	await wait("the sign-in URL", async () => (await get<{ phase: string }>(`/v1/agent-accounts/${account.id}/login`)).phase === "awaiting_code");
+	await call(apiUrl, origin, `/v1/agent-accounts/${account.id}/login/code`, { json: { code: "letmein" }, cookie: cookies.alex });
+	await wait("the agent account", async () => (await get<{ accounts: { status: string }[] }>("/v1/agent-accounts")).accounts[0]?.status === "active");
+
+	if (!workspace) return;
+	const created = (await (
+		await call(apiUrl, origin, `/v1/workspaces/${workspace.id}/containers`, {
+			json: {
+				title: "Bulk select for assets",
+				instructions: "Add bulk select to the asset library. People select a batch of assets, then delete them or move them to a folder. Reuse the bulk action bar from the users table, and offer Undo after a delete.",
+				blockIds: seeded.blocks ? [seeded.blocks.brief, seeded.blocks.thread] : [],
+				repos: seeded.repos?.atlas ? [{ repoId: seeded.repos.atlas.id, mode: "worktree" }] : [],
+				x: 40,
+				y: 620,
+			},
+			cookie: cookies.alex,
+		})
+	).json()) as { id: string; slug: string };
+	await wait("the spec draft", async () => (await get<{ status: string }>(`/v1/containers/${created.id}`)).status === "draft");
+	seeded.container = created;
 }

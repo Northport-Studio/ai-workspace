@@ -21,6 +21,10 @@
 		doneText?: string;
 		/** A request is in flight: buttons are disabled. */
 		busy?: boolean;
+		/** Done state: nothing to push (already pushed, or no commits). */
+		pushDisabled?: boolean;
+		/** Done state: the PR button does not apply yet (nothing pushed to open a PR for). */
+		primaryDisabled?: boolean;
 		onstart?: () => void;
 		ondiscard?: () => void;
 		onstop?: () => void;
@@ -30,7 +34,7 @@
 		ondelete?: () => void;
 	}
 
-	let { state, worktreeCount = 1, stepText = "", pr = "none", doneHead, doneText, busy = false, onstart, ondiscard, onstop, onpush, onprimary, ondelete }: Props = $props();
+	let { state, worktreeCount = 1, stepText = "", pr = "none", doneHead, doneText, busy = false, pushDisabled = false, primaryDisabled = false, onstart, ondiscard, onstop, onpush, onprimary, ondelete }: Props = $props();
 
 	const DONE: Record<SpecPrState, { head: string; text: string; label: string }> = {
 		none: { head: "Done", text: "All steps finished. Push the branches and open pull requests.", label: "Open PRs →" },
@@ -66,11 +70,11 @@
 	<div class={cx(BAR, "bg-done")}>
 		<span class={cx(TEXT, "text-done-fg")}><b class="font-bold text-white">{doneHead ?? DONE[pr].head}</b> · {doneText ?? DONE[pr].text}</span>
 		{#if pr === "none"}
-			<button type="button" disabled={busy} class={cx(BTN, "border border-white/30 px-[11px] py-[8px] text-white hover:bg-white/10")} onclick={() => onpush?.()}>Push changes</button>
+			<button type="button" disabled={busy || pushDisabled} class={cx(BTN, "border border-white/30 px-[11px] py-[8px] text-white hover:bg-white/10")} onclick={() => onpush?.()}>Push changes</button>
 		{/if}
 		{#if pr === "merged"}
 			<button type="button" disabled={busy} class={cx(BTN, "border border-white/30 px-[11px] py-[8px] text-done-fg hover:bg-white/10")} onclick={() => ondelete?.()}>Delete container</button>
 		{/if}
-		<button type="button" disabled={busy} class={cx(BTN, "bg-fg px-[13px] py-[8px] font-semibold text-done hover:brightness-95")} onclick={() => onprimary?.()}>{DONE[pr].label}</button>
+		<button type="button" disabled={busy || primaryDisabled} class={cx(BTN, "bg-fg px-[13px] py-[8px] font-semibold text-done hover:brightness-95")} onclick={() => onprimary?.()}>{DONE[pr].label}</button>
 	</div>
 {/if}

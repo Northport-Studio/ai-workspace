@@ -8,29 +8,8 @@ import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 
 export type MountedRepo = components["schemas"]["WorkspaceRepo"];
-/** A repository checked out in a container. Containers arrive with the agents phase; until then there are none. */
-export interface ContainerRepo {
-	repoId: string;
-	slug: string;
-	fullName: string;
-	mode: "worktree" | "readonly";
-	branch: string;
-	base: string;
-	additions: number;
-	deletions: number;
-	commits: number;
-	dirty: number;
-	pushed: boolean;
-	unpushed: number;
-	pr: { number: number; url: string; state: "open" | "closed" | "merged" } | null;
-}
-export interface ContainerDto {
-	id: string;
-	slug: string;
-	title: string;
-	status: "creating" | "draft" | "ready" | "done";
-	repos: ContainerRepo[];
-}
+export type ContainerDto = components["schemas"]["Container"];
+export type ContainerRepo = components["schemas"]["ContainerRepo"];
 
 const REFRESH_MS = 250;
 
@@ -77,7 +56,7 @@ export class WorkspaceSources {
 
 	async load(): Promise<void> {
 		const params = { path: { ws: this.workspaceId } };
-		const [repos, containers] = await Promise.allSettled([unwrap(api.GET("/v1/workspaces/{ws}/repos", { params })), Promise.resolve({ containers: [] as ContainerDto[] })]);
+		const [repos, containers] = await Promise.allSettled([unwrap(api.GET("/v1/workspaces/{ws}/repos", { params })), unwrap(api.GET("/v1/workspaces/{ws}/containers", { params }))]);
 		if (repos.status === "fulfilled") this.repos = repos.value.repos;
 		if (containers.status === "fulfilled") this.containers = containers.value.containers;
 		const failed = repos.status === "rejected" ? repos.reason : containers.status === "rejected" ? containers.reason : null;

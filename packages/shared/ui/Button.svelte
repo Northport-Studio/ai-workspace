@@ -22,6 +22,8 @@
 		variant?: ButtonVariant;
 		size?: ButtonSize;
 		href?: string;
+		/** With `href`: open in a new tab (adds `rel="noopener noreferrer"`). */
+		external?: boolean;
 		type?: "button" | "submit";
 		disabled?: boolean;
 		loading?: boolean;
@@ -37,6 +39,7 @@
 		variant = "primary",
 		size = "md",
 		href,
+		external = false,
 		type = "button",
 		disabled = false,
 		loading = false,
@@ -80,7 +83,7 @@
 </script>
 
 {#if href}
-	<a {href} {title} class={classes} aria-disabled={disabled || undefined} {onclick}>
+	<a {href} {title} class={classes} aria-disabled={disabled || undefined} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined} {onclick}>
 		{#if loading}<Spinner size={10} tone="current" />{/if}{@render children()}
 	</a>
 {:else}

@@ -1,0 +1,565 @@
+import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@horus/shared";
+import { addBlock, deleteBlocks, docIds, emptySpot, getBlock, linkToContainer, readBlocks, SPEC_FRAGMENT, unlinkFromContainer, updateBlock } from "@horus/shared/canvas";
+import type { AgentChoice, Container, ContainerStatus, ContainerStatusEvent } from "@horus/shared/contract";
+import { fragmentToMarkdown } from "@horus/shared/doc";
+import { and, count, eq, isNull } from "drizzle-orm";
+import type { z } from "zod";
+import type { CreateContainerBody } from "@horus/shared/contract";
+import { chat, chatMessage, container, containerRepo, org, repo, user, workspace, workspaceRepo } from "../db/schema/index.ts";
+import type { AppDeps } from "../deps.ts";
+import type { TurnEnd } from "./chat/engine.ts";
+import { findPull, mergePull, openPull } from "./github/pulls.ts";
+import { notify } from "./notify.ts";
+import type { WorkspaceRow } from "./workspace-scope.ts";
+
+export type ContainerRow = typeof container.$inferSelect;
+type UserRef = { id: string; name: string; email: string };
+
+/** The only stage changes that exist. Anything else is refused. */
+const TRANSITIONS: Record<ContainerStatus, ContainerStatus[]> = {
+	creating: ["draft"],
+	draft: ["ready"],
+	ready: ["draft", "done"],
+	done: ["ready", "draft"],
+};
+
+export function assertTransition(from: ContainerStatus, to: ContainerStatus): void {
+	if (!TRANSITIONS[from].includes(to)) throw new RequestError(409, "invalid_transition", `A container that is ${from} cannot become ${to}.`);
+}
+
+/** Ticked and total acceptance criteria: the task-list items in a spec. */
+export function countCriteria(spec: string): { done: number; total: number } {
+	const items = [...spec.matchAll(/^\s*[-*] \[( |x|X)\]/gm)];
+	return { done: items.filter((m) => m[1] !== " ").length, total: items.length };
+}
+
+/**
+ * Task containers: an isolated directory, box and set of worktrees per task,
+ * with a spec the agent drafts and then implements. This class owns the
+ * rows and the stage machine; the runner owns the files.
+ */
+export class Containers {
+	private readonly refreshing = new Map<string, ReturnType<typeof setTimeout>>();
+
+	constructor(private readonly deps: AppDeps) {}
+
+	async byId(id: string): Promise<ContainerRow | null> {
+		return (await this.deps.db.select().from(container).where(and(eq(container.id, id), isNull(container.deletedAt))))[0] ?? null;
+	}
+
+	async bySlug(workspaceId: string, slug: string): Promise<ContainerRow | null> {
+		return (await this.deps.db.select().from(container).where(and(eq(container.workspaceId, workspaceId), eq(container.slug, slug), isNull(container.deletedAt))))[0] ?? null;
+	}
+
+	async list(workspaceId: string): Promise<ContainerRow[]> {
+		return this.deps.db.select().from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt))).orderBy(container.createdAt);
+	}
+
+	private repoRows(containerId: string) {
+		return this.deps.db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.containerId, containerId)).orderBy(repo.slug);
+	}
+
+	async toDto(row: ContainerRow): Promise<Container> {
+		const { db, chats } = this.deps;
+		const repos = await this.repoRows(row.id);
+		const [creator] = row.createdBy ? await db.select({ id: user.id, name: user.name }).from(user).where(eq(user.id, row.createdBy)) : [];
+		return {
+			id: row.id,
+			workspaceId: row.workspaceId,
+			slug: row.slug,
+			title: row.title,
+			instructions: row.instructions,
+			status: row.status,
+			agentState: row.agentState,
+			error: row.error,
+			plan: row.plan,
+			criteria: { done: row.criteriaDone, total: row.criteriaTotal },
+			chatId: (await chats.ensure(row.workspaceId, row.id)).id,
+			blockId: row.blockId,
+			agent: { provider: row.provider, model: row.model, effort: row.effort },
+			repos: repos.map(({ link, repo: r }) => ({
+				repoId: r.id,
+				slug: r.slug,
+				fullName: r.fullName,
+				mode: link.mode,
+				branch: link.branch,
+				base: link.base,
+				additions: link.stats?.additions ?? 0,
+				deletions: link.stats?.deletions ?? 0,
+				commits: link.stats?.commits ?? 0,
+				dirty: link.stats?.dirty ?? 0,
+				pushed: link.stats?.pushed ?? false,
+				unpushed: link.stats?.unpushed ?? 0,
+				pr: link.prNumber && link.prUrl && link.prState ? { number: link.prNumber, url: link.prUrl, state: link.prState } : null,
+			})),
+			additions: row.additions,
+			deletions: row.deletions,
+			createdBy: creator ?? null,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		};
+	}
+
+	private announce(row: ContainerRow, deleted = false): void {
+		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, ...(deleted ? { deleted: true } : {}) };
+		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
+	}
+
+	private async set(id: string, values: Partial<ContainerRow>, options: { quiet?: boolean } = {}): Promise<ContainerRow> {
+		const [row] = await this.deps.db.update(container).set(values).where(eq(container.id, id)).returning();
+		if (!row) throw new RequestError(404, "container_not_found");
+		if (!options.quiet) this.announce(row);
+		return row;
+	}
+
+	private async workspaceOf(row: ContainerRow): Promise<WorkspaceRow> {
+		return (await this.deps.db.select().from(workspace).where(eq(workspace.id, row.workspaceId)))[0]!;
+	}
+
+	/** The workspace's runner, or a 409 when it cannot be reached. */
+	private runnerOf(ws: WorkspaceRow): string {
+		if (ws.status !== "ready" || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so it is read-only.");
+		return ws.runnerId;
+	}
+
+	private async freeSlug(workspaceId: string, title: string): Promise<string> {
+		const base = slugify(title, 24) || "task";
+		for (let i = 0; i < 50; i++) {
+			const candidate = i === 0 ? base : `${base}-${i + 1}`;
+			if (isValidContainerSlug(candidate) && !(await this.bySlug(workspaceId, candidate))) return candidate;
+		}
+		return `task-${Date.now().toString(36)}`;
+	}
+
+	/** Where in the web app a container is, for notifications. */
+	private async href(row: ContainerRow): Promise<string> {
+		const [place] = await this.deps.db.select({ ws: workspace.slug, org: org.slug }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, row.workspaceId));
+		return place ? `/${place.org}/w/${place.ws}/c/${row.slug}` : "/app";
+	}
+
+	// ---- creating ----------------------------------------------------------------------
+
+	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>): Promise<ContainerRow> {
+		const { db, rooms, chats, agents } = this.deps;
+		const runnerId = this.runnerOf(ws);
+		// Fail now, not after the container exists, when nobody could write the spec.
+		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
+
+		const mounted = await db.select({ repo, status: workspaceRepo.status }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
+		const chosen = body.repos.map((r) => {
+			const found = mounted.find((m) => m.repo.id === r.repoId);
+			if (!found) throw new RequestError(404, "repo_not_found", "That repository is not mounted in this workspace.");
+			if (found.status !== "ready") throw new RequestError(409, "repo_not_ready", `${found.repo.fullName} is still being cloned.`);
+			return { ...r, row: found.repo };
+		});
+
+		const title = body.title ?? titleFromInstructions(body.instructions);
+		const slug = await this.freeSlug(ws.id, title);
+		const [row] = await db
+			.insert(container)
+			.values({ workspaceId: ws.id, slug, title, instructions: body.instructions, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id })
+			.returning();
+		if (chosen.length) {
+			await db.insert(containerRepo).values(
+				chosen.map((r) => ({
+					containerId: row!.id,
+					repoId: r.row.id,
+					mode: r.mode,
+					branch: r.mode === "worktree" ? containerBranch(slug) : r.row.defaultBranch,
+					base: `origin/${r.row.defaultBranch}`,
+				})),
+			);
+		}
+		await chats.ensure(ws.id, row!.id);
+
+		// The container's frame on the workspace canvas, with the chat log beside it.
+		const author = await this.deps.githubUsers.author(creator);
+		const placed = await rooms.edit(
+			docIds.workspace(ws.id),
+			runnerId,
+			(doc) => {
+				const blocks = readBlocks(doc);
+				const linkable = body.blockIds.filter((id) => {
+					const b = blocks.find((x) => x.id === id);
+					return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog";
+				});
+				// The frame and the chat log beside it are placed as one piece.
+				const spot = body.x !== undefined && body.y !== undefined ? { x: body.x, y: body.y } : emptySpot(blocks, 440 + 24 + 300, 270);
+				const frame = addBlock(doc, { type: "container", x: spot.x, y: spot.y, title, containerId: row!.id, slug, links: linkable, by: creator.name, createdAt: new Date().toISOString() });
+				const log = addBlock(doc, { type: "chatlog", x: spot.x + frame.w + 24, y: spot.y, containerId: row!.id, title });
+				return { blockId: frame.id, chatLogBlockId: log.id, linkable };
+			},
+			author,
+		);
+		const saved = await this.set(row!.id, { blockId: placed.blockId, chatLogBlockId: placed.chatLogBlockId });
+		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body });
+		return saved;
+	}
+
+	/** Builds the container on the runner, then asks the agent for the spec. Runs in the background. */
+	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice }): Promise<void> {
+		const { links, repos, chats } = this.deps;
+		try {
+			const runnerId = this.runnerOf(ws);
+			const rows = await this.repoRows(row.id);
+			// Branch from what is on GitHub now, not from whenever the clone was last fetched.
+			for (const { repo: r } of rows) await repos.sync(ws, r, creator.id);
+			await links.call(
+				runnerId,
+				"container.create",
+				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: input.blockIds, attachments: input.attachments },
+				{ timeoutMs: 15 * 60_000 },
+			);
+			await this.set(row.id, { error: null });
+			const chatRow = await chats.ensure(ws.id, row.id);
+			await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "spec-draft");
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			await this.set(row.id, { agentState: "error", error: message.slice(0, 300) }).catch(() => {});
+			console.error(JSON.stringify({ tag: "container_create_failed", containerId: row.id, error: message }));
+		}
+	}
+
+	/** Tries again after creation failed part-way (the runner went away, a clone was not ready). */
+	async retry(row: ContainerRow, actor: UserRef): Promise<ContainerRow> {
+		if (row.status !== "creating" || row.agentState !== "error") throw new RequestError(409, "invalid_transition", "This container does not need retrying.");
+		const ws = await this.workspaceOf(row);
+		this.runnerOf(ws);
+		const next = await this.set(row.id, { agentState: "idle", error: null });
+		const links = row.blockId ? await this.deps.rooms.read(docIds.workspace(ws.id), ws.runnerId!, (doc) => (getBlock(doc, row.blockId!) as { links?: string[] } | null)?.links ?? []) : [];
+		void this.provision(next, ws, actor, { blockIds: links, attachments: [], choice: {} });
+		return next;
+	}
+
+	// ---- stages ------------------------------------------------------------------------
+
+	/** Which kind of turn a chat message in this container becomes. */
+	modeFor(row: ContainerRow): "chat" | "spec-draft" | "implement" {
+		// While the spec is being written, or the agent is waiting on an answer mid-work, a message continues that job.
+		if (row.status === "creating") return "spec-draft";
+		if (row.status === "ready" && row.agentState === "awaiting_input") return "implement";
+		return "chat";
+	}
+
+	async start(row: ContainerRow, actor: UserRef, choice: AgentChoice): Promise<ContainerRow> {
+		const { chats, agents } = this.deps;
+		if (row.status === "creating") throw new RequestError(409, "invalid_transition", "The spec is still being written.");
+		const chatRow = await chats.ensure(row.workspaceId, row.id);
+		if (chats.isRunning(chatRow.id)) throw new RequestError(409, "agent_busy", "The agent is already working. Stop it first.");
+		const ws = await this.workspaceOf(row);
+		this.runnerOf(ws);
+		await agents.resolve(actor.id, choice, await agents.defaultsFor(ws, row));
+		if (row.status !== "ready") assertTransition(row.status, "ready");
+		const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id, ...(choice.provider ? { provider: choice.provider, model: choice.model ?? null, effort: choice.effort ?? null } : {}) });
+		await this.syncBlock(next);
+		await chats.send(chatRow, actor, { text: "", ...choice }, "implement");
+		return next;
+	}
+
+	/** Stops the agent. A container that was being worked on goes back to draft. */
+	async stop(row: ContainerRow): Promise<ContainerRow> {
+		const { chats } = this.deps;
+		const chatRow = await chats.ensure(row.workspaceId, row.id);
+		await this.deps.chats.close(chatRow.id);
+		if (chats.isRunning(chatRow.id)) return row;
+		// Nothing was running: only the stage needs putting back.
+		if (row.status === "ready") return this.set(row.id, { status: "draft", agentState: "idle" });
+		return this.set(row.id, { agentState: "idle" });
+	}
+
+	async markDone(row: ContainerRow): Promise<ContainerRow> {
+		assertTransition(row.status, "done");
+		if (this.deps.chats.isRunning((await this.deps.chats.ensure(row.workspaceId, row.id)).id)) throw new RequestError(409, "agent_busy", "The agent is still working.");
+		return this.set(row.id, { status: "done", agentState: "idle" });
+	}
+
+	private async onTurnEnd(end: TurnEnd): Promise<void> {
+		if (!end.chat.containerId) return;
+		const row = await this.byId(end.chat.containerId);
+		if (!row) return;
+		const who = end.mode === "implement" ? (row.startedBy ?? end.userId) : end.userId;
+		const href = await this.href(row);
+		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href });
+
+		let next: Partial<ContainerRow> = { agentState: end.error ? "error" : end.questions.length ? "awaiting_input" : "idle", error: end.error?.message ?? null };
+		if (end.questions.length) await tell("needs_input", `“${row.title}” needs your input`, end.questions.map((q) => q.question).join("\n"));
+		else if (end.error && end.mode !== "chat") await tell("error", `“${row.title}” stopped with an error`, end.error.message);
+
+		if (end.mode === "spec-draft" && row.status === "creating" && !end.questions.length) {
+			// Even after an error the container opens as a draft: the spec can be written by hand or the agent asked again.
+			next = { ...next, status: "draft" };
+		} else if (end.mode === "implement" && row.status === "ready") {
+			if (end.cancelled) next = { ...next, status: "draft", agentState: "idle" };
+			else if (end.ok && !end.questions.length && end.todos.every((t) => t.status === "completed")) {
+				next = { ...next, status: "done" };
+				await tell("done", `“${row.title}” is done`, "The agent finished the spec. Review the changes and open pull requests.");
+			}
+		}
+		const updated = await this.set(row.id, next);
+		await this.syncBlock(updated);
+		await this.refresh(updated).catch(() => {});
+	}
+
+	/** Keeps the canvas block's title in step with the row. */
+	private async syncBlock(row: ContainerRow): Promise<void> {
+		const ws = await this.workspaceOf(row);
+		if (!row.blockId || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) return;
+		await this.deps.rooms
+			.edit(docIds.workspace(ws.id), ws.runnerId, (doc) => {
+				const block = getBlock(doc, row.blockId!);
+				if (block?.type === "container" && block.title !== row.title) updateBlock(doc, block.id, { title: row.title });
+				if (row.chatLogBlockId) {
+					const log = getBlock(doc, row.chatLogBlockId);
+					if (log?.type === "chatlog" && log.title !== row.title) updateBlock(doc, log.id, { title: row.title });
+				}
+			})
+			.catch(() => {});
+	}
+
+	async rename(row: ContainerRow, title: string): Promise<ContainerRow> {
+		const next = await this.set(row.id, { title });
+		await this.syncBlock(next);
+		return next;
+	}
+
+	// ---- measured state ----------------------------------------------------------------
+
+	/** Asks the runner for branch state and reads the spec's checklist; stores both on the rows. */
+	async refresh(row: ContainerRow): Promise<ContainerRow> {
+		const { db, links, rooms } = this.deps;
+		const ws = await this.workspaceOf(row);
+		if (!ws.runnerId || !links.isOnline(ws.runnerId) || row.status === "creating") return row;
+		const rows = await this.repoRows(row.id);
+		const status = await links.call(ws.runnerId, "container.status", { workspaceId: ws.id, slug: row.slug, repos: rows.filter((r) => r.link.mode === "worktree").map((r) => ({ slug: r.repo.slug, base: r.link.base })) }, { timeoutMs: 60_000 });
+		let additions = 0;
+		let deletions = 0;
+		for (const s of status.repos) {
+			const match = rows.find((r) => r.repo.slug === s.slug);
+			if (!match) continue;
+			additions += s.additions;
+			deletions += s.deletions;
+			await db
+				.update(containerRepo)
+				.set({ stats: { additions: s.additions, deletions: s.deletions, commits: s.commits, dirty: s.dirty, pushed: s.pushed, unpushed: s.unpushed } })
+				.where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, match.repo.id)));
+		}
+		const criteria = countCriteria(await rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
+		const changed = additions !== row.additions || deletions !== row.deletions || criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal;
+		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total }, { quiet: true });
+		if (changed) this.announce(next);
+		return next;
+	}
+
+	/** Refreshes soon, once, however many changes arrive in the meantime. */
+	private refreshSoon(containerId: string): void {
+		if (this.refreshing.has(containerId)) return;
+		this.refreshing.set(
+			containerId,
+			setTimeout(() => {
+				this.refreshing.delete(containerId);
+				// Best effort: the runner or the database may be gone by now (shutdown).
+				void this.byId(containerId)
+					.then((row) => (row ? this.refresh(row) : null))
+					.catch(() => {});
+			}, 1500),
+		);
+	}
+
+	/** Drops pending work at shutdown. */
+	shutdown(): void {
+		for (const timer of this.refreshing.values()) clearTimeout(timer);
+		this.refreshing.clear();
+	}
+
+	// ---- linked blocks -----------------------------------------------------------------
+
+	async link(row: ContainerRow, blockIds: string[]): Promise<number> {
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const { copied } = await this.deps.links.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds });
+		if (row.blockId) await this.deps.rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => linkToContainer(doc, row.blockId!, blockIds));
+		return copied;
+	}
+
+	async unlink(row: ContainerRow, blockId: string): Promise<void> {
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		if (row.blockId) await this.deps.rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => unlinkFromContainer(doc, row.blockId!, blockId));
+		await this.deps.rooms.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => deleteBlocks(doc, [blockId]));
+	}
+
+	/** Writes container-canvas edits over the workspace originals, or throws them away. */
+	async copy(row: ContainerRow, direction: "syncBack" | "discard", blockIds: string[]): Promise<number> {
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		// Discarding is linking again: the workspace copy replaces the edited one.
+		return (await this.deps.links.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: direction === "syncBack" ? "syncBack" : "link", blockIds })).copied;
+	}
+
+	// ---- finishing ---------------------------------------------------------------------
+
+	/** Pushes every worktree branch that has commits, with the caller's own GitHub token. */
+	async push(row: ContainerRow, actor: UserRef): Promise<ContainerRow> {
+		const { links, githubUsers } = this.deps;
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const { token } = await githubUsers.actor(actor);
+		const fresh = await this.refresh(row);
+		for (const { link, repo: r } of await this.repoRows(row.id)) {
+			if (link.mode !== "worktree" || !link.stats || link.stats.commits === 0 || (link.stats.pushed && link.stats.unpushed === 0)) continue;
+			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token } }, { timeoutMs: 10 * 60_000 });
+		}
+		return this.refresh(fresh);
+	}
+
+	/** Opens a pull request, as the caller, for every pushed branch that has none. */
+	async openPrs(row: ContainerRow, actor: UserRef, input: { title?: string; body?: string }): Promise<ContainerRow> {
+		const { db, links, rooms, env, githubUsers } = this.deps;
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const { token } = await githubUsers.actor(actor);
+		await this.refresh(row);
+		const spec = await rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
+		let opened = 0;
+		for (const { link, repo: r } of await this.repoRows(row.id)) {
+			if (link.mode !== "worktree" || !link.stats?.pushed || link.prState === "open" || link.prState === "merged") continue;
+			const log = await links.call(runnerId, "git.log", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, limit: 50, range: `${link.base}..HEAD` });
+			const body = input.body ?? [spec.trim().slice(0, 12_000), log.commits.length ? `## Commits\n\n${log.commits.map((c) => `- ${c.message.split("\n")[0]}`).join("\n")}` : ""].filter(Boolean).join("\n\n");
+			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base: r.defaultBranch, title: input.title ?? row.title, body });
+			await db.update(containerRepo).set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+			opened++;
+		}
+		if (!opened) throw new RequestError(409, "nothing_to_open", "There is no pushed branch without a pull request. Push the changes first.");
+		const next = await this.byId(row.id);
+		this.announce(next!);
+		return next!;
+	}
+
+	async mergePrs(row: ContainerRow, actor: UserRef, method: "merge" | "squash" | "rebase"): Promise<ContainerRow> {
+		const { db, env, githubUsers } = this.deps;
+		const { token } = await githubUsers.actor(actor);
+		let merged = 0;
+		for (const { link, repo: r } of await this.repoRows(row.id)) {
+			if (link.prState !== "open" || !link.prNumber) continue;
+			await mergePull(env, token, r.fullName, link.prNumber, method);
+			await db.update(containerRepo).set({ prState: "merged" }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+			merged++;
+		}
+		if (!merged) throw new RequestError(409, "nothing_to_merge", "There is no open pull request to merge.");
+		const next = await this.byId(row.id);
+		this.announce(next!);
+		return next!;
+	}
+
+	/** Looks pull requests up again on GitHub (someone may have merged or closed one there). */
+	async syncPrs(row: ContainerRow, actorId: string): Promise<void> {
+		const { db, env, githubUsers } = this.deps;
+		const token = await githubUsers.token(actorId).catch(() => null);
+		if (!token) return;
+		for (const { link, repo: r } of await this.repoRows(row.id)) {
+			if (link.mode !== "worktree" || !link.prNumber) continue;
+			const pr = await findPull(env, token, r.fullName, link.branch).catch(() => null);
+			if (pr && pr.state !== link.prState) await db.update(containerRepo).set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+		}
+	}
+
+	/**
+	 * Deletes a container: its box, worktrees and directory go; its chat and
+	 * the chat-log block stay. Refuses when work would be lost, unless forced.
+	 */
+	async remove(row: ContainerRow, options: { force: boolean }): Promise<void> {
+		const { db, links, rooms, chats } = this.deps;
+		const ws = await this.workspaceOf(row);
+		const online = !!ws.runnerId && links.isOnline(ws.runnerId);
+		const chatRow = await chats.ensure(ws.id, row.id);
+		const rows = await this.repoRows(row.id);
+
+		if (online && row.status !== "creating" && !options.force) {
+			await this.refresh(row).catch(() => {});
+			const fresh = await this.repoRows(row.id);
+			const losing = fresh.filter(({ link }) => link.mode === "worktree" && link.stats && (link.stats.dirty > 0 || link.stats.unpushed > 0) && link.prState !== "merged");
+			if (losing.length) throw new RequestError(409, "unpushed_changes", `${losing.map((l) => l.repo.slug).join(", ")} ${losing.length === 1 ? "has" : "have"} changes that are not on GitHub. Push them, or delete anyway.`);
+		}
+		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The runner is offline, so the container's files cannot be removed. Delete anyway to remove it from Horus.");
+
+		await chats.close(chatRow.id);
+		if (online) {
+			const runnerId = ws.runnerId!;
+			await links
+				.call(runnerId, "container.remove", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, branch: link.branch, deleteBranch: link.mode === "worktree" && ws.deleteWorktreesWhenDone })) }, { timeoutMs: 5 * 60_000 })
+				.catch((err) => console.error(JSON.stringify({ tag: "container_remove_failed", containerId: row.id, error: String(err) })));
+			if (row.blockId) await rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => deleteBlocks(doc, [row.blockId!])).catch(() => {});
+		}
+		rooms.drop(docIds.container(ws.id, row.slug));
+		const [gone] = await db.update(container).set({ deletedAt: new Date(), agentState: "idle" }).where(eq(container.id, row.id)).returning();
+		if (gone) this.announce(gone, true);
+	}
+
+	/** What the chat-log blocks on a workspace canvas show, including for containers that were deleted. */
+	async chatLogs(workspaceId: string): Promise<{ containerId: string; chatId: string; title: string; deleted: boolean; messages: number; last: { role: string; text: string }[] }[]> {
+		const { db } = this.deps;
+		const rows = await db.select({ c: container, chatId: chat.id }).from(container).innerJoin(chat, eq(chat.containerId, container.id)).where(eq(container.workspaceId, workspaceId));
+		const out = [];
+		for (const { c, chatId } of rows) {
+			const [n] = await db.select({ n: count() }).from(chatMessage).where(eq(chatMessage.chatId, chatId));
+			const { messages } = await this.deps.chats.messages(chatId);
+			out.push({
+				containerId: c.id,
+				chatId,
+				title: c.title,
+				deleted: !!c.deletedAt,
+				messages: n?.n ?? 0,
+				last: messages.slice(-3).map((m) => ({ role: m.role === "user" ? (m.author?.name ?? "Someone") : m.role === "agent" ? "Agent" : "Horus", text: m.text.replace(/\s+/g, " ").slice(0, 160) })),
+			});
+		}
+		return out;
+	}
+
+	/** Wires the stage machine to chat turns and to what runners report. Called once at boot. */
+	install(): void {
+		const { db, chats, links, workspaces } = this.deps;
+
+		chats.turnEnded.push((end) => this.onTurnEnd(end));
+		chats.statusChanged.push(async (row, status) => {
+			if (!row.containerId || status !== "running") return;
+			const current = await this.byId(row.containerId);
+			if (current && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
+		});
+		chats.planChanged.push(async (row, todos) => {
+			if (!row.containerId) return;
+			const current = await this.byId(row.containerId);
+			if (!current) return;
+			await this.set(current.id, { plan: todos }, { quiet: true });
+			this.deps.broker.publish(`ws:${row.workspaceId}`, "container.plan", { workspaceId: row.workspaceId, containerId: current.id, plan: todos });
+			this.refreshSoon(current.id);
+		});
+
+		// Commits and edits inside a container change what its cards show.
+		const touched = async (runnerId: string, p: { workspaceId: string; container: string | null }) => {
+			if (!p.container || !(await workspaces.hostedBy(runnerId, p.workspaceId))) return;
+			const row = await this.bySlug(p.workspaceId, p.container);
+			if (row) this.refreshSoon(row.id);
+		};
+		links.on("git.changed", touched);
+		links.on("canvas.dirty", touched);
+
+		this.deps.repoUnmountGuards.push(async (workspaceId, repoId) => {
+			const [used] = await db
+				.select({ title: container.title })
+				.from(containerRepo)
+				.innerJoin(container, eq(container.id, containerRepo.containerId))
+				.where(and(eq(containerRepo.repoId, repoId), eq(container.workspaceId, workspaceId), isNull(container.deletedAt)));
+			if (used) throw new RequestError(409, "repo_in_use", `“${used.title}” still uses this repository. Delete that container first.`);
+		});
+
+		workspaces.counters.push(async (workspaceId) => {
+			const rows = await db.select({ agentState: container.agentState }).from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt)));
+			return { containerCount: rows.length, agentWorking: rows.some((r) => r.agentState === "running") };
+		});
+	}
+
+	/** After a restart no agent is running, whatever the rows say. */
+	async recover(): Promise<void> {
+		await this.deps.db.update(container).set({ agentState: "idle" }).where(eq(container.agentState, "running"));
+	}
+}

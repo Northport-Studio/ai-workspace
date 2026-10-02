@@ -161,3 +161,28 @@ export function freeSpot(blocks: Block[], x: number, y: number): { x: number; y:
 	for (let i = 0; i < 40 && taken(spot); i++) spot = { x: spot.x + 28, y: spot.y + 28 };
 	return spot;
 }
+
+/** Height to assume for a block that sizes itself to its content. */
+const ASSUMED_HEIGHT: Partial<Record<Block["type"], number>> = { note: 220, image: 200, code: 220, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220 };
+const heightOf = (b: Block): number => b.h ?? DEFAULT_HEIGHT[b.type] ?? ASSUMED_HEIGHT[b.type] ?? 160;
+
+/**
+ * A place for a new block of the given size that covers nothing: the first
+ * gap inside the area the canvas already uses, scanning row by row, or else
+ * just to the right of everything. For blocks nobody positioned by hand
+ * (a note an agent wrote, a screenshot, a new container).
+ */
+export function emptySpot(blocks: Block[], w = 280, h = 200): { x: number; y: number } {
+	const top = blocks.filter((b) => !b.parent);
+	if (top.length === 0) return { x: 60, y: 60 };
+	const gap = 28;
+	const hits = (x: number, y: number) => top.some((b) => x < b.x + b.w + gap && x + w + gap > b.x && y < b.y + heightOf(b) + gap && y + h + gap > b.y);
+	const minX = Math.min(...top.map((b) => b.x));
+	const minY = Math.min(...top.map((b) => b.y));
+	const maxRight = Math.max(...top.map((b) => b.x + b.w));
+	const maxBottom = Math.max(...top.map((b) => b.y + heightOf(b)));
+	for (let y = minY; y + h <= maxBottom; y += 20) {
+		for (let x = minX; x + w <= maxRight; x += 20) if (!hits(x, y)) return { x, y };
+	}
+	return { x: maxRight + 40, y: minY };
+}

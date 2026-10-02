@@ -1,0 +1,187 @@
+import type { AgentTodo, ChatActivity, ChatContextRef } from "@horus/shared/contract";
+import type { ChatQuestion } from "@horus/shared/chat";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
+import { createdAt, id, ts, updatedAt } from "./_columns.ts";
+import { user } from "./auth.ts";
+import { repo } from "./github.ts";
+import { workspace } from "./workspace.ts";
+
+const PROVIDERS = ["claude", "codex", "cursor", "fake"] as const;
+
+/**
+ * A person's sign-in to an agent CLI. The credential files themselves are a
+ * sealed bundle in `secret` (scope user, name `agent:<id>`); they are sent to
+ * a runner for the length of one turn and nowhere else.
+ */
+export const agentAccount = pgTable(
+	"agent_account",
+	{
+		id: id("agt"),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		provider: text("provider", { enum: PROVIDERS }).notNull(),
+		label: text("label").notNull(),
+		status: text("status", { enum: ["pending", "active", "expired"] }).notNull().default("pending"),
+		/** The one used for this provider's turns. */
+		isActive: boolean("is_active").notNull().default(false),
+		lastUsedAt: ts("last_used_at"),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [index("agent_account_user_idx").on(t.userId)],
+);
+
+export const container = pgTable(
+	"container",
+	{
+		id: id("ctr"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		/** Directory under the workspace home, and the `ctr/<slug>` branch name. Unique among live containers. */
+		slug: text("slug").notNull(),
+		title: text("title").notNull(),
+		instructions: text("instructions").notNull(),
+		status: text("status", { enum: ["creating", "draft", "ready", "done"] }).notNull().default("creating"),
+		agentState: text("agent_state", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
+		error: text("error"),
+		plan: jsonb("plan").$type<AgentTodo[]>().notNull().default([]),
+		criteriaDone: integer("criteria_done").notNull().default(0),
+		criteriaTotal: integer("criteria_total").notNull().default(0),
+		/** Its block on the workspace canvas, and the chat-log block beside it. */
+		blockId: text("block_id"),
+		chatLogBlockId: text("chat_log_block_id"),
+		provider: text("provider", { enum: PROVIDERS }),
+		model: text("model"),
+		effort: text("effort"),
+		additions: integer("additions").notNull().default(0),
+		deletions: integer("deletions").notNull().default(0),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		/** Who pressed Start working: they are told when it finishes or needs something. */
+		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+		deletedAt: ts("deleted_at"),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [index("container_workspace_idx").on(t.workspaceId, t.slug)],
+);
+
+export interface RepoStats {
+	additions: number;
+	deletions: number;
+	commits: number;
+	dirty: number;
+	pushed: boolean;
+	unpushed: number;
+}
+
+export const containerRepo = pgTable(
+	"container_repo",
+	{
+		containerId: text("container_id")
+			.notNull()
+			.references(() => container.id, { onDelete: "cascade" }),
+		repoId: text("repo_id")
+			.notNull()
+			.references(() => repo.id, { onDelete: "cascade" }),
+		mode: text("mode", { enum: ["worktree", "readonly"] }).notNull(),
+		branch: text("branch").notNull(),
+		/** What the branch started from, e.g. `origin/main`. */
+		base: text("base").notNull(),
+		/** Branch state as the runner last measured it. */
+		stats: jsonb("stats").$type<RepoStats>(),
+		prNumber: integer("pr_number"),
+		prUrl: text("pr_url"),
+		prState: text("pr_state", { enum: ["open", "closed", "merged"] }),
+	},
+	(t) => [primaryKey({ columns: [t.containerId, t.repoId] })],
+);
+
+/** One conversation with an agent: the workspace's, or a container's. */
+export const chat = pgTable(
+	"chat",
+	{
+		id: id("cht"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		status: text("status", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
+		nextSeq: integer("next_seq").notNull().default(1),
+		createdAt: createdAt(),
+	},
+	(t) => [unique("chat_scope").on(t.workspaceId, t.containerId).nullsNotDistinct()],
+);
+
+export interface ChatMessageMeta {
+	context?: ChatContextRef[];
+	attachments?: string[];
+	activity?: ChatActivity[];
+	questions?: ChatQuestion[];
+	error?: { message: string; auth: boolean };
+	cancelled?: boolean;
+	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };
+	/** What kind of turn produced or was asked for by this message. */
+	mode?: TurnMode;
+}
+
+export type TurnMode = "chat" | "spec-draft" | "implement";
+
+export const chatMessage = pgTable(
+	"chat_message",
+	{
+		id: id("msg"),
+		chatId: text("chat_id")
+			.notNull()
+			.references(() => chat.id, { onDelete: "cascade" }),
+		seq: integer("seq").notNull(),
+		role: text("role", { enum: ["user", "agent", "system"] }).notNull(),
+		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+		text: text("text").notNull(),
+		meta: jsonb("meta").$type<ChatMessageMeta>().notNull().default({}),
+		createdAt: createdAt(),
+	},
+	(t) => [unique("chat_message_seq").on(t.chatId, t.seq)],
+);
+
+/** Messages waiting for the agent to be free. Drained first in, first out. */
+export const chatQueue = pgTable(
+	"chat_queue",
+	{
+		id: id("que"),
+		chatId: text("chat_id")
+			.notNull()
+			.references(() => chat.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		text: text("text").notNull(),
+		mode: text("mode", { enum: ["chat", "spec-draft", "implement"] }).notNull().default("chat"),
+		contextBlockIds: jsonb("context_block_ids").$type<string[]>().notNull().default([]),
+		attachments: jsonb("attachments").$type<string[]>().notNull().default([]),
+		provider: text("provider", { enum: PROVIDERS }),
+		model: text("model"),
+		effort: text("effort"),
+		createdAt: createdAt(),
+	},
+	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt)],
+);
+
+export const notification = pgTable(
+	"notification",
+	{
+		id: id("ntf"),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		workspaceId: text("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
+		kind: text("kind", { enum: ["needs_input", "done", "error"] }).notNull(),
+		title: text("title").notNull(),
+		body: text("body").notNull(),
+		href: text("href").notNull(),
+		readAt: ts("read_at"),
+		createdAt: createdAt(),
+	},
+	(t) => [index("notification_user_idx").on(t.userId, t.createdAt)],
+);

@@ -92,24 +92,27 @@
 			</div>
 		{/each}
 	</div>
-	<div class="flex items-center gap-[10px] border-t border-line px-[13px] py-[9px]">
-		<span id="{uid}-effort" class="flex-1 text-[12px] text-fg-3">Effort</span>
-		<div role="radiogroup" tabindex="-1" aria-labelledby="{uid}-effort" onkeydown={effortKeydown} class="flex gap-[2px] rounded-[7px] bg-input p-[2px]">
-			{#each efforts as e (e)}
-				<button
-					type="button"
-					role="radio"
-					aria-checked={e === effort}
-					tabindex={e === effort ? 0 : -1}
-					onclick={() => oneffort(e)}
-					class={cx(
-						"rounded-[5px] border-none px-[9px] py-[4px] text-[11.5px] capitalize transition-colors duration-100",
-						e === effort ? "bg-hover-2 text-fg" : "bg-transparent text-fg-4 hover:text-fg",
-					)}
-				>
-					{e}
-				</button>
-			{/each}
+	<!-- Agents without effort levels (Cursor) have no such row. -->
+	{#if efforts.length > 0}
+		<div class="flex items-center gap-[10px] border-t border-line px-[13px] py-[9px]">
+			<span id="{uid}-effort" class="flex-1 text-[12px] text-fg-3">Effort</span>
+			<div role="radiogroup" tabindex="-1" aria-labelledby="{uid}-effort" onkeydown={effortKeydown} class="flex gap-[2px] rounded-[7px] bg-input p-[2px]">
+				{#each efforts as e, i (e)}
+					<button
+						type="button"
+						role="radio"
+						aria-checked={e === effort}
+						tabindex={e === effort || (!efforts.includes(effort) && i === 0) ? 0 : -1}
+						onclick={() => oneffort(e)}
+						class={cx(
+							"rounded-[5px] border-none px-[9px] py-[4px] text-[11.5px] capitalize transition-colors duration-100",
+							e === effort ? "bg-hover-2 text-fg" : "bg-transparent text-fg-4 hover:text-fg",
+						)}
+					>
+						{e}
+					</button>
+				{/each}
+			</div>
 		</div>
-	</div>
+	{/if}
 </div>

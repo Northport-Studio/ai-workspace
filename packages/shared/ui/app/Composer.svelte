@@ -9,6 +9,8 @@
 	export interface QueuedMessage {
 		id: string;
 		text: string;
+		/** Whether this person may take it back. Defaults to true. */
+		removable?: boolean;
 	}
 </script>
 
@@ -126,7 +128,7 @@
 			{#each queued as message (message.id)}
 				<div class="flex items-center gap-[6px] rounded-[6px] bg-hover py-[4px] pl-[8px] pr-[4px] text-[11.5px] text-fg-3">
 					<span class="min-w-0 flex-1 truncate" title={message.text}>{message.text}</span>
-					{#if onremovequeued}
+					{#if onremovequeued && message.removable !== false}
 						<button type="button" aria-label="Remove queued message" onclick={() => onremovequeued(message.id)} class="flex-none border-none bg-transparent px-[4px] py-0 text-[12px] text-fg-4 hover:text-fg">×</button>
 					{/if}
 				</div>

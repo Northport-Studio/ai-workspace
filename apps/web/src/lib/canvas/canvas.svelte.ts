@@ -427,8 +427,9 @@ export class CanvasState {
 		return out;
 	});
 
-	/** `IN N CONTAINER(S)` for a block that containers link to. */
+	/** `IN N CONTAINER(S)` for a block that containers link to; `LOCAL EDIT` on a container canvas for one changed only there. */
 	badgeFor(block: Block): string | undefined {
+		if (block.localEdit) return "LOCAL EDIT";
 		const count = block.type === "container" ? 0 : (this.usage.get(block.id) ?? 0);
 		return count > 0 ? `IN ${count} CONTAINER${count > 1 ? "S" : ""}` : undefined;
 	}
@@ -950,6 +951,18 @@ export class CanvasState {
 		const blocks = ids.flatMap((id) => this.byId.get(id) ?? []).filter((block) => this.#accepts(target, block));
 		if (blocks.length === 0) return null;
 		if (target.type === "container") {
+			const link = this.host.linkToContainer?.bind(this.host);
+			if (link) {
+				// The host copies the blocks into the container and records the link; the document is not edited here.
+				const fresh = blocks.map((b) => b.id).filter((id) => !target.links.includes(id));
+				if (fresh.length === 0) this.host.toast("Already linked");
+				else
+					void link(target.containerId, fresh).then(
+						() => this.host.toast(`Linked to ${target.title}. Still on the workspace canvas.`),
+						(err) => this.host.toast(`Could not link to ${target.title}. ${(err as Error)?.message ?? ""}`.trim(), "error"),
+					);
+				return null;
+			}
 			let added = 0;
 			this.#edit((doc) => {
 				added = linkToContainer(

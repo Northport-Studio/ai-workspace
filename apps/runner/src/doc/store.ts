@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import { Block, type CanvasSnapshot, blocksMap, docIds, freeSpot, NoteFile, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@horus/shared/canvas";
+import { Block, type CanvasSnapshot, blocksMap, docIds, emptySpot, NoteFile, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@horus/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@horus/shared/doc";
 import { newId } from "@horus/shared";
 import type { DocRef, GitAuthor, WorkspaceAccount } from "@horus/shared/protocol";
@@ -331,7 +331,7 @@ export class DocStore {
 				const text = safeReadText(dir, rel);
 				if (text === null) continue;
 				const id = newId("blk");
-				const spot = freeSpot(readBlocks(doc), 60, 60);
+				const spot = emptySpot(readBlocks(doc), 280, 220);
 				doc.transact(() => {
 					blocksMap(doc).set(id, Block.parse({ id, type: "note", x: spot.x, y: spot.y, w: 280, title: titleFromMarkdown(text, ""), file: rel, by: "Agent", createdAt: new Date().toISOString() }));
 				}, "file");

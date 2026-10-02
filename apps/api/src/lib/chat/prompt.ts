@@ -1,0 +1,171 @@
+import type { BuiltContext } from "./context.ts";
+
+export type TurnMode = "chat" | "spec-draft" | "implement";
+
+export interface PromptRepo {
+	slug: string;
+	fullName: string;
+	branch: string;
+	/** In a container: a writable worktree, or a read-only checkout. */
+	mode?: "worktree" | "readonly";
+}
+
+export interface PromptInput {
+	mode: TurnMode;
+	workspaceName: string;
+	/** Set for container turns. */
+	container?: { slug: string; title: string; status: "creating" | "draft" | "ready" | "done"; instructions: string; spec: string };
+	repos: PromptRepo[];
+	context: BuiltContext;
+	attachments: string[];
+	/** Earlier messages of this chat, oldest first. */
+	history: { who: string; text: string }[];
+	sender: string;
+	message: string;
+}
+
+const QUESTIONS = `If you cannot continue without information only a person can give, ask instead of guessing. End your reply with a fenced block exactly like this and then stop:
+
+\`\`\`json chat-questions
+[{ "id": "q1", "question": "…", "type": "choice", "options": ["…", "…"] }]
+\`\`\`
+
+"type" is "choice" (pick one), "multi" (pick several) or "text" (free text; no options). Ask only what you need, at most a few questions.`;
+
+const RULES = `- Do not add Co-Authored-By trailers or any tool attribution to commits, pull requests or files.
+- Do not push, and do not open pull requests: people do that from Horus once they have reviewed the work.
+- Never print tokens, keys or the contents of credential files.
+- Write for the people reading the chat: short, plain, in Markdown.`;
+
+const quote = (text: string) =>
+	text
+		.split("\n")
+		.map((l) => `> ${l}`)
+		.join("\n");
+
+function contextSection(context: BuiltContext, attachments: string[], whole: string): string {
+	const parts: string[] = [];
+	if (context.lines.length) parts.push(`<context>\n${context.refs.length ? "" : `${whole}\n`}${context.lines.join("\n")}\n</context>`);
+	if (context.notes.length) parts.push(`<notes>\n${context.notes.map((n) => `### ${n.title} (${n.path})\n\n${n.text.trim()}`).join("\n\n")}\n</notes>`);
+	if (attachments.length) parts.push(`<attachments>\n${attachments.map((a) => `- ${a}`).join("\n")}\n</attachments>`);
+	return parts.join("\n\n");
+}
+
+function historySection(history: PromptInput["history"]): string {
+	if (!history.length) return "";
+	return `<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
+}
+
+function workspaceLayout(input: PromptInput): string {
+	const repos = input.repos.length ? input.repos.map((r) => `  - repos/${r.slug}/ — ${r.fullName} (${r.branch})`).join("\n") : "  (none yet)";
+	return `# Where you are
+
+You are the agent for the Horus workspace “${input.workspaceName}”, running inside its isolated container as the workspace's own user. Your working directory is the workspace home, \`~\`.
+
+- canvas/ — the notes on the workspace canvas, one Markdown file each. A new \`.md\` file you create here appears on the canvas as a note; editing a file edits the note live.
+- uploads/ — images and files people attached.
+- contexts/ — reusable context groups.
+- repos/ — read-only reference clones of the workspace's repositories:
+${repos}
+- Every other directory in \`~\` is a task container with its own agent. Leave those alone.
+
+# Rules
+
+- Never change anything under repos/. Code changes happen in a task container, which people create from a selection with “Create spec”.
+- Put new material in canvas/ as Markdown notes with a clear \`# Title\` first line.
+${RULES}`;
+}
+
+function containerLayout(input: PromptInput): string {
+	const c = input.container!;
+	const worktrees = input.repos.filter((r) => r.mode === "worktree");
+	const readonly = input.repos.filter((r) => r.mode === "readonly");
+	const lines = [
+		...worktrees.map((r) => `- ${r.slug}/ — a worktree of ${r.fullName} on branch \`${r.branch}\`. Your code changes go here.`),
+		...readonly.map((r) => `- ${r.slug}/ — ${r.fullName}, checked out for reading only. Do not change it.`),
+	];
+	return `# Where you are
+
+You are the agent for the task “${c.title}” in the Horus workspace “${input.workspaceName}”, running inside the task's own isolated container. Your working directory is the task directory, \`~/${c.slug}\`.
+
+- spec.md — the specification for this task. People edit it live while you work; re-read it rather than relying on memory.
+- canvas/ — notes and cards linked to this task, one Markdown file each.
+- uploads/ and .horus/attachments/ — files people attached.
+${lines.length ? lines.join("\n") : "- (no repositories are attached to this task)"}
+
+# Rules
+
+- Stay inside \`~/${c.slug}\`. Never touch \`~/repos\` or other task directories.
+${RULES}`;
+}
+
+/** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */
+export function buildPrompt(input: PromptInput): string {
+	const head = `<!-- horus:mode=${input.mode} -->`;
+	const layout = input.container ? containerLayout(input) : workspaceLayout(input);
+	const whole = input.container ? "Nothing was selected, so everything linked to this task is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
+	const context = contextSection(input.context, input.attachments, whole);
+	const history = historySection(input.history);
+	const parts: string[] = [head, layout];
+
+	if (input.mode === "spec-draft") {
+		parts.push(`# What to do now
+
+Write the specification for this task to \`spec.md\`. Ground it in the code: read the attached repositories first, and name the real files, components and functions involved.
+
+Use this structure:
+
+\`\`\`
+# <Title>
+
+## Goal
+## Context          (what exists today, with file paths)
+## Plan             (the changes, per repository)
+## Acceptance criteria   (a checklist: "- [ ] …", each one verifiable)
+## Out of scope
+\`\`\`
+
+Do not change any code yet. When spec.md is written, say so in one or two sentences.
+
+${QUESTIONS}`);
+		parts.push(`<instructions>\n${input.container!.instructions.trim()}\n</instructions>`);
+		if (context) parts.push(context);
+		if (history) parts.push(history);
+		if (input.message.trim() && input.message.trim() !== input.container!.instructions.trim()) parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
+		return parts.join("\n\n");
+	}
+
+	if (input.mode === "implement") {
+		parts.push(`# What to do now
+
+Implement \`spec.md\` in the worktrees.
+
+- Keep a to-do list of your plan and update it as you go: it is shown to the team as your progress.
+- Work through the acceptance criteria. When one is met, tick it in spec.md (\`- [x]\`).
+- Commit in each worktree as you complete a step, with a clear message. Leave nothing uncommitted when you finish.
+- Run the project's tests and linters where they exist, and fix what you broke.
+- When everything is done, finish with a short summary: what changed in each repository and anything a reviewer should look at.
+
+${QUESTIONS}`);
+		parts.push(`<spec>\n${input.container!.spec.trim() || "(spec.md is empty; work from the instructions below)"}\n</spec>`);
+		if (!input.container!.spec.trim()) parts.push(`<instructions>\n${input.container!.instructions.trim()}\n</instructions>`);
+		if (context) parts.push(context);
+		if (history) parts.push(history);
+		if (input.message.trim()) parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
+		return parts.join("\n\n");
+	}
+
+	if (input.container) {
+		const stage =
+			input.container.status === "ready" || input.container.status === "done"
+				? "The spec is being implemented (or already is). You may change code in the worktrees; commit what you change."
+				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
+		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
+	} else {
+		parts.push(`# What to do now\n\nAnswer the message below, using the listed context.\n\n${QUESTIONS}`);
+	}
+	if (context) parts.push(context);
+	if (history) parts.push(history);
+	parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
+	return parts.join("\n\n");
+}

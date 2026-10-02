@@ -1,0 +1,206 @@
+<script lang="ts">
+	/*
+	 * The paper pane beside a container's canvas: spec.md as a collaborative
+	 * document, the agent's plan and criteria progress while it works, and the
+	 * bar that moves the container on (Start working, Stop, Push, PRs, Delete).
+	 */
+	import { Banner, Button, ConfirmDialog, CriteriaProgress, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@horus/shared/ui";
+	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import { prStage, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ContainerView } from "./view.svelte.ts";
+
+	interface Props {
+		session: WorkspaceSession;
+		/** Null until the container's document may be opened (the runner is still setting the container up). */
+		view: ContainerView | null;
+		container: ContainerDto;
+		/** "View merged PRs": the page shows its Git tab. */
+		ongit: () => void;
+	}
+
+	let { session, view, container, ongit }: Props = $props();
+
+	const containers = $derived(session.containerState!);
+	const canvas = $derived(view?.canvas ?? null);
+	const canEdit = $derived(session.canEdit);
+	const busy = $derived(containers.isBusy(container.id));
+	const worktreeCount = $derived(container.repos.filter((repo) => repo.mode === "worktree").length);
+
+	/** Why the last action here failed. */
+	let failure = $state.raw<{ text: string; code: string | null } | null>(null);
+	let confirmMerge = $state(false);
+
+	async function act(run: () => Promise<boolean>, done?: string): Promise<boolean> {
+		failure = null;
+		const ok = await run();
+		if (ok) {
+			if (done) session.toast(done);
+		} else failure = { text: containers.error ?? "That did not work.", code: containers.errorCode };
+		return ok;
+	}
+
+	// ── The plan ────────────────────────────────────────────────────────
+	const AGENT_NAME: Record<string, string> = { claude: "CLAUDE", codex: "CODEX", cursor: "CURSOR", fake: "SCRIPTED AGENT" };
+	// A container started without a choice of its own runs with the workspace's default agent.
+	const agent = $derived(container.agent.provider ? container.agent : { provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null });
+	const planMeta = $derived([agent.provider ? (AGENT_NAME[agent.provider] ?? agent.provider.toUpperCase()) : "DEFAULT AGENT", agent.model?.toUpperCase(), agent.effort?.toUpperCase()].filter(Boolean).join(" · "));
+	const running = $derived(container.status === "ready" && container.agentState === "running");
+	const currentStep = $derived(container.plan.findIndex((step) => step.status !== "completed"));
+	const steps = $derived<PlanStep[]>(
+		container.plan.map((step, i) => ({
+			id: `s${i}`,
+			text: step.text,
+			// Only one step spins, and only while the agent is actually at work.
+			state: step.status === "completed" || container.status === "done" ? "done" : running && i === currentStep ? "running" : "pending",
+			kind: i === 0 ? "read" : i === 1 ? "plan" : i === container.plan.length - 1 ? "verify" : "edit",
+		})),
+	);
+	const stepText = $derived(container.plan.length === 0 ? "reading the spec" : `step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length} · ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`);
+	const showProgress = $derived((container.status === "ready" || container.status === "done") && container.criteria.total > 0);
+	const showPlan = $derived((container.status === "ready" || container.status === "done") && steps.length > 0);
+
+	// ── Done ────────────────────────────────────────────────────────────
+	const pr = $derived(prStage(container));
+	const prs = $derived(pr.worktrees.flatMap((repo) => (repo.pr ? [{ slug: repo.slug, ...repo.pr }] : [])));
+	const doneText = $derived(
+		pr.stage === "open"
+			? `${prs
+					.filter((item) => item.state === "open")
+					.map((item) => `${item.slug} #${item.number}`)
+					.join(", ")} · waiting for review`
+			: pr.stage === "merged"
+				? undefined
+				: pr.canPush
+					? undefined
+					: pr.canOpen
+						? "The branches are on GitHub. Open pull requests to get them reviewed."
+						: "All steps finished. There are no commits to push.",
+	);
+
+	function primary() {
+		if (pr.stage === "none") void act(() => containers.openPrs(container.id), "Pull requests opened");
+		else if (pr.stage === "open") confirmMerge = true;
+		else ongit();
+	}
+
+	// Viewers only watch; while the spec is being written there is nothing to press.
+	const hasBar = $derived(failure !== null || (canEdit ? container.status !== "creating" : running));
+
+	const openChat = () => session.layout.setRightOpen(true);
+
+	const LINK = "border-none bg-transparent p-0 text-[12px] text-ink-4 underline decoration-paper-line-3 underline-offset-2 hover:text-ink disabled:opacity-55";
+</script>
+
+{#snippet bar()}
+	<div class="flex flex-col gap-[8px]" data-spec-actions>
+		{#if failure}
+			<Banner tone="red">
+				{failure.text}
+				{#if failure.code === "github_not_connected"}<a href="/account#github" class="underline hover:text-fg">Connect GitHub under Account</a>{/if}
+				{#if failure.code === "agent_not_connected"}<a href="/account#agents" class="underline hover:text-fg">Connect an agent under Account</a>{/if}
+			</Banner>
+		{/if}
+		{#if !canEdit}
+			{#if running}
+				<div class="flex items-center gap-[10px] rounded-[12px] bg-ink px-[14px] py-[12px] text-[12.5px] text-fg-2"><Spinner /><span><b class="font-bold text-white">Agent working</b> · {stepText}</span></div>
+			{/if}
+		{:else if container.status === "draft"}
+			<SpecActionBar state="draft" {worktreeCount} {busy} onstart={() => void act(() => containers.start(container.id))} ondiscard={() => session.deleteContainer(container.id, container.slug)} />
+		{:else if container.status === "ready" && container.agentState === "running"}
+			<SpecActionBar state="working" {stepText} {busy} onstop={() => void act(() => containers.stop(container.id), "Stopped · back to draft")} />
+		{:else if container.status === "ready" && container.agentState === "awaiting_input"}
+			<SpecActionBar state="needs-input" {busy} onstop={() => void act(() => containers.stop(container.id), "Stopped · back to draft")} />
+			<div class="flex justify-end px-[4px]"><button type="button" class={LINK} onclick={openChat}>Open the chat</button></div>
+		{:else if container.status === "ready"}
+			<!-- The agent is not running although the work is not marked done: it failed, or stopped short of its plan. -->
+			<div class="flex flex-wrap items-center gap-[10px] rounded-[12px] border border-red-tint/30 bg-ink px-[14px] py-[12px] text-white" data-spec-stopped>
+				<span class="min-w-[160px] flex-1 break-words text-[12.5px] text-fg-2">
+					<b class="font-bold text-white">{container.agentState === "error" ? "The agent stopped with an error" : "The agent stopped"}</b>
+					{#if container.error} · {container.error}{:else} · before every step was finished{/if}
+				</span>
+				<Button variant="on-done" size="sm" disabled={busy} onclick={() => void act(() => containers.stop(container.id), "Back to draft")}>Back to draft</Button>
+				<Button variant="on-done" size="sm" disabled={busy} onclick={() => void act(() => containers.markDone(container.id))}>Mark done</Button>
+				<Button variant="ink" size="sm" loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Resume →</Button>
+			</div>
+		{:else if container.status === "done"}
+			<SpecActionBar
+				state="done"
+				pr={pr.stage}
+				{doneText}
+				{busy}
+				pushDisabled={!pr.canPush}
+				primaryDisabled={pr.stage === "none" && !pr.canOpen}
+				onpush={() => void act(() => containers.push(container.id), "Pushed to GitHub")}
+				onprimary={primary}
+				ondelete={() => session.deleteContainer(container.id, container.slug)}
+			/>
+			<div class="flex flex-wrap items-center gap-x-[14px] gap-y-[4px] px-[4px]">
+				{#each prs as item (item.slug)}
+					<a href={item.url} target="_blank" rel="noopener noreferrer" class="font-mono text-[11.5px] text-ink-3 underline decoration-paper-line-3 underline-offset-2 hover:text-ink" data-pr-link={item.state}>{item.slug} #{item.number} · {item.state} ↗</a>
+				{/each}
+				<span class="flex-1"></span>
+				<button type="button" class={LINK} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Continue working</button>
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
+<div class="flex h-full min-h-0 flex-col" data-spec-pane data-spec-state={container.status}>
+	<PaperPane path={`~/${container.slug}/spec.md`} class="min-h-0 flex-1" footer={hasBar ? bar : undefined}>
+		{#if container.status === "creating"}
+			{#if container.agentState === "error"}
+				<div class="mt-[10px] flex flex-col gap-[10px]" data-spec-error>
+					<span class="text-[20px] font-semibold text-ink">The container could not be set up</span>
+					<p class="m-0 break-words text-[13.5px] leading-[1.55] text-paper-red">{container.error ?? "The runner reported a failure."}</p>
+					{#if canEdit}
+						<div><Button variant="ink" size="sm" loading={containers.isBusy(container.id, "retry")} onclick={() => void act(() => containers.retry(container.id))}>Retry</Button></div>
+					{/if}
+				</div>
+			{:else if container.agentState === "awaiting_input"}
+				<SpecSkeleton title="The agent has a question" />
+				<p class="m-0 text-[13.5px] leading-[1.55] text-ink-3">It needs an answer before it can write spec.md. Reply in the chat and it carries on.</p>
+				<div><Button variant="ink" size="sm" onclick={openChat}>Open the chat</Button></div>
+			{:else}
+				<SpecSkeleton />
+			{/if}
+		{:else}
+			{#if showProgress}<div data-criteria={`${container.criteria.done}/${container.criteria.total}`}><CriteriaProgress done={container.criteria.done} total={container.criteria.total} /></div>{/if}
+			{#if showPlan}<div data-plan-card><PlanCard meta={planMeta} {steps} /></div>{/if}
+			{#if container.status === "draft" && container.agentState === "error"}
+				<Banner tone="red">The agent stopped before the spec was finished: {container.error ?? "unknown error"}. Write it by hand, or ask the agent again in the chat.</Banner>
+			{:else if container.status === "draft" && container.agentState === "awaiting_input"}
+				<Banner tone="amber">The agent has a question about the spec. Reply in the chat.</Banner>
+			{/if}
+
+			{#if view && canvas?.sync === "synced"}
+				<!-- Keyed: the document is opened again after the runner comes back, and the editor is bound to one document. -->
+				{#key canvas.doc}
+					<div data-spec-editor>
+						<RichEditor fragment={view.specFragment} provider={canvas.provider} user={canvas.user} editable={!canvas.readOnly} placeholder={canvas.readOnly ? "spec.md is empty." : "Write the spec…"} />
+					</div>
+				{/key}
+			{:else if canvas?.sync === "unavailable"}
+				<p class="m-0 text-[13.5px] leading-[1.55] text-ink-4">spec.md cannot be opened right now{session.runnerOnline ? "." : ": the runner is offline."}</p>
+			{:else}
+				<div class="flex flex-col gap-[10px]" aria-busy="true">
+					{#each [62, 90, 74, 48] as width (width)}<Skeleton tone="paper" width="{width}%" />{/each}
+				</div>
+			{/if}
+		{/if}
+
+	</PaperPane>
+</div>
+
+{#if confirmMerge}
+	<ConfirmDialog
+		title={`Merge ${prs.filter((item) => item.state === "open").length} pull request(s)?`}
+		body={`Squashes ${container.repos.find((repo) => repo.pr?.state === "open")?.branch ?? "the container's branch"} into its base branch on GitHub, as you.`}
+		confirmLabel="Merge PRs"
+		onconfirm={() => {
+			confirmMerge = false;
+			void act(() => containers.merge(container.id), "Merged");
+		}}
+		oncancel={() => (confirmMerge = false)}
+	/>
+{/if}

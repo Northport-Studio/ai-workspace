@@ -147,6 +147,39 @@ export const runnerMethods = {
 	"repo.ensure": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), url: z.string(), auth: GitAuth.optional() }), z.object({ defaultBranch: z.string(), head: z.string().nullable() })),
 	"repo.remove": defineMethod(z.object({ workspaceId: z.string(), slug: z.string() }), OkResult),
 
+	/** Creates a container: its directory, history repo, worktrees and box. */
+	"container.create": defineMethod(
+		z.object({
+			workspaceId: z.string(),
+			slug: z.string(),
+			gpu: z.boolean().optional(),
+			/** Repositories to check out: a writable worktree on `branch`, or a read-only checkout of the default branch. */
+			repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })),
+			/** Ids of workspace blocks to copy into the container's canvas. */
+			blockIds: z.array(z.string()),
+			/** Paths (relative to the workspace home) of attachment files to copy into the container. */
+			attachments: z.array(z.string()).default([]),
+		}),
+		z.object({ path: z.string() }),
+	),
+	/** Stops the box, removes worktrees and moves the container directory to trash. */
+	"container.remove": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), branch: z.string(), deleteBranch: z.boolean() })) }),
+		OkResult,
+	),
+	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
+	"container.copyBlocks": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()) }),
+		z.object({ copied: z.number().int() }),
+	),
+	/** Per-worktree branch state for a container. */
+	"container.status": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), base: z.string() })) }),
+		z.object({
+			repos: z.array(z.object({ slug: z.string(), branch: z.string().nullable(), additions: z.number().int(), deletions: z.number().int(), dirty: z.number().int(), commits: z.number().int(), pushed: z.boolean(), unpushed: z.number().int() })),
+		}),
+	),
+
 	"storage.pull": defineMethod(z.object({ root: RootRef, path: z.string(), url: z.string() }), z.object({ size: z.number() })),
 	"sync.now": defineMethod(z.object({ workspaceId: z.string() }), z.object({ uploaded: z.number().int(), bytes: z.number() })),
 } as const;
@@ -154,7 +187,29 @@ export const runnerMethods = {
 export type RunnerMethod = keyof typeof runnerMethods;
 
 /** Streams the API opens on a runner. Params are validated; chunks are free-form per stream. */
+export const AgentTurnParams = z.object({
+	workspaceId: z.string(),
+	/** Container slug; omit for the workspace agent. */
+	container: z.string().optional(),
+	turnId: z.string(),
+	provider: z.enum(["claude", "codex", "cursor", "fake"]),
+	model: z.string().optional(),
+	effort: z.string().optional(),
+	prompt: z.string(),
+	/** The CLI's session id from the previous turn of this chat. */
+	resume: z.string().optional(),
+	/** The acting person's agent credentials (base64 tar.gz), placed in the box for this turn only. */
+	credentials: z.string().optional(),
+	/** Who the agent's commits are attributed to. */
+	author: GitAuthor.optional(),
+});
+export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
+
 export const runnerStreams = {
+	/** Runs one agent turn inside the workspace's or container's box. Chunks out are `AgentEvent`s. */
+	"agent.turn": AgentTurnParams,
+	/** Signs an agent CLI in, inside a throwaway sandbox. Chunks out are `AgentLoginEvent`s. */
+	"agent.login": z.object({ loginId: z.string(), provider: z.enum(["claude", "codex", "cursor", "fake"]) }),
 	"pty.open": z.object({ workspaceId: z.string(), container: z.string().optional(), terminalId: z.string(), cols: z.number().int(), rows: z.number().int() }),
 } as const;
 

@@ -1,0 +1,231 @@
+<script lang="ts">
+	import { tick } from "svelte";
+	import { stripChatQuestions } from "@horus/shared/chat";
+	import { Banner, Button, ChatActivity, ChatMessage, QuestionsCard, Spinner } from "@horus/shared/ui";
+	import AgentReply from "./AgentReply.svelte";
+	import type { ChatController } from "./chat.svelte.ts";
+	import { activitySummary, clockTime, fileName } from "./feed.ts";
+
+	interface Props {
+		chat: ChatController;
+		/** The signed-in person's id: their own messages carry no name. */
+		me: string;
+		/** What the agent says about itself at the top of the conversation. */
+		intro: string;
+		/** Sends the filled-in question form. */
+		onanswer: () => void;
+	}
+
+	let { chat, me, intro, onanswer }: Props = $props();
+
+	/** How close to the end still counts as "at the bottom". */
+	const NEAR = 40;
+
+	let scroller = $state<HTMLDivElement>();
+	let content = $state<HTMLDivElement>();
+	/** Something arrived while the person was reading further up. */
+	let unseen = $state(false);
+	/** Tool steps that are expanded, by message id (`live` for the turn in progress). */
+	let expanded = $state<Record<string, boolean>>({});
+	/** Following the end of the conversation. Plain: nothing renders from it. */
+	let pinned = true;
+
+	const live = $derived(chat.live);
+	const asking = $derived(chat.openQuestions);
+	/** Changes whenever there is something new at the end. */
+	const tail = $derived(`${chat.messages[chat.messages.length - 1]?.id ?? ""}:${live ? `${live.text.length}:${live.activity.length}` : ""}`);
+
+	/** Where the feed was at the last look, to tell the person scrolling up from the feed growing under them. */
+	let lastTop = 0;
+
+	function toBottom() {
+		if (!scroller) return;
+		scroller.scrollTop = scroller.scrollHeight;
+		lastTop = scroller.scrollTop;
+	}
+
+	function onscroll() {
+		if (!scroller) return;
+		const top = scroller.scrollTop;
+		// Only moving up lets go of the end: new content makes the distance grow without anyone scrolling.
+		if (scroller.scrollHeight - top - scroller.clientHeight < NEAR) pinned = true;
+		else if (top < lastTop - 1) pinned = false;
+		lastTop = top;
+		if (pinned) unseen = false;
+	}
+
+	// Whatever makes the feed taller (a message, streamed text, highlighted code, an opened step list) or its
+	// window shorter (the queue strip, a growing draft) keeps the end in view.
+	$effect(() => {
+		if (!content || !scroller) return;
+		const observer = new ResizeObserver(() => {
+			onscroll();
+			if (pinned) toBottom();
+		});
+		observer.observe(content);
+		observer.observe(scroller);
+		return () => observer.disconnect();
+	});
+
+	let seen = "";
+	let lastId = "";
+	$effect(() => {
+		const now = tail;
+		if (now === seen) return;
+		const first = seen === "";
+		seen = now;
+		// Sending something is asking to see what comes back.
+		const last = chat.messages[chat.messages.length - 1];
+		if (last && last.id !== lastId && last.role === "user" && last.author?.id === me && !first) pinned = true;
+		lastId = last?.id ?? "";
+		// A scroll the browser has not reported yet counts: new text must not pull someone back who just moved up.
+		onscroll();
+		if (pinned || first) toBottom();
+		else unseen = true;
+	});
+
+	function jump() {
+		pinned = true;
+		unseen = false;
+		toBottom();
+	}
+
+	/** Earlier messages are put above without moving what is being read. */
+	async function older() {
+		if (!scroller) return;
+		const height = scroller.scrollHeight;
+		const top = scroller.scrollTop;
+		if (!(await chat.loadOlder())) return;
+		await tick();
+		scroller.scrollTop = top + scroller.scrollHeight - height;
+	}
+
+	const toggle = (id: string) => (expanded = { ...expanded, [id]: !expanded[id] });
+</script>
+
+<div class="relative flex min-h-0 flex-1 flex-col">
+	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-auto [overflow-anchor:none]" data-chat-feed>
+		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]">
+			{#if chat.hasMore}
+				<button
+					type="button"
+					disabled={chat.loadingOlder}
+					onclick={older}
+					class="self-center rounded-[6px] border border-line-soft bg-transparent px-[9px] py-[3px] text-[11px] text-fg-3 transition-colors duration-100 hover:bg-white/4 hover:text-fg"
+					data-chat-older
+				>
+					{chat.loadingOlder ? "Loading…" : "Load earlier"}
+				</button>
+			{:else if chat.loaded && !chat.error}
+				<ChatMessage role="assistant" text={intro} />
+			{/if}
+
+			{#if chat.loading}
+				<div class="flex items-center gap-[8px] text-[12px] text-fg-4"><Spinner size={10} />Loading the conversation…</div>
+			{:else if chat.error && chat.messages.length === 0}
+				<Banner tone="red">
+					{chat.error}
+					{#snippet action()}<Button size="xs" variant="outline" onclick={() => chat.load()}>Retry</Button>{/snippet}
+				</Banner>
+			{/if}
+
+			{#each chat.messages as message (message.id)}
+				{#if message.role === "user"}
+					{#if message.context.length > 0}
+						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="context: {message.context.map((block) => block.title).join(', ')}" />
+					{/if}
+					<div data-chat-message="user">
+						<ChatMessage role="user" text={message.text} author={message.author && message.author.id !== me ? message.author.name : undefined} />
+					</div>
+					{#if message.attachments.length > 0}
+						<ChatMessage role="log" time={clockTime(message.createdAt)} text="attached: {message.attachments.map(fileName).join(', ')}" />
+					{/if}
+				{:else if message.role === "system"}
+					<div data-chat-message="system"><ChatMessage role="log" time={clockTime(message.createdAt)} text={message.text} /></div>
+				{:else}
+					{#if stripChatQuestions(message.text)}
+						<div data-chat-message="agent"><AgentReply text={message.text} /></div>
+					{/if}
+					{#if message.activity.length > 0}
+						<div data-chat-activity>
+							<ChatActivity steps={message.activity} running={false} summary={activitySummary(message.activity)} open={!!expanded[message.id]} ontoggle={() => toggle(message.id)} />
+						</div>
+					{/if}
+					{#if message.cancelled}
+						<div data-chat-stopped><ChatMessage role="log" time={clockTime(message.createdAt)} text="Stopped" /></div>
+					{/if}
+					{#if message.error}
+						<div data-chat-error={message.error.auth ? "auth" : "failed"}>
+							<Banner tone="red">
+								{message.error.auth ? "The agent account needs signing in again." : "The agent stopped with an error."}
+								<span class="mt-[2px] block break-words font-mono text-[11px] opacity-80">{message.error.message}</span>
+								{#snippet action()}
+									{#if message.error?.auth}<Button size="xs" variant="outline" href="/account#agents">Sign in again</Button>{/if}
+								{/snippet}
+							</Banner>
+						</div>
+					{/if}
+					{#if asking?.id === message.id}
+						<div data-chat-questions={chat.answeredFor === message.id ? "answered" : "open"}>
+							<QuestionsCard
+								questions={message.questions}
+								answers={chat.answers}
+								answered={chat.answeredFor === message.id && !chat.answering}
+								busy={chat.answering}
+								onanswer={(id, value) => chat.setAnswer(id, value)}
+								onsubmit={onanswer}
+							/>
+						</div>
+					{/if}
+				{/if}
+			{/each}
+
+			{#if live}
+				<div class="flex flex-col gap-[11px]" data-chat-live>
+					{#if live.queuedPosition !== null}
+						<div data-chat-waiting><ChatMessage role="log" tone="accent" text="Queued · position {live.queuedPosition} on the runner" /></div>
+					{/if}
+					{#if live.text}
+						<div data-chat-streaming><AgentReply text={live.text} streaming /></div>
+					{/if}
+					{#if live.todos.length > 0}
+						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 font-mono text-[11px]" aria-label="The agent's plan">
+							{#each live.todos as todo, i (i)}
+								<li class="flex items-baseline gap-[7px] {todo.status === 'completed' ? 'text-fg-5' : todo.status === 'in_progress' ? 'text-fg-2' : 'text-fg-4'}">
+									<span class="w-[10px] flex-none text-center {todo.status === 'completed' ? 'text-green' : todo.status === 'in_progress' ? 'text-accent-text' : 'text-fg-6'}" aria-hidden="true"
+										>{todo.status === "completed" ? "✓" : todo.status === "in_progress" ? "→" : "•"}</span
+									>
+									<span class="min-w-0 break-words">{todo.text}</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					{#if live.activity.length > 0}
+						<div data-chat-activity="live"><ChatActivity steps={live.activity} running open={!!expanded.live} ontoggle={() => toggle("live")} /></div>
+					{:else if !live.text && live.queuedPosition === null}
+						<div class="flex items-center gap-[8px] text-[12px] text-fg-4"><Spinner size={10} />{chat.stopping ? "Stopping…" : "Working…"}</div>
+					{/if}
+				</div>
+			{/if}
+
+			{#if chat.problem?.code === "agent_not_connected"}
+				<div class="flex flex-col gap-[8px] rounded-[12px] border border-accent/35 bg-surface-3 p-[12px]" data-chat-connect>
+					<span class="text-[12.5px] font-semibold text-fg">Connect an agent to chat</span>
+					<span class="text-[12px] leading-[1.5] text-fg-3">Messages are answered by your own agent account (Claude Code, Codex or Cursor). {chat.problem.message}</span>
+					<div class="flex justify-end"><Button size="sm" href="/account#agents">Connect an agent</Button></div>
+				</div>
+			{/if}
+		</div>
+	</div>
+
+	{#if unseen}
+		<button
+			type="button"
+			onclick={jump}
+			class="absolute bottom-[10px] left-1/2 -translate-x-1/2 rounded-full border border-line-2 bg-surface-4 px-[11px] py-[5px] text-[11.5px] text-fg shadow-menu transition-colors duration-100 hover:bg-hover-2"
+			data-chat-new
+		>
+			New messages ↓
+		</button>
+	{/if}
+</div>

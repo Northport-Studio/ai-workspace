@@ -157,7 +157,10 @@
 
 	<div class="pointer-events-none absolute inset-x-[14px] bottom-[14px] z-20 flex flex-wrap items-end justify-between gap-[12px]">
 		<CanvasToolbar {tools} ontool={tool} class="max-w-full overflow-x-auto" />
-		<SelectionBar count={selected.length} {summary} disabled={canvas.host.readOnly} oncreate={() => selected.length && canvas.host.createSpec(selected.map((block) => block.id))} />
+		<!-- A container is already a task: only the workspace canvas starts one from a selection. -->
+		{#if !canvas.host.container}
+			<SelectionBar count={selected.length} {summary} disabled={canvas.host.readOnly} oncreate={() => selected.length && canvas.host.createSpec(selected.map((block) => block.id))} />
+		{/if}
 	</div>
 
 	<ExpandOverlay {canvas} />

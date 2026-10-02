@@ -1,0 +1,342 @@
+import type { components } from "@horus/shared/client";
+import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import type { ContainerInfo } from "#lib/canvas/host.ts";
+import { errorText } from "./nav.ts";
+
+export type ContainerDto = components["schemas"]["Container"];
+export type ContainerRepoDto = components["schemas"]["ContainerRepo"];
+export type CreateContainerInput = components["schemas"]["CreateContainerBody"];
+export type AgentChoice = components["schemas"]["StartContainerBody"];
+
+/** What a chat-log block shows; it outlives its container. */
+export interface ChatLogDto {
+	containerId: string;
+	chatId: string;
+	title: string;
+	deleted: boolean;
+	messages: number;
+	last: { role: string; text: string }[];
+}
+
+/** Header stages: Explore → Draft → Working → Done. */
+export const STAGE_OF: Record<ContainerDto["status"], number> = { creating: 0, draft: 1, ready: 2, done: 3 };
+
+/** How long events are gathered before one container is read again. */
+const REFETCH_MS = 350;
+const CHAT_LOG_MS = 600;
+
+/** What the agent is doing, in the words the toolbar and the canvas block use. Null when it is idle. */
+export function agentLine(container: ContainerDto): string | null {
+	if (container.agentState !== "running") return null;
+	if (container.status === "creating") return "agent writing spec.md";
+	if (container.status !== "ready") return "agent running";
+	const plan = container.plan;
+	if (plan.length === 0) return "agent running";
+	const current = plan.findIndex((step) => step.status !== "completed");
+	return `agent running · step ${Math.min(plan.length, (current < 0 ? plan.length - 1 : current) + 1)}/${plan.length}`;
+}
+
+/** The pull-request stage of a finished container, from its worktrees. */
+export function prStage(container: ContainerDto): { stage: "none" | "open" | "merged"; worktrees: ContainerRepoDto[]; canPush: boolean; canOpen: boolean; canMerge: boolean } {
+	const worktrees = container.repos.filter((repo) => repo.mode === "worktree");
+	const withWork = worktrees.filter((repo) => repo.commits > 0 || repo.pr);
+	const open = worktrees.filter((repo) => repo.pr?.state === "open");
+	const merged = worktrees.filter((repo) => repo.pr?.state === "merged");
+	const canPush = worktrees.some((repo) => repo.commits > 0 && (!repo.pushed || repo.unpushed > 0) && repo.pr?.state !== "merged");
+	const canOpen = worktrees.some((repo) => repo.pushed && repo.commits > 0 && repo.pr?.state !== "open" && repo.pr?.state !== "merged");
+	const stage = withWork.length > 0 && merged.length === withWork.length ? "merged" : open.length > 0 && !canOpen ? "open" : "none";
+	return { stage, worktrees, canPush, canOpen, canMerge: open.length > 0 };
+}
+
+/**
+ * The containers of one workspace, kept live. The workspace session owns one
+ * and feeds it the workspace channel's events. Actions report success as a
+ * boolean and leave the reason in `error` (and its code in `errorCode`).
+ */
+export class ContainersState {
+	/** Oldest first. */
+	items = $state.raw<ContainerDto[]>([]);
+	chatLogs = $state.raw<ChatLogDto[]>([]);
+	/** The list has been read at least once. */
+	loaded = $state(false);
+	/** `<action>:<containerId>` while a request is in flight. */
+	busy = $state<string | null>(null);
+	error = $state<string | null>(null);
+	errorCode = $state<string | null>(null);
+
+	#disposed = false;
+	#timers = new Map<string, ReturnType<typeof setTimeout>>();
+	/** Bumped per container on every event, so a slow read cannot overwrite newer state. */
+	#stamps = new Map<string, number>();
+	#logTimer: ReturnType<typeof setTimeout> | null = null;
+
+	constructor(readonly workspaceId: string) {}
+
+	byId(id: string): ContainerDto | null {
+		return this.items.find((container) => container.id === id) ?? null;
+	}
+
+	bySlug(slug: string): ContainerDto | null {
+		return this.items.find((container) => container.slug === slug) ?? null;
+	}
+
+	chatLog(containerId: string): ChatLogDto | null {
+		return this.chatLogs.find((log) => log.containerId === containerId) ?? null;
+	}
+
+	/** Live facts for a container block on the workspace canvas. */
+	info(containerId: string): ContainerInfo | null {
+		const container = this.byId(containerId);
+		if (!container) return null;
+		return {
+			status: container.status,
+			agentText: container.status === "creating" && container.agentState === "running" ? "agent writing spec" : agentLine(container),
+			needsInput: container.agentState === "awaiting_input",
+			additions: container.additions,
+			deletions: container.deletions,
+			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
+			specLine: container.status === "creating" ? "Writing spec.md…" : container.criteria.total ? `spec.md · ${container.criteria.done}/${container.criteria.total} criteria` : "spec.md",
+		};
+	}
+
+	isBusy(id: string, action?: string): boolean {
+		return this.busy !== null && (action ? this.busy === `${action}:${id}` : this.busy.endsWith(`:${id}`));
+	}
+
+	dispose(): void {
+		this.#disposed = true;
+		for (const timer of this.#timers.values()) clearTimeout(timer);
+		this.#timers.clear();
+		if (this.#logTimer) clearTimeout(this.#logTimer);
+		this.#logTimer = null;
+	}
+
+	// ── Reading ─────────────────────────────────────────────────────────
+
+	async load(): Promise<void> {
+		try {
+			const { containers } = await unwrap(api.GET("/v1/workspaces/{ws}/containers", { params: { path: { ws: this.workspaceId } } }));
+			if (this.#disposed) return;
+			this.items = [...containers].sort(byAge);
+			this.loaded = true;
+		} catch {
+			// The list stays as it was; the sidebar is not worth an error.
+		}
+		void this.loadChatLogs();
+	}
+
+	async loadChatLogs(): Promise<void> {
+		try {
+			const { logs } = await unwrap(api.GET("/v1/workspaces/{ws}/chat-logs", { params: { path: { ws: this.workspaceId } } }));
+			if (!this.#disposed) this.chatLogs = logs;
+		} catch {
+			// The blocks keep what they showed.
+		}
+	}
+
+	/** Reads one container by its directory name, for a page opened before (or without) the list. Null when it does not exist. */
+	async fetchBySlug(slug: string): Promise<ContainerDto | null> {
+		try {
+			const container = await unwrap(api.GET("/v1/workspaces/{ws}/containers/by-slug/{slug}", { params: { path: { ws: this.workspaceId, slug } } }));
+			if (!this.#disposed) this.#put(container);
+			return container;
+		} catch (err) {
+			if (err instanceof ApiRequestError && err.status === 404) return null;
+			throw err;
+		}
+	}
+
+	/** Reads one container again, with fresh branch numbers and pull-request state. */
+	async refresh(id: string): Promise<void> {
+		const stamp = this.#stamps.get(id) ?? 0;
+		try {
+			const container = await unwrap(api.GET("/v1/containers/{id}", { params: { path: { id } } }));
+			if (this.#disposed) return;
+			// Something happened while this was in flight: what came back may already be old.
+			if ((this.#stamps.get(id) ?? 0) !== stamp) return this.#soon(id);
+			this.#put(container);
+		} catch (err) {
+			if (!this.#disposed && err instanceof ApiRequestError && err.status === 404) this.#drop(id);
+		}
+	}
+
+	#soon(id: string): void {
+		if (this.#timers.has(id)) return;
+		this.#timers.set(
+			id,
+			setTimeout(() => {
+				this.#timers.delete(id);
+				void this.refresh(id);
+			}, REFETCH_MS),
+		);
+	}
+
+	#logsSoon(): void {
+		this.#logTimer ??= setTimeout(() => {
+			this.#logTimer = null;
+			void this.loadChatLogs();
+		}, CHAT_LOG_MS);
+	}
+
+	#put(container: ContainerDto): void {
+		const known = this.items.some((item) => item.id === container.id);
+		this.items = known ? this.items.map((item) => (item.id === container.id ? container : item)) : [...this.items, container].sort(byAge);
+	}
+
+	#patch(id: string, patch: Partial<ContainerDto>): boolean {
+		const current = this.byId(id);
+		if (!current) return false;
+		this.#put({ ...current, ...patch });
+		return true;
+	}
+
+	#drop(id: string): void {
+		if (this.items.some((item) => item.id === id)) this.items = this.items.filter((item) => item.id !== id);
+	}
+
+	#touch(id: string): void {
+		this.#stamps.set(id, (this.#stamps.get(id) ?? 0) + 1);
+	}
+
+	/** An event on the workspace channel. */
+	handle(name: string, payload: unknown): void {
+		if (this.#disposed) return;
+		if (name === "container.status") {
+			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; deleted?: boolean };
+			this.#touch(event.containerId);
+			if (event.deleted) {
+				this.#drop(event.containerId);
+				this.#logsSoon();
+				return;
+			}
+			// What the event says shows at once; the numbers behind it follow.
+			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error })) this.#soon(event.containerId);
+			else void this.load();
+			this.#logsSoon();
+		} else if (name === "container.plan") {
+			const event = payload as { containerId: string; plan: ContainerDto["plan"] };
+			this.#patch(event.containerId, { plan: event.plan });
+		} else if (name === "git.changed") {
+			const slug = (payload as { container?: string | null } | null)?.container;
+			const container = slug ? this.bySlug(slug) : null;
+			if (container) {
+				this.#touch(container.id);
+				this.#soon(container.id);
+			}
+		} else if (name === "chat.message") {
+			this.#logsSoon();
+		}
+	}
+
+	// ── Actions ─────────────────────────────────────────────────────────
+
+	async #run<T>(key: string, call: () => Promise<T>, then?: (result: T) => void): Promise<boolean> {
+		this.busy = key;
+		this.error = null;
+		this.errorCode = null;
+		try {
+			const result = await call();
+			if (!this.#disposed) then?.(result);
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			this.errorCode = err instanceof ApiRequestError ? err.code : null;
+			return false;
+		} finally {
+			if (this.busy === key) this.busy = null;
+		}
+	}
+
+	#act(action: string, id: string, call: () => Promise<ContainerDto>): Promise<boolean> {
+		return this.#run(`${action}:${id}`, call, (container) => {
+			this.#touch(id);
+			this.#put(container);
+		});
+	}
+
+	clearError(): void {
+		this.error = null;
+		this.errorCode = null;
+	}
+
+	/** Creates a container. Resolves to it, or null with `error` set. */
+	async create(body: CreateContainerInput): Promise<ContainerDto | null> {
+		let created: ContainerDto | null = null;
+		await this.#run(
+			"create:",
+			() => unwrap(api.POST("/v1/workspaces/{ws}/containers", { params: { path: { ws: this.workspaceId } }, body })),
+			(container) => {
+				created = container;
+				this.#put(container);
+				this.#logsSoon();
+			},
+		);
+		return created;
+	}
+
+	rename(id: string, title: string): Promise<boolean> {
+		return this.#act("rename", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { title } })));
+	}
+
+	retry(id: string): Promise<boolean> {
+		return this.#act("retry", id, () => unwrap(api.POST("/v1/containers/{id}/retry", { params: { path: { id } } })));
+	}
+
+	start(id: string, choice: AgentChoice = {}): Promise<boolean> {
+		return this.#act("start", id, () => unwrap(api.POST("/v1/containers/{id}/start", { params: { path: { id } }, body: choice })));
+	}
+
+	stop(id: string): Promise<boolean> {
+		return this.#act("stop", id, () => unwrap(api.POST("/v1/containers/{id}/stop", { params: { path: { id } } })));
+	}
+
+	markDone(id: string): Promise<boolean> {
+		return this.#act("done", id, () => unwrap(api.POST("/v1/containers/{id}/done", { params: { path: { id } } })));
+	}
+
+	push(id: string): Promise<boolean> {
+		return this.#act("push", id, () => unwrap(api.POST("/v1/containers/{id}/push", { params: { path: { id } } })));
+	}
+
+	openPrs(id: string, input: { title?: string; body?: string } = {}): Promise<boolean> {
+		return this.#act("prs", id, () => unwrap(api.POST("/v1/containers/{id}/prs", { params: { path: { id } }, body: input })));
+	}
+
+	merge(id: string, method: "merge" | "squash" | "rebase" = "squash"): Promise<boolean> {
+		return this.#act("merge", id, () => unwrap(api.POST("/v1/containers/{id}/merge", { params: { path: { id } }, body: { method } })));
+	}
+
+	/** Deletes a container. Without `force` the API refuses to lose unpushed work (`errorCode` is then `unpushed_changes`). */
+	remove(id: string, force = false): Promise<boolean> {
+		return this.#run(
+			`remove:${id}`,
+			() => unwrap(api.DELETE("/v1/containers/{id}", { params: { path: { id }, query: force ? { force: "true" } : {} } })),
+			() => {
+				this.#touch(id);
+				this.#drop(id);
+				this.#logsSoon();
+			},
+		);
+	}
+
+	/** Copies workspace blocks into the container's canvas and records the link. */
+	link(id: string, blockIds: string[]): Promise<boolean> {
+		return this.#run(`link:${id}`, () => unwrap(api.POST("/v1/containers/{id}/links", { params: { path: { id } }, body: { blockIds } })));
+	}
+
+	unlink(id: string, blockId: string): Promise<boolean> {
+		return this.#run(`unlink:${id}`, () => unwrap(api.DELETE("/v1/containers/{id}/links/{block}", { params: { path: { id, block: blockId } } })));
+	}
+
+	/** Writes blocks edited in the container over their workspace originals. */
+	syncBack(id: string, blockIds: string[]): Promise<boolean> {
+		return this.#run(`sync:${id}`, () => unwrap(api.POST("/v1/containers/{id}/sync-back", { params: { path: { id } }, body: { blockIds } })));
+	}
+
+	/** Throws away edits made in the container: the workspace copies come back. */
+	discardEdits(id: string, blockIds: string[]): Promise<boolean> {
+		return this.#run(`discard:${id}`, () => unwrap(api.POST("/v1/containers/{id}/discard-edits", { params: { path: { id } }, body: { blockIds } })));
+	}
+}
+
+const byAge = (a: ContainerDto, b: ContainerDto) => a.createdAt.localeCompare(b.createdAt);

@@ -18,13 +18,13 @@
  *
  * Set CHROMIUM_PATH to use a system Chromium instead of Playwright's download.
  */
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { CAPTURE_TARGETS, VIEWPORTS } from "../src/lib/catalog/targets.ts";
-import { seed, seedWorkspace, type Seeded } from "./seed.ts";
+import type { Seeded } from "./seed.ts";
 import { serveBuild } from "./serve.ts";
+import { bootDemoStack, type DemoStack } from "./stack.ts";
 
 const args = process.argv.slice(2);
 const opt = (name: string) => {
@@ -35,10 +35,12 @@ const opt = (name: string) => {
 const root = join(import.meta.dir, "..", "..", "..");
 const runId = opt("run") ?? new Date().toISOString().replace(/[:.]/g, "-");
 const outDir = opt("out") ?? join(root, ".context", "visual-review", runId);
+/** One target id, or several separated by commas. */
 const only = opt("target");
+const wanted = only ? new Set(only.split(",")) : null;
 const viewportFilter = opt("viewport");
 const withStack = args.includes("--stack");
-const targets = CAPTURE_TARGETS.filter((t) => (withStack || !t.needsStack) && (args.includes("--all") || !only || t.id === only));
+const targets = CAPTURE_TARGETS.filter((t) => (withStack || !t.needsStack) && (args.includes("--all") || !wanted || wanted.has(t.id)));
 if (only && targets.length === 0) {
 	console.error(`unknown target "${only}". Known: ${CAPTURE_TARGETS.map((t) => t.id).join(", ")}`);
 	process.exit(1);
@@ -53,39 +55,12 @@ if (!baseUrl) {
 }
 
 let seeded: Seeded | undefined;
-let api: { stop(): Promise<void> } | undefined;
-let runner: { stop(): Promise<void> } | undefined;
+let stack: DemoStack | undefined;
 if (withStack) {
-	const apiSrc = join(import.meta.dir, "..", "..", "api", "src");
-	const { bootApi } = await import(join(apiSrc, "index.ts"));
-	const { loadEnv } = await import(join(apiSrc, "env.ts"));
-	// The API needs its own public URL (upload links), so the port is chosen before it boots.
-	let apiPort = Number(opt("api-port") ?? 0);
-	if (!apiPort) {
-		const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-		apiPort = probe.port!;
-		await probe.stop(true);
-	}
-	const running = await bootApi({
-		port: apiPort,
-		env: loadEnv({ NODE_ENV: "test", WEB_ORIGINS: baseUrl, PUBLIC_WEB_URL: baseUrl, PUBLIC_API_URL: `http://localhost:${apiPort}`, HORUS_TEST_ENDPOINTS: "1" }),
-	});
-	api = running;
+	stack = await bootDemoStack({ webUrl: baseUrl, apiPort: Number(opt("api-port") ?? 0) || undefined });
 	// The served build reads the API origin from /config.js.
-	webConfig.apiUrl = running.url;
-	seeded = await seed(running.url, baseUrl);
-
-	// One real runner (process driver, temp data dir) so pages show a live one next to an offline one.
-	const runnerSrc = join(import.meta.dir, "..", "..", "runner", "src");
-	const { Runner } = await import(join(runnerSrc, "runner.ts"));
-	const { loadConfig } = await import(join(runnerSrc, "config.ts"));
-	const dataDir = mkdtempSync(join(tmpdir(), "horus-capture-"));
-	const instance = new Runner(loadConfig({ HORUS_DATA_DIR: dataDir, HORUS_RUNNER_DRIVER: "process", HORUS_UNSAFE_NO_ISOLATION: "1", HORUS_POSIX_MODE: "off", HORUS_BOX_IDLE_MINUTES: "0" }), {
-		docTimings: { materializeMs: 100 },
-	});
-	await instance.connect(running.url, seeded.runners.online.token).waitUntilConnected(10_000);
-	runner = instance;
-	await seedWorkspace(seeded, baseUrl);
+	webConfig.apiUrl = stack.apiUrl;
+	seeded = stack.seeded;
 }
 
 mkdirSync(outDir, { recursive: true });
@@ -117,7 +92,7 @@ for (const target of targets) {
 			if (msg.type() === "error") consoleErrors.push(msg.text());
 		});
 		page.on("pageerror", (err) => consoleErrors.push(String(err)));
-		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "");
+		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "");
 		await page.goto(baseUrl + path, { waitUntil: "networkidle" });
 		for (const step of target.steps ?? []) {
 			if (step.click) await page.click(step.click);
@@ -144,10 +119,10 @@ for (const target of targets) {
 
 await browser.close();
 server?.stop(true);
-await runner?.stop();
-await api?.stop();
+await stack?.stop();
 
 writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify({ runId, baseUrl, shots }, null, 2)}\n`);
+mkdirSync(join(root, ".context", "visual-review"), { recursive: true });
 writeFileSync(join(root, ".context", "visual-review", "latest.json"), `${JSON.stringify({ runId, dir: outDir }, null, 2)}\n`);
 
 const failed = shots.filter((s) => s.consoleErrors.length > 0 || s.overflowPx > 1);
