@@ -136,8 +136,18 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 			const message = parsed.data;
 
 			switch (message.type) {
-				case "ping":
-					return reply(ws, { type: "pong" });
+				case "ping": {
+					// With the pong: how the runner of each workspace this tab watches is doing, so the page can tell a
+					// slow or silent link from a healthy one before anything is declared offline.
+					const runners: Record<string, { rttMs: number | null; quietMs: number } | null> = {};
+					for (const channel of data.channels) {
+						if (!channel.startsWith("ws:")) continue;
+						const workspaceId = channel.slice(3);
+						const runnerId = deps.workspaces.runnerOfCached(workspaceId) ?? (await deps.workspaces.where(workspaceId))?.runnerId ?? null;
+						runners[workspaceId] = runnerId ? deps.links.health(runnerId) : null;
+					}
+					return reply(ws, { type: "pong", t: message.t, runners });
+				}
 
 				case "sub": {
 					const { channel } = message;

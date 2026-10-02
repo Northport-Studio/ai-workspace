@@ -9,6 +9,11 @@ import type { BoxDriver, BoxSpec } from "./driver.ts";
 
 const SEEN_RUNNING_MS = 10_000;
 
+/** A workspace's ceilings as `docker run` takes them. Memory and swap are capped together, so a box over its limit slows down or loses a process; the machine does not start swapping for it. */
+function limitsFor(limits: { cpus: number | null; memoryMb: number | null } | undefined): BoxSpec["limits"] {
+	return { ...(limits?.cpus ? { cpus: String(limits.cpus) } : {}), ...(limits?.memoryMb ? { memory: `${Math.floor(limits.memoryMb)}m` } : {}) };
+}
+
 export const workspaceBoxId = (workspaceId: string) => `ws-${workspaceId}`;
 export const containerBoxId = (workspaceId: string, slug: string) => `ctr-${workspaceId}-${slug}`;
 
@@ -27,7 +32,7 @@ export class BoxManager {
 	private sweeper: ReturnType<typeof setInterval> | null = null;
 	onStatus?: (spec: BoxSpec, running: boolean) => void;
 	/** Which workspaces asked for the GPU. Kept on disk so a box restarted after an idle stop comes back the same. */
-	private readonly prefs: StateFile<{ gpu: Record<string, boolean> }>;
+	private readonly prefs: StateFile<{ gpu: Record<string, boolean>; limits?: Record<string, { cpus: number | null; memoryMb: number | null }>; hostnames?: Record<string, string> }>;
 	/** Set once the machine's capabilities are known; without a usable GPU the preference is ignored. */
 	gpuAvailable = false;
 
@@ -48,12 +53,52 @@ export class BoxManager {
 		return true;
 	}
 
-	/** Stops every running box of a workspace; each starts again, with current settings, when next needed. */
-	async stopWorkspace(workspaceId: string): Promise<void> {
+	/**
+	 * Records what each of a workspace's boxes may use at most, and what they
+	 * call themselves. Returns true when something a running box was started
+	 * with has changed.
+	 */
+	setShape(workspaceId: string, shape: { limits?: { cpus: number | null; memoryMb: number | null }; hostname?: string }): boolean {
+		const current = this.prefs.get();
+		const was = current.limits?.[workspaceId] ?? { cpus: null, memoryMb: null };
+		const limitsChanged = !!shape.limits && (shape.limits.cpus !== was.cpus || shape.limits.memoryMb !== was.memoryMb);
+		const hostChanged = !!shape.hostname && current.hostnames?.[workspaceId] !== shape.hostname;
+		if (!limitsChanged && !hostChanged) return false;
+		this.prefs.update((v) => {
+			if (limitsChanged) {
+				v.limits ??= {};
+				if (shape.limits!.cpus === null && shape.limits!.memoryMb === null) delete v.limits[workspaceId];
+				else v.limits[workspaceId] = shape.limits!;
+			}
+			if (hostChanged) {
+				v.hostnames ??= {};
+				v.hostnames[workspaceId] = shape.hostname!;
+			}
+		});
+		return true;
+	}
+
+	/** Every spec this manager has handed out for a workspace: its own box and its projects'. */
+	specsOf(workspaceId: string): BoxSpec[] {
+		return [...this.specs.values()].filter((s) => s.workspaceId === workspaceId);
+	}
+
+	/** Stops every running box of a workspace; each starts again, with current settings, when next needed. Boxes in use are left alone unless `force`. */
+	async stopWorkspace(workspaceId: string, force = false): Promise<{ stopped: number; skipped: number }> {
+		let stopped = 0;
+		let skipped = 0;
 		for (const spec of [...this.specs.values()].filter((s) => s.workspaceId === workspaceId)) {
-			if ((this.busy.get(spec.id) ?? 0) > 0) continue;
-			await this.stop(spec.id).catch((err) => log.warn("box_stop_failed", { boxId: spec.id, error: String(err) }));
+			if (!force && (this.busy.get(spec.id) ?? 0) > 0) {
+				skipped++;
+				continue;
+			}
+			if (!(await this.driver.running(spec.id).catch(() => false))) continue;
+			await this.stop(spec.id).then(
+				() => stopped++,
+				(err) => log.warn("box_stop_failed", { boxId: spec.id, error: String(err) }),
+			);
 		}
+		return { stopped, skipped };
 	}
 
 	spec(account: WorkspaceAccount, container: string | null, options: { gpu?: boolean } = {}): BoxSpec {
@@ -75,7 +120,8 @@ export class BoxManager {
 			gpu: this.gpuAvailable && (options.gpu ?? !!this.prefs.get().gpu[account.workspaceId]),
 			hostDisplay: this.config.shareHostDisplay && process.env.DISPLAY ? process.env.DISPLAY : undefined,
 			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}) },
-			limits: {},
+			hostname: this.prefs.get().hostnames?.[account.workspaceId],
+			limits: limitsFor(this.prefs.get().limits?.[account.workspaceId]),
 		};
 	}
 

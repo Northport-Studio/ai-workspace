@@ -37,7 +37,6 @@ workspace home mounted at `/home/<workspace user>`.
 <dataDir>/home/yws-<id>/            ~  (workspace home, a git repo for history)
   canvas/                           block files: notes (.md), link (.json)
   uploads/                          uploaded files and images
-  contexts/<id>/                    reusable context groups
   .yard/                           block metadata, Yjs state, attachments
   repos/<repo>/                     primary clones (reference only)
   <container-slug>/                 one per project, its own git repo

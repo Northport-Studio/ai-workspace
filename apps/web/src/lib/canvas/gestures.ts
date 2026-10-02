@@ -7,19 +7,29 @@ import type { ResizeGrip } from "@yard/shared/ui";
 import { normalizeUrl, type CanvasState } from "./canvas.svelte.ts";
 import { rectFromPoints, intersects, type Point, type Rect, type Viewport } from "./geometry.ts";
 
+/** The grouping key as this machine writes it. */
+export const GROUP_KEYS = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘G" : "Ctrl G";
+
 /** Pointer travel before a press becomes a drag. */
 const DRAG_THRESHOLD = 4;
 /** A press here belongs to what is under it (a field, text being edited, a floating bar) and never moves the block. */
 const NO_DRAG = "[data-nodrag], input, textarea, select, [contenteditable='true'], [contenteditable='']";
 /** Controls a block can still be grabbed by: a press that travels moves the block, and the control is not pressed. */
 const PRESSABLE = "button, a[href], [role='button']";
+/**
+ * A project's row outside the canvas (the sidebar) that takes dragged blocks: its value is the project's container
+ * id, and letting the blocks go on it links them into that project. The row only carries the attribute; while
+ * blocks that it would take hover it, the canvas also puts `data-project-drop-over` on it, which the row styles.
+ */
+const PROJECT_DROP = "data-project-drop";
+const PROJECT_DROP_OVER = "data-project-drop-over";
 
 type Gesture =
 	| { kind: "pan"; pointerId: number; start: Point; origin: Point; moved: boolean }
 	| { kind: "marquee"; pointerId: number; start: Point; base: ReadonlySet<string>; moved: boolean }
 	| { kind: "drag"; pointerId: number; start: Point; blockId: string; ids: string[]; wasSingle: boolean; shift: boolean; fromControl: boolean; moved: boolean }
-	/** A tile is being pulled out: of a group, or (with `frameId`) of a project's frame. */
-	| { kind: "extract"; pointerId: number; start: Point; childId: string; frameId: string | null; moved: boolean }
+	/** A tile is being pulled out of a group. */
+	| { kind: "extract"; pointerId: number; start: Point; childId: string; moved: boolean }
 	| { kind: "pinch"; distance: number; middle: Point; viewport: Viewport };
 
 /** The press landed on a scrollbar of the element under it, not on its content. */
@@ -109,8 +119,23 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		window.removeEventListener("pointercancel", onCancel);
 	}
 
+	/** The project row the dragged blocks are over, marked so it shows. */
+	let hovered: Element | null = null;
+	function hover(row: Element | null) {
+		if (row === hovered) return;
+		hovered?.removeAttribute(PROJECT_DROP_OVER);
+		hovered = row;
+		hovered?.setAttribute(PROJECT_DROP_OVER, "");
+	}
+	/** The project row under the pointer, when it is outside the canvas. The pointer is captured, so the element is looked up by position. */
+	function projectRowAt(event: PointerEvent): Element | null {
+		const under = document.elementFromPoint(event.clientX, event.clientY);
+		return under && !root.contains(under) ? under.closest(`[${PROJECT_DROP}]`) : null;
+	}
+
 	function abort() {
 		flushFrame();
+		hover(null);
 		if (gesture?.kind === "drag") canvas.endDrag(false);
 		if (gesture?.kind === "extract") canvas.endExtract(false);
 		if (gesture?.kind === "marquee") canvas.marquee = null;
@@ -177,15 +202,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		const childId = target?.closest<HTMLElement>("[data-child]")?.dataset.child;
 		if (childId) {
 			// A tile inside a group: a press that travels pulls it out; one that does not is a click on the tile.
-			begin({ kind: "extract", pointerId: event.pointerId, start, childId, frameId: null, moved: false });
-			return;
-		}
-		const projectItem = target?.closest<HTMLElement>("[data-project-drag]")?.dataset.projectDrag;
-		if (projectItem) {
-			// A tile in a project's frame: a press that travels takes that block out to this canvas.
-			event.preventDefault();
-			focusCanvas();
-			begin({ kind: "extract", pointerId: event.pointerId, start, childId: projectItem, frameId: blockId, moved: false });
+			begin({ kind: "extract", pointerId: event.pointerId, start, childId, moved: false });
 			return;
 		}
 		if (!control) {
@@ -235,7 +252,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 					return abort();
 				}
 				canvas.beginDrag(g.ids);
-			} else if (g.kind === "extract" && !(g.frameId ? canvas.beginTake(g.frameId, g.childId) : canvas.beginExtract(g.childId))) return abort();
+			} else if (g.kind === "extract" && !canvas.beginExtract(g.childId)) return abort();
 		}
 		if (g.kind === "pan") {
 			perFrame(() => canvas.panTo(g.origin.x + dx, g.origin.y + dy));
@@ -252,9 +269,13 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		} else if (g.kind === "extract") {
 			perFrame(() => canvas.extractTo(canvas.toCanvas(at)));
 		} else {
+			// Off the canvas, over a project's row in the sidebar: letting go there links the blocks into that project.
+			const row = projectRowAt(event);
 			perFrame(() => {
 				const zoom = canvas.viewport.zoom;
-				canvas.dragTo(dx / zoom, dy / zoom, canvas.toCanvas(at));
+				canvas.dragTo(dx / zoom, dy / zoom, canvas.toCanvas(at), row?.getAttribute(PROJECT_DROP) || null);
+				// Only a row the canvas would link into lights up (not one of a project that is gone, nor while read-only).
+				hover(canvas.projectDropId ? row : null);
 			});
 		}
 	}
@@ -274,6 +295,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 				swallowClick();
 			}
 		} else if (g.kind === "drag") {
+			hover(null);
 			if (g.moved) {
 				canvas.endDrag(true);
 				swallowClick();

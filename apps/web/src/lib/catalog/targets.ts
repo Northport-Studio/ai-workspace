@@ -18,7 +18,8 @@ export interface CaptureTarget {
 	/** In a `fill` value, `{fixture}` becomes the address of a local web page with a title, a description and a picture (`scripts/preview-fixture.ts`). */
 	/** `gone` waits until nothing matches the selector any more (toasts that would lie over what the shot is of). */
 	/** `shiftClick` clicks with Shift held (adds a block to the canvas selection); `press` presses a key or a chord (`Control+g`). */
-	steps?: { click?: string; shiftClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
+	/** `rightClick` presses the secondary button (a context menu). */
+	steps?: { click?: string; shiftClick?: string; rightClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
 }
@@ -65,6 +66,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-canvas", path: "/design-system?section=canvas", waitFor: "main" },
 	{ id: "design-system-container", path: "/design-system?section=container", waitFor: "main" },
 	{ id: "design-system-files", path: "/design-system?section=files", waitFor: "[data-component='FileTree']" },
+	{ id: "design-system-settings", path: "/design-system?section=settings", waitFor: "[data-component='StackedBar']" },
 
 	// Marketing and auth: static pages that need no API.
 	{ id: "home", path: "/", waitFor: "[data-bid='scene-container']" },
@@ -278,6 +280,22 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Workspace settings']" }],
 	},
+	// The other tabs, each by its address (`?settings=<tab>`). The test stack's runner works in direct mode: Resources shows the disk and says why the rest is missing.
+	{ id: "workspace-settings-runner", path: "/:org/w/:workspace?settings=runner", waitFor: "[data-dialog='workspace-settings'] [data-runner-spec]", needsStack: true, as: "alex" },
+	{ id: "workspace-settings-resources", path: "/:org/w/:workspace?settings=resources", waitFor: "[data-dialog='workspace-settings'] [data-storage] [data-legend]", needsStack: true, as: "alex" },
+	{ id: "workspace-settings-processes", path: "/:org/w/:workspace?settings=processes", waitFor: "[data-dialog='workspace-settings'] :is([data-processes], [data-processes-unsupported], [data-processes-empty])", needsStack: true, as: "alex" },
+	{ id: "workspace-settings-projects", path: "/:org/w/:workspace?settings=projects", waitFor: "[data-dialog='workspace-settings'] [data-closed-projects]", needsStack: true, as: "alex" },
+	{ id: "workspace-settings-access", path: "/:org/w/:workspace?settings=access", waitFor: "[data-dialog='workspace-settings'] [data-access-members] [data-member]", needsStack: true, as: "alex" },
+	// Projects with something closed in it: a finished project closed from its done bar, then "Manage…" under Closed in the sidebar.
+	{
+		id: "workspace-settings-closed",
+		only: "desktop",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-dialog='workspace-settings'] [data-closed-project]",
+		needsStack: true,
+		as: "alex",
+		steps: [...closedWithoutRepo("Release notes"), { click: "[data-closed-section] button" }, { click: "[data-closed-manage]" }],
+	},
 	{
 		id: "org-workspaces-new",
 		path: "/:org",
@@ -433,12 +451,61 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 	},
 	{
-		id: "workspace-container-selected",
+		// A workspace block goes into a project from its action bar: "Link to project ▾" lists the projects (and the ones it is in already, to unlink from).
+		id: "workspace-link-menu",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-bid] [aria-label='Block actions'] >> text=Open project",
+		waitFor: "[role='menu'][aria-label='Projects'] [role='menuitem']",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid] >> text=drop to link" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid] >> text=Open questions" }, { click: "[aria-label='Block actions'] [data-action='link']" }],
+	},
+	{
+		// The badge of a block a project links is a button: the same menu, with "Unlink from …".
+		id: "workspace-link-badge",
+		path: "/:org/w/:workspace",
+		waitFor: "[role='menu'][aria-label='Projects'] [data-project-unlink]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] button[data-block-badge]" }, { click: "[data-canvas-layer] > [data-bid] button[data-block-badge] >> nth=0" }],
+	},
+	{
+		// The repo block's branch as a dropdown: the repository's branches, the one checked out marked.
+		id: "workspace-repo-branch",
+		path: "/:org/w/:workspace",
+		waitFor: "[role='dialog'][aria-label^='Branch of'] [data-branch]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] [data-repo-branch]" }, { click: "[data-canvas-layer] > [data-bid] [data-repo-branch]" }],
+	},
+	{
+		// The same on a phone, where the canvas and the spec take turns: the selection bar offers it too.
+		id: "project-take-into-workspace-mobile",
+		only: "mobile",
+		path: "/:org/w/:workspace/c/:container",
+		waitFor: "[data-project-selection-bar] [data-selection-action='take']",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-view='container'] [aria-label='Canvas or spec']" },
+			{ click: "[aria-label='Canvas or spec'] >> text=Canvas" },
+			{ waitFor: "[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid]" },
+			{ click: "[data-container-canvas] [aria-label='Canvas tools'] >> text=+ Block" },
+		],
+	},
+	{
+		// On a project's own canvas a block made there can go into the workspace: "Take into workspace" asks first.
+		id: "project-take-into-workspace",
+		only: "desktop",
+		path: "/:org/w/:workspace/c/:container",
+		waitFor: "[role='dialog'] >> text=Take into workspace",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid]" },
+			{ click: "[data-container-canvas] [aria-label='Canvas tools'] >> text=+ Block" },
+			{ waitFor: "[data-container-canvas] [aria-label='Block actions'] [data-action='take']" },
+			{ click: "[data-container-canvas] [aria-label='Block actions'] [data-action='take']" },
+		],
 	},
 	{
 		id: "workspace-expand-file",
@@ -449,12 +516,14 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid] >> text=FILE · RO" }, { click: "[aria-label='Block actions'] button >> nth=0" }],
 	},
 	{
+		// A project is deleted from its row in the sidebar (there is no frame on the canvas to delete it from).
 		id: "workspace-confirm-delete",
+		only: "desktop",
 		path: "/:org/w/:workspace",
 		waitFor: "[role='dialog'] >> text=Delete project",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid] >> text=drop to link" }, { click: "[aria-label='Block actions'] >> text=Delete…" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { hover: "[data-container-row] >> nth=0" }, { click: "[data-container-row] [data-row-action='menu'] >> nth=0" }, { click: "[role='menu'] >> text=Delete…" }],
 	},
 	{
 		id: "workspace-git-panel",
@@ -516,15 +585,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] >> text=Repo" }, { waitFor: "[role='dialog'][aria-label='Add a repository'] [role='option']" }, { click: "[data-repo-create]" }],
 	},
 	{
-		id: "workspace-setup-context",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-bid] >> text=Add a group",
-		needsStack: true,
-		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] >> text=Group" }, { waitFor: "[data-bid] input[placeholder='New group name']" }],
-	},
-	{
-		// A new group made from the toolbar, selected together with the seeded one: "Group" in the selection bar warns before nesting them.
+		// A new group made from the toolbar, selected together with everything else on the canvas (the seeded group among it): "Group" in the selection bar warns before nesting them.
 		id: "workspace-group-nest-warning",
 		path: "/:org/w/:workspace",
 		waitFor: "[role='dialog'] >> text=Nest anyway",
@@ -533,12 +594,24 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [
 			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
 			{ click: "[aria-label='Canvas tools'] >> text=Group" },
-			{ fill: ["[data-bid] input[placeholder='New group name']", "Shots {viewport}"] },
-			{ click: "[data-bid] button:text-is('Create')" },
+			{ fill: ["[data-bid] input[aria-label='Group name']", "Shots {viewport}"] },
+			{ press: "Enter" },
 			{ waitFor: "[data-bid] [data-group-title]:text-is('Shots {viewport}')" },
-			{ shiftClick: "[data-canvas-layer] > [data-bid] [data-group-title]:text-is('UI rules')" },
+			// Select all: on a phone the new group may lie over the seeded one, which could then not be clicked.
+			{ press: "Control+a" },
 			{ click: "[data-canvas] button[title^='Group the selected blocks']" },
 		],
+	},
+	{
+		// The Group tool: an empty group in a free place, straight into its name. Nothing is offered from other workspaces.
+		id: "workspace-group-tool",
+		// Each run leaves its group on the shared canvas: once is enough (the nesting warning above makes one on a phone).
+		only: "desktop",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-bid].shadow-selected input[aria-label='Group name']",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] >> text=Group" }],
 	},
 	{
 		// Ctrl/Cmd+G on two selected blocks: the new group with its name being typed.
@@ -720,5 +793,43 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		steps: [...closedWithoutRepo("Onboarding copy"), { click: "[aria-label='Show sidebar']" }, { click: "[data-closed-section] button" }, { click: "[data-closed-row] button >> nth=0" }],
+	},
+
+	// The header's switchers: the workspace crumb and the organization crumb are menu buttons.
+	{
+		id: "workspace-nav-workspaces",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-nav-switcher-panel] [role='menuitemradio']",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-bid]" }, { click: "[data-nav-switcher='workspace'] button" }],
+	},
+	{
+		id: "workspace-nav-orgs",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-nav-switcher-panel] [role='menuitemradio']",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-bid]" }, { click: "[data-nav-switcher='org'] button" }],
+	},
+	// A project's row with the pointer on it: its quick actions (start or stop, close, the menu).
+	{
+		id: "workspace-sidebar-row-actions",
+		only: "desktop",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-container-row] [data-row-actions]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-bid]" }, { hover: "[data-container-row] >> nth=0" }],
+	},
+	// The terminal's right-click menu: Copy, Paste, Select all, Clear.
+	{
+		id: "workspace-terminal-menu",
+		only: "desktop",
+		path: "/:org/w/:workspace",
+		waitFor: "[role='menu'][aria-label='Terminal']",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-bid]" }, { click: "footer button:has-text('Terminal')" }, { waitFor: "[data-terminal='workspace'] .xterm-rows" }, { rightClick: "[data-terminal='workspace']" }],
 	},
 ];

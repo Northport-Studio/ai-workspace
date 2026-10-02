@@ -8,6 +8,34 @@ import { TerminalClient } from "./client.ts";
 /** Reads a design token, e.g. `--color-bg-deep`, as the browser resolved it. */
 const token = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
+/** On a Mac the clipboard keys are ⌘C / ⌘V, and Ctrl+C / Ctrl+V stay the shell's. */
+export const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/** Puts text on the clipboard; where the browser refuses the async clipboard, the old copy command does it. */
+async function writeClipboard(text: string): Promise<boolean> {
+	try {
+		await navigator.clipboard.writeText(text);
+		return true;
+	} catch {
+		const area = document.createElement("textarea");
+		area.value = text;
+		area.setAttribute("readonly", "");
+		area.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+		document.body.appendChild(area);
+		const focused = document.activeElement as HTMLElement | null;
+		area.select();
+		let ok = false;
+		try {
+			ok = document.execCommand("copy");
+		} catch {
+			ok = false;
+		}
+		area.remove();
+		focused?.focus();
+		return ok;
+	}
+}
+
 /**
  * One terminal on screen: the xterm instance, the shell it is attached to on
  * the runner and the status line shown over it. Everyone with edit access
@@ -18,6 +46,10 @@ export class TerminalSession {
 	message = $state<string | null>("Starting shell…");
 	/** The status line offers Reconnect. */
 	canReconnect = $state(false);
+	/** A short confirmation shown over the terminal for a moment: "Copied". */
+	notice = $state<string | null>(null);
+	/** Text is selected in the terminal (Copy has something to copy). */
+	hasSelection = $state(false);
 
 	#term: Xterm | null = null;
 	#fit: FitAddon | null = null;
@@ -25,6 +57,9 @@ export class TerminalSession {
 	#observer: ResizeObserver | null = null;
 	#host: HTMLElement | null = null;
 	#disposed = false;
+	#noticeTimer: ReturnType<typeof setTimeout> | null = null;
+	/** The browser lets this page read the clipboard without asking. Otherwise the paste keys are left to the browser's own paste. */
+	#mayRead = false;
 
 	constructor(
 		private readonly workspaceId: string,
@@ -68,6 +103,9 @@ export class TerminalSession {
 			});
 			this.#client = client;
 			term.onData((data) => client.write(data));
+			term.onSelectionChange(() => (this.hasSelection = term.hasSelection()));
+			term.attachCustomKeyEventHandler((event) => this.#key(event));
+			this.#watchClipboardPermission();
 			term.onResize(({ cols, rows }) => client.resize(cols, rows));
 			client.connect(term.cols, term.rows);
 
@@ -110,6 +148,92 @@ export class TerminalSession {
 		}
 	}
 
+	// ── Clipboard ───────────────────────────────────────────────────────
+
+	#watchClipboardPermission(): void {
+		// Not every browser knows the permission by name; those keep to their own paste.
+		void navigator.permissions
+			?.query({ name: "clipboard-read" as PermissionName })
+			.then((status) => {
+				this.#mayRead = status.state === "granted";
+				status.onchange = () => (this.#mayRead = status.state === "granted");
+			})
+			.catch(() => {});
+	}
+
+	/**
+	 * Clipboard keys, before xterm turns them into input. Returning false keeps the key from the shell.
+	 * Copy: Ctrl+Shift+C always; Ctrl+C (⌘C on a Mac) when text is selected, so without a selection Ctrl+C is still the interrupt.
+	 * Paste: Ctrl+V (⌘V on a Mac) and Ctrl+Shift+V.
+	 */
+	#key(event: KeyboardEvent): boolean {
+		const key = event.key.toLowerCase();
+		if (event.altKey || (key !== "c" && key !== "v")) return true;
+		const plain = (MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) && !event.shiftKey;
+		const shifted = event.ctrlKey && event.shiftKey && !event.metaKey;
+		if (!plain && !shifted) return true;
+		if (key === "c") {
+			if (plain && !this.#term?.hasSelection()) return true;
+			// Swallowed on keyup too, and the browser's own shortcut (Ctrl+Shift+C opens the inspector) does not run.
+			event.preventDefault();
+			if (event.type === "keydown") void this.copy({ clear: plain });
+			return false;
+		}
+		if (this.#mayRead) {
+			event.preventDefault();
+			if (event.type === "keydown") void this.paste();
+		}
+		// Otherwise the key goes on to the browser, whose paste event xterm takes (no permission needed for that).
+		return false;
+	}
+
+	#say(text: string): void {
+		this.notice = text;
+		if (this.#noticeTimer) clearTimeout(this.#noticeTimer);
+		this.#noticeTimer = setTimeout(() => (this.notice = null), 1400);
+	}
+
+	/** Copies the selection. `clear` drops the selection afterwards, so the next Ctrl+C is the interrupt again. */
+	async copy(options: { clear?: boolean } = {}): Promise<boolean> {
+		const term = this.#term;
+		const text = term?.getSelection() ?? "";
+		if (!term || !text) return false;
+		const ok = await writeClipboard(text);
+		if (this.#disposed) return ok;
+		if (ok && options.clear) term.clearSelection();
+		this.#say(ok ? "Copied" : "The browser did not allow copying");
+		return ok;
+	}
+
+	/** Pastes the clipboard into the shell (as a bracketed paste when the program asked for that). False when the browser will not hand the clipboard over. */
+	async paste(): Promise<boolean> {
+		const term = this.#term;
+		if (!term) return false;
+		try {
+			const text = await navigator.clipboard.readText();
+			if (this.#disposed) return false;
+			if (text) term.paste(text);
+			term.focus();
+			return true;
+		} catch {
+			if (!this.#disposed) this.#say(`Press ${MAC ? "⌘V" : "Ctrl+V"} to paste`);
+			return false;
+		}
+	}
+
+	selectAll(): void {
+		this.#term?.selectAll();
+	}
+
+	/** Clears the screen and the scrollback; the line being typed stays. */
+	clear(): void {
+		this.#term?.clear();
+	}
+
+	focus(): void {
+		this.#term?.focus();
+	}
+
 	/** Fits the terminal to its box. Skipped while it is hidden (a 0×0 box would shrink the shell to nothing). */
 	#measure(): void {
 		const host = this.#host;
@@ -135,6 +259,7 @@ export class TerminalSession {
 
 	dispose(): void {
 		this.#disposed = true;
+		if (this.#noticeTimer) clearTimeout(this.#noticeTimer);
 		this.#observer?.disconnect();
 		this.#client?.dispose();
 		this.#term?.dispose();

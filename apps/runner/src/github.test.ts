@@ -1,9 +1,10 @@
 import { createHmac, generateKeyPairSync } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
 import { containerDir, repoDir, worktreeDir } from "./fs/layout.ts";
-import type { TestRunner } from "./testing/harness.ts";
+import { git, type TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
 
 let gh: FakeGithub;
@@ -157,6 +158,38 @@ describe("repositories", () => {
 		// Another org's repo id cannot be mounted here, and outsiders cannot read.
 		expect((await mallory.request(`/v1/workspaces/${wsId}/fs/files?${q}`)).status).toBe(404);
 	});
+
+	test("the reference clone is read-only on disk too, and can be put on another branch", async () => {
+		const clone = join(runner.test.runner.account(wsId).home, "repos", "atlas");
+		// Not just refused by the API: a shell in the workspace cannot write the files either. Git's own directory
+		// stays writable, because project worktrees keep their state there.
+		expect(statSync(join(clone, "README.md")).mode & 0o222).toBe(0);
+		expect(statSync(join(clone, "apps")).mode & 0o222).toBe(0);
+		expect(statSync(join(clone, ".git")).mode & 0o200).toBe(0o200);
+		expect(() => writeFileSync(join(clone, "README.md"), "edited")).toThrow();
+		expect(() => writeFileSync(join(clone, "new-file.txt"), "x")).toThrow();
+
+		// A branch that exists only on the remote.
+		await gh.git("northport/atlas", "branch", "release/2", "main");
+
+		const mounted = await alex.json<{ repos: { repo: { id: string }; branch: string }[] }>(`/v1/workspaces/${wsId}/repos`);
+		const repoId = mounted.repos[0]!.repo.id;
+		expect(mounted.repos[0]!.branch).toBe("main");
+		const switched = await alex.json<{ branch: string; head: string }>(`/v1/workspaces/${wsId}/repos/${repoId}/branch`, { method: "PUT", json: { branch: "release/2" } });
+		expect(switched.branch).toBe("release/2");
+		expect(await alex.json<{ branches: string[]; current: string }>(`/v1/workspaces/${wsId}/repos/${repoId}/branches`)).toMatchObject({ current: "release/2", branches: expect.arrayContaining(["main", "release/2"]) });
+		expect(await git(clone, "branch", "--show-current")).toBe("release/2");
+		expect(statSync(join(clone, "README.md")).mode & 0o222).toBe(0);
+		// Fetching again keeps it on that branch; a branch the remote does not have is refused and changes nothing.
+		await alex.json(`/v1/workspaces/${wsId}/repos/${repoId}/fetch`, { method: "POST", json: {} });
+		expect(await git(clone, "branch", "--show-current")).toBe("release/2");
+		expect((await alex.request(`/v1/workspaces/${wsId}/repos/${repoId}/branch`, { method: "PUT", json: { branch: "nope" } })).status).toBeGreaterThanOrEqual(400);
+		expect((await alex.json<{ repos: { branch: string }[] }>(`/v1/workspaces/${wsId}/repos`)).repos[0]!.branch).toBe("release/2");
+		expect((await mallory.request(`/v1/workspaces/${wsId}/repos/${repoId}/branch`, { method: "PUT", json: { branch: "main" } })).status).toBe(404);
+		// Back to the default for the rest of this file.
+		expect((await alex.json<{ branch: string }>(`/v1/workspaces/${wsId}/repos/${repoId}/branch`, { method: "PUT", json: { branch: "main" } })).branch).toBe("main");
+		expect(await git(clone, "branch", "--show-current")).toBe("main");
+	}, 60_000);
 
 	test("in a worktree: edit, commit as yourself, push with your token, open and merge a pull request", async () => {
 		// Containers arrive later; set one up directly on the runner the way container creation will.

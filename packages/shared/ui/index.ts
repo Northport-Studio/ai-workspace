@@ -6,3 +6,4 @@ export * from "./app.ts";
 export * from "./canvas.ts";
 export * from "./container.ts";
 export * from "./files.ts";
+export * from "./settings.ts";

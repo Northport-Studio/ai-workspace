@@ -32,13 +32,17 @@
 		width: number;
 		/** Fixed height in px; when omitted the content decides. The content fills a fixed height (`h-full`). */
 		height?: number;
-		/** Stacking order: frames (context, container) use 1, blocks 3. */
+		/** Stacking order: groups use 1, blocks 3. */
 		z?: number;
 		selected: boolean;
-		/** Caps tag at the top-right corner, e.g. `IN 2 CONTAINERS`. */
+		/** Caps tag at the top-right corner, e.g. `IN 2 PROJECTS`. */
 		badge?: string;
 		/** `amber` marks a block changed only in a container (`LOCAL EDIT`). */
 		badgeTone?: "accent" | "amber";
+		/** The badge was pressed: it is then a button (the projects that link the block hang from it). */
+		onbadge?: (anchor: HTMLElement) => void;
+		/** What the badge button does, for its tooltip and for assistive tech. */
+		badgeLabel?: string;
 		/** A drag is hovering this block and dropping would act on it. */
 		dropTarget?: boolean;
 		dimmed?: boolean;
@@ -66,6 +70,8 @@
 		selected,
 		badge,
 		badgeTone = "accent",
+		onbadge,
+		badgeLabel,
 		dropTarget = false,
 		dimmed = false,
 		dragging = false,
@@ -106,8 +112,24 @@
 	{#if toolbar}
 		<div data-nodrag="1" class="absolute -top-[40px] left-0 z-[6] cursor-default">{@render toolbar()}</div>
 	{/if}
-	{#if badge}
-		<span class={cx("pointer-events-none absolute -right-[6px] -top-[9px] z-[2] whitespace-nowrap rounded-[5px] px-[6px] py-[2px] font-mono text-[9.5px] font-semibold text-on-light", badgeTone === "amber" ? "bg-amber-solid" : "bg-accent-text")}>
+	<!-- Inside the top-right corner, clear of its grip; as a button it lies over the top edge's resize strip. A press on it that travels still moves the block. -->
+	{#if badge && onbadge}
+		<button
+			type="button"
+			data-block-badge
+			title={badgeLabel}
+			aria-label={badgeLabel ? `${badge}: ${badgeLabel}` : badge}
+			aria-haspopup="menu"
+			class={cx(
+				"absolute right-[12px] -top-[9px] z-[9] cursor-pointer whitespace-nowrap rounded-[5px] border-none px-[6px] py-[2px] font-mono text-[9.5px] font-semibold text-on-light hover:brightness-110 before:absolute before:-inset-[5px] before:content-['']",
+				badgeTone === "amber" ? "bg-amber-solid" : "bg-accent-text",
+			)}
+			onclick={(event) => onbadge(event.currentTarget)}
+		>
+			{badge}
+		</button>
+	{:else if badge}
+		<span data-block-badge class={cx("pointer-events-none absolute right-[12px] -top-[9px] z-[2] whitespace-nowrap rounded-[5px] px-[6px] py-[2px] font-mono text-[9.5px] font-semibold text-on-light", badgeTone === "amber" ? "bg-amber-solid" : "bg-accent-text")}>
 			{badge}
 		</span>
 	{/if}

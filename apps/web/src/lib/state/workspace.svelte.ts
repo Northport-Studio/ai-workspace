@@ -9,6 +9,7 @@ import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
 import { API_URL } from "#lib/env.ts";
 import { FILE_DRAG_TYPE } from "#lib/files/drag.ts";
 import { WorkspaceFiles, type AddedFile, type AddToCanvasOptions, type FileRef } from "#lib/files/files.svelte.ts";
+import { ConnectionHealth } from "#lib/realtime/health.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
@@ -112,6 +113,12 @@ export class WorkspaceSession {
 	readonly layout = new WorkspaceLayout();
 	/** What the file trees do with a file: put it on a canvas, copy or move it between a project and the workspace. */
 	readonly files = new WorkspaceFiles(this);
+	/** Ping times of this workspace's connection (browser ↔ API ↔ runner), and whether it is lagging. The footer shows it. */
+	readonly health = new ConnectionHealth(
+		hub,
+		() => this.#id,
+		() => this.ready && this.runnerOnline,
+	);
 
 	/** Set once the row is known. Plain on purpose: the canvas must not reopen its document each time the row is re-read. */
 	#id = "";
@@ -231,6 +238,15 @@ export class WorkspaceSession {
 		return !this.readOnly;
 	}
 
+	/**
+	 * The connection is not keeping up: no reply to a ping for over 12 s, the runner silent for over 20 s, or the socket
+	 * reconnecting. The canvases go read-only while it lasts, so nothing is typed into a connection that may lose it;
+	 * it clears with the next healthy reply.
+	 */
+	get lagging(): boolean {
+		return this.health.lagging;
+	}
+
 	get dirty(): string[] {
 		return this.history?.dirty ?? [];
 	}
@@ -299,6 +315,8 @@ export class WorkspaceSession {
 		this.containerState.onagentstart = () => this.showAgentWork();
 		hub.start();
 		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: () => this.#announce() }));
+		// Subscribed first, so the pongs say how this workspace's runner is doing.
+		this.#disposers.push(this.health.start());
 
 		const refresh = () => {
 			if (document.visibilityState === "visible") void this.refresh();
@@ -579,7 +597,11 @@ export class WorkspaceSession {
 		},
 		socket: hub,
 		get readOnly() {
-			return session.readOnly;
+			return session.readOnly || session.lagging;
+		},
+		// The connection is lagging: the canvas says so (and is read-only, see above) until pings are healthy again.
+		get lagging() {
+			return session.lagging;
 		},
 		// The canvas goes read-only on this at once, and reads its document again (see `CanvasState`).
 		get runnerOffline() {
@@ -603,27 +625,34 @@ export class WorkspaceSession {
 		toast: (text, tone) => session.toast(text, tone),
 		createSpec: (blocks, whole) => session.createSpec(blocks, whole, container),
 		openContainer: (id, slug) => session.openContainer(id, slug),
-		openTerminal: (slug) => session.openTerminal(slug),
 		askAbout: (ids) => session.askAbout(ids),
-		loadContexts: async () => {
-			const ws = session.workspace!;
-			return (await unwrap(api.GET("/v1/orgs/{org}/contexts", { params: { path: { org: ws.orgId }, query: { exclude: ws.id } } }))).contexts;
+		// The open projects and what each links: the workspace canvas counts its "IN N PROJECTS" badges from these.
+		get projects() {
+			return session.containers.map((item) => ({ id: item.id, slug: item.slug, title: item.title, links: item.links ?? [] }));
 		},
 		loadRepos: () => session.loadRepos(),
 		addRepo: (id, options) => session.addRepo(id, options),
 		get createRepo() {
 			return session.createRepo ?? undefined;
 		},
-		containerInfo: (id) => session.containerInfo(id),
+		// The branch a repository is read at is chosen on the workspace canvas; a project works in worktrees of its own.
+		loadBranches: container ? undefined : (id) => session.#repos().loadBranches(id),
+		setBranch: container ? undefined : (id, branch) => session.#repos().setBranch(id, branch),
 		selectionChanged: (blocks) => session.setSelection(blocks),
 		attach: (canvas) => session.files.attach(container, canvas),
 		fileDragType: FILE_DRAG_TYPE,
 		dropFile: (payload, at) => session.files.dropped(container, payload, at),
 		openFile: (path) => session.files.showFile(container ? { scope: "container", container } : { scope: "workspace" }, path),
-		deleteContainer: (id, slug) => session.deleteContainer(id, slug),
 		linkToContainer: async (id, blockIds) => {
 			const containers = session.containerState;
 			if (!containers || !(await containers.link(id, blockIds))) throw new Error(containers?.error ?? "The blocks could not be linked.");
+			// What the project links now, for the badges: read at once, not when the event about it arrives.
+			await containers.refresh(id);
+		},
+		unlinkFromContainer: async (id, blockId) => {
+			const containers = session.containerState;
+			if (!containers || !(await containers.unlink(id, blockId))) throw new Error(containers?.error ?? "The block could not be unlinked.");
+			await containers.refresh(id);
 		},
 		chatLog: (id) => session.containerState?.chatLog(id) ?? null,
 		// A page's own title, description and picture for a link block. Whatever goes wrong, the block just stays as it is.
@@ -634,12 +663,14 @@ export class WorkspaceSession {
 				return null;
 			}
 		},
-		// A tile dragged out of a project's frame onto the workspace canvas: the runner writes those blocks into the workspace.
-		takeFromContainer: container
-			? undefined
-			: async (id, blockIds) => {
-					await unwrap(api.POST("/v1/containers/{id}/sync-back", { params: { path: { id } }, body: { blockIds } }));
-				},
+		// "Take into workspace" on a project's own canvas: the runner writes those blocks into the workspace.
+		takeIntoWorkspace: container
+			? async (blockIds) => {
+					const target = session.containerState?.bySlug(container);
+					if (!target) throw new Error("The project is not open.");
+					await unwrap(api.POST("/v1/containers/{id}/sync-back", { params: { path: { id: target.id } }, body: { blockIds } }));
+				}
+			: undefined,
 		unlinkBlock: container
 			? async (blockId) => {
 					const containers = session.containerState;

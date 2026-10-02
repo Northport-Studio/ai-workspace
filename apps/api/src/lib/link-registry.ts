@@ -29,6 +29,9 @@ interface Connection {
 	capabilities: RunnerCapabilities;
 	version: string;
 	connectedAt: number;
+	/** When the runner last sent anything, and how long its last ping took to come back. */
+	lastFrameAt: number;
+	rttMs: number | null;
 }
 
 interface Pending {
@@ -111,8 +114,22 @@ export class LinkRegistry {
 			this.failRunner(runnerId, "superseded");
 			previous.socket.close(4009, "superseded by a newer connection");
 		}
-		this.connections.set(runnerId, { runnerId, socket, ...info, connectedAt: Date.now() });
+		this.connections.set(runnerId, { runnerId, socket, ...info, connectedAt: Date.now(), lastFrameAt: Date.now(), rttMs: null });
 		if (!previous) for (const l of this.statusListeners) void l(runnerId, true);
+	}
+
+	/** The runner said something; `rttMs` when it was the answer to a ping. */
+	heard(runnerId: string, socket: RunnerSocket, rttMs?: number): void {
+		const conn = this.connections.get(runnerId);
+		if (!conn || conn.socket !== socket) return;
+		conn.lastFrameAt = Date.now();
+		if (rttMs !== undefined) conn.rttMs = rttMs;
+	}
+
+	/** How the link to a runner is doing, or null when it is not connected. */
+	health(runnerId: string): { rttMs: number | null; quietMs: number } | null {
+		const conn = this.connections.get(runnerId);
+		return conn ? { rttMs: conn.rttMs, quietMs: Date.now() - conn.lastFrameAt } : null;
 	}
 
 	/** Drops a runner's connection (it was deleted, or its token revoked). */

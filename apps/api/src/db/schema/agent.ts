@@ -51,8 +51,10 @@ export const container = pgTable(
 		plan: jsonb("plan").$type<AgentTodo[]>().notNull().default([]),
 		criteriaDone: integer("criteria_done").notNull().default(0),
 		criteriaTotal: integer("criteria_total").notNull().default(0),
-		/** Its block on the workspace canvas, and the chat-log block beside it. */
+		/** A frame block older versions put on the workspace canvas. Removed the next time the container is read. */
 		blockId: text("block_id"),
+		/** Ids of the workspace blocks linked into it. */
+		links: jsonb("links").$type<string[]>().notNull().default([]),
 		chatLogBlockId: text("chat_log_block_id"),
 		provider: text("provider", { enum: PROVIDERS }),
 		model: text("model"),

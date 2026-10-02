@@ -43,6 +43,8 @@ interface Ctr {
 	error: string | null;
 	chatId: string;
 	chatLogBlockId: string | null;
+	/** Ids of the workspace blocks linked into it. */
+	links: string[];
 	closedAt: string | null;
 	criteria: { done: number; total: number };
 	repos: { slug: string; commits: number; dirty: number; pushed: boolean; worktreeRemoved: boolean; pr: { number: number; state: string } | null }[];
@@ -53,8 +55,8 @@ const createContainer = (title: string, instructions: string) => e2e.api<Ctr>("a
 /** A block drawn on the canvas itself (not a tile inside a container block). */
 const top = (page: Page, scope = "[data-canvas-layer]") => page.locator(`${scope} > [data-bid]`);
 const note = (page: Page, text: string) => top(page).filter({ has: page.locator(".paper-doc") }).filter({ hasText: text });
-/** The project's frame on the workspace canvas. */
-const containerBlock = (page: Page, title: string) => top(page).filter({ hasText: "PROJECT" }).filter({ hasText: /(drop|release) to link/ }).filter({ hasText: title });
+/** A project's frame on the workspace canvas, as there used to be. There is none: a project is a row in the sidebar. */
+const projectFrames = (page: Page) => top(page).filter({ hasText: "PROJECT" }).filter({ hasText: /(drop|release) to link|PROJECT CANVAS|LINKED FROM THE WORKSPACE/ });
 const chatLogBlock = (page: Page, title: string) => top(page).filter({ hasText: "CHAT LOG" }).filter({ hasText: title });
 const row = (page: Page, slug: string) => page.locator(`[data-sidebar='left'] [data-container-row='${slug}']`);
 /** A project under "Closed" in the sidebar (the section has to be unfolded first). */
@@ -157,10 +159,11 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await toast(alex, "the agent is writing spec.md").waitFor(T);
 			idA = (await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugA}`)).id;
 
-			// The other person, on the workspace canvas, gets the project's frame and the row. No chat log: that goes on the canvas when someone asks for it.
-			await containerBlock(hannah, TITLE_A).waitFor(T);
-			await fit(hannah);
+			// The other person, on the workspace canvas, gets the row in the sidebar and nothing on the canvas: no frame for the project, and no chat log (that goes on the canvas when someone asks for it).
 			await row(hannah, slugA).waitFor(T);
+			await fit(hannah);
+			expect(await projectFrames(hannah).count()).toBe(0);
+			expect(await top(hannah).filter({ hasText: TITLE_A }).count()).toBe(0);
 			expect(await row(hannah, slugA).innerText()).not.toContain("CONTAINER");
 			expect(await hannah.locator("[data-sidebar='left']").innerText()).toMatch(/PROJECTS · \d+/);
 
@@ -176,7 +179,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await top(alex, CTR_CANVAS).filter({ hasText: "Bulk select in the asset library" }).first().waitFor(T);
 			await top(alex, CTR_CANVAS).filter({ hasText: "Support thread #4471" }).first().waitFor(T);
 			expect(await alex.locator("[data-view='container']").innerText()).toContain(`atlas @ ctr/${slugA}`);
-			await until("the project's frame says DRAFT for the other person", () => containerBlock(hannah, TITLE_A).innerText(), (t) => t.includes("DRAFT"));
+			await until("the project's row says DRAFT for the other person", () => row(hannah, slugA).innerText(), (t) => t.includes("DRAFT"));
 			// The toolbar calls it a project, and nothing put its conversation on the canvas.
 			expect(await alex.locator("[data-view='container']").innerText()).toContain("PROJECT");
 			expect(await chatLogBlock(hannah, TITLE_A).count()).toBe(0);
@@ -213,13 +216,15 @@ describe("a project from selection to merged pull request, then closed, reopened
 	);
 
 	test(
-		"a block dropped on the container is linked without moving; edited in the container it is a LOCAL EDIT until synced; Discard drops later edits",
+		"a block dropped on the project's row in the sidebar is linked without moving; edited in the container it is a LOCAL EDIT until synced; Discard drops later edits",
 		journey("spec-link-sync", pages, async () => {
 			await alex.getByRole("button", { name: "← Workspace" }).click();
 			await alex.waitForSelector(CANVAS_READY, T);
 			await fit(alex);
 			const source = note(alex, "Open questions").first();
-			const target = containerBlock(alex, TITLE_A);
+			const sourceId = (await source.getAttribute("data-bid"))!;
+			// There is no frame to drop it on: the project's row in the sidebar takes it.
+			const target = alex.locator(`[data-sidebar='left'] [data-project-drop="${idA}"]`);
 			const from = await boxOf(source);
 			const to = await boxOf(target);
 			// Grab the note by its label row, away from its text and checkboxes.
@@ -227,10 +232,13 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await alex.mouse.down();
 			await alex.mouse.move(from.x + from.width / 2 + 20, from.y + 30, { steps: 4 });
 			await alex.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
-			await until("the container shows its drop state", () => target.locator("> div").first().getAttribute("class"), (c) => !!c && /(^|\s)border-accent(\s|$)/.test(c));
+			await until("the row shows its drop state", () => target.getAttribute("data-project-drop-over"), (v) => v === "");
+			expect(await alex.locator("[data-project-drop-hint]").innerText()).toContain(`Release to link it into ${TITLE_A}`);
 			await alex.mouse.up();
 			await toast(alex, "Linked to").waitFor(T);
-			await containerBlock(alex, TITLE_A).filter({ hasText: "Open questions" }).waitFor(T);
+			await until("the project links the note", () => containerOf(idA), (c) => c.links.includes(sourceId));
+			// The drop linked it; it did not open the project.
+			expect(new URL(alex.url()).pathname).not.toContain("/c/");
 			await note(alex, "Open questions").filter({ hasText: "IN 1 PROJECT" }).first().waitFor(T);
 			// Linking keeps the block where it was.
 			const after = await boxOf(note(alex, "Open questions").first());
@@ -328,7 +336,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// +/− arrive with the fresh numbers.
 			await until("additions in the toolbar", () => alex.locator("[data-view='container']").innerText(), (text) => /\+[1-9]\d*/.test(text));
 			// The other person sees it finished too.
-			await until("DONE on the other person's canvas", () => containerBlock(hannah, TITLE_A).innerText(), (t) => t.includes("DONE"));
+			expect(await projectFrames(hannah).count()).toBe(0);
 			await until("DONE in the other person's sidebar", () => row(hannah, slugA).innerText(), (t) => t.includes("DONE"));
 		}),
 		120_000,
@@ -459,7 +467,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await toast(alex, `Closed "${TITLE_A}"`).waitFor(T);
 			for (const page of pages()) {
 				await until("the row goes", () => row(page, slugA).count(), (n) => n === 0);
-				await until("the project's frame goes", () => containerBlock(page, TITLE_A).count(), (n) => n === 0);
+				expect(await projectFrames(page).count()).toBe(0);
 				// Folded away under the projects: "Closed · 1".
 				await until("the closed section counts it", () => closedCount(page), (n) => n === 1);
 				expect(await closedSection(page).innerText()).toContain("CLOSED · 1");
@@ -504,7 +512,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await specEditor(hannah).innerText()).toContain("Typed by Alex in the spec.");
 			await row(alex, slugA).waitFor(T);
 			await fit(alex);
-			await containerBlock(alex, TITLE_A).waitFor(T);
+			// Back as a row; reopening puts no frame on the canvas either.
+			expect(await projectFrames(alex).count()).toBe(0);
 			for (const page of pages()) await until("nothing is listed as closed", () => closedCount(page), (n) => n === 0);
 			expect((await containerOf(idA)).closedAt).toBeNull();
 		}),
@@ -526,7 +535,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await toast(alex, `Deleted project "${TITLE_A}"`).waitFor(T);
 			for (const page of pages()) {
 				await until("the row goes", () => row(page, slugA).count(), (n) => n === 0);
-				await until("the project's frame goes", () => containerBlock(page, TITLE_A).count(), (n) => n === 0);
+				expect(await projectFrames(page).count()).toBe(0);
 				// Deleted is not closed: nothing to reopen.
 				expect(await closedCount(page)).toBe(0);
 			}
@@ -679,10 +688,9 @@ describe("the other ways a project can go", () => {
 			await closing.getByRole("button", { name: "Cancel" }).click();
 			await closing.waitFor({ state: "detached", ...T });
 
-			const block = containerBlock(alex, "Bulk select for assets");
-			const at = await boxOf(block);
-			await alex.mouse.click(at.x + at.width / 2, at.y + 14);
-			await alex.locator("[aria-label='Block actions']").getByRole("button", { name: "Delete…" }).click();
+			await row(alex, seeded.slug).hover();
+			await row(alex, seeded.slug).getByRole("button", { name: "Actions for Bulk select for assets" }).click();
+			await alex.getByRole("menu", { name: "Actions for Bulk select for assets" }).getByRole("menuitem", { name: "Delete…" }).click();
 			const confirm = alex.locator("[role='dialog']").filter({ hasText: 'Delete project "Bulk select for assets"?' });
 			await confirm.getByRole("button", { name: "Delete project" }).click();
 			await confirm.getByRole("button", { name: "Delete anyway" }).waitFor(T);
@@ -691,7 +699,7 @@ describe("the other ways a project can go", () => {
 			expect((await containerOf(seeded.id)).status).toBe("done");
 			await confirm.getByRole("button", { name: "Delete anyway" }).click();
 			await until("the forced delete", () => row(alex, seeded.slug).count(), (n) => n === 0);
-			await until("its block goes", () => containerBlock(alex, "Bulk select for assets").count(), (n) => n === 0);
+			expect(await projectFrames(alex).count()).toBe(0);
 		}),
 		120_000,
 	);
@@ -721,16 +729,17 @@ describe("the other ways a project can go", () => {
 			await e2e.api("alex", `/v1/containers/${idB}/stop`, { json: {} });
 			await hannah.waitForSelector("[data-view='container'][data-container-status='draft']", T);
 
-			// On the canvas the container block offers a viewer no Delete, and Create spec is off.
+			// On the workspace canvas the project's row offers a viewer no actions (no Close, no Delete), a block cannot be linked into a project, and Create spec is off.
 			await backToCanvas(hannah);
 			await fit(hannah);
-			const block = containerBlock(hannah, "Slow task");
-			const at = await boxOf(block);
-			await hannah.mouse.click(at.x + at.width / 2, at.y + 14);
+			await row(hannah, slugB).hover();
+			expect(await row(hannah, slugB).getByRole("button", { name: /^(Actions for|Close project|Stop agent)/ }).count()).toBe(0);
+			await note(hannah, "Open questions").first().click({ position: { x: 120, y: 10 } });
 			const actions = hannah.locator("[aria-label='Block actions']");
 			await actions.waitFor(T);
-			expect(await actions.getByRole("button").allInnerTexts()).not.toContain("Delete…");
-			expect(await actions.getByRole("button", { name: "Open project" }).count()).toBe(1);
+			expect(await actions.getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI"]);
+			expect(await hannah.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
+			expect(await hannah.locator("[data-canvas-layer] button[data-block-badge]").count()).toBe(0);
 			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
 			// The API agrees.
 			for (const path of [`/v1/containers/${idB}/start`, `/v1/containers/${idB}/stop`]) {
@@ -1189,7 +1198,7 @@ describe("a project without a repository, and a project started from another pro
 			await alex.waitForURL(new RegExp(`/w/${e2e.seeded.workspace!.slug}$`), T);
 			await alex.waitForSelector(CANVAS_READY, T);
 			await until("the row goes for the other person", () => row(hannah, plain.slug).count(), (n) => n === 0);
-			await until("the frame goes for the other person", () => containerBlock(hannah, "Research notes").count(), (n) => n === 0);
+			expect(await projectFrames(hannah).count()).toBe(0);
 			await unfoldClosed(hannah);
 			await closedRow(hannah, plain.slug).waitFor(T);
 			expect(filesOf(`**/uploads/${plain.slug}/findings.md`).length).toBe(1);
@@ -1208,7 +1217,7 @@ describe("a project without a repository, and a project started from another pro
 			await toast(hannah, 'Reopened "Research notes"').waitFor(T);
 			await row(alex, plain.slug).waitFor(T);
 			await fit(alex);
-			await containerBlock(alex, "Research notes").waitFor(T);
+			expect(await projectFrames(alex).count()).toBe(0);
 			// Its files came back with it.
 			expect(filesOf(`**/${plain.slug}/findings.md`).filter((file) => !file.includes("/uploads/") && !file.includes("/.archived/")).length).toBe(1);
 		}),

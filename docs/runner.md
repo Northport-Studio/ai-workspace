@@ -250,7 +250,10 @@ Inside a box the workspace account always exists (the runner mounts a small
 read-only `passwd` and `group`), so `whoami` prints `yws-…` and `~` is
 `/home/yws-…`: the workspace home, whatever its path on the host. (The home
 is also mounted at its host path, which the runner uses for its own
-commands and which keeps git's absolute worktree pointers valid.)
+commands and which keeps git's absolute worktree pointers valid.) The
+container's hostname is the workspace's slug, and a terminal opened from the
+app shows `alex@asset-library:~$` — who opened it and where — rather than
+the POSIX account and the container id.
 
 ## Where things live
 
@@ -267,6 +270,43 @@ commands and which keeps git's absolute worktree pointers valid.)
 
 `RUNNER_DATA_DIR` defaults to `/var/lib/yard` as root on Linux and to
 `~/.yard` everywhere else.
+
+## Limits, usage and processes
+
+A workspace can be given ceilings in its settings (Resources): CPU cores
+and memory. They apply to **each** of its containers — the workspace's own
+and every project's — as `docker run --cpus` and `--memory` (swap is capped
+at the same value, so a container over its memory limit is slowed down or
+loses its largest process; the machine does not start swapping for it).
+A container keeps what it was started with: new limits take effect the next
+time it starts, which the runner arranges by stopping the workspace's idle
+containers when the setting changes.
+
+- **Storage is reported, not capped.** A workspace home is a directory on
+  the host, mounted into its containers; Docker has no per-directory quota.
+  Put the data directory on a filesystem with project quotas (XFS, ext4) if
+  a hard cap is needed.
+- **GPU is all or nothing** per workspace (Use GPU).
+- **Direct mode has no limits and no usage numbers**: without a container
+  there is no boundary to measure or enforce at. Disk usage is still shown.
+
+The same settings page shows what the containers use (`docker stats`), the
+size of each part of the home, and the processes inside a container, with a
+button to end one. The runner sends `TERM`, then `KILL` two seconds later.
+
+## Reference clones are read-only
+
+A repository mounted in a workspace is cloned to `~/repos/<name>` for
+reading: the explorer, highlights and agents' research. Its files are made
+read-only on disk (everything except `.git`, which project worktrees write
+to), so an edit from a terminal fails with "Permission denied". The files
+belong to the workspace user, who could change the mode back on purpose;
+this prevents accidents, it is not a security boundary. Changes are made in
+a project, whose worktree is a normal writable checkout on its own branch.
+
+The repo block's branch menu puts the clone on another branch of the remote
+(`repo.checkout`); projects created afterwards start from that branch and
+their pull requests go back to it.
 
 ## Screenshots and the virtual display
 

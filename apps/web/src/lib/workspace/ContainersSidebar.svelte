@@ -4,8 +4,9 @@
 	 * and, folded away under them, the projects that were closed (each can be reopened, or deleted for good).
 	 */
 	import { Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
-	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { containerProgress, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import FilesPanel from "#lib/files/FilesPanel.svelte";
+	import { openSettings } from "#lib/settings/tabs.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "./time.ts";
 
@@ -37,6 +38,25 @@
 		if (closedOpen) void projects?.loadClosed();
 	}
 
+	/** Quick action: the agent stops, and the project is a draft again. */
+	async function stop(container: ContainerDto) {
+		if (!projects) return;
+		if (await projects.stop(container.id)) session.toast(`Stopped the agent of "${container.title}" · back to draft`);
+		else session.toast(projects.error ?? "The agent could not be stopped.", "error");
+	}
+
+	/** Quick action: start the work on a draft, or go on with work the agent stopped short of. */
+	async function start(container: ContainerDto) {
+		if (!projects) return;
+		if (!(await projects.start(container.id))) session.toast(projects.error ?? "The agent could not be started.", "error");
+	}
+
+	/** What starting would be for this project right now; null when it is not the next step. */
+	function startLabel(container: ContainerDto): string | null {
+		if (container.agentState === "running" || container.agentState === "awaiting_input") return null;
+		return container.status === "draft" ? "Start working" : container.status === "ready" ? "Resume" : null;
+	}
+
 	async function reopen(container: ContainerDto) {
 		if (!projects) return;
 		if (await projects.reopen(container.id)) {
@@ -55,7 +75,10 @@
 	<SidebarWorkspaceRow name={workspace.name} blockCount={session.blockCount} active={session.view === "canvas"} onselect={onworkspace} />
 	<SidebarSectionLabel label={`PROJECTS · ${containers.length}`} />
 	{#each containers as container (container.id)}
-		<div class="contents" data-container-row={container.slug} data-status={container.status} data-agent={container.agentState}>
+		{@const progress = containerProgress(container)}
+		{@const starts = canEdit ? startLabel(container) : null}
+		{@const busy = !!projects?.isBusy(container.id)}
+		<div class="contents" data-container-row={container.slug} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source}>
 			<SidebarContainerRow
 				title={container.title}
 				status={container.status}
@@ -64,7 +87,15 @@
 				additions={container.additions}
 				deletions={container.deletions}
 				active={session.view === container.slug}
+				{progress}
+				caption={progress?.current ?? (container.status === "creating" && container.agentState === "running" ? "writing spec.md" : undefined)}
+				{busy}
+				dropId={container.id}
 				onselect={() => session.openContainer(container.id, container.slug)}
+				onstop={canEdit && container.status === "ready" && container.agentState === "running" ? () => void stop(container) : undefined}
+				onstart={starts ? () => void start(container) : undefined}
+				startLabel={starts ?? undefined}
+				onclose={canEdit ? () => session.closeContainer(container.id, container.slug) : undefined}
 				onmenu={canEdit ? (anchor) => (menu = menu?.container.id === container.id ? null : { container, anchor }) : undefined}
 			/>
 		</div>
@@ -90,6 +121,8 @@
 					/>
 				</div>
 			{/each}
+			<!-- Sizes, "Delete all" and the rest live in the workspace settings. -->
+			<button type="button" class="mx-[6px] self-start rounded-[5px] border-none bg-transparent px-[4px] py-[2px] font-mono text-[10px] text-fg-5 transition-colors duration-100 hover:text-fg-2" data-closed-manage onclick={() => openSettings("projects")}>Manage…</button>
 		{/if}
 	{/if}
 

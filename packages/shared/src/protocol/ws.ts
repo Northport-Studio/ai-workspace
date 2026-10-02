@@ -7,7 +7,8 @@ import { z } from "zod";
 
 export const ClientSub = z.object({ type: z.literal("sub"), channel: z.string() });
 export const ClientUnsub = z.object({ type: z.literal("unsub"), channel: z.string() });
-export const ClientPing = z.object({ type: z.literal("ping") });
+/** `t` is the sender's clock, echoed back so it can time the round trip. */
+export const ClientPing = z.object({ type: z.literal("ping"), t: z.number().optional() });
 export const ClientPresence = z.object({
 	type: z.literal("presence"),
 	workspaceId: z.string(),
@@ -46,7 +47,16 @@ export const ServerEvent = z.object({
 });
 export const ServerSubAck = z.object({ type: z.literal("sub.ok"), channel: z.string() });
 export const ServerSubError = z.object({ type: z.literal("sub.error"), channel: z.string(), code: z.string() });
-export const ServerPong = z.object({ type: z.literal("pong") });
+/**
+ * `runners`: for each workspace this socket is subscribed to, how its runner
+ * is doing as the API sees it — the last ping round trip to it, and how long
+ * since it last said anything. Null when the workspace has no runner online.
+ */
+export const ServerPong = z.object({
+	type: z.literal("pong"),
+	t: z.number().optional(),
+	runners: z.record(z.string(), z.object({ rttMs: z.number().nullable(), quietMs: z.number() }).nullable()).optional(),
+});
 export const ServerHello = z.object({ type: z.literal("hello"), userId: z.string() });
 
 export const ServerMessage = z.discriminatedUnion("type", [

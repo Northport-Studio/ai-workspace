@@ -17,6 +17,7 @@ export { default as HistoryList, type HistoryCommit } from "./app/HistoryList.sv
 export { default as MarketingNav, type NavLink } from "./app/MarketingNav.svelte";
 export { default as MemberRow } from "./app/MemberRow.svelte";
 export { default as ModelPicker, type PickerAgent, type PickerModel } from "./app/ModelPicker.svelte";
+export { default as NavSwitcher, type NavSwitcherAction, type NavSwitcherItem } from "./app/NavSwitcher.svelte";
 export { default as NotificationItem, type NotificationKind } from "./app/NotificationItem.svelte";
 export { default as OfflineBanner } from "./app/OfflineBanner.svelte";
 export { default as OrgSwitcher, type OrgOption } from "./app/OrgSwitcher.svelte";

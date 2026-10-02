@@ -3,7 +3,8 @@
 	import { MediaQuery } from "svelte/reactivity";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AppHeader, AvatarStack, Button, OfflineBanner, ResizeHandle, SidebarToggle, Spinner, StageTracker } from "@yard/shared/ui";
+	import { isOrgAdmin } from "@yard/shared";
+	import { AppHeader, AvatarStack, Button, NavSwitcher, OfflineBanner, ResizeHandle, SidebarToggle, Spinner, StageTracker } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
@@ -11,10 +12,13 @@
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { closeSettings, openSettings, parseSettingsTab, SETTINGS_PARAM } from "#lib/settings/tabs.ts";
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import BottomArea from "#lib/workspace/BottomArea.svelte";
 	import ChatSidebar from "#lib/workspace/ChatSidebar.svelte";
 	import ContainersSidebar from "#lib/workspace/ContainersSidebar.svelte";
+	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
+	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
 	import NotificationsMenu from "#lib/workspace/NotificationsMenu.svelte";
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
@@ -32,7 +36,8 @@
 
 	let session = $state.raw<WorkspaceSession | null>(null);
 	let shareOpen = $state(false);
-	let settingsOpen = $state(false);
+	// The settings dialog is open when the address says so (`?settings=resources`), on the tab it names.
+	const settingsTab = $derived(parseSettingsTab(page.url.searchParams.get(SETTINGS_PARAM)));
 
 	// Small windows: the sidebars lie over the canvas instead of squeezing it.
 	const overlay = new MediaQuery(`max-width: ${OVERLAY_BELOW - 1}px`);
@@ -45,7 +50,6 @@
 			if (session && session.orgSlug === wantedOrg && (session.workspace ? session.workspace.slug === wanted : session.slug === wanted)) return;
 			session?.dispose();
 			shareOpen = false;
-			settingsOpen = false;
 			const user = auth.user!;
 			const next = new WorkspaceSession(wantedOrg, wanted, { id: user.id, name: user.name, email: user.email });
 			session = next;
@@ -112,13 +116,39 @@
 		return state === "running" || session.chat.running ? ("running" as const) : null;
 	});
 
+	// The header's switchers: the person's organizations, and this organization's workspaces (kept live while a workspace is open).
+	const nav = new WorkspaceNav(
+		() => org.org?.id,
+		() => orgSlug,
+	);
+	$effect(() => {
+		if (org.org?.id) return nav.workspaces.watch();
+	});
+	// Runner state only matters while the "New workspace" dialog is open.
+	$effect(() => {
+		if (nav.newOpen && org.org?.id) return nav.runners.watch();
+	});
+	const orgAdmin = $derived(isOrgAdmin(org.org?.role));
+	/** What the hidden left sidebar holds: how many open projects, and whether an agent among them is at work or waiting for an answer. */
+	const projectCount = $derived(session?.containers.length ?? 0);
+	const projectActivity = $derived.by(() => {
+		const list = session?.containers ?? [];
+		if (list.some((container) => container.agentState === "awaiting_input")) return "waiting" as const;
+		return list.some((container) => container.agentState === "running") ? ("running" as const) : null;
+	});
+
+	async function createWorkspace(name: string, runnerId: string, useGpu: boolean) {
+		const href = await nav.create(name, runnerId, useGpu);
+		if (href) await goto(href);
+	}
+
 	function saved(ws: WorkspaceDto) {
-		settingsOpen = false;
+		// The new address has no `?settings=`: going there closes the dialog too.
 		if (ws.slug !== slug) void goto(`/${orgSlug}/w/${ws.slug}`, { replaceState: true });
+		else void closeSettings();
 	}
 
 	function archived() {
-		settingsOpen = false;
 		toasts.show("Archived · runtime stopped, files kept in storage");
 		void goto(`/${orgSlug}`);
 	}
@@ -141,6 +171,7 @@
 			</div>
 		{:else}
 			<AppHeader
+				homeHref="/{orgSlug}"
 				orgName={org.org?.name ?? orgSlug}
 				orgHref="/{orgSlug}"
 				workspaceName={workspace.name}
@@ -148,11 +179,46 @@
 				runnerOnline={session.runnerOnline}
 				containerTitle={session.openContainerDto?.title}
 				onshare={() => (shareOpen = true)}
-				onsettings={() => (settingsOpen = true)}
+				onsettings={() => openSettings("general")}
 			>
 				{#snippet center()}<div class="hidden items-center gap-[6px] min-[560px]:flex"><StageTracker stages={STAGES} current={stage} /></div>{/snippet}
 				{#snippet presence()}<span data-presence><AvatarStack people={session!.everyone} /></span>{/snippet}
 				{#snippet actions()}<NotificationsMenu />{/snippet}
+				{#snippet orgSwitcher()}
+					<span class="flex min-w-0 flex-[0_1_auto]" data-nav-switcher="org">
+						<NavSwitcher
+							label={org.org?.name ?? orgSlug}
+							title="Switch organization"
+							tone="muted"
+							tiles
+							class="max-w-[160px] max-[699px]:max-w-[74px]"
+							items={nav.orgItems(auth.orgs, org.org)}
+							currentId={org.org?.id ?? ""}
+							actions={orgAdmin ? [{ id: "settings", label: "Organization settings", href: `/${orgSlug}/settings` }] : []}
+							open={nav.menu === "org"}
+							ontoggle={(open) => nav.toggle("org", open)}
+							onselect={() => {}}
+						/>
+					</span>
+				{/snippet}
+				{#snippet workspaceSwitcher()}
+					<span class="flex min-w-[48px] flex-[1_1_auto]" data-nav-switcher="workspace">
+						<NavSwitcher
+							label={workspace.name}
+							title="Switch workspace"
+							class="max-w-[260px]"
+							items={nav.workspaceItems(workspace, projectActivity === "running")}
+							currentId={workspace.id}
+							actions={nav.workspaceActions(true)}
+							loading={!nav.workspaces.loaded}
+							empty="No workspaces yet."
+							open={nav.menu === "workspace"}
+							ontoggle={(open) => nav.toggle("workspace", open)}
+							onselect={() => {}}
+							onaction={(id) => id === "new" && nav.openNew()}
+						/>
+					</span>
+				{/snippet}
 			</AppHeader>
 
 			{#if workspace.status === "ready" && !session.runnerOnline}
@@ -171,7 +237,7 @@
 					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--edge-left:{layout.leftOpen ? 0 : EDGE}px;--edge-right:{layout.rightOpen ? 0 : EDGE}px" data-content>
 						<!-- Before the view in the document, so the keyboard reaches them first; drawn above its top row. -->
 						{#if !layout.leftOpen}
-							<div class="absolute left-[10px] z-20" style="top:{edgeTop}px"><SidebarToggle side="left" label="Show sidebar" open={false} floating onclick={() => layout.toggleLeft()} /></div>
+							<div class="absolute left-[10px] z-20" style="top:{edgeTop}px"><SidebarToggle side="left" label="Show sidebar" open={false} floating count={projectCount} countLabel={`${projectCount} open ${projectCount === 1 ? "project" : "projects"}`} activity={projectActivity} onclick={() => layout.toggleLeft()} /></div>
 						{/if}
 						{#if !layout.rightOpen}
 							<div class="absolute right-[10px] z-20" style="top:{edgeTop}px"><SidebarToggle side="right" label="Show chat" open={false} floating activity={chatActivity} onclick={() => layout.setRightOpen(true)} /></div>
@@ -222,10 +288,24 @@
 			{#if shareOpen}
 				<ShareDialog {session} orgName={org.org?.name ?? orgSlug} onclose={() => (shareOpen = false)} />
 			{/if}
-			{#if settingsOpen}
-				<SettingsDialog {session} onsaved={saved} onarchived={archived} onclose={() => (settingsOpen = false)} />
+			{#if settingsTab}
+				<SettingsDialog
+					{session}
+					tab={settingsTab}
+					ontab={(tab) => openSettings(tab)}
+					onsaved={saved}
+					onarchived={archived}
+					onshare={async () => {
+						await closeSettings();
+						shareOpen = true;
+					}}
+					onclose={() => closeSettings()}
+				/>
 			{/if}
 			<ContainerDialogs {session} />
+			{#if nav.newOpen}
+				<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} runnersHref="/{orgSlug}/runners" busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
+			{/if}
 		{/if}
 	{/key}
 </div>

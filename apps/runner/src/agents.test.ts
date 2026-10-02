@@ -264,9 +264,10 @@ describe("containers", () => {
 		expect(created).toMatchObject({ slug: "bulk-select", title: "Bulk select", status: "creating", createdBy: { id: alex.id } });
 		expect(created.repos).toMatchObject([{ slug: "atlas", mode: "worktree", branch: "ctr/bulk-select", base: "origin/main", pr: null }]);
 
-		// Its frame is on the workspace canvas, linked to the note, with the chat log beside it.
+		// It is not a block on the workspace canvas (the sidebar lists it); what it links is kept on the project.
 		const blocks = await workspaceDoc<ReturnType<typeof readBlocks>>((doc) => readBlocks(doc));
-		expect(blocks.find((b) => b.id === created.blockId)).toMatchObject({ type: "container", containerId: created.id, slug: "bulk-select", links: [noteId] });
+		expect(blocks.some((b) => b.type === "container")).toBe(false);
+		expect(created).toMatchObject({ blockId: null, links: [noteId] });
 		// The conversation is not put on the canvas by itself; exporting it places one chat-log block, once.
 		expect(blocks.some((b) => b.type === "chatlog")).toBe(false);
 		const exported = await alex.json<Container>(`/v1/containers/${created.id}/chat-log-block`, { method: "POST" });
@@ -313,7 +314,7 @@ describe("containers", () => {
 		expect(await alex.json<unknown>(`/v1/containers/${first.id}/links`, { json: { blockIds: [extra] } })).toEqual({ copied: 1 });
 		const ctrDoc = docIds.container(wsId, "bulk-select");
 		await until(async () => (await rooms().read(ctrDoc, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === extra))), 5000, "the linked card");
-		expect(await workspaceDoc<string[]>((doc) => (readBlocks(doc).find((b) => b.id === first.blockId) as { links: string[] }).links)).toEqual([noteId, extra]);
+		expect((await container(first.id)).links).toEqual([noteId, extra]);
 
 		await rooms().edit(ctrDoc, runner.runnerId, (doc) => {
 			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(noteId)), "# Bulk select\n\nSelect many assets at once, with Undo.\n", "test");
@@ -326,6 +327,16 @@ describe("containers", () => {
 
 		await alex.json(`/v1/containers/${first.id}/links/${extra}`, { method: "DELETE" });
 		await until(async () => !(await rooms().read(ctrDoc, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === extra))), 5000, "the card to go");
+		expect((await container(first.id)).links).toEqual([noteId]);
+
+		// A project made by an older version still has a frame on the canvas holding its links: reading it moves
+		// the links onto the project and takes the frame away.
+		const frame = await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => addBlock(doc, { type: "container", x: 900, y: 900, title: "Bulk select", containerId: first.id, slug: "bulk-select", links: [extra] }).id);
+		await (stack.api.deps.containers as unknown as { set(id: string, values: { blockId: string }): Promise<unknown> }).set(first.id, { blockId: frame });
+		const listed = (await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers.find((c) => c.id === first.id)!;
+		expect(listed).toMatchObject({ blockId: null, links: [noteId, extra] });
+		expect(await workspaceDoc<boolean>((doc) => readBlocks(doc).some((b) => b.type === "container"))).toBe(false);
+		await alex.json(`/v1/containers/${first.id}/links/${extra}`, { method: "DELETE" }).catch(() => {});
 	});
 
 	test("Start working: the agent implements the spec, its plan is shown, and the starter is told when it is done", async () => {
@@ -358,6 +369,10 @@ describe("containers", () => {
 		expect((await alex.json<{ unread: number }>("/v1/notifications")).unread).toBe(1);
 		await alex.json("/v1/notifications/read-all", { method: "POST" });
 		expect((await alex.json<{ unread: number }>("/v1/notifications")).unread).toBe(0);
+		// Clearing empties the caller's list, and only theirs.
+		expect((await alex.json<{ notifications: Notification[] }>("/v1/notifications")).notifications.length).toBeGreaterThan(0);
+		await alex.json("/v1/notifications/clear", { method: "POST" });
+		expect((await alex.json<{ notifications: Notification[] }>("/v1/notifications")).notifications).toEqual([]);
 	}, 90_000);
 
 	test("Done: push, open pull requests and merge them as yourself, then delete the container", async () => {
@@ -460,6 +475,14 @@ describe("containers", () => {
 		for (const res of [await say(alex, created.chatId, "still there?"), await alex.request(`/v1/containers/${created.id}/start`, { json: {} })]) {
 			expect([res.status, ((await res.json()) as { code: string }).code]).toEqual([409, "container_closed"]);
 		}
+		// Closing a project whose agent is still working stops the agent; nobody has to stop it first.
+		const busy = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Long one\n@@sleep 20000" } });
+		await until(async () => !!(await chatOf(alex, busy.chatId)).live, 15_000, "the agent to be working");
+		expect((await alex.json<Container>(`/v1/containers/${busy.id}/close?force=true`, { method: "POST" })).closedAt).toBeTruthy();
+		await until(async () => !(await chatOf(alex, busy.chatId)).live, 15_000, "the agent to stop");
+		// Every closed project can be cleared out at once, by an owner.
+		expect((await hannah.request(`/v1/workspaces/${wsId}/containers/purge-closed`, { method: "POST" })).status).toBe(403);
+
 		// A closed project can also be deleted for good; its archived directory goes to trash with it.
 		const scrap = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Scratch pad" } });
 		await until(async () => (await container(scrap.id)).status === "draft", 30_000, "the scratch draft");
@@ -467,19 +490,36 @@ describe("containers", () => {
 		expect(existsSync(join(home, ".archived", scrap.slug))).toBe(true);
 		expect((await alex.request(`/v1/containers/${scrap.id}`, { method: "DELETE" })).status).toBe(200);
 		expect(existsSync(join(home, ".archived", scrap.slug))).toBe(false);
-		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers.map((c) => c.id)).toEqual([created.id]);
+		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers.map((c) => c.id)).toEqual([busy.id, created.id]);
 
 		// Reopening brings back the directory, the worktree on its branch, and the frame on the canvas.
 		const reopened = await alex.json<Container>(`/v1/containers/${created.id}/reopen`, { method: "POST" });
 		expect(reopened).toMatchObject({ closedAt: null, status: "draft" });
-		expect(reopened.blockId).toBeTruthy();
+		expect(reopened.blockId).toBeNull();
 		expect(readFileSync(join(dir(created.slug), "spec.md"), "utf8")).toContain("# Upload flow");
 		expect(await git(join(dir(created.slug), "atlas"), "branch", "--show-current")).toBe(`ctr/${created.slug}`);
-		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers).toEqual([]);
+		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers.map((c) => c.id)).toEqual([busy.id]);
 
-		expect((await alex.request(`/v1/containers/${created.id}?force=true`, { method: "DELETE" })).status).toBe(200);
+		// Close it again, and clear out everything that is closed.
+		await alex.json(`/v1/containers/${created.id}/close?force=true`, { method: "POST" });
+		expect(await alex.json<{ deleted: number }>(`/v1/workspaces/${wsId}/containers/purge-closed`, { method: "POST" })).toEqual({ deleted: 2 });
+		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers).toEqual([]);
+		expect(existsSync(join(home, ".archived", created.slug))).toBe(false);
+		expect((await alex.request(`/v1/containers/${created.id}`)).status).toBe(404);
 		expect(existsSync(dir(created.slug))).toBe(false);
 		expect(existsSync(join(home, "repos", "atlas", ".git"))).toBe(true);
+	}, 90_000);
+
+	test("a project starts from the branch the workspace reads the repository at, and its pull request goes back there", async () => {
+		await gh.git("northport/atlas", "branch", "release/2", "main");
+		const switched = await alex.json<{ branch: string }>(`/v1/workspaces/${wsId}/repos/${atlasId}/branch`, { method: "PUT", json: { branch: "release/2" } });
+		expect(switched.branch).toBe("release/2");
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Patch the release", repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		expect(made.repos[0]).toMatchObject({ base: "origin/release/2", branch: `ctr/${made.slug}` });
+		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		expect(await git(join(dir(made.slug), "atlas"), "merge-base", "HEAD", "origin/release/2")).toBe(await git(join(home, "repos", "atlas"), "rev-parse", "origin/release/2"));
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+		await alex.json(`/v1/workspaces/${wsId}/repos/${atlasId}/branch`, { method: "PUT", json: { branch: "main" } });
 	}, 90_000);
 
 	test("an account the provider rejects is marked expired, and the chat says so", async () => {

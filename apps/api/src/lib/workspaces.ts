@@ -11,6 +11,11 @@ type RunnerRow = typeof runner.$inferSelect;
 
 const RESERVED = new Set(["settings", "runners", "new"]);
 
+export const limitsOf = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb">) => ({ cpus: row.limitCpus, memoryMb: row.limitMemoryMb });
+
+/** What a runner is told about a workspace: who it is for, whether it gets the GPU, its ceilings, and what its boxes call themselves. */
+export const provisionParams = (row: WorkspaceRow) => ({ workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu, limits: limitsOf(row), hostname: row.slug.slice(0, 63) });
+
 /** Everything about workspaces that is not an HTTP handler: DTOs, provisioning, and what runner events mean. */
 export class Workspaces {
 	/** workspaceId → where it lives. Runner events are frequent, so this avoids a query per event. */
@@ -41,6 +46,7 @@ export class Workspaces {
 			defaultEffort: row.defaultEffort,
 			useGpu: row.useGpu,
 			deleteWorktreesWhenDone: row.deleteWorktreesWhenDone,
+			limits: limitsOf(row),
 			blockCount: row.blockCount,
 			repoCount: extra.repoCount ?? 0,
 			containerCount: extra.containerCount ?? 0,
@@ -87,6 +93,11 @@ export class Workspaces {
 		this.placement.set(row.id, { runnerId: row.runnerId, orgId: row.orgId });
 	}
 
+	/** The runner a workspace is on, when that is already known without asking the database. */
+	runnerOfCached(workspaceId: string): string | null {
+		return this.placement.get(workspaceId)?.runnerId ?? null;
+	}
+
 	forget(workspaceId: string): void {
 		this.placement.delete(workspaceId);
 	}
@@ -126,7 +137,7 @@ export class Workspaces {
 		const { links } = this.deps;
 		if (!row.runnerId) return;
 		try {
-			const account = await links.call(row.runnerId, "workspace.provision", { workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu }, { timeoutMs: 180_000 });
+			const account = await links.call(row.runnerId, "workspace.provision", provisionParams(row), { timeoutMs: 180_000 });
 			if (options.restore) {
 				await links.call(row.runnerId, "workspace.restore", { workspaceId: row.id }, { timeoutMs: 15 * 60_000 });
 				// Files are back; clones, worktrees and container boxes are made again around them.
@@ -155,7 +166,7 @@ export class Workspaces {
 		const sourceId = row.runnerId;
 		if (!sourceId) return;
 		try {
-			await links.call(target.id, "workspace.provision", { workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu && (links.capabilities(target.id)?.gpu.length ?? 0) > 0 }, { timeoutMs: 180_000 });
+			await links.call(target.id, "workspace.provision", { ...provisionParams(row), gpu: row.useGpu && (links.capabilities(target.id)?.gpu.length ?? 0) > 0 }, { timeoutMs: 180_000 });
 			await this.copy(row.id, sourceId, target.id);
 			const updated = await this.set(row.id, { runnerId: target.id, status: "ready", error: null, archivedAt: null });
 			if (updated) this.announce(updated);

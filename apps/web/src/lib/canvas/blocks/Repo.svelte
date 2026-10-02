@@ -1,9 +1,11 @@
 <script lang="ts">
 	import type { BlockOf } from "@yard/shared/canvas";
-	import { RepoBlock, type RepoBlockRow } from "@yard/shared/ui";
+	import { untrack } from "svelte";
+	import { BranchPicker, Popover, RepoBlock, type RepoBlockRow } from "@yard/shared/ui";
 	import { repoTrees } from "#lib/code/repo-tree.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
+	import { RepoBranchState } from "../repo-branch.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -40,6 +42,26 @@
 		return () => clearInterval(timer);
 	});
 
+	// ── Branch ──────────────────────────────────────────────────────────
+	// svelte-ignore state_referenced_locally
+	const branches = new RepoBranchState(canvas, () => block);
+	/** The branch button, which the list hangs from. */
+	let branchAnchor = $state<HTMLElement | null>(null);
+
+	// The list belongs to someone who can switch: it goes when the canvas turns read-only under it.
+	$effect(() => {
+		if (canvas.readOnly && branches.open) branches.close();
+	});
+
+	// Someone else switched the branch (the block says so): what this tab has read of the repository is the old branch's.
+	let seenBranch = untrack(() => block.branch);
+	$effect(() => {
+		const branch = block.branch;
+		if (branch === seenBranch) return;
+		seenBranch = branch;
+		untrack(() => branches.reread());
+	});
+
 	// A block someone made taller has room for the top of the file tree; one that sizes itself stays the short card.
 	const tall = $derived(canvas.fixedHeight(block) !== undefined);
 	const top = $derived(tall && !canvas.host.snapshot && mounted?.status === "ready" ? repoTrees.get(canvas.host.workspaceId, block.slug) : null);
@@ -55,7 +77,31 @@
 	worktrees={sources.worktreesOf(block.repoId)}
 	syncing={cloning}
 	error={failed ? (mounted?.error ?? "The repository could not be cloned.") : null}
+	onbranch={branches.available && !canvas.host.snapshot
+		? (anchor) => {
+				branchAnchor = anchor;
+				branches.toggle();
+			}
+		: undefined}
+	branchDisabled={branches.disabled}
+	branchOpen={branches.open}
+	switching={branches.switching}
 	{rows}
 	{rowsNote}
 	onexplore={() => canvas.openRepo(block.id)}
 />
+
+{#if branches.open}
+	<Popover anchor={branchAnchor} placement="bottom-start" width={248} padding={0} gap={6} label="Branch of {block.title}" onclose={() => branches.close()}>
+		<BranchPicker
+			branches={branches.branches}
+			current={branches.current}
+			loading={branches.loading}
+			searchable={branches.searchable}
+			query={branches.query}
+			error={branches.error}
+			onquery={(value) => (branches.query = value)}
+			onpick={(branch) => void branches.pick(branch)}
+		/>
+	</Popover>
+{/if}

@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	import type { IconName } from "../icons.ts";
 
-	/** A block shown small: inside a group, or inside a project's frame on the workspace canvas. */
+	/** A block shown small: inside a group, or on a project's card. */
 	export interface BlockTileItem {
 		id: string;
 		kind: "note" | "image" | "link" | "file" | "repo" | "code" | "group";
@@ -14,7 +14,7 @@
 		meta?: string;
 		/** It is being dragged out of the box right now. */
 		lifted?: boolean;
-		/** In a project's frame: the block was linked in from the workspace. */
+		/** On a project's card: the block was linked in from the workspace. */
 		linked?: boolean;
 	}
 

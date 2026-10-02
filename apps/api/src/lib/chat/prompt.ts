@@ -81,7 +81,6 @@ You are the agent for the Yard workspace “${input.workspaceName}”, running i
 
 - canvas/ — the notes on the workspace canvas, one Markdown file each. A new \`.md\` file you create here appears on the canvas as a note; editing a file edits the note live.
 - uploads/ — images and files people attached.
-- contexts/ — reusable context groups.
 - repos/ — read-only reference clones of the workspace's repositories:
 ${repos}
 - Every other directory in \`~\` is a project with its own agent. Leave those alone.

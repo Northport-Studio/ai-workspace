@@ -11,7 +11,6 @@
 	import Spinner from "../Spinner.svelte";
 
 	interface Props {
-		kind: "repo" | "context";
 		title: string;
 		options: SetupOption[];
 		/** Options are still being fetched. */
@@ -36,15 +35,15 @@
 		oncancel: () => void;
 	}
 
-	let { kind, title, options, loading = false, busy = false, busyText = "Working…", error = null, disabled = false, emptyText, newValue, newPlaceholder, newLabel, onpick, onnewinput, oncreate, oncancel }: Props = $props();
+	let { title, options, loading = false, busy = false, busyText = "Working…", error = null, disabled = false, emptyText, newValue, newPlaceholder, newLabel, onpick, onnewinput, oncreate, oncancel }: Props = $props();
 
 	const locked = $derived(busy || disabled);
 </script>
 
-<!-- A block like any other: it moves by its label row and by anything that is not a field. -->
+<!-- The repository placeholder older canvases still hold (the Repo menu of the toolbar replaced it). A block like any other: it moves by its label row and by anything that is not a field. -->
 <div class="flex h-full flex-col gap-[8px] rounded-[12px] border-[1.5px] border-dashed border-accent/55 bg-surface-3 p-[12px] leading-[normal]">
 	<div class="flex flex-none items-center gap-[8px]">
-		<Badge class="px-[5px]!">{kind === "repo" ? "REPO" : "GROUP"}</Badge>
+		<Badge class="px-[5px]!">REPO</Badge>
 		<span class="min-w-0 flex-1 text-[13px] font-semibold">{title}</span>
 		<button type="button" aria-label="Cancel" class="border-none bg-transparent px-[6px] py-[1px] font-sans text-[13.33px] text-fg-4 hover:text-fg" onclick={() => oncancel()}>×</button>
 	</div>

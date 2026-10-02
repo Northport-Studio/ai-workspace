@@ -109,6 +109,8 @@ export async function startE2E(): Promise<E2E> {
 			await stack.stop();
 			await server.stop(true);
 			rmSync(copy, { recursive: true, force: true });
+			// A workspace's reference clones are read-only on disk (the runner makes them so): writable again, or they cannot be removed.
+			Bun.spawnSync(["chmod", "-R", "u+w", stack.dataDir]);
 			rmSync(stack.dataDir, { recursive: true, force: true });
 		},
 	};

@@ -112,6 +112,25 @@ export class NotificationsState {
 			return false;
 		}
 	}
+
+	/** Empties the list for good (read or not). Comes back with an error toast when the API refuses. */
+	async clear(): Promise<boolean> {
+		const before = { items: this.items, unread: this.unread };
+		this.items = [];
+		this.unread = 0;
+		try {
+			await unwrap(api.POST("/v1/notifications/clear"));
+			return true;
+		} catch (err) {
+			// Ones that arrived meanwhile stay in front of what is put back.
+			const kept = new Set(before.items.map((item) => item.id));
+			const arrived = this.items.filter((item) => !kept.has(item.id));
+			this.items = [...arrived, ...before.items];
+			this.unread = before.unread + arrived.filter((item) => !item.readAt).length;
+			toasts.show(errorText(err), "error");
+			return false;
+		}
+	}
 }
 
 /** One list for the whole tab: every bell shows the same thing. */

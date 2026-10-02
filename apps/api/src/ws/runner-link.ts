@@ -60,6 +60,7 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 
 		async message(ws: ServerWebSocket<WsData>, data, raw) {
 			data.lastFrameAt = Date.now();
+			if (data.socket && data.greeted) deps.links.heard(data.runnerId, data.socket);
 			let parsed: ReturnType<typeof LinkMessage.safeParse>;
 			try {
 				parsed = LinkMessage.safeParse(JSON.parse(typeof raw === "string" ? raw : raw.toString("utf8")));
@@ -88,7 +89,7 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 			}
 
 			if (message.type === "ping") return data.socket!.send({ type: "pong", t: message.t });
-			if (message.type === "pong") return;
+			if (message.type === "pong") return deps.links.heard(data.runnerId, data.socket!, Math.max(0, Date.now() - message.t));
 			await deps.links.receive(data.runnerId, message);
 		},
 

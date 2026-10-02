@@ -104,7 +104,12 @@ export const CodeBlock = z.object({
 	to: z.number().int().optional(),
 });
 /** A group, as the product calls it. The type keeps its first name. */
-export const ContextBlock = z.object({ ...base, type: z.literal("context"), title: z.string(), /** Set when imported from another workspace. */ source: z.string().optional() });
+export const ContextBlock = z.object({ ...base, type: z.literal("context"), title: z.string(), /** Old documents: the workspace a group was once copied from. Nothing reads it; a group is only a grouping of blocks. */ source: z.string().optional() });
+/**
+ * Old documents only: a project used to have a frame on the workspace canvas. Nothing makes one any more and no
+ * canvas draws one (the API removes it the next time it touches the project); the type stays so such a document
+ * still parses. What a project links is `Container.links` on the API.
+ */
 export const ContainerBlock = z.object({
 	...base,
 	type: z.literal("container"),
@@ -115,7 +120,10 @@ export const ContainerBlock = z.object({
 	links: z.array(z.string()).default([]),
 });
 export const ChatLogBlock = z.object({ ...base, type: z.literal("chatlog"), containerId: z.string(), title: z.string() });
-/** A placeholder that asks which repo or context to add; replaced by the real block once chosen. */
+/**
+ * A placeholder that asks which repository to add; replaced by the repo block once chosen. Old documents may hold
+ * one of kind `context` (it used to offer groups of other workspaces): that one is read as an empty group, see `upgradeBlock`.
+ */
 export const SetupBlock = z.object({ ...base, type: z.literal("setup"), kind: z.enum(["repo", "context"]) });
 
 export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock]);
@@ -196,13 +204,27 @@ export function blockTitle(block: Block): string {
 		case "code":
 			return block.path.split("/").pop() ?? block.path;
 		case "setup":
-			return block.kind === "repo" ? "Add a repository" : "Add a group";
+			return block.kind === "repo" ? "Add a repository" : "Group";
 		case "chatlog":
 			return `Chat log · ${block.title}`;
 		default:
 			return block.title;
 	}
 }
+
+/**
+ * A block as it is understood today. A group placeholder from an older document (a `setup` block of kind
+ * `context`, which offered the groups of other workspaces) is an empty group: same id, same place. The document
+ * itself changes the next time the block is written (moved, renamed, filled).
+ */
+export function upgradeBlock(block: Block): Block {
+	if (block.type !== "setup" || block.kind !== "context") return block;
+	const { type: _type, kind: _kind, w: _w, h: _h, ...rest } = block;
+	return { ...rest, type: "context", title: "Group", w: DEFAULT_WIDTH.context, h: DEFAULT_HEIGHT.context };
+}
+
+/** Drawn on a canvas. A project's frame from an older document is not: projects are listed in the sidebar. */
+export const isOnCanvas = (block: Block): boolean => block.type !== "container";
 
 /** Blocks that can be selected as context for a spec or a chat message. */
 export const isContextual = (block: Block): boolean => block.type !== "container" && block.type !== "setup" && block.type !== "chatlog";

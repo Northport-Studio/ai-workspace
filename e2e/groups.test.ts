@@ -1,15 +1,19 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { Glob } from "bun";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { $, Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc, type OpenCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
-import { type E2E, startE2E, until } from "./harness.ts";
+import { type E2E, snapshotFailure, startE2E, until } from "./harness.ts";
 import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, toast, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
- * Groups, a project's frame showing that project's own canvas, the
- * repository placeholder older canvases still hold, and what the canvas does
- * the moment the runner is gone. One journey: each test builds on what the
- * one before left on the canvas.
+ * Groups, projects without a frame on the canvas (linked into from a block's
+ * actions, taken out of on the project's own canvas), the placeholders older
+ * canvases still hold, a repo block's branch, and what the canvas does the
+ * moment the runner is gone. One journey: each test builds on what the one
+ * before left on the canvas.
  */
 let e2e: E2E;
 let alex: Page;
@@ -19,7 +23,18 @@ let workspaceId: string;
 let workspaceDoc: OpenCanvasDoc;
 /** The seeded project's own canvas document. */
 let projectDoc: OpenCanvasDoc;
-const ids = { brief: "", questions: "", thread: "", rules: "", container: "", research: "" };
+const ids = { brief: "", questions: "", thread: "", rules: "", repo: "", research: "" };
+/** The seeded project ("Bulk select for assets"), and one made in this journey. */
+let seededProject: { id: string; slug: string };
+const SEEDED_TITLE = "Bulk select for assets";
+interface Ctr {
+	id: string;
+	slug: string;
+	title: string;
+	status: string;
+	agentState: string;
+	links: string[];
+}
 
 const OFFLINE = "The runner is offline — changes cannot be saved right now";
 const NESTING = "Groups inside groups are harder to follow";
@@ -42,10 +57,20 @@ afterAll(async () => {
 });
 
 const both = () => [alex, hannah];
+/** Blocks on the workspace canvas itself. */
+const TOP_BLOCKS = "[data-canvas-layer] > [data-bid]";
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
 const tiles = (page: Page, id: string) => byId(page, id).locator("[data-context-item]").allInnerTexts();
 const tile = (page: Page, groupId: string, text: string) => byId(page, groupId).locator("[data-context-item]", { hasText: text }).first();
-const projectTile = (page: Page, blockId: string) => byId(page, ids.container).locator(`[data-project-item="${blockId}"]`);
+/** A block's `IN N PROJECTS` badge, or "" when it has none. */
+const badge = (page: Page, id: string) => byId(page, id).locator("[data-block-badge]").innerText({ timeout: 500 }).catch(() => "");
+/** The projects menu ("Link to project ▾", or a block's badge). */
+const projectsMenu = (page: Page) => page.getByRole("menu", { name: "Projects" });
+const projectRow = (page: Page, slug: string) => page.locator(`[data-sidebar='left'] [data-container-row='${slug}']`);
+const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
+/** The offline pill at the top of a canvas. */
+const pill = (page: Page) => page.locator("[data-canvas-offline-pill]");
+const cursorOf = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).cursor);
 const groupButton = (page: Page) => page.locator("[data-canvas]").getByTitle(/^Group the selected blocks/);
 const chip = (page: Page) => page.locator("[data-canvas-status]");
 const dialog = (page: Page, name: string | RegExp) => page.getByRole("dialog", { name });
@@ -121,7 +146,7 @@ const centre = async (locator: Locator) => {
 	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
 
-describe("groups, project frames, the old repository placeholder and a runner that goes away", () => {
+describe("groups, projects without a frame, the old placeholders, a repo's branch and a runner that goes away", () => {
 	test(
 		"Ctrl+G puts the selected blocks in a new group, named on the spot; Ctrl+Shift+G takes them out where the group was; each is one undo step",
 		journey("groups-group-ungroup", both, async () => {
@@ -129,7 +154,8 @@ describe("groups, project frames, the old repository placeholder and a runner th
 			ids.questions = await idOf(alex, "Open questions");
 			ids.thread = await idOf(alex, "support.northport.dev");
 			ids.rules = await idOf(alex, "UI rules");
-			ids.container = await idOf(alex, "drop to link");
+			ids.repo = await idOf(alex, "Explore & extract files");
+			seededProject = e2e.seeded.container!;
 			// The toolbar and the badge call it a group.
 			expect(await tools(alex).getByRole("button", { name: "Group" }).count()).toBe(1);
 			expect(await tools(alex).getByRole("button", { name: "Context" }).count()).toBe(0);
@@ -178,7 +204,7 @@ describe("groups, project frames, the old repository placeholder and a runner th
 			// Ungroup: the group goes, its blocks are on the canvas from where the group was, and selected.
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.research);
-			expect(await byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Rename", "Ungroup", "Delete"]);
+			expect(await byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Rename", "Ungroup", "Link to project", "Delete"]);
 			const group = await posOf(alex, ids.research);
 			await alex.keyboard.press("Control+Shift+G");
 			for (const page of both()) {
@@ -323,110 +349,415 @@ describe("groups, project frames, the old repository placeholder and a runner th
 	);
 
 	test(
-		"a project's frame shows that project's own canvas, live; a tile dragged out comes into the workspace, and a workspace block dropped on the frame is linked in",
-		journey("groups-project-frame", both, async () => {
-			const frame = (page: Page) => byId(page, ids.container);
-			for (const page of both()) {
-				const text = await until("the frame shows the project's canvas", () => frame(page).innerText(), (t) => t.includes("PROJECT CANVAS · 2 BLOCKS"));
-				expect(text).toContain("PROJECT");
-				expect(text).not.toContain("CONTAINER");
-				expect(await frame(page).locator("[data-project-canvas]").getAttribute("data-project-canvas")).toBe("live");
-				// The two blocks the project was made from, marked as linked.
-				expect(await frame(page).locator("[data-project-item] [data-linked]").count()).toBe(2);
-			}
-
-			// Something made inside the project (as its agent would): it shows in the frame at once, and is not marked.
-			const found = projectDoc.add({ type: "note", x: 300, y: 320, title: "", by: "Agent" }, "## Agent findings\n\nShift-range needs a visible anchor.\n");
-			const reviewed = projectDoc.add({ type: "context", x: 600, y: 320, title: "Review notes", by: "Agent" });
-			const focus = projectDoc.add({ type: "note", x: 0, y: 0, title: "", parent: reviewed, by: "Agent" }, "**Check the focus ring**\n\nOn the last selected row.\n");
-			for (const page of both()) {
-				await until("the frame follows the project's canvas", () => frame(page).innerText(), (t) => t.includes("PROJECT CANVAS · 4 BLOCKS"));
-				const made = await projectTile(page, found).innerText();
-				expect(made).toContain("Agent findings");
-				expect(made).toContain("Shift-range needs a visible anchor.");
-				expect(await projectTile(page, found).locator("[data-linked]").count()).toBe(0);
-				const group = await projectTile(page, reviewed).innerText();
-				expect(group).toContain("GROUP");
-				expect(group).toContain("1 block");
-			}
-			expect(await byId(alex, found).count()).toBe(0);
-
-			// Dragged out onto the workspace canvas: it asks, and Cancel leaves the workspace alone.
-			const before = await topCount(alex);
-			const free = await emptySpot(alex);
-			await carry(alex, await centre(projectTile(alex, found)), free);
-			await until("the ghost says where it would go", () => alex.locator("[data-drop-ghost]").innerText().catch(() => ""), (t) => t.includes("Agent findings") && t.includes("Release to take it into the workspace"));
-			await alex.mouse.up();
-			const take = dialog(alex, 'Take "Agent findings" into the workspace?');
-			await take.waitFor({ timeout: 5000 });
-			await take.getByRole("button", { name: "Cancel" }).click();
-			await take.waitFor({ state: "detached", timeout: 5000 });
-			expect(await topCount(alex)).toBe(before);
-			// The frame did not move, and nothing was selected away from it.
-			expect(await selectionOf(alex)).toEqual([ids.container]);
-
-			await carry(alex, await centre(projectTile(alex, found)), free);
-			// Where the canvas is when it is let go: the block is brought fully into view afterwards.
-			const view = await viewOf(alex);
-			await alex.mouse.up();
-			await take.waitFor({ timeout: 5000 });
-			await take.getByRole("button", { name: "Take into workspace" }).click();
-			await take.waitFor({ state: "detached", timeout: 15_000 });
-			for (const page of both()) {
-				await until("the block is on the workspace canvas", () => byId(page, found).count(), (n) => n === 1, 15_000);
-				await until("with its text", () => byId(page, found).innerText(), (t) => t.includes("Agent findings") && t.includes("Shift-range needs a visible anchor."));
-				// It is still on the project's canvas, now marked as being in the workspace too.
-				await until("the tile is marked", () => projectTile(page, found).locator("[data-linked]").count(), (n) => n === 1);
-			}
-			const area = await boxOf(alex.locator("[data-canvas]"));
-			await until("it is where it was let go", () => posOf(alex, found), (p) => p.x === Math.round((free.x - area.x - view.x) / view.zoom - 24) && p.y === Math.round((free.y - area.y - view.y) / view.zoom - 16));
-			expect(await selectionOf(alex)).toEqual([found]);
-			// The runner holds it in both places: the workspace's canvas and the project's.
-			await until("the runner has the note in the workspace and in the project", () => runnerFiles("**/canvas/*.md"), (all) => all.filter((c) => c.includes("Agent findings")).length === 2, 15_000);
-
-			// A group made in the project comes out with what is inside it.
-			const spot = await emptySpot(alex);
-			await carry(alex, await centre(projectTile(alex, reviewed)), spot);
-			await alex.mouse.up();
-			const takeGroup = dialog(alex, 'Take "Review notes" into the workspace?');
-			await takeGroup.waitFor({ timeout: 5000 });
-			expect(await takeGroup.innerText()).toContain("The group and the 1 block inside it");
-			await takeGroup.getByRole("button", { name: "Take into workspace" }).click();
-			for (const page of both()) {
-				await until("the group is on the workspace canvas", () => byId(page, reviewed).count(), (n) => n === 1, 15_000);
-				await until("with its block inside", () => tiles(page, reviewed), (t) => t.length === 1 && t[0]!.includes("Check the focus ring"));
-				expect(await byId(page, focus).count()).toBe(0);
-			}
-
-			// A block linked from the workspace and changed in the project: dragging it out syncs it back.
-			projectDoc.update(ids.thread, { title: "Support thread #4471 · triaged" } as never);
-			await until("the frame shows the project's version", () => projectTile(alex, ids.thread).innerText(), (t) => t.includes("triaged"));
-			expect(await byId(alex, ids.thread).innerText()).not.toContain("triaged");
-			const at = await posOf(alex, ids.thread);
-			await carry(alex, await centre(projectTile(alex, ids.thread)), await emptySpot(alex));
-			await alex.mouse.up();
-			const sync = dialog(alex, 'Sync "Support thread #4471 · triaged" back to the workspace?');
-			await sync.waitFor({ timeout: 5000 });
-			await sync.getByRole("button", { name: "Sync back" }).click();
-			for (const page of both()) await until("the workspace block has the project's version", () => byId(page, ids.thread).innerText(), (t) => t.includes("Support thread #4471 · triaged"), 15_000);
-			// It stays where it was on the workspace canvas.
-			expect(await posOf(alex, ids.thread)).toEqual(at);
-			await toast(alex, 'Synced "Support thread #4471 · triaged" back to the workspace.').waitFor({ timeout: 5000 });
-
-			// The other way still works: a workspace block dropped on the frame is linked into the project.
+		"a project is a row in the sidebar, not a frame on the canvas: blocks go into it from “Link to project”, come out by their badge, and can be dropped on its row",
+		journey("groups-project-links", both, async () => {
 			await alex.keyboard.press("Escape");
-			const box = await boxOf(frame(alex));
-			await carry(alex, await grip(byId(alex, ids.research)), { x: box.x + box.width / 2, y: box.y + box.height - 60 });
-			await until("the frame shows its drop state", () => frame(alex).innerText(), (t) => t.includes("release to link"));
-			await alex.mouse.up();
-			await toast(alex, "Linked to Bulk select for assets").waitFor({ timeout: 15_000 });
+			const before = { count: await topCount(alex), layout: await layout(alex) };
+			// Nothing on the canvas is a project. (A chat log names its project; it is the conversation, not the project.)
+			const noFrame = async (page: Page) => {
+				expect(await page.locator("[data-canvas-layer] [data-project-canvas], [data-canvas-layer] [data-project-item]").count()).toBe(0);
+				const canvas = await page.locator("[data-canvas-layer]").innerText();
+				for (const gone of ["PROJECT CANVAS", "LINKED FROM THE WORKSPACE", "drop to link"]) expect(canvas).not.toContain(gone);
+				expect(await page.locator(TOP_BLOCKS).evaluateAll((els) => els.filter((el) => (el as HTMLElement).innerText.trimStart().startsWith("PROJECT")).length)).toBe(0);
+			};
+			/** What is on the canvas that was not there at the start of this test, chat logs aside. */
+			const added = async (page: Page) => {
+				const was = new Set(before.layout);
+				const now = (await layout(page)).filter((entry) => !was.has(entry)).map((entry) => entry.split("@")[0]!);
+				const kinds = await Promise.all(now.map((id) => byId(page, id).innerText()));
+				return now.filter((_, i) => !kinds[i]!.includes("CHAT LOG"));
+			};
+			// The seeded project: listed in the sidebar, nothing on the canvas, and the block it links still says so.
 			for (const page of both()) {
-				const linked = await until("the group shows in the frame", () => projectTile(page, ids.research).innerText().catch(() => ""), (t) => t.includes("Research"), 15_000);
-				expect(linked).toContain("GROUP");
-				expect(await projectTile(page, ids.research).locator("[data-linked]").count()).toBe(1);
-				// It stayed on the workspace canvas.
-				expect(await byId(page, ids.research).count()).toBe(1);
+				await projectRow(page, seededProject.slug).waitFor({ timeout: 10_000 });
+				await noFrame(page);
+				await until("the badge of the block it links", () => badge(page, ids.thread), (t) => t === "IN 1 PROJECT", 15_000);
 			}
+			expect(workspaceDoc.blocks().filter((b) => b.type === "container")).toEqual([]);
+
+			// A second project, made now from the same block: still no block for it, for anyone, and the badge counts both.
+			const made = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Shift range", instructions: "Shift range. Select a range with the shift key.", blockIds: [ids.thread], repos: [] } });
+			await until("the new project's draft", () => containerOf(made.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			for (const page of both()) {
+				await projectRow(page, made.slug).waitFor({ timeout: 15_000 });
+				await until("the badge counts both projects", () => badge(page, ids.thread), (t) => t === "IN 2 PROJECTS", 15_000);
+				expect(await byId(page, ids.thread).locator("[data-block-badge]").getAttribute("title")).toBe(`Linked into "${SEEDED_TITLE}", "Shift range"`);
+				// Everything is where it was, and nothing was added for the project.
+				expect((await layout(page)).filter((entry) => before.layout.includes(entry)).length).toBe(before.count);
+				expect(await added(page)).toEqual([]);
+				await noFrame(page);
+			}
+			expect(workspaceDoc.blocks().filter((b) => b.type === "container")).toEqual([]);
+			expect((await runnerBlocks()).filter((b) => b.type === "container")).toEqual([]);
+			expect((await containerOf(made.id)).links).toEqual([ids.thread]);
+
+			// Into a project from the block's action bar. The block stays where it is; the project gets a copy, with what is inside the group.
+			await pick(alex, ids.rules);
+			const bar = byId(alex, ids.rules).getByRole("toolbar", { name: "Block actions" });
+			await bar.getByRole("button", { name: "Link to project" }).click();
+			await projectsMenu(alex).waitFor({ timeout: 5000 });
+			expect(await projectsMenu(alex).innerText()).toContain("LINK THIS BLOCK INTO");
+			expect(await projectsMenu(alex).getByRole("menuitem").allInnerTexts()).toEqual([SEEDED_TITLE, "Shift range"]);
+			expect(await bar.getByRole("button", { name: "Link to project" }).getAttribute("aria-expanded")).toBe("true");
+			await projectsMenu(alex).getByRole("menuitem", { name: SEEDED_TITLE, exact: true }).click();
+			await toast(alex, `Linked to ${SEEDED_TITLE}. Still on the workspace canvas.`).waitFor({ timeout: 15_000 });
+			expect(await projectsMenu(alex).count()).toBe(0);
+			for (const page of both()) {
+				await until("the group carries the project's badge", () => badge(page, ids.rules), (t) => t === "IN 1 PROJECT", 15_000);
+				expect(await byId(page, ids.rules).count()).toBe(1);
+				expect(await added(page)).toEqual([]);
+			}
+			await until("the project links it", () => containerOf(seededProject.id), (c) => c.links.includes(ids.rules), 15_000);
+			await until("the project's canvas has the group and its two blocks", async () => projectDoc.blocks(), (blocks) => blocks.some((b) => b.id === ids.rules && b.type === "context") && blocks.filter((b) => b.parent === ids.rules).length === 2, 15_000);
+
+			// The menu now lists where it is linked, to unlink from; the badge opens the same menu.
+			await bar.getByRole("button", { name: "Link to project" }).click();
+			await projectsMenu(alex).waitFor({ timeout: 5000 });
+			expect(await projectsMenu(alex).getByRole("menuitem").allInnerTexts()).toEqual(["Shift range", `Unlink from ${SEEDED_TITLE}`]);
+			await alex.keyboard.press("Escape");
+			await projectsMenu(alex).waitFor({ state: "detached", timeout: 5000 });
+			await byId(alex, ids.rules).locator("button[data-block-badge]").click();
+			await projectsMenu(alex).waitFor({ timeout: 5000 });
+			expect(await projectsMenu(alex).innerText()).toContain("LINKED INTO");
+			await projectsMenu(alex).getByRole("menuitem", { name: `Unlink from ${SEEDED_TITLE}`, exact: true }).click();
+			await toast(alex, `Unlinked from ${SEEDED_TITLE}. Still on the workspace canvas.`).waitFor({ timeout: 15_000 });
+			for (const page of both()) {
+				await until("the badge is gone", () => badge(page, ids.rules), (t) => t === "", 15_000);
+				// Unlinking is not deleting: the block is still on the workspace canvas, with what is inside it.
+				expect(await byId(page, ids.rules).count()).toBe(1);
+				expect((await tiles(page, ids.rules)).length).toBe(2);
+			}
+			await until("the project let go of it", () => containerOf(seededProject.id), (c) => !c.links.includes(ids.rules), 15_000);
+			await until("and of its copy", async () => projectDoc.blocks(), (blocks) => !blocks.some((b) => b.id === ids.rules), 15_000);
+
+			// Several blocks at once, from the selection bar. One of them is in that project already: the other one goes in.
+			await alex.keyboard.press("Escape");
+			await pick(alex, ids.thread);
+			await pick(alex, ids.research, true);
+			await alex.locator("[data-canvas] [data-selection-action='link']").click();
+			await projectsMenu(alex).waitFor({ timeout: 5000 });
+			expect(await projectsMenu(alex).innerText()).toContain("LINK THESE 2 BLOCKS INTO");
+			expect(await projectsMenu(alex).getByRole("menuitem").allInnerTexts()).toEqual([SEEDED_TITLE, "Shift range", `Unlink from ${SEEDED_TITLE}`, "Unlink from Shift range"]);
+			await projectsMenu(alex).getByRole("menuitem", { name: "Shift range", exact: true }).click();
+			await toast(alex, "Linked to Shift range. Still on the workspace canvas.").waitFor({ timeout: 15_000 });
+			for (const page of both()) {
+				await until("the group is in the project", () => badge(page, ids.research), (t) => t === "IN 1 PROJECT", 15_000);
+				expect(await badge(page, ids.thread)).toBe("IN 2 PROJECTS");
+			}
+			expect([...(await containerOf(made.id)).links].sort()).toEqual([ids.thread, ids.research].sort());
+			await until("the toast went", () => toast(alex, "Linked to Shift range").count(), (n) => n === 0, 15_000);
+
+			// Dragged off the canvas onto the project's row in the sidebar: the row lights up, and letting go links it.
+			await alex.keyboard.press("Escape");
+			const start = await posOf(alex, ids.rules);
+			const row = alex.locator(`[data-sidebar='left'] [data-project-drop="${seededProject.id}"]`);
+			const other = alex.locator(`[data-sidebar='left'] [data-project-drop="${made.id}"]`);
+			await carry(alex, await grip(byId(alex, ids.rules)), await centre(row));
+			await until("the row shows it would take the block", () => row.getAttribute("data-project-drop-over"), (v) => v === "");
+			expect(await other.getAttribute("data-project-drop-over")).toBeNull();
+			expect(await alex.locator("[data-project-drop-hint]").innerText()).toContain(`Release to link it into ${SEEDED_TITLE}`);
+			await alex.mouse.up();
+			await toast(alex, `Linked to ${SEEDED_TITLE}. Still on the workspace canvas.`).waitFor({ timeout: 15_000 });
+			expect(await row.getAttribute("data-project-drop-over")).toBeNull();
+			expect(await alex.locator("[data-project-drop-hint]").count()).toBe(0);
+			for (const page of both()) {
+				await until("the dropped block is linked", () => badge(page, ids.rules), (t) => t === "IN 1 PROJECT", 15_000);
+				// It was not moved: it is back where it was picked up.
+				await until("it is back in its place", () => posOf(page, ids.rules), (p) => p.x === start.x && p.y === start.y);
+			}
+			await until("the project links it again", () => containerOf(seededProject.id), (c) => c.links.includes(ids.rules), 15_000);
+			// Opening the project was not what the drop did.
+			expect(new URL(alex.url()).pathname).not.toContain("/c/");
+			await alex.keyboard.press("Escape");
+		}),
+		180_000,
+	);
+
+	test(
+		"on a project's own canvas a block made there is taken into the workspace, a group with what is inside it; a block linked from the workspace is not offered",
+		journey("groups-project-take", both, async () => {
+			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}`, WIDE);
+			try {
+				const canvas = "[data-container-canvas] [data-canvas-layer] > [data-bid]";
+				const onProject = (id: string) => project.locator(`${canvas}[data-bid="${id}"]`);
+				await project.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid]", { timeout: 30_000 });
+				// Made inside the project (as its agent would), clear of what is linked there.
+				const found = projectDoc.add({ type: "note", x: 1000, y: 40, title: "", by: "Agent" }, "## Agent findings\n\nShift-range needs a visible anchor.\n");
+				const reviewed = projectDoc.add({ type: "context", x: 1000, y: 420, title: "Review notes", by: "Agent" });
+				const focus = projectDoc.add({ type: "note", x: 0, y: 0, title: "", parent: reviewed, by: "Agent" }, "**Check the focus ring**\n\nOn the last selected row.\n");
+				await project.locator("[data-container-canvas]").getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+				await onProject(found).waitFor({ timeout: 15_000 });
+				await onProject(reviewed).waitFor({ timeout: 15_000 });
+				await project.locator("[data-container-canvas]").getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+				expect(await byId(alex, found).count()).toBe(0);
+				const pickOn = async (id: string) => {
+					const at = await grip(onProject(id));
+					await project.mouse.click(at.x, at.y);
+				};
+				const actions = (id: string) => onProject(id).getByRole("toolbar", { name: "Block actions" });
+				const takeAll = project.locator("[data-project-selection-bar] [data-selection-action='take']");
+
+				// A block linked from the workspace is there already: it can be unlinked, not taken.
+				await pickOn(ids.thread);
+				const linked = await actions(ids.thread).getByRole("button").allInnerTexts();
+				expect(linked).toContain("Unlink");
+				expect(linked).not.toContain("Take into workspace");
+				expect(await takeAll.count()).toBe(0);
+
+				// The note made here: it asks, and Cancel leaves the workspace alone.
+				const before = await topCount(alex);
+				await pickOn(found);
+				expect(await actions(found).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Take into workspace", "Delete"]);
+				await actions(found).getByRole("button", { name: "Take into workspace" }).click();
+				const take = dialog(project, 'Take "Agent findings" into the workspace?');
+				await take.waitFor({ timeout: 5000 });
+				expect(await take.innerText()).toContain("It is copied onto the workspace canvas, files included, into a free place. This project keeps its own copy.");
+				await take.getByRole("button", { name: "Cancel" }).click();
+				await take.waitFor({ state: "detached", timeout: 5000 });
+				expect(await topCount(alex)).toBe(before);
+				expect(await byId(alex, found).count()).toBe(0);
+
+				await actions(found).getByRole("button", { name: "Take into workspace" }).click();
+				await take.waitFor({ timeout: 5000 });
+				await take.getByRole("button", { name: "Take into workspace" }).click();
+				await take.waitFor({ state: "detached", timeout: 15_000 });
+				await toast(project, '"Agent findings" is on the workspace canvas now. This project keeps its own copy.').waitFor({ timeout: 15_000 });
+				for (const page of both()) {
+					await until("the block is on the workspace canvas", () => byId(page, found).count(), (n) => n === 1, 15_000);
+					await until("with its text", () => byId(page, found).innerText(), (t) => t.includes("Agent findings") && t.includes("Shift-range needs a visible anchor."));
+					expect(await topCount(page)).toBe(before + 1);
+				}
+				// In a free place: it lies on no other block of the workspace canvas.
+				const mine = await alex.locator(`${TOP_BLOCKS}[data-bid="${found}"]`).evaluate((el) => ({ x: parseFloat((el as HTMLElement).style.left), y: parseFloat((el as HTMLElement).style.top), w: (el as HTMLElement).offsetWidth, h: (el as HTMLElement).offsetHeight }));
+				const others = await alex.locator(TOP_BLOCKS).evaluateAll((els, id) => els.filter((el) => el.getAttribute("data-bid") !== id).map((el) => ({ x: parseFloat((el as HTMLElement).style.left), y: parseFloat((el as HTMLElement).style.top), w: (el as HTMLElement).offsetWidth, h: (el as HTMLElement).offsetHeight })), found);
+				expect(others.filter((o) => mine.x < o.x + o.w && mine.x + mine.w > o.x && mine.y < o.y + o.h && mine.y + mine.h > o.y)).toEqual([]);
+				// It is still on the project's canvas, and the runner holds it in both places.
+				expect(await onProject(found).count()).toBe(1);
+				await until("the runner has the note in the workspace and in the project", () => runnerFiles("**/canvas/*.md"), (all) => all.filter((c) => c.includes("Agent findings")).length === 2, 15_000);
+
+				// A group, from the selection bar: it comes with what is inside it, still grouped.
+				await pickOn(reviewed);
+				await takeAll.click();
+				const takeGroup = dialog(project, 'Take "Review notes" into the workspace?');
+				await takeGroup.waitFor({ timeout: 5000 });
+				expect(await takeGroup.innerText()).toContain("The group and the 1 block inside it are copied onto the workspace canvas");
+				await takeGroup.getByRole("button", { name: "Take into workspace" }).click();
+				for (const page of both()) {
+					await until("the group is on the workspace canvas", () => byId(page, reviewed).count(), (n) => n === 1, 15_000);
+					await until("with its block inside", () => tiles(page, reviewed), (t) => t.length === 1 && t[0]!.includes("Check the focus ring"), 15_000);
+					expect(await byId(page, focus).count()).toBe(0);
+					expect(await topCount(page)).toBe(before + 2);
+				}
+
+				// Taken again after it changed here: the workspace's block is updated where it is, not added a second time.
+				const at = await posOf(alex, reviewed);
+				projectDoc.update(reviewed, { title: "Review notes · round 2" } as never);
+				await until("the project shows the new name", () => onProject(reviewed).innerText(), (t) => t.includes("Review notes · round 2"));
+				await project.keyboard.press("Escape");
+				await pickOn(reviewed);
+				await actions(reviewed).getByRole("button", { name: "Take into workspace" }).click();
+				const again = dialog(project, 'Take "Review notes · round 2" into the workspace?');
+				await again.waitFor({ timeout: 5000 });
+				await again.getByRole("button", { name: "Take into workspace" }).click();
+				for (const page of both()) await until("the workspace's group has the new name", () => byId(page, reviewed).innerText(), (t) => t.includes("Review notes · round 2"), 15_000);
+				expect(await posOf(alex, reviewed)).toEqual(at);
+				expect(await topCount(alex)).toBe(before + 2);
+			} catch (err) {
+				await snapshotFailure("groups-project-take-project", [project]);
+				throw err;
+			} finally {
+				await project.context().close();
+			}
+		}),
+		150_000,
+	);
+
+	test(
+		"the Group tool, and Ctrl+G with nothing selected, make an empty group named in place; a group placeholder from an older canvas is an empty group too; nothing is offered from other workspaces",
+		journey("groups-plain", both, async () => {
+			// There is no library of groups: no page may ever ask for one.
+			const asked: string[] = [];
+			const watch = (request: { url(): string }) => {
+				if (/\/contexts(\?|$)/.test(request.url())) asked.push(request.url());
+			};
+			for (const page of both()) page.on("request", watch);
+			await alex.keyboard.press("Escape");
+			const before = await topCount(alex);
+			const name = alex.getByRole("textbox", { name: "Group name" });
+			const plain = async (page: Page, id: string, title: string) => {
+				const text = await until("the empty group", () => byId(page, id).innerText().catch(() => ""), (t) => t.includes("GROUP") && t.includes(title) && t.includes("0 blocks"), 15_000);
+				for (const gone of ["Add a group", "other workspaces", "New group name", "Loading"]) expect(text).not.toContain(gone);
+				expect(await tiles(page, id)).toEqual([]);
+				// Nothing to pick from and nothing to fill in: no options, no "Create", no "Cancel".
+				expect(await byId(page, id).getByRole("button", { name: /^(Create|Cancel)$/ }).count()).toBe(0);
+				expect(await byId(page, id).locator("input[placeholder]").count()).toBe(0);
+			};
+
+			// The key, with nothing selected.
+			await alex.keyboard.press("Control+g");
+			await name.waitFor({ timeout: 5000 });
+			expect(await name.inputValue()).toBe("Group");
+			await until("the name field has focus", () => name.evaluate((el) => el === document.activeElement), Boolean);
+			await alex.keyboard.type("Loose ends");
+			await alex.keyboard.press("Enter");
+			const keyed = (await selectionOf(alex))[0]!;
+			for (const page of both()) {
+				await plain(page, keyed, "Loose ends");
+				expect(await topCount(page)).toBe(before + 1);
+			}
+
+			// The tool: the same, in another free place. Escape keeps the name it was given.
+			await alex.keyboard.press("Escape");
+			await tools(alex).getByRole("button", { name: "Group" }).click();
+			await name.waitFor({ timeout: 5000 });
+			expect(await name.inputValue()).toBe("Group");
+			await name.press("Escape");
+			await until("the name field closed", () => name.count(), (n) => n === 0);
+			const tooled = (await selectionOf(alex))[0]!;
+			expect(tooled).not.toBe(keyed);
+			for (const page of both()) {
+				await plain(page, tooled, "Group");
+				expect(await topCount(page)).toBe(before + 2);
+			}
+			const [a, b] = [await boxOf(byId(alex, keyed)), await boxOf(byId(alex, tooled))];
+			expect(a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y).toBe(false);
+			await until("the runner has both as groups", runnerBlocks, (blocks) => [keyed, tooled].every((id) => blocks.some((block) => block.id === id && block.type === "context" && !block.parent)), 15_000);
+			// One undo step made it.
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("undo took the group away", () => byId(page, tooled).count(), (n) => n === 0);
+			await alex.keyboard.press("Control+y");
+			for (const page of both()) await until("redo brought it back", () => byId(page, tooled).count(), (n) => n === 1);
+
+			// What an older canvas holds where "Add a group" was pressed: it shows as an empty group, never as the old picker.
+			const old = workspaceDoc.add({ type: "setup", kind: "context", ...(await freePlace(alex)) });
+			for (const page of both()) await plain(page, old, "Group");
+			// And it is one: it has a group's actions, takes a name, and the runner stores it as a group from then on.
+			await alex.keyboard.press("Escape");
+			await pick(alex, old);
+			expect(await byId(alex, old).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Rename", "Ungroup", "Link to project", "Delete"]);
+			await byId(alex, old).getByRole("toolbar", { name: "Block actions" }).getByRole("button", { name: "Rename" }).click();
+			await name.waitFor({ timeout: 5000 });
+			await alex.keyboard.type("From an older canvas");
+			await alex.keyboard.press("Enter");
+			for (const page of both()) await plain(page, old, "From an older canvas");
+			await until("the runner stores it as a group", runnerBlocks, (blocks) => blocks.some((block) => block.id === old && block.type === "context" && block.title === "From an older canvas"), 15_000);
+			expect(workspaceDoc.blocks().find((block) => block.id === old)?.type).toBe("context");
+
+			// The three go again; the canvas is as it was.
+			for (const id of [keyed, tooled, old]) {
+				await alex.keyboard.press("Escape");
+				await pick(alex, id);
+				await alex.keyboard.press("Delete");
+				for (const page of both()) await until("the group is deleted", () => byId(page, id).count(), (n) => n === 0);
+			}
+			expect(await topCount(alex)).toBe(before);
+			await alex.keyboard.press("Escape");
+			for (const page of both()) page.off("request", watch);
+			expect(asked).toEqual([]);
+		}),
+		120_000,
+	);
+
+	test(
+		"the repo block's branch is a dropdown: it lists the repository's branches, the runner checks the chosen one out while the block says so, and everything that reads the repository follows",
+		journey("groups-repo-branch", both, async () => {
+			// A second branch on the stand-in GitHub, with a file that main does not have.
+			const work = mkdtempSync(join(tmpdir(), "yard-e2e-branch-"));
+			await $`git clone -q ${e2e.seeded.remotes!.atlas!} ${work}`.quiet();
+			await $`git -C ${work} checkout -q -b release/2.0`.quiet();
+			writeFileSync(join(work, "RELEASE.md"), "# Release 2.0\n\nBulk select ships here.\n");
+			await $`git -C ${work} add -A`.quiet();
+			await $`git -C ${work} -c user.name=Alex -c user.email=alex@northport.dev commit -q -m ${"Release notes"}`.quiet();
+			await $`git -C ${work} push -q origin release/2.0`.quiet();
+
+			const atlas = e2e.seeded.repos!.atlas!;
+			const branch = (page: Page) => byId(page, ids.repo).locator("[data-repo-branch]");
+			const repoFiles = async () => (await e2e.api<{ files: string[] }>("alex", `/v1/workspaces/${workspaceId}/fs/files?scope=repo&repo=${atlas.slug}`)).files;
+			const mounted = async () => (await e2e.api<{ repos: { repo: { id: string }; branch: string; status: string }[] }>("alex", `/v1/workspaces/${workspaceId}/repos`)).repos.find((entry) => entry.repo.id === atlas.id);
+			const list = alex.getByRole("dialog", { name: "Branch of northport/atlas" });
+			const listed = () => list.locator("[data-branch]").evaluateAll((els) => els.map((el) => el.getAttribute("data-branch")!));
+
+			// The runner lists the branches it knows from its last fetch; this one was pushed since.
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/repos/${atlas.id}/fetch`, { method: "POST" });
+			await alex.keyboard.press("Escape");
+			for (const page of both()) {
+				expect(await branch(page).getAttribute("data-repo-branch")).toBe("main");
+				expect(await branch(page).isDisabled()).toBe(false);
+				expect(await byId(page, ids.repo).innerText()).toContain("read-only here; edit it in a project");
+			}
+			expect(await repoFiles()).not.toContain("RELEASE.md");
+
+			// The list is read when it opens: both branches, the one checked out first and marked. Two branches need no search field.
+			const placed = await posOf(alex, ids.repo);
+			await branch(alex).click();
+			await list.waitFor({ timeout: 5000 });
+			await until("the branches are listed", listed, (names) => names.length === 2, 20_000);
+			expect(await listed()).toEqual(["main", "release/2.0"]);
+			expect(await list.locator("[data-branch='main']").getAttribute("aria-selected")).toBe("true");
+			expect(await list.locator("[data-branch='main']").innerText()).toContain("current");
+			expect(await list.locator("[data-branch='release/2.0']").getAttribute("aria-selected")).toBe("false");
+			expect(await list.getByRole("textbox").count()).toBe(0);
+			expect(await branch(alex).getAttribute("aria-expanded")).toBe("true");
+			// Pressing the branch opened its list; it did not pick the block up.
+			expect(await posOf(alex, ids.repo)).toEqual(placed);
+
+			// Choosing one: the list closes and the block shows the checkout while the runner does it.
+			let letThrough!: () => void;
+			const held = new Promise<void>((resolve) => (letThrough = resolve));
+			await alex.route("**/v1/workspaces/*/repos/*/branch", async (route) => {
+				await held;
+				await route.continue();
+			});
+			await list.locator("[data-branch='release/2.0']").click();
+			await until("the block shows the checkout", () => byId(alex, ids.repo).locator("[data-repo-switching]").getAttribute("data-repo-switching").catch(() => null), (v) => v === "release/2.0");
+			expect(await list.count()).toBe(0);
+			expect(await byId(alex, ids.repo).innerText()).toContain("checking out release/2.0…");
+			expect(await byId(alex, ids.repo).locator("[data-repo-switching]").getByRole("status", { name: "Working" }).count()).toBe(1);
+			// Until the runner is done nobody's block names the new branch.
+			expect(await branch(hannah).getAttribute("data-repo-branch")).toBe("main");
+			letThrough();
+			await toast(alex, "northport/atlas is on release/2.0 now. New projects start from it.").waitFor({ timeout: 30_000 });
+			await alex.unroute("**/v1/workspaces/*/repos/*/branch");
+			for (const page of both()) {
+				await until("the block names the branch", () => branch(page).getAttribute("data-repo-branch").catch(() => null), (v) => v === "release/2.0", 15_000);
+				expect(await byId(page, ids.repo).locator("[data-repo-switching]").count()).toBe(0);
+				expect(await byId(page, ids.repo).innerText()).toContain("read-only here; edit it in a project");
+			}
+			// The runner has it checked out, the API says so, and the document carries it.
+			await until("the runner reads the branch's files", repoFiles, (files) => files.includes("RELEASE.md"), 15_000);
+			expect((await mounted())?.branch).toBe("release/2.0");
+			await until("the block's branch is in the document", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.repo && (b as { branch?: string }).branch === "release/2.0"), 15_000);
+			// The explorer follows, also on the tab that did not switch: it lists the file only that branch has.
+			await byId(hannah, ids.repo).getByRole("button", { name: /Explore/ }).click();
+			const explorer = hannah.locator("[data-repo-explorer]");
+			await explorer.waitFor({ timeout: 10_000 });
+			await until("the explorer lists the branch's file", () => explorer.locator("[data-explorer-tree]").innerText(), (t) => t.includes("RELEASE.md"), 15_000);
+			await hannah.keyboard.press("Escape");
+			await until("the explorer closed", () => explorer.count(), (n) => n === 0);
+
+			// The list now marks that branch, first; and back to main again.
+			await alex.keyboard.press("Escape");
+			await branch(alex).click();
+			await list.waitFor({ timeout: 5000 });
+			await until("the branches are listed again", listed, (names) => names.length === 2, 20_000);
+			expect(await listed()).toEqual(["release/2.0", "main"]);
+			expect(await list.locator("[data-branch='release/2.0']").getAttribute("aria-selected")).toBe("true");
+			await list.locator("[data-branch='main']").click();
+			await toast(alex, "northport/atlas is on main now. New projects start from it.").waitFor({ timeout: 30_000 });
+			for (const page of both()) await until("the block is on main again", () => branch(page).getAttribute("data-repo-branch").catch(() => null), (v) => v === "main", 15_000);
+			await until("the runner reads main again", repoFiles, (files) => !files.includes("RELEASE.md"), 15_000);
+			expect((await mounted())?.branch).toBe("main");
+
+			// A switch the runner refuses is said, and the block stays on the branch it has.
+			await alex.route("**/v1/workspaces/*/repos/*/branch", (route) => route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "The repository has a checkout in progress.", code: "repo_busy" }) }));
+			await branch(alex).click();
+			await list.waitFor({ timeout: 5000 });
+			await until("the branches are listed a third time", listed, (names) => names.length === 2, 20_000);
+			await list.locator("[data-branch='release/2.0']").click();
+			await toast(alex, /northport\/atlas could not be switched to release\/2\.0\. The repository has a checkout in progress\./).waitFor({ timeout: 15_000 });
+			await alex.unroute("**/v1/workspaces/*/repos/*/branch");
+			expect(await branch(alex).getAttribute("data-repo-branch")).toBe("main");
+			expect(await byId(alex, ids.repo).locator("[data-repo-switching]").count()).toBe(0);
 			await alex.keyboard.press("Escape");
 		}),
 		150_000,
@@ -462,7 +793,7 @@ describe("groups, project frames, the old repository placeholder and a runner th
 			for (const page of both()) {
 				await until("the placeholder became the repo block", () => byId(page, first).innerText(), (t) => t.includes("REPO") && t.includes("northport/design-system") && !t.includes("Add a repository"), 15_000);
 				expect(await posOf(page, first)).toEqual(at);
-				await until("the clone finished", () => byId(page, first).innerText(), (t) => t.includes("read-only on the workspace"), 30_000);
+				await until("the clone finished", () => byId(page, first).innerText(), (t) => t.includes("read-only here; edit it in a project"), 30_000);
 			}
 			expect(await selectionOf(alex)).toEqual([first]);
 			await until("the runner has it as a repo block", runnerBlocks, (blocks) => blocks.some((b) => b.id === first && b.type === "repo"), 15_000);
@@ -504,11 +835,35 @@ describe("groups, project frames, the old repository placeholder and a runner th
 			await until("the block is being dragged", () => posOf(alex, ids.thread), (p) => Math.abs(p.x - (start.x + 90 / zoom)) < 1 && Math.abs(p.y - (start.y + 60 / zoom)) < 1);
 			expect(await byId(alex, ids.thread).getAttribute("data-dragging")).toBe("");
 
+			// Before: no pill, and the pointer over the canvas and over a block is the usual one.
+			expect(await pill(alex).count()).toBe(0);
+			expect(await cursorOf(alex.locator("[data-canvas-surface]"))).not.toBe("not-allowed");
+
 			await e2e.stack.runner.stop();
-			await until("the chip says the runner is offline", () => chip(alex).getAttribute("data-canvas-status").catch(() => null), (s) => s === "offline", 20_000);
-			const said = await chip(alex).innerText();
-			expect(said).toContain("Runner offline");
-			expect(said).toContain("Read-only");
+			await pill(alex).waitFor({ timeout: 20_000 });
+			// Exactly this, with a spinner beside it: it is offline and read-only. The rest is the banner's to say.
+			const said = (await pill(alex).innerText()).trim();
+			expect(said).toBe("Runner offline · read-only");
+			expect(await pill(alex).getByRole("status", { name: "Working" }).count()).toBe(1);
+			// Red-toned (the chip it replaces was amber): its text is the tokens' soft red.
+			expect(await pill(alex).locator("> div").evaluate((el) => getComputedStyle(el).color)).toBe("rgb(252, 165, 165)");
+			// Top centre of the canvas, clear of the controls.
+			const canvasBox = await boxOf(alex.locator("[data-canvas]"));
+			const pillBox = await boxOf(pill(alex));
+			expect(Math.abs(pillBox.x + pillBox.width / 2 - (canvasBox.x + canvasBox.width / 2))).toBeLessThanOrEqual(1);
+			expect(pillBox.y - canvasBox.y).toBeLessThan(70);
+			const controls = await boxOf(alex.getByRole("group", { name: "Zoom" }));
+			expect(pillBox.x + pillBox.width <= controls.x || pillBox.y >= controls.y + controls.height).toBe(true);
+			// It is the only status on the canvas: the small chip does not say it a second time.
+			expect(await chip(alex).count()).toBe(1);
+			expect(await chip(alex).getAttribute("data-canvas-status")).toBe("offline");
+			// The banner at the top of the page is still there.
+			expect(await alex.getByRole("status").filter({ hasText: "offline — this workspace is read-only" }).count()).toBe(1);
+			// The pointer says nothing can be done: over the canvas, over a block, over a block's text and buttons.
+			expect(await cursorOf(alex.locator("[data-canvas-surface]"))).toBe("not-allowed");
+			expect(await cursorOf(byId(alex, ids.thread))).toBe("not-allowed");
+			expect(await cursorOf(byId(alex, ids.repo).getByRole("button", { name: /Explore/ }))).toBe("not-allowed");
+			expect(await cursorOf(byId(alex, ids.rules).locator("[data-context-item]").first())).toBe("not-allowed");
 			// The drag was cancelled with the pointer still down: the block is back, and it was said why.
 			await until("the block is back where it was", () => posOf(alex, ids.thread), (p) => p.x === start.x && p.y === start.y);
 			expect(await byId(alex, ids.thread).getAttribute("data-dragging")).toBeNull();
@@ -516,8 +871,8 @@ describe("groups, project frames, the old repository placeholder and a runner th
 			await alex.mouse.move(from.x + 140, from.y + 90, { steps: 4 });
 			await alex.mouse.up();
 			expect(await posOf(alex, ids.thread)).toEqual(start);
-			// What is on screen is still the live canvas (the server's copy), not an older stored one.
-			expect(said).toContain("changes are not saved");
+			// What is on screen is still the live canvas (the server's copy), not an older stored one: the pill's tooltip says which.
+			expect(await pill(alex).locator("> div").getAttribute("title")).toBe("Changes are not saved until the runner is back.");
 			expect(await byId(alex, ids.research).count()).toBe(1);
 
 			// Further edits are refused: keys, a new drag, the tools.
@@ -533,18 +888,54 @@ describe("groups, project frames, the old repository placeholder and a runner th
 			expect(await byId(alex, ids.thread).count()).toBe(1);
 			for (const name of ["+ Block", "Upload", "Link", "Repo", "Group"]) expect(await tools(alex).getByRole("button", { name }).isDisabled()).toBe(true);
 			expect(await alex.getByRole("button", { name: /^Resize from/ }).count()).toBe(0);
-			// The project's frame falls back to what is linked, and says why.
-			await until("the frame lists what is linked", () => byId(alex, ids.container).innerText(), (t) => t.includes("LINKED FROM THE WORKSPACE") && t.includes("the runner is offline"));
+			// Nothing that changes a project is on offer: no "Link to project", the badge is not a button, the branch cannot be chosen.
+			await pick(alex, ids.thread);
+			expect(await byId(alex, ids.thread).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI"]);
+			expect(await alex.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
+			expect(await badge(alex, ids.thread)).toBe("IN 2 PROJECTS");
+			expect(await byId(alex, ids.thread).locator("button[data-block-badge]").count()).toBe(0);
+			expect(await byId(alex, ids.repo).locator("[data-repo-branch]").isDisabled()).toBe(true);
+			await alex.keyboard.press("Escape");
+			// Looking around still works: the wheel pans, and the zoom buttons zoom.
+			const viewBefore = await viewOf(alex);
+			const middle = await centre(alex.locator("[data-canvas-surface]"));
+			await alex.mouse.move(middle.x, middle.y);
+			await alex.mouse.wheel(0, 120);
+			await until("the wheel panned the canvas", () => viewOf(alex), (v) => v.y === viewBefore.y - 120 && v.x === viewBefore.x);
+			await alex.mouse.wheel(0, -120);
+			await until("and panned back", () => viewOf(alex), (v) => v.y === viewBefore.y && v.x === viewBefore.x);
+			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Zoom in" }).click();
+			await until("zoomed in", () => viewOf(alex), (v) => v.zoom > viewBefore.zoom);
+			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Zoom out" }).click();
+			await until("zoomed back to where it was", () => viewOf(alex), (v) => v.zoom === viewBefore.zoom && Math.abs(v.x - viewBefore.x) < 1 && Math.abs(v.y - viewBefore.y) < 1);
 			// The other person's canvas says the same.
-			await until("hannah's chip", () => chip(hannah).getAttribute("data-canvas-status").catch(() => null), (s) => s === "offline", 20_000);
+			await pill(hannah).waitFor({ timeout: 20_000 });
+			expect((await pill(hannah).innerText()).trim()).toBe("Runner offline · read-only");
+			expect(await cursorOf(hannah.locator("[data-canvas-surface]"))).toBe("not-allowed");
+
+			// A project's own canvas says it too, and is as read-only.
+			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}`, WIDE);
+			await pill(project).waitFor({ timeout: 20_000 });
+			expect((await pill(project).innerText()).trim()).toBe("Runner offline · read-only");
+			expect(await cursorOf(project.locator("[data-container-canvas] [data-canvas-surface]"))).toBe("not-allowed");
+			const projectCanvas = await boxOf(project.locator("[data-container-canvas] [data-canvas]"));
+			const projectPill = await boxOf(pill(project));
+			expect(Math.abs(projectPill.x + projectPill.width / 2 - (projectCanvas.x + projectCanvas.width / 2))).toBeLessThanOrEqual(1);
+			// Beside or under the controls, never on them.
+			const zoomBox = await boxOf(project.locator("[data-container-canvas]").getByRole("group", { name: "Zoom" }));
+			expect(projectPill.x + projectPill.width <= zoomBox.x || projectPill.y >= zoomBox.y + zoomBox.height).toBe(true);
+			await project.context().close();
 
 			await e2e.stack.runner.start();
 			for (const page of both()) {
-				await until("the chip is gone", () => chip(page).count(), (n) => n === 0, 30_000);
+				await until("the pill is gone", () => pill(page).count(), (n) => n === 0, 30_000);
+				await until("and no chip is left in its place", () => chip(page).count(), (n) => n === 0, 30_000);
+				expect(await cursorOf(page.locator("[data-canvas-surface]"))).not.toBe("not-allowed");
+				expect(await cursorOf(byId(page, ids.thread))).not.toBe("not-allowed");
 				await until("the tools are back", () => tools(page).getByRole("button", { name: "+ Block" }).isDisabled(), (disabled) => !disabled, 30_000);
 			}
 			expect(await posOf(alex, ids.thread)).toEqual(start);
-			await until("the frame shows the project's canvas again", () => byId(alex, ids.container).innerText(), (t) => t.includes("PROJECT CANVAS"), 30_000);
+			await until("the branch can be chosen again", () => byId(alex, ids.repo).locator("[data-repo-branch]").isDisabled(), (disabled) => !disabled, 30_000);
 			// And it can be edited again, for both.
 			await pick(alex, ids.thread);
 			await alex.keyboard.press("ArrowRight");
@@ -599,7 +990,7 @@ describe("groups, project frames, the old repository placeholder and a runner th
 			for (const release of held.splice(0)) release();
 			await until("the late tab's chip", () => chip(late).getAttribute("data-canvas-status").catch(() => null), (s) => s === "offline", 20_000);
 			await until("the unsaved move is not left on screen", () => posOf(late, ids.thread), (p) => p.x === start.x && p.y === start.y, 15_000);
-			console.log(`[offline-converge] after learning the runner is offline: ${JSON.stringify(await posOf(late, ids.thread))} (chip: ${await chip(late).innerText()})`);
+			console.log(`[offline-converge] after learning the runner is offline: ${JSON.stringify(await posOf(late, ids.thread))} (pill: ${(await pill(late).innerText()).trim()})`);
 			// Nobody else ever saw it.
 			expect(await posOf(alex, ids.thread)).toEqual(start);
 

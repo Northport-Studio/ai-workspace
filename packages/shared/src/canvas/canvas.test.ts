@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
-import { addBlock, ancestorsOf, blocksMap, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, groupBlocks, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
+import { addBlock, ancestorsOf, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, groupBlocks, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
 
 function seeded() {
 	const doc = new Y.Doc();
@@ -32,27 +32,47 @@ describe("canvas operations", () => {
 		expect(updateBlock(doc, note.id, { type: "repo", id: "other" } as never)).toMatchObject({ id: note.id, type: "note" });
 	});
 
-	test("linking keeps the block on the canvas and is idempotent; frames cannot be linked", () => {
-		const { doc, note, context, container } = seeded();
-		expect(linkToContainer(doc, container.id, [note.id, context.id, container.id])).toBe(2);
-		expect(linkToContainer(doc, container.id, [note.id])).toBe(0);
-		const blocks = readBlocks(doc);
-		expect(usageCounts(blocks).get(note.id)).toBe(1);
-		expect(edgesFor(blocks, new Set()).map((e) => e.kind)).toEqual(["source"]);
-		expect(edgesFor(blocks, new Set([container.id])).filter((e) => e.kind === "link").length).toBe(2);
-		expect(edgesFor(blocks, new Set([note.id])).filter((e) => e.kind === "link").map((e) => e.to)).toEqual([note.id]);
+	test("the only connector is a code block's tie to its repo; what projects link is counted from the projects, not from the document", () => {
+		const { doc, note, repo, code, context, container } = seeded();
+		// An old document's frame, links and all, draws nothing.
+		linkToContainer(doc, container.id, [note.id, context.id]);
+		expect(edgesFor(readBlocks(doc))).toEqual([{ id: `s:${code.id}`, kind: "source", from: repo.id, to: code.id }]);
+		expect(readBlocks(doc).filter(isOnCanvas).map((b) => b.type)).not.toContain("container");
+		const counts = usageCounts([{ links: [note.id, context.id] }, { links: [note.id, note.id] }, { links: [] }]);
+		expect(counts.get(note.id)).toBe(2);
+		expect(counts.get(context.id)).toBe(1);
+		expect(counts.get(repo.id)).toBeUndefined();
+		// Inside a group the code block is off the canvas, and so is its line.
+		moveIntoContext(doc, [code.id], context.id);
+		expect(edgesFor(readBlocks(doc))).toEqual([]);
 	});
 
-	test("moving into a context hides the block from the canvas; its container link then points at the context", () => {
+	test("moving into a context hides the block from the canvas, and moving out puts it back", () => {
 		const { doc, note, context, container } = seeded();
-		linkToContainer(doc, container.id, [note.id]);
 		expect(moveIntoContext(doc, [note.id, container.id, context.id], context.id)).toBe(1);
 		expect(getBlock(doc, note.id)!.parent).toBe(context.id);
-		const link = edgesFor(readBlocks(doc), new Set([container.id])).find((e) => e.kind === "link");
-		expect(link?.to).toBe(context.id);
 		moveOutOfContext(doc, note.id, 10, 20);
 		expect(getBlock(doc, note.id)).toMatchObject({ x: 10, y: 20 });
 		expect(getBlock(doc, note.id)!.parent).toBeUndefined();
+	});
+
+	test("a group placeholder from an older document is an empty group: nothing is offered from other workspaces, and it is written as a group the next time it changes", () => {
+		const doc = new Y.Doc();
+		blocksMap(doc).set("blk_old", { id: "blk_old", type: "setup", kind: "context", x: 120, y: 80, w: 300, by: "Alex" } as never);
+		blocksMap(doc).set("blk_repo", { id: "blk_repo", type: "setup", kind: "repo", x: 500, y: 80, w: 300 } as never);
+		const note = addBlock(doc, { type: "note", x: 0, y: 0, title: "Inside" });
+		expect(getBlock(doc, "blk_old")).toEqual({ id: "blk_old", type: "context", title: "Group", x: 120, y: 80, w: 300, h: 220, by: "Alex" });
+		expect(readBlocks(doc).find((b) => b.id === "blk_old")?.type).toBe("context");
+		// A repository placeholder is still one.
+		expect(getBlock(doc, "blk_repo")).toMatchObject({ type: "setup", kind: "repo" });
+		// It takes blocks like any group, and a rename stores it as one.
+		expect(moveIntoContext(doc, [note.id], "blk_old")).toBe(1);
+		expect(updateBlock(doc, "blk_old", { title: "Research" } as never)).toMatchObject({ type: "context", title: "Research" });
+		expect(blocksMap(doc).get("blk_old")).toMatchObject({ type: "context", title: "Research" });
+		expect((blocksMap(doc).get("blk_old") as { kind?: string }).kind).toBeUndefined();
+		// The workspace an older group was copied from is kept in the document and ignored.
+		const copied = addBlock(doc, { type: "context", x: 0, y: 400, title: "UI rules", source: "Design system" });
+		expect(blockTitle(getBlock(doc, copied.id)!)).toBe("UI rules");
 	});
 
 	test("deleting cascades to context children and code blocks, and cleans container links", () => {
@@ -82,9 +102,7 @@ describe("canvas operations", () => {
 		for (const block of readBlocks(doc)) expect(ancestorsOf(doc, block.id)).not.toContain(block.id);
 		// Moving in again is not a move.
 		expect(moveIntoContext(doc, [inner.id], context.id)).toBe(0);
-		// A link to a block three groups deep is drawn to the outermost group, the one that is on the canvas.
 		linkToContainer(doc, container.id, [note.id]);
-		expect(edgesFor(readBlocks(doc), new Set([container.id])).find((e) => e.kind === "link")?.to).toBe(context.id);
 		// Deleting the outer group takes everything inside along, however deep.
 		expect(new Set(deleteBlocks(doc, [context.id]))).toEqual(new Set([context.id, inner.id, innermost.id, note.id]));
 		expect((getBlock(doc, container.id) as { links: string[] }).links).toEqual([]);

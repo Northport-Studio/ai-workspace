@@ -26,6 +26,16 @@ export interface CanvasHost {
 	/** View-only: the person is a viewer, or the runner is offline. */
 	readonly readOnly: boolean;
 	/**
+	 * The connection to the server is judged to be lagging: what is typed may not be getting through. The canvas is
+	 * read-only and says so exactly as it does for a runner that is offline. Absent means false.
+	 */
+	readonly lagging?: boolean;
+	/**
+	 * The open projects of this workspace and the workspace blocks each links (`Container.links`). The workspace
+	 * canvas counts its `IN N PROJECTS` badges from it and offers "Link to project"; a chat log finds its project in it.
+	 */
+	readonly projects?: readonly CanvasProject[];
+	/**
 	 * The workspace's runner is offline: nothing can be saved. The canvas stops what is in progress, says so when an
 	 * edit is tried, and reads its document again so nothing unsaved stays on screen. Absent means "not known": the
 	 * canvas then only follows `readOnly`.
@@ -45,14 +55,10 @@ export interface CanvasHost {
 	toast(text: string, tone?: "default" | "error"): void;
 	/** "Create spec →" was pressed with these blocks selected or, with `whole`, with nothing selected: then they are every block of the canvas that can be context. */
 	createSpec(blocks: Block[], whole?: boolean): void;
-	/** A container block was opened. */
+	/** A project was opened ("Open chat" on its chat log). */
 	openContainer(containerId: string, slug: string): void;
-	/** "Terminal" on a container block. */
-	openTerminal(containerSlug: string | null): void;
 	/** "Ask AI" on a block: start a chat message about it. */
 	askAbout(blockIds: string[]): void;
-	/** Lists reusable groups from the org's other workspaces (for the Group setup block). */
-	loadContexts(): Promise<{ workspaceName: string; blockId: string; title: string; blocks: unknown[]; notes: Record<string, string> }[]>;
 	/** Repositories that can be added to this canvas (for the repository menu). */
 	loadRepos(): Promise<RepoOption[]>;
 	/**
@@ -63,29 +69,35 @@ export interface CanvasHost {
 	addRepo(id: string, options?: MountOptions): Promise<MountedRepoInfo>;
 	/** Creates a new repository on GitHub and mounts it. Absent when that is not possible. */
 	createRepo?(name: string, options?: MountOptions): Promise<MountedRepoInfo>;
-	/** Live facts about a container, for its block on the canvas. Null while unknown. */
-	containerInfo(containerId: string): ContainerInfo | null;
+	/**
+	 * The branches of a mounted repository and the one that is checked out (`GET /v1/workspaces/{ws}/repos/{id}/branches`),
+	 * read when the repo block's branch dropdown opens. Absent: the branch is plain text.
+	 */
+	loadBranches?(repoId: string): Promise<{ branches: string[]; current: string }>;
+	/**
+	 * Has the runner check another branch out in the workspace's copy of a repository (`PUT …/repos/{id}/branch`);
+	 * resolves once it is checked out, to the branch that is. New projects start from it. Rejects with a readable message.
+	 */
+	setBranch?(repoId: string, branch: string): Promise<{ branch: string }>;
 	/** The selection changed (the chat uses it as context). */
 	selectionChanged(blocks: Block[]): void;
 	/**
-	 * OPTIONAL ADDITION (canvas brief): "Delete…" on a container block. The
-	 * host confirms and deletes the container; the canvas never deletes one
-	 * itself. When absent the action only points the person at the container.
-	 */
-	deleteContainer?(containerId: string, slug: string): void;
-	/**
-	 * Blocks were dropped on a container block. The host has them copied into
-	 * the container and the link recorded; it rejects with a readable message.
-	 * When absent the canvas only records the link in the document.
+	 * "Link to project ▸ <name>" on workspace blocks, or blocks dropped on a project's row in the sidebar. The host has
+	 * them copied into the project and the link recorded (`POST /v1/containers/{id}/links`); it rejects with a readable message.
 	 */
 	linkToContainer?(containerId: string, blockIds: string[]): Promise<void>;
 	/**
-	 * A tile was dragged out of a project's frame onto the workspace canvas and confirmed. The host has the runner
-	 * write those blocks of the project's canvas into the workspace (`POST /v1/containers/{id}/sync-back`): a block
-	 * linked from the workspace updates its original, one made in the project becomes a new workspace block with the
-	 * same id. Rejects with a readable message. When absent, tiles cannot be dragged out.
+	 * "Unlink from <name>" on a workspace block: the project lets go of its copy (`DELETE /v1/containers/{id}/links/{block}`),
+	 * the block stays on the workspace canvas. Rejects with a readable message.
 	 */
-	takeFromContainer?(containerId: string, blockIds: string[]): Promise<void>;
+	unlinkFromContainer?(containerId: string, blockId: string): Promise<void>;
+	/**
+	 * A project's own canvas: "Take into workspace" on blocks of it. The host has the runner write them into the
+	 * workspace (`POST /v1/containers/{id}/sync-back`): a block linked from the workspace updates its original, one
+	 * made in the project becomes a workspace block with the same id, in a free place. Rejects with a readable
+	 * message. Absent on the workspace canvas.
+	 */
+	takeIntoWorkspace?(blockIds: string[]): Promise<void>;
 	/** "Unlink" on a block of a container canvas: the block leaves the container, its workspace original stays. Rejects with a readable message. */
 	unlinkBlock?(blockId: string): Promise<void>;
 	/**
@@ -147,6 +159,17 @@ export interface MountOptions {
 	wait?: boolean;
 }
 
+/** A project as the workspace canvas knows it. */
+export interface CanvasProject {
+	/** Container id. */
+	id: string;
+	slug: string;
+	title: string;
+	/** Ids of the workspace blocks linked into it. */
+	links: readonly string[];
+}
+
+/** Live facts about a project, for the lists that show one (the sidebar). */
 export interface ContainerInfo {
 	status: "creating" | "draft" | "ready" | "done";
 	agentText: string | null;

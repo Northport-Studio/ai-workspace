@@ -13,24 +13,23 @@
 	let { canvas, block }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
-	const setup = new SetupState(canvas, block.id, block.kind);
+	const setup = new SetupState(canvas, block.id);
 	onMount(() => void setup.load());
 </script>
 
-<!-- `kind` is the block type the placeholder turns into; the product calls a `context` a group. -->
+<!-- The repository placeholder of an older canvas (the toolbar's Repo menu replaced it). A group placeholder of that age never gets here: it is read as an empty group. -->
 <SetupBlock
-	kind={block.kind}
-	title={block.kind === "repo" ? "Add a repository" : "Add a group"}
+	title="Add a repository"
 	options={setup.options}
 	loading={setup.loading}
 	busy={setup.busy}
-	busyText={block.kind === "repo" ? "Adding the repository…" : undefined}
+	busyText="Adding the repository…"
 	error={setup.error}
 	disabled={canvas.readOnly}
-	emptyText={block.kind === "repo" ? "No repositories available yet." : "No groups in other workspaces yet."}
+	emptyText="No repositories available yet."
 	newValue={setup.newValue}
-	newPlaceholder={block.kind === "repo" ? "new-repo-name" : "New group name"}
-	newLabel={block.kind === "repo" ? "Create repo" : "Create"}
+	newPlaceholder="new-repo-name"
+	newLabel="Create repo"
 	onpick={(id) => void setup.pick(id)}
 	onnewinput={(value) => (setup.newValue = value)}
 	oncreate={() => void setup.create()}

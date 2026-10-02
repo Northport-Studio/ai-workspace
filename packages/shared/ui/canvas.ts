@@ -1,5 +1,7 @@
 export { default as BlockActionBar, type BlockAction } from "./canvas/BlockActionBar.svelte";
 export { default as BlockTile, type BlockTileItem } from "./canvas/BlockTile.svelte";
+export { default as BranchPicker } from "./canvas/BranchPicker.svelte";
+export { default as CanvasOfflinePill } from "./canvas/CanvasOfflinePill.svelte";
 export { default as BlockFrame, type ResizeCorner, type ResizeEdge, type ResizeGrip } from "./canvas/BlockFrame.svelte";
 export { default as CanvasToolbar, type CanvasTool } from "./canvas/CanvasToolbar.svelte";
 export { default as ChatLogBlock, type ChatLogLine } from "./canvas/ChatLogBlock.svelte";
@@ -7,7 +9,7 @@ export { default as CodeLines, type CodeLinesRange, type CodeLinesRow } from "./
 export { default as ContainerBox, type ContainerBoxStatus, type LinkedBlock, type LinkedBlockKind } from "./canvas/ContainerBox.svelte";
 export { default as ContextBox, type ContextBoxItem } from "./canvas/ContextBox.svelte";
 export { default as DropGhost } from "./canvas/DropGhost.svelte";
-export { default as EdgeLayer, linkEdgePath, sourceEdgePath, type CanvasEdge, type CanvasRect } from "./canvas/EdgeLayer.svelte";
+export { default as EdgeLayer, sourceEdgePath, type CanvasEdge, type CanvasRect } from "./canvas/EdgeLayer.svelte";
 export { default as ExpandShell } from "./canvas/ExpandShell.svelte";
 export { default as FileAttachmentBlock } from "./canvas/FileAttachmentBlock.svelte";
 export { default as FileBlock } from "./canvas/FileBlock.svelte";
@@ -27,7 +29,7 @@ export { default as ReferencePicker, type ReferencePickerItem } from "./canvas/R
 export { default as RepoBlock, type RepoBlockRow } from "./canvas/RepoBlock.svelte";
 export { default as RepoPicker, REPO_PICKER_CREATE, type RepoPickerItem } from "./canvas/RepoPicker.svelte";
 export { default as RepoTree, type RepoTreeNode } from "./canvas/RepoTree.svelte";
-export { default as SelectionBar } from "./canvas/SelectionBar.svelte";
+export { default as SelectionBar, type SelectionAction } from "./canvas/SelectionBar.svelte";
 export { default as SetupBlock, type SetupOption } from "./canvas/SetupBlock.svelte";
 export { default as UploadDropzone } from "./canvas/UploadDropzone.svelte";
 export { default as ZoomControl } from "./canvas/ZoomControl.svelte";

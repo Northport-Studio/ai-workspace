@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { ConnectRepoBody, CreateRepoBody, GithubRepo, MountRepoBody, Ok, Repo, WorkspaceRepo } from "@yard/shared/contract";
+import { ConnectRepoBody, CreateRepoBody, GithubRepo, MountRepoBody, Ok, Repo, WorkspaceRepo, RepoBranches, SetRepoBranchBody } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { githubInstallation, repo, workspaceRepo } from "../db/schema/index.ts";
@@ -23,6 +23,8 @@ const disconnect = createRoute({ method: "delete", path: "/orgs/{org}/repos/{id}
 const mounted = createRoute({ method: "get", path: "/workspaces/{ws}/repos", tags, summary: "Repositories mounted in a workspace", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ repos: z.array(WorkspaceRepo) })), ...errorResponses } });
 const mount = createRoute({ method: "post", path: "/workspaces/{ws}/repos", tags, summary: "Mount a repository in a workspace", request: { params: WsParam, body: jsonBody(MountRepoBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const fetchRepo = createRoute({ method: "post", path: "/workspaces/{ws}/repos/{id}/fetch", tags, summary: "Fetch the latest commits", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
+const branches = createRoute({ method: "get", path: "/workspaces/{ws}/repos/{id}/branches", tags, summary: "Branches of a mounted repository", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RepoBranches), ...errorResponses } });
+const setBranch = createRoute({ method: "put", path: "/workspaces/{ws}/repos/{id}/branch", tags, summary: "Read the repository at another branch, and start projects from it", request: { params: WsParam.extend({ id: z.string() }), body: jsonBody(SetRepoBranchBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const unmount = createRoute({ method: "delete", path: "/workspaces/{ws}/repos/{id}", tags, summary: "Remove a repository from a workspace", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 interface GithubListedRepo extends GithubRepoInfo {
@@ -32,11 +34,17 @@ interface GithubListedRepo extends GithubRepoInfo {
 export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 	const { db, env, githubUsers, links, repos } = deps;
 
-	const describe = (row: { repo: typeof repo.$inferSelect; status: "cloning" | "ready" | "error"; error: string | null; head: string | null }) => ({ repo: toRepo(row.repo), status: row.status, error: row.error, head: row.head });
+	const describe = (row: { repo: typeof repo.$inferSelect; status: "cloning" | "ready" | "error"; error: string | null; head: string | null; branch: string | null }) => ({
+		repo: toRepo(row.repo),
+		status: row.status,
+		error: row.error,
+		head: row.head,
+		branch: row.branch ?? row.repo.defaultBranch,
+	});
 
 	async function mountedRow(workspaceId: string, repoId: string) {
 		const [row] = await db
-			.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head })
+			.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch })
 			.from(workspaceRepo)
 			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
 			.where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(workspaceRepo.repoId, repoId)));
@@ -113,7 +121,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(mounted, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		const rows = await db
-			.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head })
+			.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch })
 			.from(workspaceRepo)
 			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
 			.where(eq(workspaceRepo.workspaceId, scope.workspace.id))
@@ -139,6 +147,32 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const current = await mountedRow(scope.workspace.id, id);
 		if (!current) throw new RequestError(404, "repo_not_found");
 		await repos.sync(scope.workspace, current.repo, scope.auth.user.id);
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!), 200);
+	});
+
+	v1.openapi(branches, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws);
+		const runnerId = requireLive(scope, (rid) => links.isOnline(rid));
+		const current = await mountedRow(scope.workspace.id, id);
+		if (!current) throw new RequestError(404, "repo_not_found");
+		const token = await repos.readToken(scope.org.id, scope.auth.user.id, current.repo.fullName);
+		const found = await links.call(runnerId, "repo.branches", { workspaceId: scope.workspace.id, slug: current.repo.slug, auth: token ? { token } : undefined }, { timeoutMs: 6 * 60_000 });
+		return c.json({ branches: found.branches, current: current.branch ?? current.repo.defaultBranch }, 200);
+	});
+
+	v1.openapi(setBranch, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		const runnerId = requireLive(scope, (rid) => links.isOnline(rid));
+		const current = await mountedRow(scope.workspace.id, id);
+		if (!current) throw new RequestError(404, "repo_not_found");
+		const { branch } = c.req.valid("json");
+		const token = await repos.readToken(scope.org.id, scope.auth.user.id, current.repo.fullName);
+		// The runner refuses a name that is not a branch of the remote, so nothing is stored for one that does not exist.
+		const result = await links.call(runnerId, "repo.checkout", { workspaceId: scope.workspace.id, slug: current.repo.slug, branch, auth: token ? { token } : undefined }, { timeoutMs: 15 * 60_000 });
+		await db.update(workspaceRepo).set({ branch: branch === current.repo.defaultBranch ? null : branch, head: result.head, status: "ready", error: null }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
+		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
 		return c.json(describe((await mountedRow(scope.workspace.id, id))!), 200);
 	});
 

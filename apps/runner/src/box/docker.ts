@@ -6,7 +6,7 @@ import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
 export const containerName = (id: string) => `yard-${id}`;
 
 /** Bumped when the mounts or settings of a box change: a box made with another layout is replaced, not reused. */
-export const BOX_LAYOUT = "2";
+export const BOX_LAYOUT = "3";
 
 /** Where a box sees its workspace home. Never the host's path: nothing inside should look like the machine it runs on. */
 export const boxHome = (spec: Pick<BoxSpec, "user">) => `/home/${spec.user}`;
@@ -27,6 +27,9 @@ export function toBoxPath(spec: Pick<BoxSpec, "user" | "home">, hostPath: string
  * runner uses for its own commands and which keeps the absolute pointers
  * git writes into worktrees valid whichever way they were created.
  */
+/** The settings a box is created with and keeps for life: when they change, a stopped box is replaced instead of started again. */
+export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay">) => [spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? ""].join("/");
+
 export function buildRunArgs(spec: BoxSpec, image: string): string[] {
 	const args = [
 		"run",
@@ -50,6 +53,8 @@ export function buildRunArgs(spec: BoxSpec, image: string): string[] {
 		`yard.kind=${spec.kind}`,
 		"--label",
 		`yard.layout=${BOX_LAYOUT}`,
+		"--label",
+		`yard.shape=${boxShape(spec)}`,
 		"-e",
 		`HOME=${boxHome(spec)}`,
 		"-e",
@@ -70,7 +75,10 @@ export function buildRunArgs(spec: BoxSpec, image: string): string[] {
 		"--tmpfs",
 		"/tmp:exec,mode=1777",
 	];
-	if (spec.limits.memory) args.push("--memory", spec.limits.memory);
+	if (spec.hostname) args.push("--hostname", spec.hostname);
+	// Swap is capped with memory: past the limit the kernel reclaims inside the box (or ends its largest process)
+	// instead of pushing the whole machine into swap.
+	if (spec.limits.memory) args.push("--memory", spec.limits.memory, "--memory-swap", spec.limits.memory);
 	if (spec.limits.cpus) args.push("--cpus", spec.limits.cpus);
 	if (spec.gpu) args.push("--gpus", "all", "-e", "NVIDIA_DRIVER_CAPABILITIES=all");
 	// Opt-in on desktop runners: windows opened in the box appear on the machine's own screen.
@@ -125,15 +133,18 @@ export class DockerDriver implements BoxDriver {
 
 	async ensure(spec: BoxSpec): Promise<void> {
 		this.prepareRunDir(spec);
-		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}} {{index .Config.Labels "yard.layout"}}', containerName(spec.id)]);
+		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}', containerName(spec.id)]);
 		if (state.code === 0) {
-			const [running, layout] = state.stdout.trim().split(" ");
+			const [running, layout, shape] = state.stdout.trim().split("|");
 			if (layout === BOX_LAYOUT) {
+				// A running box keeps what it was started with until it stops; changed limits apply from its next start.
 				if (running === "true") return;
-				const started = await this.exec0(["docker", "start", containerName(spec.id)]);
-				if (started.code === 0) return;
+				if (shape === boxShape(spec)) {
+					const started = await this.exec0(["docker", "start", containerName(spec.id)]);
+					if (started.code === 0) return;
+				}
 			}
-			// Left over from an older runner, or it will not start: make a new one. Nothing is lost, the files live in the mounted home.
+			// Left over from an older runner, made with other settings, or it will not start: make a new one. Nothing is lost, the files live in the mounted home.
 			await this.exec0(["docker", "rm", "-f", containerName(spec.id)]);
 		}
 		const run = await this.exec0(["docker", ...buildRunArgs(spec, this.image)]);

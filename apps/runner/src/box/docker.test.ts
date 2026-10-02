@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildExecArgs, buildRunArgs, toBoxPath } from "./docker.ts";
+import { boxShape, buildExecArgs, buildRunArgs, toBoxPath } from "./docker.ts";
 import type { BoxSpec } from "./driver.ts";
 
 const spec: BoxSpec = {
@@ -55,6 +55,26 @@ describe("docker run arguments", () => {
 	test("GPU access is opt-in", () => {
 		expect(joined).not.toContain("--gpus");
 		expect(buildRunArgs({ ...spec, gpu: true }, "yard-box:latest").join(" ")).toContain("--gpus all");
+	});
+});
+
+describe("limits and names", () => {
+	test("a workspace's ceilings and hostname become docker run arguments; memory and swap are capped together", () => {
+		const shaped = { ...spec, hostname: "asset-library", limits: { memory: "2048m", cpus: "1.5" } };
+		const joined = buildRunArgs(shaped, "yard-box:latest").join(" ");
+		expect(joined).toContain("--hostname asset-library");
+		expect(joined).toContain("--memory 2048m --memory-swap 2048m");
+		expect(joined).toContain("--cpus 1.5");
+		// Without limits nothing is capped.
+		expect(buildRunArgs(spec, "yard-box:latest").join(" ")).not.toContain("--memory");
+	});
+
+	test("a box made with other settings is recognised, so it is replaced rather than started again", () => {
+		expect(boxShape(spec)).toBe(boxShape({ ...spec }));
+		expect(boxShape({ ...spec, limits: { memory: "2048m" } })).not.toBe(boxShape(spec));
+		expect(boxShape({ ...spec, gpu: true })).not.toBe(boxShape(spec));
+		expect(boxShape({ ...spec, hostname: "renamed" })).not.toBe(boxShape(spec));
+		expect(buildRunArgs(spec, "yard-box:latest").join(" ")).toContain(`--label yard.shape=${boxShape(spec)}`);
 	});
 });
 

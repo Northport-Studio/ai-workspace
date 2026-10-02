@@ -84,10 +84,14 @@ app says **project**, and so does this page; component names keep
 - Selection bar bottom-right: `SELECTION · N BLOCKS`, titles, **Create spec →**
   (grey when nothing is selected).
 - Selected block: 2px violet ring; a floating action bar above a single
-  selection (Expand / Ask AI / Delete; projects: Open project / Terminal /
-  Delete…). Badge `IN N PROJECT(S)` on linked blocks.
-- Connector lines: solid violet from repo to its file blocks; dashed light
-  violet from a project to its linked blocks when either end is selected.
+  selection (Expand / Ask AI / Link to project ▾ / Delete; on a project's
+  canvas "Take into workspace" for a block made there). Badge
+  `IN N PROJECT(S)` on linked blocks: a button that lists those projects,
+  with "Unlink from …".
+- Connector lines: solid violet from repo to its file blocks.
+- Runner offline (or the connection lagging): a red pill with a spinner,
+  "Runner offline · read-only", top centre of the canvas; the pointer is
+  `not-allowed` over the canvas and its blocks.
 - Block types:
   - **Note** — paper card, `NOTE · AUTHOR` label, headings, paragraphs,
     bullets, to-dos.
@@ -100,12 +104,19 @@ app says **project**, and so does this page; component names keep
   - **Group** (`context`) — dashed violet frame, `GROUP` badge, title, count,
     item grid, "Drop blocks here to group them". A group inside a group is one
     tile.
-  - **Project** — solid violet frame, `PROJECT` badge, title, status pill,
-    agent line, `+/−`, worktree count, linked-block grid, spec progress line,
-    "drop to link".
+  - **Project** — not a block. The prototype draws a solid violet frame
+    (`PROJECT` badge, title, status pill, agent line, `+/−`, worktree count,
+    linked-block grid, spec progress line, "drop to link"); the app lists
+    projects in the sidebar only, and a block is linked from its action bar or
+    by dropping it on the project's row there. `ContainerBox` remains as the
+    card the marketing page shows.
   - **Chat log** — `CHAT LOG` badge, project title, message count, last lines.
-  - **Setup** — dashed frame for adding a repo or group: option rows plus a
-    "create new" field.
+  - **Setup** — dashed frame for adding a repo: option rows plus a
+    "create new" field. Older canvases only: the Repo button opens a menu, and
+    the Group tool makes an empty group named in place (a group is a grouping
+    of blocks on one canvas, not something shared between workspaces).
+  - **Repo** — the branch is a small dropdown (`BranchPicker`): "main ▾ ·
+    read-only here; edit it in a project".
 - Components: `Canvas`, `BlockFrame`, `NoteBlock`, `ImageBlock`, `LinkBlock`,
   `RepoBlock`, `FileBlock`, `ContextBox`, `ContainerBox`, `ChatLogBlock`,
   `SetupBlock`, `EdgeLayer`, `CanvasToolbar`, `SelectionBar`, `ModeSwitch`.
@@ -149,8 +160,17 @@ app says **project**, and so does this page; component names keep
   chips, "WORKTREES" checklist with `new worktree` / `read-only`.
 - **Share** (520px): invite field, member rows with role select
   (Owner / Editor / Viewer), "Anyone in <org>" access select, Copy link, Done.
-- **Workspace settings** (520px): name, runner select with move note, default
-  model, "Delete project worktrees when done" toggle, Archive.
+- **Workspace settings** (880×620; the whole window on a phone): a tab rail
+  on the left (a scrolling tab strip on a phone), the open tab in the address
+  (`?settings=<tab>`), one footer button (Done, or Save when something
+  changed). Tabs: **General** (name, default model, "Delete project worktrees
+  when done" toggle, Archive), **Runner** (runner card with state and version,
+  runner select with move note, GPU toggle), **Resources** (stat tiles with
+  sparklines, a meter row per container, storage as a stacked bar, CPU and
+  memory limits), **Processes** (container select, process table with Kill),
+  **Projects** (open projects with Stop agent / Close, closed projects with
+  Reopen / Delete forever, Delete all), **Access** (who can open it, Open
+  Share). Not in the prototype beyond the General and Runner fields.
 - **Confirm** (460px): title, body, Cancel + coloured action.
 - **Toast**: light pill, bottom center, 2.6 s.
 

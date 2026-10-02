@@ -1,5 +1,5 @@
 import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
-import { addBlock, deleteBlocks, docIds, emptySpot, getBlock, linkToContainer, readBlocks, SPEC_FRAGMENT, unlinkFromContainer, updateBlock } from "@yard/shared/canvas";
+import { addBlock, deleteBlocks, docIds, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import type { AgentChoice, Container, ContainerStatus, ContainerStatusEvent } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, count, eq, isNull, isNotNull, desc } from "drizzle-orm";
@@ -53,7 +53,8 @@ export class Containers {
 
 	/** Open containers. Closed ones are listed separately. */
 	async list(workspaceId: string): Promise<ContainerRow[]> {
-		return this.deps.db.select().from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt), isNull(container.closedAt))).orderBy(container.createdAt);
+		const rows = await this.deps.db.select().from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt), isNull(container.closedAt))).orderBy(container.createdAt);
+		return Promise.all(rows.map((row) => this.withoutFrame(row)));
 	}
 
 	async listClosed(workspaceId: string): Promise<ContainerRow[]> {
@@ -81,6 +82,7 @@ export class Containers {
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal },
 			chatId: (await chats.ensure(row.workspaceId, row.id)).id,
 			blockId: row.blockId,
+			links: row.links,
 			chatLogBlockId: row.chatLogBlockId,
 			closedAt: row.closedAt?.toISOString() ?? null,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
@@ -153,12 +155,13 @@ export class Containers {
 		// Fail now, not after the container exists, when nobody could write the spec.
 		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
 
-		const mounted = await db.select({ repo, status: workspaceRepo.status }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
+		const mounted = await db.select({ repo, status: workspaceRepo.status, branch: workspaceRepo.branch }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
 		const chosen = body.repos.map((r) => {
 			const found = mounted.find((m) => m.repo.id === r.repoId);
 			if (!found) throw new RequestError(404, "repo_not_found", "That repository is not mounted in this workspace.");
 			if (found.status !== "ready") throw new RequestError(409, "repo_not_ready", `${found.repo.fullName} is still being cloned.`);
-			return { ...r, row: found.repo };
+			// A project starts from the branch the workspace reads the repository at, and its pull request goes back to it.
+			return { ...r, row: found.repo, from: found.branch ?? found.repo.defaultBranch };
 		});
 
 		const title = body.title ?? titleFromInstructions(body.instructions);
@@ -173,32 +176,24 @@ export class Containers {
 					containerId: row!.id,
 					repoId: r.row.id,
 					mode: r.mode,
-					branch: r.mode === "worktree" ? containerBranch(slug) : r.row.defaultBranch,
-					base: `origin/${r.row.defaultBranch}`,
+					branch: r.mode === "worktree" ? containerBranch(slug) : r.from,
+					base: `origin/${r.from}`,
 				})),
 			);
 		}
 		await chats.ensure(ws.id, row!.id);
 
-		// The container's frame on the workspace canvas.
-		const author = await this.deps.githubUsers.author(creator);
-		const placed = await rooms.edit(
-			docIds.workspace(ws.id),
-			runnerId,
-			(doc) => {
-				const blocks = readBlocks(doc);
-				const linkable = body.blockIds.filter((id) => {
-					const b = blocks.find((x) => x.id === id);
-					return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog";
-				});
-				// Only the frame. The conversation becomes a block of its own when someone exports it (`exportChatLog`).
-				const spot = body.x !== undefined && body.y !== undefined ? { x: body.x, y: body.y } : emptySpot(blocks, 440, 270);
-				const frame = addBlock(doc, { type: "container", x: spot.x, y: spot.y, title, containerId: row!.id, slug, links: linkable, by: creator.name, createdAt: new Date().toISOString() });
-				return { blockId: frame.id, linkable };
-			},
-			author,
-		);
-		const saved = await this.set(row!.id, { blockId: placed.blockId });
+		// Which of the selected blocks can be linked. The project itself is not a block on the canvas: it is listed
+		// in the sidebar, and what it links is kept on its row.
+		const linkable = await rooms.read(docIds.workspace(ws.id), runnerId, (doc) => {
+			const blocks = readBlocks(doc);
+			return body.blockIds.filter((id) => {
+				const b = blocks.find((x) => x.id === id);
+				return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog";
+			});
+		});
+		const placed = { linkable };
+		const saved = await this.set(row!.id, { links: linkable });
 		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body });
 		return saved;
 	}
@@ -262,8 +257,7 @@ export class Containers {
 		const ws = await this.workspaceOf(row);
 		this.runnerOf(ws);
 		const next = await this.set(row.id, { agentState: "idle", error: null });
-		const links = row.blockId ? await this.deps.rooms.read(docIds.workspace(ws.id), ws.runnerId!, (doc) => (getBlock(doc, row.blockId!) as { links?: string[] } | null)?.links ?? []) : [];
-		void this.provision(next, ws, actor, { blockIds: links, attachments: [], choice: {} });
+		void this.provision(next, ws, actor, { blockIds: (await this.withoutFrame(next)).links, attachments: [], choice: {} });
 		return next;
 	}
 
@@ -453,19 +447,42 @@ export class Containers {
 
 	// ---- linked blocks -----------------------------------------------------------------
 
+	/**
+	 * Projects used to have a frame block on the workspace canvas that also held
+	 * the list of linked blocks. The first time such a project is touched with
+	 * its runner online, the list moves to the row and the frame is deleted.
+	 */
+	async withoutFrame(row: ContainerRow): Promise<ContainerRow> {
+		if (!row.blockId) return row;
+		const ws = await this.workspaceOf(row);
+		if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) return row;
+		try {
+			const links = await this.deps.rooms.edit(docIds.workspace(ws.id), ws.runnerId, (doc) => {
+				const frame = getBlock(doc, row.blockId!) as { type?: string; links?: string[] } | null;
+				if (frame?.type === "container") deleteBlocks(doc, [row.blockId!]);
+				return frame?.links ?? [];
+			});
+			return await this.set(row.id, { blockId: null, links: [...new Set([...row.links, ...links])] }, { quiet: true });
+		} catch {
+			return row;
+		}
+	}
+
 	async link(row: ContainerRow, blockIds: string[]): Promise<number> {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const { copied } = await this.deps.links.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds });
-		if (row.blockId) await this.deps.rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => linkToContainer(doc, row.blockId!, blockIds));
+		const current = await this.withoutFrame(row);
+		await this.set(row.id, { links: [...new Set([...current.links, ...blockIds])] });
 		return copied;
 	}
 
 	async unlink(row: ContainerRow, blockId: string): Promise<void> {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
-		if (row.blockId) await this.deps.rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => unlinkFromContainer(doc, row.blockId!, blockId));
+		const current = await this.withoutFrame(row);
 		await this.deps.rooms.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => deleteBlocks(doc, [blockId]));
+		await this.set(row.id, { links: current.links.filter((id) => id !== blockId) });
 	}
 
 	/** Writes container-canvas edits over the workspace originals, or throws them away. */
@@ -505,7 +522,7 @@ export class Containers {
 			if (link.mode !== "worktree" || !link.stats?.pushed || link.prState === "open" || link.prState === "merged") continue;
 			const log = await links.call(runnerId, "git.log", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, limit: 50, range: `${link.base}..HEAD` });
 			const body = input.body ?? [spec.trim().slice(0, 12_000), log.commits.length ? `## Commits\n\n${log.commits.map((c) => `- ${c.message.split("\n")[0]}`).join("\n")}` : ""].filter(Boolean).join("\n\n");
-			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base: r.defaultBranch, title: input.title ?? row.title, body });
+			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base: link.base.replace(/^origin\//, "") || r.defaultBranch, title: input.title ?? row.title, body });
 			await db.update(containerRepo).set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
 			opened++;
 		}
@@ -600,7 +617,8 @@ export class Containers {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const chatRow = await chats.ensure(ws.id, row.id);
-		if (chats.isRunning(chatRow.id)) throw new RequestError(409, "agent_busy", "The agent is still working. Stop it first.");
+		// Closing stops whatever the agent was doing; what it had written so far stays in the project's files.
+		await chats.close(chatRow.id);
 		if (row.status !== "creating" && !options.force) {
 			const losing = await this.unsavedWork(row);
 			if (losing.length) throw new RequestError(409, "unpushed_changes", `${losing.join(", ")} ${losing.length === 1 ? "has" : "have"} changes that are not on GitHub. Push them, or close anyway (they are discarded with the worktree).`);
@@ -608,13 +626,20 @@ export class Containers {
 		await chats.close(chatRow.id);
 		const rows = await this.repoRows(row.id);
 		await links.call(runnerId, "container.close", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, branch: link.branch, deleteBranch: link.mode === "worktree" && !!link.stats?.pushed })) }, { timeoutMs: 5 * 60_000 });
-		if (row.blockId) await rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => deleteBlocks(doc, [row.blockId!])).catch(() => {});
+		row = await this.withoutFrame(row);
 		rooms.drop(docIds.container(ws.id, row.slug));
 		for (const { link, repo: r } of rows) if (link.mode === "worktree" && link.stats) await this.deps.db.update(containerRepo).set({ stats: { ...link.stats, removed: true } }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
 		return this.set(row.id, { closedAt: new Date(), blockId: null, agentState: "idle" });
 	}
 
-	/** Brings a closed container back: its directory, its worktrees (from their branches) and its frame on the canvas. */
+	/** Deletes every closed container of a workspace for good. */
+	async purgeClosed(workspaceId: string): Promise<number> {
+		const closed = await this.listClosed(workspaceId);
+		for (const row of closed) await this.remove(row, { force: true });
+		return closed.length;
+	}
+
+	/** Brings a closed container back: its directory and its worktrees (from their branches). */
 	async reopen(row: ContainerRow, actor: UserRef): Promise<ContainerRow> {
 		const { db, links, rooms } = this.deps;
 		if (!row.closedAt) return row;
@@ -628,17 +653,7 @@ export class Containers {
 			const { removed: _gone, ...stats } = link.stats;
 			await db.update(containerRepo).set({ stats }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
 		}
-		const author = await this.deps.githubUsers.author(actor);
-		const blockId = await rooms.edit(
-			docIds.workspace(ws.id),
-			runnerId,
-			(doc) => {
-				const spot = emptySpot(readBlocks(doc), 440, 270);
-				return addBlock(doc, { type: "container", x: spot.x, y: spot.y, title: row.title, containerId: row.id, slug: row.slug, links: [], by: actor.name, createdAt: new Date().toISOString() }).id;
-			},
-			author,
-		);
-		const next = await this.set(row.id, { closedAt: null, blockId });
+		const next = await this.set(row.id, { closedAt: null });
 		await this.refresh(next).catch(() => {});
 		return next;
 	}

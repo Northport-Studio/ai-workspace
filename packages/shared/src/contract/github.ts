@@ -71,8 +71,12 @@ export const WorkspaceRepo = z
 		status: z.enum(["cloning", "ready", "error"]),
 		error: z.string().nullable(),
 		head: z.string().nullable(),
+		/** The branch this workspace reads it at and starts projects from. */
+		branch: z.string(),
 	})
 	.meta({ id: "WorkspaceRepo" });
+export const RepoBranches = z.object({ branches: z.array(z.string()), current: z.string() }).meta({ id: "RepoBranches" });
+export const SetRepoBranchBody = z.object({ branch: z.string().min(1).max(200) }).meta({ id: "SetRepoBranchBody" });
 export type WorkspaceRepo = z.infer<typeof WorkspaceRepo>;
 
 export const MountRepoBody = z.object({ repoId: z.string() }).meta({ id: "MountRepoBody" });

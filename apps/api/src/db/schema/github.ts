@@ -67,6 +67,8 @@ export const workspaceRepo = pgTable(
 		status: text("status", { enum: ["cloning", "ready", "error"] }).notNull().default("cloning"),
 		error: text("error"),
 		head: text("head"),
+		/** The branch this workspace reads the repository at and starts projects from. Null: the repository's default. */
+		branch: text("branch"),
 		createdAt: createdAt(),
 	},
 	(t) => [primaryKey({ columns: [t.workspaceId, t.repoId] })],

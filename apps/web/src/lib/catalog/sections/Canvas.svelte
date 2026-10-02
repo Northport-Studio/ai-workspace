@@ -3,6 +3,8 @@
 		BlockActionBar,
 		BlockFrame,
 		BlockTile,
+		BranchPicker,
+		CanvasOfflinePill,
 		CanvasToolbar,
 		ChatLogBlock,
 		CodeLines,
@@ -33,11 +35,9 @@
 		SetupBlock,
 		UploadDropzone,
 		ZoomControl,
-		linkEdgePath,
 		sourceEdgePath,
 		REPO_PICKER_CREATE,
 		type BlockAction,
-		type BlockTileItem,
 		type CanvasEdge,
 		type CanvasMode,
 		type CanvasRect,
@@ -135,11 +135,16 @@
 		{ id: "ask", label: "Ask AI" },
 		{ id: "delete", label: "Delete", tone: "danger" },
 	];
-	const containerActions: BlockAction[] = [
-		{ id: "open", label: "Open container" },
-		{ id: "terminal", label: "Terminal" },
-		{ id: "delete", label: "Delete…", tone: "danger" },
-	];
+	/** A workspace block: it goes into a project from its action bar. */
+	const linkActions = (expanded: boolean): BlockAction[] => [blockActions[0]!, blockActions[1]!, { id: "link", label: "Link to project", menu: true, expanded }, blockActions[2]!];
+	/** A block made on a project's canvas: it can be taken into the workspace. */
+	const projectActions: BlockAction[] = [blockActions[0]!, blockActions[1]!, { id: "take", label: "Take into workspace" }, blockActions[2]!];
+
+	// ── BranchPicker ─────────────────────────────────────────────────────────
+	const allBranches = ["main", "develop", "release/2.4", "release/2.5", "feat/bulk-select", "feat/asset-folders", "feat/audit-trail", "fix/shift-range", "fix/undo-toast", "chore/deps", "spike/webgl-thumbnails"];
+	let branchQuery = $state("");
+	let branchCurrent = $state("main");
+	const branchMatches = $derived(allBranches.filter((branch) => branch.includes(branchQuery.trim().toLowerCase())).sort((a, b) => Number(b === branchCurrent) - Number(a === branchCurrent)));
 
 	let lastAction = $state("—");
 
@@ -147,21 +152,11 @@
 	let frameSelected = $state("fr2");
 	let lastResize = $state<ResizeGrip | null>(null);
 
-	// ── ContainerBox: the project's own canvas ───────────────────────────────
-	const projectItems: BlockTileItem[] = [
-		{ id: "p1", kind: "note", title: "Bulk select in the asset library", text: "Teams with big libraries delete assets one at a time.", linked: true },
-		{ id: "p2", kind: "note", title: "Edge cases the agent found", text: "Shift-range across pages.\nUndo after a move." },
-		{ id: "p3", kind: "image", title: "selection-states.png", src: contextItems[2]!.src },
-		{ id: "p4", kind: "group", title: "Review notes", meta: "3 blocks" },
-		{ id: "p5", kind: "code", title: "BulkActionBar.tsx", meta: "apps/web/src/users/BulkActionBar.tsx:1–14" },
-		{ id: "p6", kind: "link", title: "Support thread #4471", meta: "support.northport.dev", linked: true },
-	];
 	let groupName = $state("Group");
 	let renamingGroup = $state(true);
 
 	// ── SetupBlock ───────────────────────────────────────────────────────────
 	let newRepo = $state("");
-	let newContext = $state("");
 
 	// ── Tools ────────────────────────────────────────────────────────────────
 	const tools = [
@@ -247,7 +242,6 @@
 		r2: { x: 640, y: 300, w: 280, h: 130 },
 		l1: { x: 370, y: 300, w: 230, h: 84 },
 		cx1: { x: 40, y: 330, w: 300, h: 230 },
-		c1: { x: 960, y: 300, w: 440, h: 270 },
 	};
 	const titles: Record<string, string> = {
 		n1: "Bulk select in the asset library",
@@ -257,19 +251,16 @@
 		r2: "northport/design-system",
 		l1: "Support thread #4471",
 		cx1: "UI rules",
-		c1: "Billing banner copy",
 	};
-	const containerLinks = ["l1", "cx1"];
+	/** Blocks the project "Billing banner copy" links: their badge says so. */
+	const projectLinks = ["l1", "cx1"];
 	let sel = $state<string[]>(["n1", "i1"]);
 	let miniMode = $state<CanvasMode>("select");
-	let miniNote = $state("Click a block to select it, shift-click to add. Select the container or a linked block to see the dashed links.");
+	let miniNote = $state("Click a block to select it, shift-click to add. A block's badge names the projects that link it.");
 
-	const selectedBlocks = $derived(sel.filter((id) => id !== "c1"));
+	const selectedBlocks = $derived(sel);
 	const single = $derived(sel.length === 1 && miniMode === "select" ? sel[0] : null);
-	const edges = $derived<CanvasEdge[]>([
-		{ id: "r1-f1", kind: "source", d: sourceEdgePath(rects.r1!, rects.f1!) },
-		...containerLinks.filter((id) => sel.includes("c1") || sel.includes(id)).map((id) => ({ id: `c1-${id}`, kind: "link" as const, d: linkEdgePath(rects.c1!, rects[id]!) })),
-	]);
+	const edges: CanvasEdge[] = [{ id: "r1-f1", kind: "source", d: sourceEdgePath(rects.r1!, rects.f1!) }];
 
 	function pick(id: string, event: PointerEvent) {
 		if (miniMode === "hand") return;
@@ -283,7 +274,7 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge + grips (corners and edges; double-click one to reset), drop target, dimmed, local edit, fixed height, being dragged" surface="canvas">
+<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged" surface="canvas">
 	<div class="relative h-[250px] w-full">
 		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")}>
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
@@ -294,7 +285,9 @@
 			y={56}
 			width={230}
 			selected={frameSelected === "fr2"}
-			badge="IN 2 CONTAINERS"
+			badge="IN 2 PROJECTS"
+			badgeLabel={'Linked into "Bulk select in the asset library", "Billing banner copy"'}
+			onbadge={() => (lastAction = "badge: projects menu")}
 			resizable
 			onpointerdown={() => (frameSelected = "fr2")}
 			onresizestart={(grip) => (lastResize = grip)}
@@ -305,14 +298,14 @@
 			{/snippet}
 			<ImageBlock name="hannah-sketch.png" />
 		</BlockFrame>
-		<BlockFrame id="fr3" x={500} y={56} width={200} selected={false} dropTarget badge="IN 1 CONTAINER">
+		<BlockFrame id="fr3" x={500} y={56} width={200} selected={false} dropTarget badge="IN 1 PROJECT">
 			<LinkBlock title="Drop target" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<BlockFrame id="fr4" x={730} y={56} width={200} selected={false} dimmed>
 			<LinkBlock title="Dimmed while dragging" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<BlockFrame id="fr5" x={730} y={150} width={200} selected={false} badge="LOCAL EDIT" badgeTone="amber">
-			<LinkBlock title="Edited only in a container" url="figma.com/file/AL3" />
+			<LinkBlock title="Edited only in a project" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<BlockFrame id="fr6" x={960} y={56} width={200} height={130} selected={false} resizable onresizestart={(grip) => (lastResize = grip)}>
 			<LinkBlock title="A height of its own: the content fills it" url="figma.com/file/AL3" />
@@ -324,9 +317,11 @@
 	</div>
 </Demo>
 
-<Demo name="BlockActionBar" note="block actions and container actions" surface="canvas">
+<Demo name="BlockActionBar" note="block actions; a workspace block with “Link to project ▾” (closed, menu open); a block made on a project's canvas; a chat log; a repo" surface="canvas">
 	<BlockActionBar actions={blockActions} onaction={(id) => (lastAction = id)} />
-	<BlockActionBar actions={containerActions} onaction={(id) => (lastAction = id)} />
+	<BlockActionBar actions={linkActions(false)} onaction={(id) => (lastAction = id)} />
+	<BlockActionBar actions={linkActions(true)} onaction={(id) => (lastAction = id)} />
+	<BlockActionBar actions={projectActions} onaction={(id) => (lastAction = id)} />
 	<BlockActionBar actions={[{ id: "chat", label: "Open chat" }]} onaction={(id) => (lastAction = id)} />
 	<BlockActionBar actions={[{ id: "explore", label: "Explore files" }, ...blockActions.slice(1)]} onaction={(id) => (lastAction = id)} />
 </Demo>
@@ -447,13 +442,14 @@
 	<div class="w-[230px] self-start"><FileAttachmentBlock name="northport-asset-library-research-interviews-round-2.docx" size="412 KB" type="DOCX" /></div>
 </Demo>
 
-<Demo name="RepoBlock" note="idle, cloning (still moves by its button), error, made taller: the top of the file tree" surface="canvas">
+<Demo name="RepoBlock" note="made taller with the branch as a dropdown; cloning (still moves by its button); error; the list open; checking a branch out; dropdown disabled (read-only, runner offline); a long branch name; branch as plain text (a project's canvas)" surface="canvas">
 	<div class="h-[300px] w-[280px] self-start">
 		<RepoBlock
 			name="northport/atlas"
 			branch="main"
 			highlights={2}
 			worktrees={1}
+			onbranch={() => (lastAction = "open the branch list")}
 			rows={[
 				{ path: "apps", name: "apps", dir: true, highlighted: true },
 				{ path: "docs", name: "docs", dir: true },
@@ -468,11 +464,51 @@
 		/>
 	</div>
 	<div class="h-[200px] w-[240px] self-start"><RepoBlock name="northport/docs" branch="main" highlights={0} worktrees={0} syncing rows={[]} rowsNote="The files show once the clone is done." onexplore={() => {}} /></div>
+	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} onbranch={() => {}} branchOpen onexplore={() => (lastAction = "explore atlas")} /></div>
+	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} onbranch={() => {}} switching="release/2.5" onexplore={() => {}} /></div>
+	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="develop" highlights={2} worktrees={1} onbranch={() => {}} branchDisabled onexplore={() => {}} /></div>
+	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="feat/asset-folders-with-nested-permissions-and-audit-trail" highlights={0} worktrees={3} onbranch={() => {}} onexplore={() => {}} /></div>
 	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} onexplore={() => (lastAction = "explore atlas")} /></div>
 	<div class="w-[280px] self-start"><RepoBlock name="northport/design-system" branch="main" highlights={0} worktrees={0} syncing onexplore={() => {}} /></div>
 	<div class="w-[280px] self-start">
 		<RepoBlock name="northport/mobile-app" branch="main" highlights={0} worktrees={0} error="clone failed · the GitHub app has no access to this repository" onexplore={() => {}} />
 	</div>
+</Demo>
+
+<Demo name="BranchPicker" note="the repo block's branch list: long (searchable; try “feat”, arrow keys, Enter on a single match), short, checking one out, loading, could not be read, no match" surface="canvas">
+	<div class="w-[248px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<BranchPicker
+			branches={branchMatches}
+			current={branchCurrent}
+			searchable
+			query={branchQuery}
+			onquery={(value) => (branchQuery = value)}
+			onpick={(branch) => {
+				branchCurrent = branch;
+				lastAction = `check out ${branch}`;
+			}}
+		/>
+	</div>
+	<div class="w-[248px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<BranchPicker branches={["main", "develop", "feat/bulk-select"]} current="main" onpick={(branch) => (lastAction = `check out ${branch}`)} />
+	</div>
+	<div class="w-[248px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<BranchPicker branches={["main", "develop", "feat/bulk-select"]} current="main" busy="develop" onpick={() => {}} />
+	</div>
+	<div class="w-[248px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<BranchPicker branches={[]} current="main" loading onpick={() => {}} />
+	</div>
+	<div class="w-[248px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<BranchPicker branches={[]} current="main" error="The branches could not be read. The runner did not answer in time." onpick={() => {}} />
+	</div>
+	<div class="w-[248px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<BranchPicker branches={[]} current="main" searchable query="hotfix" onquery={() => {}} onpick={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="CanvasOfflinePill" note="top centre of a canvas while the runner is offline (or the connection lagging): red, with a spinner; the tooltip says what is on screen meanwhile" surface="canvas">
+	<CanvasOfflinePill detail="Changes are not saved until the runner is back." />
+	<div class="w-[200px] overflow-hidden"><CanvasOfflinePill class="max-w-full" /></div>
 </Demo>
 
 <Demo name="FileBlock" note="plain lines, highlighted html with a line range, long path, filling a resized block (scrolls)" surface="canvas">
@@ -514,33 +550,50 @@
 	</div>
 </Demo>
 
-<Demo name="ContainerBox" note="a project's frame. Its own canvas as tiles (live, draggable out; empty); or, while that is not at hand, what the workspace linked into it: creating, draft, working (selected), needs input, done, drop active, runner offline" surface="canvas">
-	<div class="h-[300px] w-[440px]">
-		<ContainerBox title="Bulk select in the asset library" status="ready" agentText="agent · Selection state + shift-range" additions={52} deletions={7} worktrees={2} {linked} items={projectItems} draggable specLine="spec.md · 1/3 criteria" selected={false} />
-	</div>
-	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="A project with nothing on its canvas" status="draft" additions={0} deletions={0} worktrees={1} linked={[]} items={[]} draggable specLine="spec.md · 0/2 criteria" selected={false} />
-	</div>
-	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Billing banner copy" status="done" additions={24} deletions={9} worktrees={1} {linked} itemsNote="the runner is offline" specLine="spec.md · 3/3 criteria" selected={false} />
-	</div>
+<Demo name="ContainerBox" note="a project as a card with what the workspace linked into it (the marketing scene shows one; it is not a canvas block: projects are listed in the sidebar): creating, draft, working (selected), needs input, done, nothing linked" surface="canvas">
 	<div class="h-[230px] w-[440px]">
 		<ContainerBox title="Bulk select in the asset library" status="creating" agentText="agent writing spec" additions={0} deletions={0} worktrees={1} linked={[{ id: "n1", kind: "note", title: "Bulk select in the asset library" }]} specLine="Writing spec.md…" selected={false} />
 	</div>
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Bulk select in the asset library" status="draft" additions={0} deletions={0} worktrees={2} linked={[{ id: "n1", kind: "note", title: "Bulk select in the asset library" }, { id: "i1", kind: "image", title: "hannah-sketch.png" }, { id: "f1", kind: "file", title: "apps/web/src/users/BulkActionBar.tsx" }]} specLine="spec.md · 0/3 criteria" selected={false} />
+		<ContainerBox
+			title="Bulk select in the asset library"
+			status="draft"
+			additions={0}
+			deletions={0}
+			worktrees={2}
+			linked={[
+				{ id: "n1", kind: "note", title: "Bulk select in the asset library" },
+				{ id: "i1", kind: "image", title: "hannah-sketch.png" },
+				{ id: "f1", kind: "file", title: "apps/web/src/users/BulkActionBar.tsx" },
+			]}
+			specLine="spec.md · 0/3 criteria"
+			selected={false}
+		/>
 	</div>
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Bulk select in the asset library" status="ready" agentText="agent · Selection state + shift-range" additions={52} deletions={7} worktrees={2} linked={[{ id: "n1", kind: "note", title: "Bulk select in the asset library" }, { id: "i1", kind: "image", title: "hannah-sketch.png" }]} specLine="spec.md · 1/3 criteria" selected onopen={() => (lastAction = "open container")} />
+		<ContainerBox
+			title="Bulk select in the asset library"
+			status="ready"
+			agentText="agent · Selection state + shift-range"
+			additions={52}
+			deletions={7}
+			worktrees={2}
+			linked={[
+				{ id: "n1", kind: "note", title: "Bulk select in the asset library" },
+				{ id: "i1", kind: "image", title: "hannah-sketch.png" },
+			]}
+			specLine="spec.md · 1/3 criteria"
+			selected
+		/>
 	</div>
 	<div class="h-[230px] w-[440px]">
 		<ContainerBox title="Asset folders with nested permissions and an audit trail" status="ready" needsInput agentText="agent · waiting for an answer" additions={18} deletions={2} worktrees={1} {linked} specLine="spec.md · 1/4 criteria" selected={false} />
 	</div>
-	<div class="h-[270px] w-[440px]">
+	<div class="h-[230px] w-[440px]">
 		<ContainerBox title="Billing banner copy" status="done" additions={24} deletions={9} worktrees={1} {linked} specLine="spec.md · 3/3 criteria" selected={false} />
 	</div>
-	<div class="h-[270px] w-[440px]">
-		<ContainerBox title="Billing banner copy" status="done" additions={24} deletions={9} worktrees={1} {linked} specLine="spec.md · 3/3 criteria" selected={false} dropActive />
+	<div class="h-[200px] w-[440px]">
+		<ContainerBox title="A project that links nothing" status="draft" additions={0} deletions={0} worktrees={1} linked={[]} specLine="spec.md · 0/2 criteria" selected={false} />
 	</div>
 </Demo>
 
@@ -572,10 +625,9 @@
 	<div class="w-[290px] self-start"><ChatLogBlock title="Deleted container" count={0} lines={[]} /></div>
 </Demo>
 
-<Demo name="SetupBlock" note="repo options (a placeholder older canvases still hold), group options, loading, empty, adding (busy), a pick that failed (the reason stays on the block)" surface="canvas">
+<Demo name="SetupBlock" note="the repository placeholder older canvases still hold: options, loading, empty, adding (busy), a pick that failed (the reason stays on the block)" surface="canvas">
 	<div class="w-[300px] self-start">
 		<SetupBlock
-			kind="repo"
 			title="Add a repository"
 			options={[
 				{ id: "northport/mobile-app", label: "northport/mobile-app", description: "Mount read-only from GitHub" },
@@ -591,34 +643,16 @@
 		/>
 	</div>
 	<div class="w-[300px] self-start">
-		<SetupBlock
-			kind="context"
-			title="Add a group"
-			options={[
-				{ id: "billing", label: "Billing rules", description: "from Billing workspace · 1 blocks" },
-				{ id: "mobile", label: "Mobile guidelines", description: "from Mobile app workspace · 2 blocks" },
-			]}
-			newValue={newContext}
-			newPlaceholder="New group name"
-			newLabel="Create"
-			onpick={(id) => (lastAction = `pick ${id}`)}
-			onnewinput={(v) => (newContext = v)}
-			oncreate={() => (lastAction = `create ${newContext || "New group"}`)}
-			oncancel={() => (lastAction = "cancel setup")}
-		/>
+		<SetupBlock title="Add a repository" options={[]} loading newValue="" newPlaceholder="new-repo-name" newLabel="Create repo" onpick={() => {}} onnewinput={() => {}} oncreate={() => {}} oncancel={() => {}} />
 	</div>
 	<div class="w-[300px] self-start">
-		<SetupBlock kind="repo" title="Add a repository" options={[]} loading newValue="" newPlaceholder="new-repo-name" newLabel="Create repo" onpick={() => {}} onnewinput={() => {}} oncreate={() => {}} oncancel={() => {}} />
+		<SetupBlock title="Add a repository" options={[]} emptyText="Every repository the GitHub app can see is already on the canvas." newValue="" newPlaceholder="new-repo-name" newLabel="Create repo" onpick={() => {}} onnewinput={() => {}} oncreate={() => {}} oncancel={() => {}} />
 	</div>
 	<div class="w-[300px] self-start">
-		<SetupBlock kind="repo" title="Add a repository" options={[]} emptyText="Every repository the GitHub app can see is already on the canvas." newValue="" newPlaceholder="new-repo-name" newLabel="Create repo" onpick={() => {}} onnewinput={() => {}} oncreate={() => {}} oncancel={() => {}} />
-	</div>
-	<div class="w-[300px] self-start">
-		<SetupBlock kind="repo" title="Add a repository" options={[{ id: "northport/api", label: "northport/api", description: "Mount read-only from GitHub" }]} busy busyText="Adding the repository…" newValue="" newPlaceholder="new-repo-name" newLabel="Create repo" onpick={() => {}} onnewinput={() => {}} oncreate={() => {}} oncancel={() => {}} />
+		<SetupBlock title="Add a repository" options={[{ id: "northport/api", label: "northport/api", description: "Mount read-only from GitHub" }]} busy busyText="Adding the repository…" newValue="" newPlaceholder="new-repo-name" newLabel="Create repo" onpick={() => {}} onnewinput={() => {}} oncreate={() => {}} oncancel={() => {}} />
 	</div>
 	<div class="w-[300px] self-start">
 		<SetupBlock
-			kind="repo"
 			title="Add a repository"
 			options={[{ id: "northport/api", label: "northport/api", description: "Mount read-only from GitHub" }]}
 			error="northport/api could not be added. GitHub refused the clone: the app has no access to this repository."
@@ -671,24 +705,18 @@
 	</div>
 </Demo>
 
-<Demo name="DropGhost" note="where a block dragged out of a group (or a project's frame) would land; still over its own group" surface="canvas">
+<Demo name="DropGhost" note="where a block dragged out of a group would land; still over its own group" surface="canvas">
 	<div class="relative h-[130px] w-full">
 		<DropGhost x={10} y={10} width={280} height={110} title="Open questions" hint="Release to put it on the canvas" />
 		<DropGhost x={320} y={10} width={240} height={90} title="support.northport.dev/t/4471" hint="Drag it outside the group to take it out" tone="idle" />
 	</div>
 </Demo>
 
-<Demo name="EdgeLayer" note="solid repo → file, dashed container → linked block" surface="canvas">
-	<div class="relative h-[200px] w-full overflow-hidden">
-		<EdgeLayer
-			edges={[
-				{ id: "s", kind: "source", d: sourceEdgePath({ x: 20, y: 20, w: 220, h: 60 }, { x: 360, y: 90, w: 220, h: 60 }) },
-				{ id: "k", kind: "link", d: linkEdgePath({ x: 640, y: 100, w: 240, h: 80 }, { x: 360, y: 90, w: 220, h: 60 }) },
-			]}
-		/>
+<Demo name="EdgeLayer" note="repo → extracted file" surface="canvas">
+	<div class="relative h-[170px] w-full overflow-hidden">
+		<EdgeLayer edges={[{ id: "s", kind: "source", d: sourceEdgePath({ x: 20, y: 20, w: 220, h: 60 }, { x: 360, y: 90, w: 220, h: 60 }) }]} />
 		<div class="absolute left-[20px] top-[20px] h-[60px] w-[220px] rounded-[12px] border border-line-soft bg-surface-3 p-[10px] font-mono text-[11px] text-fg-3">repo</div>
 		<div class="absolute left-[360px] top-[90px] z-[3] h-[60px] w-[220px] rounded-[12px] border border-accent/30 bg-surface p-[10px] font-mono text-[11px] text-fg-3">file</div>
-		<div class="absolute left-[640px] top-[100px] h-[80px] w-[240px] rounded-[14px] border-[1.5px] border-accent/45 bg-surface/92 p-[10px] font-mono text-[11px] text-fg-3">container</div>
 	</div>
 </Demo>
 
@@ -704,13 +732,31 @@
 	<CanvasToolbar tools={tools.map((t) => ({ ...t, primary: t.id === "upload" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
 </Demo>
 
-<Demo name="SelectionBar" note="nothing selected (whole canvas), empty canvas, one block, many blocks (truncated, with Group), disabled, on a project's canvas (Group only)" surface="canvas">
+<Demo name="SelectionBar" note="nothing selected (whole canvas), empty canvas, one block with “Link to project ▾”, many blocks (truncated, with Link and Group), its menu open, disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
 	<SelectionBar count={0} total={9} summary="No selection · uses every block" oncreate={() => (lastAction = "create spec from the whole canvas")} />
 	<SelectionBar count={0} summary="Start from instructions alone" oncreate={() => (lastAction = "create spec")} />
-	<SelectionBar count={1} summary="hannah-sketch.png" oncreate={() => (lastAction = "create spec")} />
-	<SelectionBar count={4} summary="Bulk select in the asset library, hannah-sketch.png, northport/atlas, Support thread #4471" groupable={4} groupKeys="⌘G" ongroup={() => (lastAction = "group 4 blocks")} oncreate={() => (lastAction = "create spec")} />
-	<SelectionBar count={3} summary="Edge cases, selection-states.png, Review notes" spec={false} groupable={3} ongroup={() => (lastAction = "group 3 blocks")} oncreate={() => {}} />
-	<SelectionBar count={2} summary="northport/atlas, UI rules" disabled oncreate={() => {}} />
+	<SelectionBar count={1} summary="hannah-sketch.png" actions={[{ id: "link", label: "Link to project", menu: true }]} onaction={(id) => (lastAction = `selection: ${id}`)} oncreate={() => (lastAction = "create spec")} />
+	<SelectionBar
+		count={4}
+		summary="Bulk select in the asset library, hannah-sketch.png, northport/atlas, Support thread #4471"
+		groupable={4}
+		groupKeys="⌘G"
+		ongroup={() => (lastAction = "group 4 blocks")}
+		actions={[{ id: "link", label: "Link to project", menu: true }]}
+		onaction={(id) => (lastAction = `selection: ${id}`)}
+		oncreate={() => (lastAction = "create spec")}
+	/>
+	<SelectionBar count={2} summary="northport/atlas, UI rules" actions={[{ id: "link", label: "Link to project", menu: true, expanded: true }]} onaction={() => {}} oncreate={() => {}} />
+	<SelectionBar count={2} summary="northport/atlas, UI rules" disabled actions={[{ id: "link", label: "Link to project", menu: true }]} oncreate={() => {}} />
+	<SelectionBar
+		count={3}
+		summary="Edge cases, selection-states.png, Review notes"
+		groupable={3}
+		ongroup={() => (lastAction = "group 3 blocks")}
+		actions={[{ id: "take", label: "Take into workspace", title: "Copy the selected blocks onto the workspace canvas" }]}
+		onaction={(id) => (lastAction = `selection: ${id}`)}
+		oncreate={() => (lastAction = "create spec from a project's canvas")}
+	/>
 </Demo>
 
 <Demo name="ModeSwitch" note="Select V / Hand H; arrow keys switch" surface="canvas">
@@ -958,16 +1004,12 @@
 				<BlockFrame {...frame("r2")} toolbar={single === "r2" ? toolbarRepo : undefined}>
 					<RepoBlock name="northport/design-system" branch="main" highlights={0} worktrees={0} onexplore={() => (miniNote = "Explore northport/design-system")} />
 				</BlockFrame>
-				<BlockFrame {...frame("l1")} badge="IN 1 CONTAINER" toolbar={single === "l1" ? toolbarBlock : undefined}>
+				<BlockFrame {...frame("l1")} badge={projectLinks.includes("l1") ? "IN 1 PROJECT" : undefined} badgeLabel={'Linked into "Billing banner copy"'} onbadge={() => (miniNote = "Badge: unlink from Billing banner copy")} toolbar={single === "l1" ? toolbarBlock : undefined}>
 					<LinkBlock title="Support thread #4471" url="support.northport.dev/t/4471" />
 				</BlockFrame>
-				<BlockFrame {...frame("cx1")} height={230} z={1} badge="IN 1 CONTAINER" toolbar={single === "cx1" ? toolbarBlock : undefined}>
+				<BlockFrame {...frame("cx1")} height={230} z={1} badge={projectLinks.includes("cx1") ? "IN 1 PROJECT" : undefined} badgeLabel={'Linked into "Billing banner copy"'} onbadge={() => (miniNote = "Badge: unlink from Billing banner copy")} toolbar={single === "cx1" ? toolbarBlock : undefined}>
 					<ContextBox title="UI rules" items={contextItems} />
 				</BlockFrame>
-				<BlockFrame {...frame("c1")} height={270} z={1} toolbar={single === "c1" ? toolbarContainer : undefined}>
-					<ContainerBox title="Billing banner copy" status="done" additions={24} deletions={9} worktrees={1} {linked} specLine="spec.md · 3/3 criteria" selected={sel.includes("c1")} onopen={() => (miniNote = "Open container Billing banner copy")} />
-				</BlockFrame>
-
 				<Marquee x={24} y={40} width={592} height={206} />
 				<PresenceCursor x={770} y={236} name="Hannah" colorClass="bg-avatar-2" textClass="text-avatar-2" />
 			</div>
@@ -980,6 +1022,8 @@
 				count={selectedBlocks.length}
 				total={Object.keys(titles).length}
 				summary={selectedBlocks.length ? selectedBlocks.map((id) => titles[id]).join(", ") : "No selection · uses every block"}
+				actions={selectedBlocks.length ? [{ id: "link", label: "Link to project", menu: true }] : []}
+				onaction={() => (miniNote = `Link ${selectedBlocks.length} block(s) to a project`)}
 				oncreate={() => (miniNote = `Create spec from ${selectedBlocks.length} block(s)`)}
 			/>
 		</div>
@@ -987,11 +1031,8 @@
 </section>
 
 {#snippet toolbarBlock()}
-	{@render actionBar(blockActions)}
+	{@render actionBar(linkActions(false))}
 {/snippet}
 {#snippet toolbarRepo()}
-	{@render actionBar([{ id: "explore", label: "Explore files" }, ...blockActions.slice(1)])}
-{/snippet}
-{#snippet toolbarContainer()}
-	{@render actionBar(containerActions)}
+	{@render actionBar([{ id: "explore", label: "Explore files" }, ...linkActions(false).slice(1)])}
 {/snippet}

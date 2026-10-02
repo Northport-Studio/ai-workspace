@@ -17,10 +17,13 @@ export interface ProvisionDeps {
  * the workspace box, and the history repository. Safe to call again after a
  * runner restart or a half-finished attempt.
  */
-export async function provisionWorkspace(deps: ProvisionDeps, input: { workspaceId: string; orgId: string; gpu?: boolean }): Promise<WorkspaceAccount> {
+export async function provisionWorkspace(deps: ProvisionDeps, input: { workspaceId: string; orgId: string; gpu?: boolean; limits?: { cpus: number | null; memoryMb: number | null }; hostname?: string }): Promise<WorkspaceAccount> {
 	const account = await deps.accounts.ensureWorkspace({ workspaceId: input.workspaceId, orgId: input.orgId });
 	// A changed GPU setting only takes effect on a fresh box.
-	if (input.gpu !== undefined && deps.boxes.setGpu(input.workspaceId, input.gpu)) await deps.boxes.stopWorkspace(input.workspaceId);
+	const gpuChanged = input.gpu !== undefined && deps.boxes.setGpu(input.workspaceId, input.gpu);
+	// Limits and the hostname are fixed when a box is made, too.
+	const shapeChanged = deps.boxes.setShape(input.workspaceId, { limits: input.limits, hostname: input.hostname });
+	if (gpuChanged || shapeChanged) await deps.boxes.stopWorkspace(input.workspaceId);
 	const owner = deps.owner(account);
 	for (const dir of [...WORKSPACE_DIRS, "repos", ".yard/canvas", ".yard/docs", ".yard/attachments"]) ensureDir(account.home, dir, owner);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));

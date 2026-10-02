@@ -172,9 +172,11 @@ describe("the Files section beside the workspace canvas", () => {
 			if ((await row("uploads/diagram.png").count()) === 0) await row("uploads").locator("[role='treeitem']").click();
 			await row("uploads/diagram.png").hover();
 			await row("uploads/diagram.png").getByRole("button", { name: "Add diagram.png to canvas" }).click();
-			await until("one more block", () => topCount(page), (n) => n === before + 1);
 			const image = blockWith(page, "diagram.png").locator("img");
 			await image.waitFor(T);
+			// The block went to the right of everything and was brought into view; blocks that are then far off screen are not mounted. Counted with all of them in view.
+			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+			await until("one more block", () => topCount(page), (n) => n === before + 1);
 			expect(await image.getAttribute("src")).toContain(`path=${encodeURIComponent("uploads/diagram.png")}`);
 			await until("the picture has loaded", () => image.evaluate((el) => (el as HTMLImageElement).naturalWidth), (width) => width > 0);
 		}),
@@ -339,6 +341,8 @@ describe("between a project and the workspace", () => {
 			expect(file.text).toContain("Made in the project.");
 			await page.reload({ waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			// It sits to the right of what was there, off the screen a reload starts at: with everything in view.
+			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			await blockWith(page, "result.md").waitFor(T);
 			await row("uploads").waitFor(T);
 		}),

@@ -11,6 +11,8 @@ import Files from "./sections/Files.svelte";
 import { covers as filesCovers } from "./sections/files.covers.ts";
 import Primitives from "./sections/Primitives.svelte";
 import { covers as primitivesCovers } from "./sections/primitives.covers.ts";
+import Settings from "./sections/Settings.svelte";
+import { covers as settingsCovers } from "./sections/settings.covers.ts";
 import Tokens from "./sections/Tokens.svelte";
 
 export interface CatalogSection {
@@ -30,4 +32,5 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "canvas", title: "Canvas", blurb: "Blocks, frames, connectors and canvas tools.", component: Canvas, covers: canvasCovers },
 	{ id: "container", title: "Project", blurb: "Spec pane, agent plan, files, git and code.", component: Container, covers: containerCovers },
 	{ id: "files", title: "Files", blurb: "The file tree of the sidebar and the Files views, with what a row can do.", component: Files, covers: filesCovers },
+	{ id: "settings", title: "Settings", blurb: "The workspace settings dialog: its tab rail, live usage (tiles, meters, sparklines, the storage bar), limits, the process table and project rows.", component: Settings, covers: settingsCovers },
 ];

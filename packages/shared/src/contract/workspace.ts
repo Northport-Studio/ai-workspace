@@ -3,6 +3,12 @@ import { OrgRole, WorkspaceOrgAccess, WorkspaceRole } from "../roles.ts";
 import { Email } from "./auth.ts";
 import { RunnerKind } from "./runner.ts";
 
+/** Ceilings for each container of a workspace: CPU cores and memory. Null means no limit. Storage is reported, not capped. */
+export const WorkspaceLimits = z
+	.object({ cpus: z.number().min(0.25).max(256).nullable(), memoryMb: z.number().int().min(256).max(4_194_304).nullable() })
+	.meta({ id: "WorkspaceLimits" });
+export type WorkspaceLimits = z.infer<typeof WorkspaceLimits>;
+
 export const WorkspaceStatus = z.enum(["provisioning", "ready", "error", "archived"]);
 export type WorkspaceStatus = z.infer<typeof WorkspaceStatus>;
 
@@ -26,6 +32,7 @@ export const Workspace = z
 		defaultEffort: z.string().nullable(),
 		useGpu: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
+		limits: WorkspaceLimits,
 		blockCount: z.number().int(),
 		repoCount: z.number().int(),
 		containerCount: z.number().int(),
@@ -58,6 +65,7 @@ export const UpdateWorkspaceBody = z
 		defaultEffort: z.string().max(20).nullable(),
 		useGpu: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
+		limits: WorkspaceLimits,
 	})
 	.partial()
 	.meta({ id: "UpdateWorkspaceBody" });
@@ -118,25 +126,44 @@ export const UploadResult = z.object({ path: z.string(), size: z.number() }).met
 export const Terminal = z.object({ id: z.string(), container: z.string().nullable(), title: z.string() }).meta({ id: "Terminal" });
 export const CreateTerminalBody = z.object({ container: z.string().optional() }).meta({ id: "CreateTerminalBody" });
 
+const BoxUsage = z.object({
+	/** Project slug; null for the workspace's own container. */
+	container: z.string().nullable(),
+	running: z.boolean(),
+	cpuPercent: z.number().nullable(),
+	memBytes: z.number().nullable(),
+	memLimitBytes: z.number().nullable(),
+	netRxBytes: z.number().nullable(),
+	netTxBytes: z.number().nullable(),
+	pids: z.number().nullable(),
+});
+/** What a workspace is using right now. `supported` is false on a runner without containers, where only the disk numbers are real. */
+export const WorkspaceUsage = z
+	.object({
+		supported: z.boolean(),
+		measuredAt: z.string(),
+		boxes: z.array(BoxUsage),
+		gpu: z.array(z.object({ name: z.string(), utilPercent: z.number(), memUsedBytes: z.number(), memTotalBytes: z.number() })),
+		disk: z.object({ totalBytes: z.number(), workspaceBytes: z.number(), reposBytes: z.number(), archivedBytes: z.number(), projects: z.array(z.object({ slug: z.string(), bytes: z.number() })), /** Closed projects, in the archive. */ archived: z.array(z.object({ slug: z.string(), bytes: z.number() })) }),
+		limits: WorkspaceLimits,
+	})
+	.meta({ id: "WorkspaceUsage" });
+export type WorkspaceUsage = z.infer<typeof WorkspaceUsage>;
+
+export const ProcessList = z
+	.object({
+		supported: z.boolean(),
+		processes: z.array(z.object({ pid: z.number().int(), user: z.string(), elapsed: z.string(), rssBytes: z.number(), command: z.string() })),
+	})
+	.meta({ id: "ProcessList" });
+export const KillProcessBody = z.object({ container: z.string().optional(), pid: z.number().int().min(2) }).meta({ id: "KillProcessBody" });
+
 export const LinkPreviewBody = z.object({ url: z.string().url().max(2000) }).meta({ id: "LinkPreviewBody" });
 export const LinkPreview = z
 	.object({ url: z.string(), title: z.string().nullable(), description: z.string().nullable(), image: z.string().nullable(), site: z.string().nullable() })
 	.meta({ id: "LinkPreview" });
 
 export const SnapshotLink = z.object({ url: z.string().nullable(), lastSyncedAt: z.string().nullable() }).meta({ id: "SnapshotLink" });
-
-export const ContextSource = z
-	.object({
-		workspaceId: z.string(),
-		workspaceName: z.string(),
-		blockId: z.string(),
-		title: z.string(),
-		/** The context's children as canvas blocks (untyped here; validated by the canvas model on use). */
-		blocks: z.array(z.record(z.string(), z.unknown())),
-		/** Markdown of child notes by block id. */
-		notes: z.record(z.string(), z.string()),
-	})
-	.meta({ id: "ContextSource" });
 
 /** Upload limits, enforced by the API and mirrored by the client. */
 export const UPLOAD_MAX_BYTES = 200 * 1024 * 1024;

@@ -33,6 +33,8 @@ export class PtySession {
 		private readonly driver: BoxDriver,
 		private readonly spec: BoxSpec,
 		private readonly cwd: string,
+		/** What the prompt calls the person and the machine, instead of the POSIX account and the container's id. */
+		private readonly label?: { user: string; host: string },
 	) {
 		// In a Docker box the FIFO lives on the box's own tmpfs. On the run directory it would sit on a mount shared
 		// with the host, and a FIFO shared between a macOS host and the Linux VM never connects its two ends.
@@ -51,7 +53,10 @@ export class PtySession {
 				YARD_PTY_RESIZE_FIFO: this.fifoBox,
 				// The design's prompt: `~/workspace $` and `~/<container> $`.
 				PS1: `${prompt} \\$ `,
-				PROMPT_COMMAND: "",
+				// A login shell's profile sets its own `user@host` prompt after reading the environment. Setting PS1
+				// again before every prompt is what survives that; the names are checked against a strict pattern
+				// by the protocol, so nothing in them can be read as shell.
+				PROMPT_COMMAND: this.label ? `PS1='\\[\\e[32m\\]${this.label.user}@${this.label.host}\\[\\e[0m\\]:\\[\\e[34m\\]\\w\\[\\e[0m\\]\\$ '` : "",
 			},
 		});
 		void this.pump(this.handle.stdout);
@@ -159,10 +164,10 @@ export class PtyRegistry {
 		return this.sessions.get(id);
 	}
 
-	open(id: string, driver: BoxDriver, spec: BoxSpec, cwd: string, cols: number, rows: number, onExit: () => void): PtySession {
+	open(id: string, driver: BoxDriver, spec: BoxSpec, cwd: string, cols: number, rows: number, onExit: () => void, label?: { user: string; host: string }): PtySession {
 		const existing = this.sessions.get(id);
 		if (existing && !existing.exited) return existing;
-		const session = new PtySession(id, driver, spec, cwd);
+		const session = new PtySession(id, driver, spec, cwd, label);
 		session.onExit = () => {
 			if (this.sessions.get(id) === session) this.sessions.delete(id);
 			onExit();

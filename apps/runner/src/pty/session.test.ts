@@ -60,4 +60,16 @@ describe("pty session", () => {
 		expect(session.exitCode).toBe(3);
 		detach2();
 	});
+
+	test("the prompt names the person and the workspace, not the POSIX account and the container", async () => {
+		const { driver, spec, home } = setup();
+		const session = new PtySession("t-label", driver, spec, home, { user: "alex-kim", host: "asset-library" });
+		const seen: PtyServerChunk[] = [];
+		session.start(80, 24, ["bash", "--norc", "--noprofile", "-i"]);
+		session.attach((c) => seen.push(c));
+		session.write("true\n");
+		await until(() => decode(seen).includes("alex-kim@asset-library"));
+		session.write("exit\n");
+		await until(() => session.exited);
+	});
 });

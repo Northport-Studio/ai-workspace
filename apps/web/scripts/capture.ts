@@ -101,6 +101,7 @@ for (const target of targets) {
 		for (const step of target.steps ?? []) {
 			if (step.click) await page.click(step.click.replace("{viewport}", viewport.id));
 			if (step.shiftClick) await page.click(step.shiftClick.replace("{viewport}", viewport.id), { modifiers: ["Shift"] });
+			if (step.rightClick) await page.click(step.rightClick, { button: "right" });
 			if (step.press) await page.keyboard.press(step.press);
 			if (step.hover) await page.hover(step.hover);
 			if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", viewport.id).replace("{fixture}", fixture?.url ?? ""));

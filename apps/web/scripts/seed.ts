@@ -16,6 +16,8 @@ export interface Seeded {
 	workspace?: { id: string; slug: string };
 	/** Set by `seedGithub`: connected repositories by name. */
 	repos?: Record<string, { id: string; slug: string }>;
+	/** Set by `seedGithub`: where each connected repository's remote is on disk (a bare git repository), by the same names. Tests push branches there. */
+	remotes?: Record<string, string>;
 	/** Canvas blocks worth pointing at, set by `seedWorkspace`. */
 	blocks?: { brief: string; thread: string };
 	/** Set by `seedAgents`: a container whose spec has been drafted. */
@@ -70,7 +72,7 @@ export async function seed(apiUrl: string, origin: string): Promise<Seeded> {
  * Call after a runner has connected with `seeded.runners.online.token`.
  */
 export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ id: string; slug: string }> {
-	const { addBlock, docIds, linkToContainer, moveIntoContext, noteFragmentName, readBlocks } = await import("@yard/shared/canvas");
+	const { addBlock, docIds, moveIntoContext, noteFragmentName, readBlocks } = await import("@yard/shared/canvas");
 	const { applyMarkdownToFragment } = await import("@yard/shared/doc");
 	const { DocProvider, HubSocket } = await import("@yard/shared/realtime");
 	const Y = await import("yjs");
@@ -102,7 +104,6 @@ export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ i
 	const rule2 = note(0, 0, "Hannah", "**Undo**\n\nDestructive actions offer Undo.\n");
 	moveIntoContext(doc, [rule1.id, rule2.id], context.id);
 	note(370, 60, "Hannah", "## Open questions\n\n- [x] Does Undo cover moves?\n- [ ] Keyboard: ⌘A selects all visible\n- [ ] What about shared folders?\n", 240);
-	void linkToContainer;
 	const thread = readBlocks(doc).find((b) => b.type === "link")!;
 	seeded.blocks = { brief: n1.id, thread: thread.id };
 
@@ -177,7 +178,8 @@ export async function seedGithub(seeded: Seeded, origin: string, github: import(
 	const all = ["northport/atlas", "northport/design-system", "northport/billing-api"];
 	github.addUser("alexkim", { name: "Alex Kim", email: "alexkim@users.noreply.github.com", repos: all });
 	github.addUser("hannahlee", { name: "Hannah Lee", repos: ["northport/atlas", "northport/design-system"] });
-	await github.addRepo("northport/atlas", {
+	const remotes: Record<string, string> = {};
+	remotes.atlas = (await github.addRepo("northport/atlas", {
 		description: "The Northport web app",
 		files: {
 			"README.md": "# atlas\n\nThe Northport web app.\n",
@@ -187,8 +189,8 @@ export async function seedGithub(seeded: Seeded, origin: string, github: import(
 			"apps/web/src/assets/AssetGrid.tsx": "export function AssetGrid() {\n  return <div className=\"asset-grid\" />;\n}\n",
 			"apps/web/src/assets/useAssets.ts": "export function useAssets() {\n  return { assets: [], loading: false };\n}\n",
 		},
-	});
-	await github.addRepo("northport/design-system", { description: "Components and tokens", files: { "README.md": "# design-system\n", "src/Button.tsx": "export function Button() {\n  return <button />;\n}\n" } });
+	})).dir;
+	remotes.designSystem = (await github.addRepo("northport/design-system", { description: "Components and tokens", files: { "README.md": "# design-system\n", "src/Button.tsx": "export function Button() {\n  return <button />;\n}\n" } })).dir;
 	await github.addRepo("northport/billing-api", { description: "Invoices and plans" });
 	github.addInstallation(1, "northport");
 
@@ -201,6 +203,7 @@ export async function seedGithub(seeded: Seeded, origin: string, github: import(
 	await hop(await hop(connect.url));
 	github.actingAs("alexkim");
 
+	seeded.remotes = remotes;
 	seeded.repos = {};
 	for (const fullName of all.slice(0, 2)) {
 		const repo = (await (await call(apiUrl, origin, `/v1/orgs/${org.id}/repos`, { json: { fullName }, cookie: cookies.alex })).json()) as { id: string; slug: string };

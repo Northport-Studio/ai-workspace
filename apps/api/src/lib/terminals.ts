@@ -4,6 +4,9 @@ export interface TerminalRecord {
 	container: string | null;
 	runnerId: string;
 	title: string;
+	/** What the prompt shows: who opened it and the workspace it is in. */
+	user?: string;
+	host?: string;
 }
 
 /** Open terminals, by id. The PTY itself lives on the runner; this is who may attach to it. */

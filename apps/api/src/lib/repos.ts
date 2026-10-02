@@ -90,7 +90,8 @@ export class Repos {
 		try {
 			if (!ws.runnerId) throw new Error("the workspace has no runner");
 			const token = await this.readToken(ws.orgId, userId, row.fullName);
-			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined }, { timeoutMs: 20 * 60_000 });
+			const [mounted] = await db.select({ branch: workspaceRepo.branch }).from(workspaceRepo).where(where);
+			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: mounted?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
 			await db.update(workspaceRepo).set({ status: "ready", error: null, head: result.head }).where(where);
 			if (result.defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch: result.defaultBranch }).where(eq(repo.id, row.id));
 		} catch (err) {

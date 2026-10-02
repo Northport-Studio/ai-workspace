@@ -5,6 +5,7 @@
 	import { page } from "$app/state";
 	import { isContextual, type Block } from "@yard/shared/canvas";
 	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Segmented, Select, SelectionBar, Spinner, SplitPane, type SelectOption } from "@yard/shared/ui";
+	import { GROUP_KEYS } from "#lib/canvas/gestures.ts";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import GitView from "#lib/code/GitView.svelte";
@@ -155,6 +156,11 @@
 	const selected = $derived(view?.canvas.contextualSelection ?? []);
 	const everything = $derived(view?.canvas.topLevel.filter(isContextual) ?? []);
 	const selectionSummary = $derived(selected.length ? selected.map((block) => view!.canvas.titleOf(block)).join(", ") : everything.length ? "No selection · uses every block here" : "Start from instructions alone");
+	// What else the selection can do here: go into the workspace (blocks made in this project; the frame they used to
+	// be dragged out of on the workspace canvas is gone), and become a group.
+	const takeable = $derived(view?.canvas.takeableSelection.length ?? 0);
+	const groupable = $derived(view?.canvas.groupableSelection.length ?? 0);
+	const selectionActions = $derived(takeable > 0 ? [{ id: "take", label: "Take into workspace", title: `Copy ${takeable === 1 ? "the selected block" : `the ${takeable} selected blocks`} onto the workspace canvas` }] : []);
 	/** The canvas is too narrow for the tools and the bar side by side: the bar sits above them. */
 	const BAR_BESIDE_FROM = 820;
 
@@ -250,7 +256,20 @@
 			{/if}
 			<!-- A project can start another: from the blocks selected here or, with none selected, from everything on this canvas. -->
 			<div class={["pointer-events-none absolute right-[14px] z-20 flex max-w-[calc(100%-28px)]", lifted ? "bottom-[66px]" : "bottom-[14px]"]} data-project-selection-bar>
-				<SelectionBar count={selected.length} total={everything.length} summary={selectionSummary} disabled={!canEdit || view.canvas.sync !== "synced" || container?.status === "creating"} oncreate={createFromCanvas} />
+				<SelectionBar
+					count={selected.length}
+					total={everything.length}
+					summary={selectionSummary}
+					disabled={!canEdit || view.canvas.readOnly || container?.status === "creating"}
+					{groupable}
+					groupKeys={GROUP_KEYS}
+					ongroup={() => view?.canvas.groupSelection()}
+					actions={selectionActions}
+					onaction={(id) => {
+						if (id === "take") view?.canvas.askTake();
+					}}
+					oncreate={createFromCanvas}
+				/>
 			</div>
 		{:else}
 			<div class="canvas-dots grid h-full place-items-center bg-bg p-[24px]">

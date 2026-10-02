@@ -5,9 +5,11 @@
 		markOnly?: boolean;
 		/** Side of the mark in pixels. */
 		size?: number;
+		/** Accessible name of the link: where it goes ("Yard home"). */
+		label?: string;
 	}
 
-	let { href, markOnly = false, size = 20 }: Props = $props();
+	let { href, markOnly = false, size = 20, label = "Yard" }: Props = $props();
 
 	/** The mark: a three-by-three yard of plots, the lit ones drawing a Y. */
 	const LIT = [true, false, true, false, true, false, false, true, false];
@@ -23,7 +25,7 @@
 {/snippet}
 
 {#if href}
-	<a {href} class="flex items-center gap-[9px] text-fg" aria-label="Yard">{@render mark()}</a>
+	<a {href} class="flex flex-none items-center gap-[9px] rounded-[6px] text-fg" aria-label={label} title={label === "Yard" ? undefined : label}>{@render mark()}</a>
 {:else}
 	<span class="flex items-center gap-[9px]">{@render mark()}</span>
 {/if}

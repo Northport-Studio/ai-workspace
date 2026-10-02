@@ -38,6 +38,40 @@ export function agentLine(container: ContainerDto): string | null {
 	return `agent running · step ${Math.min(plan.length, (current < 0 ? plan.length - 1 : current) + 1)}/${plan.length}`;
 }
 
+/** How far a project's work is, for its row in the sidebar. */
+export interface ContainerProgress {
+	done: number;
+	total: number;
+	/** Whole percent done, 0–100. */
+	percent: number;
+	/** What is counted: the agent's own task list, or (without one) the criteria ticked in the spec. */
+	source: "plan" | "criteria";
+	/** The task the agent is on, while it works. */
+	current: string | null;
+}
+
+type PlanStep = ContainerDto["plan"][number];
+/** A step's words. The agent's task list calls them `content`; the API has also sent them as `text`. */
+const stepText = (step: PlanStep): string => ((step as { text?: string }).text ?? (step as { content?: string }).content ?? "").trim();
+
+/**
+ * Progress of a project that is being worked on (or is done): the agent's task list as completed/total, falling back
+ * to the spec's acceptance criteria when the agent keeps no list. Null when there is nothing to count yet.
+ */
+export function containerProgress(container: ContainerDto): ContainerProgress | null {
+	if (container.status !== "ready" && container.status !== "done") return null;
+	const plan = container.plan ?? [];
+	if (plan.length > 0) {
+		const done = plan.filter((step) => step.status === "completed").length;
+		const working = container.agentState === "running";
+		const at = plan.find((step) => step.status === "in_progress") ?? plan.find((step) => step.status !== "completed");
+		return { done, total: plan.length, percent: Math.round((done / plan.length) * 100), source: "plan", current: working && at ? stepText(at) || null : null };
+	}
+	const { done, total } = container.criteria;
+	if (total > 0) return { done: Math.min(done, total), total, percent: Math.round((Math.min(done, total) / total) * 100), source: "criteria", current: null };
+	return null;
+}
+
 /**
  * The containers of one workspace, kept live. The workspace session owns one
  * and feeds it the workspace channel's events. Actions report success as a
@@ -358,8 +392,8 @@ export class ContainersState {
 	}
 
 	/**
-	 * Closes a container: it is archived and can be reopened. Without `force` the API refuses to drop worktree
-	 * changes that are not on GitHub (`errorCode` is then `unpushed_changes`), and it refuses while the agent runs (`agent_busy`).
+	 * Closes a container: it is archived and can be reopened. A running agent is stopped by the API as part of it.
+	 * Without `force` the API refuses to drop worktree changes that are not on GitHub (`errorCode` is then `unpushed_changes`).
 	 */
 	close(id: string, force = false): Promise<boolean> {
 		return this.#act("close", id, () => unwrap(api.POST("/v1/containers/{id}/close", { params: { path: { id }, query: force ? { force: "true" } : {} } })));

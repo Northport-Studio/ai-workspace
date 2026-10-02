@@ -185,6 +185,8 @@ export const Container = z
 		chatId: z.string(),
 		/** The container's block on the workspace canvas. */
 		blockId: z.string().nullable(),
+		/** Ids of the workspace blocks linked into it. */
+		links: z.array(z.string()),
 		/** The chat-log block on the workspace canvas, once someone exported the conversation there. */
 		chatLogBlockId: z.string().nullable(),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */

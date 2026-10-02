@@ -25,6 +25,8 @@ export interface BoxSpec {
 	/** The host's X display to share with the box (desktop runners that opted in). */
 	hostDisplay?: string;
 	env: Record<string, string>;
+	/** What the box calls itself. Unset: Docker's container id. */
+	hostname?: string;
 	limits: { memory?: string; cpus?: string; pids?: number };
 }
 

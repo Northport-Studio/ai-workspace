@@ -12,6 +12,8 @@ interface TerminalData {
 	workspaceId: string;
 	container: string | null;
 	runnerId: string;
+	user?: string;
+	host?: string;
 	cols: number;
 	rows: number;
 	stream: RunnerStreamHandle | null;
@@ -59,6 +61,8 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 				workspaceId: record.workspaceId,
 				container: record.container,
 				runnerId: record.runnerId,
+				user: record.user,
+				host: record.host,
 				cols: clamp(Number(url.searchParams.get("cols")), 80),
 				rows: clamp(Number(url.searchParams.get("rows")), 24),
 				stream: null,
@@ -77,6 +81,8 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 					terminalId: data.terminalId,
 					cols: data.cols,
 					rows: data.rows,
+					user: data.user,
+					host: data.host,
 				});
 				if (data.closed) return stream.close();
 				data.stream = stream;

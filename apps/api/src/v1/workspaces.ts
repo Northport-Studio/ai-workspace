@@ -3,6 +3,7 @@ import { effectiveWorkspaceRole, isOrgAdmin, RequestError } from "@yard/shared";
 import { CreateWorkspaceBody, Ok, SetShareRoleBody, Share, ShareInviteBody, ShareInviteResult, UpdateWorkspaceBody, Workspace } from "@yard/shared/contract";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { App } from "../app.ts";
+import { provisionParams } from "../lib/workspaces.ts";
 import { orgMember, runner, user, workspace, workspaceMember } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -102,9 +103,11 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(update, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
-		const { runnerId, name, ...rest } = c.req.valid("json");
+		const { runnerId, name, limits, ...rest } = c.req.valid("json");
 		const ws = scope.workspace;
 		const values: Partial<typeof workspace.$inferInsert> = { ...rest };
+		const limitsChanged = limits !== undefined && (limits.cpus !== ws.limitCpus || limits.memoryMb !== ws.limitMemoryMb);
+		if (limitsChanged) Object.assign(values, { limitCpus: limits!.cpus, limitMemoryMb: limits!.memoryMb });
 		if (name && name !== ws.name) {
 			values.name = name;
 			values.slug = await workspaces.freeSlug(ws.orgId, name, ws.id);
@@ -154,7 +157,13 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 			// The runner restarts this workspace's boxes with or without the GPU, so it has to be there to hear it.
 			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
 			if (rest.useGpu && !(links.capabilities(ws.runnerId)?.gpu.length ?? 0)) throw new RequestError(409, "no_gpu", "This workspace's runner has no GPU.");
-			await links.call(ws.runnerId, "workspace.provision", { workspaceId: ws.id, orgId: ws.orgId, gpu: rest.useGpu }, { timeoutMs: 180_000 });
+			await links.call(ws.runnerId, "workspace.provision", { ...provisionParams(ws), gpu: rest.useGpu }, { timeoutMs: 180_000 });
+		}
+
+		if (limitsChanged) {
+			// Same as the GPU: the runner applies it by restarting the workspace's boxes, so it has to hear it.
+			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
+			await links.call(ws.runnerId, "workspace.provision", { ...provisionParams(ws), gpu: rest.useGpu ?? ws.useGpu, limits: limits! }, { timeoutMs: 180_000 });
 		}
 
 		// A note about a move that did not happen has been seen once the settings are saved again.

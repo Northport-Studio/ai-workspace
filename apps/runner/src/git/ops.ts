@@ -220,8 +220,54 @@ export class GitOps {
 	}
 
 	/** Clones (or fetches) a primary repository under `~/repos`. */
-	ensurePrimary(spec: BoxSpec, dir: string, url: string, options: Pick<GitOptions, "auth">): Promise<{ defaultBranch: string; head: string | null }> {
+	/**
+	 * A reference clone is for reading. Its files are made read-only (everything
+	 * but `.git`, which worktrees write to), so an edit in a terminal fails
+	 * with "Permission denied" instead of quietly changing what every project
+	 * branches from. The files belong to the workspace user, who could change
+	 * the mode back on purpose: this stops accidents, it is not a wall.
+	 */
+	private async lockPrimary(spec: BoxSpec, dir: string, locked: boolean): Promise<void> {
+		const mode = locked ? "a-w" : "u+w";
+		await this.git.exec(spec, dir, ["sh", "-c", `find . -path ./.git -prune -o -exec chmod ${mode} {} + 2>/dev/null; exit 0`]);
+	}
+
+	/** Remote branches of a primary clone, asked from the remote now (refs only: the checkout does not move). */
+	async remoteBranches(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth"> = {}): Promise<string[]> {
+		await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, allowFail: true, timeoutMs: 5 * 60_000 });
+		const res = await this.git.run(spec, dir, ["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin"], { allowFail: true });
+		return res.stdout
+			.split("\n")
+			.map((line) => line.trim().replace(/^origin\//, ""))
+			.filter((name) => name && name !== "HEAD" && name !== "origin")
+			.sort();
+	}
+
+	/** Fetches and puts a primary clone on `branch` of its remote. Refuses a branch the remote does not have. */
+	checkoutPrimary(spec: BoxSpec, dir: string, branch: string, options: Pick<GitOptions, "auth">): Promise<{ head: string | null }> {
 		return withLock(dir, async () => {
+			assertBranch(branch);
+			await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, timeoutMs: 15 * 60_000 });
+			const known = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { allowFail: true });
+			if (known.code !== 0) throw new RpcError("unknown_branch", `The repository has no branch called ${branch}.`);
+			await this.lockPrimary(spec, dir, false);
+			try {
+				await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", branch, `origin/${branch}`]);
+			} finally {
+				await this.lockPrimary(spec, dir, true);
+			}
+			return { head: await this.head(spec, dir) };
+		});
+	}
+
+	/** Makes a primary clone writable again so the runner can remove it. */
+	unlockPrimary(spec: BoxSpec, dir: string): Promise<void> {
+		return this.lockPrimary(spec, dir, false);
+	}
+
+	ensurePrimary(spec: BoxSpec, dir: string, url: string, options: Pick<GitOptions, "auth"> & { branch?: string }): Promise<{ defaultBranch: string; head: string | null }> {
+		return withLock(dir, async () => {
+			if (existsSync(join(dir, ".git"))) await this.lockPrimary(spec, dir, false);
 			if (!existsSync(join(dir, ".git"))) {
 				mkdirSync(join(dir, ".."), { recursive: true });
 				await this.git.run(spec, join(dir, ".."), ["clone", "-q", "--", url, dir], { ...options, timeoutMs: 15 * 60_000 });
@@ -232,8 +278,10 @@ export class GitOps {
 			}
 			const symbolic = await this.git.run(spec, dir, ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], { allowFail: true });
 			const defaultBranch = symbolic.code === 0 ? symbolic.stdout.trim().replace(/^origin\//, "") : ((await this.status(spec, dir)).branch ?? "main");
-			// Keep the reference checkout at the remote's tip; nobody edits it.
-			await this.git.run(spec, dir, ["checkout", "-q", "-B", defaultBranch, `origin/${defaultBranch}`], { allowFail: true });
+			// Keep the reference checkout at the remote's tip, on the branch this workspace reads it at; nobody edits it.
+			const wanted = options.branch && (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${assertBranch(options.branch)}`], { allowFail: true })).code === 0 ? options.branch : defaultBranch;
+			await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", wanted, `origin/${wanted}`], { allowFail: true });
+			await this.lockPrimary(spec, dir, true);
 			return { defaultBranch, head: await this.head(spec, dir) };
 		});
 	}

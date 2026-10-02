@@ -41,6 +41,9 @@
 			{#if notifications.unread > 0}
 				<button type="button" class="border-none bg-transparent p-0 text-[11.5px] text-accent-link hover:text-accent-link-hover" onclick={() => notifications.markAllRead()}>Mark all as read</button>
 			{/if}
+			{#if notifications.items.length > 0}
+				<button type="button" class="border-none bg-transparent p-0 text-[11.5px] text-fg-4 hover:text-fg" title="Remove every notification" data-notifications-clear onclick={() => notifications.clear()}>Clear</button>
+			{/if}
 		</div>
 		{#if notifications.items.length > 0}
 			<ul class="m-0 flex list-none flex-col gap-[2px] p-0">

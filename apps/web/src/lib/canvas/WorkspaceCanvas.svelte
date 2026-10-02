@@ -1,11 +1,31 @@
 <script lang="ts">
 	import { tick } from "svelte";
 	import { isContextual } from "@yard/shared/canvas";
-	import { CanvasToolbar, ConfirmDialog, DropGhost, EdgeLayer, Marquee, ModeSwitch, Popover, PresenceCursor, RepoPicker, SelectionBar, Spinner, StatusDot, UploadDropzone, ZoomControl, type CanvasTool } from "@yard/shared/ui";
+	import {
+		CanvasOfflinePill,
+		CanvasToolbar,
+		ConfirmDialog,
+		DropGhost,
+		EdgeLayer,
+		Marquee,
+		Menu,
+		MenuDivider,
+		MenuItem,
+		ModeSwitch,
+		Popover,
+		PresenceCursor,
+		RepoPicker,
+		SelectionBar,
+		Spinner,
+		UploadDropzone,
+		ZoomControl,
+		type CanvasTool,
+		type SelectionAction,
+	} from "@yard/shared/ui";
 	import CanvasBlock from "./CanvasBlock.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import ExpandOverlay from "./ExpandOverlay.svelte";
-	import { canvasGestures } from "./gestures.ts";
+	import { canvasGestures, GROUP_KEYS } from "./gestures.ts";
 	import LinkDialog from "./LinkDialog.svelte";
 	import { RepoMenuState } from "./repo-menu.svelte.ts";
 
@@ -27,8 +47,11 @@
 	/** Said wherever a group is about to go inside a group. */
 	const NESTING = "Groups inside groups are harder to follow: what is in the inner group no longer shows on the canvas, only its name. It works, and you can take it out again.";
 	const plural = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
-	/** The grouping key as this machine writes it. */
-	const groupKeys = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘G" : "Ctrl G";
+	const groupKeys = GROUP_KEYS;
+	/** Below this width the top controls leave no room beside them: the offline pill goes under them, however many rows they take. */
+	const PILL_BESIDE_FROM = 860;
+	/** Height of the controls along the top edge (they wrap onto two rows on a phone). */
+	let controlsHeight = $state(0);
 
 	$effect(() => canvas.setSize(width, height));
 
@@ -48,7 +71,7 @@
 		else if (id === "repo") {
 			repoAnchor = root?.querySelector<HTMLElement>("[data-tool='repo']") ?? null;
 			repoMenu.toggle();
-		} else if (id === "context") canvas.addSetup(id);
+		} else if (id === "context") canvas.addGroup();
 	}
 
 	/** After the menu put a block on the canvas the keys belong to the canvas again (Delete, the arrows). */
@@ -62,27 +85,39 @@
 		if (canvas.readOnly && repoMenu.open) repoMenu.close();
 	});
 
-	/** A block being pulled out of a group or a project's frame: its title, and what letting go would do. */
+	/** A block being pulled out of a group: its title, and what letting go would do. */
 	const ghost = $derived.by(() => {
 		const extract = canvas.extract;
 		if (!extract) return null;
 		const over = extract.over ? canvas.byId.get(extract.over) : null;
-		// Over the frame it came from (for a block deep in nested groups, the outermost one): nothing would change.
+		// Over the group it came from (for a block deep in nested groups, the outermost one): nothing would change.
 		const home = !!over && canvas.dropTargetId === null;
 		return {
 			...extract,
 			tone: home ? ("idle" as const) : ("drop" as const),
-			hint: home
-				? extract.project
-					? "Drag it onto the canvas to take it into the workspace"
-					: "Drag it outside the group to take it out"
-				: over
-					? `Release to move it into ${canvas.titleOf(over)}`
-					: extract.project
-						? "Release to take it into the workspace"
-						: "Release to take it out onto the canvas",
+			hint: home ? "Drag it outside the group to take it out" : over ? `Release to move it into ${canvas.titleOf(over)}` : "Release to take it out onto the canvas",
 		};
 	});
+
+	/** Blocks dragged off the canvas onto a project's row in the sidebar: the project letting go there links them into. */
+	const linkTarget = $derived(canvas.projectDropId ? (canvas.projects.find((project) => project.id === canvas.projectDropId) ?? null) : null);
+
+	// ── Projects: link, unlink ─────────────────────────────────────────
+	const menu = $derived(canvas.projectMenu);
+	const choices = $derived(canvas.projectChoices);
+	const menuWhat = $derived(menu ? (menu.ids.length === 1 ? "this block" : `these ${menu.ids.length} blocks`) : "");
+	/** Beside "Group" in the selection bar: the selection goes into a project from here. */
+	const selectionActions = $derived<SelectionAction[]>(
+		canvas.canLink && canvas.linkableSelection.length > 0 ? [{ id: "link", label: "Link to project", menu: true, expanded: menu?.from === "selection", title: "Link the selected blocks into a project" }] : [],
+	);
+	function selectionAction(id: string, anchor: HTMLElement) {
+		if (id !== "link") return;
+		canvas.openProjectMenu(
+			canvas.linkableSelection.map((block) => block.id),
+			anchor,
+			"selection",
+		);
+	}
 
 	function filesChosen(event: Event & { currentTarget: HTMLInputElement }) {
 		const files = [...(event.currentTarget.files ?? [])];
@@ -96,14 +131,21 @@
 	const everything = $derived(canvas.topLevel.filter(isContextual));
 	const summary = $derived(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : everything.length ? "No selection · uses every block" : "Start from instructions alone");
 	const moving = $derived(canvas.drag !== null || canvas.extract !== null);
-	const cursor = $derived(moving ? "grabbing" : canvas.mode === "hand" || canvas.spaceHeld ? "grab" : "default");
-	/** What the chip beside the controls says, and how loudly. Offline comes first: it is why nothing can be changed. */
-	const status = $derived.by((): { text: string; tone: "plain" | "busy" | "offline" } | null => {
+	/** The runner is offline (or the connection lagging): nothing here can be changed, and the pointer says so. Panning and zooming still work. */
+	const offline = $derived(canvas.offline);
+	const cursor = $derived(offline ? "not-allowed" : moving ? "grabbing" : canvas.mode === "hand" || canvas.spaceHeld ? "grab" : "default");
+	/** What is on screen while the runner is away, for the pill's tooltip. */
+	const offlineDetail = $derived(
+		canvas.showingSnapshot
+			? "This is the last synced copy of the canvas. It can be edited again when the runner is back."
+			: canvas.sync === "unavailable"
+				? "There is no copy of the canvas to show until the runner is back."
+				: "Changes are not saved until the runner is back.",
+	);
+	/** What the chip beside the controls says. Not while the runner is offline: the pill at the top of the canvas says that, and only that. */
+	const status = $derived.by((): { text: string; tone: "plain" | "busy" } | null => {
+		if (offline) return null;
 		if (canvas.sync === "connecting") return { text: "Connecting…", tone: "busy" };
-		if (canvas.offline) {
-			const what = canvas.showingSnapshot ? "last synced copy" : canvas.sync === "unavailable" ? "no copy of the canvas to show" : "changes are not saved";
-			return { text: `Runner offline · Read-only · ${what}`, tone: "offline" };
-		}
 		if (canvas.sync === "unavailable") return { text: "Canvas unavailable", tone: "plain" };
 		if (canvas.showingSnapshot || canvas.host.snapshot) return { text: "Read-only · last synced copy", tone: "plain" };
 		if (canvas.refreshing) return { text: "Reconnecting…", tone: "busy" };
@@ -159,12 +201,13 @@
 	data-canvas
 	data-sync={canvas.sync}
 	data-mode={canvas.mode}
+	data-canvas-offline={offline ? "" : undefined}
 	class="relative h-full w-full overflow-hidden bg-bg text-fg outline-none"
 >
 	<!-- `touch-action` stops at a scrolling element, and blocks have those inside: every descendant says it again, so a finger on a block's text drags the block instead of being taken by the browser. -->
 	<div
 		data-canvas-surface
-		class={["canvas-dots absolute inset-0 touch-none select-none overflow-hidden [&_*]:touch-none", moving && "[&_*]:cursor-grabbing!"]}
+		class={["canvas-dots absolute inset-0 touch-none select-none overflow-hidden [&_*]:touch-none", offline ? "[&_*]:cursor-not-allowed!" : moving && "[&_*]:cursor-grabbing!"]}
 		style="cursor:{cursor};background-position:{canvas.viewport.x}px {canvas.viewport.y}px;background-size:{20 * canvas.viewport.zoom}px {20 * canvas.viewport.zoom}px"
 	>
 		<div
@@ -204,27 +247,33 @@
 	{/if}
 
 	<!-- `--edge-*`: room the workspace frame asks for at the top corners (its "show sidebar" buttons). -->
-	<div class="pointer-events-none absolute left-[calc(14px+var(--edge-left,0px))] right-[calc(14px+var(--edge-right,0px))] top-[14px] z-20 flex flex-wrap-reverse items-center justify-end gap-[8px]">
+	<div bind:clientHeight={controlsHeight} class="pointer-events-none absolute left-[calc(14px+var(--edge-left,0px))] right-[calc(14px+var(--edge-right,0px))] top-[14px] z-20 flex flex-wrap-reverse items-center justify-end gap-[8px]">
 		{#if status}
 			<!-- Beside the controls, not in the top-left corner where a block's action bar opens. -->
-			<div
-				class={[
-					"flex items-center gap-[7px] rounded-[8px] border px-[9px] py-[6px] font-mono text-[10.5px]",
-					status.tone === "offline" ? "border-amber/60 bg-[color-mix(in_srgb,var(--color-amber-tint)_14%,var(--color-surface-3))] font-semibold text-amber shadow-toolbar" : "border-line-soft bg-surface-3 text-fg-3",
-				]}
-				role="status"
-				data-canvas-status={status.tone}
-			>
-				{#if status.tone === "busy"}<Spinner size={9} />{:else if status.tone === "offline"}<StatusDot tone="amber" size={7} />{/if}{status.text}
+			<div class="flex items-center gap-[7px] rounded-[8px] border border-line-soft bg-surface-3 px-[9px] py-[6px] font-mono text-[10.5px] text-fg-3" role="status" data-canvas-status={status.tone}>
+				{#if status.tone === "busy"}<Spinner size={9} />{/if}{status.text}
 			</div>
 		{/if}
 		<ZoomControl class="pointer-events-auto" zoom={canvas.viewport.zoom} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
 		<ModeSwitch class="pointer-events-auto" mode={canvas.mode} onchange={(mode) => canvas.setMode(mode)} />
 	</div>
 
+	{#if offline}
+		<!-- Top centre, and red: the banner above the page is easy to miss; this one is where the work is. Under the controls where they take the whole edge. -->
+		<div class="pointer-events-none absolute inset-x-[14px] z-20 flex justify-center" style="top:{width < PILL_BESIDE_FROM ? 14 + controlsHeight + 8 : 14}px">
+			<span class="pointer-events-auto max-w-full" data-canvas-status="offline" data-canvas-offline-pill><CanvasOfflinePill detail={offlineDetail} /></span>
+		</div>
+	{/if}
+
+	{#if linkTarget}
+		<div class="pointer-events-none absolute left-[14px] top-1/2 z-20 max-w-[min(320px,calc(100%-28px))] -translate-y-1/2 rounded-[9px] border border-accent bg-surface-4 px-[11px] py-[8px] text-[12px] leading-[1.4] text-fg shadow-toolbar" role="status" data-project-drop-hint>
+			Release to link {canvas.drag?.ids.size === 1 ? "it" : `${canvas.drag?.ids.size ?? 0} blocks`} into <b class="font-semibold">{linkTarget.title}</b>
+		</div>
+	{/if}
+
 	<div class="pointer-events-none absolute inset-x-[14px] bottom-[14px] z-20 flex flex-wrap items-end justify-between gap-[12px]">
 		<CanvasToolbar {tools} ontool={tool} class="max-w-full overflow-x-auto" />
-		<!-- A container is already a task: only the workspace canvas starts one, from a selection or (once it has loaded) from everything on it. -->
+		<!-- Only the workspace canvas has the bar here: a project's page brings its own (it starts projects from that canvas, and takes blocks into the workspace). -->
 		{#if !canvas.host.container}
 			<SelectionBar
 				count={selected.length}
@@ -234,11 +283,10 @@
 				groupable={canvas.groupableSelection.length}
 				{groupKeys}
 				ongroup={() => canvas.groupSelection()}
+				actions={selectionActions}
+				onaction={selectionAction}
 				oncreate={() => (selected.length ? canvas.host.createSpec(selected) : canvas.host.createSpec(everything, true))}
 			/>
-		{:else if canvas.groupableSelection.length >= 2}
-			<!-- A project is already a task, so there is no "Create spec" on its canvas: the bar shows for a selection that can be grouped. -->
-			<SelectionBar count={selected.length} summary={selected.map((block) => canvas.titleOf(block)).join(", ")} spec={false} disabled={canvas.readOnly} groupable={canvas.groupableSelection.length} {groupKeys} ongroup={() => canvas.groupSelection()} oncreate={() => {}} />
 		{/if}
 	</div>
 
@@ -322,14 +370,35 @@
 	/>
 {/if}
 
+{#if menu}
+	<Menu anchor={menu.anchor} placement={menu.from === "selection" ? "top-end" : "bottom-start"} width={264} label="Projects" onclose={() => canvas.closeProjectMenu()}>
+		{#if canvas.projects.length === 0}
+			<span class="px-[8px] py-[7px] text-[12px] leading-[1.45] text-fg-4" data-project-menu-empty>No project yet. “Create spec →” starts one from the blocks you select.</span>
+		{:else}
+			{#if choices.link.length}
+				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">LINK {menuWhat.toUpperCase()} INTO</span>
+				{#each choices.link as project (project.id)}
+					<MenuItem disabled={canvas.linkBusy} onselect={() => void canvas.linkTo(project.id, menu.ids)}><span class="block truncate" data-project-link={project.id}>{project.title}</span></MenuItem>
+				{/each}
+			{/if}
+			{#if choices.unlink.length}
+				{#if choices.link.length}<MenuDivider />{/if}
+				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">LINKED INTO</span>
+				{#each choices.unlink as project (project.id)}
+					<MenuItem disabled={canvas.linkBusy} onselect={() => void canvas.unlinkFrom(project.id, menu.ids)}><span class="block truncate" data-project-unlink={project.id}>Unlink from {project.title}</span></MenuItem>
+				{/each}
+			{/if}
+		{/if}
+	</Menu>
+{/if}
+
 {#if canvas.pendingTake}
 	{@const take = canvas.pendingTake}
+	{@const inside = take.memberIds.length - take.ids.length}
 	<ConfirmDialog
-		title={take.targetId ? `Sync "${take.title}" back to the workspace?` : `Take "${take.title}" into the workspace?`}
-		body={take.targetId
-			? `The workspace already has this block. It is updated with what "${take.projectTitle}" has now, and stays where it is on the workspace canvas.`
-			: `${take.memberIds.length > 1 ? `The group and the ${plural(take.memberIds.length - 1)} inside it are` : "It is"} copied onto the workspace canvas where you let go, files included. "${take.projectTitle}" keeps its own copy.`}
-		confirmLabel={take.targetId ? "Sync back" : "Take into workspace"}
+		title={take.title ? `Take "${take.title}" into the workspace?` : `Take ${take.ids.length} blocks into the workspace?`}
+		body={`${take.title ? (inside > 0 ? `The group and the ${plural(inside)} inside it are` : "It is") : inside > 0 ? `They, and the ${plural(inside)} inside ${take.groups === 1 ? "the group" : "the groups"}, are` : "They are"} copied onto the workspace canvas, files included, into a free place. This project keeps its own copy.\n\nA block the workspace already has from an earlier take is updated with what is here.`}
+		confirmLabel="Take into workspace"
 		busy={canvas.takeBusy}
 		onconfirm={() => void canvas.confirmTake()}
 		oncancel={() => canvas.cancelTake()}

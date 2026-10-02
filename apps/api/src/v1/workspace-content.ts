@@ -1,8 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { isValidContainerSlug, newId, RequestError } from "@yard/shared";
+import { isValidContainerSlug, newId, RequestError, slugify } from "@yard/shared";
 import { BlockPath, blockTitle, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import {
-	ContextSource,
 	CreateTerminalBody,
 	CreateUploadBody,
 	History,
@@ -12,6 +11,9 @@ import {
 	SnapshotLink,
 	LinkPreview,
 	LinkPreviewBody,
+	WorkspaceUsage,
+	ProcessList,
+	KillProcessBody,
 	Terminal,
 	UPLOAD_MAX_BYTES,
 	UPLOAD_RELAY_MAX_BYTES,
@@ -28,6 +30,7 @@ import type { AppDeps } from "../deps.ts";
 import { mimeFor, safeFileName } from "../lib/files.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
+import { limitsOf } from "../lib/workspaces.ts";
 import { requireOrgMember } from "../lib/scope.ts";
 import { keys } from "../lib/storage.ts";
 import type { TerminalRecord } from "../lib/terminals.ts";
@@ -42,12 +45,15 @@ const save = createRoute({ method: "post", path: "/workspaces/{ws}/history/save"
 const revert = createRoute({ method: "post", path: "/workspaces/{ws}/history/{sha}/revert", tags, summary: "Put the canvas back to how it was at a commit", request: { params: WsParam.extend({ sha: z.string().regex(/^[0-9a-f]{7,64}$/) }), body: jsonBody(z.object({ container: z.string().optional() })) }, responses: { 200: jsonRes(HistoryResult), ...errorResponses } });
 const createUpload = createRoute({ method: "post", path: "/workspaces/{ws}/uploads", tags, summary: "Start an upload", request: { params: WsParam, body: jsonBody(CreateUploadBody) }, responses: { 200: jsonRes(UploadTicket), ...errorResponses } });
 const completeUpload = createRoute({ method: "post", path: "/workspaces/{ws}/uploads/{id}/complete", tags, summary: "Bring an uploaded file into the workspace", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(UploadResult), ...errorResponses } });
+const usage = createRoute({ method: "get", path: "/workspaces/{ws}/usage", tags, summary: "What the workspace's containers use right now, and its disk", request: { params: WsParam }, responses: { 200: jsonRes(WorkspaceUsage), ...errorResponses } });
+const processes = createRoute({ method: "get", path: "/workspaces/{ws}/processes", tags, summary: "Processes running in the workspace's container, or in a project's", request: { params: WsParam, query: ContainerQuery }, responses: { 200: jsonRes(ProcessList), ...errorResponses } });
+const stopBoxes = createRoute({ method: "post", path: "/workspaces/{ws}/containers/stop-runtime", tags, summary: "Stop every container of the workspace; each starts again when it is next used", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ stopped: z.number().int(), skipped: z.number().int() })), ...errorResponses } });
+const killProcess = createRoute({ method: "post", path: "/workspaces/{ws}/processes/kill", tags, summary: "Stop one process in a container", request: { params: WsParam, body: jsonBody(KillProcessBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const linkPreview = createRoute({ method: "post", path: "/workspaces/{ws}/link-preview", tags, summary: "Title, description and image of a web page, read from inside the workspace's box", request: { params: WsParam, body: jsonBody(LinkPreviewBody) }, responses: { 200: jsonRes(LinkPreview), ...errorResponses } });
 const snapshot = createRoute({ method: "get", path: "/workspaces/{ws}/snapshot", tags, summary: "Read-only copy of the canvas from storage, for when the runner is offline", request: { params: WsParam, query: ContainerQuery }, responses: { 200: jsonRes(SnapshotLink), ...errorResponses } });
 const listTerminals = createRoute({ method: "get", path: "/workspaces/{ws}/terminals", tags, summary: "Open terminals", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ terminals: z.array(Terminal) })), ...errorResponses } });
 const createTerminal = createRoute({ method: "post", path: "/workspaces/{ws}/terminals", tags, summary: "Open a terminal in the workspace or one of its containers", request: { params: WsParam, body: jsonBody(CreateTerminalBody) }, responses: { 200: jsonRes(Terminal), ...errorResponses } });
 const closeTerminal = createRoute({ method: "delete", path: "/workspaces/{ws}/terminals/{id}", tags, summary: "Close a terminal", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
-const contexts = createRoute({ method: "get", path: "/orgs/{org}/contexts", tags, summary: "Contexts in the org's other workspaces that can be reused", request: { params: z.object({ org: z.string() }), query: z.object({ exclude: z.string().optional() }) }, responses: { 200: jsonRes(z.object({ contexts: z.array(ContextSource) })), ...errorResponses } });
 
 interface PendingUpload {
 	workspaceId: string;
@@ -206,6 +212,36 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		return new Response(Buffer.from(file.content, "base64"), { headers });
 	});
 
+	v1.openapi(usage, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		const projects = await deps.containers.list(scope.workspace.id);
+		const measured = await links.call(runnerId, "workspace.usage", { workspaceId: scope.workspace.id, containers: projects.map((p) => p.slug) }, { timeoutMs: 60_000 });
+		return c.json({ ...measured, measuredAt: new Date().toISOString(), limits: limitsOf(scope.workspace) }, 200);
+	});
+
+	v1.openapi(processes, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		return c.json(await links.call(runnerId, "box.processes", { workspaceId: scope.workspace.id, container: containerOf(c.req.valid("query").container) ?? undefined }, { timeoutMs: 30_000 }), 200);
+	});
+
+	v1.openapi(stopBoxes, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		// Agents working in those containers are stopped first, so their turns end cleanly rather than by losing their box.
+		for (const project of await deps.containers.list(scope.workspace.id)) await deps.containers.stop(project).catch(() => {});
+		return c.json(await links.call(runnerId, "workspace.stopBoxes", { workspaceId: scope.workspace.id, force: true }, { timeoutMs: 120_000 }), 200);
+	});
+
+	v1.openapi(killProcess, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		const body = c.req.valid("json");
+		await links.call(runnerId, "box.kill", { workspaceId: scope.workspace.id, container: containerOf(body.container) ?? undefined, pid: body.pid }, { timeoutMs: 30_000 });
+		return c.json({ ok: true as const }, 200);
+	});
+
 	v1.openapi(linkPreview, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
@@ -233,7 +269,9 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		// One shared terminal per workspace and per container: everyone with edit access attaches to the same shell.
 		const existing = terminals.forWorkspace(scope.workspace.id).find((t) => t.container === container);
 		if (existing) return c.json({ id: existing.id, container: existing.container, title: existing.title }, 200);
-		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: container ?? "workspace" };
+		// The prompt reads `alex@asset-library`: the person who opened the shell and the workspace, not the POSIX
+		// account and the container's id.
+		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: container ?? "workspace", user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63) };
 		terminals.add(record);
 		return c.json({ id: record.id, container, title: record.title }, 200);
 	});
@@ -246,40 +284,5 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		terminals.remove(id);
 		deps.terminalClosed.forEach((fn) => fn(record));
 		return c.json({ ok: true as const }, 200);
-	});
-
-	v1.openapi(contexts, async (c) => {
-		const scope = await requireOrgMember(c, c.req.valid("param").org);
-		const exclude = c.req.valid("query").exclude;
-		const rows = await db
-			.select()
-			.from(workspace)
-			.where(and(eq(workspace.orgId, scope.org.id), eq(workspace.status, "ready"), exclude ? ne(workspace.id, exclude) : undefined));
-		const out: z.infer<typeof ContextSource>[] = [];
-		for (const row of rows) {
-			// Only workspaces the caller can open, on a runner that is reachable.
-			if (!row.runnerId || !links.isOnline(row.runnerId) || !(await workspaceAccess(db, scope.auth.user.id, row.id))) continue;
-			try {
-				const loaded = await links.call(row.runnerId, "doc.load", { workspaceId: row.id, container: null });
-				const doc = new Y.Doc();
-				Y.applyUpdate(doc, Buffer.from(loaded.state, "base64"));
-				const blocks = readBlocks(doc);
-				for (const context of blocks.filter((b) => b.type === "context")) {
-					const children = blocks.filter((b) => b.parent === context.id);
-					out.push({
-						workspaceId: row.id,
-						workspaceName: row.name,
-						blockId: context.id,
-						title: blockTitle(context),
-						blocks: children as unknown as Record<string, unknown>[],
-						notes: Object.fromEntries(children.filter((b) => b.type === "note").map((b) => [b.id, fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id)))])),
-					});
-				}
-				doc.destroy();
-			} catch {
-				// A workspace that cannot be read right now simply contributes no contexts.
-			}
-		}
-		return c.json({ contexts: out }, 200);
 	});
 }

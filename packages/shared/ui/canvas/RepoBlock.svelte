@@ -26,6 +26,17 @@
 		syncing?: boolean;
 		/** Clone or fetch error, shown instead of the branch line. */
 		error?: string | null;
+		/**
+		 * The branch name was pressed: it is then a small dropdown button, and the branch list hangs from `anchor`.
+		 * Without it the branch is plain text.
+		 */
+		onbranch?: (anchor: HTMLElement) => void;
+		/** The dropdown cannot be opened (the canvas is read-only, the runner is offline). */
+		branchDisabled?: boolean;
+		/** The branch list is open. */
+		branchOpen?: boolean;
+		/** The branch the runner is checking out right now. */
+		switching?: string | null;
 		/** Files and folders at the top of the repository. Given for a block with a height of its own: the list takes the room and scrolls. */
 		rows?: RepoBlockRow[];
 		/** Shown in place of the rows while there are none: `Loading files…`, or why they could not be listed. */
@@ -33,7 +44,7 @@
 		onexplore: () => void;
 	}
 
-	let { name, branch, highlights, worktrees, syncing = false, error = null, rows, rowsNote, onexplore }: Props = $props();
+	let { name, branch, highlights, worktrees, syncing = false, error = null, onbranch, branchDisabled = false, branchOpen = false, switching = null, rows, rowsNote, onexplore }: Props = $props();
 </script>
 
 <div class="relative flex h-full flex-col overflow-hidden rounded-[12px] border border-line-soft bg-surface-3 leading-[normal]">
@@ -46,8 +57,35 @@
 			<span class="break-words text-red-text">{error}</span>
 		{:else if syncing}
 			<span class="flex items-center gap-[7px]"><Spinner size={10} />cloning…</span>
+		{:else if switching}
+			<span class="flex items-center gap-[7px]" role="status" data-repo-switching={switching}><Spinner size={10} /><span class="min-w-0 truncate">checking out {switching}…</span></span>
 		{:else}
-			<span>{branch} · read-only on the workspace</span>
+			<span class="flex min-w-0 flex-wrap items-center gap-x-[5px] gap-y-[2px]">
+				{#if onbranch}
+					<!-- Like the button below, the block can still be picked up by it: a press that travels moves the block, one that does not opens the list. -->
+					<button
+						type="button"
+						data-repo-branch={branch}
+						disabled={branchDisabled}
+						aria-haspopup="listbox"
+						aria-expanded={branchOpen}
+						aria-label="Branch: {branch}"
+						title={branchDisabled ? "The branch cannot be changed while the canvas is read-only" : "Choose the branch the workspace reads"}
+						class={cx(
+							"-ml-[5px] flex max-w-full items-center gap-[4px] rounded-[5px] border border-line-3 px-[5px] py-[1px] font-mono text-[11px] text-fg-2 hover:bg-hover-3 disabled:border-transparent disabled:text-fg-4 disabled:hover:bg-transparent",
+							branchOpen ? "bg-hover-3" : "bg-transparent",
+							// The caret is decoration: generated, so it is not part of the block's text.
+							!branchDisabled && "after:flex-none after:text-[8px] after:text-fg-4 after:content-['▾']",
+						)}
+						onclick={(event) => onbranch(event.currentTarget)}
+					>
+						<span class="min-w-0 truncate">{branch}</span>
+					</button>
+				{:else}
+					<span class="min-w-0 truncate">{branch}</span>
+				{/if}
+				<span class="font-sans">· read-only here; edit it in a project</span>
+			</span>
 		{/if}
 		<span>{highlights} highlight(s) · {worktrees} project worktree(s)</span>
 	</div>

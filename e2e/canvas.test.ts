@@ -14,9 +14,11 @@ let alex: Page;
 let hannah: Page;
 /** The canvas area on screen (the same for both: same window, same sidebars). */
 let area: { x: number; y: number; width: number; height: number };
-const ids = { brief: "", questions: "", thread: "", rules: "", repo: "", code: "", container: "" };
-/** How many blocks are on the canvas itself by now. The seed puts seven there; a project made by an API that still adds a chat-log block makes it eight. */
-let onCanvas = 7;
+const ids = { brief: "", questions: "", thread: "", rules: "", repo: "", code: "" };
+/** How many blocks are on the canvas itself by now. The seed puts six there: the seeded project has no block of its own (it is a row in the sidebar). A project made by an API that adds a chat-log block makes it seven. */
+let onCanvas = 6;
+/** Requests either page made for groups of other workspaces. There is no such library: none may ever be made. */
+const libraryRequests: string[] = [];
 /** A web page for link blocks to read: the runner (in this process) and the browsers can both reach it. */
 let site: ReturnType<typeof servePreviewFixture>;
 /** An address on that page's server as a link block shows it: without the scheme. */
@@ -28,6 +30,11 @@ beforeAll(async () => {
 	alex = await openCanvas(e2e, "alex", WIDE);
 	hannah = await openCanvas(e2e, "hannah", WIDE);
 	area = await boxOf(alex.locator("[data-canvas]"));
+	for (const page of [alex, hannah]) {
+		page.on("request", (request) => {
+			if (/\/contexts(\?|$)/.test(request.url())) libraryRequests.push(request.url());
+		});
+	}
 }, 120_000);
 afterAll(async () => {
 	await e2e?.stop();
@@ -101,9 +108,8 @@ describe("the workspace canvas, shared by two people", () => {
 	test(
 		"both see the seeded blocks, each kind drawn as itself",
 		journey("canvas-seeded", both, async () => {
-			// A project no longer comes with a chat-log block of its own; a canvas that has one counts it.
-			await until("the seeded blocks are on the canvas", () => topCount(alex), (n) => n >= 7);
-			onCanvas = 7 + (await blockWith(alex, "CHAT LOG").count());
+			await until("the seeded blocks are on the canvas", () => topCount(alex), (n) => n >= 6);
+			onCanvas = 6 + (await blockWith(alex, "CHAT LOG").count());
 			for (const page of both()) {
 				await until("the seeded blocks on the canvas", () => topCount(page), (n) => n === onCanvas);
 				for (const text of ["Bulk select in the asset library", "Open questions", "Support thread #4471", "UI rules"]) expect(await blockWith(page, text).isVisible()).toBe(true);
@@ -114,8 +120,7 @@ describe("the workspace canvas, shared by two people", () => {
 			ids.rules = await idOf(alex, "UI rules");
 			ids.repo = await idOf(alex, "Explore & extract files");
 			ids.code = await idOf(alex, "FILE · RO");
-			ids.container = await idOf(alex, "drop to link");
-			expect(new Set(Object.values(ids)).size).toBe(7);
+			expect(new Set(Object.values(ids)).size).toBe(6);
 			expect(ids.brief).toBe(e2e.seeded.blocks!.brief);
 			expect(ids.thread).toBe(e2e.seeded.blocks!.thread);
 
@@ -125,22 +130,27 @@ describe("the workspace canvas, shared by two people", () => {
 				expect(inContext.some((t) => t.includes("Tokens only")) && inContext.some((t) => t.includes("Undo"))).toBe(true);
 
 				const repo = await byId(page, ids.repo).innerText();
-				for (const part of ["REPO", "northport/atlas", "read-only on the workspace", "2 highlight(s)", "Explore & extract files"]) expect(repo).toContain(part);
+				for (const part of ["REPO", "northport/atlas", "main", "read-only here; edit it in a project", "2 highlight(s)", "Explore & extract files"]) expect(repo).toContain(part);
 				const code = await byId(page, ids.code).innerText();
 				for (const part of ["FILE · RO", "apps/web/src/users/BulkActionBar.tsx", ":1–14", "from northport/atlas"]) expect(code).toContain(part);
-				// The project's frame shows the project's own canvas: the two blocks it was made from, marked as linked.
-				const container = await until("the frame shows the project's canvas", () => byId(page, ids.container).innerText(), (t) => t.includes("PROJECT CANVAS · 2 BLOCKS"));
-				for (const part of ["PROJECT", "Bulk select for assets", "DRAFT", "1 worktree(s)", "Bulk select in the asset library", "Support thread #4471", "drop to link"]) expect(container).toContain(part);
-				expect(await byId(page, ids.container).locator("[data-project-item] [data-linked]").count()).toBe(2);
-				// The two blocks the project was made from carry its badge.
-				expect(await byId(page, ids.brief).innerText()).toContain("IN 1 PROJECT");
-				expect(await byId(page, ids.thread).innerText()).toContain("IN 1 PROJECT");
+				// The seeded project is a row in the sidebar and nothing on the canvas: no frame, no tiles, no "drop to link".
+				await page.locator(`[data-sidebar='left'] [data-container-row='${e2e.seeded.container!.slug}']`).waitFor({ timeout: 10_000 });
+				const canvas = await page.locator("[data-canvas-layer]").innerText();
+				for (const gone of ["PROJECT CANVAS", "LINKED FROM THE WORKSPACE", "drop to link", "worktree(s)\nBulk select", "DRAFT"]) expect(canvas).not.toContain(gone);
+				// No block is the project: every block on the canvas is one of the kinds that were put there (a chat log names its project, and is not it).
+				expect(await page.locator(TOP).evaluateAll((els) => els.filter((el) => (el as HTMLElement).innerText.trimStart().startsWith("PROJECT")).length)).toBe(0);
+				expect(await page.locator("[data-canvas-layer] [data-project-item], [data-canvas-layer] [data-project-canvas]").count()).toBe(0);
+				// The two blocks the project was made from carry its badge, counted from the project's links; nothing else does.
+				await until("the badges", () => page.locator(`${TOP} [data-block-badge]`).allInnerTexts(), (b) => b.length === 2 && b.every((t) => t === "IN 1 PROJECT"), 15_000);
 				// The repo → file edge is drawn.
 				expect(await page.locator("[data-canvas-layer] > svg path").count()).toBeGreaterThanOrEqual(1);
-				// Frames sit under ordinary blocks.
+				// Groups sit under ordinary blocks.
 				const z = (id: string) => byId(page, id).evaluate((el) => (el as HTMLElement).style.zIndex);
-				expect([await z(ids.container), await z(ids.rules), await z(ids.brief)]).toEqual(["1", "1", "3"]);
+				expect([await z(ids.rules), await z(ids.brief)]).toEqual(["1", "3"]);
 			}
+			// The document holds no frame either: the runner's copy of the workspace canvas has no block of that type.
+			const stored = (await runnerBlocks()).filter((b) => Object.values(ids).includes(b.id) || b.type === "container");
+			expect(stored.filter((b) => b.type === "container")).toEqual([]);
 		}),
 		60_000,
 	);
@@ -151,7 +161,8 @@ describe("the workspace canvas, shared by two people", () => {
 			const before = await posOf(hannah, ids.questions);
 			expect(before).toEqual(await posOf(alex, ids.questions));
 			const from = await grip(byId(alex, ids.questions));
-			const delta = { x: 640, y: 40 };
+			// To a place nothing else is: right of the seeded blocks, below the chat log the seeded project put on the canvas.
+			const delta = { x: 640, y: 400 };
 			await drag(alex, from, { x: from.x + delta.x, y: from.y + delta.y });
 			const moved = { x: before.x + delta.x, y: before.y + delta.y };
 			expect(await posOf(alex, ids.questions)).toEqual(moved);
@@ -256,13 +267,14 @@ describe("the workspace canvas, shared by two people", () => {
 			// The other person sees an outline around it.
 			await until("hannah sees what alex selected", () => hannah.locator("[data-canvas] > span.border-2").count(), (n) => n === 1);
 
-			await byId(alex, ids.container).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
-			expect(await selectionOf(alex)).toEqual([ids.thread, ids.container].sort());
-			// No action bar for more than one block, and a project's frame is not context.
-			expect(await alex.getByRole("toolbar", { name: "Block actions" }).count()).toBe(0);
 			expect(await selectionBar(alex)).toContain("SELECTION · 1 BLOCK");
 			expect(await selectionBar(alex)).not.toContain("SELECTION · 1 BLOCKS");
-			await byId(alex, ids.container).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
+			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
+			expect(await selectionOf(alex)).toEqual([ids.thread, ids.code].sort());
+			// No action bar for more than one block; the bar counts both.
+			expect(await alex.getByRole("toolbar", { name: "Block actions" }).count()).toBe(0);
+			expect(await selectionBar(alex)).toContain("SELECTION · 2 BLOCKS");
+			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
 			expect(await selectionOf(alex)).toEqual([ids.thread]);
 
 			await alex.keyboard.press("Control+a");
@@ -387,23 +399,48 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(await posOf(alex, ids.repo)).toEqual({ x: repo.x, y: repo.y - 30 });
 			expect(await alex.locator("[data-repo-explorer]").count()).toBe(0);
 
-			// A placeholder that has nothing attached yet moves like any block: by its label row and by its buttons.
+			// The Group tool makes a plain group, named in place: no placeholder, nothing to pick from, nothing from other workspaces.
+			const groupsBefore = await alex.locator(`${TOP}:has([data-group-title], input[aria-label='Group name'])`).count();
 			await tools(alex).getByRole("button", { name: "Group" }).click();
-			const setup = blockWith(alex, "Add a group");
-			await setup.waitFor({ timeout: 5000 });
-			const setupId = (await setup.getAttribute("data-bid"))!;
-			const placed = await posOf(alex, setupId);
-			const label = await boxOf(setup.getByText("Add a group"));
-			await drag(alex, { x: label.x + 20, y: label.y + 6 }, { x: label.x + 50, y: label.y + 26 });
-			expect(await posOf(alex, setupId)).toEqual({ x: placed.x + 30, y: placed.y + 20 });
-			const create = await boxOf(setup.getByRole("button", { name: "Create" }));
-			await drag(alex, { x: create.x + 10, y: create.y + 10 }, { x: create.x + 30, y: create.y + 30 });
-			expect(await posOf(alex, setupId)).toEqual({ x: placed.x + 50, y: placed.y + 40 });
-			await until("hannah sees the placeholder where it was left", () => posOf(hannah, setupId).catch(() => null), (p) => !!p && p.x === placed.x + 50 && p.y === placed.y + 40);
-			// Dragging by "Create" did not press it: it is still the placeholder.
-			expect(await setup.getByRole("button", { name: "Create" }).count()).toBe(1);
-			await setup.getByRole("button", { name: "Cancel" }).click();
-			for (const page of both()) await until("the placeholder is gone", () => byId(page, setupId).count(), (n) => n === 0);
+			const naming = alex.locator(`${TOP} input[aria-label='Group name']`);
+			await naming.waitFor({ timeout: 5000 });
+			const groupId = (await alex.locator(`${TOP}:has(input[aria-label='Group name'])`).getAttribute("data-bid"))!;
+			expect(await selectionOf(alex)).toEqual([groupId]);
+			// Its name is selected, ready to be typed over.
+			expect(await naming.inputValue()).toBe("Group");
+			expect(await naming.evaluate((el) => document.activeElement === el && (el as HTMLInputElement).selectionEnd === (el as HTMLInputElement).value.length && (el as HTMLInputElement).selectionStart === 0)).toBe(true);
+			const fresh = await byId(alex, groupId).innerText();
+			for (const gone of ["Add a group", "other workspaces", "Create", "Loading"]) expect(fresh).not.toContain(gone);
+			expect(await byId(alex, groupId).getByRole("button", { name: "Cancel" }).count()).toBe(0);
+			await alex.keyboard.type("Sketches");
+			await alex.keyboard.press("Enter");
+			for (const page of both()) {
+				await until("the group, with its name and nothing inside", () => byId(page, groupId).innerText().catch(() => ""), (t) => t.includes("GROUP") && t.includes("Sketches") && t.includes("0 blocks"));
+				expect(await tiles(page, groupId)).toEqual([]);
+			}
+			expect(await alex.locator(`${TOP}:has([data-group-title])`).count()).toBe(groupsBefore + 1);
+			// It covers nothing: it went to a free place.
+			const groupBox = await boxOf(byId(alex, groupId));
+			for (const other of (await alex.locator(TOP).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!))).filter((id) => id !== groupId)) {
+				const box = await boxOf(byId(alex, other));
+				expect(groupBox.x < box.x + box.width && groupBox.x + groupBox.width > box.x && groupBox.y < box.y + box.height && groupBox.y + groupBox.height > box.y).toBe(false);
+			}
+			await until("the runner has it as a group", runnerBlocks, (blocks) => blocks.some((b) => b.id === groupId && b.type === "context" && b.title === "Sketches"), 15_000);
+			// It moves like any block, by its label row.
+			const placed = await posOf(alex, groupId);
+			const label = await grip(byId(alex, groupId));
+			await drag(alex, label, { x: label.x + 30, y: label.y + 20 });
+			expect(await posOf(alex, groupId)).toEqual({ x: placed.x + 30, y: placed.y + 20 });
+			await until("hannah sees the group where it was left", () => posOf(hannah, groupId).catch(() => null), (p) => !!p && p.x === placed.x + 30 && p.y === placed.y + 20);
+			// Each of those was one undo step (the move, the name, the group itself): undone, it is gone, for both.
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-canvas]").focus();
+			await alex.keyboard.press("Control+z");
+			await alex.keyboard.press("Control+z");
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("the group is gone", () => byId(page, groupId).count(), (n) => n === 0);
+			// Nothing ever asked for the groups of other workspaces.
+			expect(libraryRequests).toEqual([]);
 
 			// A note that is being edited: its frame still moves it, and a drag across its text selects the text.
 			// One click selects it, a second one on the selected note puts the caret in it.
@@ -534,7 +571,7 @@ describe("the workspace canvas, shared by two people", () => {
 			const added = (await repoBlockOf(alex, "northport/design-system").getAttribute("data-bid"))!;
 			expect(await selectionOf(alex)).toEqual([added]);
 			// The block is there while the runner clones, and says when it is done.
-			for (const page of both()) await until("the clone finished", () => byId(page, added).innerText(), (t) => t.includes("read-only on the workspace"), 30_000);
+			for (const page of both()) await until("the clone finished", () => byId(page, added).innerText(), (t) => t.includes("read-only here; edit it in a project"), 30_000);
 			// It took a free place: it covers no other block.
 			const mine = await boxOf(byId(alex, added));
 			const others = await alex.locator(`${TOP}:not([data-bid="${added}"])`).evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height })));
@@ -563,7 +600,7 @@ describe("the workspace canvas, shared by two people", () => {
 			for (const page of both()) await repoBlockOf(page, "/canvas-made").waitFor({ timeout: 10_000 });
 			onCanvas += 1;
 			const created = (await repoBlockOf(alex, "/canvas-made").getAttribute("data-bid"))!;
-			for (const page of both()) await until("the new repository is cloned", () => byId(page, created).innerText(), (t) => t.includes("read-only on the workspace"), 30_000);
+			for (const page of both()) await until("the new repository is cloned", () => byId(page, created).innerText(), (t) => t.includes("read-only here; edit it in a project"), 30_000);
 			// Never a setup block for a repository.
 			expect(await blockWith(alex, "Add a repository").count()).toBe(0);
 			await alex.keyboard.press("Escape");
@@ -877,7 +914,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await byId(alex, ids.brief).locator("h2").click();
 			const bar = byId(alex, ids.brief).getByRole("toolbar", { name: "Block actions" });
 			await bar.waitFor({ timeout: 5000 });
-			expect(await bar.getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Delete"]);
+			expect(await bar.getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Link to project", "Delete"]);
 			await bar.getByRole("button", { name: "Expand" }).click();
 			const overlay = alex.locator("[data-canvas] [role='dialog']");
 			await overlay.waitFor({ timeout: 5000 });
@@ -990,6 +1027,10 @@ describe("the workspace canvas, shared by two people", () => {
 		}),
 		90_000,
 	);
+});
+
+test("no page asked for groups of other workspaces", () => {
+	expect(libraryRequests).toEqual([]);
 });
 
 test("the canvas logged no errors", () => {

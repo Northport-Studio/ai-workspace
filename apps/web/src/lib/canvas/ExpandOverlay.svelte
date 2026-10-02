@@ -97,18 +97,21 @@
 		{:else if block.type === "repo"}
 			<!-- Keyed by the block: its object is replaced on every document change, the explorer must stay. -->
 			{#key block.id}
-				<RepoExplorer
-					workspaceId={canvas.host.workspaceId}
-					repo={{ slug: block.slug, title: block.title, branch: block.branch }}
-					highlights={block.highlights}
-					readOnly={canvas.readOnly}
-					initial={canvas.expandedFocus}
-					onhighlightschange={(next) => canvas.setHighlights(block.id, next)}
-					onextract={(excerpt) => {
-						if (canvas.extractCode(block.id, excerpt)) canvas.collapse();
-					}}
-					onclose={() => canvas.collapse()}
-				/>
+				<!-- Keyed by the branch: when another one is checked out, the explorer starts over on its files. -->
+				{#key block.branch}
+					<RepoExplorer
+						workspaceId={canvas.host.workspaceId}
+						repo={{ slug: block.slug, title: block.title, branch: block.branch }}
+						highlights={block.highlights}
+						readOnly={canvas.readOnly}
+						initial={canvas.expandedFocus}
+						onhighlightschange={(next) => canvas.setHighlights(block.id, next)}
+						onextract={(excerpt) => {
+							if (canvas.extractCode(block.id, excerpt)) canvas.collapse();
+						}}
+						onclose={() => canvas.collapse()}
+					/>
+				{/key}
 			{/key}
 		{:else if block.type === "context"}
 			<div class="flex min-h-0 flex-1 flex-col gap-[8px] overflow-auto bg-input p-[16px]">

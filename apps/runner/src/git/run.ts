@@ -33,6 +33,11 @@ export class GitError extends RpcError {
 export class Git {
 	constructor(private readonly driver: BoxDriver) {}
 
+	/** A plain command in the box, next to git's own: changing file modes around a checkout. */
+	exec(spec: BoxSpec, cwd: string, argv: string[]): Promise<RunResult> {
+		return runInBox(this.driver, spec, argv, { cwd, timeoutMs: 5 * 60_000 });
+	}
+
 	async run(spec: BoxSpec, cwd: string, args: string[], options: GitOptions = {}): Promise<RunResult> {
 		const env: Record<string, string> = {
 			GIT_TERMINAL_PROMPT: "0",

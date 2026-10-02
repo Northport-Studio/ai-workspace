@@ -195,6 +195,57 @@ describe("live collaboration", () => {
 	});
 });
 
+describe("resources and connection health", () => {
+	test("limits are an owner's setting, reach the runner, and shape the workspace's boxes", async () => {
+		expect((await workspace() as unknown as { limits: unknown }).limits).toEqual({ cpus: null, memoryMb: null });
+		expect((await hannah.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: 1, memoryMb: 512 } } })).status).toBe(403);
+		expect((await alex.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: 0, memoryMb: 16 } } })).status).toBe(400);
+		const limited = await alex.json<{ limits: { cpus: number | null; memoryMb: number | null } }>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: 1.5, memoryMb: 2048 } } });
+		expect(limited.limits).toEqual({ cpus: 1.5, memoryMb: 2048 });
+		const r = runner.test.runner;
+		expect(r.boxes.spec(r.account(wsId), null)).toMatchObject({ limits: { cpus: "1.5", memory: "2048m" }, hostname: "asset-library" });
+		expect(r.boxes.spec(r.account(wsId), "some-project").limits).toEqual({ cpus: "1.5", memory: "2048m" });
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: null } } });
+		expect(r.boxes.spec(r.account(wsId), null).limits).toEqual({});
+	});
+
+	test("usage reports the disk of each part of the workspace; without containers the rest says it is not measured", async () => {
+		const usage = await hannah.json<{ supported: boolean; boxes: { container: string | null; running: boolean; cpuPercent: number | null }[]; disk: { totalBytes: number; workspaceBytes: number; reposBytes: number; archivedBytes: number; projects: unknown[] }; limits: unknown; measuredAt: string }>(`/v1/workspaces/${wsId}/usage`);
+		expect(usage.supported).toBe(false);
+		expect(usage.boxes).toEqual([{ container: null, running: true, cpuPercent: null, memBytes: null, memLimitBytes: null, netRxBytes: null, netTxBytes: null, pids: null }] as never);
+		expect(usage.disk.totalBytes).toBeGreaterThan(0);
+		expect(usage.disk.workspaceBytes).toBeGreaterThan(0);
+		expect(usage.disk.workspaceBytes).toBeLessThanOrEqual(usage.disk.totalBytes);
+		expect(usage.limits).toEqual({ cpus: null, memoryMb: null });
+		expect((await mallory.request(`/v1/workspaces/${wsId}/usage`)).status).toBe(404);
+		// No container, so there is no "inside" to list or to kill in.
+		expect(await alex.json<unknown>(`/v1/workspaces/${wsId}/processes`)).toEqual({ supported: false, processes: [] });
+		expect((await alex.request(`/v1/workspaces/${wsId}/processes/kill`, { json: { pid: 4242 } })).status).toBeGreaterThanOrEqual(400);
+		expect((await alex.request(`/v1/workspaces/${wsId}/processes/kill`, { json: { pid: 1 } })).status).toBe(400);
+	});
+
+	test("a pong tells the page how the workspace's runner is doing", async () => {
+		const ws = new WebSocket(`${stack.url.replace("http", "ws")}/ws`, { headers: { cookie: alex.cookie, origin: ORIGIN } } as never);
+		const pong = await new Promise<{ t: number; runners: Record<string, { rttMs: number | null; quietMs: number } | null> }>((resolve, reject) => {
+			const timer = setTimeout(() => reject(new Error("no pong")), 8000);
+			ws.addEventListener("message", (event) => {
+				const message = JSON.parse(String(event.data)) as { type: string; channel?: string };
+				if (message.type === "sub.ok") ws.send(JSON.stringify({ type: "ping", t: 1234 }));
+				if (message.type === "pong") {
+					clearTimeout(timer);
+					resolve(message as never);
+				}
+			});
+			ws.addEventListener("open", () => ws.send(JSON.stringify({ type: "sub", channel: `ws:${wsId}` })));
+		});
+		ws.close();
+		expect(pong.t).toBe(1234);
+		const health = pong.runners[wsId]!;
+		expect(typeof health.quietMs).toBe("number");
+		expect(health.quietMs < 30_000).toBe(true);
+	});
+});
+
 describe("sharing", () => {
 	test("org-wide view access makes members read-only until they are granted edit", async () => {
 		expect((await workspace(hannah)).role).toBe("editor");

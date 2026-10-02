@@ -24,6 +24,13 @@
 	/** Closing was refused because worktree changes are not on GitHub: the API's sentence, and the next press closes anyway. */
 	let closeRefusal = $state<string | null>(null);
 
+	/** The agent of the project being closed is at work (or waiting for an answer): closing stops it, and the confirm says so. */
+	const closingBusy = $derived.by(() => {
+		const state = closing ? containers?.byId(closing.id)?.agentState : null;
+		return state === "running" || state === "awaiting_input";
+	});
+	const CLOSE_BODY = "It is archived, not deleted: its spec, canvas, chat and files are kept, and it can be reopened from Closed in the sidebar.\nIt leaves the canvas and the sidebar, and its worktrees are removed. Branches that were pushed and open pull requests stay on GitHub.";
+
 	const workspaceHref = () => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`;
 
 	function created(container: ContainerDto) {
@@ -91,7 +98,7 @@
 {#if closing && containers}
 	<ConfirmDialog
 		title={`Close project "${closing.title}"?`}
-		body={closeRefusal ?? "It is archived, not deleted: its spec, canvas, chat and files are kept, and it can be reopened from Closed in the sidebar.\nIt leaves the canvas and the sidebar, and its worktrees are removed. Branches that were pushed and open pull requests stay on GitHub."}
+		body={closeRefusal ?? (closingBusy ? `The agent is still working on it: closing stops the agent.\n${CLOSE_BODY}` : CLOSE_BODY)}
 		confirmLabel={closeRefusal ? "Close anyway" : "Close project"}
 		tone={closeRefusal ? "danger" : "accent"}
 		busy={containers.isBusy(closing.id, "close")}

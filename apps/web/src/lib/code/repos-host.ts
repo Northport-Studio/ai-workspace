@@ -13,7 +13,7 @@ import type { CanvasHost, MountOptions, MountedRepoInfo, RepoOption } from "#lib
 type Repo = components["schemas"]["Repo"];
 type WorkspaceRepo = components["schemas"]["WorkspaceRepo"];
 
-export type RepoHost = Required<Pick<CanvasHost, "loadRepos" | "addRepo" | "createRepo">>;
+export type RepoHost = Required<Pick<CanvasHost, "loadRepos" | "addRepo" | "createRepo" | "loadBranches" | "setBranch">>;
 
 export interface RepoHostOptions {
 	workspaceId: string;
@@ -37,12 +37,15 @@ export function createRepoHost(options: RepoHostOptions): RepoHost {
 
 	const mounted = async (): Promise<WorkspaceRepo[]> => (await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws: workspaceId } } }))).repos;
 
+	/** The branch the workspace reads is the one that was chosen for it, the repository's default until then. */
+	const infoOf = (mount: WorkspaceRepo): MountedRepoInfo => ({ repoId: mount.repo.id, slug: mount.repo.slug, title: mount.repo.fullName, branch: mount.branch || mount.repo.defaultBranch });
+
 	/** Resolves once the runner has the clone; rejects with the clone error. */
 	async function whenReady(first: WorkspaceRepo): Promise<MountedRepoInfo> {
 		const deadline = Date.now() + timeoutMs;
 		let current: WorkspaceRepo | undefined = first;
 		for (;;) {
-			if (current?.status === "ready") return { repoId: current.repo.id, slug: current.repo.slug, title: current.repo.fullName, branch: current.repo.defaultBranch };
+			if (current?.status === "ready") return infoOf(current);
 			if (current?.status === "error") throw new Error(current.error || "The repository could not be cloned.");
 			if (!current) throw new Error("The repository was removed from the workspace while it was being cloned.");
 			if (Date.now() > deadline) throw new Error("Cloning is taking longer than expected. It continues on the runner; try adding the repository again later.");
@@ -51,7 +54,6 @@ export function createRepoHost(options: RepoHostOptions): RepoHost {
 		}
 	}
 
-	const infoOf = (mount: WorkspaceRepo): MountedRepoInfo => ({ repoId: mount.repo.id, slug: mount.repo.slug, title: mount.repo.fullName, branch: mount.repo.defaultBranch });
 
 	async function addRepo(id: string, mountOptions: MountOptions = {}): Promise<MountedRepoInfo> {
 		const mount = await unwrap(api.POST("/v1/workspaces/{ws}/repos", { params: { path: { ws: workspaceId } }, body: { repoId: id } }));
@@ -72,6 +74,13 @@ export function createRepoHost(options: RepoHostOptions): RepoHost {
 		async createRepo(name: string, mountOptions?: MountOptions): Promise<MountedRepoInfo> {
 			const repo = await unwrap(api.POST("/v1/orgs/{org}/repos/new", { params: { path: { org } }, body: { name, private: true } }));
 			return addRepo(repo.id, mountOptions);
+		},
+		loadBranches: (id: string) => unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/branches", { params: { path: { ws: workspaceId, id } } })),
+		/** Resolves once the runner has checked the branch out. */
+		async setBranch(id: string, branch: string): Promise<{ branch: string }> {
+			const mount = await unwrap(api.PUT("/v1/workspaces/{ws}/repos/{id}/branch", { params: { path: { ws: workspaceId, id } }, body: { branch } }));
+			if (mount.status === "error") throw new Error(mount.error || `${branch} could not be checked out.`);
+			return { branch: mount.branch || branch };
 		},
 	};
 }

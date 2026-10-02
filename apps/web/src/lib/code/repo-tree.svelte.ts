@@ -31,6 +31,11 @@ class RepoTrees {
 		return LOADING;
 	}
 
+	/** Reads a repository's top level again (another branch was checked out); what is on screen stays until it lands. */
+	refresh(workspaceId: string, repo: string): void {
+		if (this.#tops.has(`${workspaceId}\n${repo}`)) void this.#load(workspaceId, repo, true);
+	}
+
 	async #load(workspaceId: string, repo: string, refresh = false): Promise<void> {
 		const key = `${workspaceId}\n${repo}`;
 		if (this.#inFlight.has(key) || (!refresh && this.#tops.has(key))) return;

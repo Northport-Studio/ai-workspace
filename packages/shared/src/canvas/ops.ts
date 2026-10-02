@@ -2,23 +2,26 @@
 import * as Y from "yjs";
 import type { z } from "zod";
 import { newId } from "../ids.ts";
-import { Block, DEFAULT_HEIGHT, DEFAULT_WIDTH, noteFragmentName } from "./model.ts";
+import { Block, DEFAULT_HEIGHT, DEFAULT_WIDTH, noteFragmentName, upgradeBlock } from "./model.ts";
 
 export const blocksMap = (doc: Y.Doc): Y.Map<Block> => doc.getMap<Block>("blocks");
 
-/** Blocks in the document that pass validation; anything malformed is skipped rather than crashing a canvas. */
+/**
+ * Blocks in the document that pass validation; anything malformed is skipped rather than crashing a canvas.
+ * A block of a shape that is no longer made is read as what it is today (`upgradeBlock`).
+ */
 export function readBlocks(doc: Y.Doc): Block[] {
 	const out: Block[] = [];
 	for (const value of blocksMap(doc).values()) {
 		const parsed = Block.safeParse(value);
-		if (parsed.success) out.push(parsed.data);
+		if (parsed.success) out.push(upgradeBlock(parsed.data));
 	}
 	return out;
 }
 
 export function getBlock(doc: Y.Doc, id: string): Block | null {
 	const parsed = Block.safeParse(blocksMap(doc).get(id));
-	return parsed.success ? parsed.data : null;
+	return parsed.success ? upgradeBlock(parsed.data) : null;
 }
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -87,7 +90,7 @@ export function deleteBlocks(doc: Y.Doc, ids: string[], origin?: unknown): strin
 	return [...doomed];
 }
 
-/** A block that can live inside a group: anything but a project frame, a placeholder or a chat log. */
+/** A block that can live inside a group: anything but a placeholder or a chat log (or the project frame of an older document). */
 export const isGroupable = (block: Block): boolean => block.type !== "container" && block.type !== "setup" && block.type !== "chatlog";
 
 /** The groups a block sits in, nearest first. Stops at a loop, should a broken document hold one. */
@@ -190,7 +193,10 @@ export function ungroupBlocks(doc: Y.Doc, groupId: string, origin?: unknown, hei
 	return members.map((member) => member.id);
 }
 
-/** Links blocks to a container block. They stay where they are on the canvas. Returns how many were newly linked. */
+/**
+ * Old documents only (a project's frame on the workspace canvas held its links; they are `Container.links` on the
+ * API now, and no canvas calls this). Links blocks to a container block. Returns how many were newly linked.
+ */
 export function linkToContainer(doc: Y.Doc, containerBlockId: string, ids: string[], origin?: unknown): number {
 	const container = getBlock(doc, containerBlockId);
 	if (container?.type !== "container") return 0;
@@ -202,6 +208,7 @@ export function linkToContainer(doc: Y.Doc, containerBlockId: string, ids: strin
 	return add.length;
 }
 
+/** Old documents only, like `linkToContainer`. */
 export function unlinkFromContainer(doc: Y.Doc, containerBlockId: string, id: string, origin?: unknown): void {
 	const container = getBlock(doc, containerBlockId);
 	if (container?.type !== "container") return;
@@ -210,41 +217,25 @@ export function unlinkFromContainer(doc: Y.Doc, containerBlockId: string, id: st
 
 export interface Edge {
 	id: string;
-	kind: "source" | "link";
+	kind: "source";
 	from: string;
 	to: string;
 }
 
-/**
- * Connector lines to draw. A code block is always tied to its repo; the
- * dashed container links only show while either end is selected.
- */
-export function edgesFor(blocks: Block[], selection: ReadonlySet<string>): Edge[] {
+/** Connector lines to draw: a code block is tied to its repo block while both are on the canvas itself. */
+export function edgesFor(blocks: Block[]): Edge[] {
 	const visible = new Map(blocks.filter((b) => !b.parent).map((b) => [b.id, b]));
-	const byId = new Map(blocks.map((b) => [b.id, b]));
-	const outermost = (id: string): string => {
-		let at = byId.get(id);
-		for (let hops = 0; at?.parent && hops < 32; hops++) at = byId.get(at.parent);
-		return at?.id ?? "";
-	};
 	const edges: Edge[] = [];
 	for (const block of visible.values()) {
 		if (block.type === "code" && visible.has(block.repoBlockId)) edges.push({ id: `s:${block.id}`, kind: "source", from: block.repoBlockId, to: block.id });
-		if (block.type === "container") {
-			for (const linked of block.links) {
-				// A linked block that sits inside a group is reached through the outermost group around it.
-				const target = visible.get(linked) ?? visible.get(outermost(linked));
-				if (target && (selection.has(block.id) || selection.has(target.id))) edges.push({ id: `l:${block.id}:${linked}`, kind: "link", from: block.id, to: target.id });
-			}
-		}
 	}
 	return edges;
 }
 
-/** How many projects link each block. */
-export function usageCounts(blocks: Block[]): Map<string, number> {
+/** How many projects link each block: `links` is what each project links (`Container.links` on the API). */
+export function usageCounts(projects: Iterable<{ links: readonly string[] }>): Map<string, number> {
 	const counts = new Map<string, number>();
-	for (const block of blocks) if (block.type === "container") for (const id of block.links) counts.set(id, (counts.get(id) ?? 0) + 1);
+	for (const project of projects) for (const id of new Set(project.links)) counts.set(id, (counts.get(id) ?? 0) + 1);
 	return counts;
 }
 

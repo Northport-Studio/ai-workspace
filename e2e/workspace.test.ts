@@ -99,7 +99,7 @@ describe("the workspace frame", () => {
 			expect(await tools(alex).getByRole("button", { name: "+ Block" }).isEnabled()).toBe(true);
 
 			// Back on the list it is there, next to the seeded one.
-			await alex.locator("header").getByRole("link", { name: "Northport /" }).click();
+			await alex.locator("header").getByRole("link", { name: "Yard home" }).click();
 			await alex.waitForURL(new RegExp(`/${org}$`), T);
 			const created = alex.locator("[data-workspace='billing-portal'][data-status='ready']");
 			await created.waitFor(T);
@@ -402,7 +402,8 @@ describe("the workspace frame", () => {
 			const banner = alex.getByRole("status").filter({ hasText: "offline — this workspace is read-only" });
 			await banner.waitFor(T);
 			expect(await banner.innerText()).toContain("northport-gpu-01");
-			await until("the canvas is read-only", () => canvasStatus(alex), (t) => t.includes("Read-only"));
+			// The canvas says so itself, top centre (the banner above stays as it is).
+			await until("the canvas is read-only", () => canvasStatus(alex), (t) => t.includes("Runner offline · read-only"));
 			expect(await tools(alex).getByRole("button", { name: "+ Block" }).isDisabled()).toBe(true);
 			expect(await alex.locator("[data-footer-status]").innerText()).toContain("Runner offline · read-only");
 			expect(await alex.locator("header").getByLabel("offline").count()).toBe(1);

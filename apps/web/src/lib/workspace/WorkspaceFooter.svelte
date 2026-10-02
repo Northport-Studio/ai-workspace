@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ConfirmDialog, FooterBar, FooterButton, HistoryList, Popover, SavePanel, StatusDot, type HistoryCommit } from "@yard/shared/ui";
+	import { agoText, LAG_AFTER_MS, rttText, rttTone } from "#lib/realtime/health.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "./time.ts";
@@ -27,6 +28,12 @@
 	const commits = $derived<HistoryCommit[]>((history?.commits ?? []).map((commit) => ({ sha: commit.sha, short: commit.short, message: commit.message, isHead: commit.isHead, when: relativeTime(commit.date) })));
 	const headLabel = $derived(`${history?.shortHead ?? session.head?.slice(0, 7) ?? "no history"} · main ▾`);
 	const synced = $derived(relativeTime(session.lastSyncedAt));
+
+	// The connection: how long a ping takes to the API and on to the runner, and how long ago the last one was answered.
+	const health = $derived(session.health);
+	const lag = $derived(health.lagReason);
+	const PING_TONE = { green: "text-fg-3", amber: "text-amber", red: "text-red-text", muted: "text-fg-5" };
+	const LAG_TEXT = { reconnecting: "Reconnecting", "no-reply": "Connection lagging", "runner-quiet": "Runner not responding" };
 
 	// The chip goes away once everything is saved, and its popover with it.
 	$effect(() => {
@@ -92,11 +99,39 @@
 		{/if}
 	{/snippet}
 	{#snippet right()}
-		<span class="flex min-w-0 items-center gap-[6px]" data-footer-status title={synced ? `Last synced ${synced}` : undefined}>
+		{#if session.ready && (health.apiRttMs !== null || health.stale)}
+			<!-- Ping times. A phone has no room for them: there, only how long ago the last reply was, once that is over 5 s. -->
+			<span
+				class="flex min-w-0 flex-none items-center gap-[6px]"
+				data-footer-ping
+				data-api-ms={health.apiRttMs ?? undefined}
+				data-runner-ms={health.runnerRttMs ?? undefined}
+				data-stale={health.stale || undefined}
+				title="Round trip of the last ping: this browser to the API, and the API to the runner"
+			>
+				{#if health.apiRttMs !== null}
+					<span class="flex items-center gap-[6px] max-[639px]:hidden">
+						<span>API</span>
+						<span class={PING_TONE[rttTone(health.apiRttMs)]}>{rttText(health.apiRttMs)}</span>
+						{#if health.runnerRttMs !== null}
+							<span>· runner</span>
+							<span class={PING_TONE[rttTone(health.runnerRttMs)]}>{rttText(health.runnerRttMs)}</span>
+						{/if}
+					</span>
+				{/if}
+				{#if health.stale}
+					<span class={health.sinceReplyMs > LAG_AFTER_MS ? "text-red-text" : "text-amber"} data-footer-stale><span class="max-[639px]:hidden">last reply</span> {agoText(health.sinceReplyMs)} ago</span>
+				{/if}
+			</span>
+			<span class="h-[11px] w-px flex-none bg-line-soft max-[639px]:hidden" aria-hidden="true"></span>
+		{/if}
+		<span class="flex min-w-0 items-center gap-[6px]" data-footer-status data-lagging={lag ?? undefined} title={synced ? `Last synced ${synced}` : undefined}>
 			{#if !session.ready}
 				<StatusDot tone="muted" size={7} /><span class="hidden truncate min-[640px]:inline">Not set up yet</span>
 			{:else if !session.runnerOnline}
 				<StatusDot tone="red" size={7} /><span class="truncate max-[639px]:max-w-[90px]">Runner offline · read-only</span>
+			{:else if lag}
+				<StatusDot tone="amber" size={7} /><span class="truncate text-amber" role="status"><span class="max-[639px]:hidden">{LAG_TEXT[lag]} ·</span> read-only</span>
 			{:else if !session.lastSyncedAt}
 				<StatusDot tone="muted" size={7} /><span class="hidden truncate min-[640px]:inline">Not synced to storage yet</span>
 			{:else}

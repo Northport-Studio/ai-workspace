@@ -12,6 +12,7 @@ const tags = ["notifications"];
 
 const list = createRoute({ method: "get", path: "/notifications", tags, summary: "The caller's recent notifications", responses: { 200: jsonRes(z.object({ notifications: z.array(Notification), unread: z.number().int() })), ...errorResponses } });
 const read = createRoute({ method: "post", path: "/notifications/{id}/read", tags, summary: "Mark a notification as read", request: { params: z.object({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const clear = createRoute({ method: "post", path: "/notifications/clear", tags, summary: "Remove every notification of the caller", responses: { 200: jsonRes(Ok), ...errorResponses } });
 const readAll = createRoute({ method: "post", path: "/notifications/read-all", tags, summary: "Mark every notification as read", responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 export function registerNotificationRoutes(v1: App, deps: AppDeps): void {
@@ -26,6 +27,12 @@ export function registerNotificationRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(readAll, async (c) => {
 		const auth = requireAuth(c);
 		await db.update(notification).set({ readAt: new Date() }).where(and(eq(notification.userId, auth.user.id), isNull(notification.readAt)));
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(clear, async (c) => {
+		const auth = requireAuth(c);
+		await db.delete(notification).where(eq(notification.userId, auth.user.id));
 		return c.json({ ok: true as const }, 200);
 	});
 

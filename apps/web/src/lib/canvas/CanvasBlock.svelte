@@ -3,7 +3,6 @@
 	import { BlockActionBar, BlockFrame } from "@yard/shared/ui";
 	import ChatLog from "./blocks/ChatLog.svelte";
 	import Code from "./blocks/Code.svelte";
-	import Container from "./blocks/Container.svelte";
 	import Context from "./blocks/Context.svelte";
 	import File from "./blocks/File.svelte";
 	import Image from "./blocks/Image.svelte";
@@ -34,7 +33,7 @@
 </script>
 
 {#snippet toolbar()}
-	<BlockActionBar {actions} onaction={(id) => canvas.runAction(block.id, id)} />
+	<BlockActionBar {actions} onaction={(id, anchor) => canvas.runAction(block.id, id, anchor)} />
 {/snippet}
 
 <BlockFrame
@@ -47,6 +46,8 @@
 	{selected}
 	badge={canvas.badgeFor(block)}
 	badgeTone={block.localEdit ? "amber" : "accent"}
+	badgeLabel={canvas.badgeTitle(block)}
+	onbadge={!block.localEdit && canvas.canLink ? (anchor) => canvas.openProjectMenu([block.id], anchor, "badge") : undefined}
 	{dragging}
 	resizable={canvas.canResize(block)}
 	ondblclick={dblclick}
@@ -64,8 +65,6 @@
 		<Link {canvas} {block} />
 	{:else if block.type === "context"}
 		<Context {canvas} {block} />
-	{:else if block.type === "container"}
-		<Container {canvas} {block} />
 	{:else if block.type === "chatlog"}
 		<ChatLog {canvas} {block} />
 	{:else if block.type === "repo"}

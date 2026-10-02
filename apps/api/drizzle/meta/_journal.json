@@ -57,6 +57,13 @@
       "when": 1790971464817,
       "tag": "0007_agent_account_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1790977047639,
+      "tag": "0008_links_limits_branch",
+      "breakpoints": true
     }
   ]
 }

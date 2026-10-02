@@ -18,6 +18,7 @@ export const covers = [
 	"MarketingNav",
 	"MemberRow",
 	"ModelPicker",
+	"NavSwitcher",
 	"NotificationItem",
 	"OfflineBanner",
 	"OrgSwitcher",

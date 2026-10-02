@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, primaryKey, real, text, unique } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
@@ -24,6 +24,9 @@ export const workspace = pgTable(
 		defaultEffort: text("default_effort"),
 		useGpu: boolean("use_gpu").notNull().default(false),
 		deleteWorktreesWhenDone: boolean("delete_worktrees_when_done").notNull().default(true),
+		/** What each of this workspace's containers may use at most. Null: no limit. */
+		limitCpus: real("limit_cpus"),
+		limitMemoryMb: integer("limit_memory_mb"),
 		/** Reported by the runner, for workspace cards. */
 		blockCount: integer("block_count").notNull().default(0),
 		head: text("head"),

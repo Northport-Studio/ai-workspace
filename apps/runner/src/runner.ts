@@ -24,6 +24,7 @@ import { log } from "./log.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
+import { boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { type ApiChannel, RpcError, RpcRegistry } from "./rpc.ts";
 import { stateFile } from "./state.ts";
@@ -45,6 +46,8 @@ export interface RunnerOptions {
 /** Everything a runner is, assembled once. Later features register more RPC handlers on `registry`. */
 export class Runner {
 	readonly registry = new RpcRegistry();
+	/** Host commands (docker, nvidia-smi); replaced in tests. */
+	private readonly exec: HostExec;
 	readonly driver: BoxDriver;
 	readonly boxes: BoxManager;
 	readonly accounts: PosixAccounts;
@@ -64,6 +67,7 @@ export class Runner {
 		options: RunnerOptions = {},
 	) {
 		const exec = options.exec ?? hostExec;
+		this.exec = exec;
 		const dirs = paths(config);
 		for (const dir of [config.homeRoot, dirs.state, dirs.run, dirs.archive, dirs.trash]) mkdirSync(dir, { recursive: true });
 
@@ -410,14 +414,67 @@ export class Runner {
 			// https for real hosts; file:// only exists so tests can clone local fixtures.
 			if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "repository urls must use https");
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			const result = await this.gitOps.ensurePrimary(spec, repoDir(account, p.slug), p.url, { auth: p.auth });
+			const result = await this.gitOps.ensurePrimary(spec, repoDir(account, p.slug), p.url, { auth: p.auth, branch: p.branch });
 			this.api.emit("git.changed", { workspaceId: p.workspaceId, container: null, repo: p.slug });
 			return result;
 		});
-		r.method("repo.remove", (p) => {
+		r.method("repo.branches", async (p) => {
 			const account = this.account(p.workspaceId);
 			if (!isValidRepoSlug(p.slug)) throw new RpcError("invalid_repo", "invalid repo");
-			rmSync(repoDir(account, p.slug), { recursive: true, force: true });
+			const dir = repoDir(account, p.slug);
+			if (!existsSync(join(dir, ".git"))) throw new RpcError("repo_not_cloned", `${p.slug} is not cloned in this workspace yet.`);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			return { branches: await this.gitOps.remoteBranches(spec, dir, { auth: p.auth }), current: (await this.gitOps.status(spec, dir)).branch ?? "" };
+		});
+		r.method("repo.checkout", async (p) => {
+			const account = this.account(p.workspaceId);
+			if (!isValidRepoSlug(p.slug)) throw new RpcError("invalid_repo", "invalid repo");
+			const dir = repoDir(account, p.slug);
+			if (!existsSync(join(dir, ".git"))) throw new RpcError("repo_not_cloned", `${p.slug} is not cloned in this workspace yet.`);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			const result = await this.gitOps.checkoutPrimary(spec, dir, p.branch, { auth: p.auth });
+			this.api.emit("git.changed", { workspaceId: p.workspaceId, container: null, repo: p.slug });
+			return result;
+		});
+		r.method("repo.remove", async (p) => {
+			const account = this.account(p.workspaceId);
+			if (!isValidRepoSlug(p.slug)) throw new RpcError("invalid_repo", "invalid repo");
+			const dir = repoDir(account, p.slug);
+			// Its files are read-only; they have to be writable again before they can be removed.
+			if (existsSync(dir)) await this.gitOps.unlockPrimary(await this.boxes.ensure(this.boxes.spec(account, null)), dir).catch(() => {});
+			rmSync(dir, { recursive: true, force: true });
+			return { ok: true as const };
+		});
+
+		r.method("workspace.usage", async (p) => {
+			const account = this.account(p.workspaceId);
+			const workspaceSpec = await this.boxes.ensure(this.boxes.spec(account, null));
+			const specs = [workspaceSpec, ...p.containers.filter((slug) => isValidContainerSlug(slug)).map((slug) => this.boxes.spec(account, slug))];
+			const [measured, disk, gpu] = await Promise.all([
+				boxUsage(this.driver, this.exec, specs),
+				diskUsage(this.driver, workspaceSpec, account.home, p.containers.filter((slug) => isValidContainerSlug(slug))),
+				this.boxes.gpuAvailable ? this.exec(["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"], { timeoutMs: 10_000 }).then((res) => (res.code === 0 ? parseGpu(res.stdout) : [])) : Promise.resolve([]),
+			]);
+			return { ...measured, gpu, disk };
+		});
+		r.method("workspace.stopBoxes", async (p) => {
+			this.account(p.workspaceId);
+			// Forced: terminals and turns in those boxes end with them.
+			return this.boxes.stopWorkspace(p.workspaceId, p.force);
+		});
+		r.method("box.processes", async (p) => {
+			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
+			// Looking at a box must not start one that is stopped: nothing runs in it.
+			if (!(await this.driver.running(spec.id))) return { supported: this.driver.name === "docker", processes: [] };
+			return boxProcesses(this.driver, spec);
+		});
+		r.method("box.kill", async (p) => {
+			if (this.driver.name !== "docker") throw new RpcError("unsupported", "This runner has no containers: its processes are the machine's own.");
+			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
+			if (!(await this.driver.running(spec.id))) throw new RpcError("not_found", "That container is not running.");
+			// Asked nicely first; a process that ignores it is ended a moment later.
+			const res = await runInBox(this.driver, spec, ["sh", "-c", 'kill -TERM "$1" 2>/dev/null || exit 3; sleep 2; kill -0 "$1" 2>/dev/null && kill -KILL "$1" 2>/dev/null; exit 0', "sh", String(p.pid)], { timeoutMs: 15_000 });
+			if (res.code === 3) throw new RpcError("not_found", "That process is no longer running.");
 			return { ok: true as const };
 		});
 
@@ -569,7 +626,7 @@ export class Runner {
 			const account = this.account(p.workspaceId);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
 			const release = this.boxes.hold(spec.id);
-			const session = this.ptys.open(p.terminalId, this.driver, spec, spec.workdir, p.cols, p.rows, () => {});
+			const session = this.ptys.open(p.terminalId, this.driver, spec, spec.workdir, p.cols, p.rows, () => {}, p.user || p.host ? { user: p.user ?? spec.user, host: p.host ?? spec.hostname ?? "yard" } : undefined);
 			const detach = session.attach((chunk) => {
 				stream.write(chunk);
 				if (chunk.type === "system" && session.exited) stream.end(session.exitCode ?? 0);

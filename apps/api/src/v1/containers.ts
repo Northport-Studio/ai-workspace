@@ -35,6 +35,7 @@ const unlink = createRoute({ method: "delete", path: "/containers/{id}/links/{bl
 const syncBack = createRoute({ method: "post", path: "/containers/{id}/sync-back", tags, summary: "Write container-canvas edits over the workspace originals", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
 const discard = createRoute({ method: "post", path: "/containers/{id}/discard-edits", tags, summary: "Throw away container-canvas edits", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
 const close = createRoute({ method: "post", path: "/containers/{id}/close", tags, summary: "Close a container: it is archived and can be reopened", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional() }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
+const purgeClosed = createRoute({ method: "post", path: "/workspaces/{ws}/containers/purge-closed", tags, summary: "Delete every closed container of the workspace for good", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ deleted: z.number().int() })), ...errorResponses } });
 const reopen = one("post", "/containers/{id}/reopen", "Reopen a closed container");
 const chatLogBlock = one("post", "/containers/{id}/chat-log-block", "Put the conversation on the workspace canvas as a chat-log block");
 const remove = createRoute({ method: "delete", path: "/containers/{id}", tags, summary: "Delete a container (its chat log stays)", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -67,6 +68,12 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		requireLive(scope, (rid) => links.isOnline(rid));
 		await limiter.hit(`container:${scope.auth.user.id}`, LIMITS.containerCreate);
 		return c.json(await containers.toDto(await containers.create(scope.workspace, scope.auth.user, c.req.valid("json"))), 200);
+	});
+
+	v1.openapi(purgeClosed, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
+		requireLive(scope, (rid) => links.isOnline(rid));
+		return c.json({ deleted: await containers.purgeClosed(scope.workspace.id) }, 200);
 	});
 
 	v1.openapi(bySlug, async (c) => {

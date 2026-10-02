@@ -89,7 +89,32 @@ export const runnerMethods = {
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 
 	/** `gpu` records whether this workspace's boxes get the machine's GPU; changing it restarts them. */
-	"workspace.provision": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string(), gpu: z.boolean().optional() }), WorkspaceAccount),
+	"workspace.provision": defineMethod(
+		z.object({
+			workspaceId: z.string(),
+			orgId: z.string(),
+			gpu: z.boolean().optional(),
+			/** Ceilings for each of the workspace's boxes; changing them restarts the boxes. Omitted: left as they are. */
+			limits: z.object({ cpus: z.number().nullable(), memoryMb: z.number().nullable() }).optional(),
+			/** What the boxes call themselves (`hostname`): the workspace's slug. */
+			hostname: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
+		}),
+		WorkspaceAccount,
+	),
+	/** What the workspace's boxes use right now, and how much disk its directories take. */
+	"workspace.usage": defineMethod(
+		z.object({ workspaceId: z.string(), containers: z.array(z.string()).max(200) }),
+		z.object({
+			supported: z.boolean(),
+			boxes: z.array(z.object({ container: z.string().nullable(), running: z.boolean(), cpuPercent: z.number().nullable(), memBytes: z.number().nullable(), memLimitBytes: z.number().nullable(), netRxBytes: z.number().nullable(), netTxBytes: z.number().nullable(), pids: z.number().nullable() })),
+			gpu: z.array(z.object({ name: z.string(), utilPercent: z.number(), memUsedBytes: z.number(), memTotalBytes: z.number() })),
+			disk: z.object({ totalBytes: z.number(), workspaceBytes: z.number(), reposBytes: z.number(), archivedBytes: z.number(), projects: z.array(z.object({ slug: z.string(), bytes: z.number() })), archived: z.array(z.object({ slug: z.string(), bytes: z.number() })) }),
+		}),
+	),
+	/** Stops the workspace's box and every project's. Each starts again, with current settings, when next used. Boxes with a terminal or an agent turn in them are left alone unless `force`. */
+	"workspace.stopBoxes": defineMethod(z.object({ workspaceId: z.string(), force: z.boolean().default(false) }), z.object({ stopped: z.number().int(), skipped: z.number().int() })),
+	"box.processes": defineMethod(BoxRef, z.object({ supported: z.boolean(), processes: z.array(z.object({ pid: z.number().int(), user: z.string(), elapsed: z.string(), rssBytes: z.number(), command: z.string() })) })),
+	"box.kill": defineMethod(BoxRef.extend({ pid: z.number().int().min(2) }), OkResult),
 	/** Every workspace that has a home on this runner, so the API can tell it which ones have since moved away. */
 	"workspace.list": defineMethod(Empty, z.object({ workspaceIds: z.array(z.string()) })),
 	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable() })),
@@ -150,7 +175,14 @@ export const runnerMethods = {
 	"workspace.remove": defineMethod(z.object({ workspaceId: z.string() }), OkResult),
 
 	/** Clones a repository under `~/repos/<slug>`, or fetches it when it is already there. */
-	"repo.ensure": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), url: z.string(), auth: GitAuth.optional() }), z.object({ defaultBranch: z.string(), head: z.string().nullable() })),
+	"repo.ensure": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), url: z.string(), auth: GitAuth.optional(), /** Stay on this branch instead of the remote's default. */ branch: z.string().optional() }),
+		z.object({ defaultBranch: z.string(), head: z.string().nullable() }),
+	),
+	/** Remote branches of a primary clone, and the one it is checked out at. */
+	"repo.branches": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), /** To ask the remote what it has now; without it the answer is from the last fetch. */ auth: GitAuth.optional() }), z.object({ branches: z.array(z.string()), current: z.string() })),
+	/** Fetches and puts a primary clone on another branch of its remote. */
+	"repo.checkout": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), branch: z.string(), auth: GitAuth.optional() }), z.object({ head: z.string().nullable() })),
 	"repo.remove": defineMethod(z.object({ workspaceId: z.string(), slug: z.string() }), OkResult),
 	/** What a web page says about itself (title, description, image), fetched inside the workspace's box. */
 	"link.preview": defineMethod(
@@ -274,7 +306,16 @@ export const runnerStreams = {
 	"agent.turn": AgentTurnParams,
 	/** Signs an agent CLI in, inside a throwaway sandbox. Chunks out are `AgentLoginEvent`s. */
 	"agent.login": z.object({ loginId: z.string(), provider: z.enum(["claude", "codex", "cursor", "fake"]) }),
-	"pty.open": z.object({ workspaceId: z.string(), container: z.string().optional(), terminalId: z.string(), cols: z.number().int(), rows: z.number().int() }),
+	"pty.open": z.object({
+		workspaceId: z.string(),
+		container: z.string().optional(),
+		terminalId: z.string(),
+		cols: z.number().int(),
+		rows: z.number().int(),
+		/** What the prompt shows instead of the POSIX account and the container id: `alex@asset-library`. */
+		user: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/).optional(),
+		host: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
+	}),
 	/**
 	 * Moving a workspace between runners without a bucket. `export` packs the
 	 * home into a gzip'd tar: chunks out are `{ type: "data", data }` (base64),

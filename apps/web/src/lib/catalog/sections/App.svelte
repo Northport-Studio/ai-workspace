@@ -25,6 +25,7 @@
 		MarketingNav,
 		MemberRow,
 		ModelPicker,
+		NavSwitcher,
 		NotificationItem,
 		OfflineBanner,
 		OrgSwitcher,
@@ -45,6 +46,7 @@
 		type ActivityStep,
 		type ComposerAttachment,
 		type ContainerStatus,
+		type NavSwitcherItem,
 		type PickerAgent,
 		type Question,
 		type QuestionAnswer,
@@ -63,17 +65,42 @@
 	// AppHeader
 	let headerEvent = $state("—");
 
+	// NavSwitcher
+	let navOpen = $state<string | null>(null);
+	let navOrg = $state("o1");
+	let navWorkspace = $state("w1");
+	let navEvent = $state("—");
+	const navOrgs: NavSwitcherItem[] = [
+		{ id: "o1", name: "Northport" },
+		{ id: "o2", name: "Harbor Labs" },
+		{ id: "o3", name: "Alex Kim's organization" },
+	];
+	const navWorkspaces: NavSwitcherItem[] = [
+		{ id: "w1", name: "Asset library", online: true, working: true },
+		{ id: "w2", name: "Billing revamp", online: true },
+		{ id: "w3", name: "Marketing site with a very long workspace name that is cut short", online: false },
+		{ id: "w4", name: "Mobile onboarding", online: true, note: "setting up" },
+	];
+	const navMany: NavSwitcherItem[] = ["Asset library", "Billing revamp", "Checkout", "Design tokens", "Docs", "Growth experiments", "Infra", "Marketing site", "Mobile onboarding", "Notifications", "Search", "Support tools"].map((name, i) => ({
+		id: `m${i}`,
+		name,
+		online: i % 4 !== 3,
+		working: i === 2 || i === 8,
+	}));
+	let navManyId = $state("m0");
+
 	// Sidebar
 	let sidebarView = $state("ws");
 	let closedOpen = $state(false);
 	let closedAction = $state("—");
 	let rowMenu = $state("—");
-	const containers: { id: string; title: string; status: ContainerStatus; agent: boolean; needsInput?: boolean; add: number; del: number }[] = [
-		{ id: "c0", title: "Bulk select in the asset grid", status: "creating", agent: true, add: 0, del: 0 },
+	const containers: { id: string; title: string; status: ContainerStatus; agent: boolean; needsInput?: boolean; add: number; del: number; progress?: { done: number; total: number }; caption?: string }[] = [
+		{ id: "c0", title: "Bulk select in the asset grid", status: "creating", agent: true, add: 0, del: 0, caption: "writing spec.md" },
 		{ id: "c1", title: "Billing banner copy", status: "draft", agent: false, add: 0, del: 0 },
-		{ id: "c2", title: "Asset grid keyboard navigation and focus rings across every view", status: "ready", agent: true, add: 184, del: 37 },
-		{ id: "c3", title: "Upload retry with backoff", status: "ready", agent: false, needsInput: true, add: 42, del: 6 },
-		{ id: "c4", title: "Undo for bulk delete", status: "done", agent: false, add: 96, del: 12 },
+		{ id: "c2", title: "Asset grid keyboard navigation and focus rings across every view", status: "ready", agent: true, add: 184, del: 37, progress: { done: 3, total: 5 }, caption: "Arrow keys move the focus ring across rows" },
+		{ id: "c3", title: "Upload retry with backoff", status: "ready", agent: false, needsInput: true, add: 42, del: 6, progress: { done: 1, total: 4 } },
+		{ id: "c5", title: "Thumbnail cache", status: "ready", agent: false, add: 12, del: 3, progress: { done: 2, total: 6 } },
+		{ id: "c4", title: "Undo for bulk delete", status: "done", agent: false, add: 96, del: 12, progress: { done: 5, total: 5 } },
 	];
 
 	// Chat
@@ -182,14 +209,51 @@
 	];
 </script>
 
-<Demo name="AppHeader" note="50px; org link and runner pill hide under 700px" column>
+{#snippet headerOrg()}
+	<NavSwitcher
+		label={navOrgs.find((o) => o.id === navOrg)?.name ?? ""}
+		title="Switch organization"
+		tone="muted"
+		tiles
+		class="max-w-[160px] max-[699px]:max-w-[74px]"
+		items={navOrgs}
+		currentId={navOrg}
+		actions={[{ id: "settings", label: "Organization settings" }]}
+		open={navOpen === "header-org"}
+		ontoggle={(open) => (navOpen = open ? "header-org" : null)}
+		onselect={(id) => (navOrg = id)}
+		onaction={(id) => (headerEvent = id)}
+	/>
+{/snippet}
+{#snippet headerWorkspace()}
+	<NavSwitcher
+		label={navWorkspaces.find((w) => w.id === navWorkspace)?.name ?? ""}
+		title="Switch workspace"
+		class="max-w-[260px]"
+		items={navWorkspaces}
+		currentId={navWorkspace}
+		actions={[
+			{ id: "new", label: "New workspace…" },
+			{ id: "all", label: "All workspaces" },
+		]}
+		open={navOpen === "header-ws"}
+		ontoggle={(open) => (navOpen = open ? "header-ws" : null)}
+		onselect={(id) => (navWorkspace = id)}
+		onaction={(id) => (headerEvent = id)}
+	/>
+{/snippet}
+
+<Demo name="AppHeader" note="50px; the logo goes home; organization and workspace are menu buttons (NavSwitcher) that stay, cut short, on a phone; the runner pill hides under 700px; plain crumbs without the switchers" column>
 	<div class="overflow-hidden rounded-[9px] border border-line">
 		<AppHeader
+			homeHref="#AppHeader"
 			orgName="Northport"
 			orgHref="#AppHeader"
 			workspaceName="Asset library"
 			runnerName="northport-gpu-01"
 			runnerOnline
+			orgSwitcher={headerOrg}
+			workspaceSwitcher={headerWorkspace}
 			onshare={() => (headerEvent = "share")}
 			onsettings={() => (headerEvent = "settings")}
 		>
@@ -227,13 +291,66 @@
 	<span class="font-mono text-[11px] text-fg-5">last: {headerEvent}</span>
 </Demo>
 
-<Demo name="SidebarToggle" note="in a sidebar's top row (hides it); floating at the content's edge (brings it back), with the agent's activity">
+<Demo name="NavSwitcher" note="a crumb that is a menu: current row checked, runner dot, 'working' marker, actions under the list; arrows, Enter, Esc and type-ahead; a search field once there are more than 8 ({navEvent})">
+	<div class="flex items-center gap-[14px] rounded-[9px] bg-header px-[14px] py-[10px]">
+		<NavSwitcher
+			label={navOrgs.find((o) => o.id === navOrg)?.name ?? ""}
+			title="Switch organization"
+			tone="muted"
+			tiles
+			items={navOrgs}
+			currentId={navOrg}
+			actions={[{ id: "settings", label: "Organization settings" }]}
+			open={navOpen === "org"}
+			ontoggle={(open) => (navOpen = open ? "org" : null)}
+			onselect={(id) => (navOrg = id)}
+			onaction={(id) => (navEvent = id)}
+		/>
+		<span class="font-mono text-[11.5px] text-fg-7">/</span>
+		<NavSwitcher
+			label={navWorkspaces.find((w) => w.id === navWorkspace)?.name ?? ""}
+			title="Switch workspace"
+			class="max-w-[220px]"
+			items={navWorkspaces}
+			currentId={navWorkspace}
+			actions={[
+				{ id: "new", label: "New workspace…" },
+				{ id: "all", label: "All workspaces" },
+			]}
+			open={navOpen === "ws"}
+			ontoggle={(open) => (navOpen = open ? "ws" : null)}
+			onselect={(id) => (navWorkspace = id)}
+			onaction={(id) => (navEvent = id)}
+		/>
+	</div>
+	<div class="flex items-center gap-[14px] rounded-[9px] bg-header px-[14px] py-[10px]" data-demo="nav-many">
+		<NavSwitcher
+			label={navMany.find((w) => w.id === navManyId)?.name ?? ""}
+			title="Switch workspace (searchable)"
+			items={navMany}
+			currentId={navManyId}
+			actions={[{ id: "all", label: "All workspaces" }]}
+			open={navOpen === "many"}
+			ontoggle={(open) => (navOpen = open ? "many" : null)}
+			onselect={(id) => (navManyId = id)}
+			onaction={(id) => (navEvent = id)}
+		/>
+	</div>
+	<div class="flex items-center gap-[14px] rounded-[9px] bg-header px-[14px] py-[10px]">
+		<NavSwitcher label="Asset library" title="Switch workspace (loading)" items={[]} currentId="" loading open={navOpen === "loading"} ontoggle={(open) => (navOpen = open ? "loading" : null)} onselect={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="SidebarToggle" note="in a sidebar's top row (hides it); floating at the content's edge (brings it back), with the agent's activity; on Show sidebar a small count of the open projects, tinted while an agent runs (pulsing) or waits for an answer">
 	<div class="flex items-center gap-[10px] rounded-[9px] bg-bg-deep p-[10px]">
 		<SidebarToggle side="left" label={leftOpen ? "Hide sidebar" : "Show sidebar"} open={leftOpen} onclick={() => (leftOpen = !leftOpen)} />
 		<SidebarToggle side="right" label={rightOpen ? "Hide chat" : "Show chat"} open={rightOpen} onclick={() => (rightOpen = !rightOpen)} />
 	</div>
 	<div class="canvas-dots flex items-center gap-[12px] rounded-[9px] bg-bg p-[12px]">
 		<SidebarToggle side="left" label="Show sidebar" open={false} floating onclick={() => (leftOpen = !leftOpen)} />
+		<SidebarToggle side="left" label="Show sidebar" open={false} floating count={3} countLabel="3 open projects" onclick={() => (leftOpen = !leftOpen)} />
+		<SidebarToggle side="left" label="Show sidebar" open={false} floating count={2} countLabel="2 open projects" activity="running" onclick={() => (leftOpen = !leftOpen)} />
+		<SidebarToggle side="left" label="Show sidebar" open={false} floating count={12} countLabel="12 open projects" activity="waiting" onclick={() => (leftOpen = !leftOpen)} />
 		<SidebarToggle side="right" label="Show chat" open={false} floating onclick={() => (rightOpen = !rightOpen)} />
 		<SidebarToggle side="right" label="Show chat" open={false} floating activity="running" onclick={() => (rightOpen = !rightOpen)} />
 		<SidebarToggle side="right" label="Show chat" open={false} floating activity="waiting" onclick={() => (rightOpen = !rightOpen)} />
@@ -274,7 +391,11 @@
 	</div>
 </Demo>
 
-<Demo name="SidebarContainerRow" note="creating, draft, working (long title), needs input, done; the ⋯ on hover or focus opens the project's menu ({rowMenu})" surface="deep">
+<Demo
+	name="SidebarContainerRow"
+	note="creating, draft, working (the agent's task list as done/total · %, the task it is on under it), needs input, stopped short, done; quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over ({rowMenu})"
+	surface="deep"
+>
 	<div class="flex w-[230px] flex-col gap-[6px]">
 		{#each containers as c (c.id)}
 			<SidebarContainerRow
@@ -285,10 +406,18 @@
 				additions={c.add}
 				deletions={c.del}
 				active={sidebarView === c.id}
+				progress={c.progress}
+				caption={c.caption}
+				dropId={c.id}
 				onselect={() => (sidebarView = c.id)}
+				onstop={c.status === "ready" && c.agent ? () => (rowMenu = `stop ${c.title}`) : undefined}
+				onstart={c.status === "draft" || (c.status === "ready" && !c.agent && !c.needsInput) ? () => (rowMenu = `start ${c.title}`) : undefined}
+				startLabel={c.status === "draft" ? "Start working" : "Resume"}
+				onclose={() => (rowMenu = `close ${c.title}`)}
 				onmenu={() => (rowMenu = `menu of ${c.title}`)}
 			/>
 		{/each}
+		<SidebarContainerRow title="Drop target" status="draft" agentRunning={false} additions={0} deletions={0} active={false} dropActive onselect={() => {}} />
 	</div>
 	<div class="flex flex-col gap-[6px] self-start">
 		<span class="font-mono text-[10px] text-fg-5">containerStatusInfo()</span>
