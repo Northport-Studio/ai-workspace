@@ -35,4 +35,5 @@
 	<Button type="submit" full loading={auth.busy} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Create account</Button>
 </form>
 
+<span class="text-center text-[12px] leading-[1.5] text-fg-5">By creating an account you agree to the <a href="/terms">Terms of Service</a> and the <a href="/privacy">Privacy Policy</a>.</span>
 <span class="text-center text-[12px] text-fg-5">Already have an account? <a href={withNext("/signin", next)}>Sign in</a></span>

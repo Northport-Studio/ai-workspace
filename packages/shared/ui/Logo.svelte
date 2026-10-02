@@ -1,20 +1,29 @@
 <script lang="ts">
 	interface Props {
 		href?: string;
-		/** Hide the wordmark and show only the ring. */
+		/** Hide the wordmark and show only the mark. */
 		markOnly?: boolean;
+		/** Side of the mark in pixels. */
+		size?: number;
 	}
 
-	let { href, markOnly = false }: Props = $props();
+	let { href, markOnly = false, size = 20 }: Props = $props();
+
+	/** The mark: a three-by-three yard of plots, the lit ones drawing a Y. */
+	const LIT = [true, false, true, false, true, false, false, true, false];
 </script>
 
 {#snippet mark()}
-	<span class="box-content h-[15px] w-[15px] flex-none rounded-full border-2 border-fg"></span>
+	<svg viewBox="0 0 48 48" width={size} height={size} class="flex-none" aria-hidden="true">
+		{#each LIT as lit, i (i)}
+			<rect x={4.5 + (i % 3) * 14} y={4.5 + Math.floor(i / 3) * 14} width="11" height="11" rx="3" class="fill-accent" opacity={lit ? undefined : 0.24} />
+		{/each}
+	</svg>
 	{#if !markOnly}<span class="text-[15px] font-semibold text-fg">Yard</span>{/if}
 {/snippet}
 
 {#if href}
-	<a {href} class="flex items-center gap-[10px] text-fg" aria-label="Yard">{@render mark()}</a>
+	<a {href} class="flex items-center gap-[9px] text-fg" aria-label="Yard">{@render mark()}</a>
 {:else}
-	<span class="flex items-center gap-[10px]">{@render mark()}</span>
+	<span class="flex items-center gap-[9px]">{@render mark()}</span>
 {/if}

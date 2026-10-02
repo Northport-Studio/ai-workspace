@@ -1,9 +1,28 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { Button, FeatureCard, MarketingNav } from "@yard/shared/ui";
-	import { FEATURES, FOOTER_LINKS, HERO, HOW, NAV_LINKS } from "#lib/marketing/content.ts";
+	import { FAQ, FEATURES, HERO, HOW, NAV_LINKS, SITE } from "#lib/marketing/content.ts";
 	import ProductScene from "#lib/marketing/ProductScene.svelte";
+	import Seo from "#lib/marketing/Seo.svelte";
+	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
+
+	// What search engines are told this page is: the product, who makes it, and the questions it answers.
+	const schema = [
+		{ "@context": "https://schema.org", "@type": "Organization", name: SITE.name, url: SITE.url, logo: `${SITE.url}/icon-512.png` },
+		{ "@context": "https://schema.org", "@type": "WebSite", name: SITE.name, url: SITE.url },
+		{
+			"@context": "https://schema.org",
+			"@type": "SoftwareApplication",
+			name: SITE.name,
+			applicationCategory: "DeveloperApplication",
+			operatingSystem: "Web",
+			description: SITE.description,
+			url: SITE.url,
+			featureList: [...HOW.steps.map((step) => step.title), ...FEATURES.map((feature) => feature.title)],
+		},
+		{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ.map((item) => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })) },
+	];
 
 	// Prerendered signed out; the session is only looked up in the browser.
 	let signedIn = $state(false);
@@ -13,10 +32,7 @@
 	});
 </script>
 
-<svelte:head>
-	<title>Yard · AI workspaces for shipping software</title>
-	<meta name="description" content={HERO.lead} />
-</svelte:head>
+<Seo title={SITE.title} description={SITE.description} path="/" {schema} />
 
 <!-- The violet glow is the gradient from yard-home.dc.html, which has no token. -->
 <div
@@ -24,8 +40,9 @@
 	style="background-image: radial-gradient(1200px 600px at 70% -10%, rgba(124, 92, 240, 0.22), transparent 60%); background-repeat: no-repeat"
 >
 	<div class="mx-auto box-content max-w-[1180px] px-[20px] min-[480px]:px-[28px]">
-		<MarketingNav links={NAV_LINKS} signInHref="/signin" startHref={signedIn ? "/app" : "/signup"} {signedIn} />
+		<header><MarketingNav links={NAV_LINKS} signInHref="/signin" startHref={signedIn ? "/app" : "/signup"} {signedIn} /></header>
 
+		<main>
 		<section class="flex max-w-[860px] flex-col items-start gap-[22px] pb-[44px] pt-[56px] md:gap-[26px] md:pb-[64px] md:pt-[96px]">
 			<span class="rounded-full border border-accent/35 px-[10px] py-[5px] font-mono text-[10.5px] font-medium tracking-[.06em] text-accent-text min-[480px]:text-[11.5px]">
 				{HERO.pill}
@@ -38,7 +55,7 @@
 			</div>
 		</section>
 
-		<section id="product" class="scroll-mt-[24px] rounded-[16px] border border-line-soft bg-surface p-[6px] shadow-hero md:p-[10px]">
+		<section id="product" aria-label="A Yard workspace: a shared canvas with notes, a repository and a task container" class="scroll-mt-[24px] rounded-[16px] border border-line-soft bg-surface p-[6px] shadow-hero md:p-[10px]">
 			<ProductScene />
 		</section>
 
@@ -63,12 +80,19 @@
 			{/each}
 		</section>
 
-		<footer class="flex items-center gap-[16px] border-t border-line-faint pb-[40px] pt-[28px] text-[12.5px] text-fg-5">
-			<span>© 2026 Yard</span>
-			<div class="flex-1"></div>
-			{#each FOOTER_LINKS as label (label)}
-				<span>{label}</span>
-			{/each}
-		</footer>
+		<section id="faq" class="flex scroll-mt-[24px] flex-col gap-[24px] border-t border-line-faint pb-[64px] pt-[48px] md:pb-[100px] md:pt-[60px]">
+			<h2 class="m-0 text-[clamp(24px,1.4vw+18.5px,32px)] font-semibold leading-[1.15] tracking-[-.02em]">Questions</h2>
+			<dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-x-[34px] gap-y-[26px]">
+				{#each FAQ as item (item.q)}
+					<div class="flex flex-col gap-[8px]">
+						<dt class="text-[15px] font-semibold">{item.q}</dt>
+						<dd class="m-0 text-[13.5px] leading-[1.6] text-fg-3">{item.a}</dd>
+					</div>
+				{/each}
+			</dl>
+		</section>
+		</main>
+
+		<SiteFooter />
 	</div>
 </div>

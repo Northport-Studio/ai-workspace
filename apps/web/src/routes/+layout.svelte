@@ -6,6 +6,9 @@
 	let { children } = $props();
 </script>
 
+<!-- The default; pages set their own. -->
+<svelte:head><title>Yard</title></svelte:head>
+
 {@render children()}
 
 <Toaster toasts={toasts.items} ondismiss={(id) => toasts.dismiss(id)} />
