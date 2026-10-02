@@ -225,6 +225,145 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-bid]" }, { click: "[data-notifications] button" }],
 	},
 
+	// ── Parity sweep: states the design shows that had no shot of their own ──
+	// Kept after everything above so the things they add (wizard orgs, setup blocks, chat turns) do not show up in earlier shots.
+	{
+		id: "org-menu",
+		path: "/:org",
+		waitFor: "[role='menu'][aria-label='Organizations']",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-page='workspaces'] h1" }, { click: "button[aria-haspopup='menu']:has-text('Northport')" }],
+	},
+	{
+		id: "setup-storage",
+		path: "/setup",
+		waitFor: "form[data-setup-step='3'] [role='radiogroup']",
+		needsStack: true,
+		as: "sam",
+		steps: [
+			{ fill: ["input[name='organization']", "Tessel {viewport}"] },
+			{ click: "form[data-setup-step='1'] button[type='submit']", waitFor: "form[data-setup-step='2'] [data-setup-github]" },
+			{ click: "form[data-setup-step='2'] button[type='submit']" },
+		],
+	},
+	{
+		id: "setup-invite",
+		path: "/setup",
+		waitFor: "form[data-setup-step='5'] ul li",
+		needsStack: true,
+		as: "sam",
+		steps: [
+			{ fill: ["input[name='organization']", "Quarry {viewport}"] },
+			{ click: "form[data-setup-step='1'] button[type='submit']", waitFor: "form[data-setup-step='2'] [data-setup-github]" },
+			{ click: "form[data-setup-step='2'] button[type='submit']", waitFor: "form[data-setup-step='3'] [role='radiogroup']" },
+			{ click: "form[data-setup-step='3'] button[type='submit']", waitFor: "form[data-setup-step='4'] [data-setup-agents]" },
+			{ click: "form[data-setup-step='4'] button[type='submit']", waitFor: "form[data-setup-step='5'] input[name='invite-email']" },
+			{ fill: ["input[name='invite-email']", "hannah@northport.dev"] },
+			{ click: "form[data-setup-step='5'] button:text-is('Add')" },
+		],
+	},
+	{
+		id: "workspace-container-selected",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-bid] [aria-label='Block actions'] >> text=Open container",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid] >> text=drop to link" }],
+	},
+	{
+		id: "workspace-expand-file",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-repo-explorer] [data-explorer-code] [aria-label='Line 1']",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid] >> text=FILE · RO" }, { click: "[aria-label='Block actions'] button >> nth=0" }],
+	},
+	{
+		id: "workspace-confirm-delete",
+		path: "/:org/w/:workspace",
+		waitFor: "[role='dialog'] >> text=Delete container",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid] >> text=drop to link" }, { click: "[aria-label='Block actions'] >> text=Delete…" }],
+	},
+	{
+		id: "workspace-git-panel",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-panel='git'] [data-git-panel]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-bid]" }, { click: "footer >> text=Git" }],
+	},
+	{
+		id: "workspace-toast",
+		path: "/:org/w/:workspace",
+		waitFor: "[role='status'] >> text=Link copied",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-bid]" }, { click: "header >> text=Share" }, { click: "[data-dialog='share'] >> text=Copy link" }],
+	},
+	{
+		id: "workspace-chat-error",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-sidebar='right']:not([data-chat-status='running']) [data-chat-error]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-bid]" },
+			{ click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ fill: ["[data-sidebar='right'] textarea", "@@say Looking at the canvas.\n@@fail The agent stopped: the model returned an error."] },
+			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
+		],
+	},
+	// The agent is held mid-turn for a few seconds; the next shot of this chat waits for it to finish first.
+	{
+		id: "workspace-chat-streaming",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-sidebar='right'][data-chat-status='running'] [data-chat-streaming], [data-sidebar='right'][data-chat-status='running'] [data-chat-live]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-bid]" },
+			{ click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right']:not([data-chat-status='running']) textarea:not([disabled])" },
+			{ fill: ["[data-sidebar='right'] textarea", "@@say Reading the brief and the open questions, then I will summarise them.\n@@run ls canvas\n@@sleep 6000\n@@say Done."] },
+			{ click: "[data-sidebar='right'] button:text-is('Send')" },
+		],
+	},
+	{
+		id: "workspace-setup-repo",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-bid] >> text=Add a repository",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] >> text=Repo" }, { waitFor: "[data-bid] input[placeholder='new-repo-name']" }],
+	},
+	{
+		id: "workspace-setup-context",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-bid] >> text=Add a context",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] >> text=Context" }, { waitFor: "[data-bid] input[placeholder='New context name']" }],
+	},
+	{
+		id: "workspace-save",
+		path: "/:org/w/:workspace",
+		waitFor: "[role='dialog'][aria-label='Save to history'] input",
+		needsStack: true,
+		as: "alex",
+		// A new note is an unsaved change.
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] >> text=+ Block", waitFor: "[data-footer-unsaved] button" }, { click: "[data-footer-unsaved] button" }],
+	},
+	{
+		id: "container-terminal",
+		path: "/:org/w/:workspace/c/:container",
+		waitFor: "[data-panel='terminal'] .xterm-rows",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-view='container'] [data-spec-pane]" }, { click: "[data-view='container'] button:text-is('Terminal')" }],
+	},
+
 	// Containers. `:container` is the seeded "Bulk select for assets" (a drafted spec, one worktree). The last two start the
 	// agent on it, so they come after the shots of the draft; "working" may already show the finished plan (the scripted agent is quick).
 	{
@@ -249,4 +388,21 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	{ id: "container-screenshot", path: "/:org/w/:workspace/c/:container", waitFor: "input[name='screenshot-url']", needsStack: true, as: "alex", steps: [{ click: "[data-screenshot] button" }] },
 	{ id: "container-done", path: "/:org/w/:workspace/c/:container", waitFor: "[data-view='container'][data-container-status='done'] [data-spec-actions] >> text=Push changes", needsStack: true, as: "alex" },
+	{ id: "container-git-done", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex" },
+	{
+		id: "container-local-edit",
+		path: "/:org/w/:workspace/c/:container",
+		waitFor: "[data-local-edits] >> text=Sync to workspace",
+		needsStack: true,
+		as: "alex",
+		// Typing into a note linked from the workspace makes it a local edit; selecting it shows its actions.
+		steps: [
+			// On a small window the canvas and the spec take turns: the first click switches to the canvas there.
+			{ click: "[aria-label='Canvas or spec'] [role='tab']:has-text('Canvas'), [data-container-canvas] [data-canvas-surface]" },
+			{ waitFor: "[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
+			{ click: "[data-container-canvas] [data-canvas-layer] > [data-bid]:has(.paper-doc)" },
+			{ click: "[data-container-canvas] [data-canvas-layer] > [data-bid]:has(.paper-doc)" },
+			{ fill: ["[data-container-canvas] [data-canvas-layer] > [data-bid] .paper-doc[contenteditable='true']", "Bulk select in the asset library, v2"] },
+		],
+	},
 ];

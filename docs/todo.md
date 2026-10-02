@@ -96,13 +96,13 @@ manual check still open (listed at the bottom), `[ ]` not started.
 
 ## Phase 9 — Hardening
 
-- [ ] 67. Full-stack e2e harness
-- [ ] 68. E2E journeys
-- [ ] 69. Design parity sweep
-- [ ] 70. Security hardening
-- [ ] 71. Org settings and retention
-- [ ] 72. Hoster preparation (contract stubs, docs)
-- [ ] 73. Close out docs and the tracker
+- [x] 67. Full-stack e2e harness
+- [x] 68. E2E journeys
+- [x] 69. Design parity sweep
+- [x] 70. Security hardening
+- [x] 71. Org settings and retention
+- [x] 72. Hoster preparation (contract stubs, docs)
+- [x] 73. Close out docs and the tracker
 
 ## Feature parity with the product summary
 
@@ -115,7 +115,7 @@ manual check still open (listed at the bottom), `[ ]` not started.
 | POSIX user per workspace, group per org, `~` and `~/<container>` | 28, 30 | done (host mode needs a root check on Linux) |
 | A Docker container per workspace and per task; agents only inside | 29, 55 | done (the Docker driver itself needs a manual check) |
 | Files on the runner and in the org's R2/S3/GCS bucket via signed URLs | 33 | done (a real bucket needs a manual check) |
-| Workspace per project on a chosen runner; move, archive | 36, 71 | done (retention sweep pending) |
+| Workspace per project on a chosen runner; move, archive | 36, 71 | done (moving between two runners needs a manual check) |
 | Live collaboration and presence | 37, 38 | done |
 | Canvas: notes, images, links, repos, file blocks, contexts, containers | 39–41, 50 | done |
 | Select / Hand modes, box-select, middle-mouse pan, Expand | 40, 41 | done |
@@ -135,8 +135,8 @@ manual check still open (listed at the bottom), `[ ]` not started.
 | Done: push, open PRs, merge, delete container; chat log stays | 63 | done |
 | Terminals per container | 32 | done |
 | Screenshots, virtual display, GPU | 65, 66 | page screenshots done; the virtual display and GPU need a manual check |
-| Retention for archived workspaces and deleted containers | 71 | pending |
-| End-to-end tests and screenshot verification | 16, 67–69 | pending |
+| Retention for archived workspaces and deleted containers | 71 | done |
+| End-to-end tests and screenshot verification | 16, 67–69 | done: browser journeys in `e2e/`, every screen captured, parity recorded in `docs/design/parity.md` |
 | Hosted apps for worktrees | 72 | later (stubs only) |
 | Luma integration | — | out of scope |
 
@@ -197,3 +197,22 @@ root, no real bucket). Each lists what was verified instead.
   including the blank-page, overflow and console-error warnings; the exact
   `docker run` arguments for GPU and display sharing; and that the GPU
   setting is remembered per workspace and ignored on machines without one.
+- **Deployment files (73).** `deploy/docker-compose.yml`, `apps/api/Dockerfile`,
+  `apps/web/Dockerfile` and `deploy/Caddyfile.web` were written without a
+  Docker daemon to try them on. Run the commands at the top of
+  `docs/deploy.md` on a host with Docker and check that sign-up works
+  through your TLS proxy.
+- **History remote (71).** With a GitHub repository as the organization's
+  "workspace history remote" and the App installed on its owner, save a
+  canvas and look for the `horus/<workspace>` branch. Verified instead:
+  the push to a local bare repository, and the URL rules.
+- **Email.** Nothing is delivered: codes, invites and notifications are
+  written to the API log. Wire a transport into `apps/api/src/lib/email.ts`
+  before inviting people who cannot read that log.
+- **One browser test hung twice (67, 68).** In about fifteen full runs of
+  `bun run e2e` on a heavily loaded machine, `e2e/workspace.test.ts` twice
+  stopped with the page no longer answering (once on Save to history, once
+  on a reload). It did not happen in the last five runs and could not be
+  reproduced on its own. If it happens again, the harness writes the stuck
+  page's JavaScript stack to `.context/e2e-failures/*.hung.txt`, which says
+  whether the app or the browser stalled.

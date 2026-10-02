@@ -7,6 +7,8 @@
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
 	import { OrgState, setOrgState } from "#lib/state/orgs.svelte.ts";
+	import { RunnersState } from "#lib/state/runners.svelte.ts";
+	import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
 
 	let { children } = $props();
 
@@ -34,10 +36,26 @@
 
 	const base = $derived(`/${slug}`);
 	const path = $derived(page.url.pathname.replace(/\/$/, ""));
+	// A workspace is a full-window surface: while one is open the organization chrome is not rendered,
+	// so nothing behind the workspace frame can be focused or is read out.
+	const inWorkspace = $derived(path.startsWith(`${base}/w/`));
+
+	// The counters next to Workspaces and Runners. Refreshed whenever an organization page is shown.
+	const workspaces = new WorkspacesState(() => org.org?.id);
+	const runners = new RunnersState(() => org.org?.id);
+	$effect(() => {
+		void path;
+		if (!org.org?.id || inWorkspace) return;
+		untrack(() => {
+			void workspaces.load();
+			void runners.load();
+		});
+	});
+
 	const nav = $derived([
-		{ label: "Workspaces", href: base, active: path === base },
-		{ label: "Runners", href: `${base}/runners`, active: path.startsWith(`${base}/runners`) },
-		{ label: "Settings", href: `${base}/settings`, active: path.startsWith(`${base}/settings`) },
+		{ label: "Workspaces", href: base, active: path === base, count: workspaces.loaded && !workspaces.error ? workspaces.workspaces.length : undefined },
+		{ label: "Runners", href: `${base}/runners`, active: path.startsWith(`${base}/runners`), count: runners.loaded && !runners.error ? runners.runners.length : undefined },
+		{ label: "Settings", href: `${base}/settings`, active: path.startsWith(`${base}/settings`), count: undefined },
 	]);
 
 	const orgOptions = $derived(auth.orgs.map((o) => ({ id: o.id, name: o.id === org.org?.id ? org.org.name : o.name })));
@@ -87,7 +105,9 @@
 	</div>
 {:else}
 	<div class="flex min-h-screen flex-col bg-bg text-fg md:h-screen md:flex-row md:overflow-hidden">
-		{#if narrow.current}
+		{#if inWorkspace}
+			<!-- The workspace frame covers the window. -->
+		{:else if narrow.current}
 			<header class="sticky top-0 z-20 flex flex-none flex-col gap-[6px] border-b border-line-faint bg-bg-deep px-[10px] pb-[8px] pt-[8px]">
 				<div class="flex items-center gap-[8px]">
 					<div class="min-w-0 max-w-[240px] flex-1">{@render switcher()}</div>
@@ -109,7 +129,7 @@
 				</div>
 				<nav aria-label="Organization" class="-mx-[10px] flex gap-[4px] overflow-x-auto px-[10px]">
 					{#each nav as item (item.href)}
-						<div class="flex-none"><NavRow label={item.label} href={item.href} active={item.active} /></div>
+						<div class="flex-none"><NavRow label={item.label} href={item.href} active={item.active} count={item.count} /></div>
 					{/each}
 				</nav>
 			</header>
@@ -119,7 +139,7 @@
 				<div class="h-[10px] flex-none"></div>
 				<nav aria-label="Organization" class="flex flex-col gap-[4px]">
 					{#each nav as item (item.href)}
-						<NavRow label={item.label} href={item.href} active={item.active} />
+						<NavRow label={item.label} href={item.href} active={item.active} count={item.count} />
 					{/each}
 				</nav>
 				<div class="flex-1"></div>
@@ -133,7 +153,7 @@
 		{/if}
 
 		<main class="min-w-0 flex-1 md:overflow-auto">
-			<div class="mx-auto flex max-w-[1100px] flex-col gap-[22px] px-[16px] pb-[60px] pt-[24px] md:px-[32px] md:pt-[36px]">
+			<div class="mx-auto box-content flex max-w-[1100px] flex-col gap-[22px] px-[16px] pb-[60px] pt-[24px] md:px-[32px] md:pt-[36px]">
 				{#if org.org}
 					{@render children()}
 				{:else if org.error}

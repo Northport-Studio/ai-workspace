@@ -4,7 +4,7 @@
 	import { focusables, isTopmost, registerDialog, trapTab } from "./dialog-stack.ts";
 
 	interface Props {
-		/** Maximum width in pixels: 460 confirm, 520 share/settings, 560 new workspace, 600 create spec. */
+		/** Maximum width of the content in pixels (the 1px border sits outside it, as in the design): 460 confirm, 520 share/settings, 560 new workspace, 600 create spec. */
 		width?: number;
 		label: string;
 		/** Clicking the scrim or pressing Escape calls this. Omit to make the dialog modal-only. */
@@ -46,7 +46,7 @@
 		aria-modal="true"
 		aria-label={label}
 		tabindex="-1"
-		class="flex max-h-full w-full flex-col overflow-hidden rounded-[14px] border border-line-2 bg-surface-2 text-fg shadow-dialog outline-none"
+		class="box-content flex max-h-full w-full flex-col overflow-hidden rounded-[14px] border border-line-2 bg-surface-2 text-fg shadow-dialog outline-none"
 		style="max-width:{width}px"
 		onclick={(e) => e.stopPropagation()}
 	>

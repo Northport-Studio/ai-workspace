@@ -212,7 +212,7 @@
 			</button>
 			<div class="flex flex-none items-center gap-[8px]">
 				<Button variant="ghost" size="sm" disabled={creating} onclick={() => onclose()}>Cancel</Button>
-				<Button size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>Create spec →</Button>
+				<Button size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>Create container</Button>
 			</div>
 		</DialogFooter>
 	</div>

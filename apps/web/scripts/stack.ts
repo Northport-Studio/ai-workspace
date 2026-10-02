@@ -14,6 +14,10 @@ import { seed, seedAgents, seedGithub, seedWorkspace, type Seeded } from "./seed
 export interface DemoStack {
 	apiUrl: string;
 	seeded: Seeded;
+	/** Where the live runner keeps its files (workspace homes, documents, state). */
+	dataDir: string;
+	/** The live runner: tests take it offline and bring it back on the same data. */
+	runner: { stop(): Promise<void>; start(): Promise<void> };
 	stop(): Promise<void>;
 }
 
@@ -60,19 +64,33 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 	const { Runner } = await import(join(runnerSrc, "runner.ts"));
 	const { loadConfig } = await import(join(runnerSrc, "config.ts"));
 	const dataDir = mkdtempSync(join(tmpdir(), "horus-demo-"));
-	const runner = new Runner(
-		loadConfig({ HORUS_DATA_DIR: dataDir, HORUS_RUNNER_DRIVER: "process", HORUS_UNSAFE_NO_ISOLATION: "1", HORUS_POSIX_MODE: "off", HORUS_BOX_IDLE_MINUTES: "0", HORUS_ENABLE_FAKE_AGENT: "1" }),
-		{ docTimings: { materializeMs: 100 }, loginTimeScale: 0.05 },
-	);
-	await runner.connect(api.url, seeded.runners.online.token).waitUntilConnected(10_000);
+	const boot = async () => {
+		const next = new Runner(
+			loadConfig({ HORUS_DATA_DIR: dataDir, HORUS_RUNNER_DRIVER: "process", HORUS_UNSAFE_NO_ISOLATION: "1", HORUS_POSIX_MODE: "off", HORUS_BOX_IDLE_MINUTES: "0", HORUS_ENABLE_FAKE_AGENT: "1" }),
+			{ docTimings: { materializeMs: 100 }, loginTimeScale: 0.05 },
+		);
+		await next.connect(api.url, seeded.runners.online.token).waitUntilConnected(10_000);
+		return next;
+	};
+	let runner: { stop(): Promise<void> } | null = await boot();
 	await seedWorkspace(seeded, options.webUrl);
 	await seedAgents(seeded, options.webUrl);
 
 	return {
 		apiUrl: api.url,
 		seeded,
+		dataDir,
+		runner: {
+			async stop() {
+				await runner?.stop();
+				runner = null;
+			},
+			async start() {
+				runner ??= await boot();
+			},
+		},
 		async stop() {
-			await runner.stop();
+			await runner?.stop();
 			await api.stop();
 			github.stop();
 		},

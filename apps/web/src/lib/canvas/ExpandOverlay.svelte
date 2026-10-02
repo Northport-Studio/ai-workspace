@@ -44,7 +44,7 @@
 
 		{#if block.type === "note"}
 			<div class="paper min-h-0 flex-1 overflow-auto bg-paper text-ink">
-				<div class="expand-note mx-auto flex max-w-[680px] flex-col gap-[8px] px-[28px] py-[30px]">
+				<div class="expand-note mx-auto box-content flex max-w-[680px] flex-col gap-[8px] px-[28px] py-[30px]">
 					{#if fragment}
 						<RichEditor bind:this={editor} {fragment} provider={canvas.provider} user={canvas.user} editable={!canvas.readOnly} placeholder={canvas.readOnly ? undefined : "Write something…"} />
 					{/if}
@@ -137,5 +137,14 @@
 
 	:global(.expand-note .paper-doc h3) {
 		font-size: 18px;
+	}
+
+	/* A note is rows of text: headings sit as close to their neighbours as paragraphs do. */
+	:global(.expand-note .paper-doc :is(h1, h2, h3)) {
+		margin: 0;
+	}
+
+	:global(.expand-note .paper-doc ul[data-type="taskList"] > li) {
+		line-height: inherit;
 	}
 </style>

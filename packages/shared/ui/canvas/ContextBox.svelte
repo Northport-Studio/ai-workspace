@@ -46,8 +46,9 @@
 	<div class="canvas-dots-inner grid flex-1 grid-cols-[repeat(auto-fill,minmax(110px,1fr))] content-start gap-[7px] overflow-hidden rounded-[9px] p-[6px]">
 		{#each items as item (item.id)}
 			{#if onitemclick}
-				<button type="button" data-nodrag="1" class={cx(tile(item), "border-none hover:brightness-110")} onclick={() => onitemclick(item.id)}>
-					{@render content(item)}
+				<!-- A button centres its content; the wrapper keeps the text at the top as in the design. -->
+				<button type="button" data-nodrag="1" class={cx(tile(item), "flex flex-col justify-start border-none hover:brightness-110")} onclick={() => onitemclick(item.id)}>
+					<span class="block">{@render content(item)}</span>
 				</button>
 			{:else}
 				<div class={tile(item)}>{@render content(item)}</div>

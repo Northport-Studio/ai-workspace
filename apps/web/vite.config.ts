@@ -10,6 +10,19 @@ export default defineConfig({
 		tailwindcss(),
 		sveltekit({
 			adapter: adapter({ fallback: "200.html" }),
+			// A content security policy in the page itself, so it holds on any static host. Scripts are
+			// only the app's own files plus the one inline bootstrap, allowed by its hash; where the app
+			// may connect is set by the host's headers (see deploy/Caddyfile.web), since the API origin
+			// is only known at run time.
+			csp: {
+				mode: "hash",
+				directives: {
+					"script-src": ["self"],
+					"worker-src": ["self", "blob:"],
+					"object-src": ["none"],
+					"base-uri": ["self"],
+				},
+			},
 		}),
 	],
 	server: { port: 5173, strictPort: true },

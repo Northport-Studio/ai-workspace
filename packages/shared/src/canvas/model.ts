@@ -35,9 +35,9 @@ export const BlockId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
  */
 export const BlockPath = z
 	.string()
-	.min(1)
 	.max(400)
-	.refine((p) => !p.startsWith("/") && !p.includes("\0") && !p.includes("\\") && p.split("/").every((part) => part !== "" && part !== "." && part !== ".."), "must be a relative path inside the workspace");
+	// Empty while an upload is still on its way: the block exists before its file does.
+	.refine((p) => p === "" || (!p.startsWith("/") && !p.includes("\0") && !p.includes("\\") && p.split("/").every((part) => part !== "" && part !== "." && part !== "..")), "must be a relative path inside the workspace");
 
 /** Where a note's markdown lives: a file directly in `canvas/`. */
 export const NoteFile = z.string().regex(/^canvas\/[A-Za-z0-9][A-Za-z0-9._ -]{0,120}\.md$/);

@@ -34,7 +34,7 @@
 	<div class={cx("relative min-h-0 min-w-0 overflow-hidden", fixed === "first" ? "flex-none" : "flex-1")} style={fixed === "first" ? fixedStyle : undefined}>
 		{@render first()}
 	</div>
-	<ResizeHandle {direction} {label} side={fixed === "first" ? "right" : "left"} ondragstart={() => (startSize = size)} ondrag={drag} />
+	<ResizeHandle {direction} {label} size={6} strong side={fixed === "first" ? "right" : "left"} ondragstart={() => (startSize = size)} ondrag={drag} />
 	<div class={cx("relative min-h-0 min-w-0 overflow-hidden", fixed === "second" ? "flex-none" : "flex-1")} style={fixed === "second" ? fixedStyle : undefined}>
 		{@render second()}
 	</div>

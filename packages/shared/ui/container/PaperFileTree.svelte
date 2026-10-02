@@ -40,7 +40,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="w-[210px] flex-none overflow-auto border-r border-paper-line p-[8px] font-mono text-[12px]" role="tree" aria-label="Files" tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
+<div class="box-content w-[210px] flex-none overflow-auto border-r border-paper-line p-[8px] font-mono text-[12px]" role="tree" aria-label="Files" tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
 	{#each nodes as node (node.path)}
 		<button
 			type="button"

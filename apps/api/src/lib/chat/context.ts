@@ -1,6 +1,6 @@
 import { type Block, noteFilePath, noteFragmentName, readBlocks } from "@horus/shared/canvas";
 import type { ChatContextRef } from "@horus/shared/contract";
-import { fragmentToMarkdown } from "@horus/shared/doc";
+import { fragmentToMarkdown, titleFromMarkdown } from "@horus/shared/doc";
 import type * as Y from "yjs";
 
 const NOTE_LIMIT = 6000;
@@ -38,7 +38,9 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 		const block = byId.get(id);
 		if (!block || block.type === "setup" || block.type === "chatlog") continue;
 		if (whole && block.type === "container") continue;
-		const title = titleOf(block);
+		// A note's title is its first line; the one stored on the block is only what it was at creation.
+		const noteText = block.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(id))) : null;
+		const title = noteText !== null ? titleFromMarkdown(noteText, "") || titleOf(block) : titleOf(block);
 		if (!whole && !block.parent) out.refs.push({ id, type: block.type, title });
 		const inside = block.parent ? ` (in context “${titleOf(byId.get(block.parent) ?? block)}”)` : "";
 		switch (block.type) {
@@ -46,7 +48,7 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 				const path = noteFilePath(block);
 				out.lines.push(`- ${KIND.note} “${title}” — ${path}${inside}`);
 				if (!whole) {
-					const text = fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(id)));
+					const text = noteText ?? "";
 					if (text.trim()) out.notes.push({ title, path, text: text.length > NOTE_LIMIT ? `${text.slice(0, NOTE_LIMIT)}\n…(truncated; read the file for the rest)` : text });
 				}
 				break;

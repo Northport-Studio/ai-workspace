@@ -30,6 +30,13 @@ the visual contract: `docs/design/`.
   `apps/runner/src/fs/jail.ts`, which `lstat`s and `realpath`s every
   component. Never `resolve()` + `startsWith()` alone: a committed symlink
   walks straight through it.
+- **The runner never follows a path a box can influence.** Files in a
+  workspace home belong to the workspace user, who can plant symlinks. Code
+  on the runner host reads and writes them only through
+  `apps/runner/src/fs/safe.ts` (`safeRead`, `safeWrite`, `safeCopy`, …),
+  never with `readFileSync` / `writeFileSync` on a joined path. Ids and
+  paths stored in canvas documents come from browsers: validate them in the
+  schema (`BlockId`, `BlockPath`, `NoteFile`) before they become file names.
 - **Authorise with the caller, route with the row.** Resolve the org and
   workspace from the database row, never from request fields. Cross-tenant
   access returns 404, not 403.
@@ -89,6 +96,19 @@ the visual contract: `docs/design/`.
   change.
 - API tests use `createTestApp()` (`apps/api/src/testing/harness.ts`):
   in-memory Postgres via PGlite, no network.
+- **Every new route goes into `apps/api/src/v1/authz.test.ts`** with its
+  policy and a valid sample request. The test fails for a route that is not
+  listed, and calls each one as an anonymous visitor, a member of another
+  organization, a viewer, a member and an admin.
+- Full-stack tests (`apps/runner/src/*.test.ts`) boot a real API and a real
+  runner with the process driver, a stand-in GitHub and an in-memory S3
+  (`apps/runner/src/testing/stack.ts`). Agent behaviour is driven by the
+  scripted agent (`docker/box/fake-agent.ts`).
+- Browser journeys live in `e2e/` and use `e2e/harness.ts`. Wait on
+  conditions, not on time.
+- Changing a prompt, an agent adapter or a sign-in driver: update the
+  captured samples in `apps/runner/src/agent/adapters/__fixtures__/` from
+  the real CLI first.
 
 ## Commits and docs
 

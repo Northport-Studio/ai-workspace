@@ -29,7 +29,7 @@
 
 <span
 	class={cx(
-		"inline-flex flex-none items-center whitespace-nowrap rounded-[4px] font-mono font-semibold leading-none",
+		"inline-flex flex-none items-center whitespace-nowrap rounded-[4px] font-mono font-semibold",
 		size === "xs" ? "px-[5px] py-[2px] text-[9px]" : "px-[6px] py-[3px] text-[9.5px]",
 		TONES[tone],
 		klass,

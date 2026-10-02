@@ -96,6 +96,13 @@
 	--color-avatar-5: oklch(0.74 0.13 90);
 	--color-avatar-6: oklch(0.74 0.13 200);
 
+	/* Organization tiles: the current accent, then the design's second org and the same tone at other hues */
+	--color-org-1: #9d7cff;
+	--color-org-2: oklch(0.66 0.14 160);
+	--color-org-3: oklch(0.66 0.14 40);
+	--color-org-4: oklch(0.66 0.14 250);
+	--color-org-5: oklch(0.66 0.14 330);
+
 	/* Shadows */
 	--shadow-block: 0 14px 30px rgba(0, 0, 0, 0.3);
 	--shadow-selected: 0 0 0 2px #9d7cff, 0 18px 36px rgba(0, 0, 0, 0.45);

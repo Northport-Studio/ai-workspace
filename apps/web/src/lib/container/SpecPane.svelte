@@ -57,7 +57,9 @@
 		})),
 	);
 	const stepText = $derived(container.plan.length === 0 ? "reading the spec" : `step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length} · ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`);
-	const showProgress = $derived((container.status === "ready" || container.status === "done") && container.criteria.total > 0);
+	// The open document knows which to-dos are ticked right now; the server's numbers are the fallback until it is read.
+	const criteria = $derived(view && canvas?.sync === "synced" && view.criteria && view.criteria.total > 0 ? view.criteria : container.criteria);
+	const showProgress = $derived((container.status === "ready" || container.status === "done") && criteria.total > 0);
 	const showPlan = $derived((container.status === "ready" || container.status === "done") && steps.length > 0);
 
 	// ── Done ────────────────────────────────────────────────────────────
@@ -165,7 +167,7 @@
 				<SpecSkeleton />
 			{/if}
 		{:else}
-			{#if showProgress}<div data-criteria={`${container.criteria.done}/${container.criteria.total}`}><CriteriaProgress done={container.criteria.done} total={container.criteria.total} /></div>{/if}
+			{#if showProgress}<div data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaProgress done={criteria.done} total={criteria.total} /></div>{/if}
 			{#if showPlan}<div data-plan-card><PlanCard meta={planMeta} {steps} /></div>{/if}
 			{#if container.status === "draft" && container.agentState === "error"}
 				<Banner tone="red">The agent stopped before the spec was finished: {container.error ?? "unknown error"}. Write it by hand, or ask the agent again in the chat.</Banner>
@@ -204,3 +206,10 @@
 		oncancel={() => (confirmMerge = false)}
 	/>
 {/if}
+
+<style>
+	/* The design's spec leaves 5px more under a paragraph than under a heading or a criterion. */
+	:global([data-spec-editor] .paper-doc > p) {
+		margin-bottom: 5px;
+	}
+</style>

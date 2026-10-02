@@ -87,6 +87,15 @@
 	// A terminal is a shell in the workspace: viewers do not get one.
 	const canTerminal = $derived(!!workspace && workspace.role !== "viewer" && workspace.status === "ready");
 	const panel = $derived(!layout || !workspace || workspace.status !== "ready" ? null : layout.panel === "terminal" && !canTerminal ? null : layout.panel);
+	// The tracker shows the stage of the open container or, on the canvas, of the one container block that is selected.
+	const stage = $derived.by(() => {
+		if (!session) return 0;
+		const open = session.openContainerDto;
+		if (open) return STAGE_OF[open.status];
+		const only = session.selection.length === 1 ? session.selection[0] : null;
+		const picked = only?.type === "container" ? session.containers.find((container) => container.id === only.containerId) : null;
+		return picked ? STAGE_OF[picked.status] : 0;
+	});
 	const sideWidth = (px: number) => (overlay.current ? `min(${px}px, calc(100vw - 56px))` : `${px}px`);
 
 	function saved(ws: WorkspaceDto) {
@@ -131,7 +140,7 @@
 				onshare={() => (shareOpen = true)}
 				onsettings={() => (settingsOpen = true)}
 			>
-				{#snippet center()}<div class="hidden items-center gap-[6px] min-[560px]:flex"><StageTracker stages={STAGES} current={session!.openContainerDto ? STAGE_OF[session!.openContainerDto.status] : 0} /></div>{/snippet}
+				{#snippet center()}<div class="hidden items-center gap-[6px] min-[560px]:flex"><StageTracker stages={STAGES} current={stage} /></div>{/snippet}
 				{#snippet presence()}<span data-presence><AvatarStack people={session!.everyone} /></span>{/snippet}
 				{#snippet actions()}<NotificationsMenu />{/snippet}
 			</AppHeader>

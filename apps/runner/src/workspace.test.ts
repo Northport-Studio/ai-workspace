@@ -1,13 +1,14 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, docIds, getBlock, moveBlocks, noteFragmentName, readBlocks } from "@horus/shared/canvas";
+import { addBlock, deleteBlocks, docIds, getBlock, moveBlocks, noteFragmentName, readBlocks } from "@horus/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@horus/shared/doc";
 import { DocProvider, HubSocket, type HubEvent } from "@horus/shared/realtime";
 import { startFakeS3, type FakeS3 } from "@horus/shared/testing";
 import * as Y from "yjs";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
-import type { TestRunner } from "./testing/harness.ts";
+import { git, type TestRunner } from "./testing/harness.ts";
 
 let stack: TestStack;
 let s3: FakeS3;
@@ -117,6 +118,9 @@ describe("live collaboration", () => {
 		applyMarkdownToFragment(b.doc.getXmlFragment(noteFragmentName(note.id)), "# Bulk select\n\nSelect many assets.\n\n- [ ] Shift-click range\n", "user");
 		moveBlocks(b.doc, [{ id: note.id, x: 100, y: 120 }]);
 		await until(() => getBlock(a.doc, note.id)?.x === 100 && fragmentToMarkdown(a.doc.getXmlFragment(noteFragmentName(note.id))).includes("Shift-click"), 12_000, "a sees b's edit");
+		// The move was not undone by anything the runner did in the meantime (it derives the title but keeps it to itself).
+		await Bun.sleep(200);
+		expect(getBlock(b.doc, note.id)).toMatchObject({ x: 100, y: 120 });
 
 		await until(() => existsSync(join(home, "canvas", `${note.id}.md`)) && readFileSync(join(home, "canvas", `${note.id}.md`), "utf8").includes("Shift-click"), 12_000, "file written");
 		await until(() => JSON.parse(readFileSync(join(home, ".horus", "canvas", `${note.id}.json`), "utf8")).x === 100, 12_000, "meta written");
@@ -320,6 +324,32 @@ describe("history, files and terminals over HTTP", () => {
 
 		expect((await alex.request(`/v1/workspaces/${wsId}/terminals/${term.id}`, { method: "DELETE" })).status).toBe(200);
 		expect((await alex.json<{ terminals: unknown[] }>(`/v1/workspaces/${wsId}/terminals`)).terminals).toEqual([]);
+	});
+});
+
+describe("history remote", () => {
+	test("with a remote set on the organization, each canvas commit is pushed to the workspace's branch there", async () => {
+		const remote = join(mkdtempSync(join(tmpdir(), "horus-history-")), "history.git");
+		mkdirSync(remote);
+		await git(remote, "init", "--bare", "-q");
+		expect((await alex.request(`/v1/orgs/${orgId}`, { method: "PATCH", json: { historyRemote: "https://token:secret@example.com/x.git" } })).status).toBe(400);
+		expect((await alex.request(`/v1/orgs/${orgId}`, { method: "PATCH", json: { historyRemote: "ssh://git@example.com/x.git" } })).status).toBe(400);
+		await alex.json(`/v1/orgs/${orgId}`, { method: "PATCH", json: { historyRemote: `file://${remote}` } });
+
+		const { doc, provider } = await openDoc(alex, docIds.workspace(wsId));
+		const added = addBlock(doc, { type: "link", x: 600, y: 400, title: "Mirrored", url: "https://example.com/mirrored" });
+		await until(async () => ((await alex.json<{ dirty: string[] }>(`/v1/workspaces/${wsId}/history`)).dirty.length > 0), 12_000, "the change to reach the runner");
+		const saved = await alex.json<{ sha: string }>(`/v1/workspaces/${wsId}/history/save`, { json: { message: "Add mirrored link" } });
+		await until(async () => (await git(remote, "branch", "--list", "horus/asset-library")).includes("horus/asset-library"), 12_000, "the push");
+		expect(await git(remote, "rev-parse", "horus/asset-library")).toBe(saved.sha);
+		expect(await git(remote, "log", "-1", "--format=%s", "horus/asset-library")).toBe("Add mirrored link");
+
+		// Leave the canvas as it was found.
+		await alex.json(`/v1/orgs/${orgId}`, { method: "PATCH", json: { historyRemote: null } });
+		deleteBlocks(doc, [added.id]);
+		await until(async () => ((await alex.json<{ dirty: string[] }>(`/v1/workspaces/${wsId}/history`)).dirty.length > 0), 12_000, "the removal to reach the runner");
+		await alex.json(`/v1/workspaces/${wsId}/history/save`, { json: { message: "Remove mirrored link" } });
+		provider.destroy();
 	});
 });
 

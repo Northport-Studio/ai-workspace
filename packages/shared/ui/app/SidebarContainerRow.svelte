@@ -53,7 +53,11 @@
 	)}
 >
 	<span class="flex items-center gap-[7px]">
-		{#if agentRunning}<StatusDot tone="accent" size={7} halo label="agent running" />{/if}
+		{#if needsInput}
+			<StatusDot tone="amber" size={7} halo label="agent needs input" />
+		{:else if agentRunning}
+			<StatusDot tone="accent" size={7} halo label="agent running" />
+		{/if}
 		<span class="min-w-0 flex-1 truncate text-[12.5px] font-medium" {title}>{title}</span>
 	</span>
 	<span class="flex gap-[2px]" aria-hidden="true">

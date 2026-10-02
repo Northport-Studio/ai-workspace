@@ -36,6 +36,9 @@ export class Git {
 	async run(spec: BoxSpec, cwd: string, args: string[], options: GitOptions = {}): Promise<RunResult> {
 		const env: Record<string, string> = {
 			GIT_TERMINAL_PROMPT: "0",
+			// The runner reads status and diffs while an agent may be committing in the same checkout.
+			// Without this, a read takes the index lock to refresh it and the agent's `git add` fails.
+			GIT_OPTIONAL_LOCKS: "0",
 			GIT_CONFIG_NOSYSTEM: "1",
 			LC_ALL: "C",
 		};

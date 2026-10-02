@@ -21,6 +21,18 @@ shape of it and what comes after.
   A separate enrolled instance with its own domain and TLS, not part of the
   runner. Contract stubs live in `packages/shared/src/protocol/hoster.ts`;
   design in `docs/hoster.md`.
+- **Agent accounts by API key** — today an agent account is a CLI sign-in;
+  an Anthropic or OpenAI key per person or per organization would be a
+  second way in.
+- **Resuming an agent's own session** — turns are self-contained today (the
+  prompt carries the conversation). Keeping the CLI's session files per
+  chat and account would give agents their full tool history back.
+- **Runner writes as the workspace user** — drop privileges for canvas file
+  writes instead of checking paths as root (see security.md).
+- **Link previews** — titles and images for link blocks, fetched inside the
+  workspace's box.
+- **Email delivery** — a real transport for verification codes, invites and
+  notifications.
 - **Integrations** — Luma (image/video generation), Figma frames as context, Linear issues.
 - **Spec review** — approve or reject each AI change to the spec.
 - **Chat** — multiple chat tabs, dictation.

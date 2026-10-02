@@ -451,6 +451,14 @@ export class Containers {
 		return next!;
 	}
 
+	/** Records a pull request opened or merged outside the Done bar (from a worktree's own Git card). */
+	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged" }): Promise<void> {
+		const row = await this.bySlug(workspaceId, slug);
+		if (!row) return;
+		await this.deps.db.update(containerRepo).set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, repoId)));
+		this.announce(row);
+	}
+
 	/** Looks pull requests up again on GitHub (someone may have merged or closed one there). */
 	async syncPrs(row: ContainerRow, actorId: string): Promise<void> {
 		const { db, env, githubUsers } = this.deps;

@@ -22,6 +22,8 @@ export const keys = {
 	workspacePrefix: (orgId: string, workspaceId: string) => `orgs/${orgId}/workspaces/${workspaceId}/`,
 };
 
+const unescapeXml = (text: string) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+
 export class Storage {
 	constructor(
 		private readonly db: Db,
@@ -74,6 +76,36 @@ export class Storage {
 	async sign(orgId: string, method: "GET" | "PUT" | "DELETE", key: string, expiresIn = 900): Promise<string | null> {
 		const bucket = await this.bucketFor(orgId);
 		return bucket ? presign(bucket, { method, key, expiresIn }) : null;
+	}
+
+	/** Every key under a prefix. */
+	async list(orgId: string, prefix: string): Promise<string[]> {
+		const bucket = await this.bucketFor(orgId);
+		if (!bucket) return [];
+		const found: string[] = [];
+		let token: string | undefined;
+		do {
+			const res = await fetch(presign(bucket, { method: "GET", key: "", expiresIn: 120, query: { "list-type": "2", prefix, ...(token ? { "continuation-token": token } : {}) } }));
+			if (!res.ok) throw new Error(`listing the bucket failed with ${res.status}`);
+			const xml = await res.text();
+			for (const m of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) found.push(unescapeXml(m[1]!));
+			token = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/)?.[1] : undefined;
+		} while (token);
+		return found;
+	}
+
+	/** Deletes everything under a prefix. Returns how many objects went. */
+	async deletePrefix(orgId: string, prefix: string): Promise<number> {
+		// A prefix that is not a full directory under one org would take other people's files with it.
+		if (!prefix.startsWith(`orgs/${orgId}/`) || !prefix.endsWith("/")) throw new Error("refusing to delete an unscoped prefix");
+		const bucket = await this.bucketFor(orgId);
+		if (!bucket) return 0;
+		const all = await this.list(orgId, prefix);
+		for (const key of all) {
+			const res = await fetch(presign(bucket, { method: "DELETE", key, expiresIn: 120 }), { method: "DELETE" });
+			if (!res.ok && res.status !== 404) throw new Error(`deleting ${key} failed with ${res.status}`);
+		}
+		return all.length;
 	}
 
 	/** Writes, reads back and deletes a probe object, reporting the first step that fails. */

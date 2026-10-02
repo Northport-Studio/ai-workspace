@@ -137,6 +137,8 @@ export const runnerMethods = {
 	"history.save": defineMethod(DocRef.extend({ message: z.string().optional(), author: GitAuthor }), z.object({ sha: z.string().nullable() })),
 	/** Restores the canvas to a past commit as one new commit and reloads the document from the files. */
 	"history.restore": defineMethod(DocRef.extend({ sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
+	/** Pushes a canvas history to a branch of another git remote (the organization's "workspace history remote"). */
+	"history.push": defineMethod(DocRef.extend({ url: z.string().max(500), branch: z.string().max(200), auth: GitAuth.optional() }), OkResult),
 	"history.status": defineMethod(DocRef, z.object({ head: z.string().nullable(), dirty: z.array(z.string()) })),
 
 	/** Refills a freshly provisioned home from the org bucket (after moving the workspace to this runner). */

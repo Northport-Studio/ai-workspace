@@ -120,6 +120,7 @@
 						containers={w.containerCount}
 						agentWorking={w.agentWorking}
 						updated={updatedText(w)}
+						state={w.status === "provisioning" || w.status === "error" ? w.status : "ready"}
 					/>
 				</div>
 			{/each}

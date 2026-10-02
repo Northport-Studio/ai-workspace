@@ -50,14 +50,14 @@
 
 {#if state === "draft"}
 	<div class={cx(BAR, "bg-ink")}>
-		<span class={cx(TEXT, "text-fg-2")}><b class="font-bold text-white">Start working</b> · locks spec.md; the container agent plans and works in {worktreeCount} worktree(s)</span>
+		<span class={cx(TEXT, "text-fg-2")}><b class="font-bold text-white">Start working</b> · the container agent plans and implements spec.md in {worktreeCount} worktree{worktreeCount === 1 ? "" : "s"}</span>
 		<button type="button" disabled={busy} class={cx(BTN, "border border-white/18 px-[11px] py-[8px] text-fg-2 hover:bg-white/8")} onclick={() => ondiscard?.()}>Discard</button>
 		<button type="button" disabled={busy} class={cx(BTN, "bg-accent-strong px-[13px] py-[8px] font-semibold text-white hover:brightness-110")} onclick={() => onstart?.()}>Start working →</button>
 	</div>
 {:else if state === "working"}
 	<div class={cx(BAR, "bg-ink")}>
 		<Spinner />
-		<span class={cx(TEXT, "text-fg-2")}><b class="font-bold text-white">Agent working</b>{#if stepText} · {stepText}{/if}</span>
+		<span class={cx(TEXT, "text-fg-2")}><b class="font-bold text-white">Agent working</b>{stepText ? ` · ${stepText}` : ""}</span>
 		<button type="button" disabled={busy} class={STOP} onclick={() => onstop?.()}>Stop</button>
 	</div>
 {:else if state === "needs-input"}

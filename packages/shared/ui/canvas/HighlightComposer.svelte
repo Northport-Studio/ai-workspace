@@ -18,7 +18,7 @@
 		value={note}
 		placeholder="Note (optional)"
 		aria-label="Note"
-		class="min-w-0 flex-1 rounded-[7px] border border-line-2 bg-surface-3 px-[9px] py-[7px] text-[12.5px] text-fg outline-none focus:border-accent/70"
+		class="min-w-0 flex-1 rounded-[7px] border border-line-2 bg-surface-3 px-[9px] py-[7px] text-[12.5px] text-fg outline-none placeholder:text-fg-4 focus:border-accent/70"
 		oninput={(e) => onnote(e.currentTarget.value)}
 		onkeydown={(e) => {
 			if (e.key === "Enter") onadd();

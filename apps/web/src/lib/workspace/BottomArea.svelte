@@ -30,10 +30,15 @@
 		else session.toast(containers.error ?? "The pull request could not be opened.", "error");
 	}
 
-	const TAB = "flex-none whitespace-nowrap rounded-[6px] border-none px-[10px] py-[4px] font-mono text-[11.5px] leading-[1.4] transition-colors duration-100";
+	const TAB = "flex-none whitespace-nowrap rounded-[6px] border-none px-[10px] py-[4px] font-mono text-[11.5px] transition-colors duration-100";
 </script>
 
-<ResizeHandle direction="vertical" side="left" label="Resize panel" ondragstart={() => layout.startResize("panel")} ondrag={(delta) => layout.resize("panel", delta)} ondragend={() => layout.endResize()} />
+<!-- The design has no strip above the panel: the handle lies over its top edge and shows on hover or focus. -->
+<div class="relative z-10 h-0 flex-none">
+	<div class="absolute inset-x-0 -top-[3px] opacity-0 transition-opacity duration-100 focus-within:opacity-100 hover:opacity-100">
+		<ResizeHandle direction="vertical" side="left" label="Resize panel" ondragstart={() => layout.startResize("panel")} ondrag={(delta) => layout.resize("panel", delta)} ondragend={() => layout.endResize()} />
+	</div>
+</div>
 <div class="contents" data-panel={panel}>
 	<BottomPanel height={layout.panelHeight} onclose={() => layout.closePanel()}>
 		{#snippet tabs()}

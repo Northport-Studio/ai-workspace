@@ -9,7 +9,7 @@
 </script>
 
 {#snippet mark()}
-	<span class="h-[15px] w-[15px] flex-none rounded-full border-2 border-fg"></span>
+	<span class="box-content h-[15px] w-[15px] flex-none rounded-full border-2 border-fg"></span>
 	{#if !markOnly}<span class="text-[15px] font-semibold text-fg">Horus</span>{/if}
 {/snippet}
 

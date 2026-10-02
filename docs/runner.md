@@ -172,6 +172,8 @@ machine where you are the only person with workspaces.
 | `HORUS_BOX_IDLE_MINUTES` | `30` | stop a box with no terminal, turn or request for this long (0 = never) |
 | `HORUS_AGENT_CONCURRENCY` | `4` | agent turns that may run at once |
 | `HORUS_SHARE_HOST_DISPLAY` | off | boxes use the machine's X display (see above) |
+| `HORUS_TRASH_HOURS` | `24` | how long a deleted container's directory stays in `trash/` (0 = keep) |
+| `HORUS_ARCHIVE_DAYS` | `30` | how long an archived workspace's local copy stays in `archive/` (0 = keep) |
 | `HORUS_API_URL`, `HORUS_RUNNER_TOKEN` | — | override the saved enrolment |
 
 ## Trust model

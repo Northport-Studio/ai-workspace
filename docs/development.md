@@ -34,6 +34,8 @@ Postgres.
 | `bun run check:catalog` | every shared component is shown on `/design-system` |
 | `bun run capture -- --all [--split]` | screenshots at 1440×900 and 390×844 into `.context/visual-review/` |
 | `bun run check` | typecheck, tests, codegen, docs and catalog checks |
+| `bun run demo` | the whole product on this machine with seeded data, a stand-in GitHub and a scripted agent (needs `bun run build:web` first) |
+| `bun run e2e` | browser tests of whole journeys against the built app (`e2e/`); set `CHROMIUM_PATH` to use a system Chromium |
 
 ## Running a runner locally
 
@@ -55,6 +57,33 @@ See [runner.md](runner.md) for servers, GPUs and the trust model.
 If port 8787 is taken, start the API with `PORT=8799` and the web app with
 `VITE_PUBLIC_API_URL=http://localhost:8799`. A production build can also be
 re-pointed without rebuilding by editing `config.js` next to `index.html`.
+
+## Trying things without accounts
+
+`bun run demo` and the test suites use two stand-ins, both enabled by
+`HORUS_ENABLE_FAKE_AGENT=1` / the test stack and refused in production:
+
+- a **scripted agent** (`docker/box/fake-agent.ts`) that follows directives
+  in the message — `@@say`, `@@write <path> … @@end`, `@@todo a | b`,
+  `@@ask question|option|option`, `@@sleep <ms>`, `@@fail` — or drafts a
+  plausible spec and implementation on its own; its sign-in code is
+  `letmein`;
+- a **stand-in GitHub** (`packages/shared/src/testing/fake-github.ts`) with
+  real git remotes on disk, OAuth, the App install flow and pull requests.
+
+To use a real agent locally, run a runner with Docker (below), build the box
+image, and sign in under Account → Agents.
+
+## Tests
+
+- Unit and integration tests sit next to the code (`*.test.ts`) and run with
+  `bun test` in each workspace. API tests use an in-memory Postgres.
+- `apps/runner/src/*.test.ts` include full-stack tests: a real API and a
+  real runner (process driver) talking over the real link, with the stand-in
+  GitHub and an in-memory S3.
+- `apps/api/src/v1/authz.test.ts` lists every route with who may call it. A
+  new route must be added there.
+- `e2e/` drives a browser through whole journeys.
 
 ## Changing the API
 

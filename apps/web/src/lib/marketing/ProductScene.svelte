@@ -9,7 +9,7 @@
 		{ kind: "h", text: "Bulk select in the asset library" },
 		{ kind: "p", text: "People delete assets one at a time today. Let them pick many and act once." },
 		{ kind: "li", text: "Shift-click selects a range" },
-		{ kind: "li", text: "Floating bar: Move, Tag, Delete" },
+		{ kind: "li", text: "Floating bar: Move to folder, Delete" },
 		{ kind: "todo", text: "Undo for 8 seconds after Delete", done: true },
 		{ kind: "todo", text: "Keyboard: A selects all" },
 	];

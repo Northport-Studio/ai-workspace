@@ -8,6 +8,8 @@
 		side?: "left" | "right";
 		/** Thickness in pixels: 5 for the sidebars, 6 for the spec split. */
 		size?: number;
+		/** The slightly stronger tint the design gives the spec split. */
+		strong?: boolean;
 		/** Accessible name, e.g. "Resize sidebar". */
 		label: string;
 		ondragstart?: () => void;
@@ -16,7 +18,7 @@
 		ondragend?: () => void;
 	}
 
-	let { direction, side = "right", size = 5, label, ondragstart, ondrag, ondragend }: Props = $props();
+	let { direction, side = "right", size = 5, strong = false, label, ondragstart, ondrag, ondragend }: Props = $props();
 
 	const NUDGE = 16;
 	const horizontal = $derived(direction === "horizontal");
@@ -67,9 +69,10 @@
 	onkeydown={keydown}
 	style={horizontal ? `width:${size}px` : `height:${size}px`}
 	class={cx(
-		"box-content flex-none touch-none select-none border-line-faint transition-colors duration-100 hover:bg-accent/35 focus-visible:bg-accent/35 focus-visible:outline-none",
+		"box-content flex-none touch-none select-none transition-colors duration-100 focus-visible:outline-none",
+		strong ? "border-line hover:bg-accent/40 focus-visible:bg-accent/40" : "border-line-faint hover:bg-accent/35 focus-visible:bg-accent/35",
 		horizontal ? "cursor-col-resize self-stretch" : "w-full cursor-row-resize",
 		horizontal ? (side === "left" ? "border-l" : "border-r") : side === "left" ? "border-t" : "border-b",
-		dragging ? "bg-accent/35" : "bg-white/4",
+		dragging ? (strong ? "bg-accent/40" : "bg-accent/35") : strong ? "bg-white/5" : "bg-white/4",
 	)}
 ></div>

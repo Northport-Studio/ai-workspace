@@ -23,7 +23,7 @@
 	class="min-h-screen overflow-x-clip bg-bg-deep text-fg"
 	style="background-image: radial-gradient(1200px 600px at 70% -10%, rgba(124, 92, 240, 0.22), transparent 60%); background-repeat: no-repeat"
 >
-	<div class="mx-auto max-w-[1180px] px-[20px] min-[480px]:px-[28px]">
+	<div class="mx-auto box-content max-w-[1180px] px-[20px] min-[480px]:px-[28px]">
 		<MarketingNav links={NAV_LINKS} signInHref="/signin" startHref={signedIn ? "/app" : "/signup"} {signedIn} />
 
 		<section class="flex max-w-[860px] flex-col items-start gap-[22px] pb-[44px] pt-[56px] md:gap-[26px] md:pb-[64px] md:pt-[96px]">

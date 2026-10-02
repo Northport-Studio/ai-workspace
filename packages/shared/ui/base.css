@@ -10,6 +10,8 @@
 		background: var(--color-bg);
 		color: var(--color-fg);
 		font-family: var(--font-sans);
+		/* The design sets no line height unless it says so: text boxes are as tall as the font. */
+		line-height: normal;
 		-webkit-font-smoothing: antialiased;
 		text-rendering: optimizeLegibility;
 	}
@@ -78,10 +80,18 @@
 	}
 
 	/* Rich-text documents on paper: notes and spec */
+	/* A column with a gap, as the design's rows are: block margins add up instead of collapsing. */
 	.paper-doc {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
 		color: var(--color-ink-2);
 		font-size: 14px;
 		line-height: 1.65;
+	}
+
+	.paper-doc > * {
+		min-width: 0;
 	}
 
 	.paper-doc h1 {
@@ -96,6 +106,7 @@
 		margin: 12px 0 0;
 		font-size: 16.5px;
 		font-weight: 600;
+		line-height: normal;
 		color: var(--color-ink);
 	}
 
@@ -108,10 +119,6 @@
 
 	.paper-doc p {
 		margin: 0;
-	}
-
-	.paper-doc > * + * {
-		margin-top: 8px;
 	}
 
 	.paper-doc ul,
@@ -130,6 +137,13 @@
 
 	.paper-doc li::marker {
 		color: var(--color-ink-5);
+	}
+
+	/* Each list item is a row of its own in the design, spaced like paragraphs. */
+	.paper-doc li + li,
+	.paper-doc li > ul,
+	.paper-doc li > ol {
+		margin-top: 8px;
 	}
 
 	.paper-doc code {
@@ -181,6 +195,7 @@
 		display: flex;
 		gap: 10px;
 		align-items: flex-start;
+		line-height: 1.6;
 	}
 
 	.paper-doc ul[data-type="taskList"] > li > label {
@@ -195,6 +210,7 @@
 
 	.paper-doc ul[data-type="taskList"] input[type="checkbox"] {
 		appearance: none;
+		box-sizing: content-box;
 		width: 14px;
 		height: 14px;
 		margin: 0;
@@ -220,8 +236,13 @@
 
 	/* Compact variant used by note blocks on the canvas */
 	.paper-doc.compact {
+		gap: 5px;
 		font-size: 13px;
 		line-height: 1.55;
+	}
+
+	.paper-doc.compact ul[data-type="taskList"] > li {
+		line-height: inherit;
 	}
 
 	.paper-doc.compact h1,
@@ -236,8 +257,105 @@
 		font-size: 13.5px;
 	}
 
-	.paper-doc.compact > * + * {
+	.paper-doc.compact li + li,
+	.paper-doc.compact li > ul,
+	.paper-doc.compact li > ol {
 		margin-top: 5px;
+	}
+
+	/*
+	 * Notes (on the canvas and expanded) follow the design's note rows: headings in body ink,
+	 * a grey "•" 7px before list text and ☐ / ☑ glyphs for to-dos. `--note-gap` is the space after the mark.
+	 */
+	.paper-doc.compact,
+	.expand-note .paper-doc {
+		--note-gap: 7px;
+	}
+
+	.expand-note .paper-doc {
+		--note-gap: 9px;
+	}
+
+	.paper-doc.compact :is(h1, h2, h3),
+	.expand-note .paper-doc :is(h1, h2, h3) {
+		color: var(--color-ink-2);
+	}
+
+	.paper-doc.compact ul:not([data-type="taskList"]),
+	.expand-note .paper-doc ul:not([data-type="taskList"]) {
+		list-style: none;
+		padding-left: 0;
+	}
+
+	.paper-doc.compact ul:not([data-type="taskList"]) > li,
+	.expand-note .paper-doc ul:not([data-type="taskList"]) > li {
+		display: flex;
+		gap: var(--note-gap);
+		align-items: flex-start;
+	}
+
+	.paper-doc.compact ul:not([data-type="taskList"]) > li::before,
+	.expand-note .paper-doc ul:not([data-type="taskList"]) > li::before {
+		content: "•";
+		flex: none;
+		color: var(--color-ink-5);
+	}
+
+	.expand-note .paper-doc ul:not([data-type="taskList"]) > li::before {
+		font-size: 15px;
+		line-height: 1.6;
+	}
+
+	.paper-doc.compact ul:not([data-type="taskList"]) > li > *,
+	.expand-note .paper-doc ul:not([data-type="taskList"]) > li > * {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.paper-doc.compact ul[data-type="taskList"] > li,
+	.expand-note .paper-doc ul[data-type="taskList"] > li {
+		gap: var(--note-gap);
+	}
+
+	.paper-doc.compact ul[data-type="taskList"] > li > label,
+	.expand-note .paper-doc ul[data-type="taskList"] > li > label {
+		margin-top: 0;
+	}
+
+	.paper-doc.compact ul[data-type="taskList"] input[type="checkbox"],
+	.expand-note .paper-doc ul[data-type="taskList"] input[type="checkbox"] {
+		display: block;
+		width: auto;
+		height: auto;
+		border: none;
+		border-radius: 0;
+		background: transparent;
+		color: var(--color-ink-5);
+		font: inherit;
+	}
+
+	.expand-note .paper-doc ul[data-type="taskList"] input[type="checkbox"] {
+		font-size: 15px;
+		line-height: 1.6;
+	}
+
+	.paper-doc.compact ul[data-type="taskList"] input[type="checkbox"]::after,
+	.expand-note .paper-doc ul[data-type="taskList"] input[type="checkbox"]::after {
+		content: "☐";
+		color: inherit;
+		font: inherit;
+	}
+
+	.paper-doc.compact ul[data-type="taskList"] input[type="checkbox"]:checked,
+	.expand-note .paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked {
+		background: transparent;
+	}
+
+	.paper-doc.compact ul[data-type="taskList"] input[type="checkbox"]:checked::after,
+	.expand-note .paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked::after {
+		content: "☑";
+		color: inherit;
+		font: inherit;
 	}
 
 	/* Highlighted code (highlight.js token classes) */

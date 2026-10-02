@@ -38,7 +38,7 @@
 	{:else if leading === "radio"}
 		<span
 			class={cx(
-				"h-[14px] w-[14px] flex-none rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--color-surface)]",
+				"box-content h-[14px] w-[14px] flex-none rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--color-surface)]",
 				selected ? "border-accent bg-accent" : "border-line-check bg-transparent",
 			)}
 		></span>

@@ -90,7 +90,7 @@
 		</div>
 	{/if}
 
-	<div class={cx("min-h-0 flex-1", narrow ? "flex flex-col" : "grid grid-cols-[minmax(200px,min(260px,26%))_minmax(0,1fr)_minmax(200px,min(280px,28%))]")}>
+	<div class={cx("min-h-0 flex-1", narrow ? "flex flex-col" : "grid grid-cols-[minmax(200px,260px)_minmax(0,1fr)_minmax(200px,280px)]")}>
 		{#if shows("files")}
 			<div class={cx("flex min-h-0 flex-col border-line-faint", narrow ? "flex-1" : "border-r")} data-explorer-tree>
 				<div class="flex-none px-[8px] pt-[10px]">
@@ -137,7 +137,7 @@
 							title={explorer.selection ? "Extract the picked lines as a read-only block" : "Extract this file as a read-only block"}
 							onclick={extractOpen}
 						>
-							Extract to canvas
+							{explorer.selection ? "Extract these lines" : "Extract this file"}
 						</button>
 					{/if}
 				</div>

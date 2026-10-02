@@ -253,6 +253,10 @@ describe("containers", () => {
 		expect(status.repos[0]!.additions).toBeGreaterThan(0);
 		const log = await t.call("git.log", { root: { workspaceId: WS, scope: "worktree", container: SLUG, repo: "atlas" }, limit: 1 });
 		expect(log.commits[0]).toMatchObject({ author: "Alex Kim", email: "alex@northport.dev" });
+		// A linked note the agent rewrites is marked as edited only here, so it can be synced back or discarded.
+		const edit = turn({ container: SLUG, prompt: `@@write canvas/${noteId}.md\n# Bulk select\n\nRewritten by the agent.\n@@end` });
+		await until(() => edit.ended !== null, 20_000, "the edit");
+		await until(async () => readBlocks((await t.runner.docs.open({ workspaceId: WS, container: SLUG })).doc).find((b) => b.id === noteId)?.localEdit === true, 5000, "the local edit mark");
 		// The agent ticked the criteria in spec.md and the live document followed.
 		const ctr = await t.runner.docs.open({ workspaceId: WS, container: SLUG });
 		expect(fragmentToMarkdown(ctr.doc.getXmlFragment("spec"))).toContain("- [x] Shift-click selects a range");

@@ -19,6 +19,8 @@
 	let historyAnchor = $state<HTMLElement | null>(null);
 	let saveAnchor = $state<HTMLElement | null>(null);
 	let message = $state("");
+	/** The design hangs the save popover 120px from the left end of the footer, wherever the chip is. */
+	let saveShift = $state(0);
 	/** The commit a Revert was pressed on, waiting to be confirmed. */
 	let reverting = $state<HistoryCommit | null>(null);
 
@@ -40,7 +42,10 @@
 
 	function toggleSave(event: MouseEvent) {
 		historyAnchor = null;
-		saveAnchor = saveAnchor ? null : (event.currentTarget as HTMLElement);
+		const chip = event.currentTarget as HTMLElement;
+		const bar = chip.closest("footer");
+		saveShift = bar ? Math.round(bar.getBoundingClientRect().left + 120 - chip.getBoundingClientRect().left) : 0;
+		saveAnchor = saveAnchor ? null : chip;
 	}
 
 	async function save() {
@@ -102,13 +107,14 @@
 </FooterBar>
 
 {#if historyAnchor}
-	<Popover anchor={historyAnchor} placement="top-start" width={380} padding={8} maxHeight={320} label="Workspace history" onclose={() => (historyAnchor = null)}>
-		<HistoryList {commits} loading={history?.loading ?? false} empty={session.runnerOnline ? "No history yet." : "History is not available while the runner is offline."} onrevert={askRevert} />
+	<!-- 5px above the footer and 8px in from its left end, as in the design. -->
+	<Popover anchor={historyAnchor} placement="top-start" gap={11} shift={-2} width={380} padding={8} maxHeight={320} label="Workspace history" onclose={() => (historyAnchor = null)}>
+		<HistoryList {commits} canRevert={session.workspace?.role !== "viewer"} loading={history?.loading ?? false} empty={session.runnerOnline ? "No history yet." : "History is not available while the runner is offline."} onrevert={askRevert} />
 	</Popover>
 {/if}
 
 {#if saveAnchor}
-	<Popover anchor={saveAnchor} placement="top-start" width={340} padding={12} label="Save to history" onclose={() => (saveAnchor = null)}>
+	<Popover anchor={saveAnchor} placement="top-start" gap={11} shift={saveShift} width={340} padding={12} label="Save to history" onclose={() => (saveAnchor = null)}>
 		<SavePanel changes={dirty} {message} busy={history?.saving ?? false} oninput={(value) => (message = value)} onsave={save} />
 	</Popover>
 {/if}

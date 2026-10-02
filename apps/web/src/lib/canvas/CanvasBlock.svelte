@@ -46,6 +46,7 @@
 	z={zIndexOf(block.type) + (selected ? 1 : 0)}
 	{selected}
 	badge={canvas.badgeFor(block)}
+	badgeTone={block.localEdit ? "amber" : "accent"}
 	resizable={canvas.canResize(block)}
 	ondblclick={dblclick}
 	onresizestart={(corner, event) => startResize(canvas, block.id, corner, event)}

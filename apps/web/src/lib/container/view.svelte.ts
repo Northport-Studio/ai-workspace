@@ -1,5 +1,5 @@
 import { untrack } from "svelte";
-import type * as Y from "yjs";
+import * as Y from "yjs";
 import { getBlock, SPEC_FRAGMENT, updateBlock, type Block, type CanvasSnapshot } from "@horus/shared/canvas";
 import { applyMarkdownToFragment } from "@horus/shared/doc";
 import { api, unwrap } from "#lib/api.ts";
@@ -30,6 +30,8 @@ export class ContainerView {
 	readonly canvas: CanvasState;
 	/** The last synced copy of the container's canvas, while the runner is offline. */
 	snapshot = $state.raw<CanvasSnapshot | null>(null);
+	/** Ticked and total task items in spec.md as it is right now, or null until the document has been read. */
+	criteria = $state.raw<{ done: number; total: number } | null>(null);
 	/** Width of the spec pane in px; the same in every container on this browser. */
 	specWidth = $state(storedWidth());
 
@@ -52,6 +54,31 @@ export class ContainerView {
 						this.#snapshotLoaded = false;
 					}
 				});
+			});
+			// spec.md is a live document: its to-dos are counted here as they are ticked, not when the server next looks.
+			$effect(() => {
+				const fragment = this.canvas.doc.getXmlFragment(SPEC_FRAGMENT);
+				const count = () => {
+					let done = 0;
+					let total = 0;
+					const walk = (node: Y.XmlFragment | Y.XmlElement) => {
+						for (const child of node.toArray()) {
+							if (!(child instanceof Y.XmlElement)) continue;
+							if (child.nodeName === "taskItem") {
+								total++;
+								const checked = child.getAttribute("checked") as unknown;
+								if (checked === true || checked === "true") done++;
+							}
+							walk(child);
+						}
+					};
+					walk(fragment);
+					const before = untrack(() => this.criteria);
+					if (!before || before.done !== done || before.total !== total) this.criteria = { done, total };
+				};
+				count();
+				fragment.observeDeep(count);
+				return () => fragment.unobserveDeep(count);
 			});
 			// A note linked from the workspace that is typed in here differs from its original until it is synced back.
 			$effect(() => {

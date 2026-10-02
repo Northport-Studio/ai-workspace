@@ -533,6 +533,13 @@ export class WorkspaceSession {
 			if (!containers || !(await containers.link(id, blockIds))) throw new Error(containers?.error ?? "The blocks could not be linked.");
 		},
 		chatLog: (id) => session.containerState?.chatLog(id) ?? null,
+		unlinkBlock: container
+			? async (blockId) => {
+					const containers = session.containerState;
+					const target = containers?.bySlug(container);
+					if (!containers || !target || !(await containers.unlink(target.id, blockId))) throw new Error(containers?.error ?? "The block could not be unlinked.");
+				}
+			: undefined,
 	});
 
 	/** The host of the workspace canvas. */

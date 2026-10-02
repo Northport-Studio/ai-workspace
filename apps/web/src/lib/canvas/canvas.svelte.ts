@@ -382,8 +382,8 @@ export class CanvasState {
 	}
 
 	titleOf(block: Block): string {
-		// The cached title is the first line as written, markdown marks included.
-		if (block.type === "note") return plainLine(block.title) || this.notePreview(block.id).title || "Note";
+		// The note's own first line; the title stored on the block is only what it was when the note was created.
+		if (block.type === "note") return this.notePreview(block.id).title || plainLine(block.title) || "Note";
 		return blockTitle(block);
 	}
 
@@ -454,7 +454,9 @@ export class CanvasState {
 	}
 
 	actionsFor(block: Block): BlockAction[] {
-		const remove: BlockAction[] = this.readOnly ? [] : [{ id: "delete", label: "Delete", tone: "danger" }];
+		// On a container canvas a block linked from the workspace can be let go without deleting the original.
+		const unlink: BlockAction[] = !this.readOnly && this.host.container && block.origin && this.host.unlinkBlock ? [{ id: "unlink", label: "Unlink" }] : [];
+		const remove: BlockAction[] = this.readOnly ? [] : [...unlink, { id: "delete", label: "Delete", tone: "danger" }];
 		switch (block.type) {
 			case "container":
 				return [{ id: "open", label: "Open container" }, { id: "terminal", label: "Terminal" }, ...(this.readOnly ? [] : [{ id: "delete-container", label: "Delete…", tone: "danger" } satisfies BlockAction])];
@@ -480,6 +482,12 @@ export class CanvasState {
 				return this.host.askAbout([blockId]);
 			case "delete":
 				return void this.deleteBlocks([blockId]);
+			case "unlink":
+				this.select([]);
+				return void this.host.unlinkBlock?.(blockId).then(
+					() => this.host.toast("Unlinked. The block stays on the workspace canvas."),
+					(err) => this.host.toast(err instanceof Error ? err.message : "The block could not be unlinked.", "error"),
+				);
 			case "open":
 			case "chat":
 				return this.#openContainerOf(block);

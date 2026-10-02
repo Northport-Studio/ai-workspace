@@ -235,7 +235,7 @@
 			{#if wizard.added.length > 0}
 				<ul class="m-0 flex list-none flex-col gap-[6px] p-0">
 					{#each wizard.added as invite (invite.id)}
-						<li class="flex items-center gap-[10px] rounded-[9px] bg-input py-[5px] pl-[12px] pr-[6px]">
+						<li class="flex items-center gap-[10px] rounded-[9px] bg-input py-[6.5px] pl-[12px] pr-[6px]">
 							<span class="min-w-0 flex-1 truncate text-[13.5px]">{invite.email ?? "Invite link"}</span>
 							<span class="text-[12px] text-fg-4">{ROLE_LABEL[invite.role]}</span>
 							<Button variant="ghost" size="xs" title="Revoke this invite" onclick={() => wizard.removeInvite(invite.id)}>Remove</Button>

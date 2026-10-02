@@ -20,6 +20,9 @@ export interface RunnerConfig {
 	/** Lets the process driver start. It runs commands with no isolation. */
 	unsafeNoIsolation: boolean;
 	enableFakeAgent: boolean;
+	/** Hours a deleted container's directory stays in trash, and days an archived workspace's local copy is kept. 0 = never removed. */
+	trashHours: number;
+	archiveDays: number;
 	/** Desktop runners only: boxes use the machine's own X display instead of a virtual one. Weakens isolation. */
 	shareHostDisplay: boolean;
 }
@@ -44,6 +47,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		unsafeNoIsolation: flag(env.HORUS_UNSAFE_NO_ISOLATION),
 		enableFakeAgent: flag(env.HORUS_ENABLE_FAKE_AGENT),
 		shareHostDisplay: flag(env.HORUS_SHARE_HOST_DISPLAY),
+		trashHours: Number(env.HORUS_TRASH_HOURS ?? 24),
+		archiveDays: Number(env.HORUS_ARCHIVE_DAYS ?? 30),
 	};
 	if (config.driver === "process" && !config.unsafeNoIsolation) {
 		throw new Error(

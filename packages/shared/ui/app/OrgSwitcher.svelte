@@ -28,6 +28,10 @@
 
 	const current = $derived(orgs.find((o) => o.id === currentId));
 
+	// Tile colours go by position in the list, so the first organization is violet as in the design.
+	const TILES = ["bg-org-1!", "bg-org-2!", "bg-org-3!", "bg-org-4!", "bg-org-5!"];
+	const tile = (id: string) => TILES[Math.max(0, orgs.findIndex((o) => o.id === id)) % TILES.length]!;
+
 	// Move focus into the menu when it opens.
 	$effect(() => {
 		if (open && menu) (menu.querySelector<HTMLElement>("[aria-checked=true]") ?? menu.querySelector<HTMLElement>("[role^=menuitem]"))?.focus();
@@ -62,7 +66,7 @@
 		onclick={ontoggle}
 		class={cx("flex items-center gap-[10px] rounded-[9px] border-none p-[8px] text-left text-fg transition-colors duration-100", open ? "bg-hover" : "bg-transparent hover:bg-white/4")}
 	>
-		<Avatar name={current?.name ?? "?"} seed={currentId} accent={current?.accent} square letters={1} size={26} class="!text-[12px]" />
+		<Avatar name={current?.name ?? "?"} seed={currentId} accent square letters={1} size={26} class={cx("!text-[12px]", !current?.accent && tile(currentId))} />
 		<span class="min-w-0 flex-1 truncate text-[14px] font-semibold">{current?.name ?? "Select organization"}</span>
 		<span class="flex-none text-[11px] text-fg-4" aria-hidden="true">▾</span>
 	</button>
@@ -83,7 +87,7 @@
 					onclick={() => onselect(org.id)}
 					class="flex items-center gap-[9px] rounded-[7px] border-none bg-transparent p-[8px] text-left text-[13px] text-fg transition-colors duration-100 hover:bg-hover-3 focus-visible:bg-hover-3"
 				>
-					<Avatar name={org.name} seed={org.id} accent={org.accent} square letters={1} size={20} class="!text-[10px]" />
+					<Avatar name={org.name} seed={org.id} accent square letters={1} size={20} class={cx("!text-[10px]", !org.accent && tile(org.id))} />
 					<span class="min-w-0 flex-1 truncate">{org.name}</span>
 					<span class="w-[12px] flex-none text-accent-text" aria-hidden="true">{org.id === currentId ? "✓" : ""}</span>
 				</button>

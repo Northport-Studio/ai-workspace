@@ -43,7 +43,7 @@
 	}: Props = $props();
 </script>
 
-<header class="flex h-[50px] flex-none items-center gap-[12px] whitespace-nowrap border-b border-line-faint bg-header px-[14px] text-fg">
+<header class="flex h-[51px] flex-none items-center gap-[12px] whitespace-nowrap border-b border-line-faint bg-header px-[14px] text-fg">
 	<IconButton label={leftOpen ? "Hide sidebar" : "Show sidebar"} onclick={ontoggleleft}>[</IconButton>
 	<a href={orgHref} class="hidden flex-none font-mono text-[11.5px] text-fg-4 hover:text-fg-2 min-[700px]:inline">{orgName} /</a>
 	<span class="min-w-[40px] truncate text-[14px] font-semibold" title={workspaceName}>{workspaceName}</span>
@@ -52,8 +52,9 @@
 		<StatusDot tone={runnerOnline ? "green" : "red"} size={6} label={runnerOnline ? "online" : "offline"} />
 	</span>
 	{#if containerTitle}
-		<span class="flex-none text-fg-7">/</span>
-		<span class="max-w-[220px] min-w-[40px] truncate text-[13px] text-accent-text" title={containerTitle}>{containerTitle}</span>
+		<!-- On a phone the container toolbar below already names it; the header keeps room for its buttons. -->
+		<span class="hidden flex-none text-fg-7 min-[560px]:inline">/</span>
+		<span class="hidden max-w-[220px] min-w-[40px] truncate text-[13px] text-accent-text min-[560px]:inline" title={containerTitle}>{containerTitle}</span>
 	{/if}
 	<div class="flex min-w-0 flex-1 items-center justify-center gap-[6px] overflow-hidden">
 		{@render center?.()}
@@ -67,6 +68,6 @@
 	>
 		Share
 	</button>
-	<IconButton label="Workspace settings" onclick={onsettings}><span class="font-sans text-[14px]">⚙</span></IconButton>
+	<IconButton label="Workspace settings" onclick={onsettings}><span class="font-sans text-[14px] leading-[16px]">⚙</span></IconButton>
 	<IconButton label={rightOpen ? "Hide chat" : "Show chat"} onclick={ontoggleright}>]</IconButton>
 </header>

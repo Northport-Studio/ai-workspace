@@ -16,8 +16,8 @@
 </script>
 
 <div class="flex flex-col gap-[8px] whitespace-normal">
-	<span class="font-mono text-[10px] font-medium text-fg-4">SAVE TO HISTORY · {changes.length} {changes.length === 1 ? "CHANGE" : "CHANGES"}</span>
-	<span class="break-words text-[11.5px] leading-[1.45] text-fg-3">{changes.join(" · ")}</span>
+	<span class="font-mono text-[10px] font-medium text-fg-4">SAVE TO HISTORY · {changes.length} CHANGE(S)</span>
+	<span class="break-words font-mono text-[11.5px] leading-[1.45] text-fg-3">{changes.join(" · ")}</span>
 	<input
 		value={message}
 		placeholder="Describe this change (optional)"
@@ -27,10 +27,10 @@
 		onkeydown={(e) => {
 			if (e.key === "Enter" && !e.isComposing) onsave();
 		}}
-		class="rounded-[7px] border border-line-2 bg-input px-[10px] py-[8px] font-sans text-[12.5px] text-fg outline-none transition-colors duration-100 focus:border-accent/70"
+		class="rounded-[7px] border border-line-2 bg-input px-[10px] py-[8px] font-sans text-[12.5px] text-fg outline-none transition-colors duration-100 placeholder:text-fg-4 focus:border-accent/70"
 	/>
 	<div class="flex items-center justify-between gap-[10px]">
-		<span class="font-sans text-[11px] text-fg-5">Autosaves 20s after you stop editing</span>
+		<span class="font-mono text-[11px] text-fg-5">Autosaves 20s after you stop editing</span>
 		<button
 			type="button"
 			disabled={busy}

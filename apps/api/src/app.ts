@@ -4,6 +4,7 @@ import type { AuthContext } from "./auth/session.ts";
 import type { AppDeps } from "./deps.ts";
 import { sessionLoader } from "./middleware/auth.ts";
 import { corsMiddleware } from "./middleware/cors.ts";
+import { securityHeaders } from "./middleware/headers.ts";
 import { originGuard } from "./middleware/origin-guard.ts";
 import { installV1Routes } from "./v1/index.ts";
 import { API_VERSION } from "./version.ts";
@@ -41,6 +42,7 @@ export const OPENAPI_INFO = {
 export function createApp(deps: AppDeps): App {
 	const app = newRouter();
 
+	app.use("*", securityHeaders(deps.env));
 	app.use("*", corsMiddleware(deps.env));
 	app.use("*", async (c, next) => {
 		c.set("deps", deps);

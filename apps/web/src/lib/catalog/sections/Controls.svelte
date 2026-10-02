@@ -157,10 +157,10 @@
 	] as const;
 </script>
 
-<Demo name="Select" note="custom listbox: arrows, Home/End, type-ahead, Enter, Escape" column>
+<Demo name="Select" note="custom listbox: arrows, Home/End, type-ahead, Enter, Escape; a label can be visible or for assistive tech only" column>
 	<div class="flex flex-wrap items-end gap-[16px]">
 		<Select value={retention} options={RETENTION} onchange={(v) => (retention = v)} />
-		<Select size="sm" value={role} options={ROLES} onchange={(v) => (role = v)} />
+		<Select size="sm" label="Role of Hannah Lee" hideLabel value={role} options={ROLES} onchange={(v) => (role = v)} />
 		<Select size="sm" value={access} options={ACCESS} onchange={(v) => (access = v)} />
 		<Select value={model} options={MODELS} placeholder="Choose a model" onchange={(v) => (model = v)} />
 		<Select value="90" options={RETENTION} disabled onchange={() => {}} />

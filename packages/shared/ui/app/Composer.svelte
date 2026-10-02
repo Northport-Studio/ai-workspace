@@ -159,7 +159,7 @@
 			oninput={(e) => oninput(e.currentTarget.value)}
 			onkeydown={keydown}
 			onpaste={paste}
-			class="box-border w-full resize-none overflow-y-auto border-none bg-transparent px-[10px] pb-[4px] pt-[10px] text-[12.5px] leading-[1.5] text-fg outline-none"
+			class="box-border w-full resize-none overflow-y-auto border-none bg-transparent px-[10px] pb-[4px] pt-[10px] text-[12.5px] leading-[1.5] text-fg outline-none placeholder:text-fg-4"
 		></textarea>
 
 		{#if attachments.length > 0}
@@ -222,10 +222,7 @@
 					type="button"
 					disabled={!canSend}
 					onclick={onsend}
-					class={cx(
-						"flex-none rounded-[7px] border-none bg-accent px-[13px] py-[7px] text-[12.5px] font-semibold leading-[normal] text-white transition-[filter] duration-100 hover:brightness-110",
-						!canSend && "opacity-55",
-					)}
+					class="flex-none rounded-[7px] border-none bg-accent px-[13px] py-[7px] text-[12.5px] font-semibold leading-[normal] text-white transition-[filter] duration-100 enabled:hover:brightness-110"
 				>
 					Send
 				</button>

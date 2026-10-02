@@ -46,7 +46,7 @@
 			onclick={() => !active && onchange(item.value)}
 			onkeydown={(e) => keydown(e, i)}
 			class={cx(
-				"flex items-center gap-[7px] whitespace-nowrap rounded-[7px] text-[12px] leading-[1.3] transition-colors duration-100",
+				"flex items-center gap-[7px] whitespace-nowrap rounded-[7px] text-[12px] transition-colors duration-100",
 				variant === "inset" ? "px-[11px] py-[5px]" : "px-[10px] py-[6px]",
 				active ? "bg-hover-3 text-fg" : variant === "inset" ? "text-fg-4 hover:text-fg" : "text-fg-3 hover:text-fg",
 			)}

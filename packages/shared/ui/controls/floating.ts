@@ -5,6 +5,8 @@ export interface FloatingOptions {
 	anchor: HTMLElement | null;
 	placement?: Placement;
 	gap?: number;
+	/** Moves the panel sideways from where the placement puts it (px, negative = left). */
+	shift?: number;
 	/** Make the panel at least as wide as the anchor (select listboxes). */
 	matchWidth?: boolean;
 	/** Pointer went down outside both the panel and its anchor. */
@@ -33,7 +35,7 @@ export function floating(node: HTMLElement, options: FloatingOptions) {
 		const rect = anchor.getBoundingClientRect();
 		if (current.matchWidth) node.style.minWidth = `${rect.width}px`;
 		const pos = anchorTo(rect, { width: node.offsetWidth, height: node.offsetHeight }, current.placement, current.gap);
-		node.style.left = `${pos.left}px`;
+		node.style.left = `${Math.max(8, pos.left + (current.shift ?? 0))}px`;
 		node.style.top = `${pos.top}px`;
 		node.style.visibility = "visible";
 	};

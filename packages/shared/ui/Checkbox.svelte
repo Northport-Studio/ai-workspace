@@ -23,7 +23,9 @@
 	onclick={() => onchange?.(!checked)}
 	style="width:{size}px;height:{size}px"
 	class={cx(
-		"inline-grid flex-none place-items-center rounded-[4px] border-[1.5px] p-0 text-[10px] leading-none text-white",
+		// The size is the inside of the box; the 1.5px border sits around it, as in the design.
+		"box-content inline-grid flex-none place-items-center rounded-[4px] border-[1.5px] p-0 leading-none text-white",
+		size >= 16 ? "text-[10px]" : size >= 15 ? "text-[9.5px]" : "text-[9px]",
 		tone === "accent"
 			? checked
 				? "border-accent bg-accent"

@@ -15,7 +15,7 @@
 </script>
 
 <span
-	class={cx("inline-block flex-none rounded-full", TONES[tone], halo && "shadow-[0_0_0_3px_rgba(157,124,255,.25)]")}
+	class={cx("inline-block flex-none rounded-full", TONES[tone], halo && (tone === "amber" ? "shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-amber-tint)_25%,transparent)]" : "shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_25%,transparent)]"))}
 	style="width:{size}px;height:{size}px"
 	role={label ? "img" : undefined}
 	aria-label={label}

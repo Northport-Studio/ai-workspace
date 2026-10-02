@@ -146,7 +146,9 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const st = await links.call(runnerId, "git.status", { root });
 		if (!st.branch) throw new RequestError(409, "detached_head", "This worktree is not on a branch.");
 		const body = c.req.valid("json");
-		return c.json(await openPull(env, actor.token, { fullName: repoRow.fullName, branch: st.branch, base: repoRow.defaultBranch, title: body.title, body: body.body }), 200);
+		const pr = await openPull(env, actor.token, { fullName: repoRow.fullName, branch: st.branch, base: repoRow.defaultBranch, title: body.title, body: body.body });
+		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, pr);
+		return c.json(pr, 200);
 	});
 
 	v1.openapi(mergePr, async (c) => {
@@ -156,6 +158,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const found = st.branch ? await findPull(env, actor.token, repoRow.fullName, st.branch) : null;
 		if (!found || found.state !== "open") throw new RequestError(404, "pr_not_found", "There is no open pull request for this branch.");
 		await mergePull(env, actor.token, repoRow.fullName, found.number, c.req.valid("json").method);
+		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, state: "merged" });
 		return c.json({ ...found, state: "merged" as const }, 200);
 	});
 }

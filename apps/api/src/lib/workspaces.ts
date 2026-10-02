@@ -2,7 +2,7 @@ import { RequestError, slugify, type WorkspaceRole } from "@horus/shared";
 import { docIds } from "@horus/shared/canvas";
 import type { Workspace } from "@horus/shared/contract";
 import { and, count, eq, ne, or } from "drizzle-orm";
-import { org, runner, workspace } from "../db/schema/index.ts";
+import { githubInstallation, org, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { keys } from "./storage.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
@@ -138,6 +138,45 @@ export class Workspaces {
 		}
 	}
 
+	private readonly mirroring = new Map<string, ReturnType<typeof setTimeout>>();
+
+	/**
+	 * When the organization has a "workspace history remote", every canvas
+	 * commit is pushed there, to `horus/<workspace>` (and
+	 * `horus/<workspace>--<container>`). Bursts of commits become one push.
+	 */
+	private mirrorSoon(runnerId: string, workspaceId: string, containerSlug: string | null): void {
+		const key = `${workspaceId}:${containerSlug ?? ""}`;
+		if (this.mirroring.has(key)) return;
+		const timer = setTimeout(() => {
+			this.mirroring.delete(key);
+			void this.mirror(runnerId, workspaceId, containerSlug).catch((err) => console.error(JSON.stringify({ tag: "history_mirror_failed", workspaceId, error: String(err instanceof Error ? err.message : err) })));
+		}, this.deps.env.NODE_ENV === "test" ? 50 : 15_000);
+		timer.unref?.();
+		this.mirroring.set(key, timer);
+	}
+
+	async mirror(runnerId: string, workspaceId: string, containerSlug: string | null): Promise<boolean> {
+		const { db, links, github, env } = this.deps;
+		const [row] = await db.select({ slug: workspace.slug, orgId: workspace.orgId, remote: org.historyRemote }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, workspaceId));
+		if (!row?.remote || !links.isOnline(runnerId)) return false;
+		// A remote on GitHub is pushed to as the organization's App installation for that owner.
+		let auth: { token: string } | undefined;
+		try {
+			const url = new URL(row.remote);
+			if (url.host === new URL(env.GITHUB_WEB_URL).host && github.configured) {
+				const owner = url.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
+				const installations = await db.select().from(githubInstallation).where(eq(githubInstallation.orgId, row.orgId));
+				const match = installations.find((i) => i.accountLogin.toLowerCase() === owner && !i.suspendedAt);
+				if (match) auth = { token: await github.installationToken(match.installationId) };
+			}
+		} catch {
+			return false;
+		}
+		await links.call(runnerId, "history.push", { workspaceId, container: containerSlug, url: row.remote, branch: `horus/${row.slug}${containerSlug ? `--${containerSlug}` : ""}`, auth }, { timeoutMs: 5 * 60_000 });
+		return true;
+	}
+
 	async runnerWorkspaceCount(runnerId: string): Promise<number> {
 		const [row] = await this.deps.db.select({ n: count() }).from(workspace).where(and(eq(workspace.runnerId, runnerId), ne(workspace.status, "archived")));
 		return row?.n ?? 0;
@@ -177,6 +216,7 @@ export class Workspaces {
 			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
 			if (!p.container) await db.update(workspace).set({ head: p.head }).where(eq(workspace.id, p.workspaceId));
 			broker.publish(`ws:${p.workspaceId}`, "history.changed", p);
+			this.mirrorSoon(runnerId, p.workspaceId, p.container);
 		});
 
 		links.on("fs.changed", async (runnerId, p) => {

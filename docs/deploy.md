@@ -1,0 +1,130 @@
+# Deploying Horus
+
+Three things run in production:
+
+| Piece | What | Where |
+| --- | --- | --- |
+| **API** | one Bun process, stateless apart from Postgres and a key file | any host or container platform |
+| **Web** | a static build | any static host or the bundled Caddy image |
+| **Runners** | a daemon per machine that hosts workspaces | servers, cloud VMs, GPU desktops — see [runner.md](runner.md) |
+
+The browser calls the API directly, so the web app and the API need
+**https origins under one parent domain** (for example `app.example.com`
+and `api.example.com`): the session cookie is set by the API and sent with
+requests from the app.
+
+## With Docker Compose
+
+```sh
+cp deploy/.env.example deploy/.env             # fill in the URLs and a database password
+head -c 32 /dev/urandom > deploy/master.key && chmod 600 deploy/master.key
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+```
+
+This starts Postgres, the API on `127.0.0.1:8787` and the web app on
+`127.0.0.1:8080`. Put your TLS proxy in front:
+
+- `https://app.example.com` → `127.0.0.1:8080`
+- `https://api.example.com` → `127.0.0.1:8787`, with WebSocket upgrades
+  allowed (`/ws`, `/ws/runner`, `/ws/terminals/*`) and no response
+  buffering or short idle timeouts on them.
+
+Migrations run when the API starts.
+
+## Without Docker
+
+```sh
+bun install --frozen-lockfile
+bun run build:web                               # → apps/web/build (serve it as static files)
+cd apps/api && NODE_ENV=production DATABASE_URL=postgres://… MASTER_KEY_PATH=/etc/horus/master.key \
+  PUBLIC_API_URL=https://api.example.com PUBLIC_WEB_URL=https://app.example.com \
+  WEB_ORIGINS=https://app.example.com COOKIE_DOMAIN=.example.com TRUST_PROXY=true bun src/index.ts
+```
+
+For the static build, serve `200.html` for unknown paths (it is the app
+shell), and replace `config.js` next to `index.html` with:
+
+```js
+window.__HORUS_CONFIG__ = { apiUrl: "https://api.example.com" };
+```
+
+`deploy/Caddyfile.web` shows the headers to send, including the content
+security policy.
+
+## The master key
+
+`MASTER_KEY_PATH` points at 32 random bytes (raw or base64). It seals every
+stored secret: GitHub tokens, agent credentials, bucket keys.
+
+- In production the API refuses to start without it (it is only generated
+  automatically in development).
+- **Back it up separately from the database.** Without it the sealed values
+  cannot be read: people would have to reconnect GitHub and sign their
+  agents in again, and organizations re-enter bucket keys.
+- A database dump without the key reveals no secrets.
+
+## Environment
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | `postgres://…` |
+| `MASTER_KEY_PATH` | yes | see above |
+| `PUBLIC_API_URL`, `PUBLIC_WEB_URL` | yes | the two public origins |
+| `WEB_ORIGINS` | yes | origins allowed to call the API (comma-separated); normally the web URL |
+| `COOKIE_DOMAIN` | usually | the shared parent domain, e.g. `.example.com` |
+| `TRUST_PROXY` | behind a proxy | use `X-Forwarded-For` for rate limits |
+| `REQUIRE_EMAIL_VERIFICATION` | no | refuse unverified accounts (only useful once email is delivered) |
+| `ADMIN_EMAILS` | no | accounts that may register official runners |
+| `S3_*` | no | the platform bucket; organizations can configure their own |
+| `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |
+
+`HORUS_ENABLE_FAKE_AGENT` and `HORUS_TEST_ENDPOINTS` are test switches; the
+API refuses to start with them in production.
+
+## Email
+
+There is no mail transport yet: verification codes and invite links are
+written to the API log as `{"tag":"email",…}` lines. Until one is added,
+leave `REQUIRE_EMAIL_VERIFICATION` off and hand invite links over yourself
+(the app shows each link once when it is created).
+
+## Storage
+
+Set the `S3_*` variables for a platform bucket, or let each organization
+enter its own under Settings → Storage & git (R2, S3 or GCS). With no bucket
+at all Horus still works, but a workspace then lives only on its runner:
+nothing is backed up, a workspace cannot be moved, and nothing is readable
+while its runner is offline.
+
+For Cloudflare R2: create a bucket and an API token with object read and
+write on it; the endpoint is `https://<account-id>.r2.cloudflarestorage.com`
+and the region `auto`. Add a CORS rule on the bucket allowing `PUT` and `GET`
+from your web origin, because browsers upload straight to it.
+
+## Runners
+
+Register one in the app (Runners → Register runner) and install it on the
+machine with `deploy/install-runner.sh` or the compose file in
+[runner.md](runner.md). Official runners, shared by every organization, are
+registered by an account listed in `ADMIN_EMAILS`.
+
+## One API process
+
+Runner connections, live documents and agent sign-ins are held in memory.
+Run a single API instance; restarting it is safe (runners and browsers
+reconnect, and a turn that was running is reported as stopped).
+
+## Upgrading
+
+Deploy the new API first (it migrates the database on start), then the web
+build, then runners. A runner speaking an older protocol version is told so
+when it connects and stays offline until updated.
+
+## Try it without deploying anything
+
+```sh
+bun install && bun run build:web && bun run demo
+```
+
+starts the whole product on your machine with a scripted agent and a
+stand-in GitHub. Nothing is isolated or kept: it is for looking around.

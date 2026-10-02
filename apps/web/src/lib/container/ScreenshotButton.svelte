@@ -24,7 +24,8 @@
 </script>
 
 <span bind:this={anchor} class="inline-flex" data-screenshot>
-	<Button variant="outline" size="sm" onclick={() => (open = !open)}>Screenshot</Button>
+	<!-- The same outline button as Terminal beside it in the container toolbar. -->
+	<button type="button" class="flex-none rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg-2 transition-colors duration-100 hover:bg-white/4 hover:text-fg" aria-haspopup="dialog" aria-expanded={open} onclick={() => (open = !open)}>Screenshot</button>
 </span>
 
 {#if open}

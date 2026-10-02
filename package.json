@@ -15,7 +15,7 @@
     "dev:web": "bun --filter @horus/web dev",
     "dev:runner": "bun --filter @horus/runner dev",
     "build:web": "bun --filter @horus/web build",
-    "typecheck": "bun --filter '*' typecheck",
+    "typecheck": "bun --filter '*' typecheck && tsc --noEmit -p e2e",
     "test": "bun --filter '*' test",
     "check": "bun run typecheck && bun run test && bun run check:codegen && bun run check:docs && bun run check:catalog",
     "check:docs": "bun run scripts/check-docs.ts",
@@ -24,7 +24,9 @@
     "db:generate": "bun --filter @horus/api db:generate",
     "db:migrate": "bun --filter @horus/api db:migrate",
     "check:catalog": "bun run scripts/check-catalog.ts",
-    "capture": "bun apps/web/scripts/capture.ts"
+    "capture": "bun apps/web/scripts/capture.ts",
+    "demo": "bun apps/web/scripts/demo.ts",
+    "e2e": "bun test ./e2e --timeout 180000"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

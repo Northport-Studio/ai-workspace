@@ -23,7 +23,7 @@
 		{#each chips as chip (chip.id)}
 			<span class="flex min-w-0 items-center gap-[6px] rounded-[5px] bg-accent/16 py-[3px] pr-[4px] pl-[8px] font-mono text-[11px] text-accent-text">
 				<span class="truncate">{chip.label}</span>
-				<button type="button" class="border-none bg-transparent px-[3px] py-0 text-inherit hover:text-fg" aria-label="Remove {chip.label}" onclick={() => onremove(chip.id)}>×</button>
+				<button type="button" class="border-none bg-transparent px-[3px] py-0 font-sans text-[13.33px] text-inherit hover:text-fg" aria-label="Remove {chip.label}" onclick={() => onremove(chip.id)}>×</button>
 			</span>
 		{:else}
 			<span class="text-[12px] text-fg-4">{emptyText}</span>

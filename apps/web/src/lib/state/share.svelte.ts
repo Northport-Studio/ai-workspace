@@ -43,11 +43,11 @@ export class ShareState {
 	}
 
 	/** Shares with an email address. `granted`: they were in the org already; `invited`: a link was made. */
-	async invite(email: string): Promise<"granted" | "invited" | null> {
+	async invite(email: string, role: "editor" | "viewer" = "editor"): Promise<"granted" | "invited" | null> {
 		this.inviting = true;
 		this.inviteUrl = null;
 		try {
-			const result = await unwrap(api.POST("/v1/workspaces/{ws}/share/invite", { params: { path: { ws: this.workspaceId } }, body: { email, role: "editor" } }));
+			const result = await unwrap(api.POST("/v1/workspaces/{ws}/share/invite", { params: { path: { ws: this.workspaceId } }, body: { email, role } }));
 			this.error = null;
 			if (result.outcome === "invited") this.inviteUrl = result.url;
 			else await this.load();

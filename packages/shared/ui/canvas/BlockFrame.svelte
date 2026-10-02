@@ -26,6 +26,8 @@
 		selected: boolean;
 		/** Caps tag at the top-right corner, e.g. `IN 2 CONTAINERS`. */
 		badge?: string;
+		/** `amber` marks a block changed only in a container (`LOCAL EDIT`). */
+		badgeTone?: "accent" | "amber";
 		/** A drag is hovering this block and dropping would act on it. */
 		dropTarget?: boolean;
 		dimmed?: boolean;
@@ -48,6 +50,7 @@
 		z = 3,
 		selected,
 		badge,
+		badgeTone = "accent",
 		dropTarget = false,
 		dimmed = false,
 		resizable = false,
@@ -75,7 +78,7 @@
 		<div data-nodrag="1" class="absolute -top-[40px] left-0 z-[6] cursor-default">{@render toolbar()}</div>
 	{/if}
 	{#if badge}
-		<span class="absolute -right-[6px] -top-[9px] z-[2] whitespace-nowrap rounded-[5px] bg-accent-text px-[6px] py-[2px] font-mono text-[9.5px] font-semibold text-on-light">
+		<span class={cx("absolute -right-[6px] -top-[9px] z-[2] whitespace-nowrap rounded-[5px] px-[6px] py-[2px] font-mono text-[9.5px] font-semibold text-on-light", badgeTone === "amber" ? "bg-amber-solid" : "bg-accent-text")}>
 			{badge}
 		</span>
 	{/if}

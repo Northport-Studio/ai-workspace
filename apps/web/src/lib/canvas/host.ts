@@ -68,6 +68,8 @@ export interface CanvasHost {
 	 * When absent the canvas only records the link in the document.
 	 */
 	linkToContainer?(containerId: string, blockIds: string[]): Promise<void>;
+	/** "Unlink" on a block of a container canvas: the block leaves the container, its workspace original stays. Rejects with a readable message. */
+	unlinkBlock?(blockId: string): Promise<void>;
 	/** What a chat-log block shows: the container's chat, also after the container is gone. Null while unknown. */
 	chatLog?(containerId: string): { messages: number; last: { role: string; text: string }[]; deleted: boolean } | null;
 }

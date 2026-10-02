@@ -1,0 +1,99 @@
+# Security
+
+What Horus protects, where the boundaries are, and what is knowingly left
+open. For the runner's own trust model see [runner.md](runner.md#trust-model).
+
+## What is at stake
+
+- **Tenant data**: canvases, uploads, specs, chats, and the source code of
+  mounted repositories.
+- **Credentials**: people's GitHub tokens and agent-account sign-ins, an
+  organization's bucket keys, runner tokens, sessions.
+- **Machines**: runners execute agents and repository code.
+
+## Boundaries
+
+| Boundary | Enforced by |
+| --- | --- |
+| Browser ↔ API | Session cookie (`HttpOnly`, `SameSite=Lax`, `Secure` over https; only its SHA-256 is stored). An allowlist of web origins for CORS, and an origin check on every state-changing request and every WebSocket upgrade. |
+| Organization ↔ organization | Every org, workspace, container and chat route resolves the caller's membership first. Not being a member answers `404`, the same as "does not exist", so ids cannot be probed. |
+| Roles inside an organization | Org `owner` / `admin` / `member`; workspace `owner` / `editor` / `viewer`. Insufficient role answers `403`. |
+| API ↔ runner | The runner dials out and authenticates with a token (stored hashed). The API only sends a runner work for workspaces placed on it; a runner's events and requests about a workspace it does not host are ignored or refused. |
+| Runner ↔ box | One POSIX uid per workspace, home mode `0700`; boxes run as that uid with all capabilities dropped, `no-new-privileges`, a process limit and no Docker socket. Paths from the API are resolved component by component so symlinks cannot leave the workspace. |
+| Runner ↔ workspace files | The runner itself (usually root) reads and writes canvas files in homes the workspace user controls. It does so only through `apps/runner/src/fs/safe.ts`: jailed paths, writes to a fresh `O_EXCL | O_NOFOLLOW` file renamed into place, reads of regular files only. Block ids and file paths in canvas documents are validated by the schema before they become file names. |
+| API ↔ bucket | The API holds the keys and builds every object key. Browsers and runners only ever get short-lived signed URLs for one object. |
+
+`apps/api/src/v1/authz.test.ts` checks the first three rows for **every**
+route: each operation in the OpenAPI document must be listed with a policy,
+and is called as an anonymous visitor, a member of another organization, a
+viewer, a member and an admin. A new route without an entry fails the test.
+
+## Secrets
+
+- Sealed with AES-256-GCM under a master key (`MASTER_KEY_PATH`, or
+  generated on first start), bound to their owner and name as additional
+  data, so a row copied to another owner does not decrypt.
+- Never returned by the API after they are saved (bucket secret keys and
+  tokens are write-only).
+- GitHub tokens reach a runner for one git command, through that command's
+  environment. Agent credentials reach a runner for one turn and are removed
+  after it. Neither is written to the workspace.
+- Agent output is scrubbed of token-shaped strings before it is stored.
+- Sessions, invite tokens, runner tokens and verification codes are stored
+  as hashes. Passwords are Argon2id.
+
+## Rate limits
+
+Sign-in (per account and per address), sign-up, verification codes, invites,
+uploads, agent sign-ins, chat messages, container creation and screenshots.
+Limits live in `apps/api/src/lib/rate-limit.ts` and are counted in the
+database, so they hold across restarts and instances.
+
+## Response headers
+
+The API sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer`, a `default-src 'none'` content security
+policy, `Cache-Control: no-store`, and HSTS in production over https.
+Workspace files are served with `sandbox` and, unless they are plain images,
+as downloads, so an uploaded HTML or SVG file cannot run script on the API's
+origin.
+
+## Untrusted content
+
+- Uploads and repository files are treated as hostile: see above for
+  serving; file names are sanitised; sizes are capped.
+- Markdown in notes and chat is rendered without raw HTML.
+- Prompt injection: text on the canvas and in repositories reaches agents.
+  An agent can only act inside its box, as the workspace user, on that
+  workspace's files, and cannot push or open pull requests (people do, with
+  their own token, after review). Treat an agent's changes as you would a
+  contributor's: review the diff.
+
+## Known limits
+
+- **One uid per workspace.** Everyone with edit access to a workspace can
+  open a terminal in any of its containers, and so can read another
+  member's agent credentials while that member's turn is running there
+  (they sit in the box's run directory for the length of the turn). Share
+  edit access to a workspace only with people you would share that with.
+- **A narrow race remains on runner-side writes.** A path is checked and
+  then opened; a process in the box that swaps a parent directory for a
+  symlink in between could redirect one write. The window is microseconds
+  and the file name is random, but it is not closed: doing these writes as
+  the workspace uid would close it and is on the roadmap.
+- **A box has outbound network access.** Code in a box can reach the
+  internet and anything the runner's network can reach. Put runners on a
+  network where that is acceptable.
+- **The API you enrol a runner with can run code on it.** That is the
+  product; only enrol runners with an API you trust.
+- **The `process` driver has no isolation at all.** It exists for tests and
+  refuses to start without `HORUS_UNSAFE_NO_ISOLATION=1`.
+- **Email is not delivered yet.** Verification codes and invite links are
+  logged by the API (`EMAIL_TRANSPORT=console`); do not expose those logs.
+- **Single API instance.** Runner links, live documents and sign-in sessions
+  are held in memory; run one API process.
+
+## Reporting
+
+Open a private security advisory on the repository rather than a public
+issue.

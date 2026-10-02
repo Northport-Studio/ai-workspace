@@ -18,7 +18,7 @@
 	<span
 		class={cx(
 			"flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full font-mono text-[11px] font-semibold ring-1",
-			i < current ? "bg-accent text-white ring-transparent" : i === current ? "bg-fg text-on-light ring-transparent" : "bg-transparent text-fg-4 ring-line-strong",
+			i < current ? "bg-accent text-white ring-transparent" : i === current ? "bg-fg text-on-light ring-transparent" : "bg-transparent text-fg-4 ring-white/20",
 		)}
 	>
 		{i < current ? "✓" : i + 1}

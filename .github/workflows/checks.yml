@@ -12,7 +12,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -25,3 +25,13 @@ jobs:
       - run: bun run check:docs
       - run: bun run check:catalog
       - run: bun run build:web
+      - name: End-to-end tests
+        run: |
+          bunx playwright install --with-deps chromium
+          bun run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-failures
+          path: .context/e2e-failures
+          if-no-files-found: ignore

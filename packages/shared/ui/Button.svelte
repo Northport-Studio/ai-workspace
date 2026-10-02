@@ -72,7 +72,7 @@
 
 	const classes = $derived(
 		cx(
-			"inline-flex items-center justify-center gap-[7px] whitespace-nowrap leading-none transition-[filter,background-color,color] duration-100 select-none",
+			"inline-flex items-center justify-center gap-[7px] whitespace-nowrap transition-[filter,background-color,color] duration-100 select-none",
 			VARIANTS[variant],
 			SIZES[size],
 			full && "w-full",

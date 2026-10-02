@@ -34,7 +34,7 @@
 	}
 </script>
 
-<Modal width={560} label="New workspace" onclose={() => !busy && onclose()}>
+<Modal width={600} label="New workspace" onclose={() => !busy && onclose()}>
 	<div class="flex min-h-0 flex-col gap-[14px] overflow-y-auto p-[20px]" data-dialog="new-workspace">
 		<h2 class="m-0 text-[17px] font-semibold">New workspace</h2>
 		<TextField value={name} name="workspace-name" placeholder="Project name, e.g. Asset library" autofocus oninput={(value) => (name = value)} onenter={submit} />

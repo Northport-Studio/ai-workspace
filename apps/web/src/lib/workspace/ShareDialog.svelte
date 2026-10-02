@@ -20,12 +20,18 @@
 	void share.load();
 
 	let email = $state("");
+	/** What the person being invited may do. */
+	let inviteRole = $state<"editor" | "viewer">("editor");
 	let accessBusy = $state(false);
 
 	const ROLE_OPTIONS: SelectOption[] = [
 		{ value: "editor", label: "Editor" },
 		{ value: "viewer", label: "Viewer" },
 		{ value: "none", label: "No access" },
+	];
+	const INVITE_OPTIONS: SelectOption[] = [
+		{ value: "editor", label: "Editor" },
+		{ value: "viewer", label: "Viewer" },
 	];
 	const OWNER_OPTIONS: SelectOption[] = [{ value: "owner", label: "Owner" }];
 	const ACCESS_OPTIONS: SelectOption[] = [
@@ -39,10 +45,11 @@
 	async function invite() {
 		const address = email.trim();
 		if (!address || share.inviting) return;
-		const outcome = await share.invite(address);
+		const role = inviteRole;
+		const outcome = await share.invite(address, role);
 		if (!outcome) return;
 		email = "";
-		if (outcome === "granted") session.toast(`${address} can now edit this workspace`);
+		if (outcome === "granted") session.toast(`${address} can now ${role === "viewer" ? "view" : "edit"} this workspace`);
 	}
 
 	async function setRole(member: ShareMember, choice: string) {
@@ -77,12 +84,14 @@
 
 <Modal width={520} label={`Share "${workspace.name}"`} {onclose}>
 	<div class="contents" data-dialog="share">
-		<DialogHeader title={`Share "${workspace.name}"`} description={`People in ${orgName} with access can open the canvas, containers and chats.`} />
-		<DialogBody>
+		<DialogHeader title={`Share "${workspace.name}"`} description={`People in ${orgName} with access can open the canvas, containers and chats.`} gap={8} />
+		<DialogBody class="gap-[10px] py-[8px]">
 			{#if canManage}
 				<div class="flex gap-[8px]">
 					<TextField value={email} type="email" name="share-email" size="sm" class="min-w-0 flex-1 [&_input]:!px-[11px] [&_input]:!py-[9px] [&_input]:!text-[13px] [&>span]:!rounded-[8px]" placeholder="Email address" oninput={(value) => (email = value)} onenter={invite} />
-					<Button size="sm" class="!px-[14px]" loading={share.inviting} disabled={!email.trim()} onclick={invite}>Invite</Button>
+					<Select size="sm" label="Role for the person you invite" hideLabel class="flex-none [&>button]:h-full [&>button]:rounded-[8px]!" value={inviteRole} options={INVITE_OPTIONS} onchange={(value) => (inviteRole = value as "editor" | "viewer")} />
+					<!-- Never greyed out, as in the design: with nothing typed it does nothing. -->
+					<Button size="sm" class="!px-[14px]" loading={share.inviting} onclick={invite}>Invite</Button>
 				</div>
 			{:else}
 				<p class="m-0 text-[12px] leading-[1.5] text-fg-4">Organization owners and admins decide who has access.</p>
@@ -102,7 +111,7 @@
 			{#if share.loading}
 				<div class="flex justify-center py-[18px]"><Spinner size={14} /></div>
 			{:else if share.share}
-				<div class="flex flex-col" data-share-members>
+				<div class="flex flex-col gap-[10px]" data-share-members>
 					{#each share.share.members as member (member.userId)}
 						<div data-member={member.email}>
 							<MemberRow name={member.name} email={member.email} seed={member.userId}>
@@ -119,7 +128,7 @@
 				</div>
 				<div data-share-org-access role="group" aria-label={`Access for anyone in ${share.share.orgName}`}>
 					<ShareAccessRow label={`Anyone in ${share.share.orgName}`}>
-						<Select size="sm" value={share.share.orgAccess} options={ACCESS_OPTIONS} disabled={!canManage || accessBusy} onchange={setAccess} />
+						<Select size="sm" class="[&>button]:bg-surface-2" value={share.share.orgAccess} options={ACCESS_OPTIONS} disabled={!canManage || accessBusy} onchange={setAccess} />
 					</ShareAccessRow>
 				</div>
 			{/if}

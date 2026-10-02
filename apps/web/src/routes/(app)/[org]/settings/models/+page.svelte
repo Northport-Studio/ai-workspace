@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { Banner, Button, Pill, Skeleton } from "@horus/shared/ui";
+	import { Banner, Button, Pill, Select, SettingRow, Skeleton } from "@horus/shared/ui";
+	import { effortOptions, modelOptions, modelValue, pickModel, type AgentDefaults } from "#lib/state/agent-defaults.ts";
+	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 
@@ -8,6 +10,20 @@
 	const agents = new AgentAccountsState();
 
 	void agents.load();
+
+	// The agent chats and containers start with across the organization, unless a workspace or a person picks another.
+	const defaults = $derived<AgentDefaults>({ defaultAgent: org?.defaultAgent ?? null, defaultModel: org?.defaultModel ?? null, defaultEffort: org?.defaultEffort ?? null });
+	const modelChoices = $derived(modelOptions(agents.catalog, "No default · each person picks", defaults));
+	const effortChoices = $derived(effortOptions(agents.catalog, defaults.defaultAgent));
+	const defaultLabel = $derived(modelChoices.find((option) => option.value === modelValue(defaults))?.label ?? "No default");
+	let savingDefault = $state(false);
+
+	async function setDefault(next: AgentDefaults) {
+		savingDefault = true;
+		if (await orgState.update(next)) toasts.show("Default model updated");
+		else toasts.show(orgState.error ?? "Could not update the default model", "error");
+		savingDefault = false;
+	}
 
 	const LOGIN_HINT = { code: "Sign in by pasting a code", device: "Sign in with a device code" };
 </script>
@@ -34,6 +50,18 @@
 				</div>
 			{/each}
 		{:else}
+			<div data-default-agent>
+				<SettingRow label="Default model" description="For chats and agents in every workspace. A workspace can set its own in its settings." value={orgState.isAdmin ? undefined : [defaultLabel, defaults.defaultEffort ? `${defaults.defaultEffort} effort` : ""].filter(Boolean).join(" · ")}>
+					{#if orgState.isAdmin}
+						<div class="flex flex-wrap items-center gap-[8px]">
+							<Select label="Default model" hideLabel class="w-[250px] max-w-full" value={modelValue(defaults)} options={modelChoices} placeholder="No default · each person picks" disabled={savingDefault} onchange={(value) => setDefault(pickModel(agents.catalog, value, defaults.defaultEffort))} />
+							{#if effortChoices.length > 0}
+								<Select label="Default effort" hideLabel class="w-[150px] max-w-full" value={defaults.defaultEffort ?? ""} options={effortChoices} disabled={savingDefault} onchange={(value) => setDefault({ ...defaults, defaultEffort: value || null })} />
+							{/if}
+						</div>
+					{/if}
+				</SettingRow>
+			</div>
 			<ul class="m-0 flex list-none flex-col gap-[12px] p-0" data-agent-catalog>
 				{#each agents.catalog as agent (agent.provider)}
 					{@const account = agents.activeFor(agent.provider)}

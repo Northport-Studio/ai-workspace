@@ -29,7 +29,8 @@
 		<div class="flex flex-1 justify-center px-[24px] pb-[60px] pt-[24px]">
 			<div class="grid w-full max-w-[980px] grid-cols-1 gap-[40px] min-[760px]:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
 				<div class="min-w-0">{@render aside?.()}</div>
-				<div class="min-w-0">{@render children()}</div>
+				<!-- The card fills the column to the bottom of the page, as in the design. -->
+				<div class="grid min-w-0">{@render children()}</div>
 			</div>
 		</div>
 	{:else}

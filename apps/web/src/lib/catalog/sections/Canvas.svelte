@@ -215,7 +215,7 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge + grips, drop target, dimmed" surface="canvas">
+<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge + grips, drop target, dimmed, local edit (amber badge)" surface="canvas">
 	<div class="relative h-[250px] w-full">
 		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")}>
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
@@ -241,6 +241,9 @@
 		</BlockFrame>
 		<BlockFrame id="fr4" x={730} y={56} width={200} selected={false} dimmed>
 			<LinkBlock title="Dimmed while dragging" url="figma.com/file/AL3" />
+		</BlockFrame>
+		<BlockFrame id="fr5" x={730} y={150} width={200} selected={false} badge="LOCAL EDIT" badgeTone="amber">
+			<LinkBlock title="Edited only in a container" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<span class="absolute bottom-0 left-[10px] font-mono text-[11px] text-fg-4">last action: {lastAction} · last resize grip: {lastResize ?? "—"}</span>
 	</div>

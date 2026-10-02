@@ -11,6 +11,7 @@ import { LinkRegistry } from "./lib/link-registry.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
+import { Retention } from "./lib/retention.ts";
 import { SecretBox, SecretStore } from "./lib/secretbox.ts";
 import { Storage } from "./lib/storage.ts";
 import { Workspaces } from "./lib/workspaces.ts";
@@ -43,6 +44,7 @@ export interface AppDeps {
 	agents: Agents;
 	chats: ChatEngine;
 	containers: Containers;
+	retention: Retention;
 	/** Throw to stop a repository being removed from a workspace (e.g. containers still use it). */
 	repoUnmountGuards: ((workspaceId: string, repoId: string) => Promise<void>)[];
 	/** Called for every verified GitHub webhook delivery. */
@@ -81,6 +83,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		agents: null as never,
 		chats: null as never,
 		containers: null as never,
+		retention: null as never,
 		repoUnmountGuards: [],
 		terminals: new Terminals(),
 		terminalClosed: [],
@@ -96,5 +99,6 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.chats = new ChatEngine(deps);
 	deps.containers = new Containers(deps);
 	deps.containers.install();
+	deps.retention = new Retention(deps);
 	return deps;
 }

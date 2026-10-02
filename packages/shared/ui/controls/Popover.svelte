@@ -7,10 +7,14 @@
 	interface Props {
 		anchor: HTMLElement | null;
 		placement?: Placement;
-		/** Width in pixels: 340 save popover, 380 history popover. */
+		/** Width of the content in pixels (padding and border sit outside it, as in the design): 340 save popover, 380 history popover. */
 		width?: number;
 		/** Inner padding: 8 for lists (history), 12 for forms (save), 0 when the content brings its own (model picker). */
 		padding?: 0 | 8 | 12;
+		/** Distance from the anchor in px. */
+		gap?: number;
+		/** Sideways offset from the anchor edge in px (negative = left). */
+		shift?: number;
 		/** Scrolls past this height (history popover: 320). */
 		maxHeight?: number;
 		label: string;
@@ -19,7 +23,7 @@
 		children: Snippet;
 	}
 
-	let { anchor, placement = "top-start", width = 340, padding = 12, maxHeight, label, onclose, children }: Props = $props();
+	let { anchor, placement = "top-start", width = 340, padding = 12, gap, shift, maxHeight, label, onclose, children }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
 
@@ -34,6 +38,8 @@
 	use:floating={{
 		anchor,
 		placement,
+		gap,
+		shift,
 		onoutside: onclose,
 		onescape: () => {
 			anchor?.focus();
@@ -43,8 +49,8 @@
 	role="dialog"
 	aria-label={label}
 	tabindex="-1"
-	class="z-[60] overflow-auto rounded-[12px] border border-line-2 bg-surface-3 text-fg shadow-popover outline-none"
-	style="width:{width}px;max-width:calc(100vw - 16px);padding:{padding}px;{maxHeight ? `max-height:${maxHeight}px` : ''}"
+	class="z-[60] box-content overflow-auto rounded-[12px] border border-line-2 bg-surface-3 text-fg shadow-popover outline-none"
+	style="width:{width}px;max-width:calc(100vw - {18 + 2 * padding}px);padding:{padding}px;{maxHeight ? `max-height:${maxHeight}px` : ''}"
 >
 	{@render children()}
 </div>

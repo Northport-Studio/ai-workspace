@@ -70,7 +70,7 @@
 	const intro = $derived(
 		scope
 			? `Container agent for "${scope.title}". I work only inside this container's worktrees.`
-			: 'Workspace agent. Select blocks and use "Create spec" to start a container, or ask me about anything on the canvas.',
+			: "Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each container has its own agent and chat.",
 	);
 
 	const queued = $derived(
@@ -96,7 +96,7 @@
 <aside aria-label="Chat" class="flex min-h-0 flex-none flex-col bg-surface" style="width:{width}" data-sidebar="right" data-chat-status={chat.status} data-chat-id={chat.id}>
 	<div class="flex flex-none items-center gap-[8px] border-b border-line-faint px-[12px] py-[10px]" data-chat-header>
 		<span class="text-[12.5px] font-semibold">Chat</span>
-		<span class="min-w-0 truncate rounded-[5px] bg-hover px-[7px] py-[2px] font-mono text-[10.5px] text-fg-3" data-chat-scope>{scope ? `container · ${scope.title}` : `workspace agent · ${workspace.name}`}</span>
+		<span class="min-w-0 truncate rounded-[5px] bg-hover px-[7px] py-[2px] font-mono text-[10.5px] text-fg-3" data-chat-scope>{scope ? `container agent · ${scope.title}` : `workspace agent · ${workspace.name}`}</span>
 	</div>
 
 	{#key chat}
@@ -115,10 +115,10 @@
 		{#if blocked}
 			<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" role="note" data-chat-blocked>{blocked}</p>
 		{/if}
-		<ContextChips chips={chat.context} emptyText={scope ? "whole container · select blocks to focus" : "whole workspace · select blocks to focus"} onremove={removeChip} />
+		<ContextChips chips={chat.context} emptyText={scope ? "whole container · select cards to focus" : "whole workspace · select blocks to focus"} onremove={removeChip} />
 		<Composer
 			value={chat.draft}
-			placeholder={blocked ? "Chat is read-only" : scope ? "Ask about this container…" : "Ask about the workspace or the open container…"}
+			placeholder={blocked ? "Chat is read-only" : "Ask about the workspace or the open container…"}
 			working={chat.running && blocked === null}
 			disabled={blocked !== null}
 			modelLabel={agent.label}

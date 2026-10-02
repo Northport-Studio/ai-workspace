@@ -13,7 +13,7 @@
 	let { height = 230, onclose, tabs, children }: Props = $props();
 </script>
 
-<section class="flex flex-none flex-col border-t border-line bg-bg-deep" style="height:{height}px">
+<section class="box-content flex flex-none flex-col border-t border-line bg-bg-deep" style="height:{height}px">
 	<div class="flex flex-none items-center gap-[2px] border-b border-line-dim px-[8px] py-[5px]">
 		{@render tabs?.()}
 		<div class="flex-1"></div>

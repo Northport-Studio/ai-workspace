@@ -1,0 +1,639 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Glob } from "bun";
+import type { Page } from "@playwright/test";
+import { type E2E, startE2E, until } from "./harness.ts";
+import { blockWith, boxOf, byId, caretToEnd, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
+
+/**
+ * The workspace canvas with two people on it. The tests are one journey:
+ * each builds on what the one before left on the canvas.
+ */
+let e2e: E2E;
+let alex: Page;
+let hannah: Page;
+/** The canvas area on screen (the same for both: same window, same sidebars). */
+let area: { x: number; y: number; width: number; height: number };
+const ids = { brief: "", questions: "", thread: "", rules: "", repo: "", code: "", container: "", chatlog: "" };
+/** How many blocks are on the canvas itself by now (the seed puts eight there). */
+let onCanvas = 8;
+
+beforeAll(async () => {
+	e2e = await startE2E();
+	alex = await openCanvas(e2e, "alex", WIDE);
+	hannah = await openCanvas(e2e, "hannah", WIDE);
+	area = await boxOf(alex.locator("[data-canvas]"));
+}, 120_000);
+afterAll(() => e2e?.stop());
+
+const both = () => [alex, hannah];
+const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
+const selectionBar = (page: Page) => page.locator("[data-canvas]").innerText();
+const editable = (page: Page, id: string) => byId(page, id).locator(".ProseMirror").getAttribute("contenteditable");
+const editorFocused = (page: Page) => page.evaluate(() => document.activeElement?.classList.contains("ProseMirror") ?? false);
+const tiles = (page: Page, id: string) => byId(page, id).locator(".canvas-dots-inner > button").allInnerTexts();
+/** A point on the canvas with nothing on it or over it, wherever blocks have ended up. */
+async function emptySpot(page: Page): Promise<{ x: number; y: number }> {
+	const spot = await page.evaluate(() => {
+		const surface = document.querySelector("[data-canvas-surface]")!;
+		const frame = surface.getBoundingClientRect();
+		for (let y = frame.bottom - 120; y > frame.top + 80; y -= 40) {
+			for (let x = frame.right - 40; x > frame.left + 40; x -= 40) {
+				// Free with some room around it, so a click is not on a block's edge or grip.
+				if ([[0, 0], [-24, -24], [24, -24], [-24, 24], [24, 24]].every(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!) === surface)) return { x, y };
+			}
+		}
+		return null;
+	});
+	if (!spot) throw new Error("no empty spot on the canvas");
+	return spot;
+}
+/** Where a point on one person's screen is on the canvas, and where that is on another's screen. */
+const toCanvas = (at: { x: number; y: number }, view: { x: number; y: number; zoom: number }) => ({ x: (at.x - area.x - view.x) / view.zoom, y: (at.y - area.y - view.y) / view.zoom });
+const toScreen = (at: { x: number; y: number }, view: { x: number; y: number; zoom: number }) => ({ x: area.x + view.x + at.x * view.zoom, y: area.y + view.y + at.y * view.zoom });
+
+/** Natural width of an image block's picture: above zero once it has loaded. */
+const decoded = (page: Page, name: string) => page.locator(`${TOP} img[alt="${name}"]`).evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0);
+/** What the runner has on disk for the workspace. */
+const runnerFiles = (pattern: string) => Promise.all([...new Glob(pattern).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].map((f) => Bun.file(f).text().catch(() => "")));
+interface StoredBlock {
+	id: string;
+	type: string;
+	x: number;
+	y: number;
+	parent?: string;
+	title?: string;
+	file?: string;
+	uploading?: boolean;
+}
+const runnerBlocks = async () =>
+	(await runnerFiles("**/.horus/canvas/*.json")).flatMap((text) => {
+		try {
+			return [JSON.parse(text) as StoredBlock];
+		} catch {
+			return [];
+		}
+	});
+
+const UPLOADS = ["chosen.png", "dropped.png"];
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFUlEQVR4nGP8z8Dwn4EIwESMolGFAGzbAhHVVrBXAAAAAElFTkSuQmCC";
+
+describe("the workspace canvas, shared by two people", () => {
+	test(
+		"both see the seeded blocks, each kind drawn as itself",
+		journey("canvas-seeded", both, async () => {
+			for (const page of both()) {
+				await until("eight blocks on the canvas", () => topCount(page), (n) => n === onCanvas);
+				for (const text of ["Bulk select in the asset library", "Open questions", "Support thread #4471", "UI rules"]) expect(await blockWith(page, text).isVisible()).toBe(true);
+			}
+			ids.brief = await idOf(alex, "Teams with big libraries");
+			ids.questions = await idOf(alex, "Open questions");
+			ids.thread = await idOf(alex, "support.northport.dev");
+			ids.rules = await idOf(alex, "UI rules");
+			ids.repo = await idOf(alex, "Explore & extract files");
+			ids.code = await idOf(alex, "FILE · RO");
+			ids.container = await idOf(alex, "drop to link");
+			ids.chatlog = await idOf(alex, "CHAT LOG");
+			expect(new Set(Object.values(ids)).size).toBe(8);
+			expect(ids.brief).toBe(e2e.seeded.blocks!.brief);
+			expect(ids.thread).toBe(e2e.seeded.blocks!.thread);
+
+			for (const page of both()) {
+				const inContext = await tiles(page, ids.rules);
+				expect(inContext.length).toBe(2);
+				expect(inContext.some((t) => t.includes("Tokens only")) && inContext.some((t) => t.includes("Undo"))).toBe(true);
+
+				const repo = await byId(page, ids.repo).innerText();
+				for (const part of ["REPO", "northport/atlas", "read-only on the workspace", "2 highlight(s)", "Explore & extract files"]) expect(repo).toContain(part);
+				const code = await byId(page, ids.code).innerText();
+				for (const part of ["FILE · RO", "apps/web/src/users/BulkActionBar.tsx", ":1–14", "from northport/atlas"]) expect(code).toContain(part);
+				const container = await byId(page, ids.container).innerText();
+				for (const part of ["CONTAINER", "Bulk select for assets", "DRAFT", "1 worktree(s)", "NOTE · LINKED", "LINK · LINKED", "drop to link"]) expect(container).toContain(part);
+				const chat = await byId(page, ids.chatlog).innerText();
+				for (const part of ["CHAT LOG", "Bulk select for assets", "2 msgs"]) expect(chat).toContain(part);
+				// The two blocks the container was made from carry its badge.
+				expect(await byId(page, ids.brief).innerText()).toContain("IN 1 CONTAINER");
+				expect(await byId(page, ids.thread).innerText()).toContain("IN 1 CONTAINER");
+				// The repo → file edge is drawn.
+				expect(await page.locator("[data-canvas-layer] > svg path").count()).toBeGreaterThanOrEqual(1);
+				// Frames sit under ordinary blocks.
+				const z = (id: string) => byId(page, id).evaluate((el) => (el as HTMLElement).style.zIndex);
+				expect([await z(ids.container), await z(ids.rules), await z(ids.brief)]).toEqual(["1", "1", "3"]);
+			}
+		}),
+		60_000,
+	);
+
+	test(
+		"a note dragged by one person moves by the same amount for the other",
+		journey("canvas-drag", both, async () => {
+			const before = await posOf(hannah, ids.questions);
+			expect(before).toEqual(await posOf(alex, ids.questions));
+			const from = await grip(byId(alex, ids.questions));
+			const delta = { x: 640, y: 40 };
+			await drag(alex, from, { x: from.x + delta.x, y: from.y + delta.y });
+			const moved = { x: before.x + delta.x, y: before.y + delta.y };
+			expect(await posOf(alex, ids.questions)).toEqual(moved);
+			await until("hannah sees the move", () => posOf(hannah, ids.questions), (p) => p.x === moved.x && p.y === moved.y);
+
+			// A wiggle below the drag threshold is a click, not a move.
+			const again = await grip(byId(alex, ids.questions));
+			await alex.mouse.move(again.x, again.y);
+			await alex.mouse.down();
+			await alex.mouse.move(again.x + 1, again.y + 1);
+			await alex.mouse.up();
+			expect(await posOf(alex, ids.questions)).toEqual(moved);
+			expect(await selectionOf(alex)).toEqual([ids.questions]);
+			await alex.keyboard.press("Escape");
+		}),
+		60_000,
+	);
+
+	test(
+		"typing in a note shows for the other person, both ways, with the other's caret",
+		journey("canvas-typing", both, async () => {
+			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).dblclick();
+			await until("alex's note is editable", () => editable(alex, ids.brief), (v) => v === "true");
+			await until("alex's editor has focus", () => editorFocused(alex), Boolean);
+			await caretToEnd(alex, byId(alex, ids.brief).locator(".ProseMirror"));
+			await alex.keyboard.type(" ALEX-WAS-HERE");
+			await until("hannah sees alex's text", () => byId(hannah, ids.brief).innerText(), (t) => t.includes("ALEX-WAS-HERE"));
+			await until("hannah sees alex's caret", () => byId(hannah, ids.brief).locator(".collab-caret-label").allInnerTexts(), (l) => l.includes("Alex"));
+
+			await byId(hannah, ids.brief).locator("h2").dblclick();
+			await until("hannah's note is editable", () => editable(hannah, ids.brief), (v) => v === "true");
+			await until("hannah's editor has focus", () => editorFocused(hannah), Boolean);
+			await caretToEnd(hannah, byId(hannah, ids.brief).locator("h2"));
+			await hannah.keyboard.type(" HANNAH-TOO");
+			await until("alex sees hannah's text", () => byId(alex, ids.brief).locator("h2").innerText(), (t) => t.includes("HANNAH-TOO"));
+			await until("alex sees hannah's caret", () => byId(alex, ids.brief).locator(".collab-caret-label").allInnerTexts(), (l) => l.includes("Hannah"));
+			expect(await byId(hannah, ids.brief).innerText()).toContain("ALEX-WAS-HERE");
+
+			// Keys typed into a note never reach the canvas: the "H" above did not switch to the hand.
+			expect(await hannah.locator("[data-canvas]").getAttribute("data-mode")).toBe("select");
+			await alex.keyboard.press("Escape");
+			await hannah.keyboard.press("Escape");
+			await until("alex stopped editing", () => editable(alex, ids.brief), (v) => v === "false");
+			await until("hannah stopped editing", () => editable(hannah, ids.brief), (v) => v === "false");
+			await until("hannah's caret is gone from alex's copy", () => byId(alex, ids.brief).locator(".collab-caret").count(), (n) => n === 0);
+			expect((await byId(alex, ids.brief).locator("h2").innerText()).trim()).toBe("Bulk select in the asset library HANNAH-TOO");
+			await alex.keyboard.press("Escape");
+			await hannah.keyboard.press("Escape");
+		}),
+		60_000,
+	);
+
+	test(
+		"+ Block adds a note, Delete removes it, undo brings it back; one person's undo leaves the other's work alone",
+		journey("canvas-add-delete-undo", both, async () => {
+			const before = await topCount(alex);
+			await tools(alex).getByRole("button", { name: "+ Block" }).click();
+			await until("alex has a new block", () => topCount(alex), (n) => n === before + 1);
+			await until("hannah has a new block", () => topCount(hannah), (n) => n === before + 1);
+			const known = new Set(Object.values(ids));
+			const added = (await layout(alex)).map((entry) => entry.split("@")[0]!).find((id) => !known.has(id))!;
+			expect(await selectionOf(alex)).toEqual([added]);
+
+			await alex.keyboard.press("Delete");
+			await until("alex: block deleted", () => topCount(alex), (n) => n === before);
+			await until("hannah: block deleted", () => topCount(hannah), (n) => n === before);
+			await alex.keyboard.press("Control+z");
+			await until("alex: block is back", () => byId(alex, added).count(), (n) => n === 1);
+			await until("hannah: block is back", () => byId(hannah, added).count(), (n) => n === 1);
+			onCanvas += 1;
+
+			// Hannah's undo is her own history: it does not take Alex's block away.
+			const at = await posOf(alex, ids.thread);
+			await byId(alex, ids.thread).click({ position: { x: 100, y: 12 } });
+			await alex.keyboard.press("ArrowRight");
+			await until("hannah sees the nudge", () => posOf(hannah, ids.thread), (p) => p.x === at.x + 1);
+			const free = await emptySpot(hannah);
+			await hannah.mouse.click(free.x, free.y);
+			await hannah.keyboard.press("Control+z");
+			// Something only Alex can have done after her undo: by the time it arrives, the undo has been applied everywhere.
+			await alex.keyboard.press("Shift+ArrowDown");
+			await until("hannah sees the second nudge", () => posOf(hannah, ids.thread), (p) => p.y === at.y + 10);
+			expect(await posOf(alex, ids.thread)).toEqual({ x: at.x + 1, y: at.y + 10 });
+			expect(await byId(alex, added).count()).toBe(1);
+			await alex.keyboard.press("ArrowLeft");
+			await alex.keyboard.press("Shift+ArrowUp");
+			await until("nudged back", () => posOf(hannah, ids.thread), (p) => p.x === at.x && p.y === at.y);
+			await alex.keyboard.press("Escape");
+		}),
+		60_000,
+	);
+
+	test(
+		"click, shift-click, select all and a marquee select blocks; the bar counts what can be context",
+		journey("canvas-selection", both, async () => {
+			await byId(alex, ids.thread).click({ position: { x: 100, y: 12 } });
+			expect(await selectionOf(alex)).toEqual([ids.thread]);
+			expect(await byId(alex, ids.thread).getByRole("toolbar", { name: "Block actions" }).count()).toBe(1);
+			// The other person sees an outline around it.
+			await until("hannah sees what alex selected", () => hannah.locator("[data-canvas] > span.border-2").count(), (n) => n === 1);
+
+			await byId(alex, ids.chatlog).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
+			expect(await selectionOf(alex)).toEqual([ids.thread, ids.chatlog].sort());
+			// No action bar for more than one block, and a chat log is not context.
+			expect(await alex.getByRole("toolbar", { name: "Block actions" }).count()).toBe(0);
+			expect(await selectionBar(alex)).toContain("SELECTION · 1 BLOCK");
+			expect(await selectionBar(alex)).not.toContain("SELECTION · 1 BLOCKS");
+			await byId(alex, ids.chatlog).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
+			expect(await selectionOf(alex)).toEqual([ids.thread]);
+
+			await alex.keyboard.press("Control+a");
+			const all = await topCount(alex);
+			await until("everything selected", () => selectionOf(alex), (s) => s.length === all);
+			await alex.keyboard.press("Escape");
+			await until("selection cleared", () => selectionOf(alex), (s) => s.length === 0);
+			expect(await selectionBar(alex)).toContain("NO SELECTION");
+
+			// A marquee from empty canvas over the brief and the context below it.
+			const brief = await boxOf(byId(alex, ids.brief));
+			const rules = await boxOf(byId(alex, ids.rules));
+			const start = { x: brief.x - 20, y: brief.y - 20 };
+			const end = { x: brief.x + brief.width + 12, y: rules.y + rules.height + 10 };
+			await alex.mouse.move(start.x, start.y);
+			await alex.mouse.down();
+			await alex.mouse.move(start.x + 150, start.y + 200, { steps: 6 });
+			expect(await alex.locator("[data-canvas] > .pointer-events-none.border-accent").count()).toBe(1);
+			await alex.mouse.move(end.x, end.y, { steps: 6 });
+			await alex.mouse.up();
+			await until("the marquee's selection", () => selectionOf(alex), (s) => JSON.stringify(s) === JSON.stringify([ids.brief, ids.rules].sort()));
+			expect(await alex.locator("[data-canvas] > .pointer-events-none.border-accent").count()).toBe(0);
+			const bar = await selectionBar(alex);
+			expect(bar).toContain("SELECTION · 2 BLOCKS");
+			expect(bar).toContain("UI rules");
+			await alex.keyboard.press("Escape");
+		}),
+		60_000,
+	);
+
+	test(
+		"dragging a selection moves all of it; undo and redo are one step each",
+		journey("canvas-group-drag", both, async () => {
+			await byId(alex, ids.thread).click({ position: { x: 100, y: 12 } });
+			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
+			const a0 = await posOf(alex, ids.thread);
+			const b0 = await posOf(alex, ids.code);
+			const box = await boxOf(byId(alex, ids.thread));
+			await drag(alex, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 130, y: box.y + 72 });
+			const a1 = { x: a0.x + 30, y: a0.y + 60 };
+			const b1 = { x: b0.x + 30, y: b0.y + 60 };
+			const at = (page: Page) => Promise.all([posOf(page, ids.thread), posOf(page, ids.code)]);
+			const same = (want: { x: number; y: number }[]) => (got: { x: number; y: number }[]) => JSON.stringify(got) === JSON.stringify(want);
+			for (const page of both()) await until("both blocks moved", () => at(page), same([a1, b1]));
+			expect((await selectionOf(alex)).length).toBe(2);
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("undo put both back", () => at(page), same([a0, b0]));
+			await alex.keyboard.press("Control+y");
+			await until("ctrl+Y redid", () => at(hannah), same([a1, b1]));
+			await alex.keyboard.press("Control+z");
+			await until("undone again", () => at(hannah), same([a0, b0]));
+			await alex.keyboard.press("Control+Shift+z");
+			await until("ctrl+shift+Z redid", () => at(hannah), same([a1, b1]));
+			await alex.keyboard.press("Control+z");
+			await until("back at the start", () => at(hannah), same([a0, b0]));
+			await alex.keyboard.press("Escape");
+		}),
+		60_000,
+	);
+
+	test(
+		"dropping a note on a context asks first, then shows it as a tile for both",
+		journey("canvas-drop-on-context", both, async () => {
+			const before = await topCount(alex);
+			const start = await posOf(alex, ids.questions);
+			const from = await grip(byId(alex, ids.questions));
+			const target = await boxOf(byId(alex, ids.rules));
+			await alex.mouse.move(from.x, from.y);
+			await alex.mouse.down();
+			await alex.mouse.move(from.x - 20, from.y + 20, { steps: 3 });
+			await alex.mouse.move(target.x + target.width / 2, target.y + target.height - 50, { steps: 14 });
+			await until("the context shows its drop state", () => byId(alex, ids.rules).locator("> div").first().getAttribute("class"), (c) => !!c && /(^|\s)border-accent(\s|$)/.test(c));
+			await alex.mouse.up();
+			const dialog = alex.getByRole("dialog", { name: 'Move 1 block(s) into "UI rules"?' });
+			await dialog.waitFor({ timeout: 5000 });
+			// Until confirmed nothing has moved, and the note is back where it started.
+			expect(await posOf(alex, ids.questions)).toEqual(start);
+			expect(await topCount(hannah)).toBe(before);
+			expect((await tiles(hannah, ids.rules)).length).toBe(2);
+
+			// Cancel leaves everything as it was.
+			await dialog.getByRole("button", { name: "Cancel" }).click();
+			await dialog.waitFor({ state: "detached", timeout: 5000 });
+			expect(await topCount(alex)).toBe(before);
+			expect(await posOf(alex, ids.questions)).toEqual(start);
+
+			const again = await grip(byId(alex, ids.questions));
+			await alex.mouse.move(again.x, again.y);
+			await alex.mouse.down();
+			await alex.mouse.move(again.x - 20, again.y + 20, { steps: 3 });
+			await alex.mouse.move(target.x + target.width / 2, target.y + target.height - 50, { steps: 14 });
+			await alex.mouse.up();
+			await dialog.waitFor({ timeout: 5000 });
+			await dialog.getByRole("button", { name: "Move into context" }).click();
+			for (const page of both()) {
+				await until("the note left the canvas", () => topCount(page), (n) => n === before - 1);
+				await until("the context has three tiles", () => tiles(page, ids.rules), (t) => t.length === 3 && t.some((x) => x.includes("Open questions")));
+				expect(await byId(page, ids.rules).innerText()).toContain("3 blocks");
+			}
+			onCanvas -= 1;
+		}),
+		60_000,
+	);
+
+	test(
+		"the link tool, pasted markdown and a pasted address become blocks for both",
+		journey("canvas-adding", both, async () => {
+			await tools(alex).getByRole("button", { name: "Link" }).click();
+			await alex.locator("input[name='link-url']").fill("example.com/design");
+			await alex.locator("input[name='link-title']").fill("Design doc");
+			await alex.getByRole("button", { name: "Add link" }).click();
+			for (const page of both()) {
+				await blockWith(page, "Design doc").waitFor({ timeout: 5000 });
+				expect(await blockWith(page, "Design doc").innerText()).toContain("example.com/design");
+			}
+
+			// Paste: the canvas has focus, no field does.
+			const paste = async (text: string) => {
+				const free = await emptySpot(alex);
+				await alex.mouse.click(free.x, free.y);
+				await alex.evaluate((value) => {
+					const data = new DataTransfer();
+					data.setData("text/plain", value);
+					window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+				}, text);
+			};
+			await paste("## Pasted heading\n\nPasted body with **bold** text.\n\n- one\n- two\n");
+			for (const page of both()) {
+				const note = blockWith(page, "Pasted heading");
+				await note.waitFor({ timeout: 5000 });
+				await until("the pasted markdown is parsed", async () => [await note.locator("h2").allInnerTexts(), await note.locator("strong").allInnerTexts(), await note.locator("li").count()], (v) => JSON.stringify(v) === JSON.stringify([["Pasted heading"], ["bold"], 2]));
+			}
+			await paste("https://example.org/pasted-link");
+			for (const page of both()) {
+				const link = blockWith(page, "example.org/pasted-link");
+				await link.waitFor({ timeout: 5000 });
+				expect(await link.innerText()).toContain("LINK");
+			}
+			// The link, the pasted note and the pasted address.
+			onCanvas += 3;
+
+		}),
+		90_000,
+	);
+
+	test(
+		"a file chosen with the Upload tool becomes an image block for both",
+		journey("canvas-upload-picker", both, async () => {
+			await alex.locator("[data-canvas-upload]").setInputFiles({ name: "chosen.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") });
+			for (const page of both()) await until("the chosen image shows", () => decoded(page, "chosen.png"), (w) => w > 0, 20_000);
+			onCanvas += 1;
+		}),
+		60_000,
+	);
+
+	test(
+		"a file dropped on the canvas becomes an image block where it was dropped",
+		journey("canvas-upload-drop", both, async () => {
+			const point = { x: area.x + area.width - 300, y: area.y + 620 };
+			await alex.evaluate(
+				async ({ png, x, y }) => {
+					const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+					const data = new DataTransfer();
+					data.items.add(new File([bytes], "dropped.png", { type: "image/png" }));
+					const root = document.querySelector("[data-canvas]")!;
+					const init = { dataTransfer: data, clientX: x, clientY: y, bubbles: true, cancelable: true };
+					root.dispatchEvent(new DragEvent("dragenter", init));
+					root.dispatchEvent(new DragEvent("dragover", init));
+					await new Promise((r) => requestAnimationFrame(() => r(null)));
+					if (!document.querySelector("[data-canvas] [role='status']")?.textContent?.includes("Drop to add")) throw new Error("no dropzone while dragging files over");
+					root.dispatchEvent(new DragEvent("drop", init));
+				},
+				{ png: PNG, ...point },
+			);
+			for (const page of both()) await until("the dropped image shows", () => decoded(page, "dropped.png"), (w) => w > 0, 20_000);
+			onCanvas += 1;
+			const dropped = await boxOf(alex.locator(TOP, { has: alex.locator('img[alt="dropped.png"]') }));
+			expect(Math.abs(dropped.x - point.x)).toBeLessThan(40);
+			expect(Math.abs(dropped.y - point.y)).toBeLessThan(40);
+			expect(await alex.locator("[data-canvas] [role='status']", { hasText: "Drop to add" }).count()).toBe(0);
+		}),
+		60_000,
+	);
+
+	test(
+		"each sees the other's cursor where it is",
+		journey("canvas-presence", both, async () => {
+			// Each is drawn at the same place on the canvas, whatever the other's pan and zoom.
+			const shown = async (from: Page, to: Page, at: { x: number; y: number }) => toScreen(toCanvas(at, await viewOf(from)), await viewOf(to));
+			const at = { x: area.x + 820, y: area.y + 240 };
+			await alex.mouse.move(at.x - 40, at.y - 40);
+			await alex.mouse.move(at.x, at.y, { steps: 5 });
+			const cursor = hannah.locator("[data-presence-cursor='Alex']");
+			await cursor.waitFor({ state: "attached", timeout: 5000 });
+			const his = await shown(alex, hannah, at);
+			await until("alex's cursor on hannah's screen", () => cursor.locator("svg").boundingBox(), (b) => !!b && Math.abs(b.x - his.x) < 4 && Math.abs(b.y - his.y) < 4);
+			expect(await cursor.innerText()).toContain("Alex");
+
+			const hers = { x: area.x + 500, y: area.y + 600 };
+			await hannah.mouse.move(hers.x, hers.y, { steps: 3 });
+			const other = alex.locator("[data-presence-cursor='Hannah']");
+			await other.waitFor({ state: "attached", timeout: 5000 });
+			const seen = await shown(hannah, alex, hers);
+			await until("hannah's cursor on alex's screen", () => other.locator("svg").boundingBox(), (b) => !!b && Math.abs(b.x - seen.x) < 4 && Math.abs(b.y - seen.y) < 4);
+			expect(await other.innerText()).toContain("Hannah");
+		}),
+		60_000,
+	);
+
+	test(
+		"the hand pans without moving blocks, ctrl+wheel zooms about the cursor, Fit brings everything into view",
+		journey("canvas-pan-zoom", both, async () => {
+			const free = await emptySpot(alex);
+			await alex.mouse.click(free.x, free.y);
+			await alex.getByRole("group", { name: "Zoom" }).getByTitle("Reset to 100%").click();
+			const start = await until("alex at 100%", () => viewOf(alex), (v) => v.zoom === 1);
+			const hers = await viewOf(hannah);
+			await alex.keyboard.press("h");
+			await until("hand mode", () => alex.locator("[data-canvas]").getAttribute("data-mode"), (m) => m === "hand");
+			const placed = await layout(alex);
+			// Starting on a block: with the hand that pans, it does not move the block.
+			const from = await grip(byId(alex, ids.brief));
+			await drag(alex, from, { x: from.x + 120, y: from.y + 80 });
+			await until("panned by the drag", () => viewOf(alex), (v) => v.x === start.x + 120 && v.y === start.y + 80 && v.zoom === 1);
+			expect(await layout(alex)).toEqual(placed);
+			expect(await layout(hannah)).toEqual(placed);
+			// No action bar with the hand.
+			expect(await alex.getByRole("toolbar", { name: "Block actions" }).count()).toBe(0);
+			await alex.keyboard.press("v");
+			await until("select mode", () => alex.locator("[data-canvas]").getAttribute("data-mode"), (m) => m === "select");
+
+			// Zoom about the cursor: the canvas point under it stays put.
+			const pivot = { x: 400, y: 300 };
+			const panned = await viewOf(alex);
+			await alex.mouse.move(area.x + pivot.x, area.y + pivot.y);
+			await alex.keyboard.down("Control");
+			await alex.mouse.wheel(0, -40);
+			await alex.keyboard.up("Control");
+			const zoomed = await until("zoomed in", () => viewOf(alex), (v) => v.zoom !== 1);
+			expect(zoomed.zoom).toBeGreaterThan(1);
+			expect(zoomed.zoom).toBeLessThanOrEqual(2);
+			const under = (v: { x: number; y: number; zoom: number }) => ({ x: (pivot.x - v.x) / v.zoom, y: (pivot.y - v.y) / v.zoom });
+			expect(Math.abs(under(panned).x - under(zoomed).x)).toBeLessThan(0.5);
+			expect(Math.abs(under(panned).y - under(zoomed).y)).toBeLessThan(0.5);
+			// Clamped at both ends.
+			await alex.keyboard.down("Control");
+			for (let i = 0; i < 12; i++) await alex.mouse.wheel(0, -400);
+			await until("clamped at 200%", () => viewOf(alex), (v) => v.zoom === 2);
+			for (let i = 0; i < 20; i++) await alex.mouse.wheel(0, 400);
+			await until("clamped at 25%", () => viewOf(alex), (v) => v.zoom === 0.25);
+			await alex.keyboard.up("Control");
+			// A plain wheel pans.
+			const small = await viewOf(alex);
+			await alex.mouse.wheel(30, 50);
+			await until("the wheel panned", () => viewOf(alex), (v) => v.x === small.x - 30 && v.y === small.y - 50 && v.zoom === 0.25);
+			await alex.getByRole("group", { name: "Zoom" }).getByTitle("Reset to 100%").click();
+			await until("back at 100%", () => viewOf(alex), (v) => v.zoom === 1);
+			// Hannah's view is her own.
+			expect(await viewOf(hannah)).toEqual(hers);
+
+			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+			await until(
+				"Fit shows every block inside the canvas",
+				() =>
+					alex.locator(TOP).evaluateAll((els) => {
+						const frame = document.querySelector("[data-canvas]")!.getBoundingClientRect();
+						return els.filter((el) => {
+							const r = el.getBoundingClientRect();
+							return r.left >= frame.left && r.top >= frame.top && r.right <= frame.right && r.bottom <= frame.bottom;
+						}).length;
+					}),
+				(inside) => inside === onCanvas,
+			);
+			expect(await topCount(alex)).toBe(onCanvas);
+		}),
+		60_000,
+	);
+
+	test(
+		"Expand opens the same live note; Esc closes it, Esc again clears the selection",
+		journey("canvas-expand", both, async () => {
+			await byId(alex, ids.brief).locator("h2").click();
+			const bar = byId(alex, ids.brief).getByRole("toolbar", { name: "Block actions" });
+			await bar.waitFor({ timeout: 5000 });
+			expect(await bar.getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Delete"]);
+			await bar.getByRole("button", { name: "Expand" }).click();
+			const overlay = alex.locator("[data-canvas] [role='dialog']");
+			await overlay.waitFor({ timeout: 5000 });
+			expect(await overlay.getAttribute("aria-label")).toStartWith("NOTE · Bulk select");
+			expect(await overlay.locator(".ProseMirror").innerText()).toContain("ALEX-WAS-HERE");
+			// It is the same text: typing here reaches hannah's canvas.
+			await overlay.getByRole("button", { name: "+ To-do" }).click();
+			// The new to-do takes the caret a frame later; typing waits for it.
+			await until(
+				"the caret is in the new to-do",
+				() =>
+					overlay.locator(".ProseMirror").evaluate((el) => {
+						const item = el.querySelector("ul[data-type='taskList'] li:last-child");
+						return document.activeElement === el && !!item && item.contains(getSelection()?.focusNode ?? null);
+					}),
+				Boolean,
+			);
+			await alex.keyboard.type("EXPANDED-TODO");
+			await until("hannah sees what was typed in Expand", () => byId(hannah, ids.brief).innerText(), (t) => t.includes("EXPANDED-TODO"));
+			await alex.keyboard.press("Escape");
+			await until("Esc closed Expand", () => overlay.count(), (n) => n === 0);
+			await alex.keyboard.press("Escape");
+			await until("selection cleared", () => selectionBar(alex), (t) => t.includes("NO SELECTION"));
+		}),
+		60_000,
+	);
+
+	test(
+		"after everyone leaves and comes back the canvas is the same, and the runner holds it as files",
+		journey("canvas-reload", both, async () => {
+			const texts = async (page: Page) => (await page.locator(TOP).allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).sort();
+			await alex.getByRole("group", { name: "Zoom" }).getByTitle("Reset to 100%").click();
+			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+			// Fit mounts every block; the canvas only keeps what is near the view in the page.
+			await until("every block is in the page", () => topCount(alex), (n) => n === onCanvas);
+			const before = { layout: await layout(alex), texts: await texts(alex) };
+
+			// The runner holds it: notes are markdown files in the workspace home, the blocks are in its metadata.
+			await until("the edited note is a file on the runner", () => runnerFiles("**/canvas/*.md"), (all) => all.some((c) => c.includes("ALEX-WAS-HERE") && c.includes("HANNAH-TOO") && c.includes("- [ ] EXPANDED-TODO")), 15_000);
+			expect((await runnerFiles("**/canvas/*.md")).some((c) => c.includes("## Pasted heading"))).toBe(true);
+			const moved = await posOf(alex, ids.code);
+			await until(
+				"the runner's metadata has the note inside its context and the block where it was left",
+				runnerBlocks,
+				(blocks) => blocks.some((b) => b.id === ids.questions && b.parent === ids.rules) && blocks.some((b) => b.id === ids.code && b.x === moved.x && b.y === moved.y) && blocks.some((b) => b.type === "link" && b.title === "Design doc"),
+				15_000,
+			);
+			// Both uploads are finished image blocks there, and their bytes are files in the workspace.
+			for (const name of UPLOADS) {
+				const stored = (await until(`the runner's metadata has ${name}`, runnerBlocks, (blocks) => blocks.some((b) => b.type === "image" && b.title === name && !!b.file && !b.uploading), 15_000)).find((b) => b.type === "image" && b.title === name)!;
+				const onDisk = [...new Glob(`**/${stored.file}`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })];
+				expect(onDisk.length).toBe(1);
+				expect(Buffer.from(await Bun.file(onDisk[0]!).arrayBuffer()).toString("base64")).toBe(PNG);
+			}
+
+			await hannah.goto("about:blank");
+			await alex.goto("about:blank");
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
+			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+			await until("the same blocks at the same places", () => layout(alex), (l) => JSON.stringify(l) === JSON.stringify(before.layout));
+			await until("the same text", () => texts(alex), (t) => JSON.stringify(t) === JSON.stringify(before.texts));
+			for (const name of UPLOADS) await until(`${name} still loads`, () => decoded(alex, name), (w) => w > 0, 20_000);
+			await hannah.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
+		}),
+		90_000,
+	);
+
+	test(
+		"a viewer's canvas is read-only and still follows along",
+		journey("canvas-viewer", both, async () => {
+			await setRole(e2e, "hannah", "viewer");
+			await hannah.reload({ waitUntil: "domcontentloaded" });
+			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
+			await until("the read-only pill", () => hannah.locator("[data-canvas-status]").innerText().catch(() => ""), (t) => t.includes("Read-only"));
+			for (const name of ["+ Block", "Upload", "Link", "Repo", "Context"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
+			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
+
+			// She can select and look, not move, delete, edit or resize.
+			const start = await posOf(hannah, ids.thread);
+			const box = await boxOf(byId(hannah, ids.thread));
+			await drag(hannah, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 200, y: box.y + 100 });
+			expect(await posOf(hannah, ids.thread)).toEqual(start);
+			expect(await selectionOf(hannah)).toEqual([ids.thread]);
+			expect(await byId(hannah, ids.thread).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI"]);
+			const count = await topCount(hannah);
+			await hannah.keyboard.press("Delete");
+			await byId(hannah, ids.brief).locator("h2").dblclick();
+			expect(await hannah.getByRole("button", { name: /^Resize from/ }).count()).toBe(0);
+
+			// Still live: what Alex does arrives. By then her Delete and double-click would have had their effect too.
+			await byId(alex, ids.thread).click({ position: { x: 100, y: 12 } });
+			await alex.keyboard.press("Shift+ArrowRight");
+			await until("the viewer follows", () => posOf(hannah, ids.thread), (p) => p.x === start.x + 10);
+			expect(await editable(hannah, ids.brief)).toBe("false");
+			expect(await topCount(hannah)).toBe(count);
+			expect(await byId(alex, ids.thread).count()).toBe(1);
+			expect(await posOf(alex, ids.thread)).toEqual({ x: start.x + 10, y: start.y });
+
+			// Editor again: the tools come back.
+			await setRole(e2e, "hannah", "editor");
+			await hannah.reload({ waitUntil: "domcontentloaded" });
+			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
+			await until("tools enabled again", () => tools(hannah).getByRole("button", { name: "+ Block" }).isDisabled(), (disabled) => !disabled);
+			expect(await hannah.locator("[data-canvas-status]").count()).toBe(0);
+		}),
+		90_000,
+	);
+});
+
+test("the canvas logged no errors", () => {
+	expect(e2e.errors).toEqual([]);
+});

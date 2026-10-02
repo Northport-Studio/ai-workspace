@@ -278,7 +278,7 @@
 
 <Demo name="ChatMessage" note="user, other author, assistant text, markdown, streaming, log tones">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
-		<ChatMessage role="assistant" text={'Workspace agent. Select blocks and use "Create spec" to start a container, or ask me about anything on the canvas.'} />
+		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each container has its own agent and chat." />
 		<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
 		<ChatMessage role="user" author="Hannah Lee" text="And make sure shift-click selects a range." />
 		<ChatMessage role="log" time="09:10" text="spec.md locked · 2 worktrees created" tone="accent" />
@@ -456,11 +456,14 @@
 	<FooterButton label="syncing" dot="amber" onclick={() => {}} />
 </Demo>
 
-<Demo name="HistoryList" note="head row tinted; Revert on older commits; loading; empty">
+<Demo name="HistoryList" note="head row tinted; Revert on older commits; a viewer (no Revert); loading; empty">
 	<div class="w-[380px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[8px] shadow-popover">
 		<HistoryList {commits} onrevert={(sha) => (reverted = sha)} />
 	</div>
 	<div class="flex w-[300px] flex-col gap-[10px] self-start">
+		<div class="rounded-[12px] border border-line-2 bg-surface-3 p-[8px]">
+			<HistoryList {commits} canRevert={false} onrevert={() => {}} />
+		</div>
 		<div class="rounded-[12px] border border-line-2 bg-surface-3 p-[8px]">
 			<HistoryList commits={[]} loading onrevert={() => {}} />
 		</div>
@@ -565,7 +568,7 @@
 	<PageHeader title="Settings" />
 </Demo>
 
-<Demo name="WorkspaceCard" note="online, agent working, read-only (75%), empty, long title" column>
+<Demo name="WorkspaceCard" note="online, agent working, read-only (75%), long title, being set up, setup failed" column>
 	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
 		<WorkspaceCard href="#WorkspaceCard" title="Asset library" runner="northport-gpu-01" runnerOnline blocks={14} repos={3} containers={2} agentWorking updated="Edited 2m ago" />
 		<WorkspaceCard href="#WorkspaceCard" title="Billing" runner="horus-standard" runnerOnline blocks={9} repos={2} containers={1} agentWorking={false} updated="Edited 1h ago" />
@@ -581,6 +584,8 @@
 			agentWorking
 			updated="Yesterday"
 		/>
+		<WorkspaceCard href="#WorkspaceCard" title="Billing portal" runner="northport-gpu-01" runnerOnline blocks={0} repos={0} containers={0} agentWorking={false} state="provisioning" updated="Setting up on northport-gpu-01…" />
+		<WorkspaceCard href="#WorkspaceCard" title="Mobile app" runner="horus-server-01" runnerOnline={false} blocks={0} repos={0} containers={0} agentWorking={false} state="error" updated="Setup failed: the runner could not create the workspace user" />
 	</div>
 </Demo>
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import type { OrgRole } from "@horus/shared";
-	import { Button, ConfirmDialog, MemberRow, Pill, Select, TextField, type SelectOption } from "@horus/shared/ui";
+	import { Button, ConfirmDialog, Pill, Select, SettingRow, TextField, type SelectOption } from "@horus/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { copyText, LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
 	import { getOrgState, type InviteRole, type Member } from "#lib/state/orgs.svelte.ts";
@@ -114,19 +114,18 @@
 		<h2 class="m-0 text-[18px] font-semibold leading-[normal]">Members</h2>
 		<p class="m-0 -mt-[6px] text-[13px] leading-[1.5] text-fg-3">Admins manage runners, repos, members and storage.</p>
 
-		<div class="flex flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[6px]">
-			{#each orgState.members as member, i (member.userId)}
-				<div class={i > 0 ? "border-t border-line-dim" : ""}>
-					<MemberRow name={member.name} email={member.email} seed={member.userId}>
-						{#snippet trailing()}
+		<!-- One row per person, as in the design: name, address, role. -->
+		<div class="contents" data-member-list>
+			{#each orgState.members as member (member.userId)}
+				<SettingRow label={member.name} description={member.email} value={orgState.isAdmin ? undefined : ROLE_LABEL[member.role]}>
+					{#if orgState.isAdmin || member.userId === me}
+						<div class="flex items-center gap-[8px]">
 							{#if canChangeRole(member)}
-								<Select size="sm" placeholder="Role for {member.name}" value={member.role} options={roleOptions} onchange={(role) => setRole(member, role as OrgRole)} />
+								<Select size="sm" label="Role for {member.name}" hideLabel value={member.role} options={roleOptions} onchange={(role) => setRole(member, role as OrgRole)} />
 							{:else if orgState.isAdmin}
 								<span title={isLastOwner(member) ? "An organization needs at least one owner" : "Only an owner can change this role"}>
-									<Select size="sm" disabled placeholder="Role for {member.name}" value={member.role} options={roleOptions} onchange={() => {}} />
+									<Select size="sm" disabled label="Role for {member.name}" hideLabel value={member.role} options={roleOptions} onchange={() => {}} />
 								</span>
-							{:else}
-								<span class="text-[12px] text-fg-4">{ROLE_LABEL[member.role]}</span>
 							{/if}
 							{#if member.userId === me}
 								<span title={isLastOwner(member) ? "Transfer ownership before leaving" : undefined} class="inline-flex">
@@ -135,9 +134,9 @@
 							{:else if canRemove(member)}
 								<Button variant="ghost" size="xs" onclick={() => (removing = member)}>Remove</Button>
 							{/if}
-						{/snippet}
-					</MemberRow>
-				</div>
+						</div>
+					{/if}
+				</SettingRow>
 			{/each}
 		</div>
 

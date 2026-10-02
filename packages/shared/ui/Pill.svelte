@@ -29,7 +29,7 @@
 
 <span
 	class={cx(
-		"inline-flex flex-none items-center gap-[5px] whitespace-nowrap px-[7px] py-[2px] font-mono text-[10.5px] leading-[1.4]",
+		"inline-flex flex-none items-center gap-[5px] whitespace-nowrap px-[7px] py-[2px] font-mono text-[10.5px]",
 		round ? "rounded-full" : "rounded-[5px]",
 		TONES[tone],
 		klass,

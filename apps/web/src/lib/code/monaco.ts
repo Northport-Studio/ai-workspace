@@ -35,6 +35,14 @@ const WORKERS: Record<string, new () => Worker> = {
 	getWorker: (_id, label) => new (WORKERS[label] ?? EditorWorker)(),
 };
 
+// Disposing an editor while it is still working (leaving the page mid-load) makes Monaco reject that
+// work with a "Canceled" error nobody is waiting for. It is not a failure; keep it out of the console.
+if (typeof window !== "undefined") {
+	window.addEventListener("unhandledrejection", (event) => {
+		if ((event.reason as { name?: string } | null)?.name === "Canceled") event.preventDefault();
+	});
+}
+
 // Files are edited one at a time, out of their project: imports cannot be resolved, so only syntax is checked.
 for (const defaults of [monaco.languages.typescript.typescriptDefaults, monaco.languages.typescript.javascriptDefaults]) {
 	defaults.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: false });

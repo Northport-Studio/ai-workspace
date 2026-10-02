@@ -121,7 +121,7 @@
 					<span class="text-[14px] font-medium">Keep deleted containers and archived workspaces for</span>
 					<span class="text-[12px] text-fg-4">Runtime is removed right away; files stay in the bucket until this runs out.</span>
 				</div>
-				<Select value={String(org?.retentionDays ?? 90)} options={RETENTION} onchange={setRetention} label="Retention" />
+				<Select class="[&>button]:py-[8px]" value={String(org?.retentionDays ?? 90)} options={RETENTION} onchange={setRetention} label="Retention" hideLabel />
 			</div>
 		</div>
 

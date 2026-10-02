@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { Banner, Button, ConfirmDialog, DangerRow, DialogBody, DialogFooter, DialogHeader, Modal, Select, TextField, ToggleRow, type SelectOption } from "@horus/shared/ui";
+	import type { CatalogAgent } from "#lib/state/agent-accounts.svelte.ts";
+	import { effortOptions, loadAgentCatalog, modelOptions, modelValue, pickModel, type AgentDefaults } from "#lib/state/agent-defaults.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { RunnersState } from "#lib/state/runners.svelte.ts";
 	import type { WorkspaceDto, WorkspacePatch, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -25,6 +27,16 @@
 	let deleteWorktrees = $state(workspace.deleteWorktreesWhenDone);
 	// svelte-ignore state_referenced_locally
 	let useGpu = $state(workspace.useGpu);
+	// The agent that container agents and chats start with when a person has not picked one.
+	let catalog = $state.raw<CatalogAgent[]>([]);
+	void loadAgentCatalog().then(
+		(agents) => (catalog = agents),
+		() => {},
+	);
+	// svelte-ignore state_referenced_locally
+	let agentDefaults = $state.raw<AgentDefaults>({ defaultAgent: workspace.defaultAgent, defaultModel: workspace.defaultModel, defaultEffort: workspace.defaultEffort });
+	const modelChoices = $derived(modelOptions(catalog, "No default · each person picks", agentDefaults));
+	const effortChoices = $derived(effortOptions(catalog, agentDefaults.defaultAgent));
 	let saving = $state(false);
 	let error = $state<string | null>(null);
 	/** Runner picked in the select, waiting for the move to be confirmed. */
@@ -54,6 +66,7 @@
 		if (trimmed && trimmed !== workspace.name) patch.name = trimmed;
 		if (deleteWorktrees !== workspace.deleteWorktreesWhenDone) patch.deleteWorktreesWhenDone = deleteWorktrees;
 		if (useGpu !== workspace.useGpu) patch.useGpu = useGpu;
+		if (agentDefaults.defaultAgent !== workspace.defaultAgent || agentDefaults.defaultModel !== workspace.defaultModel || agentDefaults.defaultEffort !== workspace.defaultEffort) Object.assign(patch, agentDefaults);
 		if (Object.keys(patch).length === 0) return onclose();
 		saving = true;
 		error = null;
@@ -101,8 +114,8 @@
 
 <Modal width={520} label="Workspace settings" onclose={() => !saving && onclose()}>
 	<div class="contents" data-dialog="workspace-settings">
-		<DialogHeader title="Workspace settings" />
-		<DialogBody>
+		<DialogHeader title="Workspace settings" gap={8} />
+		<DialogBody class="gap-[12px] pb-[14px] pt-[8px]">
 			{#if !canManage}
 				<p class="m-0 text-[12px] leading-[1.5] text-fg-4">Organization owners and admins can change these.</p>
 			{/if}
@@ -118,6 +131,24 @@
 			<div class="flex flex-col gap-[6px]">
 				<Select label="Runner" full value={workspace.runner?.id ?? ""} options={runnerOptions} placeholder="No runner" disabled={!canManage || moving} onchange={(value) => (moveTo = value)} />
 				<span class="text-[11.5px] text-fg-5">Moving copies files from persistent storage to the new runner. Containers restart.</span>
+			</div>
+			<div class="flex flex-col gap-[6px] text-[12.5px] text-fg-3" role="group" aria-label="Default model for agents" data-default-agent>
+				<span>Default model for agents</span>
+				<div class="flex flex-wrap gap-[8px]">
+					<Select
+						label="Default model"
+						hideLabel
+						class="min-w-[180px] flex-1"
+						value={modelValue(agentDefaults)}
+						options={modelChoices}
+						placeholder="No default · each person picks"
+						disabled={!canManage}
+						onchange={(value) => (agentDefaults = pickModel(catalog, value, agentDefaults.defaultEffort))}
+					/>
+					{#if effortChoices.length > 0}
+						<Select label="Default effort" hideLabel class="w-[150px] max-w-full" value={agentDefaults.defaultEffort ?? ""} options={effortChoices} disabled={!canManage} onchange={(value) => (agentDefaults = { ...agentDefaults, defaultEffort: value || null })} />
+					{/if}
+				</div>
 			</div>
 			<ToggleRow
 				title="Delete container worktrees when done"

@@ -36,7 +36,7 @@
 	<div class="flex items-center gap-[8px]">
 		<Badge class="px-[5px]!">{kind === "repo" ? "REPO" : "CONTEXT"}</Badge>
 		<span class="min-w-0 flex-1 text-[13px] font-semibold">{title}</span>
-		<button type="button" aria-label="Cancel" class="border-none bg-transparent text-fg-4 hover:text-fg" onclick={() => oncancel()}>×</button>
+		<button type="button" aria-label="Cancel" class="border-none bg-transparent px-[6px] py-[1px] font-sans text-[13.33px] text-fg-4 hover:text-fg" onclick={() => oncancel()}>×</button>
 	</div>
 	{#if loading}
 		<span class="flex items-center gap-[8px] px-[2px] py-[6px] text-[11px] text-fg-4"><Spinner size={10} />Loading…</span>
@@ -59,7 +59,7 @@
 			value={newValue}
 			placeholder={newPlaceholder}
 			aria-label={newPlaceholder}
-			class="min-w-0 flex-1 rounded-[7px] border border-line-2 bg-input px-[9px] py-[7px] text-[12px] text-fg outline-none focus:border-accent/70"
+			class="min-w-0 flex-1 rounded-[7px] border border-line-2 bg-input px-[9px] py-[7px] text-[12px] text-fg outline-none placeholder:text-fg-4 focus:border-accent/70"
 			oninput={(e) => onnewinput(e.currentTarget.value)}
 			onkeydown={(e) => {
 				if (e.key === "Enter") oncreate();

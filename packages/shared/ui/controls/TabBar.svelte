@@ -42,7 +42,7 @@
 				onclick={() => !active && onchange(item.value)}
 				onkeydown={(e) => keydown(e, i)}
 				class={cx(
-					"flex-none whitespace-nowrap rounded-[6px] px-[10px] py-[4px] font-mono text-[11.5px] leading-[1.4] transition-colors duration-100",
+					"flex-none whitespace-nowrap rounded-[6px] px-[10px] py-[4px] font-mono text-[11.5px] transition-colors duration-100",
 					active ? "bg-hover-2 text-fg" : "text-fg-4 hover:text-fg",
 				)}
 			>

@@ -73,6 +73,29 @@ per open document and relays updates; the runner holds the authoritative copy,
 writes it to plain files, and commits. When an agent edits one of those files,
 the runner diffs the change back into the document so open editors follow.
 
+## Agents and containers
+
+An agent is a CLI that runs inside a box. The API queues chat messages,
+builds the prompt for a turn and opens an `agent.turn` stream to the
+workspace's runner; the runner starts the CLI in the workspace's or the
+container's box, converts its output to common events, and streams them
+back. Credentials for the sender's own agent account travel with the turn
+and are removed from the box when it ends. A container is a directory in the
+workspace home with its own box and one worktree per repository on
+`ctr/<slug>`; its status moves `creating → draft → ready → done`. Details:
+[agents.md](agents.md).
+
+Where the code is:
+
+| Concern | API | Runner |
+| --- | --- | --- |
+| Agent accounts, sign-in | `lib/agents.ts`, `v1/agent-accounts.ts` | `agent/login/*`, `agent/creds.ts` |
+| Chat turns | `lib/chat/{engine,prompt,context}.ts`, `v1/chats.ts` | `agent/turn.ts`, `agent/adapters/*` |
+| Containers | `lib/containers.ts`, `v1/containers.ts` | `container/lifecycle.ts` |
+| GitHub | `lib/github/*`, `v1/{github,repos,fs}.ts` | `git/*` |
+| Screenshots | `v1/screens.ts` | `screen.capture` in `runner.ts`, `docker/box/horus-shot.ts` |
+| Retention | `lib/retention.ts` | `trash.ts` |
+
 ## Storage
 
 Each org sets its own R2, S3 or GCS bucket (or uses the platform default).
@@ -86,10 +109,12 @@ period.
 
 | Boundary | Enforced by |
 | --- | --- |
-| Tenant (org / workspace) | every handler resolves scope from the row (`apps/api/src/lib/scope.ts`) |
+| Tenant (org / workspace) | every handler resolves scope from the row (`apps/api/src/lib/scope.ts`, `workspace-scope.ts`); checked route by route in `v1/authz.test.ts` |
 | Browser → API | session cookie, CORS allowlist, origin guard on writes and WS upgrades |
 | API → runner | runner token (stored hashed); each RPC checks the workspace lives on that runner |
 | Workspace → workspace | distinct POSIX uid per workspace, home mode 0700 |
 | Code → host | boxes: non-root uid, all capabilities dropped, no `docker.sock`, no privileged mode |
 | Paths | symlink-aware jail on every wire path |
 | Secrets | sealed at rest (AES-256-GCM), passed per call, redacted from logs |
+
+More in [security.md](security.md).

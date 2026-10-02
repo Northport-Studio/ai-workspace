@@ -20,6 +20,8 @@
 		/** `sm` is the inline role select (Share dialog); `md` the form select (settings). */
 		size?: "sm" | "md";
 		label?: string;
+		/** Keep `label` as the accessible name only (`aria-label`), without showing it. */
+		hideLabel?: boolean;
 		placeholder?: string;
 		/** Stretch to the container width. */
 		full?: boolean;
@@ -27,7 +29,7 @@
 		class?: string;
 	}
 
-	let { value, options, onchange, size = "md", label, placeholder = "Select…", full = false, disabled = false, class: klass = "" }: Props = $props();
+	let { value, options, onchange, size = "md", label, hideLabel = false, placeholder = "Select…", full = false, disabled = false, class: klass = "" }: Props = $props();
 
 	const uid = $props.id();
 	let trigger = $state<HTMLButtonElement | null>(null);
@@ -104,7 +106,7 @@
 </script>
 
 <span class={cx("flex-col gap-[6px] text-[12.5px] text-fg-3", full ? "flex w-full" : "inline-flex", klass)}>
-	{#if label}<span id="{uid}-label">{label}</span>{/if}
+	{#if label && !hideLabel}<span id="{uid}-label">{label}</span>{/if}
 	<button
 		bind:this={trigger}
 		type="button"
@@ -113,13 +115,15 @@
 		aria-expanded={open}
 		aria-controls="{uid}-list"
 		aria-activedescendant={open && active > -1 ? optionId(active) : undefined}
-		aria-labelledby={label ? `${uid}-label ${uid}-value` : undefined}
+		aria-labelledby={label && !hideLabel ? `${uid}-label ${uid}-value` : undefined}
+		aria-label={label && hideLabel ? label : undefined}
 		{disabled}
 		onclick={() => (open ? (open = false) : show())}
 		onkeydown={keydown}
 		class={cx(
-			"flex items-center justify-between gap-[8px] border bg-input text-left leading-[1.3] transition-colors duration-100",
-			size === "sm" ? "rounded-[6px] border-line-2 px-[8px] py-[5px] text-[12px] text-fg-2" : "rounded-[8px] border-line-3 px-[10px] py-[9px] text-[13px] text-fg",
+			// Line heights and the gap before the arrow give the box the size of the design's native selects (30px and 39px tall).
+			"flex items-center justify-between gap-[16px] border bg-input text-left transition-colors duration-100",
+			size === "sm" ? "rounded-[6px] border-line-2 px-[8px] py-[5px] text-[12px] leading-[18px] text-fg-2" : "rounded-[8px] border-line-3 px-[10px] py-[9px] text-[13px] leading-[19px] text-fg",
 			open && "border-accent/70",
 			disabled && "opacity-60",
 		)}
@@ -137,8 +141,8 @@
 		id="{uid}-list"
 		role="listbox"
 		tabindex="-1"
-		aria-labelledby={label ? `${uid}-label` : undefined}
-		aria-label={label ? undefined : placeholder}
+		aria-labelledby={label && !hideLabel ? `${uid}-label` : undefined}
+		aria-label={label ? (hideLabel ? label : undefined) : placeholder}
 		onmousedown={(e) => e.preventDefault()}
 		class="z-[60] flex max-h-[280px] flex-col overflow-auto rounded-[10px] border border-line-3 bg-surface-4 p-[5px] shadow-menu"
 	>

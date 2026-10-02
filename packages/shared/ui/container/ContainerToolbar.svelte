@@ -66,12 +66,13 @@
 	{#if ontitle}
 		<!-- Sized by its text (the hidden twin), so the pills after it sit where they do beside a plain title. -->
 		<span class="inline-grid min-w-0 max-w-full text-[15px] font-semibold">
-			<span class="invisible col-start-1 row-start-1 truncate whitespace-pre px-[1px]" aria-hidden="true">{(draft ?? title) || " "}</span>
+			<span class="invisible col-start-1 row-start-1 truncate whitespace-pre" aria-hidden="true">{(draft ?? title) || " "}</span>
 			<input
 				value={draft ?? title}
 				aria-label="Container title"
 				maxlength="80"
-				class="col-start-1 row-start-1 w-full min-w-0 truncate rounded-[4px] border-none bg-transparent p-0 px-[1px] font-semibold text-fg outline-none hover:bg-white/4 focus:bg-input"
+				size="1"
+				class="col-start-1 row-start-1 w-full min-w-0 truncate rounded-[4px] border-none bg-transparent p-0 font-semibold text-fg outline-none hover:bg-white/4 focus:bg-input"
 				oninput={(e) => (draft = e.currentTarget.value)}
 				onblur={commitTitle}
 				onkeydown={titleKey}

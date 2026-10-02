@@ -53,7 +53,6 @@
 </script>
 
 <script lang="ts">
-	import Icon from "../Icon.svelte";
 	import { tick } from "svelte";
 	import { cx } from "../cx.ts";
 
@@ -122,7 +121,7 @@
 		<button type="button" class={cx(TOOL, "italic")} aria-label="Italic" title="Italic" onclick={() => format("italic")}>I</button>
 		<button type="button" class={TOOL} onclick={() => format("list")}>• List</button>
 		<button type="button" class={TOOL} onclick={() => format("mention")}>@ Block</button>
-		<button type="button" class={TOOL} onclick={() => onattach()}><span class="inline-flex items-center gap-[5px]"><Icon name="paperclip" size={12} />Attach</span></button>
+		<button type="button" class={TOOL} onclick={() => onattach()}>📎 Attach</button>
 	</div>
 	<textarea
 		bind:this={field}
@@ -130,7 +129,7 @@
 		{placeholder}
 		{value}
 		aria-label="Instructions"
-		class="box-border w-full resize-none border-none bg-transparent p-[11px] text-[13.5px] leading-[1.6] text-fg outline-none"
+		class="box-border w-full resize-none border-none bg-transparent p-[11px] text-[13.5px] leading-[1.6] text-fg outline-none placeholder:text-fg-4"
 		oninput={(e) => oninput(e.currentTarget.value)}
 		onpaste={paste}
 	></textarea>
@@ -138,11 +137,11 @@
 		<div class="flex flex-wrap gap-[5px] px-[10px] pb-[10px]">
 			{#each attachments as attachment (attachment.id)}
 				<span class="flex items-center gap-[6px] rounded-[5px] bg-hover py-[3px] pr-[4px] pl-[8px] font-mono text-[11px] text-fg-2">
-					<Icon name="paperclip" size={11} class="flex-none" /><span class="max-w-[220px] truncate">{attachment.name}</span>
+					<span class="max-w-[220px] truncate">📎 {attachment.name}</span>
 					{#if attachment.progress !== undefined && attachment.progress < 1}
 						<span class="text-fg-5">{Math.round(attachment.progress * 100)}%</span>
 					{/if}
-					<button type="button" class="border-none bg-transparent px-[3px] py-0 text-inherit hover:text-fg" aria-label="Remove {attachment.name}" onclick={() => onremoveattachment(attachment.id)}>×</button>
+					<button type="button" class="border-none bg-transparent px-[3px] py-0 font-sans text-[13.33px] text-inherit hover:text-fg" aria-label="Remove {attachment.name}" onclick={() => onremoveattachment(attachment.id)}>×</button>
 				</span>
 			{/each}
 		</div>

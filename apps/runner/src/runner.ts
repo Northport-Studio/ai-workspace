@@ -1,3 +1,4 @@
+import { isValidContainerSlug } from "@horus/shared";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { RootRef, WorkspaceAccount } from "@horus/shared/protocol";
@@ -16,7 +17,7 @@ import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot } from "./fs/jail.ts";
 import { isValidRepoSlug, repoDir, resolveRoot } from "./fs/layout.ts";
 import { ensureDir, listDir, movePath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
-import { GitOps, HORUS_AUTHOR } from "./git/ops.ts";
+import { assertBranch, GitOps, HORUS_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log } from "./log.ts";
@@ -26,6 +27,7 @@ import { PtyRegistry } from "./pty/session.ts";
 import { type ApiChannel, RpcError, RpcRegistry } from "./rpc.ts";
 import { stateFile } from "./state.ts";
 import { SyncEngine } from "./sync/engine.ts";
+import { sweepDirectory } from "./trash.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
 
@@ -312,6 +314,19 @@ export class Runner {
 		r.method("history.save", async (p) => ({ sha: await this.docs.save(p, p.message ?? "", p.author) }));
 		r.method("history.restore", async (p) => ({ sha: await this.docs.restore(p, p.sha, p.author) }));
 		r.method("history.status", (p) => this.docs.status(p));
+		r.method("history.push", async (p) => {
+			const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container ?? undefined });
+			let url: URL;
+			try {
+				url = new URL(p.url);
+			} catch {
+				throw new RpcError("invalid_url", "invalid remote url");
+			}
+			if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "the history remote must use https");
+			if (url.username || url.password) throw new RpcError("invalid_url", "credentials do not belong in the remote url");
+			await this.git.run(spec, root, ["push", "-q", url.toString(), `HEAD:refs/heads/${assertBranch(p.branch)}`], { auth: p.auth, timeoutMs: 5 * 60_000 });
+			return { ok: true as const };
+		});
 
 		r.method("workspace.restore", async (p) => {
 			const account = this.account(p.workspaceId);
@@ -435,6 +450,7 @@ export class Runner {
 		r.stream("agent.turn", async (p, stream) => {
 			const account = this.account(p.workspaceId);
 			const container = p.container ?? null;
+			if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
 			const spec = await this.boxes.ensure(this.boxes.spec(account, container));
 			this.runOwners.set(spec.runDir, account);
 			const release = this.boxes.hold(spec.id);
@@ -511,6 +527,21 @@ export class Runner {
 		this.sync.schedule(account);
 	}
 
+	private housekeeping: ReturnType<typeof setInterval> | null = null;
+
+	/** Empties trash and old archives now and every hour. */
+	private startHousekeeping(): void {
+		if (this.housekeeping) return;
+		const dirs = paths(this.config);
+		const run = () => {
+			sweepDirectory(dirs.trash, this.config.trashHours * 3600_000);
+			sweepDirectory(dirs.archive, this.config.archiveDays * 24 * 3600_000);
+		};
+		run();
+		this.housekeeping = setInterval(run, 3600_000);
+		this.housekeeping.unref?.();
+	}
+
 	/** What this machine offers. Boxes only ask for the GPU when there is one Docker can hand over. */
 	private async capabilities() {
 		const found = await detectCapabilities(this.config);
@@ -536,12 +567,15 @@ export class Runner {
 		this.link = link;
 		link.start();
 		this.boxes.startIdleSweeper();
+		this.startHousekeeping();
 		return link;
 	}
 
 	async stop(): Promise<void> {
 		this.link?.stop();
 		this.boxes.stopSweeper();
+		if (this.housekeeping) clearInterval(this.housekeeping);
+		this.housekeeping = null;
 		this.logins.stop();
 		this.docs.stop();
 		this.sync.stop();

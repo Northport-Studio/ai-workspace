@@ -224,19 +224,22 @@ export class DocStore {
 		const changes: string[] = [];
 		let moved = 0;
 		const seen = new Set<string>();
+		/** The blocks with note titles filled in from their text. */
+		const titled: Block[] = [];
 
 		for (const block of blocks) {
 			seen.add(block.id);
 			let current = block;
 			if (block.type === "note") {
 				const markdown = fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id)));
-				if (this.write(entry, noteFilePath(block), markdown) && entry.metas.has(block.id)) changes.push(`Edited ${block.title || "note"}`);
+				if (this.write(entry, noteFilePath(block), markdown) && entry.metas.has(block.id)) changes.push(`Edited ${titleFromMarkdown(markdown, "") || "note"}`);
+				// The first line is kept as the note's title in its metadata file and in the offline copy, but never
+				// written back into the live block: a block is one value in the document, so a write from here
+				// would race with (and could undo) someone moving or resizing it at the same moment.
 				const title = titleFromMarkdown(markdown, "");
-				if (title !== block.title) {
-					current = { ...block, title };
-					doc.transact(() => blocksMap(doc).set(block.id, current), "runner");
-				}
+				if (title !== block.title) current = { ...block, title };
 			}
+			titled.push(current);
 			const serialized = JSON.stringify(current);
 			const previous = entry.metas.get(block.id);
 			if (previous === serialized) continue;
@@ -277,7 +280,7 @@ export class DocStore {
 			version: 1,
 			docId: entry.id,
 			updatedAt: new Date().toISOString(),
-			blocks: readBlocks(doc),
+			blocks: titled,
 			notes: Object.fromEntries(readBlocks(doc).filter((b) => b.type === "note").map((b) => [b.id, fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id)))])),
 			spec,
 		};
@@ -320,6 +323,8 @@ export class DocStore {
 			if (entry.files.get(rel) === hash(text)) continue;
 			entry.files.set(rel, hash(text));
 			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(block.id)), text, "file");
+			// In a container, a linked note changed on disk (by the agent) now differs from the workspace original.
+			if (entry.ref.container && block.origin && !block.localEdit) doc.transact(() => blocksMap(doc).set(block.id, { ...block, localEdit: true }), "file");
 		}
 
 		// A markdown file someone dropped into canvas/ becomes a note block.

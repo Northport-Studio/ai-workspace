@@ -49,9 +49,11 @@ describe("canvas document on the runner", () => {
 		await until(() => existsSync(join(home, "canvas", `${note.id}.md`)) && lastDirty()?.changes.length >= 2, 4000, "materialize");
 		expect(readFileSync(join(home, "canvas", `${note.id}.md`), "utf8")).toBe("# Bulk select\n\n- [ ] Shift-click selects a range\n");
 		const meta = JSON.parse(readFileSync(join(home, ".horus", "canvas", `${note.id}.json`), "utf8"));
-		expect(meta).toMatchObject({ type: "note", x: 40, y: 60, by: "Alex" });
-		// The runner caches the title from the first line and tells the replica.
-		await until(() => getBlock(replica, note.id)?.type === "note" && (getBlock(replica, note.id) as { title: string }).title === "Bulk select", 4000, "title");
+		// The first line is the note's title in its metadata file…
+		expect(meta).toMatchObject({ type: "note", x: 40, y: 60, by: "Alex", title: "Bulk select" });
+		// …but the runner never writes it into the live block: that write could undo a move made at the same moment.
+		await Bun.sleep(150);
+		expect((getBlock(replica, note.id) as { title: string }).title).toBe("");
 		expect(lastDirty().changes).toContain("Added Support thread #4471");
 		expect(lastDirty().blocks).toBe(2);
 	});

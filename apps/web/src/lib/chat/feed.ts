@@ -40,5 +40,11 @@ export function clockTime(iso: string): string {
 	return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 }
 
-/** The file name of an attachment path. */
-export const fileName = (path: string): string => path.split("/").pop() || path;
+/**
+ * The name a file was uploaded with. Uploads are stored as `<8 characters>-<name>`
+ * (`.horus/attachments/jknh2wdf-notes.txt`) so two files with one name do not collide.
+ */
+export function fileName(path: string): string {
+	const name = path.split("/").pop() || path;
+	return /(^|\/)(\.horus\/attachments|uploads)\//.test(path) ? name.replace(/^[a-z0-9]{8}-(?=.)/, "") : name;
+}

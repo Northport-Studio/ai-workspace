@@ -38,14 +38,14 @@
 			style="padding-left:{6 + node.depth * 14}px"
 		>
 			{#if readonly}
-				<span class={cx("flex-none px-[2px]", node.highlighted ? "text-star" : "text-fg-7")} title={node.highlighted ? "Highlighted" : undefined}>{node.highlighted ? "★" : "☆"}</span>
+				<span class={cx("flex-none px-[2px] font-sans text-[13.33px]", node.highlighted ? "text-star" : "text-fg-7")} title={node.highlighted ? "Highlighted" : undefined}>{node.highlighted ? "★" : "☆"}</span>
 			{:else}
 				<button
 					type="button"
 					title="Highlight"
 					aria-label={node.highlighted ? `Remove highlight from ${node.name}` : `Highlight ${node.name}`}
 					aria-pressed={node.highlighted}
-					class={cx("flex-none border-none bg-transparent px-[2px] py-0", node.highlighted ? "text-star" : "text-fg-7 hover:text-fg-3")}
+					class={cx("flex-none border-none bg-transparent px-[2px] py-0 font-sans text-[13.33px]", node.highlighted ? "text-star" : "text-fg-7 hover:text-fg-3")}
 					onclick={() => onstar(node.path)}
 				>
 					{node.highlighted ? "★" : "☆"}
