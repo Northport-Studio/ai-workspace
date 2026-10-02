@@ -190,7 +190,7 @@ export class Runner {
 	private registerHandlers(): void {
 		const r = this.registry;
 
-		r.method("runner.info", () => detectCapabilities(this.config));
+		r.method("runner.info", () => this.capabilities());
 
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
 		r.method("workspace.status", (p) => {
@@ -407,6 +407,30 @@ export class Runner {
 		r.method("container.copyBlocks", async (p) => ({ copied: await copyBlocks(this.containerDeps(), this.account(p.workspaceId), p.slug, p.direction, p.blockIds) }));
 		r.method("container.status", (p) => containerStatus(this.containerDeps(), this.account(p.workspaceId), p.slug, p.repos));
 
+		r.method("screen.capture", async (p) => {
+			const { account, root } = this.located({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container });
+			if (p.mode === "url" && !/^https?:\/\//i.test(p.url ?? "")) throw new RpcError("invalid_url", "A screenshot needs an http(s) URL.");
+			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
+			ensureDir(root, "uploads", this.owner(account));
+			const path = `uploads/screenshot-${new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-")}.png`;
+			const argv = ["bun", join(this.driver.toolsDir, "horus-shot.ts"), p.mode, ...(p.mode === "url" ? [p.url!, "--viewport", `${p.width}x${p.height}`, ...(p.fullPage ? ["--full-page"] : [])] : []), "-o", join(root, path)];
+			const release = this.boxes.hold(spec.id);
+			try {
+				const res = await runInBox(this.driver, spec, argv, { cwd: root, timeoutMs: 90_000 });
+				const line = res.stdout.trim().split("\n").at(-1) ?? "";
+				let report: { ok?: boolean; error?: string; width?: number; height?: number; warnings?: string[] } = {};
+				try {
+					report = JSON.parse(line);
+				} catch {
+					// Not JSON: the tool itself failed to run; stderr says why.
+				}
+				if (!report.ok) throw new RpcError("capture_failed", report.error ?? (res.stderr.trim().split("\n").at(-1) || "The screenshot could not be taken.").slice(0, 300));
+				this.api.emit("fs.changed", { workspaceId: account.workspaceId, container: p.container ?? null, paths: [path] });
+				return { path, width: report.width ?? 0, height: report.height ?? 0, warnings: report.warnings ?? [] };
+			} finally {
+				release();
+			}
+		});
 
 		r.stream("agent.turn", async (p, stream) => {
 			const account = this.account(p.workspaceId);
@@ -487,13 +511,20 @@ export class Runner {
 		this.sync.schedule(account);
 	}
 
+	/** What this machine offers. Boxes only ask for the GPU when there is one Docker can hand over. */
+	private async capabilities() {
+		const found = await detectCapabilities(this.config);
+		this.boxes.gpuAvailable = found.gpu.length > 0;
+		return found;
+	}
+
 	/** Connects to the API and serves until stopped. */
 	connect(apiUrl: string, token: string, options: { onFatal?: (reason: string) => void; backoffMinMs?: number } = {}): Link {
 		const link = new Link({
 			apiUrl,
 			token,
 			registry: this.registry,
-			capabilities: () => detectCapabilities(this.config),
+			capabilities: () => this.capabilities(),
 			onConnected: () => {
 				this.api = link;
 			},

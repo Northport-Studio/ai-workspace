@@ -53,6 +53,8 @@ export function buildRunArgs(spec: BoxSpec, image: string): string[] {
 	if (spec.limits.memory) args.push("--memory", spec.limits.memory);
 	if (spec.limits.cpus) args.push("--cpus", spec.limits.cpus);
 	if (spec.gpu) args.push("--gpus", "all", "-e", "NVIDIA_DRIVER_CAPABILITIES=all");
+	// Opt-in on desktop runners: windows opened in the box appear on the machine's own screen.
+	if (spec.hostDisplay) args.push("-v", "/tmp/.X11-unix:/tmp/.X11-unix", "-e", `DISPLAY=${spec.hostDisplay}`);
 	for (const [key, value] of Object.entries(spec.env)) args.push("-e", `${key}=${value}`);
 	args.push(image, "sleep", "infinity");
 	return args;

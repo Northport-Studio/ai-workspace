@@ -20,6 +20,8 @@ export interface RunnerConfig {
 	/** Lets the process driver start. It runs commands with no isolation. */
 	unsafeNoIsolation: boolean;
 	enableFakeAgent: boolean;
+	/** Desktop runners only: boxes use the machine's own X display instead of a virtual one. Weakens isolation. */
+	shareHostDisplay: boolean;
 }
 
 const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true";
@@ -41,6 +43,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		token: env.HORUS_RUNNER_TOKEN ?? persisted?.token ?? null,
 		unsafeNoIsolation: flag(env.HORUS_UNSAFE_NO_ISOLATION),
 		enableFakeAgent: flag(env.HORUS_ENABLE_FAKE_AGENT),
+		shareHostDisplay: flag(env.HORUS_SHARE_HOST_DISPLAY),
 	};
 	if (config.driver === "process" && !config.unsafeNoIsolation) {
 		throw new Error(

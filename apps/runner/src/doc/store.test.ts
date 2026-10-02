@@ -174,6 +174,8 @@ describe("hostile paths", () => {
 			await t.call("fs.write", { root: { workspaceId: WS, scope: "workspace" }, path: "notes.txt", content: "hello", encoding: "utf8" });
 			expect(t.call("fs.write", { root: { workspaceId: WS, scope: "workspace" }, path: "uploads-link.txt", content: "overwritten", encoding: "utf8" })).rejects.toThrow();
 			expect(read(join(outside, "secret.txt"), "utf8")).toBe("TOP SECRET");
+			// A container slug that is a path is refused wherever it arrives.
+			expect(() => t.runner.boxes.spec(t.runner.accounts.lookup(WS)!, "../../etc")).toThrow(/invalid container/);
 		} finally {
 			await t.stop();
 		}

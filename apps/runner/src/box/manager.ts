@@ -1,7 +1,10 @@
 import { join } from "node:path";
+import { isValidContainerSlug } from "@horus/shared";
 import type { WorkspaceAccount } from "@horus/shared/protocol";
+import { RpcError } from "../rpc.ts";
 import type { RunnerConfig } from "../config.ts";
 import { log } from "../log.ts";
+import { stateFile, type StateFile } from "../state.ts";
 import type { BoxDriver, BoxSpec } from "./driver.ts";
 
 export const workspaceBoxId = (workspaceId: string) => `ws-${workspaceId}`;
@@ -19,13 +22,39 @@ export class BoxManager {
 	private readonly specs = new Map<string, BoxSpec>();
 	private sweeper: ReturnType<typeof setInterval> | null = null;
 	onStatus?: (spec: BoxSpec, running: boolean) => void;
+	/** Which workspaces asked for the GPU. Kept on disk so a box restarted after an idle stop comes back the same. */
+	private readonly prefs: StateFile<{ gpu: Record<string, boolean> }>;
+	/** Set once the machine's capabilities are known; without a usable GPU the preference is ignored. */
+	gpuAvailable = false;
 
 	constructor(
-		private readonly config: Pick<RunnerConfig, "dataDir" | "boxIdleMinutes">,
+		private readonly config: Pick<RunnerConfig, "dataDir" | "boxIdleMinutes"> & Partial<Pick<RunnerConfig, "shareHostDisplay">>,
 		readonly driver: BoxDriver,
-	) {}
+	) {
+		this.prefs = stateFile(join(config.dataDir, "state"), "boxes", { gpu: {} });
+	}
+
+	/** Records whether a workspace's boxes get the GPU. Returns true when that changed. */
+	setGpu(workspaceId: string, on: boolean): boolean {
+		if (!!this.prefs.get().gpu[workspaceId] === on) return false;
+		this.prefs.update((v) => {
+			if (on) v.gpu[workspaceId] = true;
+			else delete v.gpu[workspaceId];
+		});
+		return true;
+	}
+
+	/** Stops every running box of a workspace; each starts again, with current settings, when next needed. */
+	async stopWorkspace(workspaceId: string): Promise<void> {
+		for (const spec of [...this.specs.values()].filter((s) => s.workspaceId === workspaceId)) {
+			if ((this.busy.get(spec.id) ?? 0) > 0) continue;
+			await this.stop(spec.id).catch((err) => log.warn("box_stop_failed", { boxId: spec.id, error: String(err) }));
+		}
+	}
 
 	spec(account: WorkspaceAccount, container: string | null, options: { gpu?: boolean } = {}): BoxSpec {
+		// The slug becomes a directory under the home and part of a container name: checked here, whoever asks.
+		if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
 		const id = container ? containerBoxId(account.workspaceId, container) : workspaceBoxId(account.workspaceId);
 		return {
 			id,
@@ -39,7 +68,8 @@ export class BoxManager {
 			home: account.home,
 			workdir: container ? join(account.home, container) : account.home,
 			runDir: join(this.config.dataDir, "run", id),
-			gpu: !!options.gpu,
+			gpu: this.gpuAvailable && (options.gpu ?? !!this.prefs.get().gpu[account.workspaceId]),
+			hostDisplay: this.config.shareHostDisplay && process.env.DISPLAY ? process.env.DISPLAY : undefined,
 			env: { HORUS_WORKSPACE: account.workspaceId, ...(container ? { HORUS_CONTAINER: container } : {}) },
 			limits: {},
 		};

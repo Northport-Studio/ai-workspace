@@ -8,6 +8,7 @@
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import GitView from "#lib/code/GitView.svelte";
 	import { rootKey, type CodeRoot } from "#lib/code/roots.ts";
+	import ScreenshotButton from "#lib/container/ScreenshotButton.svelte";
 	import SpecPane from "#lib/container/SpecPane.svelte";
 	import { ContainerView, SPEC_MAX, SPEC_MIN } from "#lib/container/view.svelte.ts";
 	import { agentLine } from "#lib/state/containers.svelte.ts";
@@ -181,6 +182,9 @@
 {/snippet}
 
 {#snippet toolbarActions()}
+	{#if container && canEdit && container.status !== "creating"}
+		<ScreenshotButton workspaceId={container.workspaceId} container={container.slug} />
+	{/if}
 	{#if tab === "files" && roots.length > 1}
 		<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={roots} class="w-[190px] max-w-full" onchange={(value) => goto(hrefFor("files", value))} />
 	{/if}

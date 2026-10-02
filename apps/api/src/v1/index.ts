@@ -12,6 +12,7 @@ import { registerHealthRoutes } from "./health.ts";
 import { registerInviteRoutes } from "./invites.ts";
 import { registerOrgRoutes } from "./orgs.ts";
 import { registerRunnerRoutes } from "./runners.ts";
+import { registerScreenRoutes } from "./screens.ts";
 import { registerStorageRoutes } from "./storage.ts";
 import { registerTestSupportRoutes } from "./test-support.ts";
 import { registerWorkspaceContentRoutes } from "./workspace-content.ts";
@@ -34,5 +35,6 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerChatRoutes(v1, deps);
 	registerContainerRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
+	registerScreenRoutes(v1, deps);
 	registerTestSupportRoutes(v1, deps);
 }

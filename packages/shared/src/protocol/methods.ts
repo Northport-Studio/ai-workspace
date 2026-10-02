@@ -88,7 +88,8 @@ export type BoxRef = z.infer<typeof BoxRef>;
 export const runnerMethods = {
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 
-	"workspace.provision": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), WorkspaceAccount),
+	/** `gpu` records whether this workspace's boxes get the machine's GPU; changing it restarts them. */
+	"workspace.provision": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string(), gpu: z.boolean().optional() }), WorkspaceAccount),
 	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable() })),
 
 	"box.ensure": defineMethod(BoxRef.extend({ gpu: z.boolean().optional() }), z.object({ boxId: z.string(), running: z.boolean() })),
@@ -171,6 +172,30 @@ export const runnerMethods = {
 	"container.copyBlocks": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()) }),
 		z.object({ copied: z.number().int() }),
+	),
+	/**
+	 * Takes a screenshot inside a box: of a URL (headless Chromium), or of the
+	 * box's virtual display. The PNG is written under `uploads/` of the
+	 * workspace or container.
+	 */
+	"screen.capture": defineMethod(
+		z.object({
+			workspaceId: z.string(),
+			container: z.string().optional(),
+			mode: z.enum(["url", "screen"]),
+			url: z.string().max(2000).optional(),
+			width: z.number().int().min(200).max(3840).default(1440),
+			height: z.number().int().min(200).max(2160).default(900),
+			fullPage: z.boolean().default(false),
+		}),
+		z.object({
+			/** Relative to the workspace or container directory. */
+			path: z.string(),
+			width: z.number().int(),
+			height: z.number().int(),
+			/** Problems noticed while capturing: a blank page, horizontal overflow, console errors. */
+			warnings: z.array(z.string()),
+		}),
 	),
 	/** Per-worktree branch state for a container. */
 	"container.status": defineMethod(

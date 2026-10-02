@@ -23,6 +23,8 @@
 	let name = $state(workspace.name);
 	// svelte-ignore state_referenced_locally
 	let deleteWorktrees = $state(workspace.deleteWorktreesWhenDone);
+	// svelte-ignore state_referenced_locally
+	let useGpu = $state(workspace.useGpu);
 	let saving = $state(false);
 	let error = $state<string | null>(null);
 	/** Runner picked in the select, waiting for the move to be confirmed. */
@@ -51,6 +53,7 @@
 		const trimmed = name.trim();
 		if (trimmed && trimmed !== workspace.name) patch.name = trimmed;
 		if (deleteWorktrees !== workspace.deleteWorktreesWhenDone) patch.deleteWorktreesWhenDone = deleteWorktrees;
+		if (useGpu !== workspace.useGpu) patch.useGpu = useGpu;
 		if (Object.keys(patch).length === 0) return onclose();
 		saving = true;
 		error = null;
@@ -123,6 +126,15 @@
 				disabled={!canManage}
 				onchange={(checked) => (deleteWorktrees = checked)}
 			/>
+			{#if workspace.runner?.gpu || workspace.useGpu}
+				<ToggleRow
+					title="Use the runner's GPU"
+					description="Containers start with the GPU attached. Changing this restarts them."
+					checked={useGpu}
+					disabled={!canManage || !workspace.runner?.online}
+					onchange={(checked) => (useGpu = checked)}
+				/>
+			{/if}
 			{#if canManage}
 				<DangerRow title="Archive workspace" description="Stops the runtime; files are kept for the retention period" actionLabel="Archive" onaction={() => (confirmArchive = true)} />
 			{/if}

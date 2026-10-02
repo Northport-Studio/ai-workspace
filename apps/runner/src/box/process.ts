@@ -9,6 +9,16 @@ import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
  * runner's own privileges. Tests only; `loadConfig` refuses this driver
  * unless HORUS_UNSAFE_NO_ISOLATION=1.
  */
+/** What a locally installed browser needs to start. Everything else of the runner's environment stays out. */
+function browserEnv(): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const key of ["LD_LIBRARY_PATH", "NODE_PATH", "CHROMIUM_PATH", "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH", "FONTCONFIG_SYSROOT", "DISPLAY"]) {
+		const value = process.env[key];
+		if (value) out[key] = value;
+	}
+	return out;
+}
+
 export class ProcessDriver implements BoxDriver {
 	readonly name = "process" as const;
 	/** The repo's docker/box directory, where the helper scripts live. */
@@ -32,7 +42,7 @@ export class ProcessDriver implements BoxDriver {
 		const interactive = !!options.interactive;
 		const proc = Bun.spawn(argv, {
 			cwd: options.cwd ?? spec.workdir,
-			env: { PATH: process.env.PATH ?? "", LANG: "C.UTF-8", ...spec.env, HOME: spec.home, ...options.env },
+			env: { PATH: process.env.PATH ?? "", LANG: "C.UTF-8", ...browserEnv(), ...spec.env, HOME: spec.home, ...options.env },
 			stdout: "pipe",
 			stderr: "pipe",
 			stdin: interactive || options.stdin !== undefined ? "pipe" : "ignore",

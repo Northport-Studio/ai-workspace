@@ -53,9 +53,14 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
     NODE_PATH=/usr/lib/node_modules
 RUN npm install -g playwright-core
 
-# Runner helpers: PTY relay and the git credential helper.
-COPY horus-pty.py askpass.sh /opt/horus/
-RUN chmod 755 /opt/horus/horus-pty.py /opt/horus/askpass.sh
+# Runner helpers: PTY relay, the git credential helper, and the display and
+# screenshot tools agents and people use from a terminal.
+COPY horus-pty.py askpass.sh horus-display.sh horus-shot.ts /opt/horus/
+RUN chmod 755 /opt/horus/horus-pty.py /opt/horus/askpass.sh /opt/horus/horus-display.sh \
+    && mkdir -p /opt/horus/bin \
+    && ln -s /opt/horus/horus-display.sh /opt/horus/bin/horus-display \
+    && printf '#!/bin/sh\nexec bun /opt/horus/horus-shot.ts "$@"\n' > /opt/horus/bin/horus-shot \
+    && chmod 755 /opt/horus/bin/horus-shot
 
 # Boxes run as an arbitrary uid with HOME set to the workspace home.
 ENV PATH=/opt/horus/bin:/usr/local/bin:/usr/bin:/bin \

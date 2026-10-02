@@ -125,7 +125,7 @@ export class Workspaces {
 		const { links } = this.deps;
 		if (!row.runnerId) return;
 		try {
-			const account = await links.call(row.runnerId, "workspace.provision", { workspaceId: row.id, orgId: row.orgId }, { timeoutMs: 180_000 });
+			const account = await links.call(row.runnerId, "workspace.provision", { workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu }, { timeoutMs: 180_000 });
 			if (options.restore) await links.call(row.runnerId, "workspace.restore", { workspaceId: row.id }, { timeoutMs: 15 * 60_000 });
 			const updated = await this.set(row.id, { status: "ready", error: null, archivedAt: null });
 			if (updated) this.announce(updated);

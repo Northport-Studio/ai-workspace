@@ -247,5 +247,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		// "Start working →" on a draft; "Continue working" once an earlier shot has finished it.
 		steps: [{ waitFor: "[data-spec-actions] button:has-text('working')" }, { click: "[data-spec-actions] button:has-text('working')" }],
 	},
+	{ id: "container-screenshot", path: "/:org/w/:workspace/c/:container", waitFor: "input[name='screenshot-url']", needsStack: true, as: "alex", steps: [{ click: "[data-screenshot] button" }] },
 	{ id: "container-done", path: "/:org/w/:workspace/c/:container", waitFor: "[data-view='container'][data-container-status='done'] [data-spec-actions] >> text=Push changes", needsStack: true, as: "alex" },
 ];

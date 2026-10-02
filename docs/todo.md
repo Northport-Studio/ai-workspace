@@ -91,8 +91,8 @@ manual check still open (listed at the bottom), `[ ]` not started.
 
 ## Phase 8 — Display and GPU
 
-- [ ] 65. Virtual display and screenshot capture
-- [ ] 66. GPU passthrough and the desktop runner profile
+- [x] 65. Virtual display and screenshot capture
+- [~] 66. GPU passthrough and the desktop runner profile
 
 ## Phase 9 — Hardening
 
@@ -134,7 +134,7 @@ manual check still open (listed at the bottom), `[ ]` not started.
 | Start working: plan, progress, stop, asks when context is missing | 62 | done |
 | Done: push, open PRs, merge, delete container; chat log stays | 63 | done |
 | Terminals per container | 32 | done |
-| Screenshots, virtual display, GPU | 65, 66 | pending |
+| Screenshots, virtual display, GPU | 65, 66 | page screenshots done; the virtual display and GPU need a manual check |
 | Retention for archived workspaces and deleted containers | 71 | pending |
 | End-to-end tests and screenshot verification | 16, 67–69 | pending |
 | Hosted apps for worktrees | 72 | later (stubs only) |
@@ -187,3 +187,13 @@ root, no real bucket). Each lists what was verified instead.
   tested against a scripted CLI that speaks Claude Code's format; none of
   the three real CLIs could be run here. If a CLI's output has changed,
   the parser to adjust is in `apps/runner/src/agent/adapters/`.
+- **Virtual display and GPU (65, 66).** In a container terminal on a Docker
+  runner: `horus-shot screen -o uploads/screen.png` after starting a window
+  with `DISPLAY=$(horus-display)`. On an NVIDIA host with
+  `nvidia-container-toolkit`: build `docker/box/Dockerfile.gpu`, switch
+  "Use the runner's GPU" on in workspace settings, then `nvidia-smi` and
+  `vglrun -d egl glxinfo -B` inside a container. Verified instead: page
+  screenshots end to end with a real browser inside the (process) box,
+  including the blank-page, overflow and console-error warnings; the exact
+  `docker run` arguments for GPU and display sharing; and that the GPU
+  setting is remembered per workspace and ignored on machines without one.

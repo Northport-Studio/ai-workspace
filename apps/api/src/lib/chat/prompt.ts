@@ -37,6 +37,12 @@ const RULES = `- Do not add Co-Authored-By trailers or any tool attribution to c
 - Never print tokens, keys or the contents of credential files.
 - Write for the people reading the chat: short, plain, in Markdown.`;
 
+const TOOLS = `# Seeing your work
+
+- \`horus-shot url <url> -o <file.png>\` renders a page in a headless browser (\`--viewport 390x844\` for a phone, \`--full-page\` for the whole page). It prints warnings for a blank page, content wider than the viewport, and console errors: fix those before you call something done.
+- \`horus-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(horus-display)\`.
+- Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.`;
+
 const quote = (text: string) =>
 	text
 		.split("\n")
@@ -106,7 +112,7 @@ export function buildPrompt(input: PromptInput): string {
 	const whole = input.container ? "Nothing was selected, so everything linked to this task is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
 	const context = contextSection(input.context, input.attachments, whole);
 	const history = historySection(input.history);
-	const parts: string[] = [head, layout];
+	const parts: string[] = [head, layout, TOOLS];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now

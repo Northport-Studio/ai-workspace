@@ -101,15 +101,65 @@ to the workspace home.
 
 `HORUS_DATA_DIR` defaults to `/var/lib/horus`.
 
+## Screenshots and the virtual display
+
+Every box can take pictures of what runs in it, with or without a monitor:
+
+```sh
+horus-shot url http://localhost:3000 -o uploads/home.png      # a page, in headless Chromium
+horus-shot url http://localhost:3000 --viewport 390x844 --full-page -o uploads/home-phone.png
+DISPLAY=$(horus-display) ./my-app &                           # anything that opens a window
+horus-shot screen -o uploads/app.png                          # the whole virtual display
+```
+
+`horus-shot` prints one line of JSON with the size and any warnings (a blank
+page, content wider than the viewport, console errors). Pictures saved under
+`uploads/` appear on the canvas. Agents are told about both commands, and
+the **Screenshot** button in a container does the same through the API.
+
+`horus-display` starts Xvfb (`:99`, 1920×1080) on first use and prints the
+display name.
+
 ## GPU and desktop machines
 
-If the machine has an NVIDIA GPU and Docker's `nvidia` runtime, the runner
-reports it and workspaces can opt in; their boxes then start with
-`--gpus all`. Check with `horus-runner doctor` — the `gpu` list must not be
-empty.
+If the machine has an NVIDIA GPU and Docker's `nvidia` runtime
+(`nvidia-container-toolkit`), the runner reports it: `horus-runner doctor`
+lists it under `gpu`. A workspace can then switch **Use GPU** on, and its
+boxes start with `--gpus all`. Changing the setting restarts the workspace's
+boxes.
 
-Boxes include Chromium and a virtual display (Xvfb), so screenshots work on
-any runner, with or without a monitor.
+Boxes need the GPU image so programs can render with it while drawing to
+the virtual display. `install-runner.sh` builds and selects it on its own
+when it finds a GPU; by hand:
+
+```sh
+docker build -t horus-box:latest docker/box
+docker build -t horus-box:gpu -f docker/box/Dockerfile.gpu docker/box
+HORUS_BOX_IMAGE=horus-box:gpu        # in the runner's environment
+```
+
+Worked example, in a container's terminal on a GPU runner:
+
+```sh
+nvidia-smi                                   # the GPU is visible
+export DISPLAY=$(horus-display)
+vglrun -d egl glxinfo -B | grep renderer     # OpenGL is rendered by the GPU
+# install an engine under ~ (it stays: the home directory is the workspace)
+curl -fsSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+unzip -q /tmp/godot.zip -d ~/.local/bin
+vglrun -d egl ~/.local/bin/Godot_v4.3-stable_linux.x86_64 --path atlas-game &
+horus-shot screen -o uploads/game.png
+```
+
+Anything installed under the workspace home (`~/.local`, `~/.cache`)
+survives box restarts. Software installed with `apt` does not: boxes run
+without root. Put system packages in your own image built `FROM horus-box`.
+
+**Using the machine's own screen.** On a desktop runner you can set
+`HORUS_SHARE_HOST_DISPLAY=1`: boxes then mount the host's X socket and open
+windows on the real monitor instead of the virtual display. This lets code
+in a box read and control everything on that screen, so only use it on a
+machine where you are the only person with workspaces.
 
 ## Settings
 
@@ -121,6 +171,7 @@ any runner, with or without a monitor.
 | `HORUS_BOX_IMAGE` | `horus-box:latest` | image for boxes |
 | `HORUS_BOX_IDLE_MINUTES` | `30` | stop a box with no terminal, turn or request for this long (0 = never) |
 | `HORUS_AGENT_CONCURRENCY` | `4` | agent turns that may run at once |
+| `HORUS_SHARE_HOST_DISPLAY` | off | boxes use the machine's X display (see above) |
 | `HORUS_API_URL`, `HORUS_RUNNER_TOKEN` | — | override the saved enrolment |
 
 ## Trust model

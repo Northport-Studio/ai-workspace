@@ -59,3 +59,19 @@ describe("docker exec arguments", () => {
 		expect(args).toEqual(["exec", "-i", "-w", "/var/lib/horus/home/hws-1/canvas", "-e", "A=1", "horus-ws-ws_1", "git", "status"]);
 	});
 });
+
+describe("GPU and display", () => {
+	test("a box gets the GPU only when its spec asks for it", () => {
+		expect(buildRunArgs(spec, "horus-box:latest")).not.toContain("--gpus");
+		const args = buildRunArgs({ ...spec, gpu: true }, "horus-box:gpu").join(" ");
+		expect(args).toContain("--gpus all -e NVIDIA_DRIVER_CAPABILITIES=all");
+		expect(args).toContain("--cap-drop ALL");
+	});
+
+	test("the machine's own display is shared only when the runner opted in", () => {
+		expect(buildRunArgs(spec, "horus-box:latest").join(" ")).not.toContain("X11-unix");
+		const args = buildRunArgs({ ...spec, hostDisplay: ":0" }, "horus-box:latest");
+		expect(args.join(" ")).toContain("-v /tmp/.X11-unix:/tmp/.X11-unix -e DISPLAY=:0");
+		expect(args).not.toContain("--privileged");
+	});
+});

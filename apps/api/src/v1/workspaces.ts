@@ -126,7 +126,16 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 			return c.json(await workspaces.toDto(moved!, scope.role, target), 200);
 		}
 
+		if (rest.useGpu !== undefined && rest.useGpu !== ws.useGpu) {
+			// The runner restarts this workspace's boxes with or without the GPU, so it has to be there to hear it.
+			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
+			if (rest.useGpu && !(links.capabilities(ws.runnerId)?.gpu.length ?? 0)) throw new RequestError(409, "no_gpu", "This workspace's runner has no GPU.");
+			await links.call(ws.runnerId, "workspace.provision", { workspaceId: ws.id, orgId: ws.orgId, gpu: rest.useGpu }, { timeoutMs: 180_000 });
+		}
+
 		const row = Object.keys(values).length ? await workspaces.set(ws.id, values) : ws;
+		// Name, defaults and who may open it: everyone with the workspace open reads it again.
+		if (Object.keys(values).length) deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, access: rest.orgAccess !== undefined });
 		return c.json(await workspaces.toDto(row ?? ws, scope.role), 200);
 	});
 
@@ -166,6 +175,9 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(share, async (c) => c.json(await describeShare(await requireWorkspace(c, c.req.valid("param").ws)), 200));
 
+	/** Open tabs re-read the workspace, so someone whose access changed sees it at once. */
+	const accessChanged = (workspaceId: string) => deps.broker.publish(`ws:${workspaceId}`, "workspace.status", { workspaceId, access: true });
+
 	v1.openapi(setRole, async (c) => {
 		const { ws, userId } = c.req.valid("param");
 		const scope = await requireWorkspace(c, ws, "own");
@@ -176,6 +188,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		if (isOrgAdmin(member.role)) throw new RequestError(409, "is_admin", "Org owners and admins always have full access.");
 		if (role === null) await db.delete(workspaceMember).where(and(eq(workspaceMember.workspaceId, scope.workspace.id), eq(workspaceMember.userId, userId)));
 		else await db.insert(workspaceMember).values({ workspaceId: scope.workspace.id, userId, role }).onConflictDoUpdate({ target: [workspaceMember.workspaceId, workspaceMember.userId], set: { role } });
+		accessChanged(scope.workspace.id);
 		return c.json(await describeShare(scope), 200);
 	});
 
@@ -190,6 +203,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		if (existing) {
 			if (!isOrgAdmin(existing.orgRole)) {
 				await db.insert(workspaceMember).values({ workspaceId: scope.workspace.id, userId: existing.id, role }).onConflictDoUpdate({ target: [workspaceMember.workspaceId, workspaceMember.userId], set: { role } });
+				accessChanged(scope.workspace.id);
 			}
 			return c.json({ outcome: "granted" as const, url: null }, 200);
 		}
