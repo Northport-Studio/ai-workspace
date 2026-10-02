@@ -18,7 +18,7 @@ export interface TestRunner {
 export function createTestRunner(env: Record<string, string> = {}): TestRunner {
 	const dataDir = mkdtempSync(join(tmpdir(), "horus-runner-"));
 	const config = loadConfig({ HORUS_DATA_DIR: dataDir, HORUS_RUNNER_DRIVER: "process", HORUS_UNSAFE_NO_ISOLATION: "1", HORUS_POSIX_MODE: "off", HORUS_BOX_IDLE_MINUTES: "0", ...env });
-	const runner = new Runner(config);
+	const runner = new Runner(config, { docTimings: { materializeMs: 30, autosaveMs: 60_000, pollMs: 60 } });
 	return {
 		runner,
 		config,

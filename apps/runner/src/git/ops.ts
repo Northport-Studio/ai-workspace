@@ -243,8 +243,9 @@ export class GitOps {
 			assertBranch(branch);
 			await this.git.run(spec, primary, ["worktree", "prune"]);
 			if (existsSync(join(target, ".git"))) return;
+			// --no-track: the new branch must not count origin/<default> as its upstream, or "pushed" would look true before any push.
 			const exists = await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
-			const args = exists.code === 0 ? ["worktree", "add", "-q", target, branch] : ["worktree", "add", "-q", "-b", branch, target, base];
+			const args = exists.code === 0 ? ["worktree", "add", "-q", target, branch] : ["worktree", "add", "-q", "--no-track", "-b", branch, target, base];
 			await this.git.run(spec, primary, args);
 			await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
 		});

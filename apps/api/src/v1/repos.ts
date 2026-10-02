@@ -1,0 +1,157 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import { RequestError } from "@horus/shared";
+import { ConnectRepoBody, CreateRepoBody, GithubRepo, MountRepoBody, Ok, Repo, WorkspaceRepo } from "@horus/shared/contract";
+import { and, eq } from "drizzle-orm";
+import type { App } from "../app.ts";
+import { githubInstallation, repo, workspaceRepo } from "../db/schema/index.ts";
+import type { AppDeps } from "../deps.ts";
+import { githubRest } from "../lib/github/rest.ts";
+import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { type GithubRepoInfo, toRepo } from "../lib/repos.ts";
+import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
+import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
+
+const tags = ["repositories"];
+const OrgParam = z.object({ org: z.string() });
+const WsParam = z.object({ ws: z.string() });
+
+const available = createRoute({ method: "get", path: "/orgs/{org}/github/repos", tags, summary: "GitHub repositories the caller can connect", request: { params: OrgParam, query: z.object({ q: z.string().max(100).optional() }) }, responses: { 200: jsonRes(z.object({ repos: z.array(GithubRepo) })), ...errorResponses } });
+const list = createRoute({ method: "get", path: "/orgs/{org}/repos", tags, summary: "Repositories connected to the organization", request: { params: OrgParam }, responses: { 200: jsonRes(z.object({ repos: z.array(Repo) })), ...errorResponses } });
+const connect = createRoute({ method: "post", path: "/orgs/{org}/repos", tags, summary: "Connect a GitHub repository", request: { params: OrgParam, body: jsonBody(ConnectRepoBody) }, responses: { 200: jsonRes(Repo), ...errorResponses } });
+const createNew = createRoute({ method: "post", path: "/orgs/{org}/repos/new", tags, summary: "Create a repository on GitHub and connect it", request: { params: OrgParam, body: jsonBody(CreateRepoBody) }, responses: { 200: jsonRes(Repo), ...errorResponses } });
+const disconnect = createRoute({ method: "delete", path: "/orgs/{org}/repos/{id}", tags, summary: "Disconnect a repository", request: { params: OrgParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const mounted = createRoute({ method: "get", path: "/workspaces/{ws}/repos", tags, summary: "Repositories mounted in a workspace", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ repos: z.array(WorkspaceRepo) })), ...errorResponses } });
+const mount = createRoute({ method: "post", path: "/workspaces/{ws}/repos", tags, summary: "Mount a repository in a workspace", request: { params: WsParam, body: jsonBody(MountRepoBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
+const fetchRepo = createRoute({ method: "post", path: "/workspaces/{ws}/repos/{id}/fetch", tags, summary: "Fetch the latest commits", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
+const unmount = createRoute({ method: "delete", path: "/workspaces/{ws}/repos/{id}", tags, summary: "Remove a repository from a workspace", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+
+interface GithubListedRepo extends GithubRepoInfo {
+	permissions?: { push?: boolean };
+}
+
+export function registerRepoRoutes(v1: App, deps: AppDeps): void {
+	const { db, env, githubUsers, links, repos } = deps;
+
+	const describe = (row: { repo: typeof repo.$inferSelect; status: "cloning" | "ready" | "error"; error: string | null; head: string | null }) => ({ repo: toRepo(row.repo), status: row.status, error: row.error, head: row.head });
+
+	async function mountedRow(workspaceId: string, repoId: string) {
+		const [row] = await db
+			.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head })
+			.from(workspaceRepo)
+			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
+			.where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(workspaceRepo.repoId, repoId)));
+		return row ?? null;
+	}
+
+	v1.openapi(available, async (c) => {
+		const scope = await requireOrgMember(c, c.req.valid("param").org);
+		const actor = await githubUsers.actor(scope.auth.user);
+		const identity = await githubUsers.identity(scope.auth.user.id);
+		const found = new Map<string, GithubListedRepo>();
+		if (identity.kind === "pat") {
+			for (const r of await githubRest<GithubListedRepo[]>(env, "/user/repos", { token: actor.token, query: { per_page: 100, sort: "pushed" } })) found.set(r.full_name, r);
+		} else {
+			// Only repos inside the org's installations *and* visible to this person.
+			for (const installation of await db.select().from(githubInstallation).where(eq(githubInstallation.orgId, scope.org.id))) {
+				if (installation.suspendedAt) continue;
+				for (let page = 1; page <= 3; page++) {
+					const res = await githubRest<{ repositories: GithubListedRepo[]; total_count: number }>(env, `/user/installations/${installation.installationId}/repositories`, { token: actor.token, query: { per_page: 100, page } }).catch(() => null);
+					if (!res) break;
+					for (const r of res.repositories) found.set(r.full_name, r);
+					if (res.repositories.length < 100) break;
+				}
+			}
+		}
+		const connected = new Set((await db.select({ fullName: repo.fullName }).from(repo).where(eq(repo.orgId, scope.org.id))).map((r) => r.fullName));
+		const q = c.req.valid("query").q?.toLowerCase();
+		const out = [...found.values()]
+			.filter((r) => !q || r.full_name.toLowerCase().includes(q))
+			.sort((a, b) => a.full_name.localeCompare(b.full_name))
+			.map((r) => ({ fullName: r.full_name, description: r.description, private: r.private, defaultBranch: r.default_branch, connected: connected.has(r.full_name) }));
+		return c.json({ repos: out }, 200);
+	});
+
+	v1.openapi(list, async (c) => {
+		const scope = await requireOrgMember(c, c.req.valid("param").org);
+		const rows = await db.select().from(repo).where(eq(repo.orgId, scope.org.id)).orderBy(repo.fullName);
+		return c.json({ repos: rows.map(toRepo) }, 200);
+	});
+
+	v1.openapi(connect, async (c) => {
+		const scope = await requireOrgMember(c, c.req.valid("param").org);
+		const { fullName } = c.req.valid("json");
+		// Looked up with the caller's own token: they can only connect what they can already see.
+		const actor = await githubUsers.actor(scope.auth.user);
+		const info = await githubRest<GithubRepoInfo>(env, `/repos/${fullName}`, { token: actor.token }).catch(() => {
+			throw new RequestError(404, "repo_not_found", "GitHub has no such repository, or your account cannot see it.");
+		});
+		return c.json(toRepo(await repos.connect(scope.org.id, scope.auth.user.id, info)), 200);
+	});
+
+	v1.openapi(createNew, async (c) => {
+		const scope = await requireOrgMember(c, c.req.valid("param").org);
+		const body = c.req.valid("json");
+		const actor = await githubUsers.actor(scope.auth.user);
+		const installations = await db.select().from(githubInstallation).where(eq(githubInstallation.orgId, scope.org.id));
+		const owner = body.owner ?? installations[0]?.accountLogin ?? actor.login;
+		const target = installations.find((i) => i.accountLogin.toLowerCase() === owner.toLowerCase());
+		const path = target?.accountType === "Organization" ? `/orgs/${target.accountLogin}/repos` : "/user/repos";
+		const info = await githubRest<GithubRepoInfo>(env, path, { method: "POST", token: actor.token, body: { name: body.name, private: body.private, auto_init: true } });
+		return c.json(toRepo(await repos.connect(scope.org.id, scope.auth.user.id, info)), 200);
+	});
+
+	v1.openapi(disconnect, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const scope = await requireOrgAdmin(c, orgRef);
+		const [inUse] = await db.select({ w: workspaceRepo.workspaceId }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(repo.id, id), eq(repo.orgId, scope.org.id)));
+		if (inUse) throw new RequestError(409, "repo_in_use", "Remove this repository from its workspaces first.");
+		const [row] = await db.delete(repo).where(and(eq(repo.id, id), eq(repo.orgId, scope.org.id))).returning({ id: repo.id });
+		if (!row) throw new RequestError(404, "repo_not_found");
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(mounted, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		const rows = await db
+			.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head })
+			.from(workspaceRepo)
+			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
+			.where(eq(workspaceRepo.workspaceId, scope.workspace.id))
+			.orderBy(workspaceRepo.createdAt);
+		return c.json({ repos: rows.map(describe) }, 200);
+	});
+
+	v1.openapi(mount, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		requireLive(scope, (id) => links.isOnline(id));
+		// The repo must belong to the workspace's own org.
+		const [row] = await db.select().from(repo).where(and(eq(repo.id, c.req.valid("json").repoId), eq(repo.orgId, scope.org.id)));
+		if (!row) throw new RequestError(404, "repo_not_found");
+		await db.insert(workspaceRepo).values({ workspaceId: scope.workspace.id, repoId: row.id }).onConflictDoUpdate({ target: [workspaceRepo.workspaceId, workspaceRepo.repoId], set: { status: "cloning", error: null } });
+		void repos.sync(scope.workspace, row, scope.auth.user.id);
+		return c.json(describe((await mountedRow(scope.workspace.id, row.id))!), 200);
+	});
+
+	v1.openapi(fetchRepo, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		requireLive(scope, (rid) => links.isOnline(rid));
+		const current = await mountedRow(scope.workspace.id, id);
+		if (!current) throw new RequestError(404, "repo_not_found");
+		await repos.sync(scope.workspace, current.repo, scope.auth.user.id);
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!), 200);
+	});
+
+	v1.openapi(unmount, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		const current = await mountedRow(scope.workspace.id, id);
+		if (!current) throw new RequestError(404, "repo_not_found");
+		for (const guard of deps.repoUnmountGuards) await guard(scope.workspace.id, current.repo.id);
+		if (scope.workspace.runnerId && links.isOnline(scope.workspace.runnerId)) {
+			await links.call(scope.workspace.runnerId, "repo.remove", { workspaceId: scope.workspace.id, slug: current.repo.slug }).catch(() => {});
+		}
+		await db.delete(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
+		return c.json({ ok: true as const }, 200);
+	});
+}

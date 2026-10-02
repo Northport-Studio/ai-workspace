@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Block } from "@horus/shared/canvas";
 	import { Badge, Button, cx, ExpandShell, ImageViewer, ZoomButtons } from "@horus/shared/ui";
+	import RepoExplorer from "#lib/code/RepoExplorer.svelte";
 	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
 	import { displayUrl, formatBytes, type CanvasState } from "./canvas.svelte.ts";
 
@@ -73,7 +74,21 @@
 				<Button variant="soft" size="sm" disabled={!block.file || block.uploading} onclick={() => canvas.download(block)}>Download</Button>
 			</div>
 		{:else if block.type === "repo"}
-			<p class="m-0 p-[16px] text-[13px] text-fg-4">Reading a repository needs it to be mounted in the workspace.</p>
+			<!-- Keyed by the block: its object is replaced on every document change, the explorer must stay. -->
+			{#key block.id}
+				<RepoExplorer
+					workspaceId={canvas.host.workspaceId}
+					repo={{ slug: block.slug, title: block.title, branch: block.branch }}
+					highlights={block.highlights}
+					readOnly={canvas.readOnly}
+					initial={canvas.expandedFocus}
+					onhighlightschange={(next) => canvas.setHighlights(block.id, next)}
+					onextract={(excerpt) => {
+						if (canvas.extractCode(block.id, excerpt)) canvas.collapse();
+					}}
+					onclose={() => canvas.collapse()}
+				/>
+			{/key}
 		{:else if block.type === "context"}
 			<div class="flex min-h-0 flex-1 flex-col gap-[8px] overflow-auto bg-input p-[16px]">
 				{#each children as child (child.id)}

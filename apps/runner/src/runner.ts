@@ -11,7 +11,7 @@ import { DocStore } from "./doc/store.ts";
 import { paths, type RunnerConfig } from "./config.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot } from "./fs/jail.ts";
-import { resolveRoot } from "./fs/layout.ts";
+import { isValidRepoSlug, repoDir, resolveRoot } from "./fs/layout.ts";
 import { ensureDir, listDir, movePath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { GitOps, HORUS_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
@@ -124,7 +124,8 @@ export class Runner {
 	async rooted(ref: RootRef): Promise<{ account: WorkspaceAccount; root: string; spec: BoxSpec }> {
 		const account = this.account(ref.workspaceId);
 		const root = resolveRoot(account, ref);
-		const spec = await this.boxes.ensure(this.boxes.spec(account, ref.scope === "workspace" ? null : (ref.container ?? null)));
+		// Primary clones are operated on from the workspace box; containers from their own.
+		const spec = await this.boxes.ensure(this.boxes.spec(account, ref.scope === "workspace" || ref.scope === "repo" ? null : (ref.container ?? null)));
 		return { account, root, spec };
 	}
 
@@ -305,6 +306,29 @@ export class Runner {
 			await this.removeBoxes(p.workspaceId);
 			await this.accounts.removeWorkspace(p.workspaceId);
 			rmSync(account.home, { recursive: true, force: true });
+			return { ok: true as const };
+		});
+
+		r.method("repo.ensure", async (p) => {
+			const account = this.account(p.workspaceId);
+			if (!isValidRepoSlug(p.slug)) throw new RpcError("invalid_repo", "invalid repo");
+			let url: URL;
+			try {
+				url = new URL(p.url);
+			} catch {
+				throw new RpcError("invalid_url", "invalid repository url");
+			}
+			// https for real hosts; file:// only exists so tests can clone local fixtures.
+			if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "repository urls must use https");
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			const result = await this.gitOps.ensurePrimary(spec, repoDir(account, p.slug), p.url, { auth: p.auth });
+			this.api.emit("git.changed", { workspaceId: p.workspaceId, container: null, repo: p.slug });
+			return result;
+		});
+		r.method("repo.remove", (p) => {
+			const account = this.account(p.workspaceId);
+			if (!isValidRepoSlug(p.slug)) throw new RpcError("invalid_repo", "invalid repo");
+			rmSync(repoDir(account, p.slug), { recursive: true, force: true });
 			return { ok: true as const };
 		});
 

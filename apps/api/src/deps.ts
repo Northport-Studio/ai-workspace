@@ -2,9 +2,12 @@ import type { Db } from "./db/client.ts";
 import type { orgInvite } from "./db/schema/index.ts";
 import type { Env } from "./env.ts";
 import { Mailer } from "./lib/email.ts";
+import { GithubApp } from "./lib/github/app.ts";
+import { GithubUsers } from "./lib/github/user-auth.ts";
 import { LinkRegistry } from "./lib/link-registry.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
+import { Repos } from "./lib/repos.ts";
 import { SecretBox, SecretStore } from "./lib/secretbox.ts";
 import { Storage } from "./lib/storage.ts";
 import { Workspaces } from "./lib/workspaces.ts";
@@ -30,6 +33,13 @@ export interface AppDeps {
 	/** Live canvas documents. */
 	rooms: DocRooms;
 	workspaces: Workspaces;
+	github: GithubApp;
+	githubUsers: GithubUsers;
+	repos: Repos;
+	/** Throw to stop a repository being removed from a workspace (e.g. containers still use it). */
+	repoUnmountGuards: ((workspaceId: string, repoId: string) => Promise<void>)[];
+	/** Called for every verified GitHub webhook delivery. */
+	githubWebhook: ((event: string, payload: unknown) => Promise<void> | void)[];
 	terminals: Terminals;
 	/** Called when a terminal is closed through the API. */
 	terminalClosed: ((record: TerminalRecord) => void)[];
@@ -57,6 +67,11 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		presence: new Presence(),
 		rooms: new DocRooms(links),
 		workspaces: null as never,
+		github: new GithubApp(env),
+		githubUsers: new GithubUsers(db, env, secrets),
+		githubWebhook: [],
+		repos: null as never,
+		repoUnmountGuards: [],
 		terminals: new Terminals(),
 		terminalClosed: [],
 		runnerWorkspaceCount: async () => 0,
@@ -65,5 +80,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	};
 	deps.workspaces = new Workspaces(deps);
 	deps.workspaces.install();
+	deps.repos = new Repos(deps);
+	deps.repos.install();
 	return deps;
 }

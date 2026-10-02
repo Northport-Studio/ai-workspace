@@ -67,12 +67,12 @@ manual check still open (listed at the bottom), `[ ]` not started.
 
 ## Phase 6 — GitHub and code
 
-- [ ] 47. GitHub App (config, install, webhook, installation tokens)
-- [ ] 48. Per-user GitHub connections
+- [~] 47. GitHub App (config, install, webhook, installation tokens)
+- [~] 48. Per-user GitHub connections
 - [ ] 49. Repo import and attach to a workspace
-- [ ] 50. Repo explorer, highlights and file blocks
-- [ ] 51. Files tab (Monaco workbench per worktree)
-- [ ] 52. Git tab (commits, diffs, PRs)
+- [x] 50. Repo explorer, highlights and file blocks
+- [x] 51. Files tab (Monaco workbench per worktree)
+- [x] 52. Git tab (commits, diffs, PRs)
 - [ ] 53. Footer Git panel
 
 ## Phase 7 — Agents and the spec flow
@@ -123,10 +123,10 @@ manual check still open (listed at the bottom), `[ ]` not started.
 | History with revert, batched saves, manual Save | 44 | done |
 | Share: roles, org-wide access, link | 45 | done |
 | Read-only when the runner is down | 46 | done (the stored copy needs a bucket: manual check) |
-| GitHub App; each user connects their own GitHub and commits as themselves | 47, 48 | pending |
-| Repo import; highlights with notes; extract files as blocks | 49, 50 | pending |
-| Files tab with syntax highlighting and editing | 51 | pending |
-| Git tab: commits, diffs, PRs; footer Git panel | 52, 53 | pending |
+| GitHub App; each user connects their own GitHub and commits as themselves | 47, 48 | API done; settings pages land with agent accounts (a real GitHub App needs a manual check) |
+| Repo import; highlights with notes; extract files as blocks | 49, 50 | explorer, highlights and extraction done; the import page lands with agent accounts |
+| Files tab with syntax highlighting and editing | 51 | done |
+| Git tab: commits, diffs, PRs; footer Git panel | 52, 53 | Git view done; the footer panel fills in with containers |
 | Claude / Codex / Cursor sign-in with the paste-code flow | 54 | pending |
 | Workspace agent and per-container agent chat with context chips | 56–58 | pending |
 | Create spec → container with worktrees on `ctr/<slug>` | 59 | pending |
@@ -170,3 +170,10 @@ root, no real bucket). Each lists what was verified instead.
 - **Moving a workspace to another runner (36).** Needs two runners and a
   bucket. Verified instead: archive, restore from the bucket and
   re-provisioning, each on their own.
+- **A real GitHub App (47, 48).** Create the App as described in
+  `docs/github-app.md`, set `GITHUB_APP_*`, install it from Settings →
+  Repositories, connect an account, mount a private repository, push a
+  branch from a container and open a pull request. Verified instead: the
+  whole flow against a stand-in GitHub with real git remotes
+  (`apps/runner/src/github.test.ts`), including token refresh, webhook
+  signatures and one person not seeing another's repositories.

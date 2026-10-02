@@ -3,6 +3,8 @@ import type { components } from "@horus/shared/client";
 import { getContext, setContext } from "svelte";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { CanvasHost, CanvasPerson, ContainerInfo, RepoOption } from "#lib/canvas/host.ts";
+import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
+import type { ContainerRepo } from "#lib/code/sources.svelte.ts";
 import { API_URL } from "#lib/env.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { uploadFile } from "#lib/uploads.ts";
@@ -24,7 +26,7 @@ export interface ContainerDto {
 	deletions: number;
 	criteria: { done: number; total: number };
 	plan: { text: string; status: "pending" | "in_progress" | "completed" }[];
-	repos: { repoId: string; slug: string; fullName: string; mode: "worktree" | "readonly"; branch: string; additions: number; deletions: number; pr: { number: number; url: string; state: string } | null }[];
+	repos: ContainerRepo[];
 }
 
 /** Someone with this workspace open, as presence reports them. */
@@ -123,12 +125,19 @@ export class WorkspaceSession {
 	createSpec: (blockIds: string[]) => void = () => this.toast("Containers are not available yet");
 	/** A container block (or its sidebar row) was opened. */
 	openContainer: (containerId: string, slug: string) => void = () => this.toast("Containers are not available yet");
-	/** Repositories the Repo setup block offers. */
-	loadRepos: () => Promise<RepoOption[]> = async () => [];
-	/** Mounts a repository in the workspace. */
-	addRepo: (id: string) => Promise<MountedRepo> = () => Promise.reject(new Error("Repositories cannot be added from the canvas yet."));
+	/** Repositories the Repo setup block offers: the organization's connected repositories. */
+	loadRepos: () => Promise<RepoOption[]> = () => this.#repos().loadRepos();
+	/** Mounts a repository in the workspace and waits for the clone. */
+	addRepo: (id: string) => Promise<MountedRepo> = (id) => this.#repos().addRepo(id);
 	/** Creates a repository on GitHub and mounts it. Null hides the option. */
-	createRepo: ((name: string) => Promise<MountedRepo>) | null = null;
+	createRepo: ((name: string) => Promise<MountedRepo>) | null = (name) => this.#repos().createRepo(name);
+
+	#repos(): RepoHost {
+		const ws = this.workspace;
+		if (!ws) throw new Error("The workspace is not loaded yet.");
+		return createRepoHost({ workspaceId: ws.id, org: ws.orgId });
+	}
+
 	/** Live facts for a container block. The default reads the list loaded from the API. */
 	containerInfo: (containerId: string) => ContainerInfo | null = (containerId) => {
 		const container = this.containers.find((c) => c.id === containerId);

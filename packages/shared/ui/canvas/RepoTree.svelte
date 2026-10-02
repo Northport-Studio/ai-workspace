@@ -24,9 +24,11 @@
 		onopen: (path: string) => void;
 		onstar: (path: string) => void;
 		onextract: (path: string) => void;
+		/** View-only: stars show what is highlighted but cannot be changed, and there is no Extract. */
+		readonly?: boolean;
 	}
 
-	let { nodes, ontoggle, onopen, onstar, onextract }: Props = $props();
+	let { nodes, ontoggle, onopen, onstar, onextract, readonly = false }: Props = $props();
 </script>
 
 <div class="flex flex-col font-mono text-[12px] leading-[1.6]">
@@ -35,16 +37,20 @@
 			class={cx("flex items-center gap-[6px] rounded-[6px] py-[4px] pr-[6px]", node.selected && "bg-accent/16", node.dir ? "text-fg-3" : "text-fg")}
 			style="padding-left:{6 + node.depth * 14}px"
 		>
-			<button
-				type="button"
-				title="Highlight"
-				aria-label={node.highlighted ? `Remove highlight from ${node.name}` : `Highlight ${node.name}`}
-				aria-pressed={node.highlighted}
-				class={cx("flex-none border-none bg-transparent px-[2px] py-0", node.highlighted ? "text-star" : "text-fg-7 hover:text-fg-3")}
-				onclick={() => onstar(node.path)}
-			>
-				{node.highlighted ? "★" : "☆"}
-			</button>
+			{#if readonly}
+				<span class={cx("flex-none px-[2px]", node.highlighted ? "text-star" : "text-fg-7")} title={node.highlighted ? "Highlighted" : undefined}>{node.highlighted ? "★" : "☆"}</span>
+			{:else}
+				<button
+					type="button"
+					title="Highlight"
+					aria-label={node.highlighted ? `Remove highlight from ${node.name}` : `Highlight ${node.name}`}
+					aria-pressed={node.highlighted}
+					class={cx("flex-none border-none bg-transparent px-[2px] py-0", node.highlighted ? "text-star" : "text-fg-7 hover:text-fg-3")}
+					onclick={() => onstar(node.path)}
+				>
+					{node.highlighted ? "★" : "☆"}
+				</button>
+			{/if}
 			{#if node.dir}
 				<button
 					type="button"
@@ -64,14 +70,16 @@
 				>
 					{node.name}
 				</button>
-				<button
-					type="button"
-					title="Extract as block"
-					class="flex-none rounded-[4px] border border-line-3 bg-transparent px-[6px] py-[1px] font-sans text-[10.5px] text-fg-2 hover:bg-hover-3"
-					onclick={() => onextract(node.path)}
-				>
-					Extract
-				</button>
+				{#if !readonly}
+					<button
+						type="button"
+						title="Extract as block"
+						class="flex-none rounded-[4px] border border-line-3 bg-transparent px-[6px] py-[1px] font-sans text-[10.5px] text-fg-2 hover:bg-hover-3"
+						onclick={() => onextract(node.path)}
+					>
+						Extract
+					</button>
+				{/if}
 			{/if}
 		</div>
 	{/each}

@@ -9,10 +9,11 @@ import { defineMethod, RunnerCapabilities } from "./link.ts";
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
 	workspaceId: z.string(),
-	scope: z.enum(["workspace", "container", "worktree"]),
+	/** `repo` is a primary clone under `~/repos`; `worktree` is a container's checkout of one. */
+	scope: z.enum(["workspace", "container", "worktree", "repo"]),
 	/** Container slug, for `container` and `worktree`. */
 	container: z.string().optional(),
-	/** Repo slug, for `worktree`. */
+	/** Repo slug, for `worktree` and `repo`. */
 	repo: z.string().optional(),
 });
 export type RootRef = z.infer<typeof RootRef>;
@@ -141,6 +142,10 @@ export const runnerMethods = {
 	"workspace.restore": defineMethod(z.object({ workspaceId: z.string() }), z.object({ files: z.number().int() })),
 	"workspace.archive": defineMethod(z.object({ workspaceId: z.string() }), OkResult),
 	"workspace.remove": defineMethod(z.object({ workspaceId: z.string() }), OkResult),
+
+	/** Clones a repository under `~/repos/<slug>`, or fetches it when it is already there. */
+	"repo.ensure": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), url: z.string(), auth: GitAuth.optional() }), z.object({ defaultBranch: z.string(), head: z.string().nullable() })),
+	"repo.remove": defineMethod(z.object({ workspaceId: z.string(), slug: z.string() }), OkResult),
 
 	"storage.pull": defineMethod(z.object({ root: RootRef, path: z.string(), url: z.string() }), z.object({ size: z.number() })),
 	"sync.now": defineMethod(z.object({ workspaceId: z.string() }), z.object({ uploaded: z.number().int(), bytes: z.number() })),

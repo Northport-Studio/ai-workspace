@@ -1,0 +1,161 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import { isValidContainerSlug, RequestError } from "@horus/shared";
+import { CommitBody, DiscardBody, FileContent, FileList, FsQuery, GitCommitDto, GitDiff, GitFileChangeDto, GitStatusDto, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, WriteFileBody } from "@horus/shared/contract";
+import type { RootRef } from "@horus/shared/protocol";
+import type { App } from "../app.ts";
+import type { AppDeps } from "../deps.ts";
+import { findPull, mergePull, openPull } from "../lib/github/pulls.ts";
+import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { requireLive, requireWorkspace, type Need } from "../lib/workspace-scope.ts";
+
+const tags = ["files and git"];
+const WsParam = z.object({ ws: z.string() });
+const PathQuery = FsQuery.extend({ path: z.string().min(1).max(1000) });
+
+const files = createRoute({ method: "get", path: "/workspaces/{ws}/fs/files", tags, summary: "Files under a root (tracked and untracked, ignoring .gitignore'd ones)", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(FileList), ...errorResponses } });
+const readFile = createRoute({ method: "get", path: "/workspaces/{ws}/fs/file", tags, summary: "Read a text file", request: { params: WsParam, query: PathQuery }, responses: { 200: jsonRes(FileContent), ...errorResponses } });
+const writeFile = createRoute({ method: "put", path: "/workspaces/{ws}/fs/file", tags, summary: "Write a text file", request: { params: WsParam, query: PathQuery, body: jsonBody(WriteFileBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const grep = createRoute({ method: "get", path: "/workspaces/{ws}/fs/grep", tags, summary: "Search file contents", request: { params: WsParam, query: FsQuery.extend({ q: z.string().min(1).max(200) }) }, responses: { 200: jsonRes(GrepResult), ...errorResponses } });
+const status = createRoute({ method: "get", path: "/workspaces/{ws}/git/status", tags, summary: "Branch, head and uncommitted changes", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitStatusDto), ...errorResponses } });
+const commits = createRoute({ method: "get", path: "/workspaces/{ws}/git/commits", tags, summary: "Commits on this branch", request: { params: WsParam, query: FsQuery.extend({ base: z.string().max(200).optional() }) }, responses: { 200: jsonRes(z.object({ commits: z.array(GitCommitDto) })), ...errorResponses } });
+const DiffTarget = z.string().regex(/^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64})$/);
+const diffFiles = createRoute({ method: "get", path: "/workspaces/{ws}/git/diff-files", tags, summary: "Changed files for a diff target", request: { params: WsParam, query: FsQuery.extend({ target: DiffTarget }) }, responses: { 200: jsonRes(z.object({ files: z.array(GitFileChangeDto) })), ...errorResponses } });
+const diff = createRoute({ method: "get", path: "/workspaces/{ws}/git/diff", tags, summary: "Unified diff", request: { params: WsParam, query: FsQuery.extend({ target: DiffTarget, path: z.string().max(1000).optional() }) }, responses: { 200: jsonRes(GitDiff), ...errorResponses } });
+const commit = createRoute({ method: "post", path: "/workspaces/{ws}/git/commit", tags, summary: "Commit everything, as the caller", request: { params: WsParam, query: FsQuery, body: jsonBody(CommitBody) }, responses: { 200: jsonRes(z.object({ sha: z.string().nullable() })), ...errorResponses } });
+const discard = createRoute({ method: "post", path: "/workspaces/{ws}/git/discard", tags, summary: "Discard uncommitted changes", request: { params: WsParam, query: FsQuery, body: jsonBody(DiscardBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const push = createRoute({ method: "post", path: "/workspaces/{ws}/git/push", tags, summary: "Push the branch with the caller's GitHub token", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(z.object({ branch: z.string() })), ...errorResponses } });
+const getPr = createRoute({ method: "get", path: "/workspaces/{ws}/git/pr", tags, summary: "The pull request for this branch, if any", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(PullRequestState), ...errorResponses } });
+const openPr = createRoute({ method: "post", path: "/workspaces/{ws}/git/pr", tags, summary: "Open a pull request as the caller", request: { params: WsParam, query: FsQuery, body: jsonBody(OpenPrBody) }, responses: { 200: jsonRes(PullRequest), ...errorResponses } });
+const mergePr = createRoute({ method: "post", path: "/workspaces/{ws}/git/pr/merge", tags, summary: "Merge the pull request as the caller", request: { params: WsParam, query: FsQuery, body: jsonBody(MergePrBody) }, responses: { 200: jsonRes(PullRequest), ...errorResponses } });
+
+/** Turns the query into a root the runner understands. Slugs are checked here and again on the runner. */
+function rootOf(workspaceId: string, query: z.infer<typeof FsQuery>): RootRef {
+	if (query.container !== undefined && !isValidContainerSlug(query.container)) throw new RequestError(400, "invalid_container", "Invalid container.");
+	if (query.repo !== undefined && !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(query.repo)) throw new RequestError(400, "invalid_repo", "Invalid repository.");
+	if ((query.scope === "container" || query.scope === "worktree") && !query.container) throw new RequestError(400, "invalid_request", "container is required");
+	if ((query.scope === "worktree" || query.scope === "repo") && !query.repo) throw new RequestError(400, "invalid_request", "repo is required");
+	return { workspaceId, scope: query.scope, container: query.container, repo: query.repo };
+}
+
+export function registerFsRoutes(v1: App, deps: AppDeps): void {
+	const { links, githubUsers, repos, env } = deps;
+
+	// Every handler: workspace access first, then the runner must be online.
+	async function open(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need) {
+		const scope = await requireWorkspace(c, ws, need);
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		// Reference clones are read-only for everyone: changes are made in a container's worktree.
+		if (need !== "view" && query.scope === "repo") throw new RequestError(403, "read_only", "Reference clones are read-only. Make changes in a container.");
+		return { scope, runnerId, root: rootOf(scope.workspace.id, query) };
+	}
+
+	v1.openapi(files, async (c) => {
+		const query = c.req.valid("query");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		return c.json(await links.call(runnerId, "git.files", { root }, { timeoutMs: 60_000 }), 200);
+	});
+
+	v1.openapi(readFile, async (c) => {
+		const { path, ...query } = c.req.valid("query");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		const file = await links.call(runnerId, "fs.read", { root, path });
+		return c.json({ path, content: file.encoding === "utf8" ? file.content : "", binary: file.encoding === "base64", size: file.size, truncated: file.truncated }, 200);
+	});
+
+	v1.openapi(writeFile, async (c) => {
+		const { path, ...query } = c.req.valid("query");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
+		await links.call(runnerId, "fs.write", { root, path, content: c.req.valid("json").content, encoding: "utf8" });
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(grep, async (c) => {
+		const { q, ...query } = c.req.valid("query");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		return c.json(await links.call(runnerId, "fs.grep", { root, query: q }), 200);
+	});
+
+	v1.openapi(status, async (c) => {
+		const query = c.req.valid("query");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		return c.json(await links.call(runnerId, "git.status", { root }), 200);
+	});
+
+	v1.openapi(commits, async (c) => {
+		const { base, ...query } = c.req.valid("query");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		if (base && !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(base)) throw new RequestError(400, "invalid_ref", "Invalid base.");
+		return c.json(await links.call(runnerId, "git.log", { root, limit: 100, range: base ? `${base}..HEAD` : undefined }), 200);
+	});
+
+	v1.openapi(diffFiles, async (c) => {
+		const { target, ...query } = c.req.valid("query");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		return c.json(await links.call(runnerId, "git.diffFiles", { root, target }, { timeoutMs: 60_000 }), 200);
+	});
+
+	v1.openapi(diff, async (c) => {
+		const { target, path, ...query } = c.req.valid("query");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		return c.json(await links.call(runnerId, "git.diff", { root, target, path }, { timeoutMs: 60_000 }), 200);
+	});
+
+	v1.openapi(commit, async (c) => {
+		const query = c.req.valid("query");
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
+		const author = await githubUsers.author(scope.auth.user);
+		return c.json(await links.call(runnerId, "git.commit", { root, message: c.req.valid("json").message, author }, { timeoutMs: 60_000 }), 200);
+	});
+
+	v1.openapi(discard, async (c) => {
+		const query = c.req.valid("query");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
+		await links.call(runnerId, "git.discard", { root, paths: c.req.valid("json").paths });
+		return c.json({ ok: true as const }, 200);
+	});
+
+	/** A worktree, the repo it belongs to, and the caller's GitHub identity: what push and PR actions need. */
+	async function worktree(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need) {
+		if (query.scope !== "worktree") throw new RequestError(400, "invalid_request", "This action applies to a container worktree.");
+		const opened = await open(c, ws, query, need);
+		const repoRow = await repos.mounted(opened.scope.workspace.id, query.repo!);
+		return { ...opened, repoRow };
+	}
+
+	v1.openapi(push, async (c) => {
+		const { scope, runnerId, root } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
+		const actor = await githubUsers.actor(scope.auth.user);
+		return c.json(await links.call(runnerId, "git.push", { root, auth: { token: actor.token } }, { timeoutMs: 10 * 60_000 }), 200);
+	});
+
+	v1.openapi(getPr, async (c) => {
+		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "view");
+		const st = await links.call(runnerId, "git.status", { root });
+		const token = await githubUsers.token(scope.auth.user.id).catch(() => null);
+		// Without a GitHub connection the PR cannot be looked up; the branch state is still useful.
+		// Pushed means the branch has its own counterpart on the remote, not merely some upstream.
+		const pushed = !!st.branch && st.upstream === `origin/${st.branch}`;
+		if (!token || !st.branch) return c.json({ pr: null, pushed }, 200);
+		const found = await findPull(env, token, repoRow.fullName, st.branch).catch(() => null);
+		return c.json({ pr: found, pushed }, 200);
+	});
+
+	v1.openapi(openPr, async (c) => {
+		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
+		const actor = await githubUsers.actor(scope.auth.user);
+		const st = await links.call(runnerId, "git.status", { root });
+		if (!st.branch) throw new RequestError(409, "detached_head", "This worktree is not on a branch.");
+		const body = c.req.valid("json");
+		return c.json(await openPull(env, actor.token, { fullName: repoRow.fullName, branch: st.branch, base: repoRow.defaultBranch, title: body.title, body: body.body }), 200);
+	});
+
+	v1.openapi(mergePr, async (c) => {
+		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
+		const actor = await githubUsers.actor(scope.auth.user);
+		const st = await links.call(runnerId, "git.status", { root });
+		const found = st.branch ? await findPull(env, actor.token, repoRow.fullName, st.branch) : null;
+		if (!found || found.state !== "open") throw new RequestError(404, "pr_not_found", "There is no open pull request for this branch.");
+		await mergePull(env, actor.token, repoRow.fullName, found.number, c.req.valid("json").method);
+		return c.json({ ...found, state: "merged" as const }, 200);
+	});
+}

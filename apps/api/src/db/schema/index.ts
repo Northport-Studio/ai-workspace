@@ -5,3 +5,4 @@ export * from "./secret.ts";
 export * from "./runner.ts";
 export * from "./storage.ts";
 export * from "./workspace.ts";
+export * from "./github.ts";

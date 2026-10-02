@@ -1,6 +1,9 @@
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { registerAuthRoutes } from "./auth.ts";
+import { registerFsRoutes } from "./fs.ts";
+import { registerGithubRoutes } from "./github.ts";
+import { registerRepoRoutes } from "./repos.ts";
 import { registerHealthRoutes } from "./health.ts";
 import { registerInviteRoutes } from "./invites.ts";
 import { registerOrgRoutes } from "./orgs.ts";
@@ -20,5 +23,8 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerStorageRoutes(v1, deps);
 	registerWorkspaceRoutes(v1, deps);
 	registerWorkspaceContentRoutes(v1, deps);
+	registerGithubRoutes(v1, deps);
+	registerRepoRoutes(v1, deps);
+	registerFsRoutes(v1, deps);
 	registerTestSupportRoutes(v1, deps);
 }

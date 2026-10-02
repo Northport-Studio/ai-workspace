@@ -543,7 +543,7 @@
 	<HighlightComposer rangeLabel="No lines selected" note="" buttonLabel="Highlight file" onnote={() => {}} onadd={() => {}} />
 </Demo>
 
-<Demo name="HighlightCard" note="dir / file / lines, with and without a note" surface="deep">
+<Demo name="HighlightCard" note="dir / file / lines, with and without a note; a label that opens its target; read-only" surface="deep">
 	<div class="flex w-[256px] flex-col gap-[8px] self-start">
 		<span class="font-mono text-[10.5px] font-medium text-fg-4">HIGHLIGHTS · {highlights.length}</span>
 		{#each highlights as h (h.id)}
@@ -560,6 +560,8 @@
 	<div class="flex w-[256px] flex-col gap-[8px] self-start">
 		<HighlightCard kind="dir" label="users/" note={cardNote} onnote={(v) => (cardNote = v)} onremove={() => {}} />
 		<HighlightCard kind="lines" label="packages/design-system/src/components/forms/Checkbox.tsx:112–148" note="" onnote={() => {}} onremove={() => {}} />
+		<HighlightCard kind="file" label="users/BulkActionBar.tsx" note="Reuse this bar" onnote={() => {}} onremove={() => {}} onopen={() => (lastAction = "open users/BulkActionBar.tsx")} />
+		<HighlightCard kind="dir" label="src/assets/" note="" readonly onnote={() => {}} onremove={() => {}} />
 	</div>
 </Demo>
 

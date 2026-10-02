@@ -27,7 +27,8 @@
 		actionDisabled?: boolean;
 		/** Optional outline button before the action, e.g. "Pull". */
 		secondaryLabel?: string;
-		commits: GitCardCommit[];
+		/** Leave out when the commits are shown elsewhere (a `CommitList` in `children`). */
+		commits?: GitCardCommit[];
 		pr?: GitCardPr;
 		onaction: () => void;
 		onsecondary?: () => void;
@@ -45,7 +46,8 @@
 
 <div class="overflow-hidden rounded-[11px] border border-paper-line-2 bg-paper-white text-ink">
 	<div class="flex flex-wrap items-center gap-[10px] border-b border-paper-line px-[12px] py-[10px]">
-		<span class="min-w-0 flex-1 truncate font-mono text-[12.5px] font-semibold">{repo}</span>
+		<!-- A basis, so on a narrow card the rest wraps under the name instead of squeezing it away. -->
+		<span class="min-w-0 flex-[1_1_140px] truncate font-mono text-[12.5px] font-semibold">{repo}</span>
 		<span class="font-mono text-[11px] text-ink-4">{branch}</span>
 		{#if pr}
 			<a href={pr.url} target="_blank" rel="noreferrer" class={cx("rounded-[5px] bg-paper-fill px-[7px] py-[2px] font-mono text-[11px] hover:underline", PR_TONES[pr.state])}>#{pr.number} · {pr.state}</a>
@@ -64,20 +66,22 @@
 			{actionLabel}
 		</button>
 	</div>
-	<div class="flex flex-col gap-[3px] px-[12px] py-[8px]">
-		{#each commits as commit (commit.sha)}
-			{#if oncommit}
-				<button type="button" class="flex gap-[8px] border-none bg-transparent p-0 text-left text-[12px] text-ink-2 hover:text-ink" onclick={() => oncommit(commit.sha)}>
-					<span class="flex-none font-mono text-accent-strong">{commit.short}</span><span class="min-w-0 truncate">{commit.message}</span>
-				</button>
+	{#if commits}
+		<div class="flex flex-col gap-[3px] px-[12px] py-[8px]">
+			{#each commits as commit (commit.sha)}
+				{#if oncommit}
+					<button type="button" class="flex gap-[8px] border-none bg-transparent p-0 text-left text-[12px] text-ink-2 hover:text-ink" onclick={() => oncommit(commit.sha)}>
+						<span class="flex-none font-mono text-accent-strong">{commit.short}</span><span class="min-w-0 truncate">{commit.message}</span>
+					</button>
+				{:else}
+					<div class="flex gap-[8px] text-[12px] text-ink-2">
+						<span class="flex-none font-mono text-accent-strong">{commit.short}</span><span class="min-w-0 truncate">{commit.message}</span>
+					</div>
+				{/if}
 			{:else}
-				<div class="flex gap-[8px] text-[12px] text-ink-2">
-					<span class="flex-none font-mono text-accent-strong">{commit.short}</span><span class="min-w-0 truncate">{commit.message}</span>
-				</div>
-			{/if}
-		{:else}
-			<span class="text-[12px] text-ink-5">No commits yet</span>
-		{/each}
-	</div>
+				<span class="text-[12px] text-ink-5">No commits yet</span>
+			{/each}
+		</div>
+	{/if}
 	{#if children}{@render children()}{/if}
 </div>

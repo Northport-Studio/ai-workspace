@@ -31,6 +31,10 @@ export const worktreeDir = (account: Pick<WorkspaceAccount, "home">, slug: strin
 /** Absolute directory a `RootRef` points at. Slugs are validated so they cannot smuggle path segments. */
 export function resolveRoot(account: Pick<WorkspaceAccount, "home">, ref: RootRef): string {
 	if (ref.scope === "workspace") return account.home;
+	if (ref.scope === "repo") {
+		if (!ref.repo || !isValidRepoSlug(ref.repo)) throw new RpcError("invalid_repo", "invalid repo");
+		return repoDir(account, ref.repo);
+	}
 	if (!ref.container || !isValidContainerSlug(ref.container)) throw new RpcError("invalid_container", "invalid container");
 	if (ref.scope === "container") return containerDir(account, ref.container);
 	if (!ref.repo || !isValidRepoSlug(ref.repo)) throw new RpcError("invalid_repo", "invalid repo");

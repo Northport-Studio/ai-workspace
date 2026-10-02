@@ -1,0 +1,222 @@
+/**
+ * State of one file workbench: the files under a root, the open file, the
+ * unsaved text and saving it. Created per root; `start()` follows realtime
+ * changes until its teardown is called.
+ */
+import type { PaperFileNode } from "@horus/shared/ui";
+import { SvelteSet } from "svelte/reactivity";
+import { api, unwrap } from "#lib/api.ts";
+import { hub } from "#lib/realtime/hub.ts";
+import { toasts } from "#lib/state/toasts.svelte.ts";
+import { ancestors, eventTouches, isImagePath, rootQuery, treeRows, type CodeRoot } from "./roots.ts";
+
+export interface OpenFile {
+	path: string;
+	kind: "text" | "image" | "binary" | "large";
+	/** What is on disk, as last loaded or saved. */
+	saved: string;
+	size: number;
+}
+
+export interface WorkbenchOptions {
+	workspaceId: string;
+	root: CodeRoot;
+	toast?: (text: string, tone?: "default" | "error") => void;
+	/** Path to open first; otherwise the first file that looks like a document. */
+	initialPath?: string | null;
+}
+
+type Badge = NonNullable<PaperFileNode["badge"]>;
+
+const RELOAD_MS = 300;
+
+export class WorkbenchState {
+	files = $state.raw<string[]>([]);
+	listing = $state(true);
+	listError = $state<string | null>(null);
+	truncated = $state(false);
+	readonly openDirs = new SvelteSet<string>();
+	/** Uncommitted changes by path, for the `A` / `M` / `D` badges. Empty where the root is not under git. */
+	#badges = $state.raw<ReadonlyMap<string, Badge>>(new Map());
+
+	/** The path picked in the tree; `file` catches up when it has loaded. */
+	path = $state<string | null>(null);
+	file = $state.raw<OpenFile | null>(null);
+	loading = $state(false);
+	fileError = $state<string | null>(null);
+	/** The text in the editor. */
+	draft = $state("");
+	saving = $state(false);
+	/** A file the person asked for while the open one has unsaved changes. */
+	pendingPath = $state<string | null>(null);
+	/** The open file changed on disk while it had unsaved edits here. */
+	stale = $state(false);
+
+	#request = 0;
+	#timer: ReturnType<typeof setTimeout> | null = null;
+
+	constructor(private readonly options: WorkbenchOptions) {}
+
+	get root(): CodeRoot {
+		return this.options.root;
+	}
+
+	get dirty(): boolean {
+		return this.file?.kind === "text" && this.draft !== this.file.saved;
+	}
+
+	get #params() {
+		return { path: { ws: this.options.workspaceId }, query: rootQuery(this.options.root) };
+	}
+
+	start(): () => void {
+		const off = hub.subscribe(`ws:${this.options.workspaceId}`, (event) => {
+			if ((event.name !== "fs.changed" && event.name !== "git.changed") || !eventTouches(this.options.root, event.payload)) return;
+			this.#timer ??= setTimeout(() => {
+				this.#timer = null;
+				void this.refresh();
+			}, RELOAD_MS);
+		});
+		void this.loadFiles().then(() => {
+			if (this.path) return;
+			const wanted = this.options.initialPath;
+			const first = wanted && this.files.includes(wanted) ? wanted : (this.files.find((file) => /(^|\/)readme\.md$/i.test(file)) ?? this.files.find((file) => !file.startsWith(".")) ?? this.files[0]);
+			if (first) void this.#load(first);
+		});
+		return () => {
+			off();
+			if (this.#timer) clearTimeout(this.#timer);
+			this.#timer = null;
+		};
+	}
+
+	/** Something changed on the runner: list again, and show the open file's new text unless it is being edited. */
+	async refresh(): Promise<void> {
+		await this.loadFiles();
+		const open = this.file;
+		if (!open || open.kind !== "text" || this.saving) return;
+		try {
+			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path: open.path } } }));
+			if (this.file !== open || file.binary || file.truncated || file.content === open.saved) return;
+			if (this.dirty) {
+				this.stale = true;
+				return;
+			}
+			this.file = { ...open, saved: file.content, size: file.size };
+			this.draft = file.content;
+		} catch {
+			// Deleted or unreadable: the tree shows it; what is on screen stays until the person moves on.
+		}
+	}
+
+	async loadFiles(): Promise<void> {
+		try {
+			const [list, changes] = await Promise.all([
+				unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: this.#params })),
+				// Not every root is a git checkout; without one there are simply no badges.
+				unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: this.#params.path, query: { ...this.#params.query, target: "uncommitted" } } })).catch(() => ({ files: [] })),
+			]);
+			this.files = list.files;
+			this.truncated = list.truncated;
+			this.#badges = new Map(changes.files.map((change) => [change.path, change.status === "A" || change.status === "U" ? "A" : change.status === "D" ? "D" : "M"]));
+			this.listError = null;
+		} catch (err) {
+			if (this.files.length === 0) this.listError = (err as Error)?.message || "Could not list the files.";
+		} finally {
+			this.listing = false;
+		}
+	}
+
+	readonly nodes = $derived.by((): PaperFileNode[] => {
+		const badges = this.#badges;
+		return treeRows(this.files, (dir) => this.openDirs.has(dir)).rows.map((row) => ({ path: row.path, name: row.dir ? `${row.name}/` : row.name, depth: row.depth, dir: row.dir, open: row.dir ? row.open : undefined, badge: row.dir ? undefined : badges.get(row.path) }));
+	});
+
+	toggleDir(path: string): void {
+		if (!this.openDirs.delete(path)) this.openDirs.add(path);
+	}
+
+	/** A file was picked in the tree. With unsaved changes in the open one, the switch waits for `confirmSwitch`. */
+	open(path: string): void {
+		if (path === this.path && !this.fileError) return;
+		if (this.dirty) {
+			this.pendingPath = path;
+			return;
+		}
+		void this.#load(path);
+	}
+
+	confirmSwitch(): void {
+		const path = this.pendingPath;
+		this.pendingPath = null;
+		if (path) void this.#load(path);
+	}
+
+	cancelSwitch(): void {
+		this.pendingPath = null;
+	}
+
+	async #load(path: string): Promise<void> {
+		const request = ++this.#request;
+		for (const dir of ancestors(path)) this.openDirs.add(dir);
+		this.path = path;
+		this.loading = true;
+		this.fileError = null;
+		this.stale = false;
+		try {
+			if (isImagePath(path)) {
+				if (request !== this.#request) return;
+				this.file = { path, kind: "image", saved: "", size: 0 };
+				this.draft = "";
+				return;
+			}
+			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path } } }));
+			if (request !== this.#request) return;
+			this.file = { path, kind: file.binary ? "binary" : file.truncated ? "large" : "text", saved: file.binary || file.truncated ? "" : file.content, size: file.size };
+			this.draft = this.file.saved;
+		} catch (err) {
+			if (request !== this.#request) return;
+			this.file = null;
+			this.fileError = (err as { status?: number }).status === 404 ? "This file does not exist any more." : (err as Error)?.message || "Could not open the file.";
+		} finally {
+			if (request === this.#request) this.loading = false;
+		}
+	}
+
+	/** Loads the open file again, dropping unsaved edits. */
+	reload(): void {
+		if (this.path) void this.#load(this.path);
+	}
+
+	edit(text: string): void {
+		this.draft = text;
+	}
+
+	/** Writes the editor's text to the file. Returns whether it was saved. */
+	async save(): Promise<boolean> {
+		const open = this.file;
+		if (!open || open.kind !== "text" || this.saving || !this.dirty) return false;
+		const text = this.draft;
+		this.saving = true;
+		try {
+			await unwrap(api.PUT("/v1/workspaces/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path: open.path } }, body: { content: text } }));
+			// Typing may have continued while the request was out: only what was sent is saved.
+			if (this.file === open) this.file = { ...open, saved: text, size: new TextEncoder().encode(text).length };
+			this.stale = false;
+			void this.loadFiles();
+			return true;
+		} catch (err) {
+			const code = (err as { code?: string }).code;
+			(this.options.toast ?? ((text, tone) => void toasts.show(text, tone)))(code === "read_only" ? "Reference clones are read-only. Make changes in a container." : code === "runner_offline" ? "The runner is offline. Your changes are still in the editor." : `Could not save. ${(err as Error)?.message ?? ""}`.trim(), "error");
+			return false;
+		} finally {
+			this.saving = false;
+		}
+	}
+}
+
+export function formatSize(bytes: number): string {
+	if (bytes < 1024) return `${bytes} B`;
+	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
