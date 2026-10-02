@@ -32,7 +32,7 @@ Postgres.
 | `bun run db:generate` | create a migration from schema changes |
 | `bun run db:migrate` | apply migrations to `DATABASE_URL` |
 | `bun run check:catalog` | every shared component is shown on `/design-system` |
-| `bun run capture -- --all [--split]` | screenshots at 1440×900 and 390×844 into `.context/visual-review/` |
+| `bun run capture -- --all [--split]` | screenshots at 1440×900 and 390×844 into `test-results/screenshots/` |
 | `bun run check` | typecheck, tests, codegen, docs and catalog checks |
 | `bun run demo` | the whole product on this machine with seeded data, a stand-in GitHub and a scripted agent (needs `bun run build:web` first) |
 | `bun run e2e` | browser tests of whole journeys against the built app (`e2e/`); set `CHROMIUM_PATH` to use a system Chromium |

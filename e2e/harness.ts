@@ -6,7 +6,7 @@
  *   bun run build:web && bun run e2e
  *
  * `CHROMIUM_PATH` picks the browser binary when Playwright's own is not
- * installed. Screenshots of failures go to `.context/e2e-failures/`.
+ * installed. Screenshots of failures go to `test-results/e2e-failures/` (not tracked).
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +17,7 @@ import { serveBuild } from "../apps/web/scripts/serve.ts";
 import { bootDemoStack, type DemoStack } from "../apps/web/scripts/stack.ts";
 
 const root = join(import.meta.dir, "..");
-const failures = join(root, ".context", "e2e-failures");
+const failures = join(root, "test-results", "e2e-failures");
 
 export type Who = "alex" | "hannah" | "sam";
 

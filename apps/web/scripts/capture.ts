@@ -8,7 +8,7 @@
  * how individual components on /design-system are reviewed.
  *
  * Without --base-url it serves the production build (`bun run build:web`
- * first). Output goes to .context/visual-review/<runId>/ with a manifest.
+ * first). Output goes to test-results/screenshots/<runId>/ (not tracked) with a manifest.
  * Fails on console errors or horizontal overflow, so a plausible-looking
  * screenshot of a broken page cannot slip through.
  *
@@ -34,7 +34,7 @@ const opt = (name: string) => {
 
 const root = join(import.meta.dir, "..", "..", "..");
 const runId = opt("run") ?? new Date().toISOString().replace(/[:.]/g, "-");
-const outDir = opt("out") ?? join(root, ".context", "visual-review", runId);
+const outDir = opt("out") ?? join(root, "test-results", "screenshots", runId);
 /** One target id, or several separated by commas. */
 const only = opt("target");
 const wanted = only ? new Set(only.split(",")) : null;
@@ -122,8 +122,8 @@ server?.stop(true);
 await stack?.stop();
 
 writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify({ runId, baseUrl, shots }, null, 2)}\n`);
-mkdirSync(join(root, ".context", "visual-review"), { recursive: true });
-writeFileSync(join(root, ".context", "visual-review", "latest.json"), `${JSON.stringify({ runId, dir: outDir }, null, 2)}\n`);
+mkdirSync(join(root, "test-results", "screenshots"), { recursive: true });
+writeFileSync(join(root, "test-results", "screenshots", "latest.json"), `${JSON.stringify({ runId, dir: outDir }, null, 2)}\n`);
 
 const failed = shots.filter((s) => s.consoleErrors.length > 0 || s.overflowPx > 1);
 for (const s of shots) {

@@ -226,5 +226,5 @@ root, no real bucket). Each lists what was verified instead.
   stopped with the page no longer answering (once on Save to history, once
   on a reload). It did not happen in the last five runs and could not be
   reproduced on its own. If it happens again, the harness writes the stuck
-  page's JavaScript stack to `.context/e2e-failures/*.hung.txt`, which says
+  page's JavaScript stack to `test-results/e2e-failures/*.hung.txt`, which says
   whether the app or the browser stalled.

@@ -2,6 +2,7 @@
 # whole app directories, which would otherwise take these with them.
 .git
 .context
+test-results
 **/node_modules
 **/.data
 **/build
