@@ -8,7 +8,7 @@
 		type?: "text" | "email" | "password" | "url" | "search";
 		/** Monospace value (paths, slugs, buckets). */
 		mono?: boolean;
-		/** Fixed text rendered inside the field before the value, e.g. `useyard.io/`. */
+		/** Fixed text rendered inside the field before the value, e.g. `useyard.app/`. */
 		prefix?: string;
 		hint?: string;
 		error?: string | null;

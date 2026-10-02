@@ -9,4 +9,4 @@ Disallow: /verify
 Disallow: /invite/
 Disallow: /design-system
 
-Sitemap: https://useyard.io/sitemap.xml
+Sitemap: https://useyard.app/sitemap.xml

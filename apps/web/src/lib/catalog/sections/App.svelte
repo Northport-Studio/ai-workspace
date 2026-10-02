@@ -670,7 +670,7 @@
 			<div class="flex flex-col gap-[14px] rounded-[16px] border border-line bg-surface p-[24px]">
 				<span class="text-[22px] font-semibold">Set up your org</span>
 				<TextField label="Organization name" value="Northport" />
-				<TextField label="URL" prefix="useyard.io/" mono value="northport" />
+				<TextField label="URL" prefix="useyard.app/" mono value="northport" />
 			</div>
 		</AuthShell>
 	</div>

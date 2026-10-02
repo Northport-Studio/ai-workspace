@@ -6,9 +6,9 @@
  */
 export const LEGAL = {
 	operator: "Yard",
-	site: "useyard.io",
+	site: "useyard.app",
 	effective: "October 2, 2026",
-	privacyEmail: "privacy@useyard.io",
-	legalEmail: "legal@useyard.io",
-	supportEmail: "support@useyard.io",
+	privacyEmail: "privacy@useyard.app",
+	legalEmail: "legal@useyard.app",
+	supportEmail: "support@useyard.app",
 };

@@ -95,7 +95,7 @@
 		{#if wizard.step === 0}
 			{@render heading("Create your organization", "An org holds workspaces, repos, runners and settings. Make another one later for a separate project or client.")}
 			<TextField label="Organization name" name="organization" autocomplete="organization" placeholder="Northport" autofocus disabled={!!wizard.org} value={wizard.name} oninput={(v) => wizard.setName(v)} />
-			<TextField label="URL" name="slug" autocomplete="off" prefix="useyard.io/" mono disabled={!!wizard.org} value={wizard.slug} oninput={(v) => wizard.setSlug(v)} />
+			<TextField label="URL" name="slug" autocomplete="off" prefix="useyard.app/" mono disabled={!!wizard.org} value={wizard.slug} oninput={(v) => wizard.setSlug(v)} />
 			{#if wizard.org}<p class="m-0 text-[12px] text-fg-5">The organization is created. Change its name or URL later in Settings.</p>{/if}
 		{:else if wizard.step === 1}
 			{@render heading("Connect GitHub", "Pick the repos Yard can mount. Workspaces read them; writable worktrees are only created inside a container.")}

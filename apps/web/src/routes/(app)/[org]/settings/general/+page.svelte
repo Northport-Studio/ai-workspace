@@ -94,7 +94,7 @@
 			autocomplete="off"
 			name={field === "name" ? "organization" : "slug"}
 			mono={field === "slug"}
-			prefix={field === "slug" ? "useyard.io/" : undefined}
+			prefix={field === "slug" ? "useyard.app/" : undefined}
 			error={fieldError}
 			value={draft}
 			oninput={(v) => (draft = v)}
@@ -126,11 +126,11 @@
 			{/if}
 		</SettingRow>
 
-		<SettingRow label="URL" description="Used in links and git remotes" value={orgState.isAdmin ? undefined : `useyard.io/${org.slug}`}>
+		<SettingRow label="URL" description="Used in links and git remotes" value={orgState.isAdmin ? undefined : `useyard.app/${org.slug}`}>
 			{#if editing === "slug"}
 				{@render editor("slug")}
 			{:else if orgState.isAdmin}
-				{@render editable("slug", `useyard.io/${org.slug}`)}
+				{@render editable("slug", `useyard.app/${org.slug}`)}
 			{/if}
 		</SettingRow>
 

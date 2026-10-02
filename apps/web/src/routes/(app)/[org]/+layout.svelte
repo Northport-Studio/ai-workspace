@@ -98,7 +98,7 @@
 			<Logo href="/" />
 			<h1 class="m-0 mt-[10px] text-[28px] font-semibold tracking-[-.02em]">Organization not found</h1>
 			<p class="m-0 text-[14px] leading-[1.5] text-fg-3">
-				There is no organization at <span class="break-all font-mono text-[13px] text-fg-2">useyard.io/{slug}</span>, or you are not a member of it.
+				There is no organization at <span class="break-all font-mono text-[13px] text-fg-2">useyard.app/{slug}</span>, or you are not a member of it.
 			</p>
 			<Button variant="outline" href="/app">Go to your organizations</Button>
 		</div>

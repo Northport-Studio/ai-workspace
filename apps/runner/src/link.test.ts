@@ -106,8 +106,8 @@ describe("runner link", () => {
 
 describe("official runners", () => {
 	test("an instance admin registers one and every org sees it", async () => {
-		const strict = await bootStack({ ADMIN_EMAILS: "root@useyard.io" });
-		const root = await strict.signUp("root@useyard.io");
+		const strict = await bootStack({ ADMIN_EMAILS: "root@useyard.app" });
+		const root = await strict.signUp("root@useyard.app");
 		const created = await root.json<{ runner: { id: string; kind: string }; command: string; token: string }>("/v1/admin/runners", { json: { name: "yard-gpu", tier: "pro" } });
 		expect(created.runner.kind).toBe("official-pro");
 		expect(created.command).toContain(`--token ${created.token}`);

@@ -38,7 +38,7 @@ await shot(
 		<div style="display:flex;align-items:center;gap:20px;font-size:40px;font-weight:600;letter-spacing:-.01em">${mark(64)}Yard</div>
 		<div>
 			<div style="font-size:74px;font-weight:600;line-height:1.04;letter-spacing:-.04em;max-width:960px">Plan on a canvas. Agree on a spec. Agents ship it.</div>
-			<div style="margin-top:28px;font-size:28px;color:#a3a1ae">AI workspaces for shipping software · useyard.io</div>
+			<div style="margin-top:28px;font-size:28px;color:#a3a1ae">AI workspaces for shipping software · useyard.app</div>
 		</div>
 	</div>`,
 );

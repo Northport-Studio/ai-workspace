@@ -20,7 +20,7 @@ components (from `packages/shared/ui`) it is made of.
 - **Verify email**: same column, 6-digit code field.
 - **Set up your org** (5 steps): left step list (22px numbered dots, active row
   tinted), right card with step content and a Back / Continue footer.
-  1. Organization: name + URL slug with `useyard.io/` prefix.
+  1. Organization: name + URL slug with `useyard.app/` prefix.
   2. GitHub: installed-app row, repo checklist.
   3. Storage & history: three provider cards, bucket field, optional history remote.
   4. Models: radio rows for the default model. (Integrations toggles are out of scope.)

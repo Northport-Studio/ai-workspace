@@ -4,19 +4,19 @@ import type { NavLink } from "@yard/shared/ui";
 /** Where the public site lives: used for canonical links, social cards and the sitemap, never for API calls. */
 export const SITE = {
 	name: "Yard",
-	url: "https://useyard.io",
+	url: "https://useyard.app",
 	title: "Yard · AI workspace for planning software and shipping it with agents",
 	description:
 		"Yard is a shared canvas where teams collect context, turn it into a spec, and have AI coding agents implement it in isolated containers across git worktrees, ending in pull requests you review.",
 	/** 1200 × 630, shown when a link to the site is shared. */
-	image: "https://useyard.io/og.png",
+	image: "https://useyard.app/og.png",
 };
 
 export const NAV_LINKS: NavLink[] = [
 	{ label: "Product", href: "/#product" },
 	{ label: "How it works", href: "/#how" },
 	{ label: "FAQ", href: "/#faq" },
-	{ label: "Docs", href: "https://useyard.io/docs" },
+	{ label: "Docs", href: "https://useyard.app/docs" },
 ];
 
 export const HERO = {
