@@ -6,6 +6,7 @@ import { sessionLoader } from "./middleware/auth.ts";
 import { corsMiddleware } from "./middleware/cors.ts";
 import { securityHeaders } from "./middleware/headers.ts";
 import { originGuard } from "./middleware/origin-guard.ts";
+import { installPs1, installSh } from "./lib/install-scripts.ts";
 import { installV1Routes } from "./v1/index.ts";
 import { API_VERSION } from "./version.ts";
 
@@ -52,6 +53,15 @@ export function createApp(deps: AppDeps): App {
 	app.use("*", sessionLoader(deps));
 
 	app.get("/health", (c) => c.json({ ok: true, version: API_VERSION, time: new Date().toISOString() }));
+	// `curl -fsSL <api>/install.sh | sh -s -- --token <token>`: the public runner installers (docs/runner.md).
+	app.get("/install.sh", (c) => {
+		c.header("Cache-Control", "public, max-age=300");
+		return c.text(installSh(deps.env.PUBLIC_API_URL));
+	});
+	app.get("/install.ps1", (c) => {
+		c.header("Cache-Control", "public, max-age=300");
+		return c.text(installPs1(deps.env.PUBLIC_API_URL));
+	});
 
 	const v1 = newRouter();
 	installV1Routes(v1, deps);

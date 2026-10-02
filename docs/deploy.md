@@ -77,6 +77,7 @@ stored secret: GitHub tokens, agent credentials, bucket keys.
 | `ADMIN_EMAILS` | no | accounts that may register official runners |
 | `S3_*` | no | the platform bucket; organizations can configure their own |
 | `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |
+| `RUNNER_DIST_DIR` | no | compiled runner archives to serve; `dist/runner` in a checkout, `/app/dist/runner` in the image |
 
 `YARD_ENABLE_FAKE_AGENT` and `YARD_TEST_ENDPOINTS` are test switches; the
 API refuses to start with them in production.
@@ -103,10 +104,17 @@ from your web origin, because browsers upload straight to it.
 
 ## Runners
 
-Register one in the app (Runners → Register runner) and install it on the
-machine with `deploy/install-runner.sh` or the compose file in
+Register one in the app (Runners → Register runner) and run the one-line
+installer it shows on the machine; details and the manual routes are in
 [runner.md](runner.md). Official runners, shared by every organization, are
 registered by an account listed in `ADMIN_EMAILS`.
+
+The API hands out the runner builds itself, so the repository can stay
+private: `GET /install.sh`, `GET /install.ps1` and `/v1/runner/releases` are
+public and serve what `RUNNER_DIST_DIR` holds (`bun run build:runner`
+output). The API image builds them for every platform, which adds about
+150 MB and a few minutes to `docker build`; pass
+`--build-arg RUNNER_TARGETS=linux-x64,darwin-arm64` to build fewer.
 
 ## One API process
 

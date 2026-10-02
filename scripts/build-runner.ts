@@ -1,0 +1,111 @@
+/**
+ * Compiles the runner into one self-contained executable per platform and
+ * packs each into an archive the API serves for download (docs/runner.md).
+ *
+ *   bun run build:runner                 every target
+ *   bun run build:runner --host          this machine only (quick check)
+ *   bun run build:runner --targets darwin-arm64,linux-x64
+ *   bun run build:runner --out dist/runner
+ *
+ * Output: <out>/<version>/yard-runner-<os>-<arch>.{tar.gz,zip}, a .sha256
+ * next to each, and manifest.json describing them. The box build context
+ * (docker/box) is embedded in the executable, so nothing else is needed on
+ * the machine that runs it.
+ */
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { tarGz, zip } from "./lib/archive.ts";
+
+const root = resolve(import.meta.dir, "..");
+const args = process.argv.slice(2);
+const opt = (name: string) => {
+	const i = args.indexOf(`--${name}`);
+	return i > -1 ? args[i + 1] : undefined;
+};
+
+const version = (await import(join(root, "apps/runner/src/version.ts"))).RUNNER_VERSION as string;
+
+interface Target {
+	os: "linux" | "darwin" | "windows";
+	arch: "x64" | "arm64";
+	bun: string;
+}
+const ALL: Target[] = [
+	{ os: "linux", arch: "x64", bun: "bun-linux-x64" },
+	{ os: "linux", arch: "arm64", bun: "bun-linux-arm64" },
+	{ os: "darwin", arch: "x64", bun: "bun-darwin-x64" },
+	{ os: "darwin", arch: "arm64", bun: "bun-darwin-arm64" },
+	{ os: "windows", arch: "x64", bun: "bun-windows-x64" },
+];
+const hostOs = process.platform === "win32" ? "windows" : (process.platform as Target["os"]);
+const wanted = args.includes("--host")
+	? ALL.filter((t) => t.os === hostOs && t.arch === process.arch)
+	: opt("targets")
+		? ALL.filter((t) => opt("targets")!.split(",").includes(`${t.os}-${t.arch}`))
+		: ALL;
+if (wanted.length === 0) {
+	console.error(`no such target. Known: ${ALL.map((t) => `${t.os}-${t.arch}`).join(", ")}`);
+	process.exit(1);
+}
+
+const out = resolve(opt("out") ?? join(root, "dist", "runner"));
+const dir = join(out, version);
+const work = join(out, ".build");
+rmSync(dir, { recursive: true, force: true });
+rmSync(work, { recursive: true, force: true });
+mkdirSync(dir, { recursive: true });
+
+const readme = (t: Target) => `Yard runner ${version} (${t.os}-${t.arch})
+
+A runner hosts Yard workspaces on this machine: files, containers, terminals
+and agents. It needs Docker (Docker Desktop on macOS and Windows, Docker
+Engine on Linux) and connects out to the Yard API; no inbound port is needed.
+
+Start it with the token from Yard → Runners → Register runner:
+
+  ${t.os === "windows" ? "yard-runner.exe" : "./yard-runner"} up --api https://api.example.com --token <token>${t.os === "windows" ? "" : " --service"}
+
+That checks Docker, builds the box image the first time (a few minutes),
+enrols the runner and keeps it running${t.os === "windows" ? "" : " as a service (launchd on macOS, systemd on Linux)"}.
+
+  yard-runner doctor          what this machine offers
+  yard-runner status          where it is enrolled
+  yard-runner service uninstall
+
+Settings and details: https://github.com/northport/yard (docs/runner.md).
+`;
+
+const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");
+
+const files: { name: string; os: string; arch: string; size: number; sha256: string }[] = [];
+for (const t of wanted) {
+	const exe = t.os === "windows" ? "yard-runner.exe" : "yard-runner";
+	const buildDir = join(work, `${t.os}-${t.arch}`);
+	mkdirSync(buildDir, { recursive: true });
+	console.log(`compiling ${t.os}-${t.arch}…`);
+	const proc = Bun.spawnSync(["bun", "build", "--compile", `--target=${t.bun}`, "./apps/runner/src/cli.ts", "--outfile", join(buildDir, exe)], {
+		cwd: root,
+		stdout: "inherit",
+		stderr: "inherit",
+	});
+	if (proc.exitCode !== 0) {
+		console.error(`build failed for ${t.os}-${t.arch}`);
+		process.exit(1);
+	}
+	const binary = new Uint8Array(readFileSync(join(buildDir, exe)));
+	const entries = [
+		{ name: exe, data: binary, mode: 0o755 },
+		{ name: "README.txt", data: new TextEncoder().encode(readme(t)), mode: 0o644 },
+	];
+	const name = `yard-runner-${t.os}-${t.arch}.${t.os === "windows" ? "zip" : "tar.gz"}`;
+	const archive = t.os === "windows" ? zip(entries) : tarGz(entries);
+	writeFileSync(join(dir, name), archive);
+	const digest = sha256(archive);
+	writeFileSync(join(dir, `${name}.sha256`), `${digest}  ${name}\n`);
+	files.push({ name, os: t.os, arch: t.arch, size: archive.length, sha256: digest });
+	console.log(`  ${name}  ${(archive.length / 2 ** 20).toFixed(1)} MB  (executable ${(binary.length / 2 ** 20).toFixed(1)} MB)`);
+}
+rmSync(work, { recursive: true, force: true });
+
+writeFileSync(join(dir, "manifest.json"), `${JSON.stringify({ version, builtAt: new Date().toISOString(), files }, null, 2)}\n`);
+console.log(`wrote ${join(dir, "manifest.json")}`);

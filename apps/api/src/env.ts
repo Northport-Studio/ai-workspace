@@ -42,6 +42,8 @@ const EnvSchema = z.object({
 	GITHUB_APP_CLIENT_ID: optional,
 	GITHUB_APP_CLIENT_SECRET: optional,
 	GITHUB_APP_WEBHOOK_SECRET: optional,
+	/** Compiled runner archives (scripts/build-runner.ts output) served for download. Default: dist/runner at the repository root. */
+	RUNNER_DIST_DIR: optional,
 	GITHUB_API_URL: z.string().default("https://api.github.com"),
 	GITHUB_WEB_URL: z.string().default("https://github.com"),
 	/** Test-only switches. Never set in production. */

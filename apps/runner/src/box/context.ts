@@ -1,0 +1,37 @@
+import { chmodSync, mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+// Every file `docker/box/Dockerfile` copies in, plus the GPU variant. Imported
+// as files so a compiled runner carries the box build context inside the
+// executable and can build the image anywhere, with no checkout.
+import dockerfile from "../../../../docker/box/Dockerfile" with { type: "file" };
+import dockerfileGpu from "../../../../docker/box/Dockerfile.gpu" with { type: "file" };
+import askpass from "../../../../docker/box/askpass.sh" with { type: "file" };
+import display from "../../../../docker/box/yard-display.sh" with { type: "file" };
+import pty from "../../../../docker/box/yard-pty.py" with { type: "file" };
+// @ts-expect-error TypeScript resolves this as a module; Bun embeds it as a file and gives back its path.
+import shot from "../../../../docker/box/yard-shot.ts" with { type: "file" };
+
+const BOX_FILES: Record<string, string> = {
+	Dockerfile: dockerfile,
+	"Dockerfile.gpu": dockerfileGpu,
+	"askpass.sh": askpass,
+	"yard-display.sh": display,
+	"yard-pty.py": pty,
+	"yard-shot.ts": shot as string,
+};
+
+/**
+ * Writes the box build context to `dir` (replacing what was there) and
+ * returns it. Mode 0644 so Docker's build context can read the files
+ * whoever runs the daemon.
+ */
+export async function materializeBoxContext(dir: string): Promise<string> {
+	rmSync(dir, { recursive: true, force: true });
+	mkdirSync(dir, { recursive: true });
+	for (const [name, source] of Object.entries(BOX_FILES)) {
+		const target = join(dir, name);
+		await Bun.write(target, Bun.file(source));
+		chmodSync(target, 0o644);
+	}
+	return dir;
+}

@@ -8,7 +8,16 @@ export interface HostResult {
 export type HostExec = (argv: string[], options?: { stdin?: string; timeoutMs?: number }) => Promise<HostResult>;
 
 export const hostExec: HostExec = async (argv, options = {}) => {
-	const proc = Bun.spawn(argv, { stdout: "pipe", stderr: "pipe", stdin: options.stdin !== undefined ? "pipe" : "ignore" });
+	const spawned = (() => {
+		try {
+			return Bun.spawn(argv, { stdout: "pipe", stderr: "pipe", stdin: options.stdin !== undefined ? "pipe" : "ignore" });
+		} catch (err) {
+			return err instanceof Error ? err : new Error(String(err));
+		}
+	})();
+	// A missing program (no `docker` on PATH) is an ordinary failed result, not a crash.
+	if (spawned instanceof Error) return { code: 127, stdout: "", stderr: spawned.message };
+	const proc = spawned;
 	if (options.stdin !== undefined && proc.stdin) {
 		proc.stdin.write(options.stdin);
 		await proc.stdin.end();

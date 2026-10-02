@@ -34,10 +34,41 @@ export const CreatedRunner = z
 		runner: Runner,
 		/** Shown once; only its hash is stored. */
 		token: z.string(),
-		/** Ready-to-paste enrolment command. */
+		/** Ready-to-paste enrolment command for a machine that already has the runner. */
 		command: z.string(),
+		/** One line that downloads the runner and starts it: macOS / Linux (`curl … | sh`) and Windows (PowerShell). */
+		installCommand: z.string(),
+		installCommandWindows: z.string(),
 	})
 	.meta({ id: "CreatedRunner" });
+
+export const RunnerReleaseFile = z
+	.object({
+		name: z.string(),
+		os: z.enum(["linux", "darwin", "windows"]),
+		arch: z.enum(["x64", "arm64"]),
+		size: z.number().int(),
+		sha256: z.string(),
+		url: z.string(),
+	})
+	.meta({ id: "RunnerReleaseFile" });
+export type RunnerReleaseFile = z.infer<typeof RunnerReleaseFile>;
+
+export const RunnerReleases = z
+	.object({
+		/** The newest build, or null when this API serves none. */
+		latest: z
+			.object({
+				version: z.string(),
+				builtAt: z.string(),
+				files: z.array(RunnerReleaseFile),
+			})
+			.nullable(),
+		/** The public install scripts, which download `latest`. */
+		installScript: z.object({ sh: z.string(), ps1: z.string() }),
+	})
+	.meta({ id: "RunnerReleases" });
+export type RunnerReleases = z.infer<typeof RunnerReleases>;
 
 export const StorageKind = z.enum(["managed", "r2", "s3", "gcs"]);
 export type StorageKind = z.infer<typeof StorageKind>;

@@ -11,6 +11,7 @@ import { registerRepoRoutes } from "./repos.ts";
 import { registerHealthRoutes } from "./health.ts";
 import { registerInviteRoutes } from "./invites.ts";
 import { registerOrgRoutes } from "./orgs.ts";
+import { registerRunnerReleaseRoutes } from "./runner-releases.ts";
 import { registerRunnerRoutes } from "./runners.ts";
 import { registerScreenRoutes } from "./screens.ts";
 import { registerStorageRoutes } from "./storage.ts";
@@ -25,6 +26,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerOrgRoutes(v1, deps);
 	registerInviteRoutes(v1, deps);
 	registerRunnerRoutes(v1, deps);
+	registerRunnerReleaseRoutes(v1, deps);
 	registerStorageRoutes(v1, deps);
 	registerWorkspaceRoutes(v1, deps);
 	registerWorkspaceContentRoutes(v1, deps);

@@ -12,6 +12,7 @@ import { loadMasterKey } from "./lib/master-key.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
 import { Retention } from "./lib/retention.ts";
+import { RunnerDist } from "./lib/runner-dist.ts";
 import { SecretBox, SecretStore } from "./lib/secretbox.ts";
 import { Storage } from "./lib/storage.ts";
 import { Workspaces } from "./lib/workspaces.ts";
@@ -45,6 +46,8 @@ export interface AppDeps {
 	chats: ChatEngine;
 	containers: Containers;
 	retention: Retention;
+	/** Compiled runner builds people download from the app. */
+	runnerDist: RunnerDist;
 	/** Throw to stop a repository being removed from a workspace (e.g. containers still use it). */
 	repoUnmountGuards: ((workspaceId: string, repoId: string) => Promise<void>)[];
 	/** Called for every verified GitHub webhook delivery. */
@@ -84,6 +87,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		chats: null as never,
 		containers: null as never,
 		retention: null as never,
+		runnerDist: new RunnerDist(env.RUNNER_DIST_DIR),
 		repoUnmountGuards: [],
 		terminals: new Terminals(),
 		terminalClosed: [],

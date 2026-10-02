@@ -15,6 +15,7 @@
     "dev:web": "bun --filter @yard/web dev",
     "dev:runner": "bun --filter @yard/runner dev",
     "build:web": "bun --filter @yard/web build",
+    "build:runner": "bun run scripts/build-runner.ts",
     "typecheck": "bun --filter '*' typecheck && tsc --noEmit -p e2e",
     "test": "bun --filter '*' test",
     "check": "bun run typecheck && bun run test && bun run check:codegen && bun run check:docs && bun run check:catalog",

@@ -2218,6 +2218,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runner/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Downloadable runner builds (public) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerReleases"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{org}/storage": {
         parameters: {
             query?: never;
@@ -10775,9 +10865,32 @@ export interface components {
             runner: components["schemas"]["Runner"];
             token: string;
             command: string;
+            installCommand: string;
+            installCommandWindows: string;
         };
         CreateRunnerBody: {
             name: string;
+        };
+        RunnerReleases: {
+            latest: {
+                version: string;
+                builtAt: string;
+                files: components["schemas"]["RunnerReleaseFile"][];
+            } | null;
+            installScript: {
+                sh: string;
+                ps1: string;
+            };
+        };
+        RunnerReleaseFile: {
+            name: string;
+            /** @enum {string} */
+            os: "linux" | "darwin" | "windows";
+            /** @enum {string} */
+            arch: "x64" | "arm64";
+            size: number;
+            sha256: string;
+            url: string;
         };
         OrgStorage: {
             /** @enum {string} */

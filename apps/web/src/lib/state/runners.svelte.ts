@@ -4,6 +4,19 @@ import { errorText } from "./nav.ts";
 
 export type Runner = components["schemas"]["Runner"];
 export type CreatedRunner = components["schemas"]["CreatedRunner"];
+export type RunnerReleases = components["schemas"]["RunnerReleases"];
+export type RunnerReleaseFile = components["schemas"]["RunnerReleaseFile"];
+
+/** `macOS (Apple silicon)`, `Linux (x64)`, `Windows (x64)`. */
+export function releaseLabel(file: RunnerReleaseFile): string {
+	const os = file.os === "darwin" ? "macOS" : file.os === "linux" ? "Linux" : "Windows";
+	const arch = file.os === "darwin" ? (file.arch === "arm64" ? "Apple silicon" : "Intel") : file.arch;
+	return `${os} (${arch})`;
+}
+
+export function fileSize(bytes: number): string {
+	return `${(bytes / 2 ** 20).toFixed(0)} MB`;
+}
 
 /** `Linux · 32 CPU · 128 GB · RTX 4090`, or a hint while a runner has never connected. */
 export function runnerSpec(runner: Runner): string {
@@ -20,6 +33,8 @@ export function runnerSpec(runner: Runner): string {
 export class RunnersState {
 	runners = $state<Runner[]>([]);
 	loaded = $state(false);
+	/** Downloadable runner builds served by this API; null until loaded, `latest` null when it serves none. */
+	releases = $state<RunnerReleases | null>(null);
 	error = $state<string | null>(null);
 	#timer: ReturnType<typeof setInterval> | null = null;
 
@@ -39,6 +54,14 @@ export class RunnersState {
 			this.error = errorText(err);
 		} finally {
 			this.loaded = true;
+		}
+	}
+
+	async loadReleases(): Promise<void> {
+		try {
+			this.releases = await unwrap(api.GET("/v1/runner/releases"));
+		} catch {
+			this.releases = { latest: null, installScript: { sh: "", ps1: "" } };
 		}
 	}
 

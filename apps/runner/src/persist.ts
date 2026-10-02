@@ -6,6 +6,8 @@ const PersistedConfig = z.object({
 	apiUrl: z.string(),
 	token: z.string(),
 	enrolledAt: z.string(),
+	/** Set by `setup` when it builds the GPU image, so `start` uses it without an environment variable. */
+	boxImage: z.string().optional(),
 });
 export type PersistedConfig = z.infer<typeof PersistedConfig>;
 

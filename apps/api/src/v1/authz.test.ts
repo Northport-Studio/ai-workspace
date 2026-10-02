@@ -60,6 +60,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/auth/signin": { policy: "public" },
 	"POST /v1/auth/signout": { policy: "public" },
 	"GET /v1/invites/{token}": { policy: "public" },
+	"GET /v1/runner/releases": { policy: "public" },
+	"GET /v1/runner/releases/{version}/{file}": { policy: "public" },
 
 	"GET /v1/auth/me": { policy: "user" },
 	"PATCH /v1/auth/me": { policy: "user", body: { name: "Renamed" } },
@@ -293,7 +295,7 @@ describe("authorization matrix", () => {
 		const documented = Object.entries(doc.paths).flatMap(([path, item]) => Object.keys(item).map((method) => `${method.toUpperCase()} ${path}`));
 		const unlisted = documented.filter((key) => !ROUTES[key]);
 		expect(unlisted).toEqual([]);
-		const stale = Object.keys(ROUTES).filter((key) => !documented.includes(key) && !key.endsWith("/file") && !key.endsWith("/content"));
+		const stale = Object.keys(ROUTES).filter((key) => !documented.includes(key) && !key.endsWith("/file") && !key.endsWith("/content") && !key.endsWith("/{file}"));
 		expect(stale).toEqual([]);
 		expect(SELF_AUTHENTICATING).toHaveLength(4);
 	});

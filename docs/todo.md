@@ -104,6 +104,10 @@ manual check still open (listed at the bottom), `[ ]` not started.
 - [x] 72. Hoster preparation (contract stubs, docs)
 - [x] 73. Close out docs and the tracker
 
+## Phase 10 — Runners everywhere
+
+- [~] 74. Compiled runner for macOS, Linux and Windows, served by the API with a one-line installer
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |
@@ -111,7 +115,8 @@ manual check still open (listed at the bottom), `[ ]` not started.
 | Sign up / sign in with email + password, verification code logged | 17, 18, 21 | done |
 | Organizations, roles, invite by email or link | 19, 23 | done |
 | Org setup wizard | 23 | done |
-| Register your own runner; official and org runners | 25–27, 34 | done |
+| Register your own runner; official and org runners | 25–27, 34, 74 | done |
+| Runner as one executable per platform, installed with one command from the app | 74 | done on macOS; Linux and Windows builds exist and need a manual check |
 | POSIX user per workspace, group per org, `~` and `~/<container>` | 28, 30 | done (host mode needs a root check on Linux) |
 | A Docker container per workspace and per task; agents only inside | 29, 55 | done (the Docker driver itself needs a manual check) |
 | Files on the runner and in the org's R2/S3/GCS bucket via signed URLs | 33 | done (a real bucket needs a manual check) |
@@ -161,6 +166,13 @@ root, no real bucket). Each lists what was verified instead.
   double, and browser uploads through the API relay.
 - **Runner installers (34).** `sudo ./deploy/install-runner.sh --api … --token …`
   on a clean Ubuntu host, and `docker compose -f docker-compose.runner.yml up`.
+- **Compiled runner on Linux and Windows (74).** `curl -fsSL <api>/install.sh | sh -s -- --token …`
+  on an Ubuntu machine (as root: `host` mode and a system unit; as a user:
+  `off` mode and a user unit), and `irm <api>/install.ps1 | iex` on Windows
+  with Docker Desktop. Verified instead: the macOS build end to end against a
+  local API (download, checksum, box image build, enrolment, a workspace
+  with a box, launchd service), the Linux and Windows builds compile, and
+  the API's download routes (`apps/api/src/lib/runner-dist.test.ts`).
 - **Offline copy from storage (46).** With a bucket configured, stop the
   runner and reload the workspace: the canvas shows the last synced copy,
   read-only. Verified instead: the snapshot is written, uploaded and served

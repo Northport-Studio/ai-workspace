@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+// @ts-nocheck — runs inside the box image (Node + playwright-core), not in any workspace tsconfig; the runner embeds it as a file.
 /**
  * Screenshots from inside a box.
  *

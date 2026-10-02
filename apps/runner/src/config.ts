@@ -1,6 +1,26 @@
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { loadPersistedConfig } from "./persist.ts";
+
+/** Root on a Unix host: real accounts and /var/lib are available. */
+export const isRoot = () => process.platform !== "win32" && process.getuid?.() === 0;
+
+/** `/var/lib/yard` as root on Linux, `~/.yard` for a person's own machine (macOS, Windows, unprivileged Linux). */
+export function defaultDataDir(): string {
+	return process.platform === "linux" && isRoot() ? "/var/lib/yard" : join(homedir(), ".yard");
+}
+
+/**
+ * `host` needs root and a Linux userland (useradd). Everywhere else the
+ * workspace files stay owned by the account running the runner and boxes
+ * run as that uid: fine for a machine with one person on it, which is what
+ * a desktop runner is.
+ */
+export function defaultPosixMode(driver: z.infer<typeof Driver>): z.infer<typeof PosixMode> {
+	if (driver === "process") return "off";
+	return process.platform === "linux" && isRoot() ? "host" : "off";
+}
 
 export const Driver = z.enum(["docker", "process"]);
 export const PosixMode = z.enum(["host", "numeric", "off"]);
@@ -31,15 +51,15 @@ const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true"
 
 /** Environment first, then the config persisted by `enroll`. */
 export function loadConfig(env: Record<string, string | undefined> = process.env): RunnerConfig {
-	const dataDir = resolve(env.RUNNER_DATA_DIR ?? "/var/lib/yard");
+	const dataDir = resolve(env.RUNNER_DATA_DIR ?? defaultDataDir());
 	const persisted = loadPersistedConfig(dataDir);
 	const driver = Driver.parse(env.RUNNER_DRIVER ?? "docker");
 	const config: RunnerConfig = {
 		dataDir,
 		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? join(dataDir, "home")),
 		driver,
-		posixMode: PosixMode.parse(env.RUNNER_POSIX_MODE ?? (driver === "process" ? "off" : "host")),
-		boxImage: env.RUNNER_BOX_IMAGE ?? "yard-box:latest",
+		posixMode: PosixMode.parse(env.RUNNER_POSIX_MODE ?? defaultPosixMode(driver)),
+		boxImage: env.RUNNER_BOX_IMAGE ?? persisted?.boxImage ?? "yard-box:latest",
 		boxIdleMinutes: Number(env.RUNNER_BOX_IDLE_MINUTES ?? 30),
 		agentConcurrency: Number(env.RUNNER_AGENT_CONCURRENCY ?? 4),
 		apiUrl: env.RUNNER_API_URL ?? persisted?.apiUrl ?? null,

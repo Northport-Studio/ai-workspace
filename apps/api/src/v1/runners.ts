@@ -5,6 +5,7 @@ import { and, eq, isNull, or } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { installCommands } from "../lib/install-scripts.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { requireInstanceAdmin } from "../middleware/auth.ts";
@@ -47,7 +48,8 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			.insert(runner)
 			.values({ ...values, tokenHash: await sha256Hex(token) })
 			.returning();
-		return { runner: await toRunner(row!), token, command: `yard-runner enroll --api ${env.PUBLIC_API_URL} --token ${token}` };
+		const install = installCommands(env.PUBLIC_API_URL, token);
+		return { runner: await toRunner(row!), token, command: `yard-runner up --api ${env.PUBLIC_API_URL} --token ${token}`, installCommand: install.sh, installCommandWindows: install.ps1 };
 	}
 
 	v1.openapi(list, async (c) => {

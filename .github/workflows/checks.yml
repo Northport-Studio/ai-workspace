@@ -25,6 +25,11 @@ jobs:
       - run: bun run check:docs
       - run: bun run check:catalog
       - run: bun run build:web
+      - name: Compile the runner for this platform
+        run: |
+          bun run build:runner --host
+          tar -xzf dist/runner/*/yard-runner-linux-x64.tar.gz -C /tmp
+          /tmp/yard-runner version
       - name: End-to-end tests
         run: |
           bunx playwright install --with-deps chromium
