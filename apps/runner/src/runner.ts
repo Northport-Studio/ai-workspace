@@ -244,15 +244,22 @@ export class Runner {
 		});
 		r.method("fs.grep", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
-			// Fixed-string search; `--` keeps a query that starts with a dash from being read as a flag.
-			const res = await runInBox(this.driver, spec, ["rg", "--line-number", "--no-heading", "--color", "never", "--max-columns", "300", "--fixed-strings", "--max-count", "50", "--", p.query, "."], {
+			// Fixed-string search. The query is a positional argument (never part of the script), and `--` / `-e`
+			// keep one that starts with a dash from being read as a flag. ripgrep where there is one (the box
+			// image has it); otherwise git's own grep, which is always there, also honours .gitignore, and
+			// behaves the same on every platform (plain `grep` does not: BusyBox lacks half the flags).
+			const script =
+				'if command -v rg >/dev/null 2>&1; then exec rg --line-number --no-heading --color never --max-columns 300 --fixed-strings --max-count 50 -- "$1" .; ' +
+				'else exec git grep --no-color -nIF --untracked --max-count 50 -e "$1" -- .; fi';
+			const res = await runInBox(this.driver, spec, ["sh", "-c", script, "sh", p.query], {
 				cwd: root,
 				timeoutMs: 20_000,
 				maxBytes: 2 * 1024 * 1024,
 			});
 			const matches: { path: string; line: number; text: string }[] = [];
 			for (const line of res.stdout.split("\n")) {
-				const m = line.match(/^\.\/(.+?):(\d+):(.*)$/);
+				// ripgrep prefixes paths with `./`; git grep does not.
+				const m = line.match(/^(?:\.\/)?(.+?):(\d+):(.*)$/);
 				if (m) matches.push({ path: m[1]!, line: Number(m[2]), text: m[3]!.slice(0, 300) });
 				if (matches.length >= p.maxResults) break;
 			}
