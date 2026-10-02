@@ -36,6 +36,8 @@
 		<div
 			class={cx("flex items-center gap-[6px] rounded-[6px] py-[4px] pr-[6px]", node.selected && "bg-accent/16", node.dir ? "text-fg-3" : "text-fg")}
 			style="padding-left:{6 + node.depth * 14}px"
+			data-path={node.path}
+			data-dir={node.dir ? "true" : undefined}
 		>
 			{#if readonly}
 				<span class={cx("flex-none px-[2px] font-sans text-[13.33px]", node.highlighted ? "text-star" : "text-fg-7")} title={node.highlighted ? "Highlighted" : undefined}>{node.highlighted ? "★" : "☆"}</span>

@@ -7,7 +7,10 @@
 	import { tick, untrack } from "svelte";
 	import type { Highlight } from "@yard/shared/canvas";
 	import { Banner, Button, CodeLines, cx, HighlightCard, HighlightComposer, RepoTree, Segmented, Skeleton, Spinner } from "@yard/shared/ui";
+	import { useFiles } from "#lib/files/context.ts";
+	import FileMenu from "#lib/files/FileMenu.svelte";
 	import { ExplorerState } from "./explorer.svelte.ts";
+	import { isImagePath, type CodeRoot } from "./roots.ts";
 	import "./highlight.css";
 
 	interface Props {
@@ -65,10 +68,29 @@
 		pane = highlight.kind === "dir" ? "files" : "code";
 	}
 
+	// What a row can do besides being read: onto the canvas as a file, or copied into the workspace or a project.
+	const files = useFiles();
+	const root = $derived<CodeRoot>({ scope: "repo", repo: repo.slug });
+	let menu = $state.raw<{ node: { path: string; dir: boolean }; anchor: HTMLElement } | null>(null);
+
+	/** A right-click (or the menu key) on a row of the tree. */
+	function treeMenu(event: MouseEvent) {
+		const row = (event.target as HTMLElement).closest<HTMLElement>("[data-path]");
+		if (!files || !row?.dataset.path) return;
+		event.preventDefault();
+		menu = { node: { path: row.dataset.path, dir: row.dataset.dir === "true" }, anchor: row };
+	}
+
+	/** "Extract": code becomes a read-only code block; a picture has no lines to show, so it is copied to the canvas's files and becomes an image block. */
+	function extract(excerpt: { path: string; from?: number; to?: number }) {
+		if (files && isImagePath(excerpt.path)) void files.addToCanvas({ root, path: excerpt.path }).then((added) => added && onclose?.());
+		else onextract(excerpt);
+	}
+
 	function extractOpen() {
 		if (!explorer.path) return;
 		const picked = explorer.selection;
-		onextract(picked ? { path: explorer.path, from: picked.from, to: picked.to } : { path: explorer.path });
+		extract(picked ? { path: explorer.path, from: picked.from, to: picked.to } : { path: explorer.path });
 	}
 
 	const list = $derived(explorer.highlights);
@@ -117,7 +139,10 @@
 					{:else if explorer.nodes.length === 0}
 						<span class="px-[6px] text-[12px] text-fg-4">{explorer.filter.trim() ? "No file matches." : "This repository has no files yet."}</span>
 					{:else}
-						<RepoTree nodes={explorer.nodes} readonly={readOnly} ontoggle={(path) => explorer.toggleDir(path)} onopen={open} onstar={(path) => explorer.toggleStar(path)} onextract={(path) => onextract({ path })} />
+						<!-- svelte-ignore a11y_no_static_element_interactions -->
+						<div oncontextmenu={treeMenu}>
+							<RepoTree nodes={explorer.nodes} readonly={readOnly} ontoggle={(path) => explorer.toggleDir(path)} onopen={open} onstar={(path) => explorer.toggleStar(path)} onextract={(path) => extract({ path })} />
+						</div>
 						{#if explorer.truncated}
 							<span class="mt-[8px] block px-[6px] text-[11.5px] leading-[1.45] text-fg-5">Only the first files are listed: this repository is large.</span>
 						{/if}
@@ -186,3 +211,8 @@
 		{/if}
 	</div>
 </div>
+
+{#if menu && files}
+	{@const current = menu}
+	<FileMenu {files} {root} node={current.node} anchor={current.anchor} onextract={readOnly || current.node.dir || isImagePath(current.node.path) ? undefined : () => extract({ path: current.node.path })} onclose={() => (menu = null)} />
+{/if}

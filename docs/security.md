@@ -30,8 +30,8 @@ viewer, a member and an admin. A new route without an entry fails the test.
 
 ## Secrets
 
-- Sealed with AES-256-GCM under a master key (`MASTER_KEY_PATH`, or
-  generated on first start), bound to their owner and name as additional
+- Sealed with AES-256-GCM under a master key (`MASTER_KEY`, the file at
+  `MASTER_KEY_PATH`, or generated on first start in development), bound to their owner and name as additional
   data, so a row copied to another owner does not decrypt.
 - Never returned by the API after they are saved (bucket secret keys and
   tokens are write-only).

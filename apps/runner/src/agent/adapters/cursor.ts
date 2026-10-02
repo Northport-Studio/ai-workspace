@@ -21,6 +21,7 @@ export const cursor: AgentAdapter = {
 			env.XDG_CONFIG_HOME = request.credsDir;
 			env.CURSOR_CONFIG_DIR = `${request.credsDir}/cursor`;
 		}
+		if (request.apiKey) env.CURSOR_API_KEY = request.apiKey;
 		return env;
 	},
 

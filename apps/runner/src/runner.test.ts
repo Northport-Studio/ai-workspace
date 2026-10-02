@@ -49,6 +49,26 @@ describe("workspace provisioning", () => {
 	});
 });
 
+describe("link previews", () => {
+	test("a page is read from inside the box; things that are not web pages are refused", async () => {
+		const site = Bun.serve({
+			port: 0,
+			fetch(req) {
+				if (new URL(req.url).pathname === "/data.json") return Response.json({ not: "a page" });
+				return new Response('<html><head><title>Design doc</title><meta property="og:description" content="How bulk select works"><meta property="og:image" content="/card.png"></head></html>', { headers: { "content-type": "text/html; charset=utf-8" } });
+			},
+		});
+		try {
+			const base = `http://127.0.0.1:${site.port}`;
+			expect(await t.call("link.preview", { workspaceId: WS, url: `${base}/doc` })).toEqual({ url: `${base}/doc`, title: "Design doc", description: "How bulk select works", image: `${base}/card.png`, site: `127.0.0.1:${site.port}` });
+			expect(t.call("link.preview", { workspaceId: WS, url: `${base}/data.json` })).rejects.toThrow(/could not be read/);
+			expect(t.call("link.preview", { workspaceId: WS, url: "file:///etc/passwd" })).rejects.toThrow(/only web addresses/);
+		} finally {
+			await site.stop(true);
+		}
+	}, 30_000);
+});
+
 describe("files over RPC", () => {
 	test("read, list, move, remove; hostile paths are refused", async () => {
 		expect((await t.call("fs.read", { root, path: "canvas/note.md" })).content).toBe("# Bulk select");

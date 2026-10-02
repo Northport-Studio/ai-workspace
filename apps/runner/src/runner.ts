@@ -10,19 +10,20 @@ import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { TurnRunner } from "./agent/turn.ts";
-import { containerStatus, copyBlocks, createContainer, dropWorktrees, removeContainer, restoreWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
+import { closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, restoreWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
 import { DocStore } from "./doc/store.ts";
 import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot } from "./fs/jail.ts";
-import { isValidRepoSlug, repoDir, resolveRoot } from "./fs/layout.ts";
-import { ensureDir, listDir, listFiles, movePath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
+import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot } from "./fs/layout.ts";
+import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log } from "./log.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
+import { fetchPreview } from "./preview.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { type ApiChannel, RpcError, RpcRegistry } from "./rpc.ts";
 import { stateFile } from "./state.ts";
@@ -246,6 +247,15 @@ export class Runner {
 			this.changed(account, p.root, [p.from, p.to]);
 			return { ok: true as const };
 		});
+		r.method("fs.transfer", (p) => {
+			if (p.from.workspaceId !== p.to.workspaceId) throw new RpcError("invalid_params", "both ends must be in one workspace");
+			const from = this.located(p.from);
+			const to = this.located(p.to);
+			const result = transferPath(from.root, p.fromPath, to.root, p.toDir, { move: p.move, owner: this.owner(to.account) });
+			this.changed(to.account, p.to, [result.path]);
+			if (p.move) this.changed(from.account, p.from, [p.fromPath]);
+			return result;
+		});
 		r.method("fs.remove", (p) => {
 			const { account, root } = this.located(p.root);
 			removePath(root, p.path);
@@ -290,7 +300,7 @@ export class Runner {
 			// for that either. Clones and worktrees are listed by git, which knows what they ignore.
 			if (p.root.scope === "workspace" || p.root.scope === "container") {
 				const root = resolveRoot(this.account(p.root.workspaceId), p.root);
-				return listFiles(root, { skip: [".yard/docs", ".yard/run", ".yard/snapshot.json", ...(p.root.scope === "workspace" ? ["repos"] : [])] });
+				return listFiles(root, { skip: [".yard/docs", ".yard/run", ".yard/snapshot.json", ...(p.root.scope === "workspace" ? ["repos", ARCHIVED_DIR] : [])] });
 			}
 			const { root, spec } = await this.rooted(p.root);
 			return this.gitOps.files(spec, root);
@@ -436,6 +446,18 @@ export class Runner {
 			const created = await createContainer(this.containerDeps(), account, p);
 			this.sync.schedule(account);
 			return { path: created.path };
+		});
+		r.method("link.preview", async (p) => {
+			const account = this.account(p.workspaceId);
+			return fetchPreview(this.driver, await this.boxes.ensure(this.boxes.spec(account, null)), p.url);
+		});
+		r.method("container.close", async (p) => {
+			await closeContainer(this.containerDeps(), this.account(p.workspaceId), p);
+			return { ok: true as const };
+		});
+		r.method("container.reopen", async (p) => {
+			await reopenContainer(this.containerDeps(), this.account(p.workspaceId), p);
+			return { ok: true as const };
 		});
 		r.method("container.dropWorktrees", async (p) => {
 			await dropWorktrees(this.containerDeps(), this.account(p.workspaceId), p);

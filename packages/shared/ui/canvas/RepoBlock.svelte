@@ -20,7 +20,7 @@
 		branch: string;
 		/** Number of highlights set in the explorer. */
 		highlights: number;
-		/** Number of container worktrees made from this repo. */
+		/** Number of project worktrees made from this repo. */
 		worktrees: number;
 		/** The runner is still cloning. */
 		syncing?: boolean;
@@ -49,7 +49,7 @@
 		{:else}
 			<span>{branch} · read-only on the workspace</span>
 		{/if}
-		<span>{highlights} highlight(s) · {worktrees} container worktree(s)</span>
+		<span>{highlights} highlight(s) · {worktrees} project worktree(s)</span>
 	</div>
 	{#if rows}
 		<div class="mx-[8px] mb-[9px] flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain rounded-[8px] border border-line-dim bg-input px-[6px] py-[5px] font-mono text-[11.5px] leading-[1.75]">

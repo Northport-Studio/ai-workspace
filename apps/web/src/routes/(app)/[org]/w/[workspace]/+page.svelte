@@ -26,6 +26,17 @@
 			canvas = null;
 		};
 	});
+
+	// Something asked for a block to be shown here (a chat log that was just put on the canvas): select it and bring it into view once the document has it.
+	$effect(() => {
+		const wanted = session.focusRequest;
+		const state = canvas;
+		if (!wanted || !state || state.sync !== "synced" || !state.byId.has(wanted)) return;
+		untrack(() => {
+			session.focusRequest = null;
+			state.focusBlock(wanted);
+		});
+	});
 </script>
 
 <div class="relative min-h-0 min-w-0 flex-1" data-view="canvas">

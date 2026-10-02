@@ -27,9 +27,11 @@
 		tabs?: Snippet;
 		/** Extra buttons before Terminal. */
 		actions?: Snippet;
+		/** Shows a "⋯" button after Terminal; the parent hangs the project's menu (chat log, close, delete…) off the anchor. */
+		onmenu?: (anchor: HTMLElement) => void;
 	}
 
-	let { title, status, needsInput = false, agentText, additions, deletions, worktrees, onback, onterminal, ontitle, tabs, actions }: Props = $props();
+	let { title, status, needsInput = false, agentText, additions, deletions, worktrees, onback, onterminal, ontitle, tabs, actions, onmenu }: Props = $props();
 
 	/** What is being typed into the title, while it differs from `title`. */
 	let draft = $state<string | null>(null);
@@ -63,14 +65,14 @@
 <!-- `--edge-left` / `--edge-right`: room the frame around the toolbar asks for at its top corners (0 when unset). -->
 <div class="flex flex-none flex-wrap items-center gap-[10px] border-b border-line bg-surface-2 py-[10px] pl-[calc(14px+var(--edge-left,0px))] pr-[calc(14px+var(--edge-right,0px))] text-fg">
 	<button type="button" class={OUTLINE} onclick={() => onback()}>← Workspace</button>
-	<Badge tone="accent-solid">CONTAINER</Badge>
+	<Badge tone="accent-solid">PROJECT</Badge>
 	{#if ontitle}
 		<!-- Sized by its text (the hidden twin), so the pills after it sit where they do beside a plain title. -->
 		<span class="inline-grid min-w-0 max-w-full text-[15px] font-semibold">
 			<span class="invisible col-start-1 row-start-1 truncate whitespace-pre" aria-hidden="true">{(draft ?? title) || " "}</span>
 			<input
 				value={draft ?? title}
-				aria-label="Container title"
+				aria-label="Project title"
 				maxlength="80"
 				size="1"
 				class="col-start-1 row-start-1 w-full min-w-0 truncate rounded-[4px] border-none bg-transparent p-0 font-semibold text-fg outline-none hover:bg-white/4 focus:bg-input"
@@ -99,4 +101,7 @@
 	{/each}
 	{#if actions}{@render actions()}{/if}
 	<button type="button" class={OUTLINE} onclick={() => onterminal()}>Terminal</button>
+	{#if onmenu}
+		<button type="button" aria-label="Project menu" aria-haspopup="menu" title="Project menu" class={cx(OUTLINE, "px-[9px] font-mono")} onclick={(event) => onmenu(event.currentTarget)}>⋯</button>
+	{/if}
 </div>

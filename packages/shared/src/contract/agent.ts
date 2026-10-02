@@ -15,6 +15,8 @@ export const AgentAccount = z
 		provider: AgentProvider,
 		label: z.string(),
 		status: z.enum(["pending", "active", "expired"]),
+		/** `login`: signed in through the CLI. `api_key`: a key from the provider's console; there is nothing to sign in. */
+		auth: z.enum(["login", "api_key"]),
 		/** The account used for this provider's turns. One per provider. */
 		isActive: z.boolean(),
 		lastUsedAt: z.string().nullable(),
@@ -23,7 +25,14 @@ export const AgentAccount = z
 	.meta({ id: "AgentAccount" });
 export type AgentAccount = z.infer<typeof AgentAccount>;
 
-export const CreateAgentAccountBody = z.object({ provider: AgentProvider, label: z.string().trim().max(60).optional() }).meta({ id: "CreateAgentAccountBody" });
+export const CreateAgentAccountBody = z
+	.object({
+		provider: AgentProvider,
+		label: z.string().trim().max(60).optional(),
+		/** An API key instead of a sign-in. Stored sealed; never returned. */
+		apiKey: z.string().trim().min(16).max(400).regex(/^\S+$/, "A key has no spaces").optional(),
+	})
+	.meta({ id: "CreateAgentAccountBody" });
 
 /** Where a sign-in stands. `none` when no attempt is in progress. */
 export const AgentLoginState = z
@@ -176,6 +185,10 @@ export const Container = z
 		chatId: z.string(),
 		/** The container's block on the workspace canvas. */
 		blockId: z.string().nullable(),
+		/** The chat-log block on the workspace canvas, once someone exported the conversation there. */
+		chatLogBlockId: z.string().nullable(),
+		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
+		closedAt: z.string().nullable(),
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
 		additions: z.number().int(),
@@ -217,6 +230,8 @@ export interface ContainerStatusEvent {
 	agentState: AgentState;
 	error: string | null;
 	deleted?: boolean;
+	/** Closed (archived, reopenable): gone from the sidebar and the canvas like a deleted one, but still listed among closed ones. */
+	closed?: boolean;
 }
 
 // ---- notifications -------------------------------------------------------------------

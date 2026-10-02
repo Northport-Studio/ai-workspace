@@ -42,6 +42,10 @@ services:
       TRUST_PROXY: "true"
       MASTER_KEY_PATH: /data/master.key
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-console}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      SMTP_URL: ${SMTP_URL:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_REGION: ${S3_REGION:-auto}
       S3_BUCKET: ${S3_BUCKET:-}

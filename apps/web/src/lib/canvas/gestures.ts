@@ -4,7 +4,7 @@
  * marked `data-canvas-surface` inside it is the pannable area.
  */
 import type { ResizeGrip } from "@yard/shared/ui";
-import type { CanvasState } from "./canvas.svelte.ts";
+import { normalizeUrl, type CanvasState } from "./canvas.svelte.ts";
 import { rectFromPoints, intersects, type Point, type Rect, type Viewport } from "./geometry.ts";
 
 /** Pointer travel before a press becomes a drag. */
@@ -18,8 +18,8 @@ type Gesture =
 	| { kind: "pan"; pointerId: number; start: Point; origin: Point; moved: boolean }
 	| { kind: "marquee"; pointerId: number; start: Point; base: ReadonlySet<string>; moved: boolean }
 	| { kind: "drag"; pointerId: number; start: Point; blockId: string; ids: string[]; wasSingle: boolean; shift: boolean; fromControl: boolean; moved: boolean }
-	/** A tile inside a context is being pulled out of it. */
-	| { kind: "extract"; pointerId: number; start: Point; childId: string; moved: boolean }
+	/** A tile is being pulled out: of a group, or (with `frameId`) of a project's frame. */
+	| { kind: "extract"; pointerId: number; start: Point; childId: string; frameId: string | null; moved: boolean }
 	| { kind: "pinch"; distance: number; middle: Point; viewport: Viewport };
 
 /** The press landed on a scrollbar of the element under it, not on its content. */
@@ -176,8 +176,16 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		if (noDrag) return;
 		const childId = target?.closest<HTMLElement>("[data-child]")?.dataset.child;
 		if (childId) {
-			// A tile inside a context: a press that travels pulls it out; one that does not is a click on the tile.
-			if (!canvas.readOnly) begin({ kind: "extract", pointerId: event.pointerId, start, childId, moved: false });
+			// A tile inside a group: a press that travels pulls it out; one that does not is a click on the tile.
+			begin({ kind: "extract", pointerId: event.pointerId, start, childId, frameId: null, moved: false });
+			return;
+		}
+		const projectItem = target?.closest<HTMLElement>("[data-project-drag]")?.dataset.projectDrag;
+		if (projectItem) {
+			// A tile in a project's frame: a press that travels takes that block out to this canvas.
+			event.preventDefault();
+			focusCanvas();
+			begin({ kind: "extract", pointerId: event.pointerId, start, childId: projectItem, frameId: blockId, moved: false });
 			return;
 		}
 		if (!control) {
@@ -221,9 +229,13 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			g.moved = true;
 			capture(g.pointerId);
 			if (g.kind === "drag") {
-				if (canvas.readOnly) return abort();
+				if (canvas.readOnly) {
+					// Said, not just ignored: a block that will not move while the runner is offline looks broken.
+					canvas.refused();
+					return abort();
+				}
 				canvas.beginDrag(g.ids);
-			} else if (g.kind === "extract" && !canvas.beginExtract(g.childId)) return abort();
+			} else if (g.kind === "extract" && !(g.frameId ? canvas.beginTake(g.frameId, g.childId) : canvas.beginExtract(g.childId))) return abort();
 		}
 		if (g.kind === "pan") {
 			perFrame(() => canvas.panTo(g.origin.x + dx, g.origin.y + dy));
@@ -356,6 +368,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			if (key === "a") return done(), canvas.selectAll();
 			if (key === "z") return done(), event.shiftKey ? canvas.redo() : canvas.undo();
 			if (key === "y" && event.ctrlKey) return done(), canvas.redo();
+			// Group, and with Shift ungroup. (The browser's own Ctrl+G is "find next".)
+			if (key === "g") return done(), event.shiftKey ? canvas.ungroupSelection() : canvas.groupSelection();
 			return;
 		}
 		if (event.altKey) return;
@@ -392,7 +406,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	};
 
 	function onPaste(event: ClipboardEvent) {
-		if (modalOpen() || canvas.expandedId || isTyping(document.activeElement) || !hasFocus() || canvas.readOnly) return;
+		if (modalOpen() || canvas.expandedId || isTyping(document.activeElement) || !hasFocus()) return;
+		if (canvas.readOnly) return canvas.refused();
 		const data = event.clipboardData;
 		if (!data) return;
 		const files = [...data.files];
@@ -405,8 +420,32 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 
 	const carriesFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files");
 
+	/** A row dragged out of one of the page's file trees. */
+	const carriesFileRow = (event: DragEvent) => !!canvas.host.fileDragType && !!canvas.host.dropFile && [...(event.dataTransfer?.types ?? [])].includes(canvas.host.fileDragType);
+
+	/**
+	 * A web address dragged in from somewhere else (a browser's address bar, a link on another page). A drag that
+	 * began on this page is not one: its links are the app's own.
+	 */
+	let ownDrag = false;
+	const onOwnDragStart = () => {
+		ownDrag = true;
+	};
+	const onOwnDragEnd = () => {
+		ownDrag = false;
+	};
+	const carriesUrl = (event: DragEvent) => !ownDrag && !carriesFiles(event) && !carriesFileRow(event) && [...(event.dataTransfer?.types ?? [])].includes("text/uri-list");
+	/** Text fields and note editors take what is dropped on them themselves. */
+	const overEditable = (event: DragEvent) => event.target instanceof Element && !!event.target.closest("input, textarea, [contenteditable='true']");
+
 	function onDragOver(event: DragEvent) {
-		if (!carriesFiles(event)) return;
+		if (carriesUrl(event)) {
+			if (overEditable(event)) return;
+			event.preventDefault();
+			if (event.dataTransfer) event.dataTransfer.dropEffect = canvas.readOnly ? "none" : "link";
+			return;
+		}
+		if (!carriesFiles(event) && !carriesFileRow(event)) return;
 		event.preventDefault();
 		if (event.dataTransfer) event.dataTransfer.dropEffect = canvas.readOnly ? "none" : "copy";
 		canvas.filesOver = !canvas.readOnly;
@@ -418,6 +457,23 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	}
 
 	function onDrop(event: DragEvent) {
+		if (carriesFileRow(event)) {
+			event.preventDefault();
+			canvas.filesOver = false;
+			const payload = event.dataTransfer?.getData(canvas.host.fileDragType!) ?? "";
+			if (payload && !canvas.readOnly) canvas.host.dropFile?.(payload, canvas.toCanvas(local(event)));
+			return;
+		}
+		if (carriesUrl(event)) {
+			if (event.defaultPrevented || overEditable(event)) return;
+			event.preventDefault();
+			if (canvas.readOnly) return canvas.refused();
+			// A list of addresses, one per line, with `#` comments: the first is the one that was dragged.
+			const dropped = (event.dataTransfer?.getData("text/uri-list") ?? "").split(/\r?\n/).find((line) => line.trim() && !line.startsWith("#"));
+			// Not a web address (a `file:` or `mailto:` link): nothing is made of it.
+			if (dropped && normalizeUrl(dropped)) canvas.addLink(dropped, undefined, canvas.toCanvas(local(event)));
+			return;
+		}
 		if (!carriesFiles(event)) return;
 		event.preventDefault();
 		canvas.filesOver = false;
@@ -436,6 +492,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	root.addEventListener("dragover", onDragOver);
 	root.addEventListener("dragleave", onDragLeave);
 	root.addEventListener("drop", onDrop);
+	window.addEventListener("dragstart", onOwnDragStart, true);
+	window.addEventListener("dragend", onOwnDragEnd, true);
 	window.addEventListener("keydown", onKeyDown);
 	window.addEventListener("keyup", onKeyUp);
 	window.addEventListener("blur", onBlur);
@@ -455,6 +513,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			root.removeEventListener("dragover", onDragOver);
 			root.removeEventListener("dragleave", onDragLeave);
 			root.removeEventListener("drop", onDrop);
+			window.removeEventListener("dragstart", onOwnDragStart, true);
+			window.removeEventListener("dragend", onOwnDragEnd, true);
 			window.removeEventListener("keydown", onKeyDown);
 			window.removeEventListener("keyup", onKeyUp);
 			window.removeEventListener("blur", onBlur);

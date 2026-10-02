@@ -11,4 +11,4 @@
 
 {@render children()}
 
-<Toaster toasts={toasts.items} ondismiss={(id) => toasts.dismiss(id)} />
+<Toaster toasts={toasts.items} ondismiss={(id) => toasts.dismiss(id)} onaction={(id) => toasts.act(id)} />

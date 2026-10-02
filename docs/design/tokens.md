@@ -20,7 +20,7 @@ the ones defined in `packages/shared/ui/tokens.css`.
 | Body | 13.5–14px, line 1.5–1.55 | |
 | UI text, buttons | 12–13.5px | chat 12.5px |
 | Caps label (mono) | 10–11px / 500, tracking 0.05–0.08em | `SELECTION · 2 BLOCKS` |
-| Kind badge (mono) | 9–9.5px / 600 | `REPO`, `CONTAINER`, `FILE · RO` |
+| Kind badge (mono) | 9–9.5px / 600 | `REPO`, `PROJECT`, `FILE · RO` |
 | Footer (mono) | 11px | |
 
 ## Dark surfaces
@@ -32,7 +32,7 @@ the ones defined in `packages/shared/ui/tokens.css`.
 | `--bg-input` | `#0f0e13` | inputs, inset rows, highlights column |
 | `--bg-header` | `#111016` | top header |
 | `--surface` | `#121117` | chat sidebar, wizard card, file block |
-| `--surface-2` | `#141319` | cards, dialogs, container toolbar, expand overlay |
+| `--surface-2` | `#141319` | cards, dialogs, project toolbar, expand overlay |
 | `--surface-3` | `#17161d` | canvas blocks, toolbars, popovers in footer |
 | `--surface-4` | `#1b1a22` | floating menus, block action bar |
 | `--hover` | `#1d1c24` | active nav row, pills, linked card |
@@ -67,10 +67,10 @@ Variables: `--border-faint` .07, `--border` .08, `--border-2` .12,
 | --- | --- | --- |
 | `--accent` | `#9d7cff` | primary buttons, selection ring, active dots |
 | `--accent-strong` | `#7c5cf0` | primary on paper, progress fill, commit hash on paper |
-| `--accent-text` | `#c8b8ff` | accent text on dark, `CONTEXT` badge background |
+| `--accent-text` | `#c8b8ff` | accent text on dark, `GROUP` badge background |
 | `--accent-link` | `#b49cff` | links in the workspace (`#d4c7ff` hover) |
 | `--accent-a06` … `--accent-a20` | `rgba(157,124,255, .06 / .08 / .12 / .16 / .2)` | selected rows, chips, status pills |
-| accent borders | `rgba(157,124,255, .3 / .35 / .45 / .55)` | file block, chat log, container frame, setup block |
+| accent borders | `rgba(157,124,255, .3 / .35 / .45 / .55)` | file block, chat log, project frame, setup block |
 
 Hero glow: `radial-gradient(1200px 600px at 70% -10%, rgba(124,92,240,.22), transparent 60%)`.
 
@@ -88,7 +88,7 @@ Hero glow: `radial-gradient(1200px 600px at 70% -10%, rgba(124,92,240,.22), tran
 | `--red-solid` | `oklch(0.6 0.19 25)` | destructive confirm button |
 | red borders | `rgba(248,113,113,.3 / .4)`, text `#fca5a5` | Stop button, Archive |
 | `--star` | `#f5c451` | highlighted file star |
-| done bar | `#14532d` bg, `#d1fae5` text | container "Done" action bar |
+| done bar | `#14532d` bg, `#d1fae5` text | project "Done" action bar |
 
 Avatar colours: `oklch(0.74 0.13 H)` with H = 30, 150, 250, 330; text `#111`.
 
@@ -113,7 +113,7 @@ Avatar colours: `oklch(0.74 0.13 H)` with H = 30, 150, 250, 330; text `#111`.
 
 `4` badges · `5–6` small buttons, chips · `7` icon buttons, footer popover
 inputs · `8` buttons, menu rows · `9–10` inputs, primary buttons, toolbars ·
-`11–12` blocks, cards · `14` dialogs, cards, context/container frames · `16`
+`11–12` blocks, cards · `14` dialogs, cards, group/project frames · `16`
 hero frame, wizard card · `999` pills, toggles.
 
 ## Shadows

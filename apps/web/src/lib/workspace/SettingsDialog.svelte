@@ -165,8 +165,8 @@
 				</div>
 			</div>
 			<ToggleRow
-				title="Delete container worktrees when done"
-				description="When its pull request is merged, or when you mark the container done. Checkouts with unpushed work are kept; branches stay on the remote."
+				title="Delete project worktrees when done"
+				description="When its pull request is merged, or when you mark the project done. Checkouts with unpushed work are kept; branches stay on the remote."
 				checked={deleteWorktrees}
 				disabled={!canManage}
 				onchange={(checked) => (deleteWorktrees = checked)}
@@ -195,8 +195,8 @@
 	<ConfirmDialog
 		title={`Move to ${moveTarget?.name ?? "another runner"}?`}
 		body={runnerDown
-			? `The current runner is offline, so the workspace is restored on the new runner from the copy that reached storage ${relativeTime(workspace.lastSyncedAt)}. Changes after that and commits that were not pushed are not in it. Repositories are cloned again and container worktrees come back from their pushed branches.`
-			: "The workspace's files, repositories and container worktrees are copied straight from its current runner to the new one. Nobody can edit while that runs. If the copy fails, the workspace stays where it is."}
+			? `The current runner is offline, so the workspace is restored on the new runner from the copy that reached storage ${relativeTime(workspace.lastSyncedAt)}. Changes after that and commits that were not pushed are not in it. Repositories are cloned again and project worktrees come back from their pushed branches.`
+			: "The workspace's files, repositories and project worktrees are copied straight from its current runner to the new one. Nobody can edit while that runs. If the copy fails, the workspace stays where it is."}
 		confirmLabel="Move workspace"
 		busy={moving}
 		onconfirm={move}

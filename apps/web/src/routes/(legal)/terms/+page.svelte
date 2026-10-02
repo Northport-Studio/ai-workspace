@@ -51,7 +51,7 @@
 			your agreement with its provider, including its usage limits, fees and policies. Yard is not a party to that agreement and is not responsible for the provider's service.
 		</li>
 		<li>
-			Agents act on your instructions and with your permissions. They can read the workspace they run in and change files and code in their task container. They do not push or open pull requests: a person does that, and it is
+			Agents act on your instructions and with your permissions. They can read the workspace they run in and change files and code in their project. They do not push or open pull requests: a person does that, and it is
 			done in that person's name.
 		</li>
 		<li>

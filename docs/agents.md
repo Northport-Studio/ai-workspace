@@ -1,4 +1,4 @@
-# Agents, chat and containers
+# Agents, chat and projects
 
 How an AI agent gets to work on a workspace, and what keeps that safe.
 
@@ -6,7 +6,7 @@ How an AI agent gets to work on a workspace, and what keeps that safe.
 
 An agent is a command-line program (Claude Code, Codex, Cursor) that runs
 **inside a box on a runner**: the workspace's box for the workspace chat, a
-task container's box for that task. It never runs on the API and never on
+project's box for that task. It never runs on the API and never on
 the runner host. The API builds a prompt, the runner starts the CLI in the
 box, and its output is streamed back.
 
@@ -91,18 +91,19 @@ When an agent cannot continue without a person, it ends its reply with:
 ```
 ````
 
-The chat renders this as a form. The chat (and the container) becomes
+The chat renders this as a form. The chat (and the project) becomes
 "awaiting input", and the person who started the work is notified. The
 answer is an ordinary message.
 
-## Containers
+## Projects
 
-A container is one task: a directory `~/<slug>` in the workspace home, its
+A project is one task: a directory `~/<slug>` in the workspace home, its
 own box, and a worktree per chosen repository on the branch `ctr/<slug>`.
+Code, routes and the API call it a `container`.
 
 | Status | Shown as | What is happening |
 | --- | --- | --- |
-| `creating` | Writing spec | The runner builds the container; the agent drafts `spec.md` |
+| `creating` | Writing spec | The runner builds the project; the agent drafts `spec.md` |
 | `draft` | Draft | People and the agent refine the spec |
 | `ready` | Working | The agent implements the spec |
 | `done` | Done | Review, push, pull requests |
@@ -113,18 +114,33 @@ agent is doing within a status. The only status changes that exist are
 and `done → ready | draft`; anything else is refused
 (`apps/api/src/lib/containers.ts`).
 
-- **Create spec** copies the selected blocks into the container's own canvas
+- **Create spec** copies the selected blocks into the project's own canvas
   (each remembers the workspace block it came from), adds worktrees
-  (`new worktree` or `read-only` per repository), places a container block
-  and a chat-log block on the workspace canvas, and starts a `spec-draft`
-  turn.
-- Edits on a container's canvas stay local until **Sync to workspace**.
+  (`new worktree` or `read-only` per repository), places a project block
+  on the workspace canvas, and starts a `spec-draft` turn. The bar is on a
+  project's own canvas too: blocks linked from the workspace go by their
+  workspace id, blocks made in that project are copied to the workspace
+  canvas first (`sync-back`, same id), and the new project links them.
+- The conversation goes on the canvas when someone asks for it: **Add chat
+  log to canvas** in the chat's header, the project's menu or its sidebar
+  row (`POST /v1/containers/{id}/chat-log-block`, once per project).
+- Edits on a project's canvas stay local until **Sync to workspace**.
 - **Start working** runs an `implement` turn. The agent's to-do list is its
   plan; ticked checklist items in `spec.md` are the acceptance criteria
   progress. Commits are authored as the person who pressed Start.
-- **Done**: Push, Open PRs and Merge act with the GitHub token of the person
-  who presses them. Deleting a container refuses to lose unpushed work
-  unless told to; the chat log stays on the canvas.
+- **Done**: the bar under the spec always names the next step
+  (`apps/web/src/lib/container/done-bar.ts`). With commits: Push, Open PRs
+  and Merge, which act with the GitHub token of the person who presses
+  them; a step that cannot be taken yet says why. Without a repository, or
+  with nothing committed, it says so and offers **Take files into the
+  workspace…** (`fs/transfer` into `~/uploads/<project>`).
+- **Close project** is the normal end: the project leaves the canvas and the
+  sidebar, its worktrees go, and its directory moves to `~/.archived/`.
+  Nothing is deleted; it is listed under "Closed" in the sidebar, its
+  address shows a closed state, and **Reopen** brings it back. Closing
+  refuses to drop worktree changes that are not on GitHub unless told to.
+- Deleting a project is for good, and refuses to lose unpushed work unless
+  told to; a chat log that was put on the canvas stays there.
 
 ## Testing without an agent account
 

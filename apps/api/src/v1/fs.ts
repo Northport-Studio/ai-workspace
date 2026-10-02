@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isValidContainerSlug, RequestError } from "@yard/shared";
-import { CommitBody, DiscardBody, FileContent, FileList, FsQuery, GitCommitDto, GitDiff, GitFileChangeDto, GitStatusDto, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, WriteFileBody } from "@yard/shared/contract";
+import { BlockPath } from "@yard/shared/canvas";
+import { CommitBody, DiscardBody, FileContent, FileList, FsQuery, GitCommitDto, GitDiff, GitFileChangeDto, GitStatusDto, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, TransferBody, TransferResult, WriteFileBody } from "@yard/shared/contract";
 import type { RootRef } from "@yard/shared/protocol";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -15,6 +16,7 @@ const PathQuery = FsQuery.extend({ path: z.string().min(1).max(1000) });
 const files = createRoute({ method: "get", path: "/workspaces/{ws}/fs/files", tags, summary: "Files under a root (tracked and untracked, ignoring .gitignore'd ones)", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(FileList), ...errorResponses } });
 const readFile = createRoute({ method: "get", path: "/workspaces/{ws}/fs/file", tags, summary: "Read a text file", request: { params: WsParam, query: PathQuery }, responses: { 200: jsonRes(FileContent), ...errorResponses } });
 const writeFile = createRoute({ method: "put", path: "/workspaces/{ws}/fs/file", tags, summary: "Write a text file", request: { params: WsParam, query: PathQuery, body: jsonBody(WriteFileBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const transfer = createRoute({ method: "post", path: "/workspaces/{ws}/fs/transfer", tags, summary: "Copy or move a file or directory between roots (a task and the workspace)", request: { params: WsParam, body: jsonBody(TransferBody) }, responses: { 200: jsonRes(TransferResult), ...errorResponses } });
 const grep = createRoute({ method: "get", path: "/workspaces/{ws}/fs/grep", tags, summary: "Search file contents", request: { params: WsParam, query: FsQuery.extend({ q: z.string().min(1).max(200) }) }, responses: { 200: jsonRes(GrepResult), ...errorResponses } });
 const status = createRoute({ method: "get", path: "/workspaces/{ws}/git/status", tags, summary: "Branch, head and uncommitted changes", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitStatusDto), ...errorResponses } });
 const commits = createRoute({ method: "get", path: "/workspaces/{ws}/git/commits", tags, summary: "Commits on this branch", request: { params: WsParam, query: FsQuery.extend({ base: z.string().max(200).optional() }) }, responses: { 200: jsonRes(z.object({ commits: z.array(GitCommitDto) })), ...errorResponses } });
@@ -30,7 +32,7 @@ const mergePr = createRoute({ method: "post", path: "/workspaces/{ws}/git/pr/mer
 
 /** Turns the query into a root the runner understands. Slugs are checked here and again on the runner. */
 function rootOf(workspaceId: string, query: z.infer<typeof FsQuery>): RootRef {
-	if (query.container !== undefined && !isValidContainerSlug(query.container)) throw new RequestError(400, "invalid_container", "Invalid container.");
+	if (query.container !== undefined && !isValidContainerSlug(query.container)) throw new RequestError(400, "invalid_container", "Invalid project.");
 	if (query.repo !== undefined && !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(query.repo)) throw new RequestError(400, "invalid_repo", "Invalid repository.");
 	if ((query.scope === "container" || query.scope === "worktree") && !query.container) throw new RequestError(400, "invalid_request", "container is required");
 	if ((query.scope === "worktree" || query.scope === "repo") && !query.repo) throw new RequestError(400, "invalid_request", "repo is required");
@@ -45,7 +47,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, ws, need);
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		// Reference clones are read-only for everyone: changes are made in a container's worktree.
-		if (need !== "view" && query.scope === "repo") throw new RequestError(403, "read_only", "Reference clones are read-only. Make changes in a container.");
+		if (need !== "view" && query.scope === "repo") throw new RequestError(403, "read_only", "Reference clones are read-only. Make changes in a project.");
 		return { scope, runnerId, root: rootOf(scope.workspace.id, query) };
 	}
 
@@ -67,6 +69,19 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
 		await links.call(runnerId, "fs.write", { root, path, content: c.req.valid("json").content, encoding: "utf8" });
 		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(transfer, async (c) => {
+		const body = c.req.valid("json");
+		const { path, ...from } = body.from;
+		// Whoever may edit the workspace may copy out of a reference clone; taking the file away from it is refused.
+		if (from.scope === "repo" && body.move) throw new RequestError(403, "read_only", "Reference clones are read-only: copy the file instead.");
+		await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, from, from.scope === "repo" ? "view" : "edit");
+		if (body.to.scope === "repo") throw new RequestError(403, "read_only", "Reference clones are read-only. Put files in the workspace or in a project.");
+		const dir = body.dir ?? "uploads";
+		if (!BlockPath.safeParse(dir).success) throw new RequestError(400, "invalid_path", "Invalid destination.");
+		return c.json(await links.call(runnerId, "fs.transfer", { from: root, fromPath: path, to: rootOf(scope.workspace.id, body.to), toDir: dir, move: body.move }, { timeoutMs: 5 * 60_000 }), 200);
 	});
 
 	v1.openapi(grep, async (c) => {
@@ -116,7 +131,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 
 	/** A worktree, the repo it belongs to, and the caller's GitHub identity: what push and PR actions need. */
 	async function worktree(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need) {
-		if (query.scope !== "worktree") throw new RequestError(400, "invalid_request", "This action applies to a container worktree.");
+		if (query.scope !== "worktree") throw new RequestError(400, "invalid_request", "This action applies to a project worktree.");
 		const opened = await open(c, ws, query, need);
 		const repoRow = await repos.mounted(opened.scope.workspace.id, query.repo!);
 		return { ...opened, repoRow };

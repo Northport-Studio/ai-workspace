@@ -84,7 +84,7 @@
 
 <Modal width={520} label={`Share "${workspace.name}"`} {onclose}>
 	<div class="contents" data-dialog="share">
-		<DialogHeader title={`Share "${workspace.name}"`} description={`People in ${orgName} with access can open the canvas, containers and chats.`} gap={8} />
+		<DialogHeader title={`Share "${workspace.name}"`} description={`People in ${orgName} with access can open the canvas, projects and chats.`} gap={8} />
 		<DialogBody class="gap-[10px] py-[8px]">
 			{#if canManage}
 				<div class="flex gap-[8px]">

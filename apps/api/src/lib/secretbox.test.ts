@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
-import { SecretBox } from "./secretbox.ts";
+import { SecretBox, SecretStore } from "./secretbox.ts";
 
 describe("SecretBox", () => {
 	const box = new SecretBox(Buffer.alloc(32, 1));
@@ -39,5 +39,14 @@ describe("SecretStore", () => {
 		expect(await t.deps.secrets.get("org", "org_2", "bucket")).toBeNull();
 		await t.deps.secrets.delete("org", "org_1", "bucket");
 		expect(await t.deps.secrets.get("org", "org_1", "bucket")).toBeNull();
+	});
+
+	test("a secret sealed with another master key reads as missing, not as a crash", async () => {
+		// What a deploy with a fresh key leaves behind: rows this process cannot open.
+		await new SecretStore(t.deps.db, new SecretBox(Buffer.alloc(32, 9))).put("user", "usr_1", "agent:acc_1", "old-credentials");
+		expect(await t.deps.secrets.get("user", "usr_1", "agent:acc_1")).toBeNull();
+		// Storing it again (signing in again) puts it under the current key.
+		await t.deps.secrets.put("user", "usr_1", "agent:acc_1", "new-credentials");
+		expect(await t.deps.secrets.get("user", "usr_1", "agent:acc_1")).toBe("new-credentials");
 	});
 });

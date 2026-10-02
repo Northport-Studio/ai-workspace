@@ -84,11 +84,11 @@ You are the agent for the Yard workspace “${input.workspaceName}”, running i
 - contexts/ — reusable context groups.
 - repos/ — read-only reference clones of the workspace's repositories:
 ${repos}
-- Every other directory in \`~\` is a task container with its own agent. Leave those alone.
+- Every other directory in \`~\` is a project with its own agent. Leave those alone.
 
 # Rules
 
-- Never change anything under repos/. Code changes happen in a task container, which people create from a selection with “Create spec”.
+- Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec”.
 - Put new material in canvas/ as Markdown notes with a clear \`# Title\` first line.
 ${RULES}`;
 }
@@ -103,7 +103,7 @@ function containerLayout(input: PromptInput): string {
 	];
 	return `# Where you are
 
-You are the agent for the task “${c.title}” in the Yard workspace “${input.workspaceName}”, running inside the task's own isolated container. Your working directory is the task directory, \`~/${c.slug}\`.
+You are the agent for the project “${c.title}” in the Yard workspace “${input.workspaceName}”, running inside the project's own isolated container. Your working directory is the task directory, \`~/${c.slug}\`.
 
 - spec.md — the specification for this task. People edit it live while you work; re-read it rather than relying on memory.
 - canvas/ — notes and cards linked to this task, one Markdown file each.
@@ -120,7 +120,7 @@ ${RULES}`;
 export function buildPrompt(input: PromptInput): string {
 	const head = `<!-- yard:mode=${input.mode} -->`;
 	const layout = input.container ? containerLayout(input) : workspaceLayout(input);
-	const whole = input.container ? "Nothing was selected, so everything linked to this task is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
+	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
 	const context = contextSection(input.context, input.attachments, whole);
 	const history = historySection(input.history);
 	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS] : [head, layout, TOOLS];

@@ -258,6 +258,10 @@ async function start(config: RunnerConfig): Promise<number> {
 	}
 
 	const state: { outcome: "stopped" | "fatal" | "updated" } = { outcome: "stopped" };
+	// One handler failing must not take the daemon, or its link, down with it.
+	process.on("uncaughtException", (err) => log.error("uncaught", { error: String(err), stack: err instanceof Error ? err.stack?.split("\n").slice(0, 6).join(" | ") : undefined }));
+	process.on("unhandledRejection", (err) => log.error("unhandled_rejection", { error: String(err) }));
+
 	let noticed: string | null = null;
 	const stopped = new Promise<void>((resolve) => {
 		const stop = () => resolve();

@@ -38,7 +38,7 @@
 		<li>
 			<strong>Workspace content:</strong> canvases, notes, links, uploaded files and images, specs, chat messages with agents, and the history of changes to them.
 		</li>
-		<li><strong>Source code:</strong> repositories you mount in a workspace are cloned onto the workspace's runner, together with the branches and changes made in task containers.</li>
+		<li><strong>Source code:</strong> repositories you mount in a workspace are cloned onto the workspace's runner, together with the branches and changes made in projects.</li>
 		<li>
 			<strong>Connections:</strong> if you connect GitHub, your GitHub user id, login, name, commit email and an access token; if you sign in to an AI agent, the credential files that agent's own sign-in produces; if your
 			organization configures a storage bucket, its access keys.
@@ -55,7 +55,7 @@
 
 	<h2 id="use">3. How we use it</h2>
 	<ul>
-		<li>to provide the Service: sign you in, show your workspaces, sync edits between collaborators, run the agents and containers you start, and make the pushes and pull requests you ask for;</li>
+		<li>to provide the Service: sign you in, show your workspaces, sync edits between collaborators, run the agents and projects you start, and make the pushes and pull requests you ask for;</li>
 		<li>to send you messages about your account and your work: verification codes, invitations, and notifications that a task finished or needs your input;</li>
 		<li>to keep the Service secure, prevent abuse, and find and fix faults;</li>
 		<li>to comply with law.</li>
@@ -102,7 +102,7 @@
 
 	<h2 id="retention">7. How long we keep it</h2>
 	<ul>
-		<li>Workspace content is kept while the workspace exists. Archived workspaces and deleted task containers are removed after your organization's retention period (30, 90 or 365 days, or kept until you delete them).</li>
+		<li>Workspace content is kept while the workspace exists. Archived workspaces and deleted projects are removed after your organization's retention period (30, 90 or 365 days, or kept until you delete them).</li>
 		<li>Account information is kept until you delete your account. Organization information is kept until an owner deletes the organization.</li>
 		<li>Sign-in attempt records are deleted within days; server logs within a limited period.</li>
 		<li>Content on runners and in buckets that your organization operates is kept or deleted by your organization.</li>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		AgentAccountRow,
+		AgentAddPanel,
 		AgentLoginPanel,
 		ConnectionCard,
 		RepoRow,
@@ -32,6 +33,7 @@
 		QuestionsCard,
 		RunnerRow,
 		SavePanel,
+		SidebarClosedRow,
 		SidebarContainerRow,
 		SidebarSectionLabel,
 		SidebarToggle,
@@ -63,6 +65,9 @@
 
 	// Sidebar
 	let sidebarView = $state("ws");
+	let closedOpen = $state(false);
+	let closedAction = $state("—");
+	let rowMenu = $state("—");
 	const containers: { id: string; title: string; status: ContainerStatus; agent: boolean; needsInput?: boolean; add: number; del: number }[] = [
 		{ id: "c0", title: "Bulk select in the asset grid", status: "creating", agent: true, add: 0, del: 0 },
 		{ id: "c1", title: "Billing banner copy", status: "draft", agent: false, add: 0, del: 0 },
@@ -164,6 +169,7 @@
 	// Connections: GitHub, repositories, agent accounts
 	let connectionEvent = $state("—");
 	let loginCode = $state("");
+	let demoKey = $state("");
 	const loginUrl = "https://claude.ai/oauth/authorize?code=true&client_id=9d1c250a";
 	const loginStates: { note: string; state: AgentLoginView; stale?: boolean; runnersHref?: string }[] = [
 		{ note: "starting", state: { phase: "starting", url: null, userCode: null, error: null } },
@@ -251,14 +257,24 @@
 
 <Demo name="SidebarSectionLabel" surface="deep">
 	<div class="flex w-[230px] flex-col">
-		<SidebarSectionLabel label="Containers · 2" />
-		<SidebarSectionLabel label="Containers · 5">
+		<SidebarSectionLabel label="Projects · 2" />
+		<SidebarSectionLabel label="Projects · 5">
 			{#snippet trailing()}<button type="button" class="border-none bg-transparent p-0 font-mono text-[10px] text-accent-text">+ NEW</button>{/snippet}
 		</SidebarSectionLabel>
+		<SidebarSectionLabel label="Closed · 3" expanded={closedOpen} ontoggle={() => (closedOpen = !closedOpen)} />
 	</div>
 </Demo>
 
-<Demo name="SidebarContainerRow" note="creating, draft, working (long title), needs input, done" surface="deep">
+<Demo name="SidebarClosedRow" note="closed projects under the folded section: reopen or delete; busy while reopening; for a viewer; last action: {closedAction}" surface="deep">
+	<div class="flex w-[230px] flex-col gap-[2px]">
+		<SidebarClosedRow title="Undo for bulk delete" closed="2 days ago" onselect={() => (closedAction = "open")} onreopen={() => (closedAction = "reopen")} ondelete={() => (closedAction = "delete")} />
+		<SidebarClosedRow title="Asset grid keyboard navigation and focus rings across every view" closed="yesterday" active onselect={() => (closedAction = "open")} onreopen={() => (closedAction = "reopen")} ondelete={() => (closedAction = "delete")} />
+		<SidebarClosedRow title="Billing banner copy" closed="just now" busy onselect={() => {}} onreopen={() => {}} ondelete={() => {}} />
+		<SidebarClosedRow title="Research notes" closed="Mar 3, 2026" onselect={() => (closedAction = "open")} />
+	</div>
+</Demo>
+
+<Demo name="SidebarContainerRow" note="creating, draft, working (long title), needs input, done; the ⋯ on hover or focus opens the project's menu ({rowMenu})" surface="deep">
 	<div class="flex w-[230px] flex-col gap-[6px]">
 		{#each containers as c (c.id)}
 			<SidebarContainerRow
@@ -270,6 +286,7 @@
 				deletions={c.del}
 				active={sidebarView === c.id}
 				onselect={() => (sidebarView = c.id)}
+				onmenu={() => (rowMenu = `menu of ${c.title}`)}
 			/>
 		{/each}
 	</div>
@@ -284,7 +301,7 @@
 
 <Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), streaming, log tones">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
-		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each container has its own agent and chat." />
+		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat." />
 		<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
 		<ChatMessage role="user" author="Hannah Lee" text="And make sure shift-click selects a range." />
 		<ChatMessage role="log" time="09:10" text="spec.md locked · 2 worktrees created" tone="accent" />
@@ -308,7 +325,7 @@
 <Demo name="ContextChips" note="selected blocks, or the empty pill">
 	<div class="flex w-[340px] flex-col gap-[12px] rounded-[9px] bg-surface p-[12px]">
 		<ContextChips {chips} emptyText="whole workspace · select blocks to focus" onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
-		<ContextChips chips={[]} emptyText="whole container · select cards to focus" onremove={() => {}} />
+		<ContextChips chips={[]} emptyText="whole project · select cards to focus" onremove={() => {}} />
 	</div>
 </Demo>
 
@@ -316,7 +333,7 @@
 	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-[9px] bg-surface p-[12px]">
 		<Composer
 			value={draft}
-			placeholder="Ask about the workspace or the open container…"
+			placeholder="Ask about the workspace or the open project…"
 			{working}
 			{modelLabel}
 			{attachments}
@@ -474,7 +491,7 @@
 			<HistoryList commits={[]} loading onrevert={() => {}} />
 		</div>
 		<div class="rounded-[12px] border border-line-2 bg-surface-3 p-[8px]">
-			<HistoryList commits={[]} title="CONTAINER HISTORY" empty="No commits yet. The first save creates one." onrevert={() => {}} />
+			<HistoryList commits={[]} title="PROJECT HISTORY" empty="No commits yet. The first save creates one." onrevert={() => {}} />
 		</div>
 		<span class="font-mono text-[11px] text-fg-5">reverted: {reverted}</span>
 	</div>
@@ -568,7 +585,7 @@
 </Demo>
 
 <Demo name="PageHeader" note="title, description, trailing action" column>
-	<PageHeader title="Workspaces" description="One per project. The canvas persists like a design file; containers come and go for each task.">
+	<PageHeader title="Workspaces" description="One per product or team. The canvas persists like a design file; projects come and go for each task.">
 		{#snippet action()}<Button>+ New workspace</Button>{/snippet}
 	</PageHeader>
 	<PageHeader title="Settings" />
@@ -735,7 +752,7 @@
 	</div>
 </Demo>
 
-<Demo name="AgentAccountRow" note="signed in and active, signed in (second account), not signed in, expired; busy" column>
+<Demo name="AgentAccountRow" note="signed in and active, signed in (second account), not signed in, expired; busy; on an API key, and a key the provider rejected" column>
 	<div class="flex max-w-[640px] flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[2px]">
 		<AgentAccountRow agentName="Claude Code" label="Claude Code" status="active" active onsignin={() => (connectionEvent = "sign in again")} onremove={() => (connectionEvent = "remove")} />
 		<div class="border-t border-line-dim">
@@ -749,6 +766,33 @@
 		</div>
 		<div class="border-t border-line-dim">
 			<AgentAccountRow agentName="Codex" label="Removing…" status="active" busy onsignin={() => {}} onuse={() => {}} onremove={() => {}} />
+		</div>
+		<div class="border-t border-line-dim">
+			<AgentAccountRow agentName="Claude Code" label="Claude API key" status="active" auth="api_key" onreplace={() => (connectionEvent = "replace key")} onuse={() => (connectionEvent = "use this")} onremove={() => (connectionEvent = "remove")} />
+		</div>
+		<div class="border-t border-line-dim">
+			<AgentAccountRow agentName="Codex" label="Codex API key" status="expired" auth="api_key" active onreplace={() => (connectionEvent = "replace key")} onremove={() => (connectionEvent = "remove")} />
+		</div>
+	</div>
+</Demo>
+
+<Demo name="AgentAddPanel" note="add-an-agent dialog body: sign in or paste an API key; with an error; the key half alone when a key is replaced" column>
+	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
+		<div class="flex min-w-0 flex-col gap-[10px] rounded-[12px] border border-line-2 bg-surface-2 p-[16px] [grid-column:span_2] max-[700px]:[grid-column:auto]">
+			<span class="font-mono text-[10.5px] tracking-[.05em] text-fg-4">TWO WAYS</span>
+			<AgentAddPanel
+				agentName="Claude Code"
+				keyHint="An Anthropic API key (sk-ant-…). Usage is billed to that key's account."
+				apiKey={demoKey}
+				oninput={(v) => (demoKey = v)}
+				onsubmit={() => ((connectionEvent = `add a key of ${demoKey.length} characters`), (demoKey = ""))}
+				onsignin={() => (connectionEvent = "sign in instead")}
+				oncancel={() => (connectionEvent = "cancel")}
+			/>
+		</div>
+		<div class="flex min-w-0 flex-col gap-[10px] rounded-[12px] border border-line-2 bg-surface-2 p-[16px]">
+			<span class="font-mono text-[10.5px] tracking-[.05em] text-fg-4">REPLACE, WITH AN ERROR</span>
+			<AgentAddPanel agentName="Codex" keyHint="An OpenAI API key." apiKey="" error="That is too short to be a key." oninput={() => {}} onsubmit={() => {}} oncancel={() => (connectionEvent = "cancel")} />
 		</div>
 	</div>
 </Demo>

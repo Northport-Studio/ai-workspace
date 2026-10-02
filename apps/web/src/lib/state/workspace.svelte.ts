@@ -7,13 +7,15 @@ import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption 
 import { ChatRegistry, type ChatController, type ChatScope } from "#lib/chat/chat.svelte.ts";
 import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
 import { API_URL } from "#lib/env.ts";
+import { FILE_DRAG_TYPE } from "#lib/files/drag.ts";
+import { WorkspaceFiles, type AddedFile, type AddToCanvasOptions, type FileRef } from "#lib/files/files.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
 import { HistoryState } from "./history.svelte.ts";
 import { OVERLAY_BELOW, WorkspaceLayout } from "./layout.svelte.ts";
 import { errorText } from "./nav.ts";
-import { toasts } from "./toasts.svelte.ts";
+import { toasts, type ToastAction } from "./toasts.svelte.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
 export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
@@ -38,6 +40,16 @@ export interface CanvasBinding {
 }
 
 type MountedRepo = { repoId: string; slug: string; title: string; branch: string };
+
+/** What the "Create spec" dialog starts from. */
+export interface SpecRequest {
+	/** The blocks that become the new project's context, by their id on the workspace canvas. `local`: made in the project `from` and not on the workspace canvas yet (`children`: the blocks inside it, when it is a group). */
+	blocks: { id: string; label: string; local?: boolean; children?: string[] }[];
+	/** Nothing was selected: they are the whole canvas. */
+	whole: boolean;
+	/** The project whose canvas the selection was made on; null for the workspace canvas. */
+	from?: { id: string; slug: string; title: string } | null;
+}
 
 const CANVAS_VIEW = "canvas";
 /** How often provisioning is polled, in case its event was published before this tab subscribed. */
@@ -77,9 +89,15 @@ export class WorkspaceSession {
 	/** The workspace's containers, kept live. Set once the row is known. */
 	containerState = $state.raw<ContainersState | null>(null);
 	/** "Create spec →" was pressed: the dialog is open with these blocks as context. `whole` when nothing was selected and they are the whole canvas. */
-	specRequest = $state.raw<{ blocks: { id: string; label: string }[]; whole: boolean } | null>(null);
+	specRequest = $state.raw<SpecRequest | null>(null);
 	/** A container whose deletion is waiting to be confirmed. */
 	deleteRequest = $state.raw<{ id: string; slug: string; title: string } | null>(null);
+	/** A project whose closing (archived, reopenable) is waiting to be confirmed. */
+	closeRequest = $state.raw<{ id: string; slug: string; title: string } | null>(null);
+	/** "Take files into the workspace…" was pressed for this project: the dialog is open. */
+	takeFilesRequest = $state.raw<{ id: string; slug: string; title: string } | null>(null);
+	/** A block the workspace canvas should select and bring into view as soon as it has it. */
+	focusRequest = $state<string | null>(null);
 	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
 	chatScope = $state.raw<ChatScope | null>(null);
 	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
@@ -92,6 +110,8 @@ export class WorkspaceSession {
 
 	history = $state.raw<HistoryState | null>(null);
 	readonly layout = new WorkspaceLayout();
+	/** What the file trees do with a file: put it on a canvas, copy or move it between a project and the workspace. */
+	readonly files = new WorkspaceFiles(this);
 
 	/** Set once the row is known. Plain on purpose: the canvas must not reopen its document each time the row is re-read. */
 	#id = "";
@@ -117,16 +137,38 @@ export class WorkspaceSession {
 	// (`session.createSpec = …`); the canvas host and the frame call through
 	// to whatever is here at the time.
 
-	/** "Create spec →" on the canvas selection or, with nothing selected, on the whole canvas. */
-	createSpec: (blocks: Block[], whole?: boolean) => void = (blocks, whole = false) => {
-		this.specRequest = { blocks: blocks.filter(isContextual).map((block) => ({ id: block.id, label: this.titleOf(block) || "Untitled" })), whole };
+	/**
+	 * "Create spec →" on the canvas selection or, with nothing selected, on the whole canvas. `from` is the slug of the
+	 * project whose canvas that is: its blocks are named by their workspace id, and the ones made there are marked `local`.
+	 */
+	createSpec: (blocks: Block[], whole?: boolean, from?: string | null, childrenOf?: (block: Block) => string[]) => void = (blocks, whole = false, from = null, childrenOf) => {
+		const source = from ? (this.containerState?.bySlug(from) ?? null) : null;
+		this.specRequest = {
+			blocks: blocks.filter(isContextual).map((block) => {
+				if (!source) return { id: block.id, label: this.titleOf(block) || "Untitled" };
+				const children = block.origin ? [] : (childrenOf?.(block) ?? []);
+				return { id: block.origin ?? block.id, label: this.titleOf(block) || "Untitled", ...(block.origin ? {} : { local: true }), ...(children.length ? { children } : {}) };
+			}),
+			whole,
+			from: source ? { id: source.id, slug: source.slug, title: source.title } : null,
+		};
 	};
 	/** A container block (or its sidebar row) was opened. `tab` is "files" or "git"; the canvas and spec otherwise. */
 	openContainer: (containerId: string, slug: string, tab?: string) => void = (_containerId, slug, tab) => void goto(`${this.containerHref(slug)}${tab ? `?tab=${tab}` : ""}`);
 	/** "Delete…" on a container: asks first (the frame shows the confirm). */
 	deleteContainer: (containerId: string, slug: string) => void = (containerId, slug) => {
 		this.containerState?.clearError();
-		this.deleteRequest = { id: containerId, slug, title: this.containerState?.byId(containerId)?.title ?? slug };
+		this.deleteRequest = { id: containerId, slug, title: (this.containerState?.byId(containerId) ?? this.containerState?.closed.find((item) => item.id === containerId))?.title ?? slug };
+	};
+	/** "Close project": asks first (the frame shows the confirm). Closing archives it; it can be reopened. */
+	closeContainer: (containerId: string, slug: string) => void = (containerId, slug) => {
+		this.containerState?.clearError();
+		this.closeRequest = { id: containerId, slug, title: this.containerState?.byId(containerId)?.title ?? slug };
+	};
+	/** "Take files into the workspace…" on a project: the frame shows the dialog. */
+	takeFiles: (containerId: string) => void = (containerId) => {
+		const container = this.containerState?.byId(containerId);
+		if (container) this.takeFilesRequest = { id: container.id, slug: container.slug, title: container.title };
 	};
 	/** Repositories the Repo setup block offers: the organization's connected repositories. */
 	loadRepos: () => Promise<RepoOption[]> = () => this.#repos().loadRepos();
@@ -247,6 +289,7 @@ export class WorkspaceSession {
 		this.#canvas = null;
 		this.containerState?.dispose();
 		this.chats.dispose();
+		this.files.dispose();
 	}
 
 	#start(ws: WorkspaceDto): void {
@@ -374,8 +417,39 @@ export class WorkspaceSession {
 
 	// ── Actions ─────────────────────────────────────────────────────────
 
-	toast(text: string, tone: "default" | "error" = "default"): void {
-		toasts.show(text, tone);
+	toast(text: string, tone: "default" | "error" = "default", action?: ToastAction): void {
+		toasts.show(text, tone, action);
+	}
+
+	/** Shows the workspace canvas with this block selected and in view; from another page that means going there first. */
+	showOnCanvas(blockId: string): void {
+		this.focusRequest = blockId;
+		if (this.view !== CANVAS_VIEW) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+	}
+
+	/**
+	 * "Add chat log to canvas" / "Show chat log on canvas" for a project: its conversation becomes a chat-log block on the
+	 * workspace canvas (the one that is there when it already is). On the canvas the block is selected; elsewhere a toast offers to show it.
+	 */
+	async chatLogToCanvas(containerId: string): Promise<void> {
+		const containers = this.containerState;
+		if (!containers) return;
+		const had = !!containers.byId(containerId)?.chatLogBlockId;
+		const blockId = await containers.exportChatLog(containerId);
+		if (this.#disposed) return;
+		if (!blockId) return this.toast(containers.error ?? "The chat log could not be put on the canvas.", "error");
+		if (this.view === CANVAS_VIEW) this.showOnCanvas(blockId);
+		else this.toast(had ? "The chat log is on the workspace canvas" : "Chat log added to the workspace canvas", "default", { label: "Show", run: () => this.showOnCanvas(blockId) });
+	}
+
+	/**
+	 * Puts a file on a canvas as an image or file block. `source` says where the file is (`{ root: { scope: "workspace" }, path }`,
+	 * or a project's: `{ root: { scope: "container", container: slug }, path }`); `options.canvas` picks the canvas (a project's slug,
+	 * null for the workspace canvas; left out, the canvas of the file's own root). A file outside that canvas's directory is copied into
+	 * its `uploads/` first; one that is already on the canvas is selected instead. Resolves to the block, or null after an error toast.
+	 */
+	addFileToCanvas(source: FileRef, options?: AddToCanvasOptions): Promise<AddedFile | null> {
+		return this.files.addToCanvas(source, options);
 	}
 
 	fileUrl(path: string, container?: string | null): string {
@@ -507,6 +581,10 @@ export class WorkspaceSession {
 		get readOnly() {
 			return session.readOnly;
 		},
+		// The canvas goes read-only on this at once, and reads its document again (see `CanvasState`).
+		get runnerOffline() {
+			return session.workspace !== null && !session.runnerOnline;
+		},
 		get snapshot() {
 			return snapshot();
 		},
@@ -520,10 +598,10 @@ export class WorkspaceSession {
 			session.#presence = { cursor, selection };
 			session.#announce();
 		},
-		fileUrl: (path) => session.fileUrl(path, container),
+		fileUrl: (path, from) => session.fileUrl(path, from ?? container),
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
 		toast: (text, tone) => session.toast(text, tone),
-		createSpec: (blocks, whole) => session.createSpec(blocks, whole),
+		createSpec: (blocks, whole) => session.createSpec(blocks, whole, container),
 		openContainer: (id, slug) => session.openContainer(id, slug),
 		openTerminal: (slug) => session.openTerminal(slug),
 		askAbout: (ids) => session.askAbout(ids),
@@ -538,12 +616,30 @@ export class WorkspaceSession {
 		},
 		containerInfo: (id) => session.containerInfo(id),
 		selectionChanged: (blocks) => session.setSelection(blocks),
+		attach: (canvas) => session.files.attach(container, canvas),
+		fileDragType: FILE_DRAG_TYPE,
+		dropFile: (payload, at) => session.files.dropped(container, payload, at),
+		openFile: (path) => session.files.showFile(container ? { scope: "container", container } : { scope: "workspace" }, path),
 		deleteContainer: (id, slug) => session.deleteContainer(id, slug),
 		linkToContainer: async (id, blockIds) => {
 			const containers = session.containerState;
 			if (!containers || !(await containers.link(id, blockIds))) throw new Error(containers?.error ?? "The blocks could not be linked.");
 		},
 		chatLog: (id) => session.containerState?.chatLog(id) ?? null,
+		// A page's own title, description and picture for a link block. Whatever goes wrong, the block just stays as it is.
+		linkPreview: async (url) => {
+			try {
+				return await unwrap(api.POST("/v1/workspaces/{ws}/link-preview", { params: { path: { ws: session.#id } }, body: { url } }));
+			} catch {
+				return null;
+			}
+		},
+		// A tile dragged out of a project's frame onto the workspace canvas: the runner writes those blocks into the workspace.
+		takeFromContainer: container
+			? undefined
+			: async (id, blockIds) => {
+					await unwrap(api.POST("/v1/containers/{id}/sync-back", { params: { path: { id } }, body: { blockIds } }));
+				},
 		unlinkBlock: container
 			? async (blockId) => {
 					const containers = session.containerState;

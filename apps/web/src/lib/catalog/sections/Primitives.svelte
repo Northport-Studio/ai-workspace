@@ -41,7 +41,7 @@
 	<Button variant="outline">Open the demo</Button>
 	<Button variant="soft">Add</Button>
 	<Button variant="ghost">Cancel</Button>
-	<Button variant="danger">Delete container</Button>
+	<Button variant="danger">Delete project</Button>
 	<Button variant="danger-outline" size="sm">Stop</Button>
 	<Button variant="amber" size="sm">Sync to workspace</Button>
 	<Button size="lg">Large</Button>
@@ -80,7 +80,7 @@
 
 <Demo name="TextArea" column>
 	<div class="max-w-[520px]">
-		<TextArea label="Instructions" rows={3} placeholder="What should this container do?" value={area} oninput={(v) => (area = v)} />
+		<TextArea label="Instructions" rows={3} placeholder="What should this project do?" value={area} oninput={(v) => (area = v)} />
 	</div>
 </Demo>
 
@@ -100,11 +100,11 @@
 
 <Demo name="Badge" note="kind labels">
 	<Badge>REPO</Badge>
-	<Badge tone="accent-solid">CONTAINER</Badge>
+	<Badge tone="accent-solid">PROJECT</Badge>
 	<Badge tone="accent-light">CONTEXT</Badge>
 	<Badge tone="muted" size="xs">FILE · RO</Badge>
 	<Badge tone="amber" size="xs">LOCAL EDIT</Badge>
-	<Badge tone="accent-light">IN 2 CONTAINERS</Badge>
+	<Badge tone="accent-light">IN 2 PROJECTS</Badge>
 	<Badge tone="paper-green" size="xs">A</Badge>
 	<Badge tone="paper-amber" size="xs">M</Badge>
 </Demo>
@@ -157,12 +157,12 @@
 	{#if modal}
 		<Modal label="Example dialog" width={460} onclose={() => (modal = false)}>
 			<div class="flex flex-col gap-[8px] p-[20px]">
-				<span class="text-[16px] font-semibold">Delete container "Billing banner copy"?</span>
-				<span class="text-[13px] leading-[1.55] text-fg-2">Its worktrees and container shell are removed. Linked blocks stay on the workspace canvas.</span>
+				<span class="text-[16px] font-semibold">Delete project "Billing banner copy"?</span>
+				<span class="text-[13px] leading-[1.55] text-fg-2">Its worktrees and project shell are removed. Linked blocks stay on the workspace canvas.</span>
 			</div>
 			<div class="flex justify-end gap-[8px] border-t border-line px-[20px] py-[12px]">
 				<Button variant="ghost" size="sm" onclick={() => (modal = false)}>Cancel</Button>
-				<Button variant="danger" size="sm" onclick={() => (modal = false)}>Delete container</Button>
+				<Button variant="danger" size="sm" onclick={() => (modal = false)}>Delete project</Button>
 			</div>
 		</Modal>
 	{/if}

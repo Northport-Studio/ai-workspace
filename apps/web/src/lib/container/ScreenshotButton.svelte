@@ -52,7 +52,7 @@
 				</Banner>
 			{/if}
 			<div class="flex flex-wrap items-center justify-between gap-[8px]">
-				<Button variant="ghost" size="sm" loading={shots.busy === "screen"} disabled={shots.busy !== null} title="Captures the container's virtual display: anything that opened a window" onclick={() => capture("screen")}>Capture display</Button>
+				<Button variant="ghost" size="sm" loading={shots.busy === "screen"} disabled={shots.busy !== null} title="Captures the project's virtual display: anything that opened a window" onclick={() => capture("screen")}>Capture display</Button>
 				<Button type="submit" size="sm" loading={shots.busy === "url"} disabled={shots.busy !== null || !shots.url.trim()}>Capture page</Button>
 			</div>
 		</form>

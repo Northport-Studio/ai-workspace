@@ -29,7 +29,7 @@
 		type InstructionsAttachment,
 		type PaperFileNode,
 		type PlanStep,
-		type SpecPrState,
+		type SpecDoneAction,
 		type WorktreeMode,
 		type WorktreeRepo,
 	} from "@yard/shared/ui";
@@ -55,7 +55,30 @@
 		{ id: "l1", text: "Read the sketch, the asset grid and every consumer of BulkActionBar across apps/web and packages/ui before touching anything", state: "done", kind: "read" },
 		{ id: "l2", text: "Selection state + shift-range", state: "pending", kind: "edit" },
 	];
-	let pr = $state<SpecPrState>("none");
+	// The done bar: the sentence and the buttons the app derives from a project's worktrees (`doneBar`).
+	const CLOSE: SpecDoneAction = { id: "close", label: "Close project" };
+	const TAKE: SpecDoneAction = { id: "take-files", label: "Take files into the workspace…" };
+	const DONE_BARS: Record<string, { head: string; text: string; actions: SpecDoneAction[] }> = {
+		"no-repo": { head: "Done", text: "No repository is attached, so there is nothing to push. What was made is in this project's files.", actions: [TAKE, { ...CLOSE, primary: true }] },
+		push: {
+			head: "Done",
+			text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.",
+			actions: [{ id: "push", label: "Push changes", primary: true }, { id: "prs", label: "Open PRs →", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." }, CLOSE],
+		},
+		"open-prs": {
+			head: "Done",
+			text: "The branches are on GitHub. Open pull requests to get them reviewed.",
+			actions: [{ id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "prs", label: "Open PRs →", primary: true }, CLOSE],
+		},
+		review: {
+			head: "PRs open",
+			text: "atlas #823 · waiting for review. Merge when it is approved.",
+			actions: [{ id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "merge", label: "Merge PRs", primary: true }, CLOSE],
+		},
+		merged: { head: "Merged", text: "The branches are merged. Close the project to archive it; it can be reopened later.", actions: [{ id: "view-prs", label: "View merged PRs" }, { ...CLOSE, primary: true }] },
+	};
+	const ROAD = ["push", "open-prs", "review", "merged"];
+	let road = $state("push");
 
 	// Files
 	let treeOpen = $state(true);
@@ -165,7 +188,7 @@
 	</div>
 {/snippet}
 
-<Demo name="ContainerToolbar" note="creating · draft · working · needs input · done; last action: {lastAction}" surface="deep" column>
+<Demo name="ContainerToolbar" note="creating · draft · working · needs input · done with the project menu; last action: {lastAction}" surface="deep" column>
 	<ContainerToolbar title="Bulk select" status="creating" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
 	<ContainerToolbar title="Bulk select" status="draft" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} ontitle={(title) => (lastAction = `rename to ${title}`)} tabs={tabSwitch} />
 	<ContainerToolbar title="Bulk select" status="ready" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
@@ -174,7 +197,7 @@
 			<Button size="xs" variant="outline" onclick={() => (lastAction = "share")}>Share</Button>
 		{/snippet}
 	</ContainerToolbar>
-	<ContainerToolbar title="Bulk select" status="done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} />
+	<ContainerToolbar title="Bulk select" status="done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} onmenu={() => (lastAction = "menu")} />
 </Demo>
 
 <Demo name="PaperPane" note="spec pane composed in the draft, working and done states; plus creating" surface="canvas">
@@ -198,7 +221,18 @@
 			<PlanCard meta="CLAUDE OPUS · HIGH" steps={planDone} />
 			{@render specDoc()}
 			{#snippet footer()}
-				<SpecActionBar state="done" {pr} onpush={() => (lastAction = "push")} onprimary={() => (pr = pr === "none" ? "open" : pr === "open" ? "merged" : "none")} ondelete={() => (pr = "none")} />
+				<SpecActionBar
+					state="done"
+					doneHead={DONE_BARS[road]!.head}
+					doneText={DONE_BARS[road]!.text}
+					actions={DONE_BARS[road]!.actions}
+					onaction={(id) => {
+						lastAction = id;
+						// The primary button walks the road; Close starts it again.
+						if (DONE_BARS[road]!.actions.find((action) => action.id === id)?.primary) road = ROAD[(ROAD.indexOf(road) + 1) % ROAD.length]!;
+					}}
+					onmore={() => (lastAction = "more")}
+				/>
 			{/snippet}
 		</PaperPane>
 		<PaperPane path="~/billing-banner-copy/spec.md" class="h-[520px] rounded-[10px]">
@@ -223,15 +257,16 @@
 	<PlanCard meta="CLAUDE SONNET · MEDIUM" steps={planLong} />
 </Demo>
 
-<Demo name="SpecActionBar" note="draft · working · needs input · done (none / open / merged) · busy" surface="paper" column>
+<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / open PRs / review / merged) · busy; last action: {lastAction}" surface="paper" column>
 	<SpecActionBar state="draft" worktreeCount={2} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 	<SpecActionBar state="draft" worktreeCount={1} busy />
+	<SpecActionBar state="draft" worktreeCount={0} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 	<SpecActionBar state="working" stepText="step 3/6 · Selection state" onstop={() => (lastAction = "stop")} />
 	<SpecActionBar state="needs-input" onstop={() => (lastAction = "stop")} />
-	<SpecActionBar state="done" pr="none" primaryDisabled onpush={() => (lastAction = "push")} onprimary={() => (lastAction = "open PRs")} />
-	<SpecActionBar state="done" pr="none" pushDisabled onpush={() => (lastAction = "push")} onprimary={() => (lastAction = "open PRs")} />
-	<SpecActionBar state="done" pr="open" doneText="atlas #823 · waiting for review" onprimary={() => (lastAction = "merge PRs")} />
-	<SpecActionBar state="done" pr="merged" onprimary={() => (lastAction = "view PRs")} ondelete={() => (lastAction = "delete")} />
+	{#each Object.entries(DONE_BARS) as [kind, bar] (kind)}
+		<SpecActionBar state="done" doneHead={bar.head} doneText={bar.text} actions={bar.actions} onaction={(id) => (lastAction = id)} onmore={() => (lastAction = "more")} />
+	{/each}
+	<SpecActionBar state="done" doneHead={DONE_BARS.push!.head} doneText={DONE_BARS.push!.text} actions={DONE_BARS.push!.actions} busy />
 </Demo>
 
 <Demo name="PaperFileTree" note="A / M / D badges, collapsible worktree, selected file" surface="paper">
@@ -318,7 +353,7 @@
 	<div class="max-w-[560px]">
 		<InstructionsField
 			value={instr}
-			placeholder="What should this container do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
+			placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
 			{attachments}
 			oninput={(v) => (instr = v)}
 			onattach={() => (attachments = [...attachments, { id: `a${Date.now()}`, name: `notes-${attachments.length + 1}.pdf` }])}
@@ -338,7 +373,7 @@
 
 <Demo name="WorktreeChecklist" note="checked rows get the new worktree / read-only switch; a repo still cloning is disabled with a note; empty" column>
 	<div class="max-w-[560px]"><WorktreeChecklist {repos} ontoggle={toggleRepo} onmode={setMode} /></div>
-	<div class="max-w-[560px]"><WorktreeChecklist repos={[]} emptyText="Add a repo block to the workspace to give the container a worktree." ontoggle={() => {}} onmode={() => {}} /></div>
+	<div class="max-w-[560px]"><WorktreeChecklist repos={[]} emptyText="Add a repo block to the workspace to give the project a worktree." ontoggle={() => {}} onmode={() => {}} /></div>
 </Demo>
 
 <Demo name="ShareAccessRow" column>
@@ -355,7 +390,7 @@
 
 <Demo name="ToggleRow" note="on, off without description" column>
 	<div class="flex max-w-[480px] flex-col gap-[12px]">
-		<ToggleRow title="Delete container worktrees when done" description="When its pull request is merged, or when you mark the container done. Checkouts with unpushed work are kept; branches stay on the remote." checked={autoDelete} onchange={(v) => (autoDelete = v)} />
+		<ToggleRow title="Delete project worktrees when done" description="When its pull request is merged, or when you mark the project done. Checkouts with unpushed work are kept; branches stay on the remote." checked={autoDelete} onchange={(v) => (autoDelete = v)} />
 		<ToggleRow title="Require review before merge" checked={false} onchange={() => {}} />
 	</div>
 </Demo>
@@ -363,7 +398,7 @@
 <Demo name="DangerRow" note="idle and busy" column>
 	<div class="flex max-w-[480px] flex-col gap-[12px]">
 		<DangerRow title="Archive workspace" description="Stops the runtime; files are kept for the retention period" actionLabel="Archive" busy={archiving} onaction={() => { archiving = true; setTimeout(() => (archiving = false), 900); }} />
-		<DangerRow title="Delete container" description="Its worktrees and container shell are removed. Linked blocks stay on the workspace canvas." actionLabel="Deleting" busy onaction={() => {}} />
+		<DangerRow title="Delete project" description="Its worktrees and project shell are removed. Linked blocks stay on the workspace canvas." actionLabel="Deleting" busy onaction={() => {}} />
 	</div>
 </Demo>
 

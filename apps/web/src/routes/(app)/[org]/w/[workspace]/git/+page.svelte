@@ -41,7 +41,7 @@
 						<GitView {workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!shell.canEdit} toast={(text, tone) => shell.toast(text, tone)} />
 					</section>
 				{:else}
-					<EmptyState class="border-paper-line-3 text-ink-4">No container worktrees yet.</EmptyState>
+					<EmptyState class="border-paper-line-3 text-ink-4">No project worktrees yet.</EmptyState>
 				{/each}
 			{/if}
 		</div>

@@ -1,4 +1,5 @@
-export { default as AgentAccountRow, type AgentAccountStatus } from "./app/AgentAccountRow.svelte";
+export { default as AgentAccountRow, type AgentAccountAuth, type AgentAccountStatus } from "./app/AgentAccountRow.svelte";
+export { default as AgentAddPanel } from "./app/AgentAddPanel.svelte";
 export { default as AgentLoginPanel, type AgentLoginPhase, type AgentLoginView } from "./app/AgentLoginPanel.svelte";
 export { default as AppHeader } from "./app/AppHeader.svelte";
 export { default as AuthShell } from "./app/AuthShell.svelte";
@@ -24,6 +25,7 @@ export { default as QuestionsCard, type Question, type QuestionAnswer } from "./
 export { default as RepoRow } from "./app/RepoRow.svelte";
 export { default as RunnerRow, type RunnerKind } from "./app/RunnerRow.svelte";
 export { default as SavePanel } from "./app/SavePanel.svelte";
+export { default as SidebarClosedRow } from "./app/SidebarClosedRow.svelte";
 export { default as SidebarContainerRow, containerStatusInfo, type ContainerStatus, type ContainerStatusInfo } from "./app/SidebarContainerRow.svelte";
 export { default as SidebarSectionLabel } from "./app/SidebarSectionLabel.svelte";
 export { default as SidebarToggle } from "./app/SidebarToggle.svelte";

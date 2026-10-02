@@ -99,7 +99,8 @@ function problemOf(err: unknown): SendProblem {
 	if (err instanceof ApiRequestError) {
 		if (err.code === "agent_not_connected") return { code: err.code, message: err.message || "Connect an agent account first." };
 		if (err.code === "runner_offline") return { code: err.code, message: "The runner is offline, so the agent cannot run. Your message was not sent." };
-		if (err.code === "container_deleted") return { code: err.code, message: "This container was deleted. Its chat is read-only." };
+		if (err.code === "container_deleted") return { code: err.code, message: "This project was deleted. Its chat is read-only." };
+		if (err.code === "container_closed") return { code: err.code, message: "This project is closed. Its chat is read-only until it is reopened." };
 		if (err.status === 403) return { code: "forbidden", message: "You can read this chat but not send messages." };
 		if (err.status === 429) return { code: "rate_limited", message: "You are sending messages too quickly. Wait a moment and try again." };
 		return { code: err.code || "error", message: errorText(err) };

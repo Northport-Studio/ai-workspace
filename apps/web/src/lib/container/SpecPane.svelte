@@ -1,28 +1,29 @@
 <script lang="ts">
 	/*
-	 * The paper pane beside a container's canvas: spec.md as a collaborative
+	 * The paper pane beside a project's canvas: spec.md as a collaborative
 	 * document, the agent's plan and criteria progress while it works, and the
-	 * bar that moves the container on (Start working, Stop, Push, PRs, Delete).
+	 * bar that moves the project on (Start working, Stop, Push, PRs, Close).
+	 * Once the work is done the bar always names the next step: see `doneBar`.
 	 */
 	import { untrack } from "svelte";
-	import { Banner, Button, ConfirmDialog, CriteriaProgress, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, CriteriaProgress, Menu, MenuDivider, MenuItem, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
-	import { prStage, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { doneBar, prStage, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
-		/** Null until the container's document may be opened (the runner is still setting the container up). */
+		/** Null until the project's document may be opened (the runner is still setting the project up). */
 		view: ContainerView | null;
 		container: ContainerDto;
 		/** "View merged PRs": the page shows its Git tab. */
 		ongit: () => void;
 		/** Something referenced in the spec opens on the canvas: the page shows the canvas where it is not beside the spec. */
 		oncanvas?: () => void;
-		/** A referenced file opens in the Files view: of the container, or of the worktree `repo`. Without a path, the view itself. */
+		/** A referenced file opens in the Files view: of the project, or of the worktree `repo`. Without a path, the view itself. */
 		onfile?: (path: string | null, repo?: string) => void;
 	}
 
@@ -35,7 +36,7 @@
 	const worktreeCount = $derived(container.repos.filter((repo) => repo.mode === "worktree").length);
 
 	// ── References ──────────────────────────────────────────────────────
-	// The spec points at what is on the canvas beside it: one lookup per open container document.
+	// The spec points at what is on the canvas beside it: one lookup per open project document.
 	const references = $derived.by(() => {
 		const current = view;
 		return current
@@ -73,7 +74,7 @@
 
 	// ── The plan ────────────────────────────────────────────────────────
 	const AGENT_NAME: Record<string, string> = { claude: "CLAUDE", codex: "CODEX", cursor: "CURSOR", fake: "SCRIPTED AGENT" };
-	// A container started without a choice of its own runs with the workspace's default agent.
+	// A project started without a choice of its own runs with the workspace's default agent.
 	const agent = $derived(container.agent.provider ? container.agent : { provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null });
 	const planMeta = $derived([agent.provider ? (AGENT_NAME[agent.provider] ?? agent.provider.toUpperCase()) : "DEFAULT AGENT", agent.model?.toUpperCase(), agent.effort?.toUpperCase()].filter(Boolean).join(" · "));
 	const running = $derived(container.status === "ready" && container.agentState === "running");
@@ -96,25 +97,19 @@
 	// ── Done ────────────────────────────────────────────────────────────
 	const pr = $derived(prStage(container));
 	const prs = $derived(pr.worktrees.flatMap((repo) => (repo.pr ? [{ slug: repo.slug, ...repo.pr }] : [])));
-	const doneText = $derived(
-		pr.stage === "open"
-			? `${prs
-					.filter((item) => item.state === "open")
-					.map((item) => `${item.slug} #${item.number}`)
-					.join(", ")} · waiting for review`
-			: pr.stage === "merged"
-				? undefined
-				: pr.canPush
-					? undefined
-					: pr.canOpen
-						? "The branches are on GitHub. Open pull requests to get them reviewed."
-						: "All steps finished. There are no commits to push.",
-	);
+	/** What the bar says and offers once the work is done: the next step, whatever state git is in. */
+	const done = $derived(doneBar(container));
+	/** The button the "More" menu of the done bar hangs from, while it is open. */
+	let moreAnchor = $state<HTMLElement | null>(null);
 
-	function primary() {
-		if (pr.stage === "none") void act(() => containers.openPrs(container.id), "Pull requests opened");
-		else if (pr.stage === "open") confirmMerge = true;
-		else ongit();
+	function doneAction(id: string) {
+		const action = id as DoneAction["id"];
+		if (action === "push") void act(() => containers.push(container.id), "Pushed to GitHub");
+		else if (action === "prs") void act(() => containers.openPrs(container.id), "Pull requests opened");
+		else if (action === "merge") confirmMerge = true;
+		else if (action === "view-prs" || action === "git") ongit();
+		else if (action === "take-files") session.takeFiles(container.id);
+		else if (action === "close") session.closeContainer(container.id, container.slug);
 	}
 
 	// Viewers only watch; while the spec is being written there is nothing to press.
@@ -157,17 +152,9 @@
 				<Button variant="ink" size="sm" loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Resume →</Button>
 			</div>
 		{:else if container.status === "done"}
-			<SpecActionBar
-				state="done"
-				pr={pr.stage}
-				{doneText}
-				{busy}
-				pushDisabled={!pr.canPush}
-				primaryDisabled={pr.stage === "none" && !pr.canOpen}
-				onpush={() => void act(() => containers.push(container.id), "Pushed to GitHub")}
-				onprimary={primary}
-				ondelete={() => session.deleteContainer(container.id, container.slug)}
-			/>
+			<div data-done-bar={done.kind}>
+				<SpecActionBar state="done" doneHead={done.head} doneText={done.text} actions={done.actions} {busy} onaction={doneAction} onmore={(anchor) => (moreAnchor = moreAnchor ? null : anchor)} />
+			</div>
 			<div class="flex flex-wrap items-center gap-x-[14px] gap-y-[4px] px-[4px]">
 				{#each prs as item (item.slug)}
 					<a href={item.url} target="_blank" rel="noopener noreferrer" class="font-mono text-[11.5px] text-ink-3 underline decoration-paper-line-3 underline-offset-2 hover:text-ink" data-pr-link={item.state}>{item.slug} #{item.number} · {item.state} ↗</a>
@@ -184,7 +171,7 @@
 		{#if container.status === "creating"}
 			{#if container.agentState === "error"}
 				<div class="mt-[10px] flex flex-col gap-[10px]" data-spec-error>
-					<span class="text-[20px] font-semibold text-ink">The container could not be set up</span>
+					<span class="text-[20px] font-semibold text-ink">The project could not be set up</span>
 					<p class="m-0 break-words text-[13.5px] leading-[1.55] text-paper-red">{container.error ?? "The runner reported a failure."}</p>
 					{#if canEdit}
 						<div><Button variant="ink" size="sm" loading={containers.isBusy(container.id, "retry")} onclick={() => void act(() => containers.retry(container.id))}>Retry</Button></div>
@@ -234,10 +221,18 @@
 	</PaperPane>
 </div>
 
+{#if moreAnchor}
+	<Menu anchor={moreAnchor} placement="top-end" width={228} label="More actions" onclose={() => (moreAnchor = null)}>
+		<MenuItem onselect={() => void session.chatLogToCanvas(container.id)}>{container.chatLogBlockId ? "Show chat log on canvas" : "Add chat log to canvas"}</MenuItem>
+		<MenuDivider />
+		<MenuItem tone="danger" onselect={() => session.deleteContainer(container.id, container.slug)}>Delete project…</MenuItem>
+	</Menu>
+{/if}
+
 {#if confirmMerge}
 	<ConfirmDialog
 		title={`Merge ${prs.filter((item) => item.state === "open").length} pull request(s)?`}
-		body={`Squashes ${container.repos.find((repo) => repo.pr?.state === "open")?.branch ?? "the container's branch"} into its base branch on GitHub, as you.`}
+		body={`Squashes ${container.repos.find((repo) => repo.pr?.state === "open")?.branch ?? "the project's branch"} into its base branch on GitHub, as you.`}
 		confirmLabel="Merge PRs"
 		onconfirm={() => {
 			confirmMerge = false;

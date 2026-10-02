@@ -25,6 +25,14 @@ export interface GithubRepoInfo {
 }
 
 /** Repository bookkeeping shared by the routes. */
+/** Git's own words for a clone that was refused, turned into what to do about it. */
+export function cloneError(message: string, fullName: string): string {
+	if (/could not read Username|Authentication failed|terminal prompts disabled|Repository not found|returned error: 40[134]/i.test(message)) {
+		return `GitHub would not let Yard read ${fullName}. Connect your GitHub account (Account → GitHub), or install the Yard GitHub App for its owner (Settings → Repositories), then try again.`;
+	}
+	return message;
+}
+
 export class Repos {
 	constructor(private readonly deps: AppDeps) {}
 
@@ -86,7 +94,7 @@ export class Repos {
 			await db.update(workspaceRepo).set({ status: "ready", error: null, head: result.head }).where(where);
 			if (result.defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch: result.defaultBranch }).where(eq(repo.id, row.id));
 		} catch (err) {
-			await db.update(workspaceRepo).set({ status: "error", error: (err instanceof Error ? err.message : String(err)).slice(0, 300) }).where(where);
+			await db.update(workspaceRepo).set({ status: "error", error: cloneError(err instanceof Error ? err.message : String(err), row.fullName).slice(0, 300) }).where(where);
 		}
 		broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: null, repo: row.slug });
 	}

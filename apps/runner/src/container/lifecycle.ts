@@ -1,14 +1,14 @@
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isValidContainerSlug } from "@yard/shared";
-import { Block, blocksMap, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { Block, blocksMap, emptySpot, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import type { BoxManager } from "../box/manager.ts";
 import type { DocStore } from "../doc/store.ts";
 import { safeCopy, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
-import { containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
+import { ARCHIVED_DIR, archivedDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
 import { assertBranch, type GitOps } from "../git/ops.ts";
 import type { Git } from "../git/run.ts";
@@ -68,6 +68,8 @@ export async function copyBlocks(
 
 	let copied = 0;
 	const existing = readBlocks(to.doc);
+	/** Blocks this call added to the workspace, so the next one is not placed on top of them. */
+	const arrived: Block[] = [];
 	let slot = existing.filter((b) => !b.parent).length;
 	for (const id of wanted) {
 		const block = source.get(id);
@@ -97,8 +99,17 @@ export async function copyBlocks(
 			const targetId = block.origin ?? id;
 			const target = existing.find((b) => b.id === targetId);
 			// The workspace keeps its own position and grouping; only content comes back.
-			const { origin: _o, localEdit: _l, x, y, w, h, parent, ...content } = block;
-			const next = Block.parse(target ? { ...target, ...content, id: targetId } : { ...content, id: targetId, x, y, w, h });
+			const { origin: _o, localEdit: _l, x: _x, y: _y, w, h, parent, ...content } = block;
+			let next: Block;
+			if (target) next = Block.parse({ ...target, ...content, id: targetId });
+			else {
+				// Made in the project and new to the workspace. It stays in its group when the group comes along (or is
+				// already there); otherwise it gets a free spot, not the coordinates it had on the other canvas.
+				const group = parent && (wanted.has(parent) || existing.some((b) => b.id === parent)) ? parent : undefined;
+				const spot = group ? { x: 0, y: 0 } : emptySpot([...existing, ...arrived], w, h ?? 160);
+				next = Block.parse({ ...content, id: targetId, x: spot.x, y: spot.y, w, h, ...(group ? { parent: group } : {}) });
+				arrived.push(next);
+			}
 			to.doc.transact(() => blocksMap(to.doc).set(targetId, next), "runner");
 			const { localEdit: _gone, ...clean } = block;
 			from.doc.transact(() => blocksMap(from.doc).set(id, Block.parse(clean)), "runner");
@@ -227,6 +238,39 @@ export async function restoreWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitO
 	}
 }
 
+/**
+ * Closes a container: its worktrees and box go, and its directory — spec,
+ * canvas, history and whatever was made in it — moves to `~/.archived/<slug>`.
+ */
+export async function closeContainer(deps: ContainerDeps, account: WorkspaceAccount, input: { slug: string; repos: { slug: string; branch: string; deleteBranch: boolean }[] }): Promise<void> {
+	assertSlug(input.slug);
+	const dir = containerDir(account, input.slug);
+	await deps.docs.closeDoc({ workspaceId: account.workspaceId, container: input.slug });
+	await dropWorktrees(deps, account, input);
+	await deps.boxes.remove(deps.boxes.spec(account, input.slug).id).catch(() => {});
+	if (!existsSync(dir)) return;
+	const target = archivedDir(account, input.slug);
+	ensureDir(account.home, ARCHIVED_DIR, deps.owner(account));
+	// A leftover from an earlier close under the same name goes to trash rather than being merged into.
+	if (existsSync(target)) {
+		mkdirSync(deps.trashDir, { recursive: true });
+		renameSync(target, join(deps.trashDir, `${account.user}-${input.slug}-${Date.now()}`));
+	}
+	renameSync(dir, target);
+}
+
+/** Brings a closed container back to where it was, with its worktrees checked out again. */
+export async function reopenContainer(deps: ContainerDeps, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }): Promise<void> {
+	assertSlug(input.slug);
+	const dir = containerDir(account, input.slug);
+	const from = archivedDir(account, input.slug);
+	if (!existsSync(dir)) {
+		if (!existsSync(from)) throw new RpcError("not_found", "This container's files are no longer in the archive.");
+		renameSync(from, dir);
+	}
+	await restoreWorktrees(deps, account, input);
+}
+
 /** Removes a container's runtime: box, worktrees, live document. Its directory goes to trash for a grace period. */
 export async function removeContainer(
 	deps: ContainerDeps,
@@ -244,9 +288,11 @@ export async function removeContainer(
 			.catch((err) => log.warn("worktree_remove_failed", { repo: repo.slug, error: String(err) }));
 	}
 	await deps.boxes.remove(deps.boxes.spec(account, input.slug).id).catch(() => {});
-	if (existsSync(dir)) {
+	// A closed container's directory is in the archive instead.
+	for (const [at, tag] of [[dir, ""], [archivedDir(account, input.slug), "-archived"]] as const) {
+		if (!existsSync(at)) continue;
 		mkdirSync(deps.trashDir, { recursive: true });
-		renameSync(dir, join(deps.trashDir, `${account.user}-${input.slug}-${Date.now()}`));
+		renameSync(at, join(deps.trashDir, `${account.user}-${input.slug}${tag}-${Date.now()}`));
 	}
 }
 

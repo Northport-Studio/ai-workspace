@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
-import { addBlock, blocksMap, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, parseDocId, readBlocks, updateBlock, usageCounts } from "./index.ts";
+import { addBlock, ancestorsOf, blocksMap, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, groupBlocks, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
 
 function seeded() {
 	const doc = new Y.Doc();
@@ -63,6 +63,75 @@ describe("canvas operations", () => {
 		expect(new Set(removed)).toEqual(new Set([context.id, note.id, repo.id, code.id]));
 		expect(readBlocks(doc).map((b) => b.id)).toEqual([container.id]);
 		expect((getBlock(doc, container.id) as { links: string[] }).links).toEqual([]);
+	});
+
+	test("a group can go into a group, but never into itself or into one of its own members", () => {
+		const { doc, note, context, container } = seeded();
+		const inner = addBlock(doc, { type: "context", x: 400, y: 330, title: "Colour" });
+		const innermost = addBlock(doc, { type: "context", x: 700, y: 330, title: "Dark mode" });
+		moveIntoContext(doc, [note.id], innermost.id);
+		expect(moveIntoContext(doc, [inner.id], context.id)).toBe(1);
+		expect(moveIntoContext(doc, [innermost.id], inner.id)).toBe(1);
+		expect(ancestorsOf(doc, note.id)).toEqual([innermost.id, inner.id, context.id]);
+		// Every move that would close a loop is refused: into itself, into its child, into its grandchild.
+		expect(moveIntoContext(doc, [context.id], context.id)).toBe(0);
+		expect(moveIntoContext(doc, [context.id], inner.id)).toBe(0);
+		expect(moveIntoContext(doc, [context.id], innermost.id)).toBe(0);
+		expect(moveIntoContext(doc, [inner.id], innermost.id)).toBe(0);
+		expect(getBlock(doc, context.id)!.parent).toBeUndefined();
+		for (const block of readBlocks(doc)) expect(ancestorsOf(doc, block.id)).not.toContain(block.id);
+		// Moving in again is not a move.
+		expect(moveIntoContext(doc, [inner.id], context.id)).toBe(0);
+		// A link to a block three groups deep is drawn to the outermost group, the one that is on the canvas.
+		linkToContainer(doc, container.id, [note.id]);
+		expect(edgesFor(readBlocks(doc), new Set([container.id])).find((e) => e.kind === "link")?.to).toBe(context.id);
+		// Deleting the outer group takes everything inside along, however deep.
+		expect(new Set(deleteBlocks(doc, [context.id]))).toEqual(new Set([context.id, inner.id, innermost.id, note.id]));
+		expect((getBlock(doc, container.id) as { links: string[] }).links).toEqual([]);
+	});
+
+	test("grouping puts a new group where the blocks were; ungrouping lays them out there again, and both undo in one step", () => {
+		const { doc, note, repo, code, container } = seeded();
+		const origin = { test: true };
+		const undo = new Y.UndoManager([blocksMap(doc)], { trackedOrigins: new Set([origin]), captureTimeout: 0 });
+		const group = groupBlocks(doc, [repo.id, note.id, container.id, code.id, "missing"], { title: "Sources", by: "Alex" }, origin)!;
+		expect(group).toMatchObject({ type: "context", title: "Sources", x: 40, y: 60, by: "Alex" });
+		// A project frame is not grouped; the rest is inside, off the canvas.
+		expect(readBlocks(doc).filter((b) => b.parent === group.id).map((b) => b.id).sort()).toEqual([note.id, repo.id, code.id].sort());
+		expect(getBlock(doc, container.id)!.parent).toBeUndefined();
+		expect(groupBlocks(doc, [container.id], {}, origin)).toBeNull();
+
+		undo.undo();
+		expect(getBlock(doc, group.id)).toBeNull();
+		expect(getBlock(doc, note.id)).toMatchObject({ x: 40, y: 60 });
+		expect(getBlock(doc, note.id)!.parent).toBeUndefined();
+		undo.redo();
+		expect(getBlock(doc, note.id)!.parent).toBe(group.id);
+
+		moveBlocks(doc, [{ id: group.id, x: 1000, y: 500 }], origin);
+		undo.stopCapturing();
+		const members = ungroupBlocks(doc, group.id, origin);
+		expect(members.length).toBe(3);
+		expect(getBlock(doc, group.id)).toBeNull();
+		const placed = members.map((id) => getBlock(doc, id)!);
+		expect(placed.every((b) => !b.parent)).toBe(true);
+		// From the group's corner, side by side, none on top of another.
+		expect(Math.min(...placed.map((b) => b.x))).toBe(1000);
+		expect(Math.min(...placed.map((b) => b.y))).toBe(500);
+		for (const a of placed) for (const b of placed) if (a !== b) expect(a.x === b.x && a.y === b.y).toBe(false);
+		undo.undo();
+		expect(getBlock(doc, note.id)!.parent).toBe(group.id);
+		expect(getBlock(doc, group.id)).toMatchObject({ x: 1000, y: 500 });
+	});
+
+	test("ungrouping a group that sits in a group hands its members to the outer one", () => {
+		const { doc, note, context } = seeded();
+		const inner = addBlock(doc, { type: "context", x: 0, y: 0, title: "Inner" });
+		moveIntoContext(doc, [note.id], inner.id);
+		moveIntoContext(doc, [inner.id], context.id);
+		expect(ungroupBlocks(doc, inner.id)).toEqual([note.id]);
+		expect(getBlock(doc, note.id)!.parent).toBe(context.id);
+		expect(ungroupBlocks(doc, note.id)).toEqual([]);
 	});
 
 	test("document ids identify the workspace and container", () => {

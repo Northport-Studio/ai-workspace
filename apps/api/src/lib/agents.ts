@@ -9,12 +9,15 @@ export type AgentAccountRow = typeof agentAccount.$inferSelect;
 
 const LOGIN_TTL_MS = 10 * 60_000;
 const secretName = (accountId: string) => `agent:${accountId}`;
+/** A stored credential that is an API key rather than a CLI's credential directory. */
+const KEY_PREFIX = "key:";
 
 export const toAgentAccount = (row: AgentAccountRow): AgentAccount => ({
 	id: row.id,
 	provider: row.provider,
 	label: row.label,
 	status: row.status,
+	auth: row.auth,
 	isActive: row.isActive,
 	lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
 	createdAt: row.createdAt.toISOString(),
@@ -27,6 +30,8 @@ export interface ResolvedAgent {
 	effort: string | null;
 	accountId: string | null;
 	credentials: string | undefined;
+	/** Set instead of `credentials` when the account is an API key. */
+	apiKey?: string;
 }
 
 interface LoginSession {
@@ -58,17 +63,23 @@ export class Agents {
 		return row;
 	}
 
-	async create(userId: string, provider: AgentProvider, label?: string): Promise<AgentAccountRow> {
-		if (provider === "fake" && !this.deps.env.YARD_ENABLE_FAKE_AGENT) throw new RequestError(400, "invalid_provider", "That agent is not available.");
+	async create(userId: string, provider: AgentProvider, label?: string, apiKey?: string): Promise<AgentAccountRow> {
+		if (provider === "fake" && (apiKey || !this.deps.env.YARD_ENABLE_FAKE_AGENT)) throw new RequestError(400, "invalid_provider", "That agent is not available.");
 		const existing = await this.list(userId);
 		if (existing.length >= 12) throw new RequestError(409, "too_many_accounts", "Remove an agent account before adding another.");
 		const n = existing.filter((a) => a.provider === provider).length;
 		const names: Record<AgentProvider, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", fake: "Scripted agent" };
 		const [row] = await this.deps.db
 			.insert(agentAccount)
-			.values({ userId, provider, label: label || (n ? `${names[provider]} ${n + 1}` : names[provider]) })
+			.values({ userId, provider, label: label || (apiKey ? `${names[provider]} API key` : n ? `${names[provider]} ${n + 1}` : names[provider]), ...(apiKey ? { auth: "api_key" as const, status: "active" as const } : {}) })
 			.returning();
-		return row!;
+		if (!apiKey) return row!;
+		// A key is ready at once: there is no sign-in. It becomes the one in use when the provider has none yet.
+		await this.deps.secrets.put("user", userId, secretName(row!.id), KEY_PREFIX + apiKey);
+		const inUse = existing.some((a) => a.provider === provider && a.isActive);
+		if (inUse) return row!;
+		const [active] = await this.deps.db.update(agentAccount).set({ isActive: true }).where(eq(agentAccount.id, row!.id)).returning();
+		return active!;
 	}
 
 	async setActive(userId: string, accountId: string): Promise<AgentAccountRow> {
@@ -118,8 +129,13 @@ export class Agents {
 			throw new RequestError(412, "agent_not_connected", wanted ? "Sign in to that agent first (Account → Agents)." : "Connect an agent account first (Account → Agents).");
 		}
 		const credentials = (await secrets.get("user", userId, secretName(account.id))) ?? undefined;
-		if (!credentials) throw new RequestError(412, "agent_not_connected", "That agent account needs signing in again (Account → Agents).");
-		return { provider: account.provider, model: pick(choice.model, fallback.model), effort: pick(choice.effort, fallback.effort), accountId: account.id, credentials };
+		if (!credentials) {
+			// Shown as "needs signing in" in Account → Agents, rather than as an account that looks fine and never works.
+			await this.markExpired(account.id).catch(() => {});
+			throw new RequestError(412, "agent_not_connected", "That agent account needs signing in again (Account → Agents).");
+		}
+		const which = credentials.startsWith(KEY_PREFIX) ? { credentials: undefined, apiKey: credentials.slice(KEY_PREFIX.length) } : { credentials };
+		return { provider: account.provider, model: pick(choice.model, fallback.model), effort: pick(choice.effort, fallback.effort), accountId: account.id, ...which };
 	}
 
 	/** Which agent a turn uses when the sender does not say: the container's choice, else the workspace's, else the organization's. */
@@ -189,6 +205,7 @@ export class Agents {
 
 	async startLogin(userId: string, accountId: string, preferredRunner?: string): Promise<AgentLoginState> {
 		const account = await this.owned(userId, accountId);
+		if (account.auth === "api_key") throw new RequestError(409, "api_key_account", "This account is an API key: there is nothing to sign in. Remove it and add the key again to replace it.");
 		const runnerId = await this.loginRunner(userId, preferredRunner);
 		this.cancelLogin(account.id);
 

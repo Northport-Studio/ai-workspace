@@ -22,7 +22,7 @@ export const NAV_LINKS: NavLink[] = [
 export const HERO = {
 	pill: "AI WORKSPACES FOR SHIPPING SOFTWARE",
 	headline: "Plan on a canvas. Agree on a spec. Agents ship it.",
-	lead: "Collect notes, sketches, links and repos on a shared canvas. Select what matters and Yard starts an isolated container that writes a spec, works across your repos in fresh worktrees and ends with pull requests you review.",
+	lead: "Collect notes, sketches, links and repos on a shared canvas. Select what matters and Yard starts a project in its own container: an agent writes a spec, works across your repos in fresh worktrees and ends with pull requests you review.",
 };
 
 export const HOW = {
@@ -41,13 +41,13 @@ export const HOW = {
 		},
 		{
 			eyebrow: "03 · WORK",
-			title: "A container per task",
+			title: "A project per task",
 			body: "Each task gets its own worktrees, agent, chat and terminal. Watch the plan as it runs and stop it any time.",
 		},
 		{
 			eyebrow: "04 · REVIEW",
 			title: "Pull requests",
-			body: "Review the diffs, push the branches, open and merge the pull requests, then delete the container.",
+			body: "Review the diffs, push the branches, open and merge the pull requests, then delete the project.",
 		},
 	],
 };
@@ -70,7 +70,7 @@ export const FEATURES = [
 export const FAQ = [
 	{
 		q: "What is Yard?",
-		a: "Yard is an AI workspace for software teams. You collect notes, sketches, links and repositories on a shared canvas, select what matters, and Yard opens an isolated container where an AI coding agent drafts a spec, implements it across git worktrees, and leaves pull requests for you to review.",
+		a: "Yard is an AI workspace for software teams. You collect notes, sketches, links and repositories on a shared canvas, select what matters, and Yard opens a project in an isolated container, where an AI coding agent drafts a spec, implements it across git worktrees, and leaves pull requests for you to review.",
 	},
 	{
 		q: "Which AI coding agents does Yard work with?",

@@ -135,6 +135,7 @@ function create(canvas: CanvasState): BlockDnd {
 		const at = canvas.toCanvas({ x: point.x - frame.left, y: point.y - frame.top });
 		const spot = { x: Math.round(at.x - 24), y: Math.round(at.y - 16) };
 		let made: string | null = null;
+		let link = false;
 		let invalid = false;
 		canvas.editNotes(({ doc, origin, by, fragment }) => {
 			const taken = takeBlock(fragmentToNode(from.fragment), from.pos);
@@ -145,7 +146,10 @@ function create(canvas: CanvasState): BlockDnd {
 				invalid = true;
 				return;
 			}
-			if (attachment) made = addBlock(doc, { ...attachment, ...spot, by } as NewBlock, origin).id;
+			if (attachment) {
+				made = addBlock(doc, { ...attachment, ...spot, by } as NewBlock, origin).id;
+				link = attachment.type === "link";
+			}
 			else {
 				// Text: a note of its own, holding the block as it was.
 				const id = newId("blk");
@@ -158,6 +162,8 @@ function create(canvas: CanvasState): BlockDnd {
 		});
 		if (invalid) canvas.host.toast("That attachment does not point at a file in this workspace, so it cannot become a block.", "error");
 		if (made) canvas.select([made]);
+		// A link card that became a link block picks up its page's preview, as one made on the canvas does.
+		if (made && link) void canvas.previewLink(made, true);
 		return made !== null;
 	};
 

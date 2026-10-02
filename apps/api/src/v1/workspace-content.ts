@@ -10,6 +10,8 @@ import {
 	Ok,
 	SaveHistoryBody,
 	SnapshotLink,
+	LinkPreview,
+	LinkPreviewBody,
 	Terminal,
 	UPLOAD_MAX_BYTES,
 	UPLOAD_RELAY_MAX_BYTES,
@@ -25,6 +27,7 @@ import { workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { mimeFor, safeFileName } from "../lib/files.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { LIMITS } from "../lib/rate-limit.ts";
 import { requireOrgMember } from "../lib/scope.ts";
 import { keys } from "../lib/storage.ts";
 import type { TerminalRecord } from "../lib/terminals.ts";
@@ -39,6 +42,7 @@ const save = createRoute({ method: "post", path: "/workspaces/{ws}/history/save"
 const revert = createRoute({ method: "post", path: "/workspaces/{ws}/history/{sha}/revert", tags, summary: "Put the canvas back to how it was at a commit", request: { params: WsParam.extend({ sha: z.string().regex(/^[0-9a-f]{7,64}$/) }), body: jsonBody(z.object({ container: z.string().optional() })) }, responses: { 200: jsonRes(HistoryResult), ...errorResponses } });
 const createUpload = createRoute({ method: "post", path: "/workspaces/{ws}/uploads", tags, summary: "Start an upload", request: { params: WsParam, body: jsonBody(CreateUploadBody) }, responses: { 200: jsonRes(UploadTicket), ...errorResponses } });
 const completeUpload = createRoute({ method: "post", path: "/workspaces/{ws}/uploads/{id}/complete", tags, summary: "Bring an uploaded file into the workspace", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(UploadResult), ...errorResponses } });
+const linkPreview = createRoute({ method: "post", path: "/workspaces/{ws}/link-preview", tags, summary: "Title, description and image of a web page, read from inside the workspace's box", request: { params: WsParam, body: jsonBody(LinkPreviewBody) }, responses: { 200: jsonRes(LinkPreview), ...errorResponses } });
 const snapshot = createRoute({ method: "get", path: "/workspaces/{ws}/snapshot", tags, summary: "Read-only copy of the canvas from storage, for when the runner is offline", request: { params: WsParam, query: ContainerQuery }, responses: { 200: jsonRes(SnapshotLink), ...errorResponses } });
 const listTerminals = createRoute({ method: "get", path: "/workspaces/{ws}/terminals", tags, summary: "Open terminals", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ terminals: z.array(Terminal) })), ...errorResponses } });
 const createTerminal = createRoute({ method: "post", path: "/workspaces/{ws}/terminals", tags, summary: "Open a terminal in the workspace or one of its containers", request: { params: WsParam, body: jsonBody(CreateTerminalBody) }, responses: { 200: jsonRes(Terminal), ...errorResponses } });
@@ -58,7 +62,7 @@ interface PendingUpload {
 
 function containerOf(value: string | undefined): string | null {
 	if (!value) return null;
-	if (!isValidContainerSlug(value)) throw new RequestError(400, "invalid_container", "Invalid container.");
+	if (!isValidContainerSlug(value)) throw new RequestError(400, "invalid_container", "Invalid project.");
 	return value;
 }
 
@@ -200,6 +204,13 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const file = await links.call(runnerId, "fs.read", { root: rootFor(ws.id, container), path, encoding: "base64", maxBytes: 25 * 1024 * 1024 }, { timeoutMs: 60_000 });
 		return new Response(Buffer.from(file.content, "base64"), { headers });
+	});
+
+	v1.openapi(linkPreview, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		await deps.limiter.hit(`link-preview:${scope.auth.user.id}`, LIMITS.linkPreview);
+		return c.json(await links.call(runnerId, "link.preview", { workspaceId: scope.workspace.id, url: c.req.valid("json").url }, { timeoutMs: 30_000 }), 200);
 	});
 
 	v1.openapi(snapshot, async (c) => {

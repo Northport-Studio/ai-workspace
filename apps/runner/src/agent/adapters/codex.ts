@@ -22,6 +22,11 @@ export const codex: AgentAdapter = {
 	env(request) {
 		const env: Record<string, string> = {};
 		if (request.credsDir) env.CODEX_HOME = request.credsDir;
+		// `codex exec` reads CODEX_API_KEY; older builds and the SDKs underneath read OPENAI_API_KEY.
+		if (request.apiKey) {
+			env.CODEX_API_KEY = request.apiKey;
+			env.OPENAI_API_KEY = request.apiKey;
+		}
 		return env;
 	},
 

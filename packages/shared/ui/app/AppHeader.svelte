@@ -9,7 +9,7 @@
 		workspaceName: string;
 		runnerName: string;
 		runnerOnline: boolean;
-		/** Title of the open container, shown as "/ title" after the runner pill. */
+		/** Title of the open project, shown as "/ title" after the runner pill. */
 		containerTitle?: string;
 		onshare: () => void;
 		onsettings: () => void;
@@ -43,7 +43,7 @@
 		<StatusDot tone={runnerOnline ? "green" : "red"} size={6} label={runnerOnline ? "online" : "offline"} />
 	</span>
 	{#if containerTitle}
-		<!-- On a phone the container toolbar below already names it; the header keeps room for its buttons. -->
+		<!-- On a phone the project toolbar below already names it; the header keeps room for its buttons. -->
 		<span class="hidden flex-none text-fg-7 min-[560px]:inline">/</span>
 		<span class="hidden max-w-[220px] min-w-[40px] truncate text-[13px] text-accent-text min-[560px]:inline" title={containerTitle}>{containerTitle}</span>
 	{/if}

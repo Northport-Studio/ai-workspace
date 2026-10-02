@@ -58,6 +58,86 @@ describe("agent accounts", () => {
 			throw err;
 		}
 	}, 60_000);
+
+	test("an API key: added without a sign-in, marked as a key, replaced, and never shown again", async () => {
+		const KEY = "sk-ant-e2e-0123456789abcdefghijKLMNOP";
+		const NEXT = "sk-ant-e2e-zyxwvutsrqponmlkjihgfedcba9876";
+		const page = await e2e.open("hannah", "/account#agents");
+		/** Everything a key could have leaked into: the page's text and markup, every field, the address, both storages. */
+		const everywhere = () =>
+			page.evaluate(() =>
+				[
+					document.documentElement.outerHTML,
+					...[...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].map((el) => el.value),
+					location.href,
+					JSON.stringify({ ...localStorage }),
+					JSON.stringify({ ...sessionStorage }),
+				].join("\n"),
+			);
+		const requests: string[] = [];
+		page.on("request", (req) => requests.push(req.url()));
+		try {
+			await page.waitForSelector("[data-agent-list]", T);
+			await page.click("text=Add agent");
+			// The scripted test agent takes no key; the real ones offer both ways side by side.
+			await page.click("[role='menu'] >> text=Claude Code");
+			await page.waitForSelector("[role='dialog'] [data-agent-add-way='login'] >> text=Sign in with Claude Code", T);
+			await page.waitForSelector("[role='dialog'] [data-agent-add-way='key'] >> text=Use an API key", T);
+			await page.waitForSelector("[role='dialog'] >> text=/Anthropic API key \\(sk-ant-…\\)/", T);
+			const field = page.locator("input[name='agent-api-key']");
+			expect(await field.getAttribute("type")).toBe("password");
+
+			// Not a key: said under the field, and nothing was sent.
+			await field.fill("too short");
+			await page.click("[role='dialog'] button:has-text('Add key')");
+			await page.waitForSelector("[role='dialog'] >> text=A key has no spaces or line breaks. Paste it again.", T);
+			expect((await e2e.api<{ accounts: unknown[] }>("hannah", "/v1/agent-accounts")).accounts).toEqual([]);
+
+			await field.fill(KEY);
+			await page.click("[role='dialog'] button:has-text('Add key')");
+			await page.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			// Ready at once: no sign-in, in use, and marked as a key.
+			const row = page.locator("[data-agent-list] li [data-agent-auth='api_key']");
+			await row.waitFor(T);
+			const text = await row.innerText();
+			for (const part of ["Claude Code", "ACTIVE", "API key", "Replace key", "Remove"]) expect(text).toContain(part);
+			expect(text).not.toMatch(/Sign in|Signed in/);
+			const [account] = (await e2e.api<{ accounts: { id: string; auth: string; status: string; isActive: boolean }[] }>("hannah", "/v1/agent-accounts")).accounts;
+			expect(account).toMatchObject({ auth: "api_key", status: "active", isActive: true });
+			expect(JSON.stringify(account)).not.toContain(KEY);
+			// The toast names the agent; the key is nowhere on the page or in what the browser keeps.
+			await page.waitForSelector("text=Claude Code now has an API key", T);
+			expect(await everywhere()).not.toContain(KEY);
+			expect(await everywhere()).not.toContain("sk-ant-e2e");
+
+			// Replace key: a new account takes the old one's place and stays the one in use.
+			await page.click("[data-agent-list] >> text=Replace key");
+			await page.waitForSelector("[role='dialog'] [data-agent-add-way='key']", T);
+			expect(await page.locator("[role='dialog'] [data-agent-add-way='login']").count()).toBe(0);
+			expect(await field.inputValue()).toBe("");
+			await field.fill(NEXT);
+			await page.click("[role='dialog'] button:has-text('Replace key')");
+			await page.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			const after = (await e2e.api<{ accounts: { id: string; auth: string; status: string; isActive: boolean }[] }>("hannah", "/v1/agent-accounts")).accounts;
+			expect(after.length).toBe(1);
+			expect(after[0]!.id).not.toBe(account!.id);
+			expect(after[0]).toMatchObject({ auth: "api_key", status: "active", isActive: true });
+			await page.waitForFunction(() => document.querySelectorAll("[data-agent-list] li").length === 1, null, T);
+			const leaked = await everywhere();
+			expect(leaked).not.toContain(KEY);
+			expect(leaked).not.toContain(NEXT);
+			expect(requests.filter((url) => url.includes("sk-ant"))).toEqual([]);
+
+			// Removing asks first, and says it is a key that goes.
+			await page.click("[data-agent-list] >> text=Remove");
+			await page.waitForSelector("[role='dialog'] >> text=/deletes the stored key/", T);
+			await page.click("[role='dialog'] button:has-text('Remove')");
+			await page.waitForSelector("text=No agents connected", T);
+		} catch (err) {
+			await snapshotFailure("agent-api-key", [page]);
+			throw err;
+		}
+	}, 60_000);
 });
 
 describe("GitHub and repositories", () => {

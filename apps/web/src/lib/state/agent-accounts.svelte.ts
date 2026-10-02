@@ -18,6 +18,25 @@ export interface CatalogAgent {
 	efforts: string[];
 }
 
+/**
+ * What kind of key each agent takes, in one line. An agent without an entry
+ * (the scripted test agent) cannot run on a key and is only ever signed in.
+ */
+export const API_KEY_HINT: Partial<Record<AgentProvider, string>> = {
+	claude: "An Anthropic API key (sk-ant-…). Usage is billed to that key's account.",
+	codex: "An OpenAI API key.",
+	cursor: "A Cursor API key.",
+};
+
+/** Why a typed key cannot be one, or null. The API checks the same; the key itself is never part of the message. */
+export function apiKeyProblem(key: string): string | null {
+	if (!key) return "Paste the key first.";
+	if (/\s/.test(key)) return "A key has no spaces or line breaks. Paste it again.";
+	if (key.length < 16) return "That is too short to be a key.";
+	if (key.length > 400) return "That is too long to be a key.";
+	return null;
+}
+
 const POLL_MS = 2000;
 /** A code that is still "verifying" after this long was probably wrong. */
 const STALE_MS = 20_000;
@@ -40,6 +59,18 @@ export class AgentAccountsState {
 	stale = $state(false);
 	/** The sign-in could not start because no runner is online. */
 	needsRunner = $state(false);
+	/**
+	 * The "add an agent" dialog: which agent, and (when a key is being replaced) the account whose key goes.
+	 * Null while it is closed.
+	 */
+	adding = $state<{ provider: AgentProvider; replace: AgentAccount | null } | null>(null);
+	/**
+	 * The key typed into that dialog. It lives here only until it is sent: it is never stored, logged or shown
+	 * again, and the API never returns it.
+	 */
+	apiKey = $state("");
+	/** Why the key was not taken. Shown under the field. */
+	keyError = $state<string | null>(null);
 	loading = $state(false);
 	/** True once the first `load()` has finished. */
 	loaded = $state(false);
@@ -110,6 +141,91 @@ export class AgentAccountsState {
 			}
 		}
 		return this.signIn(account.id);
+	}
+
+	/** "Add agent" picked this agent: asks how (sign in, or a key). An agent that takes no key goes straight to its sign-in. */
+	startAdd(provider: AgentProvider): void {
+		if (this.busy) return;
+		if (!API_KEY_HINT[provider]) return void this.add(provider);
+		this.#resetKey();
+		this.adding = { provider, replace: null };
+	}
+
+	/** "Replace key" on an account that runs on a key: asks for the new one. */
+	startReplace(account: AgentAccount): void {
+		if (this.busy || account.auth !== "api_key") return;
+		this.#resetKey();
+		this.adding = { provider: account.provider, replace: account };
+	}
+
+	/** Closes the dialog and forgets whatever was typed. */
+	cancelAdd(): void {
+		this.adding = null;
+		this.#resetKey();
+	}
+
+	/** "Sign in with …" in the dialog: the ordinary sign-in. */
+	async signInInstead(): Promise<boolean> {
+		const provider = this.adding?.provider;
+		if (!provider || this.busy) return false;
+		this.cancelAdd();
+		return this.add(provider);
+	}
+
+	setApiKey(value: string): void {
+		this.apiKey = value;
+		this.keyError = null;
+	}
+
+	/**
+	 * Sends the typed key: a new account that is active at once (there is no sign-in), or, when replacing, a new
+	 * account in place of the old one. The field is emptied as soon as the key has left, whatever the answer.
+	 * Resolves to the account, or null with the reason in `keyError`.
+	 */
+	async submitKey(): Promise<AgentAccount | null> {
+		const adding = this.adding;
+		if (!adding || this.busy) return null;
+		const key = this.apiKey.trim();
+		this.keyError = apiKeyProblem(key);
+		if (this.keyError) return null;
+		this.busy = true;
+		this.error = null;
+		const { provider, replace } = adding;
+		let account: AgentAccount;
+		try {
+			// The new key first: a key the API refuses must not cost the one that works.
+			account = await unwrap(api.POST("/v1/agent-accounts", { body: { provider, apiKey: key, ...(replace ? { label: replace.label } : {}) } }));
+			this.accounts = [...this.accounts, account];
+		} catch (err) {
+			this.keyError = errorText(err);
+			return null;
+		} finally {
+			this.apiKey = "";
+			this.busy = false;
+		}
+		if (replace) {
+			this.busy = true;
+			try {
+				await unwrap(api.DELETE("/v1/agent-accounts/{id}", { params: { path: { id: replace.id } } }));
+				await this.#reloadAccounts();
+				// The old key was the one in use: the new one takes its place, not whichever account came next.
+				const current = this.accounts.find((a) => a.id === account.id);
+				if (replace.isActive && current && !current.isActive) await this.setActive(account.id);
+			} catch (err) {
+				this.keyError = `The new key was added, but the old one could not be removed. ${errorText(err)}`;
+				await this.#reloadAccounts().catch(() => {});
+				return null;
+			} finally {
+				this.busy = false;
+			}
+		}
+		this.adding = null;
+		return this.accounts.find((a) => a.id === account.id) ?? account;
+	}
+
+	#resetKey(): void {
+		this.apiKey = "";
+		this.keyError = null;
 	}
 
 	/** Starts (or restarts) the sign-in of an account. A failure to start shows in `login` as an error state. */
@@ -208,6 +324,7 @@ export class AgentAccountsState {
 
 	/** Stops listening and polling. Call when the view goes away; an unfinished sign-in is abandoned. */
 	dispose(): void {
+		this.cancelAdd();
 		void this.cancel();
 	}
 

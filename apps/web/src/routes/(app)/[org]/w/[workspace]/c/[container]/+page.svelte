@@ -1,9 +1,10 @@
 <script lang="ts">
-	/* One container: its canvas beside spec.md, its files, and its git state. */
+	/* One project: its canvas beside spec.md, its files, and its git state. A closed one says so and offers to reopen it. */
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, PaperPane, Segmented, Select, Spinner, SplitPane, type SelectOption } from "@yard/shared/ui";
+	import { isContextual, type Block } from "@yard/shared/canvas";
+	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Segmented, Select, SelectionBar, Spinner, SplitPane, type SelectOption } from "@yard/shared/ui";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import GitView from "#lib/code/GitView.svelte";
@@ -15,6 +16,7 @@
 	import { errorText } from "#lib/state/nav.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
 
 	const session = useSession();
 	const shell = useShell();
@@ -23,17 +25,20 @@
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 	const containers = $derived(session.containerState!);
 	const container = $derived(containers.bySlug(slug));
+	/** The project is closed: archived, off the canvas and the sidebar, and it can be reopened. */
+	const closed = $derived(container ? null : containers.closedBySlug(slug));
 	const canEdit = $derived(session.canEdit);
 
-	// ── Finding the container ───────────────────────────────────────────
+	// ── Finding the project ───────────────────────────────────────────
 	/** The slug that was looked up and does not exist. */
 	let gone = $state<string | null>(null);
 	let lookupError = $state<string | null>(null);
 
 	// Not in the list (yet, or any more): ask for it by name. The list may simply not have loaded.
+	// A project that someone closes while it is open here leaves the list and turns up among the closed ones.
 	$effect(() => {
 		const wanted = slug;
-		if (container) return;
+		if (container || closed) return;
 		untrack(() => {
 			lookupError = null;
 			containers.fetchBySlug(wanted).then(
@@ -46,7 +51,14 @@
 			);
 		});
 	});
-	const missing = $derived(!container && gone === slug);
+	const missing = $derived(!container && !closed && gone === slug);
+
+	async function reopen() {
+		const target = closed;
+		if (!target) return;
+		if (await containers.reopen(target.id)) session.toast(`Reopened "${target.title}"`);
+		else session.toast(containers.error ?? "The project could not be reopened.", "error");
+	}
 
 	// ── Presence and chat scope ─────────────────────────────────────────
 	$effect(() => {
@@ -66,10 +78,10 @@
 	});
 	$effect(() => () => setChatScope(null));
 
-	// ── The container's document ────────────────────────────────────────
+	// ── The project's document ────────────────────────────────────────
 	// The server decides at subscription time whether a document accepts edits from this person.
 	const viewer = $derived(session.workspace?.role === "viewer");
-	// While the runner is still building the container its directory is not there to open; the agent starting means it is.
+	// While the runner is still building the project its directory is not there to open; the agent starting means it is.
 	const openable = $derived(!!container && (container.status !== "creating" || container.agentState === "running" || container.agentState === "awaiting_input"));
 	let view = $state.raw<ContainerView | null>(null);
 
@@ -133,8 +145,29 @@
 
 	async function rename(title: string) {
 		if (!container) return;
-		if (!(await containers.rename(container.id, title))) session.toast(containers.error ?? "The container could not be renamed.", "error");
+		if (!(await containers.rename(container.id, title))) session.toast(containers.error ?? "The project could not be renamed.", "error");
 	}
+
+	// ── A new project from this canvas ──────────────────────────────────
+	// The same bar as on the workspace canvas: the selection (or, with nothing selected, everything here) becomes the
+	// context of a new project. Blocks linked from the workspace are named by their workspace id; blocks made here are
+	// copied to the workspace canvas when the project is created (see CreateSpecDialog).
+	const selected = $derived(view?.canvas.contextualSelection ?? []);
+	const everything = $derived(view?.canvas.topLevel.filter(isContextual) ?? []);
+	const selectionSummary = $derived(selected.length ? selected.map((block) => view!.canvas.titleOf(block)).join(", ") : everything.length ? "No selection · uses every block here" : "Start from instructions alone");
+	/** The canvas is too narrow for the tools and the bar side by side: the bar sits above them. */
+	const BAR_BESIDE_FROM = 820;
+
+	function createFromCanvas() {
+		const canvas = view?.canvas;
+		if (!canvas) return;
+		const childrenOf = (block: Block) => canvas.blocks.filter((child) => child.parent === block.id).map((child) => child.origin ?? child.id);
+		if (selected.length) session.createSpec(selected, false, slug, childrenOf);
+		else session.createSpec(everything, true, slug, childrenOf);
+	}
+
+	/** The button the project's menu hangs from, while it is open. */
+	let menuAnchor = $state<HTMLElement | null>(null);
 
 	// ── Files ───────────────────────────────────────────────────────────
 	interface RootChoice extends SelectOption {
@@ -143,7 +176,7 @@
 	const roots = $derived<RootChoice[]>(
 		container
 			? [
-					{ value: "", label: "Container files", hint: `~/${container.slug}`, root: { scope: "container", container: container.slug } },
+					{ value: "", label: "Project files", hint: `~/${container.slug}`, root: { scope: "container", container: container.slug } },
 					...container.repos.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved).map((repo) => ({ value: repo.slug, label: repo.slug, hint: repo.branch, root: { scope: "worktree", container: container.slug, repo: repo.slug } as CodeRoot })),
 				]
 			: [],
@@ -186,7 +219,7 @@
 <svelte:head><title>{container ? `${container.title} · ` : ""}{session.workspace?.name ?? "Workspace"} · Yard</title></svelte:head>
 
 {#snippet tabSwitch()}
-	<Segmented label="Container views" items={TABS} value={tab} onchange={(value) => goto(hrefFor(value))} />
+	<Segmented label="Project views" items={TABS} value={tab} onchange={(value) => goto(hrefFor(value))} />
 {/snippet}
 
 {#snippet toolbarActions()}
@@ -207,16 +240,21 @@
 			{/key}
 			<!-- Only where the canvas controls leave the top-left corner free. -->
 			{#if canvasWidth >= CAPTION_FROM}
-				<span class="pointer-events-none absolute left-[12px] right-[330px] top-[10px] z-10 truncate font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">CONTAINER CANVAS · LINKED FROM WORKSPACE · DRAG TO ARRANGE</span>
+				<span class="pointer-events-none absolute left-[12px] right-[330px] top-[10px] z-10 truncate font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">PROJECT CANVAS · LINKED FROM WORKSPACE · DRAG TO ARRANGE</span>
 			{/if}
+			{@const lifted = canvasWidth < BAR_BESIDE_FROM}
 			{#if localEdits.length > 0 && canEdit}
-				<div class="absolute bottom-[64px] right-[12px] z-20 max-w-[calc(100%-24px)]" data-local-edits={localEdits.length}>
+				<div class={["absolute right-[12px] z-20 max-w-[calc(100%-24px)]", lifted ? "bottom-[124px]" : "bottom-[70px]"]} data-local-edits={localEdits.length}>
 					<LocalEditsBar count={localEdits.length} busy={syncing} ondiscard={discardEdits} onsync={syncEdits} class="flex-wrap" />
 				</div>
 			{/if}
+			<!-- A project can start another: from the blocks selected here or, with none selected, from everything on this canvas. -->
+			<div class={["pointer-events-none absolute right-[14px] z-20 flex max-w-[calc(100%-28px)]", lifted ? "bottom-[66px]" : "bottom-[14px]"]} data-project-selection-bar>
+				<SelectionBar count={selected.length} total={everything.length} summary={selectionSummary} disabled={!canEdit || view.canvas.sync !== "synced" || container?.status === "creating"} oncreate={createFromCanvas} />
+			</div>
 		{:else}
 			<div class="canvas-dots grid h-full place-items-center bg-bg p-[24px]">
-				<div class="flex max-w-[320px] items-center gap-[10px] text-[12.5px] text-fg-4"><Spinner />Setting up the container: its directory, linked blocks and worktrees…</div>
+				<div class="flex max-w-[320px] items-center gap-[10px] text-[12.5px] text-fg-4"><Spinner />Setting up the project: its directory, linked blocks and worktrees…</div>
 			</div>
 		{/if}
 	</div>
@@ -250,6 +288,7 @@
 			ontitle={canEdit ? rename : undefined}
 			tabs={tabSwitch}
 			actions={toolbarActions}
+			onmenu={canEdit ? (anchor) => (menuAnchor = menuAnchor ? null : anchor) : undefined}
 		/>
 
 		<!-- The corners the frame keeps for its "show sidebar" buttons are in the toolbar above, not down here. -->
@@ -293,11 +332,31 @@
 				</PaperPane>
 			{/if}
 		</div>
+	{:else if closed}
+		<!-- Closed is a state, not an error: everything is kept, and one button brings it back. -->
+		<div class="grid h-full place-items-center overflow-auto p-[24px]">
+			<div class="flex max-w-[420px] flex-col items-center gap-[12px] text-center" data-container-state="closed">
+				<span class="rounded-full bg-hover px-[9px] py-[3px] font-mono text-[10.5px] tracking-[.05em] text-fg-3">CLOSED{closed.closedAt ? ` · ${relativeTime(closed.closedAt).toUpperCase()}` : ""}</span>
+				<h1 class="m-0 text-[20px] font-semibold">{closed.title}</h1>
+				<p class="m-0 text-[13.5px] leading-[1.55] text-fg-3">This project is closed. Its spec, canvas, chat and files are archived in the workspace, and nothing was deleted. Reopening brings it back to the canvas and the sidebar and checks its worktrees out again.</p>
+				<div class="flex flex-wrap items-center justify-center gap-[8px] pt-[4px]">
+					{#if canEdit}
+						<Button size="sm" loading={containers.isBusy(closed.id, "reopen")} onclick={() => void reopen()}>Reopen project</Button>
+					{/if}
+					<Button variant="outline" size="sm" href={base}>Back to the workspace</Button>
+				</div>
+				{#if canEdit}
+					<button type="button" class="border-none bg-transparent p-0 text-[12px] text-fg-4 underline decoration-line-3 underline-offset-2 hover:text-red-text" disabled={containers.isBusy(closed.id)} onclick={() => session.deleteContainer(closed.id, closed.slug)}>Delete forever…</button>
+				{:else}
+					<p class="m-0 text-[12px] text-fg-4">{session.runnerOnline ? "Someone who can edit this workspace can reopen it." : "It can be reopened when the runner is back online."}</p>
+				{/if}
+			</div>
+		</div>
 	{:else if missing}
 		<div class="grid h-full place-items-center p-[24px]">
 			<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center" data-container-state="missing">
-				<h1 class="m-0 text-[20px] font-semibold">Container not found</h1>
-				<p class="m-0 text-[13.5px] leading-[1.5] text-fg-3">This container does not exist (it may have been deleted).</p>
+				<h1 class="m-0 text-[20px] font-semibold">Project not found</h1>
+				<p class="m-0 text-[13.5px] leading-[1.5] text-fg-3">This project does not exist (it may have been deleted).</p>
 				<Button variant="outline" size="sm" href={base}>Back to the workspace</Button>
 			</div>
 		</div>
@@ -312,6 +371,17 @@
 		<div class="grid h-full place-items-center"><Spinner size={18} /></div>
 	{/if}
 </div>
+
+{#if menuAnchor && container}
+	{@const target = container}
+	<Menu anchor={menuAnchor} placement="bottom-end" width={248} label="Project menu" onclose={() => (menuAnchor = null)}>
+		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on canvas" : "Add chat log to canvas"}</MenuItem>
+		<MenuItem disabled={target.status === "creating"} onselect={() => session.takeFiles(target.id)}>Take files into the workspace…</MenuItem>
+		<MenuDivider />
+		<MenuItem onselect={() => session.closeContainer(target.id, target.slug)}>Close project</MenuItem>
+		<MenuItem tone="danger" onselect={() => session.deleteContainer(target.id, target.slug)}>Delete project…</MenuItem>
+	</Menu>
+{/if}
 
 {#if pending}
 	<ConfirmDialog title="Discard unsaved changes?" body="The open file has changes that are not saved. Leaving drops them." confirmLabel="Discard changes" tone="danger" onconfirm={leave} oncancel={() => (pending = null)} />

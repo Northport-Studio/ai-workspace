@@ -1,4 +1,4 @@
-import { lchownSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lchownSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type { FsEntry } from "@yard/shared/protocol";
 import { RpcError } from "../rpc.ts";
@@ -120,6 +120,52 @@ export function listFiles(root: string, options: { skip?: string[]; cap?: number
 	};
 	walk(base, "");
 	return { files, truncated };
+}
+
+/**
+ * Copies (or moves) one file or one directory from a root to a directory
+ * under another root: out of a task into the workspace, or back. Both ends
+ * are jailed and nothing is read or written through a symlink. An existing
+ * name at the destination is not overwritten; the copy gets a numbered one.
+ */
+export function transferPath(fromRoot: string, fromPath: string, toRoot: string, toDir: string, options: { move: boolean; owner: Owner }): { path: string; files: number } {
+	const src = assertEntryUnderRoot(fromRoot, fromPath);
+	let stat: ReturnType<typeof lstatSync>;
+	try {
+		stat = lstatSync(src);
+	} catch {
+		throw new RpcError("not_found", "file not found");
+	}
+	if (stat.isSymbolicLink()) throw new RpcError("invalid_path", "a link cannot be moved between directories");
+	const name = src.slice(src.lastIndexOf("/") + 1);
+	if (ALWAYS_SKIP.has(name) || (stat.isDirectory() && existsSync(join(src, ".git")))) throw new RpcError("invalid_path", "a checkout cannot be moved this way");
+	const dir = toDir.replace(/^\/+|\/+$/g, "");
+	const base = assertUnderRoot(toRoot, dir);
+	// A free name: `plan.md`, then `plan-2.md`, `plan-3.md`, …
+	const dot = name.lastIndexOf(".");
+	const [stem, ext] = dot > 0 && !stat.isDirectory() ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+	let target = name;
+	for (let n = 2; existsSync(join(base, target)); n++) target = `${stem}-${n}${ext}`;
+	const rel = dir ? `${dir}/${target}` : target;
+
+	const sources = stat.isDirectory() ? listFiles(src).files.map((file) => ({ from: `${fromPath.replace(/\/+$/, "")}/${file}`, to: `${rel}/${file}` })) : [{ from: fromPath, to: rel }];
+	let files = 0;
+	for (const item of sources) {
+		const abs = assertChildOfRoot(fromRoot, item.from);
+		let data: Buffer;
+		try {
+			// Not a regular file (a link, a socket): left behind.
+			if (!lstatSync(abs).isFile()) continue;
+			data = readFileSync(abs);
+		} catch {
+			continue;
+		}
+		ensureDir(toRoot, dirname(item.to) === "." ? "" : dirname(item.to), options.owner);
+		own(safeWrite(toRoot, item.to, data), options.owner);
+		files++;
+	}
+	if (options.move && files > 0) removePath(fromRoot, fromPath);
+	return { path: rel, files };
 }
 
 export function statPath(root: string, relPath: string): FsEntry | null {

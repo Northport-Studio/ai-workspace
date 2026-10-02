@@ -199,7 +199,7 @@
 
 <Demo name="MenuItem" note="default, checked, danger, disabled, leading snippet">
 	<div role="menu" aria-label="Block actions" class="flex w-[220px] flex-col rounded-[10px] border border-line-3 bg-surface-4 p-[5px] shadow-menu">
-		<MenuItem onselect={() => toast({ text: "Opened container" })}>Open container</MenuItem>
+		<MenuItem onselect={() => toast({ text: "Opened project" })}>Open project</MenuItem>
 		<MenuItem onselect={() => toast({ text: "Terminal opened" })}>Terminal</MenuItem>
 		<MenuItem disabled onselect={() => {}}>Open PRs (nothing pushed)</MenuItem>
 		<MenuItem tone="danger" onselect={() => (confirm = "delete")}>Delete…</MenuItem>
@@ -275,9 +275,9 @@
 	<Tooltip text="runner · northport-gpu-01" placement="bottom-start"><Pill tone="green">online</Pill></Tooltip>
 </Demo>
 
-<Demo name="Segmented" note="inset (container tabs) and raised (canvas mode) with key hints">
+<Demo name="Segmented" note="inset (project tabs) and raised (canvas mode) with key hints">
 	<Segmented
-		label="Container view"
+		label="Project view"
 		items={[
 			{ value: "spec", label: "Canvas + spec" },
 			{ value: "files", label: "Files" },
@@ -324,14 +324,14 @@
 </Demo>
 
 <Demo name="ConfirmDialog" note="accent, danger and busy">
-	<Button variant="outline" size="sm" onclick={() => (confirm = "move")}>Move into context</Button>
-	<Button variant="danger-outline" size="sm" onclick={() => (confirm = "delete")}>Delete container…</Button>
+	<Button variant="outline" size="sm" onclick={() => (confirm = "move")}>Move into group</Button>
+	<Button variant="danger-outline" size="sm" onclick={() => (confirm = "delete")}>Delete project…</Button>
 	<Button variant="outline" size="sm" onclick={() => (confirm = "busy")}>Busy</Button>
 	{#if confirm === "move"}
 		<ConfirmDialog
 			title={'Move 2 block(s) into "Design references"?'}
-			body="They leave the workspace canvas and live inside this context. Containers that linked them keep the link."
-			confirmLabel="Move into context"
+			body="They leave the canvas and live inside this group. Projects that linked them keep the link."
+			confirmLabel="Move into group"
 			onconfirm={() => (confirm = null)}
 			oncancel={() => (confirm = null)}
 		/>
@@ -339,9 +339,9 @@
 		<ConfirmDialog
 			tone="danger"
 			busy={confirm === "busy"}
-			title={'Delete container "Billing banner copy"?'}
-			body="Its worktrees and container shell are removed. Linked blocks stay on the workspace canvas. Open PRs are not affected."
-			confirmLabel="Delete container"
+			title={'Delete project "Billing banner copy"?'}
+			body="Its worktrees and project shell are removed. Linked blocks stay on the workspace canvas. Open PRs are not affected."
+			confirmLabel="Delete project"
 			onconfirm={() => (confirm = null)}
 			oncancel={() => (confirm = null)}
 		/>
@@ -350,7 +350,7 @@
 
 <Demo name="DialogHeader" note="title with and without a description" column>
 	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-[14px] border border-line-2 bg-surface-2">
-		<DialogHeader title="Create spec" description="Starts a new container with its own worktrees and spec.md. Linked blocks stay on the workspace canvas." />
+		<DialogHeader title="Create spec" description="Starts a new project with its own worktrees and spec.md. Linked blocks stay on the workspace canvas." />
 	</div>
 	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-[14px] border border-line-2 bg-surface-2">
 		<DialogHeader title="Workspace settings" />
@@ -365,10 +365,10 @@
 			<Select label="Runner" full value={runner} options={RUNNER_OPTIONS} onchange={(v) => (runner = v)} />
 			<div class="flex items-center gap-[12px] rounded-[9px] bg-input px-[12px] py-[10px]">
 				<div class="flex flex-1 flex-col gap-[2px]">
-					<span class="text-[13px]">Delete container worktrees when done</span>
+					<span class="text-[13px]">Delete project worktrees when done</span>
 					<span class="text-[11.5px] text-fg-5">Branches stay on the remote; files stay in storage for the org retention period</span>
 				</div>
-				<Toggle checked={autoDelete} label="Delete container worktrees when done" onchange={(v) => (autoDelete = v)} />
+				<Toggle checked={autoDelete} label="Delete project worktrees when done" onchange={(v) => (autoDelete = v)} />
 			</div>
 		</DialogBody>
 		<DialogFooter><Button variant="light" size="sm">Save</Button></DialogFooter>
@@ -379,7 +379,7 @@
 	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-[14px] border border-line-2 bg-surface-2">
 		<DialogFooter>
 			<Button variant="ghost" size="sm">Cancel</Button>
-			<Button size="sm">Create container</Button>
+			<Button size="sm">Create project</Button>
 		</DialogFooter>
 	</div>
 	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-[14px] border border-line-2 bg-surface-2">
@@ -412,7 +412,7 @@
 <Demo name="SplitPane" note="the parent owns the size; min / max clamp it" column>
 	<div class="h-[150px] overflow-hidden rounded-[10px] border border-line bg-bg">
 		<SplitPane direction="horizontal" fixed="second" size={spec} min={180} max={420} label="Resize spec pane" onresize={(v) => (spec = v)}>
-			{#snippet first()}<div class="canvas-dots h-full p-[10px] font-mono text-[10px] text-fg-4">CONTAINER CANVAS</div>{/snippet}
+			{#snippet first()}<div class="canvas-dots h-full p-[10px] font-mono text-[10px] text-fg-4">PROJECT CANVAS</div>{/snippet}
 			{#snippet second()}<div class="h-full bg-paper p-[12px] text-[12px] text-ink-3">spec.md · {spec}px (180–420)</div>{/snippet}
 		</SplitPane>
 	</div>
@@ -436,7 +436,7 @@
 
 <Demo name="EmptyState" note="dashed hint; optional title and action" surface="deep">
 	<div class="w-[238px]">
-		<EmptyState>Select blocks on the canvas, then "Create spec" to start a container for a task.</EmptyState>
+		<EmptyState>Select blocks on the canvas, then "Create spec" to start a project for a task.</EmptyState>
 	</div>
 	<div class="w-[300px]">
 		<EmptyState title="No runners yet">
@@ -449,7 +449,7 @@
 <Demo name="Banner" note="info, amber and red; optional actions" column>
 	<Banner>spec.md is locked while the agent is working. Stop the agent to edit it.</Banner>
 	<Banner tone="amber">
-		2 block(s) edited only in this container
+		2 block(s) edited only in this project
 		{#snippet action()}
 			<Button variant="ghost" size="xs">Discard</Button>
 			<Button variant="amber" size="xs">Sync to workspace</Button>
@@ -505,11 +505,11 @@
 <Demo name="SettingRow" note="value chip, trailing control, danger" surface="deep" column>
 	<SettingRow label="Organization name" description="Shown across workspaces" value="Northport" />
 	<SettingRow label="Workspace history remote" description="Push every workspace commit" value="github.com/northport/yard-history" />
-	<SettingRow label="Keep deleted containers and archived workspaces for" description="Runtime is removed right away; files stay in the bucket until this runs out.">
+	<SettingRow label="Keep deleted projects and archived workspaces for" description="Runtime is removed right away; files stay in the bucket until this runs out.">
 		<Select value={retention} options={RETENTION} onchange={(v) => (retention = v)} />
 	</SettingRow>
-	<SettingRow label="Delete container worktrees when done">
-		<Toggle checked={autoDelete} label="Delete container worktrees when done" onchange={(v) => (autoDelete = v)} />
+	<SettingRow label="Delete project worktrees when done">
+		<Toggle checked={autoDelete} label="Delete project worktrees when done" onchange={(v) => (autoDelete = v)} />
 	</SettingRow>
 	<SettingRow tone="danger" label="Archive workspace" description="Stops the runtime; files are kept for the retention period">
 		<Button variant="danger-outline" size="xs">Archive</Button>
@@ -542,7 +542,7 @@
 	</div>
 </Demo>
 
-<Demo name="SegmentBar" note="container progress in the sidebar: done violet, current white, pending grey" surface="deep" column>
+<Demo name="SegmentBar" note="project progress in the sidebar: done violet, current white, pending grey" surface="deep" column>
 	{#each [0, 1, 2, 3, 4] as current (current)}
 		<div class="flex w-[226px] items-center gap-[10px]">
 			<div class="flex-1"><SegmentBar total={3} {current} /></div>

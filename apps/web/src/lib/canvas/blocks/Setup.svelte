@@ -17,14 +17,19 @@
 	onMount(() => void setup.load());
 </script>
 
+<!-- `kind` is the block type the placeholder turns into; the product calls a `context` a group. -->
 <SetupBlock
 	kind={block.kind}
-	title={block.kind === "repo" ? "Add a repository" : "Add a context"}
+	title={block.kind === "repo" ? "Add a repository" : "Add a group"}
 	options={setup.options}
-	loading={setup.loading || setup.busy}
-	emptyText={block.kind === "repo" ? "No repositories available yet." : "No contexts in other workspaces yet."}
+	loading={setup.loading}
+	busy={setup.busy}
+	busyText={block.kind === "repo" ? "Adding the repository…" : undefined}
+	error={setup.error}
+	disabled={canvas.readOnly}
+	emptyText={block.kind === "repo" ? "No repositories available yet." : "No groups in other workspaces yet."}
 	newValue={setup.newValue}
-	newPlaceholder={block.kind === "repo" ? "new-repo-name" : "New context name"}
+	newPlaceholder={block.kind === "repo" ? "new-repo-name" : "New group name"}
 	newLabel={block.kind === "repo" ? "Create repo" : "Create"}
 	onpick={(id) => void setup.pick(id)}
 	onnewinput={(value) => (setup.newValue = value)}

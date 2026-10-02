@@ -8,6 +8,7 @@ import * as Y from "yjs";
 import type { LinkRegistry } from "../lib/link-registry.ts";
 
 const EVICT_AFTER_MS = 60_000;
+const APPLY_TIMEOUT_MS = 15_000;
 
 /** Origin of a change the API makes itself (placing a container block, say), carrying who it is attributed to. */
 class ApiEdit {
@@ -80,10 +81,16 @@ export class DocRooms {
 			const author = origin instanceof ApiEdit ? origin.author : room.members.get(origin as DocPeer)?.author;
 			const payload = Buffer.from(update).toString("base64");
 			room.toRunner = room.toRunner
-				.then(() => this.links.call(room.runnerId, "doc.apply", { ...room.ref, update: payload, author }))
+				.then(() => this.links.call(room.runnerId, "doc.apply", { ...room.ref, update: payload, author }, { timeoutMs: APPLY_TIMEOUT_MS }))
 				.then(
 					() => {},
-					(err) => console.error(JSON.stringify({ tag: "doc_apply_failed", docId, error: String(err) })),
+					(err) => {
+						console.error(JSON.stringify({ tag: "doc_apply_failed", docId, error: String(err) }));
+						// A runner that takes this long over a small write is not there any more, whatever its socket says.
+						// Dropping it makes the workspace read-only for everyone at once; what was typed stays in this
+						// replica and reaches the runner when it reconnects (`resync`).
+						if ((err as { code?: string }).code === "timeout") this.links.drop(room.runnerId, "not answering");
+					},
 				);
 		});
 

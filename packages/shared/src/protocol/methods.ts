@@ -152,6 +152,11 @@ export const runnerMethods = {
 	/** Clones a repository under `~/repos/<slug>`, or fetches it when it is already there. */
 	"repo.ensure": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), url: z.string(), auth: GitAuth.optional() }), z.object({ defaultBranch: z.string(), head: z.string().nullable() })),
 	"repo.remove": defineMethod(z.object({ workspaceId: z.string(), slug: z.string() }), OkResult),
+	/** What a web page says about itself (title, description, image), fetched inside the workspace's box. */
+	"link.preview": defineMethod(
+		z.object({ workspaceId: z.string(), url: z.string().max(2000) }),
+		z.object({ url: z.string(), title: z.string().nullable(), description: z.string().nullable(), image: z.string().nullable(), site: z.string().nullable() }),
+	),
 
 	/** Creates a container: its directory, history repo, worktrees and box. */
 	"container.create": defineMethod(
@@ -178,6 +183,20 @@ export const runnerMethods = {
 	 * itself (spec, canvas, chat). `restoreWorktrees` checks them out again when
 	 * the container is worked on once more.
 	 */
+	/**
+	 * Closing puts a container away: worktrees and box go, its directory moves to
+	 * `~/.archived/<slug>` with everything else in it. Reopening brings it back.
+	 */
+	"container.close": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), branch: z.string(), deleteBranch: z.boolean() })) }),
+		OkResult,
+	),
+	"container.reopen": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })) }),
+		OkResult,
+	),
+	/** Copies (or moves) a file or directory between two roots of one workspace. `toPath` is where it lands; an existing name gets a suffix. */
+	"fs.transfer": defineMethod(z.object({ from: RootRef, fromPath: z.string(), to: RootRef, toDir: z.string(), move: z.boolean() }), z.object({ path: z.string(), files: z.number().int() })),
 	"container.dropWorktrees": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), branch: z.string(), deleteBranch: z.boolean() })) }),
 		OkResult,
@@ -243,6 +262,8 @@ export const AgentTurnParams = z.object({
 	resume: z.string().optional(),
 	/** The acting person's agent credentials (base64 tar.gz), placed in the box for this turn only. */
 	credentials: z.string().optional(),
+	/** Instead of `credentials`: the acting person's API key for this provider, handed to the CLI through its environment for this turn only. */
+	apiKey: z.string().optional(),
 	/** Who the agent's commits are attributed to. */
 	author: GitAuthor.optional(),
 });

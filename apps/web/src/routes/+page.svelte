@@ -55,7 +55,7 @@
 			</div>
 		</section>
 
-		<section id="product" aria-label="A Yard workspace: a shared canvas with notes, a repository and a task container" class="scroll-mt-[24px] rounded-[16px] border border-line-soft bg-surface p-[6px] shadow-hero md:p-[10px]">
+		<section id="product" aria-label="A Yard workspace: a shared canvas with notes, a repository and a project" class="scroll-mt-[24px] rounded-[16px] border border-line-soft bg-surface p-[6px] shadow-hero md:p-[10px]">
 			<ProductScene />
 		</section>
 

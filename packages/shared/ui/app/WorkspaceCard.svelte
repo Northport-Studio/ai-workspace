@@ -23,7 +23,7 @@
 	let { href, title, runner, runnerOnline, blocks, repos, containers, agentWorking, updated, state = "ready" }: Props = $props();
 
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-	const containerText = $derived(containers > 0 ? plural(containers, "container") + (agentWorking ? " · agent working" : "") : "no containers");
+	const containerText = $derived(containers > 0 ? plural(containers, "project") + (agentWorking ? " · agent working" : "") : "no projects");
 </script>
 
 <a

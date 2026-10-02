@@ -2,7 +2,7 @@ import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFrom
 import { addBlock, deleteBlocks, docIds, emptySpot, getBlock, linkToContainer, readBlocks, SPEC_FRAGMENT, unlinkFromContainer, updateBlock } from "@yard/shared/canvas";
 import type { AgentChoice, Container, ContainerStatus, ContainerStatusEvent } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import { and, count, eq, isNull } from "drizzle-orm";
+import { and, count, eq, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
 import type { CreateContainerBody } from "@yard/shared/contract";
 import { chat, chatMessage, container, containerRepo, org, repo, user, workspace, workspaceRepo } from "../db/schema/index.ts";
@@ -24,7 +24,7 @@ const TRANSITIONS: Record<ContainerStatus, ContainerStatus[]> = {
 };
 
 export function assertTransition(from: ContainerStatus, to: ContainerStatus): void {
-	if (!TRANSITIONS[from].includes(to)) throw new RequestError(409, "invalid_transition", `A container that is ${from} cannot become ${to}.`);
+	if (!TRANSITIONS[from].includes(to)) throw new RequestError(409, "invalid_transition", `A project that is ${from} cannot become ${to}.`);
 }
 
 /** Ticked and total acceptance criteria: the task-list items in a spec. */
@@ -51,8 +51,13 @@ export class Containers {
 		return (await this.deps.db.select().from(container).where(and(eq(container.workspaceId, workspaceId), eq(container.slug, slug), isNull(container.deletedAt))))[0] ?? null;
 	}
 
+	/** Open containers. Closed ones are listed separately. */
 	async list(workspaceId: string): Promise<ContainerRow[]> {
-		return this.deps.db.select().from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt))).orderBy(container.createdAt);
+		return this.deps.db.select().from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt), isNull(container.closedAt))).orderBy(container.createdAt);
+	}
+
+	async listClosed(workspaceId: string): Promise<ContainerRow[]> {
+		return this.deps.db.select().from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt), isNotNull(container.closedAt))).orderBy(desc(container.closedAt));
 	}
 
 	private repoRows(containerId: string) {
@@ -76,6 +81,8 @@ export class Containers {
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal },
 			chatId: (await chats.ensure(row.workspaceId, row.id)).id,
 			blockId: row.blockId,
+			chatLogBlockId: row.chatLogBlockId,
+			closedAt: row.closedAt?.toISOString() ?? null,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
 			repos: repos.map(({ link, repo: r }) => ({
 				repoId: r.id,
@@ -102,7 +109,7 @@ export class Containers {
 	}
 
 	private announce(row: ContainerRow, deleted = false): void {
-		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, ...(deleted ? { deleted: true } : {}) };
+		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
 	}
 
@@ -173,7 +180,7 @@ export class Containers {
 		}
 		await chats.ensure(ws.id, row!.id);
 
-		// The container's frame on the workspace canvas, with the chat log beside it.
+		// The container's frame on the workspace canvas.
 		const author = await this.deps.githubUsers.author(creator);
 		const placed = await rooms.edit(
 			docIds.workspace(ws.id),
@@ -184,15 +191,14 @@ export class Containers {
 					const b = blocks.find((x) => x.id === id);
 					return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog";
 				});
-				// The frame and the chat log beside it are placed as one piece.
-				const spot = body.x !== undefined && body.y !== undefined ? { x: body.x, y: body.y } : emptySpot(blocks, 440 + 24 + 300, 270);
+				// Only the frame. The conversation becomes a block of its own when someone exports it (`exportChatLog`).
+				const spot = body.x !== undefined && body.y !== undefined ? { x: body.x, y: body.y } : emptySpot(blocks, 440, 270);
 				const frame = addBlock(doc, { type: "container", x: spot.x, y: spot.y, title, containerId: row!.id, slug, links: linkable, by: creator.name, createdAt: new Date().toISOString() });
-				const log = addBlock(doc, { type: "chatlog", x: spot.x + frame.w + 24, y: spot.y, containerId: row!.id, title });
-				return { blockId: frame.id, chatLogBlockId: log.id, linkable };
+				return { blockId: frame.id, linkable };
 			},
 			author,
 		);
-		const saved = await this.set(row!.id, { blockId: placed.blockId, chatLogBlockId: placed.chatLogBlockId });
+		const saved = await this.set(row!.id, { blockId: placed.blockId });
 		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body });
 		return saved;
 	}
@@ -252,7 +258,7 @@ export class Containers {
 
 	/** Tries again after creation failed part-way (the runner went away, a clone was not ready). */
 	async retry(row: ContainerRow, actor: UserRef): Promise<ContainerRow> {
-		if (row.status !== "creating" || row.agentState !== "error") throw new RequestError(409, "invalid_transition", "This container does not need retrying.");
+		if (row.status !== "creating" || row.agentState !== "error") throw new RequestError(409, "invalid_transition", "This project does not need retrying.");
 		const ws = await this.workspaceOf(row);
 		this.runnerOf(ws);
 		const next = await this.set(row.id, { agentState: "idle", error: null });
@@ -552,6 +558,91 @@ export class Containers {
 		if (mergedNow) await this.cleanupWorktrees(row, "merged");
 	}
 
+	/** Puts the conversation on the workspace canvas as a chat-log block, beside the container's frame. Once: asking again returns the block that is there. */
+	async exportChatLog(row: ContainerRow, actor: UserRef): Promise<ContainerRow> {
+		const { rooms } = this.deps;
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const author = await this.deps.githubUsers.author(actor);
+		const blockId = await rooms.edit(
+			docIds.workspace(ws.id),
+			runnerId,
+			(doc) => {
+				const blocks = readBlocks(doc);
+				const existing = blocks.find((b) => b.type === "chatlog" && b.containerId === row.id);
+				if (existing) return existing.id;
+				const frame = row.blockId ? blocks.find((b) => b.id === row.blockId) : undefined;
+				const beside = frame ? { x: frame.x + frame.w + 24, y: frame.y } : null;
+				const free = beside && !blocks.some((b) => !b.parent && b.x < beside.x + 300 && b.x + b.w > beside.x && b.y < beside.y + 120 && b.y + (b.h ?? 120) > beside.y);
+				const spot = beside && free ? beside : emptySpot(blocks, 300, 120);
+				return addBlock(doc, { type: "chatlog", x: spot.x, y: spot.y, containerId: row.id, title: row.title }).id;
+			},
+			author,
+		);
+		return this.set(row.id, { chatLogBlockId: blockId });
+	}
+
+	/** Work that exists only in this container's worktrees. */
+	private async unsavedWork(row: ContainerRow): Promise<string[]> {
+		await this.refresh(row).catch(() => {});
+		return (await this.repoRows(row.id)).filter(({ link }) => link.mode === "worktree" && link.stats && !link.stats.removed && (link.stats.dirty > 0 || link.stats.unpushed > 0) && link.prState !== "merged").map((l) => l.repo.slug);
+	}
+
+	/**
+	 * Closes a container: it leaves the sidebar and the canvas, its box and
+	 * worktrees go, and its directory — spec, canvas, everything made in it —
+	 * moves to the workspace's archive. Nothing is deleted, and `reopen` brings
+	 * it back. Refuses to drop worktree changes that are not on GitHub, unless forced.
+	 */
+	async close(row: ContainerRow, options: { force: boolean }): Promise<ContainerRow> {
+		const { links, rooms, chats } = this.deps;
+		if (row.closedAt) return row;
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const chatRow = await chats.ensure(ws.id, row.id);
+		if (chats.isRunning(chatRow.id)) throw new RequestError(409, "agent_busy", "The agent is still working. Stop it first.");
+		if (row.status !== "creating" && !options.force) {
+			const losing = await this.unsavedWork(row);
+			if (losing.length) throw new RequestError(409, "unpushed_changes", `${losing.join(", ")} ${losing.length === 1 ? "has" : "have"} changes that are not on GitHub. Push them, or close anyway (they are discarded with the worktree).`);
+		}
+		await chats.close(chatRow.id);
+		const rows = await this.repoRows(row.id);
+		await links.call(runnerId, "container.close", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, branch: link.branch, deleteBranch: link.mode === "worktree" && !!link.stats?.pushed })) }, { timeoutMs: 5 * 60_000 });
+		if (row.blockId) await rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => deleteBlocks(doc, [row.blockId!])).catch(() => {});
+		rooms.drop(docIds.container(ws.id, row.slug));
+		for (const { link, repo: r } of rows) if (link.mode === "worktree" && link.stats) await this.deps.db.update(containerRepo).set({ stats: { ...link.stats, removed: true } }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+		return this.set(row.id, { closedAt: new Date(), blockId: null, agentState: "idle" });
+	}
+
+	/** Brings a closed container back: its directory, its worktrees (from their branches) and its frame on the canvas. */
+	async reopen(row: ContainerRow, actor: UserRef): Promise<ContainerRow> {
+		const { db, links, rooms } = this.deps;
+		if (!row.closedAt) return row;
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const rows = await this.repoRows(row.id);
+		for (const { repo: r } of rows) await this.deps.repos.sync(ws, r, actor.id);
+		await links.call(runnerId, "container.reopen", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })) }, { timeoutMs: 15 * 60_000 });
+		for (const { link, repo: r } of rows) {
+			if (!link.stats?.removed) continue;
+			const { removed: _gone, ...stats } = link.stats;
+			await db.update(containerRepo).set({ stats }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+		}
+		const author = await this.deps.githubUsers.author(actor);
+		const blockId = await rooms.edit(
+			docIds.workspace(ws.id),
+			runnerId,
+			(doc) => {
+				const spot = emptySpot(readBlocks(doc), 440, 270);
+				return addBlock(doc, { type: "container", x: spot.x, y: spot.y, title: row.title, containerId: row.id, slug: row.slug, links: [], by: actor.name, createdAt: new Date().toISOString() }).id;
+			},
+			author,
+		);
+		const next = await this.set(row.id, { closedAt: null, blockId });
+		await this.refresh(next).catch(() => {});
+		return next;
+	}
+
 	/**
 	 * Deletes a container: its box, worktrees and directory go; its chat and
 	 * the chat-log block stay. Refuses when work would be lost, unless forced.
@@ -563,13 +654,14 @@ export class Containers {
 		const chatRow = await chats.ensure(ws.id, row.id);
 		const rows = await this.repoRows(row.id);
 
-		if (online && row.status !== "creating" && !options.force) {
+		// A closed project has no worktrees left to lose anything from.
+		if (online && row.status !== "creating" && !options.force && !row.closedAt) {
 			await this.refresh(row).catch(() => {});
 			const fresh = await this.repoRows(row.id);
 			const losing = fresh.filter(({ link }) => link.mode === "worktree" && link.stats && (link.stats.dirty > 0 || link.stats.unpushed > 0) && link.prState !== "merged");
 			if (losing.length) throw new RequestError(409, "unpushed_changes", `${losing.map((l) => l.repo.slug).join(", ")} ${losing.length === 1 ? "has" : "have"} changes that are not on GitHub. Push them, or delete anyway.`);
 		}
-		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The runner is offline, so the container's files cannot be removed. Delete anyway to remove it from Yard.");
+		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The runner is offline, so the project's files cannot be removed. Delete anyway to remove it from Yard.");
 
 		await chats.close(chatRow.id);
 		if (online) {
@@ -638,7 +730,7 @@ export class Containers {
 				.from(containerRepo)
 				.innerJoin(container, eq(container.id, containerRepo.containerId))
 				.where(and(eq(containerRepo.repoId, repoId), eq(container.workspaceId, workspaceId), isNull(container.deletedAt)));
-			if (used) throw new RequestError(409, "repo_in_use", `“${used.title}” still uses this repository. Delete that container first.`);
+			if (used) throw new RequestError(409, "repo_in_use", `“${used.title}” still uses this repository. Close or delete that project first.`);
 		});
 
 		workspaces.counters.push(async (workspaceId) => {

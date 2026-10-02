@@ -60,7 +60,15 @@ export class SecretStore {
 			.select()
 			.from(secret)
 			.where(and(eq(secret.scope, scope), eq(secret.ownerId, ownerId), eq(secret.name, name)));
-		return row ? this.box.open(row, aadFor(scope, ownerId, name)) : null;
+		if (!row) return null;
+		try {
+			return this.box.open(row, aadFor(scope, ownerId, name));
+		} catch {
+			// Sealed with another master key (it was replaced or lost in a deploy). To everything that asks, that is the
+			// same as not having the secret: the person signs in or connects again, which stores it under the current key.
+			console.error(JSON.stringify({ tag: "secret_unreadable", scope, name, note: "This secret was sealed with a different master key. Check MASTER_KEY / MASTER_KEY_PATH." }));
+			return null;
+		}
 	}
 
 	async getJson<T>(scope: SecretScope, ownerId: string, name: string): Promise<T | null> {

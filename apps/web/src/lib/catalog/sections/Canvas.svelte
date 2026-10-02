@@ -2,6 +2,7 @@
 	import {
 		BlockActionBar,
 		BlockFrame,
+		BlockTile,
 		CanvasToolbar,
 		ChatLogBlock,
 		CodeLines,
@@ -36,6 +37,7 @@
 		sourceEdgePath,
 		REPO_PICKER_CREATE,
 		type BlockAction,
+		type BlockTileItem,
 		type CanvasEdge,
 		type CanvasMode,
 		type CanvasRect,
@@ -52,6 +54,11 @@
 	import Demo from "../Demo.svelte";
 
 	// ── Shared demo data (from the prototype's initial canvas) ───────────────
+	// A link's cover is an absolute address on a web server: here, pictures (and a file that is not one) the app itself serves.
+	const origin = typeof location === "undefined" ? "" : location.origin;
+	const previewImage = `${origin}/og.png`;
+	const brokenImage = `${origin}/robots.txt`;
+
 	const notePreview: NotePreviewLine[] = [
 		{ kind: "h", text: "Bulk select in the asset library" },
 		{ kind: "p", text: "Teams with big libraries delete assets one at a time. Let people select a batch and act on it." },
@@ -69,9 +76,10 @@
 		{ id: "ci2", kind: "note", title: "Undo", text: "Destructive actions offer Undo." },
 		{ id: "ci3", kind: "image", title: "component-sheet.png", src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='120'%3E%3Crect width='230' height='120' fill='%23fbfaf8'/%3E%3Crect x='16' y='18' width='90' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='16' y='42' width='198' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='58' width='160' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='84' width='64' height='20' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E" },
 	];
-	/** One tile of every kind a context can hold. */
+	/** One tile of every kind a group can hold: a group inside it is one tile. */
 	const contextKinds: ContextBoxItem[] = [
 		...contextItems,
+		{ id: "ci9", kind: "group", title: "Dark mode", meta: "4 blocks" },
 		{ id: "ci4", kind: "file", title: "asset-library-brief.pdf", meta: "2.4 MB · PDF" },
 		{ id: "ci5", kind: "link", title: "Support thread #4471", meta: "support.northport.dev" },
 		{ id: "ci6", kind: "code", title: "BulkActionBar.tsx", meta: "apps/web/src/users/BulkActionBar.tsx:1–14" },
@@ -84,7 +92,7 @@
 		{ id: "b1", kind: "note", title: "Bulk select in the asset library", meta: "NOTE", group: "On this canvas" },
 		{ id: "b2", kind: "image", title: "hannah-sketch.png", meta: "IMAGE", group: "On this canvas" },
 		{ id: "b3", kind: "code", title: "BulkActionBar.tsx", meta: "CODE", group: "On this canvas" },
-		{ id: "w1", kind: "context", title: "UI rules", meta: "CONTEXT", group: "Workspace canvas · linked when added" },
+		{ id: "w1", kind: "context", title: "UI rules", meta: "GROUP", group: "Workspace canvas · linked when added" },
 		{ id: "w2", kind: "file", title: "asset-library-brief-with-a-very-long-name-2026.pdf", meta: "PDF · 2.4 MB", group: "Workspace canvas · linked when added" },
 		{ id: "r1", kind: "repo", title: "northport/atlas", meta: "ctr/bulk-select", group: "Repositories" },
 	];
@@ -139,6 +147,18 @@
 	let frameSelected = $state("fr2");
 	let lastResize = $state<ResizeGrip | null>(null);
 
+	// ── ContainerBox: the project's own canvas ───────────────────────────────
+	const projectItems: BlockTileItem[] = [
+		{ id: "p1", kind: "note", title: "Bulk select in the asset library", text: "Teams with big libraries delete assets one at a time.", linked: true },
+		{ id: "p2", kind: "note", title: "Edge cases the agent found", text: "Shift-range across pages.\nUndo after a move." },
+		{ id: "p3", kind: "image", title: "selection-states.png", src: contextItems[2]!.src },
+		{ id: "p4", kind: "group", title: "Review notes", meta: "3 blocks" },
+		{ id: "p5", kind: "code", title: "BulkActionBar.tsx", meta: "apps/web/src/users/BulkActionBar.tsx:1–14" },
+		{ id: "p6", kind: "link", title: "Support thread #4471", meta: "support.northport.dev", linked: true },
+	];
+	let groupName = $state("Group");
+	let renamingGroup = $state(true);
+
 	// ── SetupBlock ───────────────────────────────────────────────────────────
 	let newRepo = $state("");
 	let newContext = $state("");
@@ -149,7 +169,7 @@
 		{ id: "upload", label: "Upload" },
 		{ id: "link", label: "Link" },
 		{ id: "repo", label: "Repo" },
-		{ id: "context", label: "Context" },
+		{ id: "context", label: "Group" },
 	];
 	let mode = $state<CanvasMode>("select");
 	let zoom = $state(1);
@@ -361,7 +381,7 @@
 		</p>
 	</div>
 	<div class="flex w-[220px] flex-col gap-[5px] self-start">
-		<ReferenceCard kind="context" title="UI rules" label="CONTEXT" meta="3 blocks" compact />
+		<ReferenceCard kind="context" title="UI rules" label="GROUP" meta="3 blocks" compact />
 		<ReferenceCard kind="repo" title="northport/design-system" label="REPO" meta="main" compact />
 	</div>
 </Demo>
@@ -394,7 +414,7 @@
 	<div class="w-[180px] self-start"><ImageBlock name="a-very-long-file-name-for-a-screenshot-2026-10-02.png" height={80} /></div>
 </Demo>
 
-<Demo name="LinkBlock" note="plain, with favicon, long text" surface="canvas">
+<Demo name="LinkBlock" note="plain, with favicon, long text; with a page preview: compact at the default width, a cover when wide or tall, a picture that does not load, reading the page" surface="canvas">
 	<div class="w-[230px] self-start"><LinkBlock title="Support thread #4471" url="support.northport.dev/t/4471" /></div>
 	<div class="w-[240px] self-start">
 		<LinkBlock
@@ -406,6 +426,19 @@
 	<div class="w-[230px] self-start">
 		<LinkBlock title="Customers keep asking for a way to delete many assets at once" url="support.northport.dev/t/4471/replies?sort=newest&page=3" />
 	</div>
+	<div class="w-[240px] self-start">
+		<LinkBlock title="Bulk actions for the asset grid" url="linear.app/northport/issue/AL-212" site="Linear" description="Select many assets and delete, move or tag them in one go. Design is signed off; the grid needs a selection model first." image={previewImage} />
+	</div>
+	<div class="w-[340px] self-start">
+		<LinkBlock title="Bulk actions for the asset grid" url="linear.app/northport/issue/AL-212" site="Linear" description="Select many assets and delete, move or tag them in one go. Design is signed off; the grid needs a selection model first." image={previewImage} />
+	</div>
+	<div class="h-[250px] w-[240px] self-start">
+		<LinkBlock title="Asset library v3" url="figma.com/file/AL3" site="Figma" description="Frames for the grid, the detail panel and bulk selection." image={previewImage} />
+	</div>
+	<div class="w-[340px] self-start">
+		<LinkBlock title="A picture that does not load is left out" url="support.northport.dev/t/4471" site="support.northport.dev" image={brokenImage} />
+	</div>
+	<div class="w-[240px] self-start"><LinkBlock title="example.com/reading" url="example.com/reading" loading /></div>
 </Demo>
 
 <Demo name="FileAttachmentBlock" note="uploaded file, uploading, long name" surface="canvas">
@@ -451,14 +484,46 @@
 	</div>
 </Demo>
 
-<Demo name="ContextBox" note="solid card; a preview per kind (note, image, file, link, code, repo), one being dragged out; drop active; empty; clickable, draggable tiles" surface="canvas">
+<Demo name="BlockTile" note="a block shown small, in a group or in a project's frame: note, image, file, link, code, repo, a group; linked from the workspace; being dragged out; as a button" surface="canvas">
+	<div class="grid w-[560px] grid-cols-4 gap-[7px] self-start">
+		{#each contextKinds as item (item.id)}
+			<BlockTile {item} />
+		{/each}
+		<BlockTile item={{ id: "t1", kind: "note", title: "Linked note", text: "Came from the workspace canvas.", linked: true }} />
+		<BlockTile item={{ id: "t2", kind: "file", title: "brief.pdf", meta: "2.4 MB · PDF", linked: true }} grab />
+		<BlockTile item={{ id: "t3", kind: "link", title: "A tile that is a button", meta: "example.com" }} onclick={() => (lastAction = "tile t3")} />
+	</div>
+</Demo>
+
+<Demo name="ContextBox" note="a group: solid card; a preview per kind (note, image, file, link, code, repo, a group inside it), one being dragged out; drop active; empty; clickable, draggable tiles; its name being typed (double-click a name to rename)" surface="canvas">
 	<div class="h-[230px] w-[300px]"><ContextBox title="UI rules" items={contextItems} /></div>
 	<div class="h-[320px] w-[420px]"><ContextBox title="Everything about bulk select" items={contextKinds} draggable onitemclick={(id) => (lastAction = `item ${id}`)} /></div>
 	<div class="h-[230px] w-[300px]"><ContextBox title="UI rules" items={contextItems} dropActive onitemclick={(id) => (lastAction = `item ${id}`)} /></div>
 	<div class="h-[230px] w-[300px]"><ContextBox title="Mobile guidelines" items={[]} /></div>
+	<div class="h-[230px] w-[300px]">
+		<ContextBox
+			title={groupName}
+			items={contextItems}
+			renaming={renamingGroup}
+			onrenamestart={() => (renamingGroup = true)}
+			onrename={(title) => {
+				renamingGroup = false;
+				if (title?.trim()) groupName = title.trim();
+			}}
+		/>
+	</div>
 </Demo>
 
-<Demo name="ContainerBox" note="creating, draft, working (selected), needs input, done, drop active" surface="canvas">
+<Demo name="ContainerBox" note="a project's frame. Its own canvas as tiles (live, draggable out; empty); or, while that is not at hand, what the workspace linked into it: creating, draft, working (selected), needs input, done, drop active, runner offline" surface="canvas">
+	<div class="h-[300px] w-[440px]">
+		<ContainerBox title="Bulk select in the asset library" status="ready" agentText="agent · Selection state + shift-range" additions={52} deletions={7} worktrees={2} {linked} items={projectItems} draggable specLine="spec.md · 1/3 criteria" selected={false} />
+	</div>
+	<div class="h-[230px] w-[440px]">
+		<ContainerBox title="A project with nothing on its canvas" status="draft" additions={0} deletions={0} worktrees={1} linked={[]} items={[]} draggable specLine="spec.md · 0/2 criteria" selected={false} />
+	</div>
+	<div class="h-[230px] w-[440px]">
+		<ContainerBox title="Billing banner copy" status="done" additions={24} deletions={9} worktrees={1} {linked} itemsNote="the runner is offline" specLine="spec.md · 3/3 criteria" selected={false} />
+	</div>
 	<div class="h-[230px] w-[440px]">
 		<ContainerBox title="Bulk select in the asset library" status="creating" agentText="agent writing spec" additions={0} deletions={0} worktrees={1} linked={[{ id: "n1", kind: "note", title: "Bulk select in the asset library" }]} specLine="Writing spec.md…" selected={false} />
 	</div>
@@ -507,7 +572,7 @@
 	<div class="w-[290px] self-start"><ChatLogBlock title="Deleted container" count={0} lines={[]} /></div>
 </Demo>
 
-<Demo name="SetupBlock" note="repo options, context options, loading, empty" surface="canvas">
+<Demo name="SetupBlock" note="repo options (a placeholder older canvases still hold), group options, loading, empty, adding (busy), a pick that failed (the reason stays on the block)" surface="canvas">
 	<div class="w-[300px] self-start">
 		<SetupBlock
 			kind="repo"
@@ -528,17 +593,17 @@
 	<div class="w-[300px] self-start">
 		<SetupBlock
 			kind="context"
-			title="Add a context"
+			title="Add a group"
 			options={[
 				{ id: "billing", label: "Billing rules", description: "from Billing workspace · 1 blocks" },
 				{ id: "mobile", label: "Mobile guidelines", description: "from Mobile app workspace · 2 blocks" },
 			]}
 			newValue={newContext}
-			newPlaceholder="New context name"
+			newPlaceholder="New group name"
 			newLabel="Create"
 			onpick={(id) => (lastAction = `pick ${id}`)}
 			onnewinput={(v) => (newContext = v)}
-			oncreate={() => (lastAction = `create ${newContext || "New context"}`)}
+			oncreate={() => (lastAction = `create ${newContext || "New group"}`)}
 			oncancel={() => (lastAction = "cancel setup")}
 		/>
 	</div>
@@ -547,6 +612,24 @@
 	</div>
 	<div class="w-[300px] self-start">
 		<SetupBlock kind="repo" title="Add a repository" options={[]} emptyText="Every repository the GitHub app can see is already on the canvas." newValue="" newPlaceholder="new-repo-name" newLabel="Create repo" onpick={() => {}} onnewinput={() => {}} oncreate={() => {}} oncancel={() => {}} />
+	</div>
+	<div class="w-[300px] self-start">
+		<SetupBlock kind="repo" title="Add a repository" options={[{ id: "northport/api", label: "northport/api", description: "Mount read-only from GitHub" }]} busy busyText="Adding the repository…" newValue="" newPlaceholder="new-repo-name" newLabel="Create repo" onpick={() => {}} onnewinput={() => {}} oncreate={() => {}} oncancel={() => {}} />
+	</div>
+	<div class="w-[300px] self-start">
+		<SetupBlock
+			kind="repo"
+			title="Add a repository"
+			options={[{ id: "northport/api", label: "northport/api", description: "Mount read-only from GitHub" }]}
+			error="northport/api could not be added. GitHub refused the clone: the app has no access to this repository."
+			newValue=""
+			newPlaceholder="new-repo-name"
+			newLabel="Create repo"
+			onpick={() => {}}
+			onnewinput={() => {}}
+			oncreate={() => {}}
+			oncancel={() => {}}
+		/>
 	</div>
 </Demo>
 
@@ -588,10 +671,10 @@
 	</div>
 </Demo>
 
-<Demo name="DropGhost" note="where a block dragged out of a context would land; still over its own context" surface="canvas">
+<Demo name="DropGhost" note="where a block dragged out of a group (or a project's frame) would land; still over its own group" surface="canvas">
 	<div class="relative h-[130px] w-full">
 		<DropGhost x={10} y={10} width={280} height={110} title="Open questions" hint="Release to put it on the canvas" />
-		<DropGhost x={320} y={10} width={240} height={90} title="support.northport.dev/t/4471" hint="Drag it outside the context to take it out" tone="idle" />
+		<DropGhost x={320} y={10} width={240} height={90} title="support.northport.dev/t/4471" hint="Drag it outside the group to take it out" tone="idle" />
 	</div>
 </Demo>
 
@@ -621,11 +704,12 @@
 	<CanvasToolbar tools={tools.map((t) => ({ ...t, primary: t.id === "upload" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
 </Demo>
 
-<Demo name="SelectionBar" note="nothing selected (whole canvas), empty canvas, one block, many blocks (truncated), disabled" surface="canvas">
+<Demo name="SelectionBar" note="nothing selected (whole canvas), empty canvas, one block, many blocks (truncated, with Group), disabled, on a project's canvas (Group only)" surface="canvas">
 	<SelectionBar count={0} total={9} summary="No selection · uses every block" oncreate={() => (lastAction = "create spec from the whole canvas")} />
 	<SelectionBar count={0} summary="Start from instructions alone" oncreate={() => (lastAction = "create spec")} />
 	<SelectionBar count={1} summary="hannah-sketch.png" oncreate={() => (lastAction = "create spec")} />
-	<SelectionBar count={4} summary="Bulk select in the asset library, hannah-sketch.png, northport/atlas, Support thread #4471" oncreate={() => (lastAction = "create spec")} />
+	<SelectionBar count={4} summary="Bulk select in the asset library, hannah-sketch.png, northport/atlas, Support thread #4471" groupable={4} groupKeys="⌘G" ongroup={() => (lastAction = "group 4 blocks")} oncreate={() => (lastAction = "create spec")} />
+	<SelectionBar count={3} summary="Edge cases, selection-states.png, Review notes" spec={false} groupable={3} ongroup={() => (lastAction = "group 3 blocks")} oncreate={() => {}} />
 	<SelectionBar count={2} summary="northport/atlas, UI rules" disabled oncreate={() => {}} />
 </Demo>
 

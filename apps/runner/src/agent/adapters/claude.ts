@@ -21,6 +21,7 @@ export const claude: AgentAdapter = {
 		const env: Record<string, string> = { CLAUDE_CODE_ENTRYPOINT: "yard", DISABLE_AUTOUPDATER: "1" };
 		// A config dir forces file-based credentials instead of a system keychain.
 		if (request.credsDir) env.CLAUDE_CONFIG_DIR = request.credsDir;
+		if (request.apiKey) env.ANTHROPIC_API_KEY = request.apiKey;
 		if (request.effort) env.CLAUDE_CODE_EFFORT_LEVEL = request.effort;
 		return env;
 	},

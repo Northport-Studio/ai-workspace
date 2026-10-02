@@ -97,6 +97,8 @@ export class WorkbenchState {
 		await this.loadFiles();
 		const open = this.file;
 		if (!open || open.kind !== "text" || this.saving) return;
+		// Gone from the list (deleted, or moved to another root): there is nothing to read; what is on screen stays until the person moves on.
+		if (!this.truncated && !this.listError && !this.files.includes(open.path)) return;
 		try {
 			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path: open.path } } }));
 			if (this.file !== open || file.binary || file.truncated || file.content === open.saved) return;
@@ -147,6 +149,11 @@ export class WorkbenchState {
 	show(path: string, line: number | null = null): void {
 		this.reveal = line ? { path, line } : null;
 		this.open(path);
+	}
+
+	/** The address asks for a folder (something was just copied there): it and everything above it are unfolded. */
+	expand(dir: string): void {
+		for (const above of [...ancestors(dir), dir]) this.openDirs.add(above);
 	}
 
 	/** A file was picked in the tree. With unsaved changes in the open one, the switch waits for `confirmSwitch`. */
@@ -220,7 +227,7 @@ export class WorkbenchState {
 			return true;
 		} catch (err) {
 			const code = (err as { code?: string }).code;
-			(this.options.toast ?? ((text, tone) => void toasts.show(text, tone)))(code === "read_only" ? "Reference clones are read-only. Make changes in a container." : code === "runner_offline" ? "The runner is offline. Your changes are still in the editor." : `Could not save. ${(err as Error)?.message ?? ""}`.trim(), "error");
+			(this.options.toast ?? ((text, tone) => void toasts.show(text, tone)))(code === "read_only" ? "Reference clones are read-only. Make changes in a project." : code === "runner_offline" ? "The runner is offline. Your changes are still in the editor." : `Could not save. ${(err as Error)?.message ?? ""}`.trim(), "error");
 			return false;
 		} finally {
 			this.saving = false;

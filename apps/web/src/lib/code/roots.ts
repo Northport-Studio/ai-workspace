@@ -23,9 +23,14 @@ export function rootQuery(root: CodeRoot): CodeRoot {
 
 export const rootKey = (root: CodeRoot): string => `${root.scope}:${root.container ?? ""}:${root.repo ?? ""}`;
 
-/** The file an address asks the Files view to open, and the line to show in it: `?path=src/a.ts&line=12`. */
-export function fileTarget(params: Pick<URLSearchParams, "get">): { path: string; line?: number } | null {
+/**
+ * The file an address asks the Files view to open, and the line to show in it: `?path=src/a.ts&line=12`.
+ * `?dir=uploads/report` asks for a folder instead: it is unfolded in the tree.
+ */
+export function fileTarget(params: Pick<URLSearchParams, "get">): { path: string; line?: number; dir?: boolean } | null {
 	const path = params.get("path");
+	const dir = params.get("dir");
+	if (!path && dir) return { path: dir.replace(/\/+$/, ""), dir: true };
 	if (!path) return null;
 	const line = Number(params.get("line"));
 	return Number.isInteger(line) && line > 0 ? { path, line } : { path };

@@ -59,7 +59,8 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		let ctr: Awaited<ReturnType<typeof containers.byId>> = null;
 		if (row.containerId) {
 			ctr = await containers.byId(row.containerId);
-			if (!ctr) throw new RequestError(409, "container_deleted", "This container was deleted. Its chat is read-only.");
+			if (!ctr) throw new RequestError(409, "container_deleted", "This project was deleted. Its chat is read-only.");
+			if (ctr.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Its chat is read-only until it is reopened.");
 			mode = containers.modeFor(ctr);
 		}
 		const fallback = await agents.defaultsFor(ws, ctr);

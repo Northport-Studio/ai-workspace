@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { CAPTURE_TARGETS, VIEWPORTS } from "../src/lib/catalog/targets.ts";
 import type { Seeded } from "./seed.ts";
+import { servePreviewFixture } from "./preview-fixture.ts";
 import { serveBuild } from "./serve.ts";
 import { bootDemoStack, type DemoStack } from "./stack.ts";
 
@@ -63,6 +64,9 @@ if (withStack) {
 	seeded = stack.seeded;
 }
 
+// A page for link blocks to preview, for the targets that put its address (`{fixture}`) on a canvas.
+const fixture = withStack && targets.some((t) => t.steps?.some((step) => step.fill?.[1].includes("{fixture}"))) ? servePreviewFixture() : undefined;
+
 mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({
 	executablePath: process.env.CHROMIUM_PATH || undefined,
@@ -95,10 +99,13 @@ for (const target of targets) {
 		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "");
 		await page.goto(baseUrl + path, { waitUntil: "networkidle" });
 		for (const step of target.steps ?? []) {
-			if (step.click) await page.click(step.click);
+			if (step.click) await page.click(step.click.replace("{viewport}", viewport.id));
+			if (step.shiftClick) await page.click(step.shiftClick.replace("{viewport}", viewport.id), { modifiers: ["Shift"] });
+			if (step.press) await page.keyboard.press(step.press);
 			if (step.hover) await page.hover(step.hover);
-			if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", viewport.id));
-			if (step.waitFor) await page.waitForSelector(step.waitFor, { timeout: 15_000 });
+			if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", viewport.id).replace("{fixture}", fixture?.url ?? ""));
+			if (step.waitFor) await page.waitForSelector(step.waitFor.replace("{viewport}", viewport.id), { timeout: 15_000 });
+			if (step.gone) await page.waitForSelector(step.gone, { state: "detached", timeout: 15_000 });
 		}
 		await page.waitForSelector(target.waitFor, { timeout: 15_000 });
 		await page.evaluate(() => document.fonts.ready);
@@ -121,6 +128,7 @@ for (const target of targets) {
 await browser.close();
 server?.stop(true);
 await stack?.stop();
+await fixture?.stop();
 
 writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify({ runId, baseUrl, shots }, null, 2)}\n`);
 mkdirSync(join(root, "test-results", "screenshots"), { recursive: true });

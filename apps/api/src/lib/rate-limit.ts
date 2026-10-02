@@ -55,4 +55,5 @@ export const LIMITS = {
 	chatSend: { max: 120, windowMs: 10 * 60_000 },
 	containerCreate: { max: 40, windowMs: 60 * 60_000 },
 	screenshot: { max: 120, windowMs: 60 * 60_000 },
+	linkPreview: { max: 120, windowMs: 10 * 60_000 },
 } as const satisfies Record<string, Limit>;

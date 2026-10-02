@@ -1,4 +1,5 @@
 export { default as BlockActionBar, type BlockAction } from "./canvas/BlockActionBar.svelte";
+export { default as BlockTile, type BlockTileItem } from "./canvas/BlockTile.svelte";
 export { default as BlockFrame, type ResizeCorner, type ResizeEdge, type ResizeGrip } from "./canvas/BlockFrame.svelte";
 export { default as CanvasToolbar, type CanvasTool } from "./canvas/CanvasToolbar.svelte";
 export { default as ChatLogBlock, type ChatLogLine } from "./canvas/ChatLogBlock.svelte";

@@ -70,7 +70,7 @@
 		onremoveattachment: (id: string) => void;
 	}
 
-	let { value, placeholder = "What should this container do?", attachments, oninput, onformat, onattach, onfiles, onremoveattachment }: Props = $props();
+	let { value, placeholder = "What should this project do?", attachments, oninput, onformat, onattach, onfiles, onremoveattachment }: Props = $props();
 
 	let field = $state<HTMLTextAreaElement>();
 	let dragging = $state(false);

@@ -1,6 +1,15 @@
 <script lang="ts" module>
 	export type SpecActionState = "draft" | "working" | "needs-input" | "done";
-	export type SpecPrState = "none" | "open" | "merged";
+
+	/** One button of the done bar. */
+	export interface SpecDoneAction {
+		id: string;
+		label: string;
+		/** The next step: the bar's main button. There should be exactly one. */
+		primary?: boolean;
+		/** Why it cannot be pressed right now. The button is disabled and the reason is written under the buttons. */
+		reason?: string;
+	}
 </script>
 
 <script lang="ts">
@@ -13,34 +22,26 @@
 		worktreeCount?: number;
 		/** Working state: "step 3/6 · Selection state". */
 		stepText?: string;
-		/** Done state: which pull-request buttons to show. */
-		pr?: SpecPrState;
-		/** Done state: bold lead; defaults to Done / PRs open / Merged. */
+		/** Done state: bold lead, e.g. Done / PRs open / Merged. */
 		doneHead?: string;
-		/** Done state: overrides the sentence after the lead. */
+		/** Done state: the sentence after the lead. It says what the next step is. */
 		doneText?: string;
+		/** Done state: what can be done next, in the order of the road (push, pull requests, close). */
+		actions?: SpecDoneAction[];
 		/** A request is in flight: buttons are disabled. */
 		busy?: boolean;
-		/** Done state: nothing to push (already pushed, or no commits). */
-		pushDisabled?: boolean;
-		/** Done state: the PR button does not apply yet (nothing pushed to open a PR for). */
-		primaryDisabled?: boolean;
 		onstart?: () => void;
 		ondiscard?: () => void;
 		onstop?: () => void;
-		onpush?: () => void;
-		/** The PR button: Open PRs → / Merge PRs / View merged PRs. */
-		onprimary?: () => void;
-		ondelete?: () => void;
+		/** Done state: one of `actions` was pressed. */
+		onaction?: (id: string) => void;
+		/** Done state: shows a "More" button; the parent hangs its menu (Continue working, Delete…) off the anchor. */
+		onmore?: (anchor: HTMLElement) => void;
 	}
 
-	let { state, worktreeCount = 1, stepText = "", pr = "none", doneHead, doneText, busy = false, pushDisabled = false, primaryDisabled = false, onstart, ondiscard, onstop, onpush, onprimary, ondelete }: Props = $props();
+	let { state, worktreeCount = 1, stepText = "", doneHead = "Done", doneText = "", actions = [], busy = false, onstart, ondiscard, onstop, onaction, onmore }: Props = $props();
 
-	const DONE: Record<SpecPrState, { head: string; text: string; label: string }> = {
-		none: { head: "Done", text: "All steps finished. Push the branches and open pull requests.", label: "Open PRs →" },
-		open: { head: "PRs open", text: "Waiting for review.", label: "Merge PRs" },
-		merged: { head: "Merged", text: "Branches merged. You can delete the container now.", label: "View merged PRs" },
-	};
+	const reasons = $derived(actions.filter((action) => action.reason));
 
 	const BAR = "flex flex-wrap items-center gap-[10px] rounded-[12px] px-[14px] py-[12px] text-white";
 	const TEXT = "min-w-[160px] flex-1 text-[12.5px]";
@@ -50,7 +51,7 @@
 
 {#if state === "draft"}
 	<div class={cx(BAR, "bg-ink")}>
-		<span class={cx(TEXT, "text-fg-2")}><b class="font-bold text-white">Start working</b> · the container agent plans and implements spec.md in {worktreeCount} worktree{worktreeCount === 1 ? "" : "s"}</span>
+		<span class={cx(TEXT, "text-fg-2")}><b class="font-bold text-white">Start working</b> · the project agent plans and implements spec.md {worktreeCount === 0 ? "in this project's files · no repository attached" : `in ${worktreeCount} worktree${worktreeCount === 1 ? "" : "s"}`}</span>
 		<button type="button" disabled={busy} class={cx(BTN, "border border-white/18 px-[11px] py-[8px] text-fg-2 hover:bg-white/8")} onclick={() => ondiscard?.()}>Discard</button>
 		<button type="button" disabled={busy} class={cx(BTN, "bg-accent-strong px-[13px] py-[8px] font-semibold text-white hover:brightness-110")} onclick={() => onstart?.()}>Start working →</button>
 	</div>
@@ -67,14 +68,32 @@
 		<button type="button" disabled={busy} class={STOP} onclick={() => onstop?.()}>Stop</button>
 	</div>
 {:else}
-	<div class={cx(BAR, "bg-done")}>
-		<span class={cx(TEXT, "text-done-fg")}><b class="font-bold text-white">{doneHead ?? DONE[pr].head}</b> · {doneText ?? DONE[pr].text}</span>
-		{#if pr === "none"}
-			<button type="button" disabled={busy || pushDisabled} class={cx(BTN, "border border-white/30 px-[11px] py-[8px] text-white hover:bg-white/10")} onclick={() => onpush?.()}>Push changes</button>
+	<!-- The sentence says what comes next; the buttons follow the road; a button that cannot be pressed says why underneath. -->
+	<div class="flex flex-col gap-[10px] rounded-[12px] bg-done px-[14px] py-[12px] text-white">
+		<div class="flex items-start gap-[10px]">
+			<span class="min-w-0 flex-1 text-[12.5px] leading-[1.5] text-done-fg"><b class="font-bold text-white">{doneHead}</b>{doneText ? ` · ${doneText}` : ""}</span>
+			{#if onmore}
+				<button type="button" aria-label="More actions" aria-haspopup="menu" title="More actions" class={cx(BTN, "-mr-[4px] -mt-[2px] grid h-[26px] w-[28px] place-items-center font-mono leading-none text-done-fg hover:bg-white/10 hover:text-white")} onclick={(event) => onmore(event.currentTarget)}>⋯</button>
+			{/if}
+		</div>
+		<div class="flex flex-wrap items-center justify-end gap-[8px]">
+			{#each actions as action (action.id)}
+				<button
+					type="button"
+					disabled={busy || !!action.reason}
+					data-done-action={action.id}
+					data-primary={action.primary ? "" : undefined}
+					class={cx(BTN, action.primary ? "bg-fg px-[13px] py-[8px] font-semibold text-done hover:brightness-95" : "border border-white/30 px-[11px] py-[8px] text-white hover:bg-white/10")}
+					onclick={() => onaction?.(action.id)}
+				>
+					{action.label}
+				</button>
+			{/each}
+		</div>
+		{#if reasons.length > 0}
+			<ul class="m-0 flex list-none flex-col gap-[2px] p-0 text-[11.5px] leading-[1.45] text-done-fg" data-done-reasons>
+				{#each reasons as action (action.id)}<li>{action.reason}</li>{/each}
+			</ul>
 		{/if}
-		{#if pr === "merged"}
-			<button type="button" disabled={busy} class={cx(BTN, "border border-white/30 px-[11px] py-[8px] text-done-fg hover:bg-white/10")} onclick={() => ondelete?.()}>Delete container</button>
-		{/if}
-		<button type="button" disabled={busy || primaryDisabled} class={cx(BTN, "bg-fg px-[13px] py-[8px] font-semibold text-done hover:brightness-95")} onclick={() => onprimary?.()}>{DONE[pr].label}</button>
 	</div>
 {/if}

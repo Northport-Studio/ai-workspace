@@ -3,6 +3,8 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { ContainerInfo } from "#lib/canvas/host.ts";
 import { errorText } from "./nav.ts";
 
+export { doneBar, prStage, type DoneAction, type DoneBar } from "#lib/container/done-bar.ts";
+
 export type ContainerDto = components["schemas"]["Container"];
 export type ContainerRepoDto = components["schemas"]["ContainerRepo"];
 export type CreateContainerInput = components["schemas"]["CreateContainerBody"];
@@ -36,18 +38,6 @@ export function agentLine(container: ContainerDto): string | null {
 	return `agent running · step ${Math.min(plan.length, (current < 0 ? plan.length - 1 : current) + 1)}/${plan.length}`;
 }
 
-/** The pull-request stage of a finished container, from its worktrees. */
-export function prStage(container: ContainerDto): { stage: "none" | "open" | "merged"; worktrees: ContainerRepoDto[]; canPush: boolean; canOpen: boolean; canMerge: boolean } {
-	const worktrees = container.repos.filter((repo) => repo.mode === "worktree");
-	const withWork = worktrees.filter((repo) => repo.commits > 0 || repo.pr);
-	const open = worktrees.filter((repo) => repo.pr?.state === "open");
-	const merged = worktrees.filter((repo) => repo.pr?.state === "merged");
-	const canPush = worktrees.some((repo) => repo.commits > 0 && (!repo.pushed || repo.unpushed > 0) && repo.pr?.state !== "merged");
-	const canOpen = worktrees.some((repo) => repo.pushed && repo.commits > 0 && repo.pr?.state !== "open" && repo.pr?.state !== "merged");
-	const stage = withWork.length > 0 && merged.length === withWork.length ? "merged" : open.length > 0 && !canOpen ? "open" : "none";
-	return { stage, worktrees, canPush, canOpen, canMerge: open.length > 0 };
-}
-
 /**
  * The containers of one workspace, kept live. The workspace session owns one
  * and feeds it the workspace channel's events. Actions report success as a
@@ -56,6 +46,8 @@ export function prStage(container: ContainerDto): { stage: "none" | "open" | "me
 export class ContainersState {
 	/** Oldest first. */
 	items = $state.raw<ContainerDto[]>([]);
+	/** Closed ones (archived, reopenable), most recently closed first. */
+	closed = $state.raw<ContainerDto[]>([]);
 	chatLogs = $state.raw<ChatLogDto[]>([]);
 	/** The list has been read at least once. */
 	loaded = $state(false);
@@ -83,6 +75,11 @@ export class ContainersState {
 
 	bySlug(slug: string): ContainerDto | null {
 		return this.items.find((container) => container.slug === slug) ?? null;
+	}
+
+	/** A closed container by its directory name. */
+	closedBySlug(slug: string): ContainerDto | null {
+		return this.closed.find((container) => container.slug === slug) ?? null;
 	}
 
 	chatLog(containerId: string): ChatLogDto | null {
@@ -127,7 +124,18 @@ export class ContainersState {
 		} catch {
 			// The list stays as it was; the sidebar is not worth an error.
 		}
+		void this.loadClosed();
 		void this.loadChatLogs();
+	}
+
+	/** Reads the closed containers again. */
+	async loadClosed(): Promise<void> {
+		try {
+			const { containers } = await unwrap(api.GET("/v1/workspaces/{ws}/containers", { params: { path: { ws: this.workspaceId }, query: { closed: "true" } } }));
+			if (!this.#disposed) this.closed = [...containers].sort(byClosed);
+		} catch {
+			// The section keeps what it showed.
+		}
 	}
 
 	async loadChatLogs(): Promise<void> {
@@ -139,7 +147,7 @@ export class ContainersState {
 		}
 	}
 
-	/** Reads one container by its directory name, for a page opened before (or without) the list. Null when it does not exist. */
+	/** Reads one container by its directory name, for a page opened before (or without) the list: an open one lands in `items`, a closed one in `closed`. Null when it does not exist. */
 	async fetchBySlug(slug: string): Promise<ContainerDto | null> {
 		try {
 			const container = await unwrap(api.GET("/v1/workspaces/{ws}/containers/by-slug/{slug}", { params: { path: { ws: this.workspaceId, slug } } }));
@@ -183,7 +191,14 @@ export class ContainersState {
 		}, CHAT_LOG_MS);
 	}
 
+	/** Files a container where it belongs: among the open ones, or among the closed ones. */
 	#put(container: ContainerDto): void {
+		if (container.closedAt) {
+			this.#drop(container.id);
+			this.closed = [container, ...this.closed.filter((item) => item.id !== container.id)].sort(byClosed);
+			return;
+		}
+		if (this.closed.some((item) => item.id === container.id)) this.closed = this.closed.filter((item) => item.id !== container.id);
 		const known = this.items.some((item) => item.id === container.id);
 		this.items = known ? this.items.map((item) => (item.id === container.id ? container : item)) : [...this.items, container].sort(byAge);
 	}
@@ -207,11 +222,19 @@ export class ContainersState {
 	handle(name: string, payload: unknown): void {
 		if (this.#disposed) return;
 		if (name === "container.status") {
-			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; deleted?: boolean };
+			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; deleted?: boolean; closed?: boolean };
 			this.#touch(event.containerId);
 			if (event.deleted) {
 				this.#drop(event.containerId);
+				if (this.closed.some((item) => item.id === event.containerId)) this.closed = this.closed.filter((item) => item.id !== event.containerId);
 				this.#logsSoon();
+				return;
+			}
+			if (event.closed) {
+				// Someone closed it: it moves to the closed ones at once, and the list is read again for what the event does not say.
+				const open = this.byId(event.containerId);
+				if (open) this.#put({ ...open, closedAt: new Date().toISOString(), blockId: null, agentState: "idle" });
+				void this.loadClosed();
 				return;
 			}
 			// What the event says shows at once; the numbers behind it follow.
@@ -334,6 +357,35 @@ export class ContainersState {
 		);
 	}
 
+	/**
+	 * Closes a container: it is archived and can be reopened. Without `force` the API refuses to drop worktree
+	 * changes that are not on GitHub (`errorCode` is then `unpushed_changes`), and it refuses while the agent runs (`agent_busy`).
+	 */
+	close(id: string, force = false): Promise<boolean> {
+		return this.#act("close", id, () => unwrap(api.POST("/v1/containers/{id}/close", { params: { path: { id }, query: force ? { force: "true" } : {} } })));
+	}
+
+	/** Brings a closed container back: its directory, its worktrees and a frame on the canvas. */
+	reopen(id: string): Promise<boolean> {
+		return this.#act("reopen", id, () => unwrap(api.POST("/v1/containers/{id}/reopen", { params: { path: { id } } })));
+	}
+
+	/** Puts the conversation on the workspace canvas as a chat-log block (the one that is there when asked again). Resolves to the block's id, or null with `error` set. */
+	async exportChatLog(id: string): Promise<string | null> {
+		let blockId: string | null = null;
+		await this.#run(
+			`chatlog:${id}`,
+			() => unwrap(api.POST("/v1/containers/{id}/chat-log-block", { params: { path: { id } } })),
+			(container) => {
+				blockId = container.chatLogBlockId;
+				this.#touch(id);
+				this.#put(container);
+				this.#logsSoon();
+			},
+		);
+		return blockId;
+	}
+
 	/** Copies workspace blocks into the container's canvas and records the link. */
 	link(id: string, blockIds: string[]): Promise<boolean> {
 		return this.#run(`link:${id}`, () => unwrap(api.POST("/v1/containers/{id}/links", { params: { path: { id } }, body: { blockIds } })));
@@ -355,3 +407,4 @@ export class ContainersState {
 }
 
 const byAge = (a: ContainerDto, b: ContainerDto) => a.createdAt.localeCompare(b.createdAt);
+const byClosed = (a: ContainerDto, b: ContainerDto) => (b.closedAt ?? "").localeCompare(a.closedAt ?? "");

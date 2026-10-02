@@ -209,6 +209,12 @@ while no terminal or agent turn is running, and exits so its service manager
 (launchd, systemd, Docker's restart policy) starts the new one. A runner
 started from a checkout is updated with `git pull` instead.
 
+A runner that goes quiet while its terminal shows nothing is worth a look at
+its version: 0.2.0 and earlier could freeze on macOS when a terminal in the
+app was resized (the runner waited on a named pipe that Docker Desktop never
+connects), which took the link down with it until the process was
+interrupted. 0.3.0 does not open that pipe itself.
+
 Runners installed before `update` existed (0.1.0) are updated once by
 running the install script again; it replaces the executable and keeps the
 enrolment.

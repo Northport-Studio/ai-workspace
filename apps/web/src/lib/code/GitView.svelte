@@ -31,6 +31,6 @@
 			<GitCard repo={repo.fullName} branch={`${repo.branch} · read-only`} additions={0} deletions={0} readonly actionLabel="Read-only" onaction={() => {}} />
 		{/if}
 	{:else}
-		<span class="text-[12.5px] text-ink-5">This container has no repositories.</span>
+		<span class="text-[12.5px] text-ink-5">This project has no repositories.</span>
 	{/each}
 </div>

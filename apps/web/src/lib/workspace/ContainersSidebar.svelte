@@ -1,7 +1,13 @@
 <script lang="ts">
-	/* The left sidebar: the workspace canvas row, then one row per container with its stage and what its agent is doing. */
-	import { SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
+	/*
+	 * The left sidebar: the workspace canvas row, one row per project with its stage and what its agent is doing,
+	 * and, folded away under them, the projects that were closed (each can be reopened, or deleted for good).
+	 */
+	import { Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
+	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
+	import FilesPanel from "#lib/files/FilesPanel.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { relativeTime } from "./time.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -17,16 +23,37 @@
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containers);
+	const projects = $derived(session.containerState);
+	const closed = $derived(projects?.closed ?? []);
+	const canEdit = $derived(session.canEdit);
+
+	/** The project whose row menu is open, and the button it hangs from. */
+	let menu = $state.raw<{ container: ContainerDto; anchor: HTMLElement } | null>(null);
+	let closedOpen = $state(false);
+
+	function toggleClosed() {
+		closedOpen = !closedOpen;
+		// Read again on opening: a project closed while this tab was not listening is still listed.
+		if (closedOpen) void projects?.loadClosed();
+	}
+
+	async function reopen(container: ContainerDto) {
+		if (!projects) return;
+		if (await projects.reopen(container.id)) {
+			session.toast(`Reopened "${container.title}"`);
+			session.openContainer(container.id, container.slug);
+		} else session.toast(projects.error ?? "The project could not be reopened.", "error");
+	}
 </script>
 
-<aside aria-label="Workspace and containers" class="box-border flex min-h-0 flex-none flex-col gap-[6px] overflow-auto bg-bg-deep px-[10px] pb-[12px] pt-[10px]" style="width:{width}" data-sidebar="left">
+<aside aria-label="Workspace and projects" class="box-border flex min-h-0 flex-none flex-col gap-[6px] overflow-auto bg-bg-deep px-[10px] pb-[12px] pt-[10px]" style="width:{width}" data-sidebar="left">
 	<!-- The button is where "Show sidebar" appears once this is hidden, so one spot toggles it. -->
 	<div class="flex flex-none items-center gap-[8px] pb-[2px]">
 		<SidebarToggle side="left" label="Hide sidebar" open onclick={onhide} />
 		<span class="truncate font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">WORKSPACE</span>
 	</div>
 	<SidebarWorkspaceRow name={workspace.name} blockCount={session.blockCount} active={session.view === "canvas"} onselect={onworkspace} />
-	<SidebarSectionLabel label={`CONTAINERS · ${containers.length}`} />
+	<SidebarSectionLabel label={`PROJECTS · ${containers.length}`} />
 	{#each containers as container (container.id)}
 		<div class="contents" data-container-row={container.slug} data-status={container.status} data-agent={container.agentState}>
 			<SidebarContainerRow
@@ -38,9 +65,45 @@
 				deletions={container.deletions}
 				active={session.view === container.slug}
 				onselect={() => session.openContainer(container.id, container.slug)}
+				onmenu={canEdit ? (anchor) => (menu = menu?.container.id === container.id ? null : { container, anchor }) : undefined}
 			/>
 		</div>
 	{:else}
-		<div class="mx-[6px] my-[4px] rounded-[8px] border border-dashed border-line-2 p-[11px] text-[12px] leading-[1.5] text-fg-4">"Create spec" on the canvas starts a container for a task. Select blocks first to use only those as context.</div>
+		<div class="mx-[6px] my-[4px] rounded-[8px] border border-dashed border-line-2 p-[11px] text-[12px] leading-[1.5] text-fg-4">"Create spec" on the canvas starts a project for a task. Select blocks first to use only those as context.</div>
 	{/each}
+
+	{#if closed.length > 0}
+		<div data-closed-section={closedOpen ? "open" : "folded"} data-closed-count={closed.length}>
+			<SidebarSectionLabel label={`CLOSED · ${closed.length}`} expanded={closedOpen} ontoggle={toggleClosed} />
+		</div>
+		{#if closedOpen}
+			{#each closed as container (container.id)}
+				<div class="contents" data-closed-row={container.slug}>
+					<SidebarClosedRow
+						title={container.title}
+						closed={relativeTime(container.closedAt)}
+						active={session.view === container.slug}
+						busy={!!projects?.isBusy(container.id)}
+						onselect={() => session.openContainer(container.id, container.slug)}
+						onreopen={canEdit ? () => void reopen(container) : undefined}
+						ondelete={canEdit ? () => session.deleteContainer(container.id, container.slug) : undefined}
+					/>
+				</div>
+			{/each}
+		{/if}
+	{/if}
+
+	<!-- The files of the canvas on screen (files brief): the workspace home, or the open project's directory. -->
+	<FilesPanel {session} />
 </aside>
+
+{#if menu}
+	{@const target = menu.container}
+	<Menu anchor={menu.anchor} placement="bottom-end" width={228} label={`Actions for ${target.title}`} onclose={() => (menu = null)}>
+		<MenuItem onselect={() => session.openContainer(target.id, target.slug)}>Open project</MenuItem>
+		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on canvas" : "Add chat log to canvas"}</MenuItem>
+		<MenuDivider />
+		<MenuItem onselect={() => session.closeContainer(target.id, target.slug)}>Close project</MenuItem>
+		<MenuItem tone="danger" onselect={() => session.deleteContainer(target.id, target.slug)}>Delete…</MenuItem>
+	</Menu>
+{/if}

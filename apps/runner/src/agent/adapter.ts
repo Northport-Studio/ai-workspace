@@ -7,6 +7,8 @@ export interface TurnRequest {
 	resume?: string;
 	/** Where the agent's credential directory is, as seen inside the box. Null when none was provided. */
 	credsDir: string | null;
+	/** The person's API key for this provider, when their account is a key rather than a sign-in. */
+	apiKey?: string;
 	/** Directory holding the runner's helper scripts, as seen inside the box. */
 	toolsDir: string;
 }

@@ -17,7 +17,7 @@ const one = (method: "get" | "post", path: string, summary: string) => createRou
 const withBody = <T extends z.ZodType>(method: "post" | "patch", path: string, summary: string, body: T) =>
 	createRoute({ method, path, tags, summary, request: { params: IdParam, body: jsonBody(body) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 
-const list = createRoute({ method: "get", path: "/workspaces/{ws}/containers", tags, summary: "Containers in a workspace", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ containers: z.array(Container) })), ...errorResponses } });
+const list = createRoute({ method: "get", path: "/workspaces/{ws}/containers", tags, summary: "Containers in a workspace (open ones, or the closed ones with closed=true)", request: { params: WsParam, query: z.object({ closed: z.enum(["true", "false"]).optional() }) }, responses: { 200: jsonRes(z.object({ containers: z.array(Container) })), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/containers", tags, summary: "Create a container from instructions, selected blocks and repositories", request: { params: WsParam, body: jsonBody(CreateContainerBody) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const bySlug = createRoute({ method: "get", path: "/workspaces/{ws}/containers/by-slug/{slug}", tags, summary: "A container by its directory name", request: { params: WsParam.extend({ slug: z.string() }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const chatLogs = createRoute({ method: "get", path: "/workspaces/{ws}/chat-logs", tags, summary: "What the chat-log blocks show, including for deleted containers", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ logs: z.array(ChatLog) })), ...errorResponses } });
@@ -34,13 +34,16 @@ const link = createRoute({ method: "post", path: "/containers/{id}/links", tags,
 const unlink = createRoute({ method: "delete", path: "/containers/{id}/links/{block}", tags, summary: "Unlink a block from the container", request: { params: IdParam.extend({ block: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const syncBack = createRoute({ method: "post", path: "/containers/{id}/sync-back", tags, summary: "Write container-canvas edits over the workspace originals", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
 const discard = createRoute({ method: "post", path: "/containers/{id}/discard-edits", tags, summary: "Throw away container-canvas edits", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
+const close = createRoute({ method: "post", path: "/containers/{id}/close", tags, summary: "Close a container: it is archived and can be reopened", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional() }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
+const reopen = one("post", "/containers/{id}/reopen", "Reopen a closed container");
+const chatLogBlock = one("post", "/containers/{id}/chat-log-block", "Put the conversation on the workspace canvas as a chat-log block");
 const remove = createRoute({ method: "delete", path: "/containers/{id}", tags, summary: "Delete a container (its chat log stays)", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	const { containers, links, limiter } = deps;
 
 	/** A container is reached through its workspace: no access to the workspace, no container (404). */
-	async function open(c: Context<AppEnv>, id: string, need: Need, live = need !== "view") {
+	async function open(c: Context<AppEnv>, id: string, need: Need, live = need !== "view", options: { closed?: boolean } = {}) {
 		const row = await containers.byId(id);
 		if (!row) throw new RequestError(404, "container_not_found");
 		const scope = await requireWorkspace(c, row.workspaceId, need).catch((err) => {
@@ -48,12 +51,14 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 			throw err;
 		});
 		if (live) requireLive(scope, (rid) => links.isOnline(rid));
+		// A closed container can be looked at and reopened; everything else waits for that.
+		if (row.closedAt && !options.closed) throw new RequestError(409, "container_closed", "This project is closed. Reopen it first.");
 		return { row, scope };
 	}
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		const rows = await containers.list(scope.workspace.id);
+		const rows = c.req.valid("query").closed === "true" ? await containers.listClosed(scope.workspace.id) : await containers.list(scope.workspace.id);
 		return c.json({ containers: await Promise.all(rows.map((r) => containers.toDto(r))) }, 200);
 	});
 
@@ -78,9 +83,25 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(get, async (c) => {
-		const { row, scope } = await open(c, c.req.valid("param").id, "view");
+		const { row, scope } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
+		if (row.closedAt) return c.json(await containers.toDto(row), 200);
 		await containers.syncPrs(row, scope.auth.user.id).catch(() => {});
 		return c.json(await containers.toDto(await containers.refresh(row).catch(() => row)), 200);
+	});
+
+	v1.openapi(close, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "edit", true, { closed: true });
+		return c.json(await containers.toDto(await containers.close(row, { force: c.req.valid("query").force === "true" })), 200);
+	});
+
+	v1.openapi(reopen, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit", true, { closed: true });
+		return c.json(await containers.toDto(await containers.reopen(row, scope.auth.user)), 200);
+	});
+
+	v1.openapi(chatLogBlock, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit", true, { closed: true });
+		return c.json(await containers.toDto(await containers.exportChatLog(row, scope.auth.user)), 200);
 	});
 
 	v1.openapi(update, async (c) => {
@@ -146,7 +167,8 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(remove, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit", false);
+		// A closed project can be deleted for good from the Closed list.
+		const { row } = await open(c, c.req.valid("param").id, "edit", false, { closed: true });
 		await containers.remove(row, { force: c.req.valid("query").force === "true" });
 		return c.json({ ok: true as const }, 200);
 	});

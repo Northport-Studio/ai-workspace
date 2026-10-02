@@ -165,7 +165,7 @@
 		<GithubAccount {github} next="/{org.slug}/settings/repositories" />
 
 		<h2 class="m-0 mt-[14px] text-[18px] font-semibold leading-[normal]">Connected repositories</h2>
-		<p class="m-0 -mt-[6px] text-[13px] leading-[1.5] text-fg-3">Any workspace in {org.name} can mount these. Workspaces read them; writable worktrees are only created inside a container.</p>
+		<p class="m-0 -mt-[6px] text-[13px] leading-[1.5] text-fg-3">Any workspace in {org.name} can mount these. Workspaces read them; writable worktrees are only created inside a project.</p>
 		{#if repos.error && !repos.loaded}
 			<Banner tone="red">
 				{repos.error}

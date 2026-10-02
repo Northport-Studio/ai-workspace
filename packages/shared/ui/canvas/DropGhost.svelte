@@ -18,7 +18,7 @@
 	let { x, y, width, height, title, hint, tone = "drop" }: Props = $props();
 </script>
 
-<!-- Where a block pulled out of a context would land. It never takes the pointer. -->
+<!-- Where a block pulled out of a group, or out of a project's frame, would land. It never takes the pointer. -->
 <div
 	data-drop-ghost
 	class={cx(

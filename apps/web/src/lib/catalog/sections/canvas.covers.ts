@@ -1,6 +1,7 @@
 export const covers = [
 	"BlockActionBar",
 	"BlockFrame",
+	"BlockTile",
 	"CanvasToolbar",
 	"ChatLogBlock",
 	"CodeLines",

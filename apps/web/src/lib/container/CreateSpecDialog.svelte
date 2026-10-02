@@ -1,7 +1,9 @@
 <script lang="ts">
 	/*
-	 * "Create spec": what the container should do, the blocks it starts from
+	 * "Create spec": what the new project should do, the blocks it starts from
 	 * and the repositories it works in. Creating it starts the agent on spec.md.
+	 * The selection may come from the workspace canvas or from another project's
+	 * own canvas: blocks made there are taken into the workspace first.
 	 */
 	import { untrack } from "svelte";
 	import {
@@ -25,20 +27,22 @@
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { SpecRequest, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { uploadFile } from "#lib/uploads.ts";
 
 	interface Props {
 		session: WorkspaceSession;
 		/** The blocks that were selected when "Create spec" was pressed or, with `whole`, every block of the canvas that can be context. */
-		blocks: { id: string; label: string }[];
+		blocks: SpecRequest["blocks"];
 		/** Nothing was selected: the spec starts from the whole canvas. */
 		whole?: boolean;
+		/** The project whose canvas the selection was made on; null for the workspace canvas. */
+		from?: SpecRequest["from"];
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
 	}
 
-	let { session, blocks, whole = false, oncreated, onclose }: Props = $props();
+	let { session, blocks, whole = false, from = null, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
@@ -149,14 +153,23 @@
 	const total = untrack(() => blocks.length);
 	const count = (n: number) => `${n} BLOCK${n === 1 ? "" : "S"}`;
 	const chipsLabel = $derived(!whole ? "CONTEXT FROM SELECTION" : chips.length === total ? `CONTEXT · WHOLE CANVAS · ${count(total)}` : `CONTEXT · ${chips.length} OF ${count(total)} ON THE CANVAS`);
+	/** Blocks that exist only on the other project's canvas: they are copied to the workspace canvas before the new project links them. */
+	const local = $derived(chips.filter((chip) => chip.local));
 
 	async function create() {
 		if (!canCreate) return;
 		creating = true;
 		error = null;
+		// A new project links blocks of the workspace canvas. What was made on the other project's canvas goes there first, under the same ids.
+		if (from && local.length > 0 && !(await containers.syncBack(from.id, local.map((chip) => chip.id)))) {
+			creating = false;
+			error = { text: `The blocks made in "${from.title}" could not be copied to the workspace canvas. ${containers.error ?? ""}`.trim(), code: containers.errorCode };
+			return;
+		}
 		const container = await containers.create({
 			instructions: instructions.trim(),
-			blockIds: chips.map((chip) => chip.id),
+			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
+			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
 			repos: Object.entries(picked)
 				.filter(([repoId]) => ready.has(repoId))
 				.map(([repoId, mode]) => ({ repoId, mode })),
@@ -166,7 +179,7 @@
 		});
 		creating = false;
 		if (container) oncreated(container);
-		else error = { text: containers.error ?? "The container could not be created.", code: containers.errorCode };
+		else error = { text: containers.error ?? "The project could not be created.", code: containers.errorCode };
 	}
 
 	function keydown(event: KeyboardEvent) {
@@ -180,11 +193,11 @@
 <Modal width={600} label="Create spec" onclose={() => !creating && onclose()}>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="contents" data-dialog="create-spec" onkeydown={keydown}>
-		<DialogHeader title="Create spec" description="Starts a new container with its own worktrees and spec.md. Linked blocks stay on the workspace canvas." />
+		<DialogHeader title="Create spec" description={from ? `Starts a new project from the canvas of "${from.title}", with its own worktrees and spec.md. "${from.title}" stays as it is.` : "Starts a new project with its own worktrees and spec.md. Linked blocks stay on the workspace canvas."} />
 		<DialogBody>
 			<InstructionsField
 				value={instructions}
-				placeholder="What should this container do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
+				placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
 				{attachments}
 				oninput={input}
 				onformat={format}
@@ -192,7 +205,7 @@
 				onfiles={attach}
 				onremoveattachment={(id) => (attachments = attachments.filter((item) => item.id !== id))}
 			/>
-			<div class="flex flex-col gap-[6px]" data-spec-context={whole ? "canvas" : "selection"}>
+			<div class="flex flex-col gap-[6px]" data-spec-context={whole ? "canvas" : "selection"} data-spec-from={from?.slug}>
 				<!-- A whole canvas can be many blocks: the list scrolls instead of pushing the rest of the dialog away. -->
 				<div class={[whole && "max-h-[124px] overflow-auto"]}>
 					<SelectionChips
@@ -204,6 +217,14 @@
 				</div>
 				{#if whole && total > 0}
 					<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4">Nothing was selected, so every block on the canvas is linked as context. Remove the ones this task does not need.</p>
+				{/if}
+				{#if from}
+					<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" data-spec-from-note>
+						{whole ? "The canvas is" : "The selection is"} from the project "{from.title}".
+						{#if local.length > 0}
+							{local.length === 1 ? "1 block was" : `${local.length} blocks were`} made there and {local.length === 1 ? "is" : "are"} copied to the workspace canvas first, so the new project can link {local.length === 1 ? "it" : "them"}.
+						{/if}
+					</p>
 				{/if}
 			</div>
 			<WorktreeChecklist
@@ -232,7 +253,7 @@
 			</button>
 			<div class="flex flex-none items-center gap-[8px]">
 				<Button variant="ghost" size="sm" disabled={creating} onclick={() => onclose()}>Cancel</Button>
-				<Button size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>Create container</Button>
+				<Button size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>Create project</Button>
 			</div>
 		</DialogFooter>
 	</div>

@@ -8,8 +8,9 @@ import type { RunnerSocket } from "../lib/link-registry.ts";
 import { pathMatcher, type WsData, type WsRoute } from "./router.ts";
 
 const HELLO_TIMEOUT_MS = 5_000;
-const PING_EVERY_MS = 20_000;
-const SILENCE_MS = 60_000;
+const PING_EVERY_MS = 10_000;
+/** Three missed pings: a runner that stopped answering is shown offline within about half a minute. */
+const SILENCE_MS = 35_000;
 
 interface LinkData {
 	/** Empty when the token was not recognised; the socket is then closed with a code the runner understands. */

@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node
 import { join } from "node:path";
 import { isValidContainerSlug } from "@yard/shared";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
-import { WORKSPACE_DIRS } from "../fs/layout.ts";
+import { ARCHIVED_DIR, WORKSPACE_DIRS } from "../fs/layout.ts";
 import { log } from "../log.ts";
 import { writeFileAtomic } from "../persist.ts";
 import { diffManifest, type Manifest } from "./manifest.ts";
@@ -76,16 +76,21 @@ export class SyncEngine {
 	 */
 	private trackedDirs(account: WorkspaceAccount): string[] {
 		const dirs: string[] = [...WORKSPACE_DIRS];
-		for (const name of readdirSync(account.home)) {
-			if (!isValidContainerSlug(name) || !statSync(join(account.home, name)).isDirectory()) continue;
-			// Only real containers: each has its own history repo.
-			if (!existsSync(join(account.home, name, ".git"))) continue;
-			for (const sub of readdirSync(join(account.home, name))) {
-				if (sub === ".git" || sub === "node_modules" || (sub.startsWith(".") && sub !== ".yard")) continue;
-				const path = join(account.home, name, sub);
-				const stat = lstatSync(path);
-				if (stat.isSymbolicLink() || (stat.isDirectory() && existsSync(join(path, ".git")))) continue;
-				dirs.push(join(name, sub));
+		// Live containers sit directly in the home; closed ones wait under `.archived/`.
+		const parents = ["", ARCHIVED_DIR].filter((parent) => parent === "" || existsSync(join(account.home, parent)));
+		for (const parent of parents) {
+			for (const name of readdirSync(join(account.home, parent))) {
+				const dir = join(account.home, parent, name);
+				if (!isValidContainerSlug(name) || !statSync(dir).isDirectory()) continue;
+				// Only real containers: each has its own history repo.
+				if (!existsSync(join(dir, ".git"))) continue;
+				for (const sub of readdirSync(dir)) {
+					if (sub === ".git" || sub === "node_modules" || (sub.startsWith(".") && sub !== ".yard")) continue;
+					const path = join(dir, sub);
+					const stat = lstatSync(path);
+					if (stat.isSymbolicLink() || (stat.isDirectory() && existsSync(join(path, ".git")))) continue;
+					dirs.push(join(parent, name, sub));
+				}
 			}
 		}
 		return dirs;

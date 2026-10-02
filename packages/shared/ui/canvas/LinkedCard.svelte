@@ -34,7 +34,7 @@
 	{onpointerdown}
 >
 	<div class="flex items-center gap-[6px]">
-		<span class="min-w-0 flex-1 font-mono text-[9.5px] opacity-70">{kind.toUpperCase()} · LINKED</span>
+		<span class="min-w-0 flex-1 font-mono text-[9.5px] opacity-70">{kind === "context" ? "GROUP" : kind.toUpperCase()} · LINKED</span>
 		{#if edited}<Badge tone="amber" size="xs" class="py-[1px]!">LOCAL EDIT</Badge>{/if}
 	</div>
 	{#if editable}

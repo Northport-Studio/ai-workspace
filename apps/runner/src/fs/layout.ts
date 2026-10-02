@@ -26,6 +26,9 @@ export const isValidRepoSlug = (slug: string) => REPO_SLUG.test(slug) && !slug.i
 
 export const repoDir = (account: Pick<WorkspaceAccount, "home">, repo: string) => join(account.home, "repos", repo);
 export const containerDir = (account: Pick<WorkspaceAccount, "home">, slug: string) => join(account.home, slug);
+/** Where a closed container's directory waits to be reopened. Hidden, so it is neither a container nor on the canvas. */
+export const ARCHIVED_DIR = ".archived";
+export const archivedDir = (account: Pick<WorkspaceAccount, "home">, slug: string) => join(account.home, ARCHIVED_DIR, slug);
 export const worktreeDir = (account: Pick<WorkspaceAccount, "home">, slug: string, repo: string) => join(account.home, slug, repo);
 
 /** Absolute directory a `RootRef` points at. Slugs are validated so they cannot smuggle path segments. */

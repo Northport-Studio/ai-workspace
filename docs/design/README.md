@@ -8,7 +8,7 @@ visual contract for `apps/web` and `packages/shared/ui`.
 | Home | [reference/yard-home.dc.html](reference/yard-home.dc.html) | Marketing page |
 | Auth | [reference/yard-auth.dc.html](reference/yard-auth.dc.html) | Sign in, 5-step org setup wizard |
 | Org | [reference/yard-org.dc.html](reference/yard-org.dc.html) | Workspaces grid, runners, org settings, new-workspace dialog |
-| Workspace | [reference/yard-workspace.dc.html](reference/yard-workspace.dc.html) | Canvas, container view, chat, footer, all dialogs |
+| Workspace | [reference/yard-workspace.dc.html](reference/yard-workspace.dc.html) | Canvas, project view, chat, footer, all dialogs |
 
 `reference/support.js` is the prototype runtime (it loads React from a CDN).
 Open any `.dc.html` file in a browser to click through it. Nothing in

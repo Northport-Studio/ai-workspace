@@ -4,7 +4,9 @@
 	 * in the editor until "Save" (⌘/Ctrl+S) writes them through the API.
 	 */
 	import { untrack } from "svelte";
-	import { Button, ConfirmDialog, cx, FilePathBar, ImageViewer, PaperFileTree, PaperPane, Skeleton, Spinner } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, cx, FilePathBar, FileTree, ImageViewer, PaperPane, Skeleton, Spinner, type FileTreeNode } from "@yard/shared/ui";
+	import { useFiles } from "#lib/files/context.ts";
+	import FileMenu from "#lib/files/FileMenu.svelte";
 	import CodeEditor from "./CodeEditor.svelte";
 	import { rawFileUrl, rootLabel, type CodeRoot } from "./roots.ts";
 	import { formatSize, WorkbenchState } from "./workbench.svelte.ts";
@@ -21,8 +23,8 @@
 		title?: string;
 		/** File to open first. */
 		initialPath?: string | null;
-		/** A file the address asks for (a link in the chat was followed), with the line to show. A new object opens it again. */
-		target?: { path: string; line?: number } | null;
+		/** A file the address asks for (a link in the chat was followed), with the line to show; or, with `dir`, a folder to unfold. A new object opens it again. */
+		target?: { path: string; line?: number; dir?: boolean } | null;
 		toast?: (text: string, tone?: "default" | "error") => void;
 		/** The open file gained or lost unsaved changes: whoever can take the workbench away should ask first. */
 		ondirtychange?: (dirty: boolean) => void;
@@ -34,14 +36,14 @@
 	// Before `start`, so the file that was asked for is the first one opened.
 	$effect(() => {
 		const wanted = target;
-		if (wanted) untrack(() => bench.show(wanted.path, wanted.line ?? null));
+		if (wanted) untrack(() => (wanted.dir ? bench.expand(wanted.path) : bench.show(wanted.path, wanted.line ?? null)));
 	});
 	$effect(() => untrack(() => bench.start()));
 
 	// Reference clones are never edited, whoever is looking.
 	const locked = $derived(readOnly || root.scope === "repo");
-	const reason = $derived(!locked ? null : root.scope === "repo" ? "Reference clone · read-only. Changes are made in a container's worktree." : (readOnlyReason ?? "Read-only."));
-	const KIND: Record<CodeRoot["scope"], string> = { workspace: "workspace file", container: "container file", worktree: "worktree file", repo: "reference clone" };
+	const reason = $derived(!locked ? null : root.scope === "repo" ? "Reference clone · read-only. Changes are made in a project's worktree." : (readOnlyReason ?? "Read-only."));
+	const KIND: Record<CodeRoot["scope"], string> = { workspace: "workspace file", container: "project file", worktree: "worktree file", repo: "reference clone" };
 	const saveState = $derived(locked ? "read-only" : bench.saving ? "saving…" : bench.dirty ? "unsaved" : bench.file?.kind === "text" ? "saved" : "");
 
 	$effect(() => {
@@ -72,6 +74,16 @@
 	}
 
 	const file = $derived(bench.file);
+
+	// What a row can do besides being opened: onto a canvas, or between a project and the workspace.
+	const files = useFiles();
+	const nodes = $derived(files ? bench.nodes.map((node) => (node.dir ? node : { ...node, onCanvas: files.onCanvas(root, node.path) })) : bench.nodes);
+	const busy = $derived.by(() => {
+		const key = files?.busy;
+		const prefix = files?.busyKey(root, "") ?? "";
+		return key?.startsWith(prefix) ? key.slice(prefix.length) : null;
+	});
+	let menu = $state.raw<{ node: FileTreeNode; anchor: HTMLElement } | null>(null);
 	const shownPath = $derived(bench.path ? `${rootLabel(root)}/${bench.path}` : rootLabel(root));
 </script>
 
@@ -91,7 +103,17 @@
 					{:else if bench.files.length === 0}
 						<div class="w-[210px] flex-none border-r border-paper-line p-[14px] text-[12px] text-ink-5">No files here yet.</div>
 					{:else}
-						<PaperFileTree nodes={bench.nodes} selected={bench.path ?? ""} onselect={pick} ontoggle={(path) => bench.toggleDir(path)} />
+						<div class="box-content w-[210px] flex-none overflow-auto border-r border-paper-line p-[8px]">
+							<FileTree
+								{nodes}
+								{busy}
+								selected={bench.path ?? ""}
+								onselect={pick}
+								ontoggle={(path) => bench.toggleDir(path)}
+								onadd={files?.canEdit ? (path) => void files.addToCanvas({ root, path }) : undefined}
+								onmenu={files ? (node, anchor) => (menu = { node, anchor }) : undefined}
+							/>
+						</div>
 					{/if}
 				</div>
 			{/if}
@@ -148,6 +170,10 @@
 		</div>
 	</PaperPane>
 </div>
+
+{#if menu && files}
+	<FileMenu {files} {root} node={menu.node} anchor={menu.anchor} onclose={() => (menu = null)} />
+{/if}
 
 {#if bench.pendingPath}
 	<ConfirmDialog

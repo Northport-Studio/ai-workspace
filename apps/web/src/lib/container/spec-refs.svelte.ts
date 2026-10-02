@@ -29,7 +29,7 @@ export interface SpecReferenceHost {
 }
 
 const KIND: Partial<Record<Block["type"], ReferenceCardKind>> = { note: "note", image: "image", file: "file", link: "link", repo: "repo", code: "code", context: "context" };
-const LABEL: Partial<Record<Block["type"], string>> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "CONTEXT" };
+const LABEL: Partial<Record<Block["type"], string>> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP" };
 
 const ON_CANVAS = "On this task's canvas";
 const IN_WORKSPACE = "Workspace canvas · linked when added";

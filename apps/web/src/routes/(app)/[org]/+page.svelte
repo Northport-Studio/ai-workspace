@@ -83,7 +83,7 @@
 <svelte:head><title>Workspaces · {org.org?.name ?? "Yard"}</title></svelte:head>
 
 <div class="contents" data-page="workspaces">
-	<PageHeader title="Workspaces" description="One per project. The canvas persists like a design file; containers come and go for each task.">
+	<PageHeader title="Workspaces" description="One per product or team. The canvas persists like a design file; projects come and go for each task.">
 		{#snippet action()}
 			<Button class="font-semibold" onclick={openNew}>+ New workspace</Button>
 		{/snippet}

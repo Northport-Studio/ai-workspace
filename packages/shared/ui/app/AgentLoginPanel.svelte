@@ -100,7 +100,7 @@
 	{:else if phase === "authorized"}
 		<div class="flex items-center gap-[10px] rounded-[10px] bg-green-tint/12 px-[13px] py-[12px] text-[13.5px] text-green">
 			<span aria-hidden="true">✓</span>
-			<span>Signed in to {agentName}. Its chats and containers now run as you.</span>
+			<span>Signed in to {agentName}. Its chats and projects now run as you.</span>
 		</div>
 	{:else}
 		<div class="flex flex-col gap-[6px] rounded-[10px] border border-red-tint/30 bg-red-tint/12 px-[13px] py-[11px] text-[12.5px] leading-[1.5] text-red-text" role="alert">

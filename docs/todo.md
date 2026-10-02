@@ -136,6 +136,31 @@ manual check still open (listed at the bottom), `[ ]` not started.
 - [x] 86. The Files tab lists what is really in a workspace's or container's directory (files an agent left at the root included), without a box round trip; boxes are not re-checked before every command
 - [x] 87. Offline: images and files are served from the bucket copy while the runner is away; a workspace leaves a dead runner only when a synced copy exists (clones, worktrees and boxes are rebuilt), and the banner and settings say what a missing bucket means; a returning runner lets go of copies that moved away
 
+## Phase 16 — Projects
+
+- [x] 88. A container is called a project in everything a person reads (code, routes and the API keep `container`). The bar under a finished spec always names the next step (`done-bar.ts`): without a repository or without commits it says so and offers "Take files into the workspace…" (`fs/transfer` into `~/uploads/<project>`, then onto the canvas) and "Close project"; with commits Push → Open PRs → Merge, each disabled button with its reason, and Close as the last step; Delete moved into a menu. Closing archives a project (confirm, "Close anyway" for unpushed work), lists it under "Closed · N" in the sidebar with Reopen and Delete forever, and its address shows a closed state. The chat log goes on the canvas when asked ("Add chat log to canvas"). "Create spec" works on a project's own canvas: linked blocks go by their workspace id, blocks made there are synced to the workspace first. Open: "Delete forever" on a closed project is refused by the API (`DELETE /v1/containers/{id}` answers `container_closed`)
+
+## Phase 17 — Files beside the canvas
+
+- [x] 89. Files beside the canvas: the sidebar has a Files section with the directory of the canvas on screen (the workspace home; on a project's page that project's directory with its worktrees to unfold), kept in step with the runner and read-only when it is away; a file from any tree (that section, the Files views, the repository explorer) goes onto a canvas from a button, a menu, the keyboard or by dragging its row there, as an image or file block that points at the file where it is, or at a copy in the canvas's `uploads/` when it lives elsewhere; files and folders are copied or moved between a project and the workspace from the same menu (`session.addFileToCanvas`, `fs/transfer`)
+
+## Phase 18 — Groups, and projects on the canvas
+
+- [x] 90. Groups and live project frames: a context is called a group in everything a person reads (the block type stays `context`); Ctrl/Cmd+G groups the selected blocks as one undo step, with the name typed on the spot, and Ctrl/Cmd+Shift+G ungroups where the group was (`groupBlocks`, `ungroupBlocks`); a group can sit in a group (never in itself or its own members) after a warning; dragging a block out of a group asks first. A project's frame on the workspace canvas shows that project's own canvas as live tiles (`ProjectPreview`, open only while the frame is on screen; the linked list while it loads or the runner is away); a tile dragged out is taken into the workspace (`sync-back`), a block dropped on the frame is linked. The repository placeholder of older canvases becomes the repo block as soon as the runner is asked to clone, and keeps the reason on the block when it cannot. The moment the runner is offline the canvas stops a drag or resize in progress, refuses edits with one message, shows "Runner offline" on its status chip, and reads its document again so nothing the server dropped stays on screen
+
+## Phase 19 — A runner that stays up, and what the roadmap had next
+
+- [x] 91. The runner no longer freezes on a terminal resize: the size is written to the relay from inside the box, never by the runner opening a named pipe (which blocked the whole daemon on macOS — `EINTR`, offline, no logs until interrupted). Liveness is checked every 10 s from both ends and a runner that stops answering a write is dropped at once, so the workspace turns read-only within seconds; uncaught errors are logged instead of ending the daemon
+- [x] 92. A changed master key is survivable: `MASTER_KEY` for hosts without a persistent disk, a loud log when a key is created, unreadable secrets read as missing (sign in or connect again) instead of a 500, and a refused clone says what to connect
+- [x] 93. Projects close and reopen (`~/.archived/<slug>`, `closed_at`), files copy and move between a project and the workspace (`fs.transfer`), the chat log becomes a block only on request, and blocks taken out of a project land on a free spot with their grouping
+- [~] 94. Email delivery through SMTP or Resend (`EMAIL_TRANSPORT`), never failing the request that caused the mail
+- [~] 95. Agent accounts by API key: a key instead of a CLI sign-in, sealed like one, handed to the CLI for the turn only
+- [x] 96. Link previews: title, description and image of a link block, fetched inside the workspace's box
+
+## Phase 20 — Roadmap: accounts by key, link previews
+
+- [x] 97. The screens for both: Account → Agents offers "Sign in with …" and "Use an API key" side by side (`AgentAddPanel`; a password field, a hint per provider, never for the scripted agent), a key account carries an "API key" chip, has "Replace key" (add the new one, then remove the old) where a sign-in has "Sign in again", and says "The provider rejected this key." when it is; the key leaves the field when it is sent and is never in a toast, a URL or storage. A link block reads its page once when it is made (Link dialog, pasted or dropped address, a link card dragged out of a note) and on "Refresh preview" (`CanvasState.previewLink`, never on a read-only or offline canvas): site, title unless one was typed, two lines of description, and the picture as a cover where the block is wide or tall enough (`LinkBlock`); the preview joins the undo step that made the block; `img-src` allows `https:` for those pictures
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |
@@ -167,7 +192,7 @@ manual check still open (listed at the bottom), `[ ]` not started.
 | Create spec → container with worktrees on `ctr/<slug>` | 59 | done |
 | Spec draft, collaborative refinement, container canvas, sync back | 60, 61 | done |
 | Start working: plan, progress, stop, asks when context is missing | 62 | done |
-| Done: push, open PRs, merge, delete container; chat log stays | 63 | done |
+| Done: push, open PRs, merge, then close (archived, reopenable) or delete; the next step is always stated; chat log on the canvas on request | 63, 88 | done, except deleting a closed project (see 88) |
 | Terminals per container | 32 | done |
 | Screenshots, virtual display, GPU | 65, 66 | page screenshots done; the virtual display and GPU need a manual check |
 | Retention for archived workspaces and deleted containers | 71 | done |
@@ -273,9 +298,24 @@ root, no real bucket). Each lists what was verified instead.
   "workspace history remote" and the App installed on its owner, save a
   canvas and look for the `yard/<workspace>` branch. Verified instead:
   the push to a local bare repository, and the URL rules.
-- **Email.** Nothing is delivered: codes, invites and notifications are
-  written to the API log. Wire a transport into `apps/api/src/lib/email.ts`
-  before inviting people who cannot read that log.
+- **Terminal resize on macOS Docker Desktop (step above).** With the 0.3.0
+  runner on a Mac: open a terminal in the app, resize the panel several
+  times, leave it idle; the runner must stay online and `stty size` in the
+  terminal must follow the panel. Verified instead: resizing through the
+  in-box write with the process driver, and the cause by reading (a FIFO on
+  a directory shared between macOS and the Docker VM never connects).
+- **Agent accounts by API key.** Add a real Anthropic, OpenAI or Cursor key
+  under Account → Agents and send one chat message with it. Verified
+  instead: the account, sealing and hand-over to the turn, and that each
+  adapter sets the variable its CLI documents (`ANTHROPIC_API_KEY`,
+  `CODEX_API_KEY`/`OPENAI_API_KEY`, `CURSOR_API_KEY`); no turn was run with
+  a real key.
+- **Email delivery.** Set `EMAIL_TRANSPORT=smtp` (with `SMTP_URL`,
+  `EMAIL_FROM`) or `resend` (with `RESEND_API_KEY`, `EMAIL_FROM`), sign up
+  with a new address and check the code arrives; invite someone and check
+  the link does. Verified instead: the Resend request and its failure path
+  against a stand-in, and that a transport without its settings stops the
+  API at boot. No real SMTP server or Resend account was available here.
 - **One browser test hung twice (67, 68).** In about fifteen full runs of
   `bun run e2e` on a heavily loaded machine, `e2e/workspace.test.ts` twice
   stopped with the page no longer answering (once on Save to history, once

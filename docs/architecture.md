@@ -13,7 +13,7 @@
 directly with a session cookie; there is no server-side proxy.
 
 **API** (`apps/api`) — connects things and stores rows: auth, orgs,
-workspaces, containers, chats, GitHub, signed upload URLs. It relays realtime
+workspaces, projects, chats, GitHub, signed upload URLs. It relays realtime
 frames between browsers and runners. It runs no files, no git, no containers.
 
 **Runner** (`apps/runner`) — a daemon you start on any machine with Docker.
@@ -21,7 +21,7 @@ It dials out to the API, so it needs no inbound port. It owns:
 
 - one **POSIX user per workspace** (in a POSIX group per org) whose home
   directory is the workspace;
-- one **box** (Docker container) per workspace and one per task container;
+- one **box** (Docker container) per workspace and one per project;
 - git clones, worktrees, terminals, agent CLIs, the virtual display;
 - continuous sync of workspace files to the org's bucket.
 
@@ -40,13 +40,14 @@ workspace home mounted at `/home/<workspace user>`.
   contexts/<id>/                    reusable context groups
   .yard/                           block metadata, Yjs state, attachments
   repos/<repo>/                     primary clones (reference only)
-  <container-slug>/                 one per task container, its own git repo
+  <container-slug>/                 one per project, its own git repo
     spec.md
     canvas/  .yard/
     <repo>/                         git worktree on branch ctr/<container-slug>
+  .archived/<container-slug>/       a closed project, until it is reopened
 <dataDir>/run/<boxId>/              per-box runtime dir, mounted at /run/yard
 <dataDir>/state/                    uid/gid allocations, runner state
-<dataDir>/archive/  trash/          archived workspaces, deleted containers
+<dataDir>/archive/  trash/          archived workspaces, deleted projects
 ```
 
 The home's git history tracks only `canvas/`, `uploads/`, `contexts/` and
@@ -91,34 +92,36 @@ the collaborative document, which the canvas's undo takes back in one step.
 
 A spec is the same kind of document, but it points at things instead of
 holding them. A reference is written `[[kind:target]](label)`, with `kind`
-one of `image`, `file` (a path in the container directory), `link` (a web
-address), `block` (the id of a block on the container's canvas: a note, a
+one of `image`, `file` (a path in the project directory), `link` (a web
+address), `block` (the id of a block on the project's canvas: a note, a
 context, a code excerpt) and `repo` (the directory name of a repository).
 Alone on a line it is a card (`reference` node); inside text it is a chip
 (`mention` node). The form cannot be read as an ordinary link, the target is
 validated by its kind when the markdown is parsed (`BlockPath` rules,
 `isWebUrl`, `BlockId`, the repo-slug pattern) and anything that fails stays
 literal text; the grammar is at the top of `doc/schema.ts`. The editor
-resolves a reference live against the container's canvas document
+resolves a reference live against the project's canvas document
 (`apps/web/src/lib/container/spec-refs.svelte.ts`): a renamed note is
 renamed in the spec, a block that is gone shows as missing with the label it
 was given. Dragging a canvas block over the spec inserts a reference and
 leaves the block where it is; a workspace block picked from the reference
-picker is linked into the container first, so what the spec names is always
-in the container directory. Container prompts explain the form and where
+picker is linked into the project first, so what the spec names is always
+in the project directory. Project prompts explain the form and where
 each kind lives (`apps/api/src/lib/chat/prompt.ts`).
 
-## Agents and containers
+## Agents and projects
 
 An agent is a CLI that runs inside a box. The API queues chat messages,
 builds the prompt for a turn and opens an `agent.turn` stream to the
 workspace's runner; the runner starts the CLI in the workspace's or the
-container's box, converts its output to common events, and streams them
+project's box, converts its output to common events, and streams them
 back. Credentials for the sender's own agent account travel with the turn
-and are removed from the box when it ends. A container is a directory in the
-workspace home with its own box and one worktree per repository on
-`ctr/<slug>`; its status moves `creating → draft → ready → done`. Details:
-[agents.md](agents.md).
+and are removed from the box when it ends.
+
+A project is one task: a directory in the workspace home with its own box
+and one worktree per repository on `ctr/<slug>`; its status moves
+`creating → draft → ready → done`. The UI calls it a project; code, routes
+and the API keep the name `container`. Details: [agents.md](agents.md).
 
 Where the code is:
 
@@ -126,7 +129,7 @@ Where the code is:
 | --- | --- | --- |
 | Agent accounts, sign-in | `lib/agents.ts`, `v1/agent-accounts.ts` | `agent/login/*`, `agent/creds.ts` |
 | Chat turns | `lib/chat/{engine,prompt,context}.ts`, `v1/chats.ts` | `agent/turn.ts`, `agent/adapters/*` |
-| Containers | `lib/containers.ts`, `v1/containers.ts` | `container/lifecycle.ts` |
+| Projects | `lib/containers.ts`, `v1/containers.ts` | `container/lifecycle.ts` |
 | GitHub | `lib/github/*`, `v1/{github,repos,fs}.ts` | `git/*` |
 | Screenshots | `v1/screens.ts` | `screen.capture` in `runner.ts`, `docker/box/yard-shot.ts` |
 | Retention | `lib/retention.ts` | `trash.ts` |
@@ -136,7 +139,7 @@ Where the code is:
 Each org sets its own R2, S3 or GCS bucket (or uses the platform default).
 The API only signs URLs. Browsers upload straight to the bucket, then the
 runner pulls the file into the workspace. Runners push changed files, git
-bundles and a manifest. Archived workspaces and deleted containers lose their
+bundles and a manifest. Archived workspaces and deleted projects lose their
 runtime immediately; their files stay in the bucket for the org's retention
 period.
 

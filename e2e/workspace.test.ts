@@ -78,7 +78,7 @@ describe("the workspace frame", () => {
 			await card.waitFor(T);
 			expect(await card.getAttribute("data-status")).toBe("ready");
 			const text = await card.innerText();
-			for (const part of ["Asset library", "online", "runner · northport-gpu-01", "1 repo", "1 container"]) expect(text).toContain(part);
+			for (const part of ["Asset library", "online", "runner · northport-gpu-01", "1 repo", "1 project"]) expect(text).toContain(part);
 
 			await alex.getByRole("button", { name: "+ New workspace" }).click();
 			const dialog = alex.locator("[data-dialog='new-workspace']");
@@ -338,7 +338,7 @@ describe("the workspace frame", () => {
 			await until("the organization's access", () => dialog.locator("[data-share-org-access]").getByRole("combobox").innerText(), (t) => t.includes("Can view"));
 
 			await until("hannah's canvas is read-only", () => canvasStatus(hannah), (t) => t.includes("Read-only"));
-			for (const name of ["+ Block", "Upload", "Link", "Repo", "Context"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
+			for (const name of ["+ Block", "Upload", "Link", "Repo", "Group"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
 			await until("hannah has no Terminal", () => footer(hannah, "Terminal").count(), (n) => n === 0);
 			const fixed = await posOf(hannah, thread);
 			await move(hannah);

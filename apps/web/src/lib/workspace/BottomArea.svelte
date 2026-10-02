@@ -76,7 +76,7 @@
 						onaction={() => (needsPr(row) ? void openPr(row) : session.openContainer(container.id, container.slug, "git"))}
 					/>
 				{:else}
-					<span class="text-[12px] text-fg-4">No container worktrees yet.</span>
+					<span class="text-[12px] text-fg-4">No project worktrees yet.</span>
 				{/each}
 			</div>
 		{/if}

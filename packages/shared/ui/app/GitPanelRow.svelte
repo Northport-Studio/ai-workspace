@@ -4,7 +4,7 @@
 	interface Props {
 		/** Repository, e.g. `northport/atlas`. */
 		repo: string;
-		/** Title of the container that owns the worktree. */
+		/** Title of the project that owns the worktree. */
 		container: string;
 		branch: string;
 		additions: number;

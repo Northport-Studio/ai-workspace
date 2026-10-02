@@ -61,7 +61,7 @@
 	{:else if block.type === "file"}
 		<File {canvas} {block} />
 	{:else if block.type === "link"}
-		<Link {block} />
+		<Link {canvas} {block} />
 	{:else if block.type === "context"}
 		<Context {canvas} {block} />
 	{:else if block.type === "container"}

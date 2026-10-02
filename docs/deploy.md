@@ -54,7 +54,10 @@ security policy.
 ## The master key
 
 `MASTER_KEY_PATH` points at 32 random bytes (raw or base64). It seals every
-stored secret: GitHub tokens, agent credentials, bucket keys.
+stored secret: GitHub tokens, agent credentials, bucket keys. On a host with
+no disk that survives a deploy (most container platforms), set `MASTER_KEY`
+instead: the same 32 bytes, base64 (`head -c 32 /dev/urandom | base64`), as
+a secret environment variable. It wins over the file.
 
 - In production the API refuses to start without it (it is only generated
   automatically in development).
@@ -62,13 +65,21 @@ stored secret: GitHub tokens, agent credentials, bucket keys.
   cannot be read: people would have to reconnect GitHub and sign their
   agents in again, and organizations re-enter bucket keys.
 - A database dump without the key reveals no secrets.
+- **If the key changes** (a deploy that started with a fresh disk and
+  `NODE_ENV` other than `production`, say), nothing crashes: the API logs
+  `secret_unreadable`, treats each such secret as missing, and the app asks
+  for it again — agent accounts show "needs signing in", GitHub has to be
+  reconnected, and cloning a private repository fails with a message that
+  says so. `master_key_created` in the API log at start is the sign that a
+  new key was just made.
 
 ## Environment
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | `postgres://…` |
-| `MASTER_KEY_PATH` | yes | see above |
+| `MASTER_KEY_PATH` | yes, unless `MASTER_KEY` | see above |
+| `MASTER_KEY` | no | the key itself, base64; for hosts without a persistent disk |
 | `PUBLIC_API_URL`, `PUBLIC_WEB_URL` | yes | the two public origins |
 | `WEB_ORIGINS` | yes | origins allowed to call the API (comma-separated); normally the web URL |
 | `COOKIE_DOMAIN` | usually | the shared parent domain, e.g. `.example.com` |
@@ -84,10 +95,21 @@ API refuses to start with them in production.
 
 ## Email
 
-There is no mail transport yet: verification codes and invite links are
-written to the API log as `{"tag":"email",…}` lines. Until one is added,
-leave `REQUIRE_EMAIL_VERIFICATION` off and hand invite links over yourself
-(the app shows each link once when it is created).
+Verification codes, invite links and notifications go through one of three
+transports, chosen with `EMAIL_TRANSPORT`:
+
+| Value | What it needs | What it does |
+| --- | --- | --- |
+| `console` (default) | nothing | writes each message to the API log as a `{"tag":"email",…}` line; nothing is delivered |
+| `smtp` | `EMAIL_FROM`, `SMTP_URL` (`smtp://user:pass@host:587` or `smtps://…:465`) | sends through your mail server |
+| `resend` | `EMAIL_FROM`, `RESEND_API_KEY` | sends through Resend's HTTP API |
+
+A transport that is missing a setting stops the API at boot. A message the
+transport refuses does not fail the sign-up or invite that caused it: it is
+logged as `email_failed` together with its text, so a code or link can still
+be passed on by hand. With `console`, leave `REQUIRE_EMAIL_VERIFICATION` off
+and hand invite links over yourself (the app shows each link once when it is
+created).
 
 ## Storage
 

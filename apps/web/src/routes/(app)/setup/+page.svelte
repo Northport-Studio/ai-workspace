@@ -98,7 +98,7 @@
 			<TextField label="URL" name="slug" autocomplete="off" prefix="useyard.app/" mono disabled={!!wizard.org} value={wizard.slug} oninput={(v) => wizard.setSlug(v)} />
 			{#if wizard.org}<p class="m-0 text-[12px] text-fg-5">The organization is created. Change its name or URL later in Settings.</p>{/if}
 		{:else if wizard.step === 1}
-			{@render heading("Connect GitHub", "Pick the repos Yard can mount. Workspaces read them; writable worktrees are only created inside a container.")}
+			{@render heading("Connect GitHub", "Pick the repos Yard can mount. Workspaces read them; writable worktrees are only created inside a project.")}
 			{#if github.error && !github.status}
 				<Banner tone="red">
 					{github.error}
@@ -159,7 +159,7 @@
 				{/each}
 			</div>
 			<p class="-mt-[8px] m-0 text-[12px] leading-[1.5] text-fg-5">Bucket credentials are configured later in Settings → Storage.</p>
-			<Field label="Keep deleted containers and archived workspaces for">
+			<Field label="Keep deleted projects and archived workspaces for">
 				<Select full value={wizard.retention} options={RETENTION_OPTIONS} onchange={(v) => (wizard.retention = v)} />
 			</Field>
 			<TextField label="Push workspace history to (optional)" name="history-remote" autocomplete="off" mono placeholder="github.com/northport/yard-history" value={wizard.historyRemote} oninput={(v) => (wizard.historyRemote = v)} />

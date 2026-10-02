@@ -29,8 +29,14 @@
 		{ kind: "todo", label: "To-do" },
 	];
 
-	const KIND: Partial<Record<Block["type"], string>> = { note: "NOTE", image: "IMAGE", link: "LINK", file: "FILE", context: "CONTEXT", repo: "REPO", code: "FILE" };
-	const preview = (child: Block) => (child.type === "note" ? canvas.notePreview(child.id).text : child.type === "link" ? displayUrl(child.url) : child.type === "code" ? child.path : "");
+	const KIND: Partial<Record<Block["type"], string>> = { note: "NOTE", image: "IMAGE", link: "LINK", file: "FILE", context: "GROUP", repo: "REPO", code: "FILE" };
+	const preview = (child: Block) => {
+		if (child.type === "context") {
+			const inside = canvas.childrenOf(child.id).length;
+			return `${inside} ${inside === 1 ? "block" : "blocks"} inside`;
+		}
+		return child.type === "note" ? canvas.notePreview(child.id).text : child.type === "link" ? displayUrl(child.url) : child.type === "code" ? child.path : "";
+	};
 </script>
 
 {#if block}
@@ -76,7 +82,9 @@
 			<ImageViewer src={block.file && !block.uploading ? canvas.host.fileUrl(block.file) : undefined} name={block.title} zoom={canvas.expandZoom} />
 		{:else if block.type === "link"}
 			<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[12px] overflow-auto bg-input p-[24px] text-center">
+				{#if block.site}<span class="max-w-[560px] truncate text-[12.5px] text-fg-3">{block.site}</span>{/if}
 				<span class="max-w-[560px] break-words text-[20px] font-semibold">{block.title}</span>
+				{#if block.description}<span class="max-w-[560px] break-words text-[13.5px] leading-[1.5] text-fg-3">{block.description}</span>{/if}
 				<span class="max-w-[560px] break-all font-mono text-[12.5px] text-fg-4">{block.url}</span>
 				<Button variant="soft" size="sm" onclick={() => canvas.openLink(block.url)}>Open link ↗</Button>
 			</div>
@@ -133,10 +141,23 @@
 							</div>
 						{:else if picked && child.type === "image" && child.file}
 							<img src={canvas.host.fileUrl(child.file)} alt={child.title} class="max-h-[360px] w-full rounded-b-[10px] object-contain" />
+						{:else if picked && child.type === "context"}
+							<!-- A group inside the group: what it holds, one line each. Opening it goes one level in. -->
+							<div class="flex flex-col gap-[4px] rounded-b-[10px] border-t border-line-dim bg-input px-[12px] py-[10px]" data-nested-group={child.id}>
+								{#each canvas.childrenOf(child.id) as inner (inner.id)}
+									<span class="flex min-w-0 items-center gap-[8px] text-[12px] text-fg-2">
+										<Badge tone="muted" size="xs">{KIND[inner.type] ?? inner.type.toUpperCase()}</Badge>
+										<span class="min-w-0 flex-1 truncate">{canvas.titleOf(inner)}</span>
+									</span>
+								{:else}
+									<span class="text-[12px] text-fg-4">Nothing in this group yet.</span>
+								{/each}
+								<div class="mt-[4px]"><Button variant="outline" size="xs" onclick={() => canvas.expand(child.id)}>Open this group</Button></div>
+							</div>
 						{/if}
 					</div>
 				{:else}
-					<span class="p-[8px] text-[12.5px] text-fg-4">Nothing in this context yet. Drop blocks on it to group them.</span>
+					<span class="p-[8px] text-[12.5px] text-fg-4">Nothing in this group yet. Drop blocks on it to group them.</span>
 				{/each}
 			</div>
 		{/if}

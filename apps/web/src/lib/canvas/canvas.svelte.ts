@@ -1,23 +1,30 @@
 import { untrack } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import * as Y from "yjs";
 import { newId } from "@yard/shared";
 import {
 	addBlock,
+	ancestorsOf,
 	Block,
 	blocksMap,
 	blockTitle,
 	deleteBlocks,
+	docIds,
 	edgesFor,
 	emptySpot,
 	freeSpot,
+	getBlock,
+	groupBlocks,
+	groupSize,
 	isContextual,
+	isGroupable,
 	linkToContainer,
 	moveBlocks,
 	moveIntoContext,
 	moveOutOfContext,
 	noteFragmentName,
 	readBlocks,
+	ungroupBlocks,
 	updateBlock,
 	usageCounts,
 	DEFAULT_HEIGHT,
@@ -29,35 +36,83 @@ import {
 } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
-import { avatarColor, linkEdgePath, sourceEdgePath, type BlockAction, type CanvasEdge, type CanvasMode, type ContextBoxItem, type LinkedBlock, type ResizeGrip } from "@yard/shared/ui";
+import { avatarColor, linkEdgePath, sourceEdgePath, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type LinkedBlock, type ResizeGrip } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
-import type { CanvasHost, CanvasPerson, MountedRepoInfo, RepoOption } from "./host.ts";
+import type { CanvasHost, CanvasPerson, LinkPreviewInfo, MountOptions, MountedRepoInfo, RepoOption } from "./host.ts";
 import type { NoteDropHook } from "./note-dnd.ts";
+import { ProjectPreview } from "./project-preview.svelte.ts";
 
 export type ContextSource = Awaited<ReturnType<CanvasHost["loadContexts"]>>[number];
 
-/** A drop onto a context waits for this to be confirmed: moving in takes the blocks off the canvas. */
+/** A drop onto a group waits for this to be confirmed: moving in takes the blocks off the canvas. */
 export interface PendingMove {
 	contextId: string;
 	title: string;
 	ids: string[];
+	/** Titles of the groups among `ids`: putting a group inside a group gets a warning of its own. */
+	groups: string[];
 }
 
-/** A block being pulled out of a context: where it would land, and what it is over. */
+/** Ctrl/Cmd+G on a selection that holds groups waits for this: the new group would have groups inside it. */
+export interface PendingGroup {
+	ids: string[];
+	groups: string[];
+}
+
+/** A block being pulled out of a group, or out of a project's frame: where it would land, and what it is over. */
 export interface Extraction {
 	id: string;
-	/** The context it is leaving. */
+	/** The group it is leaving, or the project frame it is taken from. */
 	from: string;
+	/** What it is called, for the ghost that follows the pointer. */
+	title: string;
+	/** Set when it comes out of a project's frame: it is a block of that project's canvas, not of this one. */
+	project: boolean;
 	/** Its box on the canvas if it were let go now. */
 	x: number;
 	y: number;
 	w: number;
 	h: number;
-	/** The context under the pointer (its own included), or null over open canvas. */
+	/** The group or frame under the pointer (its own included), or null over open canvas. */
 	over: string | null;
 }
+
+/** A block was dragged out of its group and let go: it leaves once this is confirmed. */
+export interface PendingExtract {
+	id: string;
+	title: string;
+	from: string;
+	fromTitle: string;
+	/** The other group it was let go on, or null for the open canvas. */
+	to: string | null;
+	toTitle: string | null;
+	/** A group is moving into another group. */
+	nesting: boolean;
+	x: number;
+	y: number;
+}
+
+/** A tile was dragged out of a project's frame onto the workspace canvas: the block comes into the workspace once this is confirmed. */
+export interface PendingTake {
+	containerId: string;
+	projectTitle: string;
+	/** The block on the project's canvas. */
+	blockId: string;
+	/** It and, when it is a group, everything inside it. */
+	memberIds: string[];
+	/** Group of each member on the project's canvas, to rebuild the grouping in the workspace. */
+	parents: Record<string, string>;
+	title: string;
+	/** The workspace block it writes over: the one it was linked from, or the one it became before. Null when it is new to the workspace. */
+	targetId: string | null;
+	x: number;
+	y: number;
+}
+
+/** What `CanvasHost.toast` says when an edit is refused because nothing would save it. */
+export const OFFLINE_TEXT = "The runner is offline — changes cannot be saved right now";
 
 export interface RemotePerson {
 	key: string;
@@ -80,10 +135,16 @@ const RETRY_MS = 2500;
 /** How long the first sync may take before the document is opened again; doubles each time, up to the maximum. */
 const STALL_MS = 3000;
 const STALL_MAX_MS = 20_000;
+/** The offline toast is said once per burst of refused edits, not once per key press. */
+const REFUSAL_QUIET_MS = 4000;
+/** How long a block taken out of a project may take to arrive on this canvas. */
+const ARRIVAL_MS = 10_000;
 /** Below this width the top controls take the whole edge. */
 const NARROW_PX = 640;
 /** A note with nothing in it yet: label, one line, padding. */
 const EMPTY_NOTE_HEIGHT = 62;
+/** Room kept for a new link block: its page's preview adds a line for the site and two of description once it has been read. */
+const LINK_PREVIEW_HEIGHT = 128;
 const URL_ONLY = /^https?:\/\/\S+$/i;
 
 const byCreation = (a: Block, b: Block) => (a.createdAt ?? "").localeCompare(b.createdAt ?? "") || a.id.localeCompare(b.id);
@@ -105,6 +166,24 @@ export function normalizeUrl(input: string): string | null {
 
 /** The address as shown on a link block: without the scheme or a trailing slash. */
 export const displayUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+
+/**
+ * What a page's preview changes on a link block, or null when it changes nothing (an empty preview, or one the
+ * block already shows). A title the person typed stays: only the address standing in for a title is replaced.
+ * The values come from a web page by way of the runner, so they are cut to what the block schema takes.
+ */
+export function previewPatch(block: BlockOf<"link">, preview: LinkPreviewInfo): Partial<BlockOf<"link">> | null {
+	const text = (value: string | null, max: number): string | undefined => value?.replace(/\s+/g, " ").trim().slice(0, max) || undefined;
+	const title = text(preview.title, 200);
+	const description = text(preview.description, 400);
+	const site = text(preview.site, 80);
+	const image = preview.image && preview.image.length <= 2000 && /^https?:\/\//.test(preview.image) ? preview.image : undefined;
+	if (!title && !description && !site && !image) return null;
+	const untitled = !block.title.trim() || block.title === displayUrl(block.url);
+	const next = { title: untitled && title ? title : block.title, description, image, site };
+	if (next.title === block.title && description === block.description && image === block.image && site === block.site) return null;
+	return next;
+}
 
 export function formatBytes(bytes: number | undefined): string {
 	if (bytes === undefined) return "—";
@@ -143,6 +222,15 @@ const hostOf = (url: string): string => {
  * viewport is, and every action a person can take. Created per canvas view
  * with the host it lives in; call `destroy()` when the view goes away.
  */
+/** A document and what must be undone when it goes. */
+interface Opened {
+	doc: Y.Doc;
+	provider: DocProvider | null;
+	docId: string;
+	snapshot: boolean;
+	stop: (() => void)[];
+}
+
 export class CanvasState {
 	readonly host: CanvasHost;
 
@@ -150,6 +238,10 @@ export class CanvasState {
 	/** The document on screen: the live one, or a local copy of the snapshot while the runner is offline. */
 	doc = $state.raw<Y.Doc>(new Y.Doc());
 	provider = $state.raw<DocProvider | null>(null);
+	/** The document on screen is the stored copy, not the live one. */
+	showingSnapshot = $state(false);
+	/** The document is being read from the server again while the one on screen stays up; nothing is editable until it has arrived. */
+	refreshing = $state(false);
 	blocks = $state.raw<Block[]>([]);
 
 	selection = $state.raw<ReadonlySet<string>>(new Set());
@@ -181,6 +273,13 @@ export class CanvasState {
 	/** Frame the dragged blocks would be dropped on. */
 	dropTargetId = $state<string | null>(null);
 	pendingMove = $state.raw<PendingMove | null>(null);
+	pendingGroup = $state.raw<PendingGroup | null>(null);
+	pendingExtract = $state.raw<PendingExtract | null>(null);
+	pendingTake = $state.raw<PendingTake | null>(null);
+	/** The confirmed take is on its way to the runner. */
+	takeBusy = $state(false);
+	/** The group whose name is being typed. */
+	renamingId = $state<string | null>(null);
 	/** Files are being dragged over the canvas. */
 	filesOver = $state(false);
 	/** Space is held: dragging pans. */
@@ -189,6 +288,8 @@ export class CanvasState {
 
 	/** Upload progress (0–1) by block id, for uploads started here. */
 	readonly uploads = new SvelteMap<string, number>();
+	/** Link blocks whose page is being read right now. */
+	readonly previewing = new SvelteSet<string>();
 	/** Measured heights of mounted blocks that size to their content. */
 	readonly heights = new SvelteMap<string, number>();
 	/** Bumped when any note text changes, so previews of note text recompute. */
@@ -203,7 +304,15 @@ export class CanvasState {
 	#scoped = new Set<string>();
 	#blocksDirty = false;
 	#frame = 0;
-	#teardownDoc: (() => void) | null = null;
+	/** The document on screen and the one being read to replace it. */
+	#shown: Opened | null = null;
+	#next: Opened | null = null;
+	/** The document on screen may hold changes the server never took: a stored copy is better than it. */
+	#unsure = false;
+	#wasOffline = false;
+	#refusedAt = -Infinity;
+	/** Projects whose canvas is being read for their frame on this canvas, by slug. */
+	readonly #projects = new SvelteMap<string, { preview: ProjectPreview; users: number }>();
 	readonly #stopEffects: () => void;
 
 	/** The resize in progress: the box it started from and the grip that is held. */
@@ -211,22 +320,46 @@ export class CanvasState {
 	#cursor: Point | null = null;
 	#presenceAt = 0;
 	#presenceTimer: ReturnType<typeof setTimeout> | null = null;
+	/** Ends what `host.attach` started. */
+	#detach: (() => void) | null = null;
 
 	constructor(host: CanvasHost) {
 		this.host = host;
+		this.#detach = host.attach?.(this) ?? null;
 		this.#stopEffects = $effect.root(() => {
+			this.#wasOffline = host.runnerOffline === true;
 			$effect(() => {
 				const snapshot = host.snapshot;
-				void host.docId;
+				const docId = host.docId;
 				void this.#attempt;
-				untrack(() => this.#open(snapshot));
-				return () => untrack(() => this.#close());
+				untrack(() => this.#open(snapshot, docId));
+			});
+			// The runner went away or came back. Whatever was typed in between may never have reached the server
+			// (it drops writes while the runner is offline): the document is read again, so what is on screen is
+			// what the server has, and not something that only looks saved.
+			$effect(() => {
+				const offline = host.runnerOffline === true;
+				untrack(() => {
+					if (offline === this.#wasOffline) return;
+					this.#wasOffline = offline;
+					if (offline && (this.drag || this.resizing || this.extract || this.editingId)) this.refused();
+					if (!this.showingSnapshot) this.#unsure = true;
+					this.#attempt++;
+				});
+			});
+			// The moment the canvas is read-only, whatever was in progress stops: a drag or a resize would not be saved.
+			$effect(() => {
+				const readOnly = this.readOnly;
+				untrack(() => {
+					if (readOnly) this.#halt();
+				});
 			});
 			// A document that does not open is tried again.
 			$effect(() => {
 				if (host.snapshot) return;
 				const state = this.sync;
 				void this.#attempt;
+				if (this.refreshing) return;
 				if (state === "synced") {
 					this.#stalls = 0;
 					return;
@@ -252,12 +385,10 @@ export class CanvasState {
 
 	// ── Document ───────────────────────────────────────────────────────────
 
-	#open(snapshot: CanvasSnapshot | null): void {
+	/** Builds a document without putting it on screen: the stored copy, or the live one behind a provider. */
+	#build(snapshot: CanvasSnapshot | null, docId: string): Opened {
 		const doc = new Y.Doc();
-		this.#scoped = new Set();
 		let provider: DocProvider | null = null;
-		let offState: (() => void) | null = null;
-
 		if (snapshot) {
 			doc.transact(() => {
 				for (const raw of snapshot.blocks) {
@@ -266,12 +397,79 @@ export class CanvasState {
 				}
 			}, "snapshot");
 			for (const [id, markdown] of Object.entries(snapshot.notes)) applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(id)), markdown, "snapshot");
-			this.sync = "synced";
 		} else {
-			provider = new DocProvider(this.host.socket, this.host.docId, doc);
-			this.sync = provider.state;
-			offState = provider.onState((state) => (this.sync = state));
+			provider = new DocProvider(this.host.socket, docId, doc);
 		}
+		return { doc, provider, docId, snapshot: snapshot !== null, stop: [] };
+	}
+
+	#dispose(opened: Opened | null): void {
+		if (!opened) return;
+		for (const stop of opened.stop.splice(0)) stop();
+		opened.provider?.destroy();
+		opened.doc.destroy();
+	}
+
+	/**
+	 * Opens the document. One that is already on screen stays there until the
+	 * new one has arrived, so reading it again (the runner went away, or came
+	 * back) never shows an empty canvas in between.
+	 */
+	#open(snapshot: CanvasSnapshot | null, docId: string): void {
+		this.#dispose(this.#next);
+		this.#next = null;
+		this.refreshing = false;
+		const shown = this.#shown;
+		const sameCanvas = shown !== null && shown.docId === docId && this.sync === "synced";
+
+		if (snapshot) {
+			// The live document, read again after the runner went: the server's own copy, and newer than the stored one.
+			// Staying subscribed also keeps that copy alive on the server until the runner is back to take it.
+			if (sameCanvas && !shown.snapshot && !this.#unsure) return;
+			return this.#show(this.#build(snapshot, docId));
+		}
+		const next = this.#build(null, docId);
+		if (!sameCanvas) return this.#show(next);
+
+		// Behind what is on screen. Nothing can be edited meanwhile: an edit would go into a document about to be replaced.
+		this.#next = next;
+		this.refreshing = true;
+		const settle = (state: DocSyncState) => {
+			if (this.#next !== next || state === "connecting") return;
+			this.#next = null;
+			this.refreshing = false;
+			if (state === "synced") {
+				this.#stalls = 0;
+				return this.#show(next);
+			}
+			// The server cannot hand it out (the runner is offline and the server holds no copy): what is on screen
+			// stays, marked as unsure so the stored copy replaces it when that arrives. Anything else is shown as it is.
+			if (this.host.runnerOffline) this.#dispose(next);
+			else this.#show(next);
+		};
+		const provider = next.provider!;
+		next.stop.push(provider.onState(settle));
+		const timer = setTimeout(() => {
+			if (this.#next !== next) return;
+			if (this.host.runnerOffline) return settle("unavailable");
+			// Still no answer: ask again, with what is on screen left where it is.
+			this.#stalls++;
+			this.#attempt++;
+		}, Math.min(STALL_MAX_MS, STALL_MS * 2 ** this.#stalls));
+		next.stop.push(() => clearTimeout(timer));
+		settle(provider.state);
+	}
+
+	/** Puts a built document on screen in place of the one that was there. */
+	#show(opened: Opened): void {
+		const { doc, provider } = opened;
+		cancelAnimationFrame(this.#frame);
+		this.#frame = 0;
+		this.#dispose(this.#shown);
+		this.#scoped = new Set();
+
+		this.sync = provider ? provider.state : "synced";
+		if (provider) opened.stop.push(provider.onState((state) => (this.sync = state)));
 
 		const undo = new Y.UndoManager([blocksMap(doc)], { trackedOrigins: new Set([this.#origin]), captureTimeout: 400 });
 		const onBlocks = () => {
@@ -280,28 +478,29 @@ export class CanvasState {
 		const onUpdate = () => this.#schedule();
 		blocksMap(doc).observe(onBlocks);
 		doc.on("update", onUpdate);
+		opened.stop.push(() => {
+			blocksMap(doc).unobserve(onBlocks);
+			doc.off("update", onUpdate);
+			undo.destroy();
+		});
 
+		this.#shown = opened;
 		this.#undo = undo;
 		this.doc = doc;
 		this.provider = provider;
+		this.showingSnapshot = opened.snapshot;
+		this.#unsure = false;
 		this.#blocksDirty = true;
 		this.#flush();
-
-		this.#teardownDoc = () => {
-			blocksMap(doc).unobserve(onBlocks);
-			doc.off("update", onUpdate);
-			offState?.();
-			undo.destroy();
-			provider?.destroy();
-			doc.destroy();
-		};
 	}
 
 	#close(): void {
 		cancelAnimationFrame(this.#frame);
 		this.#frame = 0;
-		this.#teardownDoc?.();
-		this.#teardownDoc = null;
+		this.#dispose(this.#next);
+		this.#next = null;
+		this.#dispose(this.#shown);
+		this.#shown = null;
 		this.#undo = null;
 		this.provider = null;
 	}
@@ -351,12 +550,48 @@ export class CanvasState {
 
 	/** View-only: the person may not edit, the runner is offline, or the document has not arrived yet. */
 	get readOnly(): boolean {
-		return this.host.readOnly || this.host.snapshot !== null || this.sync !== "synced";
+		return this.host.readOnly || this.host.runnerOffline === true || this.host.snapshot !== null || this.sync !== "synced" || this.refreshing;
+	}
+
+	/** The runner is gone: the canvas shows what the server last had and nothing can be changed. */
+	get offline(): boolean {
+		return this.host.runnerOffline === true;
+	}
+
+	/**
+	 * An edit was just refused. While the runner is offline that is said, once
+	 * for a burst of attempts: a block that silently will not move looks broken.
+	 */
+	refused(): void {
+		if (!this.offline) return;
+		const now = Date.now();
+		if (now - this.#refusedAt < REFUSAL_QUIET_MS) return;
+		this.#refusedAt = now;
+		this.host.toast(OFFLINE_TEXT, "error");
+	}
+
+	/** Stops whatever was in progress: the canvas just became read-only and none of it would be saved. */
+	#halt(): void {
+		if (this.drag) this.endDrag(false);
+		if (this.resizing) this.endResize(false);
+		if (this.extract) this.endExtract(false);
+		this.dropTargetId = null;
+		this.editingId = null;
+		this.renamingId = null;
+		this.pendingMove = null;
+		this.pendingGroup = null;
+		this.pendingExtract = null;
+		if (!this.takeBusy) this.pendingTake = null;
+		this.linkDialogOpen = false;
+		this.filesOver = false;
 	}
 
 	/** Runs one user action against the document as a single undo step. Returns false when the canvas is read-only. */
 	#edit(change: (doc: Y.Doc) => void): boolean {
-		if (this.readOnly) return false;
+		if (this.readOnly) {
+			this.refused();
+			return false;
+		}
 		this.#undo?.stopCapturing();
 		this.doc.transact(() => change(this.doc), this.#origin);
 		this.#undo?.stopCapturing();
@@ -365,13 +600,13 @@ export class CanvasState {
 	}
 
 	undo(): void {
-		if (this.readOnly) return;
+		if (this.readOnly) return this.refused();
 		this.#undo?.undo();
 		this.#flush();
 	}
 
 	redo(): void {
-		if (this.readOnly) return;
+		if (this.readOnly) return this.refused();
 		this.#undo?.redo();
 		this.#flush();
 	}
@@ -486,34 +721,103 @@ export class CanvasState {
 		return out;
 	});
 
-	/** `IN N CONTAINER(S)` for a block that containers link to; `LOCAL EDIT` on a container canvas for one changed only there. */
+	/** `IN N PROJECT(S)` for a block that projects link to; `LOCAL EDIT` on a project's canvas for one changed only there. */
 	badgeFor(block: Block): string | undefined {
 		if (block.localEdit) return "LOCAL EDIT";
 		const count = block.type === "container" ? 0 : (this.usage.get(block.id) ?? 0);
-		return count > 0 ? `IN ${count} CONTAINER${count > 1 ? "S" : ""}` : undefined;
+		return count > 0 ? `IN ${count} PROJECT${count > 1 ? "S" : ""}` : undefined;
 	}
 
-	contextItems(contextId: string): ContextBoxItem[] {
-		const extracting = this.extract?.id;
-		return this.childrenOf(contextId).map((child): ContextBoxItem => {
-			const base = { id: child.id, title: this.titleOf(child), lifted: child.id === extracting };
-			switch (child.type) {
-				case "note":
-					return { ...base, kind: "note", text: this.notePreview(child.id).lines.slice(1, 4).join("\n") || undefined };
-				case "image":
-					return { ...base, kind: "image", src: child.file && !child.uploading ? this.host.fileUrl(child.file) : undefined };
-				case "file":
-					return { ...base, kind: "file", meta: `${formatBytes(child.size)} · ${fileKind(child.title, child.mime)}` };
-				case "link":
-					return { ...base, kind: "link", meta: hostOf(child.url) };
-				case "repo":
-					return { ...base, kind: "repo", meta: child.branch };
-				case "code":
-					return { ...base, kind: "code", meta: `${child.path}${child.from === undefined ? "" : `:${rangeText(child.from, child.to)}`}` };
-				default:
-					return { ...base, kind: "file" };
+	/** A block as a tile. `text` gives a note's lines, `inside` what a group holds, `fileUrl` where a picture loads from. */
+	#tile(block: Block, source: { title: string; text: (noteId: string) => string[]; inside: (groupId: string) => number; fileUrl: (path: string) => string }): BlockTileItem {
+		const base = { id: block.id, title: source.title };
+		switch (block.type) {
+			case "note":
+				return { ...base, kind: "note", text: source.text(block.id).slice(1, 4).join("\n") || undefined };
+			case "image":
+				return { ...base, kind: "image", src: block.file && !block.uploading ? source.fileUrl(block.file) : undefined };
+			case "file":
+				return { ...base, kind: "file", meta: `${formatBytes(block.size)} · ${fileKind(block.title, block.mime)}` };
+			case "link":
+				// The site's own name once the page has been read; its host until then.
+				return { ...base, kind: "link", meta: block.site || hostOf(block.url) };
+			case "repo":
+				return { ...base, kind: "repo", meta: block.branch };
+			case "code":
+				return { ...base, kind: "code", meta: `${block.path}${block.from === undefined ? "" : `:${rangeText(block.from, block.to)}`}` };
+			case "context": {
+				const count = source.inside(block.id);
+				return { ...base, kind: "group", meta: `${count} ${count === 1 ? "block" : "blocks"}` };
 			}
-		});
+			default:
+				return { ...base, kind: "file" };
+		}
+	}
+
+	/** The tiles of a group: one per block directly inside it. A group inside it is one tile. */
+	contextItems(contextId: string): ContextBoxItem[] {
+		const extracting = this.extract && !this.extract.project ? this.extract.id : null;
+		return this.childrenOf(contextId).map((child) => ({
+			...this.#tile(child, { title: this.titleOf(child), text: (id) => this.notePreview(id).lines, inside: (id) => this.childrenOf(id).length, fileUrl: (path) => this.host.fileUrl(path) }),
+			lifted: child.id === extracting,
+		}));
+	}
+
+	// ── Projects on the workspace canvas ───────────────────────────────────
+
+	/**
+	 * Reads a project's own canvas for as long as its frame is on screen.
+	 * Returns the function that lets go of it; the document is closed when the
+	 * last frame that showed it is gone.
+	 */
+	watchProject(slug: string): () => void {
+		let entry = this.#projects.get(slug);
+		if (!entry) {
+			entry = { preview: new ProjectPreview(this.host.socket, docIds.container(this.host.workspaceId, slug)), users: 0 };
+			this.#projects.set(slug, entry);
+		}
+		entry.users++;
+		let released = false;
+		return () => {
+			if (released) return;
+			released = true;
+			const current = this.#projects.get(slug);
+			if (!current || --current.users > 0) return;
+			current.preview.destroy();
+			this.#projects.delete(slug);
+		};
+	}
+
+	/** Whether a project's canvas can be read right now: not on a project's own canvas, and not while the runner is away. */
+	get canWatchProjects(): boolean {
+		return !this.host.container && !this.showingSnapshot && !this.offline && this.sync === "synced";
+	}
+
+	/**
+	 * What is on a project's own canvas, as tiles: every block that sits on it
+	 * (a group is one tile). Undefined while that canvas has not been read (it
+	 * is loading, or the runner is offline): the frame then lists what is linked.
+	 */
+	projectItems(container: BlockOf<"container">): BlockTileItem[] | undefined {
+		const preview = this.#projects.get(container.slug)?.preview;
+		if (!preview || preview.state !== "synced") return undefined;
+		const extracting = this.extract?.project && this.extract.from === container.id ? this.extract.id : null;
+		const inside = (groupId: string) => preview.blocks.filter((block) => block.parent === groupId).length;
+		return preview.blocks
+			.filter((block) => !block.parent && isGroupable(block))
+			.map((block) => ({
+				...this.#tile(block, { title: preview.titleOf(block), text: (id) => preview.noteLines(id), inside, fileUrl: (path) => this.host.fileUrl(path, container.slug) }),
+				lifted: block.id === extracting,
+				// Linked in from this canvas, or taken out to it before: either way it is here too.
+				linked: !!block.origin || this.byId.has(block.id),
+			}));
+	}
+
+	/** Why a frame lists what is linked and not the project's canvas. */
+	projectNote(container: BlockOf<"container">): string | undefined {
+		if (this.offline || this.showingSnapshot) return "the runner is offline";
+		const state = this.#projects.get(container.slug)?.preview.state;
+		return state === "unavailable" ? "its canvas cannot be read right now" : state === "synced" ? undefined : "reading the project's canvas…";
 	}
 
 	linkedBlocks(container: BlockOf<"container">): LinkedBlock[] {
@@ -529,16 +833,26 @@ export class CanvasState {
 	actionsFor(block: Block): BlockAction[] {
 		// On a container canvas a block linked from the workspace can be let go without deleting the original.
 		const unlink: BlockAction[] = !this.readOnly && this.host.container && block.origin && this.host.unlinkBlock ? [{ id: "unlink", label: "Unlink" }] : [];
+		const edit = !this.readOnly;
 		const remove: BlockAction[] = this.readOnly ? [] : [...unlink, { id: "delete", label: "Delete", tone: "danger" }];
 		switch (block.type) {
 			case "container":
-				return [{ id: "open", label: "Open container" }, { id: "terminal", label: "Terminal" }, ...(this.readOnly ? [] : [{ id: "delete-container", label: "Delete…", tone: "danger" } satisfies BlockAction])];
+				return [{ id: "open", label: "Open project" }, { id: "terminal", label: "Terminal" }, ...(this.readOnly ? [] : [{ id: "delete-container", label: "Delete…", tone: "danger" } satisfies BlockAction])];
 			case "chatlog":
 				return [{ id: "chat", label: "Open chat" }];
 			case "setup":
 				return [];
 			case "repo":
 				return [{ id: "explore", label: "Explore files" }, { id: "ask", label: "Ask AI" }, ...remove];
+			case "context":
+				return [{ id: "expand", label: "Expand" }, { id: "ask", label: "Ask AI" }, ...(edit ? [{ id: "rename", label: "Rename" } satisfies BlockAction, { id: "ungroup", label: "Ungroup" } satisfies BlockAction] : []), ...remove];
+			case "link":
+				// Reading the page again takes the runner: not offered to a viewer or while it is away.
+				return [{ id: "expand", label: "Expand" }, ...(edit && this.host.linkPreview ? [{ id: "refresh-preview", label: "Refresh preview" } satisfies BlockAction] : []), { id: "ask", label: "Ask AI" }, ...remove];
+			case "image":
+			case "file":
+				// A block for a file can show that file where it lives, when the page has a Files view to show it in.
+				return [{ id: "expand", label: "Expand" }, ...(block.file && !block.uploading && this.host.openFile ? [{ id: "open-file", label: "Open in Files" } satisfies BlockAction] : []), { id: "ask", label: "Ask AI" }, ...remove];
 			default:
 				return [{ id: "expand", label: "Expand" }, { id: "ask", label: "Ask AI" }, ...remove];
 		}
@@ -553,8 +867,21 @@ export class CanvasState {
 				return this.expand(blockId);
 			case "ask":
 				return this.host.askAbout([blockId]);
+			case "open-file":
+				if ((block.type === "image" || block.type === "file") && block.file) this.host.openFile?.(block.file);
+				return;
+			case "refresh-preview":
+				// Asked for by hand, so a page with nothing to show is said; a preview that arrives on its own never is.
+				if (this.previewing.has(blockId)) return;
+				return void this.previewLink(blockId).then((read) => {
+					if (!read) this.host.toast("That page has no preview to show right now.");
+				});
 			case "delete":
 				return void this.deleteBlocks([blockId]);
+			case "rename":
+				return this.startRenaming(blockId);
+			case "ungroup":
+				return void this.ungroup(blockId);
 			case "unlink":
 				this.select([]);
 				return void this.host.unlinkBlock?.(blockId).then(
@@ -570,7 +897,7 @@ export class CanvasState {
 			case "delete-container":
 				if (block.type !== "container") return;
 				if (this.host.deleteContainer) this.host.deleteContainer(block.containerId, block.slug);
-				else this.host.toast("Open the container to delete it.");
+				else this.host.toast("Open the project to delete it.");
 		}
 	}
 
@@ -579,7 +906,7 @@ export class CanvasState {
 		if (block.type !== "chatlog") return;
 		const container = this.blocks.find((b): b is BlockOf<"container"> => b.type === "container" && b.containerId === block.containerId);
 		if (container) this.host.openContainer(container.containerId, container.slug);
-		else this.host.toast("That container was deleted. Its chat log is all that is left.");
+		else this.host.toast("That project was deleted. Its chat log is all that is left.");
 	}
 
 	/** What a double-click on a block does. */
@@ -807,7 +1134,7 @@ export class CanvasState {
 	 * (or nearest `near`) that covers the least of what is already there, so
 	 * new blocks do not pile up on each other.
 	 */
-	#spot(width: number, height: number, at?: Point, near?: Point): Point {
+	#spot(width: number, height: number, at?: Point, near?: Point, without?: ReadonlySet<string>): Point {
 		if (at) return freeSpot(this.blocks, at.x, at.y);
 		const view = this.view;
 		const zoom = this.viewport.zoom;
@@ -816,7 +1143,8 @@ export class CanvasState {
 		const area = near
 			? { left: near.x - 600, top: near.y - 400, right: near.x + 600 + width, bottom: near.y + 400 + height }
 			: { left: view.x + 16 / zoom, top: view.y + 60 / zoom, right: view.x + view.w - 16 / zoom, bottom: view.y + view.h - 84 / zoom };
-		const taken = this.topLevel.map((block) => this.rectOf(block));
+		// `without`: blocks that are about to leave the canvas (into a new group) take up no room.
+		const taken = this.topLevel.filter((block) => !without?.has(block.id)).map((block) => this.rectOf(block));
 		const gap = 20;
 		const covered = (p: Point) => {
 			let total = 0;
@@ -852,7 +1180,8 @@ export class CanvasState {
 
 	#add(input: NewBlock, at?: Point): Block | null {
 		let block: Block | null = null;
-		const spot = this.#spot(input.w ?? DEFAULT_WIDTH[input.type], input.h ?? DEFAULT_HEIGHT[input.type] ?? ESTIMATED_HEIGHT[input.type], at);
+		const estimate = input.type === "link" && this.host.linkPreview ? LINK_PREVIEW_HEIGHT : ESTIMATED_HEIGHT[input.type];
+		const spot = this.#spot(input.w ?? DEFAULT_WIDTH[input.type], input.h ?? DEFAULT_HEIGHT[input.type] ?? estimate, at);
 		const ok = this.#edit((doc) => {
 			block = addBlock(doc, { ...input, x: spot.x, y: spot.y, by: firstName(this.host.user.name) } as NewBlock, this.#origin);
 		});
@@ -862,7 +1191,10 @@ export class CanvasState {
 	}
 
 	addNote(at?: Point, markdown = ""): Block | null {
-		if (this.readOnly) return null;
+		if (this.readOnly) {
+			this.refused();
+			return null;
+		}
 		const id = newId("blk");
 		const fragment = this.#scope(id);
 		const spot = this.#spot(DEFAULT_WIDTH.note, markdown.trim() ? ESTIMATED_HEIGHT.note : EMPTY_NOTE_HEIGHT, at);
@@ -882,7 +1214,54 @@ export class CanvasState {
 			this.host.toast("Enter a web address, like figma.com/file/…", "error");
 			return false;
 		}
-		return this.#add({ type: "link", x: 0, y: 0, url: href, title: title?.trim() || displayUrl(href) }, at) !== null;
+		const block = this.#add({ type: "link", x: 0, y: 0, url: href, title: title?.trim() || displayUrl(href) }, at);
+		if (block) void this.previewLink(block.id, true);
+		return block !== null;
+	}
+
+	/**
+	 * Reads what a link block's page says about itself (in the workspace's box, through the host) and writes it onto
+	 * the block: its description, picture and site, and its title when the person did not type one. One change to
+	 * the document, made as this person's own edit. `made`: the block was just created by this person; the preview
+	 * then joins the undo step that made it, so one Undo takes the block away. Asked for later ("Refresh preview"),
+	 * it is a step of its own.
+	 *
+	 * Nothing is fetched on a canvas that cannot be edited (a viewer, the runner offline, the stored copy), and a
+	 * page that cannot be read leaves the block as it is: it is asked once and never again on its own. Resolves to
+	 * whether the page was read.
+	 */
+	async previewLink(blockId: string, made = false): Promise<boolean> {
+		const block = getBlock(this.doc, blockId);
+		if (!this.host.linkPreview || this.readOnly || block?.type !== "link" || this.previewing.has(blockId)) return false;
+		const url = normalizeUrl(block.url);
+		if (!url) return false;
+		const doc = this.doc;
+		const step = made ? (this.#undo?.undoStack.at(-1) ?? null) : null;
+		this.previewing.add(blockId);
+		let preview: LinkPreviewInfo | null = null;
+		try {
+			preview = await this.host.linkPreview(url);
+		} catch {
+			// The same as a page with nothing to show.
+		} finally {
+			this.previewing.delete(blockId);
+		}
+		if (!preview) return false;
+		// Meanwhile the canvas may have gone read-only or been read again, and the block may be gone or point elsewhere.
+		if (doc !== this.doc || this.readOnly) return false;
+		const current = getBlock(doc, blockId);
+		if (current?.type !== "link" || current.url !== block.url) return false;
+		const patch = previewPatch(current, preview);
+		if (!patch) return true;
+		const undo = this.#undo;
+		undo?.stopCapturing();
+		// Still the latest thing this person did: the preview becomes part of making the block.
+		if (undo && step && undo.undoStack.at(-1) === step) undo.lastChange = Date.now();
+		updateBlock(doc, blockId, patch as Partial<Block>, this.#origin);
+		undo?.stopCapturing();
+		this.#blocksDirty = true;
+		this.#flush();
+		return true;
 	}
 
 	addSetup(kind: "repo" | "context"): void {
@@ -898,7 +1277,7 @@ export class CanvasState {
 	 * that points nowhere.
 	 */
 	async addFiles(files: Iterable<File>, at?: Point): Promise<void> {
-		if (this.readOnly) return;
+		if (this.readOnly) return this.refused();
 		const jobs: Promise<void>[] = [];
 		let offset = 0;
 		for (const file of files) {
@@ -920,6 +1299,47 @@ export class CanvasState {
 			jobs.push(this.#upload(block.id, file));
 		}
 		await Promise.all(jobs);
+	}
+
+	/** The image or file block that shows this file (a path under this canvas's directory), wherever on the canvas it is. */
+	fileBlock(path: string): BlockOf<"image"> | BlockOf<"file"> | null {
+		return this.blocks.find((block): block is BlockOf<"image"> | BlockOf<"file"> => (block.type === "image" || block.type === "file") && block.file === path) ?? null;
+	}
+
+	/**
+	 * Puts a file that is already under this canvas's directory on the canvas:
+	 * an image block or a file block that points at it where it is. It goes to
+	 * `at` (a drop) or to a free place, is selected and brought into view, and
+	 * is one undo step. A file that already has a block is shown instead of
+	 * added twice.
+	 */
+	addFileBlock(file: { path: string; image: boolean; size?: number }, at?: Point): Block | null {
+		const existing = this.fileBlock(file.path);
+		if (existing) {
+			if (!existing.parent) this.focusBlock(existing.id);
+			return existing;
+		}
+		const type = file.image ? "image" : "file";
+		const width = DEFAULT_WIDTH[type];
+		const height = ESTIMATED_HEIGHT[type];
+		const spot = at
+			? freeSpot(this.blocks, at.x, at.y)
+			: emptySpot(
+					this.topLevel.map((block) => ({ ...block, h: this.rectOf(block).h })),
+					width,
+					height,
+				);
+		const title = file.path.split("/").pop() || file.path;
+		const by = firstName(this.host.user.name);
+		let block: Block | null = null;
+		this.#edit((doc) => {
+			block = addBlock(doc, file.image ? { type: "image", x: spot.x, y: spot.y, title, file: file.path, by } : { type: "file", x: spot.x, y: spot.y, title, file: file.path, size: file.size, by }, this.#origin);
+		});
+		if (!block) return null;
+		this.select([(block as Block).id]);
+		// Not while the canvas is off screen (a project's Files tab): there is no view to pan.
+		if (this.size.w > 0) this.#reveal({ x: spot.x, y: spot.y, w: width, h: height });
+		return block;
 	}
 
 	async #upload(blockId: string, file: File): Promise<void> {
@@ -954,16 +1374,17 @@ export class CanvasState {
 		this.#edit((doc) => void deleteBlocks(doc, ids, this.#origin));
 	}
 
-	/** Deletes the selected blocks. Containers are removed through their own confirm, never by a keystroke. */
+	/** Deletes the selected blocks. Projects are removed through their own confirm, never by a keystroke. */
 	deleteSelection(): void {
 		const blocks = this.selectedBlocks;
-		if (blocks.some((block) => block.type === "container")) this.host.toast('Containers are deleted from their "Delete…" action.');
+		if (blocks.some((block) => block.type === "container")) this.host.toast('Projects are deleted from their "Delete…" action.');
 		this.deleteBlocks(blocks.filter((block) => block.type !== "container").map((block) => block.id));
 	}
 
 	nudge(dx: number, dy: number): void {
 		const moves = this.selectedBlocks.filter((block) => !block.parent).map((block) => ({ id: block.id, x: block.x + dx, y: block.y + dy }));
-		if (moves.length === 0 || this.readOnly) return;
+		if (moves.length === 0) return;
+		if (this.readOnly) return this.refused();
 		// Not through #edit: a run of arrow presses is one undo step.
 		this.doc.transact(() => moveBlocks(this.doc, moves, this.#origin), this.#origin);
 		this.#flush();
@@ -1014,9 +1435,10 @@ export class CanvasState {
 
 	#accepts(target: Block, block: Block): boolean {
 		if (block.id === target.id || block.type === "container" || block.type === "setup" || block.type === "chatlog") return false;
-		// A block the container already links is only being moved: it lands where it is let go.
+		// A block the project already links is only being moved: it lands where it is let go.
 		if (target.type === "container") return !target.links.includes(block.id);
-		return target.type === "context" && block.type !== "context";
+		// A group takes anything that can be grouped, another group included (after a warning).
+		return target.type === "context";
 	}
 
 	#dropTargetAt(pointer: Point, ids: ReadonlySet<string>): string | null {
@@ -1065,7 +1487,7 @@ export class CanvasState {
 			return null;
 		}
 		if (target.type !== "context") return null;
-		this.pendingMove = { contextId: targetId, title: target.title, ids: blocks.map((b) => b.id) };
+		this.pendingMove = { contextId: targetId, title: target.title, ids: blocks.map((b) => b.id), groups: blocks.filter((b) => b.type === "context").map((b) => b.title) };
 		return this.pendingMove;
 	}
 
@@ -1077,14 +1499,115 @@ export class CanvasState {
 		this.select([]);
 	}
 
+	// ── Groups ─────────────────────────────────────────────────────────────
+
+	/** The selected blocks a new group would take: everything but project frames, placeholders and chat logs. */
+	readonly groupableSelection = $derived(this.selectedBlocks.filter((block) => !block.parent && isGroupable(block)));
+
+	/**
+	 * Ctrl/Cmd+G: a new group around the selected blocks, which move into it.
+	 * One undo step. A selection that holds a group asks first: groups inside
+	 * groups are allowed, and harder to follow.
+	 */
+	groupSelection(): void {
+		if (this.readOnly) return this.refused();
+		const blocks = this.groupableSelection;
+		if (blocks.length < 2) {
+			this.host.toast(blocks.length === 0 ? "Select the blocks to group first." : "Select two or more blocks to group them.");
+			return;
+		}
+		const groups = blocks.filter((block) => block.type === "context").map((block) => block.title);
+		const ids = blocks.map((block) => block.id);
+		if (groups.length) this.pendingGroup = { ids, groups };
+		else this.#group(ids);
+	}
+
+	confirmGroup(): void {
+		const pending = this.pendingGroup;
+		this.pendingGroup = null;
+		if (pending) this.#group(pending.ids);
+	}
+
+	cancelGroup(): void {
+		this.pendingGroup = null;
+	}
+
+	#group(ids: string[]): void {
+		// Where the blocks were: at the top-left corner of what they covered or, when the group would lie over
+		// something there, the nearest place where it does not.
+		const members = ids.flatMap((id) => this.byId.get(id) ?? []);
+		const size = groupSize(members.length);
+		const spot = this.#spot(size.w, size.h, undefined, { x: Math.min(...members.map((block) => block.x)), y: Math.min(...members.map((block) => block.y)) }, new Set(ids));
+		let group: Block | null = null;
+		const ok = this.#edit((doc) => {
+			group = groupBlocks(doc, ids, { title: this.#groupName(), by: firstName(this.host.user.name), ...spot }, this.#origin);
+		});
+		if (!ok || !group) return;
+		const made = group as Block;
+		this.select([made.id]);
+		this.#reveal(this.rectOf(made));
+		// Straight into its name: "Group 3" is a placeholder, not what anyone would call it.
+		this.renamingId = made.id;
+	}
+
+	/** `Group`, `Group 2`, …: the first that no group on this canvas is called yet. */
+	#groupName(): string {
+		const taken = new Set(this.blocks.filter((block) => block.type === "context").map((block) => block.title));
+		for (let n = 1; ; n++) {
+			const name = n === 1 ? "Group" : `Group ${n}`;
+			if (!taken.has(name)) return name;
+		}
+	}
+
+	/** Ctrl/Cmd+Shift+G on one selected group: its blocks go back on the canvas where the group was, and are selected. */
+	ungroupSelection(): void {
+		if (this.readOnly) return this.refused();
+		const group = this.singleSelection;
+		if (group?.type !== "context") {
+			this.host.toast("Select one group to ungroup it.");
+			return;
+		}
+		this.ungroup(group.id);
+	}
+
+	ungroup(groupId: string): boolean {
+		const group = this.byId.get(groupId);
+		if (group?.type !== "context") return false;
+		let members: string[] = [];
+		const ok = this.#edit((doc) => {
+			members = ungroupBlocks(doc, groupId, this.#origin, (block) => block.h ?? ESTIMATED_HEIGHT[block.type]);
+		});
+		if (!ok) return false;
+		if (this.expandedId === groupId) this.collapse();
+		this.select(members.filter((id) => !this.byId.get(id)?.parent));
+		return true;
+	}
+
+	startRenaming(groupId: string): void {
+		if (this.readOnly) return this.refused();
+		if (this.byId.get(groupId)?.type !== "context") return;
+		this.select([groupId]);
+		this.renamingId = groupId;
+	}
+
+	/** Ends renaming a group. `null` (Escape) and an empty name keep the one it had. */
+	rename(groupId: string, title: string | null): void {
+		if (this.renamingId === groupId) this.renamingId = null;
+		const group = this.byId.get(groupId);
+		const next = title?.trim().slice(0, 80);
+		if (group?.type !== "context" || !next || next === group.title) return;
+		this.#edit((doc) => void updateBlock(doc, groupId, { title: next } as Partial<Block>, this.#origin));
+	}
+
 	cancelMove(): void {
 		this.pendingMove = null;
 	}
 
-	/** Takes a block back out of its context and puts it beside the context. */
+	/** Takes a block back out of its group and puts it beside the group ("Move out to canvas" in the expanded group). */
 	moveOut(blockId: string): void {
 		const block = this.byId.get(blockId);
-		const context = block?.parent ? this.byId.get(block.parent) : null;
+		// Beside the group that is drawn on the canvas: the one it sits in may itself be inside another.
+		const context = block?.parent ? this.byId.get(this.#frameOf(blockId) ?? block.parent) : null;
 		if (!block || !context) return;
 		const rect = this.rectOf(context);
 		const spot = this.#spot(block.w, block.h ?? ESTIMATED_HEIGHT[block.type], undefined, { x: rect.x + rect.w + 40, y: rect.y });
@@ -1092,49 +1615,188 @@ export class CanvasState {
 		if (this.expandedChildId === blockId) this.expandedChildId = null;
 	}
 
-	/** Lets go of a context's tile on another context, or on the canvas. */
+	/** The group under a point, the topmost when they overlap. */
 	#contextAt(pointer: Point): string | null {
 		let found: string | null = null;
 		for (const block of this.topLevel) if (block.type === "context" && contains(this.rectOf(block), pointer)) found = block.id;
 		return found;
 	}
 
-	/** Starts pulling a block out of its context. False when that is not possible. */
+	/** The outermost group a block sits in: the one that is drawn on the canvas. */
+	#frameOf(blockId: string): string | null {
+		return ancestorsOf(this.doc, blockId).at(-1) ?? null;
+	}
+
+	/** Starts pulling a block out of its group. False when that is not possible. */
 	beginExtract(childId: string): boolean {
 		const child = this.byId.get(childId);
 		const context = child?.parent ? this.byId.get(child.parent) : null;
-		if (this.readOnly || !child || context?.type !== "context") return false;
-		this.extract = { id: childId, from: context.id, x: child.x, y: child.y, w: child.w, h: child.h ?? ESTIMATED_HEIGHT[child.type], over: context.id };
+		if (!child || context?.type !== "context") return false;
+		if (this.readOnly) {
+			this.refused();
+			return false;
+		}
+		this.extract = { id: childId, from: context.id, title: this.titleOf(child), project: false, x: child.x, y: child.y, w: child.w, h: child.h ?? ESTIMATED_HEIGHT[child.type], over: this.#frameOf(childId) };
 		return true;
+	}
+
+	/**
+	 * Starts pulling a tile out of a project's frame: a block of the project's
+	 * own canvas, on its way to this one. False when that is not possible.
+	 */
+	beginTake(containerBlockId: string, blockId: string): boolean {
+		const frame = this.byId.get(containerBlockId);
+		const preview = frame?.type === "container" ? this.#projects.get(frame.slug)?.preview : null;
+		const block = preview?.blocks.find((b) => b.id === blockId);
+		if (!frame || !preview || !block || !this.host.takeFromContainer) return false;
+		if (this.readOnly) {
+			this.refused();
+			return false;
+		}
+		this.extract = { id: blockId, from: containerBlockId, title: preview.titleOf(block), project: true, x: frame.x, y: frame.y, w: block.w, h: block.h ?? DEFAULT_HEIGHT[block.type] ?? ESTIMATED_HEIGHT[block.type], over: containerBlockId };
+		return true;
+	}
+
+	/** Where a block being pulled out counts as "still at home": the frame it came from, as drawn on the canvas. */
+	#homeOf(extract: Extraction): string {
+		return extract.project ? extract.from : (this.#frameOf(extract.id) ?? extract.from);
 	}
 
 	/** The pulled-out block follows the pointer (canvas px), held by its label row. */
 	extractTo(pointer: Point): void {
 		const extract = this.extract;
 		if (!extract) return;
-		const over = this.#contextAt(pointer);
+		const home = this.#homeOf(extract);
+		const homeBlock = this.byId.get(home);
+		// Still over the frame it came from: nothing would change. Otherwise a group under the pointer takes it
+		// (only a block of this canvas: one from a project lands on the canvas itself).
+		const over = homeBlock && contains(this.rectOf(homeBlock), pointer) ? home : extract.project ? null : this.#contextAt(pointer);
 		this.extract = { ...extract, x: Math.round(pointer.x - 24), y: Math.round(pointer.y - 16), over };
-		this.dropTargetId = over && over !== extract.from ? over : null;
+		this.dropTargetId = over && over !== home ? over : null;
 	}
 
 	/**
-	 * Lets go of the pulled-out block: on open canvas it becomes a block there,
-	 * on another context it moves into that one, and back on its own context
-	 * nothing changes.
+	 * Lets go of the pulled-out block. Back on its own group (or frame)
+	 * nothing changes. Anywhere else it leaves, once that is confirmed: a block
+	 * of a group goes on the canvas or into the group it was let go on; a block
+	 * from a project's frame comes into the workspace.
 	 */
 	endExtract(commit: boolean): void {
 		const extract = this.extract;
 		this.extract = null;
 		this.dropTargetId = null;
-		if (!extract || !commit || extract.over === extract.from) return;
-		const target = extract.over;
+		if (!extract || !commit || extract.over === this.#homeOf(extract)) return;
+		if (this.readOnly) return this.refused();
+		if (extract.project) return this.#askTake(extract);
+		const block = this.byId.get(extract.id);
+		const from = this.byId.get(extract.from);
+		const to = extract.over ? this.byId.get(extract.over) : null;
+		if (!block || from?.type !== "context") return;
+		// Let go on a group that sits inside the block itself: not a move that can be made.
+		if (to && (to.id === block.id || ancestorsOf(this.doc, to.id).includes(block.id))) return;
+		this.pendingExtract = {
+			id: block.id,
+			title: this.titleOf(block),
+			from: from.id,
+			fromTitle: from.title,
+			to: to?.id ?? null,
+			toTitle: to ? this.titleOf(to) : null,
+			nesting: !!to && block.type === "context",
+			x: extract.x,
+			y: extract.y,
+		};
+	}
+
+	/** "Take out": the block leaves its group, as one undo step. */
+	confirmExtract(): void {
+		const pending = this.pendingExtract;
+		this.pendingExtract = null;
+		if (!pending) return;
+		const target = pending.to;
 		if (target) {
-			this.#edit((doc) => void moveIntoContext(doc, [extract.id], target, this.#origin));
+			this.#edit((doc) => void moveIntoContext(doc, [pending.id], target, this.#origin));
 			return;
 		}
-		if (!this.#edit((doc) => moveOutOfContext(doc, extract.id, extract.x, extract.y, this.#origin))) return;
-		if (this.expandedChildId === extract.id) this.expandedChildId = null;
-		this.select([extract.id]);
+		if (!this.#edit((doc) => moveOutOfContext(doc, pending.id, pending.x, pending.y, this.#origin))) return;
+		if (this.expandedChildId === pending.id) this.expandedChildId = null;
+		this.select([pending.id]);
+	}
+
+	cancelExtract(): void {
+		this.pendingExtract = null;
+	}
+
+	#askTake(extract: Extraction): void {
+		const frame = this.byId.get(extract.from);
+		const preview = frame?.type === "container" ? this.#projects.get(frame.slug)?.preview : null;
+		const block = preview?.blocks.find((b) => b.id === extract.id);
+		if (frame?.type !== "container" || !preview || !block) return;
+		// A group comes with everything inside it, however deep.
+		const memberIds = [block.id];
+		const parents: Record<string, string> = {};
+		for (let i = 0; i < memberIds.length; i++) {
+			const groupId = memberIds[i]!;
+			for (const child of preview.blocks) {
+				if (child.parent !== groupId || memberIds.includes(child.id)) continue;
+				memberIds.push(child.id);
+				parents[child.id] = groupId;
+			}
+		}
+		const targetId = block.origin && this.byId.has(block.origin) ? block.origin : this.byId.has(block.id) ? block.id : null;
+		this.pendingTake = { containerId: frame.containerId, projectTitle: frame.title, blockId: block.id, memberIds, parents, title: extract.title, targetId, x: extract.x, y: extract.y };
+	}
+
+	cancelTake(): void {
+		if (!this.takeBusy) this.pendingTake = null;
+	}
+
+	/**
+	 * "Take into the workspace": the runner writes the project's block (and
+	 * its file, and what is inside a group) into the workspace. A block that is
+	 * new here is then put where it was let go; one that was linked from here
+	 * is updated where it is.
+	 */
+	async confirmTake(): Promise<void> {
+		const take = this.pendingTake;
+		const send = this.host.takeFromContainer?.bind(this.host);
+		if (!take || !send || this.takeBusy) return;
+		if (this.readOnly) {
+			this.pendingTake = null;
+			return this.refused();
+		}
+		this.takeBusy = true;
+		try {
+			await send(take.containerId, take.memberIds);
+			const landed = take.targetId ?? take.blockId;
+			const arrived = await this.#arrival(take.targetId ? [landed] : take.memberIds);
+			if (!take.targetId && arrived) {
+				// New here: the runner put it at the place it had on the project's canvas, and flat. Where it was dropped, and grouped as it was.
+				this.#edit((doc) => {
+					moveBlocks(doc, [{ id: take.blockId, x: take.x, y: take.y }], this.#origin);
+					for (const [child, parent] of Object.entries(take.parents)) moveIntoContext(doc, [child], parent, this.#origin);
+				});
+			}
+			const visible = this.byId.get(landed)?.parent ? this.#frameOf(landed) : landed;
+			if (visible && this.byId.has(visible)) this.focusBlock(visible);
+			this.host.toast(take.targetId ? `Synced "${take.title}" back to the workspace.` : `"${take.title}" is on the workspace canvas now. It stays in ${take.projectTitle} too.`);
+		} catch (err) {
+			this.host.toast(`"${take.title}" could not be taken into the workspace. ${(err as Error)?.message ?? ""}`.trim(), "error");
+		} finally {
+			this.takeBusy = false;
+			this.pendingTake = null;
+		}
+	}
+
+	/** Resolves once every one of these blocks is in the document (the runner adds them a moment after it answers); false when they do not come. */
+	async #arrival(ids: string[]): Promise<boolean> {
+		const deadline = Date.now() + ARRIVAL_MS;
+		for (;;) {
+			this.#blocksDirty = true;
+			this.#flush();
+			if (ids.every((id) => this.byId.has(id))) return true;
+			if (Date.now() > deadline) return false;
+			await new Promise((resolve) => setTimeout(resolve, 60));
+		}
 	}
 
 	/** Every block can be resized, except one whose file is still on its way. */
@@ -1257,12 +1919,12 @@ export class CanvasState {
 		if (this.byId.get(setupId)?.type === "setup") this.deleteBlocks([setupId]);
 	}
 
-	/** "Create" on a context setup block: an empty context with the typed name. */
+	/** "Create" on a group setup block: an empty group with the typed name. */
 	createContext(setupId: string, name: string): void {
-		this.#replaceSetup(setupId, () => ({ type: "context", title: name.trim() || "New context", w: DEFAULT_WIDTH.context, h: DEFAULT_HEIGHT.context }));
+		this.#replaceSetup(setupId, () => ({ type: "context", title: name.trim() || "New group", w: DEFAULT_WIDTH.context, h: DEFAULT_HEIGHT.context }));
 	}
 
-	/** Reuses a context from another workspace: the setup block becomes the context and its blocks are copied in. */
+	/** Reuses a group from another workspace: the setup block becomes the group and its blocks are copied in. */
 	setContext(setupId: string, source: ContextSource): void {
 		const copies: { block: Block; markdown: string | null }[] = [];
 		for (const raw of source.blocks) {
@@ -1287,28 +1949,53 @@ export class CanvasState {
 		);
 	}
 
-	/** Mounts a repository and turns the setup block into its repo block. */
-	async setRepo(setupId: string, option: RepoOption): Promise<boolean> {
-		return this.#mountRepo(setupId, () => this.host.addRepo(option.id), option.label);
+	/**
+	 * A repository was picked on a repository placeholder (canvases made before
+	 * the Repo menu still hold them). Resolves to null when the placeholder is
+	 * now the repo block, otherwise to why not, for the placeholder to show.
+	 */
+	async setRepo(setupId: string, option: RepoOption): Promise<string | null> {
+		return this.#mountRepo(setupId, (options) => this.host.addRepo(option.id, options), option.label);
 	}
 
-	/** Creates a repository on GitHub, mounts it, and turns the setup block into its repo block. */
-	async createRepo(setupId: string, name: string): Promise<boolean> {
+	/** Creates a repository on GitHub and turns the placeholder into its repo block. Resolves like `setRepo`. */
+	async createRepo(setupId: string, name: string): Promise<string | null> {
 		const create = this.host.createRepo?.bind(this.host);
 		const trimmed = name.trim().replace(/\s+/g, "-");
-		if (!create || !trimmed) return false;
-		return this.#mountRepo(setupId, () => create(trimmed), trimmed);
+		if (!create) return "Creating a repository is not available here.";
+		if (!trimmed) return "Type a name for the new repository.";
+		return this.#mountRepo(setupId, (options) => create(trimmed, options), trimmed);
 	}
 
-	async #mountRepo(setupId: string, mount: () => Promise<{ repoId: string; slug: string; title: string; branch: string }>, label: string): Promise<boolean> {
-		if (this.readOnly) return false;
-		try {
-			const repo = await mount();
-			return this.#replaceSetup(setupId, () => ({ type: "repo", title: repo.title, repoId: repo.repoId, slug: repo.slug, branch: repo.branch, highlights: [], w: DEFAULT_WIDTH.repo }));
-		} catch (err) {
-			this.host.toast(`${label} could not be added. ${(err as Error)?.message ?? ""}`.trim(), "error");
-			return false;
+	/**
+	 * The placeholder becomes the repo block as soon as the runner has been
+	 * asked to clone, exactly as the Repo menu does it: the block shows the
+	 * clone, and its error when it fails. Waiting here for the clone to finish
+	 * is what used to send the placeholder back to its list.
+	 */
+	async #mountRepo(setupId: string, mount: (options: MountOptions) => Promise<MountedRepoInfo>, label: string): Promise<string | null> {
+		if (this.readOnly) {
+			this.refused();
+			return this.offline ? OFFLINE_TEXT : "The canvas is read-only right now.";
 		}
+		let repo: MountedRepoInfo;
+		try {
+			repo = await mount({ wait: false });
+		} catch (err) {
+			return `${label} could not be added. ${(err as Error)?.message ?? ""}`.trim();
+		}
+		if (this.byId.get(setupId)?.type !== "setup") return null;
+		// Already on the canvas (someone else added it meanwhile): the placeholder goes and that block is shown.
+		const existing = this.repoBlock(repo.repoId);
+		if (existing) {
+			this.deleteBlocks([setupId]);
+			this.focusBlock(existing.id);
+			return null;
+		}
+		const replaced = this.#replaceSetup(setupId, () => ({ type: "repo", title: repo.title, repoId: repo.repoId, slug: repo.slug, branch: repo.branch, highlights: [], w: DEFAULT_WIDTH.repo }));
+		if (!replaced) return this.offline ? OFFLINE_TEXT : "The canvas is read-only right now.";
+		this.select([setupId]);
+		return null;
 	}
 
 	// ── Presence ───────────────────────────────────────────────────────────
@@ -1352,8 +2039,13 @@ export class CanvasState {
 	);
 
 	destroy(): void {
+		this.#detach?.();
+		this.#detach = null;
 		if (this.#presenceTimer) clearTimeout(this.#presenceTimer);
 		this.#presenceTimer = null;
 		this.#stopEffects();
+		this.#close();
+		for (const { preview } of this.#projects.values()) preview.destroy();
+		this.#projects.clear();
 	}
 }

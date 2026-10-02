@@ -23,6 +23,8 @@ export const agentAccount = pgTable(
 		provider: text("provider", { enum: PROVIDERS }).notNull(),
 		label: text("label").notNull(),
 		status: text("status", { enum: ["pending", "active", "expired"] }).notNull().default("pending"),
+		/** How it authenticates: the CLI's own sign-in, or an API key the person pasted. */
+		auth: text("auth", { enum: ["login", "api_key"] }).notNull().default("login"),
 		/** The one used for this provider's turns. */
 		isActive: boolean("is_active").notNull().default(false),
 		lastUsedAt: ts("last_used_at"),
@@ -60,6 +62,8 @@ export const container = pgTable(
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		/** Who pressed Start working: they are told when it finishes or needs something. */
 		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+		/** Closed: its directory is in the workspace's archive and it can be reopened. */
+		closedAt: ts("closed_at"),
 		deletedAt: ts("deleted_at"),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),

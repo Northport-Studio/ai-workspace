@@ -456,7 +456,7 @@ describe("the workspace chat", () => {
 			const container = e2e.seeded.container!;
 			await alex.goto(`${base}/c/${container.slug}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector(`${SIDEBAR}[data-chat-status='idle'] textarea:not([disabled])`, T);
-			await until("the container's chat is shown", () => alex.locator("[data-chat-scope]").innerText(), (text) => text.includes("container agent"));
+			await until("the container's chat is shown", () => alex.locator("[data-chat-scope]").innerText(), (text) => text.includes("project agent"));
 			await send(alex, "@@write test.md\n# Test\n\nMade by the agent.\n@@end\n@@append atlas/yard-notes.md A note in the worktree.\n@@say test.md now exists at the root of the task directory, laid out as the spec describes. The worktree has `atlas/yard-notes.md`, and `example.com` is not a file.");
 			const made = alex.locator("[data-chat-message='agent']").filter({ hasText: "now exists at the root of the task directory" }).last();
 			await until("the file names become links", () => links(made).allInnerTexts(), (names) => names.length === 2, 20_000);

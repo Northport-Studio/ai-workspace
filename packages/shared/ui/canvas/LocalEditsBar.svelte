@@ -20,7 +20,7 @@
 	data-nodrag="1"
 	class={cx("flex items-center gap-[8px] rounded-[10px] border border-amber-tint/35 bg-surface-3 py-[6px] pl-[12px] pr-[6px] leading-[normal] shadow-card", klass)}
 >
-	<span class="text-[12px] text-amber">{count} block(s) edited only in this container</span>
+	<span class="text-[12px] text-amber">{count} block(s) edited only in this project</span>
 	<button
 		type="button"
 		disabled={busy}

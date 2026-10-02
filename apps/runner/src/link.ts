@@ -23,8 +23,9 @@ import { RUNNER_VERSION } from "./version.ts";
 const BACKOFF_MIN_MS = 1_000;
 const BACKOFF_MAX_MS = 30_000;
 /** The runner pings on its own too: an idle link then carries traffic in both directions, which keeps proxies and NATs from dropping it. */
-const PING_EVERY_MS = 15_000;
-const SILENCE_MS = 60_000;
+const PING_EVERY_MS = 10_000;
+/** Three missed pings. Short, so a dead link is noticed (and the workspace shown read-only) quickly. */
+const SILENCE_MS = 35_000;
 const WATCHDOG_EVERY_MS = 5_000;
 /** After the machine slept, how long the API gets to answer a ping before the link is considered dead. */
 const WAKE_GRACE_MS = 10_000;

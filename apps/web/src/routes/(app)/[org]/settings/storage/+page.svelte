@@ -118,7 +118,7 @@
 
 			<div class="flex flex-wrap items-center gap-[12px] border-t border-line pt-[14px]">
 				<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
-					<span class="text-[14px] font-medium">Keep deleted containers and archived workspaces for</span>
+					<span class="text-[14px] font-medium">Keep deleted projects and archived workspaces for</span>
 					<span class="text-[12px] text-fg-4">Runtime is removed right away; files stay in the bucket until this runs out.</span>
 				</div>
 				<Select class="[&>button]:py-[8px]" value={String(org?.retentionDays ?? 90)} options={RETENTION} onchange={setRetention} label="Retention" hideLabel />

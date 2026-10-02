@@ -1,7 +1,7 @@
 import type { AgentEvent } from "@yard/shared/contract";
 import type { AgentTurnParams } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
-import { log } from "../log.ts";
+import { log, redact } from "../log.ts";
 import { newParseState } from "./adapter.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { TurnCredentials } from "./creds.ts";
@@ -69,7 +69,10 @@ export class TurnRunner {
 			try {
 				emit({ type: "started" });
 				await creds.materialize(params.credentials);
-				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials ? creds.boxDir : null, toolsDir: this.deps.driver.toolsDir };
+				// A key never reaches a log line, and its turn gets an empty config directory of its own rather than
+				// whatever a CLI left in the workspace home.
+				if (params.apiKey) redact(params.apiKey);
+				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials || params.apiKey ? creds.boxDir : null, apiKey: params.apiKey, toolsDir: this.deps.driver.toolsDir };
 				const env: Record<string, string> = { ...adapter.env(request), YARD_TURN: params.turnId, CI: "1", NO_COLOR: "1" };
 				if (params.author) {
 					env.GIT_AUTHOR_NAME = params.author.name;

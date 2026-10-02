@@ -37,7 +37,8 @@ export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(create, async (c) => {
 		const auth = requireAuth(c);
 		const body = c.req.valid("json");
-		return c.json(toAgentAccount(await agents.create(auth.user.id, body.provider, body.label)), 200);
+		if (body.apiKey) await limiter.hit(`agent-login:${auth.user.id}`, LIMITS.agentLogin);
+		return c.json(toAgentAccount(await agents.create(auth.user.id, body.provider, body.label, body.apiKey)), 200);
 	});
 
 	v1.openapi(remove, async (c) => {

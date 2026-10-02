@@ -3,6 +3,10 @@
 Each section names the reference prototype, the states to build, and the
 components (from `packages/shared/ui`) it is made of.
 
+The prototypes say "container" for the thing a person creates per task. The
+app says **project**, and so does this page; component names keep
+`Container`.
+
 ## Home — `reference/yard-home.dc.html`
 
 - Top bar: logo mark (15px ring) + "Yard", nav links, Sign in, **Get started**.
@@ -35,7 +39,7 @@ components (from `packages/shared/ui`) it is made of.
   (Workspaces, Runners, Settings), current user at the bottom.
 - **Workspaces**: title + description, **+ New workspace**, card grid
   (min 300px). Card: title, runner state pill (`online` green / `read-only`
-  amber), `runner · name` in mono, counts (blocks, repos, containers, "agent
+  amber), `runner · name` in mono, counts (blocks, repos, projects, "agent
   working" in violet), updated time. Read-only cards at 75% opacity.
 - **Runners**: list rows with status dot, mono name, kind badge (`OFFICIAL`
   violet, `ORG` grey), spec line, workspace count, state. **+ Register runner**.
@@ -53,11 +57,11 @@ components (from `packages/shared/ui`) it is made of.
 ### Frame
 
 - **Header** (50px): sidebar toggle `[`, org link, workspace name, runner
-  pill, optional `/ container title`, centered stage tracker
+  pill, optional `/ project title`, centered stage tracker
   (Explore → Draft → Working → Done), presence avatars, Share, settings ⚙,
   chat toggle `]`.
 - **Left sidebar**: workspace row (violet initial tile, "Workspace canvas ·
-  N blocks"), `CONTAINERS · N` label, container rows (agent dot with halo,
+  N blocks"), `PROJECTS · N` label, project rows (agent dot with halo,
   title, three progress segments, status in mono, `+adds −dels`), empty hint.
 - **Right sidebar**: "Chat" + scope pill, message list (user bubbles right,
   agent text plain, log lines in mono with time), context chips row, composer
@@ -65,7 +69,7 @@ components (from `packages/shared/ui`) it is made of.
 - **Footer** (32px, mono): `● hash · main ▾` (history popover with Revert),
   `● N unsaved` (save popover with message field), Git, Terminal,
   "Persisted to R2 · runner online".
-- **Bottom panel** (230px): tabs + close; Terminal (one tab per container plus
+- **Bottom panel** (230px): tabs + close; Terminal (one tab per project plus
   `workspace`) or Git (worktree rows with Open PR / View diff).
 - Components: `AppHeader`, `StageTracker`, `PresenceStack`, `SidebarWorkspaceRow`,
   `SidebarContainerRow`, `ChatMessage`, `ContextChip`, `Composer`, `FooterBar`,
@@ -75,14 +79,15 @@ components (from `packages/shared/ui`) it is made of.
 
 - Dotted background, pan offset, marquee selection rectangle.
 - Mode switch top-right: Select `V` / Hand `H`.
-- Toolbar bottom-left: **+ Block**, Upload, Link, Repo, Context.
+- Toolbar bottom-left: **+ Block**, Upload, Link, Repo, Group (the reference
+  calls it Context; the block type in code is still `context`).
 - Selection bar bottom-right: `SELECTION · N BLOCKS`, titles, **Create spec →**
   (grey when nothing is selected).
 - Selected block: 2px violet ring; a floating action bar above a single
-  selection (Expand / Ask AI / Delete; containers: Open container / Terminal /
-  Delete…). Badge `IN N CONTAINER(S)` on linked blocks.
+  selection (Expand / Ask AI / Delete; projects: Open project / Terminal /
+  Delete…). Badge `IN N PROJECT(S)` on linked blocks.
 - Connector lines: solid violet from repo to its file blocks; dashed light
-  violet from a container to its linked blocks when either end is selected.
+  violet from a project to its linked blocks when either end is selected.
 - Block types:
   - **Note** — paper card, `NOTE · AUTHOR` label, headings, paragraphs,
     bullets, to-dos.
@@ -92,13 +97,14 @@ components (from `packages/shared/ui`) it is made of.
     highlight and worktree counts, "Explore & extract files ⤢".
   - **File** — violet-bordered, `FILE · RO` badge, path, first lines of code,
     "from repo".
-  - **Context** — dashed violet frame, `CONTEXT` badge, title, count, item
-    grid, "Drop blocks here to group them".
-  - **Container** — solid violet frame, `CONTAINER` badge, title, status pill,
+  - **Group** (`context`) — dashed violet frame, `GROUP` badge, title, count,
+    item grid, "Drop blocks here to group them". A group inside a group is one
+    tile.
+  - **Project** — solid violet frame, `PROJECT` badge, title, status pill,
     agent line, `+/−`, worktree count, linked-block grid, spec progress line,
     "drop to link".
-  - **Chat log** — `CHAT LOG` badge, container title, message count, last lines.
-  - **Setup** — dashed frame for adding a repo or context: option rows plus a
+  - **Chat log** — `CHAT LOG` badge, project title, message count, last lines.
+  - **Setup** — dashed frame for adding a repo or group: option rows plus a
     "create new" field.
 - Components: `Canvas`, `BlockFrame`, `NoteBlock`, `ImageBlock`, `LinkBlock`,
   `RepoBlock`, `FileBlock`, `ContextBox`, `ContainerBox`, `ChatLogBlock`,
@@ -115,14 +121,14 @@ components (from `packages/shared/ui`) it is made of.
   highlights list with editable notes and the hint "Highlights set priority.
   The agent can still read the whole repo."
 
-### Container view
+### Project view
 
-- Toolbar: ← Workspace, `CONTAINER` badge, title, status pill, agent line,
+- Toolbar: ← Workspace, `PROJECT` badge, title, status pill, agent line,
   tabs (Canvas + spec / Files / Git), `+/−`, worktree pills
   (`repo @ ctr/slug`), Terminal.
-- **Canvas + spec**: container canvas on the left (cards with kind, editable
+- **Canvas + spec**: project canvas on the left (cards with kind, editable
   title and text, `LOCAL EDIT` badge; "N block(s) edited only in this
-  container" bar with Discard / Sync to workspace), resize handle, paper spec
+  project" bar with Discard / Sync to workspace), resize handle, paper spec
   pane on the right.
 - **Spec pane states**:
   - creating — "Writing spec.md…" with skeleton lines.
@@ -131,7 +137,7 @@ components (from `packages/shared/ui`) it is made of.
   - working — criteria progress bar, dark **Agent plan** card (steps with
     ✓ / spinner / ○ and a kind tag), bar with spinner, step text and **Stop**.
   - done — green bar: Push changes, **Open PRs →**, then Merge PRs, then
-    View merged PRs + Delete container.
+    View merged PRs + Delete project.
 - **Files**: paper tree (210px) with `A` / `M` badges, path bar, editor.
 - **Git**: one card per worktree — repo, branch, `+/−`, action button,
   commit list, dark diff block.
@@ -144,7 +150,7 @@ components (from `packages/shared/ui`) it is made of.
 - **Share** (520px): invite field, member rows with role select
   (Owner / Editor / Viewer), "Anyone in <org>" access select, Copy link, Done.
 - **Workspace settings** (520px): name, runner select with move note, default
-  model, "Delete container worktrees when done" toggle, Archive.
+  model, "Delete project worktrees when done" toggle, Archive.
 - **Confirm** (460px): title, body, Cancel + coloured action.
 - **Toast**: light pill, bottom center, 2.6 s.
 

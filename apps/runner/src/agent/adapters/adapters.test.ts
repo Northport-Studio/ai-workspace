@@ -67,6 +67,15 @@ describe("agent adapters", () => {
 		expect(ADAPTERS.codex.argv(request).slice(0, 4)).toEqual(["codex", "exec", "resume", "abc"]);
 	});
 
+	test("an API key reaches each CLI through the variable it reads, and only when there is one", () => {
+		const request = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard", apiKey: "sk-test-key" };
+		expect(ADAPTERS.claude.env(request).ANTHROPIC_API_KEY).toBe("sk-test-key");
+		expect(ADAPTERS.codex.env(request)).toMatchObject({ CODEX_API_KEY: "sk-test-key", OPENAI_API_KEY: "sk-test-key" });
+		expect(ADAPTERS.cursor.env(request).CURSOR_API_KEY).toBe("sk-test-key");
+		const without = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard" };
+		for (const adapter of [ADAPTERS.claude, ADAPTERS.codex, ADAPTERS.cursor]) expect(Object.keys(adapter.env(without)).some((k) => k.endsWith("API_KEY"))).toBe(false);
+	});
+
 	test("sign-in problems are recognised", () => {
 		expect(ADAPTERS.claude.isAuthError("Invalid API key · Please run /login")).toBe(true);
 		expect(ADAPTERS.claude.isAuthError("File not found")).toBe(false);

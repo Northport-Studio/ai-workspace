@@ -1,5 +1,6 @@
 export const covers = [
 	"AgentAccountRow",
+	"AgentAddPanel",
 	"AgentLoginPanel",
 	"AppHeader",
 	"AuthShell",
@@ -25,6 +26,7 @@ export const covers = [
 	"RepoRow",
 	"RunnerRow",
 	"SavePanel",
+	"SidebarClosedRow",
 	"SidebarContainerRow",
 	"SidebarSectionLabel",
 	"SidebarToggle",

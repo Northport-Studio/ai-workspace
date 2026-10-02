@@ -118,6 +118,11 @@ export const UploadResult = z.object({ path: z.string(), size: z.number() }).met
 export const Terminal = z.object({ id: z.string(), container: z.string().nullable(), title: z.string() }).meta({ id: "Terminal" });
 export const CreateTerminalBody = z.object({ container: z.string().optional() }).meta({ id: "CreateTerminalBody" });
 
+export const LinkPreviewBody = z.object({ url: z.string().url().max(2000) }).meta({ id: "LinkPreviewBody" });
+export const LinkPreview = z
+	.object({ url: z.string(), title: z.string().nullable(), description: z.string().nullable(), image: z.string().nullable(), site: z.string().nullable() })
+	.meta({ id: "LinkPreview" });
+
 export const SnapshotLink = z.object({ url: z.string().nullable(), lastSyncedAt: z.string().nullable() }).meta({ id: "SnapshotLink" });
 
 export const ContextSource = z

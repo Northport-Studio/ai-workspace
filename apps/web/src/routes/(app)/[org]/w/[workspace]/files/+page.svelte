@@ -26,7 +26,7 @@
 		{ value: "workspace", label: "Workspace", hint: "~", root: { scope: "workspace" } },
 		...sources.repos.filter((mounted) => mounted.status === "ready").map((mounted) => ({ value: `repo:${mounted.repo.slug}`, label: mounted.repo.fullName, hint: "read-only", root: { scope: "repo", repo: mounted.repo.slug } as CodeRoot })),
 		...sources.containers.flatMap((container) => [
-			{ value: `container:${container.slug}`, label: container.title, hint: "container", root: { scope: "container", container: container.slug } as CodeRoot },
+			{ value: `container:${container.slug}`, label: container.title, hint: "project", root: { scope: "container", container: container.slug } as CodeRoot },
 			...container.repos
 				.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved)
 				.map((repo) => ({ value: `worktree:${container.slug}:${repo.slug}`, label: `${container.title} › ${repo.slug}`, hint: repo.branch, root: { scope: "worktree", container: container.slug, repo: repo.slug } as CodeRoot })),

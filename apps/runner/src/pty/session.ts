@@ -1,7 +1,6 @@
-import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { PtyServerChunk } from "@yard/shared/protocol";
-import type { BoxDriver, BoxSpec, ExecHandle } from "../box/driver.ts";
+import { type BoxDriver, type BoxSpec, type ExecHandle, runInBox } from "../box/driver.ts";
 import { log } from "../log.ts";
 
 const SCROLLBACK_BYTES = 256 * 1024;
@@ -21,8 +20,10 @@ export class PtySession {
 	private scrollback: Buffer[] = [];
 	private scrollbackSize = 0;
 	private reapTimer: ReturnType<typeof setTimeout> | null = null;
-	private readonly fifoHost: string;
+	/** Where the box-side relay listens for "COLS ROWS" lines. A path inside the box: the host never opens it. */
 	private readonly fifoBox: string;
+	private pendingSize: { cols: number; rows: number } | null = null;
+	private resizing = false;
 	exited = false;
 	exitCode: number | null = null;
 	onExit?: () => void;
@@ -33,8 +34,9 @@ export class PtySession {
 		private readonly spec: BoxSpec,
 		private readonly cwd: string,
 	) {
-		this.fifoHost = join(spec.runDir, `pty-${id}.fifo`);
-		this.fifoBox = join(driver.runPath(spec), `pty-${id}.fifo`);
+		// In a Docker box the FIFO lives on the box's own tmpfs. On the run directory it would sit on a mount shared
+		// with the host, and a FIFO shared between a macOS host and the Linux VM never connects its two ends.
+		this.fifoBox = driver.name === "docker" ? `/tmp/yard-pty-${id}.fifo` : join(driver.runPath(spec), `pty-${id}.fifo`);
 	}
 
 	start(cols: number, rows: number, command: string[] = ["bash", "-l"]): void {
@@ -110,12 +112,33 @@ export class PtySession {
 		if (!this.exited) this.handle?.write?.(data);
 	}
 
+	/**
+	 * Tells the relay the terminal's new size. The line is written from inside
+	 * the box, by a short command of its own: opening a FIFO from the runner
+	 * process blocks until the other end is there, and a block in this process
+	 * stops everything, the link to the API included.
+	 */
 	resize(cols: number, rows: number): void {
-		if (this.exited || !existsSync(this.fifoHost)) return;
+		if (this.exited) return;
+		this.pendingSize = { cols: Math.floor(cols), rows: Math.floor(rows) };
+		if (!this.resizing) void this.flushResize();
+	}
+
+	private async flushResize(): Promise<void> {
+		this.resizing = true;
 		try {
-			appendFileSync(this.fifoHost, `${Math.floor(cols)} ${Math.floor(rows)}\n`);
+			while (this.pendingSize && !this.exited) {
+				const { cols, rows } = this.pendingSize;
+				this.pendingSize = null;
+				// The relay holds the FIFO open for reading and writing, so this write returns at once; the test and the
+				// timeout cover a relay that has not created it yet or has gone.
+				const res = await runInBox(this.driver, this.spec, ["sh", "-c", '[ -p "$1" ] && printf "%s %s\\n" "$2" "$3" > "$1"', "sh", this.fifoBox, String(cols), String(rows)], { timeoutMs: 5_000 });
+				if (res.code !== 0 && !this.exited) log.warn("pty_resize_failed", { id: this.id, code: res.code, stderr: res.stderr.trim().slice(0, 200) });
+			}
 		} catch (err) {
 			log.warn("pty_resize_failed", { id: this.id, error: String(err) });
+		} finally {
+			this.resizing = false;
 		}
 	}
 

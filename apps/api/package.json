@@ -18,12 +18,14 @@
     "drizzle-orm": "^0.45.3",
     "hono": "^4.13.12",
     "lib0": "^0.2.119",
+    "nodemailer": "^6",
     "postgres": "^3.4.9",
     "y-protocols": "^1.0.7",
     "yjs": "^13.6.33",
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@types/nodemailer": "^8.0.2",
     "drizzle-kit": "^0.31.11"
   }
 }

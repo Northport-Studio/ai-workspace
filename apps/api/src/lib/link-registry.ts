@@ -120,6 +120,15 @@ export class LinkRegistry {
 		this.connections.get(runnerId)?.socket.close(4003, reason);
 	}
 
+	/**
+	 * Gives up on a runner that is connected but not answering: the socket is
+	 * closed with a code the runner reconnects on, so it is shown offline now
+	 * rather than when the silence check gets to it.
+	 */
+	drop(runnerId: string, reason: string): void {
+		this.connections.get(runnerId)?.socket.close(4000, reason);
+	}
+
 	/** Called when a runner's socket closes. Ignored if a newer socket already took over. */
 	detach(runnerId: string, socket: RunnerSocket): void {
 		if (this.connections.get(runnerId)?.socket !== socket) return;

@@ -38,7 +38,7 @@ export function registerScreenRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const body = c.req.valid("json");
-		if (body.container !== undefined && !isValidContainerSlug(body.container)) throw new RequestError(400, "invalid_container", "Invalid container.");
+		if (body.container !== undefined && !isValidContainerSlug(body.container)) throw new RequestError(400, "invalid_container", "Invalid project.");
 		if (body.mode === "url" && !/^https?:\/\//i.test(body.url ?? "")) throw new RequestError(400, "invalid_url", "Enter an http(s) URL to capture.");
 
 		await limiter.hit(`screenshot:${scope.auth.user.id}`, LIMITS.screenshot);

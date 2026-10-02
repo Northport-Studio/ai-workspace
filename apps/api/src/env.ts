@@ -25,12 +25,20 @@ const EnvSchema = z.object({
 	WEB_ORIGINS: csv("http://localhost:5173"),
 	DATABASE_URL: optional,
 	MASTER_KEY_PATH: z.string().default("./.data/master.key"),
+	/** The master key itself, base64 (32 bytes). For hosts with no persistent disk; wins over MASTER_KEY_PATH. */
+	MASTER_KEY: optional,
 	COOKIE_DOMAIN: optional,
 	/** Set when the API sits behind a reverse proxy that sets X-Forwarded-For. */
 	TRUST_PROXY: bool(false),
 	REQUIRE_EMAIL_VERIFICATION: bool(false),
 	ADMIN_EMAILS: csv(""),
-	EMAIL_TRANSPORT: z.string().default("console"),
+	/** `console` (logged, not delivered), `smtp` or `resend`. */
+	EMAIL_TRANSPORT: z.enum(["console", "smtp", "resend"]).default("console"),
+	/** The sender, e.g. `Yard <yard@example.com>`. Required for `smtp` and `resend`. */
+	EMAIL_FROM: optional,
+	/** `smtp://user:pass@host:587` or `smtps://user:pass@host:465`. */
+	SMTP_URL: optional,
+	RESEND_API_KEY: optional,
 	S3_ENDPOINT: optional,
 	S3_REGION: z.string().default("auto"),
 	S3_BUCKET: optional,

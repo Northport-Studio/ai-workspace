@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-	import { Banner, Composer, ContextChips, ModelPicker, Popover, SidebarToggle } from "@yard/shared/ui";
+	import { Banner, Composer, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
@@ -103,7 +103,7 @@
 	/** Why nothing can be sent, or null when it can. */
 	const blocked = $derived(
 		chat.deleted
-			? "This container was deleted. Its chat is read-only."
+			? "This project was deleted. Its chat is read-only."
 			: workspace.role === "viewer"
 				? "Viewers can read the chat but not send messages."
 				: workspace.status !== "ready"
@@ -115,8 +115,8 @@
 
 	const intro = $derived(
 		scope
-			? `Container agent for "${scope.title}". I work only inside this container's worktrees.`
-			: "Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each container has its own agent and chat.",
+			? `Project agent for "${scope.title}". I work only inside this project's worktrees.`
+			: "Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat.",
 	);
 
 	const queued = $derived(
@@ -127,6 +127,11 @@
 			removable: item.author.id === me || session.isOwner,
 		})),
 	);
+
+	// A project's conversation can be put on the workspace canvas as a chat-log block. Nothing does that by itself.
+	const hasLog = $derived(!!scopeContainer?.chatLogBlockId);
+	const exporting = $derived(!!scopeContainer && !!session.containerState?.isBusy(scopeContainer.id, "chatlog"));
+	const canExport = $derived(!!scopeContainer && session.canEdit);
 
 	function removeChip(id: string) {
 		chat.removeContext(id);
@@ -142,8 +147,16 @@
 <aside aria-label="Chat" class="flex min-h-0 flex-none flex-col bg-surface" style="width:{width}" data-sidebar="right" data-chat-status={chat.status} data-chat-id={chat.id}>
 	<div class="flex flex-none items-center gap-[8px] border-b border-line-faint py-[7px] pl-[12px] pr-[10px]" data-chat-header>
 		<span class="text-[12.5px] font-semibold">Chat</span>
-		<span class="min-w-0 truncate rounded-[5px] bg-hover px-[7px] py-[2px] font-mono text-[10.5px] text-fg-3" data-chat-scope>{scope ? `container agent · ${scope.title}` : `workspace agent · ${workspace.name}`}</span>
+		<span class="min-w-0 truncate rounded-[5px] bg-hover px-[7px] py-[2px] font-mono text-[10.5px] text-fg-3" data-chat-scope>{scope ? `project agent · ${scope.title}` : `workspace agent · ${workspace.name}`}</span>
 		<span class="flex-1"></span>
+		{#if canExport && scopeContainer}
+			{@const target = scopeContainer}
+			<span data-chat-log-button={hasLog ? "show" : "add"}>
+				<IconButton label={hasLog ? "Show chat log on canvas" : "Add chat log to canvas"} size={26} disabled={exporting} onclick={() => void session.chatLogToCanvas(target.id)}>
+					{#if exporting}<Spinner size={9} />{:else}<Icon name={hasLog ? "expand" : "upload"} size={13} />{/if}
+				</IconButton>
+			</span>
+		{/if}
 		<SidebarToggle side="right" label="Hide chat" open onclick={onhide} />
 	</div>
 
@@ -163,10 +176,10 @@
 		{#if blocked}
 			<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" role="note" data-chat-blocked>{blocked}</p>
 		{/if}
-		<ContextChips chips={chat.context} emptyText={scope ? "whole container · select cards to focus" : "whole workspace · select blocks to focus"} onremove={removeChip} />
+		<ContextChips chips={chat.context} emptyText={scope ? "whole project · select cards to focus" : "whole workspace · select blocks to focus"} onremove={removeChip} />
 		<Composer
 			value={chat.draft}
-			placeholder={blocked ? "Chat is read-only" : "Ask about the workspace or the open container…"}
+			placeholder={blocked ? "Chat is read-only" : "Ask about the workspace or the open project…"}
 			working={chat.running && blocked === null}
 			disabled={blocked !== null}
 			modelLabel={agent.label}

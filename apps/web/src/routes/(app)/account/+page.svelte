@@ -2,8 +2,8 @@
 	import { onMount, tick } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AgentAccountRow, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogHeader, EmptyState, Menu, MenuItem, Modal, Pill, SettingRow, Skeleton, TextField } from "@yard/shared/ui";
-	import { type AgentAccount, AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
+	import { AgentAccountRow, AgentAddPanel, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogHeader, EmptyState, Menu, MenuItem, Modal, Pill, SettingRow, Skeleton, TextField } from "@yard/shared/ui";
+	import { type AgentAccount, AgentAccountsState, API_KEY_HINT } from "#lib/state/agent-accounts.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { githubResultText, GithubState } from "#lib/state/github.svelte.ts";
 	import { copyText, LAST_ORG_KEY } from "#lib/state/nav.ts";
@@ -47,6 +47,13 @@
 		const name = agents.loginAgentName;
 		await agents.cancel();
 		toasts.show(`Signed in to ${name}`);
+	}
+
+	/** The key is sent and forgotten; what is said afterwards names the agent, never the key. */
+	async function submitKey() {
+		const replacing = agents.adding?.replace;
+		const account = await agents.submitKey();
+		if (account) toasts.show(replacing ? `Replaced the key of ${account.label}` : `${agents.agentName(account.provider)} now has an API key`);
 	}
 
 	async function useAccount(account: AgentAccount) {
@@ -168,11 +175,11 @@
 			{#if addOpen}
 				<Menu anchor={addAnchor} placement="bottom-end" width={220} label="Add agent" onclose={() => (addOpen = false)}>
 					{#each agents.catalog as agent (agent.provider)}
-						<MenuItem onselect={() => agents.add(agent.provider)}>{agent.name}</MenuItem>
+						<MenuItem onselect={() => agents.startAdd(agent.provider)}>{agent.name}</MenuItem>
 					{/each}
 				</Menu>
 			{/if}
-			{#if agents.error && !agents.login}
+			{#if agents.error && !agents.login && !agents.adding}
 				<Banner tone="red">
 					{agents.error}
 					{#snippet action()}{#if !agents.loaded || agents.catalog.length === 0}<Button variant="outline" size="xs" onclick={() => agents.load()}>Try again</Button>{/if}{/snippet}
@@ -185,7 +192,7 @@
 				</div>
 			{:else if agents.accounts.length === 0}
 				<div data-agent-list>
-					<EmptyState class="rounded-[12px]! p-[16px]! text-[13px]!" title="No agents connected">Add Claude Code, Codex or Cursor and sign in once. Chats and containers then run with your account.</EmptyState>
+					<EmptyState class="rounded-[12px]! p-[16px]! text-[13px]!" title="No agents connected">Add Claude Code, Codex or Cursor: sign in once, or paste an API key. Chats and projects then run with your account.</EmptyState>
 				</div>
 			{:else}
 				<ul class="m-0 flex list-none flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[2px]" data-agent-list>
@@ -195,9 +202,11 @@
 								agentName={agents.agentName(account.provider)}
 								label={account.label}
 								status={account.status}
+								auth={account.auth}
 								active={account.isActive}
 								busy={agents.busy}
 								onsignin={() => agents.signIn(account.id)}
+								onreplace={() => agents.startReplace(account)}
 								onuse={() => useAccount(account)}
 								onremove={() => (removing = account)}
 							/>
@@ -238,11 +247,35 @@
 	</Modal>
 {/if}
 
+{#if agents.adding}
+	{@const adding = agents.adding}
+	{@const agentName = agents.agentName(adding.provider)}
+	{@const title = adding.replace ? `Replace the key of ${adding.replace.label}` : `Add ${agentName}`}
+	<Modal label={title} width={adding.replace ? 440 : 580} onclose={() => agents.cancelAdd()}>
+		<DialogHeader {title} description={adding.replace ? "The new key takes the old one's place. The old key is deleted from Yard." : "Sign in with your account, or let it run on an API key."} />
+		<DialogBody>
+			<div class="pb-[8px] pt-[6px]">
+				<AgentAddPanel
+					{agentName}
+					keyHint={API_KEY_HINT[adding.provider] ?? ""}
+					apiKey={agents.apiKey}
+					error={agents.keyError}
+					busy={agents.busy}
+					oninput={(v) => agents.setApiKey(v)}
+					onsubmit={submitKey}
+					onsignin={adding.replace ? undefined : () => agents.signInInstead()}
+					oncancel={() => agents.cancelAdd()}
+				/>
+			</div>
+		</DialogBody>
+	</Modal>
+{/if}
+
 {#if removing}
 	<ConfirmDialog
 		tone="danger"
 		title={`Remove ${removing.label}?`}
-		body={`Yard deletes the stored sign-in for ${agents.agentName(removing.provider)}. Chats and containers can no longer run with this account until you add it again.`}
+		body={`Yard deletes the stored ${removing.auth === "api_key" ? "key" : "sign-in"} for ${agents.agentName(removing.provider)}. Chats and projects can no longer run with this account until you add it again.`}
 		confirmLabel="Remove"
 		busy={removeBusy}
 		onconfirm={confirmRemove}

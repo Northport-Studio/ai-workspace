@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
@@ -117,6 +117,22 @@ describe("agent accounts", () => {
 		expect(JSON.stringify(secrets)).not.toContain("fake-oauth-token");
 		expect(secrets.some((s) => s.name === `agent:${accountId}`)).toBe(true);
 	}, 90_000);
+
+	test("an API key is an account too: ready at once, sealed, and handed to the turn instead of a sign-in", async () => {
+		const key = "sk-ant-api03-not-a-real-key-0123456789";
+		const account = await alex.json<AgentAccount>("/v1/agent-accounts", { json: { provider: "claude", apiKey: key } });
+		expect(account).toMatchObject({ provider: "claude", auth: "api_key", status: "active", isActive: true, label: "Claude API key" });
+		expect(JSON.stringify(account)).not.toContain(key);
+		expect(JSON.stringify(await stack.api.deps.db.query.secret.findMany())).not.toContain(key);
+		const resolved = await stack.api.deps.agents.resolve(alex.id, { provider: "claude" });
+		expect(resolved).toMatchObject({ provider: "claude", apiKey: key, credentials: undefined });
+		// There is nothing to sign in, and a key with a space in it is not a key.
+		expect((await alex.request(`/v1/agent-accounts/${account.id}/login`, { json: {} })).status).toBe(409);
+		expect((await alex.request("/v1/agent-accounts", { json: { provider: "codex", apiKey: "has a space in it, clearly" } })).status).toBe(400);
+		expect((await mallory.request(`/v1/agent-accounts/${account.id}`, { method: "DELETE" })).status).toBe(404);
+		expect((await alex.request(`/v1/agent-accounts/${account.id}`, { method: "DELETE" })).status).toBe(200);
+		await expect(stack.api.deps.agents.resolve(alex.id, { provider: "claude" })).rejects.toThrow();
+	});
 
 	test("accounts are private to their owner; a sign-in can be abandoned", async () => {
 		expect((await mallory.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts).toEqual([]);
@@ -251,7 +267,12 @@ describe("containers", () => {
 		// Its frame is on the workspace canvas, linked to the note, with the chat log beside it.
 		const blocks = await workspaceDoc<ReturnType<typeof readBlocks>>((doc) => readBlocks(doc));
 		expect(blocks.find((b) => b.id === created.blockId)).toMatchObject({ type: "container", containerId: created.id, slug: "bulk-select", links: [noteId] });
-		expect(blocks.some((b) => b.type === "chatlog" && b.containerId === created.id)).toBe(true);
+		// The conversation is not put on the canvas by itself; exporting it places one chat-log block, once.
+		expect(blocks.some((b) => b.type === "chatlog")).toBe(false);
+		const exported = await alex.json<Container>(`/v1/containers/${created.id}/chat-log-block`, { method: "POST" });
+		expect(exported.chatLogBlockId).toBeTruthy();
+		expect((await alex.json<Container>(`/v1/containers/${created.id}/chat-log-block`, { method: "POST" })).chatLogBlockId).toBe(exported.chatLogBlockId);
+		expect((await workspaceDoc<ReturnType<typeof readBlocks>>((doc) => readBlocks(doc))).filter((b) => b.type === "chatlog" && b.containerId === created.id).length).toBe(1);
 
 		await until(async () => (await container(created.id)).status === "draft", 30_000, "the spec draft");
 		first = await container(created.id);
@@ -410,6 +431,52 @@ describe("containers", () => {
 
 		await alex.json(`/v1/workspaces/${wsId}/fs/file?scope=worktree&container=${created.slug}&repo=atlas&path=notes.txt`, { method: "PUT", json: { content: "unsaved\n" } });
 		expect((await alex.request(`/v1/containers/${created.id}`, { method: "DELETE" })).status).toBe(409);
+
+		// What was made in a task can be taken into the workspace (and workspace files brought in) before it is put away.
+		await alex.json(`/v1/workspaces/${wsId}/fs/file?scope=container&container=${created.slug}&path=out/result.md`, { method: "PUT", json: { content: "# Result\n" } });
+		const copied = await alex.json<{ path: string; files: number }>(`/v1/workspaces/${wsId}/fs/transfer`, { json: { from: { scope: "container", container: created.slug, path: "out/result.md" }, to: { scope: "workspace" } } });
+		expect(copied).toEqual({ path: "uploads/result.md", files: 1 });
+		expect(readFileSync(join(home, "uploads", "result.md"), "utf8")).toBe("# Result\n");
+		expect(existsSync(join(dir(created.slug), "out", "result.md"))).toBe(true);
+		// A second copy does not overwrite the first, and a whole directory can go the other way and be moved.
+		expect((await alex.json<{ path: string }>(`/v1/workspaces/${wsId}/fs/transfer`, { json: { from: { scope: "container", container: created.slug, path: "out/result.md" }, to: { scope: "workspace" } } })).path).toBe("uploads/result-2.md");
+		const moved = await alex.json<{ path: string; files: number }>(`/v1/workspaces/${wsId}/fs/transfer`, { json: { from: { scope: "workspace", path: "uploads/result-2.md" }, to: { scope: "container", container: created.slug }, dir: "inbox", move: true } });
+		expect(moved).toEqual({ path: "inbox/result-2.md", files: 1 });
+		expect(existsSync(join(home, "uploads", "result-2.md"))).toBe(false);
+		expect((await alex.request(`/v1/workspaces/${wsId}/fs/transfer`, { json: { from: { scope: "container", container: created.slug, path: "../../etc/passwd" }, to: { scope: "workspace" } } })).status).toBe(400);
+		expect((await hannah.request(`/v1/workspaces/${wsId}/fs/transfer`, { json: { from: { scope: "container", container: created.slug, path: "out/result.md" }, to: { scope: "workspace" } } })).status).toBe(403);
+
+		// Closing: refused while a worktree holds work that is nowhere else; then it is archived, not deleted.
+		const refusedClose = await alex.request(`/v1/containers/${created.id}/close`, { method: "POST" });
+		expect([refusedClose.status, ((await refusedClose.json()) as { code: string }).code]).toEqual([409, "unpushed_changes"]);
+		const closed = await alex.json<Container>(`/v1/containers/${created.id}/close?force=true`, { method: "POST" });
+		expect(closed.closedAt).toBeTruthy();
+		expect(existsSync(dir(created.slug))).toBe(false);
+		expect(readFileSync(join(home, ".archived", created.slug, "out", "result.md"), "utf8")).toBe("# Result\n");
+		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers.some((c) => c.id === created.id)).toBe(false);
+		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers.map((c) => c.id)).toEqual([created.id]);
+		expect((await workspaceDoc<ReturnType<typeof readBlocks>>((doc) => readBlocks(doc))).some((b) => b.type === "container" && b.containerId === created.id)).toBe(false);
+		expect((await alex.json<Container>(`/v1/containers/${created.id}`)).closedAt).toBeTruthy();
+		for (const res of [await say(alex, created.chatId, "still there?"), await alex.request(`/v1/containers/${created.id}/start`, { json: {} })]) {
+			expect([res.status, ((await res.json()) as { code: string }).code]).toEqual([409, "container_closed"]);
+		}
+		// A closed project can also be deleted for good; its archived directory goes to trash with it.
+		const scrap = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Scratch pad" } });
+		await until(async () => (await container(scrap.id)).status === "draft", 30_000, "the scratch draft");
+		await alex.json(`/v1/containers/${scrap.id}/close`, { method: "POST" });
+		expect(existsSync(join(home, ".archived", scrap.slug))).toBe(true);
+		expect((await alex.request(`/v1/containers/${scrap.id}`, { method: "DELETE" })).status).toBe(200);
+		expect(existsSync(join(home, ".archived", scrap.slug))).toBe(false);
+		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers.map((c) => c.id)).toEqual([created.id]);
+
+		// Reopening brings back the directory, the worktree on its branch, and the frame on the canvas.
+		const reopened = await alex.json<Container>(`/v1/containers/${created.id}/reopen`, { method: "POST" });
+		expect(reopened).toMatchObject({ closedAt: null, status: "draft" });
+		expect(reopened.blockId).toBeTruthy();
+		expect(readFileSync(join(dir(created.slug), "spec.md"), "utf8")).toContain("# Upload flow");
+		expect(await git(join(dir(created.slug), "atlas"), "branch", "--show-current")).toBe(`ctr/${created.slug}`);
+		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers).toEqual([]);
+
 		expect((await alex.request(`/v1/containers/${created.id}?force=true`, { method: "DELETE" })).status).toBe(200);
 		expect(existsSync(dir(created.slug))).toBe(false);
 		expect(existsSync(join(home, "repos", "atlas", ".git"))).toBe(true);

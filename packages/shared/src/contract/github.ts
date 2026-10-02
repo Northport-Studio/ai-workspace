@@ -85,6 +85,18 @@ export const FsQuery = z.object({
 });
 export type FsQuery = z.infer<typeof FsQuery>;
 
+/** Copies or moves a file or a directory from one root to another: out of a task into the workspace, or back. */
+export const TransferBody = z
+	.object({
+		from: FsQuery.extend({ path: z.string().min(1).max(1000) }),
+		to: FsQuery,
+		/** Directory under the destination root to put it in. Default: `uploads`. */
+		dir: z.string().max(400).optional(),
+		move: z.boolean().default(false),
+	})
+	.meta({ id: "TransferBody" });
+export const TransferResult = z.object({ path: z.string(), files: z.number().int() }).meta({ id: "TransferResult" });
+
 export const FileList = z.object({ files: z.array(z.string()), truncated: z.boolean() }).meta({ id: "FileList" });
 export const FileContent = z
 	.object({ path: z.string(), content: z.string(), binary: z.boolean(), size: z.number(), truncated: z.boolean() })

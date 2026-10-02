@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
+import { PREVIEW_FIXTURE, servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
 import { blockWith, boxOf, byId, CANVAS_READY, caretToEnd, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
@@ -13,17 +14,25 @@ let alex: Page;
 let hannah: Page;
 /** The canvas area on screen (the same for both: same window, same sidebars). */
 let area: { x: number; y: number; width: number; height: number };
-const ids = { brief: "", questions: "", thread: "", rules: "", repo: "", code: "", container: "", chatlog: "" };
-/** How many blocks are on the canvas itself by now (the seed puts eight there). */
-let onCanvas = 8;
+const ids = { brief: "", questions: "", thread: "", rules: "", repo: "", code: "", container: "" };
+/** How many blocks are on the canvas itself by now. The seed puts seven there; a project made by an API that still adds a chat-log block makes it eight. */
+let onCanvas = 7;
+/** A web page for link blocks to read: the runner (in this process) and the browsers can both reach it. */
+let site: ReturnType<typeof servePreviewFixture>;
+/** An address on that page's server as a link block shows it: without the scheme. */
+const shown = (path: string) => `${site.url.replace("http://", "")}${path}`;
 
 beforeAll(async () => {
+	site = servePreviewFixture();
 	e2e = await startE2E();
 	alex = await openCanvas(e2e, "alex", WIDE);
 	hannah = await openCanvas(e2e, "hannah", WIDE);
 	area = await boxOf(alex.locator("[data-canvas]"));
 }, 120_000);
-afterAll(() => e2e?.stop());
+afterAll(async () => {
+	await e2e?.stop();
+	await site?.stop();
+});
 
 const both = () => [alex, hannah];
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
@@ -92,8 +101,11 @@ describe("the workspace canvas, shared by two people", () => {
 	test(
 		"both see the seeded blocks, each kind drawn as itself",
 		journey("canvas-seeded", both, async () => {
+			// A project no longer comes with a chat-log block of its own; a canvas that has one counts it.
+			await until("the seeded blocks are on the canvas", () => topCount(alex), (n) => n >= 7);
+			onCanvas = 7 + (await blockWith(alex, "CHAT LOG").count());
 			for (const page of both()) {
-				await until("eight blocks on the canvas", () => topCount(page), (n) => n === onCanvas);
+				await until("the seeded blocks on the canvas", () => topCount(page), (n) => n === onCanvas);
 				for (const text of ["Bulk select in the asset library", "Open questions", "Support thread #4471", "UI rules"]) expect(await blockWith(page, text).isVisible()).toBe(true);
 			}
 			ids.brief = await idOf(alex, "Teams with big libraries");
@@ -103,8 +115,7 @@ describe("the workspace canvas, shared by two people", () => {
 			ids.repo = await idOf(alex, "Explore & extract files");
 			ids.code = await idOf(alex, "FILE · RO");
 			ids.container = await idOf(alex, "drop to link");
-			ids.chatlog = await idOf(alex, "CHAT LOG");
-			expect(new Set(Object.values(ids)).size).toBe(8);
+			expect(new Set(Object.values(ids)).size).toBe(7);
 			expect(ids.brief).toBe(e2e.seeded.blocks!.brief);
 			expect(ids.thread).toBe(e2e.seeded.blocks!.thread);
 
@@ -117,13 +128,13 @@ describe("the workspace canvas, shared by two people", () => {
 				for (const part of ["REPO", "northport/atlas", "read-only on the workspace", "2 highlight(s)", "Explore & extract files"]) expect(repo).toContain(part);
 				const code = await byId(page, ids.code).innerText();
 				for (const part of ["FILE · RO", "apps/web/src/users/BulkActionBar.tsx", ":1–14", "from northport/atlas"]) expect(code).toContain(part);
-				const container = await byId(page, ids.container).innerText();
-				for (const part of ["CONTAINER", "Bulk select for assets", "DRAFT", "1 worktree(s)", "NOTE · LINKED", "LINK · LINKED", "drop to link"]) expect(container).toContain(part);
-				const chat = await byId(page, ids.chatlog).innerText();
-				for (const part of ["CHAT LOG", "Bulk select for assets", "2 msgs"]) expect(chat).toContain(part);
-				// The two blocks the container was made from carry its badge.
-				expect(await byId(page, ids.brief).innerText()).toContain("IN 1 CONTAINER");
-				expect(await byId(page, ids.thread).innerText()).toContain("IN 1 CONTAINER");
+				// The project's frame shows the project's own canvas: the two blocks it was made from, marked as linked.
+				const container = await until("the frame shows the project's canvas", () => byId(page, ids.container).innerText(), (t) => t.includes("PROJECT CANVAS · 2 BLOCKS"));
+				for (const part of ["PROJECT", "Bulk select for assets", "DRAFT", "1 worktree(s)", "Bulk select in the asset library", "Support thread #4471", "drop to link"]) expect(container).toContain(part);
+				expect(await byId(page, ids.container).locator("[data-project-item] [data-linked]").count()).toBe(2);
+				// The two blocks the project was made from carry its badge.
+				expect(await byId(page, ids.brief).innerText()).toContain("IN 1 PROJECT");
+				expect(await byId(page, ids.thread).innerText()).toContain("IN 1 PROJECT");
 				// The repo → file edge is drawn.
 				expect(await page.locator("[data-canvas-layer] > svg path").count()).toBeGreaterThanOrEqual(1);
 				// Frames sit under ordinary blocks.
@@ -200,10 +211,10 @@ describe("the workspace canvas, shared by two people", () => {
 		"+ Block adds a note, Delete removes it, undo brings it back; one person's undo leaves the other's work alone",
 		journey("canvas-add-delete-undo", both, async () => {
 			const before = await topCount(alex);
+			const known = new Set((await layout(alex)).map((entry) => entry.split("@")[0]!));
 			await tools(alex).getByRole("button", { name: "+ Block" }).click();
 			await until("alex has a new block", () => topCount(alex), (n) => n === before + 1);
 			await until("hannah has a new block", () => topCount(hannah), (n) => n === before + 1);
-			const known = new Set(Object.values(ids));
 			const added = (await layout(alex)).map((entry) => entry.split("@")[0]!).find((id) => !known.has(id))!;
 			expect(await selectionOf(alex)).toEqual([added]);
 
@@ -245,13 +256,13 @@ describe("the workspace canvas, shared by two people", () => {
 			// The other person sees an outline around it.
 			await until("hannah sees what alex selected", () => hannah.locator("[data-canvas] > span.border-2").count(), (n) => n === 1);
 
-			await byId(alex, ids.chatlog).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
-			expect(await selectionOf(alex)).toEqual([ids.thread, ids.chatlog].sort());
-			// No action bar for more than one block, and a chat log is not context.
+			await byId(alex, ids.container).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
+			expect(await selectionOf(alex)).toEqual([ids.thread, ids.container].sort());
+			// No action bar for more than one block, and a project's frame is not context.
 			expect(await alex.getByRole("toolbar", { name: "Block actions" }).count()).toBe(0);
 			expect(await selectionBar(alex)).toContain("SELECTION · 1 BLOCK");
 			expect(await selectionBar(alex)).not.toContain("SELECTION · 1 BLOCKS");
-			await byId(alex, ids.chatlog).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
+			await byId(alex, ids.container).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
 			expect(await selectionOf(alex)).toEqual([ids.thread]);
 
 			await alex.keyboard.press("Control+a");
@@ -345,7 +356,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.mouse.move(target.x + target.width / 2, target.y + target.height - 50, { steps: 14 });
 			await alex.mouse.up();
 			await dialog.waitFor({ timeout: 5000 });
-			await dialog.getByRole("button", { name: "Move into context" }).click();
+			await dialog.getByRole("button", { name: "Move into group" }).click();
 			for (const page of both()) {
 				await until("the note left the canvas", () => topCount(page), (n) => n === before - 1);
 				await until("the context has three tiles", () => tiles(page, ids.rules), (t) => t.length === 3 && t.some((x) => x.includes("Open questions")));
@@ -377,12 +388,12 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(await alex.locator("[data-repo-explorer]").count()).toBe(0);
 
 			// A placeholder that has nothing attached yet moves like any block: by its label row and by its buttons.
-			await tools(alex).getByRole("button", { name: "Context" }).click();
-			const setup = blockWith(alex, "Add a context");
+			await tools(alex).getByRole("button", { name: "Group" }).click();
+			const setup = blockWith(alex, "Add a group");
 			await setup.waitFor({ timeout: 5000 });
 			const setupId = (await setup.getAttribute("data-bid"))!;
 			const placed = await posOf(alex, setupId);
-			const label = await boxOf(setup.getByText("Add a context"));
+			const label = await boxOf(setup.getByText("Add a group"));
 			await drag(alex, { x: label.x + 20, y: label.y + 6 }, { x: label.x + 50, y: label.y + 26 });
 			expect(await posOf(alex, setupId)).toEqual({ x: placed.x + 30, y: placed.y + 20 });
 			const create = await boxOf(setup.getByRole("button", { name: "Create" }));
@@ -561,7 +572,7 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
-		"a block dragged out of a context is a block on the canvas again, for both; a click on its tile still opens it",
+		"a block dragged out of a group is, once that is confirmed, a block on the canvas again, for both; a click on its tile still opens it",
 		journey("canvas-drag-out-of-context", both, async () => {
 			await alex.keyboard.press("Escape");
 			const before = await topCount(alex);
@@ -593,11 +604,16 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.mouse.move(from.x + 40, from.y + 30, { steps: 2 });
 			await alex.mouse.move(free.x, free.y, { steps: 12 });
 			const ghost = alex.locator("[data-drop-ghost]");
-			await until("the ghost says what letting go does", () => ghost.innerText().catch(() => ""), (t) => t.includes("Tokens only") && t.includes("Release to put it on the canvas"));
+			await until("the ghost says what letting go does", () => ghost.innerText().catch(() => ""), (t) => t.includes("Tokens only") && t.includes("Release to take it out onto the canvas"));
 			// Nothing has moved yet for the other person.
 			expect(await topCount(hannah)).toBe(before);
 			await alex.mouse.up();
 			expect(await ghost.count()).toBe(0);
+			// Leaving a group is asked first (the journey of that question is in `groups.test.ts`).
+			const leave = alex.getByRole("dialog", { name: 'Take "Tokens only" out of "UI rules"?' });
+			await leave.waitFor({ timeout: 5000 });
+			expect(await topCount(alex)).toBe(before);
+			await leave.getByRole("button", { name: "Take out" }).click();
 			for (const page of both()) {
 				await until("the note is on the canvas again", () => topCount(page), (n) => n === before + 1);
 				await until("the context has one tile fewer", () => tiles(page, ids.rules), (t) => t.length === 2 && !t.some((x) => x.includes("Tokens only")));
@@ -623,12 +639,12 @@ describe("the workspace canvas, shared by two people", () => {
 		"the link tool, pasted markdown and a pasted address become blocks for both",
 		journey("canvas-adding", both, async () => {
 			await tools(alex).getByRole("button", { name: "Link" }).click();
-			await alex.locator("input[name='link-url']").fill("example.com/design");
+			await alex.locator("input[name='link-url']").fill(`${site.url}/article?design`);
 			await alex.locator("input[name='link-title']").fill("Design doc");
 			await alex.getByRole("button", { name: "Add link" }).click();
 			for (const page of both()) {
 				await blockWith(page, "Design doc").waitFor({ timeout: 5000 });
-				expect(await blockWith(page, "Design doc").innerText()).toContain("example.com/design");
+				expect(await blockWith(page, "Design doc").innerText()).toContain(shown("/article?design"));
 			}
 
 			// Paste: the canvas has focus, no field does.
@@ -647,15 +663,77 @@ describe("the workspace canvas, shared by two people", () => {
 				await note.waitFor({ timeout: 5000 });
 				await until("the pasted markdown is parsed", async () => [await note.locator("h2").allInnerTexts(), await note.locator("strong").allInnerTexts(), await note.locator("li").count()], (v) => JSON.stringify(v) === JSON.stringify([["Pasted heading"], ["bold"], 2]));
 			}
-			await paste("https://example.org/pasted-link");
+			await paste(`${site.url}/article?pasted`);
 			for (const page of both()) {
-				const link = blockWith(page, "example.org/pasted-link");
+				const link = blockWith(page, shown("/article?pasted"));
 				await link.waitFor({ timeout: 5000 });
 				expect(await link.innerText()).toContain("LINK");
 			}
 			// The link, the pasted note and the pasted address.
 			onCanvas += 3;
 
+		}),
+		90_000,
+	);
+
+	test(
+		"a link block picks up its page's preview: a typed title stays, one Undo takes a new link away, and it can be read again",
+		journey("canvas-link-preview", both, async () => {
+			const card = (page: Page, text: string) => {
+				const block = blockWith(page, text);
+				return Promise.all([block.locator("[data-link-site]").innerText(), block.locator("[data-link-title]").innerText(), block.locator("[data-link-description]").innerText()]).catch(() => null);
+			};
+			// The link made with a title of its own keeps it; the pasted address had none and takes the page's.
+			for (const page of both()) {
+				await until("the titled link shows its page", () => card(page, shown("/article?design")), (v) => JSON.stringify(v) === JSON.stringify([PREVIEW_FIXTURE.site, "Design doc", PREVIEW_FIXTURE.description]));
+				await until("the pasted link shows its page", () => card(page, shown("/article?pasted")), (v) => JSON.stringify(v) === JSON.stringify([PREVIEW_FIXTURE.site, PREVIEW_FIXTURE.title, PREVIEW_FIXTURE.description]));
+			}
+			// The picture comes from the page's own server: asked for late, without a referrer. At the default size the card stays compact and shows none.
+			const cover = blockWith(alex, shown("/article?pasted")).locator("[data-link-cover] img");
+			expect(await cover.evaluate((img) => [img.getAttribute("src"), img.getAttribute("referrerpolicy"), img.getAttribute("loading")])).toEqual([`${site.url}/cover.png`, "no-referrer", "lazy"]);
+			expect(await cover.isVisible()).toBe(false);
+			// Made wider, the block has room for it.
+			const pasted = await idOf(alex, shown("/article?pasted"));
+			const east = await gripOf(alex, pasted, "right edge");
+			await drag(alex, east, { x: east.x + 140, y: east.y });
+			for (const page of both()) await until("the cover shows", () => byId(page, pasted).locator("[data-link-cover] img").evaluate((img) => (img as HTMLImageElement).naturalWidth > 0 && img.getBoundingClientRect().height > 60), Boolean, 10_000);
+			// Back to the size it had (the taller card would lie over its neighbour for the rest of the journey).
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("the card is compact again", () => byId(page, pasted).locator("[data-link-cover] img").isVisible(), (visible) => !visible);
+
+			// An address dragged in from another window becomes a link block where it is let go, and reads its page too.
+			const free = await emptySpot(alex);
+			await alex.evaluate(
+				({ url, x, y }) => {
+					const data = new DataTransfer();
+					data.setData("text/uri-list", `# dragged from elsewhere\r\n${url}`);
+					data.setData("text/plain", url);
+					const root = document.querySelector("[data-canvas]")!;
+					const init = { dataTransfer: data, clientX: x, clientY: y, bubbles: true, cancelable: true };
+					if (root.dispatchEvent(new DragEvent("dragover", init))) throw new Error("the canvas does not take a dragged address");
+					root.dispatchEvent(new DragEvent("drop", init));
+				},
+				{ url: `${site.url}/article?undone`, ...free },
+			);
+			for (const page of both()) await until("the dropped link shows its page", () => card(page, shown("/article?undone")), (v) => v?.[1] === PREVIEW_FIXTURE.title);
+			const dropped = await boxOf(blockWith(alex, shown("/article?undone")));
+			expect(Math.abs(dropped.x - free.x)).toBeLessThan(40);
+			expect(Math.abs(dropped.y - free.y)).toBeLessThan(40);
+			// A new link and its preview are one step: Undo once and the block is gone, for both.
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("the third link is gone", () => page.locator(TOP, { hasText: shown("/article?undone") }).count(), (n) => n === 0);
+
+			// The page changed: "Refresh preview" reads it again. The title that was typed still stays.
+			site.page.description = "Rewritten after launch: what changed and why.";
+			try {
+				const design = await idOf(alex, "Design doc");
+				await byId(alex, design).click({ position: { x: 100, y: 12 } });
+				await byId(alex, design).getByRole("toolbar", { name: "Block actions" }).getByRole("button", { name: "Refresh preview" }).click();
+				for (const page of both()) await until("the refreshed link", () => card(page, shown("/article?design")), (v) => JSON.stringify(v) === JSON.stringify([PREVIEW_FIXTURE.site, "Design doc", "Rewritten after launch: what changed and why."]));
+			} finally {
+				site.page.description = PREVIEW_FIXTURE.description;
+			}
+			expect(await topCount(alex)).toBe(onCanvas);
 		}),
 		90_000,
 	);
@@ -877,7 +955,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
 			await until("the read-only pill", () => hannah.locator("[data-canvas-status]").innerText().catch(() => ""), (t) => t.includes("Read-only"));
-			for (const name of ["+ Block", "Upload", "Link", "Repo", "Context"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
+			for (const name of ["+ Block", "Upload", "Link", "Repo", "Group"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
 			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
 
 			// She can select and look, not move, delete, edit or resize.

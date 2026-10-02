@@ -49,7 +49,7 @@ const base = {
 	w: z.number(),
 	/** Unset means "as tall as the content". */
 	h: z.number().optional(),
-	/** Context this block was moved into; it is then shown inside that context, not on the canvas. */
+	/** The group (a `context` block) this block was moved into; it is then shown inside that group, not on the canvas. Groups can sit in groups. */
 	parent: BlockId.optional(),
 	/** Display name of whoever created it. */
 	by: z.string().optional(),
@@ -71,7 +71,17 @@ export const NoteBlock = z.object({
 });
 export const ImageBlock = z.object({ ...base, type: z.literal("image"), title: z.string(), /** Path under the workspace home, e.g. `uploads/sketch.png`. */ file: BlockPath, uploading: z.boolean().optional() });
 export const FileBlock = z.object({ ...base, type: z.literal("file"), title: z.string(), file: BlockPath, size: z.number().optional(), mime: z.string().optional(), uploading: z.boolean().optional() });
-export const LinkBlock = z.object({ ...base, type: z.literal("link"), title: z.string(), url: z.string() });
+export const LinkBlock = z.object({
+	...base,
+	type: z.literal("link"),
+	title: z.string(),
+	url: z.string(),
+	/** What the page says about itself, fetched once inside the workspace's box (`POST …/link-preview`). */
+	description: z.string().max(400).optional(),
+	/** Preview image: an absolute http(s) URL on the page's own site. */
+	image: z.string().max(2000).regex(/^https?:\/\//).optional().catch(undefined),
+	site: z.string().max(80).optional(),
+});
 export const RepoBlock = z.object({
 	...base,
 	type: z.literal("repo"),
@@ -93,6 +103,7 @@ export const CodeBlock = z.object({
 	from: z.number().int().optional(),
 	to: z.number().int().optional(),
 });
+/** A group, as the product calls it. The type keeps its first name. */
 export const ContextBlock = z.object({ ...base, type: z.literal("context"), title: z.string(), /** Set when imported from another workspace. */ source: z.string().optional() });
 export const ContainerBlock = z.object({
 	...base,
@@ -185,7 +196,7 @@ export function blockTitle(block: Block): string {
 		case "code":
 			return block.path.split("/").pop() ?? block.path;
 		case "setup":
-			return block.kind === "repo" ? "Add a repository" : "Add a context";
+			return block.kind === "repo" ? "Add a repository" : "Add a group";
 		case "chatlog":
 			return `Chat log · ${block.title}`;
 		default:

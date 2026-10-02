@@ -245,5 +245,7 @@ export async function seedAgents(seeded: Seeded, origin: string): Promise<void> 
 		})
 	).json()) as { id: string; slug: string };
 	await wait("the spec draft", async () => (await get<{ status: string }>(`/v1/containers/${created.id}`)).status === "draft");
+	// A project no longer puts its chat log on the canvas by itself. The demo canvas shows one, as the design does: someone pressed "Add chat log to canvas".
+	await call(apiUrl, origin, `/v1/containers/${created.id}/chat-log-block`, { json: {}, cookie: cookies.alex });
 	seeded.container = created;
 }

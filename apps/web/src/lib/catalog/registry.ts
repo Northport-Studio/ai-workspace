@@ -7,6 +7,8 @@ import Container from "./sections/Container.svelte";
 import { covers as containerCovers } from "./sections/container.covers.ts";
 import Controls from "./sections/Controls.svelte";
 import { covers as controlsCovers } from "./sections/controls.covers.ts";
+import Files from "./sections/Files.svelte";
+import { covers as filesCovers } from "./sections/files.covers.ts";
 import Primitives from "./sections/Primitives.svelte";
 import { covers as primitivesCovers } from "./sections/primitives.covers.ts";
 import Tokens from "./sections/Tokens.svelte";
@@ -26,5 +28,6 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "controls", title: "Controls & overlays", blurb: "Menus, selects, tabs, toasts, option rows and resizable panes.", component: Controls, covers: controlsCovers },
 	{ id: "app", title: "App chrome", blurb: "Header, sidebars, chat, footer, org pages.", component: App, covers: appCovers },
 	{ id: "canvas", title: "Canvas", blurb: "Blocks, frames, connectors and canvas tools.", component: Canvas, covers: canvasCovers },
-	{ id: "container", title: "Container", blurb: "Spec pane, agent plan, files, git and code.", component: Container, covers: containerCovers },
+	{ id: "container", title: "Project", blurb: "Spec pane, agent plan, files, git and code.", component: Container, covers: containerCovers },
+	{ id: "files", title: "Files", blurb: "The file tree of the sidebar and the Files views, with what a row can do.", component: Files, covers: filesCovers },
 ];
