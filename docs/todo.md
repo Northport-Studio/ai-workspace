@@ -39,17 +39,17 @@ manual check still open (listed at the bottom), `[ ]` not started.
 
 ## Phase 4 — Runner core
 
-- [ ] 25. Runner registry
-- [ ] 26. API side of the runner link
-- [ ] 27. Runner link client and enrolment
-- [ ] 28. POSIX users and groups on the runner
-- [ ] 29. Box driver abstraction, Docker driver and the box image
-- [ ] 30. Workspace filesystem layout, path jail and file RPCs
-- [ ] 31. In-box git runner
-- [ ] 32. Terminals (PTY) end to end
-- [ ] 33. Object storage: presigning, org bucket config, uploads and runner sync
-- [ ] 34. Package the runner for servers and desktops
-- [ ] 35. Runner integration tests
+- [x] 25. Runner registry
+- [x] 26. API side of the runner link
+- [x] 27. Runner link client and enrolment
+- [x] 28. POSIX users and groups on the runner
+- [~] 29. Box driver abstraction, Docker driver and the box image
+- [x] 30. Workspace filesystem layout, path jail and file RPCs
+- [x] 31. In-box git runner
+- [~] 32. Terminals (PTY) end to end
+- [~] 33. Object storage: presigning, org bucket config, uploads and runner sync
+- [~] 34. Package the runner for servers and desktops
+- [x] 35. Runner integration tests
 
 ## Phase 5 — Workspaces, canvas, collaboration
 
@@ -111,8 +111,8 @@ manual check still open (listed at the bottom), `[ ]` not started.
 | Sign up / sign in with email + password, verification code logged | 17, 18, 21 | done |
 | Organizations, roles, invite by email or link | 19, 23 | done |
 | Org setup wizard | 23 | done (GitHub, bucket and agent steps link to settings added in later phases) |
-| Register your own runner; official and org runners | 25–27, 34 | pending |
-| POSIX user per workspace, group per org, `~` and `~/<container>` | 28, 30 | pending |
+| Register your own runner; official and org runners | 25–27, 34 | done |
+| POSIX user per workspace, group per org, `~` and `~/<container>` | 28, 30 | done (host mode needs a root check on Linux) |
 | A Docker container per workspace and per task; agents only inside | 29, 55 | pending |
 | Files on the runner and in the org's R2/S3/GCS bucket via signed URLs | 33 | pending |
 | Workspace per project on a chosen runner; move, archive | 36, 71 | pending |
@@ -142,4 +142,25 @@ manual check still open (listed at the bottom), `[ ]` not started.
 
 ## Needs a manual check
 
-Nothing yet.
+These could not be exercised in the development environment (no Docker, no
+root, no real bucket). Each lists what was verified instead.
+
+- **Box image and Docker driver (29).** `docker build -t horus-box docker/box`,
+  then `docker run --rm horus-box sh -c 'claude --version; codex --version; cursor-agent --version; git --version; chromium --version'`.
+  Verified instead: the exact `docker run` / `docker exec` arguments
+  (`apps/runner/src/box/docker.test.ts`) and every runner feature through the
+  process driver.
+- **Host POSIX mode (28).** As root on Ubuntu: start a runner with
+  `HORUS_POSIX_MODE=host`, create a workspace, then `getent passwd | grep hws-`
+  and `ls -ld /var/lib/horus/home/hws-*` (mode `drwx------`, owned by the
+  workspace user). Verified instead: the `groupadd` / `useradd` commands
+  issued and the allocation rules.
+- **Terminal in the browser (32).** The runner half (PTY, resize, reattach)
+  and the stream over the link are tested; the browser terminal and its
+  WebSocket bridge land with workspaces in phase 5.
+- **Real R2 / S3 / GCS bucket (33).** Settings → Storage → Test connection
+  against a real bucket. Verified instead: the presigner against the AWS
+  documentation's example signature, and uploads against an in-memory S3
+  double. Browser uploads land with the canvas in phase 5.
+- **Runner installers (34).** `sudo ./deploy/install-runner.sh --api … --token …`
+  on a clean Ubuntu host, and `docker compose -f docker-compose.runner.yml up`.

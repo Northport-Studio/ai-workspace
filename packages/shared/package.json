@@ -14,7 +14,8 @@
     },
     "./ui/tokens.css": "./ui/tokens.css",
     "./ui/base.css": "./ui/base.css",
-    "./ui/*": "./ui/*"
+    "./ui/*": "./ui/*",
+    "./testing": "./src/testing/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

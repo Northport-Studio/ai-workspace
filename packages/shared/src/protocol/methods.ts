@@ -1,0 +1,172 @@
+/**
+ * Typed method tables for the runner link. `runnerMethods` are called by the
+ * API on a runner; `apiMethods` by a runner on the API. Both sides validate
+ * params and results against these schemas.
+ */
+import { z } from "zod";
+import { defineMethod, RunnerCapabilities } from "./link.ts";
+
+/** Where a path is rooted inside a workspace home. */
+export const RootRef = z.object({
+	workspaceId: z.string(),
+	scope: z.enum(["workspace", "container", "worktree"]),
+	/** Container slug, for `container` and `worktree`. */
+	container: z.string().optional(),
+	/** Repo slug, for `worktree`. */
+	repo: z.string().optional(),
+});
+export type RootRef = z.infer<typeof RootRef>;
+
+export const WorkspaceAccount = z.object({
+	workspaceId: z.string(),
+	orgId: z.string(),
+	user: z.string(),
+	group: z.string(),
+	uid: z.number().int(),
+	gid: z.number().int(),
+	home: z.string(),
+});
+export type WorkspaceAccount = z.infer<typeof WorkspaceAccount>;
+
+export const FsEntry = z.object({
+	path: z.string(),
+	name: z.string(),
+	dir: z.boolean(),
+	size: z.number(),
+	mtimeMs: z.number(),
+});
+export type FsEntry = z.infer<typeof FsEntry>;
+
+export const GitAuthor = z.object({ name: z.string(), email: z.string() });
+export type GitAuthor = z.infer<typeof GitAuthor>;
+
+/** Per-call git credentials. Never persisted on the runner. */
+export const GitAuth = z.object({ token: z.string(), username: z.string().optional() });
+
+export const GitCommit = z.object({
+	sha: z.string(),
+	short: z.string(),
+	message: z.string(),
+	author: z.string(),
+	email: z.string(),
+	date: z.string(),
+});
+export type GitCommit = z.infer<typeof GitCommit>;
+
+export const GitFileChange = z.object({
+	path: z.string(),
+	status: z.enum(["A", "M", "D", "R", "U"]),
+	additions: z.number().int(),
+	deletions: z.number().int(),
+	binary: z.boolean(),
+});
+export type GitFileChange = z.infer<typeof GitFileChange>;
+
+export const GitStatus = z.object({
+	branch: z.string().nullable(),
+	head: z.string().nullable(),
+	dirty: z.number().int(),
+	ahead: z.number().int(),
+	behind: z.number().int(),
+	upstream: z.string().nullable(),
+	additions: z.number().int(),
+	deletions: z.number().int(),
+});
+export type GitStatus = z.infer<typeof GitStatus>;
+
+const Empty = z.object({});
+const OkResult = z.object({ ok: z.literal(true) });
+
+export const BoxRef = z.object({ workspaceId: z.string(), container: z.string().optional() });
+export type BoxRef = z.infer<typeof BoxRef>;
+
+export const runnerMethods = {
+	"runner.info": defineMethod(Empty, RunnerCapabilities),
+
+	"workspace.provision": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), WorkspaceAccount),
+	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable() })),
+
+	"box.ensure": defineMethod(BoxRef.extend({ gpu: z.boolean().optional() }), z.object({ boxId: z.string(), running: z.boolean() })),
+	"box.stop": defineMethod(BoxRef, OkResult),
+	"box.status": defineMethod(BoxRef, z.object({ boxId: z.string(), running: z.boolean() })),
+
+	"fs.list": defineMethod(
+		z.object({ root: RootRef, path: z.string().default(""), recursive: z.boolean().default(false), includeHidden: z.boolean().default(false) }),
+		z.object({ entries: z.array(FsEntry), truncated: z.boolean() }),
+	),
+	"fs.stat": defineMethod(z.object({ root: RootRef, path: z.string() }), z.object({ exists: z.boolean(), entry: FsEntry.nullable() })),
+	"fs.read": defineMethod(
+		z.object({ root: RootRef, path: z.string(), maxBytes: z.number().int().optional() }),
+		z.object({ content: z.string(), encoding: z.enum(["utf8", "base64"]), size: z.number(), truncated: z.boolean() }),
+	),
+	"fs.write": defineMethod(z.object({ root: RootRef, path: z.string(), content: z.string(), encoding: z.enum(["utf8", "base64"]).default("utf8") }), z.object({ size: z.number() })),
+	"fs.mkdir": defineMethod(z.object({ root: RootRef, path: z.string() }), OkResult),
+	"fs.move": defineMethod(z.object({ root: RootRef, from: z.string(), to: z.string() }), OkResult),
+	"fs.remove": defineMethod(z.object({ root: RootRef, path: z.string() }), OkResult),
+	"fs.grep": defineMethod(
+		z.object({ root: RootRef, query: z.string().min(1).max(200), maxResults: z.number().int().default(200) }),
+		z.object({ matches: z.array(z.object({ path: z.string(), line: z.number().int(), text: z.string() })), truncated: z.boolean() }),
+	),
+
+	"git.status": defineMethod(z.object({ root: RootRef }), GitStatus),
+	"git.log": defineMethod(z.object({ root: RootRef, limit: z.number().int().default(50), range: z.string().optional() }), z.object({ commits: z.array(GitCommit) })),
+	"git.files": defineMethod(z.object({ root: RootRef }), z.object({ files: z.array(z.string()), truncated: z.boolean() })),
+	"git.diffFiles": defineMethod(z.object({ root: RootRef, target: z.string() }), z.object({ files: z.array(GitFileChange) })),
+	"git.diff": defineMethod(
+		z.object({ root: RootRef, target: z.string(), path: z.string().optional(), maxLines: z.number().int().default(3000) }),
+		z.object({ diff: z.string(), truncated: z.boolean() }),
+	),
+	"git.commit": defineMethod(z.object({ root: RootRef, message: z.string(), author: GitAuthor }), z.object({ sha: z.string().nullable() })),
+	"git.revert": defineMethod(z.object({ root: RootRef, sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
+	"git.discard": defineMethod(z.object({ root: RootRef, paths: z.array(z.string()) }), OkResult),
+	"git.push": defineMethod(z.object({ root: RootRef, auth: GitAuth, branch: z.string().optional() }), z.object({ branch: z.string() })),
+
+	"storage.pull": defineMethod(z.object({ root: RootRef, path: z.string(), url: z.string() }), z.object({ size: z.number() })),
+	"sync.now": defineMethod(z.object({ workspaceId: z.string() }), z.object({ uploaded: z.number().int(), bytes: z.number() })),
+} as const;
+
+export type RunnerMethod = keyof typeof runnerMethods;
+
+/** Streams the API opens on a runner. Params are validated; chunks are free-form per stream. */
+export const runnerStreams = {
+	"pty.open": z.object({ workspaceId: z.string(), container: z.string().optional(), terminalId: z.string(), cols: z.number().int(), rows: z.number().int() }),
+} as const;
+
+export type RunnerStream = keyof typeof runnerStreams;
+
+export const PtyClientChunk = z.discriminatedUnion("type", [
+	z.object({ type: z.literal("input"), data: z.string() }),
+	z.object({ type: z.literal("resize"), cols: z.number().int(), rows: z.number().int() }),
+]);
+export const PtyServerChunk = z.discriminatedUnion("type", [
+	/** Base64 so multi-byte sequences split across reads survive transport. */
+	z.object({ type: z.literal("output"), data: z.string() }),
+	z.object({ type: z.literal("system"), message: z.string() }),
+]);
+export type PtyClientChunk = z.infer<typeof PtyClientChunk>;
+export type PtyServerChunk = z.infer<typeof PtyServerChunk>;
+
+export const SignItem = z.object({ op: z.enum(["put", "get"]), path: z.string(), contentType: z.string().optional() });
+
+export const apiMethods = {
+	"api.time": defineMethod(Empty, z.object({ time: z.string() })),
+	/** A runner asks for signed bucket URLs for files of a workspace it hosts. The API builds the keys. */
+	"storage.sign": defineMethod(
+		z.object({ workspaceId: z.string(), items: z.array(SignItem).max(500) }),
+		z.object({ urls: z.array(z.object({ path: z.string(), url: z.string() })), configured: z.boolean() }),
+	),
+} as const;
+
+export type ApiMethod = keyof typeof apiMethods;
+
+/** Events a runner emits. */
+export const runnerEvents = {
+	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean() }),
+	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),
+	"git.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), repo: z.string().nullable() }),
+	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), changes: z.array(z.string()) }),
+	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), head: z.string() }),
+	"sync.done": z.object({ workspaceId: z.string(), at: z.string(), uploaded: z.number().int() }),
+} as const;
+
+export type RunnerEvent = keyof typeof runnerEvents;

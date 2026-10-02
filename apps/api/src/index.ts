@@ -2,6 +2,7 @@ import { createApp } from "./app.ts";
 import { createDb, resolveDatabaseUrl, type DbHandle } from "./db/client.ts";
 import { createDeps, type AppDeps } from "./deps.ts";
 import { loadEnv, type Env } from "./env.ts";
+import { runnerLinkRoute } from "./ws/runner-link.ts";
 import { websocketHandlers, type WsData } from "./ws/router.ts";
 
 export interface BootOptions {
@@ -25,6 +26,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	await dbHandle.migrate();
 
 	const deps = createDeps(env, dbHandle.db);
+	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));
+	deps.wsRoutes.push(runnerLinkRoute(deps));
 	const app = createApp(deps);
 
 	const server = Bun.serve<WsData>({
@@ -42,7 +45,9 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 				}
 				return new Response("not found", { status: 404 });
 			}
-			return app.fetch(req, { ip: srv.requestIP(req)?.address });
+			// Rate limits key on the client address; behind a trusted proxy that is the first forwarded hop.
+			const forwarded = env.TRUST_PROXY ? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
+			return app.fetch(req, { ip: forwarded || srv.requestIP(req)?.address });
 		},
 		websocket: { ...websocketHandlers, idleTimeout: 120, maxPayloadLength: 16 * 1024 * 1024 },
 	});
@@ -53,7 +58,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		port,
 		deps,
 		async stop() {
-			await server.stop(true);
+			// Force-closing can wait on sockets whose close handlers are still running; do not let shutdown hang on them.
+			await Promise.race([server.stop(true), Bun.sleep(1_000)]);
 			if (!options.dbHandle) await dbHandle.close();
 		},
 	};

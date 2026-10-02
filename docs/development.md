@@ -35,6 +35,27 @@ Postgres.
 | `bun run capture -- --all [--split]` | screenshots at 1440×900 and 390×844 into `.context/visual-review/` |
 | `bun run check` | typecheck, tests, codegen, docs and catalog checks |
 
+## Running a runner locally
+
+Register a runner under Runners in the app, then:
+
+```sh
+# With Docker (real isolation):
+docker build -t horus-box docker/box
+HORUS_DATA_DIR=$PWD/.data/runner HORUS_POSIX_MODE=numeric bun apps/runner/src/cli.ts enroll --api http://localhost:8787 --token <token>
+HORUS_DATA_DIR=$PWD/.data/runner HORUS_POSIX_MODE=numeric bun apps/runner/src/cli.ts start
+
+# Without Docker (NO isolation — commands run as you; development only):
+HORUS_DATA_DIR=$PWD/.data/runner HORUS_RUNNER_DRIVER=process HORUS_UNSAFE_NO_ISOLATION=1 \
+  bun apps/runner/src/cli.ts enroll --api http://localhost:8787 --token <token>
+```
+
+See [runner.md](runner.md) for servers, GPUs and the trust model.
+
+If port 8787 is taken, start the API with `PORT=8799` and the web app with
+`VITE_PUBLIC_API_URL=http://localhost:8799`. A production build can also be
+re-pointed without rebuilding by editing `config.js` next to `index.html`.
+
 ## Changing the API
 
 1. Add or edit zod schemas in `packages/shared/src/contract/`.

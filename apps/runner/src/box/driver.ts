@@ -1,0 +1,99 @@
+/**
+ * A "box" is the isolated environment code runs in: one per workspace and
+ * one per task container. The Docker driver is the real one. The process
+ * driver runs commands directly on the host with no isolation and exists
+ * only so tests can run where Docker is unavailable.
+ */
+export interface BoxSpec {
+	/** `ws-<workspaceId>` or `ctr-<workspaceId>-<slug>`. */
+	id: string;
+	kind: "workspace" | "container";
+	workspaceId: string;
+	container: string | null;
+	/** POSIX account the box runs as. */
+	user: string;
+	group: string;
+	uid: number;
+	gid: number;
+	/** Workspace home, mounted at the same absolute path inside the box. */
+	home: string;
+	/** Default working directory. */
+	workdir: string;
+	/** Host directory mounted at /run/horus (FIFOs, per-turn credentials). */
+	runDir: string;
+	gpu: boolean;
+	env: Record<string, string>;
+	limits: { memory?: string; cpus?: string; pids?: number };
+}
+
+export interface ExecOptions {
+	cwd?: string;
+	env?: Record<string, string>;
+	/** Written to stdin, which is then closed. */
+	stdin?: string;
+	/** Keep stdin open for interactive use. */
+	interactive?: boolean;
+}
+
+export interface ExecHandle {
+	stdout: ReadableStream<Uint8Array>;
+	stderr: ReadableStream<Uint8Array>;
+	/** Present when `interactive` was requested. */
+	write?(data: string | Uint8Array): void;
+	closeStdin?(): void;
+	exited: Promise<number>;
+	kill(signal?: number): void;
+}
+
+export interface BoxDriver {
+	readonly name: "docker" | "process";
+	/** Path, as seen inside the box, of the helper scripts (horus-pty.py, askpass.sh). */
+	readonly toolsDir: string;
+	/** Path, as seen inside the box, of the directory mounted from `spec.runDir`. */
+	runPath(spec: BoxSpec): string;
+	ensure(spec: BoxSpec): Promise<void>;
+	exec(spec: BoxSpec, argv: string[], options?: ExecOptions): ExecHandle;
+	stop(id: string): Promise<void>;
+	remove(id: string): Promise<void>;
+	running(id: string): Promise<boolean>;
+	/** Ids of boxes that exist from a previous run. */
+	list(): Promise<string[]>;
+}
+
+export interface RunResult {
+	code: number;
+	stdout: string;
+	stderr: string;
+	/** Output was cut at the cap. */
+	truncated: boolean;
+}
+
+async function drain(stream: ReadableStream<Uint8Array>, cap: number): Promise<{ text: string; truncated: boolean }> {
+	const reader = stream.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	let truncated = false;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		if (size < cap) {
+			const take = Math.min(value.length, cap - size);
+			chunks.push(value.subarray(0, take));
+			size += take;
+			if (take < value.length) truncated = true;
+		} else {
+			truncated = true;
+		}
+	}
+	return { text: Buffer.concat(chunks).toString("utf8"), truncated };
+}
+
+/** Runs a command to completion and collects its output (capped). */
+export async function runInBox(driver: BoxDriver, spec: BoxSpec, argv: string[], options: ExecOptions & { maxBytes?: number; timeoutMs?: number } = {}): Promise<RunResult> {
+	const cap = options.maxBytes ?? 8 * 1024 * 1024;
+	const handle = driver.exec(spec, argv, options);
+	const timer = options.timeoutMs ? setTimeout(() => handle.kill(), options.timeoutMs) : null;
+	const [out, err, code] = await Promise.all([drain(handle.stdout, cap), drain(handle.stderr, cap), handle.exited]);
+	if (timer) clearTimeout(timer);
+	return { code, stdout: out.text, stderr: err.text, truncated: out.truncated || err.truncated };
+}

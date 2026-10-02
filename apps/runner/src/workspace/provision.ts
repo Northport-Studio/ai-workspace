@@ -1,0 +1,29 @@
+import type { WorkspaceAccount } from "@horus/shared/protocol";
+import type { BoxManager } from "../box/manager.ts";
+import { ensureDir, type Owner } from "../fs/ops.ts";
+import { WORKSPACE_DIRS, WORKSPACE_EXCLUDE } from "../fs/layout.ts";
+import type { GitOps } from "../git/ops.ts";
+import type { PosixAccounts } from "../posix/accounts.ts";
+
+export interface ProvisionDeps {
+	accounts: PosixAccounts;
+	boxes: BoxManager;
+	gitOps: GitOps;
+	owner(account: WorkspaceAccount): Owner;
+}
+
+/**
+ * Idempotent: creates the POSIX account and home, the standard directories,
+ * the workspace box, and the history repository. Safe to call again after a
+ * runner restart or a half-finished attempt.
+ */
+export async function provisionWorkspace(deps: ProvisionDeps, input: { workspaceId: string; orgId: string }): Promise<WorkspaceAccount> {
+	const account = await deps.accounts.ensureWorkspace(input);
+	const owner = deps.owner(account);
+	for (const dir of [...WORKSPACE_DIRS, "repos", ".horus/canvas", ".horus/docs", ".horus/attachments"]) ensureDir(account.home, dir, owner);
+	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));
+	await deps.gitOps.initHistoryRepo(spec, account.home, WORKSPACE_EXCLUDE);
+	// The exclude file and anything else the runner wrote as root belongs to the workspace user.
+	deps.accounts.chownTree(`${account.home}/.git/info`, account);
+	return account;
+}

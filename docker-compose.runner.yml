@@ -1,0 +1,23 @@
+# Runs a Horus runner as a container next to the host's Docker.
+#
+#   export HORUS_DATA_DIR=/var/lib/horus
+#   docker build -t horus-box:latest docker/box
+#   docker compose -f docker-compose.runner.yml run --rm runner enroll --api https://api.example.com --token <token>
+#   docker compose -f docker-compose.runner.yml up -d
+services:
+  runner:
+    build:
+      context: .
+      dockerfile: apps/runner/Dockerfile
+    image: horus-runner:latest
+    restart: unless-stopped
+    environment:
+      HORUS_DATA_DIR: ${HORUS_DATA_DIR:-/var/lib/horus}
+      HORUS_RUNNER_DRIVER: docker
+      # Ids only: the runner container has no business editing the host's /etc/passwd.
+      HORUS_POSIX_MODE: numeric
+      HORUS_BOX_IMAGE: ${HORUS_BOX_IMAGE:-horus-box:latest}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Same path inside and outside: box mounts are resolved by the host daemon.
+      - ${HORUS_DATA_DIR:-/var/lib/horus}:${HORUS_DATA_DIR:-/var/lib/horus}

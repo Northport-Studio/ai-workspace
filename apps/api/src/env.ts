@@ -26,6 +26,8 @@ const EnvSchema = z.object({
 	DATABASE_URL: optional,
 	MASTER_KEY_PATH: z.string().default("./.data/master.key"),
 	COOKIE_DOMAIN: optional,
+	/** Set when the API sits behind a reverse proxy that sets X-Forwarded-For. */
+	TRUST_PROXY: bool(false),
 	REQUIRE_EMAIL_VERIFICATION: bool(false),
 	ADMIN_EMAILS: csv(""),
 	EMAIL_TRANSPORT: z.string().default("console"),

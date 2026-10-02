@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
+import { detectCapabilities } from "./capabilities.ts";
 import { loadConfig } from "./config.ts";
-import { log } from "./log.ts";
-import { configPath } from "./persist.ts";
+import { log, redact } from "./log.ts";
+import { configPath, savePersistedConfig } from "./persist.ts";
+import { Runner } from "./runner.ts";
 import { RUNNER_VERSION } from "./version.ts";
 
 const USAGE = `horus-runner ${RUNNER_VERSION}
@@ -33,6 +35,7 @@ async function main(): Promise<number> {
 						posixMode: config.posixMode,
 						boxImage: config.boxImage,
 						enrolled: !!(config.apiUrl && config.token),
+						capabilities: await detectCapabilities(config),
 					},
 					null,
 					2,
@@ -47,11 +50,66 @@ async function main(): Promise<number> {
 			);
 			return 0;
 		}
-		case "enroll":
+		case "enroll": {
+			const apiUrl = arg("api")?.replace(/\/$/, "");
+			const token = arg("token");
+			if (!apiUrl || !token) {
+				console.error("usage: horus-runner enroll --api <url> --token <token>");
+				return 1;
+			}
+			let parsed: URL;
+			try {
+				parsed = new URL(apiUrl);
+			} catch {
+				console.error(`not a URL: ${apiUrl}`);
+				return 1;
+			}
+			const local = ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname);
+			if (parsed.protocol !== "https:" && !local && !process.argv.includes("--insecure")) {
+				console.error("refusing a non-HTTPS API URL (the runner token would travel in the clear). Pass --insecure to allow it.");
+				return 1;
+			}
+			redact(token);
+			const config = loadConfig();
+			// Prove the token works before saving anything.
+			const runner = new Runner(config);
+			const link = runner.connect(apiUrl, token);
+			try {
+				const runnerId = await link.waitUntilConnected(15_000);
+				savePersistedConfig(config.dataDir, { apiUrl, token, enrolledAt: new Date().toISOString() });
+				console.log(`enrolled as ${runnerId}. Start it with: horus-runner start`);
+				return 0;
+			} catch (err) {
+				console.error(`enrolment failed: ${err instanceof Error ? err.message : err}`);
+				return 1;
+			} finally {
+				await runner.stop();
+			}
+		}
 		case "start": {
-			// The link client lands with the runner core; until then this is explicit.
-			log.error("not_implemented", { command, api: arg("api") ?? null });
-			return 2;
+			const config = loadConfig();
+			if (!config.apiUrl || !config.token) {
+				console.error("this runner is not enrolled. Run: horus-runner enroll --api <url> --token <token>");
+				return 1;
+			}
+			redact(config.token);
+			const runner = new Runner(config);
+			log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, driver: config.driver, posixMode: config.posixMode });
+			let fatal = false;
+			const stopped = new Promise<void>((resolve) => {
+				const stop = () => resolve();
+				process.on("SIGINT", stop);
+				process.on("SIGTERM", stop);
+				runner.connect(config.apiUrl!, config.token!, {
+					onFatal: () => {
+						fatal = true;
+						resolve();
+					},
+				});
+			});
+			await stopped;
+			await runner.stop();
+			return fatal ? 1 : 0;
 		}
 		default:
 			console.log(USAGE);

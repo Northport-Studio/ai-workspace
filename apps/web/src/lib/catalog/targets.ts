@@ -13,6 +13,7 @@ export interface CaptureTarget {
 	/** Seeded person to be signed in as. Omit for signed-out pages. */
 	as?: "alex" | "hannah" | "sam";
 	/** Interactions to perform before the shot (open a dialog, switch a tab). */
+	/** In a `fill` value, `{viewport}` becomes the viewport id so repeated runs stay unique. */
 	steps?: { click?: string; fill?: [selector: string, value: string]; waitFor?: string }[];
 }
 
@@ -38,7 +39,16 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "verify", path: "/verify", waitFor: "form[data-page='verify'] [role='group'] input", needsStack: true, as: "alex" },
 	{ id: "setup", path: "/setup", waitFor: "form[data-setup-step='1'] input[name='slug']", needsStack: true, as: "alex" },
 	{ id: "org-workspaces", path: "/:org", waitFor: "[data-page='workspaces'] h1", needsStack: true, as: "alex" },
-	{ id: "org-runners", path: "/:org/runners", waitFor: "[data-page='runners'] h1", needsStack: true, as: "alex" },
+	{ id: "org-runners", path: "/:org/runners", waitFor: "[data-runner-list]", needsStack: true, as: "alex" },
+	{
+		id: "org-runners-register",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ click: "text=+ Register runner" }, { fill: ["[role='dialog'] input", "my-pc-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }],
+	},
+	{ id: "org-settings-storage", path: "/:org/settings/storage", waitFor: "[data-page='settings-storage'] [role='radiogroup']", needsStack: true, as: "alex" },
 	{ id: "org-settings-general", path: "/:org/settings/general", waitFor: "[data-page='settings-general'] h2", needsStack: true, as: "alex" },
 	{
 		id: "org-settings-delete",

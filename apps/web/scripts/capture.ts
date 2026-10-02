@@ -18,7 +18,8 @@
  *
  * Set CHROMIUM_PATH to use a system Chromium instead of Playwright's download.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { CAPTURE_TARGETS, VIEWPORTS } from "../src/lib/catalog/targets.ts";
@@ -53,6 +54,7 @@ if (!baseUrl) {
 
 let seeded: Seeded | undefined;
 let api: { stop(): Promise<void> } | undefined;
+let runner: { stop(): Promise<void> } | undefined;
 if (withStack) {
 	const apiSrc = join(import.meta.dir, "..", "..", "api", "src");
 	const { bootApi } = await import(join(apiSrc, "index.ts"));
@@ -65,6 +67,15 @@ if (withStack) {
 	// The served build reads the API origin from /config.js.
 	webConfig.apiUrl = running.url;
 	seeded = await seed(running.url, baseUrl);
+
+	// One real runner (process driver, temp data dir) so pages show a live one next to an offline one.
+	const runnerSrc = join(import.meta.dir, "..", "..", "runner", "src");
+	const { Runner } = await import(join(runnerSrc, "runner.ts"));
+	const { loadConfig } = await import(join(runnerSrc, "config.ts"));
+	const dataDir = mkdtempSync(join(tmpdir(), "horus-capture-"));
+	const instance = new Runner(loadConfig({ HORUS_DATA_DIR: dataDir, HORUS_RUNNER_DRIVER: "process", HORUS_UNSAFE_NO_ISOLATION: "1", HORUS_POSIX_MODE: "off", HORUS_BOX_IDLE_MINUTES: "0" }));
+	await instance.connect(running.url, seeded.runners.online.token).waitUntilConnected(10_000);
+	runner = instance;
 }
 
 mkdirSync(outDir, { recursive: true });
@@ -100,7 +111,7 @@ for (const target of targets) {
 		await page.goto(baseUrl + path, { waitUntil: "networkidle" });
 		for (const step of target.steps ?? []) {
 			if (step.click) await page.click(step.click);
-			if (step.fill) await page.fill(step.fill[0], step.fill[1]);
+			if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", viewport.id));
 			if (step.waitFor) await page.waitForSelector(step.waitFor, { timeout: 15_000 });
 		}
 		await page.waitForSelector(target.waitFor, { timeout: 15_000 });
@@ -123,6 +134,7 @@ for (const target of targets) {
 
 await browser.close();
 server?.stop(true);
+await runner?.stop();
 await api?.stop();
 
 writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify({ runId, baseUrl, shots }, null, 2)}\n`);

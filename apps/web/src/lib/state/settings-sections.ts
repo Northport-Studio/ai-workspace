@@ -8,4 +8,5 @@ export interface SettingsSection {
 export const SETTINGS_SECTIONS: SettingsSection[] = [
 	{ id: "general", label: "General" },
 	{ id: "members", label: "Members" },
+	{ id: "storage", label: "Storage & git" },
 ];

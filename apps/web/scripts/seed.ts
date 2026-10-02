@@ -10,6 +10,8 @@ export interface Seeded {
 	cookies: Record<"alex" | "hannah" | "sam", string>;
 	org: { id: string; slug: string };
 	inviteUrl: string;
+	/** Tokens for the two seeded org runners; connect a runner with one to bring it online. */
+	runners: { online: { id: string; token: string }; offline: { id: string; token: string } };
 }
 
 const PASSWORD = "correct horse battery";
@@ -45,5 +47,11 @@ export async function seed(apiUrl: string, origin: string): Promise<Seeded> {
 	await call(apiUrl, origin, `/v1/orgs/${org.id}/invites`, { json: { email: "priya@northport.dev", role: "member" }, cookie: alex });
 	const link = (await (await call(apiUrl, origin, `/v1/orgs/${org.id}/invites`, { json: { role: "member" }, cookie: alex })).json()) as { url: string };
 
-	return { apiUrl, password: PASSWORD, cookies: { alex, hannah, sam }, org, inviteUrl: link.url };
+	const runner = async (name: string) => {
+		const created = (await (await call(apiUrl, origin, `/v1/orgs/${org.id}/runners`, { json: { name }, cookie: alex })).json()) as { runner: { id: string }; token: string };
+		return { id: created.runner.id, token: created.token };
+	};
+	const runners = { online: await runner("northport-gpu-01"), offline: await runner("horus-server-01") };
+
+	return { apiUrl, password: PASSWORD, cookies: { alex, hannah, sam }, org, inviteUrl: link.url, runners };
 }

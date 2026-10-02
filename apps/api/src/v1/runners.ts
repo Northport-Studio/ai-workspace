@@ -1,0 +1,90 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import { randomToken, RequestError, sha256Hex } from "@horus/shared";
+import { CreatedRunner, CreateRunnerBody, Ok, Runner } from "@horus/shared/contract";
+import { and, eq, isNull, or } from "drizzle-orm";
+import type { App } from "../app.ts";
+import { runner } from "../db/schema/index.ts";
+import type { AppDeps } from "../deps.ts";
+import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
+import { requireInstanceAdmin } from "../middleware/auth.ts";
+
+const tags = ["runners"];
+const OrgParam = z.object({ org: z.string() });
+
+const list = createRoute({ method: "get", path: "/orgs/{org}/runners", tags, summary: "Runners this organization can use", request: { params: OrgParam }, responses: { 200: jsonRes(z.object({ runners: z.array(Runner) })), ...errorResponses } });
+const create = createRoute({ method: "post", path: "/orgs/{org}/runners", tags, summary: "Register a runner for this organization", request: { params: OrgParam, body: jsonBody(CreateRunnerBody) }, responses: { 200: jsonRes(CreatedRunner), ...errorResponses } });
+const remove = createRoute({ method: "delete", path: "/orgs/{org}/runners/{id}", tags, summary: "Remove an organization's runner", request: { params: OrgParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const createOfficial = createRoute({
+	method: "post",
+	path: "/admin/runners",
+	tags,
+	summary: "Register an official runner (instance admins)",
+	request: { body: jsonBody(CreateRunnerBody.extend({ tier: z.enum(["standard", "pro"]).default("standard") })) },
+	responses: { 200: jsonRes(CreatedRunner), ...errorResponses },
+});
+
+type RunnerRow = typeof runner.$inferSelect;
+
+export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
+	const { db, links, env } = deps;
+
+	const toRunner = async (row: RunnerRow): Promise<z.infer<typeof Runner>> => ({
+		id: row.id,
+		name: row.name,
+		kind: row.scope === "org" ? "org" : row.tier === "pro" ? "official-pro" : "official",
+		online: links.isOnline(row.id),
+		capabilities: links.capabilities(row.id) ?? row.capabilities ?? null,
+		version: row.version,
+		lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
+		workspaceCount: await deps.runnerWorkspaceCount(row.id),
+		createdAt: row.createdAt.toISOString(),
+	});
+
+	async function register(values: { scope: "official" | "org"; orgId: string | null; name: string; tier: "standard" | "pro"; createdBy: string }) {
+		const token = `hrn_${randomToken(32)}`;
+		const [row] = await db
+			.insert(runner)
+			.values({ ...values, tokenHash: await sha256Hex(token) })
+			.returning();
+		return { runner: await toRunner(row!), token, command: `horus-runner enroll --api ${env.PUBLIC_API_URL} --token ${token}` };
+	}
+
+	v1.openapi(list, async (c) => {
+		const scope = await requireOrgMember(c, c.req.valid("param").org);
+		const rows = await db
+			.select()
+			.from(runner)
+			.where(or(eq(runner.orgId, scope.org.id), eq(runner.scope, "official")))
+			.orderBy(runner.scope, runner.createdAt);
+		return c.json({ runners: await Promise.all(rows.map(toRunner)) }, 200);
+	});
+
+	v1.openapi(create, async (c) => {
+		const scope = await requireOrgAdmin(c, c.req.valid("param").org);
+		const { name } = c.req.valid("json");
+		const [clash] = await db.select({ id: runner.id }).from(runner).where(and(eq(runner.orgId, scope.org.id), eq(runner.name, name)));
+		if (clash) throw new RequestError(409, "name_taken", "A runner with this name already exists.");
+		return c.json(await register({ scope: "org", orgId: scope.org.id, name, tier: "standard", createdBy: scope.auth.user.id }), 200);
+	});
+
+	v1.openapi(remove, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const scope = await requireOrgAdmin(c, orgRef);
+		// Scoped by org in the same statement: an official runner or another org's runner is simply not found.
+		const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.orgId, scope.org.id), eq(runner.scope, "org")));
+		if (!row) throw new RequestError(404, "runner_not_found");
+		if ((await deps.runnerWorkspaceCount(row.id)) > 0) throw new RequestError(409, "runner_in_use", "Move or archive this runner's workspaces first.");
+		await db.delete(runner).where(eq(runner.id, row.id));
+		links.disconnect(row.id, "runner removed");
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(createOfficial, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const { name, tier } = c.req.valid("json");
+		const [clash] = await db.select({ id: runner.id }).from(runner).where(and(isNull(runner.orgId), eq(runner.name, name)));
+		if (clash) throw new RequestError(409, "name_taken", "An official runner with this name already exists.");
+		return c.json(await register({ scope: "official", orgId: null, name, tier, createdBy: auth.user.id }), 200);
+	});
+}

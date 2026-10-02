@@ -1,0 +1,180 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { startFakeS3, type FakeS3 } from "@horus/shared/testing";
+import { containerDir, repoDir, worktreeDir } from "./fs/layout.ts";
+import { createTestRunner, git, type TestRunner } from "./testing/harness.ts";
+
+const WS = "ws_aaaaaaaaaaaaaaaaaaaaaaaaaa";
+const ORG = "org_bbbbbbbbbbbbbbbbbbbbbbbbbb";
+const root = { workspaceId: WS, scope: "workspace" as const };
+const author = { name: "Alex Kim", email: "alex@northport.dev" };
+
+let t: TestRunner;
+let home: string;
+
+beforeAll(async () => {
+	t = createTestRunner();
+	const account = await t.call("workspace.provision", { workspaceId: WS, orgId: ORG });
+	home = account.home;
+});
+afterAll(() => t.stop());
+
+describe("workspace provisioning", () => {
+	test("creates the home layout and a history repo that only tracks workspace files", async () => {
+		for (const dir of ["canvas", "uploads", "contexts", ".horus", "repos", ".git"]) expect(existsSync(join(home, dir))).toBe(true);
+		const log = await t.call("git.log", { root });
+		expect(log.commits.map((c) => c.message)).toEqual(["Workspace created"]);
+
+		// A dotfile and a repo clone in ~ must never be committed; canvas files must.
+		writeFileSync(join(home, ".bash_history"), "secret command");
+		mkdirSync(join(home, "repos", "atlas"), { recursive: true });
+		writeFileSync(join(home, "repos", "atlas", "x.txt"), "x");
+		await t.call("fs.write", { root, path: "canvas/note.md", content: "# Bulk select" });
+		const commit = await t.call("git.commit", { root, message: "Added note", author });
+		expect(commit.sha).toMatch(/^[0-9a-f]{40}$/);
+		const files = await t.call("git.diffFiles", { root, target: commit.sha! });
+		expect(files.files.map((f) => f.path)).toEqual(["canvas/note.md"]);
+		const head = (await t.call("git.log", { root, limit: 1 })).commits[0]!;
+		expect(head).toMatchObject({ message: "Added note", author: "Alex Kim", email: "alex@northport.dev" });
+	});
+
+	test("provisioning again is a no-op and an unknown workspace is refused", async () => {
+		const again = await t.call("workspace.provision", { workspaceId: WS, orgId: ORG });
+		expect(again.home).toBe(home);
+		expect((await t.call("git.log", { root })).commits.length).toBe(2);
+		expect(readFileSync(join(home, ".git", "info", "exclude"), "utf8")).toContain("!/canvas");
+		expect(t.call("fs.read", { root: { workspaceId: "ws_other", scope: "workspace" }, path: "canvas/note.md" })).rejects.toThrow(/not on this runner/);
+	});
+});
+
+describe("files over RPC", () => {
+	test("read, list, move, remove; hostile paths are refused", async () => {
+		expect((await t.call("fs.read", { root, path: "canvas/note.md" })).content).toBe("# Bulk select");
+		await t.call("fs.move", { root, from: "canvas/note.md", to: "canvas/renamed.md" });
+		const listed = await t.call("fs.list", { root, path: "canvas" });
+		expect(listed.entries.map((e) => e.path)).toEqual(["canvas/renamed.md"]);
+
+		symlinkSync("/etc", join(home, "canvas", "etc-link"));
+		expect(t.call("fs.read", { root, path: "canvas/etc-link/hostname" })).rejects.toThrow(/outside/);
+		expect(t.call("fs.read", { root, path: "../../etc/hostname" })).rejects.toThrow();
+		expect(t.call("fs.write", { root, path: "canvas/etc-link/planted", content: "x" })).rejects.toThrow();
+		// A container slug cannot be used to climb out either.
+		expect(t.call("fs.list", { root: { workspaceId: WS, scope: "container", container: "../.." }, path: "" })).rejects.toThrow(/invalid container/);
+
+		await t.call("fs.remove", { root, path: "canvas/etc-link" });
+		expect(existsSync("/etc")).toBe(true);
+	});
+
+	test("uncommitted changes show up in status and diff, and revert undoes a commit", async () => {
+		await t.call("git.commit", { root, message: "Renamed note", author });
+		await t.call("fs.write", { root, path: "canvas/todo.md", content: "- [ ] one\n" });
+		const status = await t.call("git.status", { root });
+		expect(status.dirty).toBeGreaterThan(0);
+		const pending = await t.call("git.diffFiles", { root, target: "uncommitted" });
+		expect(pending.files.find((f) => f.path === "canvas/todo.md")).toMatchObject({ status: "A", additions: 1 });
+		const diff = await t.call("git.diff", { root, target: "uncommitted", path: "canvas/todo.md" });
+		expect(diff.diff).toContain("+- [ ] one");
+
+		const { sha } = await t.call("git.commit", { root, message: "Added todo", author });
+		await t.call("git.revert", { root, sha: sha!, author });
+		expect(existsSync(join(home, "canvas", "todo.md"))).toBe(false);
+		expect((await t.call("git.log", { root, limit: 1 })).commits[0]!.message).toContain("Revert");
+		expect(t.call("git.revert", { root, sha: "--upload-pack=evil", author })).rejects.toThrow(/invalid commit/);
+	});
+});
+
+describe("repositories and worktrees", () => {
+	test("clone a primary, add a worktree on ctr/<slug>, commit there, push to the remote", async () => {
+		const base = mkdtempSync(join(tmpdir(), "horus-remote-"));
+		const remote = join(base, "atlas.git");
+		const seed = join(base, "seed");
+		mkdirSync(remote);
+		mkdirSync(seed);
+		await git(remote, "init", "--bare", "-q", "-b", "main");
+		await git(seed, "init", "-q", "-b", "main");
+		writeFileSync(join(seed, "README.md"), "# atlas\n");
+		await git(seed, "add", "-A");
+		await git(seed, "commit", "-q", "-m", "init");
+		await git(seed, "push", "-q", remote, "main");
+
+		const account = t.runner.account(WS);
+		const spec = await t.runner.boxes.ensure(t.runner.boxes.spec(account, null));
+		const primary = repoDir(account, "atlas-clone");
+		const cloned = await t.runner.gitOps.ensurePrimary(spec, primary, `file://${remote}`, {});
+		expect(cloned.defaultBranch).toBe("main");
+
+		mkdirSync(containerDir(account, "bulk-select"), { recursive: true });
+		const worktree = worktreeDir(account, "bulk-select", "atlas-clone");
+		await t.runner.gitOps.addWorktree(spec, primary, worktree, "ctr/bulk-select", "origin/main");
+		const wtRoot = { workspaceId: WS, scope: "worktree" as const, container: "bulk-select", repo: "atlas-clone" };
+		expect((await t.call("git.status", { root: wtRoot })).branch).toBe("ctr/bulk-select");
+
+		await t.call("fs.write", { root: wtRoot, path: "src/select.ts", content: "export const x = 1;\n" });
+		await t.call("git.commit", { root: wtRoot, message: "Selection state", author });
+		const branchDiff = await t.call("git.diffFiles", { root: wtRoot, target: "base:origin/main" });
+		expect(branchDiff.files.map((f) => f.path)).toEqual(["src/select.ts"]);
+		expect((await t.call("git.files", { root: wtRoot })).files.sort()).toEqual(["README.md", "src/select.ts"]);
+
+		const pushed = await t.call("git.push", { root: wtRoot, auth: { token: "ghs_not_needed_for_file_remote" } });
+		expect(pushed.branch).toBe("ctr/bulk-select");
+		expect(await git(remote, "log", "-1", "--format=%s", "ctr/bulk-select")).toBe("Selection state");
+
+		await t.runner.gitOps.removeWorktree(spec, primary, worktree, { deleteBranch: "ctr/bulk-select" });
+		expect(existsSync(worktree)).toBe(false);
+	});
+});
+
+describe("bucket sync", () => {
+	let s3: FakeS3;
+	let signed: string[][];
+	beforeAll(() => {
+		s3 = startFakeS3();
+		signed = [];
+		const expiry = `X-Amz-Date=${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "")}&X-Amz-Expires=600&X-Amz-Signature=test`;
+		t.runner.api = {
+			emit: () => {},
+			call: (async (_method: string, params: { workspaceId: string; items: { path: string }[] }) => {
+				signed.push(params.items.map((i) => i.path));
+				return { configured: true, urls: params.items.map((i) => ({ path: i.path, url: `${s3.url}/${s3.bucket}/orgs/${ORG}/workspaces/${params.workspaceId}/${i.path}?${expiry}` })) };
+			}) as never,
+		};
+	});
+	afterAll(() => s3.stop());
+
+	const key = (path: string) => `orgs/${ORG}/workspaces/${WS}/${path}`;
+
+	test("uploads changed files, then the manifest last; a second run uploads nothing", async () => {
+		await t.call("fs.write", { root, path: "uploads/sketch.png", content: Buffer.from([137, 80, 78, 71]).toString("base64"), encoding: "base64" });
+		const first = await t.call("sync.now", { workspaceId: WS });
+		expect(first.uploaded).toBeGreaterThan(0);
+		expect(s3.puts.at(-1)).toBe(key("manifest.json"));
+		expect(s3.objects.has(key("files/uploads/sketch.png"))).toBe(true);
+		expect(s3.objects.has(key("files/canvas/renamed.md"))).toBe(true);
+		expect(s3.objects.has(key("git/workspace.bundle"))).toBe(true);
+		// Neither home dotfiles nor repo clones are mirrored file by file.
+		expect([...s3.objects.keys()].some((k) => k.includes(".bash_history") || k.includes("files/repos/"))).toBe(false);
+		const manifest = JSON.parse(s3.text(key("manifest.json"))!);
+		expect(manifest.files.map((f: { path: string }) => f.path)).toContain("uploads/sketch.png");
+
+		const before = s3.puts.filter((k) => k.includes("/files/")).length;
+		await t.call("sync.now", { workspaceId: WS });
+		expect(s3.puts.filter((k) => k.includes("/files/")).length).toBe(before);
+
+		await t.call("fs.write", { root, path: "canvas/renamed.md", content: "# Bulk select v2" });
+		await t.call("sync.now", { workspaceId: WS });
+		const fileUploads = s3.puts.filter((k) => k.includes("/files/")).slice(before);
+		expect(fileUploads).toEqual([key("files/canvas/renamed.md")]);
+		expect(s3.text(key("files/canvas/renamed.md"))).toBe("# Bulk select v2");
+	});
+
+	test("a signed URL lets the runner pull an uploaded file into the workspace", async () => {
+		s3.objects.set("orgs/x/uploads/u1/photo.jpg", new Uint8Array([1, 2, 3]));
+		const expiry = `X-Amz-Date=${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "")}&X-Amz-Expires=600&X-Amz-Signature=test`;
+		const pulled = await t.call("storage.pull", { root, path: "uploads/photo.jpg", url: `${s3.url}/${s3.bucket}/orgs/x/uploads/u1/photo.jpg?${expiry}` });
+		expect(pulled.size).toBe(3);
+		expect([...readFileSync(join(home, "uploads", "photo.jpg"))]).toEqual([1, 2, 3]);
+		expect(t.call("storage.pull", { root, path: "../escape.jpg", url: `${s3.url}/${s3.bucket}/x?${expiry}` })).rejects.toThrow();
+	});
+});

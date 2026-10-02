@@ -107,16 +107,6 @@ export interface LinkMethodDef<P extends z.ZodType = z.ZodType, R extends z.ZodT
 export const defineMethod = <P extends z.ZodType, R extends z.ZodType>(params: P, result: R) =>
 	({ params, result }) satisfies LinkMethodDef<P, R>;
 
-/** Methods the API calls on a runner. */
-export const runnerMethods = {
-	"runner.info": defineMethod(z.object({}), RunnerCapabilities),
-} as const;
-
-/** Methods a runner calls on the API. */
-export const apiMethods = {
-	"api.time": defineMethod(z.object({}), z.object({ time: z.string() })),
-} as const;
-
 export type MethodTable = Record<string, LinkMethodDef>;
 export type MethodParams<T extends MethodTable, M extends keyof T> = z.input<T[M]["params"]>;
 export type MethodResult<T extends MethodTable, M extends keyof T> = z.output<T[M]["result"]>;

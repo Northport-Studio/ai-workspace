@@ -1,0 +1,20 @@
+[Unit]
+Description=Horus runner
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+# Root is needed to create the per-workspace POSIX users and to chown their homes.
+User=root
+Environment=HORUS_DATA_DIR=/var/lib/horus
+Environment=HORUS_RUNNER_DRIVER=docker
+Environment=HORUS_POSIX_MODE=host
+Environment=HORUS_BOX_IMAGE=horus-box:latest
+ExecStart=/usr/local/bin/bun /opt/horus-runner/apps/runner/src/cli.ts start
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,115 @@
+import { join } from "node:path";
+import type { WorkspaceAccount } from "@horus/shared/protocol";
+import type { RunnerConfig } from "../config.ts";
+import { log } from "../log.ts";
+import type { BoxDriver, BoxSpec } from "./driver.ts";
+
+export const workspaceBoxId = (workspaceId: string) => `ws-${workspaceId}`;
+export const containerBoxId = (workspaceId: string, slug: string) => `ctr-${workspaceId}-${slug}`;
+
+/**
+ * Starts boxes on demand and stops them after a period with no activity.
+ * `spec()` is pure, so callers can build a spec to exec into without
+ * touching Docker; `ensure()` makes sure it is running.
+ */
+export class BoxManager {
+	private readonly lastUsed = new Map<string, number>();
+	private readonly busy = new Map<string, number>();
+	private readonly starting = new Map<string, Promise<void>>();
+	private readonly specs = new Map<string, BoxSpec>();
+	private sweeper: ReturnType<typeof setInterval> | null = null;
+	onStatus?: (spec: BoxSpec, running: boolean) => void;
+
+	constructor(
+		private readonly config: Pick<RunnerConfig, "dataDir" | "boxIdleMinutes">,
+		readonly driver: BoxDriver,
+	) {}
+
+	spec(account: WorkspaceAccount, container: string | null, options: { gpu?: boolean } = {}): BoxSpec {
+		const id = container ? containerBoxId(account.workspaceId, container) : workspaceBoxId(account.workspaceId);
+		return {
+			id,
+			kind: container ? "container" : "workspace",
+			workspaceId: account.workspaceId,
+			container,
+			user: account.user,
+			group: account.group,
+			uid: account.uid,
+			gid: account.gid,
+			home: account.home,
+			workdir: container ? join(account.home, container) : account.home,
+			runDir: join(this.config.dataDir, "run", id),
+			gpu: !!options.gpu,
+			env: { HORUS_WORKSPACE: account.workspaceId, ...(container ? { HORUS_CONTAINER: container } : {}) },
+			limits: {},
+		};
+	}
+
+	/** Makes sure the box is running. Concurrent callers share one start. */
+	async ensure(spec: BoxSpec): Promise<BoxSpec> {
+		this.specs.set(spec.id, spec);
+		this.lastUsed.set(spec.id, Date.now());
+		let starting = this.starting.get(spec.id);
+		if (!starting) {
+			starting = (async () => {
+				const wasRunning = await this.driver.running(spec.id);
+				await this.driver.ensure(spec);
+				if (!wasRunning) this.onStatus?.(spec, true);
+			})().finally(() => this.starting.delete(spec.id));
+			this.starting.set(spec.id, starting);
+		}
+		await starting;
+		return spec;
+	}
+
+	touch(boxId: string): void {
+		this.lastUsed.set(boxId, Date.now());
+	}
+
+	/** Marks the box as in use (a terminal, an agent turn) so the idle sweeper leaves it alone. */
+	hold(boxId: string): () => void {
+		this.busy.set(boxId, (this.busy.get(boxId) ?? 0) + 1);
+		let released = false;
+		return () => {
+			if (released) return;
+			released = true;
+			this.busy.set(boxId, Math.max(0, (this.busy.get(boxId) ?? 1) - 1));
+			this.touch(boxId);
+		};
+	}
+
+	async stop(boxId: string): Promise<void> {
+		await this.driver.stop(boxId);
+		const spec = this.specs.get(boxId);
+		if (spec) this.onStatus?.(spec, false);
+	}
+
+	async remove(boxId: string): Promise<void> {
+		await this.driver.remove(boxId);
+		const spec = this.specs.get(boxId);
+		if (spec) this.onStatus?.(spec, false);
+		this.specs.delete(boxId);
+		this.lastUsed.delete(boxId);
+		this.busy.delete(boxId);
+	}
+
+	startIdleSweeper(): void {
+		const idleMs = this.config.boxIdleMinutes * 60_000;
+		if (idleMs <= 0 || this.sweeper) return;
+		this.sweeper = setInterval(async () => {
+			const now = Date.now();
+			for (const [boxId, last] of this.lastUsed) {
+				if ((this.busy.get(boxId) ?? 0) > 0 || now - last < idleMs) continue;
+				if (!(await this.driver.running(boxId))) continue;
+				log.info("box_idle_stop", { boxId });
+				await this.stop(boxId).catch((err) => log.warn("box_stop_failed", { boxId, error: String(err) }));
+				this.lastUsed.delete(boxId);
+			}
+		}, 60_000);
+	}
+
+	stopSweeper(): void {
+		if (this.sweeper) clearInterval(this.sweeper);
+		this.sweeper = null;
+	}
+}
