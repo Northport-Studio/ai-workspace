@@ -3,6 +3,10 @@
 #   docker build -f apps/api/Dockerfile -t yard-api .
 FROM oven/bun:1.3-debian
 
+# curl is what container health checks call (`curl -f http://localhost:8787/health`); the base image has neither curl nor wget.
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY apps/api/package.json apps/api/
