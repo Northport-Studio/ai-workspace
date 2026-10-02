@@ -4,7 +4,7 @@
 	 * diff, and the commit / push / pull request actions. Read-only checkouts
 	 * are listed by name only.
 	 */
-	import { GitCard } from "@horus/shared/ui";
+	import { GitCard } from "@yard/shared/ui";
 	import type { ContainerRepo } from "./sources.svelte.ts";
 	import WorktreeCard from "./WorktreeCard.svelte";
 

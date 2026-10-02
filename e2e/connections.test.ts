@@ -123,7 +123,7 @@ describe("GitHub and repositories", () => {
 			await page.waitForSelector("form[data-setup-step='2'] [data-setup-github]", T);
 			// The stand-in GitHub hands back the installation Northport already owns, so this org is told it is taken.
 			await page.waitForSelector("text=/GitHub App installed|already linked to another organization/", T);
-			expect(await page.evaluate(() => sessionStorage.getItem("horus.setup.step"))).toBeNull();
+			expect(await page.evaluate(() => sessionStorage.getItem("yard.setup.step"))).toBeNull();
 		} catch (err) {
 			await snapshotFailure("setup-github", [page]);
 			throw err;

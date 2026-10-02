@@ -1,4 +1,4 @@
-# Deploying Horus
+# Deploying Yard
 
 Three things run in production:
 
@@ -36,7 +36,7 @@ Migrations run when the API starts.
 ```sh
 bun install --frozen-lockfile
 bun run build:web                               # → apps/web/build (serve it as static files)
-cd apps/api && NODE_ENV=production DATABASE_URL=postgres://… MASTER_KEY_PATH=/etc/horus/master.key \
+cd apps/api && NODE_ENV=production DATABASE_URL=postgres://… MASTER_KEY_PATH=/etc/yard/master.key \
   PUBLIC_API_URL=https://api.example.com PUBLIC_WEB_URL=https://app.example.com \
   WEB_ORIGINS=https://app.example.com COOKIE_DOMAIN=.example.com TRUST_PROXY=true bun src/index.ts
 ```
@@ -45,7 +45,7 @@ For the static build, serve `200.html` for unknown paths (it is the app
 shell), and replace `config.js` next to `index.html` with:
 
 ```js
-window.__HORUS_CONFIG__ = { apiUrl: "https://api.example.com" };
+window.__YARD_CONFIG__ = { apiUrl: "https://api.example.com" };
 ```
 
 `deploy/Caddyfile.web` shows the headers to send, including the content
@@ -78,7 +78,7 @@ stored secret: GitHub tokens, agent credentials, bucket keys.
 | `S3_*` | no | the platform bucket; organizations can configure their own |
 | `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |
 
-`HORUS_ENABLE_FAKE_AGENT` and `HORUS_TEST_ENDPOINTS` are test switches; the
+`YARD_ENABLE_FAKE_AGENT` and `YARD_TEST_ENDPOINTS` are test switches; the
 API refuses to start with them in production.
 
 ## Email
@@ -92,7 +92,7 @@ leave `REQUIRE_EMAIL_VERIFICATION` off and hand invite links over yourself
 
 Set the `S3_*` variables for a platform bucket, or let each organization
 enter its own under Settings → Storage & git (R2, S3 or GCS). With no bucket
-at all Horus still works, but a workspace then lives only on its runner:
+at all Yard still works, but a workspace then lives only on its runner:
 nothing is backed up, a workspace cannot be moved, and nothing is readable
 while its runner is offline.
 

@@ -33,14 +33,14 @@ const QUESTIONS = `If you cannot continue without information only a person can 
 "type" is "choice" (pick one), "multi" (pick several) or "text" (free text; no options). Ask only what you need, at most a few questions.`;
 
 const RULES = `- Do not add Co-Authored-By trailers or any tool attribution to commits, pull requests or files.
-- Do not push, and do not open pull requests: people do that from Horus once they have reviewed the work.
+- Do not push, and do not open pull requests: people do that from Yard once they have reviewed the work.
 - Never print tokens, keys or the contents of credential files.
 - Write for the people reading the chat: short, plain, in Markdown.`;
 
 const TOOLS = `# Seeing your work
 
-- \`horus-shot url <url> -o <file.png>\` renders a page in a headless browser (\`--viewport 390x844\` for a phone, \`--full-page\` for the whole page). It prints warnings for a blank page, content wider than the viewport, and console errors: fix those before you call something done.
-- \`horus-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(horus-display)\`.
+- \`yard-shot url <url> -o <file.png>\` renders a page in a headless browser (\`--viewport 390x844\` for a phone, \`--full-page\` for the whole page). It prints warnings for a blank page, content wider than the viewport, and console errors: fix those before you call something done.
+- \`yard-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(yard-display)\`.
 - Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.`;
 
 const quote = (text: string) =>
@@ -66,7 +66,7 @@ function workspaceLayout(input: PromptInput): string {
 	const repos = input.repos.length ? input.repos.map((r) => `  - repos/${r.slug}/ — ${r.fullName} (${r.branch})`).join("\n") : "  (none yet)";
 	return `# Where you are
 
-You are the agent for the Horus workspace “${input.workspaceName}”, running inside its isolated container as the workspace's own user. Your working directory is the workspace home, \`~\`.
+You are the agent for the Yard workspace “${input.workspaceName}”, running inside its isolated container as the workspace's own user. Your working directory is the workspace home, \`~\`.
 
 - canvas/ — the notes on the workspace canvas, one Markdown file each. A new \`.md\` file you create here appears on the canvas as a note; editing a file edits the note live.
 - uploads/ — images and files people attached.
@@ -92,11 +92,11 @@ function containerLayout(input: PromptInput): string {
 	];
 	return `# Where you are
 
-You are the agent for the task “${c.title}” in the Horus workspace “${input.workspaceName}”, running inside the task's own isolated container. Your working directory is the task directory, \`~/${c.slug}\`.
+You are the agent for the task “${c.title}” in the Yard workspace “${input.workspaceName}”, running inside the task's own isolated container. Your working directory is the task directory, \`~/${c.slug}\`.
 
 - spec.md — the specification for this task. People edit it live while you work; re-read it rather than relying on memory.
 - canvas/ — notes and cards linked to this task, one Markdown file each.
-- uploads/ and .horus/attachments/ — files people attached.
+- uploads/ and .yard/attachments/ — files people attached.
 ${lines.length ? lines.join("\n") : "- (no repositories are attached to this task)"}
 
 # Rules
@@ -107,7 +107,7 @@ ${RULES}`;
 
 /** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */
 export function buildPrompt(input: PromptInput): string {
-	const head = `<!-- horus:mode=${input.mode} -->`;
+	const head = `<!-- yard:mode=${input.mode} -->`;
 	const layout = input.container ? containerLayout(input) : workspaceLayout(input);
 	const whole = input.container ? "Nothing was selected, so everything linked to this task is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
 	const context = contextSection(input.context, input.attachments, whole);

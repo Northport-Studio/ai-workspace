@@ -43,12 +43,12 @@ Register a runner under Runners in the app, then:
 
 ```sh
 # With Docker (real isolation):
-docker build -t horus-box docker/box
-HORUS_DATA_DIR=$PWD/.data/runner HORUS_POSIX_MODE=numeric bun apps/runner/src/cli.ts enroll --api http://localhost:8787 --token <token>
-HORUS_DATA_DIR=$PWD/.data/runner HORUS_POSIX_MODE=numeric bun apps/runner/src/cli.ts start
+docker build -t yard-box docker/box
+RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_POSIX_MODE=numeric bun apps/runner/src/cli.ts enroll --api http://localhost:8787 --token <token>
+RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_POSIX_MODE=numeric bun apps/runner/src/cli.ts start
 
 # Without Docker (NO isolation — commands run as you; development only):
-HORUS_DATA_DIR=$PWD/.data/runner HORUS_RUNNER_DRIVER=process HORUS_UNSAFE_NO_ISOLATION=1 \
+RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_DRIVER=process RUNNER_UNSAFE_NO_ISOLATION=1 \
   bun apps/runner/src/cli.ts enroll --api http://localhost:8787 --token <token>
 ```
 
@@ -61,7 +61,8 @@ re-pointed without rebuilding by editing `config.js` next to `index.html`.
 ## Trying things without accounts
 
 `bun run demo` and the test suites use two stand-ins, both enabled by
-`HORUS_ENABLE_FAKE_AGENT=1` / the test stack and refused in production:
+`YARD_ENABLE_FAKE_AGENT=1` on the API and `RUNNER_ENABLE_FAKE_AGENT=1` on the
+runner (the test stack sets both) and refused in production:
 
 - a **scripted agent** (`docker/box/fake-agent.ts`) that follows directives
   in the message — `@@say`, `@@write <path> … @@end`, `@@todo a | b`,

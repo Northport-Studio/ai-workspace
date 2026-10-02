@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* One worktree in the git view: the card, its commits and the diff of what is selected. */
 	import { tick, untrack } from "svelte";
-	import { CommitBox, CommitList, ConfirmDialog, cx, DiffFileCard, DiffLines, GitCard, Spinner, type DiffFileStatus } from "@horus/shared/ui";
+	import { CommitBox, CommitList, ConfirmDialog, cx, DiffFileCard, DiffLines, GitCard, Spinner, type DiffFileStatus } from "@yard/shared/ui";
 	import { WorktreeGit, type GitFileChange } from "./git.svelte.ts";
 	import "./highlight.css";
 	import type { ContainerRepo } from "./sources.svelte.ts";

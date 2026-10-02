@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { startFakeS3, type FakeS3 } from "@horus/shared/testing";
+import { startFakeS3, type FakeS3 } from "@yard/shared/testing";
 import { eq } from "drizzle-orm";
 import { chat, chatMessage, container, org, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
@@ -11,8 +11,8 @@ let s3: FakeS3;
 const DAY = 24 * 3600_000;
 
 beforeAll(async () => {
-	s3 = startFakeS3("horus-test");
-	t = await createTestApp({ S3_ENDPOINT: s3.url, S3_BUCKET: "horus-test", S3_ACCESS_KEY_ID: "AKIATEST", S3_SECRET_ACCESS_KEY: "secret" });
+	s3 = startFakeS3("yard-test");
+	t = await createTestApp({ S3_ENDPOINT: s3.url, S3_BUCKET: "yard-test", S3_ACCESS_KEY_ID: "AKIATEST", S3_SECRET_ACCESS_KEY: "secret" });
 });
 afterAll(async () => {
 	s3.stop();

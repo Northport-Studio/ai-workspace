@@ -40,7 +40,7 @@ export function cookieFrom(res: Response): string {
 
 /** A fully migrated app on in-memory Postgres. Each call is isolated. */
 export async function createTestApp(overrides: Record<string, string> = {}): Promise<TestApp> {
-	const env = loadEnv({ NODE_ENV: "test", WEB_ORIGINS: TEST_ORIGIN, HORUS_TEST_ENDPOINTS: "1", ...overrides });
+	const env = loadEnv({ NODE_ENV: "test", WEB_ORIGINS: TEST_ORIGIN, YARD_TEST_ENDPOINTS: "1", ...overrides });
 	const dbHandle = await createDb("pglite://memory");
 	await dbHandle.migrate();
 	const deps = createDeps(env, dbHandle.db);

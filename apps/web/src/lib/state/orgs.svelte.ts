@@ -1,7 +1,7 @@
 import { getContext, setContext } from "svelte";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
-import { isOrgAdmin, type OrgRole } from "@horus/shared";
-import type { components } from "@horus/shared/client";
+import { isOrgAdmin, type OrgRole } from "@yard/shared";
+import type { components } from "@yard/shared/client";
 import { errorText } from "./nav.ts";
 
 export type Org = components["schemas"]["Org"];

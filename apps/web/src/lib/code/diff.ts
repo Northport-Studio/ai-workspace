@@ -1,5 +1,5 @@
 /** Unified diff text (`git diff`) → the rows `DiffLines` draws, with syntax highlighting inside the lines. */
-import type { DiffLine } from "@horus/shared/ui";
+import type { DiffLine } from "@yard/shared/ui";
 import { escapeHtml, highlightLines } from "./highlight.ts";
 
 const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/;

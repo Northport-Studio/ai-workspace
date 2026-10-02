@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { HostExec } from "../exec.ts";
 import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
 
-export const containerName = (id: string) => `horus-${id}`;
+export const containerName = (id: string) => `yard-${id}`;
 
 /**
  * `docker run` arguments for a box. The box runs as the workspace uid with
@@ -27,11 +27,11 @@ export function buildRunArgs(spec: BoxSpec, image: string): string[] {
 		"--pids-limit",
 		String(spec.limits.pids ?? 2048),
 		"--label",
-		`horus.box=${spec.id}`,
+		`yard.box=${spec.id}`,
 		"--label",
-		`horus.workspace=${spec.workspaceId}`,
+		`yard.workspace=${spec.workspaceId}`,
 		"--label",
-		`horus.kind=${spec.kind}`,
+		`yard.kind=${spec.kind}`,
 		"-e",
 		`HOME=${spec.home}`,
 		"-e",
@@ -41,7 +41,7 @@ export function buildRunArgs(spec: BoxSpec, image: string): string[] {
 		"-v",
 		`${spec.home}:${spec.home}`,
 		"-v",
-		`${spec.runDir}:/run/horus`,
+		`${spec.runDir}:/run/yard`,
 		// The workspace account exists inside the box too, so `whoami`, ssh and `~` behave.
 		"-v",
 		`${join(spec.runDir, "etc", "passwd")}:/etc/passwd:ro`,
@@ -71,7 +71,7 @@ export function buildExecArgs(spec: BoxSpec, argv: string[], options: ExecOption
 
 export class DockerDriver implements BoxDriver {
 	readonly name = "docker" as const;
-	readonly toolsDir = "/opt/horus";
+	readonly toolsDir = "/opt/yard";
 
 	constructor(
 		private readonly image: string,
@@ -79,7 +79,7 @@ export class DockerDriver implements BoxDriver {
 	) {}
 
 	runPath(): string {
-		return "/run/horus";
+		return "/run/yard";
 	}
 
 	async running(id: string): Promise<boolean> {
@@ -95,7 +95,7 @@ export class DockerDriver implements BoxDriver {
 		} catch {
 			// Not root (development): the box user may not be able to write here.
 		}
-		writeFileSync(join(spec.runDir, "etc", "passwd"), `root:x:0:0:root:/root:/bin/sh\n${spec.user}:x:${spec.uid}:${spec.gid}:Horus workspace:${spec.home}:/bin/bash\n`, { mode: 0o644 });
+		writeFileSync(join(spec.runDir, "etc", "passwd"), `root:x:0:0:root:/root:/bin/sh\n${spec.user}:x:${spec.uid}:${spec.gid}:Yard workspace:${spec.home}:/bin/bash\n`, { mode: 0o644 });
 		writeFileSync(join(spec.runDir, "etc", "group"), `root:x:0:\n${spec.group}:x:${spec.gid}:\n`, { mode: 0o644 });
 	}
 
@@ -142,7 +142,7 @@ export class DockerDriver implements BoxDriver {
 	}
 
 	async list(): Promise<string[]> {
-		const res = await this.exec0(["docker", "ps", "-a", "--filter", "label=horus.box", "--format", '{{.Label "horus.box"}}']);
+		const res = await this.exec0(["docker", "ps", "-a", "--filter", "label=yard.box", "--format", '{{.Label "yard.box"}}']);
 		return res.code === 0 ? res.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : [];
 	}
 }

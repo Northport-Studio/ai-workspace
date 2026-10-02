@@ -45,7 +45,7 @@
 		type PickerAgent,
 		type Question,
 		type QuestionAnswer,
-	} from "@horus/shared/ui";
+	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	const people = [
@@ -198,7 +198,7 @@
 			orgName="Northport"
 			orgHref="#AppHeader"
 			workspaceName="Asset library"
-			runnerName="horus-server-01"
+			runnerName="yard-server-01"
 			runnerOnline={false}
 			containerTitle="Asset grid keyboard navigation and focus rings across every view"
 			{leftOpen}
@@ -232,7 +232,7 @@
 </Demo>
 
 <Demo name="OfflineBanner" note="runner offline: the workspace is read-only" column>
-	<OfflineBanner runnerName="horus-server-01" lastSynced="4 min ago" />
+	<OfflineBanner runnerName="yard-server-01" lastSynced="4 min ago" />
 	<OfflineBanner runnerName="northport-gpu-01" />
 </Demo>
 
@@ -571,12 +571,12 @@
 <Demo name="WorkspaceCard" note="online, agent working, read-only (75%), long title, being set up, setup failed" column>
 	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
 		<WorkspaceCard href="#WorkspaceCard" title="Asset library" runner="northport-gpu-01" runnerOnline blocks={14} repos={3} containers={2} agentWorking updated="Edited 2m ago" />
-		<WorkspaceCard href="#WorkspaceCard" title="Billing" runner="horus-standard" runnerOnline blocks={9} repos={2} containers={1} agentWorking={false} updated="Edited 1h ago" />
-		<WorkspaceCard href="#WorkspaceCard" title="Marketing site" runner="horus-server-01" runnerOnline={false} blocks={6} repos={1} containers={0} agentWorking={false} updated="Last week" />
+		<WorkspaceCard href="#WorkspaceCard" title="Billing" runner="yard-standard" runnerOnline blocks={9} repos={2} containers={1} agentWorking={false} updated="Edited 1h ago" />
+		<WorkspaceCard href="#WorkspaceCard" title="Marketing site" runner="yard-server-01" runnerOnline={false} blocks={6} repos={1} containers={0} agentWorking={false} updated="Last week" />
 		<WorkspaceCard
 			href="#WorkspaceCard"
 			title="ML evals for the retrieval ranking experiments, second half"
-			runner="horus-gpu"
+			runner="yard-gpu"
 			runnerOnline
 			blocks={1}
 			repos={1}
@@ -585,17 +585,17 @@
 			updated="Yesterday"
 		/>
 		<WorkspaceCard href="#WorkspaceCard" title="Billing portal" runner="northport-gpu-01" runnerOnline blocks={0} repos={0} containers={0} agentWorking={false} state="provisioning" updated="Setting up on northport-gpu-01…" />
-		<WorkspaceCard href="#WorkspaceCard" title="Mobile app" runner="horus-server-01" runnerOnline={false} blocks={0} repos={0} containers={0} agentWorking={false} state="error" updated="Setup failed: the runner could not create the workspace user" />
+		<WorkspaceCard href="#WorkspaceCard" title="Mobile app" runner="yard-server-01" runnerOnline={false} blocks={0} repos={0} containers={0} agentWorking={false} state="error" updated="Setup failed: the runner could not create the workspace user" />
 	</div>
 </Demo>
 
 <Demo name="RunnerRow" note="official, pro, org; offline; trailing actions" column>
-	<RunnerRow name="horus-standard" kind="official" spec="4 vCPU · 16 GB · included in plan" workspaces={1} online />
-	<RunnerRow name="horus-gpu" kind="official-pro" spec="16 vCPU · 64 GB · A10G GPU · metered" workspaces={1} online />
+	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU · 16 GB · included in plan" workspaces={1} online />
+	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU · 64 GB · A10G GPU · metered" workspaces={1} online />
 	<RunnerRow name="northport-gpu-01" kind="org" spec="Linux · 32 CPU · 128 GB · RTX 4090" workspaces={2} online>
 		{#snippet trailing()}<IconButton label="Runner actions" variant="bare"><Icon name="dots" size={15} /></IconButton>{/snippet}
 	</RunnerRow>
-	<RunnerRow name="horus-server-01" kind="org" spec="Linux · 16 CPU · 64 GB" workspaces={0} online={false}>
+	<RunnerRow name="yard-server-01" kind="org" spec="Linux · 16 CPU · 64 GB" workspaces={0} online={false}>
 		{#snippet trailing()}<Button size="xs" variant="outline">Remove</Button>{/snippet}
 	</RunnerRow>
 </Demo>
@@ -651,7 +651,7 @@
 	<div class="overflow-hidden rounded-[9px] border border-line">
 		<AuthShell embedded homeHref="#AuthShell">
 			<div class="flex flex-col gap-[8px]">
-				<span class="text-[28px] font-semibold tracking-[-.02em]">Sign in to Horus</span>
+				<span class="text-[28px] font-semibold tracking-[-.02em]">Sign in to Yard</span>
 				<span class="text-[14px] text-fg-3">New here? Signing in creates your account.</span>
 			</div>
 			<TextField size="lg" inset={false} type="email" placeholder="you@company.com" value="" />
@@ -670,7 +670,7 @@
 			<div class="flex flex-col gap-[14px] rounded-[16px] border border-line bg-surface p-[24px]">
 				<span class="text-[22px] font-semibold">Set up your org</span>
 				<TextField label="Organization name" value="Northport" />
-				<TextField label="URL" prefix="horus.dev/" mono value="northport" />
+				<TextField label="URL" prefix="useyard.io/" mono value="northport" />
 			</div>
 		</AuthShell>
 	</div>

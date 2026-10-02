@@ -4,7 +4,7 @@ import { user } from "./auth.ts";
 import { org } from "./org.ts";
 import { workspace } from "./workspace.ts";
 
-/** The GitHub App installed on a GitHub account, linked to one Horus organization. */
+/** The GitHub App installed on a GitHub account, linked to one Yard organization. */
 export const githubInstallation = pgTable(
 	"github_installation",
 	{
@@ -21,7 +21,7 @@ export const githubInstallation = pgTable(
 	(t) => [index("github_installation_org_idx").on(t.orgId)],
 );
 
-/** Who a Horus user is on GitHub. Their tokens are sealed in `secret` (scope user, name `github`). */
+/** Who a Yard user is on GitHub. Their tokens are sealed in `secret` (scope user, name `github`). */
 export const githubIdentity = pgTable("github_identity", {
 	userId: text("user_id")
 		.primaryKey()

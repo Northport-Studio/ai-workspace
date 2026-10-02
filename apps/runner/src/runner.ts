@@ -1,7 +1,7 @@
-import { isValidContainerSlug } from "@horus/shared";
+import { isValidContainerSlug } from "@yard/shared";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { RootRef, WorkspaceAccount } from "@horus/shared/protocol";
+import type { RootRef, WorkspaceAccount } from "@yard/shared/protocol";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
@@ -17,7 +17,7 @@ import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot } from "./fs/jail.ts";
 import { isValidRepoSlug, repoDir, resolveRoot } from "./fs/layout.ts";
 import { ensureDir, listDir, movePath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
-import { assertBranch, GitOps, HORUS_AUTHOR } from "./git/ops.ts";
+import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log } from "./log.ts";
@@ -281,7 +281,7 @@ export class Runner {
 		});
 		r.method("git.commit", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? HORUS_AUTHOR);
+			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR);
 			if (sha) this.committed(account, p.root, sha);
 			return { sha };
 		});
@@ -428,7 +428,7 @@ export class Runner {
 			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
 			ensureDir(root, "uploads", this.owner(account));
 			const path = `uploads/screenshot-${new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-")}.png`;
-			const argv = ["bun", join(this.driver.toolsDir, "horus-shot.ts"), p.mode, ...(p.mode === "url" ? [p.url!, "--viewport", `${p.width}x${p.height}`, ...(p.fullPage ? ["--full-page"] : [])] : []), "-o", join(root, path)];
+			const argv = ["bun", join(this.driver.toolsDir, "yard-shot.ts"), p.mode, ...(p.mode === "url" ? [p.url!, "--viewport", `${p.width}x${p.height}`, ...(p.fullPage ? ["--full-page"] : [])] : []), "-o", join(root, path)];
 			const release = this.boxes.hold(spec.id);
 			try {
 				const res = await runInBox(this.driver, spec, argv, { cwd: root, timeoutMs: 90_000 });

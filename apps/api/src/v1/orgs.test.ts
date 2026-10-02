@@ -113,7 +113,7 @@ describe("invites and roles", () => {
 	});
 
 	test("org settings accept only the offered retention periods", async () => {
-		expect((await owner.patch(`/v1/orgs/${orgId}`, { retentionDays: 365, historyRemote: "github.com/northport/horus-history" })).status).toBe(200);
+		expect((await owner.patch(`/v1/orgs/${orgId}`, { retentionDays: 365, historyRemote: "github.com/northport/yard-history" })).status).toBe(200);
 		expect((await body(await owner.get(`/v1/orgs/${orgId}`))).retentionDays).toBe(365);
 		expect((await owner.patch(`/v1/orgs/${orgId}`, { retentionDays: 7 })).status).toBe(400);
 	});

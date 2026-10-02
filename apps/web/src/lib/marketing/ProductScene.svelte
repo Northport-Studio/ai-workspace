@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { LinkedBlock, NotePreviewLine } from "@horus/shared/ui";
+	import type { LinkedBlock, NotePreviewLine } from "@yard/shared/ui";
 
 	/** Logical size of the scene; it is scaled to the frame's width. */
 	const W = 1160;
@@ -27,7 +27,7 @@
 </script>
 
 <script lang="ts">
-	import { BlockFrame, ContainerBox, ImageBlock, NoteBlock, RepoBlock } from "@horus/shared/ui";
+	import { BlockFrame, ContainerBox, ImageBlock, NoteBlock, RepoBlock } from "@yard/shared/ui";
 </script>
 
 <!--

@@ -193,7 +193,7 @@ const SELF_AUTHENTICATING = [
 	"GET /v1/github/app/installed", // single-use signed state
 	"GET /v1/github/oauth/callback", // single-use signed state
 	"POST /v1/github/webhook", // HMAC signature
-	"GET /v1/test/outbox", // only mounted with HORUS_TEST_ENDPOINTS
+	"GET /v1/test/outbox", // only mounted with YARD_TEST_ENDPOINTS
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */

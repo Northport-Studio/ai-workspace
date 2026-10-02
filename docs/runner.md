@@ -32,7 +32,7 @@ port, no public IP and no TLS certificate.
 
 ## Install on a Linux server or PC (recommended)
 
-1. In Horus, open **Runners → Register runner** and copy the token.
+1. In Yard, open **Runners → Register runner** and copy the token.
 2. On the machine, from a checkout of this repository:
 
    ```sh
@@ -40,18 +40,18 @@ port, no public IP and no TLS certificate.
    ```
 
    The script installs bun if needed, builds the box image, enrols the runner
-   and starts it as the `horus-runner` systemd service.
+   and starts it as the `yard-runner` systemd service.
 
-3. Check it: `sudo journalctl -u horus-runner -f`, and the runner turns
-   **online** in Horus.
+3. Check it: `sudo journalctl -u yard-runner -f`, and the runner turns
+   **online** in Yard.
 
 Useful commands:
 
 ```sh
-horus-runner doctor     # what this machine offers: docker, GPU, posix mode
-horus-runner status     # where it is enrolled
-horus-runner enroll --api <url> --token <token>
-horus-runner start
+yard-runner doctor     # what this machine offers: docker, GPU, posix mode
+yard-runner status     # where it is enrolled
+yard-runner enroll --api <url> --token <token>
+yard-runner start
 ```
 
 ## Install as a container
@@ -59,8 +59,8 @@ horus-runner start
 Use this where you would rather not run the daemon as a host service.
 
 ```sh
-export HORUS_DATA_DIR=/var/lib/horus
-docker build -t horus-box:latest docker/box
+export RUNNER_DATA_DIR=/var/lib/yard
+docker build -t yard-box:latest docker/box
 docker compose -f docker-compose.runner.yml run --rm runner enroll --api https://api.example.com --token <token>
 docker compose -f docker-compose.runner.yml up -d
 ```
@@ -69,7 +69,7 @@ The data directory is mounted at the same path inside the runner container
 as on the host. That is required: when the runner asks Docker to bind-mount a
 workspace home into a box, the host's Docker daemon resolves the path.
 
-In this setup the runner uses `HORUS_POSIX_MODE=numeric`: it allocates a
+In this setup the runner uses `RUNNER_POSIX_MODE=numeric`: it allocates a
 distinct uid and gid for each workspace and chowns its home to them, but does
 not add entries to the host's `/etc/passwd`. Isolation between workspaces is
 the same; you just see numbers instead of names in `ls -l` on the host.
@@ -78,7 +78,7 @@ the same; you just see numbers instead of names in `ls -l` on the host.
 
 | Mode | What happens | Use it for |
 | --- | --- | --- |
-| `host` | `groupadd` / `useradd` create real accounts; `sudo -iu hws-…` works on the host | servers and PCs, installed as a service |
+| `host` | `groupadd` / `useradd` create real accounts; `sudo -iu yws-…` works on the host | servers and PCs, installed as a service |
 | `numeric` | uids/gids are allocated and applied with `chown`; no account entries | the container install, macOS, WSL2 |
 | `off` | everything stays owned by the current user | automated tests only |
 
@@ -86,44 +86,44 @@ Ids start at gid 61000 and uid 62000, are recorded in
 `<dataDir>/state/posix.json`, and are never reused.
 
 Inside a box the workspace account always exists (the runner mounts a small
-read-only `passwd` and `group`), so `whoami` prints `hws-…` and `~` expands
+read-only `passwd` and `group`), so `whoami` prints `yws-…` and `~` expands
 to the workspace home.
 
 ## Where things live
 
 ```
 <dataDir>/config.json           enrolment (API URL and token, mode 0600)
-<dataDir>/home/hws-<id>/        a workspace (see docs/architecture.md)
-<dataDir>/run/<boxId>/          per-box runtime directory, mounted at /run/horus
+<dataDir>/home/yws-<id>/        a workspace (see docs/architecture.md)
+<dataDir>/run/<boxId>/          per-box runtime directory, mounted at /run/yard
 <dataDir>/state/                uid/gid allocations, sync manifests
 <dataDir>/archive/, trash/      archived workspaces, deleted containers
 ```
 
-`HORUS_DATA_DIR` defaults to `/var/lib/horus`.
+`RUNNER_DATA_DIR` defaults to `/var/lib/yard`.
 
 ## Screenshots and the virtual display
 
 Every box can take pictures of what runs in it, with or without a monitor:
 
 ```sh
-horus-shot url http://localhost:3000 -o uploads/home.png      # a page, in headless Chromium
-horus-shot url http://localhost:3000 --viewport 390x844 --full-page -o uploads/home-phone.png
-DISPLAY=$(horus-display) ./my-app &                           # anything that opens a window
-horus-shot screen -o uploads/app.png                          # the whole virtual display
+yard-shot url http://localhost:3000 -o uploads/home.png      # a page, in headless Chromium
+yard-shot url http://localhost:3000 --viewport 390x844 --full-page -o uploads/home-phone.png
+DISPLAY=$(yard-display) ./my-app &                           # anything that opens a window
+yard-shot screen -o uploads/app.png                          # the whole virtual display
 ```
 
-`horus-shot` prints one line of JSON with the size and any warnings (a blank
+`yard-shot` prints one line of JSON with the size and any warnings (a blank
 page, content wider than the viewport, console errors). Pictures saved under
 `uploads/` appear on the canvas. Agents are told about both commands, and
 the **Screenshot** button in a container does the same through the API.
 
-`horus-display` starts Xvfb (`:99`, 1920×1080) on first use and prints the
+`yard-display` starts Xvfb (`:99`, 1920×1080) on first use and prints the
 display name.
 
 ## GPU and desktop machines
 
 If the machine has an NVIDIA GPU and Docker's `nvidia` runtime
-(`nvidia-container-toolkit`), the runner reports it: `horus-runner doctor`
+(`nvidia-container-toolkit`), the runner reports it: `yard-runner doctor`
 lists it under `gpu`. A workspace can then switch **Use GPU** on, and its
 boxes start with `--gpus all`. Changing the setting restarts the workspace's
 boxes.
@@ -133,30 +133,30 @@ the virtual display. `install-runner.sh` builds and selects it on its own
 when it finds a GPU; by hand:
 
 ```sh
-docker build -t horus-box:latest docker/box
-docker build -t horus-box:gpu -f docker/box/Dockerfile.gpu docker/box
-HORUS_BOX_IMAGE=horus-box:gpu        # in the runner's environment
+docker build -t yard-box:latest docker/box
+docker build -t yard-box:gpu -f docker/box/Dockerfile.gpu docker/box
+RUNNER_BOX_IMAGE=yard-box:gpu        # in the runner's environment
 ```
 
 Worked example, in a container's terminal on a GPU runner:
 
 ```sh
 nvidia-smi                                   # the GPU is visible
-export DISPLAY=$(horus-display)
+export DISPLAY=$(yard-display)
 vglrun -d egl glxinfo -B | grep renderer     # OpenGL is rendered by the GPU
 # install an engine under ~ (it stays: the home directory is the workspace)
 curl -fsSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
 unzip -q /tmp/godot.zip -d ~/.local/bin
 vglrun -d egl ~/.local/bin/Godot_v4.3-stable_linux.x86_64 --path atlas-game &
-horus-shot screen -o uploads/game.png
+yard-shot screen -o uploads/game.png
 ```
 
 Anything installed under the workspace home (`~/.local`, `~/.cache`)
 survives box restarts. Software installed with `apt` does not: boxes run
-without root. Put system packages in your own image built `FROM horus-box`.
+without root. Put system packages in your own image built `FROM yard-box`.
 
 **Using the machine's own screen.** On a desktop runner you can set
-`HORUS_SHARE_HOST_DISPLAY=1`: boxes then mount the host's X socket and open
+`RUNNER_SHARE_HOST_DISPLAY=1`: boxes then mount the host's X socket and open
 windows on the real monitor instead of the virtual display. This lets code
 in a box read and control everything on that screen, so only use it on a
 machine where you are the only person with workspaces.
@@ -165,16 +165,16 @@ machine where you are the only person with workspaces.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `HORUS_DATA_DIR` | `/var/lib/horus` | everything the runner owns |
-| `HORUS_RUNNER_DRIVER` | `docker` | `process` is test-only and needs `HORUS_UNSAFE_NO_ISOLATION=1` |
-| `HORUS_POSIX_MODE` | `host` | see above |
-| `HORUS_BOX_IMAGE` | `horus-box:latest` | image for boxes |
-| `HORUS_BOX_IDLE_MINUTES` | `30` | stop a box with no terminal, turn or request for this long (0 = never) |
-| `HORUS_AGENT_CONCURRENCY` | `4` | agent turns that may run at once |
-| `HORUS_SHARE_HOST_DISPLAY` | off | boxes use the machine's X display (see above) |
-| `HORUS_TRASH_HOURS` | `24` | how long a deleted container's directory stays in `trash/` (0 = keep) |
-| `HORUS_ARCHIVE_DAYS` | `30` | how long an archived workspace's local copy stays in `archive/` (0 = keep) |
-| `HORUS_API_URL`, `HORUS_RUNNER_TOKEN` | — | override the saved enrolment |
+| `RUNNER_DATA_DIR` | `/var/lib/yard` | everything the runner owns |
+| `RUNNER_DRIVER` | `docker` | `process` is test-only and needs `RUNNER_UNSAFE_NO_ISOLATION=1` |
+| `RUNNER_POSIX_MODE` | `host` | see above |
+| `RUNNER_BOX_IMAGE` | `yard-box:latest` | image for boxes |
+| `RUNNER_BOX_IDLE_MINUTES` | `30` | stop a box with no terminal, turn or request for this long (0 = never) |
+| `RUNNER_AGENT_CONCURRENCY` | `4` | agent turns that may run at once |
+| `RUNNER_SHARE_HOST_DISPLAY` | off | boxes use the machine's X display (see above) |
+| `RUNNER_TRASH_HOURS` | `24` | how long a deleted container's directory stays in `trash/` (0 = keep) |
+| `RUNNER_ARCHIVE_DAYS` | `30` | how long an archived workspace's local copy stays in `archive/` (0 = keep) |
+| `RUNNER_API_URL`, `RUNNER_TOKEN` | — | override the saved enrolment |
 
 ## Trust model
 

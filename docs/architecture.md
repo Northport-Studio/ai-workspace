@@ -34,23 +34,23 @@ workspace home mounted at the same absolute path.
 ## Filesystem on a runner
 
 ```
-<dataDir>/home/hws-<id>/            ~  (workspace home, a git repo for history)
+<dataDir>/home/yws-<id>/            ~  (workspace home, a git repo for history)
   canvas/                           block files: notes (.md), link (.json)
   uploads/                          uploaded files and images
   contexts/<id>/                    reusable context groups
-  .horus/                           block metadata, Yjs state, attachments
+  .yard/                           block metadata, Yjs state, attachments
   repos/<repo>/                     primary clones (reference only)
   <container-slug>/                 one per task container, its own git repo
     spec.md
-    canvas/  .horus/
+    canvas/  .yard/
     <repo>/                         git worktree on branch ctr/<container-slug>
-<dataDir>/run/<boxId>/              per-box runtime dir, mounted at /run/horus
+<dataDir>/run/<boxId>/              per-box runtime dir, mounted at /run/yard
 <dataDir>/state/                    uid/gid allocations, runner state
 <dataDir>/archive/  trash/          archived workspaces, deleted containers
 ```
 
 The home's git history tracks only `canvas/`, `uploads/`, `contexts/` and
-`.horus/`. Edits are committed in batches: 20 seconds after the last change,
+`.yard/`. Edits are committed in batches: 20 seconds after the last change,
 or on Save.
 
 ## Protocols
@@ -93,7 +93,7 @@ Where the code is:
 | Chat turns | `lib/chat/{engine,prompt,context}.ts`, `v1/chats.ts` | `agent/turn.ts`, `agent/adapters/*` |
 | Containers | `lib/containers.ts`, `v1/containers.ts` | `container/lifecycle.ts` |
 | GitHub | `lib/github/*`, `v1/{github,repos,fs}.ts` | `git/*` |
-| Screenshots | `v1/screens.ts` | `screen.capture` in `runner.ts`, `docker/box/horus-shot.ts` |
+| Screenshots | `v1/screens.ts` | `screen.capture` in `runner.ts`, `docker/box/yard-shot.ts` |
 | Retention | `lib/retention.ts` | `trash.ts` |
 
 ## Storage

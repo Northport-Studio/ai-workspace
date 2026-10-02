@@ -1,4 +1,4 @@
-import { randomToken } from "@horus/shared";
+import { randomToken } from "@yard/shared";
 
 /** Short-lived, single-use values that survive a browser redirect (OAuth `state`). Held in memory. */
 export class OneTimeStates<T> {

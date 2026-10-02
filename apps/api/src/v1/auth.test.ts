@@ -12,7 +12,7 @@ const codeFor = (email: string) => t.lastEmail(email).match(/\b(\d{6})\b/)![1]!;
 describe("auth", () => {
 	test("sign up, read the session, sign out, sign in", async () => {
 		const alice = await t.signUp("alice@example.com", "Alice");
-		expect(alice.cookie).toStartWith("horus_session=");
+		expect(alice.cookie).toStartWith("yard_session=");
 
 		const me = await body(await alice.get("/v1/auth/me"));
 		expect(me.user).toMatchObject({ email: "alice@example.com", name: "Alice", emailVerified: false });

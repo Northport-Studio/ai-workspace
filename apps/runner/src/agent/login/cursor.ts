@@ -12,9 +12,9 @@ const URL_RE = /https:\/\/[^\s\x1b\r\n"'<>]+/g;
 
 export function startCursorLogin(ctx: LoginContext, command = ["cursor-agent", "login"]): LoginDriver {
 	const t = (ms: number) => ms * ctx.timeScale;
-	const handle = ctx.driver.exec(ctx.spec, ["python3", join(ctx.driver.toolsDir, "horus-pty.py"), "--", ...command], {
+	const handle = ctx.driver.exec(ctx.spec, ["python3", join(ctx.driver.toolsDir, "yard-pty.py"), "--", ...command], {
 		interactive: true,
-		env: { XDG_CONFIG_HOME: ctx.credsBoxDir, CURSOR_CONFIG_DIR: `${ctx.credsBoxDir}/cursor`, NO_OPEN_BROWSER: "1", BROWSER: "true", HORUS_PTY_COLS: "500", HORUS_PTY_ROWS: "50" },
+		env: { XDG_CONFIG_HOME: ctx.credsBoxDir, CURSOR_CONFIG_DIR: `${ctx.credsBoxDir}/cursor`, NO_OPEN_BROWSER: "1", BROWSER: "true", YARD_PTY_COLS: "500", YARD_PTY_ROWS: "50" },
 	});
 	let done = false;
 	let announced = false;

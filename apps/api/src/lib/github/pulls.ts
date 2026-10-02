@@ -1,5 +1,5 @@
-import { RequestError } from "@horus/shared";
-import type { PullRequest } from "@horus/shared/contract";
+import { RequestError } from "@yard/shared";
+import type { PullRequest } from "@yard/shared/contract";
 import type { z } from "zod";
 import type { Env } from "../../env.ts";
 import { GithubError, githubRest } from "./rest.ts";

@@ -1,6 +1,6 @@
-import { RequestError, slugify, type WorkspaceRole } from "@horus/shared";
-import { docIds } from "@horus/shared/canvas";
-import type { Workspace } from "@horus/shared/contract";
+import { RequestError, slugify, type WorkspaceRole } from "@yard/shared";
+import { docIds } from "@yard/shared/canvas";
+import type { Workspace } from "@yard/shared/contract";
 import { and, count, eq, ne, or } from "drizzle-orm";
 import { githubInstallation, org, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -142,8 +142,8 @@ export class Workspaces {
 
 	/**
 	 * When the organization has a "workspace history remote", every canvas
-	 * commit is pushed there, to `horus/<workspace>` (and
-	 * `horus/<workspace>--<container>`). Bursts of commits become one push.
+	 * commit is pushed there, to `yard/<workspace>` (and
+	 * `yard/<workspace>--<container>`). Bursts of commits become one push.
 	 */
 	private mirrorSoon(runnerId: string, workspaceId: string, containerSlug: string | null): void {
 		const key = `${workspaceId}:${containerSlug ?? ""}`;
@@ -173,7 +173,7 @@ export class Workspaces {
 		} catch {
 			return false;
 		}
-		await links.call(runnerId, "history.push", { workspaceId, container: containerSlug, url: row.remote, branch: `horus/${row.slug}${containerSlug ? `--${containerSlug}` : ""}`, auth }, { timeoutMs: 5 * 60_000 });
+		await links.call(runnerId, "history.push", { workspaceId, container: containerSlug, url: row.remote, branch: `yard/${row.slug}${containerSlug ? `--${containerSlug}` : ""}`, auth }, { timeoutMs: 5 * 60_000 });
 		return true;
 	}
 

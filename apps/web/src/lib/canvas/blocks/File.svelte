@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { BlockOf } from "@horus/shared/canvas";
-	import { FileAttachmentBlock } from "@horus/shared/ui";
+	import type { BlockOf } from "@yard/shared/canvas";
+	import { FileAttachmentBlock } from "@yard/shared/ui";
 	import { formatBytes, type CanvasState } from "../canvas.svelte.ts";
 
 	interface Props {

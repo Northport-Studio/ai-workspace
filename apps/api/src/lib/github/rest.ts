@@ -1,4 +1,4 @@
-import { RequestError } from "@horus/shared";
+import { RequestError } from "@yard/shared";
 import type { Env } from "../../env.ts";
 
 export class GithubError extends RequestError {
@@ -30,7 +30,7 @@ export async function githubRest<T>(env: Env, path: string, request: GithubReque
 			headers: {
 				accept: "application/vnd.github+json",
 				"x-github-api-version": "2022-11-28",
-				"user-agent": "horus",
+				"user-agent": "yard",
 				...(request.token ? { authorization: `Bearer ${request.token}` } : {}),
 				...(request.body !== undefined ? { "content-type": "application/json" } : {}),
 			},

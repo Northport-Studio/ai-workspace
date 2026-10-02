@@ -1,4 +1,4 @@
-import { ErrorBody } from "@horus/shared";
+import { ErrorBody } from "@yard/shared";
 import type { z } from "zod";
 
 /** JSON request body for `createRoute`. */

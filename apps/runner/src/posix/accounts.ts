@@ -1,6 +1,6 @@
 import { chmodSync, chownSync, existsSync, lchownSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { WorkspaceAccount } from "@horus/shared/protocol";
+import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { RunnerConfig } from "../config.ts";
 import type { HostExec } from "../exec.ts";
 import { log } from "../log.ts";

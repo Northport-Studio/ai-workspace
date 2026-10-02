@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from "svelte";
-	import type { BlockOf } from "@horus/shared/canvas";
-	import { NoteBlock } from "@horus/shared/ui";
+	import type { BlockOf } from "@yard/shared/canvas";
+	import { NoteBlock } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import type { CanvasState } from "../canvas.svelte.ts";
 

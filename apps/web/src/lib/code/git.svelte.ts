@@ -3,8 +3,8 @@
  * commits since the base, the diff on screen, and the commit / push / pull
  * request actions.
  */
-import type { components } from "@horus/shared/client";
-import type { CommitListItem, DiffLine } from "@horus/shared/ui";
+import type { components } from "@yard/shared/client";
+import type { CommitListItem, DiffLine } from "@yard/shared/ui";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";

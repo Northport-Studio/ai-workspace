@@ -4,13 +4,13 @@
 # is never written to disk.
 case "$1" in
 	Username*)
-		if [ -n "$HORUS_GIT_USERNAME" ]; then
-			printf '%s\n' "$HORUS_GIT_USERNAME"
+		if [ -n "$YARD_GIT_USERNAME" ]; then
+			printf '%s\n' "$YARD_GIT_USERNAME"
 		else
 			printf '%s\n' "x-access-token"
 		fi
 		;;
 	*)
-		printf '%s\n' "$HORUS_GIT_TOKEN"
+		printf '%s\n' "$YARD_GIT_TOKEN"
 		;;
 esac

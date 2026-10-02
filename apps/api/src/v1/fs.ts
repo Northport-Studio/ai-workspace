@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { isValidContainerSlug, RequestError } from "@horus/shared";
-import { CommitBody, DiscardBody, FileContent, FileList, FsQuery, GitCommitDto, GitDiff, GitFileChangeDto, GitStatusDto, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, WriteFileBody } from "@horus/shared/contract";
-import type { RootRef } from "@horus/shared/protocol";
+import { isValidContainerSlug, RequestError } from "@yard/shared";
+import { CommitBody, DiscardBody, FileContent, FileList, FsQuery, GitCommitDto, GitDiff, GitFileChangeDto, GitStatusDto, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, WriteFileBody } from "@yard/shared/contract";
+import type { RootRef } from "@yard/shared/protocol";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { findPull, mergePull, openPull } from "../lib/github/pulls.ts";

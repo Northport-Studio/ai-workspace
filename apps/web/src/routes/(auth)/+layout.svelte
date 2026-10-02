@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AuthShell } from "@horus/shared/ui";
+	import { AuthShell } from "@yard/shared/ui";
 
 	let { children } = $props();
 </script>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* The bar above the Files and Git views of a workspace: back to the canvas, the view switch, and the view's own controls. */
 	import type { Snippet } from "svelte";
-	import { Segmented } from "@horus/shared/ui";
+	import { Segmented } from "@yard/shared/ui";
 
 	interface Props {
 		/** Address of the workspace canvas. */

@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, deleteBlocks, docIds, getBlock, moveBlocks, noteFragmentName, readBlocks } from "@horus/shared/canvas";
-import { applyMarkdownToFragment, fragmentToMarkdown } from "@horus/shared/doc";
-import { DocProvider, HubSocket, type HubEvent } from "@horus/shared/realtime";
-import { startFakeS3, type FakeS3 } from "@horus/shared/testing";
+import { addBlock, deleteBlocks, docIds, getBlock, moveBlocks, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
+import { DocProvider, HubSocket, type HubEvent } from "@yard/shared/realtime";
+import { startFakeS3, type FakeS3 } from "@yard/shared/testing";
 import * as Y from "yjs";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
 import { git, type TestRunner } from "./testing/harness.ts";
@@ -38,7 +38,7 @@ async function openDoc(who: Person, docId: string) {
 
 beforeAll(async () => {
 	stack = await bootStack();
-	s3 = startFakeS3("northport-horus");
+	s3 = startFakeS3("northport-yard");
 	alex = await stack.signUp("alex@northport.dev", "Alex Kim");
 	orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
 	const invite = await alex.json<{ url: string }>(`/v1/orgs/${orgId}/invites`, { json: { role: "member" } });
@@ -63,14 +63,14 @@ describe("workspaces", () => {
 		wsId = created.id;
 		await until(async () => (await workspace()).status === "ready", 10_000, "provisioning");
 		home = runner.test.runner.account(wsId).home;
-		for (const dir of ["canvas", "uploads", "contexts", ".horus", ".git"]) expect(existsSync(join(home, dir))).toBe(true);
+		for (const dir of ["canvas", "uploads", "contexts", ".yard", ".git"]) expect(existsSync(join(home, dir))).toBe(true);
 		const listed = await alex.json<{ workspaces: { id: string; runner: { name: string; online: boolean } }[] }>(`/v1/orgs/${orgId}/workspaces`);
 		expect(listed.workspaces[0]).toMatchObject({ id: wsId, runner: { name: "northport-gpu-01", online: true } });
 		expect((await alex.json<{ runners: { workspaceCount: number }[] }>(`/v1/orgs/${orgId}/runners`)).runners[0]!.workspaceCount).toBe(1);
 	});
 
 	test("an offline or foreign runner cannot be chosen, and other orgs see nothing", async () => {
-		const offline = await alex.json<{ runner: { id: string } }>(`/v1/orgs/${orgId}/runners`, { json: { name: "horus-server-01" } });
+		const offline = await alex.json<{ runner: { id: string } }>(`/v1/orgs/${orgId}/runners`, { json: { name: "yard-server-01" } });
 		expect((await alex.request(`/v1/orgs/${orgId}/workspaces`, { json: { name: "X", runnerId: offline.runner.id } })).status).toBe(409);
 		const theirOrg = (await mallory.json<{ orgs: { id: string }[] }>("/v1/orgs")).orgs[0]!.id;
 		expect((await mallory.request(`/v1/orgs/${theirOrg}/workspaces`, { json: { name: "Steal", runnerId: runner.runnerId } })).status).toBe(404);
@@ -123,8 +123,8 @@ describe("live collaboration", () => {
 		expect(getBlock(b.doc, note.id)).toMatchObject({ x: 100, y: 120 });
 
 		await until(() => existsSync(join(home, "canvas", `${note.id}.md`)) && readFileSync(join(home, "canvas", `${note.id}.md`), "utf8").includes("Shift-click"), 12_000, "file written");
-		await until(() => JSON.parse(readFileSync(join(home, ".horus", "canvas", `${note.id}.json`), "utf8")).x === 100, 12_000, "meta written");
-		expect(JSON.parse(readFileSync(join(home, ".horus", "canvas", `${note.id}.json`), "utf8"))).toMatchObject({ x: 100, y: 120 });
+		await until(() => JSON.parse(readFileSync(join(home, ".yard", "canvas", `${note.id}.json`), "utf8")).x === 100, 12_000, "meta written");
+		expect(JSON.parse(readFileSync(join(home, ".yard", "canvas", `${note.id}.json`), "utf8"))).toMatchObject({ x: 100, y: 120 });
 		await until(async () => (await workspace()).blockCount === 1, 12_000, "block count");
 
 		// An edit on disk (as an agent would make) reaches both browsers.
@@ -210,7 +210,7 @@ describe("sharing", () => {
 		addBlock(viewer.doc, { type: "link", x: 0, y: 0, title: "Sneaky", url: "https://example.com" });
 		await Bun.sleep(400);
 		expect(readBlocks(editor.doc).some((b) => b.type === "link")).toBe(false);
-		expect(readdirSync(join(home, ".horus", "canvas")).length).toBe(1);
+		expect(readdirSync(join(home, ".yard", "canvas")).length).toBe(1);
 
 		const share = await alex.json<{ members: { userId: string; role: string; explicit: boolean }[] }>(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } });
 		expect(share.members.find((m) => m.userId === hannah.id)).toMatchObject({ role: "editor", explicit: true });
@@ -289,7 +289,7 @@ describe("history, files and terminals over HTTP", () => {
 		await stack.api.deps.links.call(runner.runnerId, "sync.now", { workspaceId: wsId });
 		const prefix = `orgs/${orgId}/workspaces/${wsId}/`;
 		expect(s3.objects.has(`${prefix}manifest.json`)).toBe(true);
-		expect(s3.objects.has(`${prefix}files/.horus/snapshot.json`)).toBe(true);
+		expect(s3.objects.has(`${prefix}files/.yard/snapshot.json`)).toBe(true);
 		const snapshot = await alex.json<{ url: string }>(`/v1/workspaces/${wsId}/snapshot`);
 		const body = (await (await fetch(snapshot.url)).json()) as { blocks: unknown[]; notes: Record<string, string> };
 		expect(body.blocks.length).toBe(1);
@@ -329,7 +329,7 @@ describe("history, files and terminals over HTTP", () => {
 
 describe("history remote", () => {
 	test("with a remote set on the organization, each canvas commit is pushed to the workspace's branch there", async () => {
-		const remote = join(mkdtempSync(join(tmpdir(), "horus-history-")), "history.git");
+		const remote = join(mkdtempSync(join(tmpdir(), "yard-history-")), "history.git");
 		mkdirSync(remote);
 		await git(remote, "init", "--bare", "-q");
 		expect((await alex.request(`/v1/orgs/${orgId}`, { method: "PATCH", json: { historyRemote: "https://token:secret@example.com/x.git" } })).status).toBe(400);
@@ -340,9 +340,9 @@ describe("history remote", () => {
 		const added = addBlock(doc, { type: "link", x: 600, y: 400, title: "Mirrored", url: "https://example.com/mirrored" });
 		await until(async () => ((await alex.json<{ dirty: string[] }>(`/v1/workspaces/${wsId}/history`)).dirty.length > 0), 12_000, "the change to reach the runner");
 		const saved = await alex.json<{ sha: string }>(`/v1/workspaces/${wsId}/history/save`, { json: { message: "Add mirrored link" } });
-		await until(async () => (await git(remote, "branch", "--list", "horus/asset-library")).includes("horus/asset-library"), 12_000, "the push");
-		expect(await git(remote, "rev-parse", "horus/asset-library")).toBe(saved.sha);
-		expect(await git(remote, "log", "-1", "--format=%s", "horus/asset-library")).toBe("Add mirrored link");
+		await until(async () => (await git(remote, "branch", "--list", "yard/asset-library")).includes("yard/asset-library"), 12_000, "the push");
+		expect(await git(remote, "rev-parse", "yard/asset-library")).toBe(saved.sha);
+		expect(await git(remote, "log", "-1", "--format=%s", "yard/asset-library")).toBe("Add mirrored link");
 
 		// Leave the canvas as it was found.
 		await alex.json(`/v1/orgs/${orgId}`, { method: "PATCH", json: { historyRemote: null } });

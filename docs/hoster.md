@@ -45,10 +45,10 @@ the machines that hold workspace files and agent credentials. So:
 
 `HosterAppSpec` in the contract: which container and repository, a kind
 (`service`, `static`, `dockerfile`, `compose`), build and start commands, a
-port, environment variables, and who may open it (`team` behind a Horus
+port, environment variables, and who may open it (`team` behind a Yard
 session by default; `public` is opt-in).
 
-Settings would live in the repository as `horus.app.json`, so an agent can
+Settings would live in the repository as `yard.app.json`, so an agent can
 add or change them as part of its work, with overrides in the UI.
 
 ## Open questions for when it is built

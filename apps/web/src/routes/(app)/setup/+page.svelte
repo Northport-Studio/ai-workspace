@@ -2,7 +2,7 @@
 	import { onMount, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AgentLoginPanel, AuthShell, Banner, Button, Checkbox, Field, OptionCard, Select, Skeleton, Spinner, StatusDot, StepList, TextField } from "@horus/shared/ui";
+	import { AgentLoginPanel, AuthShell, Banner, Button, Checkbox, Field, OptionCard, Select, Skeleton, Spinner, StatusDot, StepList, TextField } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { copyText, ROLE_LABEL } from "#lib/state/nav.ts";
@@ -62,7 +62,7 @@
 	}
 </script>
 
-<svelte:head><title>Set up your org · Horus</title></svelte:head>
+<svelte:head><title>Set up your org · Yard</title></svelte:head>
 
 {#snippet heading(title: string, description: string)}
 	<div class="flex flex-col gap-[6px]">
@@ -95,10 +95,10 @@
 		{#if wizard.step === 0}
 			{@render heading("Create your organization", "An org holds workspaces, repos, runners and settings. Make another one later for a separate project or client.")}
 			<TextField label="Organization name" name="organization" autocomplete="organization" placeholder="Northport" autofocus disabled={!!wizard.org} value={wizard.name} oninput={(v) => wizard.setName(v)} />
-			<TextField label="URL" name="slug" autocomplete="off" prefix="horus.dev/" mono disabled={!!wizard.org} value={wizard.slug} oninput={(v) => wizard.setSlug(v)} />
+			<TextField label="URL" name="slug" autocomplete="off" prefix="useyard.io/" mono disabled={!!wizard.org} value={wizard.slug} oninput={(v) => wizard.setSlug(v)} />
 			{#if wizard.org}<p class="m-0 text-[12px] text-fg-5">The organization is created. Change its name or URL later in Settings.</p>{/if}
 		{:else if wizard.step === 1}
-			{@render heading("Connect GitHub", "Pick the repos Horus can mount. Workspaces read them; writable worktrees are only created inside a container.")}
+			{@render heading("Connect GitHub", "Pick the repos Yard can mount. Workspaces read them; writable worktrees are only created inside a container.")}
 			{#if github.error && !github.status}
 				<Banner tone="red">
 					{github.error}
@@ -109,7 +109,7 @@
 			{:else}
 				<div class="flex flex-col gap-[8px]" data-setup-github>
 					{#if !github.status.configured}
-						<Banner tone="info">This Horus instance has no GitHub App set up. Connect with a personal access token instead.</Banner>
+						<Banner tone="info">This Yard instance has no GitHub App set up. Connect with a personal access token instead.</Banner>
 					{:else}
 						{#each github.installations as installation (installation.id)}
 							<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[6px] rounded-[10px] border border-line bg-input px-[14px] py-[12px]">
@@ -162,7 +162,7 @@
 			<Field label="Keep deleted containers and archived workspaces for">
 				<Select full value={wizard.retention} options={RETENTION_OPTIONS} onchange={(v) => (wizard.retention = v)} />
 			</Field>
-			<TextField label="Push workspace history to (optional)" name="history-remote" autocomplete="off" mono placeholder="github.com/northport/horus-history" value={wizard.historyRemote} oninput={(v) => (wizard.historyRemote = v)} />
+			<TextField label="Push workspace history to (optional)" name="history-remote" autocomplete="off" mono placeholder="github.com/northport/yard-history" value={wizard.historyRemote} oninput={(v) => (wizard.historyRemote = v)} />
 		{:else if wizard.step === 3}
 			{@render heading("Connect an agent", "Agents run with each person's own account, inside containers. Sign in to the one you use; teammates connect theirs from their account page.")}
 			{#if agents.error && !agents.loaded}

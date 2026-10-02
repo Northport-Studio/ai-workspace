@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { OrgStorage, StorageKind } from "@horus/shared/contract";
+import type { OrgStorage, StorageKind } from "@yard/shared/contract";
 import type { Db } from "../db/client.ts";
 import { orgStorage } from "../db/schema/index.ts";
 import type { Env } from "../env.ts";
@@ -112,8 +112,8 @@ export class Storage {
 	async test(orgId: string): Promise<{ ok: boolean; step: string | null; detail: string | null }> {
 		const bucket = await this.bucketFor(orgId);
 		if (!bucket) return { ok: false, step: "configure", detail: "No bucket is configured." };
-		const key = `orgs/${orgId}/.horus-probe-${Date.now()}`;
-		const body = `horus probe ${new Date().toISOString()}`;
+		const key = `orgs/${orgId}/.yard-probe-${Date.now()}`;
+		const body = `yard probe ${new Date().toISOString()}`;
 		const steps: [string, () => Promise<Response>][] = [
 			["write", () => fetch(presign(bucket, { method: "PUT", key, expiresIn: 60 }), { method: "PUT", body })],
 			["read", () => fetch(presign(bucket, { method: "GET", key, expiresIn: 60 }))],

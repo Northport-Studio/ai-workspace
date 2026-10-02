@@ -20,12 +20,12 @@ describe("presign", () => {
 		);
 	});
 
-	const r2: BucketConfig = { endpoint: "https://acct.r2.cloudflarestorage.com", region: "auto", bucket: "northport-horus", accessKeyId: "key", secretAccessKey: "secret" };
+	const r2: BucketConfig = { endpoint: "https://acct.r2.cloudflarestorage.com", region: "auto", bucket: "northport-yard", accessKeyId: "key", secretAccessKey: "secret" };
 
 	test("path-style URLs put the bucket first and encode keys safely", () => {
 		const url = new URL(presign(r2, { method: "PUT", key: "orgs/org_1/workspaces/ws_1/files/canvas/my note (1).md", expiresIn: 600 }));
 		expect(url.host).toBe("acct.r2.cloudflarestorage.com");
-		expect(url.pathname).toBe("/northport-horus/orgs/org_1/workspaces/ws_1/files/canvas/my%20note%20%281%29.md");
+		expect(url.pathname).toBe("/northport-yard/orgs/org_1/workspaces/ws_1/files/canvas/my%20note%20%281%29.md");
 		expect(url.searchParams.get("X-Amz-Expires")).toBe("600");
 		expect(url.searchParams.get("X-Amz-Signature")).toMatch(/^[0-9a-f]{64}$/);
 	});

@@ -1,4 +1,4 @@
-import type { SetupOption } from "@horus/shared/ui";
+import type { SetupOption } from "@yard/shared/ui";
 import type { CanvasState, ContextSource } from "./canvas.svelte.ts";
 import type { RepoOption } from "./host.ts";
 

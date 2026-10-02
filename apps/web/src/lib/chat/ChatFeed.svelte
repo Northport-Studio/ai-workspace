@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from "svelte";
-	import { stripChatQuestions } from "@horus/shared/chat";
-	import { Banner, Button, ChatActivity, ChatMessage, QuestionsCard, Spinner } from "@horus/shared/ui";
+	import { stripChatQuestions } from "@yard/shared/chat";
+	import { Banner, Button, ChatActivity, ChatMessage, QuestionsCard, Spinner } from "@yard/shared/ui";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatController } from "./chat.svelte.ts";
 	import { activitySummary, clockTime, fileName } from "./feed.ts";

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Banner, Button, Pill, Select, SettingRow, Skeleton } from "@horus/shared/ui";
+	import { Banner, Button, Pill, Select, SettingRow, Skeleton } from "@yard/shared/ui";
 	import { effortOptions, modelOptions, modelValue, pickModel, type AgentDefaults } from "#lib/state/agent-defaults.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
@@ -28,13 +28,13 @@
 	const LOGIN_HINT = { code: "Sign in by pasting a code", device: "Sign in with a device code" };
 </script>
 
-<svelte:head><title>Models · Settings · {org?.name ?? "Horus"}</title></svelte:head>
+<svelte:head><title>Models · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#if org}
 	<div class="contents" data-page="settings-models">
 		<h2 class="m-0 text-[18px] font-semibold leading-[normal]">Models</h2>
 		<p class="m-0 -mt-[6px] text-[13px] leading-[1.5] text-fg-3">
-			In Horus, agents run with each person's own account, inside containers. {org.name} holds no API keys: everyone signs in to the agents they use from their account page, and picks the model per chat.
+			In Yard, agents run with each person's own account, inside containers. {org.name} holds no API keys: everyone signs in to the agents they use from their account page, and picks the model per chat.
 		</p>
 
 		{#if agents.error && !agents.loaded}

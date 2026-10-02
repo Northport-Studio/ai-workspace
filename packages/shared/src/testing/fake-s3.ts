@@ -14,7 +14,7 @@ export interface FakeS3 {
 	stop(): void;
 }
 
-export function startFakeS3(bucket = "horus-test"): FakeS3 {
+export function startFakeS3(bucket = "yard-test"): FakeS3 {
 	const objects = new Map<string, Uint8Array>();
 	const puts: string[] = [];
 	const xml = (body: string, status = 200) => new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, { status, headers: { "content-type": "application/xml" } });

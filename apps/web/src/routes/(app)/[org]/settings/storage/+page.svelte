@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Banner, Button, Select, SettingRow, TextField } from "@horus/shared/ui";
+	import { Banner, Button, Select, SettingRow, TextField } from "@yard/shared/ui";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { type StorageKind, StorageState } from "#lib/state/storage.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -13,7 +13,7 @@
 	});
 
 	const PROVIDERS: { kind: StorageKind; label: string }[] = [
-		{ kind: "managed", label: "Horus managed" },
+		{ kind: "managed", label: "Yard managed" },
 		{ kind: "r2", label: "Cloudflare R2" },
 		{ kind: "s3", label: "Amazon S3" },
 		{ kind: "gcs", label: "Google Cloud Storage" },
@@ -53,7 +53,7 @@
 	}
 </script>
 
-<svelte:head><title>Storage · {org?.name ?? "Horus"}</title></svelte:head>
+<svelte:head><title>Storage · {org?.name ?? "Yard"}</title></svelte:head>
 
 <div class="flex min-w-0 flex-col gap-[12px]" data-page="settings-storage">
 	<span class="text-[18px] font-semibold">Persistent storage</span>
@@ -80,14 +80,14 @@
 			{#if storage.draft.kind === "managed"}
 				<span class="text-[12.5px] leading-[1.5] text-fg-3">
 					{#if storage.saved?.kind === "managed" && storage.saved.usable}
-						Files are stored in the bucket this Horus instance provides.
+						Files are stored in the bucket this Yard instance provides.
 					{:else}
-						This Horus instance has no managed bucket configured, so uploads and backups are off until you connect your own bucket.
+						This Yard instance has no managed bucket configured, so uploads and backups are off until you connect your own bucket.
 					{/if}
 				</span>
 			{:else}
 				<div class="grid gap-[12px] sm:grid-cols-2">
-					<TextField label="Bucket for {org?.name ?? 'this organization'}" mono placeholder="northport-horus" value={storage.draft.bucket} oninput={(v) => (storage.draft.bucket = v)} />
+					<TextField label="Bucket for {org?.name ?? 'this organization'}" mono placeholder="northport-yard" value={storage.draft.bucket} oninput={(v) => (storage.draft.bucket = v)} />
 					<TextField label="Region" mono placeholder={storage.draft.kind === "s3" ? "us-east-1" : "auto"} value={storage.draft.region} oninput={(v) => (storage.draft.region = v)} />
 					<TextField class="sm:col-span-2" label="Endpoint" mono placeholder={ENDPOINT_HINT[storage.draft.kind]} value={storage.draft.endpoint} oninput={(v) => (storage.draft.endpoint = v)} />
 					<TextField label="Access key id" mono value={storage.draft.accessKeyId} autocomplete="off" oninput={(v) => (storage.draft.accessKeyId = v)} />
@@ -127,7 +127,7 @@
 
 		<SettingRow label="Workspace history remote" description="Push every workspace commit to this git remote (optional)">
 			<div class="flex items-center gap-[8px]">
-				<TextField size="sm" mono placeholder="github.com/northport/horus-history" value={remoteValue} oninput={(v) => (remote = v)} onenter={saveRemote} class="w-[260px] max-w-full" />
+				<TextField size="sm" mono placeholder="github.com/northport/yard-history" value={remoteValue} oninput={(v) => (remote = v)} onenter={saveRemote} class="w-[260px] max-w-full" />
 				<Button variant="soft" size="xs" disabled={remoteValue.trim() === (org?.historyRemote ?? "")} onclick={saveRemote}>Save</Button>
 			</div>
 		</SettingRow>

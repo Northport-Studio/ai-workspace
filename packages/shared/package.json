@@ -1,5 +1,5 @@
 {
-  "name": "@horus/shared",
+  "name": "@yard/shared",
   "private": true,
   "type": "module",
   "exports": {

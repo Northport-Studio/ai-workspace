@@ -1,5 +1,5 @@
-import type { Block, CanvasSnapshot } from "@horus/shared/canvas";
-import type { HubSocket } from "@horus/shared/realtime";
+import type { Block, CanvasSnapshot } from "@yard/shared/canvas";
+import type { HubSocket } from "@yard/shared/realtime";
 
 /** Someone else looking at the same canvas. */
 export interface CanvasPerson {

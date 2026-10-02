@@ -1,4 +1,4 @@
-import type { Notification } from "@horus/shared/contract";
+import type { Notification } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import { notification, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";

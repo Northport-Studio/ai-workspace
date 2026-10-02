@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { BoxManager } from "./box/manager.ts";
-import { docIds, readBlocks } from "@horus/shared/canvas";
+import { docIds, readBlocks } from "@yard/shared/canvas";
 import { createTestRunner, type TestRunner } from "./testing/harness.ts";
 import { bootStack, type TestStack, until } from "./testing/stack.ts";
 

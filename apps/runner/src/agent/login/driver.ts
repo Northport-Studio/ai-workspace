@@ -1,4 +1,4 @@
-import type { AgentLoginEvent } from "@horus/shared/contract";
+import type { AgentLoginEvent } from "@yard/shared/contract";
 import type { BoxDriver, BoxSpec } from "../../box/driver.ts";
 
 /** What a provider's login driver gets to work with. */

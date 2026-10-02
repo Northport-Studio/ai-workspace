@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { AgentLoginEvent, AgentProvider } from "@horus/shared/contract";
+import type { AgentLoginEvent, AgentProvider } from "@yard/shared/contract";
 import type { BoxDriver, BoxSpec } from "../../box/driver.ts";
 import { log } from "../../log.ts";
 import { TurnCredentials } from "../creds.ts";

@@ -16,7 +16,7 @@
 		TextArea,
 		TextField,
 		Toggle,
-	} from "@horus/shared/ui";
+	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	let text = $state("Asset library");
@@ -70,11 +70,11 @@
 <Demo name="TextField" note="label, prefix, mono, hint, error" column>
 	<div class="grid max-w-[720px] grid-cols-2 gap-[14px]">
 		<TextField label="Organization name" value={text} oninput={(v) => (text = v)} />
-		<TextField label="URL" prefix="horus.dev/" mono value={slug} oninput={(v) => (slug = v)} />
+		<TextField label="URL" prefix="useyard.io/" mono value={slug} oninput={(v) => (slug = v)} />
 		<TextField label="Email" type="email" placeholder="you@company.com" value="" hint="We send a 6-digit code." />
 		<TextField label="Password" type="password" value="short" error="Use at least 10 characters." />
 		<TextField size="sm" placeholder="Note (optional)" value="" />
-		<TextField label="Disabled" value="horus-standard" disabled />
+		<TextField label="Disabled" value="yard-standard" disabled />
 	</div>
 </Demo>
 

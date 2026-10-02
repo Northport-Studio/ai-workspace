@@ -36,7 +36,7 @@ output polling, 12 s to decide "already signed in", 15 s to find the URL,
 blind Enter at 15 s and 18 s after the code, `/exit` at 23 s, kill at 90 s.
 
 For each turn the sealed bundle is sent to the runner, unpacked into the
-box's run directory (`/run/horus/creds/<turn>`), and removed when the turn
+box's run directory (`/run/yard/creds/<turn>`), and removed when the turn
 ends. If the CLI refreshed its tokens during the turn, the new files come
 back and replace the stored bundle. Transcripts, caches and logs that CLIs
 keep next to their credentials are never part of the bundle.
@@ -53,7 +53,7 @@ browser ──POST /v1/chats/{id}/messages──▶ API ──agent.turn stream�
 
 - Every message is **queued**. A chat runs one turn at a time; what is sent
   meanwhile waits and can be taken back. A runner runs at most
-  `HORUS_AGENT_CONCURRENCY` turns at once and reports the queue position.
+  `RUNNER_AGENT_CONCURRENCY` turns at once and reports the queue position.
 - The runner turns each CLI's own output format into the same `AgentEvent`s
   (`packages/shared/src/contract/agent-events.ts`): text, tool steps, the
   to-do list, errors. Adapters live in `apps/runner/src/agent/adapters/`,
@@ -74,7 +74,7 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
   repositories are there and which of them it may change;
 - rules: never touch `~/repos`, no attribution trailers, do not push or
   open pull requests, never print secrets;
-- how to take screenshots of its own work (`horus-shot`);
+- how to take screenshots of its own work (`yard-shot`);
 - the selected blocks (with note text inlined) or, with nothing selected,
   a listing of the whole canvas; repository highlights as "pay particular
   attention to";
@@ -128,7 +128,8 @@ and `done → ready | draft`; anything else is refused
 
 ## Testing without an agent account
 
-`HORUS_ENABLE_FAKE_AGENT=1` (API and runner; refused in production) offers a
+`YARD_ENABLE_FAKE_AGENT=1` on the API and `RUNNER_ENABLE_FAKE_AGENT=1` on the
+runner (the API refuses to start with it in production) offer a
 scripted agent, `docker/box/fake-agent.ts`. It speaks Claude Code's output
 format and follows directives in the message (`@@say`, `@@write`, `@@todo`,
 `@@ask`, `@@sleep`, `@@fail`, …), or behaves sensibly for a spec draft or an

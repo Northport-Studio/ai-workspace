@@ -1,16 +1,16 @@
 /** Copy for the home page. Plain data so the page stays markup. */
-import type { NavLink } from "@horus/shared/ui";
+import type { NavLink } from "@yard/shared/ui";
 
 export const NAV_LINKS: NavLink[] = [
 	{ label: "Product", href: "#product" },
 	{ label: "How it works", href: "#how" },
-	{ label: "Docs", href: "https://horus.dev/docs" },
+	{ label: "Docs", href: "https://useyard.io/docs" },
 ];
 
 export const HERO = {
 	pill: "AI WORKSPACES FOR SHIPPING SOFTWARE",
 	headline: "Plan on a canvas. Agree on a spec. Agents ship it.",
-	lead: "Collect notes, sketches, links and repos on a shared canvas. Select what matters and Horus starts an isolated container that writes a spec, works across your repos in fresh worktrees and ends with pull requests you review.",
+	lead: "Collect notes, sketches, links and repos on a shared canvas. Select what matters and Yard starts an isolated container that writes a spec, works across your repos in fresh worktrees and ends with pull requests you review.",
 };
 
 export const HOW = {

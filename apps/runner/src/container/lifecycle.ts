@@ -1,9 +1,9 @@
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isValidContainerSlug } from "@horus/shared";
-import { Block, blocksMap, noteFilePath, noteFragmentName, readBlocks } from "@horus/shared/canvas";
-import { applyMarkdownToFragment, fragmentToMarkdown } from "@horus/shared/doc";
-import type { WorkspaceAccount } from "@horus/shared/protocol";
+import { isValidContainerSlug } from "@yard/shared";
+import { Block, blocksMap, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
+import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import type { BoxManager } from "../box/manager.ts";
 import type { DocStore } from "../doc/store.ts";
@@ -16,7 +16,7 @@ import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 
 /** What a container's own history repo tracks: its spec and canvas, never its worktrees. */
-export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/.horus", "/.horus/docs/", "/.horus/run/", "/.horus/snapshot.json"].join("\n");
+export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json"].join("\n");
 
 export interface ContainerDeps {
 	boxes: BoxManager;
@@ -119,7 +119,7 @@ export async function createContainer(
 	assertSlug(input.slug);
 	const owner = deps.owner(account);
 	const dir = containerDir(account, input.slug);
-	for (const sub of ["", "canvas", ".horus", ".horus/canvas", ".horus/docs", ".horus/attachments"]) ensureDir(account.home, join(input.slug, sub), owner);
+	for (const sub of ["", "canvas", ".yard", ".yard/canvas", ".yard/docs", ".yard/attachments"]) ensureDir(account.home, join(input.slug, sub), owner);
 
 	// Seed the container's canvas files from the workspace blocks before the document is first opened.
 	const workspace = await deps.docs.open({ workspaceId: account.workspaceId, container: null });
@@ -130,7 +130,7 @@ export async function createContainer(
 	for (const id of wanted) {
 		const block = source.get(id);
 		if (!block || block.type === "container" || block.type === "setup" || block.type === "chatlog") continue;
-		const metaFile = `.horus/canvas/${id}.json`;
+		const metaFile = `.yard/canvas/${id}.json`;
 		if (safeRead(dir, metaFile, 1) !== null) continue;
 		const spot = block.parent ? { x: 0, y: 0 } : cardSpot(slot++);
 		const { file: noteFile, ...rest } = block as Block & { file?: string };
@@ -150,7 +150,7 @@ export async function createContainer(
 	for (const path of input.attachments) {
 		try {
 			const name = path.split("/").pop() ?? "";
-			if (name && name !== "." && name !== "..") safeCopy(account.home, path, dir, `.horus/attachments/${name}`);
+			if (name && name !== "." && name !== "..") safeCopy(account.home, path, dir, `.yard/attachments/${name}`);
 		} catch (err) {
 			log.warn("attachment_copy_failed", { path, error: String(err) });
 		}

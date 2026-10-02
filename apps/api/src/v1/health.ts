@@ -1,5 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
-import { Health } from "@horus/shared/contract";
+import { Health } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import { API_VERSION } from "../version.ts";
 

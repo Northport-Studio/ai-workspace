@@ -66,7 +66,7 @@ interface StoredBlock {
 	uploading?: boolean;
 }
 const runnerBlocks = async () =>
-	(await runnerFiles("**/.horus/canvas/*.json")).flatMap((text) => {
+	(await runnerFiles("**/.yard/canvas/*.json")).flatMap((text) => {
 		try {
 			return [JSON.parse(text) as StoredBlock];
 		} catch {

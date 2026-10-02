@@ -19,7 +19,7 @@ export type GithubIdentity = z.infer<typeof GithubIdentity>;
 
 export const OrgGithub = z
 	.object({
-		/** Whether this Horus instance has a GitHub App set up at all. */
+		/** Whether this Yard instance has a GitHub App set up at all. */
 		configured: z.boolean(),
 		appSlug: z.string().nullable(),
 		installations: z.array(GithubInstallation),

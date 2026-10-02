@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { Notification, Ok } from "@horus/shared/contract";
+import { Notification, Ok } from "@yard/shared/contract";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { notification } from "../db/schema/index.ts";

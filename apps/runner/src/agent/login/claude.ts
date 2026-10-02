@@ -55,10 +55,10 @@ type State = "init" | "has_url" | "sent_code" | "done";
 
 export function startClaudeLogin(ctx: LoginContext, options: ClaudeLoginOptions): LoginDriver {
 	const t = (ms: number) => ms * ctx.timeScale;
-	const handle = ctx.driver.exec(ctx.spec, ["python3", join(ctx.driver.toolsDir, "horus-pty.py"), "--", ...options.command], {
+	const handle = ctx.driver.exec(ctx.spec, ["python3", join(ctx.driver.toolsDir, "yard-pty.py"), "--", ...options.command], {
 		interactive: true,
 		// Very wide, so long URLs are never wrapped across lines.
-		env: { ...options.env, HORUS_PTY_COLS: "500", HORUS_PTY_ROWS: "50", TERM: "xterm-256color" },
+		env: { ...options.env, YARD_PTY_COLS: "500", YARD_PTY_ROWS: "50", TERM: "xterm-256color" },
 	});
 
 	let state: State = "init";

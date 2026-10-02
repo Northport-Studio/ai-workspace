@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerRow, TextField } from "@horus/shared/ui";
+	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerRow, TextField } from "@yard/shared/ui";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { type CreatedRunner, type Runner, runnerSpec, RunnersState } from "#lib/state/runners.svelte.ts";
@@ -62,7 +62,7 @@
 	}
 </script>
 
-<svelte:head><title>Runners · {org.org?.name ?? "Horus"}</title></svelte:head>
+<svelte:head><title>Runners · {org.org?.name ?? "Yard"}</title></svelte:head>
 
 <div class="contents" data-page="runners">
 	<PageHeader
@@ -98,7 +98,7 @@
 {#if registerOpen}
 	<Modal label="Register runner" width={560} onclose={() => (registerOpen = false)}>
 		{#if !created}
-			<DialogHeader title="Register runner" description="A runner is a machine with Docker that hosts workspaces: a server, a cloud VM or your own PC. It connects out to Horus; no inbound port is needed." />
+			<DialogHeader title="Register runner" description="A runner is a machine with Docker that hosts workspaces: a server, a cloud VM or your own PC. It connects out to Yard; no inbound port is needed." />
 			<DialogBody>
 				<TextField label="Name" mono placeholder="northport-gpu-01" value={name} error={nameError} autofocus oninput={(v) => ((name = v), (nameError = null))} onenter={register} />
 			</DialogBody>
@@ -107,11 +107,11 @@
 				<Button size="sm" loading={registering} onclick={register}>Create runner</Button>
 			</DialogFooter>
 		{:else}
-			<DialogHeader title="Start {created.runner.name}" description="Run this on the machine, from a checkout of the Horus repository. The token is shown only now." />
+			<DialogHeader title="Start {created.runner.name}" description="Run this on the machine, from a checkout of the Yard repository. The token is shown only now." />
 			<DialogBody>
 				<div class="flex flex-col gap-[8px]" data-runner-command>
 					<code class="select-all whitespace-pre-wrap break-all rounded-[9px] border border-line bg-input p-[12px] font-mono text-[12px] leading-[1.6] text-fg">{created.command}
-horus-runner start</code>
+yard-runner start</code>
 					<div class="flex items-center gap-[10px]">
 						<Button variant="soft" size="sm" onclick={copyCommand}>Copy command</Button>
 						<span class="text-[12px] text-fg-4">Or install it as a service: <span class="font-mono">sudo ./deploy/install-runner.sh</span> with the same <span class="font-mono">--api</span> and <span class="font-mono">--token</span>.</span>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from "svelte";
-	import { TerminalFrame } from "@horus/shared/ui";
+	import { TerminalFrame } from "@yard/shared/ui";
 	import { TerminalSession } from "./session.svelte.ts";
 
 	interface Props {

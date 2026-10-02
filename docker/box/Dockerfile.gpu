@@ -2,13 +2,13 @@
 # user-space pieces that let programs render with the GPU while drawing to
 # the virtual display.
 #
-#   docker build -t horus-box:latest docker/box
-#   docker build -t horus-box:gpu -f docker/box/Dockerfile.gpu docker/box
-#   HORUS_BOX_IMAGE=horus-box:gpu horus-runner start
+#   docker build -t yard-box:latest docker/box
+#   docker build -t yard-box:gpu -f docker/box/Dockerfile.gpu docker/box
+#   RUNNER_BOX_IMAGE=yard-box:gpu yard-runner start
 #
 # The driver itself comes from the host through `--gpus all`
 # (nvidia-container-toolkit); nothing version-specific is baked in here.
-ARG BASE=horus-box:latest
+ARG BASE=yard-box:latest
 FROM ${BASE}
 
 USER root

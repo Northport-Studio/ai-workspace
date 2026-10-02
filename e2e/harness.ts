@@ -45,7 +45,7 @@ export async function startE2E(): Promise<E2E> {
 	await buildFinished();
 	if (!existsSync(join(built, "200.html"))) throw new Error("No web build. Run `bun run build:web` first.");
 	// A private copy: a rebuild while the tests run must not swap the app under the browsers.
-	const copy = mkdtempSync(join(tmpdir(), "horus-e2e-build-"));
+	const copy = mkdtempSync(join(tmpdir(), "yard-e2e-build-"));
 	const build = join(copy, "build");
 	cpSync(built, build, { recursive: true });
 	const config: { apiUrl?: string } = {};

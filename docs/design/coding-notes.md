@@ -11,7 +11,7 @@ Behaviour the prototype encodes, and what the build does with it.
 | Container statuses `creating → draft → ready → done`, shown as WRITING SPEC / DRAFT / WORKING / DONE; header stages Explore / Draft / Working / Done | `container.status` enum, `StageTracker` |
 | Stop returns the container to `draft` | container stage machine |
 | Done bar steps: Push changes → Open PRs → Merge PRs → Delete container | Done flow |
-| Workspace files: `canvas/`, `uploads/`, `contexts/`, `.horus/` | runner filesystem layout |
+| Workspace files: `canvas/`, `uploads/`, `contexts/`, `.yard/` | runner filesystem layout |
 | Terminal prompt `~/workspace $` for the workspace and `~/<slug> $` for a container | terminal prompts and working directories |
 | Autosave 20 s after the last edit; manual Save takes an optional message; history lists commits with Revert | runner commit batching, footer popovers |
 | Linking a block to a container keeps it on the workspace canvas; dropping onto a context **moves** it (with a confirm) | canvas drop handling |

@@ -1,5 +1,5 @@
 import { index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
-import type { RunnerCapabilities } from "@horus/shared/protocol";
+import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { createdAt, id, ts } from "./_columns.ts";
 import { org } from "./org.ts";
 import { user } from "./auth.ts";

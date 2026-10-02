@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { isValidContainerSlug } from "@horus/shared";
-import type { WorkspaceAccount } from "@horus/shared/protocol";
+import { isValidContainerSlug } from "@yard/shared";
+import type { WorkspaceAccount } from "@yard/shared/protocol";
 import { RpcError } from "../rpc.ts";
 import type { RunnerConfig } from "../config.ts";
 import { log } from "../log.ts";
@@ -70,7 +70,7 @@ export class BoxManager {
 			runDir: join(this.config.dataDir, "run", id),
 			gpu: this.gpuAvailable && (options.gpu ?? !!this.prefs.get().gpu[account.workspaceId]),
 			hostDisplay: this.config.shareHostDisplay && process.env.DISPLAY ? process.env.DISPLAY : undefined,
-			env: { HORUS_WORKSPACE: account.workspaceId, ...(container ? { HORUS_CONTAINER: container } : {}) },
+			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}) },
 			limits: {},
 		};
 	}

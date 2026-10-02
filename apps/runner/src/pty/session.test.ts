@@ -2,13 +2,13 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import type { PtyServerChunk } from "@horus/shared/protocol";
+import type { PtyServerChunk } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import { ProcessDriver } from "../box/process.ts";
 import { PtySession } from "./session.ts";
 
 function setup() {
-	const base = mkdtempSync(join(tmpdir(), "horus-pty-"));
+	const base = mkdtempSync(join(tmpdir(), "yard-pty-"));
 	const home = join(base, "home");
 	const runDir = join(base, "run");
 	mkdirSync(home);

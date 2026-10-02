@@ -40,7 +40,7 @@
 		type NotePreviewLine,
 		type RepoTreeNode,
 		type ResizeCorner,
-	} from "@horus/shared/ui";
+	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	// ── Shared demo data (from the prototype's initial canvas) ───────────────

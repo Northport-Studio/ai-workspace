@@ -1,5 +1,5 @@
-import { parseDocId } from "@horus/shared/canvas";
-import { BinaryKind, encodeBinaryFrame, type GitAuthor } from "@horus/shared/protocol";
+import { parseDocId } from "@yard/shared/canvas";
+import { BinaryKind, encodeBinaryFrame, type GitAuthor } from "@yard/shared/protocol";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";

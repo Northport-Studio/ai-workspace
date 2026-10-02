@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* The left sidebar: the workspace canvas row, then one row per container with its stage and what its agent is doing. */
-	import { SidebarContainerRow, SidebarSectionLabel, SidebarWorkspaceRow } from "@horus/shared/ui";
+	import { SidebarContainerRow, SidebarSectionLabel, SidebarWorkspaceRow } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 	interface Props {

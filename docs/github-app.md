@@ -1,7 +1,7 @@
 # GitHub App
 
-Horus talks to GitHub through one GitHub App per deployment. Organizations
-install it on their GitHub accounts to choose which repositories Horus may
+Yard talks to GitHub through one GitHub App per deployment. Organizations
+install it on their GitHub accounts to choose which repositories Yard may
 see. Each person then connects **their own** GitHub account, and that
 personal connection is what clones, pushes and opens pull requests — so work
 is attributed to the person and limited to what they can access.
@@ -17,7 +17,7 @@ GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App*
 | Setup URL | `https://api.example.com/v1/github/app/installed` |
 | Redirect on update | on |
 | Request user authorization (OAuth) during installation | on |
-| Expire user authorization tokens | on (Horus refreshes them) |
+| Expire user authorization tokens | on (Yard refreshes them) |
 | Webhook URL | `https://api.example.com/v1/github/webhook` |
 | Webhook secret | a long random string |
 
@@ -31,7 +31,7 @@ Repository permissions:
 | Administration | Read and write | only if people should be able to create repositories from the canvas |
 
 Account permissions: **Email addresses: Read** (used for the commit author
-email; without it Horus uses the `…@users.noreply.github.com` address).
+email; without it Yard uses the `…@users.noreply.github.com` address).
 
 Subscribe to events: Installation, Pull request, Push.
 
@@ -41,7 +41,7 @@ After creating it, generate a private key and a client secret.
 
 ```sh
 GITHUB_APP_ID=123456
-GITHUB_APP_SLUG=horus-yourcompany          # the last part of the App's public URL
+GITHUB_APP_SLUG=yard-yourcompany          # the last part of the App's public URL
 GITHUB_APP_CLIENT_ID=Iv1.…
 GITHUB_APP_CLIENT_SECRET=…
 GITHUB_APP_WEBHOOK_SECRET=…
@@ -55,10 +55,10 @@ also set `GITHUB_API_URL` (`https://ghe.example.com/api/v3`) and
 ## What happens
 
 1. **Install** — an org admin opens Settings → Repositories → Install GitHub
-   App. Horus issues a single-use `state`, GitHub sends the browser back to
-   the Setup URL, and Horus confirms the installation id with GitHub before
+   App. Yard issues a single-use `state`, GitHub sends the browser back to
+   the Setup URL, and Yard confirms the installation id with GitHub before
    linking it to the organization. An installation can be linked to one
-   Horus organization only.
+   Yard organization only.
 2. **Connect** — each person clicks Connect GitHub on their Account page.
    Their access and refresh tokens are sealed at rest and refreshed
    automatically.

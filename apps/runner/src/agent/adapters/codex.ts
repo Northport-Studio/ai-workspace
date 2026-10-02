@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentTodo } from "@horus/shared/contract";
+import type { AgentEvent, AgentTodo } from "@yard/shared/contract";
 import { type AgentAdapter, describeTool, safeJson } from "../adapter.ts";
 
 /**

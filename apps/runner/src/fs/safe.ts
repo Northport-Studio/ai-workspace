@@ -32,7 +32,7 @@ export function safeWrite(root: string, relPath: string, data: string | Uint8Arr
 	const abs = assertEntryUnderRoot(root, relPath);
 	const dir = dirname(abs);
 	mkdirSync(dir, { recursive: true });
-	const tmp = join(dir, `.horus-tmp-${randomBytes(8).toString("hex")}`);
+	const tmp = join(dir, `.yard-tmp-${randomBytes(8).toString("hex")}`);
 	const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, mode);
 	try {
 		const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;

@@ -9,7 +9,7 @@ import {
 	type RunnerMethod,
 	runnerStreams,
 	type RunnerStream,
-} from "@horus/shared/protocol";
+} from "@yard/shared/protocol";
 import type { z } from "zod";
 
 /** Error with a stable code that travels back over the link. */

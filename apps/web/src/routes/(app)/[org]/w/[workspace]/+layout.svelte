@@ -3,7 +3,7 @@
 	import { MediaQuery } from "svelte/reactivity";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AppHeader, AvatarStack, Button, OfflineBanner, ResizeHandle, Spinner, StageTracker } from "@horus/shared/ui";
+	import { AppHeader, AvatarStack, Button, OfflineBanner, ResizeHandle, Spinner, StageTracker } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
@@ -110,7 +110,7 @@
 	}
 </script>
 
-<svelte:head><title>{workspace?.name ?? "Workspace"} · Horus</title></svelte:head>
+<svelte:head><title>{workspace?.name ?? "Workspace"} · Yard</title></svelte:head>
 
 <!-- Covers the org layout: the workspace is a full-window surface. -->
 <div class="fixed inset-0 z-30 flex flex-col overflow-hidden bg-bg text-fg" data-page="workspace">

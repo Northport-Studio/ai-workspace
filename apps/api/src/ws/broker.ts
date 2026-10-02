@@ -1,4 +1,4 @@
-import type { ServerEventName, ServerMessage } from "@horus/shared/protocol";
+import type { ServerEventName, ServerMessage } from "@yard/shared/protocol";
 
 /** Anything that can receive a text frame. A WebSocket in production, a stub in tests. */
 export interface Subscriber {

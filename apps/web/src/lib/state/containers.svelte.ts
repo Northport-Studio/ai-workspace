@@ -1,4 +1,4 @@
-import type { components } from "@horus/shared/client";
+import type { components } from "@yard/shared/client";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { ContainerInfo } from "#lib/canvas/host.ts";
 import { errorText } from "./nav.ts";

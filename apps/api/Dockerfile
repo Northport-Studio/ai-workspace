@@ -1,6 +1,6 @@
-# The Horus API. Stateless apart from Postgres and the master key file.
+# The Yard API. Stateless apart from Postgres and the master key file.
 #
-#   docker build -f apps/api/Dockerfile -t horus-api .
+#   docker build -f apps/api/Dockerfile -t yard-api .
 FROM oven/bun:1.3-debian
 
 WORKDIR /app

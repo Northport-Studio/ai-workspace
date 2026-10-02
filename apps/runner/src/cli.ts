@@ -6,13 +6,13 @@ import { configPath, savePersistedConfig } from "./persist.ts";
 import { Runner } from "./runner.ts";
 import { RUNNER_VERSION } from "./version.ts";
 
-const USAGE = `horus-runner ${RUNNER_VERSION}
+const USAGE = `yard-runner ${RUNNER_VERSION}
 
 Usage:
-  horus-runner enroll --api <url> --token <token>   Register this machine with an API
-  horus-runner start                                 Connect and serve workspaces
-  horus-runner doctor                                Check this machine can host workspaces
-  horus-runner status                                Show the saved configuration
+  yard-runner enroll --api <url> --token <token>   Register this machine with an API
+  yard-runner start                                 Connect and serve workspaces
+  yard-runner doctor                                Check this machine can host workspaces
+  yard-runner status                                Show the saved configuration
 `;
 
 function arg(name: string): string | undefined {
@@ -54,7 +54,7 @@ async function main(): Promise<number> {
 			const apiUrl = arg("api")?.replace(/\/$/, "");
 			const token = arg("token");
 			if (!apiUrl || !token) {
-				console.error("usage: horus-runner enroll --api <url> --token <token>");
+				console.error("usage: yard-runner enroll --api <url> --token <token>");
 				return 1;
 			}
 			let parsed: URL;
@@ -77,7 +77,7 @@ async function main(): Promise<number> {
 			try {
 				const runnerId = await link.waitUntilConnected(15_000);
 				savePersistedConfig(config.dataDir, { apiUrl, token, enrolledAt: new Date().toISOString() });
-				console.log(`enrolled as ${runnerId}. Start it with: horus-runner start`);
+				console.log(`enrolled as ${runnerId}. Start it with: yard-runner start`);
 				return 0;
 			} catch (err) {
 				console.error(`enrolment failed: ${err instanceof Error ? err.message : err}`);
@@ -89,7 +89,7 @@ async function main(): Promise<number> {
 		case "start": {
 			const config = loadConfig();
 			if (!config.apiUrl || !config.token) {
-				console.error("this runner is not enrolled. Run: horus-runner enroll --api <url> --token <token>");
+				console.error("this runner is not enrolled. Run: yard-runner enroll --api <url> --token <token>");
 				return 1;
 			}
 			redact(config.token);

@@ -1,8 +1,8 @@
-import type { PickerAgent } from "@horus/shared/ui";
+import type { PickerAgent } from "@yard/shared/ui";
 import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 import type { AgentChoice, AgentProvider } from "./chat.svelte.ts";
 
-const KEY = "horus:chat-agent:";
+const KEY = "yard:chat-agent:";
 /** How the model pill names each agent: shorter than the product names in the picker. */
 const SHORT: Record<string, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", fake: "Scripted agent" };
 

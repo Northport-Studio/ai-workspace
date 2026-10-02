@@ -2,11 +2,11 @@
 /**
  * Screenshots from inside a box.
  *
- *   horus-shot url <url> [--viewport 1440x900] [--full-page] [--wait <ms>] -o <file.png>
- *   horus-shot screen -o <file.png>
+ *   yard-shot url <url> [--viewport 1440x900] [--full-page] [--wait <ms>] -o <file.png>
+ *   yard-shot screen -o <file.png>
  *
  * `url` renders the page in headless Chromium. `screen` grabs the virtual
- * display (start one with `horus-display`). Prints one line of JSON:
+ * display (start one with `yard-display`). Prints one line of JSON:
  * `{ ok, path, width, height, warnings: [] }`. Warnings name things worth
  * fixing before showing the result to anyone: a blank page, content wider
  * than the viewport, errors in the browser console.
@@ -35,7 +35,7 @@ function pngSize(file: string): { width: number; height: number } {
 	return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
 }
 
-if ((mode !== "url" && mode !== "screen") || !out) fail("usage: horus-shot url <url> [--viewport WxH] [--full-page] [--wait ms] -o <file.png> | horus-shot screen -o <file.png>");
+if ((mode !== "url" && mode !== "screen") || !out) fail("usage: yard-shot url <url> [--viewport WxH] [--full-page] [--wait ms] -o <file.png> | yard-shot screen -o <file.png>");
 const target = resolve(out);
 mkdirSync(dirname(target), { recursive: true });
 const warnings: string[] = [];
@@ -88,7 +88,7 @@ if (mode === "url") {
 	}
 	await browser.close();
 } else {
-	const display = Bun.spawnSync(["sh", `${import.meta.dir}/horus-display.sh`]);
+	const display = Bun.spawnSync(["sh", `${import.meta.dir}/yard-display.sh`]);
 	const name = display.stdout.toString().trim();
 	if (display.exitCode !== 0 || !name) fail(display.stderr.toString().trim() || "no display is available in this box");
 	const grab = Bun.spawnSync(["import", "-display", name, "-window", "root", target], { env: { ...process.env, DISPLAY: name } });

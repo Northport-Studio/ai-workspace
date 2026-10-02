@@ -2,7 +2,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, Button, ConfirmDialog, EmptyState, Icon, Pill, RepoRow, Skeleton, Spinner, TextField, Toggle } from "@horus/shared/ui";
+	import { Banner, Button, ConfirmDialog, EmptyState, Icon, Pill, RepoRow, Skeleton, Spinner, TextField, Toggle } from "@yard/shared/ui";
 	import { githubResultText, type GithubInstallation, GithubState } from "#lib/state/github.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { type Repo, ReposState } from "#lib/state/repos.svelte.ts";
@@ -105,7 +105,7 @@
 	}
 </script>
 
-<svelte:head><title>Repositories · Settings · {org?.name ?? "Horus"}</title></svelte:head>
+<svelte:head><title>Repositories · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#snippet skeletonRows(count: number)}
 	<div class="flex flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[4px]" aria-busy="true" aria-label="Loading">
@@ -131,7 +131,7 @@
 		{:else if !github.status}
 			{@render skeletonRows(1)}
 		{:else if !github.status.configured}
-			<Banner tone="info">This Horus instance has no GitHub App set up. Each person connects with a personal access token instead, and can add any repository that token can see.</Banner>
+			<Banner tone="info">This Yard instance has no GitHub App set up. Each person connects with a personal access token instead, and can add any repository that token can see.</Banner>
 		{:else}
 			<div class="flex flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[4px]" data-installations>
 				{#each github.installations as installation, i (installation.id)}
@@ -146,7 +146,7 @@
 					</div>
 				{:else}
 					<p class="m-0 px-[2px] py-[12px] text-[13px] leading-[1.5] text-fg-4">
-						The GitHub App is not installed for {org.name} yet. {orgState.isAdmin ? "Install it to choose which repositories Horus can see." : "Ask an admin to install it."}
+						The GitHub App is not installed for {org.name} yet. {orgState.isAdmin ? "Install it to choose which repositories Yard can see." : "Ask an admin to install it."}
 					</p>
 				{/each}
 				{#if orgState.isAdmin}
@@ -197,7 +197,7 @@
 			{@render skeletonRows(2)}
 		{:else if repos.needsGithub}
 			<EmptyState class="rounded-[12px]! p-[16px]! text-[13px]!" title="Connect your GitHub account">
-				Horus lists the repositories you can see on GitHub. Connect your account above, and they show up here.
+				Yard lists the repositories you can see on GitHub. Connect your account above, and they show up here.
 			</EmptyState>
 		{:else}
 			<div class="flex flex-col gap-[12px] rounded-[12px] border border-line bg-surface-2 p-[14px]" data-repo-add>
@@ -259,7 +259,7 @@
 		<ConfirmDialog
 			tone="danger"
 			title={`Remove the installation on ${removingInstallation.accountLogin}?`}
-			body={`Horus forgets this installation, and people who connected through the App no longer see ${removingInstallation.accountLogin}'s repositories here. Already connected repositories stay. The App itself stays installed on GitHub until you uninstall it there.`}
+			body={`Yard forgets this installation, and people who connected through the App no longer see ${removingInstallation.accountLogin}'s repositories here. Already connected repositories stay. The App itself stays installed on GitHub until you uninstall it there.`}
 			confirmLabel="Remove"
 			busy={github.busy === "remove"}
 			onconfirm={confirmRemoveInstallation}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-	import { Banner, Composer, ContextChips, ModelPicker, Popover } from "@horus/shared/ui";
+	import { Banner, Composer, ContextChips, ModelPicker, Popover } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";

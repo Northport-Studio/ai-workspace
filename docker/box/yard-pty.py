@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Runs a command on a pseudo-terminal and relays it over stdin/stdout.
 
-The runner starts this inside a box (`docker exec -i … python3 horus-pty.py -- bash -l`)
+The runner starts this inside a box (`docker exec -i … python3 yard-pty.py -- bash -l`)
 because a plain pipe gives programs no terminal. Bytes from our stdin go to
 the terminal, bytes from the terminal go to our stdout. Window size changes
-arrive as "COLS ROWS\n" lines on the FIFO named by HORUS_PTY_RESIZE_FIFO.
+arrive as "COLS ROWS\n" lines on the FIFO named by YARD_PTY_RESIZE_FIFO.
 """
 import errno
 import fcntl
@@ -31,9 +31,9 @@ def main():
     if not args:
         args = [os.environ.get("SHELL", "/bin/sh")]
 
-    cols = int(os.environ.get("HORUS_PTY_COLS", "80"))
-    rows = int(os.environ.get("HORUS_PTY_ROWS", "24"))
-    fifo_path = os.environ.get("HORUS_PTY_RESIZE_FIFO")
+    cols = int(os.environ.get("YARD_PTY_COLS", "80"))
+    rows = int(os.environ.get("YARD_PTY_ROWS", "24"))
+    fifo_path = os.environ.get("YARD_PTY_RESIZE_FIFO")
 
     pid, master = pty.fork()
     if pid == 0:

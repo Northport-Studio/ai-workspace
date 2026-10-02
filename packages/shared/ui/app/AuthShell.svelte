@@ -17,7 +17,7 @@
 	let { wide = false, aside, homeHref = "/", embedded = false, children }: Props = $props();
 </script>
 
-<!-- The violet glow is the one raw colour allowed here: the gradient from horus-auth.dc.html, which has no token. -->
+<!-- The violet glow is the one raw colour allowed here: the gradient from yard-auth.dc.html, which has no token. -->
 <div
 	class={cx("flex flex-col bg-bg-deep text-fg", embedded ? "min-h-[460px] w-full" : "min-h-screen")}
 	style="background-image: radial-gradient(900px 500px at 50% -10%, rgba(124, 92, 240, 0.18), transparent 60%)"

@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { randomToken, RequestError, sha256Hex } from "@horus/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, Runner } from "@horus/shared/contract";
+import { randomToken, RequestError, sha256Hex } from "@yard/shared";
+import { CreatedRunner, CreateRunnerBody, Ok, Runner } from "@yard/shared/contract";
 import { and, eq, isNull, or } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { runner } from "../db/schema/index.ts";
@@ -42,12 +42,12 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	async function register(values: { scope: "official" | "org"; orgId: string | null; name: string; tier: "standard" | "pro"; createdBy: string }) {
-		const token = `hrn_${randomToken(32)}`;
+		const token = `yrn_${randomToken(32)}`;
 		const [row] = await db
 			.insert(runner)
 			.values({ ...values, tokenHash: await sha256Hex(token) })
 			.returning();
-		return { runner: await toRunner(row!), token, command: `horus-runner enroll --api ${env.PUBLIC_API_URL} --token ${token}` };
+		return { runner: await toRunner(row!), token, command: `yard-runner enroll --api ${env.PUBLIC_API_URL} --token ${token}` };
 	}
 
 	v1.openapi(list, async (c) => {

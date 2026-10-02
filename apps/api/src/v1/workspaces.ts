@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { effectiveWorkspaceRole, isOrgAdmin, RequestError } from "@horus/shared";
-import { CreateWorkspaceBody, Ok, SetShareRoleBody, Share, ShareInviteBody, ShareInviteResult, UpdateWorkspaceBody, Workspace } from "@horus/shared/contract";
+import { effectiveWorkspaceRole, isOrgAdmin, RequestError } from "@yard/shared";
+import { CreateWorkspaceBody, Ok, SetShareRoleBody, Share, ShareInviteBody, ShareInviteResult, UpdateWorkspaceBody, Workspace } from "@yard/shared/contract";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { orgMember, runner, user, workspace, workspaceMember } from "../db/schema/index.ts";

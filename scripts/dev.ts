@@ -3,8 +3,8 @@
  * The runner is started separately (`bun run dev:runner`) once it is enrolled.
  */
 const procs = [
-	Bun.spawn(["bun", "--filter", "@horus/api", "dev"], { stdout: "inherit", stderr: "inherit" }),
-	Bun.spawn(["bun", "--filter", "@horus/web", "dev"], { stdout: "inherit", stderr: "inherit" }),
+	Bun.spawn(["bun", "--filter", "@yard/api", "dev"], { stdout: "inherit", stderr: "inherit" }),
+	Bun.spawn(["bun", "--filter", "@yard/web", "dev"], { stdout: "inherit", stderr: "inherit" }),
 ];
 
 const stop = () => {

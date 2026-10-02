@@ -1,10 +1,10 @@
 {
-  "name": "@horus/runner",
+  "name": "@yard/runner",
   "private": true,
   "type": "module",
   "main": "./src/cli.ts",
   "bin": {
-    "horus-runner": "./src/cli.ts"
+    "yard-runner": "./src/cli.ts"
   },
   "scripts": {
     "dev": "bun --watch src/cli.ts start",
@@ -13,7 +13,7 @@
     "test": "bun test --timeout 30000"
   },
   "dependencies": {
-    "@horus/shared": "workspace:*",
+    "@yard/shared": "workspace:*",
     "yjs": "^13.6.33",
     "zod": "^4.6.5"
   }

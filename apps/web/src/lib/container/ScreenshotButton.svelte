@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Banner, Button, Checkbox, Popover, Select, TextField } from "@horus/shared/ui";
+	import { Banner, Button, Checkbox, Popover, Select, TextField } from "@yard/shared/ui";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { ScreenshotState, VIEWPORTS, type ViewportId } from "./screenshot.svelte.ts";
 

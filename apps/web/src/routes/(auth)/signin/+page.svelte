@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, TextField } from "@horus/shared/ui";
+	import { Button, TextField } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { safeNext, withNext } from "#lib/state/nav.ts";
 
@@ -19,10 +19,10 @@
 	}
 </script>
 
-<svelte:head><title>Sign in · Horus</title></svelte:head>
+<svelte:head><title>Sign in · Yard</title></svelte:head>
 
 <div class="flex flex-col gap-[8px]">
-	<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em]">Sign in to Horus</h1>
+	<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em]">Sign in to Yard</h1>
 	<p class="m-0 text-[14px] text-fg-3">Enter the email and password for your account.</p>
 </div>
 

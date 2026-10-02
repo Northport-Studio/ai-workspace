@@ -3,7 +3,7 @@
 # data directory at the *same path* as on the host, because box bind mounts
 # are resolved by the host's Docker daemon.
 #
-#   docker build -f apps/runner/Dockerfile -t horus-runner .
+#   docker build -f apps/runner/Dockerfile -t yard-runner .
 FROM oven/bun:1.3-debian
 
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
@@ -25,6 +25,6 @@ COPY packages/shared packages/shared
 COPY apps/runner apps/runner
 COPY docker/box docker/box
 
-ENV HORUS_POSIX_MODE=numeric
+ENV RUNNER_POSIX_MODE=numeric
 ENTRYPOINT ["bun", "apps/runner/src/cli.ts"]
 CMD ["start"]

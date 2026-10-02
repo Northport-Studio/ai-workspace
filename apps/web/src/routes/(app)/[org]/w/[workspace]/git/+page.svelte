@@ -3,7 +3,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, EmptyState, PaperPane, Spinner } from "@horus/shared/ui";
+	import { Banner, EmptyState, PaperPane, Spinner } from "@yard/shared/ui";
 	import CodeToolbar from "#lib/code/CodeToolbar.svelte";
 	import GitView from "#lib/code/GitView.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";

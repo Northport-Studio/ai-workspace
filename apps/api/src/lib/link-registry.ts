@@ -11,8 +11,8 @@ import {
 	type RunnerMethod,
 	runnerStreams,
 	type RunnerStream,
-} from "@horus/shared/protocol";
-import { RequestError } from "@horus/shared";
+} from "@yard/shared/protocol";
+import { RequestError } from "@yard/shared";
 import type { z } from "zod";
 
 const DEFAULT_TIMEOUT_MS = 30_000;

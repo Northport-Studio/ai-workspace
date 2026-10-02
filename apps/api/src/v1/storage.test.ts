@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { startFakeS3, type FakeS3 } from "@horus/shared/testing";
+import { startFakeS3, type FakeS3 } from "@yard/shared/testing";
 import { keys } from "../lib/storage.ts";
 import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -11,7 +11,7 @@ let orgId: string;
 
 beforeAll(async () => {
 	t = await createTestApp();
-	s3 = startFakeS3("northport-horus");
+	s3 = startFakeS3("northport-yard");
 	owner = await t.signUp("owner@northport.dev");
 	orgId = (await body(await owner.post("/v1/orgs", { name: "Northport" }))).id;
 	const invite = await body(await owner.post(`/v1/orgs/${orgId}/invites`, { role: "member" }));
@@ -31,19 +31,19 @@ describe("org storage", () => {
 	});
 
 	test("an org's own bucket is saved without ever returning or storing the secret in the clear", async () => {
-		const incomplete = await owner.put(`/v1/orgs/${orgId}/storage`, { kind: "r2", bucket: "northport-horus", accessKeyId: "AKIAEXAMPLE" });
+		const incomplete = await owner.put(`/v1/orgs/${orgId}/storage`, { kind: "r2", bucket: "northport-yard", accessKeyId: "AKIAEXAMPLE" });
 		expect(incomplete.status).toBe(400);
 
-		const saved = await owner.put(`/v1/orgs/${orgId}/storage`, { kind: "r2", endpoint: s3.url, region: "auto", bucket: "northport-horus", accessKeyId: "AKIAEXAMPLE", secretAccessKey: "super-secret-key-value" });
+		const saved = await owner.put(`/v1/orgs/${orgId}/storage`, { kind: "r2", endpoint: s3.url, region: "auto", bucket: "northport-yard", accessKeyId: "AKIAEXAMPLE", secretAccessKey: "super-secret-key-value" });
 		expect(saved.status).toBe(200);
 		const described = await body(saved);
-		expect(described).toMatchObject({ kind: "r2", bucket: "northport-horus", hasSecret: true, usable: true });
+		expect(described).toMatchObject({ kind: "r2", bucket: "northport-yard", hasSecret: true, usable: true });
 		expect(JSON.stringify(described)).not.toContain("super-secret-key-value");
 		const rows = [...(await t.deps.db.query.orgStorage.findMany()), ...(await t.deps.db.query.secret.findMany())];
 		expect(JSON.stringify(rows)).not.toContain("super-secret-key-value");
 
 		// Changing the bucket name keeps the stored secret.
-		expect((await owner.put(`/v1/orgs/${orgId}/storage`, { kind: "r2", endpoint: s3.url, bucket: "northport-horus", accessKeyId: "AKIAEXAMPLE" })).status).toBe(200);
+		expect((await owner.put(`/v1/orgs/${orgId}/storage`, { kind: "r2", endpoint: s3.url, bucket: "northport-yard", accessKeyId: "AKIAEXAMPLE" })).status).toBe(200);
 		expect((await body(await owner.get(`/v1/orgs/${orgId}/storage`))).hasSecret).toBe(true);
 	});
 

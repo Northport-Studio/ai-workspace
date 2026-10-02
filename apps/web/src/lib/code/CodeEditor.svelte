@@ -5,7 +5,7 @@
 	 * first time an editor is shown.
 	 */
 	import { onMount, untrack } from "svelte";
-	import { Spinner } from "@horus/shared/ui";
+	import { Spinner } from "@yard/shared/ui";
 	import type { Monaco, MonacoTheme } from "./monaco.ts";
 
 	interface Props {
@@ -83,7 +83,7 @@
 		const loaded = api;
 		const file = path;
 		if (!current || !loaded) return;
-		const uri = loaded.monaco.Uri.from({ scheme: "horus", path: `/${file}` });
+		const uri = loaded.monaco.Uri.from({ scheme: "yard", path: `/${file}` });
 		loaded.monaco.editor.getModel(uri)?.dispose();
 		// The text is only this document's starting point: later changes to `value` go through the effect below.
 		const model = loaded.monaco.editor.createModel(

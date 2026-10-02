@@ -1,4 +1,4 @@
-import { canEditWorkspace, effectiveWorkspaceRole, notFound, RequestError, type OrgRole, type WorkspaceRole } from "@horus/shared";
+import { canEditWorkspace, effectiveWorkspaceRole, notFound, RequestError, type OrgRole, type WorkspaceRole } from "@yard/shared";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";

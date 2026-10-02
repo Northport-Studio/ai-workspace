@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { RequestError } from "@horus/shared";
-import { Chat, ChatMessage, ChatQueueItem, Ok, SendChatBody } from "@horus/shared/contract";
+import { RequestError } from "@yard/shared";
+import { Chat, ChatMessage, ChatQueueItem, Ok, SendChatBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";

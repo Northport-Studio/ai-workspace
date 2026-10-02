@@ -24,7 +24,7 @@ describe("slugs", () => {
 		expect(titleFromInstructions("   ")).toBe("New task");
 	});
 	test("reserved and malformed container slugs are rejected", () => {
-		for (const bad of ["canvas", "repos", "uploads", "contexts", "workspace", ".horus", "-x", "", "a/b", "A"]) {
+		for (const bad of ["canvas", "repos", "uploads", "contexts", "workspace", ".yard", "-x", "", "a/b", "A"]) {
 			expect(isValidContainerSlug(bad)).toBe(false);
 		}
 		expect(isValidContainerSlug("billing-banner")).toBe(true);

@@ -317,10 +317,10 @@ describe("a container from selection to merged pull request", () => {
 			const worktree = alex.locator("[data-git-view] [data-worktree='atlas']");
 			await worktree.locator("[role='listbox']").filter({ hasText: "Implement:" }).waitFor(T);
 			const diff = worktree.locator("[data-git-diff]");
-			await diff.filter({ hasText: "horus-changes.md" }).waitFor(T);
+			await diff.filter({ hasText: "yard-changes.md" }).waitFor(T);
 			// The first changed file opens by itself, with what the agent wrote for each criterion.
 			await diff.filter({ hasText: "Existing behaviour is unchanged" }).waitFor(T);
-			expect(await diff.getByRole("button", { name: "horus-changes.md" }).getAttribute("aria-expanded")).toBe("true");
+			expect(await diff.getByRole("button", { name: "yard-changes.md" }).getAttribute("aria-expanded")).toBe("true");
 
 			// Files: the container's own files first (spec.md), then the worktree through the switcher.
 			await alex.getByRole("tab", { name: "Files", exact: true }).click();
@@ -329,7 +329,7 @@ describe("a container from selection to merged pull request", () => {
 			await alex.locator("[data-view='container'] [role='combobox'], [data-view='container'] button[aria-haspopup='listbox']").first().click();
 			await alex.getByRole("option", { name: /atlas/ }).click();
 			await alex.waitForURL(/root=atlas/, T);
-			await alex.locator("[data-file-workbench='worktree'] [role='treeitem']").filter({ hasText: "horus-changes.md" }).waitFor(T);
+			await alex.locator("[data-file-workbench='worktree'] [role='treeitem']").filter({ hasText: "yard-changes.md" }).waitFor(T);
 
 			await alex.getByRole("tab", { name: "Canvas + spec" }).click();
 			await specAction(alex, "Push changes").waitFor(T);

@@ -1,10 +1,10 @@
-# Horus
+# Yard
 
 An AI workspace for planning software work and having agents carry it out.
 
 A team collects context on a shared canvas — notes, files, images, links,
 repositories with highlighted code. Select what matters, press **Create
-spec**, and Horus opens an isolated container for the task: an agent drafts
+spec**, and Yard opens an isolated container for the task: an agent drafts
 `spec.md` from the selection, the team refines it together, and on **Start
 working** the agent implements it across git worktrees. It ends with pull
 requests opened by a person, as themselves.

@@ -3,7 +3,7 @@
 	import { MediaQuery } from "svelte/reactivity";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Avatar, Banner, Button, Logo, Menu, MenuDivider, MenuItem, NavRow, OrgSwitcher, Spinner, UserBadge } from "@horus/shared/ui";
+	import { Avatar, Banner, Button, Logo, Menu, MenuDivider, MenuItem, NavRow, OrgSwitcher, Spinner, UserBadge } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
 	import { OrgState, setOrgState } from "#lib/state/orgs.svelte.ts";
@@ -98,7 +98,7 @@
 			<Logo href="/" />
 			<h1 class="m-0 mt-[10px] text-[28px] font-semibold tracking-[-.02em]">Organization not found</h1>
 			<p class="m-0 text-[14px] leading-[1.5] text-fg-3">
-				There is no organization at <span class="break-all font-mono text-[13px] text-fg-2">horus.dev/{slug}</span>, or you are not a member of it.
+				There is no organization at <span class="break-all font-mono text-[13px] text-fg-2">useyard.io/{slug}</span>, or you are not a member of it.
 			</p>
 			<Button variant="outline" href="/app">Go to your organizations</Button>
 		</div>

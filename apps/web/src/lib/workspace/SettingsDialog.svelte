@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Banner, Button, ConfirmDialog, DangerRow, DialogBody, DialogFooter, DialogHeader, Modal, Select, TextField, ToggleRow, type SelectOption } from "@horus/shared/ui";
+	import { Banner, Button, ConfirmDialog, DangerRow, DialogBody, DialogFooter, DialogHeader, Modal, Select, TextField, ToggleRow, type SelectOption } from "@yard/shared/ui";
 	import type { CatalogAgent } from "#lib/state/agent-accounts.svelte.ts";
 	import { effortOptions, loadAgentCatalog, modelOptions, modelValue, pickModel, type AgentDefaults } from "#lib/state/agent-defaults.ts";
 	import { errorText } from "#lib/state/nav.ts";

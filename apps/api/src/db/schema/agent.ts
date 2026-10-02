@@ -1,5 +1,5 @@
-import type { AgentTodo, ChatActivity, ChatContextRef } from "@horus/shared/contract";
-import type { ChatQuestion } from "@horus/shared/chat";
+import type { AgentTodo, ChatActivity, ChatContextRef } from "@yard/shared/contract";
+import type { ChatQuestion } from "@yard/shared/chat";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";

@@ -1,4 +1,4 @@
-import { RequestError } from "@horus/shared";
+import { RequestError } from "@yard/shared";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import type { AppEnv } from "../app.ts";

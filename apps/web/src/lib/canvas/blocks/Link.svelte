@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { BlockOf } from "@horus/shared/canvas";
-	import { LinkBlock } from "@horus/shared/ui";
+	import type { BlockOf } from "@yard/shared/canvas";
+	import { LinkBlock } from "@yard/shared/ui";
 	import { displayUrl } from "../canvas.svelte.ts";
 
 	interface Props {

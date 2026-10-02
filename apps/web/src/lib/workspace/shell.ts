@@ -1,6 +1,6 @@
-import type { Block } from "@horus/shared/canvas";
-import type { HubSocket } from "@horus/shared/realtime";
-import type { components } from "@horus/shared/client";
+import type { Block } from "@yard/shared/canvas";
+import type { HubSocket } from "@yard/shared/realtime";
+import type { components } from "@yard/shared/client";
 import { getContext, setContext } from "svelte";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
@@ -29,6 +29,6 @@ export interface WorkspaceShell {
 	setChatScope(scope: { containerId: string; chatId: string; title: string } | null): void;
 }
 
-const KEY = Symbol("horus.workspace-shell");
+const KEY = Symbol("yard.workspace-shell");
 export const provideShell = (shell: WorkspaceShell) => setContext(KEY, shell);
 export const useShell = (): WorkspaceShell => getContext(KEY);

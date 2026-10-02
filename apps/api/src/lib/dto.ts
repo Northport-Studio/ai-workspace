@@ -1,5 +1,5 @@
-import type { OrgRole } from "@horus/shared";
-import type { Invite, Member, Org, User } from "@horus/shared/contract";
+import type { OrgRole } from "@yard/shared";
+import type { Invite, Member, Org, User } from "@yard/shared/contract";
 import type { UserRow } from "../auth/session.ts";
 import type { orgInvite } from "../db/schema/index.ts";
 import type { OrgRow } from "./scope.ts";

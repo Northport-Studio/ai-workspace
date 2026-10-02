@@ -1,4 +1,4 @@
-import { isOrgAdmin, notFound, RequestError, type OrgRole } from "@horus/shared";
+import { isOrgAdmin, notFound, RequestError, type OrgRole } from "@yard/shared";
 import { and, eq, or } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";

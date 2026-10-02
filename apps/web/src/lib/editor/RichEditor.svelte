@@ -28,9 +28,9 @@
 	import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 	import { Plugin } from "@tiptap/pm/state";
 	import type * as Y from "yjs";
-	import { docExtensions } from "@horus/shared/doc";
-	import type { DocProvider } from "@horus/shared/realtime";
-	import { cx, portal } from "@horus/shared/ui";
+	import { docExtensions } from "@yard/shared/doc";
+	import type { DocProvider } from "@yard/shared/realtime";
+	import { cx, portal } from "@yard/shared/ui";
 	import { isPersonColor } from "./caret.ts";
 
 	interface Props {

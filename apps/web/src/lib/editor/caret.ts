@@ -1,4 +1,4 @@
-import { avatarColor } from "@horus/shared/ui";
+import { avatarColor } from "@yard/shared/ui";
 
 /** 1–6: which of the avatar hues a person gets. The same seed gives the same hue as their avatar. */
 export function personHue(seed: string): number {

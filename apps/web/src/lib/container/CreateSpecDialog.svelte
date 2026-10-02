@@ -21,7 +21,7 @@
 		type PickerAgent,
 		type WorktreeMode,
 		type WorktreeRepo,
-	} from "@horus/shared/ui";
+	} from "@yard/shared/ui";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";

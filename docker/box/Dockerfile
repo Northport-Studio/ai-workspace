@@ -1,8 +1,8 @@
-# The image every Horus box runs: one container per workspace and one per
+# The image every Yard box runs: one container per workspace and one per
 # task container. Agents, git, shells and repository code run here, as the
 # workspace's own uid, never on the runner host.
 #
-#   docker build -t horus-box:latest docker/box
+#   docker build -t yard-box:latest docker/box
 FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -55,15 +55,15 @@ RUN npm install -g playwright-core
 
 # Runner helpers: PTY relay, the git credential helper, and the display and
 # screenshot tools agents and people use from a terminal.
-COPY horus-pty.py askpass.sh horus-display.sh horus-shot.ts /opt/horus/
-RUN chmod 755 /opt/horus/horus-pty.py /opt/horus/askpass.sh /opt/horus/horus-display.sh \
-    && mkdir -p /opt/horus/bin \
-    && ln -s /opt/horus/horus-display.sh /opt/horus/bin/horus-display \
-    && printf '#!/bin/sh\nexec bun /opt/horus/horus-shot.ts "$@"\n' > /opt/horus/bin/horus-shot \
-    && chmod 755 /opt/horus/bin/horus-shot
+COPY yard-pty.py askpass.sh yard-display.sh yard-shot.ts /opt/yard/
+RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-display.sh \
+    && mkdir -p /opt/yard/bin \
+    && ln -s /opt/yard/yard-display.sh /opt/yard/bin/yard-display \
+    && printf '#!/bin/sh\nexec bun /opt/yard/yard-shot.ts "$@"\n' > /opt/yard/bin/yard-shot \
+    && chmod 755 /opt/yard/bin/yard-shot
 
 # Boxes run as an arbitrary uid with HOME set to the workspace home.
-ENV PATH=/opt/horus/bin:/usr/local/bin:/usr/bin:/bin \
+ENV PATH=/opt/yard/bin:/usr/local/bin:/usr/bin:/bin \
     GIT_TERMINAL_PROMPT=0
 
 CMD ["sleep", "infinity"]

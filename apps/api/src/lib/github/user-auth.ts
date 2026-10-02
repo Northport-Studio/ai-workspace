@@ -1,5 +1,5 @@
-import { RequestError } from "@horus/shared";
-import type { GithubIdentity } from "@horus/shared/contract";
+import { RequestError } from "@yard/shared";
+import type { GithubIdentity } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { githubIdentity } from "../../db/schema/index.ts";
@@ -134,7 +134,7 @@ export class GithubUsers {
 		return { token, login: row.login, author: { name: row.name || row.login, email: row.email } };
 	}
 
-	/** Who commits are attributed to: the GitHub identity when connected, otherwise the Horus profile. */
+	/** Who commits are attributed to: the GitHub identity when connected, otherwise the Yard profile. */
 	async author(user: { id: string; name: string; email: string }): Promise<{ name: string; email: string }> {
 		const [row] = await this.db.select().from(githubIdentity).where(eq(githubIdentity.userId, user.id));
 		return row ? { name: row.name || row.login, email: row.email } : { name: user.name, email: user.email };

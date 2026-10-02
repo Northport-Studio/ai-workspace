@@ -1,6 +1,6 @@
 <script lang="ts">
 	import "../app.css";
-	import { Toaster } from "@horus/shared/ui";
+	import { Toaster } from "@yard/shared/ui";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
 	let { children } = $props();

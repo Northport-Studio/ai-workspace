@@ -7,7 +7,7 @@ export const VIEWPORTS = [
 ] as const;
 export type ViewportId = (typeof VIEWPORTS)[number]["value"];
 
-const KEY = (workspaceId: string, container: string | null) => `horus.shot.${workspaceId}.${container ?? ""}`;
+const KEY = (workspaceId: string, container: string | null) => `yard.shot.${workspaceId}.${container ?? ""}`;
 
 /** Takes screenshots inside a workspace's or container's box and puts them on its canvas. */
 export class ScreenshotState {

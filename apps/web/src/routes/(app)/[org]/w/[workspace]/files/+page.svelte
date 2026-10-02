@@ -3,7 +3,7 @@
 	import { untrack } from "svelte";
 	import { beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { ConfirmDialog, Select, type SelectOption } from "@horus/shared/ui";
+	import { ConfirmDialog, Select, type SelectOption } from "@yard/shared/ui";
 	import CodeToolbar from "#lib/code/CodeToolbar.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import { rootKey, type CodeRoot } from "#lib/code/roots.ts";

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AgentProvider, AgentTodo, ToolKind } from "./agent-events.ts";
 
-/** The agent CLIs Horus can run, and what each lets you choose. An empty model id means "the CLI's default". */
+/** The agent CLIs Yard can run, and what each lets you choose. An empty model id means "the CLI's default". */
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; efforts: string[] }[] = [
 	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "", name: "Default" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], efforts: ["low", "medium", "high"] },
 	{ provider: "codex", name: "Codex", login: "device", models: [{ id: "", name: "Default" }, { id: "gpt-5-codex", name: "GPT-5 Codex" }, { id: "gpt-5", name: "GPT-5" }], efforts: ["low", "medium", "high"] },
@@ -113,7 +113,7 @@ export const SendChatBody = z
 		text: z.string().trim().min(1).max(20_000),
 		/** Canvas blocks to use as context. Empty means "the whole workspace or container". */
 		contextBlockIds: z.array(z.string()).max(50).default([]),
-		/** Paths under the workspace home (`.horus/attachments/…`, `uploads/…`). */
+		/** Paths under the workspace home (`.yard/attachments/…`, `uploads/…`). */
 		attachments: z.array(z.string().max(500)).max(20).default([]),
 		...AgentChoice.shape,
 	})

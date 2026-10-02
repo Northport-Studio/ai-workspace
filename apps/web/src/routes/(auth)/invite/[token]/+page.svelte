@@ -2,7 +2,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, Spinner } from "@horus/shared/ui";
+	import { Button, Spinner } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { InviteState } from "#lib/state/invite.svelte.ts";
 	import { ROLE_LABEL, withNext } from "#lib/state/nav.ts";
@@ -34,7 +34,7 @@
 	}
 </script>
 
-<svelte:head><title>{invite.preview ? `Join ${invite.preview.orgName}` : "Invite"} · Horus</title></svelte:head>
+<svelte:head><title>{invite.preview ? `Join ${invite.preview.orgName}` : "Invite"} · Yard</title></svelte:head>
 
 {#if invite.status === "loading" || (invite.status === "ready" && !sessionChecked)}
 	<div class="flex justify-center py-[40px]"><Spinner size={18} /></div>

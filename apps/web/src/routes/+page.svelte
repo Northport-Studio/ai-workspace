@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, FeatureCard, MarketingNav } from "@horus/shared/ui";
+	import { Button, FeatureCard, MarketingNav } from "@yard/shared/ui";
 	import { FEATURES, FOOTER_LINKS, HERO, HOW, NAV_LINKS } from "#lib/marketing/content.ts";
 	import ProductScene from "#lib/marketing/ProductScene.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
@@ -14,11 +14,11 @@
 </script>
 
 <svelte:head>
-	<title>Horus · AI workspaces for shipping software</title>
+	<title>Yard · AI workspaces for shipping software</title>
 	<meta name="description" content={HERO.lead} />
 </svelte:head>
 
-<!-- The violet glow is the gradient from horus-home.dc.html, which has no token. -->
+<!-- The violet glow is the gradient from yard-home.dc.html, which has no token. -->
 <div
 	class="min-h-screen overflow-x-clip bg-bg-deep text-fg"
 	style="background-image: radial-gradient(1200px 600px at 70% -10%, rgba(124, 92, 240, 0.22), transparent 60%); background-repeat: no-repeat"
@@ -64,7 +64,7 @@
 		</section>
 
 		<footer class="flex items-center gap-[16px] border-t border-line-faint pb-[40px] pt-[28px] text-[12.5px] text-fg-5">
-			<span>© 2026 Horus</span>
+			<span>© 2026 Yard</span>
 			<div class="flex-1"></div>
 			{#each FOOTER_LINKS as label (label)}
 				<span>{label}</span>

@@ -19,8 +19,8 @@ describe("renderMarkdown", () => {
 	});
 
 	test("links open in a new tab without an opener, bare URLs included", () => {
-		const html = renderMarkdown("See [the docs](https://horus.dev/docs) or https://example.com/a?b=1.");
-		expect(html).toContain('<a href="https://horus.dev/docs" target="_blank" rel="noopener noreferrer">the docs</a>');
+		const html = renderMarkdown("See [the docs](https://useyard.io/docs) or https://example.com/a?b=1.");
+		expect(html).toContain('<a href="https://useyard.io/docs" target="_blank" rel="noopener noreferrer">the docs</a>');
 		expect(html).toContain('<a href="https://example.com/a?b=1" target="_blank" rel="noopener noreferrer">');
 	});
 

@@ -1,5 +1,5 @@
 import { api, unwrap } from "#lib/api.ts";
-import type { components } from "@horus/shared/client";
+import type { components } from "@yard/shared/client";
 import { errorText } from "./nav.ts";
 
 export type OrgGithub = components["schemas"]["OrgGithub"];
@@ -44,7 +44,7 @@ export class GithubState {
 
 	constructor(private readonly orgId: () => string | undefined = () => undefined) {}
 
-	/** False when this Horus instance has no GitHub App: people connect with tokens only. Unknown counts as configured. */
+	/** False when this Yard instance has no GitHub App: people connect with tokens only. Unknown counts as configured. */
 	get configured(): boolean {
 		return this.status?.configured ?? true;
 	}

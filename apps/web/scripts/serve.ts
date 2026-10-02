@@ -17,7 +17,7 @@ export function serveBuild(dir: string, listenPort: number, config: { apiUrl?: s
 		async fetch(req) {
 			const path = normalize(decodeURIComponent(new URL(req.url).pathname));
 			if (path === "/config.js" && config.apiUrl) {
-				return new Response(`window.__HORUS_CONFIG__ = ${JSON.stringify({ apiUrl: config.apiUrl })};\n`, {
+				return new Response(`window.__YARD_CONFIG__ = ${JSON.stringify({ apiUrl: config.apiUrl })};\n`, {
 					headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" },
 				});
 			}

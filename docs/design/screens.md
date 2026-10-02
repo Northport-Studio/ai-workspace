@@ -3,16 +3,16 @@
 Each section names the reference prototype, the states to build, and the
 components (from `packages/shared/ui`) it is made of.
 
-## Home — `reference/horus-home.dc.html`
+## Home — `reference/yard-home.dc.html`
 
-- Top bar: logo mark (15px ring) + "Horus", nav links, Sign in, **Get started**.
+- Top bar: logo mark (15px ring) + "Yard", nav links, Sign in, **Get started**.
 - Hero: caps pill, 72px headline, 19px lead, two CTAs (light primary, outline).
 - Product frame: 16px-radius bordered frame with a screenshot of the canvas.
 - "How it works": caps eyebrow, 40px heading, four numbered cards.
 - Three-column feature row, footer.
 - Components: `Button`, `Logo`, `MarketingCard`.
 
-## Auth — `reference/horus-auth.dc.html`
+## Auth — `reference/yard-auth.dc.html`
 
 - **Sign in / Sign up**: centered 380px column, 28px title, stacked full-width
   controls with 10px radius. The prototype shows OAuth and magic-link buttons;
@@ -20,7 +20,7 @@ components (from `packages/shared/ui`) it is made of.
 - **Verify email**: same column, 6-digit code field.
 - **Set up your org** (5 steps): left step list (22px numbered dots, active row
   tinted), right card with step content and a Back / Continue footer.
-  1. Organization: name + URL slug with `horus.dev/` prefix.
+  1. Organization: name + URL slug with `useyard.io/` prefix.
   2. GitHub: installed-app row, repo checklist.
   3. Storage & history: three provider cards, bucket field, optional history remote.
   4. Models: radio rows for the default model. (Integrations toggles are out of scope.)
@@ -28,7 +28,7 @@ components (from `packages/shared/ui`) it is made of.
 - Components: `TextField`, `Button`, `StepList`, `OptionCard`, `RadioRow`,
   `Checkbox`, `Toggle`.
 
-## Org — `reference/horus-org.dc.html`
+## Org — `reference/yard-org.dc.html`
 
 - **Sidebar** (240px): org switcher button with coloured initial, dropdown
   menu (orgs with check, "+ New organization"), nav rows with counts
@@ -48,7 +48,7 @@ components (from `packages/shared/ui`) it is made of.
 - Components: `OrgSwitcher`, `NavRow`, `WorkspaceCard`, `RunnerRow`,
   `SettingRow`, `Modal`, `OptionRow`, `Select`.
 
-## Workspace — `reference/horus-workspace.dc.html`
+## Workspace — `reference/yard-workspace.dc.html`
 
 ### Frame
 

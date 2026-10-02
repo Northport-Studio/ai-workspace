@@ -3,7 +3,7 @@
 	import { untrack } from "svelte";
 	import { beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, PaperPane, Segmented, Select, Spinner, SplitPane, type SelectOption } from "@horus/shared/ui";
+	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, PaperPane, Segmented, Select, Spinner, SplitPane, type SelectOption } from "@yard/shared/ui";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import GitView from "#lib/code/GitView.svelte";
@@ -175,7 +175,7 @@
 	const toast = (text: string, tone?: "default" | "error") => session.toast(text, tone);
 </script>
 
-<svelte:head><title>{container ? `${container.title} · ` : ""}{session.workspace?.name ?? "Workspace"} · Horus</title></svelte:head>
+<svelte:head><title>{container ? `${container.title} · ` : ""}{session.workspace?.name ?? "Workspace"} · Yard</title></svelte:head>
 
 {#snippet tabSwitch()}
 	<Segmented label="Container views" items={TABS} value={tab} onchange={(value) => goto(hrefFor(value))} />

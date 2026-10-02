@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { BlockOf } from "@horus/shared/canvas";
-	import { ContextBox } from "@horus/shared/ui";
+	import type { BlockOf } from "@yard/shared/canvas";
+	import { ContextBox } from "@yard/shared/ui";
 	import type { CanvasState } from "../canvas.svelte.ts";
 
 	interface Props {

@@ -45,8 +45,8 @@ const EnvSchema = z.object({
 	GITHUB_API_URL: z.string().default("https://api.github.com"),
 	GITHUB_WEB_URL: z.string().default("https://github.com"),
 	/** Test-only switches. Never set in production. */
-	HORUS_ENABLE_FAKE_AGENT: bool(false),
-	HORUS_TEST_ENDPOINTS: bool(false),
+	YARD_ENABLE_FAKE_AGENT: bool(false),
+	YARD_TEST_ENDPOINTS: bool(false),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -55,7 +55,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
 	const env = EnvSchema.parse(source);
 	if (env.NODE_ENV === "production") {
 		if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required in production");
-		if (env.HORUS_ENABLE_FAKE_AGENT || env.HORUS_TEST_ENDPOINTS) {
+		if (env.YARD_ENABLE_FAKE_AGENT || env.YARD_TEST_ENDPOINTS) {
 			throw new Error("test-only switches are set in production");
 		}
 	}

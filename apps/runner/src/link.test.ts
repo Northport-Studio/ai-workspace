@@ -69,7 +69,7 @@ describe("runner link", () => {
 	test("a wrong token is refused and the runner does not retry", async () => {
 		const r = createTestRunner();
 		let fatal = "";
-		const link = r.runner.connect(stack.url, "hrn_not_a_real_token", { backoffMinMs: 40, onFatal: (reason) => (fatal = reason) });
+		const link = r.runner.connect(stack.url, "yrn_not_a_real_token", { backoffMinMs: 40, onFatal: (reason) => (fatal = reason) });
 		expect(link.waitUntilConnected(3000)).rejects.toThrow();
 		await until(() => fatal !== "" || !link.connected, 3000);
 		expect(link.connected).toBe(false);
@@ -95,7 +95,7 @@ describe("runner link", () => {
 		expect((await mallory.request(`/v1/orgs/${orgId}/runners`)).status).toBe(404);
 		// Through her own org, another org's runner is not found.
 		expect((await mallory.request(`/v1/orgs/${otherOrg}/runners/${runner!.id}`, { method: "DELETE" })).status).toBe(404);
-		expect((await mallory.request("/v1/admin/runners", { json: { name: "horus-standard" } })).status).toBe(403);
+		expect((await mallory.request("/v1/admin/runners", { json: { name: "yard-standard" } })).status).toBe(403);
 
 		const removed = await alex.request(`/v1/orgs/${orgId}/runners/${runner!.id}`, { method: "DELETE" });
 		expect(removed.status).toBe(200);
@@ -106,14 +106,14 @@ describe("runner link", () => {
 
 describe("official runners", () => {
 	test("an instance admin registers one and every org sees it", async () => {
-		const strict = await bootStack({ ADMIN_EMAILS: "root@horus.dev" });
-		const root = await strict.signUp("root@horus.dev");
-		const created = await root.json<{ runner: { id: string; kind: string }; command: string; token: string }>("/v1/admin/runners", { json: { name: "horus-gpu", tier: "pro" } });
+		const strict = await bootStack({ ADMIN_EMAILS: "root@useyard.io" });
+		const root = await strict.signUp("root@useyard.io");
+		const created = await root.json<{ runner: { id: string; kind: string }; command: string; token: string }>("/v1/admin/runners", { json: { name: "yard-gpu", tier: "pro" } });
 		expect(created.runner.kind).toBe("official-pro");
 		expect(created.command).toContain(`--token ${created.token}`);
 		const someone = await strict.signUp("someone@example.com");
 		const org = (await someone.json<{ id: string }>("/v1/orgs", { json: { name: "Some Org" } })).id;
-		expect((await listRunners(someone, org)).map((r) => r.name)).toEqual(["horus-gpu"]);
+		expect((await listRunners(someone, org)).map((r) => r.name)).toEqual(["yard-gpu"]);
 		// It is not theirs to remove.
 		expect((await someone.request(`/v1/orgs/${org}/runners/${created.runner.id}`, { method: "DELETE" })).status).toBe(404);
 		// The token is stored only as a hash.

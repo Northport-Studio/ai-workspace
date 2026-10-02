@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { isOrgAdmin, RequestError, slugify } from "@horus/shared";
-import { CreateOrgBody, Member, Ok, Org, UpdateMemberBody, UpdateOrgBody } from "@horus/shared/contract";
+import { isOrgAdmin, RequestError, slugify } from "@yard/shared";
+import { CreateOrgBody, Member, Ok, Org, UpdateMemberBody, UpdateOrgBody } from "@yard/shared/contract";
 import { and, count, eq, ne } from "drizzle-orm";
 import type { App } from "../app.ts";
 import type { Db } from "../db/client.ts";

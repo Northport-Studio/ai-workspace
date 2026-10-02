@@ -1,5 +1,5 @@
-import { PtyClientChunk } from "@horus/shared/protocol";
-import { canEditWorkspace } from "@horus/shared";
+import { PtyClientChunk } from "@yard/shared/protocol";
+import { canEditWorkspace } from "@yard/shared";
 import { resolveSessionToken, sessionTokenFromCookieHeader } from "../auth/session.ts";
 import type { AppDeps } from "../deps.ts";
 import type { RunnerStreamHandle } from "../lib/link-registry.ts";

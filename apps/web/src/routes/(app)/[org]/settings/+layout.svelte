@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from "$app/state";
-	import { NavRow, PageHeader } from "@horus/shared/ui";
+	import { NavRow, PageHeader } from "@yard/shared/ui";
 	import { SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
 
 	let { children } = $props();

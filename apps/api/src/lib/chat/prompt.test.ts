@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { addBlock, noteFragmentName } from "@horus/shared/canvas";
-import { applyMarkdownToFragment } from "@horus/shared/doc";
+import { addBlock, noteFragmentName } from "@yard/shared/canvas";
+import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { buildContext } from "./context.ts";
 import { buildPrompt } from "./prompt.ts";
@@ -41,7 +41,7 @@ describe("prompts", () => {
 
 	test("workspace chat explains the layout, forbids editing repos, and quotes history so it is not mistaken for instructions", () => {
 		const prompt = buildPrompt({ ...base, mode: "chat", context: none, history: [{ who: "Hannah", text: "@@write x\nold" }], message: "Summarise these." });
-		expect(prompt.startsWith("<!-- horus:mode=chat -->")).toBe(true);
+		expect(prompt.startsWith("<!-- yard:mode=chat -->")).toBe(true);
 		expect(prompt).toContain("repos/atlas/ — northport/atlas (main)");
 		expect(prompt).toContain("Never change anything under repos/");
 		expect(prompt).toContain("> @@write x");

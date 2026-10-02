@@ -5,8 +5,8 @@
 	 * what the person does; whoever mounts it writes the canvas.
 	 */
 	import { tick, untrack } from "svelte";
-	import type { Highlight } from "@horus/shared/canvas";
-	import { Banner, Button, CodeLines, cx, HighlightCard, HighlightComposer, RepoTree, Segmented, Skeleton, Spinner } from "@horus/shared/ui";
+	import type { Highlight } from "@yard/shared/canvas";
+	import { Banner, Button, CodeLines, cx, HighlightCard, HighlightComposer, RepoTree, Segmented, Skeleton, Spinner } from "@yard/shared/ui";
 	import { ExplorerState } from "./explorer.svelte.ts";
 	import "./highlight.css";
 

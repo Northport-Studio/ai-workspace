@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { WorkspaceAccount } from "@horus/shared/protocol";
+import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { assertChildOfRoot } from "../fs/jail.ts";
 import type { Git } from "../git/run.ts";
@@ -64,6 +64,6 @@ export async function restoreWorkspace(deps: RestoreDeps, account: WorkspaceAcco
 		if (fetched.code === 0) await deps.git.run(spec, home, ["reset", "-q", "--soft", "refs/remotes/backup/main"], { allowFail: true });
 	}
 
-	for (const dir of ["canvas", "uploads", "contexts", ".horus"]) deps.chown(join(home, dir), account);
+	for (const dir of ["canvas", "uploads", "contexts", ".yard"]) deps.chown(join(home, dir), account);
 	return { files };
 }

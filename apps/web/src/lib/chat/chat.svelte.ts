@@ -1,6 +1,6 @@
-import { type ChatQuestion, formatAnswers } from "@horus/shared/chat";
-import type { components } from "@horus/shared/client";
-import type { ChatDelta } from "@horus/shared/contract";
+import { type ChatQuestion, formatAnswers } from "@yard/shared/chat";
+import type { components } from "@yard/shared/client";
+import type { ChatDelta } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/state/nav.ts";

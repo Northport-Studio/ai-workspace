@@ -1,7 +1,7 @@
 import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import * as Y from "yjs";
-import { newId } from "@horus/shared";
+import { newId } from "@yard/shared";
 import {
 	addBlock,
 	Block,
@@ -24,10 +24,10 @@ import {
 	type BlockOf,
 	type CanvasSnapshot,
 	type NewBlock,
-} from "@horus/shared/canvas";
-import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@horus/shared/doc";
-import { DocProvider, type DocSyncState } from "@horus/shared/realtime";
-import { avatarColor, linkEdgePath, sourceEdgePath, type BlockAction, type CanvasEdge, type CanvasMode, type ContextBoxItem, type LinkedBlock } from "@horus/shared/ui";
+} from "@yard/shared/canvas";
+import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
+import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
+import { avatarColor, linkEdgePath, sourceEdgePath, type BlockAction, type CanvasEdge, type CanvasMode, type ContextBoxItem, type LinkedBlock } from "@yard/shared/ui";
 import { personColor } from "#lib/editor/caret.ts";
 import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, MIN_SIZE, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
 import type { CanvasHost, CanvasPerson, RepoOption } from "./host.ts";

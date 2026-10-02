@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { GitAuthor, GitCommit, GitFileChange, GitStatus } from "@horus/shared/protocol";
+import type { GitAuthor, GitCommit, GitFileChange, GitStatus } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import { RpcError } from "../rpc.ts";
 import type { Git, GitOptions } from "./run.ts";
 
-export const HORUS_AUTHOR: GitAuthor = { name: "Horus", email: "horus@localhost" };
+export const YARD_AUTHOR: GitAuthor = { name: "Yard", email: "yard@localhost" };
 
 const FIELD = "\x1f";
 const RECORD = "\x1e";
@@ -50,7 +50,7 @@ export class GitOps {
 		writeFileSync(join(infoDir, "exclude"), `${exclude}\n`);
 		const head = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", "HEAD"], { allowFail: true });
 		if (head.code !== 0) {
-			await this.git.run(spec, dir, ["commit", "-q", "--allow-empty", "-m", "Workspace created"], { author: HORUS_AUTHOR });
+			await this.git.run(spec, dir, ["commit", "-q", "--allow-empty", "-m", "Workspace created"], { author: YARD_AUTHOR });
 		}
 	}
 

@@ -19,7 +19,7 @@ export interface BoxSpec {
 	home: string;
 	/** Default working directory. */
 	workdir: string;
-	/** Host directory mounted at /run/horus (FIFOs, per-turn credentials). */
+	/** Host directory mounted at /run/yard (FIFOs, per-turn credentials). */
 	runDir: string;
 	gpu: boolean;
 	/** The host's X display to share with the box (desktop runners that opted in). */
@@ -49,7 +49,7 @@ export interface ExecHandle {
 
 export interface BoxDriver {
 	readonly name: "docker" | "process";
-	/** Path, as seen inside the box, of the helper scripts (horus-pty.py, askpass.sh). */
+	/** Path, as seen inside the box, of the helper scripts (yard-pty.py, askpass.sh). */
 	readonly toolsDir: string;
 	/** Path, as seen inside the box, of the directory mounted from `spec.runDir`. */
 	runPath(spec: BoxSpec): string;

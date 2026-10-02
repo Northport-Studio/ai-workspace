@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ConfirmDialog, FooterBar, FooterButton, HistoryList, Popover, SavePanel, StatusDot, type HistoryCommit } from "@horus/shared/ui";
+	import { ConfirmDialog, FooterBar, FooterButton, HistoryList, Popover, SavePanel, StatusDot, type HistoryCommit } from "@yard/shared/ui";
 	import { errorText } from "#lib/state/nav.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "./time.ts";

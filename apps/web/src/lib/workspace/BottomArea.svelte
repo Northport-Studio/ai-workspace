@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BottomPanel, GitPanelRow, ResizeHandle, TerminalFrame } from "@horus/shared/ui";
+	import { BottomPanel, GitPanelRow, ResizeHandle, TerminalFrame } from "@yard/shared/ui";
 	import type { PanelKind } from "#lib/state/layout.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import Terminal from "#lib/terminal/Terminal.svelte";

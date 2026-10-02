@@ -1,5 +1,5 @@
-import { sha256Hex } from "@horus/shared";
-import { LINK_PROTOCOL_VERSION, LinkCloseCode, LinkMessage } from "@horus/shared/protocol";
+import { sha256Hex } from "@yard/shared";
+import { LINK_PROTOCOL_VERSION, LinkCloseCode, LinkMessage } from "@yard/shared/protocol";
 import type { ServerWebSocket } from "bun";
 import { eq } from "drizzle-orm";
 import { runner } from "../db/schema/index.ts";

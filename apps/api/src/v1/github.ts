@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { RequestError } from "@horus/shared";
-import { GithubIdentity, InstallUrl, Ok, OrgGithub, SetPatBody } from "@horus/shared/contract";
+import { RequestError } from "@yard/shared";
+import { GithubIdentity, InstallUrl, Ok, OrgGithub, SetPatBody } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { githubInstallation, orgMember } from "../db/schema/index.ts";
@@ -48,7 +48,7 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(installUrl, async (c) => {
 		const scope = await requireOrgAdmin(c, c.req.valid("param").org);
-		if (!github.configured) throw new RequestError(409, "github_not_configured", "This Horus instance has no GitHub App configured. See docs/github-app.md.");
+		if (!github.configured) throw new RequestError(409, "github_not_configured", "This Yard instance has no GitHub App configured. See docs/github-app.md.");
 		// `next` lets the setup wizard get the browser back; anything that is not a path in the app is ignored.
 		const next = c.req.valid("query").next;
 		const state = installStates.issue({ orgId: scope.org.id, orgSlug: scope.org.slug, userId: scope.auth.user.id, next: next ? safeNext(next, "") || null : null });
@@ -93,7 +93,7 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(connectUrl, async (c) => {
 		const auth = requireAuth(c, { allowUnverified: true });
-		if (!github.configured) throw new RequestError(409, "github_not_configured", "This Horus instance has no GitHub App configured. Use a personal access token instead.");
+		if (!github.configured) throw new RequestError(409, "github_not_configured", "This Yard instance has no GitHub App configured. Use a personal access token instead.");
 		const state = oauthStates.issue({ userId: auth.user.id, next: safeNext(c.req.valid("json").next, "/account") });
 		const url = new URL(`${ghWeb}/login/oauth/authorize`);
 		url.searchParams.set("client_id", env.GITHUB_APP_CLIENT_ID!);

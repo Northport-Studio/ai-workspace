@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import type { PtyServerChunk } from "@horus/shared/protocol";
+import type { PtyServerChunk } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec, ExecHandle } from "../box/driver.ts";
 import { log } from "../log.ts";
 
@@ -39,14 +39,14 @@ export class PtySession {
 
 	start(cols: number, rows: number, command: string[] = ["bash", "-l"]): void {
 		const prompt = this.spec.container ? `~/${this.spec.container}` : "~/workspace";
-		this.handle = this.driver.exec(this.spec, ["python3", join(this.driver.toolsDir, "horus-pty.py"), "--", ...command], {
+		this.handle = this.driver.exec(this.spec, ["python3", join(this.driver.toolsDir, "yard-pty.py"), "--", ...command], {
 			cwd: this.cwd,
 			interactive: true,
 			env: {
 				TERM: "xterm-256color",
-				HORUS_PTY_COLS: String(cols),
-				HORUS_PTY_ROWS: String(rows),
-				HORUS_PTY_RESIZE_FIFO: this.fifoBox,
+				YARD_PTY_COLS: String(cols),
+				YARD_PTY_ROWS: String(rows),
+				YARD_PTY_RESIZE_FIFO: this.fifoBox,
 				// The design's prompt: `~/workspace $` and `~/<container> $`.
 				PS1: `${prompt} \\$ `,
 				PROMPT_COMMAND: "",

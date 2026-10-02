@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* The dialogs any view of a workspace can ask for: Create spec, and the confirm before a container is deleted. */
 	import { goto } from "$app/navigation";
-	import { ConfirmDialog } from "@horus/shared/ui";
+	import { ConfirmDialog } from "@yard/shared/ui";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import CreateSpecDialog from "./CreateSpecDialog.svelte";

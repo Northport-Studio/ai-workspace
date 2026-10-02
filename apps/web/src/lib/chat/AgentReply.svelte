@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChatMessage } from "@horus/shared/ui";
+	import { ChatMessage } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import { hideOpenQuestions, highlightFences, renderMarkdown } from "./markdown.ts";
 

@@ -1,4 +1,4 @@
-{"type":"system","subtype":"init","apiKeySource":"login","cwd":"/home/hws-1/bulk-select","session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff","model":"auto","permissionMode":"default"}
+{"type":"system","subtype":"init","apiKeySource":"login","cwd":"/home/yws-1/bulk-select","session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff","model":"auto","permissionMode":"default"}
 {"type":"user","message":{"role":"user","content":[{"type":"text","text":"Implement the spec"}]},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff"}
 {"type":"tool_call","subtype":"started","call_id":"toolu_vrtx_01","tool_call":{"readToolCall":{"args":{"path":"spec.md"}}},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff"}
 {"type":"tool_call","subtype":"completed","call_id":"toolu_vrtx_01","tool_call":{"readToolCall":{"args":{"path":"spec.md"},"result":{"success":{"content":"# Bulk select"}}}},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff"}

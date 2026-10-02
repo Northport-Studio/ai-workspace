@@ -69,7 +69,7 @@ describe("the workspace frame", () => {
 			// The online runner is the choice; the offline one cannot be picked.
 			const runners = dialog.getByRole("radiogroup", { name: "Runner" });
 			await runners.getByText("northport-gpu-01").waitFor(T);
-			expect(await runners.innerText()).toContain("horus-server-01");
+			expect(await runners.innerText()).toContain("yard-server-01");
 			expect(await runners.innerText()).toContain("offline");
 			await dialog.locator("input[name='workspace-name']").fill("Billing portal");
 			await dialog.getByRole("button", { name: "Create workspace" }).click();
@@ -205,7 +205,7 @@ describe("the workspace frame", () => {
 			const home = output.split("\n").find((line) => line.trim().startsWith(join(e2e.stack.dataDir, "home") + "/"));
 			expect(home).toBeDefined();
 			expect(existsSync(join(home!.trim(), "canvas"))).toBe(true);
-			expect(existsSync(join(home!.trim(), ".horus"))).toBe(true);
+			expect(existsSync(join(home!.trim(), ".yard"))).toBe(true);
 
 			// The shell lives on the runner: a reload attaches to it again and its screen comes back.
 			await reload(alex);

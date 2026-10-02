@@ -1,4 +1,4 @@
-import { slugify } from "@horus/shared";
+import { slugify } from "@yard/shared";
 import { AgentAccountsState, type AgentProvider } from "./agent-accounts.svelte.ts";
 import { auth } from "./auth.svelte.ts";
 import { GithubState } from "./github.svelte.ts";
@@ -11,7 +11,7 @@ export const SETUP_STEPS = ["Organization", "GitHub", "Storage & history", "Mode
 export const STORAGE_OPTIONS = [
 	{ id: "r2", title: "Cloudflare R2", description: "Continuous backup, no egress fees" },
 	{ id: "s3", title: "Amazon S3", description: "Your AWS account" },
-	{ id: "managed", title: "Horus managed", description: "We host it for you" },
+	{ id: "managed", title: "Yard managed", description: "We host it for you" },
 ] as const;
 export type StorageChoice = (typeof STORAGE_OPTIONS)[number]["id"];
 
@@ -27,8 +27,8 @@ const GITHUB_STEP = 1;
 const MODELS_STEP = 3;
 
 /** Where the wizard was when the browser left for GitHub, so the way back lands on the same step. */
-const STEP_KEY = "horus.setup.step";
-const ORG_KEY = "horus.setup.org";
+const STEP_KEY = "yard.setup.step";
+const ORG_KEY = "yard.setup.org";
 
 /** The setup that is waiting for GitHub to send the browser back, if any. */
 export function pendingSetup(): { step: number; org: string } | null {

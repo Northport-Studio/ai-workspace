@@ -1,6 +1,6 @@
-import { type Block, noteFilePath, noteFragmentName, readBlocks } from "@horus/shared/canvas";
-import type { ChatContextRef } from "@horus/shared/contract";
-import { fragmentToMarkdown, titleFromMarkdown } from "@horus/shared/doc";
+import { type Block, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import type { ChatContextRef } from "@yard/shared/contract";
+import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
 
 const NOTE_LIMIT = 6000;

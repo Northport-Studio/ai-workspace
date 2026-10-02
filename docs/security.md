@@ -1,6 +1,6 @@
 # Security
 
-What Horus protects, where the boundaries are, and what is knowingly left
+What Yard protects, where the boundaries are, and what is knowingly left
 open. For the runner's own trust model see [runner.md](runner.md#trust-model).
 
 ## What is at stake
@@ -87,7 +87,7 @@ origin.
 - **The API you enrol a runner with can run code on it.** That is the
   product; only enrol runners with an API you trust.
 - **The `process` driver has no isolation at all.** It exists for tests and
-  refuses to start without `HORUS_UNSAFE_NO_ISOLATION=1`.
+  refuses to start without `RUNNER_UNSAFE_NO_ISOLATION=1`.
 - **Email is not delivered yet.** Verification codes and invite links are
   logged by the API (`EMAIL_TRANSPORT=console`); do not expose those logs.
 - **Single API instance.** Runner links, live documents and sign-in sessions

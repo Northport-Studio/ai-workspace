@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
-	import type { OrgRole } from "@horus/shared";
-	import { Button, ConfirmDialog, Pill, Select, SettingRow, TextField, type SelectOption } from "@horus/shared/ui";
+	import type { OrgRole } from "@yard/shared";
+	import { Button, ConfirmDialog, Pill, Select, SettingRow, TextField, type SelectOption } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { copyText, LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
 	import { getOrgState, type InviteRole, type Member } from "#lib/state/orgs.svelte.ts";
@@ -107,7 +107,7 @@
 	}
 </script>
 
-<svelte:head><title>Members · Settings · {org?.name ?? "Horus"}</title></svelte:head>
+<svelte:head><title>Members · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#if org}
 	<div class="contents" data-page="settings-members">

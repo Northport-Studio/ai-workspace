@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from "svelte";
-	import { CanvasToolbar, ConfirmDialog, EdgeLayer, Marquee, ModeSwitch, PresenceCursor, SelectionBar, Spinner, UploadDropzone, ZoomControl, type CanvasTool } from "@horus/shared/ui";
+	import { CanvasToolbar, ConfirmDialog, EdgeLayer, Marquee, ModeSwitch, PresenceCursor, SelectionBar, Spinner, UploadDropzone, ZoomControl, type CanvasTool } from "@yard/shared/ui";
 	import CanvasBlock from "./CanvasBlock.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import ExpandOverlay from "./ExpandOverlay.svelte";

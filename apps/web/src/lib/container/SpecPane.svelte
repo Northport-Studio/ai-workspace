@@ -4,7 +4,7 @@
 	 * document, the agent's plan and criteria progress while it works, and the
 	 * bar that moves the container on (Start working, Stop, Push, PRs, Delete).
 	 */
-	import { Banner, Button, ConfirmDialog, CriteriaProgress, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@horus/shared/ui";
+	import { Banner, Button, ConfirmDialog, CriteriaProgress, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { prStage, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";

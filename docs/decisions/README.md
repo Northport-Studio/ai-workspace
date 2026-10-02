@@ -17,7 +17,7 @@ dependency or departing from an existing pattern.
 | 10 | SigV4 presigning is written in-repo | ~100 lines with WebCrypto; avoids pulling the AWS SDK into the API |
 | 11 | Every agent turn is self-contained: the prompt carries the recent conversation instead of resuming the CLI's own session | A chat is shared: the next message may come from another person, with another account or agent, on another runner. CLI session files also live beside the credentials, which exist in a box only for one turn |
 | 12 | One deployment-wide GitHub App, plus each person's own GitHub connection | Pushes, pull requests and merges are made as the person who pressed the button; a personal token is the fallback when no App is configured |
-| 13 | Agents never push or open pull requests | People do that from Horus with their own token after reviewing the diff, which also limits what prompt injection can reach |
+| 13 | Agents never push or open pull requests | People do that from Yard with their own token after reviewing the diff, which also limits what prompt injection can reach |
 | 14 | Chat and container state changes go through one place each (`ChatEngine`, `Containers`) with hooks between them | The stage machine stays small and testable; nothing else writes those rows |
 | 15 | End-to-end tests are `bun test` files that boot the API, a stand-in GitHub, a runner and a browser in one process | The stack needs Bun at runtime; no database, Docker, GitHub or bucket is needed to run them |
 | 16 | markdown-it (no raw HTML) renders chat and notes | Already needed for the note ↔ markdown conversion; with HTML off its output needs no separate sanitiser |

@@ -1,4 +1,4 @@
-const KEY = "horus:workspace-layout";
+const KEY = "yard:workspace-layout";
 
 export const SIDEBAR_MIN = 180;
 export const SIDEBAR_MAX = 520;

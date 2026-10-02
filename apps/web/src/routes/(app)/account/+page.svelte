@@ -2,7 +2,7 @@
 	import { onMount, tick } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AgentAccountRow, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogHeader, EmptyState, Menu, MenuItem, Modal, Pill, SettingRow, Skeleton, TextField } from "@horus/shared/ui";
+	import { AgentAccountRow, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogHeader, EmptyState, Menu, MenuItem, Modal, Pill, SettingRow, Skeleton, TextField } from "@yard/shared/ui";
 	import { type AgentAccount, AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { githubResultText, GithubState } from "#lib/state/github.svelte.ts";
@@ -107,7 +107,7 @@
 	}
 </script>
 
-<svelte:head><title>Account · Horus</title></svelte:head>
+<svelte:head><title>Account · Yard</title></svelte:head>
 
 <div class="min-h-screen bg-bg text-fg">
 	<div class="mx-auto flex max-w-[600px] flex-col gap-[14px] px-[16px] pb-[60px] pt-[24px] md:pt-[36px]" data-page="account">
@@ -216,7 +216,7 @@
 
 {#if agents.login}
 	<Modal label="Sign in to {agents.loginAgentName}" width={480} onclose={() => agents.cancel()}>
-		<DialogHeader title="Sign in to {agents.loginAgentName}" description="The agent's own sign-in runs on one of your runners. Nothing is typed into Horus except the code." />
+		<DialogHeader title="Sign in to {agents.loginAgentName}" description="The agent's own sign-in runs on one of your runners. Nothing is typed into Yard except the code." />
 		<DialogBody>
 			<div class="pb-[8px] pt-[6px]">
 				<AgentLoginPanel
@@ -242,7 +242,7 @@
 	<ConfirmDialog
 		tone="danger"
 		title={`Remove ${removing.label}?`}
-		body={`Horus deletes the stored sign-in for ${agents.agentName(removing.provider)}. Chats and containers can no longer run with this account until you add it again.`}
+		body={`Yard deletes the stored sign-in for ${agents.agentName(removing.provider)}. Chats and containers can no longer run with this account until you add it again.`}
 		confirmLabel="Remove"
 		busy={removeBusy}
 		onconfirm={confirmRemove}

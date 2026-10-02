@@ -31,7 +31,7 @@ export class PosixAllocator {
 		const existing = this.state.get().groups[orgId];
 		if (existing) return existing;
 		const taken = new Set(Object.values(this.state.get().groups).map((g) => g.name));
-		const name = uniqueName("horg-", orgId, taken);
+		const name = uniqueName("yorg-", orgId, taken);
 		let allocated!: { name: string; gid: number };
 		this.state.update((s) => {
 			allocated = { name, gid: s.nextGid++ };
@@ -44,7 +44,7 @@ export class PosixAllocator {
 		const existing = this.state.get().users[workspaceId];
 		if (existing) return existing;
 		const taken = new Set(Object.values(this.state.get().users).map((u) => u.name));
-		const name = uniqueName("hws-", workspaceId, taken);
+		const name = uniqueName("yws-", workspaceId, taken);
 		let allocated!: { name: string; uid: number; orgId: string };
 		this.state.update((s) => {
 			allocated = { name, uid: s.nextUid++, orgId };

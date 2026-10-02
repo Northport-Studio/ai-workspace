@@ -1,10 +1,10 @@
-import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@horus/shared";
-import { addBlock, deleteBlocks, docIds, emptySpot, getBlock, linkToContainer, readBlocks, SPEC_FRAGMENT, unlinkFromContainer, updateBlock } from "@horus/shared/canvas";
-import type { AgentChoice, Container, ContainerStatus, ContainerStatusEvent } from "@horus/shared/contract";
-import { fragmentToMarkdown } from "@horus/shared/doc";
+import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
+import { addBlock, deleteBlocks, docIds, emptySpot, getBlock, linkToContainer, readBlocks, SPEC_FRAGMENT, unlinkFromContainer, updateBlock } from "@yard/shared/canvas";
+import type { AgentChoice, Container, ContainerStatus, ContainerStatusEvent } from "@yard/shared/contract";
+import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, count, eq, isNull } from "drizzle-orm";
 import type { z } from "zod";
-import type { CreateContainerBody } from "@horus/shared/contract";
+import type { CreateContainerBody } from "@yard/shared/contract";
 import { chat, chatMessage, container, containerRepo, org, repo, user, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
@@ -488,7 +488,7 @@ export class Containers {
 			const losing = fresh.filter(({ link }) => link.mode === "worktree" && link.stats && (link.stats.dirty > 0 || link.stats.unpushed > 0) && link.prState !== "merged");
 			if (losing.length) throw new RequestError(409, "unpushed_changes", `${losing.map((l) => l.repo.slug).join(", ")} ${losing.length === 1 ? "has" : "have"} changes that are not on GitHub. Push them, or delete anyway.`);
 		}
-		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The runner is offline, so the container's files cannot be removed. Delete anyway to remove it from Horus.");
+		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The runner is offline, so the container's files cannot be removed. Delete anyway to remove it from Yard.");
 
 		await chats.close(chatRow.id);
 		if (online) {
@@ -517,7 +517,7 @@ export class Containers {
 				title: c.title,
 				deleted: !!c.deletedAt,
 				messages: n?.n ?? 0,
-				last: messages.slice(-3).map((m) => ({ role: m.role === "user" ? (m.author?.name ?? "Someone") : m.role === "agent" ? "Agent" : "Horus", text: m.text.replace(/\s+/g, " ").slice(0, 160) })),
+				last: messages.slice(-3).map((m) => ({ role: m.role === "user" ? (m.author?.name ?? "Someone") : m.role === "agent" ? "Agent" : "Yard", text: m.text.replace(/\s+/g, " ").slice(0, 160) })),
 			});
 		}
 		return out;

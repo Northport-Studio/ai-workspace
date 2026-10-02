@@ -1,7 +1,7 @@
-import { isValidContainerSlug } from "@horus/shared";
-import { parseDocId } from "@horus/shared/canvas";
-import { canEditWorkspace } from "@horus/shared";
-import { ClientMessage, decodeBinaryFrame, type ServerMessage } from "@horus/shared/protocol";
+import { isValidContainerSlug } from "@yard/shared";
+import { parseDocId } from "@yard/shared/canvas";
+import { canEditWorkspace } from "@yard/shared";
+import { ClientMessage, decodeBinaryFrame, type ServerMessage } from "@yard/shared/protocol";
 import type { ServerWebSocket } from "bun";
 import { and, eq } from "drizzle-orm";
 import { resolveSessionToken, sessionTokenFromCookieHeader, type UserRow } from "../auth/session.ts";

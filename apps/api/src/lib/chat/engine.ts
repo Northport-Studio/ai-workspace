@@ -1,8 +1,8 @@
-import { newId, RequestError } from "@horus/shared";
-import { docIds, SPEC_FRAGMENT } from "@horus/shared/canvas";
-import { type ChatQuestion, parseChatQuestions } from "@horus/shared/chat";
-import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatLive, ChatMessage, ChatQueueItem, ChatStatus } from "@horus/shared/contract";
-import { fragmentToMarkdown } from "@horus/shared/doc";
+import { newId, RequestError } from "@yard/shared";
+import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
+import { type ChatQuestion, parseChatQuestions } from "@yard/shared/chat";
+import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatLive, ChatMessage, ChatQueueItem, ChatStatus } from "@yard/shared/contract";
+import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";

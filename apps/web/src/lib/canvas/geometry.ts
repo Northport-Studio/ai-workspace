@@ -1,4 +1,4 @@
-import type { BlockType } from "@horus/shared/canvas";
+import type { BlockType } from "@yard/shared/canvas";
 
 export interface Point {
 	x: number;

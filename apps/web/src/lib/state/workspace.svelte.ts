@@ -1,5 +1,5 @@
-import { blockTitle, docIds, isContextual, type Block, type CanvasSnapshot } from "@horus/shared/canvas";
-import type { components } from "@horus/shared/client";
+import { blockTitle, docIds, isContextual, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
+import type { components } from "@yard/shared/client";
 import { getContext, setContext } from "svelte";
 import { goto } from "$app/navigation";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
@@ -551,7 +551,7 @@ export class WorkspaceSession {
 	}
 }
 
-const SESSION = Symbol("horus.workspace-session");
+const SESSION = Symbol("yard.workspace-session");
 
 /** Called by the workspace layout. The getter returns the session of the workspace in the URL. */
 export function provideSession(current: () => WorkspaceSession | null): void {

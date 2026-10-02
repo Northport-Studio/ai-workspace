@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs a Horus runner on this machine as a systemd service.
+# Installs a Yard runner on this machine as a systemd service.
 #
 #   sudo ./deploy/install-runner.sh --api https://api.example.com --token <token>
 #
@@ -8,7 +8,7 @@ set -euo pipefail
 
 API=""
 TOKEN=""
-PREFIX=/opt/horus-runner
+PREFIX=/opt/yard-runner
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--api) API="$2"; shift 2 ;;
@@ -45,21 +45,21 @@ cp -a "$REPO/docker/box" "$PREFIX/docker/"
 (cd "$PREFIX" && "$BUN" install --frozen-lockfile --production)
 
 echo "Building the box image (this takes a few minutes the first time)…"
-docker build -t horus-box:latest "$PREFIX/docker/box"
+docker build -t yard-box:latest "$PREFIX/docker/box"
 
 # With an NVIDIA GPU that Docker can hand to containers, boxes use the GPU image.
-BOX_IMAGE=horus-box:latest
+BOX_IMAGE=yard-box:latest
 if command -v nvidia-smi >/dev/null && docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q nvidia; then
 	echo "GPU found: building the GPU box image…"
-	docker build -t horus-box:gpu -f "$PREFIX/docker/box/Dockerfile.gpu" "$PREFIX/docker/box"
-	BOX_IMAGE=horus-box:gpu
+	docker build -t yard-box:gpu -f "$PREFIX/docker/box/Dockerfile.gpu" "$PREFIX/docker/box"
+	BOX_IMAGE=yard-box:gpu
 fi
 
-mkdir -p /var/lib/horus
+mkdir -p /var/lib/yard
 echo "Enrolling…"
-HORUS_DATA_DIR=/var/lib/horus HORUS_POSIX_MODE=host "$BUN" "$PREFIX/apps/runner/src/cli.ts" enroll --api "$API" --token "$TOKEN"
+RUNNER_DATA_DIR=/var/lib/yard RUNNER_POSIX_MODE=host "$BUN" "$PREFIX/apps/runner/src/cli.ts" enroll --api "$API" --token "$TOKEN"
 
-sed "s#/usr/local/bin/bun#$BUN#; s#/opt/horus-runner#$PREFIX#; s#HORUS_BOX_IMAGE=horus-box:latest#HORUS_BOX_IMAGE=$BOX_IMAGE#" "$REPO/deploy/horus-runner.service" > /etc/systemd/system/horus-runner.service
+sed "s#/usr/local/bin/bun#$BUN#; s#/opt/yard-runner#$PREFIX#; s#RUNNER_BOX_IMAGE=yard-box:latest#RUNNER_BOX_IMAGE=$BOX_IMAGE#" "$REPO/deploy/yard-runner.service" > /etc/systemd/system/yard-runner.service
 systemctl daemon-reload
-systemctl enable --now horus-runner
-echo "Done. Follow the logs with: journalctl -u horus-runner -f"
+systemctl enable --now yard-runner
+echo "Done. Follow the logs with: journalctl -u yard-runner -f"

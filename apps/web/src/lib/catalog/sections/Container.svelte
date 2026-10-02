@@ -32,7 +32,7 @@
 		type SpecPrState,
 		type WorktreeMode,
 		type WorktreeRepo,
-	} from "@horus/shared/ui";
+	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	// Toolbar

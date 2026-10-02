@@ -6,7 +6,7 @@
  *   const repoHost = createRepoHost({ workspaceId: ws.id, org: ws.orgId, onCanvas: () => repoIdsOnTheCanvas });
  *   const host: CanvasHost = { …, ...repoHost };
  */
-import type { components } from "@horus/shared/client";
+import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import type { CanvasHost, RepoOption } from "#lib/canvas/host.ts";
 

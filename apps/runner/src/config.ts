@@ -31,28 +31,28 @@ const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true"
 
 /** Environment first, then the config persisted by `enroll`. */
 export function loadConfig(env: Record<string, string | undefined> = process.env): RunnerConfig {
-	const dataDir = resolve(env.HORUS_DATA_DIR ?? "/var/lib/horus");
+	const dataDir = resolve(env.RUNNER_DATA_DIR ?? "/var/lib/yard");
 	const persisted = loadPersistedConfig(dataDir);
-	const driver = Driver.parse(env.HORUS_RUNNER_DRIVER ?? "docker");
+	const driver = Driver.parse(env.RUNNER_DRIVER ?? "docker");
 	const config: RunnerConfig = {
 		dataDir,
-		homeRoot: resolve(env.HORUS_HOME_ROOT ?? join(dataDir, "home")),
+		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? join(dataDir, "home")),
 		driver,
-		posixMode: PosixMode.parse(env.HORUS_POSIX_MODE ?? (driver === "process" ? "off" : "host")),
-		boxImage: env.HORUS_BOX_IMAGE ?? "horus-box:latest",
-		boxIdleMinutes: Number(env.HORUS_BOX_IDLE_MINUTES ?? 30),
-		agentConcurrency: Number(env.HORUS_AGENT_CONCURRENCY ?? 4),
-		apiUrl: env.HORUS_API_URL ?? persisted?.apiUrl ?? null,
-		token: env.HORUS_RUNNER_TOKEN ?? persisted?.token ?? null,
-		unsafeNoIsolation: flag(env.HORUS_UNSAFE_NO_ISOLATION),
-		enableFakeAgent: flag(env.HORUS_ENABLE_FAKE_AGENT),
-		shareHostDisplay: flag(env.HORUS_SHARE_HOST_DISPLAY),
-		trashHours: Number(env.HORUS_TRASH_HOURS ?? 24),
-		archiveDays: Number(env.HORUS_ARCHIVE_DAYS ?? 30),
+		posixMode: PosixMode.parse(env.RUNNER_POSIX_MODE ?? (driver === "process" ? "off" : "host")),
+		boxImage: env.RUNNER_BOX_IMAGE ?? "yard-box:latest",
+		boxIdleMinutes: Number(env.RUNNER_BOX_IDLE_MINUTES ?? 30),
+		agentConcurrency: Number(env.RUNNER_AGENT_CONCURRENCY ?? 4),
+		apiUrl: env.RUNNER_API_URL ?? persisted?.apiUrl ?? null,
+		token: env.RUNNER_TOKEN ?? persisted?.token ?? null,
+		unsafeNoIsolation: flag(env.RUNNER_UNSAFE_NO_ISOLATION),
+		enableFakeAgent: flag(env.RUNNER_ENABLE_FAKE_AGENT),
+		shareHostDisplay: flag(env.RUNNER_SHARE_HOST_DISPLAY),
+		trashHours: Number(env.RUNNER_TRASH_HOURS ?? 24),
+		archiveDays: Number(env.RUNNER_ARCHIVE_DAYS ?? 30),
 	};
 	if (config.driver === "process" && !config.unsafeNoIsolation) {
 		throw new Error(
-			"HORUS_RUNNER_DRIVER=process runs agents and code with no isolation. It is for tests only; set HORUS_UNSAFE_NO_ISOLATION=1 to allow it.",
+			"RUNNER_DRIVER=process runs agents and code with no isolation. It is for tests only; set RUNNER_UNSAFE_NO_ISOLATION=1 to allow it.",
 		);
 	}
 	return config;

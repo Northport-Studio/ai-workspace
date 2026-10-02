@@ -5,10 +5,10 @@ import { expect, test } from "bun:test";
 import { sweepDirectory } from "./trash.ts";
 
 test("only entries past the grace period are removed", () => {
-	const dir = mkdtempSync(join(tmpdir(), "horus-trash-"));
+	const dir = mkdtempSync(join(tmpdir(), "yard-trash-"));
 	const now = Date.now();
-	const old = `hws-1-bulk-select-${now - 30 * 3600_000}`;
-	const fresh = `hws-1-upload-flow-${now - 2 * 3600_000}`;
+	const old = `yws-1-bulk-select-${now - 30 * 3600_000}`;
+	const fresh = `yws-1-upload-flow-${now - 2 * 3600_000}`;
 	for (const name of [old, fresh]) {
 		mkdirSync(join(dir, name, "canvas"), { recursive: true });
 		writeFileSync(join(dir, name, "canvas", "a.md"), "x");

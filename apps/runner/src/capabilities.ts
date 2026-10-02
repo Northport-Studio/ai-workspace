@@ -1,5 +1,5 @@
 import { cpus, hostname, totalmem } from "node:os";
-import type { RunnerCapabilities } from "@horus/shared/protocol";
+import type { RunnerCapabilities } from "@yard/shared/protocol";
 import type { RunnerConfig } from "./config.ts";
 
 async function capture(argv: string[], timeoutMs = 5_000): Promise<{ code: number; stdout: string }> {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, TextField } from "@horus/shared/ui";
+	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, TextField } from "@yard/shared/ui";
 	import { normalizeUrl, type CanvasState } from "./canvas.svelte.ts";
 
 	interface Props {

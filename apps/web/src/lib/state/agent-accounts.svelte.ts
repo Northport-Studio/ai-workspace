@@ -1,6 +1,6 @@
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
-import type { components } from "@horus/shared/client";
+import type { components } from "@yard/shared/client";
 import { auth } from "./auth.svelte.ts";
 import { errorText } from "./nav.ts";
 

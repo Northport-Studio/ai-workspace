@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { isValidContainerSlug, newId, RequestError } from "@horus/shared";
-import { blockTitle, noteFragmentName, readBlocks } from "@horus/shared/canvas";
+import { isValidContainerSlug, newId, RequestError } from "@yard/shared";
+import { blockTitle, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import {
 	ContextSource,
 	CreateTerminalBody,
@@ -15,9 +15,9 @@ import {
 	UPLOAD_RELAY_MAX_BYTES,
 	UploadResult,
 	UploadTicket,
-} from "@horus/shared/contract";
-import { fragmentToMarkdown } from "@horus/shared/doc";
-import type { RootRef } from "@horus/shared/protocol";
+} from "@yard/shared/contract";
+import { fragmentToMarkdown } from "@yard/shared/doc";
+import type { RootRef } from "@yard/shared/protocol";
 import { and, eq, ne } from "drizzle-orm";
 import * as Y from "yjs";
 import type { App } from "../app.ts";
@@ -126,7 +126,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const container = containerOf(body.container);
 		const id = newId("upl");
 		const name = safeFileName(body.name);
-		const dir = body.purpose === "attachments" ? ".horus/attachments" : "uploads";
+		const dir = body.purpose === "attachments" ? ".yard/attachments" : "uploads";
 		const path = `${dir}/${id.slice(4, 12)}-${name}`;
 		const key = keys.upload(scope.org.id, id, name);
 		const signed = await storage.sign(scope.org.id, "PUT", key, 3600);
@@ -191,7 +191,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(snapshot, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		const container = containerOf(c.req.valid("query").container);
-		const path = container ? `files/${container}/.horus/snapshot.json` : "files/.horus/snapshot.json";
+		const path = container ? `files/${container}/.yard/snapshot.json` : "files/.yard/snapshot.json";
 		const url = await storage.sign(scope.org.id, "GET", keys.workspace(scope.org.id, scope.workspace.id, path), 900);
 		return c.json({ url, lastSyncedAt: scope.workspace.lastSyncedAt?.toISOString() ?? null }, 200);
 	});

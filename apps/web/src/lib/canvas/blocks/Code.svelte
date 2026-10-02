@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { BlockOf } from "@horus/shared/canvas";
-	import { FileBlock } from "@horus/shared/ui";
+	import type { BlockOf } from "@yard/shared/canvas";
+	import { FileBlock } from "@yard/shared/ui";
 	import { excerpt, fileCache } from "#lib/code/file-cache.svelte.ts";
 	import "#lib/code/highlight.css";
 	import { rangeText } from "#lib/code/roots.ts";

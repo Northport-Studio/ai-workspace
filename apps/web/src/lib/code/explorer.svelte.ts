@@ -4,9 +4,9 @@
  * highlight. It reads the repo's reference clone; highlights themselves live
  * on the repo block and come in through `highlights()`.
  */
-import type { Highlight } from "@horus/shared/canvas";
-import { randomToken } from "@horus/shared";
-import type { CodeLinesRange, CodeLinesRow, RepoTreeNode } from "@horus/shared/ui";
+import type { Highlight } from "@yard/shared/canvas";
+import { randomToken } from "@yard/shared";
+import type { CodeLinesRange, CodeLinesRow, RepoTreeNode } from "@yard/shared/ui";
 import { SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";

@@ -2,7 +2,7 @@
 	import { tick } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, CodeInput } from "@horus/shared/ui";
+	import { Button, CodeInput } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { safeNext } from "#lib/state/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -44,7 +44,7 @@
 	}
 </script>
 
-<svelte:head><title>Check your email · Horus</title></svelte:head>
+<svelte:head><title>Check your email · Yard</title></svelte:head>
 
 <div class="flex flex-col gap-[8px]">
 	<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em]">Check your email</h1>

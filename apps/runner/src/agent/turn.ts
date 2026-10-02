@@ -1,5 +1,5 @@
-import type { AgentEvent } from "@horus/shared/contract";
-import type { AgentTurnParams } from "@horus/shared/protocol";
+import type { AgentEvent } from "@yard/shared/contract";
+import type { AgentTurnParams } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { log } from "../log.ts";
 import { newParseState } from "./adapter.ts";
@@ -70,7 +70,7 @@ export class TurnRunner {
 				emit({ type: "started" });
 				await creds.materialize(params.credentials);
 				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials ? creds.boxDir : null, toolsDir: this.deps.driver.toolsDir };
-				const env: Record<string, string> = { ...adapter.env(request), HORUS_TURN: params.turnId, CI: "1", NO_COLOR: "1" };
+				const env: Record<string, string> = { ...adapter.env(request), YARD_TURN: params.turnId, CI: "1", NO_COLOR: "1" };
 				if (params.author) {
 					env.GIT_AUTHOR_NAME = params.author.name;
 					env.GIT_AUTHOR_EMAIL = params.author.email;

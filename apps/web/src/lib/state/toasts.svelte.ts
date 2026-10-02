@@ -1,4 +1,4 @@
-import type { ToastItem } from "@horus/shared/ui";
+import type { ToastItem } from "@yard/shared/ui";
 
 const DEFAULT_MS = 2600;
 const ERROR_MS = 6000;

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, Button, ConfirmDialog, EmptyState, PageHeader, Spinner, WorkspaceCard } from "@horus/shared/ui";
+	import { Banner, Button, ConfirmDialog, EmptyState, PageHeader, Spinner, WorkspaceCard } from "@yard/shared/ui";
 	import { errorText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { RunnersState } from "#lib/state/runners.svelte.ts";
@@ -80,7 +80,7 @@
 	}
 </script>
 
-<svelte:head><title>Workspaces · {org.org?.name ?? "Horus"}</title></svelte:head>
+<svelte:head><title>Workspaces · {org.org?.name ?? "Yard"}</title></svelte:head>
 
 <div class="contents" data-page="workspaces">
 	<PageHeader title="Workspaces" description="One per project. The canvas persists like a design file; containers come and go for each task.">
@@ -169,7 +169,7 @@
 {#if deleting}
 	<ConfirmDialog
 		title={`Delete "${deleting.name}"?`}
-		body="The workspace, its history and its chats are removed from Horus for good. This cannot be undone."
+		body="The workspace, its history and its chats are removed from Yard for good. This cannot be undone."
 		confirmLabel="Delete workspace"
 		tone="danger"
 		busy={deleteBusy}

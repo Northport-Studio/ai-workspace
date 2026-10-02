@@ -1,5 +1,5 @@
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
-import type { components } from "@horus/shared/client";
+import type { components } from "@yard/shared/client";
 import { errorText } from "./nav.ts";
 
 export type Repo = components["schemas"]["Repo"];

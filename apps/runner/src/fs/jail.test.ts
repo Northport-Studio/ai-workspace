@@ -10,7 +10,7 @@ let outside: string;
 const owner = { uid: 0, gid: 0, chown: false };
 
 beforeAll(() => {
-	const base = mkdtempSync(join(tmpdir(), "horus-jail-"));
+	const base = mkdtempSync(join(tmpdir(), "yard-jail-"));
 	root = join(base, "home");
 	outside = join(base, "outside");
 	mkdirSync(join(root, "canvas"), { recursive: true });

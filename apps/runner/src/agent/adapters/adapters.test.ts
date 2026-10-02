@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import type { AgentEvent } from "@horus/shared/contract";
+import type { AgentEvent } from "@yard/shared/contract";
 import { newParseState } from "../adapter.ts";
 import { ADAPTERS } from "./index.ts";
 
@@ -17,7 +17,7 @@ describe("agent adapters", () => {
 		const events = parseFixture("claude");
 		expect(events[0]).toEqual({ type: "session", id: "3f1c2a6e-0f0e-4d39-9a51-2f5a7b0e9c11" });
 		expect(events.filter((e) => e.type === "text.delta").map((e) => (e as { text: string }).text).join("")).toBe("I'll start by reading the spec.");
-		expect(events).toContainEqual({ type: "tool", id: "toolu_01", phase: "start", kind: "read", label: "Read spec.md", detail: "/home/hws-1/bulk-select/spec.md" });
+		expect(events).toContainEqual({ type: "tool", id: "toolu_01", phase: "start", kind: "read", label: "Read spec.md", detail: "/home/yws-1/bulk-select/spec.md" });
 		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_01", phase: "end", ok: true }));
 		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_03", phase: "end", kind: "run", ok: false }));
 		expect(events.find((e) => e.type === "todos")).toEqual({
@@ -57,13 +57,13 @@ describe("agent adapters", () => {
 	});
 
 	test("headless turns never use plan mode, and credentials go through a config dir", () => {
-		const request = { credsDir: "/run/horus/creds/t1", toolsDir: "/opt/horus", model: "opus", resume: "abc" };
+		const request = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard", model: "opus", resume: "abc" };
 		const argv = ADAPTERS.claude.argv(request).join(" ");
 		expect(argv).toContain("--permission-mode bypassPermissions");
 		expect(argv).toContain("--resume abc");
 		expect(argv).not.toContain("plan");
-		expect(ADAPTERS.claude.env(request).CLAUDE_CONFIG_DIR).toBe("/run/horus/creds/t1");
-		expect(ADAPTERS.codex.env(request).CODEX_HOME).toBe("/run/horus/creds/t1");
+		expect(ADAPTERS.claude.env(request).CLAUDE_CONFIG_DIR).toBe("/run/yard/creds/t1");
+		expect(ADAPTERS.codex.env(request).CODEX_HOME).toBe("/run/yard/creds/t1");
 		expect(ADAPTERS.codex.argv(request).slice(0, 4)).toEqual(["codex", "exec", "resume", "abc"]);
 	});
 

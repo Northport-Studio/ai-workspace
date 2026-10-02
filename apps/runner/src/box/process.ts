@@ -7,7 +7,7 @@ import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
  * Runs "box" commands as plain host processes in the workspace home.
  * NO ISOLATION: anything an agent or a repository script runs has the
  * runner's own privileges. Tests only; `loadConfig` refuses this driver
- * unless HORUS_UNSAFE_NO_ISOLATION=1.
+ * unless RUNNER_UNSAFE_NO_ISOLATION=1.
  */
 /** What a locally installed browser needs to start. Everything else of the runner's environment stays out. */
 function browserEnv(): Record<string, string> {

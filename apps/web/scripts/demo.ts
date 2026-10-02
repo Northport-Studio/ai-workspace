@@ -30,7 +30,7 @@ config.apiUrl = stack.apiUrl;
 
 const { seeded } = stack;
 console.log(`
-Horus demo is running.
+Yard demo is running.
 
   Open       ${webUrl}/${seeded.org.slug}/w/${seeded.workspace?.slug ?? ""}
   Sign in    alex@northport.dev   (owner)

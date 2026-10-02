@@ -1,4 +1,4 @@
-import type { WorkspaceAccount } from "@horus/shared/protocol";
+import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxManager } from "../box/manager.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
 import { WORKSPACE_DIRS, WORKSPACE_EXCLUDE } from "../fs/layout.ts";
@@ -22,7 +22,7 @@ export async function provisionWorkspace(deps: ProvisionDeps, input: { workspace
 	// A changed GPU setting only takes effect on a fresh box.
 	if (input.gpu !== undefined && deps.boxes.setGpu(input.workspaceId, input.gpu)) await deps.boxes.stopWorkspace(input.workspaceId);
 	const owner = deps.owner(account);
-	for (const dir of [...WORKSPACE_DIRS, "repos", ".horus/canvas", ".horus/docs", ".horus/attachments"]) ensureDir(account.home, dir, owner);
+	for (const dir of [...WORKSPACE_DIRS, "repos", ".yard/canvas", ".yard/docs", ".yard/attachments"]) ensureDir(account.home, dir, owner);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));
 	await deps.gitOps.initHistoryRepo(spec, account.home, WORKSPACE_EXCLUDE);
 	// The exclude file and anything else the runner wrote as root belongs to the workspace user.

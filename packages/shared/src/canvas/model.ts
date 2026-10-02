@@ -6,7 +6,7 @@
  *   doc.getXmlFragment("spec")     a container's spec.md (container canvases only)
  *
  * On the runner each block is a hidden metadata file
- * (`.horus/canvas/<id>.json`) and each note a markdown file
+ * (`.yard/canvas/<id>.json`) and each note a markdown file
  * (`canvas/<id>.md`), all under git.
  */
 import { z } from "zod";
@@ -25,7 +25,7 @@ export const Highlight = z.object({
 });
 export type Highlight = z.infer<typeof Highlight>;
 
-/** Block ids become file names on the runner (`.horus/canvas/<id>.json`, `canvas/<id>.md`). */
+/** Block ids become file names on the runner (`.yard/canvas/<id>.json`, `canvas/<id>.md`). */
 export const BlockId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
 /**

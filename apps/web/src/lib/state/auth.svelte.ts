@@ -1,4 +1,4 @@
-import type { components } from "@horus/shared/client";
+import type { components } from "@yard/shared/client";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { errorText } from "./nav.ts";
 
@@ -12,7 +12,7 @@ const MIN_PASSWORD = 10;
  * is HttpOnly on the API origin, so this is the only thing public pages can
  * look at before deciding whether asking the API is worth a request.
  */
-const SESSION_HINT_KEY = "horus:session";
+const SESSION_HINT_KEY = "yard:session";
 
 const hint = {
 	get: () => typeof localStorage !== "undefined" && localStorage.getItem(SESSION_HINT_KEY) === "1",

@@ -6,7 +6,7 @@
 export interface Seeded {
 	apiUrl: string;
 	password: string;
-	/** `horus_session=…` for each seeded person, keyed by first name. */
+	/** `yard_session=…` for each seeded person, keyed by first name. */
 	cookies: Record<"alex" | "hannah" | "sam", string>;
 	org: { id: string; slug: string };
 	inviteUrl: string;
@@ -59,7 +59,7 @@ export async function seed(apiUrl: string, origin: string): Promise<Seeded> {
 		const created = (await (await call(apiUrl, origin, `/v1/orgs/${org.id}/runners`, { json: { name }, cookie: alex })).json()) as { runner: { id: string }; token: string };
 		return { id: created.runner.id, token: created.token };
 	};
-	const runners = { online: await runner("northport-gpu-01"), offline: await runner("horus-server-01") };
+	const runners = { online: await runner("northport-gpu-01"), offline: await runner("yard-server-01") };
 
 	return { apiUrl, password: PASSWORD, cookies: { alex, hannah, sam }, org, inviteUrl: link.url, runners };
 }
@@ -70,9 +70,9 @@ export async function seed(apiUrl: string, origin: string): Promise<Seeded> {
  * Call after a runner has connected with `seeded.runners.online.token`.
  */
 export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ id: string; slug: string }> {
-	const { addBlock, docIds, linkToContainer, moveIntoContext, noteFragmentName, readBlocks } = await import("@horus/shared/canvas");
-	const { applyMarkdownToFragment } = await import("@horus/shared/doc");
-	const { DocProvider, HubSocket } = await import("@horus/shared/realtime");
+	const { addBlock, docIds, linkToContainer, moveIntoContext, noteFragmentName, readBlocks } = await import("@yard/shared/canvas");
+	const { applyMarkdownToFragment } = await import("@yard/shared/doc");
+	const { DocProvider, HubSocket } = await import("@yard/shared/realtime");
 	const Y = await import("yjs");
 	const { apiUrl, cookies, org } = seeded;
 
@@ -172,7 +172,7 @@ export function BulkActionBar({ count, onDelete, onMove, onClear }: Props) {
  * Alex and Hannah connected as themselves, and two repositories connected to
  * the org (a third is left unconnected so the picker has something to offer).
  */
-export async function seedGithub(seeded: Seeded, origin: string, github: import("@horus/shared/testing").FakeGithub): Promise<void> {
+export async function seedGithub(seeded: Seeded, origin: string, github: import("@yard/shared/testing").FakeGithub): Promise<void> {
 	const { apiUrl, cookies, org } = seeded;
 	const all = ["northport/atlas", "northport/design-system", "northport/billing-api"];
 	github.addUser("alexkim", { name: "Alex Kim", email: "alexkim@users.noreply.github.com", repos: all });

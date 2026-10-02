@@ -1,5 +1,5 @@
 /*
- * Horus design tokens. Values are transcribed from docs/design/tokens.md.
+ * Yard design tokens. Values are transcribed from docs/design/tokens.md.
  * Components use the Tailwind utilities these generate (bg-surface-2,
  * text-fg-3, border-line, …) and never raw colour values.
  */

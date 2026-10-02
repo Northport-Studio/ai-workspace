@@ -1,6 +1,6 @@
 import { lchownSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import type { FsEntry } from "@horus/shared/protocol";
+import type { FsEntry } from "@yard/shared/protocol";
 import { RpcError } from "../rpc.ts";
 import { safeWrite } from "./safe.ts";
 import { assertChildOfRoot, assertEntryUnderRoot, assertUnderRoot } from "./jail.ts";

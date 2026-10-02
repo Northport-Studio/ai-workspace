@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from "@horus/shared/ui";
+	import { Button } from "@yard/shared/ui";
 	import { copyText } from "#lib/state/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 

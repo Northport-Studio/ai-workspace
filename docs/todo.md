@@ -145,14 +145,14 @@ manual check still open (listed at the bottom), `[ ]` not started.
 These could not be exercised in the development environment (no Docker, no
 root, no real bucket). Each lists what was verified instead.
 
-- **Box image and Docker driver (29).** `docker build -t horus-box docker/box`,
-  then `docker run --rm horus-box sh -c 'claude --version; codex --version; cursor-agent --version; git --version; chromium --version'`.
+- **Box image and Docker driver (29).** `docker build -t yard-box docker/box`,
+  then `docker run --rm yard-box sh -c 'claude --version; codex --version; cursor-agent --version; git --version; chromium --version'`.
   Verified instead: the exact `docker run` / `docker exec` arguments
   (`apps/runner/src/box/docker.test.ts`) and every runner feature through the
   process driver.
 - **Host POSIX mode (28).** As root on Ubuntu: start a runner with
-  `HORUS_POSIX_MODE=host`, create a workspace, then `getent passwd | grep hws-`
-  and `ls -ld /var/lib/horus/home/hws-*` (mode `drwx------`, owned by the
+  `RUNNER_POSIX_MODE=host`, create a workspace, then `getent passwd | grep yws-`
+  and `ls -ld /var/lib/yard/home/yws-*` (mode `drwx------`, owned by the
   workspace user). Verified instead: the `groupadd` / `useradd` commands
   issued and the allocation rules.
 - **Real R2 / S3 / GCS bucket (33).** Settings → Storage → Test connection
@@ -188,8 +188,8 @@ root, no real bucket). Each lists what was verified instead.
   the three real CLIs could be run here. If a CLI's output has changed,
   the parser to adjust is in `apps/runner/src/agent/adapters/`.
 - **Virtual display and GPU (65, 66).** In a container terminal on a Docker
-  runner: `horus-shot screen -o uploads/screen.png` after starting a window
-  with `DISPLAY=$(horus-display)`. On an NVIDIA host with
+  runner: `yard-shot screen -o uploads/screen.png` after starting a window
+  with `DISPLAY=$(yard-display)`. On an NVIDIA host with
   `nvidia-container-toolkit`: build `docker/box/Dockerfile.gpu`, switch
   "Use the runner's GPU" on in workspace settings, then `nvidia-smi` and
   `vglrun -d egl glxinfo -B` inside a container. Verified instead: page
@@ -204,7 +204,7 @@ root, no real bucket). Each lists what was verified instead.
   through your TLS proxy.
 - **History remote (71).** With a GitHub repository as the organization's
   "workspace history remote" and the App installed on its owner, save a
-  canvas and look for the `horus/<workspace>` branch. Verified instead:
+  canvas and look for the `yard/<workspace>` branch. Verified instead:
   the push to a local bare repository, and the URL rules.
 - **Email.** Nothing is delivered: codes, invites and notifications are
   written to the API log. Wire a transport into `apps/api/src/lib/email.ts`

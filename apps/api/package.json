@@ -1,5 +1,5 @@
 {
-  "name": "@horus/api",
+  "name": "@yard/api",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
@@ -14,7 +14,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "@hono/zod-openapi": "^1.6.3",
-    "@horus/shared": "workspace:*",
+    "@yard/shared": "workspace:*",
     "drizzle-orm": "^0.45.3",
     "hono": "^4.13.12",
     "lib0": "^0.2.119",

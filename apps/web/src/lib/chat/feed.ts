@@ -42,9 +42,9 @@ export function clockTime(iso: string): string {
 
 /**
  * The name a file was uploaded with. Uploads are stored as `<8 characters>-<name>`
- * (`.horus/attachments/jknh2wdf-notes.txt`) so two files with one name do not collide.
+ * (`.yard/attachments/jknh2wdf-notes.txt`) so two files with one name do not collide.
  */
 export function fileName(path: string): string {
 	const name = path.split("/").pop() || path;
-	return /(^|\/)(\.horus\/attachments|uploads)\//.test(path) ? name.replace(/^[a-z0-9]{8}-(?=.)/, "") : name;
+	return /(^|\/)(\.yard\/attachments|uploads)\//.test(path) ? name.replace(/^[a-z0-9]{8}-(?=.)/, "") : name;
 }

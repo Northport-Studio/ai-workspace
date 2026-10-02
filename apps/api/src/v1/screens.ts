@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { isValidContainerSlug, RequestError } from "@horus/shared";
-import { addBlock, docIds, emptySpot, readBlocks } from "@horus/shared/canvas";
+import { isValidContainerSlug, RequestError } from "@yard/shared";
+import { addBlock, docIds, emptySpot, readBlocks } from "@yard/shared/canvas";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";

@@ -1,5 +1,5 @@
 /**
- * Monaco, set up for Horus. Import this module with `await import(...)` only:
+ * Monaco, set up for Yard. Import this module with `await import(...)` only:
  * it pulls in the editor, its language services and their web workers, none
  * of which belong in the initial bundle.
  */
@@ -103,12 +103,12 @@ function rules(pick: (paper: string, dark: string) => string): monaco.editor.ITo
 }
 
 /**
- * Defines the two Horus themes from the design tokens as they are right now:
- * `horus-paper` (paper surface, used by the file workbench) and `horus-dark`
+ * Defines the two Yard themes from the design tokens as they are right now:
+ * `yard-paper` (paper surface, used by the file workbench) and `yard-dark`
  * (dark surfaces). Safe to call again; later calls redefine them.
  */
 export function defineThemes(): void {
-	monaco.editor.defineTheme("horus-paper", {
+	monaco.editor.defineTheme("yard-paper", {
 		base: "vs",
 		inherit: true,
 		rules: rules((paper) => paper),
@@ -140,7 +140,7 @@ export function defineThemes(): void {
 			focusBorder: token("accent-strong"),
 		},
 	});
-	monaco.editor.defineTheme("horus-dark", {
+	monaco.editor.defineTheme("yard-dark", {
 		base: "vs-dark",
 		inherit: true,
 		rules: rules((_paper, dark) => dark),
@@ -174,7 +174,7 @@ export function defineThemes(): void {
 	});
 }
 
-export const themeName = (theme: MonacoTheme): string => (theme === "paper" ? "horus-paper" : "horus-dark");
+export const themeName = (theme: MonacoTheme): string => (theme === "paper" ? "yard-paper" : "yard-dark");
 
 /** The mono font of the design, as the editor option wants it. */
 export const monoFont = (): string => getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace";

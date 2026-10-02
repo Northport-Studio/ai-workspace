@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, ConfirmDialog, ConnectionCard, TextField } from "@horus/shared/ui";
+	import { Button, ConfirmDialog, ConnectionCard, TextField } from "@yard/shared/ui";
 	import { githubKindLabel, type GithubState } from "#lib/state/github.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
@@ -98,7 +98,7 @@
 	<ConfirmDialog
 		tone="danger"
 		title="Disconnect GitHub?"
-		body={`Horus forgets ${me?.login ? `@${me.login}` : "your GitHub account"}. Until you connect again you cannot add repositories, push or open pull requests.`}
+		body={`Yard forgets ${me?.login ? `@${me.login}` : "your GitHub account"}. Until you connect again you cannot add repositories, push or open pull requests.`}
 		confirmLabel="Disconnect"
 		busy={github.busy === "disconnect"}
 		onconfirm={disconnect}

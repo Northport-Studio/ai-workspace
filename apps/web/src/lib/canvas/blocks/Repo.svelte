@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { BlockOf } from "@horus/shared/canvas";
-	import { RepoBlock } from "@horus/shared/ui";
+	import type { BlockOf } from "@yard/shared/canvas";
+	import { RepoBlock } from "@yard/shared/ui";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
 

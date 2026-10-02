@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { RequestError } from "@horus/shared";
-import { ConnectRepoBody, CreateRepoBody, GithubRepo, MountRepoBody, Ok, Repo, WorkspaceRepo } from "@horus/shared/contract";
+import { RequestError } from "@yard/shared";
+import { ConnectRepoBody, CreateRepoBody, GithubRepo, MountRepoBody, Ok, Repo, WorkspaceRepo } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { githubInstallation, repo, workspaceRepo } from "../db/schema/index.ts";

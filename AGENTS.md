@@ -1,6 +1,6 @@
 # Agent guidance for this repo
 
-Horus is an AI workspace: a shared canvas, a spec, and isolated containers
+Yard is an AI workspace: a shared canvas, a spec, and isolated containers
 where agents do the work. Read `docs/architecture.md` first. The design is
 the visual contract: `docs/design/`.
 
@@ -25,7 +25,7 @@ the visual contract: `docs/design/`.
   `groupadd`, `userdel`, `chown`. `git`, shells, agent CLIs, `rg` and
   anything from a repository run through `driver.exec`. The `process`
   driver exists for tests only and refuses to start without
-  `HORUS_UNSAFE_NO_ISOLATION=1`.
+  `RUNNER_UNSAFE_NO_ISOLATION=1`.
 - **Path safety.** Every path that arrives over the wire goes through
   `apps/runner/src/fs/jail.ts`, which `lstat`s and `realpath`s every
   component. Never `resolve()` + `startsWith()` alone: a committed symlink

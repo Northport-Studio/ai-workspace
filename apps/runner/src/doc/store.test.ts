@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, blocksMap, getBlock, moveBlocks, noteFragmentName, readBlocks } from "@horus/shared/canvas";
-import { applyMarkdownToFragment, fragmentToMarkdown } from "@horus/shared/doc";
+import { addBlock, blocksMap, getBlock, moveBlocks, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 import { until } from "../testing/stack.ts";
@@ -48,7 +48,7 @@ describe("canvas document on the runner", () => {
 
 		await until(() => existsSync(join(home, "canvas", `${note.id}.md`)) && lastDirty()?.changes.length >= 2, 4000, "materialize");
 		expect(readFileSync(join(home, "canvas", `${note.id}.md`), "utf8")).toBe("# Bulk select\n\n- [ ] Shift-click selects a range\n");
-		const meta = JSON.parse(readFileSync(join(home, ".horus", "canvas", `${note.id}.json`), "utf8"));
+		const meta = JSON.parse(readFileSync(join(home, ".yard", "canvas", `${note.id}.json`), "utf8"));
 		// The first line is the note's title in its metadata file…
 		expect(meta).toMatchObject({ type: "note", x: 40, y: 60, by: "Alex", title: "Bulk select" });
 		// …but the runner never writes it into the live block: that write could undo a move made at the same moment.
@@ -67,7 +67,7 @@ describe("canvas document on the runner", () => {
 		// Document state and the offline snapshot are not part of history.
 		const files = (await t.call("git.diffFiles", { root, target: saved.sha! })).files.map((f) => f.path);
 		expect(files.some((f) => f.endsWith(".ybin") || f.endsWith("snapshot.json"))).toBe(false);
-		expect(files.filter((f) => f.startsWith(".horus/canvas/")).length).toBe(2);
+		expect(files.filter((f) => f.startsWith(".yard/canvas/")).length).toBe(2);
 		expect((await t.call("history.status", ref)).dirty).toEqual([]);
 	});
 
@@ -92,7 +92,7 @@ describe("canvas document on the runner", () => {
 		await until(() => readBlocks(replica).some((b) => b.type === "note" && b.file === "canvas/summary.md"), 4000, "new note");
 		const created = readBlocks(replica).find((b) => b.type === "note" && b.file === "canvas/summary.md")!;
 		expect(fragmentToMarkdown(replica.getXmlFragment(noteFragmentName(created.id)))).toContain("Written by an agent.");
-		await until(() => existsSync(join(home, ".horus", "canvas", `${created.id}.json`)), 4000);
+		await until(() => existsSync(join(home, ".yard", "canvas", `${created.id}.json`)), 4000);
 
 		rmSync(join(home, "canvas", "summary.md"));
 		await until(() => !readBlocks(replica).some((b) => b.id === created.id), 4000, "note removed");
@@ -133,7 +133,7 @@ describe("hostile paths", () => {
 	test("a note cannot be pointed outside its canvas, and planted symlinks are never read or written through", async () => {
 		const { mkdtempSync, symlinkSync, readFileSync: read, existsSync: exists, writeFileSync: write, lstatSync, mkdirSync: mkdir } = await import("node:fs");
 		const { tmpdir } = await import("node:os");
-		const outside = mkdtempSync(join(tmpdir(), "horus-outside-"));
+		const outside = mkdtempSync(join(tmpdir(), "yard-outside-"));
 		write(join(outside, "secret.txt"), "TOP SECRET");
 
 		const WS = "ws_hostile0000000000000000000";
@@ -155,10 +155,10 @@ describe("hostile paths", () => {
 
 			// 3. Symlinks planted from inside the box: a note file, the snapshot, and a metadata file.
 			symlinkSync(join(outside, "secret.txt"), join(home, "canvas", "linked.md"));
-			mkdir(join(home, ".horus"), { recursive: true });
+			mkdir(join(home, ".yard"), { recursive: true });
 			const { rmSync } = await import("node:fs");
-			rmSync(join(home, ".horus", "snapshot.json"), { force: true });
-			symlinkSync(join(outside, "snapshot-target.json"), join(home, ".horus", "snapshot.json"));
+			rmSync(join(home, ".yard", "snapshot.json"), { force: true });
+			symlinkSync(join(outside, "snapshot-target.json"), join(home, ".yard", "snapshot.json"));
 			await t.runner.docs.rescan({ workspaceId: WS, container: null });
 			// The outside file's contents never enter the document.
 			const all = readBlocks(entry.doc).map((b) => (b.type === "note" ? fragmentToMarkdown(entry.doc.getXmlFragment(noteFragmentName(b.id))) : "")).join("\n");
@@ -168,7 +168,7 @@ describe("hostile paths", () => {
 			t.runner.docs.materialize(entry);
 			// The snapshot was written as a real file in the workspace; nothing appeared outside and the secret is untouched.
 			expect(exists(join(outside, "snapshot-target.json"))).toBe(false);
-			expect(lstatSync(join(home, ".horus", "snapshot.json")).isSymbolicLink()).toBe(false);
+			expect(lstatSync(join(home, ".yard", "snapshot.json")).isSymbolicLink()).toBe(false);
 			expect(read(join(outside, "secret.txt"), "utf8")).toBe("TOP SECRET");
 
 			// 4. fs.write through a planted symlink replaces the link instead of following it.

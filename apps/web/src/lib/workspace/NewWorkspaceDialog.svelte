@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Checkbox, Modal, OptionRow, Spinner, StatusDot, TextField } from "@horus/shared/ui";
+	import { Button, Checkbox, Modal, OptionRow, Spinner, StatusDot, TextField } from "@yard/shared/ui";
 	import { type Runner, runnerSpec } from "#lib/state/runners.svelte.ts";
 
 	interface Props {

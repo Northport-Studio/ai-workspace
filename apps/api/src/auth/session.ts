@@ -1,4 +1,4 @@
-import { randomToken, sha256Hex } from "@horus/shared";
+import { randomToken, sha256Hex } from "@yard/shared";
 import { eq, lt } from "drizzle-orm";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -6,7 +6,7 @@ import type { Db } from "../db/client.ts";
 import { session, user } from "../db/schema/index.ts";
 import type { Env } from "../env.ts";
 
-export const SESSION_COOKIE = "horus_session";
+export const SESSION_COOKIE = "yard_session";
 const TTL_MS = 30 * 24 * 3600_000;
 const RENEW_AFTER_MS = 3600_000;
 

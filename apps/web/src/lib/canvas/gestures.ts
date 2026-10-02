@@ -3,7 +3,7 @@
  * `canvasGestures` is a Svelte action for the canvas root; the element
  * marked `data-canvas-surface` inside it is the pannable area.
  */
-import type { ResizeCorner } from "@horus/shared/ui";
+import type { ResizeCorner } from "@yard/shared/ui";
 import type { CanvasState } from "./canvas.svelte.ts";
 import { rectFromPoints, intersects, type Point, type Rect, type Viewport } from "./geometry.ts";
 

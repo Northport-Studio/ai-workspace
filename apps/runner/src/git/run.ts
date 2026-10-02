@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { GitAuthor } from "@horus/shared/protocol";
+import type { GitAuthor } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec, RunResult } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
 import { redact } from "../log.ts";
@@ -45,8 +45,8 @@ export class Git {
 		if (options.auth) {
 			redact(options.auth.token);
 			env.GIT_ASKPASS = join(this.driver.toolsDir, "askpass.sh");
-			env.HORUS_GIT_TOKEN = options.auth.token;
-			if (options.auth.username) env.HORUS_GIT_USERNAME = options.auth.username;
+			env.YARD_GIT_TOKEN = options.auth.token;
+			if (options.auth.username) env.YARD_GIT_USERNAME = options.auth.username;
 		}
 		if (options.author) {
 			env.GIT_AUTHOR_NAME = options.author.name;

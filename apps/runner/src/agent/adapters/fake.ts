@@ -5,7 +5,7 @@ import { claude } from "./claude.ts";
 /**
  * A scripted stand-in that speaks Claude Code's stream format, for tests and
  * demos without an agent account. Only offered when the runner is started
- * with HORUS_ENABLE_FAKE_AGENT=1.
+ * with RUNNER_ENABLE_FAKE_AGENT=1.
  */
 export const fake: AgentAdapter = {
 	argv: (request) => ["bun", join(request.toolsDir, "fake-agent.ts")],

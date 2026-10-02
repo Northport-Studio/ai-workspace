@@ -4,7 +4,7 @@
 	 * in the editor until "Save" (⌘/Ctrl+S) writes them through the API.
 	 */
 	import { untrack } from "svelte";
-	import { Button, ConfirmDialog, cx, FilePathBar, ImageViewer, PaperFileTree, PaperPane, Skeleton, Spinner } from "@horus/shared/ui";
+	import { Button, ConfirmDialog, cx, FilePathBar, ImageViewer, PaperFileTree, PaperPane, Skeleton, Spinner } from "@yard/shared/ui";
 	import CodeEditor from "./CodeEditor.svelte";
 	import { rawFileUrl, rootLabel, type CodeRoot } from "./roots.ts";
 	import { formatSize, WorkbenchState } from "./workbench.svelte.ts";

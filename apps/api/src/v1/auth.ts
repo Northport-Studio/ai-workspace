@@ -1,6 +1,6 @@
 import { createRoute } from "@hono/zod-openapi";
-import { RequestError, sha256Hex } from "@horus/shared";
-import { ChangePasswordBody, Me, Ok, SignInBody, SignUpBody, UpdateProfileBody, UserResponse, VerifyBody } from "@horus/shared/contract";
+import { RequestError, sha256Hex } from "@yard/shared";
+import { ChangePasswordBody, Me, Ok, SignInBody, SignUpBody, UpdateProfileBody, UserResponse, VerifyBody } from "@yard/shared/contract";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { dummyVerify, hashPassword, verifyPassword } from "../auth/password.ts";
@@ -35,8 +35,8 @@ export async function issueVerificationCode(deps: AppDeps, target: { id: string;
 	await deps.mailer.send({
 		to: target.email,
 		kind: "verify",
-		subject: "Your Horus verification code",
-		text: `Your Horus code is ${code}. It expires in 15 minutes.`,
+		subject: "Your Yard verification code",
+		text: `Your Yard code is ${code}. It expires in 15 minutes.`,
 	});
 }
 

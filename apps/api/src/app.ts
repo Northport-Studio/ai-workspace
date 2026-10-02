@@ -1,5 +1,5 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { RequestError } from "@horus/shared";
+import { RequestError } from "@yard/shared";
 import type { AuthContext } from "./auth/session.ts";
 import type { AppDeps } from "./deps.ts";
 import { sessionLoader } from "./middleware/auth.ts";
@@ -36,7 +36,7 @@ export const newRouter = () =>
 
 export const OPENAPI_INFO = {
 	openapi: "3.1.0",
-	info: { title: "Horus API", version: API_VERSION },
+	info: { title: "Yard API", version: API_VERSION },
 } as const;
 
 export function createApp(deps: AppDeps): App {

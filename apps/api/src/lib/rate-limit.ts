@@ -1,4 +1,4 @@
-import { RequestError } from "@horus/shared";
+import { RequestError } from "@yard/shared";
 import { and, count, eq, gt, lt } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { authAttempt } from "../db/schema/index.ts";

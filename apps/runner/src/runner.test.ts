@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { startFakeS3, type FakeS3 } from "@horus/shared/testing";
+import { startFakeS3, type FakeS3 } from "@yard/shared/testing";
 import { containerDir, repoDir, worktreeDir } from "./fs/layout.ts";
 import { createTestRunner, git, type TestRunner } from "./testing/harness.ts";
 
@@ -23,7 +23,7 @@ afterAll(() => t.stop());
 
 describe("workspace provisioning", () => {
 	test("creates the home layout and a history repo that only tracks workspace files", async () => {
-		for (const dir of ["canvas", "uploads", "contexts", ".horus", "repos", ".git"]) expect(existsSync(join(home, dir))).toBe(true);
+		for (const dir of ["canvas", "uploads", "contexts", ".yard", "repos", ".git"]) expect(existsSync(join(home, dir))).toBe(true);
 		const log = await t.call("git.log", { root });
 		expect(log.commits.map((c) => c.message)).toEqual(["Workspace created"]);
 
@@ -87,7 +87,7 @@ describe("files over RPC", () => {
 
 describe("repositories and worktrees", () => {
 	test("clone a primary, add a worktree on ctr/<slug>, commit there, push to the remote", async () => {
-		const base = mkdtempSync(join(tmpdir(), "horus-remote-"));
+		const base = mkdtempSync(join(tmpdir(), "yard-remote-"));
 		const remote = join(base, "atlas.git");
 		const seed = join(base, "seed");
 		mkdirSync(remote);

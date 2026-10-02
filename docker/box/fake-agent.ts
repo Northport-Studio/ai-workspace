@@ -4,8 +4,8 @@
  * prints Claude Code's stream-json events, so the rest of the system cannot
  * tell it from the real CLI.
  *
- * It recognises the mode marker Horus puts at the top of every prompt
- * (`<!-- horus:mode=… -->`) and behaves sensibly for each, and it obeys
+ * It recognises the mode marker Yard puts at the top of every prompt
+ * (`<!-- yard:mode=… -->`) and behaves sensibly for each, and it obeys
  * explicit directives anywhere in the prompt, one per line:
  *
  *   @@say <text>                 reply with this text
@@ -128,8 +128,8 @@ for (let i = 0; i < lines.length; i++) {
 }
 if (scripted) finish("Done.");
 
-// --- default behaviour per Horus mode ----------------------------------------------
-const mode = prompt.match(/<!-- horus:mode=([a-z-]+) -->/)?.[1] ?? "chat";
+// --- default behaviour per Yard mode ----------------------------------------------
+const mode = prompt.match(/<!-- yard:mode=([a-z-]+) -->/)?.[1] ?? "chat";
 const section = (name: string) => prompt.match(new RegExp(`<${name}>\\n?([\\s\\S]*?)\\n?</${name}>`))?.[1]?.trim() ?? "";
 
 if (mode === "spec-draft") {
@@ -173,7 +173,7 @@ if (mode === "implement") {
 	await plan(2);
 	for (let c = 0; c < criteria.length; c++) {
 		for (const dir of worktrees) {
-			const path = join(dir, "horus-changes.md");
+			const path = join(dir, "yard-changes.md");
 			await useTool("Edit", { file_path: path }, () => appendFileSync(path, `- ${criteria[c]}\n`));
 		}
 		// Tick the criterion in the spec, as a real agent is told to.

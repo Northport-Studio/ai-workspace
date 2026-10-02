@@ -5,7 +5,7 @@
  * `{@html}`.
  */
 import MarkdownIt from "markdown-it";
-import { stripChatQuestions } from "@horus/shared/chat";
+import { stripChatQuestions } from "@yard/shared/chat";
 import { escapeHtml, highlightLines, languageFor } from "#lib/code/highlight.ts";
 
 /** Fence names people write that are not file extensions. */

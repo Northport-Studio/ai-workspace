@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
-	import { Icon, IconButton, NotificationItem, Popover } from "@horus/shared/ui";
+	import { Icon, IconButton, NotificationItem, Popover } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { safeNext } from "#lib/state/nav.ts";
 	import { notifications, type NotificationDto } from "#lib/state/notifications.svelte.ts";

@@ -228,7 +228,7 @@ describe("the workspace chat", () => {
 		"asking an agent you are not signed in to shows Connect an agent and gives the message back; the scripted agent then answers",
 		journey("chat-no-agent", pages, async () => {
 			// Sam has no agent account. The scripted agent would answer by default, so the remembered pick is Claude Code.
-			const sam = (other = await open("sam", `localStorage.setItem("horus:chat-agent:${workspaceId}", JSON.stringify({ provider: "claude", model: "opus", effort: "high" }))`));
+			const sam = (other = await open("sam", `localStorage.setItem("yard:chat-agent:${workspaceId}", JSON.stringify({ provider: "claude", model: "opus", effort: "high" }))`));
 			const pill = sam.locator(`${SIDEBAR} button[title='Choose model']`);
 			await until("the remembered pick on the pill", () => pill.innerText(), (t) => t.includes("Claude Opus · High"));
 			await pill.click();
@@ -260,7 +260,7 @@ describe("the workspace chat", () => {
 			await card.waitFor({ state: "detached", ...T });
 			await status(sam, "idle");
 			expect(await lastAgent(sam)).toContain("hello from sam");
-			expect(JSON.parse(await sam.evaluate((key) => localStorage.getItem(key) ?? "{}", `horus:chat-agent:${workspaceId}`)).provider).toBe("fake");
+			expect(JSON.parse(await sam.evaluate((key) => localStorage.getItem(key) ?? "{}", `yard:chat-agent:${workspaceId}`)).provider).toBe("fake");
 			await sam.context().close();
 			other = undefined;
 		}),

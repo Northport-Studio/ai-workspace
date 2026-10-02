@@ -1,4 +1,4 @@
-import type { AgentEvent, ToolKind } from "@horus/shared/contract";
+import type { AgentEvent, ToolKind } from "@yard/shared/contract";
 
 export interface TurnRequest {
 	model?: string;

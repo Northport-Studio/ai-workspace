@@ -1,7 +1,7 @@
-import type { OrgRole } from "@horus/shared";
+import type { OrgRole } from "@yard/shared";
 
 /** Where the app remembers the organization that was open last. */
-export const LAST_ORG_KEY = "horus:last-org";
+export const LAST_ORG_KEY = "yard:last-org";
 
 /**
  * A `?next=` value that is safe to navigate to: a same-origin path that

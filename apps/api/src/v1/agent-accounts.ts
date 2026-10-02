@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AGENT_CATALOG, AgentAccount, AgentLoginCodeBody, AgentLoginState, AgentProvider, CreateAgentAccountBody, Ok, StartAgentLoginBody } from "@horus/shared/contract";
+import { AGENT_CATALOG, AgentAccount, AgentLoginCodeBody, AgentLoginState, AgentProvider, CreateAgentAccountBody, Ok, StartAgentLoginBody } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { toAgentAccount } from "../lib/agents.ts";
@@ -26,7 +26,7 @@ export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(catalog, (c) => {
 		requireAuth(c);
-		return c.json({ agents: AGENT_CATALOG.filter((a) => a.provider !== "fake" || env.HORUS_ENABLE_FAKE_AGENT) }, 200);
+		return c.json({ agents: AGENT_CATALOG.filter((a) => a.provider !== "fake" || env.YARD_ENABLE_FAKE_AGENT) }, 200);
 	});
 
 	v1.openapi(list, async (c) => {

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { isValidContainerSlug } from "@horus/shared";
-import type { WorkspaceAccount } from "@horus/shared/protocol";
+import { isValidContainerSlug } from "@yard/shared";
+import type { WorkspaceAccount } from "@yard/shared/protocol";
 import { WORKSPACE_DIRS } from "../fs/layout.ts";
 import { log } from "../log.ts";
 import { writeFileAtomic } from "../persist.ts";
@@ -73,7 +73,7 @@ export class SyncEngine {
 		const dirs: string[] = [...WORKSPACE_DIRS];
 		for (const name of readdirSync(account.home)) {
 			if (!isValidContainerSlug(name) || !statSync(join(account.home, name)).isDirectory()) continue;
-			for (const sub of ["spec.md", "canvas", ".horus"]) if (existsSync(join(account.home, name, sub))) dirs.push(join(name, sub));
+			for (const sub of ["spec.md", "canvas", ".yard"]) if (existsSync(join(account.home, name, sub))) dirs.push(join(name, sub));
 		}
 		return dirs;
 	}

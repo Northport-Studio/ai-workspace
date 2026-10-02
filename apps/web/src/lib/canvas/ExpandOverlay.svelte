@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { Block } from "@horus/shared/canvas";
-	import { Badge, Button, cx, ExpandShell, ImageViewer, ZoomButtons } from "@horus/shared/ui";
+	import type { Block } from "@yard/shared/canvas";
+	import { Badge, Button, cx, ExpandShell, ImageViewer, ZoomButtons } from "@yard/shared/ui";
 	import RepoExplorer from "#lib/code/RepoExplorer.svelte";
 	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
 	import { displayUrl, formatBytes, type CanvasState } from "./canvas.svelte.ts";

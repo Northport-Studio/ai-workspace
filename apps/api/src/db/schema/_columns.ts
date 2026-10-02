@@ -1,4 +1,4 @@
-import { type IdPrefix, newId } from "@horus/shared";
+import { type IdPrefix, newId } from "@yard/shared";
 import { text, timestamp } from "drizzle-orm/pg-core";
 
 /** Text primary key with a prefixed random default. */

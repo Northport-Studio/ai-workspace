@@ -1,4 +1,4 @@
-import type { AgentProvider } from "@horus/shared/contract";
+import type { AgentProvider } from "@yard/shared/contract";
 import type { AgentAdapter } from "../adapter.ts";
 import { claude } from "./claude.ts";
 import { codex } from "./codex.ts";

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
-	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, TextField } from "@horus/shared/ui";
+	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, TextField } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -77,7 +77,7 @@
 	}
 </script>
 
-<svelte:head><title>General · Settings · {org?.name ?? "Horus"}</title></svelte:head>
+<svelte:head><title>General · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#snippet editor(field: "name" | "slug")}
 	<form
@@ -94,7 +94,7 @@
 			autocomplete="off"
 			name={field === "name" ? "organization" : "slug"}
 			mono={field === "slug"}
-			prefix={field === "slug" ? "horus.dev/" : undefined}
+			prefix={field === "slug" ? "useyard.io/" : undefined}
 			error={fieldError}
 			value={draft}
 			oninput={(v) => (draft = v)}
@@ -126,11 +126,11 @@
 			{/if}
 		</SettingRow>
 
-		<SettingRow label="URL" description="Used in links and git remotes" value={orgState.isAdmin ? undefined : `horus.dev/${org.slug}`}>
+		<SettingRow label="URL" description="Used in links and git remotes" value={orgState.isAdmin ? undefined : `useyard.io/${org.slug}`}>
 			{#if editing === "slug"}
 				{@render editor("slug")}
 			{:else if orgState.isAdmin}
-				{@render editable("slug", `horus.dev/${org.slug}`)}
+				{@render editable("slug", `useyard.io/${org.slug}`)}
 			{/if}
 		</SettingRow>
 

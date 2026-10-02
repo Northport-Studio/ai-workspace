@@ -1,4 +1,4 @@
-import { RequestError } from "@horus/shared";
+import { RequestError } from "@yard/shared";
 import type { MiddlewareHandler } from "hono";
 import type { Env } from "../env.ts";
 

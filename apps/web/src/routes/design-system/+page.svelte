@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from "$app/state";
-	import { Logo } from "@horus/shared/ui";
+	import { Logo } from "@yard/shared/ui";
 	import { CATALOG } from "#lib/catalog/registry.ts";
 
 	// `?section=<id>` shows one section on its own (used by screenshot capture).
@@ -8,7 +8,7 @@
 	const sections = $derived(only ? CATALOG.filter((s) => s.id === only) : CATALOG);
 </script>
 
-<svelte:head><title>Design system · Horus</title></svelte:head>
+<svelte:head><title>Design system · Yard</title></svelte:head>
 
 <div class="flex min-h-screen bg-bg text-fg">
 	<nav class="sticky top-0 hidden h-screen w-[230px] flex-none flex-col gap-[4px] overflow-auto border-r border-line-faint bg-bg-deep p-[14px] md:flex">

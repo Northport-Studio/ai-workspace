@@ -3,7 +3,7 @@
  * it and its containers with their worktrees. One shared copy per workspace,
  * kept fresh from realtime events while anything on screen uses it.
  */
-import type { components } from "@horus/shared/client";
+import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 

@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { isValidContainerSlug } from "@horus/shared";
-import type { RootRef, WorkspaceAccount } from "@horus/shared/protocol";
+import { isValidContainerSlug } from "@yard/shared";
+import type { RootRef, WorkspaceAccount } from "@yard/shared/protocol";
 import { RpcError } from "../rpc.ts";
 
 /**
@@ -9,16 +9,16 @@ import { RpcError } from "../rpc.ts";
  *   canvas/      block files (notes, links)
  *   uploads/     uploaded files and images
  *   contexts/    reusable context groups
- *   .horus/      block metadata, document state, attachments
+ *   .yard/      block metadata, document state, attachments
  *   repos/<r>/   primary clones (reference only)
- *   <slug>/      one directory per task container: spec.md, canvas/, .horus/
+ *   <slug>/      one directory per task container: spec.md, canvas/, .yard/
  *   <slug>/<r>/  git worktree on branch ctr/<slug>
  */
-export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", ".horus"] as const;
-export const CONTAINER_DIRS = ["canvas", ".horus"] as const;
+export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", ".yard"] as const;
+export const CONTAINER_DIRS = ["canvas", ".yard"] as const;
 
 /** What the workspace history repo tracks: an allowlist, so dotfiles and caches in `~` never get committed. */
-export const WORKSPACE_EXCLUDE = ["/*", "!/canvas", "!/uploads", "!/contexts", "!/.horus", "/.horus/docs/", "/.horus/run/", "/.horus/snapshot.json"].join("\n");
+export const WORKSPACE_EXCLUDE = ["/*", "!/canvas", "!/uploads", "!/contexts", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json"].join("\n");
 
 const REPO_SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 

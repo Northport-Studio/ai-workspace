@@ -14,7 +14,7 @@ import {
 	type RunnerCapabilities,
 	runnerEvents,
 	type RunnerEvent,
-} from "@horus/shared/protocol";
+} from "@yard/shared/protocol";
 import type { z } from "zod";
 import { log } from "./log.ts";
 import { type ApiChannel, RpcError, type RpcRegistry, type StreamContext } from "./rpc.ts";

@@ -1,5 +1,5 @@
 {
-  "name": "@horus/web",
+  "name": "@yard/web",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
     "test": "bun test src --pass-with-no-tests"
   },
   "dependencies": {
-    "@horus/shared": "workspace:*",
+    "@yard/shared": "workspace:*",
     "@tiptap/core": "^3.31.4",
     "@tiptap/extension-collaboration": "^3.31.4",
     "@tiptap/extension-collaboration-caret": "^3.31.4",

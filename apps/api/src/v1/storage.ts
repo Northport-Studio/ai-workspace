@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { RequestError } from "@horus/shared";
-import { OrgStorage, StorageTestResult, UpdateOrgStorageBody } from "@horus/shared/contract";
+import { RequestError } from "@yard/shared";
+import { OrgStorage, StorageTestResult, UpdateOrgStorageBody } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";

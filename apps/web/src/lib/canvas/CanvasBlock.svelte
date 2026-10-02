@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { zIndexOf, type Block } from "@horus/shared/canvas";
-	import { BlockActionBar, BlockFrame } from "@horus/shared/ui";
+	import { zIndexOf, type Block } from "@yard/shared/canvas";
+	import { BlockActionBar, BlockFrame } from "@yard/shared/ui";
 	import ChatLog from "./blocks/ChatLog.svelte";
 	import Code from "./blocks/Code.svelte";
 	import Container from "./blocks/Container.svelte";

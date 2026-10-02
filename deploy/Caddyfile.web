@@ -9,7 +9,7 @@
 	handle /config.js {
 		header Content-Type "text/javascript; charset=utf-8"
 		header Cache-Control "no-cache"
-		respond `window.__HORUS_CONFIG__ = {"apiUrl":"{$PUBLIC_API_URL}"};` 200
+		respond `window.__YARD_CONFIG__ = {"apiUrl":"{$PUBLIC_API_URL}"};` 200
 	}
 
 	header {

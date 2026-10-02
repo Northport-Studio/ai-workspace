@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import type { BlockOf } from "@horus/shared/canvas";
-	import { SetupBlock } from "@horus/shared/ui";
+	import type { BlockOf } from "@yard/shared/canvas";
+	import { SetupBlock } from "@yard/shared/ui";
 	import type { CanvasState } from "../canvas.svelte.ts";
 	import { SetupState } from "../setup.svelte.ts";
 

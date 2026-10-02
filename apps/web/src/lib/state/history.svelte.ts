@@ -1,4 +1,4 @@
-import type { components } from "@horus/shared/client";
+import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "./nav.ts";
 

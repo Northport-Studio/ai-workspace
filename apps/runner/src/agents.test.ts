@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@horus/shared/canvas";
-import type { AgentAccount, AgentLoginState, Chat, ChatMessage, Container, Notification } from "@horus/shared/contract";
-import { applyMarkdownToFragment, fragmentToMarkdown } from "@horus/shared/doc";
-import { HubSocket, type HubEvent } from "@horus/shared/realtime";
-import { startFakeGithub, type FakeGithub } from "@horus/shared/testing";
+import { addBlock, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
+import type { AgentAccount, AgentLoginState, Chat, ChatMessage, Container, Notification } from "@yard/shared/contract";
+import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
+import { HubSocket, type HubEvent } from "@yard/shared/realtime";
+import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
 import { git, type TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
 
@@ -40,7 +40,7 @@ async function settled(who: Person, chatId: string, ms = 20_000): Promise<Chat> 
 
 beforeAll(async () => {
 	gh = startFakeGithub();
-	stack = await bootStack({ GITHUB_API_URL: gh.url, GITHUB_WEB_URL: gh.url, HORUS_ENABLE_FAKE_AGENT: "1" });
+	stack = await bootStack({ GITHUB_API_URL: gh.url, GITHUB_WEB_URL: gh.url, YARD_ENABLE_FAKE_AGENT: "1" });
 	gh.addUser("alexkim-personal-token", { name: "Alex Kim", email: "alex@users.example", repos: ["northport/atlas"] });
 	await gh.addRepo("northport/atlas", { files: { "README.md": "# atlas\n" } });
 
@@ -164,7 +164,7 @@ describe("the workspace chat", () => {
 	}, 90_000);
 
 	test("the prompt tells the agent where it is and what was selected", async () => {
-		await say(alex, chatId, "@@run printf '%s' \"$HORUS_TURN\" > /dev/null\n@@say ok", { contextBlockIds: [noteId] });
+		await say(alex, chatId, "@@run printf '%s' \"$YARD_TURN\" > /dev/null\n@@say ok", { contextBlockIds: [noteId] });
 		const after = await settled(alex, chatId);
 		expect(lastAgent(after).text).toBe("ok");
 		// The earlier exchange is carried as quoted history, not re-run as instructions.

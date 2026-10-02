@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import { Block, type CanvasSnapshot, blocksMap, docIds, emptySpot, NoteFile, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@horus/shared/canvas";
-import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@horus/shared/doc";
-import { newId } from "@horus/shared";
-import type { DocRef, GitAuthor, WorkspaceAccount } from "@horus/shared/protocol";
+import { Block, type CanvasSnapshot, blocksMap, docIds, emptySpot, NoteFile, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
+import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
+import { newId } from "@yard/shared";
+import type { DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol";
 import * as Y from "yjs";
 import { safeList, safeMkdir, safeRead, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
 import { log } from "../log.ts";
@@ -34,11 +34,11 @@ export interface DocStoreDeps {
 
 // Everything below is relative to a canvas directory the workspace user controls, and is only ever
 // touched through `fs/safe.ts`: the runner usually runs as root and must not follow a planted symlink.
-const META_DIR = ".horus/canvas";
-const STATE_FILE = ".horus/docs/canvas.ybin";
-const SNAPSHOT_FILE = ".horus/snapshot.json";
+const META_DIR = ".yard/canvas";
+const STATE_FILE = ".yard/docs/canvas.ybin";
+const SNAPSHOT_FILE = ".yard/snapshot.json";
 
-const DEFAULT_AUTHOR: GitAuthor = { name: "Horus", email: "horus@localhost" };
+const DEFAULT_AUTHOR: GitAuthor = { name: "Yard", email: "yard@localhost" };
 
 /** One canvas document, authoritative on the runner, mirrored to plain files. */
 export class CanvasDoc {
@@ -77,7 +77,7 @@ export class CanvasDoc {
 
 /**
  * Holds the authoritative copy of every open canvas document and keeps it in
- * step with files: block metadata in `.horus/canvas/<id>.json`, notes as
+ * step with files: block metadata in `.yard/canvas/<id>.json`, notes as
  * markdown, a container's spec as `spec.md`. Edits arriving from the API are
  * written out shortly after; edits made to those files on disk (by an agent
  * or in a terminal) are merged back into the document.
@@ -133,7 +133,7 @@ export class DocStore {
 		const ref = this.ref(input);
 		const { account, dir } = this.deps.dirFor(ref);
 		const entry = new CanvasDoc(ref, account, dir);
-		for (const d of [".horus", META_DIR, dirname(STATE_FILE)]) this.deps.chown(safeMkdir(dir, d), account);
+		for (const d of [".yard", META_DIR, dirname(STATE_FILE)]) this.deps.chown(safeMkdir(dir, d), account);
 
 		const saved = safeRead(dir, STATE_FILE, 256 * 1024 * 1024);
 		if (saved) {

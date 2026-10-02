@@ -10,7 +10,7 @@ afterAll(() => e2e?.stop());
 test("the stack boots: the seeded workspace opens for a signed-in person and the home page for a visitor", async () => {
 	const home = await e2e.open(null, "/");
 	await home.waitForSelector("[data-bid='scene-container']");
-	expect(await home.title()).toContain("Horus");
+	expect(await home.title()).toContain("Yard");
 
 	const page = await e2e.open("alex", "/:org/w/:workspace");
 	await page.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });

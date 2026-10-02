@@ -1,12 +1,12 @@
 import { untrack } from "svelte";
 import * as Y from "yjs";
-import { getBlock, SPEC_FRAGMENT, updateBlock, type Block, type CanvasSnapshot } from "@horus/shared/canvas";
-import { applyMarkdownToFragment } from "@horus/shared/doc";
+import { getBlock, SPEC_FRAGMENT, updateBlock, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
+import { applyMarkdownToFragment } from "@yard/shared/doc";
 import { api, unwrap } from "#lib/api.ts";
 import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
-const WIDTH_KEY = "horus:spec-pane-width";
+const WIDTH_KEY = "yard:spec-pane-width";
 export const SPEC_MIN = 280;
 export const SPEC_MAX = 900;
 const SPEC_DEFAULT = 460;

@@ -1,5 +1,5 @@
-import { RequestError } from "@horus/shared";
-import type { Repo } from "@horus/shared/contract";
+import { RequestError } from "@yard/shared";
+import type { Repo } from "@yard/shared/contract";
 import { and, count, eq } from "drizzle-orm";
 import { githubInstallation, repo, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";

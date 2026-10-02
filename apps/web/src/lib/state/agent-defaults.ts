@@ -1,4 +1,4 @@
-import type { SelectOption } from "@horus/shared/ui";
+import type { SelectOption } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { CatalogAgent } from "./agent-accounts.svelte.ts";
 

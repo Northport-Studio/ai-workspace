@@ -3,7 +3,7 @@
  * unsaved text and saving it. Created per root; `start()` follows realtime
  * changes until its teardown is called.
  */
-import type { PaperFileNode } from "@horus/shared/ui";
+import type { PaperFileNode } from "@yard/shared/ui";
 import { SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";

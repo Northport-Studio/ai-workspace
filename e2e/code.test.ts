@@ -104,7 +104,7 @@ describe("the repository explorer", () => {
 			);
 
 			// The runner has the highlights (the edited note included) before everyone leaves.
-			await until("the runner has the highlights", () => runnerFiles("**/.horus/canvas/*.json"), (files) => files.some((f) => f.includes("Grid lives here") && f.includes("Keep these props")), 15_000);
+			await until("the runner has the highlights", () => runnerFiles("**/.yard/canvas/*.json"), (files) => files.some((f) => f.includes("Grid lives here") && f.includes("Keep these props")), 15_000);
 			await page.reload({ waitUntil: "domcontentloaded" });
 			await page.waitForSelector(`${CANVAS_READY} >> text=3 highlight(s)`, { timeout: 20_000 });
 			await page.locator(TOP, { hasText: ":3–9" }).dblclick({ position: { x: 150, y: 14 } });

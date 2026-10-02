@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { randomToken, RequestError, sha256Hex } from "@horus/shared";
-import { AcceptedInvite, CreatedInvite, CreateInviteBody, Invite, InvitePreview, Ok } from "@horus/shared/contract";
+import { randomToken, RequestError, sha256Hex } from "@yard/shared";
+import { AcceptedInvite, CreatedInvite, CreateInviteBody, Invite, InvitePreview, Ok } from "@yard/shared/contract";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { org, orgInvite, orgMember, user } from "../db/schema/index.ts";
@@ -56,8 +56,8 @@ export async function createInvite(deps: AppDeps, input: NewInvite) {
 		await deps.mailer.send({
 			to: input.email,
 			kind: "invite",
-			subject: `${input.createdBy.name} invited you to ${input.orgName} on Horus`,
-			text: `${input.createdBy.name} invited you to join ${input.orgName} on Horus.\n\nAccept: ${url}\n\nThis link expires in 7 days.`,
+			subject: `${input.createdBy.name} invited you to ${input.orgName} on Yard`,
+			text: `${input.createdBy.name} invited you to join ${input.orgName} on Yard.\n\nAccept: ${url}\n\nThis link expires in 7 days.`,
 		});
 	}
 	return { row: row!, url };

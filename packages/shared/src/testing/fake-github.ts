@@ -64,7 +64,7 @@ async function run(cwd: string, ...args: string[]): Promise<string> {
 }
 
 export function startFakeGithub(): FakeGithub {
-	const root = mkdtempSync(join(tmpdir(), "horus-github-"));
+	const root = mkdtempSync(join(tmpdir(), "yard-github-"));
 	const users = new Map<string, FakeUser>();
 	const repos = new Map<string, FakeRepo>();
 	const installations = new Map<number, { account: string; type: string }>();
@@ -89,7 +89,7 @@ export function startFakeGithub(): FakeGithub {
 		const dir = join(root, `${fullName}.git`);
 		mkdirSync(dir, { recursive: true });
 		await run(dir, "init", "--bare", "-q", "-b", "main");
-		const seed = mkdtempSync(join(tmpdir(), "horus-seed-"));
+		const seed = mkdtempSync(join(tmpdir(), "yard-seed-"));
 		await run(seed, "init", "-q", "-b", "main");
 		for (const [path, content] of Object.entries(options.files ?? { "README.md": `# ${fullName.split("/")[1]}\n` })) {
 			mkdirSync(join(seed, path, ".."), { recursive: true });

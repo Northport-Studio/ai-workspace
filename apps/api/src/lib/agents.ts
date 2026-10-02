@@ -1,5 +1,5 @@
-import { newId, RequestError } from "@horus/shared";
-import type { AgentAccount, AgentChoice, AgentLoginEvent, AgentLoginState, AgentProvider } from "@horus/shared/contract";
+import { newId, RequestError } from "@yard/shared";
+import type { AgentAccount, AgentChoice, AgentLoginEvent, AgentLoginState, AgentProvider } from "@yard/shared/contract";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { agentAccount, org, orgMember, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -59,7 +59,7 @@ export class Agents {
 	}
 
 	async create(userId: string, provider: AgentProvider, label?: string): Promise<AgentAccountRow> {
-		if (provider === "fake" && !this.deps.env.HORUS_ENABLE_FAKE_AGENT) throw new RequestError(400, "invalid_provider", "That agent is not available.");
+		if (provider === "fake" && !this.deps.env.YARD_ENABLE_FAKE_AGENT) throw new RequestError(400, "invalid_provider", "That agent is not available.");
 		const existing = await this.list(userId);
 		if (existing.length >= 12) throw new RequestError(409, "too_many_accounts", "Remove an agent account before adding another.");
 		const n = existing.filter((a) => a.provider === provider).length;
@@ -114,7 +114,7 @@ export class Agents {
 
 		if (!account) {
 			// Tests and demos: a scripted agent that needs no account.
-			if (env.HORUS_ENABLE_FAKE_AGENT && (!wanted || wanted === "fake")) return { provider: "fake", model: null, effort: null, accountId: null, credentials: undefined };
+			if (env.YARD_ENABLE_FAKE_AGENT && (!wanted || wanted === "fake")) return { provider: "fake", model: null, effort: null, accountId: null, credentials: undefined };
 			throw new RequestError(412, "agent_not_connected", wanted ? "Sign in to that agent first (Account → Agents)." : "Connect an agent account first (Account → Agents).");
 		}
 		const credentials = (await secrets.get("user", userId, secretName(account.id))) ?? undefined;

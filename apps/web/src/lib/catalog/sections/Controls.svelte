@@ -39,7 +39,7 @@
 		Toggle,
 		Tooltip,
 		type ToastItem,
-	} from "@horus/shared/ui";
+	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	// Select
@@ -62,9 +62,9 @@
 	];
 	const RUNNER_OPTIONS = [
 		{ value: "northport-gpu-01", label: "northport-gpu-01 · org · RTX 4090", hint: "online" },
-		{ value: "horus-standard", label: "horus-standard · official", hint: "online" },
-		{ value: "horus-gpu", label: "horus-gpu · official · Pro", hint: "online" },
-		{ value: "horus-server-01", label: "horus-server-01 · org", hint: "offline", disabled: true },
+		{ value: "yard-standard", label: "yard-standard · official", hint: "online" },
+		{ value: "yard-gpu", label: "yard-gpu · official · Pro", hint: "online" },
+		{ value: "yard-server-01", label: "yard-server-01 · org", hint: "offline", disabled: true },
 	];
 	const MODELS = [
 		{ value: "opus", label: "Claude Opus · high effort" },
@@ -122,7 +122,7 @@
 	let stage = $state(2);
 	let storage = $state("r2");
 	let defaultModel = $state("opus");
-	let pickedRunner = $state("horus-standard");
+	let pickedRunner = $state("yard-standard");
 	let step = $state(2);
 	let nav = $state("ws");
 	let subnav = $state("storage");
@@ -133,7 +133,7 @@
 	const STORAGE = [
 		{ id: "r2", title: "Cloudflare R2", description: "Continuous backup, no egress fees" },
 		{ id: "s3", title: "Amazon S3", description: "Your AWS account" },
-		{ id: "horus", title: "Horus managed", description: "We host it for you" },
+		{ id: "yard", title: "Yard managed", description: "We host it for you" },
 	];
 	const MODEL_ROWS = [
 		{ id: "opus", title: "Claude Opus", note: "Deepest reasoning" },
@@ -142,10 +142,10 @@
 		{ id: "glm", title: "GLM", note: "Open weights" },
 	];
 	const RUNNERS = [
-		{ name: "horus-standard", kind: "OFFICIAL", spec: "4 vCPU · 16 GB · included in plan", online: true },
-		{ name: "horus-gpu", kind: "OFFICIAL · PRO", spec: "16 vCPU · 64 GB · A10G GPU · metered", online: true },
+		{ name: "yard-standard", kind: "OFFICIAL", spec: "4 vCPU · 16 GB · included in plan", online: true },
+		{ name: "yard-gpu", kind: "OFFICIAL · PRO", spec: "16 vCPU · 64 GB · A10G GPU · metered", online: true },
 		{ name: "northport-gpu-01", kind: "ORG", spec: "Linux · 32 CPU · 128 GB · RTX 4090", online: true },
-		{ name: "horus-server-01", kind: "ORG", spec: "Linux · 16 CPU · 64 GB · offline", online: false },
+		{ name: "yard-server-01", kind: "ORG", spec: "Linux · 16 CPU · 64 GB · offline", online: false },
 	];
 	const STEPS = ["Organization", "GitHub", "Storage & history", "Models & integrations", "Invite team"];
 	const SETTINGS_NAV = [
@@ -455,7 +455,7 @@
 			<Button variant="amber" size="xs">Sync to workspace</Button>
 		{/snippet}
 	</Banner>
-	<Banner tone="amber">Runner horus-server-01 is offline. Marketing site is read-only from persistent storage until it reconnects.</Banner>
+	<Banner tone="amber">Runner yard-server-01 is offline. Marketing site is read-only from persistent storage until it reconnects.</Banner>
 	<Banner tone="red">
 		Could not push ctr/bulk-select-asset-grid to northport/atlas: the GitHub App lost write access.
 		{#snippet action()}<Button variant="danger-outline" size="xs">Retry</Button>{/snippet}
@@ -504,7 +504,7 @@
 
 <Demo name="SettingRow" note="value chip, trailing control, danger" surface="deep" column>
 	<SettingRow label="Organization name" description="Shown across workspaces" value="Northport" />
-	<SettingRow label="Workspace history remote" description="Push every workspace commit" value="github.com/northport/horus-history" />
+	<SettingRow label="Workspace history remote" description="Push every workspace commit" value="github.com/northport/yard-history" />
 	<SettingRow label="Keep deleted containers and archived workspaces for" description="Runtime is removed right away; files stay in the bucket until this runs out.">
 		<Select value={retention} options={RETENTION} onchange={(v) => (retention = v)} />
 	</SettingRow>
@@ -537,7 +537,7 @@
 		<ProgressBar value={1} label="5 / 5 criteria" />
 	</div>
 	<div class="flex max-w-[420px] flex-col gap-[12px] p-[14px]">
-		<ProgressBar tone="dark" value={0.35} label="Copying files to horus-gpu" />
+		<ProgressBar tone="dark" value={0.35} label="Copying files to yard-gpu" />
 		<ProgressBar tone="dark" value={0.8} />
 	</div>
 </Demo>

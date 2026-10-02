@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, noteFragmentName, readBlocks, updateBlock } from "@horus/shared/canvas";
-import type { AgentEvent, AgentLoginEvent } from "@horus/shared/contract";
-import { applyMarkdownToFragment, fragmentToMarkdown } from "@horus/shared/doc";
+import { addBlock, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
+import type { AgentEvent, AgentLoginEvent } from "@yard/shared/contract";
+import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { StreamContext } from "../rpc.ts";
 import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
 import { until } from "../testing/stack.ts";
@@ -42,7 +42,7 @@ const turn = (extra: Record<string, unknown>) => openStream<AgentEvent>("agent.t
 const text = (events: AgentEvent[]) => events.filter((e) => e.type === "message").map((e) => (e as { text: string }).text).join("\n");
 
 beforeAll(async () => {
-	t = createTestRunner({ HORUS_AGENT_CONCURRENCY: "1" });
+	t = createTestRunner({ RUNNER_AGENT_CONCURRENCY: "1" });
 	home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
 });
 afterAll(() => t.stop());
@@ -183,7 +183,7 @@ describe("containers", () => {
 	let noteId: string;
 
 	test("creating one copies the linked blocks, checks out worktrees on ctr/<slug>, and keeps its own history", async () => {
-		const base = mkdtempSync(join(tmpdir(), "horus-remote-"));
+		const base = mkdtempSync(join(tmpdir(), "yard-remote-"));
 		const remote = join(base, "atlas.git");
 		const seed = join(base, "seed");
 		mkdirSync(remote);
@@ -230,7 +230,7 @@ describe("containers", () => {
 
 		// The container's history tracks its spec and canvas, not the worktrees inside it.
 		const root = { workspaceId: WS, scope: "container" as const, container: SLUG };
-		await t.call("git.commit", { root, message: "Container created", author: { name: "Horus", email: "horus@localhost" } });
+		await t.call("git.commit", { root, message: "Container created", author: { name: "Yard", email: "yard@localhost" } });
 		const tracked = (await t.call("git.files", { root })).files;
 		expect(tracked.some((f) => f.startsWith("atlas/") || f.startsWith("design-system/"))).toBe(false);
 		expect(tracked).toContain("spec.md");
@@ -241,7 +241,7 @@ describe("containers", () => {
 
 	test("the agent implements the spec in the worktree, in the container's box", async () => {
 		writeFileSync(join(home, SLUG, "spec.md"), "# Bulk select\n\n## Acceptance criteria\n\n- [ ] Shift-click selects a range\n- [ ] Delete offers Undo\n");
-		const s = turn({ container: SLUG, prompt: "<!-- horus:mode=implement -->\nImplement the spec.", author: { name: "Alex Kim", email: "alex@northport.dev" } });
+		const s = turn({ container: SLUG, prompt: "<!-- yard:mode=implement -->\nImplement the spec.", author: { name: "Alex Kim", email: "alex@northport.dev" } });
 		await until(() => s.ended !== null, 20_000, "implementation");
 		expect(s.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
 		const plans = s.chunks.filter((e) => e.type === "todos") as { items: { text: string; status: string }[] }[];

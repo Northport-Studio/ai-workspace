@@ -1,7 +1,7 @@
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { startFakeGithub, type FakeGithub } from "@horus/shared/testing";
+import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
 import { containerDir, repoDir, worktreeDir } from "./fs/layout.ts";
 import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
@@ -26,7 +26,7 @@ beforeAll(async () => {
 		GITHUB_API_URL: gh.url,
 		GITHUB_WEB_URL: gh.url,
 		GITHUB_APP_ID: "12345",
-		GITHUB_APP_SLUG: "horus-dev",
+		GITHUB_APP_SLUG: "yard-dev",
 		GITHUB_APP_PRIVATE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }).toString().replace(/\n/g, "\\n"),
 		GITHUB_APP_CLIENT_ID: "Iv1.test",
 		GITHUB_APP_CLIENT_SECRET: "secret",
@@ -60,7 +60,7 @@ describe("connecting GitHub", () => {
 	test("an admin installs the App; the installation is confirmed with GitHub and bound to this org", async () => {
 		expect((await hannah.request(`/v1/orgs/${orgId}/github/install-url`, { json: {} })).status).toBe(403);
 		const { url } = await alex.json<{ url: string }>(`/v1/orgs/${orgId}/github/install-url`, { json: {} });
-		expect(url).toStartWith(`${gh.url}/apps/horus-dev/installations/new?state=`);
+		expect(url).toStartWith(`${gh.url}/apps/yard-dev/installations/new?state=`);
 		gh.actingAs("alexkim");
 		const back = await hop(url);
 		expect(await hop(back)).toContain("/northport/settings/repositories?github=installed");
