@@ -7,6 +7,8 @@ import { registerOrgRoutes } from "./orgs.ts";
 import { registerRunnerRoutes } from "./runners.ts";
 import { registerStorageRoutes } from "./storage.ts";
 import { registerTestSupportRoutes } from "./test-support.ts";
+import { registerWorkspaceContentRoutes } from "./workspace-content.ts";
+import { registerWorkspaceRoutes } from "./workspaces.ts";
 
 /** One file per resource, each exporting `register<X>Routes(v1, deps)`. */
 export function installV1Routes(v1: App, deps: AppDeps): void {
@@ -16,5 +18,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerInviteRoutes(v1, deps);
 	registerRunnerRoutes(v1, deps);
 	registerStorageRoutes(v1, deps);
+	registerWorkspaceRoutes(v1, deps);
+	registerWorkspaceContentRoutes(v1, deps);
 	registerTestSupportRoutes(v1, deps);
 }

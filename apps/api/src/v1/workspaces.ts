@@ -1,0 +1,202 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import { effectiveWorkspaceRole, isOrgAdmin, RequestError } from "@horus/shared";
+import { CreateWorkspaceBody, Ok, SetShareRoleBody, Share, ShareInviteBody, ShareInviteResult, UpdateWorkspaceBody, Workspace } from "@horus/shared/contract";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import type { App } from "../app.ts";
+import { orgMember, runner, user, workspace, workspaceMember } from "../db/schema/index.ts";
+import type { AppDeps } from "../deps.ts";
+import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { requireOrgMember } from "../lib/scope.ts";
+import { requireWorkspace } from "../lib/workspace-scope.ts";
+import { createInvite } from "./invites.ts";
+
+const tags = ["workspaces"];
+const OrgParam = z.object({ org: z.string() });
+const WsParam = z.object({ ws: z.string() });
+
+const list = createRoute({ method: "get", path: "/orgs/{org}/workspaces", tags, summary: "Workspaces the caller can open", request: { params: OrgParam, query: z.object({ archived: z.enum(["true", "false"]).optional() }) }, responses: { 200: jsonRes(z.object({ workspaces: z.array(Workspace) })), ...errorResponses } });
+const create = createRoute({ method: "post", path: "/orgs/{org}/workspaces", tags, summary: "Create a workspace on a runner", request: { params: OrgParam, body: jsonBody(CreateWorkspaceBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
+const bySlug = createRoute({ method: "get", path: "/orgs/{org}/workspaces/{slug}", tags, summary: "One workspace, by its URL slug", request: { params: OrgParam.extend({ slug: z.string() }) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
+const get = createRoute({ method: "get", path: "/workspaces/{ws}", tags, summary: "One workspace", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
+const update = createRoute({ method: "patch", path: "/workspaces/{ws}", tags, summary: "Update workspace settings, or move it to another runner", request: { params: WsParam, body: jsonBody(UpdateWorkspaceBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
+const retry = createRoute({ method: "post", path: "/workspaces/{ws}/retry", tags, summary: "Retry provisioning after a failure", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
+const archive = createRoute({ method: "post", path: "/workspaces/{ws}/archive", tags, summary: "Stop the runtime; files stay in storage for the retention period", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
+const remove = createRoute({ method: "delete", path: "/workspaces/{ws}", tags, summary: "Delete an archived workspace", request: { params: WsParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const share = createRoute({ method: "get", path: "/workspaces/{ws}/share", tags, summary: "Who can open this workspace", request: { params: WsParam }, responses: { 200: jsonRes(Share), ...errorResponses } });
+const setRole = createRoute({ method: "put", path: "/workspaces/{ws}/share/members/{userId}", tags, summary: "Grant, change or clear one person's role", request: { params: WsParam.extend({ userId: z.string() }), body: jsonBody(SetShareRoleBody) }, responses: { 200: jsonRes(Share), ...errorResponses } });
+const invite = createRoute({ method: "post", path: "/workspaces/{ws}/share/invite", tags, summary: "Share with someone by email", request: { params: WsParam, body: jsonBody(ShareInviteBody) }, responses: { 200: jsonRes(ShareInviteResult), ...errorResponses } });
+
+export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
+	const { db, links, workspaces, rooms } = deps;
+
+	// Someone who joins through a share invite gets the workspace role the invite carried.
+	deps.inviteAccepted.push(async ({ invite: inv, userId }) => {
+		if (!inv.workspaceId || !inv.workspaceRole || inv.workspaceRole === "owner") return;
+		await db.insert(workspaceMember).values({ workspaceId: inv.workspaceId, userId, role: inv.workspaceRole }).onConflictDoUpdate({ target: [workspaceMember.workspaceId, workspaceMember.userId], set: { role: inv.workspaceRole } });
+	});
+
+	async function describeShare(scope: Awaited<ReturnType<typeof requireWorkspace>>) {
+		const members = await db
+			.select({ userId: user.id, name: user.name, email: user.email, orgRole: orgMember.role })
+			.from(orgMember)
+			.innerJoin(user, eq(user.id, orgMember.userId))
+			.where(eq(orgMember.orgId, scope.org.id))
+			.orderBy(orgMember.createdAt);
+		const grants = new Map((await db.select().from(workspaceMember).where(eq(workspaceMember.workspaceId, scope.workspace.id))).map((g) => [g.userId, g.role]));
+		return {
+			orgName: scope.org.name,
+			orgAccess: scope.workspace.orgAccess,
+			members: members.map((m) => ({
+				...m,
+				role: effectiveWorkspaceRole({ orgRole: m.orgRole, memberRole: grants.get(m.userId) ?? null, orgAccess: scope.workspace.orgAccess }),
+				explicit: grants.has(m.userId) && !isOrgAdmin(m.orgRole),
+			})),
+		};
+	}
+
+	v1.openapi(list, async (c) => {
+		const scope = await requireOrgMember(c, c.req.valid("param").org);
+		const wantArchived = c.req.valid("query").archived === "true";
+		const rows = await db.select().from(workspace).where(eq(workspace.orgId, scope.org.id)).orderBy(desc(workspace.updatedAt));
+		const grants = new Map(
+			(await db.select().from(workspaceMember).where(and(eq(workspaceMember.userId, scope.auth.user.id), rows.length ? inArray(workspaceMember.workspaceId, rows.map((r) => r.id)) : undefined))).map((g) => [g.workspaceId, g.role]),
+		);
+		const runners = new Map((await db.select().from(runner)).map((r) => [r.id, r]));
+		const out = [];
+		for (const row of rows) {
+			if ((row.status === "archived") !== wantArchived) continue;
+			const role = effectiveWorkspaceRole({ orgRole: scope.role, memberRole: grants.get(row.id) ?? null, orgAccess: row.orgAccess });
+			if (role) out.push(await workspaces.toDto(row, role, row.runnerId ? (runners.get(row.runnerId) ?? null) : null));
+		}
+		return c.json({ workspaces: out }, 200);
+	});
+
+	v1.openapi(create, async (c) => {
+		const scope = await requireOrgMember(c, c.req.valid("param").org);
+		const body = c.req.valid("json");
+		const target = await workspaces.usableRunner(scope.org.id, body.runnerId);
+		if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "That runner is offline. Pick one that is online.");
+		const gpu = (links.capabilities(target.id)?.gpu.length ?? 0) > 0;
+		const [row] = await db
+			.insert(workspace)
+			.values({ orgId: scope.org.id, runnerId: target.id, name: body.name, slug: await workspaces.freeSlug(scope.org.id, body.name), useGpu: !!body.useGpu && gpu, createdBy: scope.auth.user.id })
+			.returning();
+		void workspaces.provision(row!);
+		return c.json(await workspaces.toDto(row!, "owner", target), 200);
+	});
+
+	v1.openapi(bySlug, async (c) => {
+		const { org: orgRef, slug } = c.req.valid("param");
+		const orgScope = await requireOrgMember(c, orgRef);
+		const [row] = await db.select({ id: workspace.id }).from(workspace).where(and(eq(workspace.orgId, orgScope.org.id), eq(workspace.slug, slug)));
+		if (!row) throw new RequestError(404, "workspace_not_found");
+		// Same access rule as every other workspace route: no access reads as not found.
+		const scope = await requireWorkspace(c, row.id);
+		return c.json(await workspaces.toDto(scope.workspace, scope.role), 200);
+	});
+
+	v1.openapi(get, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		return c.json(await workspaces.toDto(scope.workspace, scope.role), 200);
+	});
+
+	v1.openapi(update, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
+		const { runnerId, name, ...rest } = c.req.valid("json");
+		const ws = scope.workspace;
+		const values: Partial<typeof workspace.$inferInsert> = { ...rest };
+		if (name && name !== ws.name) {
+			values.name = name;
+			values.slug = await workspaces.freeSlug(ws.orgId, name, ws.id);
+		}
+
+		if (runnerId && runnerId !== ws.runnerId) {
+			// Moving: the files travel through the org bucket, so one has to exist and both runners must be reachable.
+			if (ws.status !== "ready") throw new RequestError(409, "workspace_not_ready", "Only a ready workspace can be moved.");
+			const target = await workspaces.usableRunner(ws.orgId, runnerId);
+			if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "The runner you picked is offline.");
+			if (!(await deps.storage.bucketFor(ws.orgId))) throw new RequestError(409, "storage_required", "Moving a workspace copies its files through the organization's bucket. Configure storage first.");
+			if (ws.runnerId) {
+				if (!links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The current runner is offline, so the latest files cannot be uploaded. Try again when it is back.");
+				await links.call(ws.runnerId, "workspace.archive", { workspaceId: ws.id }, { timeoutMs: 10 * 60_000 });
+			}
+			rooms.closeWorkspace(ws.id);
+			const moved = await workspaces.set(ws.id, { ...values, runnerId: target.id, status: "provisioning", error: null });
+			void workspaces.provision(moved!, { restore: true });
+			return c.json(await workspaces.toDto(moved!, scope.role, target), 200);
+		}
+
+		const row = Object.keys(values).length ? await workspaces.set(ws.id, values) : ws;
+		return c.json(await workspaces.toDto(row ?? ws, scope.role), 200);
+	});
+
+	v1.openapi(retry, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
+		if (scope.workspace.status !== "error") throw new RequestError(409, "not_failed", "This workspace is not in a failed state.");
+		if (!scope.workspace.runnerId || !links.isOnline(scope.workspace.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline.");
+		const row = await workspaces.set(scope.workspace.id, { status: "provisioning", error: null });
+		void workspaces.provision(row!);
+		return c.json(await workspaces.toDto(row!, scope.role), 200);
+	});
+
+	v1.openapi(archive, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
+		const ws = scope.workspace;
+		if (ws.status === "archived") return c.json(await workspaces.toDto(ws, scope.role), 200);
+		// With the runner online it uploads a final copy and frees the machine; offline, the runtime is cleaned up when it reconnects.
+		if (ws.runnerId && links.isOnline(ws.runnerId)) {
+			await links.call(ws.runnerId, "workspace.archive", { workspaceId: ws.id }, { timeoutMs: 10 * 60_000 }).catch((err) => {
+				if ((err as { code?: string }).code !== "workspace_not_provisioned") throw err;
+			});
+		}
+		rooms.closeWorkspace(ws.id);
+		const row = await workspaces.set(ws.id, { status: "archived", archivedAt: new Date() });
+		deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
+		deps.broker.publish(`org:${ws.orgId}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
+		return c.json(await workspaces.toDto(row!, scope.role), 200);
+	});
+
+	v1.openapi(remove, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
+		if (scope.workspace.status !== "archived") throw new RequestError(409, "not_archived", "Archive the workspace before deleting it.");
+		await db.delete(workspace).where(eq(workspace.id, scope.workspace.id));
+		workspaces.forget(scope.workspace.id);
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(share, async (c) => c.json(await describeShare(await requireWorkspace(c, c.req.valid("param").ws)), 200));
+
+	v1.openapi(setRole, async (c) => {
+		const { ws, userId } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "own");
+		const { role } = c.req.valid("json");
+		// The grant is only for people in this org; the lookup is scoped so another org's user id does nothing.
+		const [member] = await db.select({ role: orgMember.role }).from(orgMember).where(and(eq(orgMember.orgId, scope.org.id), eq(orgMember.userId, userId)));
+		if (!member) throw new RequestError(404, "member_not_found");
+		if (isOrgAdmin(member.role)) throw new RequestError(409, "is_admin", "Org owners and admins always have full access.");
+		if (role === null) await db.delete(workspaceMember).where(and(eq(workspaceMember.workspaceId, scope.workspace.id), eq(workspaceMember.userId, userId)));
+		else await db.insert(workspaceMember).values({ workspaceId: scope.workspace.id, userId, role }).onConflictDoUpdate({ target: [workspaceMember.workspaceId, workspaceMember.userId], set: { role } });
+		return c.json(await describeShare(scope), 200);
+	});
+
+	v1.openapi(invite, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
+		const { email, role } = c.req.valid("json");
+		const [existing] = await db
+			.select({ id: user.id, orgRole: orgMember.role })
+			.from(user)
+			.innerJoin(orgMember, and(eq(orgMember.userId, user.id), eq(orgMember.orgId, scope.org.id)))
+			.where(eq(user.email, email));
+		if (existing) {
+			if (!isOrgAdmin(existing.orgRole)) {
+				await db.insert(workspaceMember).values({ workspaceId: scope.workspace.id, userId: existing.id, role }).onConflictDoUpdate({ target: [workspaceMember.workspaceId, workspaceMember.userId], set: { role } });
+			}
+			return c.json({ outcome: "granted" as const, url: null }, 200);
+		}
+		// Bringing someone new into the org is an admin's call.
+		if (!isOrgAdmin(scope.orgRole)) throw new RequestError(403, "forbidden", "Only org admins can invite people who are not in the organization yet.");
+		await deps.limiter.hit(`invite:${scope.org.id}`, { max: 40, windowMs: 3600_000 });
+		const created = await createInvite(deps, { orgId: scope.org.id, orgName: scope.org.name, createdBy: scope.auth.user, email, role: "member", workspaceId: scope.workspace.id, workspaceRole: role });
+		return c.json({ outcome: "invited" as const, url: created.url }, 200);
+	});
+}

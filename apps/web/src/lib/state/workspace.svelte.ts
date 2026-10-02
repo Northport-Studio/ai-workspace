@@ -1,0 +1,529 @@
+import { blockTitle, docIds, isContextual, type Block, type CanvasSnapshot } from "@horus/shared/canvas";
+import type { components } from "@horus/shared/client";
+import { getContext, setContext } from "svelte";
+import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import type { CanvasHost, CanvasPerson, ContainerInfo, RepoOption } from "#lib/canvas/host.ts";
+import { API_URL } from "#lib/env.ts";
+import { hub } from "#lib/realtime/hub.ts";
+import { uploadFile } from "#lib/uploads.ts";
+import { HistoryState } from "./history.svelte.ts";
+import { WorkspaceLayout } from "./layout.svelte.ts";
+import { errorText } from "./nav.ts";
+import { toasts } from "./toasts.svelte.ts";
+
+export type WorkspaceDto = components["schemas"]["Workspace"];
+export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
+/** What the frame shows of a container. The list is filled once containers exist in the API. */
+export interface ContainerDto {
+	id: string;
+	slug: string;
+	title: string;
+	status: "creating" | "draft" | "ready" | "done";
+	agentState: "idle" | "running" | "awaiting_input" | "error";
+	additions: number;
+	deletions: number;
+	criteria: { done: number; total: number };
+	plan: { text: string; status: "pending" | "in_progress" | "completed" }[];
+	repos: { repoId: string; slug: string; fullName: string; mode: "worktree" | "readonly"; branch: string; additions: number; deletions: number; pr: { number: number; url: string; state: string } | null }[];
+}
+
+/** Someone with this workspace open, as presence reports them. */
+export interface PresentPerson extends CanvasPerson {
+	/** "canvas", "files", "git" or a container slug. */
+	view: string;
+}
+
+export interface SessionUser {
+	id: string;
+	name: string;
+	email: string;
+}
+
+/** What the canvas page lends the session so the frame can act on the canvas. */
+export interface CanvasBinding {
+	select(ids: string[]): void;
+	titleOf(block: Block): string;
+}
+
+type MountedRepo = { repoId: string; slug: string; title: string; branch: string };
+
+const CANVAS_VIEW = "canvas";
+/** How often provisioning is polled, in case its event was published before this tab subscribed. */
+const PROVISION_POLL_MS = 1500;
+/** How often the workspace is re-read while the tab is visible: a change of role is not announced over the socket. */
+const REFRESH_MS = 15_000;
+
+/** Workspaces this tab just created, by `org/slug`: their page starts from the row instead of fetching it again. */
+const created = new Map<string, WorkspaceDto>();
+
+/** Called by the workspaces list after creating one, right before it opens the workspace's page. */
+export function handOver(orgSlug: string, workspace: WorkspaceDto): void {
+	created.set(`${orgSlug}/${workspace.slug}`, workspace);
+}
+
+/**
+ * One open workspace: the row, its live status, who else is here, history,
+ * the frame's layout and everything the canvas asks its host for. Created by
+ * the workspace layout; `init()` starts it and `dispose()` ends it.
+ */
+export class WorkspaceSession {
+	workspace = $state.raw<WorkspaceDto | null>(null);
+	loading = $state(true);
+	notFound = $state(false);
+	error = $state<string | null>(null);
+
+	/** Other people with this workspace open (this person's own tabs are left out), whatever they are looking at. */
+	people = $state.raw<PresentPerson[]>([]);
+	/** What this tab is showing: "canvas", "files", "git" or a container slug. */
+	view = $state(CANVAS_VIEW);
+	/** The last synced copy of the canvas, shown while the runner is offline. */
+	snapshot = $state.raw<CanvasSnapshot | null>(null);
+	/** The canvas selection, for the chat's context chips. */
+	selection = $state.raw<Block[]>([]);
+	/** Blocks on the workspace canvas, as the runner last counted them. */
+	blockCount = $state(0);
+	/** Containers of this workspace, oldest first. Read-only rows for now. */
+	containers = $state.raw<ContainerDto[]>([]);
+	/** Text in the chat composer. */
+	composer = $state("");
+	/** Terminal shown in the bottom panel: null is the workspace's, otherwise a container slug. */
+	terminalTab = $state<string | null>(null);
+	/** Container terminals that have been opened, each a tab next to `workspace`. */
+	terminalTabs = $state.raw<string[]>([]);
+	retrying = $state(false);
+
+	history = $state.raw<HistoryState | null>(null);
+	readonly layout = new WorkspaceLayout();
+
+	/** Set once the row is known. Plain on purpose: the canvas must not reopen its document each time the row is re-read. */
+	#id = "";
+	#disposers: (() => void)[] = [];
+	#provisionTimer: ReturnType<typeof setInterval> | null = null;
+	/** Sockets in the last presence list, to notice someone arriving. */
+	#sockets = new Set<string>();
+	#greeting: ReturnType<typeof setTimeout> | null = null;
+	#snapshotFor: string | null = null;
+	#canvas: CanvasBinding | null = null;
+	#disposed = false;
+	#presence: { cursor: { x: number; y: number } | null; selection: string[] } = { cursor: null, selection: [] };
+
+	constructor(
+		readonly orgSlug: string,
+		readonly slug: string,
+		readonly user: SessionUser,
+	) {}
+
+	// ── Extension points ────────────────────────────────────────────────
+	// Each is a plain function with a default. The phases that build
+	// containers, repositories and chat replace them on the session
+	// (`session.createSpec = …`); the canvas host and the frame call through
+	// to whatever is here at the time.
+
+	/** "Create spec →" on the canvas selection. */
+	createSpec: (blockIds: string[]) => void = () => this.toast("Containers are not available yet");
+	/** A container block (or its sidebar row) was opened. */
+	openContainer: (containerId: string, slug: string) => void = () => this.toast("Containers are not available yet");
+	/** Repositories the Repo setup block offers. */
+	loadRepos: () => Promise<RepoOption[]> = async () => [];
+	/** Mounts a repository in the workspace. */
+	addRepo: (id: string) => Promise<MountedRepo> = () => Promise.reject(new Error("Repositories cannot be added from the canvas yet."));
+	/** Creates a repository on GitHub and mounts it. Null hides the option. */
+	createRepo: ((name: string) => Promise<MountedRepo>) | null = null;
+	/** Live facts for a container block. The default reads the list loaded from the API. */
+	containerInfo: (containerId: string) => ContainerInfo | null = (containerId) => {
+		const container = this.containers.find((c) => c.id === containerId);
+		if (!container) return null;
+		return {
+			status: container.status,
+			agentText: null,
+			needsInput: container.agentState === "awaiting_input",
+			additions: container.additions,
+			deletions: container.deletions,
+			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
+			specLine: container.criteria.total ? `spec.md · ${container.criteria.done}/${container.criteria.total} criteria` : "spec.md",
+		};
+	};
+	/** Send in the chat composer. Null keeps the composer disabled. */
+	onsend: ((text: string, context: Block[]) => void) | null = null;
+	// ── End of extension points ─────────────────────────────────────────
+
+	get status(): WorkspaceDto["status"] | null {
+		return this.workspace?.status ?? null;
+	}
+
+	get ready(): boolean {
+		return this.workspace?.status === "ready";
+	}
+
+	get runnerOnline(): boolean {
+		return this.workspace?.runner?.online ?? false;
+	}
+
+	get lastSyncedAt(): string | null {
+		return this.workspace?.lastSyncedAt ?? null;
+	}
+
+	get isOwner(): boolean {
+		return this.workspace?.role === "owner";
+	}
+
+	/** View-only: the person is a viewer, the runner is offline, or the workspace is not set up. */
+	get readOnly(): boolean {
+		const ws = this.workspace;
+		return !ws || ws.role === "viewer" || !this.runnerOnline || ws.status !== "ready";
+	}
+
+	get canEdit(): boolean {
+		return !this.readOnly;
+	}
+
+	get dirty(): string[] {
+		return this.history?.dirty ?? [];
+	}
+
+	get head(): string | null {
+		return this.history?.head ?? this.workspace?.head ?? null;
+	}
+
+	/** Everyone here once each, this person last: what the header's avatar stack shows. */
+	get everyone(): { id: string; name: string }[] {
+		const others = new Map(this.people.map((person) => [person.userId, { id: person.userId, name: person.name }]));
+		return [...others.values(), { id: this.user.id, name: this.user.name }];
+	}
+
+	/** The selected blocks that can be context for a chat message. */
+	get contextBlocks(): Block[] {
+		return this.selection.filter(isContextual);
+	}
+
+	titleOf(block: Block): string {
+		return this.#canvas?.titleOf(block) ?? blockTitle(block);
+	}
+
+	// ── Lifecycle ───────────────────────────────────────────────────────
+
+	async init(): Promise<void> {
+		const key = `${this.orgSlug}/${this.slug}`;
+		const fresh = created.get(key);
+		if (fresh) {
+			// Just created here: show its setup right away; the status event or the poll moves it on.
+			created.delete(key);
+			this.#start(fresh);
+			this.loading = false;
+			return;
+		}
+		try {
+			const ws = await unwrap(api.GET("/v1/orgs/{org}/workspaces/{slug}", { params: { path: { org: this.orgSlug, slug: this.slug } } }));
+			if (this.#disposed) return;
+			this.#start(ws);
+		} catch (err) {
+			if (this.#disposed) return;
+			if (err instanceof ApiRequestError && err.status === 404) this.notFound = true;
+			else this.error = errorText(err);
+		} finally {
+			this.loading = false;
+		}
+	}
+
+	dispose(): void {
+		this.#disposed = true;
+		for (const stop of this.#disposers.splice(0)) stop();
+		if (this.#provisionTimer) clearInterval(this.#provisionTimer);
+		this.#provisionTimer = null;
+		if (this.#greeting) clearTimeout(this.#greeting);
+		this.#greeting = null;
+		this.#canvas = null;
+	}
+
+	#start(ws: WorkspaceDto): void {
+		this.#id = ws.id;
+		this.history = new HistoryState(ws.id);
+		hub.start();
+		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: () => this.#announce() }));
+
+		const refresh = () => {
+			if (document.visibilityState === "visible") void this.refresh();
+		};
+		const timer = setInterval(refresh, REFRESH_MS);
+		document.addEventListener("visibilitychange", refresh);
+		this.#disposers.push(() => {
+			clearInterval(timer);
+			document.removeEventListener("visibilitychange", refresh);
+		});
+
+		this.#apply(ws);
+	}
+
+	/** Takes a fresh copy of the row and brings everything that depends on it up to date. */
+	#apply(ws: WorkspaceDto): void {
+		const before = this.workspace;
+		// The row is re-read often; an identical copy must not look like a change to everything that reads it.
+		if (!before || JSON.stringify(before) !== JSON.stringify(ws)) this.workspace = ws;
+		this.blockCount = ws.blockCount;
+		const live = ws.status === "ready" && !!ws.runner?.online;
+		const wasLive = before?.status === "ready" && !!before.runner?.online;
+
+		if (ws.status === "provisioning") {
+			this.#provisionTimer ??= setInterval(() => void this.refresh(), PROVISION_POLL_MS);
+		} else if (this.#provisionTimer) {
+			clearInterval(this.#provisionTimer);
+			this.#provisionTimer = null;
+		}
+
+		if (live) {
+			this.snapshot = null;
+			this.#snapshotFor = null;
+			if (!wasLive) {
+				void this.history?.load();
+				void this.loadContainers();
+			}
+		} else if (ws.status === "ready") {
+			void this.#loadSnapshot(ws.id);
+			if (!before) void this.loadContainers();
+		}
+	}
+
+	/** Re-reads the workspace. A 404 means access was taken away (or it was deleted). */
+	async refresh(): Promise<void> {
+		const id = this.workspace?.id;
+		if (!id) return;
+		try {
+			const ws = await unwrap(api.GET("/v1/workspaces/{ws}", { params: { path: { ws: id } } }));
+			if (!this.#disposed) this.#apply(ws);
+		} catch (err) {
+			if (!this.#disposed && err instanceof ApiRequestError && err.status === 404) {
+				this.workspace = null;
+				this.notFound = true;
+				this.dispose();
+			}
+		}
+	}
+
+	#event(name: string, payload: unknown): void {
+		const ws = this.workspace;
+		if (!ws) return;
+		if (name === "presence") {
+			const list = (payload as { people?: PresentPerson[] }).people ?? [];
+			this.people = list.filter((person) => person.userId !== this.user.id);
+			// The server sends the list to everyone but the tab that just announced itself, so a tab that
+			// joins does not learn who is here until someone else speaks. Answer a new arrival once.
+			const sockets = new Set(list.map((person) => person.socketId));
+			const arrival = [...sockets].some((id) => !this.#sockets.has(id));
+			this.#sockets = sockets;
+			if (arrival && !this.#greeting) {
+				this.#greeting = setTimeout(() => {
+					this.#greeting = null;
+					if (!this.#disposed) this.#announce();
+				}, 120);
+			}
+		} else if (name === "workspace.status") {
+			const p = payload as { status?: string; lastSyncedAt?: string };
+			// A finished sync only moves the timestamp; anything else is worth a fresh read.
+			if (p.status === undefined && p.lastSyncedAt) this.workspace = { ...ws, lastSyncedAt: p.lastSyncedAt };
+			else void this.refresh();
+		} else if (name === "runner.status") {
+			const p = payload as { runnerId: string; online: boolean };
+			if (ws.runner && p.runnerId === ws.runner.id && ws.runner.online !== p.online) this.#apply({ ...ws, runner: { ...ws.runner, online: p.online } });
+			void this.refresh();
+		} else if (name === "canvas.dirty") {
+			const p = payload as { container: string | null; changes: string[]; blocks: number };
+			if (p.container) return;
+			this.history?.setDirty(p.changes);
+			this.blockCount = p.blocks;
+		} else if (name === "history.changed") {
+			const p = payload as { container: string | null; head: string | null };
+			if (!p.container) this.history?.setHead(p.head);
+		} else if (name === "container.status") {
+			void this.loadContainers();
+		}
+	}
+
+	async #loadSnapshot(workspaceId: string): Promise<void> {
+		if (this.#snapshotFor === workspaceId) return;
+		this.#snapshotFor = workspaceId;
+		try {
+			const link = await unwrap(api.GET("/v1/workspaces/{ws}/snapshot", { params: { path: { ws: workspaceId } } }));
+			if (!link.url) return;
+			const response = await fetch(link.url);
+			// The runner may have come back while this was in flight.
+			if (response.ok && !this.#disposed && this.#snapshotFor === workspaceId) this.snapshot = (await response.json()) as CanvasSnapshot;
+		} catch {
+			// No copy in storage: the canvas says it is unavailable.
+		}
+	}
+
+	async loadContainers(): Promise<void> {
+		this.containers = [];
+	}
+
+	// ── Actions ─────────────────────────────────────────────────────────
+
+	toast(text: string, tone: "default" | "error" = "default"): void {
+		toasts.show(text, tone);
+	}
+
+	fileUrl(path: string, container?: string | null): string {
+		const query = `path=${encodeURIComponent(path)}${container ? `&container=${encodeURIComponent(container)}` : ""}`;
+		return `${API_URL}/v1/workspaces/${this.workspace?.id ?? ""}/file?${query}`;
+	}
+
+	/** Changes settings (owners only). Throws with a readable message when the API refuses. */
+	async update(patch: WorkspacePatch): Promise<WorkspaceDto> {
+		const ws = await unwrap(api.PATCH("/v1/workspaces/{ws}", { params: { path: { ws: this.workspace!.id } }, body: patch }));
+		this.#apply(ws);
+		return ws;
+	}
+
+	async archive(): Promise<void> {
+		const ws = await unwrap(api.POST("/v1/workspaces/{ws}/archive", { params: { path: { ws: this.workspace!.id } } }));
+		this.#apply(ws);
+	}
+
+	/** Tries provisioning again after it failed. */
+	async retry(): Promise<void> {
+		if (!this.workspace) return;
+		this.retrying = true;
+		try {
+			this.#apply(await unwrap(api.POST("/v1/workspaces/{ws}/retry", { params: { path: { ws: this.workspace.id } } })));
+		} catch (err) {
+			this.toast(errorText(err), "error");
+		} finally {
+			this.retrying = false;
+		}
+	}
+
+	setView(view: string): void {
+		if (this.view === view) return;
+		this.view = view;
+		this.#presence = { cursor: null, selection: [] };
+		this.#announce();
+	}
+
+	#announce(): void {
+		const id = this.workspace?.id;
+		if (id) hub.sendPresence({ workspaceId: id, view: this.view, ...this.#presence });
+	}
+
+	setSelection(blocks: Block[]): void {
+		this.selection = blocks;
+	}
+
+	/** The canvas page registers itself so the frame can change the selection. Returns the release function. */
+	bindCanvas(binding: CanvasBinding): () => void {
+		this.#canvas = binding;
+		return () => {
+			if (this.#canvas !== binding) return;
+			this.#canvas = null;
+			this.selection = [];
+		};
+	}
+
+	/** A context chip was removed in the chat: that block leaves the canvas selection. */
+	deselect(blockId: string): void {
+		const rest = this.selection.filter((block) => block.id !== blockId);
+		if (this.#canvas) this.#canvas.select(rest.map((block) => block.id));
+		else this.selection = rest;
+	}
+
+	/** Opens the bottom panel on the workspace terminal (null) or a container's. */
+	openTerminal(container: string | null): void {
+		if (!this.canEdit) return this.toast(this.runnerOnline ? "Viewers cannot open a terminal." : "The runner is offline, so there is no terminal.");
+		if (container && !this.terminalTabs.includes(container)) this.terminalTabs = [...this.terminalTabs, container];
+		this.terminalTab = container;
+		this.layout.openPanel("terminal");
+	}
+
+	closeTerminalTab(container: string): void {
+		this.terminalTabs = this.terminalTabs.filter((slug) => slug !== container);
+		if (this.terminalTab === container) this.terminalTab = null;
+	}
+
+	openGit(): void {
+		this.layout.openPanel("git");
+	}
+
+	/** "Ask AI" on blocks: the chat opens with the question started. */
+	askAbout(blockIds: string[]): void {
+		const titles = blockIds.map((id) => this.selection.find((block) => block.id === id)).filter((block): block is Block => !!block).map((block) => this.titleOf(block));
+		this.layout.setRightOpen(true);
+		this.composer = titles.length ? `About "${titles.join('", "')}": ` : "About this: ";
+	}
+
+	send(): void {
+		const text = this.composer.trim();
+		if (!text || !this.onsend) return;
+		this.composer = "";
+		this.onsend(text, this.contextBlocks);
+	}
+
+	// ── The canvas host ─────────────────────────────────────────────────
+
+	/** People on the workspace canvas, for cursors and selection outlines. */
+	get canvasPeople(): CanvasPerson[] {
+		return this.people.filter((person) => person.view === CANVAS_VIEW);
+	}
+
+	/** What `CanvasState` is built with. Getters read this session's state, so the canvas follows it. */
+	readonly canvasHost: CanvasHost = ((session: WorkspaceSession): CanvasHost => ({
+		get workspaceId() {
+			return session.#id;
+		},
+		container: null,
+		get docId() {
+			return docIds.workspace(session.#id);
+		},
+		socket: hub,
+		get readOnly() {
+			return session.readOnly;
+		},
+		get snapshot() {
+			return session.snapshot;
+		},
+		get user() {
+			return { id: session.user.id, name: session.user.name };
+		},
+		get people() {
+			return session.canvasPeople;
+		},
+		sendPresence: (cursor, selection) => {
+			session.#presence = { cursor, selection };
+			session.#announce();
+		},
+		fileUrl: (path) => session.fileUrl(path),
+		upload: (file, onProgress) => uploadFile(session.#id, file, { onProgress }),
+		toast: (text, tone) => session.toast(text, tone),
+		createSpec: (ids) => session.createSpec(ids),
+		openContainer: (id, slug) => session.openContainer(id, slug),
+		openTerminal: (slug) => session.openTerminal(slug),
+		askAbout: (ids) => session.askAbout(ids),
+		loadContexts: async () => {
+			const ws = session.workspace!;
+			return (await unwrap(api.GET("/v1/orgs/{org}/contexts", { params: { path: { org: ws.orgId }, query: { exclude: ws.id } } }))).contexts;
+		},
+		loadRepos: () => session.loadRepos(),
+		addRepo: (id) => session.addRepo(id),
+		get createRepo() {
+			return session.createRepo ?? undefined;
+		},
+		containerInfo: (id) => session.containerInfo(id),
+		selectionChanged: (blocks) => session.setSelection(blocks),
+	}))(this);
+}
+
+const SESSION = Symbol("horus.workspace-session");
+
+/** Called by the workspace layout. The getter returns the session of the workspace in the URL. */
+export function provideSession(current: () => WorkspaceSession | null): void {
+	setContext(SESSION, current);
+}
+
+/**
+ * The session of the surrounding workspace layout. Pages are rendered once
+ * its workspace is loaded and are recreated when the workspace changes, so
+ * the value can be read once at component setup.
+ */
+export function useSession(): WorkspaceSession {
+	const session = getContext<(() => WorkspaceSession | null) | undefined>(SESSION)?.();
+	if (!session) throw new Error("useSession() must be called under the workspace layout");
+	return session;
+}

@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { CAPTURE_TARGETS, VIEWPORTS } from "../src/lib/catalog/targets.ts";
-import { seed, type Seeded } from "./seed.ts";
+import { seed, seedWorkspace, type Seeded } from "./seed.ts";
 import { serveBuild } from "./serve.ts";
 
 const args = process.argv.slice(2);
@@ -59,9 +59,16 @@ if (withStack) {
 	const apiSrc = join(import.meta.dir, "..", "..", "api", "src");
 	const { bootApi } = await import(join(apiSrc, "index.ts"));
 	const { loadEnv } = await import(join(apiSrc, "env.ts"));
+	// The API needs its own public URL (upload links), so the port is chosen before it boots.
+	let apiPort = Number(opt("api-port") ?? 0);
+	if (!apiPort) {
+		const probe = Bun.serve({ port: 0, fetch: () => new Response() });
+		apiPort = probe.port!;
+		await probe.stop(true);
+	}
 	const running = await bootApi({
-		port: Number(opt("api-port") ?? 0),
-		env: loadEnv({ NODE_ENV: "test", WEB_ORIGINS: baseUrl, PUBLIC_WEB_URL: baseUrl, PUBLIC_API_URL: "http://localhost", HORUS_TEST_ENDPOINTS: "1" }),
+		port: apiPort,
+		env: loadEnv({ NODE_ENV: "test", WEB_ORIGINS: baseUrl, PUBLIC_WEB_URL: baseUrl, PUBLIC_API_URL: `http://localhost:${apiPort}`, HORUS_TEST_ENDPOINTS: "1" }),
 	});
 	api = running;
 	// The served build reads the API origin from /config.js.
@@ -73,9 +80,12 @@ if (withStack) {
 	const { Runner } = await import(join(runnerSrc, "runner.ts"));
 	const { loadConfig } = await import(join(runnerSrc, "config.ts"));
 	const dataDir = mkdtempSync(join(tmpdir(), "horus-capture-"));
-	const instance = new Runner(loadConfig({ HORUS_DATA_DIR: dataDir, HORUS_RUNNER_DRIVER: "process", HORUS_UNSAFE_NO_ISOLATION: "1", HORUS_POSIX_MODE: "off", HORUS_BOX_IDLE_MINUTES: "0" }));
+	const instance = new Runner(loadConfig({ HORUS_DATA_DIR: dataDir, HORUS_RUNNER_DRIVER: "process", HORUS_UNSAFE_NO_ISOLATION: "1", HORUS_POSIX_MODE: "off", HORUS_BOX_IDLE_MINUTES: "0" }), {
+		docTimings: { materializeMs: 100 },
+	});
 	await instance.connect(running.url, seeded.runners.online.token).waitUntilConnected(10_000);
 	runner = instance;
+	await seedWorkspace(seeded, baseUrl);
 }
 
 mkdirSync(outDir, { recursive: true });
@@ -107,7 +117,7 @@ for (const target of targets) {
 			if (msg.type() === "error") consoleErrors.push(msg.text());
 		});
 		page.on("pageerror", (err) => consoleErrors.push(String(err)));
-		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "");
+		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "");
 		await page.goto(baseUrl + path, { waitUntil: "networkidle" });
 		for (const step of target.steps ?? []) {
 			if (step.click) await page.click(step.click);

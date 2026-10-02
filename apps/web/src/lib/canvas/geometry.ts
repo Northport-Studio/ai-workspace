@@ -1,0 +1,67 @@
+import type { BlockType } from "@horus/shared/canvas";
+
+export interface Point {
+	x: number;
+	y: number;
+}
+
+export interface Rect {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}
+
+export interface Viewport {
+	/** Screen offset of the canvas origin, in px. */
+	x: number;
+	y: number;
+	/** 1 = 100%. */
+	zoom: number;
+}
+
+export const MIN_ZOOM = 0.25;
+export const MAX_ZOOM = 2;
+export const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+
+export const clampZoom = (zoom: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+
+export const intersects = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+export const contains = (rect: Rect, point: Point): boolean => point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
+
+export function rectFromPoints(a: Point, b: Point): Rect {
+	return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
+}
+
+export const toCanvas = (viewport: Viewport, screen: Point): Point => ({ x: (screen.x - viewport.x) / viewport.zoom, y: (screen.y - viewport.y) / viewport.zoom });
+
+export const toScreen = (viewport: Viewport, point: Point): Point => ({ x: point.x * viewport.zoom + viewport.x, y: point.y * viewport.zoom + viewport.y });
+
+/** The viewport after zooming to `zoom` while keeping the canvas point under `about` (screen px) where it is. */
+export function zoomAbout(viewport: Viewport, zoom: number, about: Point): Viewport {
+	const next = clampZoom(zoom);
+	const anchor = toCanvas(viewport, about);
+	return { zoom: next, x: about.x - anchor.x * next, y: about.y - anchor.y * next };
+}
+
+/** Height to assume for a block whose content has not been measured yet (it is off screen). */
+export const ESTIMATED_HEIGHT: Record<BlockType, number> = {
+	note: 150,
+	image: 165,
+	file: 84,
+	link: 84,
+	repo: 132,
+	code: 130,
+	context: 220,
+	container: 270,
+	chatlog: 96,
+	setup: 240,
+};
+
+/** Smallest size a corner drag can make a block. */
+export const MIN_SIZE: Partial<Record<BlockType, { w: number; h: number }>> = {
+	context: { w: 200, h: 130 },
+	container: { w: 280, h: 160 },
+	image: { w: 120, h: 90 },
+};

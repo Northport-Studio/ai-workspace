@@ -46,24 +46,24 @@ manual check still open (listed at the bottom), `[ ]` not started.
 - [~] 29. Box driver abstraction, Docker driver and the box image
 - [x] 30. Workspace filesystem layout, path jail and file RPCs
 - [x] 31. In-box git runner
-- [~] 32. Terminals (PTY) end to end
+- [x] 32. Terminals (PTY) end to end
 - [~] 33. Object storage: presigning, org bucket config, uploads and runner sync
 - [~] 34. Package the runner for servers and desktops
 - [x] 35. Runner integration tests
 
 ## Phase 5 — Workspaces, canvas, collaboration
 
-- [ ] 36. Workspaces (API, provisioning, settings, archive)
-- [ ] 37. Browser realtime hub
-- [ ] 38. Yjs document sync with runner-side persistence
-- [ ] 39. Canvas data model
-- [ ] 40. Canvas engine
-- [ ] 41. Block types, the note editor and Expand
-- [ ] 42. Ingest: upload, drag-and-drop and paste
-- [ ] 43. Workspace shell
-- [ ] 44. History, revert and manual save
-- [ ] 45. Share (workspace roles, invites, link access)
-- [ ] 46. Read-only mode when the runner is offline
+- [x] 36. Workspaces (API, provisioning, settings, archive)
+- [x] 37. Browser realtime hub
+- [x] 38. Yjs document sync with runner-side persistence
+- [x] 39. Canvas data model
+- [x] 40. Canvas engine
+- [x] 41. Block types, the note editor and Expand
+- [x] 42. Ingest: upload, drag-and-drop and paste
+- [x] 43. Workspace shell
+- [x] 44. History, revert and manual save
+- [x] 45. Share (workspace roles, invites, link access)
+- [~] 46. Read-only mode when the runner is offline
 
 ## Phase 6 — GitHub and code
 
@@ -114,15 +114,15 @@ manual check still open (listed at the bottom), `[ ]` not started.
 | Register your own runner; official and org runners | 25–27, 34 | done |
 | POSIX user per workspace, group per org, `~` and `~/<container>` | 28, 30 | done (host mode needs a root check on Linux) |
 | A Docker container per workspace and per task; agents only inside | 29, 55 | pending |
-| Files on the runner and in the org's R2/S3/GCS bucket via signed URLs | 33 | pending |
-| Workspace per project on a chosen runner; move, archive | 36, 71 | pending |
-| Live collaboration and presence | 37, 38 | pending |
-| Canvas: notes, images, links, repos, file blocks, contexts, containers | 39–41, 50 | pending |
-| Select / Hand modes, box-select, middle-mouse pan, Expand | 40, 41 | pending |
-| Upload, drag-and-drop, paste images and text | 42 | pending |
-| History with revert, batched saves, manual Save | 44 | pending |
-| Share: roles, org-wide access, link | 45 | pending |
-| Read-only when the runner is down | 46 | pending |
+| Files on the runner and in the org's R2/S3/GCS bucket via signed URLs | 33 | done (a real bucket needs a manual check) |
+| Workspace per project on a chosen runner; move, archive | 36, 71 | done (retention sweep pending) |
+| Live collaboration and presence | 37, 38 | done |
+| Canvas: notes, images, links, repos, file blocks, contexts, containers | 39–41, 50 | canvas done; repo and container blocks get their data in phases 6 and 7 |
+| Select / Hand modes, box-select, middle-mouse pan, Expand | 40, 41 | done |
+| Upload, drag-and-drop, paste images and text | 42 | done |
+| History with revert, batched saves, manual Save | 44 | done |
+| Share: roles, org-wide access, link | 45 | done |
+| Read-only when the runner is down | 46 | done (the stored copy needs a bucket: manual check) |
 | GitHub App; each user connects their own GitHub and commits as themselves | 47, 48 | pending |
 | Repo import; highlights with notes; extract files as blocks | 49, 50 | pending |
 | Files tab with syntax highlighting and editing | 51 | pending |
@@ -133,7 +133,7 @@ manual check still open (listed at the bottom), `[ ]` not started.
 | Spec draft, collaborative refinement, container canvas, sync back | 60, 61 | pending |
 | Start working: plan, progress, stop, asks when context is missing | 62 | pending |
 | Done: push, open PRs, merge, delete container; chat log stays | 63 | pending |
-| Terminals per container | 32 | pending |
+| Terminals per container | 32 | done for the workspace; container tabs arrive with containers |
 | Screenshots, virtual display, GPU | 65, 66 | pending |
 | Retention for archived workspaces and deleted containers | 71 | pending |
 | End-to-end tests and screenshot verification | 16, 67–69 | pending |
@@ -155,12 +155,18 @@ root, no real bucket). Each lists what was verified instead.
   and `ls -ld /var/lib/horus/home/hws-*` (mode `drwx------`, owned by the
   workspace user). Verified instead: the `groupadd` / `useradd` commands
   issued and the allocation rules.
-- **Terminal in the browser (32).** The runner half (PTY, resize, reattach)
-  and the stream over the link are tested; the browser terminal and its
-  WebSocket bridge land with workspaces in phase 5.
 - **Real R2 / S3 / GCS bucket (33).** Settings → Storage → Test connection
   against a real bucket. Verified instead: the presigner against the AWS
   documentation's example signature, and uploads against an in-memory S3
-  double. Browser uploads land with the canvas in phase 5.
+  double, and browser uploads through the API relay.
 - **Runner installers (34).** `sudo ./deploy/install-runner.sh --api … --token …`
   on a clean Ubuntu host, and `docker compose -f docker-compose.runner.yml up`.
+- **Offline copy from storage (46).** With a bucket configured, stop the
+  runner and reload the workspace: the canvas shows the last synced copy,
+  read-only. Verified instead: the snapshot is written, uploaded and served
+  (`apps/runner/src/workspace.test.ts`), and the read-only state in the
+  browser with the runner stopped (without a bucket the page keeps the copy
+  it already had).
+- **Moving a workspace to another runner (36).** Needs two runners and a
+  bucket. Verified instead: archive, restore from the bucket and
+  re-provisioning, each on their own.

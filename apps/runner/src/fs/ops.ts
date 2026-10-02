@@ -2,10 +2,13 @@ import { lchownSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync
 import { dirname, join, relative } from "node:path";
 import type { FsEntry } from "@horus/shared/protocol";
 import { RpcError } from "../rpc.ts";
+import { safeWrite } from "./safe.ts";
 import { assertChildOfRoot, assertEntryUnderRoot, assertUnderRoot } from "./jail.ts";
 
 const MAX_ENTRIES = 5000;
 const MAX_READ = 2 * 1024 * 1024;
+/** Ceiling for any single read over the link (images shown on the canvas). */
+const MAX_BINARY_READ = 25 * 1024 * 1024;
 const ALWAYS_SKIP = new Set([".git", "node_modules"]);
 
 export interface Owner {
@@ -88,7 +91,7 @@ export function statPath(root: string, relPath: string): FsEntry | null {
 
 const looksBinary = (buf: Buffer) => buf.subarray(0, 8000).includes(0);
 
-export function readFile(root: string, relPath: string, maxBytes = MAX_READ): { content: string; encoding: "utf8" | "base64"; size: number; truncated: boolean } {
+export function readFile(root: string, relPath: string, maxBytes = MAX_READ, forceBase64 = false): { content: string; encoding: "utf8" | "base64"; size: number; truncated: boolean } {
 	const abs = assertChildOfRoot(root, relPath);
 	let stat: ReturnType<typeof statSync>;
 	try {
@@ -97,9 +100,9 @@ export function readFile(root: string, relPath: string, maxBytes = MAX_READ): { 
 		throw new RpcError("not_found", "file not found");
 	}
 	if (!stat.isFile()) throw new RpcError("not_a_file", "not a file");
-	const cap = Math.min(maxBytes, MAX_READ);
+	const cap = Math.min(maxBytes, MAX_BINARY_READ);
 	const buf = readFileSync(abs).subarray(0, cap);
-	const binary = looksBinary(buf);
+	const binary = forceBase64 || looksBinary(buf);
 	return { content: buf.toString(binary ? "base64" : "utf8"), encoding: binary ? "base64" : "utf8", size: stat.size, truncated: stat.size > cap };
 }
 
@@ -107,11 +110,9 @@ export function writeFile(root: string, relPath: string, content: string, encodi
 	const abs = assertChildOfRoot(root, relPath);
 	ensureDir(root, relative(assertUnderRoot(root, ""), dirname(abs)), owner);
 	const data = Buffer.from(content, encoding);
-	// Write beside the target and rename, so readers never see a half-written file.
-	const tmp = `${abs}.horus-tmp-${process.pid}`;
-	writeFileSync(tmp, data, { mode: 0o644 });
-	own(tmp, owner);
-	renameSync(tmp, abs);
+	// Written beside the target under a fresh name and renamed, so readers never see a half-written file
+	// and a symlink planted at either name is replaced, never written through.
+	own(safeWrite(root, relative(assertUnderRoot(root, ""), abs), data), owner);
 	return { size: data.length };
 }
 

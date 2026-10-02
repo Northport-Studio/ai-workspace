@@ -1,0 +1,62 @@
+import { canEditWorkspace, effectiveWorkspaceRole, notFound, RequestError, type OrgRole, type WorkspaceRole } from "@horus/shared";
+import { and, eq } from "drizzle-orm";
+import type { Context } from "hono";
+import type { AppEnv } from "../app.ts";
+import type { AuthContext } from "../auth/session.ts";
+import type { Db } from "../db/client.ts";
+import { org, orgMember, workspace, workspaceMember } from "../db/schema/index.ts";
+import { requireAuth } from "../middleware/auth.ts";
+import type { OrgRow } from "./scope.ts";
+
+export type WorkspaceRow = typeof workspace.$inferSelect;
+
+export interface WorkspaceScope {
+	auth: AuthContext;
+	org: OrgRow;
+	orgRole: OrgRole;
+	workspace: WorkspaceRow;
+	role: WorkspaceRole;
+}
+
+export type Need = "view" | "edit" | "own";
+
+/** A user's standing on a workspace, or null when they have none (not in the org, or no access here). */
+export async function workspaceAccess(db: Db, userId: string, workspaceId: string): Promise<Omit<WorkspaceScope, "auth"> | null> {
+	const [row] = await db
+		.select({ workspace, org, orgRole: orgMember.role })
+		.from(workspace)
+		.innerJoin(org, eq(org.id, workspace.orgId))
+		.innerJoin(orgMember, and(eq(orgMember.orgId, org.id), eq(orgMember.userId, userId)))
+		.where(eq(workspace.id, workspaceId));
+	if (!row) return null;
+	const [member] = await db
+		.select({ role: workspaceMember.role })
+		.from(workspaceMember)
+		.where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)));
+	const role = effectiveWorkspaceRole({ orgRole: row.orgRole, memberRole: member?.role ?? null, orgAccess: row.workspace.orgAccess });
+	return role ? { ...row, role } : null;
+}
+
+export const satisfies = (role: WorkspaceRole, need: Need): boolean => (need === "view" ? true : need === "edit" ? canEditWorkspace(role) : role === "owner");
+
+/**
+ * The caller's access to a workspace. No access at all is a 404 — the same
+ * answer as a workspace that does not exist — so ids cannot be probed.
+ * Access that is too weak for the action is a 403.
+ */
+export async function requireWorkspace(c: Context<AppEnv>, workspaceId: string, need: Need = "view"): Promise<WorkspaceScope> {
+	const auth = requireAuth(c);
+	const access = await workspaceAccess(c.get("deps").db, auth.user.id, workspaceId);
+	if (!access) throw notFound("workspace_not_found");
+	if (!satisfies(access.role, need)) throw new RequestError(403, "forbidden", need === "own" ? "Only workspace owners can do this." : "You have view-only access to this workspace.");
+	return { auth, ...access };
+}
+
+/** For actions that need the runner: the workspace must be live on a runner that is connected. */
+export function requireLive(scope: Pick<WorkspaceScope, "workspace">, isOnline: (runnerId: string) => boolean): string {
+	const { workspace: ws } = scope;
+	if (ws.status === "archived") throw new RequestError(409, "workspace_archived", "This workspace is archived.");
+	if (ws.status !== "ready" || !ws.runnerId) throw new RequestError(409, "workspace_not_ready", "This workspace is not ready yet.");
+	if (!isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so it is read-only.");
+	return ws.runnerId;
+}

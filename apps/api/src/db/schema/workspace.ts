@@ -1,0 +1,52 @@
+import { boolean, index, integer, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
+import { createdAt, id, ts, updatedAt } from "./_columns.ts";
+import { user } from "./auth.ts";
+import { org } from "./org.ts";
+import { runner } from "./runner.ts";
+
+export const workspace = pgTable(
+	"workspace",
+	{
+		id: id("ws"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		/** The runner that hosts this workspace's files and containers. */
+		runnerId: text("runner_id").references(() => runner.id, { onDelete: "set null" }),
+		slug: text("slug").notNull(),
+		name: text("name").notNull(),
+		status: text("status", { enum: ["provisioning", "ready", "error", "archived"] }).notNull().default("provisioning"),
+		error: text("error"),
+		/** What every member of the org gets here unless a `workspace_member` row says otherwise. */
+		orgAccess: text("org_access", { enum: ["edit", "view", "none"] }).notNull().default("edit"),
+		defaultAgent: text("default_agent"),
+		defaultModel: text("default_model"),
+		defaultEffort: text("default_effort"),
+		useGpu: boolean("use_gpu").notNull().default(false),
+		deleteWorktreesWhenDone: boolean("delete_worktrees_when_done").notNull().default(true),
+		/** Reported by the runner, for workspace cards. */
+		blockCount: integer("block_count").notNull().default(0),
+		head: text("head"),
+		lastSyncedAt: ts("last_synced_at"),
+		archivedAt: ts("archived_at"),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [unique("workspace_org_slug").on(t.orgId, t.slug), index("workspace_runner_idx").on(t.runnerId)],
+);
+
+export const workspaceMember = pgTable(
+	"workspace_member",
+	{
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		role: text("role", { enum: ["editor", "viewer"] }).notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
+);

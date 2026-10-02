@@ -18,7 +18,7 @@ export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", ".horus"] as con
 export const CONTAINER_DIRS = ["canvas", ".horus"] as const;
 
 /** What the workspace history repo tracks: an allowlist, so dotfiles and caches in `~` never get committed. */
-export const WORKSPACE_EXCLUDE = ["/*", "!/canvas", "!/uploads", "!/contexts", "!/.horus", "/.horus/docs/", "/.horus/run/"].join("\n");
+export const WORKSPACE_EXCLUDE = ["/*", "!/canvas", "!/uploads", "!/contexts", "!/.horus", "/.horus/docs/", "/.horus/run/", "/.horus/snapshot.json"].join("\n");
 
 const REPO_SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 

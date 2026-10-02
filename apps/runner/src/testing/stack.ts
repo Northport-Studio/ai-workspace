@@ -36,7 +36,11 @@ export async function bootStack(extraEnv: Record<string, string> = {}): Promise<
 	const dbHandle = await createDb("pglite://memory");
 	const makeEnv = (port: number) =>
 		loadEnv({ NODE_ENV: "test", WEB_ORIGINS: ORIGIN, PUBLIC_WEB_URL: ORIGIN, PUBLIC_API_URL: `http://localhost:${port}`, HORUS_TEST_ENDPOINTS: "1", TRUST_PROXY: "1", ...extraEnv });
-	let api = await bootApi({ port: 0, env: makeEnv(0), dbHandle });
+	// The API needs to know its own public URL (upload links), so the port is chosen before it boots.
+	const probe = Bun.serve({ port: 0, fetch: () => new Response() });
+	const port = probe.port!;
+	await probe.stop(true);
+	let api = await bootApi({ port, env: makeEnv(port), dbHandle });
 	const runners: TestRunner[] = [];
 	let signups = 0;
 

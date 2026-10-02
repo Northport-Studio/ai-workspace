@@ -1,0 +1,158 @@
+<script lang="ts">
+	import { Banner, Button, ConfirmDialog, DangerRow, DialogBody, DialogFooter, DialogHeader, Modal, Select, TextField, ToggleRow, type SelectOption } from "@horus/shared/ui";
+	import { errorText } from "#lib/state/nav.ts";
+	import { RunnersState } from "#lib/state/runners.svelte.ts";
+	import type { WorkspaceDto, WorkspacePatch, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+
+	interface Props {
+		session: WorkspaceSession;
+		/** Saved. The slug changes with the name, so the caller may have to move to the new address. */
+		onsaved: (workspace: WorkspaceDto) => void;
+		onarchived: () => void;
+		onclose: () => void;
+	}
+
+	let { session, onsaved, onarchived, onclose }: Props = $props();
+
+	const workspace = $derived(session.workspace!);
+	const canManage = $derived(session.isOwner);
+	const runners = new RunnersState(() => session.workspace?.orgId);
+	void runners.load();
+
+	// svelte-ignore state_referenced_locally
+	let name = $state(workspace.name);
+	// svelte-ignore state_referenced_locally
+	let deleteWorktrees = $state(workspace.deleteWorktreesWhenDone);
+	let saving = $state(false);
+	let error = $state<string | null>(null);
+	/** Runner picked in the select, waiting for the move to be confirmed. */
+	let moveTo = $state<string | null>(null);
+	let moving = $state(false);
+	let confirmArchive = $state(false);
+	let archiving = $state(false);
+
+	const KIND = { official: "official", "official-pro": "official · Pro", org: "org" } as const;
+
+	const runnerOptions = $derived.by<SelectOption[]>(() => {
+		const options = runners.online.map((runner) => {
+			const gpu = runner.capabilities?.gpu[0]?.replace(/^NVIDIA\s+(GeForce\s+)?/i, "");
+			return { value: runner.id, label: [runner.name, KIND[runner.kind], gpu].filter(Boolean).join(" · ") };
+		});
+		// The current runner stays in the list even when it is offline (or the list has not loaded).
+		const current = workspace.runner;
+		if (current && !options.some((option) => option.value === current.id)) options.unshift({ value: current.id, label: `${current.name} · ${KIND[current.kind]}${current.online ? "" : " · offline"}` });
+		return options;
+	});
+	const moveTarget = $derived(runners.runners.find((runner) => runner.id === moveTo) ?? null);
+
+	async function save() {
+		if (!canManage) return onclose();
+		const patch: WorkspacePatch = {};
+		const trimmed = name.trim();
+		if (trimmed && trimmed !== workspace.name) patch.name = trimmed;
+		if (deleteWorktrees !== workspace.deleteWorktreesWhenDone) patch.deleteWorktreesWhenDone = deleteWorktrees;
+		if (Object.keys(patch).length === 0) return onclose();
+		saving = true;
+		error = null;
+		try {
+			onsaved(await session.update(patch));
+		} catch (err) {
+			error = errorText(err);
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function move() {
+		if (!moveTo) return;
+		moving = true;
+		error = null;
+		try {
+			const moved = await session.update({ runnerId: moveTo });
+			moveTo = null;
+			session.toast(`Moving to ${moved.runner?.name ?? "the new runner"}…`);
+			onsaved(moved);
+		} catch (err) {
+			// `storage_required` and `runner_offline` come with a sentence that says what to do.
+			error = errorText(err);
+			moveTo = null;
+		} finally {
+			moving = false;
+		}
+	}
+
+	async function archive() {
+		archiving = true;
+		try {
+			await session.archive();
+			confirmArchive = false;
+			onarchived();
+		} catch (err) {
+			error = errorText(err);
+			confirmArchive = false;
+		} finally {
+			archiving = false;
+		}
+	}
+</script>
+
+<Modal width={520} label="Workspace settings" onclose={() => !saving && onclose()}>
+	<div class="contents" data-dialog="workspace-settings">
+		<DialogHeader title="Workspace settings" />
+		<DialogBody>
+			{#if !canManage}
+				<p class="m-0 text-[12px] leading-[1.5] text-fg-4">Organization owners and admins can change these.</p>
+			{/if}
+			<TextField
+				label="Name"
+				name="workspace-name"
+				value={name}
+				disabled={!canManage}
+				class="!gap-[6px] [&_input]:!px-[11px] [&_input]:!py-[9px] [&_input]:!text-[13px] [&>span]:!rounded-[8px]"
+				oninput={(value) => (name = value)}
+				onenter={save}
+			/>
+			<div class="flex flex-col gap-[6px]">
+				<Select label="Runner" full value={workspace.runner?.id ?? ""} options={runnerOptions} placeholder="No runner" disabled={!canManage || moving} onchange={(value) => (moveTo = value)} />
+				<span class="text-[11.5px] text-fg-5">Moving copies files from persistent storage to the new runner. Containers restart.</span>
+			</div>
+			<ToggleRow
+				title="Delete container worktrees when done"
+				description="Branches stay on the remote; files stay in storage for the org retention period"
+				checked={deleteWorktrees}
+				disabled={!canManage}
+				onchange={(checked) => (deleteWorktrees = checked)}
+			/>
+			{#if canManage}
+				<DangerRow title="Archive workspace" description="Stops the runtime; files are kept for the retention period" actionLabel="Archive" onaction={() => (confirmArchive = true)} />
+			{/if}
+			{#if error}<Banner tone="red">{error}</Banner>{/if}
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="light" size="sm" class="!px-[14px]" loading={saving} onclick={save}>{canManage ? "Save" : "Done"}</Button>
+		</DialogFooter>
+	</div>
+</Modal>
+
+{#if moveTo}
+	<ConfirmDialog
+		title={`Move to ${moveTarget?.name ?? "another runner"}?`}
+		body="Moving copies files from persistent storage to the new runner. Containers restart."
+		confirmLabel="Move workspace"
+		busy={moving}
+		onconfirm={move}
+		oncancel={() => (moveTo = null)}
+	/>
+{/if}
+
+{#if confirmArchive}
+	<ConfirmDialog
+		title={`Archive "${workspace.name}"?`}
+		body="The runtime stops and the workspace leaves the list. Its files are kept in storage for the organization's retention period."
+		confirmLabel="Archive workspace"
+		tone="danger"
+		busy={archiving}
+		onconfirm={archive}
+		oncancel={() => (confirmArchive = false)}
+	/>
+{/if}

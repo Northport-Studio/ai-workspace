@@ -1,0 +1,177 @@
+/**
+ * The canvas data model. One collaborative document per canvas:
+ *
+ *   doc.getMap("blocks")           blockId → block (a plain JSON-able object)
+ *   doc.getXmlFragment("note:<id>")  rich text of note <id>
+ *   doc.getXmlFragment("spec")     a container's spec.md (container canvases only)
+ *
+ * On the runner each block is a hidden metadata file
+ * (`.horus/canvas/<id>.json`) and each note a markdown file
+ * (`canvas/<id>.md`), all under git.
+ */
+import { z } from "zod";
+
+export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup"]);
+export type BlockType = z.infer<typeof BlockType>;
+
+export const Highlight = z.object({
+	id: z.string(),
+	kind: z.enum(["dir", "file", "lines"]),
+	path: z.string(),
+	/** 1-based inclusive range for `lines`. */
+	from: z.number().int().optional(),
+	to: z.number().int().optional(),
+	note: z.string().default(""),
+});
+export type Highlight = z.infer<typeof Highlight>;
+
+/** Block ids become file names on the runner (`.horus/canvas/<id>.json`, `canvas/<id>.md`). */
+export const BlockId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
+/**
+ * A path inside a workspace or container directory, as stored on a block.
+ * Blocks are written by browsers, so this is untrusted: relative, no `..`,
+ * no hidden first segment games. The runner checks again when it uses one.
+ */
+export const BlockPath = z
+	.string()
+	.min(1)
+	.max(400)
+	.refine((p) => !p.startsWith("/") && !p.includes("\0") && !p.includes("\\") && p.split("/").every((part) => part !== "" && part !== "." && part !== ".."), "must be a relative path inside the workspace");
+
+/** Where a note's markdown lives: a file directly in `canvas/`. */
+export const NoteFile = z.string().regex(/^canvas\/[A-Za-z0-9][A-Za-z0-9._ -]{0,120}\.md$/);
+
+const base = {
+	id: BlockId,
+	x: z.number(),
+	y: z.number(),
+	w: z.number(),
+	/** Unset means "as tall as the content". */
+	h: z.number().optional(),
+	/** Context this block was moved into; it is then shown inside that context, not on the canvas. */
+	parent: BlockId.optional(),
+	/** Display name of whoever created it. */
+	by: z.string().optional(),
+	createdAt: z.string().optional(),
+	/** Container canvases: the workspace block this one was linked from. */
+	origin: BlockId.optional(),
+	/** Container canvases: changed here and not yet synced back to the workspace. */
+	localEdit: z.boolean().optional(),
+};
+
+export const NoteBlock = z.object({
+	...base,
+	type: z.literal("note"),
+	/** Cached first line, for chips and tiles. */
+	title: z.string().default(""),
+	/** Markdown file holding the text. Defaults to `canvas/<id>.md`; set when the file was created by an agent under another name. */
+	// Anything that is not a plain `canvas/<name>.md` is dropped, which puts the note back at its default file.
+	file: NoteFile.optional().catch(undefined),
+});
+export const ImageBlock = z.object({ ...base, type: z.literal("image"), title: z.string(), /** Path under the workspace home, e.g. `uploads/sketch.png`. */ file: BlockPath, uploading: z.boolean().optional() });
+export const FileBlock = z.object({ ...base, type: z.literal("file"), title: z.string(), file: BlockPath, size: z.number().optional(), mime: z.string().optional(), uploading: z.boolean().optional() });
+export const LinkBlock = z.object({ ...base, type: z.literal("link"), title: z.string(), url: z.string() });
+export const RepoBlock = z.object({
+	...base,
+	type: z.literal("repo"),
+	/** `owner/name`. */
+	title: z.string(),
+	repoId: z.string(),
+	/** Directory name under `~/repos`. */
+	slug: z.string(),
+	branch: z.string().default("main"),
+	highlights: z.array(Highlight).default([]),
+});
+/** A read-only excerpt of a repository file, connected to its repo block. */
+export const CodeBlock = z.object({
+	...base,
+	type: z.literal("code"),
+	repoBlockId: z.string(),
+	repoId: z.string(),
+	path: BlockPath,
+	from: z.number().int().optional(),
+	to: z.number().int().optional(),
+});
+export const ContextBlock = z.object({ ...base, type: z.literal("context"), title: z.string(), /** Set when imported from another workspace. */ source: z.string().optional() });
+export const ContainerBlock = z.object({
+	...base,
+	type: z.literal("container"),
+	title: z.string(),
+	containerId: z.string(),
+	slug: z.string(),
+	/** Ids of workspace blocks linked into the container. */
+	links: z.array(z.string()).default([]),
+});
+export const ChatLogBlock = z.object({ ...base, type: z.literal("chatlog"), containerId: z.string(), title: z.string() });
+/** A placeholder that asks which repo or context to add; replaced by the real block once chosen. */
+export const SetupBlock = z.object({ ...base, type: z.literal("setup"), kind: z.enum(["repo", "context"]) });
+
+export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock]);
+export type Block = z.infer<typeof Block>;
+export type BlockOf<T extends BlockType> = Extract<Block, { type: T }>;
+
+/** Default width per block type, from the design. */
+export const DEFAULT_WIDTH: Record<BlockType, number> = {
+	note: 280,
+	image: 230,
+	file: 240,
+	link: 240,
+	repo: 280,
+	code: 290,
+	context: 300,
+	container: 440,
+	chatlog: 300,
+	setup: 300,
+};
+export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270 };
+
+/** Frames are drawn beneath ordinary blocks. */
+export const zIndexOf = (type: BlockType): number => (type === "container" || type === "context" ? 1 : 3);
+
+export const noteFragmentName = (blockId: string) => `note:${blockId}`;
+export const noteFilePath = (block: { id: string; file?: string }) => block.file ?? `canvas/${block.id}.md`;
+
+/** What the runner writes for read-only viewing when it is offline. */
+export interface CanvasSnapshot {
+	version: 1;
+	docId: string;
+	updatedAt: string;
+	blocks: Block[];
+	/** Note markdown by block id. */
+	notes: Record<string, string>;
+	spec: string | null;
+}
+export const SPEC_FRAGMENT = "spec";
+
+/** Collaborative document ids, also the realtime channel suffix: `ws:<workspaceId>` or `ctr:<workspaceId>:<slug>`. */
+export const docIds = {
+	workspace: (workspaceId: string) => `ws:${workspaceId}`,
+	container: (workspaceId: string, slug: string) => `ctr:${workspaceId}:${slug}`,
+};
+
+export function parseDocId(docId: string): { workspaceId: string; container: string | null } | null {
+	const parts = docId.split(":");
+	if (parts[0] === "ws" && parts.length === 2 && parts[1]) return { workspaceId: parts[1], container: null };
+	if (parts[0] === "ctr" && parts.length === 3 && parts[1] && parts[2]) return { workspaceId: parts[1], container: parts[2] };
+	return null;
+}
+
+/** What a block is called in chips, tiles and lists. */
+export function blockTitle(block: Block): string {
+	switch (block.type) {
+		case "note":
+			return block.title || "Note";
+		case "code":
+			return block.path.split("/").pop() ?? block.path;
+		case "setup":
+			return block.kind === "repo" ? "Add a repository" : "Add a context";
+		case "chatlog":
+			return `Chat log · ${block.title}`;
+		default:
+			return block.title;
+	}
+}
+
+/** Blocks that can be selected as context for a spec or a chat message. */
+export const isContextual = (block: Block): boolean => block.type !== "container" && block.type !== "setup" && block.type !== "chatlog";

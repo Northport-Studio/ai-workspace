@@ -1,0 +1,260 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import { isValidContainerSlug, newId, RequestError } from "@horus/shared";
+import { blockTitle, noteFragmentName, readBlocks } from "@horus/shared/canvas";
+import {
+	ContextSource,
+	CreateTerminalBody,
+	CreateUploadBody,
+	History,
+	HistoryResult,
+	Ok,
+	SaveHistoryBody,
+	SnapshotLink,
+	Terminal,
+	UPLOAD_MAX_BYTES,
+	UPLOAD_RELAY_MAX_BYTES,
+	UploadResult,
+	UploadTicket,
+} from "@horus/shared/contract";
+import { fragmentToMarkdown } from "@horus/shared/doc";
+import type { RootRef } from "@horus/shared/protocol";
+import { and, eq, ne } from "drizzle-orm";
+import * as Y from "yjs";
+import type { App } from "../app.ts";
+import { workspace } from "../db/schema/index.ts";
+import type { AppDeps } from "../deps.ts";
+import { mimeFor, safeFileName } from "../lib/files.ts";
+import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { requireOrgMember } from "../lib/scope.ts";
+import { keys } from "../lib/storage.ts";
+import type { TerminalRecord } from "../lib/terminals.ts";
+import { requireLive, requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
+
+const tags = ["workspace content"];
+const WsParam = z.object({ ws: z.string() });
+const ContainerQuery = z.object({ container: z.string().optional() });
+
+const history = createRoute({ method: "get", path: "/workspaces/{ws}/history", tags, summary: "Canvas history and unsaved changes", request: { params: WsParam, query: ContainerQuery }, responses: { 200: jsonRes(History), ...errorResponses } });
+const save = createRoute({ method: "post", path: "/workspaces/{ws}/history/save", tags, summary: "Commit unsaved canvas changes now", request: { params: WsParam, body: jsonBody(SaveHistoryBody) }, responses: { 200: jsonRes(HistoryResult), ...errorResponses } });
+const revert = createRoute({ method: "post", path: "/workspaces/{ws}/history/{sha}/revert", tags, summary: "Put the canvas back to how it was at a commit", request: { params: WsParam.extend({ sha: z.string().regex(/^[0-9a-f]{7,64}$/) }), body: jsonBody(z.object({ container: z.string().optional() })) }, responses: { 200: jsonRes(HistoryResult), ...errorResponses } });
+const createUpload = createRoute({ method: "post", path: "/workspaces/{ws}/uploads", tags, summary: "Start an upload", request: { params: WsParam, body: jsonBody(CreateUploadBody) }, responses: { 200: jsonRes(UploadTicket), ...errorResponses } });
+const completeUpload = createRoute({ method: "post", path: "/workspaces/{ws}/uploads/{id}/complete", tags, summary: "Bring an uploaded file into the workspace", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(UploadResult), ...errorResponses } });
+const snapshot = createRoute({ method: "get", path: "/workspaces/{ws}/snapshot", tags, summary: "Read-only copy of the canvas from storage, for when the runner is offline", request: { params: WsParam, query: ContainerQuery }, responses: { 200: jsonRes(SnapshotLink), ...errorResponses } });
+const listTerminals = createRoute({ method: "get", path: "/workspaces/{ws}/terminals", tags, summary: "Open terminals", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ terminals: z.array(Terminal) })), ...errorResponses } });
+const createTerminal = createRoute({ method: "post", path: "/workspaces/{ws}/terminals", tags, summary: "Open a terminal in the workspace or one of its containers", request: { params: WsParam, body: jsonBody(CreateTerminalBody) }, responses: { 200: jsonRes(Terminal), ...errorResponses } });
+const closeTerminal = createRoute({ method: "delete", path: "/workspaces/{ws}/terminals/{id}", tags, summary: "Close a terminal", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const contexts = createRoute({ method: "get", path: "/orgs/{org}/contexts", tags, summary: "Contexts in the org's other workspaces that can be reused", request: { params: z.object({ org: z.string() }), query: z.object({ exclude: z.string().optional() }) }, responses: { 200: jsonRes(z.object({ contexts: z.array(ContextSource) })), ...errorResponses } });
+
+interface PendingUpload {
+	workspaceId: string;
+	orgId: string;
+	userId: string;
+	root: RootRef;
+	path: string;
+	key: string | null;
+	size: number;
+	expiresAt: number;
+}
+
+function containerOf(value: string | undefined): string | null {
+	if (!value) return null;
+	if (!isValidContainerSlug(value)) throw new RequestError(400, "invalid_container", "Invalid container.");
+	return value;
+}
+
+const rootFor = (workspaceId: string, container: string | null): RootRef => (container ? { workspaceId, scope: "container", container } : { workspaceId, scope: "workspace" });
+
+export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
+	const { db, links, storage, terminals } = deps;
+	const uploads = new Map<string, PendingUpload>();
+	const sweep = () => {
+		const now = Date.now();
+		for (const [id, u] of uploads) if (u.expiresAt < now) uploads.delete(id);
+	};
+
+	v1.openapi(history, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		const container = containerOf(c.req.valid("query").container);
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		const [log, status] = await Promise.all([
+			links.call(runnerId, "git.log", { root: rootFor(scope.workspace.id, container), limit: 60 }),
+			links.call(runnerId, "history.status", { workspaceId: scope.workspace.id, container }),
+		]);
+		return c.json(
+			{
+				head: status.head,
+				dirty: status.dirty,
+				commits: log.commits.map((commit) => ({ sha: commit.sha, short: commit.short, message: commit.message, author: commit.author, date: commit.date, isHead: commit.sha === status.head })),
+			},
+			200,
+		);
+	});
+
+	v1.openapi(save, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const body = c.req.valid("json");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		const result = await links.call(runnerId, "history.save", {
+			workspaceId: scope.workspace.id,
+			container: containerOf(body.container),
+			message: body.message ?? "",
+			author: { name: scope.auth.user.name, email: scope.auth.user.email },
+		});
+		return c.json({ sha: result.sha }, 200);
+	});
+
+	v1.openapi(revert, async (c) => {
+		const { ws, sha } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		const result = await links.call(runnerId, "history.restore", {
+			workspaceId: scope.workspace.id,
+			container: containerOf(c.req.valid("json").container),
+			sha,
+			author: { name: scope.auth.user.name, email: scope.auth.user.email },
+		});
+		return c.json({ sha: result.sha }, 200);
+	});
+
+	v1.openapi(createUpload, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const body = c.req.valid("json");
+		requireLive(scope, (id) => links.isOnline(id));
+		if (body.size > UPLOAD_MAX_BYTES) throw new RequestError(413, "too_large", "Files can be at most 200 MB.");
+		await deps.limiter.hit(`upload:${scope.auth.user.id}`, { max: 300, windowMs: 10 * 60_000 });
+		sweep();
+		const container = containerOf(body.container);
+		const id = newId("upl");
+		const name = safeFileName(body.name);
+		const dir = body.purpose === "attachments" ? ".horus/attachments" : "uploads";
+		const path = `${dir}/${id.slice(4, 12)}-${name}`;
+		const key = keys.upload(scope.org.id, id, name);
+		const signed = await storage.sign(scope.org.id, "PUT", key, 3600);
+		if (!signed && body.size > UPLOAD_RELAY_MAX_BYTES) {
+			throw new RequestError(413, "too_large", "Without a storage bucket, files can be at most 25 MB. Connect a bucket in Settings → Storage for larger files.");
+		}
+		uploads.set(id, { workspaceId: scope.workspace.id, orgId: scope.org.id, userId: scope.auth.user.id, root: rootFor(scope.workspace.id, container), path, key: signed ? key : null, size: body.size, expiresAt: Date.now() + 3600_000 });
+		return c.json(
+			{ id, mode: signed ? ("bucket" as const) : ("relay" as const), url: signed ?? `${deps.env.PUBLIC_API_URL}/v1/workspaces/${scope.workspace.id}/uploads/${id}/content`, path },
+			200,
+		);
+	});
+
+	// Relay upload: used only when the org has no bucket. The bytes pass through to the runner; nothing is kept here.
+	v1.put("/workspaces/:ws/uploads/:id/content", async (c) => {
+		const scope = await requireWorkspace(c, c.req.param("ws"), "edit");
+		const upload = uploads.get(c.req.param("id"));
+		if (!upload || upload.workspaceId !== scope.workspace.id || upload.userId !== scope.auth.user.id || upload.key) throw new RequestError(404, "upload_not_found");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		const declared = Number(c.req.header("content-length") ?? 0);
+		if (declared > UPLOAD_RELAY_MAX_BYTES) throw new RequestError(413, "too_large", "Files relayed through the API can be at most 25 MB.");
+		const bytes = Buffer.from(await c.req.arrayBuffer());
+		if (bytes.length > UPLOAD_RELAY_MAX_BYTES) throw new RequestError(413, "too_large", "Files relayed through the API can be at most 25 MB.");
+		const written = await links.call(runnerId, "fs.write", { root: upload.root, path: upload.path, content: bytes.toString("base64"), encoding: "base64" }, { timeoutMs: 120_000 });
+		uploads.delete(c.req.param("id"));
+		return c.json({ path: upload.path, size: written.size });
+	});
+
+	v1.openapi(completeUpload, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		const upload = uploads.get(id);
+		if (!upload || upload.workspaceId !== scope.workspace.id || upload.userId !== scope.auth.user.id || !upload.key) throw new RequestError(404, "upload_not_found");
+		const runnerId = requireLive(scope, (rid) => links.isOnline(rid));
+		const url = await storage.sign(upload.orgId, "GET", upload.key, 900);
+		if (!url) throw new RequestError(409, "storage_required", "Storage is not configured.");
+		const pulled = await links.call(runnerId, "storage.pull", { root: upload.root, path: upload.path, url }, { timeoutMs: 10 * 60_000 });
+		uploads.delete(id);
+		return c.json({ path: upload.path, size: pulled.size }, 200);
+	});
+
+	// Raw bytes of a workspace file (images on the canvas, attachments). Plain route: the response is not JSON.
+	v1.get("/workspaces/:ws/file", async (c) => {
+		const scope = await requireWorkspace(c, c.req.param("ws"));
+		const path = c.req.query("path");
+		if (!path) throw new RequestError(400, "invalid_request", "path is required");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		const file = await links.call(runnerId, "fs.read", { root: rootFor(scope.workspace.id, containerOf(c.req.query("container"))), path, encoding: "base64", maxBytes: 25 * 1024 * 1024 }, { timeoutMs: 60_000 });
+		const type = mimeFor(path);
+		return new Response(Buffer.from(file.content, "base64"), {
+			headers: {
+				"content-type": type,
+				"cache-control": "private, max-age=60",
+				// Uploaded files are untrusted: never let the browser run them as a document from the API's origin.
+				"content-disposition": type.startsWith("image/") && type !== "image/svg+xml" ? "inline" : `attachment; filename="${safeFileName(path)}"`,
+				"x-content-type-options": "nosniff",
+				"content-security-policy": "default-src 'none'; sandbox",
+			},
+		});
+	});
+
+	v1.openapi(snapshot, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		const container = containerOf(c.req.valid("query").container);
+		const path = container ? `files/${container}/.horus/snapshot.json` : "files/.horus/snapshot.json";
+		const url = await storage.sign(scope.org.id, "GET", keys.workspace(scope.org.id, scope.workspace.id, path), 900);
+		return c.json({ url, lastSyncedAt: scope.workspace.lastSyncedAt?.toISOString() ?? null }, 200);
+	});
+
+	v1.openapi(listTerminals, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		return c.json({ terminals: terminals.forWorkspace(scope.workspace.id).map(({ id, container, title }) => ({ id, container, title })) }, 200);
+	});
+
+	v1.openapi(createTerminal, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		const container = containerOf(c.req.valid("json").container);
+		// One shared terminal per workspace and per container: everyone with edit access attaches to the same shell.
+		const existing = terminals.forWorkspace(scope.workspace.id).find((t) => t.container === container);
+		if (existing) return c.json({ id: existing.id, container: existing.container, title: existing.title }, 200);
+		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: container ?? "workspace" };
+		terminals.add(record);
+		return c.json({ id: record.id, container, title: record.title }, 200);
+	});
+
+	v1.openapi(closeTerminal, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		const record = terminals.get(id);
+		if (!record || record.workspaceId !== scope.workspace.id) throw new RequestError(404, "terminal_not_found");
+		terminals.remove(id);
+		deps.terminalClosed.forEach((fn) => fn(record));
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(contexts, async (c) => {
+		const scope = await requireOrgMember(c, c.req.valid("param").org);
+		const exclude = c.req.valid("query").exclude;
+		const rows = await db
+			.select()
+			.from(workspace)
+			.where(and(eq(workspace.orgId, scope.org.id), eq(workspace.status, "ready"), exclude ? ne(workspace.id, exclude) : undefined));
+		const out: z.infer<typeof ContextSource>[] = [];
+		for (const row of rows) {
+			// Only workspaces the caller can open, on a runner that is reachable.
+			if (!row.runnerId || !links.isOnline(row.runnerId) || !(await workspaceAccess(db, scope.auth.user.id, row.id))) continue;
+			try {
+				const loaded = await links.call(row.runnerId, "doc.load", { workspaceId: row.id, container: null });
+				const doc = new Y.Doc();
+				Y.applyUpdate(doc, Buffer.from(loaded.state, "base64"));
+				const blocks = readBlocks(doc);
+				for (const context of blocks.filter((b) => b.type === "context")) {
+					const children = blocks.filter((b) => b.parent === context.id);
+					out.push({
+						workspaceId: row.id,
+						workspaceName: row.name,
+						blockId: context.id,
+						title: blockTitle(context),
+						blocks: children as unknown as Record<string, unknown>[],
+						notes: Object.fromEntries(children.filter((b) => b.type === "note").map((b) => [b.id, fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id)))])),
+					});
+				}
+				doc.destroy();
+			} catch {
+				// A workspace that cannot be read right now simply contributes no contexts.
+			}
+		}
+		return c.json({ contexts: out }, 200);
+	});
+}

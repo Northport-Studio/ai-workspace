@@ -1,0 +1,143 @@
+import type { FitAddon } from "@xterm/addon-fit";
+import type { Terminal as Xterm } from "@xterm/xterm";
+import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import { WS_URL } from "#lib/env.ts";
+import { errorText } from "#lib/state/nav.ts";
+import { TerminalClient } from "./client.ts";
+
+/** Reads a design token, e.g. `--color-bg-deep`, as the browser resolved it. */
+const token = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+
+/**
+ * One terminal on screen: the xterm instance, the shell it is attached to on
+ * the runner and the status line shown over it. Everyone with edit access
+ * shares the same shell per workspace (and per container).
+ */
+export class TerminalSession {
+	/** Status line shown over the terminal; null while the shell is attached. */
+	message = $state<string | null>("Starting shell…");
+	/** The status line offers Reconnect. */
+	canReconnect = $state(false);
+
+	#term: Xterm | null = null;
+	#fit: FitAddon | null = null;
+	#client: TerminalClient | null = null;
+	#observer: ResizeObserver | null = null;
+	#host: HTMLElement | null = null;
+	#disposed = false;
+
+	constructor(
+		private readonly workspaceId: string,
+		private readonly container: string | null,
+	) {}
+
+	/** Loads xterm, mounts it in `host` and attaches to the shell. */
+	async mount(host: HTMLElement): Promise<void> {
+		this.#host = host;
+		try {
+			const [{ Terminal }, { FitAddon }] = await Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/xterm/css/xterm.css")]);
+			if (this.#disposed) return;
+			const background = token("--color-bg-deep", "#0b0a0f");
+			const term = new Terminal({
+				fontFamily: token("--font-mono", "monospace"),
+				fontSize: 12,
+				lineHeight: 1.6,
+				cursorBlink: true,
+				scrollback: 5000,
+				allowProposedApi: false,
+				theme: {
+					background,
+					foreground: token("--color-fg-2", "#c4c2cd"),
+					cursor: token("--color-accent", "#9d7cff"),
+					cursorAccent: background,
+					selectionBackground: "rgba(157, 124, 255, 0.3)",
+				},
+			});
+			const fit = new FitAddon();
+			term.loadAddon(fit);
+			term.open(host);
+			this.#term = term;
+			this.#fit = fit;
+			this.#measure();
+
+			const client = new TerminalClient({
+				resolveUrl: (size) => this.#resolve(size),
+				onOutput: (bytes) => term.write(bytes),
+				onSystem: (message) => term.writeln(`\r\n\x1b[2m${message}\x1b[0m`),
+				onState: (state, detail) => this.#state(state, detail),
+			});
+			this.#client = client;
+			term.onData((data) => client.write(data));
+			term.onResize(({ cols, rows }) => client.resize(cols, rows));
+			client.connect(term.cols, term.rows);
+
+			this.#observer = new ResizeObserver(() => this.#measure());
+			this.#observer.observe(host);
+		} catch (err) {
+			if (this.#disposed) return;
+			this.message = `The terminal could not be loaded. ${errorText(err)}`;
+			this.canReconnect = false;
+		}
+	}
+
+	/** Asks the API for this workspace's (or container's) terminal; it answers with the open one when there is one. */
+	async #resolve(size: { cols: number; rows: number }): Promise<string> {
+		try {
+			const terminal = await unwrap(api.POST("/v1/workspaces/{ws}/terminals", { params: { path: { ws: this.workspaceId } }, body: this.container ? { container: this.container } : {} }));
+			return `${WS_URL}/ws/terminals/${terminal.id}?cols=${size.cols}&rows=${size.rows}`;
+		} catch (err) {
+			const failure = err as ApiRequestError;
+			// Offline runners come back; a refusal (viewer, no access) does not change by waiting.
+			const fatal = failure instanceof ApiRequestError && (failure.status === 403 || failure.status === 404);
+			throw { fatal, message: failure?.code === "runner_offline" ? "runner_offline" : errorText(err) };
+		}
+	}
+
+	#state(state: "connecting" | "open" | "waiting" | "ended", detail?: string): void {
+		if (this.#disposed) return;
+		if (state === "open") {
+			this.message = null;
+			this.canReconnect = false;
+		} else if (state === "connecting") {
+			// A reconnect keeps what is on screen visible unless a message is already up.
+			if (this.message !== null) this.message = this.message === "The shell exited." ? "Starting shell…" : this.message;
+		} else if (state === "waiting") {
+			this.message = detail === "runner_offline" ? "Runner offline. The terminal comes back when it reconnects." : "Connection lost. Trying again…";
+			this.canReconnect = true;
+		} else {
+			this.message = detail ?? "The shell exited.";
+			this.canReconnect = true;
+		}
+	}
+
+	/** Fits the terminal to its box. Skipped while it is hidden (a 0×0 box would shrink the shell to nothing). */
+	#measure(): void {
+		const host = this.#host;
+		if (!host || !this.#fit || host.clientWidth < 20 || host.clientHeight < 10) return;
+		try {
+			this.#fit.fit();
+		} catch {
+			// The renderer is not ready on the first frame; the observer calls again.
+		}
+	}
+
+	/** The panel was shown or resized. */
+	activate(): void {
+		this.#measure();
+		this.#term?.focus();
+	}
+
+	reconnect(): void {
+		this.message = "Starting shell…";
+		this.canReconnect = false;
+		this.#client?.retry();
+	}
+
+	dispose(): void {
+		this.#disposed = true;
+		this.#observer?.disconnect();
+		this.#client?.dispose();
+		this.#term?.dispose();
+		this.#term = null;
+	}
+}

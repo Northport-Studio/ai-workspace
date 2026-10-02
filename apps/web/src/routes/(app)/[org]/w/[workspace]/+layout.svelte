@@ -1,0 +1,198 @@
+<script lang="ts">
+	import { onDestroy, untrack } from "svelte";
+	import { MediaQuery } from "svelte/reactivity";
+	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
+	import { AppHeader, AvatarStack, Button, OfflineBanner, ResizeHandle, Spinner, StageTracker } from "@horus/shared/ui";
+	import { hub } from "#lib/realtime/hub.ts";
+	import { auth } from "#lib/state/auth.svelte.ts";
+	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
+	import { getOrgState } from "#lib/state/orgs.svelte.ts";
+	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
+	import BottomArea from "#lib/workspace/BottomArea.svelte";
+	import ChatSidebar from "#lib/workspace/ChatSidebar.svelte";
+	import ContainersSidebar from "#lib/workspace/ContainersSidebar.svelte";
+	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
+	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
+	import { provideShell } from "#lib/workspace/shell.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
+	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
+
+	let { children } = $props();
+
+	const STAGES = ["Explore", "Draft", "Working", "Done"];
+
+	const org = getOrgState();
+	const orgSlug = $derived(page.params.org ?? "");
+	const slug = $derived(page.params.workspace ?? "");
+
+	let session = $state.raw<WorkspaceSession | null>(null);
+	let shareOpen = $state(false);
+	let settingsOpen = $state(false);
+
+	// Small windows: the sidebars lie over the canvas instead of squeezing it.
+	const overlay = new MediaQuery(`max-width: ${OVERLAY_BELOW - 1}px`);
+
+	// One session per workspace in the URL. A rename changes the slug of the workspace that is already open: nothing to restart then.
+	$effect(() => {
+		const wantedOrg = orgSlug;
+		const wanted = slug;
+		untrack(() => {
+			if (session && session.orgSlug === wantedOrg && (session.workspace ? session.workspace.slug === wanted : session.slug === wanted)) return;
+			session?.dispose();
+			shareOpen = false;
+			settingsOpen = false;
+			const user = auth.user!;
+			const next = new WorkspaceSession(wantedOrg, wanted, { id: user.id, name: user.name, email: user.email });
+			session = next;
+			void next.init();
+		});
+	});
+	onDestroy(() => session?.dispose());
+
+	provideSession(() => session);
+	provideShell({
+		get org() {
+			const current = org.org!;
+			return { id: current.id, slug: current.slug, name: current.name };
+		},
+		get workspace() {
+			return session!.workspace!;
+		},
+		get user() {
+			return session!.user;
+		},
+		get canEdit() {
+			return session?.canEdit ?? false;
+		},
+		get runnerOnline() {
+			return session?.runnerOnline ?? false;
+		},
+		socket: hub,
+		fileUrl: (path, container) => session!.fileUrl(path, container),
+		toast: (text, tone) => void toasts.show(text, tone),
+		openTerminal: (container) => session?.openTerminal(container),
+		openGit: () => session?.openGit(),
+		setView: (view) => session?.setView(view),
+		setSelection: (blocks) => session?.setSelection(blocks),
+	});
+
+	const workspace = $derived(session?.workspace ?? null);
+	const layout = $derived(session?.layout ?? null);
+	// A terminal is a shell in the workspace: viewers do not get one.
+	const canTerminal = $derived(!!workspace && workspace.role !== "viewer" && workspace.status === "ready");
+	const panel = $derived(!layout || !workspace || workspace.status !== "ready" ? null : layout.panel === "terminal" && !canTerminal ? null : layout.panel);
+	const sideWidth = (px: number) => (overlay.current ? `min(${px}px, calc(100vw - 56px))` : `${px}px`);
+
+	function saved(ws: WorkspaceDto) {
+		settingsOpen = false;
+		if (ws.slug !== slug) void goto(`/${orgSlug}/w/${ws.slug}`, { replaceState: true });
+	}
+
+	function archived() {
+		settingsOpen = false;
+		toasts.show("Archived · runtime stopped, files kept in storage");
+		void goto(`/${orgSlug}`);
+	}
+</script>
+
+<svelte:head><title>{workspace?.name ?? "Workspace"} · Horus</title></svelte:head>
+
+<!-- Covers the org layout: the workspace is a full-window surface. -->
+<div class="fixed inset-0 z-30 flex flex-col overflow-hidden bg-bg text-fg" data-page="workspace">
+	{#key session}
+		{#if !session || session.loading}
+			<div class="grid h-full place-items-center"><Spinner size={18} /></div>
+		{:else if !workspace || !layout}
+			<div class="grid h-full place-items-center p-[24px]">
+				<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center" data-workspace-state="missing">
+					<h1 class="m-0 text-[20px] font-semibold">Workspace not available</h1>
+					<p class="m-0 text-[13.5px] leading-[1.5] text-fg-3">{session.notFound ? "This workspace does not exist, or you do not have access to it." : (session.error ?? "Something went wrong.")}</p>
+					<Button variant="outline" size="sm" href="/{orgSlug}">Back to workspaces</Button>
+				</div>
+			</div>
+		{:else}
+			<AppHeader
+				orgName={org.org?.name ?? orgSlug}
+				orgHref="/{orgSlug}"
+				workspaceName={workspace.name}
+				runnerName={workspace.runner?.name ?? "none"}
+				runnerOnline={session.runnerOnline}
+				leftOpen={layout.leftOpen}
+				rightOpen={layout.rightOpen}
+				ontoggleleft={() => layout.toggleLeft()}
+				ontoggleright={() => layout.toggleRight()}
+				onshare={() => (shareOpen = true)}
+				onsettings={() => (settingsOpen = true)}
+			>
+				{#snippet center()}<div class="hidden items-center gap-[6px] min-[560px]:flex"><StageTracker stages={STAGES} current={0} /></div>{/snippet}
+				{#snippet presence()}<span data-presence><AvatarStack people={session!.everyone} /></span>{/snippet}
+			</AppHeader>
+
+			{#if workspace.status === "ready" && !session.runnerOnline}
+				<OfflineBanner runnerName={workspace.runner?.name ?? "none"} lastSynced={relativeTime(workspace.lastSyncedAt) || undefined} />
+			{/if}
+
+			<div class="relative flex min-h-0 flex-1">
+				{#if layout.leftOpen}
+					<div class={["flex min-h-0 flex-none", overlay.current && "absolute inset-y-0 left-0 z-30 shadow-popover"]}>
+						<ContainersSidebar {session} width={sideWidth(layout.leftWidth)} onworkspace={() => goto(`/${orgSlug}/w/${workspace.slug}`)} />
+						<ResizeHandle direction="horizontal" side="right" label="Resize sidebar" ondragstart={() => layout.startResize("left")} ondrag={(delta) => layout.resize("left", delta)} ondragend={() => layout.endResize()} />
+					</div>
+				{/if}
+
+				<div class="relative flex min-w-0 flex-1 flex-col">
+					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+						{#if workspace.status === "provisioning"}
+							<div class="grid h-full place-items-center p-[24px]">
+								<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center" data-workspace-state="provisioning">
+									<Spinner size={18} />
+									<p class="m-0 text-[14px] text-fg-2">Setting up the workspace on <span class="font-mono text-[13px]">{workspace.runner?.name ?? "its runner"}</span>…</p>
+									<p class="m-0 text-[12.5px] leading-[1.5] text-fg-4">The canvas opens as soon as it is ready.</p>
+								</div>
+							</div>
+						{:else if workspace.status === "error"}
+							<div class="grid h-full place-items-center p-[24px]">
+								<div class="flex max-w-[420px] flex-col items-center gap-[12px] text-center" data-workspace-state="error">
+									<h1 class="m-0 text-[20px] font-semibold">This workspace could not be set up</h1>
+									<p class="m-0 break-words text-[13.5px] leading-[1.5] text-fg-3">{workspace.error ?? "The runner reported a failure while creating it."}</p>
+									{#if session.isOwner}<Button size="sm" loading={session.retrying} onclick={() => session!.retry()}>Retry</Button>{/if}
+								</div>
+							</div>
+						{:else if workspace.status === "archived"}
+							<div class="grid h-full place-items-center p-[24px]">
+								<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center" data-workspace-state="archived">
+									<h1 class="m-0 text-[20px] font-semibold">This workspace is archived</h1>
+									<p class="m-0 text-[13.5px] leading-[1.5] text-fg-3">Its files stay in storage for the organization's retention period.</p>
+									<Button variant="outline" size="sm" href="/{orgSlug}">Back to workspaces</Button>
+								</div>
+							</div>
+						{:else}
+							{@render children()}
+						{/if}
+					</div>
+
+					{#if panel}
+						<BottomArea {session} {panel} />
+					{/if}
+					<WorkspaceFooter {session} terminal={canTerminal} />
+				</div>
+
+				{#if layout.rightOpen}
+					<div class={["flex min-h-0 flex-none", overlay.current && "absolute inset-y-0 right-0 z-30 shadow-popover"]}>
+						<ResizeHandle direction="horizontal" side="left" label="Resize chat" ondragstart={() => layout.startResize("right")} ondrag={(delta) => layout.resize("right", delta)} ondragend={() => layout.endResize()} />
+						<ChatSidebar {session} width={sideWidth(layout.rightWidth)} />
+					</div>
+				{/if}
+			</div>
+
+			{#if shareOpen}
+				<ShareDialog {session} orgName={org.org?.name ?? orgSlug} onclose={() => (shareOpen = false)} />
+			{/if}
+			{#if settingsOpen}
+				<SettingsDialog {session} onsaved={saved} onarchived={archived} onclose={() => (settingsOpen = false)} />
+			{/if}
+		{/if}
+	{/key}
+</div>

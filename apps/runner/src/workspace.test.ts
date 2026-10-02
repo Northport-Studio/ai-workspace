@@ -1,0 +1,348 @@
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { addBlock, docIds, getBlock, moveBlocks, noteFragmentName, readBlocks } from "@horus/shared/canvas";
+import { applyMarkdownToFragment, fragmentToMarkdown } from "@horus/shared/doc";
+import { DocProvider, HubSocket, type HubEvent } from "@horus/shared/realtime";
+import { startFakeS3, type FakeS3 } from "@horus/shared/testing";
+import * as Y from "yjs";
+import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
+import type { TestRunner } from "./testing/harness.ts";
+
+let stack: TestStack;
+let s3: FakeS3;
+let alex: Person; // org owner
+let hannah: Person; // org member
+let mallory: Person; // another org
+let orgId: string;
+let runner: { runnerId: string; test: TestRunner };
+let wsId: string;
+let home: string;
+const sockets: HubSocket[] = [];
+
+const hub = (who: Person, origin = ORIGIN) => {
+	const socket = new HubSocket({ url: `${stack.url.replace("http", "ws")}/ws`, headers: { cookie: who.cookie, origin }, backoffMinMs: 50, pingEveryMs: 60_000 });
+	socket.start();
+	sockets.push(socket);
+	return socket;
+};
+
+async function openDoc(who: Person, docId: string) {
+	const socket = hub(who);
+	const doc = new Y.Doc();
+	const provider = new DocProvider(socket, docId, doc);
+	await provider.whenSynced(8000);
+	return { socket, doc, provider };
+}
+
+beforeAll(async () => {
+	stack = await bootStack();
+	s3 = startFakeS3("northport-horus");
+	alex = await stack.signUp("alex@northport.dev", "Alex Kim");
+	orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
+	const invite = await alex.json<{ url: string }>(`/v1/orgs/${orgId}/invites`, { json: { role: "member" } });
+	hannah = await stack.signUp("hannah@northport.dev", "Hannah Lee");
+	await hannah.json(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, { method: "POST", json: {} });
+	mallory = await stack.signUp("mallory@elsewhere.dev", "Mallory");
+	await mallory.json("/v1/orgs", { json: { name: "Elsewhere" } });
+	runner = await stack.startRunner(alex, orgId, "northport-gpu-01");
+});
+afterAll(async () => {
+	for (const s of sockets) s.stop();
+	s3.stop();
+	await stack.stop();
+});
+
+const workspace = (who: Person = alex) => who.json<{ id: string; status: string; role: string; blockCount: number; head: string | null; runner: { online: boolean } | null; slug: string; error: string | null }>(`/v1/workspaces/${wsId}`);
+
+describe("workspaces", () => {
+	test("creating one provisions a home on the chosen runner", async () => {
+		const created = await alex.json<{ id: string; status: string; slug: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Asset library", runnerId: runner.runnerId } });
+		expect(created).toMatchObject({ status: "provisioning", slug: "asset-library" });
+		wsId = created.id;
+		await until(async () => (await workspace()).status === "ready", 10_000, "provisioning");
+		home = runner.test.runner.account(wsId).home;
+		for (const dir of ["canvas", "uploads", "contexts", ".horus", ".git"]) expect(existsSync(join(home, dir))).toBe(true);
+		const listed = await alex.json<{ workspaces: { id: string; runner: { name: string; online: boolean } }[] }>(`/v1/orgs/${orgId}/workspaces`);
+		expect(listed.workspaces[0]).toMatchObject({ id: wsId, runner: { name: "northport-gpu-01", online: true } });
+		expect((await alex.json<{ runners: { workspaceCount: number }[] }>(`/v1/orgs/${orgId}/runners`)).runners[0]!.workspaceCount).toBe(1);
+	});
+
+	test("an offline or foreign runner cannot be chosen, and other orgs see nothing", async () => {
+		const offline = await alex.json<{ runner: { id: string } }>(`/v1/orgs/${orgId}/runners`, { json: { name: "horus-server-01" } });
+		expect((await alex.request(`/v1/orgs/${orgId}/workspaces`, { json: { name: "X", runnerId: offline.runner.id } })).status).toBe(409);
+		const theirOrg = (await mallory.json<{ orgs: { id: string }[] }>("/v1/orgs")).orgs[0]!.id;
+		expect((await mallory.request(`/v1/orgs/${theirOrg}/workspaces`, { json: { name: "Steal", runnerId: runner.runnerId } })).status).toBe(404);
+		for (const path of [`/v1/workspaces/${wsId}`, `/v1/workspaces/${wsId}/history`, `/v1/workspaces/${wsId}/share`, `/v1/workspaces/${wsId}/file?path=canvas/x.md`, `/v1/workspaces/${wsId}/snapshot`]) {
+			expect((await mallory.request(path)).status).toBe(404);
+		}
+		expect((await mallory.request(`/v1/workspaces/${wsId}/archive`, { method: "POST", json: {} })).status).toBe(404);
+	});
+});
+
+describe("live collaboration", () => {
+	test("a document that takes a while to open still syncs: the client's first request is held, not dropped", async () => {
+		const second = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Slow to open", runnerId: runner.runnerId } })).id;
+		await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${second}`)).status === "ready", 10_000, "workspace");
+		// Make the runner slow to hand the document over, as it is after an idle period.
+		const links = stack.api.deps.links;
+		const call = links.call.bind(links);
+		links.call = (async (runnerId: string, method: string, params: unknown, options?: unknown) => {
+			if (method === "doc.load") await Bun.sleep(400);
+			return (call as (...args: unknown[]) => Promise<unknown>)(runnerId, method, params, options);
+		}) as typeof links.call;
+		try {
+			const socket = hub(alex);
+			const provider = new DocProvider(socket, docIds.workspace(second), new Y.Doc());
+			const startedAt = Date.now();
+			await provider.whenSynced(4000);
+			expect(Date.now() - startedAt).toBeLessThan(2500);
+			provider.destroy();
+		} finally {
+			links.call = call;
+			await alex.json(`/v1/workspaces/${second}/archive`, { method: "POST" });
+			await alex.json(`/v1/workspaces/${second}`, { method: "DELETE" });
+		}
+	});
+
+	test("two people edit the same canvas; the runner writes the files", async () => {
+		const a = await openDoc(alex, docIds.workspace(wsId));
+		const b = await openDoc(hannah, docIds.workspace(wsId));
+
+		const note = addBlock(a.doc, { type: "note", x: 40, y: 60, by: "Alex" });
+		applyMarkdownToFragment(a.doc.getXmlFragment(noteFragmentName(note.id)), "# Bulk select\n\nSelect many assets.\n", "user");
+		await until(() => readBlocks(b.doc).length === 1 && fragmentToMarkdown(b.doc.getXmlFragment(noteFragmentName(note.id))).includes("Select many"), 12_000, "b sees a's note");
+
+		// Hannah edits the same note; Alex sees it.
+		applyMarkdownToFragment(b.doc.getXmlFragment(noteFragmentName(note.id)), "# Bulk select\n\nSelect many assets.\n\n- [ ] Shift-click range\n", "user");
+		moveBlocks(b.doc, [{ id: note.id, x: 100, y: 120 }]);
+		await until(() => getBlock(a.doc, note.id)?.x === 100 && fragmentToMarkdown(a.doc.getXmlFragment(noteFragmentName(note.id))).includes("Shift-click"), 12_000, "a sees b's edit");
+
+		await until(() => existsSync(join(home, "canvas", `${note.id}.md`)) && readFileSync(join(home, "canvas", `${note.id}.md`), "utf8").includes("Shift-click"), 12_000, "file written");
+		await until(() => JSON.parse(readFileSync(join(home, ".horus", "canvas", `${note.id}.json`), "utf8")).x === 100, 12_000, "meta written");
+		expect(JSON.parse(readFileSync(join(home, ".horus", "canvas", `${note.id}.json`), "utf8"))).toMatchObject({ x: 100, y: 120 });
+		await until(async () => (await workspace()).blockCount === 1, 12_000, "block count");
+
+		// An edit on disk (as an agent would make) reaches both browsers.
+		writeFileSync(join(home, "canvas", `${note.id}.md`), "# Bulk select\n\nSelect many assets.\n\n- [x] Shift-click range\n");
+		await until(() => [a, b].every((c) => fragmentToMarkdown(c.doc.getXmlFragment(noteFragmentName(note.id))).includes("[x] Shift-click")), 12_000, "disk edit");
+	});
+
+	test("events reach subscribers of the workspace channel; presence lists who is here", async () => {
+		const socketA = hub(alex);
+		const socketB = hub(hannah);
+		const seenByA: HubEvent[] = [];
+		const seenByB: HubEvent[] = [];
+		let readyA = false;
+		let readyB = false;
+		socketA.subscribe(`ws:${wsId}`, (e) => seenByA.push(e), { onReady: () => (readyA = true) });
+		socketB.subscribe(`ws:${wsId}`, (e) => seenByB.push(e), { onReady: () => (readyB = true) });
+		await until(() => readyA && readyB, 12_000, "subscribed");
+
+		const present = (seen: HubEvent[]) => ((seen.filter((e) => e.name === "presence").at(-1)?.payload as { people: { name: string }[] } | undefined)?.people ?? []).map((p) => p.name);
+		// Arriving, each is told who is already here: nobody yet.
+		await until(() => seenByB.some((e) => e.name === "presence"), 12_000, "the list on arrival");
+		expect(present(seenByB)).toEqual([]);
+
+		socketA.sendPresence({ workspaceId: wsId, view: "canvas", cursor: { x: 10, y: 20 } });
+		await until(() => present(seenByB).length === 1, 12_000, "presence");
+		expect(present(seenByB)).toEqual(["Alex Kim"]);
+		// The announcer gets the list too, so a tab knows it is counted.
+		await until(() => present(seenByA).length === 1, 12_000, "own presence");
+
+		const saved = await alex.json<{ sha: string | null }>(`/v1/workspaces/${wsId}/history/save`, { json: { message: "First note" } });
+		expect(saved.sha).toMatch(/^[0-9a-f]{40}$/);
+		await until(() => seenByB.some((e) => e.name === "history.changed"), 12_000, "history event");
+
+		socketA.stop();
+		await until(() => (seenByB.filter((e) => e.name === "presence").at(-1)!.payload as { people: unknown[] }).people.length === 0, 12_000, "presence cleared");
+	});
+
+	test("subscriptions are authorised one by one; a foreign origin cannot connect", async () => {
+		const socket = hub(mallory);
+		const errors: string[] = [];
+		for (const channel of [`ws:${wsId}`, `org:${orgId}`, `user:${alex.id}`, `doc:${docIds.workspace(wsId)}`, `doc:ctr:${wsId}:../..`]) {
+			socket.subscribe(channel, () => {}, { onError: (code) => errors.push(`${channel}:${code}`) });
+		}
+		await until(() => errors.length === 5, 12_000, "all refused");
+		expect(errors.every((e) => e.endsWith(":forbidden"))).toBe(true);
+
+		const foreign = hub(alex, "http://evil.example");
+		await Bun.sleep(300);
+		expect(foreign.status).not.toBe("open");
+		const anonymous = new HubSocket({ url: `${stack.url.replace("http", "ws")}/ws`, headers: { origin: ORIGIN }, backoffMinMs: 50 });
+		anonymous.start();
+		sockets.push(anonymous);
+		await Bun.sleep(300);
+		expect(anonymous.status).not.toBe("open");
+	});
+
+	test("a runner cannot speak for a workspace it does not host", async () => {
+		const before = (await workspace()).blockCount;
+		const theirOrg = (await mallory.json<{ orgs: { id: string }[] }>("/v1/orgs")).orgs[0]!.id;
+		const rogue = await stack.startRunner(mallory, theirOrg, "rogue");
+		rogue.test.runner.api.emit("canvas.dirty", { workspaceId: wsId, container: null, changes: ["Hacked"], blocks: 999 });
+		rogue.test.runner.api.emit("history.changed", { workspaceId: wsId, container: null, head: "f".repeat(40) });
+		expect(rogue.test.runner.api.call("storage.sign", { workspaceId: wsId, items: [{ op: "get", path: "manifest.json" }] })).rejects.toMatchObject({ code: "forbidden" });
+		await Bun.sleep(200);
+		const after = await workspace();
+		expect(after.blockCount).toBe(before);
+		expect(after.head).not.toBe("f".repeat(40));
+	});
+});
+
+describe("sharing", () => {
+	test("org-wide view access makes members read-only until they are granted edit", async () => {
+		expect((await workspace(hannah)).role).toBe("editor");
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { orgAccess: "view" } });
+		expect((await workspace(hannah)).role).toBe("viewer");
+		expect((await hannah.request(`/v1/workspaces/${wsId}/history/save`, { json: {} })).status).toBe(403);
+		expect((await hannah.request(`/v1/workspaces/${wsId}/terminals`, { json: {} })).status).toBe(403);
+		expect((await hannah.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { name: "Mine" } })).status).toBe(403);
+
+		// A viewer's document edits are dropped by the API and never reach the runner.
+		const viewer = await openDoc(hannah, docIds.workspace(wsId));
+		const editor = await openDoc(alex, docIds.workspace(wsId));
+		addBlock(viewer.doc, { type: "link", x: 0, y: 0, title: "Sneaky", url: "https://example.com" });
+		await Bun.sleep(400);
+		expect(readBlocks(editor.doc).some((b) => b.type === "link")).toBe(false);
+		expect(readdirSync(join(home, ".horus", "canvas")).length).toBe(1);
+
+		const share = await alex.json<{ members: { userId: string; role: string; explicit: boolean }[] }>(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } });
+		expect(share.members.find((m) => m.userId === hannah.id)).toMatchObject({ role: "editor", explicit: true });
+		expect((await workspace(hannah)).role).toBe("editor");
+
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { orgAccess: "none" } });
+		await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: null } });
+		expect((await hannah.request(`/v1/workspaces/${wsId}`)).status).toBe(404);
+		expect((await hannah.json<{ workspaces: unknown[] }>(`/v1/orgs/${orgId}/workspaces`)).workspaces).toEqual([]);
+		// Members cannot grant themselves access; another org's user id is not accepted.
+		expect((await hannah.request(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } })).status).toBe(404);
+		expect((await alex.request(`/v1/workspaces/${wsId}/share/members/${mallory.id}`, { method: "PUT", json: { role: "editor" } })).status).toBe(404);
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { orgAccess: "edit" } });
+	});
+
+	test("sharing by email grants an existing member, and invites someone new with the role attached", async () => {
+		expect(await alex.json(`/v1/workspaces/${wsId}/share/invite`, { json: { email: "hannah@northport.dev", role: "viewer" } })).toMatchObject({ outcome: "granted" });
+		expect((await workspace(hannah)).role).toBe("viewer");
+		const invited = await alex.json<{ outcome: string; url: string }>(`/v1/workspaces/${wsId}/share/invite`, { json: { email: "sam@northport.dev", role: "viewer" } });
+		expect(invited.outcome).toBe("invited");
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { orgAccess: "none" } });
+		const sam = await stack.signUp("sam@northport.dev", "Sam Ortiz");
+		await sam.json(`/v1/invites/${invited.url.split("/invite/")[1]}/accept`, { method: "POST", json: {} });
+		expect((await workspace(sam)).role).toBe("viewer");
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { orgAccess: "edit" } });
+		await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: null } });
+	});
+});
+
+describe("history, files and terminals over HTTP", () => {
+	test("history lists commits and unsaved changes; revert restores the canvas", async () => {
+		const editor = await openDoc(alex, docIds.workspace(wsId));
+		const before = await alex.json<{ head: string; commits: { sha: string; message: string; isHead: boolean }[] }>(`/v1/workspaces/${wsId}/history`);
+		expect(before.commits[0]).toMatchObject({ message: "First note", isHead: true });
+
+		addBlock(editor.doc, { type: "link", x: 300, y: 300, title: "Temporary", url: "https://example.com" });
+		await until(async () => (await alex.json<{ dirty: string[] }>(`/v1/workspaces/${wsId}/history`)).dirty.includes("Added Temporary"), 12_000, "dirty");
+		await alex.json(`/v1/workspaces/${wsId}/history/save`, { json: {} });
+		const reverted = await alex.json<{ sha: string }>(`/v1/workspaces/${wsId}/history/${before.head}/revert`, { json: {} });
+		expect(reverted.sha).toMatch(/^[0-9a-f]{40}$/);
+		await until(() => !readBlocks(editor.doc).some((b) => b.type === "link"), 12_000, "revert reaches the browser");
+		expect((await alex.request(`/v1/workspaces/${wsId}/history/--help/revert`, { json: {} })).status).toBe(400);
+	});
+
+	test("without a bucket, uploads are relayed to the runner; files are served as inert downloads unless they are images", async () => {
+		const ticket = await alex.json<{ id: string; mode: string; url: string; path: string }>(`/v1/workspaces/${wsId}/uploads`, { json: { name: "../../Hannah's sketch (1).png", size: 4, contentType: "image/png" } });
+		expect(ticket.mode).toBe("relay");
+		expect(ticket.path).toMatch(/^uploads\/[a-z0-9]{8}-Hannah-s-sketch-1-\.png$/);
+		const put = await fetch(ticket.url, { method: "PUT", headers: { origin: ORIGIN, cookie: alex.cookie }, body: new Uint8Array([137, 80, 78, 71]) });
+		expect(put.status).toBe(200);
+		expect([...readFileSync(join(home, ticket.path))]).toEqual([137, 80, 78, 71]);
+		// Someone else cannot finish or reuse the ticket.
+		expect((await fetch(ticket.url, { method: "PUT", headers: { origin: ORIGIN, cookie: hannah.cookie }, body: "x" })).status).toBe(404);
+
+		const image = await alex.request(`/v1/workspaces/${wsId}/file?path=${encodeURIComponent(ticket.path)}`);
+		expect(image.headers.get("content-type")).toBe("image/png");
+		expect(image.headers.get("x-content-type-options")).toBe("nosniff");
+		writeFileSync(join(home, "uploads", "page.html"), "<script>alert(1)</script>");
+		const html = await alex.request(`/v1/workspaces/${wsId}/file?path=uploads/page.html`);
+		expect(html.headers.get("content-disposition")).toStartWith("attachment");
+		expect(html.headers.get("content-security-policy")).toContain("sandbox");
+		expect((await alex.request(`/v1/workspaces/${wsId}/file?path=../../../etc/passwd`)).status).toBe(400);
+	});
+
+	test("with a bucket, the browser uploads straight to it and the runner pulls the file in", async () => {
+		await alex.json(`/v1/orgs/${orgId}/storage`, { method: "PUT", json: { kind: "r2", endpoint: s3.url, bucket: s3.bucket, accessKeyId: "key", secretAccessKey: "secret" } });
+		const ticket = await alex.json<{ id: string; mode: string; url: string; path: string }>(`/v1/workspaces/${wsId}/uploads`, { json: { name: "notes.pdf", size: 5, contentType: "application/pdf" } });
+		expect(ticket.mode).toBe("bucket");
+		expect(new URL(ticket.url).origin).toBe(s3.url);
+		expect((await fetch(ticket.url, { method: "PUT", body: "hello" })).status).toBe(200);
+		const done = await alex.json<{ path: string; size: number }>(`/v1/workspaces/${wsId}/uploads/${ticket.id}/complete`, { method: "POST", json: {} });
+		expect(done).toEqual({ path: ticket.path, size: 5 });
+		expect(readFileSync(join(home, ticket.path), "utf8")).toBe("hello");
+
+		// The runner's own sync now reaches the bucket through URLs the API signs, and a read-only snapshot is available.
+		await stack.api.deps.links.call(runner.runnerId, "sync.now", { workspaceId: wsId });
+		const prefix = `orgs/${orgId}/workspaces/${wsId}/`;
+		expect(s3.objects.has(`${prefix}manifest.json`)).toBe(true);
+		expect(s3.objects.has(`${prefix}files/.horus/snapshot.json`)).toBe(true);
+		const snapshot = await alex.json<{ url: string }>(`/v1/workspaces/${wsId}/snapshot`);
+		const body = (await (await fetch(snapshot.url)).json()) as { blocks: unknown[]; notes: Record<string, string> };
+		expect(body.blocks.length).toBe(1);
+		expect(Object.values(body.notes)[0]).toContain("Bulk select");
+		await until(async () => (await alex.json<{ lastSyncedAt: string | null }>(`/v1/workspaces/${wsId}`)).lastSyncedAt !== null, 12_000, "lastSyncedAt");
+	});
+
+	test("a terminal runs in the workspace home and is shared by its editors", async () => {
+		const term = await alex.json<{ id: string; title: string }>(`/v1/workspaces/${wsId}/terminals`, { json: {} });
+		expect(term.title).toBe("workspace");
+		expect((await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/terminals`, { json: {} })).id).toBe(term.id);
+
+		const url = `${stack.url.replace("http", "ws")}/ws/terminals/${term.id}?cols=100&rows=30`;
+		const denied = new WebSocket(url, { headers: { cookie: mallory.cookie, origin: ORIGIN } } as never);
+		let deniedOpen = false;
+		denied.addEventListener("open", () => (deniedOpen = true));
+
+		const ws = new WebSocket(url, { headers: { cookie: alex.cookie, origin: ORIGIN } } as never);
+		let output = "";
+		ws.addEventListener("message", (e) => {
+			const chunk = JSON.parse(String(e.data)) as { type: string; data?: string };
+			if (chunk.type === "output" && chunk.data) output += Buffer.from(chunk.data, "base64").toString("utf8");
+		});
+		await until(() => ws.readyState === WebSocket.OPEN, 12_000, "terminal socket");
+		ws.send(JSON.stringify({ type: "input", data: "pwd; ls; stty size; echo OK-$((1+1))\n" }));
+		await until(() => output.includes("OK-2"), 8000, "terminal output");
+		expect(output).toContain(home);
+		expect(output).toContain("canvas");
+		expect(output).toContain("30 100");
+		expect(deniedOpen).toBe(false);
+		ws.close();
+
+		expect((await alex.request(`/v1/workspaces/${wsId}/terminals/${term.id}`, { method: "DELETE" })).status).toBe(200);
+		expect((await alex.json<{ terminals: unknown[] }>(`/v1/workspaces/${wsId}/terminals`)).terminals).toEqual([]);
+	});
+});
+
+describe("runner offline and archive", () => {
+	test("while the runner is away the workspace refuses edits but stays readable from storage", async () => {
+		await runner.test.runner.stop();
+		await until(async () => (await workspace()).runner?.online === false, 12_000, "offline");
+		for (const [path, init] of [
+			[`/v1/workspaces/${wsId}/history`, undefined],
+			[`/v1/workspaces/${wsId}/history/save`, { json: {} }],
+			[`/v1/workspaces/${wsId}/uploads`, { json: { name: "a.txt", size: 1 } }],
+			[`/v1/workspaces/${wsId}/terminals`, { json: {} }],
+		] as const) {
+			const res = await alex.request(path, init);
+			expect(res.status).toBe(409);
+			expect(((await res.json()) as { code: string }).code).toBe("runner_offline");
+		}
+		expect((await alex.json<{ url: string | null }>(`/v1/workspaces/${wsId}/snapshot`)).url).toContain(s3.url);
+		const archived = await alex.json<{ status: string }>(`/v1/workspaces/${wsId}/archive`, { method: "POST", json: {} });
+		expect(archived.status).toBe("archived");
+		expect((await alex.json<{ workspaces: unknown[] }>(`/v1/orgs/${orgId}/workspaces`)).workspaces).toEqual([]);
+		expect((await alex.json<{ workspaces: unknown[] }>(`/v1/orgs/${orgId}/workspaces?archived=true`)).workspaces.length).toBe(1);
+		expect((await hannah.request(`/v1/workspaces/${wsId}`, { method: "DELETE" })).status).toBe(403);
+		expect((await alex.request(`/v1/workspaces/${wsId}`, { method: "DELETE" })).status).toBe(200);
+	});
+});

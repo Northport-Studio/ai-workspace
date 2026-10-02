@@ -77,6 +77,10 @@ export type GitStatus = z.infer<typeof GitStatus>;
 const Empty = z.object({});
 const OkResult = z.object({ ok: z.literal(true) });
 
+/** A canvas document: the workspace's, or one container's. */
+export const DocRef = z.object({ workspaceId: z.string(), container: z.string().nullable().default(null) });
+export type DocRef = z.infer<typeof DocRef>;
+
 export const BoxRef = z.object({ workspaceId: z.string(), container: z.string().optional() });
 export type BoxRef = z.infer<typeof BoxRef>;
 
@@ -96,7 +100,7 @@ export const runnerMethods = {
 	),
 	"fs.stat": defineMethod(z.object({ root: RootRef, path: z.string() }), z.object({ exists: z.boolean(), entry: FsEntry.nullable() })),
 	"fs.read": defineMethod(
-		z.object({ root: RootRef, path: z.string(), maxBytes: z.number().int().optional() }),
+		z.object({ root: RootRef, path: z.string(), maxBytes: z.number().int().optional(), encoding: z.enum(["auto", "base64"]).default("auto") }),
 		z.object({ content: z.string(), encoding: z.enum(["utf8", "base64"]), size: z.number(), truncated: z.boolean() }),
 	),
 	"fs.write": defineMethod(z.object({ root: RootRef, path: z.string(), content: z.string(), encoding: z.enum(["utf8", "base64"]).default("utf8") }), z.object({ size: z.number() })),
@@ -120,6 +124,23 @@ export const runnerMethods = {
 	"git.revert": defineMethod(z.object({ root: RootRef, sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
 	"git.discard": defineMethod(z.object({ root: RootRef, paths: z.array(z.string()) }), OkResult),
 	"git.push": defineMethod(z.object({ root: RootRef, auth: GitAuth, branch: z.string().optional() }), z.object({ branch: z.string() })),
+
+	/** Full state of a canvas document, creating it from the files on disk when it has never been opened. */
+	"doc.load": defineMethod(DocRef, z.object({ state: z.string(), /** Built from files just now: the runner had no saved document state. */ fresh: z.boolean() })),
+	/** Applies a Yjs update (base64) from the API's replica. `author` is who made the edit, for autosave commits. */
+	"doc.apply": defineMethod(DocRef.extend({ update: z.string(), author: GitAuthor.optional() }), OkResult),
+	/** Replaces the runner's document with the API's live replica (used when the runner lost its saved state while people were editing). */
+	"doc.adopt": defineMethod(DocRef.extend({ state: z.string() }), OkResult),
+	/** Writes pending document changes to files and commits them. */
+	"history.save": defineMethod(DocRef.extend({ message: z.string().optional(), author: GitAuthor }), z.object({ sha: z.string().nullable() })),
+	/** Restores the canvas to a past commit as one new commit and reloads the document from the files. */
+	"history.restore": defineMethod(DocRef.extend({ sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
+	"history.status": defineMethod(DocRef, z.object({ head: z.string().nullable(), dirty: z.array(z.string()) })),
+
+	/** Refills a freshly provisioned home from the org bucket (after moving the workspace to this runner). */
+	"workspace.restore": defineMethod(z.object({ workspaceId: z.string() }), z.object({ files: z.number().int() })),
+	"workspace.archive": defineMethod(z.object({ workspaceId: z.string() }), OkResult),
+	"workspace.remove": defineMethod(z.object({ workspaceId: z.string() }), OkResult),
 
 	"storage.pull": defineMethod(z.object({ root: RootRef, path: z.string(), url: z.string() }), z.object({ size: z.number() })),
 	"sync.now": defineMethod(z.object({ workspaceId: z.string() }), z.object({ uploaded: z.number().int(), bytes: z.number() })),
@@ -164,7 +185,9 @@ export const runnerEvents = {
 	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),
 	"git.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), repo: z.string().nullable() }),
-	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), changes: z.array(z.string()) }),
+	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), changes: z.array(z.string()), blocks: z.number().int() }),
+	/** A document changed on the runner (a file was edited on disk). Base64 Yjs update. */
+	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), update: z.string() }),
 	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), head: z.string() }),
 	"sync.done": z.object({ workspaceId: z.string(), at: z.string(), uploaded: z.number().int() }),
 } as const;

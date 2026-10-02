@@ -2,7 +2,9 @@ import { createApp } from "./app.ts";
 import { createDb, resolveDatabaseUrl, type DbHandle } from "./db/client.ts";
 import { createDeps, type AppDeps } from "./deps.ts";
 import { loadEnv, type Env } from "./env.ts";
+import { hubRoute } from "./ws/hub.ts";
 import { runnerLinkRoute } from "./ws/runner-link.ts";
+import { terminalRoute } from "./ws/terminal.ts";
 import { websocketHandlers, type WsData } from "./ws/router.ts";
 
 export interface BootOptions {
@@ -27,7 +29,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 
 	const deps = createDeps(env, dbHandle.db);
 	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));
-	deps.wsRoutes.push(runnerLinkRoute(deps));
+	deps.wsRoutes.push(runnerLinkRoute(deps), terminalRoute(deps), hubRoute(deps));
 	const app = createApp(deps);
 
 	const server = Bun.serve<WsData>({

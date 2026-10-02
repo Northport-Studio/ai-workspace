@@ -1,0 +1,36 @@
+<script lang="ts">
+	import { untrack } from "svelte";
+	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
+	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
+	import { useSession } from "#lib/state/workspace.svelte.ts";
+
+	const session = useSession();
+	let canvas = $state.raw<CanvasState | null>(null);
+
+	// The server decides at subscription time whether a document accepts edits from this person.
+	const viewer = $derived(session.workspace?.role === "viewer");
+
+	// One canvas for as long as this page is up (the layout only renders it for a ready workspace),
+	// opened again when the person's right to edit changes so the document is joined with the new right.
+	$effect(() => {
+		void viewer;
+		const state = untrack(() => new CanvasState(session.canvasHost));
+		canvas = state;
+		const release = untrack(() => {
+			session.setView("canvas");
+			return session.bindCanvas({ select: (ids) => state.select(ids), titleOf: (block) => state.titleOf(block) });
+		});
+		return () => {
+			release();
+			state.destroy();
+			canvas = null;
+		};
+	});
+</script>
+
+<div class="relative min-h-0 min-w-0 flex-1" data-view="canvas">
+	<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
+	{#key canvas}
+		{#if canvas}<WorkspaceCanvas {canvas} />{/if}
+	{/key}
+</div>

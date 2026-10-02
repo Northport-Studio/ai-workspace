@@ -48,12 +48,19 @@ export interface RunnerStreamHandle {
 	onEnd(listener: (info: { code?: number; error?: string }) => void): void;
 }
 
+/** How many chunks a stream keeps for a listener that has not been attached yet. */
+const EARLY_CHUNKS_MAX = 64;
+
 interface OpenStream {
 	runnerId: string;
 	data: ((chunk: unknown) => void)[];
 	end: ((info: { code?: number; error?: string }) => void)[];
 	seq: number;
 	closed: boolean;
+	/** Chunks that arrived before anyone listened: a runner handler may write while the stream is still opening (a terminal replays its scrollback on attach). */
+	early: unknown[];
+	/** How the runner ended the stream, when that happened before anyone listened. */
+	ended: { code?: number; error?: string } | null;
 }
 
 type ApiHandler<M extends ApiMethod> = (
@@ -168,7 +175,7 @@ export class LinkRegistry {
 		if (!conn) throw new RunnerCallError("runner_offline", "The runner for this workspace is offline.");
 		// The stream is registered under its id before the request leaves, so no early chunk is lost.
 		const sid = `a${this.nextId++}`;
-		const state: OpenStream = { runnerId, data: [], end: [], seq: 0, closed: false };
+		const state: OpenStream = { runnerId, data: [], end: [], seq: 0, closed: false, early: [], ended: null };
 		this.streams.set(sid, state);
 		try {
 			await this.request(runnerId, method, params, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, sid);
@@ -188,8 +195,14 @@ export class LinkRegistry {
 				this.streams.delete(sid);
 				this.connections.get(runnerId)?.socket.send({ type: "stream.end", sid });
 			},
-			onData: (listener) => state.data.push(listener),
-			onEnd: (listener) => state.end.push(listener),
+			onData: (listener) => {
+				state.data.push(listener);
+				for (const chunk of state.early.splice(0)) listener(chunk);
+			},
+			onEnd: (listener) => {
+				state.end.push(listener);
+				if (state.ended) listener(state.ended);
+			},
 		};
 	}
 
@@ -238,7 +251,11 @@ export class LinkRegistry {
 			}
 			case "stream.data": {
 				const stream = this.streams.get(message.sid);
-				if (stream?.runnerId === runnerId) for (const l of stream.data) l(message.chunk);
+				if (stream?.runnerId !== runnerId) return;
+				if (stream.data.length === 0) {
+					// Nobody is listening yet (the open request has not returned): keep a bounded backlog for the first listener.
+					if (stream.early.length < EARLY_CHUNKS_MAX) stream.early.push(message.chunk);
+				} else for (const l of stream.data) l(message.chunk);
 				return;
 			}
 			case "stream.end": {
@@ -246,7 +263,8 @@ export class LinkRegistry {
 				if (stream?.runnerId !== runnerId) return;
 				this.streams.delete(message.sid);
 				stream.closed = true;
-				for (const l of stream.end) l({ code: message.code, error: message.error });
+				stream.ended = { code: message.code, error: message.error };
+				for (const l of stream.end) l(stream.ended);
 				return;
 			}
 			case "event": {

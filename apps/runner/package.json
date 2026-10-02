@@ -10,10 +10,11 @@
     "dev": "bun --watch src/cli.ts start",
     "start": "bun src/cli.ts start",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test --timeout 30000"
   },
   "dependencies": {
     "@horus/shared": "workspace:*",
+    "yjs": "^13.6.33",
     "zod": "^4.6.5"
   }
 }

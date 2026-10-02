@@ -69,7 +69,7 @@ export const channels = {
 
 export const BinaryKind = { sync: 0, awareness: 1 } as const;
 
-export function encodeBinaryFrame(kind: number, docId: string, payload: Uint8Array): Uint8Array {
+export function encodeBinaryFrame(kind: number, docId: string, payload: Uint8Array): Uint8Array<ArrayBuffer> {
 	const id = new TextEncoder().encode(docId);
 	if (id.length > 255) throw new Error("doc id too long");
 	const out = new Uint8Array(2 + id.length + payload.length);
