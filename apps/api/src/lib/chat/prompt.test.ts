@@ -64,6 +64,13 @@ describe("prompts", () => {
 
 		const work = buildPrompt({ ...base, repos, container: { ...container, status: "ready", spec: "# Bulk select\n\n- [ ] Works" }, mode: "implement", context: none, history: [], message: "" });
 		expect(work).toContain("<spec>\n# Bulk select");
+		// The spec points at things; every container turn says how to read that, and where the things are.
+		for (const prompt of [draft, work]) {
+			expect(prompt).toContain("`[[kind:target]](label)`");
+			expect(prompt).toContain("`.yard/canvas/<id>.json`");
+			expect(prompt).toContain("the repository checked out at `<slug>/`");
+		}
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Hi" })).not.toContain("[[kind:target]]");
 		expect(work).toContain("tick it in spec.md");
 	});
 });

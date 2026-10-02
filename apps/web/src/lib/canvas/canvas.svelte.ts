@@ -27,7 +27,7 @@ import {
 	type CanvasSnapshot,
 	type NewBlock,
 } from "@yard/shared/canvas";
-import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
+import { applyMarkdownToFragment, fragmentToMarkdown, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
 import { avatarColor, linkEdgePath, sourceEdgePath, type BlockAction, type CanvasEdge, type CanvasMode, type ContextBoxItem, type LinkedBlock, type ResizeGrip } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
@@ -114,7 +114,8 @@ export function formatBytes(bytes: number | undefined): string {
 }
 
 const plainLine = (line: string): string =>
-	line
+	// A reference reads as its label.
+	referencesAsText(line)
 		.replace(/^\s*(#{1,6}\s+|>\s+|[-*]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/, "")
 		.replace(/(\*\*|__|~~|`)/g, "")
 		// Links, and the images and files a note holds, read as their text.

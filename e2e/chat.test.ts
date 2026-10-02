@@ -420,6 +420,69 @@ describe("the workspace chat", () => {
 	);
 
 	test(
+		"a file the agent names in its reply or changes in a step is a link that opens it; names that are not files stay as they are",
+		journey("chat-file-links", pages, async () => {
+			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
+			const links = (reply: ReturnType<Page["locator"]>) => reply.locator("a[data-file-link]");
+			const openFile = (page: Page, scope: string) => page.locator(`[data-file-workbench='${scope}'] [role='treeitem'][aria-selected='true']`);
+			// The editor draws spaces as non-breaking ones.
+			const editorText = async (page: Page) => (await page.locator("[data-file-workbench] [data-code-editor][data-ready='true'] .view-lines").innerText()).replace(/\u00a0/g, " ");
+
+			// The workspace chat: files of the workspace home.
+			await alex.goto(base, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+			await send(alex, "@@write notes/release.md\n# Release notes\n\nSecond.\n\nBulk select shipped.\n@@end\n@@say `notes/release.md` now exists, the last line is `./notes/release.md:5`. I did not run `npm test` and there is no `notes/missing.md`.");
+			const reply = alex.locator("[data-chat-message='agent']").filter({ hasText: "the last line is" }).last();
+			await until("the file names become links", () => links(reply).allInnerTexts(), (names) => names.length === 2, 20_000);
+			expect(await links(reply).allInnerTexts()).toEqual(["notes/release.md", "./notes/release.md:5"]);
+			// Everything else in code is still just code.
+			expect(await reply.locator("code").allInnerTexts()).toEqual(["notes/release.md", "./notes/release.md:5", "npm test", "notes/missing.md"]);
+			expect(await links(reply).first().getAttribute("href")).toBe(`${e2e.path("/:org/w/:workspace")}/files?path=notes%2Frelease.md`);
+			// The step that wrote it links to it as well.
+			const steps = alex.locator("[data-chat-activity]").last();
+			await steps.locator("button").click();
+			await steps.locator("a[data-file-link]", { hasText: "Wrote release.md" }).waitFor(T);
+
+			await links(reply).first().click();
+			await alex.waitForURL(/\/files\?path=notes%2Frelease\.md$/, T);
+			await until("the file is open", () => openFile(alex, "workspace").innerText().catch(() => ""), (name) => name.includes("release.md"), 20_000);
+			await until("its contents are shown", () => editorText(alex).catch(() => ""), (text) => text.includes("Release notes"), 20_000);
+			// The chat is still there (it belongs to the workspace): the link with a line puts the caret on that line.
+			await links(reply).nth(1).click();
+			await alex.waitForURL(/\/files\?path=notes%2Frelease\.md&line=5$/, T);
+			await until("the caret is on line 5", () => alex.locator("[data-code-editor] .active-line-number").innerText().catch(() => ""), (line) => line.trim() === "5");
+
+			// A container's chat: its own files, and its worktrees under the repository's name.
+			const container = e2e.seeded.container!;
+			await alex.goto(`${base}/c/${container.slug}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR}[data-chat-status='idle'] textarea:not([disabled])`, T);
+			await until("the container's chat is shown", () => alex.locator("[data-chat-scope]").innerText(), (text) => text.includes("container agent"));
+			await send(alex, "@@write test.md\n# Test\n\nMade by the agent.\n@@end\n@@append atlas/yard-notes.md A note in the worktree.\n@@say test.md now exists at the root of the task directory, laid out as the spec describes. The worktree has `atlas/yard-notes.md`, and `example.com` is not a file.");
+			const made = alex.locator("[data-chat-message='agent']").filter({ hasText: "now exists at the root of the task directory" }).last();
+			await until("the file names become links", () => links(made).allInnerTexts(), (names) => names.length === 2, 20_000);
+			// A bare `test.md` in the sentence is the file, not a web address.
+			expect(await links(made).allInnerTexts()).toEqual(["test.md", "atlas/yard-notes.md"]);
+			expect(await links(made).first().getAttribute("href")).toBe(`${e2e.path("/:org/w/:workspace")}/c/${container.slug}?tab=files&path=test.md`);
+			expect(await links(made).nth(1).getAttribute("href")).toBe(`${e2e.path("/:org/w/:workspace")}/c/${container.slug}?tab=files&root=atlas&path=yard-notes.md`);
+			expect(await made.locator("a:not([data-file-link])").count()).toBe(0);
+
+			await links(made).first().click();
+			await alex.waitForURL(/\?tab=files&path=test\.md$/, T);
+			await until("the container's file is open", () => openFile(alex, "container").innerText().catch(() => ""), (name) => name.includes("test.md"), 20_000);
+			await until("its contents are shown", () => editorText(alex).catch(() => ""), (text) => text.includes("Made by the agent."), 20_000);
+			// From the Files tab the other link switches to the worktree and opens the file there.
+			await links(made).nth(1).click();
+			await alex.waitForURL(/\?tab=files&root=atlas&path=yard-notes\.md$/, T);
+			await until("the worktree's file is open", () => openFile(alex, "worktree").innerText().catch(() => ""), (name) => name.includes("yard-notes.md"), 20_000);
+			await until("its contents are shown", () => editorText(alex).catch(() => ""), (text) => text.includes("A note in the worktree."), 20_000);
+
+			await alex.goto(base, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+		}),
+		120_000,
+	);
+
+	test(
 		"a viewer can read the chat but not write",
 		journey("chat-viewer", pages, async () => {
 			await setRole(e2e, "hannah", "viewer");

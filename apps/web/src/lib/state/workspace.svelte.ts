@@ -11,7 +11,7 @@ import { hub } from "#lib/realtime/hub.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
 import { HistoryState } from "./history.svelte.ts";
-import { WorkspaceLayout } from "./layout.svelte.ts";
+import { OVERLAY_BELOW, WorkspaceLayout } from "./layout.svelte.ts";
 import { errorText } from "./nav.ts";
 import { toasts } from "./toasts.svelte.ts";
 
@@ -76,8 +76,8 @@ export class WorkspaceSession {
 	blockCount = $state(0);
 	/** The workspace's containers, kept live. Set once the row is known. */
 	containerState = $state.raw<ContainersState | null>(null);
-	/** "Create spec →" was pressed with these blocks selected: the dialog is open. */
-	specRequest = $state.raw<{ blocks: { id: string; label: string }[] } | null>(null);
+	/** "Create spec →" was pressed: the dialog is open with these blocks as context. `whole` when nothing was selected and they are the whole canvas. */
+	specRequest = $state.raw<{ blocks: { id: string; label: string }[]; whole: boolean } | null>(null);
 	/** A container whose deletion is waiting to be confirmed. */
 	deleteRequest = $state.raw<{ id: string; slug: string; title: string } | null>(null);
 	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
@@ -117,10 +117,9 @@ export class WorkspaceSession {
 	// (`session.createSpec = …`); the canvas host and the frame call through
 	// to whatever is here at the time.
 
-	/** "Create spec →" on the canvas selection. */
-	createSpec: (blockIds: string[]) => void = (blockIds) => {
-		const picked = new Set(blockIds);
-		this.specRequest = { blocks: this.selection.filter((block) => picked.has(block.id) && isContextual(block)).map((block) => ({ id: block.id, label: this.titleOf(block) || "Untitled" })) };
+	/** "Create spec →" on the canvas selection or, with nothing selected, on the whole canvas. */
+	createSpec: (blocks: Block[], whole?: boolean) => void = (blocks, whole = false) => {
+		this.specRequest = { blocks: blocks.filter(isContextual).map((block) => ({ id: block.id, label: this.titleOf(block) || "Untitled" })), whole };
 	};
 	/** A container block (or its sidebar row) was opened. `tab` is "files" or "git"; the canvas and spec otherwise. */
 	openContainer: (containerId: string, slug: string, tab?: string) => void = (_containerId, slug, tab) => void goto(`${this.containerHref(slug)}${tab ? `?tab=${tab}` : ""}`);
@@ -254,6 +253,7 @@ export class WorkspaceSession {
 		this.#id = ws.id;
 		this.history = new HistoryState(ws.id);
 		this.containerState = new ContainersState(ws.id);
+		this.containerState.onagentstart = () => this.showAgentWork();
 		hub.start();
 		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: () => this.#announce() }));
 
@@ -465,6 +465,17 @@ export class WorkspaceSession {
 		this.chat.draft = titles.length ? `About "${titles.join('", "')}": ` : "About this: ";
 	}
 
+	/**
+	 * This person just set an agent to work (created a container, pressed Start): the chat opens so they can
+	 * watch it. Once, when they do it: closing the chat while the agent runs keeps it closed, and nothing opens
+	 * for the other people here. Where the chat lies over the page (a small window) it would hide the spec
+	 * being written, so it stays closed there and "Show chat" shows that the agent is working instead.
+	 */
+	showAgentWork(): void {
+		if (this.layout.rightOpen || window.innerWidth < OVERLAY_BELOW) return;
+		this.layout.setRightOpen(true);
+	}
+
 	/** The chat the sidebar shows. Its composer (draft, context, attachments) lives on the controller. */
 	get chat(): ChatController {
 		return this.chats.for(this.chatScope);
@@ -512,7 +523,7 @@ export class WorkspaceSession {
 		fileUrl: (path) => session.fileUrl(path, container),
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
 		toast: (text, tone) => session.toast(text, tone),
-		createSpec: (ids) => session.createSpec(ids),
+		createSpec: (blocks, whole) => session.createSpec(blocks, whole),
 		openContainer: (id, slug) => session.openContainer(id, slug),
 		openTerminal: (slug) => session.openTerminal(slug),
 		askAbout: (ids) => session.askAbout(ids),

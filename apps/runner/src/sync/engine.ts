@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isValidContainerSlug } from "@yard/shared";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
@@ -68,12 +68,25 @@ export class SyncEngine {
 		}
 	}
 
-	/** Directories that are backed up file by file: workspace dirs, plus each container's own files (not its worktrees). */
+	/**
+	 * Directories that are backed up file by file: workspace dirs, plus each
+	 * container's own files — the spec, its canvas, and whatever an agent or a
+	 * person put beside them. Its worktrees are not: their work travels as git
+	 * branches.
+	 */
 	private trackedDirs(account: WorkspaceAccount): string[] {
 		const dirs: string[] = [...WORKSPACE_DIRS];
 		for (const name of readdirSync(account.home)) {
 			if (!isValidContainerSlug(name) || !statSync(join(account.home, name)).isDirectory()) continue;
-			for (const sub of ["spec.md", "canvas", ".yard"]) if (existsSync(join(account.home, name, sub))) dirs.push(join(name, sub));
+			// Only real containers: each has its own history repo.
+			if (!existsSync(join(account.home, name, ".git"))) continue;
+			for (const sub of readdirSync(join(account.home, name))) {
+				if (sub === ".git" || sub === "node_modules" || (sub.startsWith(".") && sub !== ".yard")) continue;
+				const path = join(account.home, name, sub);
+				const stat = lstatSync(path);
+				if (stat.isSymbolicLink() || (stat.isDirectory() && existsSync(join(path, ".git")))) continue;
+				dirs.push(join(name, sub));
+			}
 		}
 		return dirs;
 	}

@@ -80,6 +80,48 @@ export function listDir(root: string, relPath: string, options: { recursive: boo
 	return { entries, truncated };
 }
 
+/**
+ * Every file under a workspace or container directory, as relative paths:
+ * what is really there, whatever the history repo tracks. Nested checkouts
+ * (primary clones, a container's worktrees, a workspace's containers) are
+ * roots of their own and are left out, as are the paths in `skip`.
+ * Symlinks are listed and never followed.
+ */
+export function listFiles(root: string, options: { skip?: string[]; cap?: number } = {}): { files: string[]; truncated: boolean } {
+	const base = assertUnderRoot(root, "");
+	const cap = options.cap ?? 20_000;
+	const skip = new Set(options.skip ?? []);
+	const files: string[] = [];
+	let truncated = false;
+	const walk = (dir: string, rel: string) => {
+		let names: string[];
+		try {
+			names = readdirSync(dir).sort();
+		} catch {
+			return;
+		}
+		// Anything with its own `.git` below the root is another checkout.
+		if (rel !== "" && names.includes(".git")) return;
+		for (const name of names) {
+			if (truncated) return;
+			if (ALWAYS_SKIP.has(name)) continue;
+			const path = rel ? `${rel}/${name}` : name;
+			if (skip.has(path)) continue;
+			let dir0 = false;
+			try {
+				dir0 = lstatSync(join(dir, name)).isDirectory();
+			} catch {
+				continue;
+			}
+			if (dir0) walk(join(dir, name), path);
+			else if (files.length >= cap) truncated = true;
+			else files.push(path);
+		}
+	};
+	walk(base, "");
+	return { files, truncated };
+}
+
 export function statPath(root: string, relPath: string): FsEntry | null {
 	const abs = assertUnderRoot(root, relPath);
 	try {

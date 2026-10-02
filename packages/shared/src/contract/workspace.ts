@@ -33,6 +33,11 @@ export const Workspace = z
 		/** Latest history commit. */
 		head: z.string().nullable(),
 		lastSyncedAt: z.string().nullable(),
+		/**
+		 * The organization has a storage bucket this workspace is mirrored to. Without one the runner holds the
+		 * only copy: while it is offline nothing can be shown (no canvas copy, no images or files) or moved.
+		 */
+		storageConnected: z.boolean(),
 		archivedAt: z.string().nullable(),
 		updatedAt: z.string(),
 		createdAt: z.string(),

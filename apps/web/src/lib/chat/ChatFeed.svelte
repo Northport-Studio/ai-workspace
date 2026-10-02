@@ -3,7 +3,7 @@
 	import { stripChatQuestions } from "@yard/shared/chat";
 	import { Banner, Button, ChatActivity, ChatMessage, QuestionsCard, Spinner } from "@yard/shared/ui";
 	import AgentReply from "./AgentReply.svelte";
-	import type { ChatController } from "./chat.svelte.ts";
+	import type { ChatActivityDto, ChatController } from "./chat.svelte.ts";
 	import { activitySummary, clockTime, fileName } from "./feed.ts";
 
 	interface Props {
@@ -14,9 +14,13 @@
 		intro: string;
 		/** Sends the filled-in question form. */
 		onanswer: () => void;
+		/** Where a file named in a reply or a tool step leads, or null when it is not a file that exists. */
+		fileHref?: (text: string) => string | null;
+		/** A link to a file was followed (the router opens it). */
+		onfileopen?: () => void;
 	}
 
-	let { chat, me, intro, onanswer }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, onfileopen }: Props = $props();
 
 	/** How close to the end still counts as "at the bottom". */
 	const NEAR = 40;
@@ -101,11 +105,19 @@
 	}
 
 	const toggle = (id: string) => (expanded = { ...expanded, [id]: !expanded[id] });
+
+	/** Steps that read or changed a file carry its path: those open the file. */
+	const linked = (steps: ChatActivityDto[]) => (fileHref ? steps.map((step) => ((step.kind === "read" || step.kind === "edit") && step.detail ? { ...step, href: fileHref(step.detail) ?? undefined } : step)) : steps);
+
+	function clicked(event: MouseEvent) {
+		if (event.target instanceof Element && event.target.closest("a[data-file-link]")) onfileopen?.();
+	}
 </script>
 
 <div class="relative flex min-h-0 flex-1 flex-col">
 	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-auto [overflow-anchor:none]" data-chat-feed>
-		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]">
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the links inside are what is pressed; this only hears about it) -->
+		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" onclick={clicked}>
 			{#if chat.hasMore}
 				<button
 					type="button"
@@ -144,11 +156,11 @@
 					<div data-chat-message="system"><ChatMessage role="log" time={clockTime(message.createdAt)} text={message.text} /></div>
 				{:else}
 					{#if stripChatQuestions(message.text)}
-						<div data-chat-message="agent"><AgentReply text={message.text} /></div>
+						<div data-chat-message="agent"><AgentReply text={message.text} {fileHref} /></div>
 					{/if}
 					{#if message.activity.length > 0}
 						<div data-chat-activity>
-							<ChatActivity steps={message.activity} running={false} summary={activitySummary(message.activity)} open={!!expanded[message.id]} ontoggle={() => toggle(message.id)} />
+							<ChatActivity steps={linked(message.activity)} running={false} summary={activitySummary(message.activity)} open={!!expanded[message.id]} ontoggle={() => toggle(message.id)} />
 						</div>
 					{/if}
 					{#if message.cancelled}
@@ -186,7 +198,7 @@
 						<div data-chat-waiting><ChatMessage role="log" tone="accent" text="Queued · position {live.queuedPosition} on the runner" /></div>
 					{/if}
 					{#if live.text}
-						<div data-chat-streaming><AgentReply text={live.text} streaming /></div>
+						<div data-chat-streaming><AgentReply text={live.text} streaming {fileHref} /></div>
 					{/if}
 					{#if live.todos.length > 0}
 						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 font-mono text-[11px]" aria-label="The agent's plan">
@@ -201,7 +213,7 @@
 						</ul>
 					{/if}
 					{#if live.activity.length > 0}
-						<div data-chat-activity="live"><ChatActivity steps={live.activity} running open={!!expanded.live} ontoggle={() => toggle("live")} /></div>
+						<div data-chat-activity="live"><ChatActivity steps={linked(live.activity)} running open={!!expanded.live} ontoggle={() => toggle("live")} /></div>
 					{:else if !live.text && live.queuedPosition === null}
 						<div class="flex items-center gap-[8px] text-[12px] text-fg-4"><Spinner size={10} />{chat.stopping ? "Stopping…" : "Working…"}</div>
 					{/if}

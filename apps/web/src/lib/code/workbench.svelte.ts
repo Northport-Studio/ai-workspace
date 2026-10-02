@@ -51,6 +51,8 @@ export class WorkbenchState {
 	pendingPath = $state<string | null>(null);
 	/** The open file changed on disk while it had unsaved edits here. */
 	stale = $state(false);
+	/** A line the address asked for (a link in the chat), and the file it is in: the editor scrolls there. */
+	reveal = $state.raw<{ path: string; line: number } | null>(null);
 
 	#request = 0;
 	#timer: ReturnType<typeof setTimeout> | null = null;
@@ -110,15 +112,17 @@ export class WorkbenchState {
 	}
 
 	async loadFiles(): Promise<void> {
+		// The tree does not wait for the change badges: on a busy runner those take several git commands.
+		void unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: this.#params.path, query: { ...this.#params.query, target: "uncommitted" } } }))
+			// Not every root is a git checkout; without one there are simply no badges.
+			.catch(() => ({ files: [] }))
+			.then((changes) => {
+				this.#badges = new Map(changes.files.map((change) => [change.path, change.status === "A" || change.status === "U" ? "A" : change.status === "D" ? "D" : "M"]));
+			});
 		try {
-			const [list, changes] = await Promise.all([
-				unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: this.#params })),
-				// Not every root is a git checkout; without one there are simply no badges.
-				unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: this.#params.path, query: { ...this.#params.query, target: "uncommitted" } } })).catch(() => ({ files: [] })),
-			]);
+			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: this.#params }));
 			this.files = list.files;
 			this.truncated = list.truncated;
-			this.#badges = new Map(changes.files.map((change) => [change.path, change.status === "A" || change.status === "U" ? "A" : change.status === "D" ? "D" : "M"]));
 			this.listError = null;
 		} catch (err) {
 			if (this.files.length === 0) this.listError = (err as Error)?.message || "Could not list the files.";
@@ -134,6 +138,15 @@ export class WorkbenchState {
 
 	toggleDir(path: string): void {
 		if (!this.openDirs.delete(path)) this.openDirs.add(path);
+	}
+
+	/**
+	 * The address asks for a file (a link in the chat was followed): it opens, at `line` when one was given.
+	 * It does not wait for the list, and opens a file the list (cut off, or a moment old) does not have.
+	 */
+	show(path: string, line: number | null = null): void {
+		this.reveal = line ? { path, line } : null;
+		this.open(path);
 	}
 
 	/** A file was picked in the tree. With unsaved changes in the open one, the switch waits for `confirmSwitch`. */

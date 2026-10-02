@@ -16,7 +16,7 @@ import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot } from "./fs/jail.ts";
 import { isValidRepoSlug, repoDir, resolveRoot } from "./fs/layout.ts";
-import { ensureDir, listDir, movePath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
+import { ensureDir, listDir, listFiles, movePath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { Link, nullChannel } from "./link.ts";
@@ -203,6 +203,8 @@ export class Runner {
 		r.method("runner.info", () => this.capabilities());
 
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
+		// The sign-in sandbox has an account too, but it is not a workspace.
+		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => id !== "ws_agentlogin") }));
 		r.method("workspace.status", (p) => {
 			const account = this.accounts.lookup(p.workspaceId);
 			return { provisioned: !!account, account };
@@ -283,6 +285,13 @@ export class Runner {
 			return { commits: await this.gitOps.log(spec, root, p.limit, p.range) };
 		});
 		r.method("git.files", async (p) => {
+			// A workspace's or container's own directory is listed as it is on disk: its history repo tracks only the
+			// canvas and the spec, so asking git would hide what an agent or a person put next to them. No box is needed
+			// for that either. Clones and worktrees are listed by git, which knows what they ignore.
+			if (p.root.scope === "workspace" || p.root.scope === "container") {
+				const root = resolveRoot(this.account(p.root.workspaceId), p.root);
+				return listFiles(root, { skip: [".yard/docs", ".yard/run", ".yard/snapshot.json", ...(p.root.scope === "workspace" ? ["repos"] : [])] });
+			}
 			const { root, spec } = await this.rooted(p.root);
 			return this.gitOps.files(spec, root);
 		});

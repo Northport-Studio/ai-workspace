@@ -12,7 +12,7 @@
  */
 import { Fragment, type Node as PmNode, type NodeType } from "@tiptap/pm/model";
 import { Transform } from "@tiptap/pm/transform";
-import { baseName, isWebUrl } from "./schema.ts";
+import { baseName, isReferenceTarget, isWebUrl, referenceLabel, referenceOf, type Reference } from "./schema.ts";
 
 const ITEM_OF: Record<string, string> = { bulletList: "listItem", orderedList: "listItem", taskList: "taskItem" };
 
@@ -359,7 +359,8 @@ function textAs(piece: PmNode, kind: TextKind): PmNode {
 	const nodes = piece.type.schema.nodes as Record<string, NodeType>;
 	const schema = piece.type.schema;
 	if (kind === "codeBlock") {
-		const text = piece.textBetween(0, piece.content.size, "\n", (leaf) => (leaf.type.name === "hardBreak" ? "\n" : ""));
+		// Code holds text only: a mention stays as its label.
+		const text = piece.textBetween(0, piece.content.size, "\n", (leaf) => (leaf.type.name === "hardBreak" ? "\n" : leaf.type.name === "mention" ? referenceLabel(leaf.attrs) : ""));
 		return nodes.codeBlock!.create(null, text ? schema.text(text) : null);
 	}
 	const inline = inlineOf(piece);
@@ -456,6 +457,41 @@ export function toggleLinkCard(doc: PmNode, pos: number): BlockChange | null {
 	});
 }
 
+// ── References ────────────────────────────────────────────────────────────
+
+/** The node for a reference: a card of its own, or (`inline`) a chip for inside text. Null when the target is not allowed. */
+export function referenceNode(schema: PmNode["type"]["schema"], ref: Reference, inline = false): PmNode | null {
+	if (!isReferenceTarget(ref.kind, ref.target)) return null;
+	return schema.nodes[inline ? "mention" : "reference"]!.create({ kind: ref.kind, target: ref.target, title: ref.title.replace(/\s+/g, " ").trim() });
+}
+
+/** The reference of a paragraph that is nothing but one mention (white space aside): it can be shown as a card instead. */
+export function soleMention(node: PmNode): Reference | null {
+	if (node.type.name !== "paragraph") return null;
+	let found: PmNode | null = null;
+	let other = false;
+	node.forEach((child) => {
+		if (child.type.name === "mention" && !found) found = child;
+		else if (!child.isText || child.text!.trim() !== "") other = true;
+	});
+	return found && !other ? referenceOf(found) : null;
+}
+
+/** A reference card becomes a paragraph with that reference in it (text can then be written around it), and such a paragraph a card. */
+export function toggleReferenceCard(doc: PmNode, pos: number): BlockChange | null {
+	return attempt(() => {
+		const node = doc.nodeAt(pos);
+		const schema = doc.type.schema;
+		if (!node || doc.resolve(pos).depth !== 0) return null;
+		const ref = node.type.name === "reference" ? referenceOf(node) : soleMention(node);
+		if (!ref) return null;
+		const tr = new Transform(doc);
+		const chip = node.type.name === "reference" ? referenceNode(schema, ref, true) : null;
+		tr.replaceWith(pos, pos + node.nodeSize, chip ? schema.nodes.paragraph!.create(null, [chip, schema.text(" ")]) : referenceNode(schema, ref)!);
+		return { tr, pos };
+	});
+}
+
 /** A few words that say which block this is: the drag ghost, the title of a note made from it. */
 export function blockLabel(node: PmNode): string {
 	switch (node.type.name) {
@@ -464,10 +500,13 @@ export function blockLabel(node: PmNode): string {
 			return String(node.attrs.title || baseName(String(node.attrs.path ?? ""))) || "Attachment";
 		case "noteLink":
 			return String(node.attrs.title || node.attrs.url || "Link");
+		case "reference":
+			return referenceLabel(node.attrs);
 		case "horizontalRule":
 			return "Divider";
 		default: {
-			const text = node.textBetween(0, node.content.size, " ", " ").replace(/\s+/g, " ").trim();
+			// A mention reads as its label.
+			const text = node.textBetween(0, node.content.size, " ", (leaf) => (leaf.type.name === "mention" ? referenceLabel(leaf.attrs) : " ")).replace(/\s+/g, " ").trim();
 			return text ? (text.length > 60 ? `${text.slice(0, 59)}…` : text) : "Empty block";
 		}
 	}

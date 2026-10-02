@@ -89,6 +89,25 @@ applied as a single ProseMirror transaction, and between a note and the
 canvas (`apps/web/src/lib/canvas/note-dnd.ts`) as a single transaction on
 the collaborative document, which the canvas's undo takes back in one step.
 
+A spec is the same kind of document, but it points at things instead of
+holding them. A reference is written `[[kind:target]](label)`, with `kind`
+one of `image`, `file` (a path in the container directory), `link` (a web
+address), `block` (the id of a block on the container's canvas: a note, a
+context, a code excerpt) and `repo` (the directory name of a repository).
+Alone on a line it is a card (`reference` node); inside text it is a chip
+(`mention` node). The form cannot be read as an ordinary link, the target is
+validated by its kind when the markdown is parsed (`BlockPath` rules,
+`isWebUrl`, `BlockId`, the repo-slug pattern) and anything that fails stays
+literal text; the grammar is at the top of `doc/schema.ts`. The editor
+resolves a reference live against the container's canvas document
+(`apps/web/src/lib/container/spec-refs.svelte.ts`): a renamed note is
+renamed in the spec, a block that is gone shows as missing with the label it
+was given. Dragging a canvas block over the spec inserts a reference and
+leaves the block where it is; a workspace block picked from the reference
+picker is linked into the container first, so what the spec names is always
+in the container directory. Container prompts explain the form and where
+each kind lives (`apps/api/src/lib/chat/prompt.ts`).
+
 ## Agents and containers
 
 An agent is a CLI that runs inside a box. The API queues chat messages,

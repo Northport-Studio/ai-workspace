@@ -63,6 +63,11 @@ export class ContainersState {
 	busy = $state<string | null>(null);
 	error = $state<string | null>(null);
 	errorCode = $state<string | null>(null);
+	/**
+	 * This person just set a container's agent to work from here: they created it (the agent drafts the spec),
+	 * started the work, or retried. Not called for what other people or the agent itself do.
+	 */
+	onagentstart: ((container: ContainerDto) => void) | null = null;
 
 	#disposed = false;
 	#timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -269,6 +274,7 @@ export class ContainersState {
 				created = container;
 				this.#put(container);
 				this.#logsSoon();
+				this.onagentstart?.(container);
 			},
 		);
 		return created;
@@ -278,12 +284,21 @@ export class ContainersState {
 		return this.#act("rename", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { title } })));
 	}
 
-	retry(id: string): Promise<boolean> {
-		return this.#act("retry", id, () => unwrap(api.POST("/v1/containers/{id}/retry", { params: { path: { id } } })));
+	async retry(id: string): Promise<boolean> {
+		const ok = await this.#act("retry", id, () => unwrap(api.POST("/v1/containers/{id}/retry", { params: { path: { id } } })));
+		if (ok) this.#agentStarted(id);
+		return ok;
 	}
 
-	start(id: string, choice: AgentChoice = {}): Promise<boolean> {
-		return this.#act("start", id, () => unwrap(api.POST("/v1/containers/{id}/start", { params: { path: { id } }, body: choice })));
+	async start(id: string, choice: AgentChoice = {}): Promise<boolean> {
+		const ok = await this.#act("start", id, () => unwrap(api.POST("/v1/containers/{id}/start", { params: { path: { id } }, body: choice })));
+		if (ok) this.#agentStarted(id);
+		return ok;
+	}
+
+	#agentStarted(id: string): void {
+		const container = this.byId(id);
+		if (container && !this.#disposed) this.onagentstart?.(container);
 	}
 
 	stop(id: string): Promise<boolean> {

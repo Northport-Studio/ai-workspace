@@ -23,6 +23,8 @@
 		NoteAttachment,
 		NoteBlock,
 		PresenceCursor,
+		ReferenceCard,
+		ReferencePicker,
 		RepoBlock,
 		RepoPicker,
 		RepoTree,
@@ -42,6 +44,7 @@
 		type HighlightKind,
 		type LinkedBlock,
 		type NotePreviewLine,
+		type ReferencePickerItem,
 		type RepoTreeNode,
 		type RepoPickerItem,
 		type ResizeGrip,
@@ -75,6 +78,22 @@
 		{ id: "ci7", kind: "repo", title: "northport/atlas", meta: "main" },
 		{ id: "ci8", kind: "image", title: "still-uploading.png", lifted: true },
 	];
+
+	// ── ReferencePicker ──────────────────────────────────────────────────────
+	const referenceOptions: ReferencePickerItem[] = [
+		{ id: "b1", kind: "note", title: "Bulk select in the asset library", meta: "NOTE", group: "On this canvas" },
+		{ id: "b2", kind: "image", title: "hannah-sketch.png", meta: "IMAGE", group: "On this canvas" },
+		{ id: "b3", kind: "code", title: "BulkActionBar.tsx", meta: "CODE", group: "On this canvas" },
+		{ id: "w1", kind: "context", title: "UI rules", meta: "CONTEXT", group: "Workspace canvas · linked when added" },
+		{ id: "w2", kind: "file", title: "asset-library-brief-with-a-very-long-name-2026.pdf", meta: "PDF · 2.4 MB", group: "Workspace canvas · linked when added" },
+		{ id: "r1", kind: "repo", title: "northport/atlas", meta: "ctr/bulk-select", group: "Repositories" },
+	];
+	let referenceQuery = $state("");
+	let referenceActive = $state("b1");
+	const referenceItems = $derived(referenceOptions.filter((item) => item.title.toLowerCase().includes(referenceQuery.trim().toLowerCase())));
+	const referenceShown = $derived(referenceItems.some((item) => item.id === referenceActive) ? referenceActive : (referenceItems[0]?.id ?? null));
+	const SHEET =
+		"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='140'%3E%3Crect width='300' height='140' fill='%23ffffff'/%3E%3Crect x='18' y='20' width='110' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='18' y='46' width='264' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='18' y='62' width='200' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='18' y='96' width='70' height='22' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E";
 
 	// ── RepoPicker ───────────────────────────────────────────────────────────
 	const pickerRepos: RepoPickerItem[] = [
@@ -325,6 +344,43 @@
 	</div>
 </Demo>
 
+<Demo name="ReferenceCard" note="a reference in a spec: image, note, code, file, link, repository, one whose block is gone; as chips inside a sentence; compact" surface="paper">
+	<div class="flex w-[320px] flex-col gap-[8px] self-start">
+		<ReferenceCard kind="image" title="Sketch of the grid" label="IMAGE" meta="uploads/hannah-sketch.png" src={SHEET} onopen={() => {}} />
+		<ReferenceCard kind="note" title="Open questions" label="NOTE" meta="on this canvas" onopen={() => {}} />
+		<ReferenceCard kind="code" title="BulkActionBar.tsx" label="CODE" meta="atlas · lines 1–14" onopen={() => {}} />
+		<ReferenceCard kind="file" title="asset-library-brief.pdf" label="PDF" meta="2.4 MB" onopen={() => {}} />
+	</div>
+	<div class="flex w-[300px] flex-col gap-[8px] self-start">
+		<ReferenceCard kind="link" title="Support thread #4471" label="LINK" meta="support.northport.dev/t/4471" onopen={() => {}} />
+		<ReferenceCard kind="repo" title="northport/atlas" label="REPO" meta="ctr/bulk-select" onopen={() => {}} />
+		<ReferenceCard kind="block" title="Old pricing notes" label="BLOCK" meta="no longer on this canvas" missing />
+		<ReferenceCard kind="image" title="a-picture-that-does-not-load-with-a-long-name.png" label="IMAGE" meta="uploads/gone.png" src="data:image/png;base64,AAAA" />
+		<p class="m-0 text-[14px] leading-[1.65] text-ink">
+			Reuse the bar from <ReferenceCard inline kind="repo" title="northport/atlas" onopen={() => {}} />, as drawn in <ReferenceCard inline kind="image" title="the sketch" onopen={() => {}} />, not as in <ReferenceCard inline kind="block" title="Old pricing notes" meta="no longer on this canvas" missing />.
+		</p>
+	</div>
+	<div class="flex w-[220px] flex-col gap-[5px] self-start">
+		<ReferenceCard kind="context" title="UI rules" label="CONTEXT" meta="3 blocks" compact />
+		<ReferenceCard kind="repo" title="northport/design-system" label="REPO" meta="main" compact />
+	</div>
+</Demo>
+
+<Demo name="ReferencePicker" note="what “Reference a block…”, “Mention a repository…” and @ open: type to filter, arrows move, Enter picks; a row that is being linked; without its own search (after @ the text is the search); nothing matching" surface="canvas">
+	<div class="w-[300px] self-start overflow-hidden rounded-[10px] border border-line-3 bg-surface-4 shadow-menu">
+		<ReferencePicker items={referenceItems} query={referenceQuery} activeId={referenceShown} placeholder="Search blocks and repositories…" onquery={(value) => (referenceQuery = value)} onactive={(id) => (referenceActive = id)} onpick={(id) => (referenceActive = id)} />
+	</div>
+	<div class="w-[300px] self-start overflow-hidden rounded-[10px] border border-line-3 bg-surface-4 shadow-menu">
+		<ReferencePicker items={referenceOptions.slice(3, 5)} query="" activeId="w1" busyId="w1" loading placeholder="Search blocks…" onquery={() => {}} onactive={() => {}} onpick={() => {}} />
+	</div>
+	<div class="w-[260px] self-start overflow-hidden rounded-[10px] border border-line-3 bg-surface-4 shadow-menu">
+		<ReferencePicker search={false} items={referenceOptions.slice(0, 2)} query="" activeId="b2" onquery={() => {}} onactive={() => {}} onpick={() => {}} />
+	</div>
+	<div class="w-[260px] self-start overflow-hidden rounded-[10px] border border-line-3 bg-surface-4 shadow-menu">
+		<ReferencePicker items={[]} query="zzz" activeId={null} placeholder="Search repositories…" onquery={() => {}} onactive={() => {}} onpick={() => {}} />
+	</div>
+</Demo>
+
 <Demo name="ImageBlock" note="placeholder, uploading with progress, loaded, custom height, filling a resized block (scaled to fit)" surface="canvas">
 	<div class="h-[220px] w-[150px] self-start"><ImageBlock name="component-sheet.png" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='120'%3E%3Crect width='230' height='120' fill='%23fbfaf8'/%3E%3Crect x='16' y='18' width='90' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='16' y='42' width='198' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='58' width='160' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='84' width='64' height='20' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E" fill /></div>
 	<div class="w-[230px] self-start"><ImageBlock name="hannah-sketch.png" /></div>
@@ -565,8 +621,9 @@
 	<CanvasToolbar tools={tools.map((t) => ({ ...t, primary: t.id === "upload" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
 </Demo>
 
-<Demo name="SelectionBar" note="no selection, one block, many blocks (truncated), disabled" surface="canvas">
-	<SelectionBar count={0} summary="Select blocks to use as context" oncreate={() => (lastAction = "create spec")} />
+<Demo name="SelectionBar" note="nothing selected (whole canvas), empty canvas, one block, many blocks (truncated), disabled" surface="canvas">
+	<SelectionBar count={0} total={9} summary="No selection · uses every block" oncreate={() => (lastAction = "create spec from the whole canvas")} />
+	<SelectionBar count={0} summary="Start from instructions alone" oncreate={() => (lastAction = "create spec")} />
 	<SelectionBar count={1} summary="hannah-sketch.png" oncreate={() => (lastAction = "create spec")} />
 	<SelectionBar count={4} summary="Bulk select in the asset library, hannah-sketch.png, northport/atlas, Support thread #4471" oncreate={() => (lastAction = "create spec")} />
 	<SelectionBar count={2} summary="northport/atlas, UI rules" disabled oncreate={() => {}} />
@@ -837,7 +894,8 @@
 			<CanvasToolbar {tools} ontool={(id) => (miniNote = `Tool: ${id}`)} />
 			<SelectionBar
 				count={selectedBlocks.length}
-				summary={selectedBlocks.length ? selectedBlocks.map((id) => titles[id]).join(", ") : "Select blocks to use as context"}
+				total={Object.keys(titles).length}
+				summary={selectedBlocks.length ? selectedBlocks.map((id) => titles[id]).join(", ") : "No selection · uses every block"}
 				oncreate={() => (miniNote = `Create spec from ${selectedBlocks.length} block(s)`)}
 			/>
 		</div>

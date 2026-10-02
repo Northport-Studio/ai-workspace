@@ -9,17 +9,21 @@
  *                   shows a line where it would go; let go there, it becomes
  *                   part of that note (a note's whole text is merged in) and
  *                   leaves the canvas.
+ *   into a spec     A spec points at things instead of holding them. A block
+ *                   dragged over the spec beside the canvas shows the same
+ *                   line; let go there, a reference to it is put in and the
+ *                   block stays where it was.
  *
  * Each is one change to the collaborative document, made as the person's
  * own canvas edit: it reaches everyone at once and Undo on the canvas takes
  * all of it back.
  */
 import type { Node as PmNode } from "@tiptap/pm/model";
-import { addBlock, deleteBlocks, getBlock, type Block, type NewBlock } from "@yard/shared/canvas";
+import { addBlock, deleteBlocks, getBlock, SPEC_FRAGMENT, type Block, type NewBlock } from "@yard/shared/canvas";
 import { newId } from "@yard/shared";
-import { applyNodeToFragment, blockLabel, docSchema, fragmentToNode, insertBlocks, isBlank, isWebUrl, isWorkspacePath, takeBlock, baseName } from "@yard/shared/doc";
+import { applyNodeToFragment, blockLabel, docSchema, fragmentToNode, insertBlocks, isBlank, isRepoSlug, isWebUrl, isWorkspacePath, referenceNode, takeBlock, baseName, type Reference } from "@yard/shared/doc";
 import type { EditorFiles } from "#lib/editor/attachments.svelte.ts";
-import { BlockDnd, type BlockSource, type ScreenPoint } from "#lib/editor/block-dnd.svelte.ts";
+import { BlockDnd, type BlockSource, type BlockTarget, type ScreenPoint } from "#lib/editor/block-dnd.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 import { toScreen, type Point } from "./geometry.ts";
 
@@ -27,7 +31,7 @@ import { toScreen, type Point } from "./geometry.ts";
 export interface NoteDropHook {
 	/** The dragged blocks are held at `pointer` (canvas px). True while letting go would put them into a note. */
 	aim(ids: ReadonlySet<string>, pointer: Point): boolean;
-	/** The drag ended. True when the blocks went into a note (and are gone from the canvas). */
+	/** The drag ended. True when the blocks went into a note (and are gone from the canvas) or were referenced in a spec (and are back where they were): either way they are not moved. */
 	drop(ids: string[]): boolean;
 	cancel(): void;
 }
@@ -71,12 +75,42 @@ function nodesOf(canvas: CanvasState, block: Block): PmNode[] | null {
 	}
 }
 
+/**
+ * What a document writes to point at a canvas block; null for one that
+ * cannot be pointed at (a container, a block still uploading). A picture, a
+ * file, a link and a repository are named by what they are (a path, an
+ * address, a directory): that is what an agent reading the text can open.
+ * Everything else is named by its block id.
+ */
+export function referenceTo(block: Block, title: string): Reference | null {
+	switch (block.type) {
+		case "image":
+		case "file":
+			return !block.uploading && isWorkspacePath(block.file) ? { kind: block.type, target: block.file, title: title || baseName(block.file) } : null;
+		case "link":
+			return isWebUrl(block.url) ? { kind: "link", target: block.url, title: title || shortUrl(block.url) } : null;
+		case "repo":
+			return isRepoSlug(block.slug) ? { kind: "repo", target: block.slug, title: block.title || block.slug } : null;
+		case "note":
+		case "context":
+		case "code":
+			return { kind: "block", target: block.id, title };
+		default:
+			return null;
+	}
+}
+
 const canGoIntoNote = (block: Block | undefined): boolean => !!block && !block.parent && (block.type === "note" || block.type === "link" || ((block.type === "image" || block.type === "file") && !block.uploading && !!block.file));
 
 function create(canvas: CanvasState): BlockDnd {
 	/** Moves a block from one note into another. */
 	const transfer = (from: BlockSource, to: { fragment: BlockSource["fragment"]; gap: number }): boolean => {
 		if (from.fragment.doc !== canvas.doc || to.fragment.doc !== canvas.doc) return false;
+		// The canvas's undo does not reach into a spec: taking a block out of one this way could not be taken back whole.
+		if (canvas.host.container && from.fragment === canvas.doc.getXmlFragment(SPEC_FRAGMENT)) {
+			canvas.host.toast("A block of the spec stays in the spec. Copy its text into the note instead.");
+			return false;
+		}
 		let done = false;
 		canvas.editNotes(({ origin }) => {
 			const taken = takeBlock(fragmentToNode(from.fragment), from.pos);
@@ -129,14 +163,17 @@ function create(canvas: CanvasState): BlockDnd {
 
 	const dnd = new BlockDnd({ transfer, outside });
 
-	/** The note the dragged canvas block would go into, and where. */
-	let aimed: { fragment: BlockSource["fragment"]; gap: number } | null = null;
+	/** The note (or spec) the dragged canvas block would go into, and where. */
+	let aimed: BlockTarget | null = null;
 
 	const hook: NoteDropHook = {
 		aim(ids, pointer) {
 			aimed = null;
+			dnd.carried = null;
 			const id = ids.size === 1 ? [...ids][0]! : null;
-			if (!id || canvas.readOnly || !canGoIntoNote(canvas.byId.get(id))) {
+			const block = id ? canvas.byId.get(id) : undefined;
+			const referable = !!block && !block.parent && referenceTo(block, "") !== null;
+			if (!id || canvas.readOnly || !(canGoIntoNote(block) || referable)) {
 				dnd.clear();
 				return false;
 			}
@@ -144,35 +181,50 @@ function create(canvas: CanvasState): BlockDnd {
 			const carried = document.querySelector(`[data-canvas-layer] > [data-bid="${CSS.escape(id)}"]`);
 			const frame = carried?.closest("[data-canvas-surface]")?.getBoundingClientRect();
 			const local = toScreen(canvas.viewport, pointer);
-			const target = frame ? dnd.aim({ x: frame.left + local.x, y: frame.top + local.y }, carried) : null;
-			if (!target || target.zone.fragment.doc !== canvas.doc || target.zone.fragment === canvas.noteFragment(id)) {
+			const point = frame ? { x: frame.left + local.x, y: frame.top + local.y } : null;
+			const target = point ? dnd.aim(point, carried) : null;
+			// A spec takes anything that can be pointed at; a note only what can become part of it.
+			if (!target || target.zone.fragment.doc !== canvas.doc || target.zone.fragment === canvas.noteFragment(id) || !(target.zone.references ? referable && target.zone.put : canGoIntoNote(block))) {
 				dnd.clear();
 				return false;
 			}
-			aimed = { fragment: target.zone.fragment, gap: target.gap };
+			aimed = target;
+			// Over the spec the block is out of sight (the canvas ends where the spec begins): its name is shown instead.
+			if (target.zone.references && point && block) dnd.carried = { ...point, label: canvas.titleOf(block) };
 			return true;
 		},
 		drop(ids) {
 			const target = aimed;
 			aimed = null;
+			dnd.carried = null;
 			dnd.clear();
 			const id = ids.length === 1 ? ids[0]! : null;
 			if (!target || !id) return false;
+			if (target.zone.references) {
+				// Referenced, not moved: the spec's own change (it can undo it), and the block goes back to where it was picked up.
+				const block = canvas.byId.get(id);
+				const ref = block && !canvas.readOnly ? referenceTo(block, canvas.titleOf(block)) : null;
+				const node = ref && referenceNode(docSchema, ref);
+				if (!block || !node || !target.zone.put?.(target.gap, [node])) return false;
+				canvas.host.toast(`Referenced “${canvas.titleOf(block)}” in the spec. It stays on the canvas.`);
+				return true;
+			}
+			const fragment = target.zone.fragment;
 			let done = false;
 			canvas.editNotes(({ doc, origin }) => {
 				const block = getBlock(doc, id);
 				const nodes = block && canGoIntoNote(block) ? nodesOf(canvas, block) : null;
 				if (!nodes) return;
 				if (nodes.length) {
-					const put = insertBlocks(fragmentToNode(target.fragment), target.gap, nodes);
+					const put = insertBlocks(fragmentToNode(fragment), target.gap, nodes);
 					if (!put) return;
-					applyNodeToFragment(target.fragment, put.tr.doc, origin);
+					applyNodeToFragment(fragment, put.tr.doc, origin);
 				}
 				deleteBlocks(doc, [id], origin);
 				done = true;
 			});
 			if (!done) return false;
-			const into = canvas.blocks.find((block) => block.type === "note" && canvas.noteFragment(block.id) === target.fragment);
+			const into = canvas.blocks.find((block) => block.type === "note" && canvas.noteFragment(block.id) === fragment);
 			canvas.select(into ? [into.id] : []);
 			// A block that was only meant to be moved past a note would otherwise vanish without a word.
 			canvas.host.toast(`Moved into ${into ? `"${canvas.titleOf(into)}"` : "the note"}. Undo brings it back.`);
@@ -180,6 +232,7 @@ function create(canvas: CanvasState): BlockDnd {
 		},
 		cancel() {
 			aimed = null;
+			dnd.carried = null;
 			dnd.clear();
 		},
 	};

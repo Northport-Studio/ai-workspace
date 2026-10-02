@@ -7,6 +7,7 @@
  * the notes of one canvas. What a drop across editors, or outside all of
  * them, does to the document is up to whoever created it (`hooks`).
  */
+import type { Node as PmNode } from "@tiptap/pm/model";
 import type * as Y from "yjs";
 
 export interface ScreenPoint {
@@ -26,6 +27,13 @@ export interface BlockZone {
 	aim(point: ScreenPoint): number | null;
 	/** Takes the drop line away. */
 	clear(): void;
+	/**
+	 * This editor points at things instead of holding them (a spec beside its
+	 * canvas): a canvas block let go here is referenced and stays where it is.
+	 */
+	readonly references?: boolean;
+	/** Puts blocks in at a gap, as this editor's own change (it selects them and can undo it). False when it could not. */
+	put?(gap: number, nodes: PmNode[]): boolean;
 }
 
 export interface BlockSource {
@@ -54,6 +62,12 @@ export class BlockDnd {
 	#aimed: BlockZone | null = null;
 	/** A block is being dragged: zones may show where it would go. */
 	active = $state(false);
+	/**
+	 * Something from outside the editors (a canvas block) is held over a zone
+	 * that would reference it: its name follows the pointer there, because the
+	 * block itself cannot leave the canvas.
+	 */
+	carried = $state.raw<(ScreenPoint & { label: string }) | null>(null);
 
 	constructor(hooks: BlockDndHooks = {}) {
 		this.hooks = hooks;

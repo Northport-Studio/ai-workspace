@@ -4,7 +4,7 @@ import MarkdownIt from "markdown-it";
 import type Token from "markdown-it/lib/token.mjs";
 import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from "prosemirror-markdown";
 import type * as Y from "yjs";
-import { docSchema, isWebUrl, isWorkspacePath } from "./schema.ts";
+import { docSchema, isReferenceKind, isReferenceTarget, isWebUrl, isWorkspacePath, type Reference } from "./schema.ts";
 
 // Tables have no node in the schema, and neither do images inside a sentence or from the web: they stay as literal text instead of failing the parse.
 const md = new MarkdownIt("commonmark", { html: false, linkify: false }).enable("strikethrough").disable(["image"]);
@@ -29,11 +29,104 @@ function decodePath(address: string | null): string | null {
 const encodePath = (path: string): string => path.replace(/[\u0000-\u007f]/g, (c) => (/[A-Za-z0-9._~/@+,=-]/.test(c) ? c : `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`));
 const encodeUrl = (url: string): string => url.replace(/[\s()<>"\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
 
+const percent = (c: string): string => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`;
+
+// ── References: `[[kind:target]](label)`, see `schema.ts` ───────────────────
+
+const REFERENCE_OPEN = /^\[\[([a-z]+):([^\]\s]+)\]\]\(/;
+/** What looks like the start of a reference, whatever is in it. */
+const REFERENCE_SHAPE = /^\[\[[A-Za-z]+:[^\]\n]*\]\]/;
+
+/** The reference `source` starts with, and how many characters it takes; null when what is there is not one (it then stays text). */
+export function readReference(source: string): { ref: Reference; length: number } | null {
+	const open = REFERENCE_OPEN.exec(source);
+	if (!open || !isReferenceKind(open[1])) return null;
+	const kind = open[1];
+	let label = "";
+	let depth = 0;
+	let at = open[0].length;
+	for (; ; at++) {
+		const c = source[at];
+		if (c === undefined || c === "\n") return null;
+		const next = source[at + 1];
+		if (c === "\\" && (next === "\\" || next === "(" || next === ")")) {
+			label += next;
+			at++;
+		} else if (c === "(") {
+			depth++;
+			label += c;
+		} else if (c === ")") {
+			if (depth === 0) break;
+			depth--;
+			label += c;
+		} else label += c;
+	}
+	// A path is the decoded text, as for attachments; a web address is kept as written.
+	const target = kind === "image" || kind === "file" ? decodePath(open[2]!) : open[2]!;
+	if (!isReferenceTarget(kind, target)) return null;
+	return { ref: { kind, target, title: label.replace(/\s+/g, " ").trim() }, length: at + 1 };
+}
+
+/** Brackets that pair up are written as they are; any that would not are escaped, so the label always ends where it should. */
+function escapeLabel(label: string): string {
+	const text = label.replace(/\s+/g, " ").trim().replace(/\\/g, "\\\\");
+	let depth = 0;
+	let paired = true;
+	for (const c of text) {
+		if (c === "(") depth++;
+		else if (c === ")" && --depth < 0) paired = false;
+	}
+	return paired && depth === 0 ? text : text.replace(/[()]/g, "\\$&");
+}
+
+/** The markdown form of a reference; null for one whose target is not allowed (it is then written as plain text). */
+export function writeReference(ref: { kind?: unknown; target?: unknown; title?: unknown }): string | null {
+	if (!isReferenceKind(ref.kind) || !isReferenceTarget(ref.kind, ref.target)) return null;
+	const target = ref.kind === "image" || ref.kind === "file" ? encodePath(ref.target) : ref.kind === "link" ? encodeUrl(ref.target).replace(/[[\]]/g, percent) : ref.target;
+	return `[[${ref.kind}:${target}]](${escapeLabel(typeof ref.title === "string" ? ref.title : "")})`;
+}
+
+md.inline.ruler.before("link", "reference", (state, silent) => {
+	if (state.src.charCodeAt(state.pos) !== 0x5b || state.src.charCodeAt(state.pos + 1) !== 0x5b) return false;
+	const rest = state.src.slice(state.pos, state.posMax);
+	const found = readReference(rest);
+	if (found) {
+		if (!silent) state.push("mention", "", 0).meta = found.ref;
+		state.pos += found.length;
+		return true;
+	}
+	// Something that has the shape but is not allowed stays the text it is: without this, markdown would read it as a link to its label.
+	const shape = REFERENCE_SHAPE.exec(rest);
+	if (!shape) return false;
+	if (!silent) state.push("text", "", 0).content = shape[0];
+	state.pos += shape[0].length;
+	return true;
+});
+
+/** Every reference in a line of markdown replaced by its label: for titles and previews, which are plain text. */
+export function referencesAsText(line: string): string {
+	let out = "";
+	let from = 0;
+	for (let at = line.indexOf("[["); at >= 0; at = line.indexOf("[[", at)) {
+		const found = readReference(line.slice(at));
+		if (!found) {
+			at += 2;
+			continue;
+		}
+		out += line.slice(from, at) + (found.ref.title || found.ref.target);
+		at += found.length;
+		from = at;
+	}
+	return out + line.slice(from);
+}
+
 const plainText = (tokens: Token[] | null): string => (tokens ?? []).map((token) => (token.type === "text" || token.type === "text_special" || token.type === "code_inline" ? token.content : token.type === "softbreak" || token.type === "hardbreak" ? " " : "")).join("");
 
 /** The attachment a paragraph is, when its whole content is one of the forms described in `schema.ts`. */
 function attachmentOf(inline: Token): { type: string; attrs: Record<string, unknown> } | null {
 	const source = inline.content.trim();
+	// A reference with nothing beside it is a card.
+	if (inline.children?.length === 1 && inline.children[0]!.type === "mention") return { type: "reference", attrs: inline.children[0]!.meta as Record<string, unknown> };
 	if (source.startsWith("![")) {
 		const kids = imageMd.parseInline(source, {})[0]?.children ?? [];
 		const image = kids.length === 1 && kids[0]!.type === "image" ? kids[0]! : null;
@@ -82,6 +175,8 @@ const parser = new MarkdownParser(docSchema, md, {
 	note_image: { node: "noteImage", getAttrs: (tok) => tok.meta },
 	note_file: { node: "noteFile", getAttrs: (tok) => tok.meta },
 	note_link: { node: "noteLink", getAttrs: (tok) => tok.meta },
+	reference: { node: "reference", getAttrs: (tok) => tok.meta },
+	mention: { node: "mention", getAttrs: (tok) => tok.meta },
 	hardbreak: { node: "hardBreak" },
 	em: { mark: "italic" },
 	strong: { mark: "bold" },
@@ -115,6 +210,8 @@ function liftTaskLists(node: Json): Json {
 
 const strip = (node: Json): Json => {
 	const out: Json = { ...node };
+	// A mention is never bold or a link: the collaborative document keeps marks on text only, so one written here would be gone there.
+	if (out.type === "mention") delete out.marks;
 	if (out.content === undefined) delete out.content;
 	else out.content = out.content.map(strip);
 	return out;
@@ -140,6 +237,13 @@ function listsBefore(parent: PmNode, index: number, family: (name: string) => bo
 const bullet = (parent: PmNode, index: number): string => (listsBefore(parent, index, (name) => name === "bulletList" || name === "taskList") % 2 ? "*" : "-");
 
 const oneLine = (value: unknown): string => String(value ?? "").replace(/\s+/g, " ").trim();
+
+/** A reference whose target is not allowed (it can only come from a document someone tampered with) is written as its label, as text. */
+function writeReferenceNode(state: MarkdownSerializerState, node: PmNode): void {
+	const form = writeReference(node.attrs);
+	if (form) state.write(form);
+	else state.text(oneLine(node.attrs.title) || "reference");
+}
 
 const serializer = new MarkdownSerializer(
 	{
@@ -173,6 +277,11 @@ const serializer = new MarkdownSerializer(
 			state.write(`[${state.esc(oneLine(node.attrs.title))}](${encodeUrl(String(node.attrs.url ?? ""))} "${CARD}")`);
 			state.closeBlock(node);
 		},
+		reference: (state, node) => {
+			writeReferenceNode(state, node);
+			state.closeBlock(node);
+		},
+		mention: (state, node) => writeReferenceNode(state, node),
 		bulletList: (state, node, parent, index) => {
 			const mark = bullet(parent, index);
 			state.renderList(node, "  ", () => `${mark} `);
@@ -256,7 +365,8 @@ export function applyMarkdownToFragment(fragment: Y.XmlFragment, markdown: strin
 /** First heading or line of text, for block titles. */
 export function titleFromMarkdown(markdown: string, fallback = "Note"): string {
 	for (const line of markdown.split("\n")) {
-		const text = line
+		// A reference is called by its label.
+		const text = referencesAsText(line)
 			.replace(/^#{1,6}\s+/, "")
 			.replace(/^[-*]\s+(\[[ xX]\]\s+)?/, "")
 			// An attachment on its own line is called by its title.

@@ -404,6 +404,24 @@ describe("moving to another runner", () => {
 });
 
 describe("runner offline and archive", () => {
+	test("without a bucket, a workspace cannot leave a runner that is down, and its files wait for the runner", async () => {
+		const elsewhere = (await mallory.json<{ orgs: { id: string }[] }>("/v1/orgs")).orgs[0]!.id;
+		const first = await stack.startRunner(mallory, elsewhere, "elsewhere-01");
+		const spare = await stack.startRunner(mallory, elsewhere, "elsewhere-02");
+		const created = await mallory.json<{ id: string }>(`/v1/orgs/${elsewhere}/workspaces`, { json: { name: "No bucket", runnerId: first.runnerId } });
+		await until(async () => (await mallory.json<{ status: string }>(`/v1/workspaces/${created.id}`)).status === "ready", 10_000, "provisioning");
+		await first.test.runner.stop();
+		await until(async () => (await mallory.json<{ runner: { online: boolean } | null }>(`/v1/workspaces/${created.id}`)).runner?.online === false, 12_000, "offline");
+
+		const refused = await mallory.request(`/v1/workspaces/${created.id}`, { method: "PATCH", json: { runnerId: spare.runnerId } });
+		expect(refused.status).toBe(409);
+		expect((await refused.json()) as { code: string; error: string }).toMatchObject({ code: "runner_offline", error: expect.stringContaining("no storage bucket") });
+		const file = await mallory.request(`/v1/workspaces/${created.id}/file?path=uploads/a.png`);
+		expect(file.status).toBe(409);
+		expect(((await file.json()) as { error: string }).error).toContain("no storage bucket");
+		expect((await mallory.json<{ runner: { id: string } | null }>(`/v1/workspaces/${created.id}`)).runner?.id).toBe(first.runnerId);
+	}, 60_000);
+
 	test("while the runner is away the workspace refuses edits but stays readable from storage", async () => {
 		await runner.test.runner.stop();
 		await until(async () => (await workspace()).runner?.online === false, 12_000, "offline");
@@ -418,6 +436,25 @@ describe("runner offline and archive", () => {
 			expect(((await res.json()) as { code: string }).code).toBe("runner_offline");
 		}
 		expect((await alex.json<{ url: string | null }>(`/v1/workspaces/${wsId}/snapshot`)).url).toContain(s3.url);
+
+		// Images and files: from the last copy in the bucket while the runner is away, with the same inert headers.
+		const prefix = `orgs/${orgId}/workspaces/${wsId}/files/`;
+		const stored = [...s3.objects.keys()].find((key) => key.startsWith(`${prefix}uploads/`) && key.endsWith("notes.pdf"))!;
+		const offlineFile = await alex.request(`/v1/workspaces/${wsId}/file?path=${encodeURIComponent(stored.slice(prefix.length))}`);
+		expect(offlineFile.status).toBe(200);
+		expect(await offlineFile.text()).toBe("hello");
+		expect(offlineFile.headers.get("content-disposition")).toStartWith("attachment");
+		expect((await alex.request(`/v1/workspaces/${wsId}/file?path=uploads/never-synced.png`)).status).toBe(404);
+		expect((await alex.request(`/v1/workspaces/${wsId}/file?path=../../../etc/passwd`)).status).toBe(400);
+		expect((await mallory.request(`/v1/workspaces/${wsId}/file?path=${encodeURIComponent(stored.slice(prefix.length))}`)).status).toBe(404);
+
+		// With a synced copy in the bucket the workspace can leave a runner that is down: it is restored elsewhere.
+		const rescue = await stack.startRunner(alex, orgId, "northport-rescue-04");
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { runnerId: rescue.runnerId } });
+		await until(async () => (await workspace()).status === "ready", 30_000, "the restore from storage");
+		const restored = await alex.json<{ runner: { id: string; online: boolean } | null; error: string | null }>(`/v1/workspaces/${wsId}`);
+		expect(restored).toMatchObject({ error: null, runner: { id: rescue.runnerId, online: true } });
+		expect(readFileSync(join(rescue.test.runner.account(wsId).home, stored.slice(prefix.length)), "utf8")).toBe("hello");
 		const archived = await alex.json<{ status: string }>(`/v1/workspaces/${wsId}/archive`, { method: "POST", json: {} });
 		expect(archived.status).toBe("archived");
 		expect((await alex.json<{ workspaces: unknown[] }>(`/v1/orgs/${orgId}/workspaces`)).workspaces).toEqual([]);

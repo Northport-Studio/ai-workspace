@@ -94,8 +94,21 @@ leave `REQUIRE_EMAIL_VERIFICATION` off and hand invite links over yourself
 Set the `S3_*` variables for a platform bucket, or let each organization
 enter its own under Settings → Storage & git (R2, S3 or GCS). With no bucket
 at all Yard still works, but a workspace then lives only on its runner:
-nothing is backed up, a workspace cannot be moved, and nothing is readable
-while its runner is offline.
+nothing is backed up, and while that runner is offline nothing of it can be
+shown or moved.
+
+What a bucket changes when a runner goes offline:
+
+| | With a bucket | Without one |
+| --- | --- | --- |
+| Canvas | read-only, the last synced copy | read-only, only what the page already had loaded |
+| Images and files | served from the last synced copy | unavailable until the runner is back |
+| Moving the workspace to another runner | allowed: restored from the last synced copy; clones and worktrees are made again from GitHub | refused: the runner holds the only copy |
+
+A move between two runners that are both online never needs the bucket; the
+files go straight across. When the old runner of an offline move comes back,
+the API tells it to let go of its stale copy (kept in that runner's
+`archive/` for `RUNNER_ARCHIVE_DAYS`).
 
 For Cloudflare R2: create a bucket and an API token with object read and
 write on it; the endpoint is `https://<account-id>.r2.cloudflarestorage.com`

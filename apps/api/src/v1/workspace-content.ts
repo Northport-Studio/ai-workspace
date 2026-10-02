@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isValidContainerSlug, newId, RequestError } from "@yard/shared";
-import { blockTitle, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { BlockPath, blockTitle, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import {
 	ContextSource,
 	CreateTerminalBody,
@@ -173,19 +173,33 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.param("ws"));
 		const path = c.req.query("path");
 		if (!path) throw new RequestError(400, "invalid_request", "path is required");
-		const runnerId = requireLive(scope, (id) => links.isOnline(id));
-		const file = await links.call(runnerId, "fs.read", { root: rootFor(scope.workspace.id, containerOf(c.req.query("container"))), path, encoding: "base64", maxBytes: 25 * 1024 * 1024 }, { timeoutMs: 60_000 });
+		const container = containerOf(c.req.query("container"));
+		const ws = scope.workspace;
 		const type = mimeFor(path);
-		return new Response(Buffer.from(file.content, "base64"), {
-			headers: {
-				"content-type": type,
-				"cache-control": "private, max-age=60",
-				// Uploaded files are untrusted: never let the browser run them as a document from the API's origin.
-				"content-disposition": type.startsWith("image/") && type !== "image/svg+xml" ? "inline" : `attachment; filename="${safeFileName(path)}"`,
-				"x-content-type-options": "nosniff",
-				"content-security-policy": "default-src 'none'; sandbox",
-			},
-		});
+		const headers = {
+			"content-type": type,
+			"cache-control": "private, max-age=60",
+			// Uploaded files are untrusted: never let the browser run them as a document from the API's origin.
+			"content-disposition": type.startsWith("image/") && type !== "image/svg+xml" ? "inline" : `attachment; filename="${safeFileName(path)}"`,
+			"x-content-type-options": "nosniff",
+			"content-security-policy": "default-src 'none'; sandbox",
+		};
+
+		// While the runner is away, images and files come from the last copy in the organization's bucket, when there
+		// is one. Relayed rather than redirected, so the headers above still apply. Without a bucket the only copy is
+		// on the runner, and nothing can be shown until it is back.
+		if (ws.status === "ready" && ws.runnerId && !links.isOnline(ws.runnerId)) {
+			if (!BlockPath.safeParse(path).success) throw new RequestError(400, "invalid_path", "Invalid path.");
+			const url = await storage.sign(scope.org.id, "GET", keys.workspace(scope.org.id, ws.id, `files/${container ? `${container}/` : ""}${path}`), 120);
+			if (!url) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline and the organization has no storage bucket, so its files are not available until it is back.");
+			const stored = await fetch(url).catch(() => null);
+			if (!stored?.ok || !stored.body) throw new RequestError(404, "not_found", "This file had not been synced to storage when the runner went offline.");
+			return new Response(stored.body, { headers });
+		}
+
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		const file = await links.call(runnerId, "fs.read", { root: rootFor(ws.id, container), path, encoding: "base64", maxBytes: 25 * 1024 * 1024 }, { timeoutMs: 60_000 });
+		return new Response(Buffer.from(file.content, "base64"), { headers });
 	});
 
 	v1.openapi(snapshot, async (c) => {

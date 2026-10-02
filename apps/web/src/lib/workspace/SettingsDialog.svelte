@@ -5,6 +5,7 @@
 	import { errorText } from "#lib/state/nav.ts";
 	import { RunnersState } from "#lib/state/runners.svelte.ts";
 	import type { WorkspaceDto, WorkspacePatch, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { relativeTime } from "./time.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -58,6 +59,18 @@
 		return options;
 	});
 	const moveTarget = $derived(runners.runners.find((runner) => runner.id === moveTo) ?? null);
+	// With its runner down, the only other copy of a workspace is the one in the organization's bucket.
+	const runnerDown = $derived(!!workspace.runner && !workspace.runner.online);
+	const stuck = $derived(runnerDown && (!workspace.storageConnected || !workspace.lastSyncedAt));
+	const moveNote = $derived(
+		!runnerDown
+			? "Moving copies the workspace's files straight to the new runner. It stays where it is until the copy is complete; containers then restart."
+			: !workspace.storageConnected
+				? "This runner is offline and the organization has no storage bucket, so the only copy of this workspace is on that runner. It cannot be moved, and its images and files cannot be shown, until the runner is back. Connecting storage (Settings → Storage) keeps a copy for next time."
+				: !workspace.lastSyncedAt
+					? "This runner is offline and nothing of this workspace has reached storage yet, so it cannot be moved until the runner is back."
+					: `This runner is offline. Moving now restores the copy that reached storage ${relativeTime(workspace.lastSyncedAt)}: anything changed after that, and commits that were not pushed, stay on the old runner.`,
+	);
 
 	async function save() {
 		if (!canManage) return onclose();
@@ -129,8 +142,8 @@
 				onenter={save}
 			/>
 			<div class="flex flex-col gap-[6px]">
-				<Select label="Runner" full value={workspace.runner?.id ?? ""} options={runnerOptions} placeholder="No runner" disabled={!canManage || moving} onchange={(value) => (moveTo = value)} />
-				<span class="text-[11.5px] text-fg-5">Moving copies the workspace's files straight to the new runner. It stays where it is until the copy is complete; containers then restart.</span>
+				<Select label="Runner" full value={workspace.runner?.id ?? ""} options={runnerOptions} placeholder="No runner" disabled={!canManage || moving || stuck} onchange={(value) => (moveTo = value)} />
+				<span class={["text-[11.5px] leading-[1.5]", runnerDown ? "text-amber" : "text-fg-5"]} data-move-note>{moveNote}</span>
 				{#if workspace.status === "ready" && workspace.error}<span class="text-[11.5px] text-red" data-move-error>{workspace.error}</span>{/if}
 			</div>
 			<div class="flex flex-col gap-[6px] text-[12.5px] text-fg-3" role="group" aria-label="Default model for agents" data-default-agent>
@@ -181,7 +194,9 @@
 {#if moveTo}
 	<ConfirmDialog
 		title={`Move to ${moveTarget?.name ?? "another runner"}?`}
-		body="The workspace's files, repositories and container worktrees are copied straight from its current runner to the new one. Nobody can edit while that runs. If the copy fails, the workspace stays where it is."
+		body={runnerDown
+			? `The current runner is offline, so the workspace is restored on the new runner from the copy that reached storage ${relativeTime(workspace.lastSyncedAt)}. Changes after that and commits that were not pushed are not in it. Repositories are cloned again and container worktrees come back from their pushed branches.`
+			: "The workspace's files, repositories and container worktrees are copied straight from its current runner to the new one. Nobody can edit while that runs. If the copy fails, the workspace stays where it is."}
 		confirmLabel="Move workspace"
 		busy={moving}
 		onconfirm={move}

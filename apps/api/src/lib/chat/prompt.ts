@@ -43,6 +43,17 @@ const TOOLS = `# Seeing your work
 - \`yard-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(yard-display)\`.
 - Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.`;
 
+const REFERENCES = `# References in spec.md
+
+spec.md points at things instead of copying them, with \`[[kind:target]](label)\`, alone on a line or inside a sentence. The label is only what the thing is called; the target is what to open:
+
+- \`[[image:<path>]](…)\` and \`[[file:<path>]](…)\` — the file at that path in this directory (what people attach is under uploads/). Look at a referenced image before you rely on it.
+- \`[[block:<id>]](…)\` — a block of this task's canvas. \`.yard/canvas/<id>.json\` says what it is (a note, a context, a code excerpt with its repository, path and lines); a note's text is \`canvas/<id>.md\` unless that file names another.
+- \`[[repo:<slug>]](…)\` — the repository checked out at \`<slug>/\` in this directory.
+- \`[[link:<url>]](…)\` — a web address.
+
+When you edit spec.md keep references exactly as they are written. To point at something yourself, write one in the same form.`;
+
 const quote = (text: string) =>
 	text
 		.split("\n")
@@ -112,7 +123,7 @@ export function buildPrompt(input: PromptInput): string {
 	const whole = input.container ? "Nothing was selected, so everything linked to this task is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
 	const context = contextSection(input.context, input.attachments, whole);
 	const history = historySection(input.history);
-	const parts: string[] = [head, layout, TOOLS];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS] : [head, layout, TOOLS];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now

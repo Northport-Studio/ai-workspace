@@ -1,7 +1,7 @@
 import { RequestError, slugify, type WorkspaceRole } from "@yard/shared";
 import { docIds } from "@yard/shared/canvas";
 import type { Workspace } from "@yard/shared/contract";
-import { and, count, eq, ne, or } from "drizzle-orm";
+import { and, count, eq, inArray, ne, or } from "drizzle-orm";
 import { githubInstallation, org, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { keys } from "./storage.ts";
@@ -47,6 +47,7 @@ export class Workspaces {
 			agentWorking: extra.agentWorking ?? false,
 			head: row.head,
 			lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
+			storageConnected: !!(await this.deps.storage.bucketFor(row.orgId)),
 			archivedAt: row.archivedAt?.toISOString() ?? null,
 			updatedAt: row.updatedAt.toISOString(),
 			createdAt: row.createdAt.toISOString(),
@@ -121,12 +122,16 @@ export class Workspaces {
 	 * Creates the workspace on its runner: POSIX account, home, history repo,
 	 * box. Runs in the background; the row's status says how it went.
 	 */
-	async provision(row: WorkspaceRow, options: { restore?: boolean } = {}): Promise<void> {
+	async provision(row: WorkspaceRow, options: { restore?: boolean; restoredBy?: string } = {}): Promise<void> {
 		const { links } = this.deps;
 		if (!row.runnerId) return;
 		try {
 			const account = await links.call(row.runnerId, "workspace.provision", { workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu }, { timeoutMs: 180_000 });
-			if (options.restore) await links.call(row.runnerId, "workspace.restore", { workspaceId: row.id }, { timeoutMs: 15 * 60_000 });
+			if (options.restore) {
+				await links.call(row.runnerId, "workspace.restore", { workspaceId: row.id }, { timeoutMs: 15 * 60_000 });
+				// Files are back; clones, worktrees and container boxes are made again around them.
+				if (options.restoredBy) await this.deps.containers.rehydrate(row, options.restoredBy);
+			}
 			const updated = await this.set(row.id, { status: "ready", error: null, archivedAt: null });
 			if (updated) this.announce(updated);
 			void account;
@@ -165,6 +170,33 @@ export class Workspaces {
 			// Still on its old runner, untouched.
 			const updated = await this.set(row.id, { status: "ready", error: `Moving to ${target.name} did not work: ${message}`.slice(0, 300) });
 			if (updated) this.announce(updated);
+		}
+	}
+
+	/**
+	 * A runner that was offline while one of its workspaces was moved away
+	 * (restored elsewhere from the bucket) or archived still has the old copy.
+	 * When it is back it is told to let go; the copy goes to that runner's
+	 * archive directory. Only workspaces this API knows and has placed
+	 * elsewhere are touched: a home it has never heard of is left alone.
+	 */
+	private async releaseMoved(runnerId: string): Promise<void> {
+		const { links, db } = this.deps;
+		try {
+			const held = await links.call(runnerId, "workspace.list", {});
+			if (!held.workspaceIds.length) return;
+			const rows = await db.select({ id: workspace.id, runnerId: workspace.runnerId, status: workspace.status }).from(workspace).where(inArray(workspace.id, held.workspaceIds));
+			for (const row of rows) {
+				// Still being moved here by a copy in flight: that is not stale.
+				if (row.runnerId === runnerId || row.status === "provisioning") continue;
+				if (row.runnerId === null && row.status !== "archived") continue;
+				await links.call(runnerId, "workspace.archive", { workspaceId: row.id, moved: true }, { timeoutMs: 10 * 60_000 }).catch((err) => {
+					console.error(JSON.stringify({ tag: "workspace_release_failed", workspaceId: row.id, runnerId, error: String(err instanceof Error ? err.message : err) }));
+				});
+			}
+		} catch (err) {
+			// An older runner does not know `workspace.list`; its stale copies stay until it is updated.
+			if ((err as { code?: string }).code !== "unknown_method") console.error(JSON.stringify({ tag: "workspace_release_failed", runnerId, error: String(err instanceof Error ? err.message : err) }));
 		}
 	}
 
@@ -313,6 +345,7 @@ export class Workspaces {
 			for (const orgId of orgs) broker.publish(`org:${orgId}`, "runner.status", { runnerId, online });
 			for (const w of hosted) broker.publish(`ws:${w.id}`, "runner.status", { runnerId, online });
 			if (!online) return;
+			void this.releaseMoved(runnerId);
 			await rooms.resync(runnerId);
 			// Workspaces whose provisioning was cut short by a disconnect get another go.
 			for (const w of hosted.filter((h) => h.status === "provisioning")) {

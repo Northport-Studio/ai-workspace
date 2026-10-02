@@ -34,6 +34,23 @@ const canvasStatus = (page: Page) => page.locator("[data-canvas-status]").innerT
 const sidebarWidth = (page: Page, side: "left" | "right") => page.locator(`[data-sidebar='${side}']`).evaluate((el) => el.getBoundingClientRect().width);
 const footer = (page: Page, label: string | RegExp) => page.locator("footer").getByRole("button", { name: label });
 const unsaved = (page: Page) => page.locator("[data-footer-unsaved]");
+/** Controls of the view that a "show sidebar" button lies over (there should be none). */
+const covered = (page: Page) =>
+	page.locator("[data-content]").evaluate((content) => {
+		const hit: string[] = [];
+		const toggles = [...content.querySelectorAll("[data-sidebar-toggle]")];
+		for (const toggle of toggles) {
+			const a = toggle.getBoundingClientRect();
+			for (const el of content.querySelectorAll("button, a, input, select, textarea, [role='tab'], [role='combobox'], [role='group'], [role='toolbar'], [role='status']")) {
+				// Blocks move under everything that floats on the canvas; the canvas's own controls are what counts.
+				if (toggles.some((other) => other.contains(el)) || el.closest("[data-canvas-layer]")) continue;
+				const b = el.getBoundingClientRect();
+				if (b.width === 0 || b.height === 0) continue;
+				if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) hit.push(`${toggle.getAttribute("aria-label")} over ${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40)}"`);
+			}
+		}
+		return hit;
+	});
 const terminalText = (page: Page) => page.locator("[data-terminal='workspace'] .xterm-rows").innerText().catch(() => "");
 const reload = async (page: Page) => {
 	await page.reload({ waitUntil: "domcontentloaded" });
@@ -118,18 +135,38 @@ describe("the workspace frame", () => {
 			expect(await sidebarWidth(alex, "left")).toBe(left + 64);
 			expect(await sidebarWidth(alex, "right")).toBe(right + 48);
 
-			// Closing gives the canvas the room, and is remembered too.
+			// Each sidebar is closed from its own top row (the header has no button for it). That gives the canvas the room, and is remembered too.
 			const canvasBefore = (await boxOf(alex.locator("[data-canvas]"))).width;
-			await alex.getByRole("button", { name: "Hide sidebar" }).click();
-			await alex.getByRole("button", { name: "Hide chat" }).click();
+			expect(await alex.locator("header").getByRole("button", { name: /sidebar|chat/i }).count()).toBe(0);
+			expect(await alex.locator("[data-content] [data-sidebar-toggle]").count()).toBe(0);
+			const hideLeft = alex.locator("[data-sidebar='left']").getByRole("button", { name: "Hide sidebar" });
+			const hideRight = alex.locator("[data-sidebar='right'] [data-chat-header]").getByRole("button", { name: "Hide chat" });
+			expect(await hideLeft.locator("svg").count()).toBe(1);
+			// At the top of each: above the workspace row, and in the chat's header row.
+			expect((await boxOf(hideLeft)).y).toBeLessThan((await boxOf(alex.locator("[data-sidebar='left'] [aria-current='page']"))).y);
+			await hideLeft.click();
+			await hideRight.click();
 			expect(await alex.locator("[data-sidebar]").count()).toBe(0);
 			await until("the canvas takes the room", async () => (await boxOf(alex.locator("[data-canvas]"))).width, (w) => w > canvasBefore + left + right);
 			await reload(alex);
 			expect(await alex.locator("[data-sidebar]").count()).toBe(0);
-			await alex.getByRole("button", { name: "Show sidebar" }).click();
-			await alex.getByRole("button", { name: "Show chat" }).click();
+			// What brings them back sits in the top corners of the view, on the side of the sidebar, clear of the canvas controls.
+			const showLeft = alex.locator("[data-content]").getByRole("button", { name: "Show sidebar" });
+			const showRight = alex.locator("[data-content]").getByRole("button", { name: "Show chat" });
+			const content = await boxOf(alex.locator("[data-content]"));
+			const [atLeft, atRight] = [await boxOf(showLeft), await boxOf(showRight)];
+			expect(atLeft.x - content.x).toBeLessThan(20);
+			expect(content.x + content.width - (atRight.x + atRight.width)).toBeLessThan(20);
+			expect(Math.max(atLeft.y, atRight.y) - content.y).toBeLessThan(30);
+			expect(await covered(alex)).toEqual([]);
+			// The keyboard works them too.
+			await showLeft.focus();
+			await alex.keyboard.press("Enter");
+			await alex.locator("[data-sidebar='left']").waitFor(T);
+			await showRight.click();
 			expect(await sidebarWidth(alex, "left")).toBe(left + 64);
 			expect(await sidebarWidth(alex, "right")).toBe(right + 48);
+			expect(await alex.locator("[data-content] [data-sidebar-toggle]").count()).toBe(0);
 
 			// Back to how a new browser has them, for the tests that follow.
 			await dragHandle("Resize sidebar", -64);
@@ -138,6 +175,52 @@ describe("the workspace frame", () => {
 			expect(await sidebarWidth(alex, "right")).toBe(right);
 		}),
 		60_000,
+	);
+
+	test(
+		"with the sidebars hidden, Show sidebar and Show chat lie over no control of any view, on a wide window and on a phone",
+		journey("workspace-sidebar-buttons", pages, async () => {
+			const views: [path: string, ready: string][] = [
+				["", CANVAS_READY],
+				["/files", "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line"],
+				["/git", "[data-view='git'] h2, [data-view='git'] [data-git-view]"],
+				[`/c/${e2e.seeded.container!.slug}`, "[data-spec-pane] [data-spec-editor] .paper-doc h1"],
+				[`/c/${e2e.seeded.container!.slug}?tab=files`, "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line"],
+				[`/c/${e2e.seeded.container!.slug}?tab=git`, "[data-git-view]"],
+			];
+			for (const viewport of [
+				{ width: 1440, height: 900 },
+				{ width: 390, height: 844 },
+			]) {
+				const page = await e2e.open("alex", "/:org/w/:workspace", viewport);
+				try {
+					await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+					// A wide window starts with both open; a phone with both hidden.
+					if (viewport.width > 900) {
+						await page.locator("[data-sidebar='left']").getByRole("button", { name: "Hide sidebar" }).click();
+						await page.locator("[data-sidebar='right']").getByRole("button", { name: "Hide chat" }).click();
+					}
+					for (const [path, ready] of views) {
+						if (path) await page.goto(`${e2e.baseUrl}/${org}/w/${slug}${path}`, { waitUntil: "domcontentloaded" });
+						await page.waitForSelector(ready, { timeout: 20_000 });
+						expect(await page.locator("[data-sidebar]").count()).toBe(0);
+						expect(await page.locator("[data-content] [data-sidebar-toggle]").count()).toBe(2);
+						expect({ view: path || "/", width: viewport.width, covered: await covered(page) }).toEqual({ view: path || "/", width: viewport.width, covered: [] });
+					}
+					// On a phone a sidebar opens over the view; its own button closes it again.
+					if (viewport.width < 900) {
+						await page.getByRole("button", { name: "Show sidebar" }).click();
+						await page.locator("[data-sidebar='left']").getByRole("button", { name: "Hide sidebar" }).click();
+						await page.getByRole("button", { name: "Show chat" }).click();
+						await page.locator("[data-sidebar='right']").getByRole("button", { name: "Hide chat" }).click();
+						expect(await page.locator("[data-sidebar]").count()).toBe(0);
+					}
+				} finally {
+					await page.context().close();
+				}
+			}
+		}),
+		120_000,
 	);
 
 	test(

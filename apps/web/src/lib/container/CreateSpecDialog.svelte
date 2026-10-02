@@ -30,13 +30,15 @@
 
 	interface Props {
 		session: WorkspaceSession;
-		/** The blocks that were selected when "Create spec" was pressed. */
+		/** The blocks that were selected when "Create spec" was pressed or, with `whole`, every block of the canvas that can be context. */
 		blocks: { id: string; label: string }[];
+		/** Nothing was selected: the spec starts from the whole canvas. */
+		whole?: boolean;
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
 	}
 
-	let { session, blocks, oncreated, onclose }: Props = $props();
+	let { session, blocks, whole = false, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
@@ -143,6 +145,11 @@
 	const uploading = $derived(attachments.some((item) => !item.path));
 	const canCreate = $derived(instructions.trim().length > 0 && !uploading && !creating);
 
+	// What the chips are, said above them: the selection, or the whole canvas when nothing was selected.
+	const total = untrack(() => blocks.length);
+	const count = (n: number) => `${n} BLOCK${n === 1 ? "" : "S"}`;
+	const chipsLabel = $derived(!whole ? "CONTEXT FROM SELECTION" : chips.length === total ? `CONTEXT · WHOLE CANVAS · ${count(total)}` : `CONTEXT · ${chips.length} OF ${count(total)} ON THE CANVAS`);
+
 	async function create() {
 		if (!canCreate) return;
 		creating = true;
@@ -185,7 +192,20 @@
 				onfiles={attach}
 				onremoveattachment={(id) => (attachments = attachments.filter((item) => item.id !== id))}
 			/>
-			<SelectionChips {chips} onremove={(id) => (chips = chips.filter((chip) => chip.id !== id))} />
+			<div class="flex flex-col gap-[6px]" data-spec-context={whole ? "canvas" : "selection"}>
+				<!-- A whole canvas can be many blocks: the list scrolls instead of pushing the rest of the dialog away. -->
+				<div class={[whole && "max-h-[124px] overflow-auto"]}>
+					<SelectionChips
+						{chips}
+						label={chipsLabel}
+						emptyText={whole && total > 0 ? "Every block was removed. The instructions alone will be used." : whole ? "The canvas has no blocks yet. The instructions alone will be used." : undefined}
+						onremove={(id) => (chips = chips.filter((chip) => chip.id !== id))}
+					/>
+				</div>
+				{#if whole && total > 0}
+					<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4">Nothing was selected, so every block on the canvas is linked as context. Remove the ones this task does not need.</p>
+				{/if}
+			</div>
 			<WorktreeChecklist
 				{repos}
 				emptyText={sources.loaded ? "No repositories on this workspace yet. Add one with Repo on the canvas." : "Loading repositories…"}

@@ -4,7 +4,9 @@
 	interface Props {
 		/** Number of selected blocks (containers excluded). */
 		count: number;
-		/** Selected titles joined, or the empty hint. */
+		/** Blocks a spec would start from when nothing is selected: the whole canvas. */
+		total?: number;
+		/** Selected titles joined, or what happens with nothing selected. */
 		summary: string;
 		disabled?: boolean;
 		oncreate: () => void;
@@ -12,9 +14,10 @@
 		class?: string;
 	}
 
-	let { count, summary, disabled = false, oncreate, class: klass = "" }: Props = $props();
+	let { count, total = 0, summary, disabled = false, oncreate, class: klass = "" }: Props = $props();
 
-	const head = $derived(count > 0 ? `SELECTION · ${count} BLOCK${count > 1 ? "S" : ""}` : "NO SELECTION");
+	const blocks = (n: number) => `${n} BLOCK${n === 1 ? "" : "S"}`;
+	const head = $derived(count > 0 ? `SELECTION · ${blocks(count)}` : total > 0 ? `WHOLE CANVAS · ${blocks(total)}` : "EMPTY CANVAS");
 </script>
 
 <div
@@ -31,10 +34,7 @@
 	<button
 		type="button"
 		{disabled}
-		class={cx(
-			"whitespace-nowrap rounded-[8px] border-none px-[14px] py-[9px] text-[12.5px] font-semibold text-white disabled:opacity-55",
-			count > 0 ? "bg-accent hover:brightness-110" : "bg-off",
-		)}
+		class="whitespace-nowrap rounded-[8px] border-none bg-accent px-[14px] py-[9px] text-[12.5px] font-semibold text-white hover:brightness-110 disabled:opacity-55 disabled:hover:brightness-100"
 		onclick={() => oncreate()}
 	>
 		Create spec →

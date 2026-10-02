@@ -1,7 +1,7 @@
 import { getSchema, mergeAttributes, Node, type Extensions } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import StarterKit from "@tiptap/starter-kit";
-import { BlockPath } from "../canvas/model.ts";
+import { BlockId, BlockPath } from "../canvas/model.ts";
 
 /**
  * Attachments: a note is an ordered list of blocks, and besides text some of
@@ -30,6 +30,46 @@ import { BlockPath } from "../canvas/model.ts";
  * no `.`, `..` or empty segments) and also refuses anything that
  * reads as a URL. Characters outside `A–Z a–z 0–9 . _ ~ / @ + , = -` are
  * percent-encoded in the markdown form.
+ *
+ * References: a spec does not hold the things it talks about, it points at
+ * them. A reference names something that lives on the canvas beside the
+ * document (or in the directory the document is in) and leaves it where it
+ * is. There is ONE markdown form for all of them:
+ *
+ *   reference := "[[" kind ":" target "]](" label ")"
+ *   kind      := "image" | "file" | "link" | "block" | "repo"
+ *   target    := one or more characters, none of them "]" or white space
+ *   label     := text on the same line. "\\", "\(" and "\)" stand for a
+ *                backslash and the two brackets; brackets that are not
+ *                escaped must pair up. May be empty.
+ *
+ *   [[image:uploads/sketch.png]](Sketch of the grid)
+ *       A picture, by its path in the directory the document is in.
+ *   [[file:uploads/brief.pdf]](brief.pdf)
+ *       Any other file, by its path.
+ *   [[link:https://example.com/design]](Design doc)
+ *       A web address (`http` or `https`).
+ *   [[block:blk_8fK2]](Open questions)
+ *       A block on the canvas (a note, a context, a code excerpt), by its
+ *       id. Its text is `canvas/<id>.md`, its metadata `.yard/canvas/<id>.json`.
+ *   [[repo:atlas]](northport/atlas)
+ *       A repository, by the name of its directory.
+ *
+ * The label is what a person reads (and what an agent reading the plain
+ * text reads); the target is what is opened. Two nodes hold the form:
+ *
+ *   reference   The form alone on a line of the document itself: a card.
+ *   mention     The form anywhere else (in a sentence, a heading, a list
+ *               item, a quote): a chip inside the text.
+ *
+ * The form cannot be an ordinary link: `[[` never opens one. Reading is as
+ * strict as for attachments. The target is checked by its kind: a path by
+ * the rules of `BlockPath` (after percent-decoding), a web address by
+ * `isWebUrl`, a block id by `BlockId`, a repository by `isRepoSlug`. Anything
+ * that fails, an unknown kind, or a label that does not close stays literal
+ * text. A paragraph that is nothing but one mention reads back as a card;
+ * the parser never produces that paragraph, so text → document → text is
+ * the identity here too.
  */
 export const ATTACHMENT_TYPES = ["noteImage", "noteFile", "noteLink"] as const;
 export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
@@ -51,6 +91,57 @@ export function isWebUrl(value: unknown): value is string {
 	}
 }
 
+export const REFERENCE_KINDS = ["image", "file", "link", "block", "repo"] as const;
+export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
+/** The two nodes a reference can be: a card of its own, or a chip in the text. */
+export const REFERENCE_TYPES = ["reference", "mention"] as const;
+
+/** What a reference says: the kind of thing, where it is, and what it is called. */
+export interface Reference {
+	kind: ReferenceKind;
+	/** A path, a web address, a block id or a repository's directory name, by `kind`. */
+	target: string;
+	title: string;
+}
+
+const REPO_SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+/** The name of a repository's directory (`repos/<slug>`, `<container>/<slug>`): the pattern the runner accepts. */
+export const isRepoSlug = (value: unknown): value is string => typeof value === "string" && REPO_SLUG.test(value) && !value.includes("..");
+
+export const isReferenceKind = (value: unknown): value is ReferenceKind => typeof value === "string" && (REFERENCE_KINDS as readonly string[]).includes(value);
+
+/** Whether `target` is something a reference of this kind may point at. Everything a reference is drawn from or opens goes through this. */
+export function isReferenceTarget(kind: unknown, target: unknown): target is string {
+	switch (kind) {
+		case "image":
+		case "file":
+			return isWorkspacePath(target);
+		case "link":
+			return isWebUrl(target);
+		case "block":
+			return BlockId.safeParse(target).success;
+		case "repo":
+			return isRepoSlug(target);
+		default:
+			return false;
+	}
+}
+
+/** The reference a node holds, or null for a node that is not one or whose target is not allowed. */
+export function referenceOf(node: { type: { name: string }; attrs: Record<string, unknown> }): Reference | null {
+	if (node.type.name !== "reference" && node.type.name !== "mention") return null;
+	const { kind, target, title } = node.attrs;
+	return isReferenceKind(kind) && isReferenceTarget(kind, target) ? { kind, target, title: typeof title === "string" ? title : "" } : null;
+}
+
+/** What a reference is called when it has no label of its own. */
+export const referenceLabel = (ref: { kind?: unknown; target?: unknown; title?: unknown }): string => {
+	const title = typeof ref.title === "string" ? ref.title.trim() : "";
+	const target = typeof ref.target === "string" ? ref.target : "";
+	return title || (ref.kind === "image" || ref.kind === "file" ? baseName(target) : target) || "Reference";
+};
+
 /** Last segment of a path: the name shown for an attachment without a title. */
 export const baseName = (path: string): string => path.split("/").pop() || path;
 
@@ -63,7 +154,7 @@ const text = (name: string, attribute: string) => ({
 	renderHTML: (attrs: Record<string, unknown>) => ({ [attribute]: String(attrs[name] ?? "") }),
 });
 
-const attachment = (name: AttachmentType, marker: string, attributes: () => Record<string, object>, label: (attrs: Record<string, unknown>) => string) =>
+const attachment = (name: AttachmentType | "reference", marker: string, attributes: () => Record<string, object>, label: (attrs: Record<string, unknown>) => string) =>
 	Node.create({
 		name,
 		group: "attachment",
@@ -110,6 +201,25 @@ const NoteLink = attachment(
 	(attrs) => String(attrs.title || attrs.url || ""),
 );
 
+const referenceAttributes = () => ({ kind: text("kind", "data-kind"), target: text("target", "data-target"), title: text("title", "data-title") });
+
+/** A reference alone on its line: a card among the blocks of the document. */
+const ReferenceCard = attachment("reference", "data-reference", referenceAttributes, referenceLabel);
+
+/** A reference inside text: a chip. It is one character wide to the caret and cannot be typed in. */
+const Mention = Node.create({
+	name: "mention",
+	group: "inline",
+	inline: true,
+	atom: true,
+	selectable: true,
+	draggable: false,
+	addAttributes: referenceAttributes,
+	parseHTML: () => [{ tag: "span[data-mention]" }],
+	renderHTML: ({ node, HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { "data-mention": "" }), referenceLabel(node.attrs)],
+	renderText: ({ node }) => referenceLabel(node.attrs),
+});
+
 /** Text blocks anywhere; attachments only as blocks of the document itself. */
 const Doc = Node.create({ name: "doc", topNode: true, content: "(block | attachment)+" });
 
@@ -127,6 +237,8 @@ export const docExtensions = (): Extensions => [
 	NoteImage,
 	NoteFile,
 	NoteLink,
+	ReferenceCard,
+	Mention,
 ];
 
 export const docSchema = getSchema(docExtensions());

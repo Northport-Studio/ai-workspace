@@ -1,13 +1,13 @@
 <script lang="ts">
 	/* One container: its canvas beside spec.md, its files, and its git state. */
 	import { untrack } from "svelte";
-	import { beforeNavigate, goto } from "$app/navigation";
+	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, PaperPane, Segmented, Select, Spinner, SplitPane, type SelectOption } from "@yard/shared/ui";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import GitView from "#lib/code/GitView.svelte";
-	import { rootKey, type CodeRoot } from "#lib/code/roots.ts";
+	import { fileTarget, rootKey, type CodeRoot } from "#lib/code/roots.ts";
 	import ScreenshotButton from "#lib/container/ScreenshotButton.svelte";
 	import SpecPane from "#lib/container/SpecPane.svelte";
 	import { ContainerView, SPEC_MAX, SPEC_MIN } from "#lib/container/view.svelte.ts";
@@ -150,6 +150,14 @@
 	);
 	const root = $derived(roots.find((choice) => choice.value === (page.url.searchParams.get("root") ?? "")) ?? roots[0] ?? null);
 	const readOnlyReason = $derived(session.workspace?.role === "viewer" ? "You have view access to this workspace." : !session.runnerOnline ? "The runner is offline. Files can be edited again when it is back." : undefined);
+	// A file the address asks for (`&path=…&line=…`, what a file name in the chat links to). Following the
+	// same link again is a navigation too: it opens the file again after another was picked in the tree.
+	let navigations = $state(0);
+	afterNavigate(() => void (navigations += 1));
+	const wantedFile = $derived.by(() => {
+		void navigations;
+		return fileTarget(page.url.searchParams);
+	});
 
 	let dirty = $state(false);
 	/** Something that would drop unsaved edits in the open file, waiting for the person to confirm. */
@@ -215,7 +223,16 @@
 {/snippet}
 
 {#snippet specPane()}
-	{#if container}<SpecPane {session} {view} {container} ongit={() => goto(hrefFor("git"))} />{/if}
+	{#if container}
+		<SpecPane
+			{session}
+			{view}
+			{container}
+			ongit={() => goto(hrefFor("git"))}
+			oncanvas={() => (side = "canvas")}
+			onfile={(path, repo) => goto(`${hrefFor("files", repo)}${path ? `&path=${encodeURIComponent(path)}` : ""}`)}
+		/>
+	{/if}
 {/snippet}
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="container" data-container={slug} data-container-status={container?.status} data-container-agent={container?.agentState}>
@@ -235,7 +252,8 @@
 			actions={toolbarActions}
 		/>
 
-		<div class="flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={width}>
+		<!-- The corners the frame keeps for its "show sidebar" buttons are in the toolbar above, not down here. -->
+		<div class="flex min-h-0 min-w-0 flex-1 flex-col" style="--edge-left:0px;--edge-right:0px" bind:clientWidth={width}>
 			{#if tab === "spec"}
 				{#if stacked}
 					<div class="flex flex-none items-center gap-[8px] border-b border-line bg-surface-2 px-[14px] py-[6px]">
@@ -258,7 +276,7 @@
 			{:else if tab === "files"}
 				{#if root}
 					{#key rootKey(root.root)}
-						<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} readOnly={!canEdit} {readOnlyReason} {toast} ondirtychange={(value) => (dirty = value)} />
+						<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit} {readOnlyReason} {toast} ondirtychange={(value) => (dirty = value)} />
 					{/key}
 				{/if}
 			{:else}

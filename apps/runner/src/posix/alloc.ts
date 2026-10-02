@@ -53,6 +53,11 @@ export class PosixAllocator {
 		return allocated;
 	}
 
+	/** Ids of every workspace with an account here. */
+	workspaceIds(): string[] {
+		return Object.keys(this.state.get().users);
+	}
+
 	lookupUser(workspaceId: string) {
 		return this.state.get().users[workspaceId] ?? null;
 	}

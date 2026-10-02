@@ -46,6 +46,11 @@ export class PosixAccounts {
 		return { workspaceId: input.workspaceId, orgId: input.orgId, user: user.name, group: group.name, uid, gid, home };
 	}
 
+	/** Every workspace provisioned here. */
+	workspaceIds(): string[] {
+		return this.alloc.workspaceIds();
+	}
+
 	/** Account for a workspace that was provisioned earlier, or null. */
 	lookup(workspaceId: string): WorkspaceAccount | null {
 		const user = this.alloc.lookupUser(workspaceId);

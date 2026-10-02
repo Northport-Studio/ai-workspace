@@ -378,4 +378,7 @@ second (`link_silent`, then `link_closed` and `link_connected` in its log).
 After the machine was asleep the runner first asks the API whether the link
 survived (`link_woke`) instead of assuming it did not. Workspaces on a
 runner that is offline are read-only until it is back; edits made to the
-canvas meanwhile are merged when it reconnects.
+canvas meanwhile are merged when it reconnects. What can still be seen (and
+whether the workspace can be moved elsewhere) while it is away depends on
+the organization having a storage bucket: see "Storage" in
+[deploy.md](deploy.md).

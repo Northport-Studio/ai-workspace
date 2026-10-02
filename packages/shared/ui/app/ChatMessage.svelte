@@ -142,6 +142,21 @@
 		color: var(--color-accent-link-hover);
 	}
 
+	/* A file name that opens the file: it keeps looking like code, in the link colour. */
+	.chat-md :global(a[data-file-link]:has(code)) {
+		text-decoration: none;
+	}
+
+	.chat-md :global(a[data-file-link] code) {
+		color: var(--color-accent-link);
+		transition: color 100ms;
+	}
+
+	.chat-md :global(a[data-file-link]:hover code) {
+		color: var(--color-accent-link-hover);
+		text-decoration: underline;
+	}
+
 	.chat-md :global(blockquote) {
 		margin: 0;
 		padding-left: 10px;

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from "svelte";
+	import { isContextual } from "@yard/shared/canvas";
 	import { CanvasToolbar, ConfirmDialog, DropGhost, EdgeLayer, Marquee, ModeSwitch, Popover, PresenceCursor, RepoPicker, SelectionBar, Spinner, UploadDropzone, ZoomControl, type CanvasTool } from "@yard/shared/ui";
 	import CanvasBlock from "./CanvasBlock.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
@@ -77,7 +78,9 @@
 	}
 
 	const selected = $derived(canvas.contextualSelection);
-	const summary = $derived(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : "Select blocks to use as context");
+	/** With nothing selected a spec starts from the whole canvas: every block that can be context (a context brings its own blocks along). */
+	const everything = $derived(canvas.topLevel.filter(isContextual));
+	const summary = $derived(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : everything.length ? "No selection · uses every block" : "Start from instructions alone");
 	const moving = $derived(canvas.drag !== null || canvas.extract !== null);
 	const cursor = $derived(moving ? "grabbing" : canvas.mode === "hand" || canvas.spaceHeld ? "grab" : "default");
 	const status = $derived(
@@ -184,7 +187,8 @@
 		<Marquee x={canvas.marquee.x} y={canvas.marquee.y} width={canvas.marquee.w} height={canvas.marquee.h} />
 	{/if}
 
-	<div class="pointer-events-none absolute inset-x-[14px] top-[14px] z-20 flex flex-wrap-reverse items-center justify-end gap-[8px]">
+	<!-- `--edge-*`: room the workspace frame asks for at the top corners (its "show sidebar" buttons). -->
+	<div class="pointer-events-none absolute left-[calc(14px+var(--edge-left,0px))] right-[calc(14px+var(--edge-right,0px))] top-[14px] z-20 flex flex-wrap-reverse items-center justify-end gap-[8px]">
 		{#if status}
 			<!-- Beside the controls, not in the top-left corner where a block's action bar opens. -->
 			<div class="flex items-center gap-[7px] rounded-[8px] border border-line-soft bg-surface-3 px-[9px] py-[6px] font-mono text-[10.5px] text-fg-3" role="status" data-canvas-status>
@@ -197,9 +201,9 @@
 
 	<div class="pointer-events-none absolute inset-x-[14px] bottom-[14px] z-20 flex flex-wrap items-end justify-between gap-[12px]">
 		<CanvasToolbar {tools} ontool={tool} class="max-w-full overflow-x-auto" />
-		<!-- A container is already a task: only the workspace canvas starts one from a selection. -->
+		<!-- A container is already a task: only the workspace canvas starts one, from a selection or (once it has loaded) from everything on it. -->
 		{#if !canvas.host.container}
-			<SelectionBar count={selected.length} {summary} disabled={canvas.host.readOnly} oncreate={() => selected.length && canvas.host.createSpec(selected.map((block) => block.id))} />
+			<SelectionBar count={selected.length} total={everything.length} {summary} disabled={canvas.host.readOnly || canvas.sync !== "synced"} oncreate={() => (selected.length ? canvas.host.createSpec(selected) : canvas.host.createSpec(everything, true))} />
 		{/if}
 	</div>
 

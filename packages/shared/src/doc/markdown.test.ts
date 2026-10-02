@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
-import { applyMarkdownToFragment, applyNodeToFragment, fragmentToMarkdown, fragmentToNode, markdownToNode, nodeToMarkdown, titleFromMarkdown } from "./markdown.ts";
-import { docSchema, isWorkspacePath } from "./schema.ts";
+import { soleMention, toggleReferenceCard } from "./blocks.ts";
+import { applyMarkdownToFragment, applyNodeToFragment, fragmentToMarkdown, fragmentToNode, markdownToNode, nodeToMarkdown, readReference, referencesAsText, titleFromMarkdown, writeReference } from "./markdown.ts";
+import { docSchema, isReferenceTarget, isWorkspacePath, referenceOf } from "./schema.ts";
 
 const SPEC = `# Bulk select in the asset grid
 
@@ -170,6 +171,189 @@ describe("attachments in a note", () => {
 		expect(docSchema.nodes.blockquote!.validContent(docSchema.node("doc", null, [image]).content)).toBe(false);
 		expect(docSchema.nodes.listItem!.validContent(docSchema.node("doc", null, [docSchema.node("paragraph"), image]).content)).toBe(false);
 		expect(docSchema.nodes.doc!.validContent(docSchema.node("doc", null, [image]).content)).toBe(true);
+	});
+});
+
+const REFS = `# Bulk select in [[repo:atlas]](northport/atlas)
+
+[[image:uploads/sketch.png]](Sketch of the grid)
+
+[[file:uploads/brief.pdf]](brief.pdf)
+
+[[link:https://example.com/design?a=1]](Design doc)
+
+[[block:blk_8fK2-x_]](Open questions)
+
+[[repo:design-system]](northport/design-system)
+
+Reuse the bar from [[repo:atlas]](northport/atlas), as drawn in [[image:uploads/sketch.png]](the sketch), **not** [[block:blk_8fK2-x_]](that note).
+
+- [ ] Works in [[repo:atlas]](northport/atlas)
+- [x] [[file:uploads/brief.pdf]](brief.pdf) is covered
+
+> See [[link:https://example.com/t/1]](the thread).
+`;
+
+describe("references", () => {
+	const types = (markdown: string) => markdownToNode(markdown).toJSON().content.map((node: { type: string }) => node.type);
+	const refs = (markdown: string) => {
+		const out: { type: string; kind: string; target: string; title: string }[] = [];
+		markdownToNode(markdown).descendants((node) => {
+			if (node.type.name === "reference" || node.type.name === "mention") out.push({ type: node.type.name, ...(node.attrs as { kind: string; target: string; title: string }) });
+		});
+		return out;
+	};
+
+	test("alone on a line a reference is a card, inside text a mention; both survive a round trip unchanged", () => {
+		expect(types(REFS)).toEqual(["heading", "reference", "reference", "reference", "reference", "reference", "paragraph", "taskList", "blockquote"]);
+		expect(refs(REFS)).toEqual([
+			{ type: "mention", kind: "repo", target: "atlas", title: "northport/atlas" },
+			{ type: "reference", kind: "image", target: "uploads/sketch.png", title: "Sketch of the grid" },
+			{ type: "reference", kind: "file", target: "uploads/brief.pdf", title: "brief.pdf" },
+			{ type: "reference", kind: "link", target: "https://example.com/design?a=1", title: "Design doc" },
+			{ type: "reference", kind: "block", target: "blk_8fK2-x_", title: "Open questions" },
+			{ type: "reference", kind: "repo", target: "design-system", title: "northport/design-system" },
+			{ type: "mention", kind: "repo", target: "atlas", title: "northport/atlas" },
+			{ type: "mention", kind: "image", target: "uploads/sketch.png", title: "the sketch" },
+			{ type: "mention", kind: "block", target: "blk_8fK2-x_", title: "that note" },
+			{ type: "mention", kind: "repo", target: "atlas", title: "northport/atlas" },
+			{ type: "mention", kind: "file", target: "uploads/brief.pdf", title: "brief.pdf" },
+			{ type: "mention", kind: "link", target: "https://example.com/t/1", title: "the thread" },
+		]);
+		expect(nodeToMarkdown(markdownToNode(REFS))).toBe(REFS);
+		// Ticked criteria are still counted the way the runner and the agent count them.
+		expect(markdownToNode(REFS).toJSON().content[7].content.map((item: { attrs: { checked: boolean } }) => item.attrs.checked)).toEqual([false, true]);
+	});
+
+	test("labels and paths with brackets, backslashes, spaces and other scripts keep their exact text", () => {
+		const cases = [
+			{ kind: "image", target: "uploads/my file (1).png", title: "Sketch (v2) of the grid" },
+			{ kind: "file", target: "uploads/50%_off [draft]].pdf", title: "odd ) bracket" },
+			{ kind: "file", target: "uploads/säge-図.pdf", title: "säge ( 図" },
+			{ kind: "block", target: "blk_1", title: "C:\\dir\\(x) *not bold* [[repo:a]](b) `code`" },
+			{ kind: "block", target: "blk_1", title: "ends with a backslash \\" },
+			{ kind: "repo", target: "atlas.web_2", title: "" },
+			{ kind: "link", target: "https://example.com/a?q=1&b=%5Bx%5D#top", title: "A [card]" },
+		] as const;
+		for (const attrs of cases) {
+			for (const type of ["reference", "mention"] as const) {
+				const node = docSchema.node(type, attrs);
+				const doc = docSchema.node("doc", null, [type === "reference" ? node : docSchema.node("paragraph", null, [docSchema.text("See "), node, docSchema.text(" (here).")])]);
+				const written = nodeToMarkdown(doc);
+				const again = markdownToNode(written);
+				expect(refs(written)).toEqual([{ type, ...attrs }]);
+				expect(nodeToMarkdown(again)).toBe(written);
+				expect(again.eq(doc)).toBe(true);
+			}
+		}
+		// A web address is written so that nothing in it can end the form early; it reads back in that spelling.
+		const link = docSchema.node("doc", null, [docSchema.node("reference", { kind: "link", target: "https://example.com/a(b)?q=[x]\\y", title: "t" })]);
+		expect(nodeToMarkdown(link)).toBe("[[link:https://example.com/a%28b%29?q=%5Bx%5D%5Cy]](t)\n");
+		expect(nodeToMarkdown(markdownToNode(nodeToMarkdown(link)))).toBe(nodeToMarkdown(link));
+	});
+
+	test("a target that is not allowed, an unknown kind or an open label stays literal text and never becomes a link", () => {
+		const bad = [
+			"[[image:../secret.png]](x)",
+			"[[file:/etc/passwd]](x)",
+			"[[file:uploads/%2e%2e/x]](x)",
+			"[[image:https://example.com/x.png]](x)",
+			"[[file:uploads//x]](x)",
+			"[[link:javascript:alert(1)]](x)",
+			"[[link:ftp://example.com/a]](x)",
+			"[[link:uploads/a.pdf]](x)",
+			"[[block:../../etc]](x)",
+			"[[block:a.b]](x)",
+			`[[block:${"a".repeat(65)}]](x)`,
+			"[[repo:Atlas]](x)",
+			"[[repo:..]](x)",
+			"[[repo:a/b]](x)",
+			"[[repo:.git]](x)",
+			"[[note:blk_1]](x)",
+			"[[IMAGE:uploads/a.png]](x)",
+			"[[repo:atlas]](never closed",
+			"[[repo:atlas]](one ( too many)",
+			"[[repo:atlas]] (x)",
+			"[[repo:atlas]]",
+			"[[repo: atlas]](x)",
+		];
+		for (const line of bad) {
+			for (const markdown of [`${line}\n`, `See ${line} here\n`]) {
+				expect(refs(markdown)).toEqual([]);
+				const node = markdownToNode(markdown);
+				expect(types(markdown)).toEqual(["paragraph"]);
+				let linked = false;
+				node.descendants((child) => void (linked ||= child.marks.some((mark) => mark.type.name === "link")));
+				expect(linked).toBe(false);
+				expect(node.textContent).toBe(markdown.trim());
+				// What is written back reads as the same text again.
+				const written = nodeToMarkdown(node);
+				expect(markdownToNode(written).textContent).toBe(markdown.trim());
+				expect(nodeToMarkdown(markdownToNode(written))).toBe(written);
+			}
+		}
+		expect(readReference("[[repo:atlas]](a\nb)")).toBeNull();
+		for (const [kind, target] of [["image", "../x"], ["file", ""], ["link", "data:text/html,x"], ["block", "a b"], ["repo", "a..b"], ["nope", "x"], ["repo", 7]] as const) {
+			expect(isReferenceTarget(kind, target)).toBe(false);
+			expect(writeReference({ kind, target, title: "t" })).toBeNull();
+		}
+		// A node that holds such a target anyway (written by a tampered browser) is written as its label, as text.
+		const forged = docSchema.node("doc", null, [docSchema.node("reference", { kind: "file", target: "../../etc/passwd", title: "[[file:uploads/a]](a)" }), docSchema.node("paragraph", null, [docSchema.node("mention", { kind: "repo", target: "../x", title: "x" })])]);
+		expect(referenceOf(forged.firstChild!)).toBeNull();
+		expect(refs(nodeToMarkdown(forged))).toEqual([]);
+		expect(nodeToMarkdown(forged)).not.toContain("etc/passwd");
+	});
+
+	test("ordinary links, images and code are left alone", () => {
+		expect(refs("[the thread](https://example.com/t/1) and [[1]](https://example.com/2)\n")).toEqual([]);
+		expect(nodeToMarkdown(markdownToNode("[the thread](https://example.com/t/1)\n"))).toBe("[the thread](https://example.com/t/1)\n");
+		expect(refs("`[[repo:atlas]](x)`\n\n```\n[[repo:atlas]](x)\n```\n")).toEqual([]);
+		expect(refs("\\[\\[repo:atlas\\]\\](x)\n")).toEqual([]);
+		// Typed by hand into a paragraph it is text, and is written so that it stays text.
+		const typed = docSchema.node("doc", null, [docSchema.node("paragraph", null, [docSchema.text("[[repo:atlas]](x)")])]);
+		expect(refs(nodeToMarkdown(typed))).toEqual([]);
+		expect(markdownToNode(nodeToMarkdown(typed)).eq(typed)).toBe(true);
+	});
+
+	test("a card is only a block of the document itself; a card can be shown inline and back", () => {
+		const card = docSchema.node("reference", { kind: "repo", target: "atlas", title: "northport/atlas" });
+		expect(docSchema.nodes.blockquote!.validContent(docSchema.node("doc", null, [card]).content)).toBe(false);
+		expect(docSchema.nodes.doc!.validContent(docSchema.node("doc", null, [card]).content)).toBe(true);
+		const doc = docSchema.node("doc", null, [docSchema.node("paragraph", null, [docSchema.text("Above")]), card]);
+		const inline = toggleReferenceCard(doc, 7)!;
+		expect(inline.tr.doc.child(1).type.name).toBe("paragraph");
+		expect(soleMention(inline.tr.doc.child(1))).toEqual({ kind: "repo", target: "atlas", title: "northport/atlas" });
+		const back = toggleReferenceCard(inline.tr.doc, 7)!;
+		expect(back.tr.doc.eq(doc)).toBe(true);
+		// Text beside the mention: it is a sentence, not a card.
+		expect(toggleReferenceCard(markdownToNode("See [[repo:atlas]](a)\n"), 0)).toBeNull();
+		// Both forms are the same line of markdown, and that line reads as the card.
+		expect(nodeToMarkdown(inline.tr.doc)).toBe(nodeToMarkdown(doc));
+		expect(markdownToNode(nodeToMarkdown(inline.tr.doc)).eq(doc)).toBe(true);
+	});
+
+	test("titles and previews read a reference as its label", () => {
+		expect(titleFromMarkdown("[[block:blk_1]](Open (really) questions)\n\nBelow.\n")).toBe("Open (really) questions");
+		expect(titleFromMarkdown("# Spec for [[repo:atlas]](northport/atlas)\n")).toBe("Spec for northport/atlas");
+		expect(referencesAsText("a [[repo:atlas]]() b [[nope:x]](y) [[image:uploads/a.png]](pic \\) x)")).toBe("a atlas b [[nope:x]](y) pic ) x");
+	});
+
+	test("a mention inside bold text is a plain mention, as it is in the collaborative document", () => {
+		const written = nodeToMarkdown(markdownToNode("**see [[repo:atlas]](a) now**\n"));
+		expect(written).toBe("**see** [[repo:atlas]](a) **now**\n");
+		expect(nodeToMarkdown(markdownToNode(written))).toBe(written);
+		const doc = new Y.Doc();
+		applyMarkdownToFragment(doc.getXmlFragment("spec"), written);
+		expect(fragmentToMarkdown(doc.getXmlFragment("spec"))).toBe(written);
+	});
+
+	test("a spec with references syncs to another replica and materialises to the same markdown there", () => {
+		const a = new Y.Doc();
+		const b = new Y.Doc();
+		a.on("update", (u) => Y.applyUpdate(b, u));
+		applyMarkdownToFragment(a.getXmlFragment("spec"), REFS);
+		expect(fragmentToMarkdown(b.getXmlFragment("spec"))).toBe(REFS);
+		expect(fragmentToNode(b.getXmlFragment("spec")).eq(markdownToNode(REFS))).toBe(true);
 	});
 });
 

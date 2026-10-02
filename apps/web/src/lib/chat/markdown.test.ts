@@ -52,6 +52,41 @@ describe("renderMarkdown", () => {
 		expect(hideOpenQuestions(closed)).toBe(closed);
 	});
 
+	test("a name that is a real file becomes a link into the app; anything else stays as it was", () => {
+		const files: Record<string, string> = { "test.md": "/o/w/ws/c/task?tab=files&path=test.md", "src/a.ts:12": "/o/w/ws/c/task?tab=files&path=src%2Fa.ts&line=12", "spec.md": "/o/w/ws/c/task?tab=files&path=spec.md", "docs/plan.md": "/o/w/ws/c/task?tab=files&path=docs%2Fplan.md" };
+		const asked: string[] = [];
+		const fileHref = (text: string) => {
+			asked.push(text);
+			return files[text] ?? null;
+		};
+		const html = renderMarkdown("`test.md` now exists, see `src/a.ts:12` and `npm test`. Also [the plan](docs/plan.md), [gone](docs/gone.md), [site](https://example.com/a.md) and spec.md or example.com.", { fileHref });
+		// Inline code that names a file: a link in this tab, the code inside it.
+		expect(html).toContain('<a href="/o/w/ws/c/task?tab=files&amp;path=test.md" data-file-link><code>test.md</code></a>');
+		expect(html).toContain('<a href="/o/w/ws/c/task?tab=files&amp;path=src%2Fa.ts&amp;line=12" data-file-link><code>src/a.ts:12</code></a>');
+		expect(html).toContain("<code>npm test</code>");
+		expect(html).not.toContain("<code>npm test</code></a>");
+		// A relative link target that is a file; one that is not keeps opening like any link.
+		expect(html).toContain('<a href="/o/w/ws/c/task?tab=files&amp;path=docs%2Fplan.md" data-file-link="">the plan</a>');
+		expect(html).toContain('<a href="docs/gone.md" target="_blank" rel="noopener noreferrer">gone</a>');
+		// A real URL is never asked about; a bare `spec.md` the linkifier took for a domain is.
+		expect(html).toContain('<a href="https://example.com/a.md" target="_blank" rel="noopener noreferrer">site</a>');
+		expect(html).toContain('<a href="/o/w/ws/c/task?tab=files&amp;path=spec.md" data-file-link="">spec.md</a>');
+		expect(html).toContain('<a href="http://example.com" target="_blank" rel="noopener noreferrer">example.com</a>');
+		expect(asked).not.toContain("https://example.com/a.md");
+		expect(asked).toContain("example.com");
+	});
+
+	test("file links: code inside a link is not linked twice, fences are left alone, and nothing is asked without a resolver", () => {
+		const fileHref = () => "/files?path=x";
+		const nested = renderMarkdown("[`a.ts`](https://example.com)", { fileHref });
+		expect(nested.match(/<a /g)!.length).toBe(1);
+		expect(nested).toContain('href="https://example.com"');
+		expect(renderMarkdown("```\na.ts\n```", { fileHref })).not.toContain("data-file-link");
+		expect(renderMarkdown("`a.ts` and spec.md")).not.toContain("data-file-link");
+		// What the resolver returns is an attribute value, whatever is in it.
+		expect(renderMarkdown("`a.ts`", { fileHref: () => '/x?a="><script>' })).not.toContain("<script>");
+	});
+
 	test("the question fence is stripped", () => {
 		const html = renderMarkdown('I need one thing.\n\n```json chat-questions\n[{ "id": "q1", "question": "Which table?", "type": "choice", "options": ["a", "b"] }]\n```');
 		expect(html).toContain("I need one thing.");

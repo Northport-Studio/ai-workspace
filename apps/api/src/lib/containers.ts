@@ -221,6 +221,35 @@ export class Containers {
 		}
 	}
 
+	/**
+	 * After a workspace was restored from the bucket onto another runner: its
+	 * clones are fetched again and every container gets its history repo, its
+	 * worktrees and its box back. The bucket holds files, not checkouts, so a
+	 * worktree comes back from its pushed branch; commits that were only on the
+	 * old runner's disk are not there.
+	 */
+	async rehydrate(ws: WorkspaceRow, actorId: string): Promise<void> {
+		const { db, links, repos } = this.deps;
+		if (!ws.runnerId || !links.isOnline(ws.runnerId)) return;
+		const mounted = await db.select({ repo }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
+		for (const { repo: r } of mounted) await repos.sync(ws, r, actorId);
+		for (const row of await this.list(ws.id)) {
+			try {
+				const rows = await this.repoRows(row.id);
+				await links.call(
+					ws.runnerId,
+					"container.create",
+					// No blocks to copy in: the container's canvas came back with the restored files.
+					{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, repos: rows.filter(({ link }) => !link.stats?.removed).map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: [], attachments: [] },
+					{ timeoutMs: 15 * 60_000 },
+				);
+				await this.refresh(row).catch(() => {});
+			} catch (err) {
+				console.error(JSON.stringify({ tag: "container_rehydrate_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) }));
+			}
+		}
+	}
+
 	/** Tries again after creation failed part-way (the runner went away, a clone was not ready). */
 	async retry(row: ContainerRow, actor: UserRef): Promise<ContainerRow> {
 		if (row.status !== "creating" || row.agentState !== "error") throw new RequestError(409, "invalid_transition", "This container does not need retrying.");

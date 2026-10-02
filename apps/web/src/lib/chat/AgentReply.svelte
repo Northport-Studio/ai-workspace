@@ -8,16 +8,18 @@
 		text: string;
 		/** Still arriving: a caret follows the text and code is not highlighted yet. */
 		streaming?: boolean;
+		/** Where a file name in the reply leads, or null when it is not a file that exists. Without it nothing is linked. */
+		fileHref?: (text: string) => string | null;
 	}
 
-	let { text, streaming = false }: Props = $props();
+	let { text, streaming = false, fileHref }: Props = $props();
 
 	/** Bumped when highlighted code for this reply becomes available. */
 	let highlighted = $state(0);
 
 	const html = $derived.by(() => {
 		void highlighted;
-		return renderMarkdown(streaming ? hideOpenQuestions(text) : text);
+		return renderMarkdown(streaming ? hideOpenQuestions(text) : text, { fileHref });
 	});
 
 	$effect(() => {

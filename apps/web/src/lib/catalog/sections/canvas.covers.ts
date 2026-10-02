@@ -20,6 +20,8 @@ export const covers = [
 	"Marquee",
 	"ModeSwitch",
 	"NoteAttachment",
+	"ReferenceCard",
+	"ReferencePicker",
 	"NoteBlock",
 	"PresenceCursor",
 	"RepoBlock",

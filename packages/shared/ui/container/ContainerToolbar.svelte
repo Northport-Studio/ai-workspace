@@ -60,7 +60,8 @@
 	const OUTLINE = "flex-none rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg-2 transition-colors duration-100 hover:bg-white/4 hover:text-fg";
 </script>
 
-<div class="flex flex-none flex-wrap items-center gap-[10px] border-b border-line bg-surface-2 px-[14px] py-[10px] text-fg">
+<!-- `--edge-left` / `--edge-right`: room the frame around the toolbar asks for at its top corners (0 when unset). -->
+<div class="flex flex-none flex-wrap items-center gap-[10px] border-b border-line bg-surface-2 py-[10px] pl-[calc(14px+var(--edge-left,0px))] pr-[calc(14px+var(--edge-right,0px))] text-fg">
 	<button type="button" class={OUTLINE} onclick={() => onback()}>← Workspace</button>
 	<Badge tone="accent-solid">CONTAINER</Badge>
 	{#if ontitle}

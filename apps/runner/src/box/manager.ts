@@ -7,6 +7,8 @@ import { log } from "../log.ts";
 import { stateFile, type StateFile } from "../state.ts";
 import type { BoxDriver, BoxSpec } from "./driver.ts";
 
+const SEEN_RUNNING_MS = 10_000;
+
 export const workspaceBoxId = (workspaceId: string) => `ws-${workspaceId}`;
 export const containerBoxId = (workspaceId: string, slug: string) => `ctr-${workspaceId}-${slug}`;
 
@@ -18,6 +20,8 @@ export const containerBoxId = (workspaceId: string, slug: string) => `ctr-${work
 export class BoxManager {
 	private readonly lastUsed = new Map<string, number>();
 	private readonly busy = new Map<string, number>();
+	/** When each box was last confirmed running. Forgotten when the runner stops or removes it. */
+	private readonly seenRunning = new Map<string, number>();
 	private readonly starting = new Map<string, Promise<void>>();
 	private readonly specs = new Map<string, BoxSpec>();
 	private sweeper: ReturnType<typeof setInterval> | null = null;
@@ -79,12 +83,15 @@ export class BoxManager {
 	async ensure(spec: BoxSpec): Promise<BoxSpec> {
 		this.specs.set(spec.id, spec);
 		this.lastUsed.set(spec.id, Date.now());
+		// Seen running a moment ago: asking Docker again before every command makes each one noticeably slower.
+		if (Date.now() - (this.seenRunning.get(spec.id) ?? 0) < SEEN_RUNNING_MS) return spec;
 		let starting = this.starting.get(spec.id);
 		if (!starting) {
 			starting = (async () => {
 				const wasRunning = await this.driver.running(spec.id);
 				await this.driver.ensure(spec);
 				if (!wasRunning) this.onStatus?.(spec, true);
+				this.seenRunning.set(spec.id, Date.now());
 			})().finally(() => this.starting.delete(spec.id));
 			this.starting.set(spec.id, starting);
 		}
@@ -115,12 +122,14 @@ export class BoxManager {
 	}
 
 	async stop(boxId: string): Promise<void> {
+		this.seenRunning.delete(boxId);
 		await this.driver.stop(boxId);
 		const spec = this.specs.get(boxId);
 		if (spec) this.onStatus?.(spec, false);
 	}
 
 	async remove(boxId: string): Promise<void> {
+		this.seenRunning.delete(boxId);
 		await this.driver.remove(boxId);
 		const spec = this.specs.get(boxId);
 		if (spec) this.onStatus?.(spec, false);

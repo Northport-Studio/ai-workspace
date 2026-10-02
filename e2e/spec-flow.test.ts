@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
+import { appendFileSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
 import { boxOf, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } from "./helpers.ts";
@@ -573,6 +575,393 @@ describe("the other ways a container can go", () => {
 			}
 		}),
 		90_000,
+	);
+});
+
+describe("a spec from the whole canvas, and the chat that opens when the agent starts", () => {
+	interface Meta {
+		id: string;
+		type: string;
+		parent?: string;
+	}
+	/** The blocks the runner keeps for a canvas: the workspace home's, or a container directory's. */
+	const blocksIn = (dir: string): Meta[] => [...new Glob("*.json").scanSync({ cwd: join(dir, ".yard", "canvas"), absolute: true, dot: true })].map((file) => JSON.parse(readFileSync(file, "utf8")) as Meta);
+	const containerDir = (slug: string) => {
+		const spec = [...new Glob(`**/${slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0];
+		if (!spec) throw new Error(`no directory for the container ${slug}`);
+		return dirname(spec);
+	};
+	const chat = (page: Page) => page.locator("[data-sidebar='right']");
+	const hideChat = async (page: Page) => {
+		await chat(page).locator("[data-chat-header]").getByRole("button", { name: "Hide chat" }).click();
+		await chat(page).waitFor({ state: "detached", ...T });
+	};
+	let slugC = "";
+	let created: Ctr;
+
+	test(
+		"with nothing selected Create spec takes the whole canvas: every block that can be context is linked, and the chat opens on the new container",
+		journey("spec-whole-canvas", pages, async () => {
+			await backToCanvas(alex);
+			const head = alex.getByText(/^WHOLE CANVAS · \d+ BLOCKS?$/);
+			await head.waitFor(T);
+			const total = Number((await head.innerText()).match(/\d+/)![0]);
+			expect(total).toBeGreaterThan(3);
+			// The chat is closed, to see it open by itself.
+			await hideChat(alex);
+
+			await alex.getByRole("button", { name: "Create spec →" }).click();
+			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
+			await dialog.locator("[data-spec-context='canvas']").waitFor(T);
+			const text = await dialog.innerText();
+			expect(text).toContain(`CONTEXT · WHOLE CANVAS · ${total} BLOCKS`);
+			expect(text).toContain("every block on the canvas is linked as context");
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(total);
+			await dialog.locator("textarea").fill("Whole canvas task. Use everything on the canvas.");
+			await dialog.getByRole("button", { name: "Create container" }).click();
+			await alex.waitForURL(/\/c\/whole-canvas-task[^/?]*$/, T);
+			slugC = new URL(alex.url()).pathname.split("/").pop()!;
+			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
+
+			// The agent is drafting: the chat came back by itself, on this container's conversation.
+			await alex.locator(`[data-sidebar='right'][data-chat-id='${created.chatId}']`).waitFor(T);
+			expect(await alex.locator("[data-chat-scope]").innerText()).toContain("container agent");
+			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
+
+			// On the runner: everything on the workspace canvas that can be context (a context with what is in it) is in the container.
+			const dir = containerDir(slugC);
+			const workspace = blocksIn(dirname(dir));
+			const contextual = workspace.filter((block) => !block.parent && !["container", "setup", "chatlog"].includes(block.type));
+			expect(contextual.length).toBe(total);
+			const wanted = [...contextual, ...workspace.filter((block) => block.parent && contextual.some((top) => top.id === block.parent))].map((block) => block.id).sort();
+			expect(wanted.length).toBeGreaterThan(total);
+			const linked = await until("the container's blocks", () => blocksIn(dir).map((block) => block.id).sort(), (ids) => ids.length >= wanted.length);
+			expect(linked).toEqual(wanted);
+			// And on its canvas: one card for each.
+			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
+			await fit(alex, "[data-container-canvas]");
+			await until("a card for every block", () => top(alex, CTR_CANVAS).count(), (n) => n === total);
+		}),
+		90_000,
+	);
+
+	test(
+		"Start opens the chat for the person who pressed it, once: closed again it stays closed, it does not open for anyone watching, and a phone shows activity on Show chat instead",
+		journey("spec-chat-opens", pages, async () => {
+			// Someone else is watching the container with their chat closed.
+			await hannah.goto(`${wsUrl}/c/${slugC}`, { waitUntil: "domcontentloaded" });
+			await specEditor(hannah).locator(".paper-doc h1").waitFor(T);
+			await hideChat(hannah);
+			// A turn long enough to look at: the line is written to spec.md the way an agent would, and shows in the editor once it is in the document.
+			appendFileSync(join(containerDir(slugC), "spec.md"), "\n@@sleep 20000\n");
+			await specEditor(alex).filter({ hasText: "@@sleep 20000" }).waitFor(T);
+			await hideChat(alex);
+
+			// From a phone the chat would lie over the spec: it stays closed, and the button that opens it says the agent is working.
+			const phone = await e2e.open("alex", `/:org/w/:workspace/c/${slugC}`, { width: 390, height: 844 });
+			try {
+				await specAction(phone, "Start working →").click();
+				await phone.waitForSelector("[data-view='container'][data-container-agent='running']", T);
+				await phone.locator("[data-content] [data-sidebar-toggle='right'][data-activity='running']").waitFor(T);
+				expect(await chat(phone).count()).toBe(0);
+				// Their other window did not press Start: nothing opens there, or for the person watching.
+				await alex.waitForSelector("[data-view='container'][data-container-agent='running']", T);
+				await alex.locator("[data-content] [data-sidebar-toggle='right'][data-activity='running']").waitFor(T);
+				expect(await chat(alex).count()).toBe(0);
+				await hannah.waitForSelector("[data-view='container'][data-container-agent='running']", T);
+				expect(await chat(hannah).count()).toBe(0);
+				// On the phone the button opens the chat over the page, with the turn in it.
+				await phone.getByRole("button", { name: "Show chat" }).click();
+				await phone.locator(`[data-sidebar='right'][data-chat-id='${created.chatId}'][data-chat-status='running']`).waitFor(T);
+			} finally {
+				await phone.context().close();
+			}
+			await specAction(alex, "Stop").click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
+			await alex.locator("[data-content] [data-sidebar-toggle='right']:not([data-activity])").waitFor(T);
+
+			// On a wide window Start brings the chat back, showing this container's agent at work.
+			await specAction(alex, "Start working →").click();
+			await alex.locator(`[data-sidebar='right'][data-chat-id='${created.chatId}']`).waitFor(T);
+			await alex.waitForSelector("[data-view='container'][data-container-agent='running']", T);
+			// Closed while the agent is still at it, it is not forced open again.
+			await hideChat(alex);
+			await alex.locator("[data-spec-actions]").filter({ hasText: "Agent working" }).waitFor(T);
+			expect((await containerOf(created.id)).agentState).toBe("running");
+			expect(await chat(alex).count()).toBe(0);
+			expect(await chat(hannah).count()).toBe(0);
+			await specAction(alex, "Stop").click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
+			expect(await chat(alex).count()).toBe(0);
+
+			// Both get their chat back from the button at the edge of the view.
+			for (const page of [alex, hannah]) {
+				await page.locator("[data-content]").getByRole("button", { name: "Show chat" }).click();
+				await chat(page).waitFor(T);
+			}
+		}),
+		120_000,
+	);
+});
+
+describe("the spec is a block editor that points at the canvas", () => {
+	const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFUlEQVR4nGP8z8Dwn4EIwESMolGFAGzbAhHVVrBXAAAAAElFTkSuQmCC";
+	const doc = (page: Page) => specEditor(page).locator(".ProseMirror");
+	/** The blocks of the spec, top to bottom, as short strings: `h2:Goal`, `image:sketch.png`. */
+	const outline = (page: Page) =>
+		doc(page).evaluate((el) =>
+			[...el.children]
+				.map((child) => {
+					const reference = (child as HTMLElement).dataset.reference;
+					if (reference) return `${reference}:${child.textContent?.trim().split("\n")[0]?.slice(0, 24)}`;
+					const tag = child.tagName.toLowerCase();
+					return `${child.getAttribute("data-type") === "taskList" ? "todo" : tag}:${child.textContent?.trim().slice(0, 24)}`;
+				})
+				.filter((line) => line !== "p:"),
+		);
+	const specOf = async (slug: string) => {
+		const files = [...new Glob(`**/${slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })];
+		return files[0] ? Bun.file(files[0]).text().catch(() => "") : "";
+	};
+	const loaded = (image: Locator) => image.evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0);
+	/** The handle of the block the pointer is over. */
+	async function handleOf(page: Page, target: Locator): Promise<{ x: number; y: number }> {
+		const box = await boxOf(target);
+		const at = { x: box.x + Math.min(box.width / 2, 60), y: box.y + Math.min(box.height / 2, 9) };
+		await page.mouse.move(at.x + 3, at.y + 1);
+		await page.mouse.move(at.x, at.y);
+		return until(
+			"the handle is beside the block",
+			async () => {
+				const grip = await specEditor(page).locator("[data-block-handle]").boundingBox();
+				return grip && grip.y + grip.height > box.y - 2 && grip.y < box.y + Math.max(box.height, 20) ? { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 } : null;
+			},
+			(grip) => grip !== null,
+		) as Promise<{ x: number; y: number }>;
+	}
+	/** Puts the caret in a new empty line at the end of the spec. */
+	async function newLine(page: Page) {
+		// The end of a long spec is below the fold of its pane.
+		await doc(page).evaluate((el) => {
+			for (let box = el.parentElement; box; box = box.parentElement) if (box.scrollHeight > box.clientHeight + 1) box.scrollTop = box.scrollHeight;
+		});
+		await caretToEnd(page, doc(page));
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("Enter");
+	}
+
+	let slug = "";
+	let briefId = "";
+	/** The id of a note on the workspace canvas, by its title, as the runner has it. */
+	async function idOfWorkspaceNote(title: string): Promise<string> {
+		for (const path of new Glob("**/canvas/blk_*.md").scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })) {
+			if ((await Bun.file(path).text().catch(() => "")).includes(title)) return path.split("/").pop()!.replace(/\.md$/, "");
+		}
+		throw new Error(`no note called "${title}" on the runner`);
+	}
+
+	test(
+		"blocks of the spec are reordered by their handle; the runner's spec.md follows",
+		journey("spec-blocks-reorder", pages, async () => {
+			await setRole(e2e, "hannah", "editor");
+			briefId = e2e.seeded.blocks!.brief;
+			const created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, {
+				json: { title: "Spec with references", instructions: "Spec with references. Point at the sketch and the repository.", blockIds: [briefId], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] },
+			});
+			slug = created.slug;
+			await until("the spec is drafted", () => containerOf(created.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			await alex.goto(`${wsUrl}/c/${slug}`, { waitUntil: "domcontentloaded" });
+			await doc(alex).locator("h1").waitFor(T);
+			const before = await outline(alex);
+			expect(before.slice(0, 3).map((line) => line.split(":")[0])).toEqual(["h1", "h2", "p"]);
+
+			// The Goal heading is dragged by its handle to below its paragraph: a line shows where it will go.
+			const grip = await handleOf(alex, doc(alex).locator("h2").first());
+			const paragraph = await boxOf(doc(alex).locator(":scope > p").first());
+			await alex.mouse.move(grip.x, grip.y);
+			await alex.mouse.down();
+			await alex.mouse.move(grip.x + 4, grip.y + 6, { steps: 2 });
+			await alex.mouse.move(paragraph.x + 60, paragraph.y + paragraph.height - 2, { steps: 10 });
+			await specEditor(alex).locator("[data-drop-line]").waitFor(T);
+			await alex.locator("[data-block-ghost]").waitFor(T);
+			await alex.mouse.up();
+			const want = [before[0]!, before[2]!, before[1]!, ...before.slice(3)];
+			await until("the heading is below its paragraph", () => outline(alex), (got) => JSON.stringify(got) === JSON.stringify(want));
+			expect(await specEditor(alex).locator("[data-drop-line]").count()).toBe(0);
+			await until("spec.md on the runner has the new order", () => specOf(slug), (text) => /^# .+\n\n(?!## Goal).+\n\n## Goal\n/.test(text), 15_000);
+
+			// The menu on the handle moves it back.
+			const again = await handleOf(alex, doc(alex).locator("h2").first());
+			await alex.mouse.click(again.x, again.y);
+			const menu = alex.getByRole("menu", { name: "Block options" });
+			await menu.getByRole("menuitem", { name: "Move up" }).click();
+			await until("the heading is back above its paragraph", () => outline(alex), (got) => JSON.stringify(got) === JSON.stringify(before));
+			// The spec's menu offers what a block editor does, and what a spec adds to it.
+			const third = await handleOf(alex, doc(alex).locator("h2").first());
+			await alex.mouse.click(third.x, third.y);
+			await menu.getByRole("menuitem", { name: "Duplicate" }).waitFor(T);
+			const items = await menu.getByRole("menuitem").allInnerTexts();
+			for (const label of ["Duplicate", "Move up", "Move down", "Delete", "Reference a block below…", "Mention a repository below…"]) expect(items.some((item) => item.includes(label))).toBe(true);
+			expect(items.some((item) => item.startsWith("Turn into"))).toBe(true);
+			await alex.keyboard.press("Escape");
+			await menu.waitFor({ state: "detached", timeout: 5000 });
+		}),
+		120_000,
+	);
+
+	test(
+		"an image dragged from the canvas into the spec is referenced, not moved; spec.md has the reference and it survives a reload",
+		journey("spec-reference-drag", pages, async () => {
+			// A picture on the container's canvas.
+			await alex.locator("[data-container-canvas] input[data-canvas-upload]").setInputFiles({ name: "grid-sketch.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") });
+			const image = top(alex, CTR_CANVAS).filter({ has: alex.locator("img[alt='grid-sketch.png']") });
+			await image.waitFor(T);
+			await until("the picture is uploaded", () => loaded(image.locator("img")), (width) => width > 0, 15_000);
+			await fit(alex, "[data-container-canvas]");
+			const blocksBefore = await top(alex, CTR_CANVAS).count();
+			const idOfImage = await image.getAttribute("data-bid");
+			const placeBefore = await image.evaluate((el) => `${(el as HTMLElement).style.left},${(el as HTMLElement).style.top}`);
+
+			// Dragged over the spec: the drop line shows between two blocks; let go, a reference is there.
+			const from = await boxOf(image);
+			const target = await boxOf(doc(alex).locator("h2").nth(1));
+			const start = { x: from.x + from.width - 30, y: from.y + 14 };
+			await alex.mouse.move(start.x, start.y);
+			await alex.mouse.down();
+			await alex.mouse.move(start.x + 6, start.y + 6, { steps: 2 });
+			await alex.mouse.move(target.x + 80, target.y - 4, { steps: 14 });
+			await specEditor(alex).locator("[data-drop-line]").waitFor(T);
+			await alex.mouse.up();
+
+			const card = doc(alex).locator(":scope > [data-reference='image']");
+			await card.waitFor(T);
+			expect(await card.getAttribute("data-target")).toMatch(/^uploads\/.*grid-sketch\.png$/);
+			await until("the reference shows the picture", () => loaded(card.locator("img")), (width) => width > 0, 15_000);
+			const lines = await outline(alex);
+			const at = lines.findIndex((line) => line.startsWith("image:"));
+			expect(lines[at + 1]).toMatch(/^h2:/);
+			expect(await specEditor(alex).locator("[data-drop-line]").count()).toBe(0);
+			await toast(alex, "It stays on the canvas").waitFor(T);
+
+			// The block is still on the canvas, where it was.
+			expect(await top(alex, CTR_CANVAS).count()).toBe(blocksBefore);
+			await until("the block is back in its place", () => alex.locator(`${CTR_CANVAS} > [data-bid="${idOfImage}"]`).evaluate((el) => `${(el as HTMLElement).style.left},${(el as HTMLElement).style.top}`), (place) => place === placeBefore);
+
+			// The agent reads the reference as a line of plain text.
+			const path = (await card.getAttribute("data-target"))!;
+			const line = `[[image:${path}]](grid-sketch.png)`;
+			await until("spec.md on the runner has the reference line", () => specOf(slug), (text) => text.split("\n").includes(line), 15_000);
+
+			// A note is referenced by its id and shows its kind and title; pressing it opens the note.
+			const noteBlock = alex.locator(`${CTR_CANVAS} > [data-bid="${briefId}"]`);
+			const noteBox = await boxOf(noteBlock);
+			const below = await boxOf(card);
+			await alex.mouse.move(noteBox.x + noteBox.width - 30, noteBox.y + 14);
+			await alex.mouse.down();
+			await alex.mouse.move(noteBox.x + noteBox.width - 24, noteBox.y + 20, { steps: 2 });
+			await alex.mouse.move(below.x + 80, below.y + below.height + 3, { steps: 14 });
+			await specEditor(alex).locator("[data-drop-line]").waitFor(T);
+			await alex.mouse.up();
+			const noteCard = doc(alex).locator(`:scope > [data-reference='block'][data-target='${briefId}']`);
+			await noteCard.waitFor(T);
+			expect(await noteCard.innerText()).toContain("Bulk select in the asset library");
+			expect(await noteCard.innerText()).toContain("NOTE");
+			expect(await noteBlock.count()).toBe(1);
+			await until("spec.md has the block reference", () => specOf(slug), (text) => text.includes(`[[block:${briefId}]](Bulk select in the asset library)`), 15_000);
+			await noteCard.locator("[data-reference-card]").click();
+			await alex.locator("[data-container-canvas]").getByRole("button", { name: /Collapse/ }).first().waitFor(T);
+			await alex.keyboard.press("Escape");
+
+			// After a reload both are still references, and the picture still shows.
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await doc(alex).locator(":scope > [data-reference='image']").waitFor(T);
+			await until("the picture shows after the reload", () => loaded(doc(alex).locator(":scope > [data-reference='image'] img")), (width) => width > 0, 15_000);
+			expect(await doc(alex).locator(`:scope > [data-reference='block'][data-target='${briefId}']`).innerText()).toContain("Bulk select in the asset library");
+			expect(await alex.locator(`${CTR_CANVAS} > [data-bid="${idOfImage}"]`).count()).toBe(1);
+		}),
+		120_000,
+	);
+
+	test(
+		"a repository is mentioned from the slash menu and a block with @; a dropped file is uploaded and referenced; a workspace block is linked when referenced; a reference whose block is gone says so",
+		journey("spec-reference-mention", pages, async () => {
+			await newLine(alex);
+			await alex.keyboard.type("/mention");
+			const slash = alex.locator("[data-slash-menu]");
+			await slash.getByRole("option", { name: "Mention a repository…" }).waitFor(T);
+			await alex.keyboard.press("Enter");
+			const picker = alex.locator("[data-reference-menu='repo']");
+			await picker.getByRole("option", { name: /northport\/atlas/ }).waitFor(T);
+			await alex.keyboard.type("atl");
+			await alex.keyboard.press("Enter");
+			const mention = doc(alex).locator("p [data-reference='repo'][data-target='atlas']");
+			await mention.waitFor(T);
+			expect(await mention.innerText()).toContain("northport/atlas");
+			// The caret is after it: the sentence goes on.
+			await alex.keyboard.type("gets the bar, as in @");
+			const any = alex.locator("[data-reference-menu='any']");
+			await any.getByRole("option", { name: /Bulk select in the asset library/ }).waitFor(T);
+			await alex.keyboard.type("Bulk select in");
+			await alex.keyboard.press("Enter");
+			await doc(alex).locator(`p [data-reference='block'][data-target='${briefId}']`).waitFor(T);
+			await alex.keyboard.type("for now.");
+			const line = `[[repo:atlas]](northport/atlas) gets the bar, as in [[block:${briefId}]](Bulk select in the asset library) for now.`;
+			await until("spec.md has the sentence with both mentions", () => specOf(slug), (text) => text.split("\n").includes(line), 15_000);
+
+			// A file dragged in from the desktop is uploaded into the container and referenced where the line was.
+			const heading = await boxOf(doc(alex).locator("h2").first());
+			await alex.evaluate(
+				async ({ x, y }) => {
+					const data = new DataTransfer();
+					data.items.add(new File(["a,b\n1,2\n"], "export.csv", { type: "text/csv" }));
+					const target = document.elementFromPoint(x, y)!;
+					if (!target.closest("[data-spec-editor]")) throw new Error("the drop point is not on the spec");
+					const init = { dataTransfer: data, clientX: x, clientY: y, bubbles: true, cancelable: true };
+					target.dispatchEvent(new DragEvent("dragenter", init));
+					target.dispatchEvent(new DragEvent("dragover", init));
+					await new Promise((r) => requestAnimationFrame(() => r(null)));
+					if (!document.querySelector("[data-spec-editor] [data-drop-line]")) throw new Error("no drop line while files are over the spec");
+					target.dispatchEvent(new DragEvent("drop", init));
+				},
+				{ x: heading.x + 40, y: heading.y + 2 },
+			);
+			const file = doc(alex).locator(":scope > [data-reference='file']");
+			await file.waitFor(T);
+			expect(await file.getAttribute("data-target")).toMatch(/^uploads\/.*export\.csv$/);
+			expect(await file.innerText()).toMatch(/export\.csv[\s\S]*CSV · 8 B/);
+			expect((await outline(alex))[1]).toMatch(/^file:export\.csv/);
+			await until("spec.md references the uploaded file", () => specOf(slug), (text) => /^\[\[file:uploads\/[^\]]*export\.csv\]\]\(export\.csv\)$/m.test(text), 15_000);
+			const uploaded = [...new Glob(`**/${slug}/uploads/*export.csv`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })];
+			expect(uploaded.length).toBe(1);
+
+			// A block of the workspace canvas that is not in the container yet is linked when it is referenced.
+			const questions = e2e.seeded.blocks!.brief === briefId ? await idOfWorkspaceNote("Open questions") : "";
+			expect(await alex.locator(`${CTR_CANVAS} > [data-bid="${questions}"]`).count()).toBe(0);
+			const grip = await handleOf(alex, doc(alex).locator("h2").first());
+			await alex.mouse.click(grip.x, grip.y);
+			await alex.getByRole("menu", { name: "Block options" }).getByRole("menuitem", { name: "Reference a block below…" }).click();
+			const blocks = alex.locator("[data-reference-menu='block']");
+			await blocks.getByRole("combobox").fill("Open q");
+			await blocks.getByRole("option", { name: /Open questions/ }).click();
+			const linked = doc(alex).locator(`:scope > [data-reference='block'][data-target='${questions}']`);
+			await linked.waitFor(T);
+			await alex.locator(`${CTR_CANVAS} > [data-bid="${questions}"]`).waitFor(T);
+			await until("the linked note is no longer missing", () => linked.getAttribute("data-missing"), (missing) => missing === null);
+			expect(await linked.innerText()).toMatch(/Open questions[\s\S]*NOTE/);
+			await until("the runner copied the note into the container", () => [...new Glob(`**/${slug}/canvas/${questions}.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].length, (count) => count === 1, 15_000);
+
+			// Hannah sees the same chips, live.
+			await hannah.goto(`${wsUrl}/c/${slug}`, { waitUntil: "domcontentloaded" });
+			await doc(hannah).locator("p [data-reference='repo'][data-target='atlas']").waitFor(T);
+
+			// The note leaves the container: its card and its mention say it is missing, the text keeps its label.
+			await e2e.api("alex", `/v1/containers/${(await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`)).id}/links/${briefId}`, { method: "DELETE" });
+			await doc(alex).locator(`:scope > [data-reference='block'][data-target='${briefId}'][data-missing]`).waitFor(T);
+			await doc(hannah).locator(`p [data-reference='block'][data-target='${briefId}'][data-missing]`).waitFor(T);
+			expect(await doc(alex).locator(`:scope > [data-reference='block'][data-target='${briefId}']`).innerText()).toContain("Bulk select in the asset library");
+			expect(await specOf(slug)).toContain(line);
+		}),
+		120_000,
 	);
 });
 

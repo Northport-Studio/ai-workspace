@@ -90,6 +90,8 @@ export const runnerMethods = {
 
 	/** `gpu` records whether this workspace's boxes get the machine's GPU; changing it restarts them. */
 	"workspace.provision": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string(), gpu: z.boolean().optional() }), WorkspaceAccount),
+	/** Every workspace that has a home on this runner, so the API can tell it which ones have since moved away. */
+	"workspace.list": defineMethod(Empty, z.object({ workspaceIds: z.array(z.string()) })),
 	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable() })),
 
 	"box.ensure": defineMethod(BoxRef.extend({ gpu: z.boolean().optional() }), z.object({ boxId: z.string(), running: z.boolean() })),

@@ -34,6 +34,7 @@
 		SavePanel,
 		SidebarContainerRow,
 		SidebarSectionLabel,
+		SidebarToggle,
 		SidebarWorkspaceRow,
 		TextField,
 		UserBadge,
@@ -54,9 +55,10 @@
 		{ id: "u3", name: "Alex Kim" },
 	];
 
-	// AppHeader
+	// SidebarToggle
 	let leftOpen = $state(true);
 	let rightOpen = $state(true);
+	// AppHeader
 	let headerEvent = $state("—");
 
 	// Sidebar
@@ -70,12 +72,12 @@
 	];
 
 	// Chat
-	const markdown = `<p>I added bulk select to <code>AssetGrid.tsx</code> and wired it to <code>BulkActionBar.tsx</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
+	const markdown = `<p>I added bulk select to <a href="#ChatMessage" data-file-link><code>AssetGrid.tsx</code></a> and wired it to <code>BulkActionBar</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
 	const steps: ActivityStep[] = [
-		{ id: "s1", kind: "read", label: "Read spec.md" },
+		{ id: "s1", kind: "read", label: "Read spec.md", href: "#ChatActivity" },
 		{ id: "s2", kind: "search", label: "Searched", detail: "useSelection in northport/atlas" },
 		{ id: "s3", kind: "edit", label: "Edited AssetGrid.tsx", detail: "+48 −6" },
-		{ id: "s4", kind: "edit", label: "Edited BulkActionBar.tsx", detail: "apps/web/src/components/assets/BulkActionBar.tsx" },
+		{ id: "s4", kind: "edit", label: "Edited BulkActionBar.tsx", detail: "apps/web/src/components/assets/BulkActionBar.tsx", href: "#ChatActivity" },
 		{ id: "s5", kind: "run", label: "Ran", detail: "pnpm test --filter atlas" },
 		{ id: "s6", kind: "other", label: "Updated the plan" },
 	];
@@ -182,10 +184,6 @@
 			workspaceName="Asset library"
 			runnerName="northport-gpu-01"
 			runnerOnline
-			{leftOpen}
-			{rightOpen}
-			ontoggleleft={() => (leftOpen = !leftOpen)}
-			ontoggleright={() => (rightOpen = !rightOpen)}
 			onshare={() => (headerEvent = "share")}
 			onsettings={() => (headerEvent = "settings")}
 		>
@@ -201,10 +199,6 @@
 			runnerName="yard-server-01"
 			runnerOnline={false}
 			containerTitle="Asset grid keyboard navigation and focus rings across every view"
-			{leftOpen}
-			{rightOpen}
-			ontoggleleft={() => (leftOpen = !leftOpen)}
-			ontoggleright={() => (rightOpen = !rightOpen)}
 			onshare={() => (headerEvent = "share")}
 			onsettings={() => (headerEvent = "settings")}
 		>
@@ -220,20 +214,32 @@
 			workspaceName="Asset library with a very long workspace name"
 			runnerName="northport-gpu-01"
 			runnerOnline
-			{leftOpen}
-			{rightOpen}
-			ontoggleleft={() => (leftOpen = !leftOpen)}
-			ontoggleright={() => (rightOpen = !rightOpen)}
 			onshare={() => (headerEvent = "share")}
 			onsettings={() => (headerEvent = "settings")}
 		/>
 	</div>
-	<span class="font-mono text-[11px] text-fg-5">left {leftOpen ? "open" : "closed"} · right {rightOpen ? "open" : "closed"} · last: {headerEvent}</span>
+	<span class="font-mono text-[11px] text-fg-5">last: {headerEvent}</span>
+</Demo>
+
+<Demo name="SidebarToggle" note="in a sidebar's top row (hides it); floating at the content's edge (brings it back), with the agent's activity">
+	<div class="flex items-center gap-[10px] rounded-[9px] bg-bg-deep p-[10px]">
+		<SidebarToggle side="left" label={leftOpen ? "Hide sidebar" : "Show sidebar"} open={leftOpen} onclick={() => (leftOpen = !leftOpen)} />
+		<SidebarToggle side="right" label={rightOpen ? "Hide chat" : "Show chat"} open={rightOpen} onclick={() => (rightOpen = !rightOpen)} />
+	</div>
+	<div class="canvas-dots flex items-center gap-[12px] rounded-[9px] bg-bg p-[12px]">
+		<SidebarToggle side="left" label="Show sidebar" open={false} floating onclick={() => (leftOpen = !leftOpen)} />
+		<SidebarToggle side="right" label="Show chat" open={false} floating onclick={() => (rightOpen = !rightOpen)} />
+		<SidebarToggle side="right" label="Show chat" open={false} floating activity="running" onclick={() => (rightOpen = !rightOpen)} />
+		<SidebarToggle side="right" label="Show chat" open={false} floating activity="waiting" onclick={() => (rightOpen = !rightOpen)} />
+	</div>
+	<span class="self-center font-mono text-[11px] text-fg-5">left {leftOpen ? "open" : "closed"} · right {rightOpen ? "open" : "closed"}</span>
 </Demo>
 
 <Demo name="OfflineBanner" note="runner offline: the workspace is read-only" column>
 	<OfflineBanner runnerName="yard-server-01" lastSynced="4 min ago" />
 	<OfflineBanner runnerName="northport-gpu-01" />
+	<OfflineBanner runnerName="yard-server-01" lastSynced="4 min ago" storage />
+	<OfflineBanner runnerName="alex-macbook" storage={false} />
 </Demo>
 
 <Demo name="SidebarWorkspaceRow" surface="deep">
@@ -276,7 +282,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatMessage" note="user, other author, assistant text, markdown, streaming, log tones">
+<Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), streaming, log tones">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
 		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each container has its own agent and chat." />
 		<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
@@ -291,7 +297,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatActivity" note="running (open), finished (collapsed), empty">
+<Demo name="ChatActivity" note="running (open; steps about a file link to it), finished (collapsed), empty">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
 		<ChatActivity {steps} running open={activityOpen} ontoggle={() => (activityOpen = !activityOpen)} />
 		<ChatActivity {steps} running={false} summary="Edited 2 files and ran the tests" open={activityDoneOpen} ontoggle={() => (activityDoneOpen = !activityDoneOpen)} />

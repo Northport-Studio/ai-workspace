@@ -65,7 +65,7 @@
 	import Collaboration, { isChangeOrigin } from "@tiptap/extension-collaboration";
 	import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 	import type { Node as PmNode } from "@tiptap/pm/model";
-	import { NodeSelection, Plugin, PluginKey, Selection } from "@tiptap/pm/state";
+	import { NodeSelection, Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 	import { Transform } from "@tiptap/pm/transform";
 	import { Decoration, DecorationSet } from "@tiptap/pm/view";
 	import type * as Y from "yjs";
@@ -83,22 +83,28 @@
 		KIND_LABEL,
 		kindOf,
 		moveBlock,
+		referenceNode,
+		referenceOf,
 		relocate,
 		soleLink,
+		soleMention,
 		stepBlock,
 		TEXT_KINDS,
 		toggleLinkCard,
+		toggleReferenceCard,
 		turnInto,
 		type BlockChange,
+		type Reference,
 		type TextKind,
 	} from "@yard/shared/doc";
 	import type { DocProvider } from "@yard/shared/realtime";
-	import { cx, Icon, portal } from "@yard/shared/ui";
+	import { cx, Icon, Popover, portal, ReferencePicker } from "@yard/shared/ui";
 	import { attachmentFor, attachmentViews, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
 	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
 	import { isPersonColor } from "./caret.ts";
+	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
 
 	interface Props {
 		/** The collaborative text this editor shows and edits. */
@@ -123,6 +129,13 @@
 		plus?: boolean;
 		/** Showing and uploading workspace files. Without it attachments show as cards and none can be added. */
 		files?: EditorFiles | null;
+		/**
+		 * Looking up, opening and picking the things a reference points at (a
+		 * spec beside its canvas). With it, blocks and repositories can be
+		 * referenced, and a file that is added becomes a reference to it, not an
+		 * attachment. Without it references show as their label.
+		 */
+		references?: EditorReferences | null;
 		/** Shared by the editors a block can be dragged between (see `block-dnd.svelte.ts`). */
 		dnd?: BlockDnd | null;
 		/** A block was changed through its handle while `editable` was off: the host should start editing here. */
@@ -133,11 +146,12 @@
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, writable, blocks = true, plus = false, files = null, dnd = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, writable, blocks = true, plus = false, files = null, references = null, dnd = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
 	const canAttach = $derived(canWrite && !!files);
+	const canReference = $derived(canWrite && !!references);
 	/** Room left of the text for the handle (and the "+"): the editor reaches that far into its container's padding. */
 	const gutter = $derived(compact ? 14 : plus ? 42 : 22);
 	const gripSize = $derived(compact ? { w: 14, h: 20, icon: 12 } : { w: 18, h: 24, icon: 14 });
@@ -174,7 +188,7 @@
 	// ── "/" at the start of an empty line: pick what the block becomes ──────
 
 	interface SlashOption {
-		id: TextKind | "divider" | "attach";
+		id: TextKind | "divider" | "attach" | "ref-block" | "ref-repo";
 		label: string;
 		glyph: string;
 	}
@@ -192,6 +206,12 @@
 			...TEXT_KINDS.map((kind) => ({ id: kind, label: KIND_LABEL[kind], glyph: KIND_GLYPH[kind] })),
 			{ id: "divider", label: "Divider", glyph: "—" },
 			...(canAttach ? [{ id: "attach" as const, label: "Image or file", glyph: "+" }] : []),
+			...(canReference
+				? [
+						{ id: "ref-block" as const, label: "Reference a block…", glyph: "↗" },
+						{ id: "ref-repo" as const, label: "Mention a repository…", glyph: "@" },
+					]
+				: []),
 		];
 		return query ? all.filter((option) => option.label.toLowerCase().includes(query)) : all;
 	});
@@ -235,6 +255,12 @@
 		if (option.id === "divider") {
 			tr.replaceWith(open.pos, open.pos + 2, [instance.schema.nodes.horizontalRule!.create(), instance.schema.nodes.paragraph!.create()]);
 			pos = open.pos + 1;
+		} else if (option.id === "ref-block" || option.id === "ref-repo") {
+			// The line is emptied now; what is picked takes its place.
+			if (!apply({ tr, pos }, false)) return;
+			const line = instance.state.doc.nodeAt(open.pos);
+			if (line) openPicker(option.id === "ref-block" ? "block" : "repo", { kind: "replace", pos: open.pos, node: line, inline: option.id === "ref-repo" }, { left: open.left, top: open.top });
+			return;
 		} else if (option.id !== "attach" && option.id !== "paragraph") {
 			const turned = turnInto(tr.doc, open.pos, option.id);
 			if (turned) {
@@ -329,12 +355,116 @@
 		},
 	});
 
+	// ── "@" where a word could start: mention a block or a repository without leaving the text ──
+
+	/** The open mention list: where the "@…" is in the document, what was typed after the "@", and where it is on screen. */
+	let at = $state.raw<{ from: number; to: number; query: string; left: number; top: number } | null>(null);
+	let atIndex = $state(0);
+	let atBusy = $state<string | null>(null);
+	let atPanel = $state<HTMLDivElement>();
+	/** An "@" whose list was closed with Escape stays closed while the caret is still in it. */
+	let atClosed: number | null = null;
+
+	const atOptions = $derived.by((): ReferenceOption[] => {
+		const open = at;
+		if (!open || !references) return [];
+		const query = open.query.trim().toLowerCase();
+		const all = references.options("any");
+		return query ? all.filter((option) => option.title.toLowerCase().includes(query)) : all;
+	});
+
+	/**
+	 * "@" and what follows it, up to the caret, where a mention could be meant:
+	 * at the start of a word, in text that is not code. Anything that matches
+	 * nothing (an address, a handle, "@@") is simply text: the list only shows
+	 * while something matches.
+	 */
+	function atAt(instance: Editor): typeof at {
+		if (!canReference || !instance.isEditable || !instance.isFocused) return null;
+		const selection = instance.state.selection;
+		const caret = selection.$from;
+		const typed = selection.empty && caret.parent.isTextblock && !caret.parent.type.spec.code && !caret.marks().some((mark) => mark.type.name === "code") ? /(?:^|[\s(\[{"'“‘])@([^\s@][^@]{0,39})?$/.exec(caret.parent.textBetween(0, caret.parentOffset, undefined, "\ufffc")) : null;
+		if (!typed) {
+			atClosed = null;
+			return null;
+		}
+		const query = typed[1] ?? "";
+		const from = caret.pos - query.length - 1;
+		if (atClosed === from) return null;
+		atClosed = null;
+		if (at?.query !== query) atIndex = 0;
+		const place = instance.view.coordsAtPos(from);
+		return { from, to: caret.pos, query, left: place.left, top: place.bottom };
+	}
+
+	/** Puts the mention where the "@…" is. A block that is not in this container yet is linked first. */
+	async function chooseAt(option: ReferenceOption | undefined): Promise<void> {
+		const open = at;
+		const host = references;
+		const instance = editor;
+		if (!open || !host || !instance || !option || atBusy) return;
+		atBusy = option.id;
+		let ref: Reference;
+		try {
+			ref = await host.pick(option);
+		} catch (err) {
+			host.failed?.(err);
+			return;
+		} finally {
+			atBusy = null;
+		}
+		const chip = instance.isDestroyed || !instance.isEditable ? null : referenceNode(instance.schema, ref, true);
+		if (!chip) return;
+		const doc = instance.state.doc;
+		// When the "@…" is no longer where it was typed (someone else wrote above it), the mention goes where the caret is.
+		const still = open.to <= doc.content.size && doc.textBetween(open.from, open.to, undefined, "\ufffc") === `@${open.query}`;
+		const { from, to } = still ? open : instance.state.selection;
+		const tr = instance.state.tr.replaceWith(from, to, [chip, instance.schema.text(" ")]);
+		instance.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + chip.nodeSize + 1)).scrollIntoView());
+		instance.view.focus();
+	}
+
+	const AtKeys = Extension.create({
+		name: "atKeys",
+		// Before the editor's own keys: while the list is open, Enter chooses and the arrows move in it.
+		priority: 1000,
+		addProseMirrorPlugins() {
+			return [
+				new Plugin({
+					props: {
+						handleKeyDown: (_view, event) => {
+							const count = atOptions.length;
+							if (!at || count === 0) return false;
+							if (event.key === "ArrowDown") atIndex = (atIndex + 1) % count;
+							else if (event.key === "ArrowUp") atIndex = (atIndex - 1 + count) % count;
+							else if (event.key === "Enter" || event.key === "Tab") void chooseAt(atOptions[Math.min(atIndex, count - 1)]);
+							else if (event.key === "Escape") {
+								// Only the list closes: whatever the editor sits in does not also take the key.
+								event.stopPropagation();
+								atClosed = at.from;
+								at = null;
+							} else return false;
+							return true;
+						},
+					},
+				}),
+			];
+		},
+	});
+
+	// The arrows can walk past what fits: the chosen row stays in view.
+	$effect(() => {
+		const index = atIndex;
+		atPanel?.querySelectorAll("[role='option']")[index]?.scrollIntoView({ block: "nearest" });
+	});
+
 	const tintOf = (person: Record<string, unknown>) => (isPersonColor(person.tint) ? person.tint : "var(--color-accent)");
 
 	function refresh(instance: Editor) {
 		empty = instance.isEmpty;
 		follow(instance);
 		slash = slashAt(instance);
+		at = atAt(instance);
 		if (!instance.isEditable) {
 			bubble = null;
 			linkOpen = false;
@@ -371,6 +501,12 @@
 						SlashKeys,
 						FilePaste,
 						attachmentViews(() => files, compact),
+						referenceViews(
+							() => references,
+							() => files,
+							compact,
+						),
+						AtKeys,
 						...(live
 							? [
 									CollaborationCaret.configure({
@@ -415,6 +551,8 @@
 			handle = null;
 			line = null;
 			slash = null;
+			at = null;
+			closePicker(false);
 			release();
 		};
 	});
@@ -435,7 +573,7 @@
 	// The selection moves on screen when something scrolls or zooms under it.
 	$effect(() => {
 		const instance = editor;
-		if (!(bubble || slash) || !instance) return;
+		if (!(bubble || slash || at) || !instance) return;
 		let frame = 0;
 		const follow = () => {
 			cancelAnimationFrame(frame);
@@ -600,7 +738,7 @@
 	 * With `select` the caret goes to the block afterwards and, where the text
 	 * was not being edited, editing starts (that is where its undo lives).
 	 */
-	function apply(change: BlockChange | null, select = true): boolean {
+	function apply(change: BlockChange | null, select = true, caret: "start" | "end" = "start"): boolean {
 		const instance = editor;
 		if (!instance || !change || !canWrite) return false;
 		const tr = instance.state.tr;
@@ -618,7 +756,12 @@
 			const doc = instance.state.doc;
 			if (change.pos >= 0 && change.pos < doc.content.size) {
 				const node = doc.nodeAt(change.pos);
-				const selection = node && node.isAtom && NodeSelection.isSelectable(node) ? NodeSelection.create(doc, change.pos) : Selection.near(doc.resolve(change.pos + 1), 1);
+				const selection =
+					node && node.isAtom && NodeSelection.isSelectable(node)
+						? NodeSelection.create(doc, change.pos)
+						: node && caret === "end" && node.isTextblock
+							? Selection.near(doc.resolve(change.pos + node.nodeSize - 1), -1)
+							: Selection.near(doc.resolve(change.pos + 1), 1);
 				instance.view.dispatch(instance.state.tr.setSelection(selection));
 			}
 			instance.view.focus();
@@ -654,6 +797,19 @@
 		},
 		clear() {
 			line = null;
+		},
+		get references() {
+			return canReference;
+		},
+		put(gap, nodes) {
+			const instance = editor;
+			if (!instance) return false;
+			try {
+				// The nodes were made with the shared schema; this editor has its own copy of it.
+				return apply(insertBlocks(instance.state.doc, gap, nodes.map((node) => instance.schema.nodeFromJSON(node.toJSON()))));
+			} catch {
+				return false;
+			}
 		},
 	};
 
@@ -776,11 +932,13 @@
 		const type = block.node.type.name;
 		return {
 			kind: kindOf(doc, block.pos),
-			attachment: type === "noteImage" ? "image" : type === "noteFile" ? "file" : type === "noteLink" ? "link" : null,
+			attachment: type === "noteImage" ? "image" : type === "noteFile" ? "file" : type === "noteLink" ? "link" : type === "reference" && references && referenceOf(block.node) ? "reference" : null,
+			reference: doc.resolve(block.pos).depth !== 0 ? null : type === "reference" && referenceOf(block.node) ? "card" : soleMention(block.node) ? "inline" : null,
 			linkOnly: soleLink(block.node) !== null && doc.resolve(block.pos).depth === 0,
 			canMoveUp: stepBlock(doc, block.pos, -1) !== null,
 			canMoveDown: stepBlock(doc, block.pos, 1) !== null,
 			canAttach,
+			canReference,
 		};
 	});
 
@@ -845,8 +1003,10 @@
 			try {
 				const uploaded = await host.upload(file, (fraction) => (uploads = uploads.map((upload) => (upload.id === id ? { ...upload, progress: fraction } : upload))));
 				if (instance.isDestroyed) return;
-				const node = attachmentFor(instance.schema, file, uploaded);
+				// Beside a canvas the document points at the file; a note holds it.
+				const node = references ? referenceNode(instance.schema, { kind: file.type.startsWith("image/") ? "image" : "file", target: uploaded.path, title: name }) : attachmentFor(instance.schema, file, uploaded);
 				if (!node) throw new Error("The file did not arrive in the workspace.");
+				references?.uploaded?.(uploaded.path, uploaded.size);
 				if (!apply(insertBlocks(instance.state.doc, gapBelow(instance.state.doc, above), [node]), false)) throw new Error("The note can no longer be changed.");
 				above = node;
 			} catch (err) {
@@ -881,6 +1041,121 @@
 		const list = [...(event.dataTransfer?.files ?? [])];
 		if (list.length) void addFiles(list, gap ?? editor.state.doc.content.size);
 	}
+
+	// ── References: the picker that "Reference a block…", "Mention a repository…" and "@" open ──
+
+	/** Where what is picked goes. */
+	type PickerPlace =
+		/** In place of an (emptied) line; `inline`: as a mention in a line of text, else as a card. */
+		| { kind: "replace"; pos: number; node: PmNode; inline: boolean }
+		/** As a block below this one. */
+		| { kind: "below"; above: PmNode; inline: boolean };
+
+	let refPicker = $state.raw<{ scope: ReferenceScope; into: PickerPlace; left: number; top: number } | null>(null);
+	let refQuery = $state("");
+	let refActive = $state<string | null>(null);
+	let refBusy = $state<string | null>(null);
+	let refAnchor = $state<HTMLSpanElement>();
+
+	const refOptions = $derived.by((): ReferenceOption[] => {
+		const open = refPicker;
+		if (!open || !references) return [];
+		const query = refQuery.trim().toLowerCase();
+		const all = references.options(open.scope);
+		return query ? all.filter((option) => `${option.title} ${option.meta ?? ""}`.toLowerCase().includes(query)) : all;
+	});
+	const refShown = $derived(refOptions.some((option) => option.id === refActive) ? refActive : (refOptions[0]?.id ?? null));
+
+	function openPicker(scope: "block" | "repo", into: PickerPlace, where: { left: number; top: number }): void {
+		if (!canReference) return;
+		refQuery = "";
+		refActive = null;
+		refBusy = null;
+		refPicker = { scope, into, ...where };
+	}
+
+	/** Closes the picker; with `refocus` the caret goes back into the text. */
+	function closePicker(refocus = true): void {
+		if (!refPicker) return;
+		refPicker = null;
+		refBusy = null;
+		if (refocus && editor && !editor.isDestroyed && editor.isEditable) editor.view.focus();
+	}
+
+	async function pickReference(id: string): Promise<void> {
+		const open = refPicker;
+		const host = references;
+		const instance = editor;
+		const option = refOptions.find((candidate) => candidate.id === id);
+		if (!open || !host || !instance || !option || refBusy) return;
+		refBusy = id;
+		let ref: Reference;
+		try {
+			// A block that is not in this container yet is linked first.
+			ref = await host.pick(option);
+		} catch (err) {
+			if (refPicker === open) refBusy = null;
+			host.failed?.(err);
+			return;
+		}
+		if (refPicker !== open) return;
+		closePicker(false);
+		if (!instance.isDestroyed) insertReference(instance, ref, open.into);
+	}
+
+	function insertReference(instance: Editor, ref: Reference, into: PickerPlace): void {
+		const schema = instance.schema;
+		const doc = instance.state.doc;
+		const node = referenceNode(schema, ref, into.inline);
+		if (!node) return;
+		// A mention stands in a line of text, with room to go on writing after it.
+		const block = into.inline ? schema.nodes.paragraph!.create(null, [node, schema.text(" ")]) : node;
+		let gap: number;
+		if (into.kind === "replace") {
+			const spot = relocate(doc, into);
+			if (spot && spot.depth === 0 && spot.node.type.name === "paragraph" && spot.node.content.size === 0) {
+				const tr = new Transform(doc);
+				// After a card there is a line to go on writing in.
+				tr.replaceWith(spot.pos, spot.pos + spot.node.nodeSize, into.inline ? [block] : [block, schema.nodes.paragraph!.create()]);
+				if (apply({ tr, pos: into.inline ? spot.pos : spot.pos + block.nodeSize }, true, "end")) reveal(instance);
+				return;
+			}
+			gap = spot ? gapAfter(doc, spot.pos) : doc.content.size;
+		} else gap = gapBelow(doc, into.above);
+		if (apply(insertBlocks(doc, gap, [block]), true, "end")) reveal(instance);
+	}
+
+	/** Brings what was just put in into view, once the caret is there: in a long spec it may be below the fold. */
+	function reveal(instance: Editor): void {
+		void tick()
+			.then(tick)
+			.then(() => {
+				if (!instance.isDestroyed && instance.isEditable) instance.view.dispatch(instance.state.tr.scrollIntoView());
+			});
+	}
+
+	/** "Reference a block below…" / "Mention a repository below…" in the block's menu. */
+	function pickBelow(scope: "block" | "repo"): void {
+		const block = held;
+		const rect = grip?.getBoundingClientRect();
+		if (!block || !rect) return;
+		// The menu closes itself (and lets go of the block) right after this.
+		openPicker(scope, { kind: "below", above: block.node, inline: scope === "repo" }, { left: rect.left, top: rect.bottom });
+	}
+
+	// While either list is open the host may fetch what it offers (the blocks of the workspace canvas).
+	const picking = $derived(refPicker !== null || at !== null);
+	$effect(() => {
+		const host = references;
+		if (!host || !picking) return;
+		untrack(() => host.picking?.(true));
+		return () => host.picking?.(false);
+	});
+
+	// The right to write can go while the picker is open.
+	$effect(() => {
+		if (!canReference) untrack(() => closePicker(false));
+	});
 
 	$effect(() => () => {
 		cancelAnimationFrame(hoverFrame);
@@ -1029,9 +1304,13 @@
 		onopen={() => {
 			const node = held?.node;
 			release();
-			if (node) openAttachment(node, files);
+			const ref = node?.type.name === "reference" ? referenceOf(node) : null;
+			if (ref) references?.open(ref);
+			else if (node) openAttachment(node, files);
 		}}
 		onattach={attachBelow}
+		onreference={() => act(toggleReferenceCard)}
+		onpick={pickBelow}
 		onduplicate={() => act(duplicateBlock)}
 		onmove={(direction) => act((doc, pos) => stepBlock(doc, pos, direction))}
 		ondelete={() => act(deleteBlock)}
@@ -1066,6 +1345,70 @@
 				<span class="min-w-0 flex-1 truncate">{option.label}</span>
 			</button>
 		{/each}
+	</div>
+{/if}
+
+{#if refPicker && references}
+	{@const scope = refPicker.scope}
+	<!-- Where the picker hangs: the caret, or the block handle. -->
+	<span bind:this={refAnchor} use:portal class="pointer-events-none fixed h-px w-px" style="left:{refPicker.left}px;top:{refPicker.top}px" aria-hidden="true"></span>
+	{#if refAnchor}
+		<Popover anchor={refAnchor} placement="bottom-start" width={300} padding={0} gap={6} label={scope === "repo" ? "Mention a repository" : "Reference a block"} onclose={() => closePicker()}>
+			<div data-nodrag="1" data-reference-menu={scope}>
+				<ReferencePicker
+					items={refOptions}
+					query={refQuery}
+					activeId={refShown}
+					loading={references.loading}
+					busyId={refBusy}
+					placeholder={scope === "repo" ? "Search repositories…" : "Search blocks…"}
+					empty={scope === "repo" ? "No repository is attached to this task." : "There is nothing on the canvas to reference yet."}
+					onquery={(value) => (refQuery = value)}
+					onactive={(id) => (refActive = id)}
+					onpick={(id) => void pickReference(id)}
+					onclose={() => closePicker()}
+				/>
+			</div>
+		</Popover>
+	{/if}
+{/if}
+
+{#if at && editable && references && atOptions.length}
+	<!-- The editor keeps focus: what is typed after the "@" is the search; arrows, Enter and Escape are read there. -->
+	<div
+		use:portal
+		bind:this={atPanel}
+		data-nodrag="1"
+		data-reference-menu="any"
+		class="fixed z-[60] w-[300px] max-w-[calc(100vw-16px)] overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 text-fg shadow-popover"
+		style="left:{Math.max(8, Math.min(at.left, window.innerWidth - 308))}px;{at.top + 300 > window.innerHeight && at.top > 320 ? `bottom:${window.innerHeight - at.top + 28}px` : `top:${at.top + 6}px`}"
+		role="presentation"
+		onmousedown={(event) => event.preventDefault()}
+	>
+		<ReferencePicker
+			search={false}
+			items={atOptions}
+			query={at.query}
+			activeId={atOptions[Math.min(atIndex, atOptions.length - 1)]?.id ?? null}
+			loading={references.loading}
+			busyId={atBusy}
+			onquery={() => {}}
+			onactive={(id) => (atIndex = Math.max(0, atOptions.findIndex((option) => option.id === id)))}
+			onpick={(id) => void chooseAt(atOptions.find((option) => option.id === id))}
+		/>
+	</div>
+{/if}
+
+{#if canReference && line && drags.carried}
+	<!-- A canvas block held over this document: it will be referenced here. -->
+	<div
+		use:portal
+		data-block-ghost="reference"
+		class="pointer-events-none fixed z-[70] flex max-w-[260px] items-center gap-[6px] rounded-[8px] border border-paper-line-3 bg-paper px-[10px] py-[6px] text-[12.5px] leading-[normal] text-ink shadow-bar"
+		style="left:{drags.carried.x + 12}px;top:{drags.carried.y + 10}px"
+	>
+		<Icon name="link" size={12} class="flex-none text-ink-4" />
+		<span class="min-w-0 truncate">Reference {drags.carried.label}</span>
 	</div>
 {/if}
 
@@ -1171,6 +1514,16 @@
 		border-radius: 8px;
 		outline: 2px solid var(--color-accent);
 		outline-offset: 2px;
+	}
+
+	/* A mention is one piece, and its own text is not selected with the line. */
+	:global(.paper-doc .note-mention) {
+		user-select: none;
+	}
+
+	:global(.paper-doc .note-mention.ProseMirror-selectednode) {
+		border-radius: 5px;
+		outline-offset: 1px;
 	}
 
 	:global(.collab-selection) {

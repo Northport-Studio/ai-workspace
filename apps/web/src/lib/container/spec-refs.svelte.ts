@@ -1,0 +1,256 @@
+/**
+ * What the references in a container's spec point at, looked up live in the
+ * container's canvas document, and what can be picked to reference: the
+ * blocks on that canvas, the container's repositories, and blocks of the
+ * workspace canvas (which are linked into the container when picked).
+ */
+import { SvelteMap } from "svelte/reactivity";
+import * as Y from "yjs";
+import { docIds, isContextual, noteFragmentName, readBlocks, type Block } from "@yard/shared/canvas";
+import { fragmentToMarkdown, referenceLabel, titleFromMarkdown, type Reference } from "@yard/shared/doc";
+import { DocProvider } from "@yard/shared/realtime";
+import type { ReferenceCardKind } from "@yard/shared/ui";
+import { displayUrl, fileKind, formatBytes, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
+import { referenceTo } from "#lib/canvas/note-dnd.ts";
+import { rangeText } from "#lib/code/roots.ts";
+import type { EditorReferences, ReferenceOption, ReferenceScope, ReferenceShown } from "#lib/editor/references.svelte.ts";
+import type { ContainerDto } from "#lib/state/containers.svelte.ts";
+
+export interface SpecReferenceHost {
+	canvas: CanvasState;
+	/** The container as it is now. */
+	container(): ContainerDto;
+	/** Has workspace blocks copied into the container. Rejects with a readable message. */
+	link(blockIds: string[]): Promise<void>;
+	/** The canvas (where a block opens) is brought into view: on a narrow screen it is behind the spec. */
+	showCanvas(): void;
+	/** Opens a file in the Files view: of the container, or of one of its worktrees. */
+	openFile(path: string | null, repo?: string): void;
+}
+
+const KIND: Partial<Record<Block["type"], ReferenceCardKind>> = { note: "note", image: "image", file: "file", link: "link", repo: "repo", code: "code", context: "context" };
+const LABEL: Partial<Record<Block["type"], string>> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "CONTEXT" };
+
+const ON_CANVAS = "On this task's canvas";
+const IN_WORKSPACE = "Workspace canvas · linked when added";
+const REPOS = "Repositories";
+
+/** A block of the workspace canvas that is not in the container. */
+interface Outside {
+	block: Block;
+	title: string;
+}
+
+export class SpecReferences implements EditorReferences {
+	/** The workspace canvas is being read. */
+	loading = $state(false);
+	/** Blocks of the workspace canvas, read when the picker opens. */
+	#workspace = $state.raw<Outside[]>([]);
+	/** Sizes of files uploaded here: they have no block on the canvas to ask. */
+	readonly #sizes = new SvelteMap<string, number>();
+	#reading: { doc: Y.Doc; provider: DocProvider } | null = null;
+
+	constructor(private readonly host: SpecReferenceHost) {}
+
+	// ── What a reference shows ──────────────────────────────────────────
+
+	#fileBlock(path: string): Block | undefined {
+		return this.host.canvas.blocks.find((block) => (block.type === "image" || block.type === "file") && block.file === path);
+	}
+
+	#repoBlock(slug: string): Extract<Block, { type: "repo" }> | undefined {
+		return this.host.canvas.blocks.find((block): block is Extract<Block, { type: "repo" }> => block.type === "repo" && block.slug === slug);
+	}
+
+	#blockFacts(block: Block): string | undefined {
+		const canvas = this.host.canvas;
+		switch (block.type) {
+			case "context": {
+				const count = canvas.childrenOf(block.id).length;
+				return `${count} block${count === 1 ? "" : "s"}`;
+			}
+			case "code": {
+				const repo = canvas.byId.get(block.repoBlockId);
+				return `${repo?.type === "repo" ? `${repo.slug}/` : ""}${block.path}${block.from === undefined ? "" : `:${rangeText(block.from, block.to)}`}`;
+			}
+			case "image":
+				return block.file || undefined;
+			case "file":
+				return block.size === undefined ? fileKind(block.title, block.mime) : `${fileKind(block.title, block.mime)} · ${formatBytes(block.size)}`;
+			case "link":
+				return displayUrl(block.url);
+			case "repo":
+				return block.branch;
+			default:
+				return undefined;
+		}
+	}
+
+	show(ref: Reference): ReferenceShown {
+		const canvas = this.host.canvas;
+		const title = referenceLabel(ref);
+		switch (ref.kind) {
+			case "block": {
+				const block = canvas.byId.get(ref.target);
+				// The label it was given is kept: it is all that is left to say what was meant.
+				if (!block || !KIND[block.type]) return { kind: "block", title, label: "BLOCK", meta: "no longer on this canvas", missing: true };
+				return { kind: KIND[block.type]!, title: canvas.titleOf(block) || title, label: LABEL[block.type], meta: this.#blockFacts(block), src: block.type === "image" && block.file && !block.uploading ? canvas.host.fileUrl(block.file) : undefined };
+			}
+			case "image":
+				// The address a canvas image block shows its picture from.
+				return { kind: "image", title, label: "IMAGE", meta: ref.target, src: canvas.host.fileUrl(ref.target) };
+			case "file": {
+				const block = this.#fileBlock(ref.target);
+				const size = block?.type === "file" ? block.size : this.#sizes.get(ref.target);
+				return { kind: "file", title, label: fileKind(ref.target.split("/").pop() ?? title), meta: size === undefined ? ref.target : formatBytes(size) };
+			}
+			case "link":
+				return { kind: "link", title, label: "LINK", meta: displayUrl(ref.target) };
+			case "repo": {
+				const attached = this.host.container().repos.find((repo) => repo.slug === ref.target);
+				const block = this.#repoBlock(ref.target);
+				if (attached) return { kind: "repo", title: attached.fullName, label: "REPO", meta: `${attached.branch}${attached.mode === "readonly" ? " · read-only" : ""}` };
+				if (block) return { kind: "repo", title: block.title, label: "REPO", meta: block.branch };
+				return { kind: "repo", title, label: "REPO", meta: "not attached to this task", missing: true };
+			}
+		}
+	}
+
+	// ── Opening one ─────────────────────────────────────────────────────
+
+	open(ref: Reference): void {
+		const { canvas } = this.host;
+		switch (ref.kind) {
+			case "block": {
+				const block = canvas.byId.get(ref.target);
+				if (!block) return canvas.host.toast("That block is no longer on this task's canvas.");
+				this.host.showCanvas();
+				// A code excerpt and a repository open in the explorer; a link in its own tab; everything else in the overlay.
+				if (block.type === "link") return canvas.openLink(block.url);
+				if (block.type === "file") return this.host.openFile(block.file);
+				return canvas.expand(block.id);
+			}
+			case "image": {
+				const block = this.#fileBlock(ref.target);
+				if (!block) return this.host.openFile(ref.target);
+				this.host.showCanvas();
+				return canvas.expand(block.id);
+			}
+			case "file":
+				return this.host.openFile(ref.target);
+			case "link":
+				return canvas.openLink(ref.target);
+			case "repo": {
+				const block = this.#repoBlock(ref.target);
+				if (block) {
+					this.host.showCanvas();
+					return canvas.openRepo(block.id);
+				}
+				const attached = this.host.container().repos.find((repo) => repo.slug === ref.target);
+				if (attached?.mode === "worktree" && !attached.worktreeRemoved) return this.host.openFile(null, attached.slug);
+				return canvas.host.toast(attached ? `${attached.fullName} is checked out at ${attached.slug}/ in this task.` : "That repository is not attached to this task.");
+			}
+		}
+	}
+
+	// ── Picking one ─────────────────────────────────────────────────────
+
+	options(scope: ReferenceScope): ReferenceOption[] {
+		const canvas = this.host.canvas;
+		const out: ReferenceOption[] = [];
+		if (scope !== "repo") {
+			for (const block of canvas.blocks) {
+				if (block.type === "repo" || !isContextual(block)) continue;
+				const ref = referenceTo(block, canvas.titleOf(block));
+				if (ref) out.push({ id: `c:${block.id}`, kind: KIND[block.type] ?? "block", title: ref.title || "Untitled", meta: LABEL[block.type], group: ON_CANVAS, ref });
+			}
+			for (const { block, title } of this.#workspace) {
+				if (canvas.byId.has(block.id) || block.type === "repo") continue;
+				const ref = referenceTo(block, title);
+				if (ref) out.push({ id: `w:${block.id}`, kind: KIND[block.type] ?? "block", title: ref.title || "Untitled", meta: LABEL[block.type], group: IN_WORKSPACE, ref });
+			}
+		}
+		if (scope !== "block") {
+			const seen = new Set<string>();
+			for (const repo of this.host.container().repos) {
+				seen.add(repo.slug);
+				out.push({ id: `r:${repo.slug}`, kind: "repo", title: repo.fullName, meta: `${repo.branch}${repo.mode === "readonly" ? " · read-only" : ""}`, group: REPOS, ref: { kind: "repo", target: repo.slug, title: repo.fullName } });
+			}
+			for (const block of canvas.blocks) {
+				if (block.type !== "repo" || seen.has(block.slug)) continue;
+				const ref = referenceTo(block, block.title);
+				if (ref) out.push({ id: `r:${block.slug}`, kind: "repo", title: block.title, meta: block.branch, group: REPOS, ref });
+				seen.add(block.slug);
+			}
+		}
+		return out;
+	}
+
+	async pick(option: ReferenceOption): Promise<Reference> {
+		// A workspace block is copied into the container first (with the file it points at), so the agent finds it there.
+		if (option.id.startsWith("w:")) await this.host.link([option.id.slice(2)]);
+		return option.ref;
+	}
+
+	failed(error: unknown): void {
+		this.host.canvas.host.toast(error instanceof Error && error.message ? error.message : "That could not be referenced.", "error");
+	}
+
+	uploaded(path: string, size: number): void {
+		this.#sizes.set(path, size);
+	}
+
+	/** While the picker is open the workspace canvas is read, to offer what is not in the container yet. */
+	picking(open: boolean): void {
+		if (!open) return this.#stopReading();
+		const host = this.host.canvas.host;
+		if (this.#reading || host.readOnly || host.snapshot) return;
+		const doc = new Y.Doc();
+		const provider = new DocProvider(host.socket, docIds.workspace(host.workspaceId), doc);
+		const reading = { doc, provider };
+		this.#reading = reading;
+		this.loading = true;
+		const read = () => {
+			if (this.#reading !== reading) return;
+			this.#workspace = readBlocks(doc)
+				.filter((block) => isContextual(block) && !block.parent)
+				.map((block) => {
+					let title = block.type === "note" ? block.title : "";
+					if (block.type === "note") {
+						try {
+							title = titleFromMarkdown(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id))), "") || block.title || "Note";
+						} catch {
+							// A half-synced note has no text yet.
+						}
+					} else if (block.type === "code") title = block.path.split("/").pop() ?? block.path;
+					else if ("title" in block) title = block.title;
+					return { block, title };
+				});
+		};
+		provider.whenSynced().then(
+			() => {
+				if (this.#reading !== reading) return;
+				this.loading = false;
+				read();
+				doc.on("update", read);
+			},
+			() => {
+				// The workspace canvas cannot be read right now: only this canvas is offered.
+				if (this.#reading === reading) this.loading = false;
+			},
+		);
+	}
+
+	#stopReading(): void {
+		const reading = this.#reading;
+		this.#reading = null;
+		this.loading = false;
+		if (!reading) return;
+		reading.provider.destroy();
+		reading.doc.destroy();
+	}
+
+	destroy(): void {
+		this.#stopReading();
+	}
+}

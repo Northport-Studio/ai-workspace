@@ -8,6 +8,8 @@
 		label: string;
 		/** Secondary text: a path, a command, a line range. */
 		detail?: string;
+		/** Where the file the step is about opens: makes the label a link. */
+		href?: string;
 	}
 </script>
 
@@ -55,7 +57,11 @@
 			{#each steps as step, i (step.id)}
 				<li class="flex items-center gap-[7px] font-mono text-[11px] text-fg-4">
 					<Icon name={ICONS[step.kind]} size={12} class={cx("flex-none", running && i === steps.length - 1 ? "text-accent-text" : "text-fg-5")} />
-					<span class="flex-none text-fg-3">{step.label}</span>
+					{#if step.href}
+						<a href={step.href} data-file-link class="flex-none text-fg-3 underline decoration-line-3 underline-offset-2 transition-colors duration-100 hover:text-accent-link-hover hover:decoration-current">{step.label}</a>
+					{:else}
+						<span class="flex-none text-fg-3">{step.label}</span>
+					{/if}
 					{#if step.detail}<span class="min-w-0 truncate text-fg-5" title={step.detail}>{step.detail}</span>{/if}
 				</li>
 			{/each}

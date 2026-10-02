@@ -52,9 +52,9 @@
 </Demo>
 
 <Demo name="IconButton" note="30×30 outline; bare for close buttons">
-	<IconButton label="Toggle sidebar">[</IconButton>
+	<IconButton label="Hide sidebar"><Icon name="panel-left" size={16} /></IconButton>
 	<IconButton label="Workspace settings"><Icon name="gear" size={15} /></IconButton>
-	<IconButton label="Active" active>]</IconButton>
+	<IconButton label="Active" active><Icon name="panel-right" size={16} /></IconButton>
 	<IconButton label="Close" variant="bare"><Icon name="close" size={14} /></IconButton>
 </Demo>
 

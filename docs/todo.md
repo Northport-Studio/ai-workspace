@@ -123,6 +123,19 @@ manual check still open (listed at the bottom), `[ ]` not started.
 - [x] 82. Moving a workspace copies its home straight from one runner to the other; it switches only when the copy is complete
 - [x] 83. "Delete container worktrees when done" acts when a pull request is merged or the container is marked done by a person, never on unpushed work; starting the container again restores the checkout
 
+## Phase 13 — The spec as a document
+
+- [x] 84. The spec is a block editor that points at the canvas: references (`[[kind:target]](label)` for an image, a file, a link, a block or a repository) as cards and as mentions inside text, resolved live from the container's canvas; a canvas block dragged into the spec is referenced, not moved; dropped files are uploaded and referenced; "Reference a block…", "Mention a repository…" and `@` open a picker that links a workspace block into the container when it is picked; the agent's prompt explains the form
+
+## Phase 14 — The workspace frame at work
+
+- [x] 85. The frame follows the work: each sidebar hides from a button in its own top row (a panel icon, not a header glyph) and comes back from the same icon at the top corner of the view, in room the view's top row keeps free; "Create spec" with nothing selected takes the whole canvas as context; the chat opens for the person who creates a container or presses Start (once, on a wide window; a phone shows activity on "Show chat"); file names in agent replies and tool steps that are real files of the chat's directory open in Files, at the line when one is given
+
+## Phase 15 — Files and offline
+
+- [x] 86. The Files tab lists what is really in a workspace's or container's directory (files an agent left at the root included), without a box round trip; boxes are not re-checked before every command
+- [x] 87. Offline: images and files are served from the bucket copy while the runner is away; a workspace leaves a dead runner only when a synced copy exists (clones, worktrees and boxes are rebuilt), and the banner and settings say what a missing bucket means; a returning runner lets go of copies that moved away
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |

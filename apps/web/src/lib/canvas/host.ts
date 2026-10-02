@@ -36,8 +36,8 @@ export interface CanvasHost {
 	/** Uploads a file into the workspace and resolves to its path there. */
 	upload(file: File, onProgress?: (fraction: number) => void): Promise<{ path: string; size: number }>;
 	toast(text: string, tone?: "default" | "error"): void;
-	/** "Create spec →" was pressed with these blocks selected. */
-	createSpec(blockIds: string[]): void;
+	/** "Create spec →" was pressed with these blocks selected or, with `whole`, with nothing selected: then they are every block of the canvas that can be context. */
+	createSpec(blocks: Block[], whole?: boolean): void;
 	/** A container block was opened. */
 	openContainer(containerId: string, slug: string): void;
 	/** "Terminal" on a container block. */

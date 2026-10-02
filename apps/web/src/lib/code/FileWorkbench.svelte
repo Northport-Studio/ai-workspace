@@ -21,14 +21,21 @@
 		title?: string;
 		/** File to open first. */
 		initialPath?: string | null;
+		/** A file the address asks for (a link in the chat was followed), with the line to show. A new object opens it again. */
+		target?: { path: string; line?: number } | null;
 		toast?: (text: string, tone?: "default" | "error") => void;
 		/** The open file gained or lost unsaved changes: whoever can take the workbench away should ask first. */
 		ondirtychange?: (dirty: boolean) => void;
 	}
 
-	let { workspaceId, root, readOnly, readOnlyReason, title, initialPath = null, toast, ondirtychange }: Props = $props();
+	let { workspaceId, root, readOnly, readOnlyReason, title, initialPath = null, target = null, toast, ondirtychange }: Props = $props();
 
 	const bench = untrack(() => new WorkbenchState({ workspaceId, root, toast, initialPath }));
+	// Before `start`, so the file that was asked for is the first one opened.
+	$effect(() => {
+		const wanted = target;
+		if (wanted) untrack(() => bench.show(wanted.path, wanted.line ?? null));
+	});
 	$effect(() => untrack(() => bench.start()));
 
 	// Reference clones are never edited, whoever is looking.
@@ -53,6 +60,7 @@
 
 	function pick(path: string) {
 		treeOpen = false;
+		bench.reveal = null;
 		bench.open(path);
 	}
 
@@ -123,7 +131,7 @@
 							<p class="m-0 px-[14px] py-[12px] text-[12.5px] leading-[1.5] text-ink-5">{bench.files.length ? "Choose a file to open it." : "Nothing to open."}</p>
 						{/if}
 					{:else if file.kind === "text"}
-						<CodeEditor value={bench.draft} path={file.path} readOnly={locked} theme="paper" onchange={(text) => bench.edit(text)} onsave={() => !locked && void bench.save()} />
+						<CodeEditor value={bench.draft} path={file.path} line={bench.reveal?.path === file.path ? bench.reveal.line : undefined} readOnly={locked} theme="paper" onchange={(text) => bench.edit(text)} onsave={() => !locked && void bench.save()} />
 					{:else if file.kind === "image"}
 						<ImageViewer src={rawFileUrl(workspaceId, root, file.path)} name={file.path.split("/").pop() ?? file.path} zoom={1} />
 					{:else}

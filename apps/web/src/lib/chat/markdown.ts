@@ -3,6 +3,10 @@
  * use safe schemes and open in a new tab, and the `chat-questions` fence (the
  * form is drawn from it separately) is removed. The result is safe for
  * `{@html}`.
+ *
+ * File names can become links into the Files view: the caller passes
+ * `fileHref`, which says where a name leads or null when it is not a file.
+ * This module only asks; it knows nothing about which files exist.
  */
 import MarkdownIt from "markdown-it";
 import { stripChatQuestions } from "@yard/shared/chat";
@@ -32,12 +36,65 @@ md.renderer.rules.fence = (tokens, idx) => {
 	return `<pre class="hljs-host"><code>${body}</code></pre>\n`;
 };
 
+export interface RenderOptions {
+	/**
+	 * Where a file name leads: an address inside the app, or null when the text
+	 * does not name a file that exists. Asked for inline code (`src/a.ts:12`),
+	 * links with a relative target, and bare names the linkifier took for a
+	 * domain (`spec.md`).
+	 */
+	fileHref?: (text: string) => string | null;
+}
+
+/** Marks a link that opens a file in the app. */
+const FILE_LINK = "data-file-link";
+const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+const fileHrefOf = (env: unknown, text: string): string | null => (env as RenderOptions | undefined)?.fileHref?.(text) ?? null;
+
+/** Whether the token at `idx` is inside a link's text. */
+function insideLink(tokens: { type: string }[], idx: number): boolean {
+	let depth = 0;
+	for (let i = 0; i < idx; i++) depth += tokens[i]!.type === "link_open" ? 1 : tokens[i]!.type === "link_close" ? -1 : 0;
+	return depth > 0;
+}
+
+/** What a link's target says about a file: the name as written for a bare `spec.md`, the target itself when it is relative. */
+function fileTextOf(tokens: { type: string; content: string }[], idx: number, href: string, auto: boolean): string | null {
+	if (auto) {
+		// `spec.md` became `http://spec.md`: the text is what was written. A URL typed with its scheme is a URL.
+		const text = tokens[idx + 1]?.type === "text" ? tokens[idx + 1]!.content : "";
+		return text && !SCHEME.test(text) && !text.startsWith("www.") && !text.includes("@") ? text : null;
+	}
+	if (SCHEME.test(href) || href.startsWith("//") || href.startsWith("#")) return null;
+	try {
+		return decodeURI(href);
+	} catch {
+		return href;
+	}
+}
+
 const renderLinkOpen = md.renderer.rules.link_open ?? ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
 md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 	const token = tokens[idx]!;
-	token.attrSet("target", "_blank");
-	token.attrSet("rel", "noopener noreferrer");
+	const text = fileTextOf(tokens, idx, token.attrGet("href") ?? "", token.markup === "linkify");
+	const file = text ? fileHrefOf(env, text) : null;
+	if (file) {
+		// Inside the app: the router takes it, in this tab.
+		token.attrSet("href", file);
+		token.attrSet(FILE_LINK, "");
+	} else {
+		token.attrSet("target", "_blank");
+		token.attrSet("rel", "noopener noreferrer");
+	}
 	return renderLinkOpen(tokens, idx, options, env, self);
+};
+
+const renderCode = md.renderer.rules.code_inline!;
+md.renderer.rules.code_inline = (tokens, idx, options, env, self) => {
+	const code = renderCode(tokens, idx, options, env, self);
+	const file = insideLink(tokens, idx) ? null : fileHrefOf(env, tokens[idx]!.content);
+	return file ? `<a href="${escapeHtml(file)}" ${FILE_LINK}>${code}</a>` : code;
 };
 
 const MARKER = "chat-questions";
@@ -59,8 +116,8 @@ export function hideOpenQuestions(text: string): string {
 }
 
 /** An agent reply as HTML. Synchronous: code that has not been highlighted yet is shown plain. */
-export function renderMarkdown(text: string): string {
-	return md.render(stripChatQuestions(text));
+export function renderMarkdown(text: string, options: RenderOptions = {}): string {
+	return md.render(stripChatQuestions(text), options);
 }
 
 /**

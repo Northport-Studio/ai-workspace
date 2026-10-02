@@ -16,6 +16,8 @@ export interface CaptureTarget {
 	/** Interactions to perform before the shot (open a dialog, switch a tab). */
 	/** In a `fill` value, `{viewport}` becomes the viewport id so repeated runs stay unique. */
 	steps?: { click?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string }[];
+	/** Captured at this size only: the state does not exist at the other one. */
+	only?: "desktop" | "mobile";
 }
 
 export const VIEWPORTS = [
@@ -223,6 +225,17 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-files", path: "/:org/w/:workspace/files", waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line", needsStack: true, as: "alex" },
 	{ id: "workspace-git", path: "/:org/w/:workspace/git", waitFor: "[data-git-view] [data-worktree] [role='listbox']", needsStack: true, as: "alex" },
 
+	// The sidebars hide from their own top rows; "Show sidebar" / "Show chat" then sit at the top corners of the view, in room
+	// the view's top row keeps free. A small window starts with both hidden (the plain shots show that): there the first two
+	// open one as an overlay, and the others have nothing to hide.
+	{ id: "workspace-sidebar-left", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Hide sidebar'], [aria-label='Show sidebar']" }] },
+	{ id: "workspace-sidebar-right", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Hide chat'], [aria-label='Show chat']" }] },
+	{ id: "workspace-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
+	{ id: "workspace-files-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/files", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
+	{ id: "workspace-git-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/git", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-git-view] [data-worktree] [role='listbox']" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
+	{ id: "container-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/c/:container", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
+	{ id: "container-files-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/c/:container?tab=files", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
+
 	// Chat with the scripted agent, and the notifications menu. On a small window the chat starts closed: the first
 	// click opens it there and lands on the chat's own header (which does nothing) on a wide one.
 	{
@@ -236,6 +249,23 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
 			{ fill: ["[data-sidebar='right'] textarea", "@@say Here is a summary.\n@@write canvas/summary.md\n# Summary\n\nDone.\n@@end"] },
 			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
+		],
+	},
+	// A file the agent made and names in its reply: the name is a link that opens it in Files.
+	{
+		id: "workspace-chat-file-link",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-sidebar='right'][data-chat-status='idle'] [data-chat-message='agent'] a[data-file-link]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-bid]" },
+			{ click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ fill: ["[data-sidebar='right'] textarea", "@@write release-notes.md\n# Release notes\n\nBulk select shipped.\n@@end\n@@say `release-notes.md` now exists at the root of the workspace, laid out as asked. `npm test` was not needed."] },
+			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
+			// The finished turn's steps, opened: the one that wrote the file links to it too.
+			{ waitFor: "[data-sidebar='right'][data-chat-status='idle'] [data-chat-message='agent'] a[data-file-link]" },
+			{ click: "[data-sidebar='right'] [data-chat-activity] button", waitFor: "[data-sidebar='right'] [data-chat-activity] a[data-file-link]" },
 		],
 	},
 	{
@@ -417,7 +447,50 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Create spec →" }],
 	},
+	// With nothing selected the spec starts from the whole canvas.
+	{
+		id: "workspace-create-spec-canvas",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-dialog='create-spec'] [data-spec-context='canvas']",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "text=Create spec →" }],
+	},
 	{ id: "container-draft", path: "/:org/w/:workspace/c/:container", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex" },
+	{
+		// The spec pointing at the canvas beside it: a note and a link as cards, the repository as a mention in a line of text.
+		id: "container-spec-references",
+		path: "/:org/w/:workspace/c/:container",
+		waitFor: "[data-spec-editor] p [data-reference='repo']",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" },
+			{ hover: "[data-spec-editor] .paper-doc > p" },
+			{ click: "[data-spec-editor] [data-block-handle]" },
+			{ click: "[role='menu'] >> text=Reference a block below…" },
+			{ click: "[data-reference-option='Support thread #4471']" },
+			{ waitFor: "[data-spec-editor] [data-reference='link']" },
+			{ hover: "[data-spec-editor] .paper-doc > p" },
+			{ click: "[data-spec-editor] [data-block-handle]" },
+			{ click: "[role='menu'] >> text=Reference a block below…" },
+			{ click: "[data-reference-option='Bulk select in the asset library']" },
+			{ waitFor: "[data-spec-editor] [data-reference='block']" },
+			{ hover: "[data-spec-editor] .paper-doc > p" },
+			{ click: "[data-spec-editor] [data-block-handle]" },
+			{ click: "[role='menu'] >> text=Mention a repository below…" },
+			{ click: "[data-reference-option='northport/atlas']" },
+		],
+	},
+	{
+		// The picker that "Reference a block…" opens, from the handle's menu.
+		id: "container-spec-reference-picker",
+		path: "/:org/w/:workspace/c/:container",
+		waitFor: "[data-reference-menu='block'] [role='option']",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { hover: "[data-spec-editor] .paper-doc > p" }, { click: "[data-spec-editor] [data-block-handle]" }, { click: "[role='menu'] >> text=Reference a block below…" }],
+	},
 	{ id: "container-files", path: "/:org/w/:workspace/c/:container?tab=files", waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line", needsStack: true, as: "alex" },
 	{ id: "container-git", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox']", needsStack: true, as: "alex" },
 	{

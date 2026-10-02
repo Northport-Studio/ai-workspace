@@ -1,12 +1,12 @@
 <script lang="ts">
 	/* Files of the workspace: its home, the reference clones of its repositories, and each container with its worktrees. */
 	import { untrack } from "svelte";
-	import { beforeNavigate, goto } from "$app/navigation";
+	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { ConfirmDialog, Select, type SelectOption } from "@yard/shared/ui";
 	import CodeToolbar from "#lib/code/CodeToolbar.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
-	import { rootKey, type CodeRoot } from "#lib/code/roots.ts";
+	import { fileTarget, rootKey, type CodeRoot } from "#lib/code/roots.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
 
@@ -40,6 +40,15 @@
 
 	const readOnlyReason = $derived(shell.workspace.role === "viewer" ? "You have view access to this workspace." : !shell.runnerOnline ? "The runner is offline. Files can be edited again when it is back." : undefined);
 
+	// A file the address asks for (`?path=…&line=…`, what a file name in the chat links to). Following the
+	// same link again is a navigation too: it opens the file again after another was picked in the tree.
+	let navigations = $state(0);
+	afterNavigate(() => void (navigations += 1));
+	const wantedFile = $derived.by(() => {
+		void navigations;
+		return fileTarget(page.url.searchParams);
+	});
+
 	let dirty = $state(false);
 	/** Something that would drop unsaved edits, waiting for the person to confirm. */
 	let pending = $state.raw<{ href: string } | null>(null);
@@ -71,7 +80,7 @@
 
 	{#if choice}
 		{#key rootKey(choice.root)}
-			<FileWorkbench {workspaceId} root={choice.root} readOnly={!shell.canEdit} {readOnlyReason} toast={(text, tone) => shell.toast(text, tone)} ondirtychange={(value) => (dirty = value)} />
+			<FileWorkbench {workspaceId} root={choice.root} target={wantedFile} readOnly={!shell.canEdit} {readOnlyReason} toast={(text, tone) => shell.toast(text, tone)} ondirtychange={(value) => (dirty = value)} />
 		{/key}
 	{:else}
 		<div class="paper min-h-0 flex-1 bg-paper"></div>

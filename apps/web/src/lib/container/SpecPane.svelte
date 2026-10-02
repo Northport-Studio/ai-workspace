@@ -4,10 +4,13 @@
 	 * document, the agent's plan and criteria progress while it works, and the
 	 * bar that moves the container on (Start working, Stop, Push, PRs, Delete).
 	 */
+	import { untrack } from "svelte";
 	import { Banner, Button, ConfirmDialog, CriteriaProgress, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
+	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { prStage, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
 
 	interface Props {
@@ -17,15 +20,43 @@
 		container: ContainerDto;
 		/** "View merged PRs": the page shows its Git tab. */
 		ongit: () => void;
+		/** Something referenced in the spec opens on the canvas: the page shows the canvas where it is not beside the spec. */
+		oncanvas?: () => void;
+		/** A referenced file opens in the Files view: of the container, or of the worktree `repo`. Without a path, the view itself. */
+		onfile?: (path: string | null, repo?: string) => void;
 	}
 
-	let { session, view, container, ongit }: Props = $props();
+	let { session, view, container, ongit, oncanvas, onfile }: Props = $props();
 
 	const containers = $derived(session.containerState!);
 	const canvas = $derived(view?.canvas ?? null);
 	const canEdit = $derived(session.canEdit);
 	const busy = $derived(containers.isBusy(container.id));
 	const worktreeCount = $derived(container.repos.filter((repo) => repo.mode === "worktree").length);
+
+	// ── References ──────────────────────────────────────────────────────
+	// The spec points at what is on the canvas beside it: one lookup per open container document.
+	const references = $derived.by(() => {
+		const current = view;
+		return current
+			? untrack(
+					() =>
+						new SpecReferences({
+							canvas: current.canvas,
+							container: () => container,
+							link: async (blockIds) => {
+								if (!(await containers.link(container.id, blockIds))) throw new Error(containers.error ?? "The block could not be linked to this task.");
+							},
+							showCanvas: () => oncanvas?.(),
+							openFile: (path, repo) => onfile?.(path, repo),
+						}),
+				)
+			: null;
+	});
+	$effect(() => {
+		const current = references;
+		return () => current?.destroy();
+	});
 
 	/** Why the last action here failed. */
 	let failure = $state.raw<{ text: string; code: string | null } | null>(null);
@@ -179,7 +210,16 @@
 				<!-- Keyed: the document is opened again after the runner comes back, and the editor is bound to one document. -->
 				{#key canvas.doc}
 					<div data-spec-editor>
-						<RichEditor fragment={view.specFragment} provider={canvas.provider} user={canvas.user} editable={!canvas.readOnly} placeholder={canvas.readOnly ? "spec.md is empty." : "Write the spec…"} />
+						<RichEditor
+							fragment={view.specFragment}
+							provider={canvas.provider}
+							user={canvas.user}
+							editable={!canvas.readOnly}
+							files={noteFiles(canvas)}
+							{references}
+							dnd={noteDnd(canvas)}
+							placeholder={canvas.readOnly ? "spec.md is empty." : "Write the spec…"}
+						/>
 					</div>
 				{/key}
 			{:else if canvas?.sync === "unavailable"}

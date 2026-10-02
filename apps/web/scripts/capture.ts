@@ -80,7 +80,7 @@ const shots: Shot[] = [];
 
 for (const target of targets) {
 	for (const viewport of VIEWPORTS) {
-		if (viewportFilter && viewport.id !== viewportFilter) continue;
+		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && target.only !== viewport.id)) continue;
 		const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
 		if (seeded && target.as) {
 			const [name, value] = seeded.cookies[target.as].split("=");

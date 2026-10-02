@@ -1,18 +1,22 @@
 <script lang="ts">
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-	import { Banner, Composer, ContextChips, ModelPicker, Popover } from "@yard/shared/ui";
+	import { Banner, Composer, ContextChips, ModelPicker, Popover, SidebarToggle } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
+	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
 		/** Width in px, or a CSS length when the sidebar lies over the canvas. */
 		width: string;
+		/** The button in the header row was pressed: the chat goes away. */
+		onhide: () => void;
 	}
 
-	let { session, width }: Props = $props();
+	let { session, width, onhide }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const scope = $derived(session.chatScope);
@@ -54,6 +58,48 @@
 		});
 	});
 
+	// File names in the agent's messages open the file. Which names are files is read from the chat's
+	// directory: the container's (with its worktrees), or the workspace home.
+	const scopeContainer = $derived(scope ? (session.containerState?.byId(scope.containerId) ?? null) : null);
+	// A container chat without its container (deleted, or not loaded yet) has no directory to look in.
+	const files = $derived(scope && !scopeContainer ? null : chatFilesOf(workspace.id, scopeContainer?.slug ?? null));
+	const worktrees = $derived((scopeContainer?.repos ?? []).filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved).map((repo) => repo.slug).join("\n"));
+	$effect(() => {
+		const current = files;
+		const repos = worktrees ? worktrees.split("\n") : [];
+		if (!current) return;
+		return untrack(() => {
+			current.setWorktrees(repos);
+			return current.use();
+		});
+	});
+	// A finished turn is when new files get mentioned: the lists are read again in case a change was not announced.
+	let wasRunning = false;
+	$effect(() => {
+		const running = chat.running;
+		const current = files;
+		untrack(() => {
+			if (wasRunning && !running) current?.refresh();
+			wasRunning = running;
+		});
+	});
+	const filesBase = $derived(`/${session.orgSlug}/w/${workspace.slug}`);
+	const hrefOf = $derived.by(() => {
+		const current = files;
+		const base = filesBase;
+		const container = scopeContainer?.slug ?? null;
+		if (!current) return undefined;
+		return (text: string) => {
+			const target = current.resolve(text);
+			return target ? fileHref(base, container, target) : null;
+		};
+	});
+
+	/** Where the chat lies over the page it would cover the file that was just opened. */
+	function fileOpened() {
+		if (window.innerWidth < OVERLAY_BELOW) onhide();
+	}
+
 	/** Why nothing can be sent, or null when it can. */
 	const blocked = $derived(
 		chat.deleted
@@ -94,13 +140,15 @@
 </script>
 
 <aside aria-label="Chat" class="flex min-h-0 flex-none flex-col bg-surface" style="width:{width}" data-sidebar="right" data-chat-status={chat.status} data-chat-id={chat.id}>
-	<div class="flex flex-none items-center gap-[8px] border-b border-line-faint px-[12px] py-[10px]" data-chat-header>
+	<div class="flex flex-none items-center gap-[8px] border-b border-line-faint py-[7px] pl-[12px] pr-[10px]" data-chat-header>
 		<span class="text-[12.5px] font-semibold">Chat</span>
 		<span class="min-w-0 truncate rounded-[5px] bg-hover px-[7px] py-[2px] font-mono text-[10.5px] text-fg-3" data-chat-scope>{scope ? `container agent · ${scope.title}` : `workspace agent · ${workspace.name}`}</span>
+		<span class="flex-1"></span>
+		<SidebarToggle side="right" label="Hide chat" open onclick={onhide} />
 	</div>
 
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} />
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} onfileopen={fileOpened} />
 	{/key}
 
 	<div class="flex flex-none flex-col gap-[8px] border-t border-line-faint p-[12px]">

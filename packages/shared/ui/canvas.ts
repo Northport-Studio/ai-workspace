@@ -21,6 +21,8 @@ export { default as ModeSwitch, type CanvasMode } from "./canvas/ModeSwitch.svel
 export { default as NoteAttachment } from "./canvas/NoteAttachment.svelte";
 export { default as NoteBlock, type NotePreviewLine } from "./canvas/NoteBlock.svelte";
 export { default as PresenceCursor } from "./canvas/PresenceCursor.svelte";
+export { default as ReferenceCard, type ReferenceCardKind } from "./canvas/ReferenceCard.svelte";
+export { default as ReferencePicker, type ReferencePickerItem } from "./canvas/ReferencePicker.svelte";
 export { default as RepoBlock, type RepoBlockRow } from "./canvas/RepoBlock.svelte";
 export { default as RepoPicker, REPO_PICKER_CREATE, type RepoPickerItem } from "./canvas/RepoPicker.svelte";
 export { default as RepoTree, type RepoTreeNode } from "./canvas/RepoTree.svelte";

@@ -54,7 +54,8 @@ its own small-window layout there.
 
 | Screen / state | Reference | Target | Status |
 | --- | --- | --- | --- |
-| Frame: header, sidebars, footer | `yard-workspace`, default | `workspace`, `workspace-canvas` | differs: a notifications bell in the header and zoom buttons beside Select / Hand. Everything else matches |
+| Frame: header, sidebars, footer | `yard-workspace`, default | `workspace`, `workspace-canvas` | differs: a notifications bell in the header and zoom buttons beside Select / Hand; the header has no `[` / `]` buttons (see the next row); the left sidebar starts with a row for its hide button. Everything else matches |
+| Hiding and showing the sidebars | `yard-workspace`, `[` and `]` in the header | `workspace-sidebar-left`, `workspace-sidebar-right`, `workspace-sidebars-hidden`, `workspace-files-sidebars-hidden`, `workspace-git-sidebars-hidden`, `container-sidebars-hidden`, `container-files-sidebars-hidden` | differs on purpose: each sidebar is hidden from a panel icon in its own top row (left: above the workspace row; chat: in its header). Hidden, the same icon sits at the top corner of the view on that side, and the view's top row (canvas controls, the Files / Git bar, the container toolbar) keeps that corner free. "Show chat" carries a dot while the agent works |
 | Selected note, action bar | `yard-workspace`, note selected | `workspace-canvas-selected` | match |
 | Selected container, link lines | `yard-workspace`, container selected | `workspace-container-selected` | differs: corner grips on the selected container (it can be resized). Action bar, frame, lines and stage tracker match |
 | Blocks: note, link, context, repo, file, container, chat log | `yard-workspace`, default | `workspace-canvas` | differs: the file block shows eight highlighted lines and a line range; the repo block wraps its counts the same way. Other blocks match |
@@ -65,7 +66,7 @@ its own small-window layout there.
 | Expand · image | `yard-workspace`, Expand on an image | none | not compared (no image in the seed) |
 | Expand · file | `yard-workspace`, Expand on a file | `workspace-expand-file` | differs: a file block opens the repository explorer on its lines instead of a plain code page |
 | Expand · repository | `yard-workspace`, Explore & extract files | `workspace-repo-explorer` | differs: a filter field over a nested tree (folders open and close), syntax colours, and "Extract these lines" when lines are picked. Columns, rows, composer and highlight cards match |
-| Create spec dialog | `yard-workspace`, Create spec → | `workspace-create-spec` | differs: an agent picker in the footer and a `new worktree` / `read-only` switch on a ticked repository. Everything else matches |
+| Create spec dialog | `yard-workspace`, Create spec → | `workspace-create-spec`, `workspace-create-spec-canvas` | differs: an agent picker in the footer and a `new worktree` / `read-only` switch on a ticked repository. With nothing selected the bar reads "WHOLE CANVAS · N BLOCKS" (the reference: "NO SELECTION", button off) and the dialog lists every block as context, with a line saying so. Everything else matches |
 | Share dialog | `yard-workspace`, Share | `workspace-share` | differs: a role select between the field and Invite; the field takes an email address only |
 | Workspace settings dialog | `yard-workspace`, ⚙ | `workspace-settings` | match |
 | Confirm dialog | `yard-workspace`, Delete… on a container | `workspace-confirm-delete` | match |
@@ -76,6 +77,7 @@ its own small-window layout there.
 | Git panel | `yard-workspace`, Git | `workspace-git-panel` | match |
 | Chat · empty | `yard-workspace`, default | `workspace` | match |
 | Chat · messages | `yard-workspace`, after Send | `workspace-chat` | differs: the agent's tool steps fold into a "N steps" line, and an attach button sits beside the model pill |
+| Chat · file names | none | `workspace-chat-file-link` | not compared: a file name in a reply (inline code, a relative link, a bare `spec.md`) and a step that read or changed a file are links into Files when the file exists; other code stays code |
 | Chat · streaming, question, error | none | `workspace-chat-streaming`, `workspace-chat-questions`, `workspace-chat-error` | not compared |
 | Notifications menu | none | `workspace-notifications` | not compared |
 | Workspace files and git pages | none | `workspace-files`, `workspace-git` | not compared |

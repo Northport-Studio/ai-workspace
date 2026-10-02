@@ -3,7 +3,7 @@
 	import { MediaQuery } from "svelte/reactivity";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AppHeader, AvatarStack, Button, OfflineBanner, ResizeHandle, Spinner, StageTracker } from "@yard/shared/ui";
+	import { AppHeader, AvatarStack, Button, OfflineBanner, ResizeHandle, SidebarToggle, Spinner, StageTracker } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
@@ -98,6 +98,20 @@
 	});
 	const sideWidth = (px: number) => (overlay.current ? `min(${px}px, calc(100vw - 56px))` : `${px}px`);
 
+	// A hidden sidebar leaves a button at the top of the content's edge on its side. The views keep that
+	// corner of their top row free (`--edge-left` / `--edge-right`), so the button never lies over a control.
+	const EDGE = 36;
+	/** The canvas has its controls 14px down; the other views start with a toolbar row. */
+	const edgeTop = $derived(session?.view === "canvas" ? 17 : 11);
+	/** What the agent of the chat that would open is doing, shown on "Show chat". */
+	const chatActivity = $derived.by(() => {
+		if (!session) return null;
+		const open = session.openContainerDto;
+		const state = open ? open.agentState : null;
+		if (state === "awaiting_input") return "waiting" as const;
+		return state === "running" || session.chat.running ? ("running" as const) : null;
+	});
+
 	function saved(ws: WorkspaceDto) {
 		settingsOpen = false;
 		if (ws.slug !== slug) void goto(`/${orgSlug}/w/${ws.slug}`, { replaceState: true });
@@ -133,10 +147,6 @@
 				runnerName={workspace.runner?.name ?? "none"}
 				runnerOnline={session.runnerOnline}
 				containerTitle={session.openContainerDto?.title}
-				leftOpen={layout.leftOpen}
-				rightOpen={layout.rightOpen}
-				ontoggleleft={() => layout.toggleLeft()}
-				ontoggleright={() => layout.toggleRight()}
 				onshare={() => (shareOpen = true)}
 				onsettings={() => (settingsOpen = true)}
 			>
@@ -146,19 +156,26 @@
 			</AppHeader>
 
 			{#if workspace.status === "ready" && !session.runnerOnline}
-				<OfflineBanner runnerName={workspace.runner?.name ?? "none"} lastSynced={relativeTime(workspace.lastSyncedAt) || undefined} />
+				<OfflineBanner runnerName={workspace.runner?.name ?? "none"} lastSynced={relativeTime(workspace.lastSyncedAt) || undefined} storage={workspace.storageConnected && !!workspace.lastSyncedAt} />
 			{/if}
 
 			<div class="relative flex min-h-0 flex-1">
 				{#if layout.leftOpen}
 					<div class={["flex min-h-0 flex-none", overlay.current && "absolute inset-y-0 left-0 z-30 shadow-popover"]}>
-						<ContainersSidebar {session} width={sideWidth(layout.leftWidth)} onworkspace={() => goto(`/${orgSlug}/w/${workspace.slug}`)} />
+						<ContainersSidebar {session} width={sideWidth(layout.leftWidth)} onworkspace={() => goto(`/${orgSlug}/w/${workspace.slug}`)} onhide={() => layout.toggleLeft()} />
 						<ResizeHandle direction="horizontal" side="right" label="Resize sidebar" ondragstart={() => layout.startResize("left")} ondrag={(delta) => layout.resize("left", delta)} ondragend={() => layout.endResize()} />
 					</div>
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
-					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--edge-left:{layout.leftOpen ? 0 : EDGE}px;--edge-right:{layout.rightOpen ? 0 : EDGE}px" data-content>
+						<!-- Before the view in the document, so the keyboard reaches them first; drawn above its top row. -->
+						{#if !layout.leftOpen}
+							<div class="absolute left-[10px] z-20" style="top:{edgeTop}px"><SidebarToggle side="left" label="Show sidebar" open={false} floating onclick={() => layout.toggleLeft()} /></div>
+						{/if}
+						{#if !layout.rightOpen}
+							<div class="absolute right-[10px] z-20" style="top:{edgeTop}px"><SidebarToggle side="right" label="Show chat" open={false} floating activity={chatActivity} onclick={() => layout.setRightOpen(true)} /></div>
+						{/if}
 						{#if workspace.status === "provisioning"}
 							<div class="grid h-full place-items-center p-[24px]">
 								<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center" data-workspace-state="provisioning">
@@ -197,7 +214,7 @@
 				{#if layout.rightOpen}
 					<div class={["flex min-h-0 flex-none", overlay.current && "absolute inset-y-0 right-0 z-30 shadow-popover"]}>
 						<ResizeHandle direction="horizontal" side="left" label="Resize chat" ondragstart={() => layout.startResize("right")} ondrag={(delta) => layout.resize("right", delta)} ondragend={() => layout.endResize()} />
-						<ChatSidebar {session} width={sideWidth(layout.rightWidth)} />
+						<ChatSidebar {session} width={sideWidth(layout.rightWidth)} onhide={() => layout.setRightOpen(false)} />
 					</div>
 				{/if}
 			</div>

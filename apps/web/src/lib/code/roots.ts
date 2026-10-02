@@ -23,6 +23,14 @@ export function rootQuery(root: CodeRoot): CodeRoot {
 
 export const rootKey = (root: CodeRoot): string => `${root.scope}:${root.container ?? ""}:${root.repo ?? ""}`;
 
+/** The file an address asks the Files view to open, and the line to show in it: `?path=src/a.ts&line=12`. */
+export function fileTarget(params: Pick<URLSearchParams, "get">): { path: string; line?: number } | null {
+	const path = params.get("path");
+	if (!path) return null;
+	const line = Number(params.get("line"));
+	return Number.isInteger(line) && line > 0 ? { path, line } : { path };
+}
+
 /** Where the root sits in the workspace home, as people see it in a terminal. */
 export function rootLabel(root: CodeRoot): string {
 	if (root.scope === "workspace") return "~";

@@ -117,6 +117,19 @@ describe("repositories and worktrees", () => {
 		expect(branchDiff.files.map((f) => f.path)).toEqual(["src/select.ts"]);
 		expect((await t.call("git.files", { root: wtRoot })).files.sort()).toEqual(["README.md", "src/select.ts"]);
 
+		// The container's own directory lists what is really in it — a file an agent left at its root included —
+		// and neither the worktree (a root of its own) nor anything a symlink points at.
+		const ctrRoot = { workspaceId: WS, scope: "container" as const, container: "bulk-select" };
+		writeFileSync(join(containerDir(account, "bulk-select"), "test.md"), "# made by the agent\n");
+		mkdirSync(join(containerDir(account, "bulk-select"), "notes", "node_modules"), { recursive: true });
+		writeFileSync(join(containerDir(account, "bulk-select"), "notes", "plan.md"), "plan\n");
+		writeFileSync(join(containerDir(account, "bulk-select"), "notes", "node_modules", "x.js"), "");
+		symlinkSync("/etc", join(containerDir(account, "bulk-select"), "outside"));
+		expect((await t.call("git.files", { root: ctrRoot })).files).toEqual(["notes/plan.md", "outside", "test.md"]);
+		// The workspace home: its own files, without primary clones or any other checkout below it.
+		const wsFiles = (await t.call("git.files", { root: { workspaceId: WS, scope: "workspace" } })).files;
+		expect(wsFiles.some((f) => f.startsWith("repos/") || f.startsWith("bulk-select/atlas-clone/"))).toBe(false);
+
 		const pushed = await t.call("git.push", { root: wtRoot, auth: { token: "ghs_not_needed_for_file_remote" } });
 		expect(pushed.branch).toBe("ctr/bulk-select");
 		expect(await git(remote, "log", "-1", "--format=%s", "ctr/bulk-select")).toBe("Selection state");

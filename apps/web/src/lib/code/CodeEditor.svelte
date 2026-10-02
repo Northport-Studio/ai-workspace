@@ -12,6 +12,8 @@
 		value: string;
 		/** Identifies the file: a new path gets a fresh document (undo history, cursor) and its language. */
 		path: string;
+		/** A line to scroll to and put the caret on (1-based), when the file was opened from a `path:line` link. */
+		line?: number;
 		readOnly?: boolean;
 		theme?: MonacoTheme;
 		onchange: (value: string) => void;
@@ -19,7 +21,7 @@
 		onsave?: () => void;
 	}
 
-	let { value, path, readOnly = false, theme = "paper", onchange, onsave }: Props = $props();
+	let { value, path, line, readOnly = false, theme = "paper", onchange, onsave }: Props = $props();
 
 	type Editor = ReturnType<Monaco["editor"]["create"]>;
 
@@ -104,6 +106,18 @@
 		applying = true;
 		model.setValue(next);
 		applying = false;
+	});
+
+	// After the two above: the document it scrolls is the one they just set.
+	$effect(() => {
+		const current = editor;
+		const at = line;
+		void path;
+		if (!current || !at) return;
+		const last = current.getModel()?.getLineCount() ?? 1;
+		const target = Math.min(Math.max(1, at), last);
+		current.setPosition({ lineNumber: target, column: 1 });
+		current.revealLineInCenter(target);
 	});
 
 	$effect(() => editor?.updateOptions({ readOnly }));

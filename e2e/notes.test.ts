@@ -381,6 +381,8 @@ describe("a note is a list of blocks", () => {
 			await alex.keyboard.press("Backspace");
 			// The keyboard moves the block the caret is in: the numbered item goes above the paragraph.
 			await page.locator("ol > li").click();
+			// The shortcut acts on the block holding the caret, so the click has to have landed first.
+			await until("the caret is in the item", () => alex.evaluate(() => !!document.getSelection()?.anchorNode?.parentElement?.closest("ol > li")), (inside) => inside);
 			await alex.keyboard.press("Control+Shift+ArrowUp");
 			await until("the item moved up", () => outline(alex, page), (o) => o.indexOf("ol:SLASHED") === o.indexOf("p:ADDEDBELOW") - 1);
 			await alex.keyboard.press("Escape");

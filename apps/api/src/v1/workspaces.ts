@@ -130,13 +130,23 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 				return c.json(await workspaces.toDto(moving!, scope.role), 200);
 			}
 
-			// The current runner is not reachable: the newest copy is whatever last reached the organization's bucket.
-			if (ws.runnerId) throw new RequestError(409, "runner_offline", "The current runner is offline, so its files cannot be copied. Try again when it is back.");
-			if (!(await deps.storage.bucketFor(ws.orgId))) throw new RequestError(409, "storage_required", "This workspace has no runner to copy from, and the organization has no storage bucket to restore it from.");
+			// The current runner is not reachable. The only other copy is the one in the organization's bucket, so
+			// without a bucket (or before anything was synced) there is nothing to move, and the workspace waits.
+			if (!(await deps.storage.bucketFor(ws.orgId))) {
+				throw new RequestError(
+					409,
+					ws.runnerId ? "runner_offline" : "storage_required",
+					ws.runnerId
+						? "The current runner is offline and this organization has no storage bucket, so the only copy of this workspace is on that runner. Move it when the runner is back, or connect storage first."
+						: "This workspace has no runner to copy from, and the organization has no storage bucket to restore it from.",
+				);
+			}
+			if (!ws.lastSyncedAt) throw new RequestError(409, "nothing_synced", "Nothing of this workspace has reached storage yet, so there is no copy to restore. Move it when its runner is back.");
+			// Restored from the last synced copy; the old runner is told to let go of its own when it reconnects.
 			rooms.closeWorkspace(ws.id);
 			const moved = await workspaces.set(ws.id, { ...values, runnerId: target.id, status: "provisioning", error: null });
 			announceMoving(moved!);
-			void workspaces.provision(moved!, { restore: true });
+			void workspaces.provision(moved!, { restore: true, restoredBy: scope.auth.user.id });
 			return c.json(await workspaces.toDto(moved!, scope.role, target), 200);
 		}
 

@@ -1,0 +1,172 @@
+/**
+ * How references inside a document are drawn in the editor: a card for one
+ * that stands alone, a chip for one inside text. The nodes and their
+ * markdown form (`[[kind:target]](label)`) are in the shared schema; this is
+ * only the browser side.
+ *
+ * A reference shows what it points at as that is right now: the host
+ * (`EditorReferences`) looks the target up each time something it read
+ * changes, so a renamed note is renamed in the spec and a deleted block
+ * shows as missing.
+ */
+import { Extension } from "@tiptap/core";
+import type { Node as PmNode } from "@tiptap/pm/model";
+import { Plugin } from "@tiptap/pm/state";
+import type { NodeView } from "@tiptap/pm/view";
+import { mount, unmount } from "svelte";
+import { isWebUrl, referenceLabel, referenceOf, type Reference } from "@yard/shared/doc";
+import { ReferenceCard, type ReferenceCardKind, type ReferencePickerItem } from "@yard/shared/ui";
+import type { EditorFiles } from "./attachments.svelte.ts";
+
+/** What a reference shows. */
+export interface ReferenceShown {
+	kind: ReferenceCardKind;
+	title: string;
+	/** The kind in a word: `NOTE`, `REPO`, `PDF`. */
+	label?: string;
+	meta?: string;
+	/** Address of the picture, for an image. */
+	src?: string;
+	/** What it points at is not there. */
+	missing?: boolean;
+}
+
+/** Something the picker offers. `id` is unique among the options given together. */
+export interface ReferenceOption extends ReferencePickerItem {
+	ref: Reference;
+}
+
+/** Which things a picker lists. */
+export type ReferenceScope = "block" | "repo" | "any";
+
+/** What the editor needs from its host to show, open and add references. */
+export interface EditorReferences {
+	/** What a reference points at right now. Called inside an effect: what it reads reactively keeps the card up to date. */
+	show(ref: Reference): ReferenceShown;
+	/** A reference was pressed. */
+	open(ref: Reference): void;
+	/** What can be referenced, in the order to offer it. Read reactively while the picker is open. */
+	options(scope: ReferenceScope): ReferenceOption[];
+	/** More options are still being fetched. */
+	readonly loading: boolean;
+	/** The picker opened (the host may start fetching what it lists) or closed. */
+	picking?(open: boolean): void;
+	/** An option was chosen. Resolves to the reference to put in, once whatever it needs (linking the block) is done; rejects with a readable message. */
+	pick(option: ReferenceOption): Promise<Reference>;
+	/** Picking did not work. */
+	failed?(error: unknown): void;
+	/** A file was uploaded and is now referenced. */
+	uploaded?(path: string, size: number): void;
+}
+
+const KIND_LABEL: Record<Reference["kind"], string> = { image: "IMAGE", file: "FILE", link: "LINK", block: "BLOCK", repo: "REPO" };
+const shortUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+
+/** What a reference shows where nothing can look its target up (a note on the canvas): its own words. */
+export function plainReference(ref: Reference, files: EditorFiles | null): ReferenceShown {
+	const title = referenceLabel(ref);
+	switch (ref.kind) {
+		case "image":
+			return { kind: "image", title, label: KIND_LABEL.image, meta: ref.target, src: files?.url(ref.target) };
+		case "link":
+			return { kind: "link", title, label: KIND_LABEL.link, meta: shortUrl(ref.target) };
+		case "block":
+			return { kind: "block", title, label: KIND_LABEL.block };
+		default:
+			return { kind: ref.kind, title, label: KIND_LABEL[ref.kind], meta: ref.target };
+	}
+}
+
+type CardProps = ReferenceShown & { inline: boolean; compact: boolean; onopen?: () => void };
+
+class ReferenceNodeView implements NodeView {
+	readonly dom: HTMLElement;
+	readonly #type: string;
+	#node = $state.raw<PmNode | null>(null);
+	#props = $state<CardProps>({ kind: "block", title: "", inline: false, compact: false });
+	readonly #card: Record<string, unknown>;
+	readonly #stop: () => void;
+
+	constructor(node: PmNode, host: () => EditorReferences | null, files: () => EditorFiles | null, compact: boolean) {
+		this.#type = node.type.name;
+		this.#node = node;
+		const inline = node.type.name === "mention";
+		this.dom = document.createElement(inline ? "span" : "div");
+		this.dom.className = inline ? "note-mention" : "note-reference";
+		this.dom.contentEditable = "false";
+		this.#props.inline = inline;
+		this.#props.compact = compact;
+
+		/**
+		 * The attributes were written by some browser or parsed from a file an
+		 * agent wrote: nothing in them is trusted. A target that is not allowed
+		 * is shown as its label and never looked up or opened.
+		 */
+		const shown = (): ReferenceShown => {
+			const ref = referenceOf(this.#node!);
+			if (!ref) return { kind: "block", title: referenceLabel(this.#node!.attrs), label: "REFERENCE", meta: "not a valid reference", missing: true };
+			return host()?.show(ref) ?? plainReference(ref, files());
+		};
+		const open = () => {
+			const ref = referenceOf(this.#node!);
+			if (!ref) return;
+			const refs = host();
+			if (refs) refs.open(ref);
+			else if (ref.kind === "link" && isWebUrl(ref.target)) window.open(ref.target, "_blank", "noopener,noreferrer");
+			else if ((ref.kind === "image" || ref.kind === "file") && files()) window.open(files()!.url(ref.target), "_blank", "noopener,noreferrer");
+		};
+		const draw = () => {
+			const next = shown();
+			const ref = referenceOf(this.#node!);
+			this.#props.kind = next.kind;
+			this.#props.title = next.title;
+			this.#props.label = next.label;
+			this.#props.meta = next.meta;
+			this.#props.src = next.src;
+			this.#props.missing = next.missing ?? false;
+			// Something that can be opened: anything the host knows, a link, or a file where files can be shown.
+			this.#props.onopen = ref && (host() || ref.kind === "link" || ((ref.kind === "image" || ref.kind === "file") && files())) ? open : undefined;
+			this.dom.dataset.reference = ref?.kind ?? "invalid";
+			this.dom.dataset.target = ref?.target ?? "";
+			if (next.missing) this.dom.dataset.missing = "";
+			else delete this.dom.dataset.missing;
+		};
+		draw();
+		this.#card = mount(ReferenceCard, { target: this.dom, props: this.#props });
+		// Drawn again whenever the node or anything the host read to describe it changes.
+		this.#stop = $effect.root(() => {
+			$effect(draw);
+		});
+	}
+
+	update(node: PmNode): boolean {
+		if (node.type.name !== this.#type) return false;
+		this.#node = node;
+		return true;
+	}
+
+	// A press on the card opens it; the editor does not also move its selection there and start a text drag.
+	stopEvent(event: Event): boolean {
+		return event.type === "click";
+	}
+
+	// The card is not the editor's to read or repair.
+	ignoreMutation(): boolean {
+		return true;
+	}
+
+	destroy(): void {
+		this.#stop();
+		void unmount(this.#card);
+	}
+}
+
+/** Draws reference and mention nodes. `host` and `files` are read whenever one is drawn, so they may change. */
+export const referenceViews = (host: () => EditorReferences | null, files: () => EditorFiles | null, compact: boolean) =>
+	Extension.create({
+		name: "referenceViews",
+		addProseMirrorPlugins() {
+			const view = (node: PmNode) => new ReferenceNodeView(node, host, files, compact);
+			return [new Plugin({ props: { nodeViews: { reference: view, mention: view } } })];
+		},
+	});

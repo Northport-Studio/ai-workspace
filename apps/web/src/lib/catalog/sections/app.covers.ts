@@ -27,6 +27,7 @@ export const covers = [
 	"SavePanel",
 	"SidebarContainerRow",
 	"SidebarSectionLabel",
+	"SidebarToggle",
 	"SidebarWorkspaceRow",
 	"UserBadge",
 	"WorkspaceCard",

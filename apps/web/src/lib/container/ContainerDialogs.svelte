@@ -47,7 +47,7 @@
 </script>
 
 {#if session.specRequest && containers}
-	<CreateSpecDialog {session} blocks={session.specRequest.blocks} oncreated={created} onclose={() => (session.specRequest = null)} />
+	<CreateSpecDialog {session} blocks={session.specRequest.blocks} whole={session.specRequest.whole} oncreated={created} onclose={() => (session.specRequest = null)} />
 {/if}
 
 {#if doomed && containers}

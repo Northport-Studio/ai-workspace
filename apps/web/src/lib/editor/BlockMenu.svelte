@@ -4,14 +4,18 @@
 	export interface BlockMenuTarget {
 		/** What the block is now; null for one that is not text (a divider, an attachment). */
 		kind: TextKind | null;
-		/** Set for an image, a file or a link card. */
-		attachment: "image" | "file" | "link" | null;
+		/** Set for an image, a file, a link card or a reference card. */
+		attachment: "image" | "file" | "link" | "reference" | null;
+		/** A reference card (`card`), or a paragraph that is nothing but one mention (`inline`): each can be shown as the other. */
+		reference?: "card" | "inline" | null;
 		/** A paragraph that is nothing but a web link: it can be shown as a card. */
 		linkOnly: boolean;
 		canMoveUp: boolean;
 		canMoveDown: boolean;
 		/** Files can be uploaded into this document. */
 		canAttach: boolean;
+		/** Blocks and repositories can be referenced from this document. */
+		canReference?: boolean;
 	}
 </script>
 
@@ -28,13 +32,17 @@
 		/** Open an image or a link, download a file. */
 		onopen: () => void;
 		onattach: () => void;
+		/** A reference card becomes a mention in a line of text, or such a line a card. */
+		onreference?: () => void;
+		/** Pick a block or a repository to reference below this block. */
+		onpick?: (scope: "block" | "repo") => void;
 		onduplicate: () => void;
 		onmove: (direction: -1 | 1) => void;
 		ondelete: () => void;
 		onclose: () => void;
 	}
 
-	let { anchor, target, onturn, oncard, onopen, onattach, onduplicate, onmove, ondelete, onclose }: Props = $props();
+	let { anchor, target, onturn, oncard, onopen, onattach, onreference, onpick, onduplicate, onmove, ondelete, onclose }: Props = $props();
 
 	let turning = $state(false);
 	let body = $state<HTMLDivElement>();
@@ -46,7 +54,7 @@
 		queueMicrotask(() => first?.focus());
 	});
 
-	const OPEN = { image: "Open image", file: "Download", link: "Open link" };
+	const OPEN = { image: "Open image", file: "Download", link: "Open link", reference: "Open" };
 </script>
 
 {#snippet glyph(text: string)}
@@ -94,8 +102,15 @@
 					<MenuItem onselect={oncard}>Show as link</MenuItem>
 				{/if}
 			{/if}
+			{#if target.reference}
+				<MenuItem onselect={() => onreference?.()}>{target.reference === "card" ? "Show inline" : "Show as card"}</MenuItem>
+			{/if}
 			{#if target.canAttach}
-				<MenuItem onselect={onattach}>Attach image or file below…</MenuItem>
+				<MenuItem onselect={onattach}>{target.canReference ? "Reference an image or file below…" : "Attach image or file below…"}</MenuItem>
+			{/if}
+			{#if target.canReference}
+				<MenuItem onselect={() => onpick?.("block")}>Reference a block below…</MenuItem>
+				<MenuItem onselect={() => onpick?.("repo")}>Mention a repository below…</MenuItem>
 			{/if}
 			<MenuDivider />
 			<MenuItem onselect={onduplicate}>Duplicate</MenuItem>

@@ -10947,6 +10947,7 @@ export interface components {
             agentWorking: boolean;
             head: string | null;
             lastSyncedAt: string | null;
+            storageConnected: boolean;
             archivedAt: string | null;
             updatedAt: string;
             createdAt: string;
