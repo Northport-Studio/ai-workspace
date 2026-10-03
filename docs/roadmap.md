@@ -455,6 +455,43 @@ what is still open.
   of what they changed, block by block, would let a person keep some.
 - **Integrations** (Luma and the like) — agents can say one is missing and
   offer to suggest it; there is no integration settings page yet.
+  See "Ideas: the canvas for the whole team" for Jira, Drive and Figma.
+
+### Ideas: the canvas for the whole team
+
+Ideas from the product owner on 2026-10-03, not yet planned in
+[todo.md](todo.md). They follow from treating a workspace as the team's
+board (engineering, design, leads) and not only as a place to start agents.
+
+- **More block types** — a kanban board, a backlog of tasks, and similar
+  structured blocks that live on the canvas next to notes and files, and
+  that an agent can read and update like any other block. *Open:* whether
+  a board's cards are blocks themselves (so they can be selected into a
+  project) or rows inside one block.
+- **Jira as live context** — connect a Jira project and show its issues on
+  the canvas, kept live, without Yard becoming a tracker itself. An issue
+  block can be selected into a project like a note. *Open:* read-only or
+  two-way (moving a card in Yard moves it in Jira), and whether Linear
+  (already listed under "Needs another environment") shares the same
+  block.
+- **Linked files from Google Drive and the like** — a pasted Drive (or
+  Dropbox, OneDrive) link stays a link with a preview until someone or an
+  agent needs the contents; then the file is fetched through the
+  integration into the workspace. *Open:* whether a fetched copy stays in
+  step with the original, and whose account the fetch runs as.
+- **Figma the same way** — a Figma link shows a live preview of the frame
+  and can be pulled in as images (and its text and structure) when an
+  agent needs it. Extends the "Figma frames as context" item below.
+  *Open:* what the Figma API allows on each plan.
+- **Custom roles and what each can reach** — today a person is an org
+  owner, admin or member and a workspace owner, editor or viewer
+  (`packages/shared/src/roles.ts`). Custom roles would say what each kind
+  of member can touch: engineering gets the repositories, terminals and
+  agents; a creative role gets the canvas and the assets that come out of
+  a repository (images, copy, design tokens) without code or GitHub
+  access. *Open:* how "assets from a repository" are defined (a path
+  allowlist per repository, or files someone has explicitly extracted
+  onto the canvas), and how this combines with workspace sharing.
 
 ### Later: worth taking from Eye of Horus
 

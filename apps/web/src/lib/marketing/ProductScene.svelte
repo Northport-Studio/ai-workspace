@@ -27,7 +27,7 @@
 </script>
 
 <script lang="ts">
-	import { BlockFrame, ContainerBox, ImageBlock, NoteBlock, RepoBlock } from "@yard/shared/ui";
+	import { BlockFrame, ContainerBox, FileAttachmentBlock, ImageBlock, LinkBlock, NoteBlock, PresenceCursor, RepoBlock } from "@yard/shared/ui";
 </script>
 
 <!--
@@ -39,11 +39,22 @@
 		<BlockFrame id="scene-note" x={70} y={60} width={310} selected>
 			<NoteBlock author="Alex" preview={NOTE} />
 		</BlockFrame>
+		<BlockFrame id="scene-link" x={430} y={52} width={236} selected={false}>
+			<LinkBlock
+				title="Asset library: research notes"
+				url="https://docs.example.com/asset-library-research"
+				site="Docs"
+				description="Interviews with five teams on how they clean up old assets."
+			/>
+		</BlockFrame>
 		<BlockFrame id="scene-image" x={430} y={196} width={236} selected>
 			<ImageBlock name="selection-sketch.png" src={SKETCH} height={130} />
 		</BlockFrame>
 		<BlockFrame id="scene-repo" x={96} y={372} width={290} selected={false}>
 			<RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} onexplore={() => {}} />
+		</BlockFrame>
+		<BlockFrame id="scene-file" x={430} y={404} width={236} selected={false}>
+			<FileAttachmentBlock name="q3-usage-report.pdf" size="2.4 MB" type="PDF" />
 		</BlockFrame>
 		<BlockFrame id="scene-container" x={716} y={112} width={384} height={300} z={1} selected={false}>
 			<ContainerBox
@@ -58,6 +69,8 @@
 				selected={false}
 			/>
 		</BlockFrame>
+		<PresenceCursor x={600} y={330} name="Maya" colorClass="bg-avatar-2" />
+		<PresenceCursor x={330} y={250} name="Sam" colorClass="bg-avatar-3" />
 	</div>
 </div>
 

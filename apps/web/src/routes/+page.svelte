@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { Button, FeatureCard, MarketingNav } from "@yard/shared/ui";
-	import { FAQ, FEATURES, HERO, HOW, NAV_LINKS, SITE } from "#lib/marketing/content.ts";
+	import { CANVAS, FAQ, FEATURES, HERO, NAV_LINKS, SITE, TEAMS } from "#lib/marketing/content.ts";
 	import ProductScene from "#lib/marketing/ProductScene.svelte";
 	import Seo from "#lib/marketing/Seo.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
@@ -15,11 +15,11 @@
 			"@context": "https://schema.org",
 			"@type": "SoftwareApplication",
 			name: SITE.name,
-			applicationCategory: "DeveloperApplication",
+			applicationCategory: "BusinessApplication",
 			operatingSystem: "Web",
 			description: SITE.description,
 			url: SITE.url,
-			featureList: [...HOW.steps.map((step) => step.title), ...FEATURES.map((feature) => feature.title)],
+			featureList: [...CANVAS.items.map((item) => item.title), ...FEATURES.map((feature) => feature.title)],
 		},
 		{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ.map((item) => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })) },
 	];
@@ -44,9 +44,6 @@
 
 		<main>
 		<section class="flex max-w-[860px] flex-col items-start gap-[22px] pb-[44px] pt-[56px] md:gap-[26px] md:pb-[64px] md:pt-[96px]">
-			<span class="rounded-full border border-accent/35 px-[10px] py-[5px] font-mono text-[10.5px] font-medium tracking-[.06em] text-accent-text min-[480px]:text-[11.5px]">
-				{HERO.pill}
-			</span>
 			<h1 class="m-0 text-balance text-[clamp(40px,4.2vw+23.6px,72px)] font-semibold leading-[1.02] tracking-[-.04em]">{HERO.headline}</h1>
 			<p class="m-0 max-w-[640px] text-pretty text-[16.5px] leading-[1.55] text-fg-3 md:text-[19px]">{HERO.lead}</p>
 			<div class="flex flex-wrap gap-[10px]">
@@ -55,29 +52,44 @@
 			</div>
 		</section>
 
-		<section id="product" aria-label="A Yard workspace: a shared canvas with notes, a repository and a project" class="scroll-mt-[24px] rounded-[16px] border border-line-soft bg-surface p-[6px] shadow-hero md:p-[10px]">
+		<section id="product" aria-label="A Yard workspace: a shared canvas with notes, an image, a file, a link, a repository and a project, with teammates' cursors" class="scroll-mt-[24px] rounded-[16px] border border-line-soft bg-surface p-[6px] shadow-hero md:p-[10px]">
 			<ProductScene />
 		</section>
 
-		<section id="how" class="flex scroll-mt-[24px] flex-col gap-[28px] pb-[40px] pt-[72px] md:gap-[40px] md:pt-[110px]">
+		<section id="canvas" class="flex scroll-mt-[24px] flex-col gap-[28px] pb-[40px] pt-[72px] md:gap-[40px] md:pt-[110px]">
 			<div class="flex max-w-[640px] flex-col gap-[10px]">
-				<span class="font-mono text-[11px] font-medium tracking-[.08em] text-accent">{HOW.eyebrow}</span>
-				<h2 class="m-0 text-[clamp(28px,2vw+20.2px,40px)] font-semibold leading-[1.1] tracking-[-.03em]">{HOW.heading}</h2>
+				<span class="font-mono text-[11px] font-medium tracking-[.08em] text-accent">{CANVAS.eyebrow}</span>
+				<h2 class="m-0 text-[clamp(28px,2vw+20.2px,40px)] font-semibold leading-[1.1] tracking-[-.03em]">{CANVAS.heading}</h2>
 			</div>
 			<div class="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-[14px]">
-				{#each HOW.steps as step (step.eyebrow)}
-					<FeatureCard eyebrow={step.eyebrow} title={step.title} body={step.body} />
+				{#each CANVAS.items as item (item.eyebrow)}
+					<FeatureCard eyebrow={item.eyebrow} title={item.title} body={item.body} />
 				{/each}
 			</div>
 		</section>
 
-		<section class="mt-[40px] grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[34px] border-t border-line-faint pb-[64px] pt-[48px] md:pb-[100px] md:pt-[60px]">
-			{#each FEATURES as feature (feature.title)}
-				<div class="flex flex-col gap-[8px]">
-					<h3 class="m-0 text-[15px] font-semibold">{feature.title}</h3>
-					<p class="m-0 text-[13.5px] leading-[1.55] text-fg-3">{feature.body}</p>
-				</div>
-			{/each}
+		<section id="teams" class="mt-[40px] flex scroll-mt-[24px] flex-col gap-[24px] border-t border-line-faint pb-[64px] pt-[48px] md:pb-[100px] md:pt-[60px]">
+			<h2 class="m-0 text-[clamp(24px,1.4vw+18.5px,32px)] font-semibold leading-[1.15] tracking-[-.02em]">{TEAMS.heading}</h2>
+			<div class="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[34px]">
+				{#each TEAMS.groups as group (group.title)}
+					<div class="flex flex-col gap-[8px]">
+						<h3 class="m-0 text-[15px] font-semibold">{group.title}</h3>
+						<p class="m-0 text-[13.5px] leading-[1.55] text-fg-3">{group.body}</p>
+					</div>
+				{/each}
+			</div>
+		</section>
+
+		<section class="flex flex-col gap-[24px] border-t border-line-faint pb-[64px] pt-[48px] md:pb-[100px] md:pt-[60px]">
+			<span class="font-mono text-[11px] font-medium tracking-[.08em] text-accent">UNDER THE HOOD</span>
+			<div class="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[34px]">
+				{#each FEATURES as feature (feature.title)}
+					<div class="flex flex-col gap-[8px]">
+						<h3 class="m-0 text-[15px] font-semibold">{feature.title}</h3>
+						<p class="m-0 text-[13.5px] leading-[1.55] text-fg-3">{feature.body}</p>
+					</div>
+				{/each}
+			</div>
 		</section>
 
 		<section id="faq" class="flex scroll-mt-[24px] flex-col gap-[24px] border-t border-line-faint pb-[64px] pt-[48px] md:pb-[100px] md:pt-[60px]">
