@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Block, type CanvasSnapshot, blocksMap, docIds, emptySpot, NoteFile, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
@@ -8,6 +9,7 @@ import type { DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol"
 import * as Y from "yjs";
 import { safeList, safeMkdir, safeRead, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
 import { log } from "../log.ts";
+import { RpcError } from "../rpc.ts";
 
 const MATERIALIZE_MS = 1_500;
 const AUTOSAVE_MS = 20_000;
@@ -121,8 +123,18 @@ export class DocStore {
 			return true;
 		} catch (err) {
 			log.warn("canvas_write_refused", { doc: entry.id, path: relPath, error: (err as Error).message });
+			// The whole canvas directory is gone (not a refused symlink): stop writing into it on every edit and autosave.
+			if ((err as { code?: string }).code === "not_found" && !existsSync(entry.dir)) this.evict(entry);
 			return false;
 		}
+	}
+
+	/** Forgets a document whose directory vanished. The API's replica stays the live copy and is adopted on the next load. */
+	private evict(entry: CanvasDoc): void {
+		if (this.docs.get(this.key(entry.ref)) !== entry) return;
+		log.error("doc_root_gone", { doc: entry.id, dir: entry.dir, blocks: readBlocks(entry.doc).length });
+		this.close(entry);
+		this.docs.delete(this.key(entry.ref));
 	}
 
 	/** The document for `ref`, loading it from saved state or from the files on first use. */
@@ -300,6 +312,8 @@ export class DocStore {
 			spec,
 		};
 		this.put(entry, SNAPSHOT_FILE, JSON.stringify(snapshot));
+		// Evicted by one of the writes above: nothing was saved, so there is nothing to report or autosave.
+		if (this.docs.get(this.key(entry.ref)) !== entry) return;
 		entry.fresh = false;
 
 		if (changes.length) {
@@ -464,6 +478,7 @@ export class DocStore {
 		const entry = await this.open(ref);
 		const run = entry.busy.then(async () => {
 			this.flush(entry);
+			if (this.docs.get(this.key(entry.ref)) !== entry) throw new RpcError("not_found", "root does not exist");
 			if (entry.autosaveTimer) clearTimeout(entry.autosaveTimer);
 			entry.autosaveTimer = null;
 			const count = entry.dirty.length;

@@ -109,6 +109,15 @@ export class Runner {
 				const head = await this.gitOps.head(spec, account.home);
 				const key = `${account.workspaceId}:workspace`;
 				if (!head || bundled.get().heads[key] === head) return [];
+				// A history that does not grow out of the backed-up one (a home re-initialised from nothing) must not replace it.
+				const last = bundled.get().heads[key];
+				if (last) {
+					const related = await this.git.run(spec, account.home, ["merge-base", "--is-ancestor", last, head], { allowFail: true });
+					if (related.code !== 0) {
+						log.error("bundle_refused_unrelated", { workspaceId: account.workspaceId, last, head });
+						return [];
+					}
+				}
 				// Written through the box's run directory, which is outside the tracked tree.
 				mkdirSync(join(spec.runDir, "bundles"), { recursive: true });
 				this.accounts.chownTree(join(spec.runDir, "bundles"), account);
@@ -190,6 +199,13 @@ export class Runner {
 			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running });
 
 		this.registerHandlers();
+
+		// A workspace still mapped here whose files are gone is said out loud once, instead of as a stream of refused writes.
+		for (const workspaceId of this.accounts.workspaceIds()) {
+			if (workspaceId === "ws_agentlogin") continue;
+			const account = this.accounts.lookup(workspaceId);
+			if (account && !existsSync(account.home)) log.error("workspace_home_missing", { workspaceId, home: account.home, note: "the account is mapped but its files are gone; check <dataDir>/archive and <dataDir>/trash before re-provisioning" });
+		}
 	}
 
 	/** The account for a provisioned workspace, or a typed error the API can show. */
@@ -281,7 +297,7 @@ export class Runner {
 		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => id !== "ws_agentlogin") }));
 		r.method("workspace.status", (p) => {
 			const account = this.accounts.lookup(p.workspaceId);
-			return { provisioned: !!account, account };
+			return { provisioned: !!account, account, homeMissing: !!account && !existsSync(account.home) };
 		});
 
 		r.method("box.ensure", async (p) => {
@@ -509,9 +525,17 @@ export class Runner {
 			// Archived homes are `<user>-<when>`; the newest one is the copy to bring back.
 			const copies = existsSync(dir) ? readdirSync(dir).filter((name) => new RegExp(`^${account.user}-\\d+$`).test(name)).sort((a, b) => Number(b.split("-").pop()) - Number(a.split("-").pop())) : [];
 			if (!copies.length) return { restored: false };
+			this.sync.forget(p.workspaceId);
 			await this.removeBoxes(p.workspaceId);
-			rmSync(account.home, { recursive: true, force: true });
-			renameSync(join(dir, copies[0]!), account.home);
+			// The home made a moment ago steps aside rather than being deleted, so a failed swap never leaves no home at all.
+			const aside = join(paths(this.config).trash, `${account.user}-unarchive-${Date.now()}`);
+			if (existsSync(account.home)) renameSync(account.home, aside);
+			try {
+				renameSync(join(dir, copies[0]!), account.home);
+			} catch (err) {
+				if (existsSync(aside)) renameSync(aside, account.home);
+				throw err;
+			}
 			// The account may have a new uid now; the files follow it.
 			this.accounts.chownTree(account.home, account);
 			return { restored: true };
@@ -521,6 +545,7 @@ export class Runner {
 			await this.docs.closeWorkspace(p.workspaceId);
 			// One last upload so the bucket holds the final state; a failure must not block archiving.
 			if (!p.moved) await this.sync.sync(account).catch((err) => log.warn("archive_sync_failed", { workspaceId: p.workspaceId, error: String(err) }));
+			this.sync.forget(p.workspaceId);
 			await this.removeBoxes(p.workspaceId);
 			await this.accounts.removeWorkspace(p.workspaceId);
 			const target = join(paths(this.config).archive, `${account.user}-${Date.now()}`);
@@ -531,6 +556,7 @@ export class Runner {
 			const account = this.accounts.lookup(p.workspaceId);
 			if (!account) return { ok: true as const };
 			await this.docs.closeWorkspace(p.workspaceId);
+			this.sync.forget(p.workspaceId);
 			await this.removeBoxes(p.workspaceId);
 			await this.accounts.removeWorkspace(p.workspaceId);
 			rmSync(account.home, { recursive: true, force: true });
