@@ -4964,6 +4964,13 @@
 					"instructions": {
 						"type": "string"
 					},
+					"flow": {
+						"type": "string",
+						"enum": [
+							"spec",
+							"direct"
+						]
+					},
 					"status": {
 						"type": "string",
 						"enum": [
@@ -5131,6 +5138,7 @@
 					"slug",
 					"title",
 					"instructions",
+					"flow",
 					"status",
 					"agentState",
 					"error",
@@ -5248,6 +5256,14 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 20000
+					},
+					"flow": {
+						"type": "string",
+						"enum": [
+							"spec",
+							"direct"
+						],
+						"default": "spec"
 					},
 					"title": {
 						"type": "string",

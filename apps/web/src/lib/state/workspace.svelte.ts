@@ -46,6 +46,8 @@ export interface CanvasBinding {
 }
 
 type MountedRepo = { repoId: string; slug: string; title: string; branch: string };
+/** How a new project starts: a spec first, or straight to work. */
+export type ContainerFlow = components["schemas"]["Container"]["flow"];
 
 /** What the "Create spec" dialog starts from. */
 export interface SpecRequest {
@@ -57,6 +59,8 @@ export interface SpecRequest {
 	from?: { id: string; slug: string; title: string } | null;
 	/** "Start a new project…" on a finished project: the blocks are the ones `from` linked from the workspace. */
 	linked?: boolean;
+	/** Which flow the dialog opens with: a spec first, or (`direct`, "Start working →") straight to work. */
+	flow?: ContainerFlow;
 	/** Filled in from an agent's spec action: the dialog starts with these instructions. */
 	instructions?: string;
 	/** Repository slugs to tick (as worktrees) once the mounted list is known. */
@@ -173,8 +177,9 @@ export class WorkspaceSession {
 	/**
 	 * "Create spec →" on the canvas selection or, with nothing selected, on the whole canvas. `from` is the slug of the
 	 * project whose canvas that is: its blocks are named by their workspace id, and the ones made there are marked `local`.
+	 * `flow` is `direct` for "Start working →": the dialog opens on starting right away, without a spec.
 	 */
-	createSpec: (blocks: Block[], whole?: boolean, from?: string | null, childrenOf?: (block: Block) => string[]) => void = (blocks, whole = false, from = null, childrenOf) => {
+	createSpec: (blocks: Block[], whole?: boolean, from?: string | null, childrenOf?: (block: Block) => string[], flow?: ContainerFlow) => void = (blocks, whole = false, from = null, childrenOf, flow = "spec") => {
 		const source = from ? (this.containerState?.bySlug(from) ?? null) : null;
 		this.specRequest = {
 			blocks: blocks.filter(isContextual).map((block) => {
@@ -184,6 +189,7 @@ export class WorkspaceSession {
 			}),
 			whole,
 			from: source ? { id: source.id, slug: source.slug, title: source.title } : null,
+			flow,
 		};
 	};
 	/** A container block (or its sidebar row) was opened. `tab` is "files" or "git"; the canvas and spec otherwise. */
@@ -761,7 +767,7 @@ export class WorkspaceSession {
 		fileUrl: (path, from) => session.fileUrl(path, from ?? container),
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
 		toast: (text, tone) => session.toast(text, tone),
-		createSpec: (blocks, whole) => session.createSpec(blocks, whole, container),
+		createSpec: (blocks, whole, flow) => session.createSpec(blocks, whole, container, undefined, flow),
 		openContainer: (id, slug) => session.openContainer(id, slug),
 		askAbout: (ids) => session.askAbout(ids),
 		// Blocks whose file waits for a decision between two versions get a CONFLICT badge.

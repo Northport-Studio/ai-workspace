@@ -24,6 +24,8 @@
 		summary: string;
 		disabled?: boolean;
 		oncreate: () => void;
+		/** "Start working →" was pressed: a new project that skips the spec. The button shows only when this is set. */
+		onstart?: () => void;
 		/** False on a project's canvas: a project is a task already, so there is no "Create spec" there. */
 		spec?: boolean;
 		/** Number of selected blocks that would go into a new group. The "Group" button shows from two up. */
@@ -40,7 +42,7 @@
 		class?: string;
 	}
 
-	let { count, total = 0, summary, disabled = false, oncreate, spec = true, groupable = 0, ongroup, groupKeys = "Ctrl G", actions = [], onaction, class: klass = "" }: Props = $props();
+	let { count, total = 0, summary, disabled = false, oncreate, onstart, spec = true, groupable = 0, ongroup, groupKeys = "Ctrl G", actions = [], onaction, class: klass = "" }: Props = $props();
 
 	const blocks = (n: number) => `${n} BLOCK${n === 1 ? "" : "S"}`;
 	const head = $derived(count > 0 ? `SELECTION · ${blocks(count)}` : total > 0 ? `WHOLE CANVAS · ${blocks(total)}` : "EMPTY CANVAS");
@@ -85,6 +87,17 @@
 			onclick={() => ongroup()}
 		>
 			Group <kbd class="hidden font-mono text-[10px] text-fg-4 sm:inline">{groupKeys}</kbd>
+		</button>
+	{/if}
+	{#if spec && onstart}
+		<button
+			type="button"
+			{disabled}
+			title="New project that starts working right away, without a spec"
+			class="whitespace-nowrap rounded-[8px] border border-line-3 bg-transparent px-[11px] py-[8px] text-[12.5px] text-fg hover:bg-hover-3 disabled:opacity-55 disabled:hover:bg-transparent"
+			onclick={() => onstart()}
+		>
+			Start working →
 		</button>
 	{/if}
 	{#if spec}

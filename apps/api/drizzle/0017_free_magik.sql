@@ -1,0 +1,1 @@
+ALTER TABLE "container" ADD COLUMN "flow" text DEFAULT 'spec' NOT NULL;

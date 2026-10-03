@@ -338,6 +338,10 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 
 - [x] 157. A `spec` chat action (`{ kind: "spec", title, instructions, blocks, repos, files }` in `ChatAction`): when work needs a project, the workspace agent offers it instead of telling people what to select and press. The card under the reply has "Select on canvas" (the blocks it named) and "Create spec…", which opens the Create spec dialog filled in: the instructions, the blocks found on the workspace canvas, the named repositories ticked as worktrees, and the files attached (`SpecRequest.instructions/repos/attachments`, `session.proposeSpec` / `selectOnCanvas`); blocks the canvas does not have are left out and the card says so. Context lines name each block's id (`[block <id>]`) so the agent can point at them; the workspace prompt's "Handing work to a project" says how. Tests: `packages/shared/src/chat/actions.test.ts`, `apps/api/src/lib/chat/prompt.test.ts`
 
+## Phase 58 — Projects without a spec
+
+- [x] 158. Start working without a spec. **Start working →** in the selection bar (beside **Create spec →**, on the workspace canvas and a project's own) opens the same dialog on "Start right away"; a "Spec first / Start right away" switch changes it there. A project created with `flow: "direct"` (`container.flow`, migration `0017`) goes `creating → ready` and runs an `implement` turn in the creator's chat with the instructions as its first message; the implement prompt drops the spec and the acceptance criteria when `spec.md` is empty. While it is set up it reads SETTING UP; its spec pane shows the instructions. Everything after (questions, Stop → draft, done, pull requests) is the spec flow's. Test: `apps/runner/src/agents.test.ts` ("Start working right away").
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |

@@ -125,7 +125,7 @@ ${repos}
 
 # Rules
 
-- Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec”: offer it as a spec action (below).
+- Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec” or “Start working”: offer it as a spec action (below).
 - Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
 - In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
 ${RULES}`;
@@ -143,7 +143,7 @@ function containerLayout(input: PromptInput): string {
 
 You are the agent for the project “${c.title}” in the Yard workspace “${input.workspaceName}”, running inside the project's own isolated container. Your working directory is the task directory, \`~/workspace/${c.slug}\`; all paths below are relative to it.
 
-- spec.md — the specification for this task. People edit it live while you work; re-read it rather than relying on memory.
+- spec.md — the specification for this task, empty when the project started without one. People edit it live while you work; re-read it rather than relying on memory.
 - canvas/ — notes and cards linked to this task, one Markdown file each.
 - uploads/ and .yard/attachments/ — files people attached.
 ${lines.length ? lines.join("\n") : "- (no repositories are attached to this task)"}
@@ -191,22 +191,25 @@ ${QUESTIONS}`);
 	}
 
 	if (input.mode === "implement") {
+		// A project started without a spec is worked on from its instructions alone.
+		const specless = !input.container!.spec.trim();
+		const criteria = specless ? "" : "\n- Work through the acceptance criteria. When one is met, tick it in spec.md (`- [x]`).";
 		parts.push(`# What to do now
 
-Implement \`spec.md\` in the worktrees.
+${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
 
-- Keep a to-do list of your plan and update it as you go: it is shown to the team as your progress.
-- Work through the acceptance criteria. When one is met, tick it in spec.md (\`- [x]\`).
+- Keep a to-do list of your plan and update it as you go: it is shown to the team as your progress.${criteria}
 - Commit in each worktree as you complete a step, with a clear message. Leave nothing uncommitted when you finish.
 - Run the project's tests and linters where they exist, and fix what you broke.
 - When everything is done, finish with a short summary: what changed in each repository and anything a reviewer should look at.
 
 ${QUESTIONS}`);
-		parts.push(`<spec>\n${input.container!.spec.trim() || "(spec.md is empty; work from the instructions below)"}\n</spec>`);
-		if (!input.container!.spec.trim()) parts.push(`<instructions>\n${input.container!.instructions.trim()}\n</instructions>`);
+		if (specless) parts.push(`<instructions>\n${input.container!.instructions.trim()}\n</instructions>`);
+		else parts.push(`<spec>\n${input.container!.spec.trim()}\n</spec>`);
 		if (context) parts.push(context);
 		if (history) parts.push(history);
-		if (input.message.trim()) parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
+		// A project started without a spec sends its instructions as the first message: they are listed above already.
+		if (input.message.trim() && !(specless && input.message.trim() === input.container!.instructions.trim())) parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
 		return parts.join("\n\n");
 	}
 

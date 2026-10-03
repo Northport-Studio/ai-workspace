@@ -22899,6 +22899,8 @@ export interface components {
             title: string;
             instructions: string;
             /** @enum {string} */
+            flow: "spec" | "direct";
+            /** @enum {string} */
             status: "creating" | "draft" | "ready" | "done";
             /** @enum {string} */
             agentState: "idle" | "running" | "awaiting_input" | "error";
@@ -22957,6 +22959,11 @@ export interface components {
         };
         CreateContainerBody: {
             instructions: string;
+            /**
+             * @default spec
+             * @enum {string}
+             */
+            flow: "spec" | "direct";
             title?: string;
             /** @default [] */
             blockIds: string[];

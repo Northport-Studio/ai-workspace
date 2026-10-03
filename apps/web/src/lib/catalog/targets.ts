@@ -1139,4 +1139,13 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ click: "[data-sidebar='right'] [data-chat-action-kind='spec'] [data-chat-action='create'] >> nth=-1" },
 		],
 	},
+	// "Start working →": the same dialog, opened on starting right away without a spec.
+	{
+		id: "workspace-start-working",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-dialog='create-spec'][data-flow='direct'] textarea",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Start working →" }],
+	},
 ];
