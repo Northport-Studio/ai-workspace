@@ -42,7 +42,11 @@ services:
     environment:
       NODE_ENV: production
       PORT: 8787
-      DATABASE_URL: postgres://yard:${POSTGRES_PASSWORD}@db:5432/yard
+      # The password stays out of the URL: generated passwords often contain
+      # `/`, `@`, `#` or `?`, which break URL parsing. postgres.js falls back
+      # to PGPASSWORD when the URL carries none.
+      DATABASE_URL: postgres://yard@db:5432/yard
+      PGPASSWORD: ${POSTGRES_PASSWORD}
       PUBLIC_API_URL: ${PUBLIC_API_URL:?set PUBLIC_API_URL}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:?set PUBLIC_WEB_URL}
       WEB_ORIGINS: ${PUBLIC_WEB_URL}
