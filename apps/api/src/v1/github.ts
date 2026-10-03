@@ -2,6 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { GithubIdentity, InstallUrl, Ok, OrgGithub, SetPatBody } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
+import type { Context } from "hono";
 import type { App } from "../app.ts";
 import { githubInstallation, orgMember } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -55,16 +56,19 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ url: `${ghWeb}/apps/${github.slug}/installations/new?state=${encodeURIComponent(state)}` }, 200);
 	});
 
-	// GitHub sends the browser here after the App is installed. The `state` issued above is what proves which
+	// GitHub sends the browser back after the App is installed. The `state` issued above is what proves which
 	// org and admin started it; the installation id itself is then confirmed with GitHub rather than trusted.
-	v1.get("/github/app/installed", async (c) => {
+	const completeInstall = async (c: Context) => {
 		const state = installStates.consume(c.req.query("state"));
-		const installationId = Number(c.req.query("installation_id"));
-		if (!state || !Number.isInteger(installationId)) return c.redirect(`${web}/app?github=failed`);
+		if (!state) return c.redirect(`${web}/app?github=failed`);
 		const [stillAdmin] = await db.select({ role: orgMember.role }).from(orgMember).where(and(eq(orgMember.orgId, state.orgId), eq(orgMember.userId, state.userId)));
 		if (!stillAdmin || stillAdmin.role === "member") return c.redirect(`${web}/app?github=failed`);
 		const back = state.next ?? `/${state.orgSlug}/settings/repositories`;
 		const done = (outcome: string) => c.redirect(`${web}${back}${back.includes("?") ? "&" : "?"}github=${outcome}`);
+		// Someone who is not an owner of the GitHub org can only ask for the App; there is no installation until an owner approves.
+		if (c.req.query("setup_action") === "request") return done("requested");
+		const installationId = Number(c.req.query("installation_id"));
+		if (!c.req.query("installation_id") || !Number.isInteger(installationId)) return done("failed");
 		try {
 			const installation = await github.installation(installationId);
 			const values = { orgId: state.orgId, installationId, accountLogin: installation.account.login, accountType: installation.account.type, suspendedAt: installation.suspended_at ? new Date(installation.suspended_at) : null };
@@ -80,7 +84,9 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 			return done("failed");
 		}
 		return done("installed");
-	});
+	};
+
+	v1.get("/github/app/installed", completeInstall);
 
 	v1.openapi(removeInstallation, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param");
@@ -103,6 +109,9 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.get("/github/oauth/callback", async (c) => {
+		// With "Request user authorization during installation" on, GitHub ignores the Setup URL and finishes
+		// installs here instead, carrying the install `state`.
+		if (installStates.peek(c.req.query("state"))) return completeInstall(c);
 		const state = oauthStates.consume(c.req.query("state"));
 		const code = c.req.query("code");
 		if (!state || !code) return c.redirect(`${web}/account?github=failed`);
