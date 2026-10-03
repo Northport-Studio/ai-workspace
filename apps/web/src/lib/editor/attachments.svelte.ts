@@ -19,6 +19,11 @@ export interface EditorFiles {
 	upload(file: File, onProgress?: (fraction: number) => void): Promise<{ path: string; size: number }>;
 	/** An upload did not work. */
 	failed?(name: string, error: unknown): void;
+	/**
+	 * Where a repository file a `code` reference names opens from here: a project's worktree of it, else the
+	 * workspace's read-only clone. `known` is false when neither is attached here. Absent where nothing opens.
+	 */
+	codeHref?(repo: string, path: string, line?: number): { href: string; known: boolean };
 }
 
 export function formatSize(bytes: unknown): string {

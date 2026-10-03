@@ -4,10 +4,11 @@
  * blocks on that canvas, the container's repositories, and blocks of the
  * workspace canvas (which are linked into the container when picked).
  */
+import { goto } from "$app/navigation";
 import { SvelteMap } from "svelte/reactivity";
 import * as Y from "yjs";
 import { docIds, isContextual, noteFragmentName, readBlocks, type Block } from "@yard/shared/canvas";
-import { fragmentToMarkdown, referenceLabel, titleFromMarkdown, type Reference } from "@yard/shared/doc";
+import { fragmentToMarkdown, parseCodeTarget, referenceLabel, titleFromMarkdown, type Reference } from "@yard/shared/doc";
 import { DocProvider } from "@yard/shared/realtime";
 import type { ReferenceCardKind } from "@yard/shared/ui";
 import { displayUrl, fileKind, formatBytes, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
@@ -113,6 +114,12 @@ export class SpecReferences implements EditorReferences {
 				if (block) return { kind: "repo", title: block.title, label: "REPO", meta: block.branch };
 				return { kind: "repo", title, label: "REPO", meta: "not attached to this task", missing: true };
 			}
+			case "code": {
+				const code = parseCodeTarget(ref.target)!;
+				const where = `${code.repo}/${code.path}${code.from === undefined ? "" : `:${rangeText(code.from, code.to)}`}`;
+				const known = this.host.container().repos.some((repo) => repo.slug === code.repo) || !!this.#repoBlock(code.repo);
+				return known ? { kind: "code", title, label: "CODE", meta: where } : { kind: "code", title, label: "CODE", meta: `${where} · not attached to this task`, missing: true };
+			}
 		}
 	}
 
@@ -149,6 +156,13 @@ export class SpecReferences implements EditorReferences {
 				const attached = this.host.container().repos.find((repo) => repo.slug === ref.target);
 				if (attached?.mode === "worktree" && !attached.worktreeRemoved) return this.host.openFile(null, attached.slug);
 				return canvas.host.toast(attached ? `${attached.fullName} is checked out at ${attached.slug}/ in this task.` : "That repository is not attached to this task.");
+			}
+			case "code": {
+				// The task's worktree of the repository, else the workspace's read-only clone.
+				const code = parseCodeTarget(ref.target);
+				const target = code ? canvas.host.repoFile?.(code.repo, code.path, code.from) : null;
+				if (target) return void goto(target.href);
+				return canvas.host.toast("That file cannot be opened here.");
 			}
 		}
 	}

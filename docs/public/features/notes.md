@@ -89,6 +89,13 @@ Each move is a single step, so one Undo on the canvas takes it all back.
 notes. See [projects and specs](projects-and-specs.md). To get someone's
 attention about a note, [comment](comments.md) on it with `@name`.
 
+A note an agent writes can name a repository file as a chip
+(`[[code:<repo>/<path>]](name)` in its Markdown, with `#L10-40` for some
+lines). Pressing it opens the file in [Files](files.md): in a project that
+has a worktree of that repository, the worktree; anywhere else, the
+workspace's read-only copy. A chip for a repository the workspace does not
+have is shown as missing.
+
 ## Editing together
 
 Several people can write in the same note at once. Everyone's changes appear

@@ -14,7 +14,8 @@ import type { Node as PmNode } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import type { NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
-import { isWebUrl, referenceLabel, referenceOf, type Reference } from "@yard/shared/doc";
+import { goto } from "$app/navigation";
+import { isWebUrl, parseCodeTarget, referenceLabel, referenceOf, type Reference } from "@yard/shared/doc";
 import { ReferenceCard, type ReferenceCardKind, type ReferencePickerItem } from "@yard/shared/ui";
 import type { EditorFiles } from "./attachments.svelte.ts";
 
@@ -59,7 +60,7 @@ export interface EditorReferences {
 	uploaded?(path: string, size: number): void;
 }
 
-const KIND_LABEL: Record<Reference["kind"], string> = { image: "IMAGE", file: "FILE", link: "LINK", block: "BLOCK", repo: "REPO" };
+const KIND_LABEL: Record<Reference["kind"], string> = { image: "IMAGE", file: "FILE", link: "LINK", block: "BLOCK", repo: "REPO", code: "CODE" };
 const shortUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
 /** What a reference shows where nothing can look its target up (a note on the canvas): its own words. */
@@ -72,6 +73,13 @@ export function plainReference(ref: Reference, files: EditorFiles | null): Refer
 			return { kind: "link", title, label: KIND_LABEL.link, meta: shortUrl(ref.target) };
 		case "block":
 			return { kind: "block", title, label: KIND_LABEL.block };
+		case "code": {
+			const code = parseCodeTarget(ref.target)!;
+			const range = code.from === undefined ? "" : `:${code.from}${code.to && code.to !== code.from ? `-${code.to}` : ""}`;
+			const at = files?.codeHref?.(code.repo, code.path, code.from);
+			const meta = `${code.repo}/${code.path}${range}`;
+			return at && !at.known ? { kind: "code", title, label: KIND_LABEL.code, meta: `${meta} · not in this workspace`, missing: true } : { kind: "code", title, label: KIND_LABEL.code, meta };
+		}
 		default:
 			return { kind: ref.kind, title, label: KIND_LABEL[ref.kind], meta: ref.target };
 	}
@@ -114,6 +122,11 @@ class ReferenceNodeView implements NodeView {
 			if (refs) refs.open(ref);
 			else if (ref.kind === "link" && isWebUrl(ref.target)) window.open(ref.target, "_blank", "noopener,noreferrer");
 			else if ((ref.kind === "image" || ref.kind === "file") && files()) window.open(files()!.url(ref.target), "_blank", "noopener,noreferrer");
+			else if (ref.kind === "code" && files()?.codeHref) {
+				const code = parseCodeTarget(ref.target);
+				const at = code ? files()!.codeHref!(code.repo, code.path, code.from) : null;
+				if (at?.href) void goto(at.href);
+			}
 		};
 		const draw = () => {
 			const next = shown();
@@ -125,7 +138,7 @@ class ReferenceNodeView implements NodeView {
 			this.#props.src = next.src;
 			this.#props.missing = next.missing ?? false;
 			// Something that can be opened: anything the host knows, a link, or a file where files can be shown.
-			this.#props.onopen = ref && (host() || ref.kind === "link" || ((ref.kind === "image" || ref.kind === "file") && files())) ? open : undefined;
+			this.#props.onopen = ref && (host() || ref.kind === "link" || ((ref.kind === "image" || ref.kind === "file") && files()) || (ref.kind === "code" && !!files()?.codeHref)) ? open : undefined;
 			this.dom.dataset.reference = ref?.kind ?? "invalid";
 			this.dom.dataset.target = ref?.target ?? "";
 			if (next.missing) this.dom.dataset.missing = "";

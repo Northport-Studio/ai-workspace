@@ -69,7 +69,9 @@ Lay out what you add so it reads well:
 - \`yard-canvas group "<title>" <target>... [--into <group id>]\` — gather what belongs together (the notes, excerpts and pictures of one topic) into one titled group, one group per topic. Write the notes first: a new note appears on the canvas within a few seconds, so if a target is not found yet, wait a moment and run it again.
 - \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups and sizes.
 
-A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's file (\`uploads/<name>.png\`).`;
+A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's file (\`uploads/<name>.png\`).
+
+In a note, name a repository file as \`[[code:<repo>/<path>]](<file name>)\` (or \`[[code:<repo>/<path>#L10-40]](…)\` for some lines), inside a sentence or alone on a line, not as inline code: it then opens in the right checkout, the project's worktree when there is one, else the workspace's read-only clone. \`<repo>\` is the repository's directory name, \`<path>\` the path inside it.`;
 
 /** The first message in a workspace whose canvas is empty. */
 const FIRST = `# A new, empty workspace
@@ -83,6 +85,7 @@ spec.md points at things instead of copying them, with \`[[kind:target]](label)\
 - \`[[image:<path>]](…)\` and \`[[file:<path>]](…)\` — the file at that path in this directory (what people attach is under uploads/). Look at a referenced image before you rely on it.
 - \`[[block:<id>]](…)\` — a block of this task's canvas. \`.yard/canvas/<id>.json\` says what it is (a note, a context, a code excerpt with its repository, path and lines); a note's text is \`canvas/<id>.md\` unless that file names another.
 - \`[[repo:<slug>]](…)\` — the repository checked out at \`<slug>/\` in this directory.
+- \`[[code:<slug>/<path>]](…)\` and \`[[code:<slug>/<path>#L10-40]](…)\` — a file (or some lines of it) of that repository: \`<slug>/<path>\` here.
 - \`[[link:<url>]](…)\` — a web address.
 
 When you edit spec.md keep references exactly as they are written. To point at something yourself, write one in the same form.`;

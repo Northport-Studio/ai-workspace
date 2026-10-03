@@ -86,9 +86,9 @@ offline, the chat is read-only.
 ## Replies
 
 A reply shows the agent's text and, folded underneath, the steps it took
-(files read and changed, commands run) and its plan. File names in a reply
-that exist in the workspace open in [Files](files.md), at the line when one
-is given.
+(files read and changed, commands run) and its plan. When the agent looked
+at a picture, its step shows that picture. File names in a reply that exist
+in the workspace open in [Files](files.md), at the line when one is given.
 
 If your agent account was signed out, the reply says so with **Sign in
 again**.
