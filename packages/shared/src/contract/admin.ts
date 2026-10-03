@@ -1,0 +1,75 @@
+import { z } from "zod";
+import { Runner } from "./runner.ts";
+
+export const AdminClaimState = z
+	.object({
+		/** No admin yet: a signed-in person can claim the instance. */
+		open: z.boolean(),
+		/** `code`: a code printed to the API's console; `button`: IGNORE_INITIAL_ADMIN lets the first person in. */
+		method: z.enum(["code", "button"]),
+		/** The caller is an instance admin. */
+		isAdmin: z.boolean(),
+	})
+	.meta({ id: "AdminClaimState" });
+
+export const AdminOverview = z
+	.object({
+		users: z.number().int(),
+		orgs: z.number().int(),
+		workspaces: z.number().int(),
+		runners: z.object({ online: z.number().int(), total: z.number().int(), pendingDevices: z.number().int() }),
+		turnsLastDay: z.number().int(),
+		openFeedback: z.number().int(),
+		failedEmailsLastDay: z.number().int(),
+	})
+	.meta({ id: "AdminOverview" });
+
+export const AdminOrg = z
+	.object({ id: z.string(), name: z.string(), slug: z.string(), members: z.number().int(), workspaces: z.number().int(), runners: z.number().int(), createdAt: z.string() })
+	.meta({ id: "AdminOrg" });
+
+export const AdminUser = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		email: z.string(),
+		isAdmin: z.boolean(),
+		/** Admin because the email is in ADMIN_EMAILS (cannot be changed here). */
+		adminByEnv: z.boolean(),
+		disabled: z.boolean(),
+		sessions: z.number().int(),
+		orgs: z.number().int(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "AdminUser" });
+
+export const UpdateAdminUserBody = z.object({ isAdmin: z.boolean().optional(), disabled: z.boolean().optional() }).meta({ id: "UpdateAdminUserBody" });
+
+export const AdminRunner = Runner.extend({ org: z.object({ id: z.string(), name: z.string() }).nullable() }).meta({ id: "AdminRunner" });
+
+export const AiUsageGroup = z.enum(["org", "user", "provider", "model", "day"]);
+export const AiUsageRow = z
+	.object({ key: z.string(), label: z.string(), turns: z.number().int(), inputTokens: z.number(), outputTokens: z.number(), costUsd: z.number().nullable(), errors: z.number().int() })
+	.meta({ id: "AiUsageRow" });
+
+export const EmailEventDto = z
+	.object({ id: z.string(), to: z.string(), kind: z.string(), subject: z.string(), transport: z.string(), status: z.enum(["sent", "failed", "logged"]), error: z.string().nullable(), at: z.string() })
+	.meta({ id: "EmailEvent" });
+
+export const AuditEventDto = z
+	.object({ id: z.string(), actor: z.object({ id: z.string(), name: z.string() }).nullable(), action: z.string(), targetKind: z.string().nullable(), targetId: z.string().nullable(), payload: z.record(z.string(), z.unknown()).nullable(), ip: z.string().nullable(), at: z.string() })
+	.meta({ id: "AuditEvent" });
+
+export const AdminSystem = z
+	.object({
+		version: z.string(),
+		migrations: z.number().int(),
+		email: z.object({ transport: z.string(), delivers: z.boolean() }),
+		storage: z.object({ platformBucket: z.boolean() }),
+		githubApp: z.boolean(),
+		masterKey: z.enum(["env", "file"]),
+		requireEmailVerification: z.boolean(),
+		adminEmails: z.number().int(),
+		directTickets: z.boolean(),
+	})
+	.meta({ id: "AdminSystem" });

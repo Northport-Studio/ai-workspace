@@ -62,7 +62,7 @@ export async function resolveSessionToken(db: Db, token: string | undefined): Pr
 	if (!token) return null;
 	const id = await sha256Hex(token);
 	const [row] = await db.select({ s: session, u: user }).from(session).innerJoin(user, eq(user.id, session.userId)).where(eq(session.id, id));
-	if (!row) return null;
+	if (!row || row.u.disabledAt) return null;
 	const now = Date.now();
 	if (row.s.expiresAt.getTime() < now) {
 		await db.delete(session).where(eq(session.id, id));

@@ -114,6 +114,25 @@ a secret environment variable. It wins over the file.
 `YARD_ENABLE_FAKE_AGENT` and `YARD_TEST_ENDPOINTS` are test switches; the
 API refuses to start with them in production.
 
+## The first admin
+
+An instance admin runs `/admin`: people, organizations, runners, AI usage,
+feedback, email and the audit log. The first one claims it:
+
+1. Sign up, open `/admin` and press **Request admin access**.
+2. The API prints `admin claim code for you@example.com: 1234-5678 (expires
+   in 10 minutes)` to its console (`docker compose logs api`). Only someone
+   who can read the server's output can finish: type the code in.
+3. From then on the claim is closed; admins make others admins on
+   `/admin/users`. The last admin cannot be removed.
+
+`ADMIN_EMAILS` still makes the listed accounts admins (an override for
+operators). `IGNORE_INITIAL_ADMIN=1` skips the code on a local instance
+(`PUBLIC_WEB_URL` on localhost): the first person to press **Become admin**
+is the admin, and the API warns at boot while that is possible.
+`IGNORE_INITIAL_ADMIN=force` allows it anywhere; use it only on a trusted
+network.
+
 ## Email
 
 Verification codes, invite links and notifications go through one of four

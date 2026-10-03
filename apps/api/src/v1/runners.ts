@@ -199,6 +199,8 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		return c.json(await rotateToken(row), 200);
 	});
 
+	deps.runnerDto = (row) => toRunner(row);
+
 	/** Approve, reject or reset; the runner is found by the caller's scope first. */
 	const decideDevice = async (row: RunnerRow, action: "approve" | "reject" | "reset", by: string) => {
 		if (action === "reset") await deps.devices.reset(row, by);

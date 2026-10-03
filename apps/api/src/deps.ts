@@ -1,5 +1,7 @@
 import type { Db } from "./db/client.ts";
-import type { orgInvite } from "./db/schema/index.ts";
+import type { Runner } from "@yard/shared/contract";
+import type { z } from "zod";
+import { emailEvent, type orgInvite, type runner } from "./db/schema/index.ts";
 import type { Env } from "./env.ts";
 import { Agents } from "./lib/agents.ts";
 import { ChatEngine } from "./lib/chat/engine.ts";
@@ -71,6 +73,8 @@ export interface AppDeps {
 	/** WebSocket endpoints, matched in order before Hono sees the request. */
 	// biome-ignore lint/suspicious/noExplicitAny: routes carry their own data type
 	wsRoutes: WsRoute<any>[];
+	/** A runner row as the API shows it (set by the runner routes; used by the admin panel). */
+	runnerDto: (row: typeof runner.$inferSelect) => Promise<z.infer<typeof Runner>>;
 	/** Mints a personal API key (set by the API key routes; used by the CLI sign-in). */
 	mintApiKey: (input: { userId: string; name: string; scopes: string[] }) => Promise<{ id: string; secret: string }>;
 }
@@ -108,10 +112,14 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		runnerWorkspaceCount: async () => 0,
 		inviteAccepted: [],
 		wsRoutes: [],
+		runnerDto: async () => {
+			throw new Error("runner routes are not installed");
+		},
 		mintApiKey: async () => {
 			throw new Error("API key routes are not installed");
 		},
 	};
+	deps.mailer.record = async (entry) => void (await db.insert(emailEvent).values(entry));
 	deps.devices = new RunnerDevices(deps);
 	deps.direct = new DirectTickets(deps);
 	deps.direct.install();

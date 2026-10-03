@@ -70,7 +70,7 @@ export async function resolveApiKey(db: Db, secret: string): Promise<{ key: ApiK
 		.from(apiKey)
 		.innerJoin(user, eq(user.id, apiKey.userId))
 		.where(and(isNull(apiKey.revokedAt), or(eq(apiKey.tokenHash, hash), and(eq(apiKey.previousTokenHash, hash), gt(apiKey.previousExpiresAt, now)))));
-	if (!row) return null;
+	if (!row || row.user.disabledAt) return null;
 	if (row.key.expiresAt && row.key.expiresAt < now) return null;
 	return row;
 }

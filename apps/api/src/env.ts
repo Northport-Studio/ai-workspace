@@ -32,6 +32,11 @@ const EnvSchema = z.object({
 	TRUST_PROXY: bool(false),
 	REQUIRE_EMAIL_VERIFICATION: bool(false),
 	ADMIN_EMAILS: csv(""),
+	/**
+	 * `1`: on a local instance (PUBLIC_WEB_URL is localhost), the first signed-in person to press "Become admin" at
+	 * /admin is the admin, without the console code. `force`: anywhere. For development and trusted networks only.
+	 */
+	IGNORE_INITIAL_ADMIN: optional,
 	/** `console` (logged, not delivered), `smtp`, `resend` or `postmark`. */
 	EMAIL_TRANSPORT: z.enum(["console", "smtp", "resend", "postmark"]).default("console"),
 	/** The sender, e.g. `Yard <yard@example.com>`. Required for every transport but `console`. */

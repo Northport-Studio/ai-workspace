@@ -11,6 +11,8 @@ export const user = pgTable("user", {
 	isAdmin: boolean("is_admin").notNull().default(false),
 	/** An authenticator app is required at sign-in. Its secret and the recovery codes are sealed secrets. */
 	totpEnabled: boolean("totp_enabled").notNull().default(false),
+	/** Set by an instance admin: sign-in is refused and the person's sessions are ended. */
+	disabledAt: ts("disabled_at"),
 	createdAt: createdAt(),
 });
 

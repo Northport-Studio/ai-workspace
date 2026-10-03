@@ -57,6 +57,14 @@ environment. Those checks are written out under "Needs a manual check" in
   *Verify elsewhere: a real domain, certificate and proxy, in real
   browsers.* Next: uploads, screenshots and the live view direct; built-in
   ACME.
+- **Admin panel** — `/admin`, claimed by the first admin with a code
+  printed to the API's console (or `IGNORE_INITIAL_ADMIN` on a local
+  instance): Overview, Organizations, People (make admin, disable, sign
+  out), Runners (official registration, device decisions), AI usage
+  (recorded per turn), Feedback with a status, Email (recent sends, a test
+  mail), Audit log, System. Counts and metadata only. See deploy.md → The
+  first admin. *Verify elsewhere: the pages in a browser.* The hoster fleet
+  panel comes with hosters.
 - **Agent accounts by API key** — a person can add an Anthropic, OpenAI or
   Cursor key instead of signing a CLI in; it is sealed like a sign-in and
   reaches the CLI through its environment for one turn. Per person for now.
@@ -76,67 +84,6 @@ environment. Those checks are written out under "Needs a manual check" in
 Asked for by the product owner on 2026-10-03. Each entry says what it is,
 why, a design sketch, what it needs first, and what is still open. Ideas
 taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
-
-#### Admin panel and claiming the first admin
-
-- **Today:** `user.isAdmin`, set at sign-up when the email is in
-  `ADMIN_EMAILS`; `requireInstanceAdmin` accepts either the flag or the
-  list. Admin routes: `POST /v1/admin/runners` (official runners) and
-  `GET /v1/admin/feedback`. The feedback list checks only the flag, so an
-  `ADMIN_EMAILS` account that signed up before being listed passes one and
-  not the other: both should use `requireInstanceAdmin`. There is no admin
-  page; the org slug `admin` is already reserved.
-- **Claim:** `/admin` for a signed-in person when no admin exists (no user
-  with the flag and no signed-up user in `ADMIN_EMAILS`) shows **Request
-  admin access**. The API prints a one-time code to its console —
-  `admin claim code for alex@northport.dev: 4821-0937 (expires in 10 minutes)`
-  — and the person types it in. Only someone who can read the server's
-  console can finish, as with a runner's setup PIN. The code is bound to
-  that user, single use, kept hashed in memory, five tries. This is the one
-  deliberate exception to "never log a token": it is how console access is
-  proven. Claiming sets `isAdmin` in a statement that only succeeds while no
-  admin exists, so two people racing cannot both win.
-- **`IGNORE_INITIAL_ADMIN=1`:** skip the code; the first signed-in person to
-  press the button becomes admin. The API prints a warning at boot while it
-  is set and no admin exists. Meant for development and trusted networks.
-- **After the claim:** the claim is closed. Admins promote and demote others
-  in /admin → Users (the last admin cannot be demoted). `ADMIN_EMAILS` keeps
-  working as an override for operators.
-- **Routes:** `GET /v1/admin/claim` (open or not, which method),
-  `POST /v1/admin/claim/request`, `POST /v1/admin/claim`; then
-  `GET /v1/admin/overview`, `/orgs`, `/users`, `PATCH /users/{id}`,
-  `GET /runners`, `/hosters`, `/usage/ai`, `/feedback` (exists),
-  `PATCH /feedback/{id}`, `GET /email`, `POST /email/test`. All but the
-  claim routes use the `instance.admin` policy in `authz.test.ts`.
-- **Panels:**
-  - **Overview** — users, orgs, workspaces, runners online / total,
-    hosters, agent turns in the last day, open feedback, failed emails.
-  - **Orgs** — members, workspaces, runners, storage, created; metadata only.
-  - **Users** — search, admin flag, sessions (revoke), disable.
-  - **Runner fleet** — every official and org runner: version, online, last
-    seen, capabilities, load, device pin state and pending changes, update
-    available; register an official runner (moves here from the API-only
-    route).
-  - **Hoster fleet** — the same for hosters, once they exist.
-  - **AI usage** — needs recording first: the agent adapters already emit
-    `usage` events (input and output tokens, cost) that the API drops
-    today. An `agent_usage` row per turn (org, workspace, user, provider,
-    model, sign-in or key, tokens, cost, duration) gives totals by org,
-    person, provider, model and day.
-  - **Feedback** — the existing list, with a status (new, seen, done), the
-    page it came from, and a link into the workspace when the admin is a
-    member.
-  - **Email** — transport, recent sends and failures from the outbox, a
-    "send a test email" button.
-  - **System** — version, migrations, which settings are configured
-    (email, storage, GitHub App, master key source), the one-API-process
-    reminder.
-- **Privacy:** admins see counts and metadata, never workspace content.
-  Admin actions go to an `audit_event` table (new; Eye of Horus has one with
-  redacted payloads), shown in the panel.
-- **Open:** whether to refuse `IGNORE_INITIAL_ADMIN` when
-  `PUBLIC_WEB_URL` is not localhost; whether an admin may open any org's
-  workspaces (current answer: no).
 
 #### Storage buckets: a registry, pinned workspaces, and migration
 
@@ -177,8 +124,7 @@ taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
   retention period; whether orgs get several buckets or one; picking the
   bucket closest to the runner automatically; whether objects should pass
   through the API (bandwidth) or the runner should copy them.
-- **Depends on:** the admin panel above (a minimal /admin → Storage page
-  is enough to start).
+- **Depends on:** the admin panel (done; /admin → Storage is added with it).
 
 #### A feedback button in the top bar
 

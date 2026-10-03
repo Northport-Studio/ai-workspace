@@ -59,7 +59,7 @@ export function registerFeedbackRoutes(v1: App, deps: AppDeps): void {
 		const rows = await db.select({ f: feedback, author: { id: user.id, name: user.name, email: user.email } }).from(feedback).leftJoin(user, eq(user.id, feedback.userId)).orderBy(desc(feedback.createdAt)).limit(500);
 		return c.json(
 			{
-				feedback: rows.map(({ f, author }) => ({ id: f.id, kind: f.kind, title: f.title, body: f.body, author: author?.id ? author : null, workspaceId: f.workspaceId, chatId: f.chatId, messageId: f.messageId, createdAt: f.createdAt.toISOString() })),
+				feedback: rows.map(({ f, author }) => ({ id: f.id, kind: f.kind, title: f.title, body: f.body, author: author?.id ? author : null, workspaceId: f.workspaceId, chatId: f.chatId, messageId: f.messageId, status: f.status, context: f.context ?? null, createdAt: f.createdAt.toISOString() })),
 			},
 			200,
 		);

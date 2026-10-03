@@ -93,6 +93,8 @@ function postmark(env: Env, from: string, fetcher: typeof fetch): Deliver {
 export class Mailer {
 	private readonly outbox: EmailMessage[] = [];
 	private readonly deliver: Deliver | null;
+	/** Keeps a line per message (never its text) for the admin panel; set once the database is there. */
+	record: ((entry: { to: string; kind: string; subject: string; transport: string; status: "sent" | "failed" | "logged"; error: string | null }) => Promise<void>) | null = null;
 
 	constructor(
 		private readonly env: Env,
@@ -110,17 +112,22 @@ export class Mailer {
 		const full: EmailMessage = { ...message, at: new Date().toISOString() };
 		this.outbox.push(full);
 		if (this.outbox.length > 200) this.outbox.shift();
+		const note = (status: "sent" | "failed" | "logged") =>
+			void this.record?.({ to: full.to, kind: full.kind, subject: full.subject, transport: this.env.EMAIL_TRANSPORT, status, error: full.error ?? null }).catch(() => {});
 		if (!this.deliver) {
 			if (this.env.NODE_ENV !== "test") console.log(JSON.stringify({ tag: "email", transport: "console", ...full }));
+			note("logged");
 			return;
 		}
 		try {
 			await this.deliver(full);
 			// The text holds codes and invite links: only who and what is logged once it was really sent.
 			console.log(JSON.stringify({ tag: "email_sent", transport: this.env.EMAIL_TRANSPORT, to: full.to, kind: full.kind, subject: full.subject }));
+			note("sent");
 		} catch (err) {
 			full.error = err instanceof Error ? err.message : String(err);
 			console.error(JSON.stringify({ tag: "email_failed", transport: this.env.EMAIL_TRANSPORT, ...full }));
+			note("failed");
 		}
 	}
 

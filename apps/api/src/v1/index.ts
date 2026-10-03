@@ -1,5 +1,6 @@
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
+import { registerAdminRoutes } from "./admin.ts";
 import { registerAgentAccountRoutes } from "./agent-accounts.ts";
 import { registerApiKeyRoutes } from "./api-keys.ts";
 import { registerCliLoginRoutes } from "./cli-login.ts";
@@ -50,5 +51,6 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerTwoFactorRoutes(v1, deps);
 	registerScreenRoutes(v1, deps);
 	registerDirectRoutes(v1, deps);
+	registerAdminRoutes(v1, deps);
 	registerTestSupportRoutes(v1, deps);
 }
