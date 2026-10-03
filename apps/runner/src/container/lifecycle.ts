@@ -368,6 +368,29 @@ export async function restoreWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitO
 }
 
 /**
+ * Checks repositories out in a container that exists. A read-only checkout asked for as a worktree is put on its
+ * branch in place, keeping whatever is in it. Answers the branch each checkout is on (null when detached).
+ */
+export async function attachRepos(deps: Pick<ContainerDeps, "boxes" | "gitOps" | "chown">, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }): Promise<{ slug: string; branch: string | null }[]> {
+	assertSlug(input.slug);
+	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug));
+	const out = [];
+	for (const repo of input.repos) {
+		if (!isValidRepoSlug(repo.slug)) throw new RpcError("invalid_repo", "invalid repo");
+		const primary = repoDir(account, repo.slug);
+		if (!existsSync(join(primary, ".git"))) throw new RpcError("repo_not_cloned", `${repo.slug} is not cloned in this workspace yet.`);
+		const target = worktreeDir(account, input.slug, repo.slug);
+		if (existsSync(join(target, ".git"))) {
+			if (repo.mode === "worktree") await deps.gitOps.promoteWorktree(spec, primary, target, assertBranch(repo.branch));
+		} else if (repo.mode === "worktree") await deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base);
+		else await deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base);
+		out.push({ slug: repo.slug, branch: (await deps.gitOps.status(spec, target)).branch });
+	}
+	deps.chown(join(containerDir(account, input.slug), ".git", "info"), account);
+	return out;
+}
+
+/**
  * Closes a container: its worktrees and box go, and its directory — spec,
  * canvas, history and whatever was made in it — moves to `~/.archived/<slug>`.
  */

@@ -173,6 +173,16 @@ and `done → ready | draft`; anything else is refused
   project's own canvas too: blocks linked from the workspace go by their
   workspace id, blocks made in that project are copied to the workspace
   canvas first (`sync-back`, same id), and the new project links them.
+  A repository the selected blocks name (a repo or code block) is checked
+  out as a worktree too, even when the request left it out or it is still
+  cloning; only one whose clone failed is skipped.
+- **Repositories later.** A project that exists gets more repositories, or
+  a read-only checkout put on its branch in place (what is in it stays),
+  from its Git tab (**+ repo**, **Make writable**) or
+  `POST /v1/containers/{id}/repos` (`Containers.attachRepos`, runner
+  `container.attachRepos`). The rows change only when the runner managed
+  it, so the footer, the Git tab and the prompts never name a checkout that
+  is not there.
 - **Start working →** (beside Create spec, or "Start right away" in its
   dialog) makes a project with `flow: "direct"`: it is set up the same way
   but skips the spec. When the worktrees are ready it goes `creating →

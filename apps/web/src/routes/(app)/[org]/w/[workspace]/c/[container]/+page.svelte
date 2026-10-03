@@ -9,6 +9,7 @@
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import GitView from "#lib/code/GitView.svelte";
+	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { fileTarget, rootKey, type CodeRoot } from "#lib/code/roots.ts";
 	import ScreenshotButton from "#lib/container/ScreenshotButton.svelte";
 	import SpecPane from "#lib/container/SpecPane.svelte";
@@ -29,6 +30,23 @@
 	/** The project is closed: archived, off the canvas and the sidebar, and it can be reopened. */
 	const closed = $derived(container ? null : containers.closedBySlug(slug));
 	const canEdit = $derived(session.canEdit);
+
+	// ── Repositories the project can still get ────────────────────────
+	const sources = $derived(container ? sourcesOf(container.workspaceId) : null);
+	$effect(() => sources?.use());
+	const addable = $derived(
+		container && sources ? sources.repos.filter((mounted) => mounted.status !== "error" && !container.repos.some((repo) => repo.repoId === mounted.repo.id)).map((mounted) => ({ repoId: mounted.repo.id, fullName: mounted.repo.fullName })) : [],
+	);
+	let attaching = $state<string | null>(null);
+
+	async function attachRepo(repoId: string, mode: "worktree" | "readonly") {
+		if (!container || attaching) return;
+		attaching = repoId;
+		const ok = await containers.attachRepos(container.id, [{ repoId, mode }]);
+		attaching = null;
+		if (ok) session.toast("Worktree ready");
+		else session.toast(containers.error ?? "The repository could not be added.", "error");
+	}
 
 	// ── Finding the project ───────────────────────────────────────────
 	/** The slug that was looked up and does not exist. */
@@ -351,7 +369,7 @@
 						{:else if container.status === "creating" && !openable}
 							<div class="flex items-center gap-[8px] text-[12.5px] text-ink-4"><Spinner />Setting up the worktrees…</div>
 						{:else}
-							<GitView workspaceId={container.workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!canEdit} {toast} />
+							<GitView workspaceId={container.workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!canEdit} {toast} {addable} {attaching} onattach={(repoId, mode) => void attachRepo(repoId, mode)} />
 						{/if}
 					</div>
 				</PaperPane>

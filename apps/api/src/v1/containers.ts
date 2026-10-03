@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { Container, ContainerBlocksBody, ContainerMergeBody, ContainerPrsBody, CreateContainerBody, FileConflict, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
+import { AttachContainerReposBody, Container, ContainerBlocksBody, ContainerMergeBody, ContainerPrsBody, CreateContainerBody, FileConflict, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -24,6 +24,7 @@ const chatLogs = createRoute({ method: "get", path: "/workspaces/{ws}/chat-logs"
 const get = one("get", "/containers/{id}", "A container, with fresh branch state when its runner is online");
 const update = withBody("patch", "/containers/{id}", "Rename a container", UpdateContainerBody);
 const retry = one("post", "/containers/{id}/retry", "Retry a container whose creation failed");
+const attachRepos = withBody("post", "/containers/{id}/repos", "Check repositories out in the container (new worktrees, read-only checkouts, or read-only ones made writable)", AttachContainerReposBody);
 const start = withBody("post", "/containers/{id}/start", "Start working: the agent implements the spec", StartContainerBody);
 const stop = one("post", "/containers/{id}/stop", "Stop the agent (a container being worked on returns to draft)");
 const done = one("post", "/containers/{id}/done", "Mark the work as done");
@@ -127,6 +128,11 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(retry, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		return c.json(await containers.toDto(await containers.retry(row, scope.auth.user)), 200);
+	});
+
+	v1.openapi(attachRepos, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		return c.json(await containers.toDto(await containers.attachRepos(row, scope.auth.user, c.req.valid("json").repos)), 200);
 	});
 
 	v1.openapi(start, async (c) => {

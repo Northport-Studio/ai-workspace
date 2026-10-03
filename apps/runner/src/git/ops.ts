@@ -315,6 +315,17 @@ export class GitOps {
 		});
 	}
 
+	/** Puts a read-only (detached) checkout on its own branch, keeping whatever is in it. A checkout already on a branch is left alone. */
+	promoteWorktree(spec: BoxSpec, primary: string, target: string, branch: string): Promise<void> {
+		return withLock(primary, async () => {
+			assertBranch(branch);
+			if ((await this.status(spec, target)).branch) return;
+			const exists = await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
+			await this.git.run(spec, target, exists.code === 0 ? ["switch", "-q", branch] : ["switch", "-q", "--no-track", "-c", branch]);
+			await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
+		});
+	}
+
 	removeWorktree(spec: BoxSpec, primary: string, target: string, options: { deleteBranch?: string } = {}): Promise<void> {
 		return withLock(primary, async () => {
 			await this.git.run(spec, primary, ["worktree", "remove", "--force", target], { allowFail: true });

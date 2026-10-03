@@ -12,7 +12,7 @@ import { detectCapabilities } from "./capabilities.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
 import { TurnRunner } from "./agent/turn.ts";
-import { closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, restoreWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
+import { attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, restoreWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
@@ -727,6 +727,7 @@ export class Runner {
 			await restoreWorktrees(this.containerDeps(), this.account(p.workspaceId), p);
 			return { ok: true as const };
 		});
+		r.method("container.attachRepos", async (p) => ({ repos: await attachRepos(this.containerDeps(), this.account(p.workspaceId), p) }));
 		r.method("container.remove", async (p) => {
 			const account = this.account(p.workspaceId);
 			await this.sync.sync(account).catch(() => {});

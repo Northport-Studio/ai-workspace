@@ -187,12 +187,13 @@ export class Containers {
 			const repoIds = new Set(blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent))).flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
 			return { linkable, repoIds };
 		});
-		// Named by the context but not chosen: read-only, so the code is there without a branch. One still cloning is left out.
+		// Named by the context but not chosen: a worktree, like the dialog's default. One still cloning is cloned by
+		// `provision`'s sync before the project is set up; one whose clone failed is left out.
 		for (const repoId of repoIds) {
 			if (chosen.some((r) => r.row.id === repoId)) continue;
 			const found = mounted.find((m) => m.repo.id === repoId);
-			if (found?.status !== "ready") continue;
-			chosen.push({ repoId, mode: "readonly", row: found.repo, from: found.branch ?? found.repo.defaultBranch });
+			if (!found || found.status === "error") continue;
+			chosen.push({ repoId, mode: "worktree", row: found.repo, from: found.branch ?? found.repo.defaultBranch });
 		}
 
 		const title = body.title ?? titleFromInstructions(body.instructions);
@@ -388,6 +389,54 @@ export class Containers {
 			const { removed: _gone, ...stats } = link.stats!;
 			await db.update(containerRepo).set({ stats }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
 		}
+	}
+
+	/**
+	 * Checks repositories out in a project that exists: a repository it does not have yet (a worktree on
+	 * `ctr/<slug>` or a read-only checkout), or a read-only one made writable. The rows change only when the
+	 * runner managed it, so the git surfaces never list a checkout that is not there.
+	 */
+	async attachRepos(row: ContainerRow, actor: UserRef, wanted: { repoId: string; mode: "worktree" | "readonly" }[]): Promise<ContainerRow> {
+		const { db, links, repos, broker } = this.deps;
+		if (row.closedAt || row.deletedAt || row.status === "creating") throw new RequestError(409, "invalid_transition", "Repositories can be added once the project is set up and while it is open.");
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const mounted = await db.select({ repo, status: workspaceRepo.status, branch: workspaceRepo.branch }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
+		const existing = await this.repoRows(row.id);
+		const inserted: string[] = [];
+		const promoted: { repoId: string; branch: string }[] = [];
+		const touched: (typeof mounted)[number]["repo"][] = [];
+		for (const w of wanted) {
+			const found = mounted.find((m) => m.repo.id === w.repoId);
+			if (!found) throw new RequestError(404, "repo_not_found", "That repository is not mounted in this workspace.");
+			if (found.status === "error") throw new RequestError(409, "repo_not_ready", `${found.repo.fullName} could not be cloned; fix it in the workspace first.`);
+			const from = found.branch ?? found.repo.defaultBranch;
+			const have = existing.find((e) => e.repo.id === w.repoId);
+			if (!have) {
+				await db.insert(containerRepo).values({ containerId: row.id, repoId: w.repoId, mode: w.mode, branch: w.mode === "worktree" ? containerBranch(row.slug) : from, base: `origin/${from}` });
+				inserted.push(w.repoId);
+			} else if (have.link.mode === "readonly" && w.mode === "worktree") {
+				await db.update(containerRepo).set({ mode: "worktree", branch: containerBranch(row.slug) }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, w.repoId)));
+				promoted.push({ repoId: w.repoId, branch: have.link.branch });
+			} else continue;
+			if (!touched.some((t) => t.id === found.repo.id)) touched.push(found.repo);
+		}
+		if (!touched.length) return row;
+		try {
+			// Clones one that is still cloning, and branches from what is on GitHub now.
+			for (const r of touched) await repos.sync(ws, r, actor.id);
+			const rows = (await this.repoRows(row.id)).filter(({ repo: r }) => touched.some((t) => t.id === r.id));
+			await links.call(runnerId, "container.attachRepos", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })) }, { timeoutMs: 15 * 60_000 });
+		} catch (err) {
+			if (inserted.length) await db.delete(containerRepo).where(and(eq(containerRepo.containerId, row.id), inArray(containerRepo.repoId, inserted)));
+			for (const p of promoted) await db.update(containerRepo).set({ mode: "readonly", branch: p.branch }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, p.repoId)));
+			if (err instanceof RequestError && err.code === "unknown_method") throw new RequestError(409, "runner_update_required", "This workspace's runner is too old to add repositories to a project; update it and try again.");
+			throw err;
+		}
+		const next = (await this.byId(row.id)) ?? row;
+		this.announce(next);
+		for (const r of touched) broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: r.slug });
+		return this.refresh(next).catch(() => next);
 	}
 
 	private async onTurnEnd(end: TurnEnd): Promise<void> {

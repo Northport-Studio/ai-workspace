@@ -2,9 +2,10 @@
 	/*
 	 * The git view of one container: a card per worktree with its commits and
 	 * diff, and the commit / push / pull request actions. Read-only checkouts
-	 * are listed by name only.
+	 * are listed by name and can be made writable; repositories of the
+	 * workspace the container does not have can be added.
 	 */
-	import { GitCard } from "@yard/shared/ui";
+	import { Button, GitCard } from "@yard/shared/ui";
 	import type { ContainerRepo } from "./sources.svelte.ts";
 	import WorktreeCard from "./WorktreeCard.svelte";
 
@@ -15,9 +16,16 @@
 		/** View-only: a viewer, or the runner is offline. Diffs can be read; nothing can be changed. */
 		readOnly: boolean;
 		toast?: (text: string, tone?: "default" | "error") => void;
+		/** Repositories of the workspace this container does not have yet. */
+		addable?: { repoId: string; fullName: string }[];
+		/** The repository being added or made writable, while that runs. */
+		attaching?: string | null;
+		/** Adds a repository (`worktree` also makes a read-only one writable). */
+		onattach?: (repoId: string, mode: "worktree" | "readonly") => void;
 	}
 
-	let { workspaceId, container, repos, readOnly, toast }: Props = $props();
+	let { workspaceId, container, repos, readOnly, toast, addable = [], attaching = null, onattach }: Props = $props();
+	const canAttach = $derived(!readOnly && !!onattach);
 </script>
 
 <div class="flex flex-col gap-[12px]" data-git-view={container.slug}>
@@ -28,9 +36,25 @@
 		{:else if repo.mode === "worktree"}
 			<WorktreeCard {workspaceId} {container} {repo} {readOnly} {toast} />
 		{:else}
-			<GitCard repo={repo.fullName} branch={`${repo.branch} · read-only`} additions={0} deletions={0} readonly actionLabel="Read-only" onaction={() => {}} />
+			<GitCard
+				repo={repo.fullName}
+				branch={`${repo.branch} · read-only`}
+				additions={0}
+				deletions={0}
+				readonly
+				actionLabel={!canAttach ? "Read-only" : attaching === repo.repoId ? "Making writable…" : "Make writable"}
+				onaction={() => canAttach && !attaching && onattach?.(repo.repoId, "worktree")}
+			/>
 		{/if}
 	{:else}
 		<span class="text-[12.5px] text-ink-5">This project has no repositories.</span>
 	{/each}
+	{#if canAttach && addable.length}
+		<div class="flex flex-wrap items-center gap-[6px]" data-git-addable>
+			<span class="text-[12px] text-ink-5">Add a worktree:</span>
+			{#each addable as repo (repo.repoId)}
+				<Button variant="ghost" size="xs" loading={attaching === repo.repoId} disabled={!!attaching} onclick={() => onattach?.(repo.repoId, "worktree")}>+ {repo.fullName}</Button>
+			{/each}
+		</div>
+	{/if}
 </div>

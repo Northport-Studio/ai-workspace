@@ -307,6 +307,11 @@ export const runnerMethods = {
 		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })) }),
 		OkResult,
 	),
+	/** Checks repositories out in a container that exists: new worktrees or read-only checkouts, or a read-only one put on its branch. */
+	"container.attachRepos": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })) }),
+		z.object({ repos: z.array(z.object({ slug: z.string(), branch: z.string().nullable() })) }),
+	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
 	"container.copyBlocks": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional() }),
