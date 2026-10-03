@@ -261,6 +261,10 @@ Planned from the product owner's list of 2026-10-03; see "Next: the workspace, r
 
 - [ ] 132. Storage buckets the host and orgs configure, with workspaces pinned to one and moved between them. Instance admins add any number of buckets (R2, S3, GCS, S3-compatible, each with a location) in /admin → Storage, replacing the single `S3_*` env bucket. Org admins add their own and choose a default in Settings → Storage. A workspace picks its bucket when it is created and stays on it: changing an org's buckets never moves existing workspaces. An org admin migrates a workspace to another bucket from its settings: the files are copied, uploads are paused for a final catch-up copy, the workspace switches over and the runner syncs again. Existing env and org buckets are imported at boot, and every workspace stays on the bucket that holds its files. Design and open questions: roadmap → "Storage buckets: a registry, pinned workspaces, and migration".
 
+## Phase 42 — Signing in with GitHub
+
+- [x] 133. Sign in with GitHub. The sign-in page offers Continue with GitHub when the instance has a GitHub App (`GET /v1/auth/providers`, `POST /v1/auth/github/url`); it goes through the same OAuth callback as Connect, whose single-use state now says whether it connects or signs in (`lib/github/oauth-state.ts`). A linked GitHub account signs its person in, still asking for the authenticator app or passkey (`/signin?challenge=…`). An unknown one lands on `/signup/github` (`GET`/`POST /v1/auth/github/signup`, a 15-minute ticket held in memory): name and email from GitHub, a password, then the email code, so the account keeps working after GitHub is disconnected; an email that already has an account is refused, never joined. `github_identity.github_id` is unique (migration `0011_github_signin`), and connecting a GitHub account already linked to someone else answers `github_account_taken` (`?github=account_taken`, a 409 for a token). Tests: `apps/runner/src/github.test.ts` ("signing in with GitHub"), `apps/api/src/v1/authz.test.ts`
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |

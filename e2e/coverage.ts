@@ -207,6 +207,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/state/repos.svelte.ts",
 			"packages/shared/ui/app/RepoRow.svelte",
 			"apps/api/src/v1/github.ts",
+			"apps/api/src/v1/github-signin.ts",
 			"apps/api/src/v1/repos.ts",
 			"apps/api/src/lib/github/**",
 			"apps/api/src/lib/repos.ts",
