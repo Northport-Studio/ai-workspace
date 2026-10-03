@@ -52,6 +52,7 @@ import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
 import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
 import type { CanvasHost, CanvasPerson, CanvasProject, LinkPreviewInfo, MountOptions, MountedRepoInfo, RepoOption } from "./host.ts";
 import type { NoteDropHook } from "./note-dnd.ts";
+import { nextUndo, type TimelineCommit } from "./timeline.ts";
 
 /** A drop onto a group waits for this to be confirmed: moving in takes the blocks off the canvas. */
 export interface PendingMove {
@@ -115,6 +116,15 @@ export interface PendingTake {
 	linked?: number;
 }
 
+/** Delete on blocks: they go once this is confirmed. */
+export interface PendingDelete {
+	ids: string[];
+	/** The one block's title; empty when several were chosen. */
+	title: string;
+	/** Blocks inside the chosen groups, however deep: they go too. */
+	inside: number;
+}
+
 /** The projects menu of the workspace canvas ("Link to project ▾", or a block's `IN N PROJECTS` badge). */
 export interface ProjectMenu {
 	/** The workspace blocks it links or unlinks. */
@@ -137,6 +147,14 @@ export interface CanvasHistory {
 	undo: string | null;
 	redo: string | null;
 }
+
+/** A saved change (a commit) Undo takes back by putting the canvas back to the commit before it, `to`. */
+interface SavedStep {
+	commit: TimelineCommit;
+	to: TimelineCommit;
+}
+
+const savedLabel = (commit: TimelineCommit) => `${commit.short} · ${commit.message}`;
 
 /**
  * The expanded block's pane beside the canvas: how wide it may be, and where its width is remembered. The repository
@@ -311,8 +329,32 @@ export class CanvasState {
 	expandedFocus = $state.raw<{ path: string; from?: number; to?: number } | null>(null);
 	/** Width (px) of the expanded block's pane beside the canvas, for a repository's explorer and for everything else; remembered between visits. */
 	expandWidths = $state<Record<ExpandKind, number>>({ block: storedExpandWidth("block"), repo: storedExpandWidth("repo") });
+	/** This session's own steps: what the newest of each stack is called, and when the newest undo step was made. */
+	#local = $state.raw<{ undo: string | null; redo: string | null; undoAt: number | null }>({ undo: null, redo: null, undoAt: null });
+	/** When this session's undo stack began: commits this person made since are its steps, saved (`timeline.ts`). */
+	#since = $state(Date.now());
+	/** Saved changes Undo took back in this session, oldest first. */
+	#undone = $state.raw<SavedStep[]>([]);
+	/** What Redo does again, newest last: one of this session's steps, or a saved change Undo took back. */
+	#redoOrder = $state.raw<("local" | SavedStep)[]>([]);
+	/** A saved change is being taken back or put back: Undo and Redo wait for it. */
+	historyBusy = $state(false);
+	/** What Undo takes back next: this session's newest step, or a newer saved change. */
+	readonly #undoNext = $derived.by(() => {
+		const saved = this.host.savedHistory;
+		const localAt = this.#local.undo ? this.#local.undoAt ?? 0 : null;
+		if (!saved) return localAt === null ? null : ({ kind: "local" } as const);
+		return nextUndo({ localAt, commits: saved.commits, me: this.host.user.name, since: this.#since, undone: new Set(this.#undone.map((step) => step.commit.sha)) });
+	});
 	/** What Undo and Redo would do, for the toolbar's buttons. */
-	history = $state.raw<CanvasHistory>({ undo: null, redo: null });
+	readonly history = $derived.by<CanvasHistory>(() => {
+		const next = this.#undoNext;
+		const redo = this.#redoOrder.at(-1);
+		return {
+			undo: next === null ? null : next.kind === "local" ? this.#local.undo : savedLabel(next.commit),
+			redo: redo === undefined ? null : redo === "local" ? this.#local.redo : savedLabel(redo.commit),
+		};
+	});
 	/** "Organize…" is open with these settings. */
 	pendingOrganize = $state.raw<PendingOrganize | null>(null);
 	/** The canvas menu (a right-click on the canvas), where it was opened: screen px relative to the canvas area. */
@@ -338,6 +380,8 @@ export class CanvasState {
 	pendingGroup = $state.raw<PendingGroup | null>(null);
 	pendingExtract = $state.raw<PendingExtract | null>(null);
 	pendingTake = $state.raw<PendingTake | null>(null);
+	/** Blocks a Delete was asked for, waiting to be confirmed. */
+	pendingDelete = $state.raw<PendingDelete | null>(null);
 	/** The confirmed take is on its way to the runner. */
 	takeBusy = $state(false);
 	/** The group whose name is being typed. */
@@ -559,12 +603,20 @@ export class CanvasState {
 		const undo = new Y.UndoManager([blocksMap(doc)], { trackedOrigins: new Set([this.#origin]), captureTimeout: 400 });
 		// Every step is named for the toolbar ("Undo move"). A step that is undone keeps its name on the redo stack, and back.
 		const named = ({ stackItem }: { stackItem: Y.UndoManager["undoStack"][number] }) => {
-			if (!undo.undoing && !undo.redoing && !stackItem.meta.has("label")) stackItem.meta.set("label", this.#label ?? "change");
+			if (!undo.undoing && !undo.redoing) {
+				if (!stackItem.meta.has("label")) stackItem.meta.set("label", this.#label ?? "change");
+				// When it was last added to: Undo weighs it against saved changes by this (`timeline.ts`).
+				stackItem.meta.set("at", Date.now());
+				// A new step: what was undone, here or in the saved history, can no longer be done again.
+				if (this.#redoOrder.length) this.#redoOrder = [];
+			}
 			this.#syncHistory();
 		};
 		const moved = ({ stackItem, type }: { stackItem: Y.UndoManager["undoStack"][number]; type: "undo" | "redo" }) => {
 			const into = (type === "undo" ? undo.redoStack : undo.undoStack).at(-1);
 			if (into && into !== stackItem) for (const [key, value] of stackItem.meta) into.meta.set(key, value);
+			// A step done again is the newest thing that happened: the next Undo takes it back first.
+			if (type === "redo" && into) into.meta.set("at", Date.now());
 			this.#syncHistory();
 		};
 		const cleared = () => this.#syncHistory();
@@ -590,6 +642,7 @@ export class CanvasState {
 
 		this.#shown = opened;
 		this.#undo = undo;
+		this.#since = Date.now();
 		this.#syncHistory();
 		this.doc = doc;
 		this.provider = provider;
@@ -764,6 +817,7 @@ export class CanvasState {
 		this.pendingGroup = null;
 		this.pendingExtract = null;
 		if (!this.takeBusy) this.pendingTake = null;
+		this.pendingDelete = null;
 		this.linkDialogOpen = false;
 		this.filesOver = false;
 	}
@@ -792,8 +846,12 @@ export class CanvasState {
 	#syncHistory(): void {
 		const undo = this.#undo;
 		const name = (item: Y.UndoManager["undoStack"][number] | undefined) => (item ? String(item.meta.get("label") ?? "change") : null);
-		const next = { undo: name(undo?.undoStack.at(-1)), redo: name(undo?.redoStack.at(-1)) };
-		if (next.undo !== this.history.undo || next.redo !== this.history.redo) this.history = next;
+		const top = undo?.undoStack.at(-1);
+		const next = { undo: name(top), redo: name(undo?.redoStack.at(-1)), undoAt: (top?.meta.get("at") as number | undefined) ?? null };
+		if (next.undo !== this.#local.undo || next.redo !== this.#local.redo || next.undoAt !== this.#local.undoAt) this.#local = next;
+		// Steps that cannot be done again any more (the canvas was opened afresh, or the stack was cleared) leave Redo.
+		const local = this.#redoOrder.filter((step) => step === "local").length;
+		if (local > (undo?.redoStack.length ?? 0)) this.#redoOrder = this.#redoOrder.filter((step) => step !== "local");
 	}
 
 	/**
@@ -804,18 +862,58 @@ export class CanvasState {
 	 */
 	undo(): void {
 		if (this.readOnly) return this.refused();
-		this.#undo?.undo();
+		if (this.historyBusy) return;
+		const next = this.#undoNext;
+		if (next?.kind === "git") return void this.#restoreSaved(next, "undo");
+		if (!this.#undo?.undoStack.length) return;
+		if (this.#undo.undo()) this.#redoOrder = [...this.#redoOrder, "local"];
 		this.#blocksDirty = true;
 		this.#flush();
 		this.#syncHistory();
 	}
 
+	/** Does again what Undo last took back: this session's step, or a saved change (the canvas goes to that commit again). */
 	redo(): void {
 		if (this.readOnly) return this.refused();
+		if (this.historyBusy) return;
+		const last = this.#redoOrder.at(-1);
+		if (last === undefined) return;
+		if (last !== "local") return void this.#restoreSaved(last, "redo");
+		this.#redoOrder = this.#redoOrder.slice(0, -1);
 		this.#undo?.redo();
 		this.#blocksDirty = true;
 		this.#flush();
 		this.#syncHistory();
+	}
+
+	/**
+	 * Undo of a saved change: the canvas goes back to the commit before it, as a new commit (nothing in the history is
+	 * lost). Redo goes to that change's commit again. The runner saves what is not saved yet first.
+	 */
+	async #restoreSaved(step: SavedStep, way: "undo" | "redo"): Promise<void> {
+		const saved = this.host.savedHistory;
+		if (!saved) return;
+		this.historyBusy = true;
+		// What is typed after this is a step of its own, not part of the last one.
+		this.#undo?.stopCapturing();
+		const { commit } = step;
+		const whose = commit.author === this.host.user.name ? "your" : `${commit.author}'s`;
+		try {
+			await saved.restore(way === "undo" ? step.to.sha : commit.sha);
+			if (way === "undo") {
+				this.#undone = [...this.#undone, step];
+				this.#redoOrder = [...this.#redoOrder, step];
+				this.host.toast(`Undid ${whose} saved change "${commit.message}" (${commit.short}). Redo puts it back.`);
+			} else {
+				this.#undone = this.#undone.filter((done) => done.commit.sha !== commit.sha);
+				this.#redoOrder = this.#redoOrder.slice(0, -1);
+				this.host.toast(`Put back ${whose} saved change "${commit.message}" (${commit.short}).`);
+			}
+		} catch (err) {
+			this.host.toast(`Could not ${way} "${commit.message}". ${(err as Error)?.message ?? ""}`.trim(), "error");
+		} finally {
+			this.historyBusy = false;
+		}
 	}
 
 	noteFragment(blockId: string): Y.XmlFragment {
@@ -1114,7 +1212,8 @@ export class CanvasState {
 		const edit = !this.readOnly;
 		const expand = (label = "Expand"): BlockAction => ({ id: "expand", label, icon: "expand" });
 		const ask: BlockAction = { id: "ask", label: "Ask AI", icon: "sparkle" };
-		const del: BlockAction[] = this.readOnly ? [] : [{ id: "delete", label: "Delete", tone: "danger", icon: "trash" }];
+		// Destructive, so never one click away in the bar: it is the last entry of the "…" menu, and it asks first.
+		const del: BlockAction[] = this.readOnly ? [] : [{ id: "delete", label: "Delete…", tone: "danger", overflow: true }];
 		// On the workspace canvas a block goes into a project from here (there is no frame to drop it on); on a project's canvas a block made there goes back.
 		const project: BlockAction[] = [
 			...(this.canLink && this.#linkable(block) ? [{ id: "link", label: "Link to project", menu: true, overflow: true, expanded: this.projectMenu?.from === "block" && this.projectMenu.ids.includes(block.id) } satisfies BlockAction] : []),
@@ -1130,19 +1229,19 @@ export class CanvasState {
 			case "setup":
 				return [];
 			case "repo":
-				return [{ id: "explore", label: "Explore files", icon: "folder" }, ask, ...del, ...more];
+				return [{ id: "explore", label: "Explore files", icon: "folder" }, ask, ...more, ...del];
 			case "context":
-				return [expand(), ask, ...del, ...(edit ? [{ id: "rename", label: "Rename", overflow: true } satisfies BlockAction, { id: "ungroup", label: "Ungroup", overflow: true } satisfies BlockAction] : []), ...more];
+				return [expand(), ask, ...(edit ? [{ id: "rename", label: "Rename", overflow: true } satisfies BlockAction, { id: "ungroup", label: "Ungroup", overflow: true } satisfies BlockAction] : []), ...more, ...del];
 			case "link":
 				// Reading the page again takes the runner: not offered to a viewer or while it is away.
 				return [
 					expand(),
 					ask,
-					...del,
 					// The page itself, live in the block, or its card again. Stored on the block: everyone sees the same.
 					...(edit ? [block.view === "web" ? ({ id: "show-card", label: "Show card", overflow: true } satisfies BlockAction) : ({ id: "show-page", label: "Show page", overflow: true } satisfies BlockAction)] : []),
 					...(edit && this.host.linkPreview ? [{ id: "refresh-preview", label: "Refresh preview", overflow: true } satisfies BlockAction] : []),
 					...more,
+					...del,
 				];
 			case "image":
 			case "file":
@@ -1151,15 +1250,15 @@ export class CanvasState {
 					expand(),
 					...(block.file && !block.uploading && this.host.openFile ? [{ id: "open-file", label: "Open in Files", icon: "folder" } satisfies BlockAction] : []),
 					ask,
-					...del,
 					...(edit ? [block.preview === false ? ({ id: "preview-on", label: "Show preview", overflow: true } satisfies BlockAction) : ({ id: "preview-off", label: "Hide preview", overflow: true } satisfies BlockAction)] : []),
 					...more,
+					...del,
 				];
 			case "note":
 				// A note is written in the pane beside the canvas, never on the canvas itself.
-				return [expand(edit ? "Edit" : "Expand"), ask, ...del, ...more];
+				return [expand(edit ? "Edit" : "Expand"), ask, ...more, ...del];
 			default:
-				return [expand(), ask, ...del, ...more];
+				return [expand(), ask, ...more, ...del];
 		}
 	}
 
@@ -1212,7 +1311,7 @@ export class CanvasState {
 					if (!read) this.host.toast("That page has no preview to show right now.");
 				});
 			case "delete":
-				return void this.deleteBlocks([blockId]);
+				return this.askDelete([blockId]);
 			case "pin":
 			case "unpin":
 				return this.setPinned([blockId], action === "pin");
@@ -1841,6 +1940,30 @@ export class CanvasState {
 
 	deleteSelection(): void {
 		this.deleteBlocks(this.selectedBlocks.map((block) => block.id));
+	}
+
+	/**
+	 * Delete from the block's "…" menu or the Delete key: asks first, naming what goes (a group with everything inside
+	 * it). With no ids, the selection. Confirmed, it is one undo step like any other.
+	 */
+	askDelete(chosen?: string[]): void {
+		if (this.readOnly) return this.refused();
+		const blocks = (chosen ?? [...this.selection]).flatMap((id) => this.byId.get(id) ?? []);
+		if (blocks.length === 0) return;
+		let inside = 0;
+		const queue = blocks.filter((block) => block.type === "context").map((block) => block.id);
+		while (queue.length) for (const child of this.childrenOf(queue.shift()!)) inside++, child.type === "context" && queue.push(child.id);
+		this.pendingDelete = { ids: blocks.map((block) => block.id), title: blocks.length === 1 ? this.titleOf(blocks[0]!) : "", inside };
+	}
+
+	confirmDelete(): void {
+		const pending = this.pendingDelete;
+		this.pendingDelete = null;
+		if (pending) this.deleteBlocks(pending.ids);
+	}
+
+	cancelDelete(): void {
+		this.pendingDelete = null;
 	}
 
 	nudge(dx: number, dy: number): void {
