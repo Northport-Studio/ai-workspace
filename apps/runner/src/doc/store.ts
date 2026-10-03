@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addBlock, Block, type CanvasSnapshot, blocksMap, DEFAULT_WIDTH, docIds, emptySpot, NoteFile, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT, spotBeside } from "@yard/shared/canvas";
+import { addBlock, Block, type CanvasSnapshot, blocksMap, clampSize, DEFAULT_WIDTH, getBlock, groupBlocks, moveIntoContext, docIds, emptySpot, type MeasureBlock, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT, spotBeside } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
 import { newId } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
@@ -413,9 +413,11 @@ export class DocStore {
 				const text = safeReadText(dir, rel);
 				if (text === null) continue;
 				const id = newId("blk");
-				const spot = emptySpot(readBlocks(doc), 280, 220);
+				// Sized for what it holds: a write-up with pictures opens wide, not as a narrow column.
+				const size = noteSizeFor(text);
+				const spot = emptySpot(readBlocks(doc), size.w, size.h ?? noteHeightFor(text, size.w), this.measure(entry));
 				doc.transact(() => {
-					blocksMap(doc).set(id, Block.parse({ id, type: "note", x: spot.x, y: spot.y, w: 280, title: titleFromMarkdown(text, ""), file: rel, by: "Agent", createdAt: new Date().toISOString() }));
+					blocksMap(doc).set(id, Block.parse({ id, type: "note", x: spot.x, y: spot.y, ...size, title: titleFromMarkdown(text, ""), file: rel, by: "Agent", createdAt: new Date().toISOString() }));
 				}, "file");
 				entry.files.set(rel, hash(text));
 				entry.texts.set(rel, text);
@@ -438,13 +440,13 @@ export class DocStore {
 
 	/** `yard-canvas extract …` from inside the box: a read-only code block beside its repo block, as "Extract to canvas" makes. */
 	private applyCanvasRequests(entry: CanvasDoc): void {
-		const { doc, dir } = entry;
+		const { dir } = entry;
 		for (const name of safeList(dir, CANVAS_REQUEST_DIR)) {
 			if (!RequestName.test(name) || name.endsWith(".result.json")) continue;
 			const rel = `${CANVAS_REQUEST_DIR}/${name}`;
 			const raw = safeReadText(dir, rel);
 			safeRemove(dir, rel);
-			const result = this.extract(doc, dir, raw, !!entry.ref.container);
+			const result = this.request(entry, raw);
 			try {
 				this.deps.chown(safeWrite(dir, rel.replace(/\.json$/, ".result.json"), JSON.stringify(result)), entry.account);
 			} catch (err) {
@@ -454,11 +456,13 @@ export class DocStore {
 		}
 	}
 
-	/**
-	 * In the workspace the excerpt hangs off the repository's block (`repos/<repo>`). A project's canvas has no repo
-	 * blocks: there it names its repository, a checkout in the project directory (`<repo>/`, with its `.git`).
-	 */
-	private extract(doc: Y.Doc, dir: string, raw: string | null, project: boolean): CanvasResult {
+	/** Heights of the notes of a canvas as their text suggests, for placing new blocks around notes that size themselves. */
+	private measure(entry: CanvasDoc): MeasureBlock {
+		return (b) => (b.type === "note" ? noteHeightFor(entry.texts.get(noteFilePath(b)) ?? "", b.w) : undefined);
+	}
+
+	/** One request from the box: checked, then carried out. */
+	private request(entry: CanvasDoc, raw: string | null): CanvasResult {
 		let parsed: unknown;
 		try {
 			parsed = JSON.parse(raw ?? "");
@@ -467,16 +471,69 @@ export class DocStore {
 		}
 		const req = CanvasRequest.safeParse(parsed);
 		if (!req.success) return { ok: false, error: "not a valid request" };
-		const { repo: slug, path } = req.data;
-		const from = req.data.from;
-		const to = from === undefined ? undefined : (req.data.to ?? from);
+		switch (req.data.op) {
+			case "extract":
+				return this.extract(entry, req.data);
+			case "size":
+				return this.size(entry, req.data);
+			case "group":
+				return this.group(entry, req.data);
+		}
+	}
+
+	/** The block a request names: by id, by its note's file, or by the file it shows. */
+	private target(blocks: Block[], target: string): Block | undefined {
+		return blocks.find((b) => b.id === target) ?? blocks.find((b) => (b.type === "note" ? noteFilePath(b) === target : (b.type === "image" || b.type === "file") && b.file === target));
+	}
+
+	/** `yard-canvas size`: a width, and a height or none (as tall as the content). */
+	private size(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "size" }>): CanvasResult {
+		const block = this.target(readBlocks(entry.doc), req.target);
+		if (!block || block.type === "container" || block.type === "setup") return { ok: false, error: `nothing on this canvas is ${req.target}` };
+		const clamped = clampSize(block.type, req.w, req.h ?? 0);
+		const { h: _h, ...rest } = block;
+		entry.doc.transact(() => blocksMap(entry.doc).set(block.id, (req.h === undefined ? { ...rest, w: clamped.w } : { ...rest, w: clamped.w, h: clamped.h }) as Block), "file");
+		return { ok: true, blockId: block.id };
+	}
+
+	/** `yard-canvas group`: the blocks go into a new group with that title, or into an existing one. */
+	private group(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "group" }>): CanvasResult {
+		const { doc } = entry;
+		const blocks = readBlocks(doc);
+		const found = req.targets.map((t) => ({ t, block: this.target(blocks, t) }));
+		const missing = found.filter((f) => !f.block).map((f) => f.t);
+		// New notes appear on the next look at the files: the agent is told to try again in a moment.
+		if (missing.length) return { ok: false, error: `nothing on this canvas is ${missing.join(", ")} (a note written a moment ago appears within a few seconds)` };
+		const ids = [...new Set(found.map((f) => f.block!.id))];
+		if (req.into) {
+			const into = getBlock(doc, req.into);
+			if (into?.type !== "context") return { ok: false, error: `${req.into} is not a group` };
+			const moved = moveIntoContext(doc, ids, into.id, "file");
+			if (into.title !== req.title) doc.transact(() => blocksMap(doc).set(into.id, { ...into, title: req.title }), "file");
+			return { ok: true, blockId: into.id, moved };
+		}
+		const group = groupBlocks(doc, ids, { title: req.title, by: "Agent" }, "file");
+		if (!group) return { ok: false, error: "none of those can go into a group (they are already in one, or are groups themselves)" };
+		return { ok: true, blockId: group.id, moved: readBlocks(doc).filter((b) => b.parent === group.id).length };
+	}
+
+	/**
+	 * In the workspace the excerpt hangs off the repository's block (`repos/<repo>`). A project's canvas has no repo
+	 * blocks: there it names its repository, a checkout in the project directory (`<repo>/`, with its `.git`).
+	 */
+	private extract(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "extract" }>): CanvasResult {
+		const { doc, dir } = entry;
+		const project = !!entry.ref.container;
+		const { repo: slug, path } = req;
+		const from = req.from;
+		const to = from === undefined ? undefined : (req.to ?? from);
 		const blocks = readBlocks(doc);
 		if (project) {
 			if (!isRepoSlug(slug) || !safeList(dir, slug).includes(".git")) return { ok: false, error: `no repository ${slug} in this project` };
 			if (safeRead(dir, `${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
 			const same = blocks.find((b) => b.type === "code" && !b.repoBlockId && b.repo === slug && b.path === path && b.from === from && b.to === to);
 			if (same) return { ok: true, blockId: same.id, existing: true };
-			const spot = emptySpot(blocks, DEFAULT_WIDTH.code, 220);
+			const spot = emptySpot(blocks, DEFAULT_WIDTH.code, 220, this.measure(entry));
 			const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: "", repoId: "", repo: slug, path, from, to, by: "Agent" }, "file");
 			return { ok: true, blockId: block.id, existing: false };
 		}
@@ -485,7 +542,7 @@ export class DocStore {
 		if (safeRead(dir, `repos/${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
 		const existing = blocks.find((b) => b.type === "code" && b.repoBlockId === repo.id && b.path === path && b.from === from && b.to === to);
 		if (existing) return { ok: true, blockId: existing.id, existing: true };
-		const spot = spotBeside(blocks, repo, DEFAULT_WIDTH.code, 220);
+		const spot = spotBeside(blocks, repo, DEFAULT_WIDTH.code, 220, this.measure(entry));
 		const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: repo.id, repoId: repo.repoId, path, from, to, by: "Agent" }, "file");
 		return { ok: true, blockId: block.id, existing: false };
 	}

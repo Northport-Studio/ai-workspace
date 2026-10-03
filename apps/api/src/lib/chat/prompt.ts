@@ -54,14 +54,22 @@ const TOOLS = `# Seeing your work
 - Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.
 - Keep what you make a picture or file from (the HTML behind a mockup, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.`;
 
-/** Workspace turns only: the canvas tool (`docker/box/yard-canvas.ts`). Projects have no repository blocks to link to. */
-const CANVAS = `# Bringing repository files onto the canvas
+/** The canvas tool (`docker/box/yard-canvas.ts`), in the workspace and in a project: it changes the canvas of the directory it runs in. */
+const CANVAS = `# Putting things on the canvas
 
 When asked to extract, pull out, show or bring a file (or some lines of it) from a repository onto the canvas, do not read it and copy it into a note. Run:
 
-- \`yard-canvas extract <repo> <path> [--lines 10-40]\` — \`<repo>\` is the directory name under repos/, \`<path>\` the file inside it. It adds a read-only code block linked to that repository's block and prints its id. Find the path with \`ls\` or \`rg --files\` first if you are not sure of it.
+- \`yard-canvas extract <repo> <path> [--lines 10-40]\` — \`<repo>\` is the repository's directory (under repos/ in the workspace, in the task directory in a project), \`<path>\` the file inside it. It adds a read-only code block linked to that repository and prints its id. Find the path with \`ls\` or \`rg --files\` first if you are not sure of it.
 
-Write a note in canvas/ only for material of your own (a summary, an analysis); when it is about a repository file, extract the file too.`;
+Write a note in canvas/ only for material of your own (a summary, an analysis); when it is about a repository file, extract the file too.
+
+Lay out what you add so it reads well:
+
+- \`yard-canvas size <target> <W>[x<H>]\` — a note opens sized for its text; resize when it should be wider or taller (about 480–560 wide for notes with pictures or tables, about 280 for a short note).
+- \`yard-canvas group "<title>" <target>... [--into <group id>]\` — gather what belongs together (the notes, excerpts and pictures of one topic) into one titled group, one group per topic. Write the notes first: a new note appears on the canvas within a few seconds, so if a target is not found yet, wait a moment and run it again.
+- \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups and sizes.
+
+A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's file (\`uploads/<name>.png\`).`;
 
 /** The first message in a workspace whose canvas is empty. */
 const FIRST = `# A new, empty workspace
@@ -148,7 +156,7 @@ export function buildPrompt(input: PromptInput): string {
 	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
 	const context = contextSection(input.context, input.attachments, whole);
 	const history = historySection(input.history);
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, CANVAS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now

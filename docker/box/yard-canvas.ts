@@ -6,6 +6,9 @@
  * project (`~/workspace/<project>`), on that directory's own canvas.
  *
  *   yard-canvas extract <repo> <path> [--lines A-B]
+ *   yard-canvas size <target> <W>[x<H>]
+ *   yard-canvas group "<title>" <target>... [--into <group id>]
+ *   yard-canvas list
  *
  * Adds a read-only code block for a file (or some of its lines) of a
  * repository, as "Extract to canvas" does in the app: in the workspace the
@@ -14,19 +17,26 @@
  * `.yard/run/canvas/`; the runner checks it and changes the canvas
  * (`apps/runner/src/doc/canvas-requests.ts`). Prints one line of JSON:
  * `{ ok, blockId, existing }` or `{ ok: false, error }`.
+ *
+ * `size` gives a block a width and, optionally, a height (without one it is as
+ * tall as its content). `group` gathers blocks into a new group with that
+ * title, or into an existing one. A <target> is a block id, a note's file
+ * (`canvas/<name>.md`) or the file an image or file block shows
+ * (`uploads/<name>`). `list` prints the blocks of this canvas, one JSON line
+ * each, read from `.yard/canvas/` here: no request is made.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
-const USAGE = "usage: yard-canvas extract <repo> <path> [--lines A-B]";
+const USAGE = 'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | list';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
 	const i = args.indexOf(name);
 	return i > -1 ? args[i + 1] : undefined;
 };
-const VALUED = new Set(["--lines"]);
+const VALUED = new Set(["--lines", "--into"]);
 const positional = args.filter((a, i) => !a.startsWith("--") && !VALUED.has(args[i - 1]));
 
 function fail(message: string): never {
@@ -120,9 +130,49 @@ async function extract(): Promise<never> {
 	return send({ op: "extract", repo, path, from, to });
 }
 
+async function size(): Promise<never> {
+	const [, target, dims] = positional;
+	const m = /^(\d+)(?:x(\d+))?$/.exec(dims ?? "");
+	if (!target || !m) fail("usage: yard-canvas size <target> <W>[x<H>]   (e.g. canvas/design.md 520x480; without a height it is as tall as its content)");
+	return send({ op: "size", target, w: Number(m[1]), h: m[2] ? Number(m[2]) : undefined });
+}
+
+async function group(): Promise<never> {
+	const [, title, ...targets] = positional;
+	if (!title || targets.length === 0) fail('usage: yard-canvas group "<title>" <target>... [--into <group id>]');
+	return send({ op: "group", title, targets, into: flag("--into") });
+}
+
+/** The blocks of this canvas as their metadata files say, one JSON line each. */
+function list(): never {
+	const dir = join(root.dir, ".yard", "canvas");
+	const names = isDir(dir) ? readdirSync(dir).filter((name) => name.endsWith(".json")) : [];
+	for (const name of names.sort()) {
+		let block;
+		try {
+			block = JSON.parse(readFileSync(join(dir, name), "utf8"));
+		} catch {
+			continue;
+		}
+		if (!block || typeof block.id !== "string" || block.type === "container") continue;
+		const what = block.type === "note" ? { title: block.title, file: block.file ?? `canvas/${block.id}.md` } : block.type === "code" ? { path: block.path, repo: block.repo } : block.file ? { title: block.title, file: block.file } : { title: block.title };
+		console.log(JSON.stringify({ id: block.id, type: block.type, ...what, parent: block.parent, w: block.w, h: block.h }));
+	}
+	process.exit(0);
+}
+
 switch (positional[0]) {
 	case "extract":
 		await extract();
+		break;
+	case "size":
+		await size();
+		break;
+	case "group":
+		await group();
+		break;
+	case "list":
+		list();
 		break;
 	default:
 		fail(USAGE);
