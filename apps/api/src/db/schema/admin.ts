@@ -61,6 +61,9 @@ export const agentUsage = pgTable(
 		accountKind: text("account_kind", { enum: ["signin", "key"] }).notNull(),
 		inputTokens: integer("input_tokens").notNull().default(0),
 		outputTokens: integer("output_tokens").notNull().default(0),
+		/** Tokens read from and written to the provider's prompt cache (not in `inputTokens`). */
+		cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+		cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
 		costUsd: doublePrecision("cost_usd"),
 		durationMs: integer("duration_ms").notNull(),
 		ok: text("ok", { enum: ["ok", "error", "cancelled"] }).notNull(),

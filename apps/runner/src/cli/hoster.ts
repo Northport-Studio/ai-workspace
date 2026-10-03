@@ -74,6 +74,12 @@ export async function hosterCommand(): Promise<number> {
 			return 1;
 		}
 		const config = parsed.data;
+		// The token travels to the API: only over https, except to this machine itself.
+		const api = new URL(config.apiUrl);
+		if (api.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(api.hostname)) {
+			fail("refusing a non-https API URL (the hoster token would travel in the clear)");
+			return 1;
+		}
 		if (config.tls === "manual" && (!config.cert || !config.key || !existsSync(config.cert) || !existsSync(config.key))) {
 			fail("--tls manual needs --cert and --key files");
 			return 1;

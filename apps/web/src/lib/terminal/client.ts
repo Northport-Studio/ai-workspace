@@ -19,6 +19,9 @@ export interface TerminalClientOptions {
 	backoffMaxMs?: number;
 }
 
+/** How long a direct connection to a runner's own address may take to open before the relay is used. */
+const DIRECT_OPEN_MS = 3_000;
+
 /** Close reasons after which the terminal is gone for good. */
 const FINAL_REASONS = new Set(["process_exited", "closed"]);
 
@@ -86,7 +89,10 @@ export class TerminalClient {
 		const ws = target.protocols ? new WebSocket(target.url, target.protocols) : new WebSocket(target.url);
 		this.#ws = ws;
 		let opened = false;
+		// An address that drops packets never closes the socket by itself: give up on it after a few seconds.
+		const giveUp = target.direct ? setTimeout(() => !opened && this.#ws === ws && ws.close(), DIRECT_OPEN_MS) : null;
 		ws.addEventListener("open", () => {
+			if (giveUp) clearTimeout(giveUp);
 			if (this.#ws !== ws) return;
 			opened = true;
 			this.#backoff = this.options.backoffMinMs ?? 500;
@@ -106,6 +112,7 @@ export class TerminalClient {
 			else if (frame.type === "system" && typeof frame.message === "string") this.options.onSystem?.(frame.message);
 		});
 		ws.addEventListener("close", (event) => {
+			if (giveUp) clearTimeout(giveUp);
 			if (this.#ws !== ws) return;
 			this.#ws = null;
 			if (this.#disposed) return;

@@ -6,6 +6,7 @@ import type { App } from "../app.ts";
 import { apiKey, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { type ApiKeyRow, checkOrgKeyRole, hashKey, mintKey } from "../lib/api-keys.ts";
+import { audit } from "../lib/admin.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin } from "../lib/scope.ts";
 import { isInstanceAdmin, requireAuth } from "../middleware/auth.ts";
@@ -67,8 +68,9 @@ export function registerApiKeyRoutes(v1: App, deps: AppDeps): void {
 			.returning();
 		return { row: row!, secret };
 	};
+	// Keys the CLI signs in with expire after 90 days: `yard login` again then (Eye of Horus's CLI tokens last a day at most).
 	deps.mintApiKey = async (input) => {
-		const { row, secret } = await mint({ kind: "user", orgId: null, role: null, expiresAt: null, ...input });
+		const { row, secret } = await mint({ kind: "user", orgId: null, role: null, expiresAt: new Date(Date.now() + 90 * 86_400_000), ...input });
 		return { id: row.id, secret };
 	};
 
@@ -105,6 +107,7 @@ export function registerApiKeyRoutes(v1: App, deps: AppDeps): void {
 		const body = c.req.valid("json");
 		if (body.scopes.includes("admin") && !isInstanceAdmin(auth, deps.env)) throw new RequestError(403, "forbidden", "Only instance admins can create keys with the admin scope.");
 		const { row, secret } = await mint({ kind: "user", userId: auth.user.id, orgId: null, name: body.name, scopes: body.scopes, role: null, expiresAt: expiry(body.expiresInDays) });
+		await audit(deps, c, { actorId: auth.user.id, action: "api_key.created", targetKind: "api_key", targetId: row.id, payload: { name: row.name, scopes: row.scopes } });
 		return c.json({ key: toDto(row, self(auth.user)), secret }, 200);
 	});
 
@@ -112,6 +115,7 @@ export function registerApiKeyRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c);
 		const row = await mine(auth.user.id, c.req.valid("param").id);
 		await db.update(apiKey).set({ revokedAt: new Date() }).where(eq(apiKey.id, row.id));
+		await audit(deps, c, { actorId: auth.user.id, action: "api_key.revoked", targetKind: "api_key", targetId: row.id });
 		return c.json({ ok: true as const }, 200);
 	});
 
@@ -119,6 +123,7 @@ export function registerApiKeyRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c);
 		const row = await mine(auth.user.id, c.req.valid("param").id);
 		const { next, secret } = await rotate(row, c.req.valid("json").graceHours);
+		await audit(deps, c, { actorId: auth.user.id, action: "api_key.rotated", targetKind: "api_key", targetId: row.id });
 		return c.json({ key: toDto(next, self(auth.user)), secret }, 200);
 	});
 
@@ -134,6 +139,7 @@ export function registerApiKeyRoutes(v1: App, deps: AppDeps): void {
 		if (body.scopes.includes("admin")) throw new RequestError(400, "invalid_request", "Organization keys cannot have the admin scope.");
 		checkOrgKeyRole(scope.role, body.role);
 		const { row, secret } = await mint({ kind: "org", userId: scope.auth.user.id, orgId: scope.org.id, name: body.name, scopes: body.scopes, role: body.role, expiresAt: expiry(body.expiresInDays) });
+		await audit(deps, c, { actorId: scope.auth.user.id, action: "api_key.created", targetKind: "api_key", targetId: row.id, payload: { name: row.name, scopes: row.scopes, org: scope.org.id } });
 		return c.json({ key: toDto(row, self(scope.auth.user)), secret }, 200);
 	});
 
@@ -142,6 +148,7 @@ export function registerApiKeyRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireOrgAdmin(c, params.org);
 		const row = await ofOrg(scope.org.id, params.id);
 		await db.update(apiKey).set({ revokedAt: new Date() }).where(eq(apiKey.id, row.id));
+		await audit(deps, c, { actorId: scope.auth.user.id, action: "api_key.revoked", targetKind: "api_key", targetId: row.id });
 		return c.json({ ok: true as const }, 200);
 	});
 

@@ -32,8 +32,14 @@ const scopeOf = (where: StorageScope) => (typeof where === "string" ? { orgId: w
 /** Where a registry bucket's secret key is sealed. */
 export const bucketSecret = (row: Pick<BucketRow, "id" | "scope" | "orgId">) => ({ scope: row.scope === "org" ? ("org" as const) : ("instance" as const), owner: row.scope === "org" ? row.orgId! : "storage", name: `bucket:${row.id}` });
 
+/**
+ * How long a runner's sync URLs live. A move between buckets waits this long (plus a little) before its final copy,
+ * so no URL handed out before the move can still write to the old bucket afterwards.
+ */
+export const RUNNER_URL_SECONDS = 900;
+
 /** While a workspace moves between buckets, signed URLs live this long at most. */
-const MIGRATING_URL_SECONDS = 120;
+export const MIGRATING_URL_SECONDS = 120;
 
 const unescapeXml = (text: string) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 
@@ -197,6 +203,17 @@ export class Storage {
 		return bucket ? presign(bucket, { method, key, expiresIn: lifetime }) : null;
 	}
 
+	/**
+	 * Signs in the bucket a thing was put in, by its id (an upload started before its workspace moved to another
+	 * bucket is read from the one it went to). Without an id, as `sign`.
+	 */
+	async signFrom(bucketId: string | null, where: StorageScope, method: "GET" | "PUT" | "DELETE", key: string, expiresIn = 900): Promise<string | null> {
+		if (!bucketId) return this.sign(where, method, key, expiresIn);
+		const [row] = await this.db.select().from(storageBucket).where(eq(storageBucket.id, bucketId));
+		const bucket = row ? await this.configOf(row) : null;
+		return bucket ? presign(bucket, { method, key, expiresIn }) : null;
+	}
+
 	/** Signs against one given bucket (moving a workspace between buckets). */
 	signIn(bucket: BucketConfig, method: "GET" | "PUT" | "DELETE", key: string, expiresIn = 300): string {
 		return presign(bucket, { method, key, expiresIn });
@@ -213,7 +230,8 @@ export class Storage {
 			if (!res.ok) throw new Error(`listing the bucket failed with ${res.status}`);
 			const xml = await res.text();
 			for (const m of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) found.push(unescapeXml(m[1]!));
-			token = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/)?.[1] : undefined;
+			const next = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/)?.[1] : undefined;
+			token = next ? unescapeXml(next) : undefined;
 		} while (token);
 		return found;
 	}

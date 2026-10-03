@@ -109,7 +109,10 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 
 		async fetch(req, srv) {
 			const url = new URL(req.url);
-			const ip = srv.requestIP(req)?.address ?? "unknown";
+			const peer = srv.requestIP(req)?.address ?? "unknown";
+			// Behind the operator's proxy on this machine every request comes from loopback: the client is the first forwarded hop.
+			const loopback = peer === "127.0.0.1" || peer === "::1" || peer === "::ffff:127.0.0.1";
+			const ip = (loopback && req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()) || peer;
 			const origin = req.headers.get("origin");
 			if (limited(ip)) return new Response("slow down", { status: 429 });
 

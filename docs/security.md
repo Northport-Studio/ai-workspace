@@ -57,8 +57,17 @@ viewer, a member and an admin. A new route without an entry fails the test.
   `admin` for `/v1/admin`, only on an instance admin's personal key), and a
   deny-list no key passes: managing keys, the session and password, passkeys
   and two-step settings, agent sign-ins, connecting GitHub, approving a CLI
-  sign-in, claiming the instance. A leaked key cannot make itself permanent
-  or take the account over.
+  sign-in, claiming the instance, accepting invites; and no writes to who
+  belongs to an org or a workspace (members, invites, sharing), to storage
+  credentials and buckets, to hosters, to people on `/v1/admin/users`, or
+  deleting an org. A leaked key cannot make itself permanent, keep access
+  through someone it invited, move files elsewhere, or take the account over.
+- Keys the CLI signs in with expire after 90 days. A CLI sign-in nobody
+  finished is swept: its row goes and a key that was approved but never
+  picked up is revoked. An admin's "sign out everywhere" and disabling a
+  person revoke their keys too. Creating, rotating and revoking keys, and
+  approving a CLI sign-in, are in the audit log; audit payloads drop fields
+  named like secrets and anything shaped like a token (Yard's own included).
 - A key acts as its owner (an org key as the admin who made it) with the
   role that person has now, so it never keeps what its owner lost. An org
   key reaches only its organization (404 elsewhere) and none of the person's

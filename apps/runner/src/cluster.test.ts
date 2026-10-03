@@ -64,6 +64,23 @@ describe("several API processes", () => {
 		expect(res.status).toBe(403);
 	});
 
+	test("a machine held on one process is let in when an admin approves it on another", async () => {
+		const { copyFileSync } = await import("node:fs");
+		const { join } = await import("node:path");
+		const { createTestRunner } = await import("./testing/harness.ts");
+		const { runnerId: id, token, test: original } = await stack.startRunner(alex, orgId, "moving-cluster");
+		await original.stop();
+		await until(() => !stack.api.deps.links.isLocal(id), 5000, "the first machine to go");
+		const moved = createTestRunner();
+		copyFileSync(join(original.dataDir, "device.key"), join(moved.dataDir, "device.key"));
+		moved.runner.deviceOverride = { machineId: "elsewhere", hostname: "elsewhere" };
+		const link = moved.runner.connect(stack.url, token, { backoffMinMs: 40 });
+		await until(() => link.pendingApproval, 5000, "the new machine to be held on the first process");
+		expect((await onOther(`/v1/orgs/${orgId}/runners/${id}/device/approve`, { method: "POST", json: {} })).status).toBe(200);
+		await until(() => link.connected, 5000, "the held connection to be let in on the first process");
+		await moved.stop();
+	});
+
 	test("when the process holding the runner lets it go, the others stop forwarding to it", async () => {
 		stack.api.deps.links.drop(runnerId, "test");
 		await until(() => !other.deps.links.isOnline(runnerId) || other.deps.links.isLocal(runnerId), 5000, "the other process to hear the runner left");

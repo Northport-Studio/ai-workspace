@@ -49,7 +49,7 @@ export const AdminRunner = Runner.extend({ org: z.object({ id: z.string(), name:
 
 export const AiUsageGroup = z.enum(["org", "user", "provider", "model", "day"]);
 export const AiUsageRow = z
-	.object({ key: z.string(), label: z.string(), turns: z.number().int(), inputTokens: z.number(), outputTokens: z.number(), costUsd: z.number().nullable(), errors: z.number().int() })
+	.object({ key: z.string(), label: z.string(), turns: z.number().int(), inputTokens: z.number(), outputTokens: z.number(), cacheReadTokens: z.number(), cacheWriteTokens: z.number(), costUsd: z.number().nullable(), errors: z.number().int() })
 	.meta({ id: "AiUsageRow" });
 
 export const EmailEventDto = z

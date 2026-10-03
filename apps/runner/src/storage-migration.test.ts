@@ -33,6 +33,7 @@ beforeAll(async () => {
 	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Asset library", runnerId } })).id;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 10_000, "workspace");
 	stack.api.deps.storageMoves.drainMs = 300;
+	stack.api.deps.storageMoves.pauseMs = 200;
 });
 afterAll(async () => {
 	await stack.stop();

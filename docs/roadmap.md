@@ -222,6 +222,19 @@ what is still open.
 - **Integrations** (Luma and the like) — agents can say one is missing and
   offer to suggest it; there is no integration settings page yet.
 
+### Left open after checking against Eye of Horus
+
+- Sessions a person can list and revoke (keys survive a password change
+  today; an admin's "sign out everywhere" does revoke them).
+- The CLI sign-in page showing where the request came from (address, time),
+  against device-code phishing.
+- Estimated cost for agents that report none (Codex), and AI budgets.
+- A terminal opened on a runner's own address stays open after its person
+  loses access (checked when it opens, as through the relay).
+- Copying objects between buckets reads each one whole into memory (a
+  presigned PUT needs its length); files deleted during a move are not
+  deleted in the new bucket.
+
 ### Later: worth taking from Eye of Horus
 
 Smaller things Eye of Horus has that Yard lacks, each described in

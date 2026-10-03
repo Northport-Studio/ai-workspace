@@ -1,8 +1,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { Feedback, FeedbackBody } from "@yard/shared/contract";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { chat, chatMessage, feedback, orgMember, user } from "../db/schema/index.ts";
+import { chat, chatMessage, container, feedback, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
@@ -45,20 +45,27 @@ export function registerFeedbackRoutes(v1: App, deps: AppDeps): void {
 			const { orgId, workspaceId: ctxWs, containerId, ...rest } = body.context;
 			const path = rest.path?.split(/[?#]/)[0];
 			const ws = ctxWs && (await workspaceAccess(db, auth.user.id, ctxWs)) ? ctxWs : undefined;
+			// A project id is kept only when it is a project of that workspace.
+			const ctr = ws && containerId ? (await db.select({ id: container.id }).from(container).where(and(eq(container.id, containerId), eq(container.workspaceId, ws))))[0] : undefined;
 			const inOrg = orgId ? (await db.select({ id: orgMember.orgId }).from(orgMember).where(and(eq(orgMember.orgId, orgId), eq(orgMember.userId, auth.user.id))))[0] : undefined;
-			context = { ...rest, ...(path ? { path } : {}), ...(inOrg ? { orgId } : {}), ...(ws ? { workspaceId: ws, ...(containerId ? { containerId } : {}) } : {}) };
+			context = { ...rest, ...(path ? { path } : {}), ...(inOrg ? { orgId } : {}), ...(ws ? { workspaceId: ws, ...(ctr ? { containerId: ctr.id } : {}) } : {}) };
 			if (!workspaceId && ws) workspaceId = ws;
 		}
 		const [row] = await db.insert(feedback).values({ userId: auth.user.id, kind: body.kind, title: body.title, body: body.body, workspaceId, chatId, messageId, context }).returning();
 		if (messageId) {
-			// The card then shows "sent" for everyone looking at that message, after a reload too.
-			const [message] = await db.select({ meta: chatMessage.meta }).from(chatMessage).where(eq(chatMessage.id, messageId));
-			const meta = message?.meta ?? {};
-			await db.update(chatMessage).set({ meta: { ...meta, feedbackSent: [...(meta.feedbackSent ?? []), row!.id] } }).where(eq(chatMessage.id, messageId));
+			// The card then shows "sent" for everyone looking at that message, after a reload too. Appended in one statement,
+			// so two people sending at once both stay on the list.
+			await db
+				.update(chatMessage)
+				.set({ meta: sql`jsonb_set(coalesce(${chatMessage.meta}, '{}'::jsonb), '{feedbackSent}', coalesce(${chatMessage.meta}->'feedbackSent', '[]'::jsonb) || to_jsonb(${row!.id}::text))` })
+				.where(eq(chatMessage.id, messageId));
 		}
 		if (env.FEEDBACK_WEBHOOK_URL) {
-			const text = `${body.kind === "feature" ? "Feature request" : body.kind === "bug" ? "Problem" : "Feedback"} from ${auth.user.name} <${auth.user.email}>: ${body.title}${body.body ? `\n\n${body.body}` : ""}`;
-			void fetch(env.FEEDBACK_WEBHOOK_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, content: text, feedback: { id: row!.id, kind: body.kind, title: body.title, body: body.body, from: auth.user.email } }), signal: AbortSignal.timeout(10_000) }).catch((err) =>
+			// What a person typed must not ping a channel: Slack's <!channel>/<@U…> and @everyone/@here lose their meaning,
+			// and Discord is told to resolve no mentions at all.
+			const quiet = (t: string) => t.replace(/<([!@#])/g, "‹$1").replace(/@(everyone|here|channel)\b/gi, "@\u200b$1");
+			const text = quiet(`${body.kind === "feature" ? "Feature request" : body.kind === "bug" ? "Problem" : "Feedback"} from ${auth.user.name} <${auth.user.email}>: ${body.title}${body.body ? `\n\n${body.body}` : ""}`);
+			void fetch(env.FEEDBACK_WEBHOOK_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, content: text, allowed_mentions: { parse: [] }, feedback: { id: row!.id, kind: body.kind, title: body.title, body: body.body, from: auth.user.email } }), signal: AbortSignal.timeout(10_000) }).catch((err) =>
 				console.error(JSON.stringify({ tag: "feedback_forward_failed", error: String(err) })),
 			);
 		}

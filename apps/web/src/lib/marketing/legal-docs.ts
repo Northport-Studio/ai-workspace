@@ -44,6 +44,7 @@ md.core.ruler.push("heading_anchor", (state) => {
 
 /** The small part of YAML the front matter uses: `key: value` scalars and one-level `- item` lists. */
 function parseFrontMatter(source: string, file: string): { data: Record<string, string | string[]>; body: string } {
+	source = source.replace(/\r\n/g, "\n");
 	const match = source.match(/^---\n([\s\S]*?)\n---\n?/);
 	if (!match) throw new Error(`${file}: no front matter`);
 	const data: Record<string, string | string[]> = {};
@@ -90,13 +91,15 @@ function read(path: string, source: string): LegalDoc {
 	if (`${slug}.md` !== file) throw new Error(`${file}: slug \`${slug}\` does not match the file name`);
 	const effective = text("effective");
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(effective)) throw new Error(`${file}: effective must be YYYY-MM-DD`);
+	const version = Number(text("version"));
+	if (!Number.isInteger(version) || version < 1) throw new Error(`${file}: version must be a whole number from 1`);
 	const summary = data.summary;
 	return {
 		slug,
 		title: text("title"),
 		description: fill(text("description"), file),
 		effective,
-		version: Number(text("version")),
+		version,
 		summary: Array.isArray(summary) ? summary.map((s) => md.renderInline(fill(s, file))) : [],
 		html: md.render(fill(body, file)),
 	};

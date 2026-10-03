@@ -46,7 +46,7 @@ function transportFor(env: Env, fetcher: typeof fetch): Deliver | null {
  * Postmark's email API. Opens and links are not tracked: the mail holds codes
  * and invite links, which link tracking would rewrite. A refusal (an
  * `ErrorCode` such as 300 invalid address or 406 inactive recipient) is not
- * retried; a 5xx or a timeout is, once.
+ * retried; a 5xx, a 429 or a timeout is, once.
  */
 function postmark(env: Env, from: string, fetcher: typeof fetch): Deliver {
 	const token = env.POSTMARK_SERVER_TOKEN;
@@ -71,7 +71,8 @@ function postmark(env: Env, from: string, fetcher: typeof fetch): Deliver {
 			const body = JSON.parse(text) as { ErrorCode?: number; Message?: string };
 			if (body.ErrorCode !== undefined) detail = `${body.ErrorCode}: ${body.Message ?? ""}`;
 		} catch {}
-		return { retry: res.status >= 500, error: `Postmark answered ${res.status} (${detail})` };
+		// 5xx and 429 (Postmark's rate limit) are worth one more try; anything else is a refusal.
+		return { retry: res.status >= 500 || res.status === 429, error: `Postmark answered ${res.status} (${detail})` };
 	};
 	return async (message) => {
 		let result = await attempt(message);

@@ -25,6 +25,8 @@ const remove = createRoute({ method: "delete", path: "/comments/{id}", tags, sum
 
 type ThreadRow = typeof commentThread.$inferSelect;
 
+const MAX_MENTIONS = 10;
+
 /**
  * Comments on canvas blocks and on passages of specs and notes. Anyone who
  * can see the workspace reads them; people who can edit it write them.
@@ -68,7 +70,11 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 	const tell = async (scope: WorkspaceScope, row: ThreadRow, authorId: string, body: string, isReply: boolean) => {
 		const members = await db.select({ id: user.id, name: user.name, email: user.email }).from(orgMember).innerJoin(user, eq(user.id, orgMember.userId)).where(eq(orgMember.orgId, scope.org.id));
 		const mentioned = new Set(mentionsIn(body));
-		const to = new Set(members.filter((m) => mentioned.has(m.email.toLowerCase()) || mentioned.has(m.name.split(/\s+/)[0]!.toLowerCase())).map((m) => m.id));
+		// `@email` names one person. `@first-name` only when exactly one member is called that: "@anna" in an org with
+		// two Annas tells neither (write the email then). At most ten people per comment, as Eye of Horus does.
+		const first = (m: { name: string }) => m.name.split(/\s+/)[0]!.toLowerCase();
+		const unique = (word: string) => members.filter((m) => first(m) === word).length === 1;
+		const to = new Set(members.filter((m) => mentioned.has(m.email.toLowerCase()) || (mentioned.has(first(m)) && unique(first(m)))).slice(0, MAX_MENTIONS).map((m) => m.id));
 		if (isReply) for (const r of await db.selectDistinct({ id: comment.userId }).from(comment).where(eq(comment.threadId, row.id))) if (r.id) to.add(r.id);
 		to.delete(authorId);
 		if (to.size === 0) return;

@@ -64,6 +64,8 @@ interface PendingUpload {
 	root: RootRef;
 	path: string;
 	key: string | null;
+	/** The bucket the browser was told to upload into: the workspace may move to another before it is finished. */
+	bucketId: string | null;
 	size: number;
 	expiresAt: number;
 }
@@ -145,7 +147,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		if (!signed && body.size > UPLOAD_RELAY_MAX_BYTES) {
 			throw new RequestError(413, "too_large", "Without a storage bucket, files can be at most 25 MB. Connect a bucket in Settings → Storage for larger files.");
 		}
-		uploads.set(id, { workspaceId: scope.workspace.id, orgId: scope.org.id, userId: scope.auth.user.id, root: rootFor(scope.workspace.id, container), path, key: signed ? key : null, size: body.size, expiresAt: Date.now() + 3600_000 });
+		uploads.set(id, { workspaceId: scope.workspace.id, orgId: scope.org.id, userId: scope.auth.user.id, root: rootFor(scope.workspace.id, container), path, key: signed ? key : null, bucketId: scope.workspace.storageBucketId, size: body.size, expiresAt: Date.now() + 3600_000 });
 		return c.json(
 			{ id, mode: signed ? ("bucket" as const) : ("relay" as const), url: signed ?? `${deps.env.PUBLIC_API_URL}/v1/workspaces/${scope.workspace.id}/uploads/${id}/content`, path },
 			200,
@@ -173,7 +175,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const upload = uploads.get(id);
 		if (!upload || upload.workspaceId !== scope.workspace.id || upload.userId !== scope.auth.user.id || !upload.key) throw new RequestError(404, "upload_not_found");
 		const runnerId = requireLive(scope, (rid) => links.isOnline(rid));
-		const url = await storage.sign({ orgId: upload.orgId, workspaceId: upload.workspaceId }, "GET", upload.key, 900);
+		const url = await storage.signFrom(upload.bucketId, { orgId: upload.orgId, workspaceId: upload.workspaceId }, "GET", upload.key, 900);
 		if (!url) throw new RequestError(409, "storage_required", "Storage is not configured.");
 		const pulled = await links.call(runnerId, "storage.pull", { root: upload.root, path: upload.path, url }, { timeoutMs: 10 * 60_000 });
 		uploads.delete(id);

@@ -57,5 +57,6 @@ export const EditCommentBody = z.object({ body: Body }).meta({ id: "EditCommentB
 
 /** `@Name` and `@name@example.com` in a comment: who to tell. */
 export function mentionsIn(text: string): string[] {
-	return [...text.matchAll(/(^|\s)@([\w.+-]+@[\w-]+\.[\w.-]+|[A-Za-zÀ-ÿ][\w-]*)/g)].map((m) => m[2]!.toLowerCase());
+	// An address ends at a letter or digit: "@bob@x.com." means bob@x.com.
+	return [...text.matchAll(/(^|\s)@([\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z0-9]+|[A-Za-zÀ-ÿ][\w-]*)/g)].map((m) => m[2]!.toLowerCase());
 }

@@ -90,7 +90,7 @@
 						<button type="button" class="rounded-[7px] border border-line-2 px-[9px] py-[4px] text-[12px] text-fg hover:bg-hover" disabled={form.storage.busy} onclick={() => void form.storage.move(choice.id)}>{choice.name}</button>
 					{/each}
 				</div>
-				<span class="text-[11.5px] text-fg-5">The files are copied, then the workspace switches over; uploads pause for a minute or two at the end. The old copy is kept.</span>
+				<span class="text-[11.5px] text-fg-5">The files are copied, then the workspace switches over; a move takes at least a quarter of an hour, and uploads pause for about two minutes at the end. The old copy is kept.</span>
 			{/if}
 			{#if form.storage.error}<span class="text-red-text">{form.storage.error}</span>{/if}
 		</div>

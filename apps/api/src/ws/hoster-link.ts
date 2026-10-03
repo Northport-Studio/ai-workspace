@@ -82,6 +82,12 @@ export function hosterLinkRoute(deps: AppDeps): WsRoute<Data> {
 				if (message.type !== "hello") return ws.close(LinkCloseCode.helloInvalid, "expected hello");
 				if (message.protocol !== HOSTER_PROTOCOL_VERSION) return ws.close(LinkCloseCode.versionMismatch, `protocol ${HOSTER_PROTOCOL_VERSION} required`);
 				if (!message.device) return ws.close(LinkCloseCode.helloInvalid, "a hoster must prove its device");
+				// A domain name, lowercased; never the app's own domain or a parent of it (apps there could read its cookies).
+				const domain = message.domain.toLowerCase();
+				const own = [deps.env.PUBLIC_API_URL, deps.env.PUBLIC_WEB_URL].map((u) => new URL(u).hostname);
+				if (!/^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$|^localhost$/.test(domain) || (domain !== "localhost" && own.some((h) => h === domain || h.endsWith(`.${domain}`) || (deps.env.COOKIE_DOMAIN && deps.env.COOKIE_DOMAIN.replace(/^\./, "").endsWith(domain)))))
+					return ws.close(LinkCloseCode.helloInvalid, "the hoster's domain must be a domain of its own, not the app's or a parent of it");
+				message.domain = domain;
 				data.hello = message;
 				data.nonce = randomToken(24);
 				return send(ws, { type: "challenge", nonce: data.nonce });

@@ -19,6 +19,9 @@ import type { BusMessage, ClusterBus } from "./bus.ts";
 import { MemoryBus, PgBus } from "./bus.ts";
 
 const HEARTBEAT_MS = 10_000;
+/** An internal call older than this is refused, so a captured one cannot be replayed later. */
+const INTERNAL_CALL_MAX_AGE_MS = 30_000;
+const memoryLocks = new Map<string, Set<string>>();
 const STALE_MS = 30_000;
 
 export class Cluster {
@@ -57,6 +60,9 @@ export class Cluster {
 				.onConflictDoUpdate({ target: apiInstance.id, set: { heartbeatAt: new Date() } })
 				.catch(() => {});
 			await this.db.delete(apiInstance).where(lt(apiInstance.heartbeatAt, new Date(Date.now() - 10 * STALE_MS))).catch(() => {});
+			// A process that stopped answering (crashed) holds no runner any more: stop routing to it.
+			const alive = new Set((await this.db.select({ id: apiInstance.id }).from(apiInstance).where(gt(apiInstance.heartbeatAt, new Date(Date.now() - STALE_MS))).catch(() => [])).map((r) => r.id));
+			for (const [runnerId, instanceId] of this.remoteRunners) if (!alive.has(instanceId)) this.remoteRunners.delete(runnerId);
 		};
 		await beat();
 		this.heartbeat = setInterval(() => void beat(), HEARTBEAT_MS);
@@ -111,8 +117,15 @@ export class Cluster {
 		return createHmac("sha256", this.key).update(body).digest("hex");
 	}
 
+	/** A signed internal call that is recent (its `at` within 30 s). */
 	verify(body: string, signature: string | null | undefined): boolean {
 		if (!signature) return false;
+		try {
+			const at = Number((JSON.parse(body) as { at?: number }).at);
+			if (!Number.isFinite(at) || Math.abs(Date.now() - at) > INTERNAL_CALL_MAX_AGE_MS) return false;
+		} catch {
+			return false;
+		}
 		const expected = Buffer.from(this.sign(body), "hex");
 		const given = Buffer.from(signature, "hex");
 		return given.length === expected.length && timingSafeEqual(given, expected);
@@ -122,24 +135,43 @@ export class Cluster {
 	async forward(instanceId: string, runnerId: string, method: string, params: unknown, timeoutMs: number): Promise<unknown> {
 		const [target] = await this.db.select().from(apiInstance).where(eq(apiInstance.id, instanceId));
 		if (!target) throw Object.assign(new Error("The API process that holds this runner is gone."), { code: "runner_offline" });
-		const body = JSON.stringify({ runnerId, method, params, timeoutMs });
-		const res = await fetch(`${target.internalUrl}/internal/runner-call`, { method: "POST", headers: { "content-type": "application/json", "x-yard-internal": this.sign(body) }, body, signal: AbortSignal.timeout(timeoutMs + 5_000) });
+		const body = JSON.stringify({ runnerId, method, params, timeoutMs, at: Date.now() });
+		let res: Response;
+		try {
+			res = await fetch(`${target.internalUrl}/internal/runner-call`, { method: "POST", headers: { "content-type": "application/json", "x-yard-internal": this.sign(body) }, body, signal: AbortSignal.timeout(timeoutMs + 5_000) });
+		} catch (err) {
+			// The process is unreachable: until it says otherwise, it holds nothing.
+			if (this.remoteRunners.get(runnerId) === instanceId) this.remoteRunners.delete(runnerId);
+			throw Object.assign(new Error("The API process that holds this runner did not answer."), { code: "runner_offline", cause: err });
+		}
 		const answer = (await res.json()) as { ok: boolean; result?: unknown; code?: string; message?: string };
 		if (!answer.ok) throw Object.assign(new Error(answer.message ?? "The runner call failed."), { code: answer.code ?? "runner_error" });
 		return answer.result;
 	}
 
-	/** Runs `job` only on the process holding the advisory lock for `name` (always, with CLUSTER off). */
+	/**
+	 * Runs `job` only on the process that gets the lock for `name` (always, with CLUSTER off). On Postgres the lock is
+	 * transaction-scoped, so it is held by the one connection running that transaction and goes with it, whatever
+	 * happens (a session lock taken and released through a pool can be released on the wrong connection and stay).
+	 */
 	async leader(name: string, job: () => Promise<void>): Promise<void> {
 		if (!this.enabled) return job();
-		const id = createHash("sha256").update(`yard-job:${name}`).digest().readInt32BE(0);
-		const result = (await this.db.execute(sql`select pg_try_advisory_lock(${id}) as ok`)) as unknown as { rows?: { ok: boolean }[] } | { ok: boolean }[];
-		const ok = Array.isArray(result) ? result[0]?.ok : result.rows?.[0]?.ok;
-		if (!ok) return;
-		try {
-			await job();
-		} finally {
-			await this.db.execute(sql`select pg_advisory_unlock(${id})`).catch(() => {});
+		if (this.env.CLUSTER === "memory") {
+			const held = memoryLocks.get(this.env.CLUSTER_GROUP) ?? new Set<string>();
+			memoryLocks.set(this.env.CLUSTER_GROUP, held);
+			if (held.has(name)) return;
+			held.add(name);
+			try {
+				return await job();
+			} finally {
+				held.delete(name);
+			}
 		}
+		const id = createHash("sha256").update(`yard-job:${name}`).digest().readInt32BE(0);
+		await this.db.transaction(async (tx) => {
+			const result = (await tx.execute(sql`select pg_try_advisory_xact_lock(${id}) as ok`)) as unknown as { rows?: { ok: boolean }[] } | { ok: boolean }[];
+			const ok = Array.isArray(result) ? result[0]?.ok : result.rows?.[0]?.ok;
+			if (ok) await job();
+		});
 	}
 }

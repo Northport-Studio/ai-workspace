@@ -72,8 +72,10 @@ export const codex: AgentAdapter = {
 			}
 		} else if (type === "turn.completed") {
 			state.sawResult = true;
-			const usage = msg.usage as { input_tokens?: number; output_tokens?: number } | undefined;
-			if (usage) events.push({ type: "usage", inputTokens: usage.input_tokens, outputTokens: usage.output_tokens });
+			const usage = msg.usage as { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number } | undefined;
+			// Codex counts cached tokens inside `input_tokens`: they are taken out so input means the same for every agent.
+			const cached = usage?.cached_input_tokens ?? 0;
+			if (usage) events.push({ type: "usage", inputTokens: usage.input_tokens === undefined ? undefined : Math.max(0, usage.input_tokens - cached), outputTokens: usage.output_tokens, cacheReadTokens: cached || undefined });
 		} else if (type === "turn.failed" || type === "error") {
 			const text = String((msg.error as { message?: string })?.message ?? msg.message ?? "The agent reported an error.");
 			events.push({ type: "error", message: text, auth: codex.isAuthError(text) });

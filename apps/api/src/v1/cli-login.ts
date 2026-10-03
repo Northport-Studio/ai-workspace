@@ -1,10 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, randomToken, RequestError, sha256Hex } from "@yard/shared";
 import { CliLoginPoll, CliLoginRequest, CliLoginStart, CliLoginStartBody, Ok } from "@yard/shared/contract";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, lt } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { apiKey, cliLogin } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { audit } from "../lib/admin.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { clientIp, isInstanceAdmin, requireAuth } from "../middleware/auth.ts";
 
@@ -47,8 +48,22 @@ export function registerCliLoginRoutes(v1: App, deps: AppDeps): void {
 		return row;
 	};
 
+	/**
+	 * Sign-ins nobody finished: the row goes, and a key that was approved but never picked up is revoked and its
+	 * sealed copy deleted, so it cannot linger.
+	 */
+	const sweep = async () => {
+		const stale = await db.select().from(cliLogin).where(lt(cliLogin.expiresAt, new Date(Date.now() - 5 * 60_000)));
+		for (const row of stale) {
+			if (row.keyId && !row.pickedUpAt) await db.update(apiKey).set({ revokedAt: new Date() }).where(and(eq(apiKey.id, row.keyId), isNull(apiKey.revokedAt)));
+			await secrets.delete("instance", row.id, SECRET_NAME).catch(() => {});
+			await db.delete(cliLogin).where(eq(cliLogin.id, row.id));
+		}
+	};
+
 	v1.openapi(start, async (c) => {
 		await limiter.hit(`cli-login:${clientIp(c)}`, { max: 20, windowMs: 3600_000 });
+		void sweep().catch(() => {});
 		const body = c.req.valid("json");
 		const code = newCode();
 		const deviceToken = randomToken(32);
@@ -58,6 +73,7 @@ export function registerCliLoginRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(poll, async (c) => {
+		await limiter.hit(`cli-poll:${clientIp(c)}`, { max: 240, windowMs: 10 * 60_000 });
 		const [row] = await db.select().from(cliLogin).where(eq(cliLogin.deviceTokenHash, await sha256Hex(c.req.valid("json").deviceToken)));
 		if (!row) throw notFound("not_found");
 		const status = statusOf(row);
@@ -85,6 +101,7 @@ export function registerCliLoginRoutes(v1: App, deps: AppDeps): void {
 		const scopes = row.scopes.filter((s) => s !== "admin" || isInstanceAdmin(auth, env));
 		const minted = await deps.mintApiKey({ userId: auth.user.id, name: `yard CLI on ${row.hostname}`, scopes });
 		await secrets.put("instance", row.id, SECRET_NAME, minted.secret);
+		await audit(deps, c, { actorId: auth.user.id, action: "cli_login.approved", targetKind: "api_key", targetId: minted.id, payload: { hostname: row.hostname, scopes } });
 		const [done] = await db.update(cliLogin).set({ approvedAt: new Date(), userId: auth.user.id, keyId: minted.id }).where(and(eq(cliLogin.id, row.id), isNull(cliLogin.approvedAt), isNull(cliLogin.deniedAt))).returning();
 		if (!done) {
 			await db.update(apiKey).set({ revokedAt: new Date() }).where(eq(apiKey.id, minted.id));

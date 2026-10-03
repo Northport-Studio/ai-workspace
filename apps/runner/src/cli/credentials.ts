@@ -70,7 +70,9 @@ export async function saveLogin(exec: HostExec, apiUrl: string, secret: string, 
 	const tool = await keychain(exec);
 	let store: Profile["store"] = "file";
 	if (tool === "security") {
-		const res = await exec(["security", "add-generic-password", "-U", "-s", SERVICE, "-a", apiUrl, "-w", secret]);
+		// `security -i` reads the command from stdin: the key never appears in the process list, as `-w <key>` would.
+		const quote = (v: string) => `"${v.replace(/(["\\])/g, "\\$1")}"`;
+		const res = await exec(["security", "-i"], { stdin: `add-generic-password -U -s ${quote(SERVICE)} -a ${quote(apiUrl)} -w ${quote(secret)}\n` });
 		if (res.code === 0) store = "keychain";
 	} else if (tool === "secret-tool") {
 		const res = await exec(["secret-tool", "store", "--label=yard CLI", "service", SERVICE, "account", apiUrl], { stdin: secret });

@@ -68,12 +68,30 @@ instead of SQLite, an object store for workspace files, and email delivery
   that must be https except on loopback. The admin claim code follows the
   same idea.
 
+## Checked against it after the 2026-10-03 round
+
+The round's new parts were read side by side with Eye of Horus's code.
+Taken from it then: a wider deny-list for API keys (members, invites,
+sharing, storage and hoster credentials, admin user changes, as its CLI
+tokens have), expiring CLI keys, an audit log that redacts by field name,
+prompt-cache tokens counted apart and Codex's cached tokens taken out of its
+input (as its usage parser does), at most ten people per mention, and its
+Traefik lessons in [hoster.md](hoster.md). Where Yard went further than
+Eye of Horus: keys stored only as hashes, device pinning for runners and
+hosters, the console code for the first admin, direct runner domains,
+several API processes.
+
 ## Worth taking later
 
 - **Audit log** — `audit_event` with actor (user, admin, system, schedule),
   kind, target and a JSON payload whose token- and secret-like keys are
   redacted; an admin view and an org view.
-- **Sessions** — list your sessions with device and last use, revoke one.
+- **Sessions** — list your sessions with device and last use, revoke one
+  (and revoking all of them also revokes CLI tokens there).
+- **AI budgets and estimated cost** — Codex reports no cost; Eye of Horus
+  estimates one from a price table per model and stores cost as integer
+  micro-dollars; monthly budgets per org and per person with soft and hard
+  limits checked before a turn starts.
 - **A short-lived API token in terminals** — so agents and skills inside a
   box can call the API, with a fixed deny-list (no admin routes, no
   credential writes, cannot mint another token).

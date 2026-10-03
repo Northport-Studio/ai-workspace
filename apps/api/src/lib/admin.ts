@@ -5,7 +5,7 @@ import type { AppEnv } from "../app.ts";
 import { adminClaim, auditEvent, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { clientIp } from "../middleware/auth.ts";
-import { redact } from "./redact.ts";
+import { redactValue } from "./redact.ts";
 
 const CLAIM_TTL_MS = 10 * 60_000;
 const CLAIM_TRIES = 5;
@@ -84,6 +84,6 @@ export class AdminClaims {
 
 /** Records what an admin did. The payload is redacted. */
 export async function audit(deps: AppDeps, c: Context<AppEnv> | null, entry: { actorId: string | null; action: string; targetKind?: string; targetId?: string; payload?: Record<string, unknown> }): Promise<void> {
-	const payload = entry.payload ? (JSON.parse(redact(JSON.stringify(entry.payload))) as Record<string, unknown>) : null;
+	const payload = entry.payload ? (redactValue(entry.payload) as Record<string, unknown>) : null;
 	await deps.db.insert(auditEvent).values({ actorId: entry.actorId, action: entry.action, targetKind: entry.targetKind ?? null, targetId: entry.targetId ?? null, payload, ip: c ? clientIp(c) : null });
 }

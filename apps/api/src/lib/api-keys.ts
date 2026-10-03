@@ -89,13 +89,19 @@ export const keyAuth = (key: ApiKeyRow): ApiKeyAuth => ({ id: key.id, ownerKind:
 
 const match = (pattern: string, path: string): boolean => new RegExp(`^${pattern.replace(/\*/g, "[^/]+")}(/|$)`).test(path);
 
+/** A rule matches a path (with `*` for one segment), optionally only for one method or only the path itself. */
+type Rule = { method?: string; writes?: boolean; path: string; exact?: boolean };
+
 /**
  * Never with a key, whoever owns it: managing keys, the session and sign-in
- * settings, signing agents in, connecting GitHub, approving a CLI sign-in
- * and claiming the instance. A leaked key must not be able to make itself
- * permanent or take over the account.
+ * settings, signing agents in, connecting GitHub, approving a CLI sign-in,
+ * claiming the instance; and nothing that would let a leaked key outlive its
+ * revocation or move data elsewhere: who belongs to an org or a workspace
+ * (members, invites, sharing), storage credentials and buckets, hoster
+ * tokens, changing people as an instance admin, deleting an org. (Eye of
+ * Horus's CLI tokens have the same kind of list.)
  */
-const NEVER: { method?: string; path: string }[] = [
+const NEVER: Rule[] = [
 	{ path: "/v1/me/api-keys" },
 	{ path: "/v1/orgs/*/api-keys" },
 	{ method: "POST", path: "/v1/auth" },
@@ -110,10 +116,19 @@ const NEVER: { method?: string; path: string }[] = [
 	{ path: "/v1/github/pat" },
 	{ path: "/v1/cli/login" },
 	{ path: "/v1/admin/claim" },
+	{ path: "/v1/invites" },
+	{ writes: true, path: "/v1/orgs/*/invites" },
+	{ writes: true, path: "/v1/orgs/*/members" },
+	{ writes: true, path: "/v1/workspaces/*/share" },
+	{ writes: true, path: "/v1/orgs/*/storage" },
+	{ writes: true, path: "/v1/admin/storage" },
+	{ writes: true, path: "/v1/orgs/*/hosters" },
+	{ writes: true, path: "/v1/admin/users" },
+	{ method: "DELETE", path: "/v1/orgs/*", exact: true },
 ];
 
 /** A person's own things: an org key, which acts for an organization, does not reach them. */
-const PERSONAL: { method?: string; path: string; exact?: boolean }[] = [
+const PERSONAL: Rule[] = [
 	{ path: "/v1/auth" },
 	{ path: "/v1/me" },
 	{ path: "/v1/agent-accounts" },
@@ -128,7 +143,8 @@ const RUNNER_PATHS = ["/v1/orgs/*/runners", "/v1/admin/runners"];
 
 /** Null when the key may make this call, else the refusal. Role checks still follow in the route itself. */
 export function keyRefusal(key: ApiKeyAuth, isAdmin: boolean, method: string, path: string): RequestError | null {
-	const rule = (r: { method?: string; path: string; exact?: boolean }) => (!r.method || r.method === method) && (r.exact ? path === r.path : match(r.path, path));
+	const writing = method !== "GET" && method !== "HEAD";
+	const rule = (r: Rule) => (!r.method || r.method === method) && (!r.writes || writing) && (r.exact ? new RegExp(`^${r.path.replace(/\*/g, "[^/]+")}$`).test(path) : match(r.path, path));
 	if (NEVER.some(rule)) return new RequestError(403, "key_not_allowed", "This cannot be done with an API key. Sign in to the app to do it.");
 	if (key.ownerKind === "org" && PERSONAL.some(rule)) return new RequestError(403, "key_not_allowed", "An organization key cannot reach a person's own settings.");
 	// Signing the CLI out revokes the calling key itself, whatever it may otherwise do.

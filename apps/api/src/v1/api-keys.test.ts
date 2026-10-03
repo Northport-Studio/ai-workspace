@@ -63,6 +63,27 @@ describe("API keys", () => {
 		expect(row!.lastUsedAt).not.toBeNull();
 	});
 
+	test("a key cannot change who belongs, storage credentials, hosters, people as an admin, or delete an org", async () => {
+		const { secret } = await createKey(owner, "/v1/me/api-keys", { name: "full", scopes: ["read", "write", "runners"] });
+		const refused = async (method: string, path: string, json?: unknown) => {
+			const res = await withKey(secret, path, { method, json });
+			return [path, res.status, ((await res.json()) as { code: string }).code];
+		};
+		for (const [method, path, json] of [
+			["POST", `/v1/orgs/${orgId}/invites`, { role: "admin" }],
+			["PATCH", `/v1/orgs/${orgId}/members/${admin.id}`, { role: "owner" }],
+			["DELETE", `/v1/orgs/${orgId}/members/${admin.id}`],
+			["POST", "/v1/invites/whatever/accept", {}],
+			["PUT", `/v1/workspaces/${wsId}/share/members/${admin.id}`, { role: "owner" }],
+			["PUT", `/v1/orgs/${orgId}/storage`, { kind: "managed" }],
+			["POST", `/v1/orgs/${orgId}/storage/buckets`, { name: "x", provider: "r2", bucket: "xxx", accessKeyId: "a", secretAccessKey: "b" }],
+			["POST", `/v1/orgs/${orgId}/hosters`, { name: "preview-01" }],
+			["DELETE", `/v1/orgs/${orgId}`],
+		] as const) expect(await refused(method, path, json)).toEqual([path, 403, "key_not_allowed"]);
+		// Reading them is fine.
+		expect((await withKey(secret, `/v1/orgs/${orgId}/members`)).status).toBe(200);
+	});
+
 	test("a key does not reach another organization's workspace (404, as for a stranger)", async () => {
 		const { secret } = await createKey(owner, "/v1/me/api-keys", { name: "rw", scopes: ["read", "write"] });
 		const res = await withKey(secret, `/v1/workspaces/${otherWsId}`);

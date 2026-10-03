@@ -136,6 +136,19 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	if (cluster.enabled) {
 		links.elsewhere = { holder: (runnerId) => cluster.remoteRunners.get(runnerId), call: (instanceId, runnerId, method, params, timeoutMs) => cluster.forward(instanceId, runnerId, method, params, timeoutMs) };
 		links.onStatus((runnerId, online) => cluster.runnerLinked(runnerId, online));
+		// Removing a runner or rotating its token on one process closes its link on whichever process holds it.
+		const disconnectHere = links.disconnect.bind(links);
+		links.disconnect = (runnerId, reason) => {
+			disconnectHere(runnerId, reason);
+			void cluster.publish("runner.disconnect", { runnerId, reason });
+		};
+		cluster.on("runner.disconnect", (body, from) => from !== cluster.instanceId && disconnectHere((body as { runnerId: string }).runnerId, (body as { reason: string }).reason));
+		const hosterHere = deps.hosters.disconnect.bind(deps.hosters);
+		deps.hosters.disconnect = (hosterId, reason) => {
+			hosterHere(hosterId, reason);
+			void cluster.publish("hoster.disconnect", { hosterId, reason });
+		};
+		cluster.on("hoster.disconnect", (body, from) => from !== cluster.instanceId && hosterHere((body as { hosterId: string }).hosterId, (body as { reason: string }).reason));
 		deps.broker.relay = (channel, name, payload) => void cluster.publish("hub", { channel, name, payload });
 		cluster.on("hub", (body, from) => {
 			if (from === cluster.instanceId) return;

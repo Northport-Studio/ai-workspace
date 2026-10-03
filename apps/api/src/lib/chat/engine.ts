@@ -38,7 +38,7 @@ interface LiveTurn {
 	todos: AgentTodo[];
 	queuedPosition: number | null;
 	/** What the agent CLI reported it used, summed over the turn. */
-	usage: { inputTokens: number; outputTokens: number; costUsd: number | null };
+	usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; costUsd: number | null };
 	startedAt: number;
 	error: { message: string; auth: boolean } | null;
 	cancelled: boolean;
@@ -372,7 +372,7 @@ export class ChatEngine {
 
 	private async startTurn(row: ChatRow, item: QueueRow): Promise<void> {
 		const { db, links, rooms, agents, githubUsers } = this.deps;
-		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, blocks: [], partial: "", text: "", activity: [], todos: [], queuedPosition: null, usage: { inputTokens: 0, outputTokens: 0, costUsd: null }, startedAt: Date.now(), error: null, cancelled: false, finished: false };
+		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, blocks: [], partial: "", text: "", activity: [], todos: [], queuedPosition: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, startedAt: Date.now(), error: null, cancelled: false, finished: false };
 		const [sender] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.userId));
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
@@ -518,6 +518,8 @@ export class ChatEngine {
 			case "usage":
 				turn.usage.inputTokens += event.inputTokens ?? 0;
 				turn.usage.outputTokens += event.outputTokens ?? 0;
+				turn.usage.cacheReadTokens += event.cacheReadTokens ?? 0;
+				turn.usage.cacheWriteTokens += event.cacheWriteTokens ?? 0;
 				if (event.costUsd !== undefined) turn.usage.costUsd = (turn.usage.costUsd ?? 0) + event.costUsd;
 				return;
 			case "done":
@@ -582,6 +584,8 @@ export class ChatEngine {
 			accountKind: turn.agent.apiKey ? "key" : "signin",
 			inputTokens: Math.round(turn.usage.inputTokens),
 			outputTokens: Math.round(turn.usage.outputTokens),
+			cacheReadTokens: Math.round(turn.usage.cacheReadTokens),
+			cacheWriteTokens: Math.round(turn.usage.cacheWriteTokens),
 			costUsd: turn.usage.costUsd,
 			durationMs: Date.now() - turn.startedAt,
 			ok,

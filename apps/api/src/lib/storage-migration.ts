@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { storageBucket, storageMigration, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { BucketConfig } from "./s3-presign.ts";
-import { keys } from "./storage.ts";
+import { keys, MIGRATING_URL_SECONDS, RUNNER_URL_SECONDS } from "./storage.ts";
 
 export type MigrationRow = typeof storageMigration.$inferSelect;
 
@@ -19,8 +19,13 @@ export type MigrationRow = typeof storageMigration.$inferSelect;
  */
 export class StorageMigrations {
 	private readonly running = new Set<string>();
-	/** How long the catch-up waits for URLs handed out before it to expire. Tests shorten it. */
-	drainMs = 125_000;
+	/**
+	 * How long the catch-up waits for URLs handed out before it to expire: a runner's sync URLs live
+	 * `RUNNER_URL_SECONDS`, and the move may have started just after one was issued. Tests shorten it.
+	 */
+	drainMs = (RUNNER_URL_SECONDS + 10) * 1000;
+	/** How long the final pause waits for the short URLs handed out while the move ran (`MIGRATING_URL_SECONDS`). */
+	pauseMs = (MIGRATING_URL_SECONDS + 5) * 1000;
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -28,6 +33,11 @@ export class StorageMigrations {
 	async resume(): Promise<void> {
 		const rows = await this.deps.db.select().from(storageMigration).where(inArray(storageMigration.state, ["copying", "catchup"]));
 		for (const row of rows) void this.run(row);
+	}
+
+	/** One process runs a move (several API processes all resume at boot): the one that gets its lock. */
+	private run(row: MigrationRow): Promise<void> {
+		return this.deps.cluster.leader(`storage-move:${row.id}`, () => this.#run(row)).catch(() => {});
 	}
 
 	async current(workspaceId: string): Promise<MigrationRow | null> {
@@ -48,7 +58,7 @@ export class StorageMigrations {
 		return row!;
 	}
 
-	private async run(row: MigrationRow): Promise<void> {
+	async #run(row: MigrationRow): Promise<void> {
 		if (this.running.has(row.workspaceId)) return;
 		this.running.add(row.workspaceId);
 		const { db, storage } = this.deps;
@@ -64,10 +74,13 @@ export class StorageMigrations {
 
 			await set({ state: "copying" });
 			await this.copyAll(from, to, prefix, async (copied, total) => void (await set({ copied, total })));
+			// URLs handed out before the move live up to RUNNER_URL_SECONDS; uploads go on meanwhile, with short URLs.
+			const waited = Date.now() - row.startedAt.getTime();
+			if (waited < this.drainMs) await new Promise((resolve) => setTimeout(resolve, this.drainMs - waited));
 
-			// Final catch-up: no new upload URLs; wait out the ones already handed out; copy what changed meanwhile.
+			// Final catch-up: no new upload URLs; wait out the short ones; copy what changed meanwhile.
 			await set({ state: "catchup" });
-			await new Promise((resolve) => setTimeout(resolve, this.drainMs));
+			await new Promise((resolve) => setTimeout(resolve, this.pauseMs));
 			await this.copyAll(from, to, prefix, async (copied, total) => void (await set({ copied, total })));
 
 			await db.transaction(async (tx) => {
@@ -97,7 +110,10 @@ export class StorageMigrations {
 		for (const key of all) {
 			const got = await fetch(storage.signIn(from, "GET", key));
 			if (!got.ok) throw new Error(`reading ${key} answered ${got.status}`);
-			const put = await fetch(storage.signIn(to, "PUT", key), { method: "PUT", body: await got.arrayBuffer() });
+			// The content type comes along (the bucket serves it). The body is read whole: a presigned PUT needs its
+			// length up front, and S3 refuses a chunked upload.
+			const type = got.headers.get("content-type");
+			const put = await fetch(storage.signIn(to, "PUT", key), { method: "PUT", body: await got.arrayBuffer(), headers: type ? { "content-type": type } : {} });
 			if (!put.ok) throw new Error(`writing ${key} answered ${put.status}`);
 			copied++;
 			if (copied % 25 === 0 || copied === all.length) await progress(copied, all.length);

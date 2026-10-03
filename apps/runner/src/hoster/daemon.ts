@@ -84,17 +84,26 @@ export function startHoster(config: HosterConfig, options: HosterOptions): Hoste
 		},
 	});
 
+	let lastFrameAt = Date.now();
+	const retry = () => {
+		if (stopped) return;
+		setTimeout(() => void connect(), backoff);
+		backoff = Math.min(30_000, backoff * 2);
+	};
+
 	const connect = async () => {
 		if (stopped) return;
-		const socket = new WebSocket(`${config.apiUrl.replace(/^http/, "ws").replace(/\/$/, "")}/ws/hoster`, { headers: { authorization: `Bearer ${config.token}` } } as never);
-		ws = socket;
+		// The device first: without it there is nothing to prove, so try again later instead of giving up.
 		let device: DeviceIdentity;
 		try {
 			device = await options.device();
 		} catch (err) {
-			log.error("hoster_device_unavailable", { error: String(err) });
-			return;
+			log.error("hoster_device_unavailable", { error: String(err), retryInMs: backoff });
+			return retry();
 		}
+		const socket = new WebSocket(`${config.apiUrl.replace(/^http/, "ws").replace(/\/$/, "")}/ws/hoster`, { headers: { authorization: `Bearer ${config.token}` } } as never);
+		ws = socket;
+		lastFrameAt = Date.now();
 		const send = (m: HosterLinkMessage) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m));
 		socket.addEventListener("open", () => {
 			const total = cpus().length;
@@ -109,6 +118,7 @@ export function startHoster(config: HosterConfig, options: HosterOptions): Hoste
 			});
 		});
 		socket.addEventListener("message", async (event) => {
+			lastFrameAt = Date.now();
 			const parsed = HosterLinkMessage.safeParse(JSON.parse(String(event.data)));
 			if (!parsed.success) return;
 			const m = parsed.data;
@@ -131,11 +141,18 @@ export function startHoster(config: HosterConfig, options: HosterOptions): Hoste
 				return;
 			}
 			log.warn("hoster_link_closed", { code: event.code, retryInMs: backoff });
-			setTimeout(() => void connect(), backoff);
-			backoff = Math.min(30_000, backoff * 2);
+			retry();
 		});
 	};
 	void connect();
+	// The API pings every 10 s: a link that has been quiet for 35 s is dead (a half-open socket says nothing), so it is
+	// dropped and dialled again, as the runner does.
+	const watchdog = setInterval(() => {
+		if (ws && hosterId && Date.now() - lastFrameAt > 35_000) {
+			log.warn("hoster_link_silent", { ms: Date.now() - lastFrameAt });
+			ws.close(4000, "silence");
+		}
+	}, 5_000);
 	log.info("hoster_listening", { listen: config.listen, port: server.port, tls: config.tls, domain });
 
 	return {
@@ -145,6 +162,7 @@ export function startHoster(config: HosterConfig, options: HosterOptions): Hoste
 		port: server.port ?? port,
 		stop() {
 			stopped = true;
+			clearInterval(watchdog);
 			if (pinger) clearInterval(pinger);
 			ws?.close(1000, "hoster stopping");
 			server.stop(true);

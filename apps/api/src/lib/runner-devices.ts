@@ -1,10 +1,13 @@
 import { deviceProofMessage, type LinkDevice } from "@yard/shared/protocol";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { org, orgMember, runner, runnerDeviceChange, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { notify } from "./notify.ts";
 
 export type RunnerRow = typeof runner.$inferSelect;
+
+/** Machines that may wait for a decision on one runner at a time. */
+const MAX_WAITING_CHANGES = 3;
 export type DeviceChangeRow = typeof runnerDeviceChange.$inferSelect;
 
 /** True when `signature` is the device key's Ed25519 signature over the challenge. */
@@ -35,7 +38,28 @@ interface Held {
 export class RunnerDevices {
 	private readonly held = new Map<string, Held>();
 
-	constructor(private readonly deps: AppDeps) {}
+	constructor(private readonly deps: AppDeps) {
+		// Several API processes: the held connection may be on another one; the decision reaches it through the bus.
+		deps.cluster.on("device.decided", (body) => {
+			const { runnerId, changeId, admit } = body as { runnerId: string; changeId: string; admit: boolean };
+			void this.#settle(runnerId, changeId, admit);
+		});
+	}
+
+	/** Lets a held connection in, or closes it, when it is held on this process. */
+	async #settle(runnerId: string, changeId: string, admit: boolean): Promise<void> {
+		const held = this.held.get(runnerId);
+		if (held?.changeId !== changeId) return;
+		this.held.delete(runnerId);
+		if (admit) await held.admit();
+		else held.reject();
+	}
+
+	/** Tells this process and the others what was decided about a held connection. */
+	async #decided(runnerId: string, changeId: string, admit: boolean): Promise<void> {
+		await this.#settle(runnerId, changeId, admit);
+		await this.deps.cluster.publish("device.decided", { runnerId, changeId, admit });
+	}
 
 	/** What to do with a proven device: admit it (pinning it when the runner has no pin yet), hold it, or refuse it. */
 	async decide(row: RunnerRow, device: LinkDevice, ip: string | null): Promise<{ action: "admit" } | { action: "hold"; change: DeviceChangeRow } | { action: "reject" }> {
@@ -54,6 +78,12 @@ export class RunnerDevices {
 		if (previous && previous.decision === null) {
 			const [updated] = await db.update(runnerDeviceChange).set({ lastSeenAt: new Date(), ip, hostname: device.hostname }).where(eq(runnerDeviceChange.id, previous.id)).returning();
 			return { action: "hold", change: updated! };
+		}
+		// Someone with a leaked token cannot bury the real request under fresh keys: a few at a time, then refused.
+		const waiting = await db.select({ id: runnerDeviceChange.id }).from(runnerDeviceChange).where(and(eq(runnerDeviceChange.runnerId, row.id), isNull(runnerDeviceChange.decision)));
+		if (waiting.length >= MAX_WAITING_CHANGES) {
+			console.warn(JSON.stringify({ tag: "device_change_refused", runnerId: row.id, waiting: waiting.length, note: "too many machines are waiting for a decision" }));
+			return { action: "reject" };
 		}
 		const [change] = await db.insert(runnerDeviceChange).values({ runnerId: row.id, publicKey: device.publicKey, machineIdHash: device.machineIdHash, hostname: device.hostname, os: device.os, arch: device.arch, ip, lastSeenAt: new Date() }).returning();
 		await this.tellAdmins(row, change!);
@@ -80,7 +110,8 @@ export class RunnerDevices {
 			.select()
 			.from(runnerDeviceChange)
 			.where(and(eq(runnerDeviceChange.runnerId, runnerId), isNull(runnerDeviceChange.decision)))
-			.orderBy(desc(runnerDeviceChange.lastSeenAt))
+			// The first machine that waited is shown first: later ones cannot push it out of view.
+			.orderBy(asc(runnerDeviceChange.firstSeenAt))
 			.limit(1);
 		return row ?? null;
 	}
@@ -90,29 +121,22 @@ export class RunnerDevices {
 		const { db } = this.deps;
 		await db.update(runner).set({ devicePublicKey: change.publicKey, deviceMachineIdHash: change.machineIdHash, deviceHostname: change.hostname, deviceOs: change.os, devicePinnedAt: new Date() }).where(eq(runner.id, row.id));
 		await db.update(runnerDeviceChange).set({ decision: "approved", decidedAt: new Date(), decidedBy: by }).where(eq(runnerDeviceChange.id, change.id));
-		const held = this.held.get(row.id);
-		if (held?.changeId === change.id) {
-			this.held.delete(row.id);
-			await held.admit();
-		}
+		await this.#decided(row.id, change.id, true);
 	}
 
 	/** Refuses the change's machine: its connection is closed and it is refused from now on. */
 	async reject(row: RunnerRow, change: DeviceChangeRow, by: string): Promise<void> {
 		await this.deps.db.update(runnerDeviceChange).set({ decision: "rejected", decidedAt: new Date(), decidedBy: by }).where(eq(runnerDeviceChange.id, change.id));
-		const held = this.held.get(row.id);
-		if (held?.changeId === change.id) {
-			this.held.delete(row.id);
-			held.reject();
-		}
+		await this.#decided(row.id, change.id, false);
 	}
 
 	/** Forgets the pin: the next device-proven connection is pinned on trust, like the first. A held one is admitted now. */
 	async reset(row: RunnerRow, by: string): Promise<void> {
 		const { db } = this.deps;
 		await db.update(runner).set({ devicePublicKey: null, deviceMachineIdHash: null, deviceHostname: null, deviceOs: null, devicePinnedAt: null }).where(eq(runner.id, row.id));
+		// A machine waiting now is the one the admin means: it is pinned (wherever its connection is held).
 		const pending = await this.pendingChange(row.id);
-		if (pending && this.held.get(row.id)?.changeId === pending.id) await this.approve({ ...row, devicePublicKey: null }, pending, by);
+		if (pending) await this.approve({ ...row, devicePublicKey: null }, pending, by);
 	}
 
 	private async tellAdmins(row: RunnerRow, change: DeviceChangeRow): Promise<void> {

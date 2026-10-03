@@ -34,7 +34,7 @@
 	<div class="overflow-x-auto rounded-[10px] border border-line" data-admin-usage>
 		<table class="w-full border-collapse text-[12.5px]">
 			<thead class="bg-surface-2 text-left text-fg-4">
-				<tr><th class="px-[12px] py-[8px] font-medium">{GROUPS.find((g) => g.value === admin.usageGroup)?.label}</th><th class="px-[12px] py-[8px] text-right font-medium">Turns</th><th class="px-[12px] py-[8px] text-right font-medium">Errors</th><th class="px-[12px] py-[8px] text-right font-medium">Tokens in</th><th class="px-[12px] py-[8px] text-right font-medium">Tokens out</th><th class="px-[12px] py-[8px] text-right font-medium">Cost</th></tr>
+				<tr><th class="px-[12px] py-[8px] font-medium">{GROUPS.find((g) => g.value === admin.usageGroup)?.label}</th><th class="px-[12px] py-[8px] text-right font-medium">Turns</th><th class="px-[12px] py-[8px] text-right font-medium">Errors</th><th class="px-[12px] py-[8px] text-right font-medium">Tokens in</th><th class="px-[12px] py-[8px] text-right font-medium">Tokens out</th><th class="px-[12px] py-[8px] text-right font-medium" title="Read from and written to the provider's prompt cache">Cache read / write</th><th class="px-[12px] py-[8px] text-right font-medium">Cost</th></tr>
 			</thead>
 			<tbody>
 				{#each admin.usage as row (row.key)}
@@ -44,6 +44,7 @@
 						<td class="px-[12px] py-[8px] text-right font-mono tabular-nums">{n(row.errors)}</td>
 						<td class="px-[12px] py-[8px] text-right font-mono tabular-nums">{n(row.inputTokens)}</td>
 						<td class="px-[12px] py-[8px] text-right font-mono tabular-nums">{n(row.outputTokens)}</td>
+						<td class="px-[12px] py-[8px] text-right font-mono tabular-nums">{n(row.cacheReadTokens)} / {n(row.cacheWriteTokens)}</td>
 						<td class="px-[12px] py-[8px] text-right font-mono tabular-nums">{usd(row.costUsd)}</td>
 					</tr>
 				{/each}

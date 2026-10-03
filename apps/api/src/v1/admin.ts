@@ -3,7 +3,7 @@ import { notFound, RequestError } from "@yard/shared";
 import { AdminClaimState, AdminOrg, AdminOverview, AdminRunner, AdminSystem, AdminUser, AiUsageGroup, AiUsageRow, AuditEventDto, EmailEventDto, Feedback, Ok, UpdateAdminUserBody } from "@yard/shared/contract";
 import { and, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { agentUsage, auditEvent, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, session, user, workspace } from "../db/schema/index.ts";
+import { agentUsage, apiKey, auditEvent, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, session, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { AdminClaims, audit, claimMethod, hasAdmin } from "../lib/admin.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -20,7 +20,7 @@ const overview = createRoute({ method: "get", path: "/admin/overview", tags, sum
 const orgs = createRoute({ method: "get", path: "/admin/orgs", tags, summary: "Every organization, with counts (instance admins)", responses: { 200: jsonRes(z.object({ orgs: z.array(AdminOrg) })), ...errorResponses } });
 const users = createRoute({ method: "get", path: "/admin/users", tags, summary: "People on this instance (instance admins)", request: { query: z.object({ q: z.string().max(100).optional() }) }, responses: { 200: jsonRes(z.object({ users: z.array(AdminUser) })), ...errorResponses } });
 const updateUser = createRoute({ method: "patch", path: "/admin/users/{id}", tags, summary: "Make someone an admin or not, disable or enable them (instance admins)", request: { params: IdParam, body: jsonBody(UpdateAdminUserBody) }, responses: { 200: jsonRes(AdminUser), ...errorResponses } });
-const endSessions = createRoute({ method: "delete", path: "/admin/users/{id}/sessions", tags, summary: "Sign someone out everywhere (instance admins)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const endSessions = createRoute({ method: "delete", path: "/admin/users/{id}/sessions", tags, summary: "Sign someone out everywhere and revoke their API keys (instance admins)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const runners = createRoute({ method: "get", path: "/admin/runners", tags, summary: "Every runner, official and organizations' (instance admins)", responses: { 200: jsonRes(z.object({ runners: z.array(AdminRunner) })), ...errorResponses } });
 const usage = createRoute({ method: "get", path: "/admin/usage/ai", tags, summary: "Agent turns, tokens and cost (instance admins)", request: { query: z.object({ groupBy: AiUsageGroup.default("org"), days: z.coerce.number().int().min(1).max(365).default(30) }) }, responses: { 200: jsonRes(z.object({ rows: z.array(AiUsageRow) })), ...errorResponses } });
 const updateFeedback = createRoute({ method: "patch", path: "/admin/feedback/{id}", tags, summary: "Mark feedback seen or done (instance admins)", request: { params: IdParam, body: jsonBody(z.object({ status: z.enum(["new", "seen", "done"]) })) }, responses: { 200: jsonRes(Feedback.pick({ id: true, status: true })), ...errorResponses } });
@@ -128,7 +128,11 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 			.set({ ...(body.isAdmin !== undefined ? { isAdmin: body.isAdmin } : {}), ...(body.disabled !== undefined ? { disabledAt: body.disabled ? new Date() : null } : {}) })
 			.where(eq(user.id, id))
 			.returning();
-		if (body.disabled === true) await db.delete(session).where(eq(session.userId, id));
+		// Disabled: signed out everywhere, API keys included (they stop working anyway; revoked, they stay stopped).
+		if (body.disabled === true) {
+			await db.delete(session).where(eq(session.userId, id));
+			await db.update(apiKey).set({ revokedAt: new Date() }).where(and(eq(apiKey.userId, id), isNull(apiKey.revokedAt)));
+		}
 		await audit(deps, c, { actorId: auth.user.id, action: "user.updated", targetKind: "user", targetId: id, payload: body });
 		return c.json(await toAdminUser(updated!), 200);
 	});
@@ -138,7 +142,9 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 		const { id } = c.req.valid("param");
 		const [row] = await db.select({ id: user.id }).from(user).where(eq(user.id, id));
 		if (!row) throw notFound("not_found");
+		// Everywhere means the CLI and scripts too: the person's API keys are revoked with their sessions.
 		await db.delete(session).where(eq(session.userId, id));
+		await db.update(apiKey).set({ revokedAt: new Date() }).where(and(eq(apiKey.userId, id), isNull(apiKey.revokedAt)));
 		await audit(deps, c, { actorId: auth.user.id, action: "user.signed_out", targetKind: "user", targetId: id });
 		return c.json({ ok: true as const }, 200);
 	});
@@ -161,6 +167,8 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 				turns: count(),
 				inputTokens: sql<number>`coalesce(sum(${agentUsage.inputTokens}), 0)`,
 				outputTokens: sql<number>`coalesce(sum(${agentUsage.outputTokens}), 0)`,
+				cacheReadTokens: sql<number>`coalesce(sum(${agentUsage.cacheReadTokens}), 0)`,
+				cacheWriteTokens: sql<number>`coalesce(sum(${agentUsage.cacheWriteTokens}), 0)`,
 				costUsd: sql<number | null>`sum(${agentUsage.costUsd})`,
 				errors: sql<number>`count(*) filter (where ${agentUsage.ok} = 'error')`,
 			})
@@ -180,6 +188,8 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 					turns: Number(r.turns),
 					inputTokens: Number(r.inputTokens),
 					outputTokens: Number(r.outputTokens),
+					cacheReadTokens: Number(r.cacheReadTokens),
+					cacheWriteTokens: Number(r.cacheWriteTokens),
 					costUsd: r.costUsd === null ? null : Number(r.costUsd),
 					errors: Number(r.errors),
 				})),

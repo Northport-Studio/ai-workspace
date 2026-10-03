@@ -19054,7 +19054,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Sign someone out everywhere (instance admins) */
+        /** Sign someone out everywhere and revoke their API keys (instance admins) */
         delete: {
             parameters: {
                 query?: never;
@@ -21160,6 +21160,8 @@ export interface components {
             turns: number;
             inputTokens: number;
             outputTokens: number;
+            cacheReadTokens: number;
+            cacheWriteTokens: number;
             costUsd: number | null;
             errors: number;
         };

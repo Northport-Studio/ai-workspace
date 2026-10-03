@@ -181,7 +181,8 @@ pinned to the bucket that holds its files.
 
 To move one, an org admin opens Workspace settings → General → Storage and
 picks another bucket. The API copies the files through signed URLs, pauses
-new uploads for the final catch-up copy (a minute or two), switches the
+new uploads for the final catch-up copy (about two minutes, after waiting
+up to fifteen for upload links handed out before the move), switches the
 workspace over and has the runner sync. A failure leaves it where it was;
 the old copy is kept. A bucket that workspaces still use cannot be removed.
 
