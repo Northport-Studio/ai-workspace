@@ -77,6 +77,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "privacy", path: "/privacy", waitFor: "article h1" },
 	{ id: "docs", path: "/docs", waitFor: "article h1" },
 	{ id: "docs-page", path: "/docs/getting-started", waitFor: "article h1" },
+	{ id: "docs-api", path: "/docs/api", waitFor: "#schemas" },
 	{ id: "terms", path: "/terms", waitFor: "article h1" },
 	{ id: "signin", path: "/signin", waitFor: "form[data-page='signin'] button[type='submit']" },
 	{ id: "signup", path: "/signup", waitFor: "form[data-page='signup'] button[type='submit']" },

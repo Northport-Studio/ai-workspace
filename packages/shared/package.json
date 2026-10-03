@@ -8,6 +8,7 @@
     "./protocol": "./src/protocol/index.ts",
     "./client": "./src/client/index.ts",
     "./openapi": "./src/generated/openapi.ts",
+    "./openapi.json": "./src/generated/openapi.json",
     "./ui": {
       "svelte": "./ui/index.ts",
       "default": "./ui/index.ts"

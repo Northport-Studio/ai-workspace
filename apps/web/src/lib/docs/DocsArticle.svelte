@@ -1,16 +1,23 @@
 <script lang="ts">
 	import { SITE } from "#lib/marketing/content.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
+	import type { Snippet } from "svelte";
 	import DemoHost from "./DemoHost.svelte";
-	import { docHref, updatedDate, type DocPage } from "./docs.ts";
+	import { docHref, updatedDate, type DocHeading, type DocPage } from "./docs.ts";
 
 	interface Props {
 		page: DocPage;
 		prev?: { slug: string; title: string };
 		next?: { slug: string; title: string };
+		/** "On this page" in place of the page's own headings, for a page with generated content (the API reference). */
+		headings?: DocHeading[];
+		/** Generated content after the page's own text. */
+		after?: Snippet;
 	}
 
-	let { page, prev, next }: Props = $props();
+	let { page, prev, next, headings: given, after }: Props = $props();
+
+	const headings = $derived(given ?? page.headings);
 
 	const path = $derived(docHref(page.slug));
 	const schema = $derived([
@@ -34,11 +41,11 @@
 	<h1>{page.title}</h1>
 	<p class="meta">Updated {updatedDate(page)}</p>
 
-	{#if page.headings.length >= 3}
+	{#if headings.length >= 3}
 		<nav aria-label="On this page" class="toc">
 			<p><strong>On this page</strong></p>
 			<ul>
-				{#each page.headings as heading (heading.id)}
+				{#each headings as heading (heading.id)}
 					<li class={heading.level === 3 ? "sub" : ""}><a href="#{heading.id}">{heading.text}</a></li>
 				{/each}
 			</ul>
@@ -47,11 +54,12 @@
 
 	{#each page.parts as part, i (i)}
 		{#if part.kind === "html"}
-			{@html part.html}
+			<div class="prose">{@html part.html}</div>
 		{:else}
 			<DemoHost id={part.id} />
 		{/if}
 	{/each}
+	{@render after?.()}
 </article>
 
 {#if prev || next}
