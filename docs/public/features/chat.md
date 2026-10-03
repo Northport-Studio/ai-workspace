@@ -1,0 +1,116 @@
+---
+title: Chat
+slug: features/chat
+description: Talk to the workspace agent and project agents, with one chat per person, context from the canvas, attachments, a queue and question forms.
+section: Features
+order: 8
+updated: 2026-10-03
+covers:
+  - apps/web/src/lib/chat/**
+  - apps/web/src/lib/workspace/ChatSidebar.svelte
+  - packages/shared/ui/app/Composer.svelte
+  - packages/shared/ui/app/ContextChips.svelte
+  - packages/shared/ui/app/ChatTabs.svelte
+  - packages/shared/ui/app/ChatForkConfirm.svelte
+  - packages/shared/ui/app/ChatMessage.svelte
+  - packages/shared/ui/app/ChatActivity.svelte
+  - packages/shared/ui/app/QuestionsCard.svelte
+  - packages/shared/ui/app/ChatActionCard.svelte
+  - apps/api/src/v1/chats.ts
+  - apps/api/src/lib/chat/**
+---
+
+The chat sits in the right sidebar of a workspace. Hide it with
+**Hide chat** in its top row and bring it back from the same corner.
+
+## Workspace chat and project chat
+
+What the chat talks to depends on the page you are on:
+
+- On the **workspace canvas**, it is the **workspace agent**. Use it to
+  research the repositories, write notes onto the canvas, or arrange
+  material before you start a project.
+- On a **project's page**, it is that **project's agent**. Use it to
+  refine the spec, ask about the work, or answer its questions.
+
+See [agents](agents.md) for what each one may do.
+
+## One chat per person
+
+Every person has their own chat in the workspace and in each project. The
+tabs at the top list **You** first, then everyone else's by name; a dot
+shows a chat where the agent is working. Everyone with access can read
+every chat, live.
+
+The workspace opens on your own chat. A project opens on yours if you have
+written there, otherwise on the one that was active last.
+
+If you write in someone else's chat, Yard asks first: "This is …'s chat".
+Choose **Start my chat** and your message goes to a new chat of your own,
+on your agent account. Their messages so far are passed to it as text, so
+it knows the context; their agent session is not shared. Viewers can read
+chats but not write in them.
+
+## Context
+
+The line above the composer shows what the agent will look at:
+
+- With blocks selected on the canvas, each one is a chip. Remove a chip
+  with its × to leave it out.
+- With nothing selected, it reads "whole workspace" (or "whole project")
+  and the agent gets a list of everything on the canvas.
+- **Pinned blocks** are always part of the context, in every chat and every
+  new project. Pin a block from its menu on the canvas; it shows a
+  `PINNED` marker.
+
+Note text is passed in full; for repositories, the lines you highlighted
+are marked as worth particular attention.
+
+## Attachments
+
+Attach files with the **Attach files** button in the composer, by pasting, or by dropping them on the
+composer. They upload into the workspace and the agent can open them.
+
+## Sending, queue and stop
+
+`Enter` sends; `Shift+Enter` starts a new line. A chat runs one message at
+a time. While the agent works, **Send** becomes **Stop**, and anything you
+send meanwhile waits in a **Queued** list above the composer, where you can
+take it back with ×. When the runner is busy with other turns, the chat
+shows your place in its queue.
+
+The work goes on when you close the page. Messages that were already queued
+when the runner went offline run once it is back. While the runner is
+offline, the chat is read-only.
+
+## Replies
+
+A reply shows the agent's text and, folded underneath, the steps it took
+(files read and changed, commands run) and its plan. File names in a reply
+that exist in the workspace open in [Files](files.md), at the line when one
+is given.
+
+If your agent account was signed out, the reply says so with **Sign in
+again**.
+
+## Questions and action cards
+
+When an agent cannot continue without you, it ends with questions. They
+show as a form: pick one option, tick several, or type an answer, then
+choose **Submit**. In a project, the project shows **Needs your input**
+until you answer, and the person who started the work is notified.
+
+An agent can also end with an action card:
+
+- **Connect** cards lead to what is missing (an agent, GitHub, storage or a
+  runner) and say "Connected ✓" once it is.
+- **Suggest this to the Yard team** opens a short form, pre-filled, that
+  sends a feature request to the people who run Yard. The same goes for an
+  integration Yard does not have yet ("Suggest it"). See
+  [feedback](feedback.md).
+
+## Keeping a conversation
+
+A project's chat can be put on the workspace canvas as a chat log block
+with **Add chat log to canvas** in the chat's header. See
+[projects and specs](projects-and-specs.md#chat-log-on-the-canvas).

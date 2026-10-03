@@ -1,0 +1,97 @@
+---
+title: API keys
+slug: features/api-keys
+description: Create, rotate and revoke personal and organization API keys, choose their scopes, and approve the yard CLI's sign-in.
+section: Features
+order: 14
+updated: 2026-10-03
+covers:
+  - apps/web/src/lib/settings/ApiKeysPanel.svelte
+  - apps/web/src/lib/state/api-keys.svelte.ts
+  - apps/web/src/lib/state/cli-login.svelte.ts
+  - apps/web/src/routes/(app)/account/api-keys/**
+  - apps/web/src/routes/(app)/*/settings/api-keys/**
+  - apps/web/src/routes/(app)/cli/login/**
+  - apps/api/src/lib/api-keys.ts
+  - apps/api/src/v1/api-keys.ts
+  - apps/api/src/v1/cli-login.ts
+---
+
+API keys let scripts, CI pipelines and the `yard` CLI call Yard's API
+without a browser. How to use one in a request is in the
+[API reference](../api.md).
+
+## Personal and organization keys
+
+- A **personal key** acts as you, with the role you have right now in each
+  organization. If your role changes, so does what the key can do. Make
+  them in **Account → API keys**.
+- An **organization key** acts for one organization only, for things like a
+  deploy pipeline or a shared script. It acts as a **Member** or an
+  **Admin**, chosen when it is made, and never more than the admin who made
+  it can do now. Organization admins make them in **Settings → API keys**.
+
+No key, whatever its scopes, can manage API keys, sessions, passwords,
+passkeys or two-step sign-in, sign in to agents, connect GitHub, approve
+a CLI sign-in, or claim the admin panel.
+
+## Scopes
+
+| Scope | Allows |
+| --- | --- |
+| **Read** | Listing and opening organizations, workspaces, files and chats. |
+| **Write** | Changing things: files, canvases, chats, and settings the owner may change. |
+| **Runners** | Registering and managing runners. |
+| **Instance admin** | The admin panel's routes. Only offered on an instance admin's personal key. |
+
+Give a key only the scopes it needs. A new key starts with **Read**.
+
+## Create a key
+
+1. Choose **New key**.
+2. Give it a **Name** you will recognise later, such as "GitHub Actions
+   deploy".
+3. Tick its **Scopes**.
+4. Choose when it **Expires**: 30 days, 90 days, 1 year or never. For an
+   organization key, also choose what it **Acts as**.
+5. Choose **Create key**.
+
+The key is shown once. Copy it and keep it somewhere safe: Yard stores only
+a fingerprint of it and cannot show it again.
+
+The list shows each key's first characters, scopes, when it was last used
+and from where, and when it expires. Organization keys also show who made
+them.
+
+## Rotate a key
+
+**Rotate** makes a new secret for the same key and shows it once. Choose
+what happens to the old secret: **Stop the old secret now**, or keep it
+working for 1 hour, 24 hours or 7 days while you swap it everywhere it is
+used. Until then the key is marked "rotating".
+
+## Revoke a key
+
+**Revoke** stops the key at once. Anything still using it gets an error.
+This cannot be undone; make a new key instead.
+
+Expired and revoked keys stop working. Each key can make up to 600
+requests a minute.
+
+## Sign in the yard CLI
+
+`yard login` makes a personal key for the CLI without you copying anything:
+
+1. The CLI prints a code and opens a page in your browser
+   (`/cli/login?code=…`). Sign in to Yard if you are asked to.
+2. The page **Sign in the yard CLI** shows the **Code**, the **Computer**
+   it came from, and what the key **May** do.
+3. Check that the code matches the one in your terminal, then choose
+   **Confirm and sign in**. If you did not just run `yard login`, choose
+   **This was not me**.
+
+The CLI receives its key and the key appears in **Account → API keys**,
+where you can revoke it like any other. `yard logout` revokes it too.
+
+See [installing the CLI](../install/cli.md) and the
+[CLI reference](../reference/cli.md).

@@ -1,0 +1,63 @@
+# Product docs
+
+The documentation people read at `/docs` on the website, as Markdown. The
+web app reads every `*.md` file under this folder except this one at build
+time (`apps/web/src/lib/docs/docs.ts`) and renders it into a static page:
+`index.md` at `/docs`, `features/canvas.md` at `/docs/features/canvas`. The
+API reference at `/docs/api` is generated from the API's OpenAPI document;
+`api.md` is its introduction.
+
+## Front matter
+
+| Field | Meaning |
+| --- | --- |
+| `title` | The page heading, the sidebar entry and the window title. |
+| `slug` | The page's path under `docs/public` without `.md`; must match the file. |
+| `description` | One sentence for search engines and link previews. |
+| `section` | The sidebar group: `Start`, `Install`, `Features`, `Tutorials`, `Reference` or `Examples & tips`. |
+| `order` | A whole number; pages in a section are listed by it. |
+| `updated` | `YYYY-MM-DD`: when the page was last checked against the code. |
+| `covers` | A list of repository paths or globs: the code the page describes. |
+
+```markdown
+---
+title: The canvas
+slug: features/canvas
+description: Blocks, selection, groups and moving around the canvas.
+section: Features
+order: 1
+updated: 2026-10-03
+covers:
+  - apps/web/src/lib/canvas/**
+---
+```
+
+A missing or malformed field fails the build, with the file named.
+
+## Body
+
+Plain Markdown (no HTML). `##` and `###` headings make the "On this page"
+list; a heading gets an id from its text, or an explicit one with
+`## Groups {#groups}`.
+
+Link to another page by its file, relative to this one:
+`[the canvas](../features/canvas.md#groups)`. A link to a page that does not
+exist fails the build.
+
+A live demo, running on sample data in the page, is a fenced block whose
+language is `demo` followed by the demo's id:
+
+````markdown
+```demo canvas-select
+```
+````
+
+The demos live in `apps/web/src/lib/docs/demos/`; an unknown id fails the
+build.
+
+## Keeping pages current
+
+`bun run check:docs` reads every page's `covers` and warns when any covered
+file changed in git after the page's `updated` date. A `covers` entry that
+matches no file is an error. When a change alters what a page describes,
+update the page and its `updated` date in the same change (AGENTS.md).

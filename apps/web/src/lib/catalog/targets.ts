@@ -75,6 +75,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// Marketing and auth: static pages that need no API.
 	{ id: "home", path: "/", waitFor: "[data-bid='scene-container']" },
 	{ id: "privacy", path: "/privacy", waitFor: "article h1" },
+	{ id: "docs", path: "/docs", waitFor: "article h1" },
+	{ id: "docs-page", path: "/docs/features/canvas", waitFor: "article h1" },
+	{ id: "docs-tutorial", path: "/docs/tutorials/first-project", waitFor: "[data-demo]" },
+	{ id: "docs-api", path: "/docs/api", waitFor: "#schemas" },
 	{ id: "terms", path: "/terms", waitFor: "article h1" },
 	{ id: "signin", path: "/signin", waitFor: "form[data-page='signin'] button[type='submit']" },
 	{ id: "signup", path: "/signup", waitFor: "form[data-page='signup'] button[type='submit']" },

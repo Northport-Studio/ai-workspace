@@ -1,0 +1,97 @@
+---
+title: Storage
+slug: features/storage
+description: Where workspace files are kept in your R2, S3 or GCS buckets, which bucket new workspaces use, and how long deleted work is kept.
+section: Features
+order: 15
+updated: 2026-10-03
+covers:
+  - apps/web/src/routes/(app)/*/settings/storage/**
+  - apps/web/src/lib/settings/BucketsPanel.svelte
+  - apps/web/src/lib/settings/GeneralTab.svelte
+  - apps/web/src/lib/state/buckets.svelte.ts
+  - apps/web/src/lib/state/storage.svelte.ts
+  - apps/web/src/lib/state/retention.ts
+  - apps/web/src/lib/workspace/NewWorkspaceDialog.svelte
+  - apps/api/src/v1/buckets.ts
+  - apps/api/src/v1/storage.ts
+---
+
+A workspace's files live on its runner. Yard also keeps a copy of them in
+an object storage bucket, so they survive a runner going away, can be read
+while the runner is offline, and can move to another runner.
+
+Storage settings are for organization admins, under **Settings → Storage
+& git**.
+
+## Supported providers
+
+- **Cloudflare R2**
+- **Amazon S3**
+- **Google Cloud Storage** (with HMAC keys)
+- any **S3-compatible** service
+
+A Yard instance may also offer buckets of its own, shown as "provided by
+this instance". With **Yard managed** chosen, your files go to the
+instance's default bucket.
+
+## Your organization's bucket
+
+At the top of **Settings → Storage & git**, under **Persistent storage**,
+pick a provider and fill in the bucket, region, endpoint, access key id and
+secret access key. Choose **Save**, then **Test connection**: Yard writes a
+test object, reads it back and deletes it, and says which step failed if one
+does.
+
+The secret key is stored encrypted and never shown again; leave the field
+empty to keep the stored one. Use a key that can only read and write that
+one bucket.
+
+## Buckets
+
+Below it, **Buckets** lists every bucket your workspaces can use. Choose
+**Add bucket** to add another, with a name people pick it by (for example
+"EU (Frankfurt)"), the provider and its credentials. For each of your
+organization's buckets you can:
+
+- **Make default**: new workspaces go to this bucket.
+- **Stop new workspaces** or **Take new workspaces**: whether the bucket
+  is offered for new workspaces at all. Existing workspaces stay.
+- **Test** the connection.
+- **Remove** it. This is only possible when no workspace uses it. Yard
+  forgets the bucket and its key; nothing in the bucket is deleted.
+
+Buckets provided by the instance are listed too, but only its admins
+manage them (see [the admin panel](admin.md)).
+
+## Which bucket a workspace uses
+
+When you create a workspace, it goes to the default bucket. If several
+buckets take new workspaces, the **New workspace** dialog lets you choose.
+A workspace then stays in that bucket: changing the default later does not
+move it.
+
+To move a workspace, open **Workspace settings → General → Storage**, which
+names its bucket, and choose a bucket under **Move them to**. Yard copies
+the files, then switches over and keeps the old copy. A move takes a while,
+and uploads pause for about two minutes at the end. The progress shows in
+the same place; if a move fails, the files stay where they were.
+
+## Retention
+
+**Keep deleted projects and archived workspaces for** sets how long their
+files stay in the bucket: 3, 7, 14, 30 or 90 days, 1 year, or forever. The
+runtime (containers, worktrees) is removed right away; only the stored
+files are kept.
+
+Archived workspaces are listed under **Archived** on the organization's
+workspaces page. While they are kept, **View** opens a read-only copy of the
+canvas from storage, and workspace owners can **Recover** the workspace onto
+a runner or **Delete** it. Deleted projects are
+covered in [projects and specs](projects-and-specs.md#close-reopen-or-delete).
+
+## Workspace history
+
+Pushing a workspace's history to a git remote is not a storage setting. It
+is set per workspace under **Workspace settings → General → History
+remote**. See [history](history.md).

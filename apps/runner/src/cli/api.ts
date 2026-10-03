@@ -2,7 +2,7 @@
 import { createApiClient, type ApiClient, ApiRequestError, unwrap } from "@yard/shared/client";
 import { hostExec } from "../exec.ts";
 import { loadConfig, readKey } from "./credentials.ts";
-import { arg } from "./util.ts";
+import { arg, DEFAULT_API_URL } from "./util.ts";
 
 export { unwrap };
 
@@ -15,18 +15,20 @@ export interface Session {
 	org: string | undefined;
 }
 
-/** `--api`, then `YARD_API_URL`, then the API the CLI last signed in to. */
-export function apiUrl(): string | null {
-	return (arg("api") ?? process.env.YARD_API_URL ?? loadConfig().current)?.replace(/\/$/, "") ?? null;
+/** `--api`, then `YARD_API_URL`, then the API the CLI last signed in to, then the hosted Yard. */
+export function apiUrl(): string {
+	return (arg("api") ?? process.env.YARD_API_URL ?? loadConfig().current ?? DEFAULT_API_URL).replace(/\/$/, "");
 }
+
+/** How to sign in again to this API: `--api` only when it is not the hosted Yard. */
+const loginHint = (url: string) => `yard login${url === DEFAULT_API_URL ? "" : ` --api ${url}`}`;
 
 export class NotSignedIn extends Error {}
 
 export async function session(): Promise<Session> {
 	const url = apiUrl();
-	if (!url) throw new NotSignedIn("not signed in. Run: yard login --api <url>");
 	const key = await readKey(hostExec, url);
-	if (!key) throw new NotSignedIn(`not signed in to ${url}. Run: yard login --api ${url}`);
+	if (!key) throw new NotSignedIn(`not signed in to ${url}. Run: ${loginHint(url)}`);
 	const headers = { authorization: `Bearer ${key}` };
 	return {
 		apiUrl: url,

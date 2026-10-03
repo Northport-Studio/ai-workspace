@@ -1,0 +1,183 @@
+---
+title: Install the yard CLI
+slug: install/cli
+description: Install the yard command-line tool on macOS, Linux or Windows, sign it in to Yard and keep it up to date.
+section: Install
+order: 1
+updated: 2026-10-03
+covers:
+  - apps/api/src/lib/install-scripts.ts
+  - apps/api/src/app.ts
+  - apps/runner/src/cli/login.ts
+  - apps/runner/src/cli/credentials.ts
+  - apps/runner/src/cli/api.ts
+  - apps/runner/src/update.ts
+---
+
+`yard` is one command-line tool for two jobs: working with your workspaces
+from a terminal, and turning a machine into a runner. This page covers
+installing it and signing it in. To host workspaces on a machine, see
+[Connect a runner](runner.md). Every command is listed in the
+[CLI reference](../reference/cli.md).
+
+The examples use `https://api.useyard.app`. If your organization runs its
+own Yard, use its API address instead.
+
+## macOS and Linux
+
+Run the install script that the API serves:
+
+```sh
+curl -fsSL https://api.useyard.app/install.sh | sh
+```
+
+The script downloads the newest build for your system (Intel or ARM),
+checks its SHA-256 checksum and puts `yard` in `~/.yard/bin`, or in
+`/usr/local/bin` when you run it as root. It needs `curl` and `tar`.
+
+The script does not change your `PATH`. If `yard` is not found afterwards,
+add the folder to your shell profile:
+
+```sh
+export PATH="$HOME/.yard/bin:$PATH"
+```
+
+Options go after `sh -s --`:
+
+```sh
+curl -fsSL https://api.useyard.app/install.sh | sh -s -- --dir ~/bin
+```
+
+| Option | What it does |
+| --- | --- |
+| `--dir <path>` | Where to put `yard`. |
+| `--api <url>` | Download from another API than the one the script came from. |
+| `--token <token>` | Also set this machine up as a runner (see [Connect a runner](runner.md)). |
+
+Without `--token` the script only installs the tool.
+
+## Windows
+
+In PowerShell:
+
+```sh
+irm https://api.useyard.app/install.ps1 | iex
+```
+
+This puts `yard.exe` in `%LOCALAPPDATA%\Yard\bin` and adds that folder to
+your user `PATH` (open a new window to pick it up). Set `YARD_DIR` first to
+install somewhere else, or `YARD_API` to download from another API. Only
+x64 builds exist. Windows support is experimental.
+
+Check the install:
+
+```sh
+yard version
+```
+
+## Sign in
+
+```sh
+yard login
+```
+
+On a fresh install, say which Yard to sign in to:
+
+```sh
+yard login --api https://api.useyard.app
+```
+
+`yard login` shows a short code and opens your browser. Check that the
+browser shows the same code, then confirm it. The terminal then says who you
+are signed in as. If you refuse in the browser, nothing is signed in. The
+code expires after 10 minutes; run `yard login` again if it does.
+
+Signing in creates a personal API key named "yard CLI on" your computer's
+name. You can
+see and revoke it in **Account → API keys**, like any other
+[API key](../features/api-keys.md).
+
+| Flag | What it does |
+| --- | --- |
+| `--api <url>` | The Yard API to sign in to. Without it: `YARD_API_URL`, then the API you last signed in to. |
+| `--scopes <list>` | What the key may do, comma-separated: `read`, `write`, `runners`, `admin`. Default: `read,write`. `admin` is only granted to instance admins. |
+| `--no-browser` | Do not open the browser. Open the address it prints yourself, on any device. |
+| `--with-key` | Use an API key you already have instead of the browser (see below). |
+
+The scopes are the same as for any [API key](../api.md#scopes). A command
+that needs a scope your key lacks says so; sign in again with more scopes.
+
+### Sign in with an existing key
+
+On a server or in CI, where there is no browser, pass a key you created in
+**Account → API keys**, either on standard input or in `YARD_API_KEY`:
+
+```sh
+echo "$KEY" | yard login --api https://api.useyard.app --with-key
+```
+
+The key is checked against the API before it is kept.
+
+`YARD_API_KEY` also works without `yard login` at all: when it is set,
+every command uses it instead of a saved key.
+
+## Who you are signed in as
+
+```sh
+yard whoami
+```
+
+This prints your name, email address, the API and the organization commands
+use. Add `--json` for the same as JSON.
+
+## Sign out
+
+```sh
+yard logout
+```
+
+This revokes the key in Yard, so a copy of it left anywhere stops working
+too, and removes it from this computer.
+
+## Where the key is kept
+
+The CLI keeps its key in your system's keychain when there is one:
+
+- **macOS:** the login Keychain.
+- **Linux desktops:** the desktop's secret store (such as GNOME Keyring),
+  through `secret-tool`.
+
+Elsewhere (a server, Windows, a container) the key goes in a file only your
+user can read: `credentials.json` in the CLI's config folder. The rest of
+what the CLI remembers (which API, which organization) is in `config.json`
+beside it. The config folder is:
+
+- `~/.config/yard` on macOS and Linux (`$XDG_CONFIG_HOME/yard` when set);
+- `%APPDATA%\yard` on Windows.
+
+| Variable | What it does |
+| --- | --- |
+| `YARD_CREDENTIAL_STORE=file` | Always use the file, even where there is a keychain. |
+| `YARD_CONFIG_DIR` | Use another config folder. |
+| `YARD_API_URL` | The API to use when `--api` is not given. |
+| `YARD_API_KEY` | A key to use instead of the saved one. |
+
+The CLI keeps one sign-in per API address, so you can be signed in to
+several Yards and pick one with `--api`.
+
+## Updating
+
+Run the install script again. It replaces `yard` with the newest build and
+keeps your sign-in:
+
+```sh
+curl -fsSL https://api.useyard.app/install.sh | sh
+```
+
+On a machine that is also a runner, `yard update` does the same and
+restarts the runner; see [Connect a runner](runner.md#updating).
+
+## Next steps
+
+- [Work with workspaces from a terminal](../reference/cli.md#workspaces).
+- [Connect a runner](runner.md) to host workspaces on this machine.
