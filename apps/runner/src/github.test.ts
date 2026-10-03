@@ -119,6 +119,87 @@ describe("connecting GitHub", () => {
 	});
 });
 
+describe("signing in with GitHub", () => {
+	let ips = 0;
+	/** An anonymous browser: its own address (rate limits are per IP) and whatever cookie it was given. */
+	const visitor = () => {
+		const ip = `10.2.0.${++ips}`;
+		let cookie = "";
+		const call = (path: string, init: { method?: string; json?: unknown } = {}) =>
+			fetch(path.startsWith("http") ? path : `${stack.url}${path}`, {
+				method: init.method ?? (init.json !== undefined ? "POST" : "GET"),
+				redirect: "manual",
+				headers: { origin: ORIGIN, "x-forwarded-for": ip, ...(cookie ? { cookie } : {}), ...(init.json !== undefined ? { "content-type": "application/json" } : {}) },
+				body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
+			}).then((res) => {
+				const set = res.headers.get("set-cookie");
+				if (set) cookie = set.split(";")[0]!;
+				return res;
+			});
+		/** Starts at the sign-in button and follows GitHub back to the callback; returns where the web app is sent. */
+		const github = async (login: string) => {
+			gh.actingAs(login);
+			const { url } = (await (await call("/v1/auth/github/url", { json: { next: "/app" } })).json()) as { url: string };
+			return (await call(await hop(url))).headers.get("location")!;
+		};
+		return { call, github, get cookie() { return cookie; } };
+	};
+	const ticketOf = (location: string) => new URL(location).searchParams.get("ticket")!;
+
+	test("a new GitHub account signs up with a password and a confirmed email, and can sign in with either afterwards", async () => {
+		gh.addUser("newperson", { name: "New Person", email: "new@users.example" });
+		expect(await (await visitor().call("/v1/auth/providers")).json()).toEqual({ github: true });
+
+		const browser = visitor();
+		const landing = await browser.github("newperson");
+		expect(landing).toStartWith("http://localhost:5173/signup/github?ticket=");
+		expect(browser.cookie).toBe("");
+		const ticket = ticketOf(landing);
+		expect(await (await browser.call(`/v1/auth/github/signup?ticket=${encodeURIComponent(ticket)}`)).json()).toEqual({ login: "newperson", name: "New Person", email: "new@users.example" });
+
+		// An email that already has an account is not taken over.
+		const taken = await browser.call("/v1/auth/github/signup", { json: { ticket, email: "alex@northport.dev", name: "Not Alex", password: "a long password here" } });
+		expect(taken.status).toBe(409);
+		expect(((await taken.json()) as { code: string }).code).toBe("email_taken");
+
+		const created = await browser.call("/v1/auth/github/signup", { json: { ticket, email: "new@users.example", name: "New Person", password: "a long password here" } });
+		expect(created.status).toBe(200);
+		expect(((await created.json()) as { user: { emailVerified: boolean } }).user.emailVerified).toBe(false);
+		const outbox = (await (await browser.call("/v1/test/outbox?to=new@users.example")).json()) as { messages: { kind: string }[] };
+		expect(outbox.messages.some((m) => m.kind === "verify")).toBe(true);
+		expect(await (await browser.call("/v1/github/me")).json()).toMatchObject({ connected: true, login: "newperson", kind: "app" });
+		// The ticket is used up.
+		expect((await browser.call("/v1/auth/github/signup", { json: { ticket, email: "other@users.example", name: "Again", password: "a long password here" } })).status).toBe(404);
+
+		// Next time GitHub signs them straight in.
+		const again = visitor();
+		expect(await again.github("newperson")).toBe("http://localhost:5173/app");
+		expect(again.cookie).not.toBe("");
+		expect(((await (await again.call("/v1/auth/me")).json()) as { user: { email: string } }).user.email).toBe("new@users.example");
+
+		// After disconnecting GitHub the email and password still work, and GitHub alone no longer finds the account.
+		expect((await again.call("/v1/github/me", { method: "DELETE" })).status).toBe(200);
+		expect((await visitor().call("/v1/auth/signin", { json: { email: "new@users.example", password: "a long password here" } })).status).toBe(200);
+		expect(await visitor().github("newperson")).toStartWith("http://localhost:5173/signup/github?ticket=");
+	});
+
+	test("a GitHub account is linked to one Yard account only", async () => {
+		gh.addUser("onlyonce-github-account", { name: "Only Once" });
+		const owner = visitor();
+		const ticket = ticketOf(await owner.github("onlyonce-github-account"));
+		expect((await owner.call("/v1/auth/github/signup", { json: { ticket, email: "onlyonce@users.example", name: "Only Once", password: "a long password here" } })).status).toBe(200);
+
+		// Connecting it to someone else, by OAuth or with a token, is refused.
+		const { url } = await mallory.json<{ url: string }>("/v1/github/connect-url", { json: { next: "/account" } });
+		gh.actingAs("onlyonce-github-account");
+		expect(await hop(await hop(url))).toBe("http://localhost:5173/account?github=account_taken");
+		const res = await mallory.request("/v1/github/pat", { method: "PUT", json: { token: "ghp_onlyonce-github-account" } });
+		expect(res.status).toBe(409);
+		expect(((await res.json()) as { code: string }).code).toBe("github_account_taken");
+		expect((await mallory.json<{ login: string }>("/v1/github/me")).login).toBe("mallory-personal-token");
+	});
+});
+
 describe("repositories", () => {
 	let atlasId: string;
 

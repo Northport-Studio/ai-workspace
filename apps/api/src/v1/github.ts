@@ -5,10 +5,12 @@ import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { githubInstallation, orgMember } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { oauthStates, safeNext } from "../lib/github/oauth-state.ts";
 import { OneTimeStates } from "../lib/one-time.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
+import { finishGithubSignin } from "./github-signin.ts";
 
 const tags = ["github"];
 const OrgParam = z.object({ org: z.string() });
@@ -21,13 +23,10 @@ const disconnect = createRoute({ method: "delete", path: "/github/me", tags, sum
 const setPat = createRoute({ method: "put", path: "/github/pat", tags, summary: "Connect with a personal access token", request: { body: jsonBody(SetPatBody) }, responses: { 200: jsonRes(GithubIdentity), ...errorResponses } });
 const connectUrl = createRoute({ method: "post", path: "/github/connect-url", tags, summary: "Where to send the browser to connect a GitHub account", request: { body: jsonBody(z.object({ next: z.string().max(300).optional() })) }, responses: { 200: jsonRes(InstallUrl), ...errorResponses } });
 
-/** Only same-site paths are followed after a redirect. */
-const safeNext = (next: string | undefined, fallback: string) => (next && /^\/(?!\/)/.test(next) && !next.includes("\\") ? next : fallback);
 
 export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 	const { db, env, github, githubUsers } = deps;
 	const installStates = new OneTimeStates<{ orgId: string; orgSlug: string; userId: string; next: string | null }>();
-	const oauthStates = new OneTimeStates<{ userId: string; next: string }>();
 	const web = env.PUBLIC_WEB_URL.replace(/\/$/, "");
 	const api = env.PUBLIC_API_URL.replace(/\/$/, "");
 	const ghWeb = env.GITHUB_WEB_URL.replace(/\/$/, "");
@@ -94,7 +93,7 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(connectUrl, async (c) => {
 		const auth = requireAuth(c, { allowUnverified: true });
 		if (!github.configured) throw new RequestError(409, "github_not_configured", "This Yard instance has no GitHub App configured. Use a personal access token instead.");
-		const state = oauthStates.issue({ userId: auth.user.id, next: safeNext(c.req.valid("json").next, "/account") });
+		const state = oauthStates.issue({ mode: "connect", userId: auth.user.id, next: safeNext(c.req.valid("json").next, "/account") });
 		const url = new URL(`${ghWeb}/login/oauth/authorize`);
 		url.searchParams.set("client_id", env.GITHUB_APP_CLIENT_ID!);
 		url.searchParams.set("redirect_uri", `${api}/v1/github/oauth/callback`);
@@ -105,12 +104,14 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 	v1.get("/github/oauth/callback", async (c) => {
 		const state = oauthStates.consume(c.req.query("state"));
 		const code = c.req.query("code");
+		if (state?.mode === "signin") return c.redirect(code ? await finishGithubSignin(c, deps, code, state.next) : `${web}/signin?github=failed`);
 		if (!state || !code) return c.redirect(`${web}/account?github=failed`);
 		const join = state.next.includes("?") ? "&" : "?";
 		try {
 			await githubUsers.connectWithCode(state.userId, code);
-		} catch {
-			return c.redirect(`${web}${state.next}${join}github=failed`);
+		} catch (err) {
+			const outcome = err instanceof RequestError && err.code === "github_account_taken" ? "account_taken" : "failed";
+			return c.redirect(`${web}${state.next}${join}github=${outcome}`);
 		}
 		return c.redirect(`${web}${state.next}${join}github=connected`);
 	});
@@ -127,7 +128,8 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 		await deps.limiter.hit(`github-pat:${auth.user.id}`, { max: 10, windowMs: 10 * 60_000 });
 		try {
 			await githubUsers.connectWithPat(auth.user.id, c.req.valid("json").token);
-		} catch {
+		} catch (err) {
+			if (err instanceof RequestError && err.code === "github_account_taken") throw err;
 			throw new RequestError(400, "github_token_invalid", "GitHub did not accept that token.");
 		}
 		return c.json(await githubUsers.identity(auth.user.id), 200);
