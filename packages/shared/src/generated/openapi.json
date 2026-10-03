@@ -4559,6 +4559,57 @@
 										"target",
 										"label"
 									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"kind": {
+											"type": "string",
+											"enum": [
+												"spec"
+											]
+										},
+										"title": {
+											"type": "string",
+											"maxLength": 140
+										},
+										"instructions": {
+											"type": "string",
+											"maxLength": 4000
+										},
+										"blocks": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"maxLength": 64
+											},
+											"maxItems": 30,
+											"default": []
+										},
+										"repos": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"maxLength": 100
+											},
+											"maxItems": 10,
+											"default": []
+										},
+										"files": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"maxLength": 500
+											},
+											"maxItems": 20,
+											"default": []
+										}
+									},
+									"required": [
+										"kind",
+										"title",
+										"instructions"
+									]
 								}
 							]
 						}
@@ -4913,6 +4964,13 @@
 					"instructions": {
 						"type": "string"
 					},
+					"flow": {
+						"type": "string",
+						"enum": [
+							"spec",
+							"direct"
+						]
+					},
 					"status": {
 						"type": "string",
 						"enum": [
@@ -5080,6 +5138,7 @@
 					"slug",
 					"title",
 					"instructions",
+					"flow",
 					"status",
 					"agentState",
 					"error",
@@ -5197,6 +5256,14 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 20000
+					},
+					"flow": {
+						"type": "string",
+						"enum": [
+							"spec",
+							"direct"
+						],
+						"default": "spec"
 					},
 					"title": {
 						"type": "string",

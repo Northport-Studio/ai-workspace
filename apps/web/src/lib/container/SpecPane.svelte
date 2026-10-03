@@ -193,8 +193,11 @@
 				</div>
 			{:else if container.agentState === "awaiting_input"}
 				<SpecSkeleton title="The agent has a question" />
-				<p class="m-0 text-[13.5px] leading-[1.55] text-ink-3">It needs an answer before it can write spec.md. Reply in the chat and it carries on.</p>
+				<p class="m-0 text-[13.5px] leading-[1.55] text-ink-3">It needs an answer before it can {container.flow === "direct" ? "go on" : "write spec.md"}. Reply in the chat and it carries on.</p>
 				<div><Button variant="ink" size="sm" onclick={openChat}>Open the chat</Button></div>
+			{:else if container.flow === "direct"}
+				<SpecSkeleton title="Setting up the worktrees…" />
+				<p class="m-0 text-[13.5px] leading-[1.55] text-ink-3">The agent starts working as soon as the project is ready. There is no spec; it works from the instructions.</p>
 			{:else}
 				<SpecSkeleton />
 			{/if}
@@ -205,6 +208,14 @@
 				<Banner tone="red">The agent stopped before the spec was finished: {container.error ?? "unknown error"}. Write it by hand, or ask the agent again in the chat.</Banner>
 			{:else if container.status === "draft" && container.agentState === "awaiting_input"}
 				<Banner tone="amber">The agent has a question about the spec. Reply in the chat.</Banner>
+			{/if}
+
+			{#if container.flow === "direct" && criteria.total === 0}
+				<!-- Started without a spec: what the agent works from is the instructions. -->
+				<div class="flex flex-col gap-[4px]" data-spec-instructions>
+					<span class="font-mono text-[10px] font-medium tracking-[.05em] text-ink-4">INSTRUCTIONS · NO SPEC</span>
+					<p class="m-0 whitespace-pre-wrap text-[13px] leading-[1.55] text-ink-3">{container.instructions}</p>
+				</div>
 			{/if}
 
 			{#if view && canvas?.sync === "synced"}
@@ -219,7 +230,7 @@
 							files={noteFiles(canvas)}
 							{references}
 							dnd={noteDnd(canvas)}
-							placeholder={canvas.readOnly ? "spec.md is empty." : "Write the spec…"}
+							placeholder={canvas.readOnly ? "spec.md is empty." : container.flow === "direct" ? "No spec: the agent works from the instructions. Write one here if you want to steer it." : "Write the spec…"}
 						/>
 					</div>
 				{/key}

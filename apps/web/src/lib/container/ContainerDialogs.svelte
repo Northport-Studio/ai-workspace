@@ -32,7 +32,7 @@
 
 	function created(container: ContainerDto) {
 		session.specRequest = null;
-		session.toast(`Project "${container.title}" created · the agent is writing spec.md`);
+		session.toast(`Project "${container.title}" created · ${container.flow === "direct" ? "the agent starts working once it is set up" : "the agent is writing spec.md"}`);
 		session.openContainer(container.id, container.slug);
 	}
 
@@ -83,7 +83,7 @@
 </script>
 
 {#if session.specRequest && containers}
-	<CreateSpecDialog {session} blocks={session.specRequest.blocks} whole={session.specRequest.whole} from={session.specRequest.from} linked={session.specRequest.linked} oncreated={created} onclose={() => (session.specRequest = null)} />
+	<CreateSpecDialog {session} blocks={session.specRequest.blocks} whole={session.specRequest.whole} from={session.specRequest.from} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} oncreated={created} onclose={() => (session.specRequest = null)} />
 {/if}
 
 {#if session.takeFilesRequest && containers}

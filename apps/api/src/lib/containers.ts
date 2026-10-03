@@ -21,7 +21,7 @@ type UserRef = { id: string; name: string; email: string };
 
 /** The only stage changes that exist. Anything else is refused. */
 const TRANSITIONS: Record<ContainerStatus, ContainerStatus[]> = {
-	creating: ["draft"],
+	creating: ["draft", "ready"],
 	draft: ["ready"],
 	ready: ["draft", "done"],
 	done: ["ready", "draft"],
@@ -39,7 +39,8 @@ export function countCriteria(spec: string): { done: number; total: number } {
 
 /**
  * Task containers: an isolated directory, box and set of worktrees per task,
- * with a spec the agent drafts and then implements. This class owns the
+ * with a spec the agent drafts and then implements, or (`direct`) with no
+ * spec, worked on as soon as it is set up. This class owns the
  * rows and the stage machine; the runner owns the files.
  */
 export class Containers {
@@ -80,6 +81,7 @@ export class Containers {
 			slug: row.slug,
 			title: row.title,
 			instructions: row.instructions,
+			flow: row.flow,
 			status: row.status,
 			agentState: row.agentState,
 			error: row.error,
@@ -173,7 +175,7 @@ export class Containers {
 		const slug = await this.freeSlug(ws.id, title);
 		const [row] = await db
 			.insert(container)
-			.values({ workspaceId: ws.id, slug, title, instructions: body.instructions, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id })
+			.values({ workspaceId: ws.id, slug, title, instructions: body.instructions, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id })
 			.returning();
 		if (chosen.length) {
 			await db.insert(containerRepo).values(
@@ -220,9 +222,18 @@ export class Containers {
 				{ timeoutMs: 15 * 60_000 },
 			);
 			await this.set(row.id, { error: null });
-			// The spec is drafted in the creator's own chat, on their agent account.
 			const chatRow = await chats.ensure(ws.id, row.id, creator.id);
-			await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "spec-draft");
+			if (row.flow === "direct") {
+				// No spec first: the creator's own chat starts the work right away, as Start working would.
+				// The instructions are the creator's first message, so the chat shows what was asked for.
+				assertTransition(row.status, "ready");
+				const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: creator.id });
+				await this.syncBlock(next);
+				await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "implement");
+			} else {
+				// The spec is drafted in the creator's own chat, on their agent account.
+				await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "spec-draft");
+			}
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			await this.set(row.id, { agentState: "error", error: message.slice(0, 300) }).catch(() => {});
@@ -278,8 +289,8 @@ export class Containers {
 	 * whichever person's chat it is written.
 	 */
 	modeFor(row: ContainerRow, last: TurnMode | null = null): "chat" | "spec-draft" | "implement" {
-		// While the spec is being written a message continues that job.
-		if (row.status === "creating") return "spec-draft";
+		// While the project is set up a message continues its first job: the spec, or (direct) the work itself.
+		if (row.status === "creating") return row.flow === "direct" ? "implement" : "spec-draft";
 		if (row.status === "ready" && row.agentState === "awaiting_input" && last === "implement") return "implement";
 		return "chat";
 	}

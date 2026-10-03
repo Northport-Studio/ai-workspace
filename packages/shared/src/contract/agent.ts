@@ -71,8 +71,9 @@ export const ChatQuestionDto = z.object({ id: z.string(), question: z.string(), 
 
 /**
  * Something an agent offers the person instead of doing it: send the
- * request to the people who build Yard, or connect what is missing. Written
- * by the agent as a fenced ```json chat-actions block at the end of a reply.
+ * request to the people who build Yard, connect what is missing, or a
+ * project to create (the "Create spec" dialog, filled in). Written by the
+ * agent as a fenced ```json chat-actions block at the end of a reply.
  */
 export const ChatAction = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("feedback"), title: z.string().max(140), summary: z.string().max(2000) }),
@@ -82,6 +83,19 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		label: z.string().max(140),
 		/** For `integration`: which one, e.g. `luma`. */
 		integration: z.string().max(40).optional(),
+	}),
+	z.object({
+		kind: z.literal("spec"),
+		/** What the project is, shown on the card. */
+		title: z.string().max(140),
+		/** What goes into the Create spec dialog's instructions. */
+		instructions: z.string().max(4000),
+		/** Workspace canvas block ids to link as context. */
+		blocks: z.array(z.string().max(64)).max(30).default([]),
+		/** Repository slugs (directory names under repos/) to open as worktrees. */
+		repos: z.array(z.string().max(100)).max(10).default([]),
+		/** Files under the workspace home (e.g. uploads/logo.png) to attach. */
+		files: z.array(z.string().max(500)).max(20).default([]),
 	}),
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;
@@ -235,6 +249,9 @@ export const ContainerStatus = z.enum(["creating", "draft", "ready", "done"]);
 export type ContainerStatus = z.infer<typeof ContainerStatus>;
 export const AgentState = z.enum(["idle", "running", "awaiting_input", "error"]);
 export type AgentState = z.infer<typeof AgentState>;
+/** How a project starts: with a spec to review first, or straight to work. */
+export const ContainerFlow = z.enum(["spec", "direct"]);
+export type ContainerFlow = z.infer<typeof ContainerFlow>;
 
 export const ContainerPr = z.object({ number: z.number().int(), url: z.string(), state: z.enum(["open", "closed", "merged"]) });
 
@@ -268,6 +285,7 @@ export const Container = z
 		slug: z.string(),
 		title: z.string(),
 		instructions: z.string(),
+		flow: ContainerFlow,
 		status: ContainerStatus,
 		agentState: AgentState,
 		error: z.string().nullable(),
@@ -299,6 +317,8 @@ export const CreateContainerBody = z
 	.object({
 		/** What to build. The title is its first sentence unless one is given. */
 		instructions: z.string().trim().min(1).max(20_000),
+		/** `direct` skips the spec: the agent starts working as soon as the project is set up. */
+		flow: ContainerFlow.default("spec"),
 		title: z.string().trim().min(1).max(80).optional(),
 		blockIds: z.array(z.string()).max(100).default([]),
 		repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).max(20).default([]),
