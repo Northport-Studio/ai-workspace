@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "hoster_domain_uniq" ON "hoster" USING btree (lower("domain")) WHERE "hoster"."domain" is not null;

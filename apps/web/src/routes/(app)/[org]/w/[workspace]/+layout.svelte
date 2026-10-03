@@ -7,9 +7,12 @@
 	import { AppHeader, AvatarStack, Button, NavSwitcher, OfflineBanner, ResizeHandle, SidebarToggle, Spinner, StageTracker } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
+	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
+	import ConnectReposDialog from "#lib/repos/ConnectReposDialog.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { STAGE_OF } from "#lib/state/containers.svelte.ts";
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
+	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { closeSettings, openSettings, parseSettingsTab, SETTINGS_PARAM } from "#lib/settings/tabs.ts";
@@ -43,6 +46,19 @@
 	let shareOpen = $state(false);
 	// The settings dialog is open when the address says so (`?settings=resources`), on the tab it names.
 	const settingsTab = $derived(parseSettingsTab(page.url.searchParams.get(SETTINGS_PARAM)));
+	// So is "Connect a repository" (`?connect-repos=1`): GitHub sends the browser back into it after installing or connecting.
+	const connectReposOpen = $derived(page.url.searchParams.has(CONNECT_REPOS_PARAM));
+
+	// GitHub came back with `?github=…`: say what happened once, then drop it from the address.
+	$effect(() => {
+		const result = connectReposOpen ? page.url.searchParams.get("github") : null;
+		if (!result) return;
+		untrack(() => {
+			const message = githubResultText(result);
+			if (message) toasts.show(message.text, message.tone);
+			void openConnectRepos();
+		});
+	});
 
 	// Small windows: the sidebars lie over the canvas instead of squeezing it.
 	const overlay = new MediaQuery(`max-width: ${OVERLAY_BELOW - 1}px`);
@@ -326,6 +342,18 @@
 				/>
 			{/if}
 			<ContainerDialogs {session} />
+			{#if connectReposOpen && org.org}
+				<ConnectReposDialog
+					orgId={org.org.id}
+					orgName={org.org.name}
+					isAdmin={org.isAdmin}
+					next={connectReposReturn()}
+					onclose={async () => {
+						await closeConnectRepos();
+						session?.connectReposClosed();
+					}}
+				/>
+			{/if}
 			{#if nav.newOpen}
 				<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} runnersHref="/{orgSlug}/runners" buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
 			{/if}

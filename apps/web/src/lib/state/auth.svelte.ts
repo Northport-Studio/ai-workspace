@@ -39,7 +39,6 @@ class AuthState {
 	status = $state<"unknown" | "anon" | "authed">("unknown");
 	user = $state<User | null>(null);
 	orgs = $state<OrgSummary[]>([]);
-	verificationRequired = $state(false);
 	error = $state<string | null>(null);
 	busy = $state(false);
 	/** Set after a sign-in whose password was right, while the second step is asked for. */
@@ -258,7 +257,6 @@ class AuthState {
 		const me = await unwrap(api.GET("/v1/auth/me"));
 		this.user = me.user;
 		this.orgs = me.orgs;
-		this.verificationRequired = me.verificationRequired;
 		this.status = "authed";
 		hint.set(true);
 	}

@@ -26,7 +26,7 @@ type Policy =
 	| "ws.own"
 	/** A personal resource (here: the member's). Everyone else gets 404. */
 	| "mine"
-	/** Instance administrators only (ADMIN_EMAILS). */
+	/** Instance administrators only. */
 	| "instance.admin";
 
 type Outcome = "ok" | 401 | 403 | 404;
@@ -151,6 +151,10 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/hosters/{id}/rotate-token": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/hosters/{id}/reset-device": { policy: "org.admin" },
 	"GET /v1/admin/hosters": { policy: "instance.admin" },
+	"POST /v1/admin/hosters": { policy: "instance.admin", body: { name: "official-01", domain: "preview.example.net" } },
+	"POST /v1/admin/hosters/{id}/rotate-token": { policy: "instance.admin" },
+	"POST /v1/admin/hosters/{id}/reset-device": { policy: "instance.admin" },
+	"DELETE /v1/admin/hosters/{id}": { policy: "instance.admin" },
 	"GET /v1/orgs/{org}/runners": { policy: "org.member" },
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },

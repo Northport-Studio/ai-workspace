@@ -1,4 +1,5 @@
-import { index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { index, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
@@ -31,5 +32,5 @@ export const hoster = pgTable(
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
-	(t) => [index("hoster_org_idx").on(t.orgId)],
+	(t) => [index("hoster_org_idx").on(t.orgId), uniqueIndex("hoster_domain_uniq").on(sql`lower(${t.domain})`).where(sql`${t.domain} is not null`)],
 );

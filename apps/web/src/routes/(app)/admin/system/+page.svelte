@@ -19,8 +19,6 @@
 		<SettingRow label="Platform bucket" description="S3_* in the environment: where workspaces without an organization bucket sync." value={yes(s.storage.platformBucket)} />
 		<SettingRow label="GitHub App" description="GITHUB_APP_*: repositories, pushes and pull requests." value={yes(s.githubApp)} />
 		<SettingRow label="Master key" description="Seals every stored secret. Back it up." value={s.masterKey === "env" ? "MASTER_KEY" : "file (MASTER_KEY_PATH)"} />
-		<SettingRow label="Email verification" description="REQUIRE_EMAIL_VERIFICATION" value={s.requireEmailVerification ? "required" : "optional"} />
-		<SettingRow label="ADMIN_EMAILS" description="Accounts that are admins because the environment says so." value={String(s.adminEmails)} />
 		<SettingRow label="Runners with their own address" description="Direct runner domains in use." value={s.directTickets ? "yes" : "none"} />
 		<SettingRow label="API processes" description="One by default. With CLUSTER=postgres several share the work; terminals and agent turns still open on the process that holds the runner (docs/deploy.md)." value="see CLUSTER" />
 	</div>

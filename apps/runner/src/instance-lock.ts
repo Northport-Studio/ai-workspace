@@ -20,34 +20,69 @@ function alive(pid: number): boolean {
 	}
 }
 
+/**
+ * When `pid` started, in clock ticks since boot (Linux), so a pid used again by a later process is not taken for the
+ * runner that wrote the lock: every restart of a runner container starts it as pid 1 again. null where /proc has no answer.
+ */
+function startTime(pid: number): string | null {
+	try {
+		const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+		// Fields after the command name, which is in parentheses and may hold spaces; starttime is field 22.
+		return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] ?? null;
+	} catch {
+		return null;
+	}
+}
+
+/** What this process writes into the lock: its pid, and where known when it started. */
+const lockLine = () => `${[process.pid, startTime(process.pid)].filter((v) => v !== null).join(" ")}\n`;
+
+/** The pid in a lock that a live process still holds, or null when the lock is empty, garbled, or left by a process that is gone. */
+function lockHolder(file: string): number | null {
+	const [pidText, started] = readLock(file).split(/\s+/);
+	const pid = Number.parseInt(pidText ?? "", 10);
+	if (!Number.isInteger(pid) || pid <= 0 || !alive(pid)) return null;
+	// Same pid, different process (a restarted container's pid 1): the runner that wrote this is gone.
+	if (started) {
+		const now = startTime(pid);
+		if (now !== null && now !== started) return null;
+	}
+	return pid;
+}
+
 /** The pid of the runner already using this data directory, or null after taking the lock for this process. */
 export function acquireInstanceLock(dataDir: string): number | null {
 	const file = lockPath(dataDir);
 	for (let attempt = 0; attempt < 2; attempt++) {
 		try {
-			writeFileSync(file, `${process.pid}\n`, { flag: "wx", mode: 0o600 });
+			writeFileSync(file, lockLine(), { flag: "wx", mode: 0o600 });
 			return null;
 		} catch (err) {
 			if ((err as NodeJS.ErrnoException).code === "ENOENT") {
 				// No data directory yet: create it with the lock in it.
-				writeFileAtomic(file, `${process.pid}\n`);
+				writeFileAtomic(file, lockLine());
 				return null;
 			}
 			if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
 		}
-		const holder = Number.parseInt(readLock(file), 10);
-		if (Number.isInteger(holder) && holder > 0 && holder !== process.pid && alive(holder)) return holder;
+		const holder = lockHolder(file);
+		if (holder !== null && holder !== process.pid) return holder;
 		// Left behind by a runner that crashed or was killed: take it over.
 		rmSync(file, { force: true });
 	}
-	writeFileAtomic(file, `${process.pid}\n`);
+	writeFileAtomic(file, lockLine());
 	return null;
 }
 
 /** The pid of the runner using this data directory, if one is running. */
 export function runningInstance(dataDir: string): number | null {
-	const holder = Number.parseInt(readLock(lockPath(dataDir)), 10);
-	return Number.isInteger(holder) && holder > 0 && alive(holder) ? holder : null;
+	return lockHolder(lockPath(dataDir));
+}
+
+/** The pid of a runner other than this process using this data directory. A lock naming this very pid is stale (a restarted container's pid 1). */
+export function otherInstance(dataDir: string): number | null {
+	const holder = runningInstance(dataDir);
+	return holder === process.pid ? null : holder;
 }
 
 /** Gives the lock up, if this process still holds it. */

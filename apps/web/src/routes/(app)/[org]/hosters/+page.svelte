@@ -27,7 +27,7 @@
 		if (created) shown = created;
 	}
 
-	const detail = (h: Hoster) => [h.tls ? `tls ${h.tls}` : null, h.version ? `v${h.version}` : null, h.hostname].filter(Boolean).join(" · ") || "registered";
+	const detail = (h: Hoster) => [h.kind === "official" ? "official" : null, h.tls ? `tls ${h.tls}` : null, h.version ? `v${h.version}` : null, h.hostname].filter(Boolean).join(" · ") || "registered";
 </script>
 
 <svelte:head><title>Hosters · {org.org?.name ?? "Yard"}</title></svelte:head>
@@ -35,7 +35,7 @@
 <div class="contents" data-page="hosters">
 	<PageHeader
 		title="Hosters"
-		description="Hosters serve builds and preview environments under a domain of their own, separate from the runners that hold workspace files. This first version proves the domain, TLS and routing; previews of projects come next."
+		description="Hosters serve builds and preview environments under a domain of their own, separate from the runners that hold workspace files. This first version proves the domain, TLS and routing; previews of projects come next. Official hosters are offered by this instance to every organization."
 	>
 		{#snippet action()}
 			{#if org.isAdmin}<Button variant="outline" class="font-semibold" onclick={() => ((registering = true), (name = ""), (shown = null))}>+ Register hoster</Button>{/if}
@@ -50,7 +50,7 @@
 		<div class="flex flex-col gap-[10px]" data-hoster-list>
 			{#each hosters.hosters as h (h.id)}
 				<HosterRow name={h.name} domain={h.domain} detail={detail(h)} online={h.online} lastSeen={h.lastSeenAt ? relativeTime(h.lastSeenAt) : undefined} device={h.device}>
-					{#snippet trailing()}{#if org.isAdmin}<Button variant="ghost" size="xs" onclick={() => (settings = h)}>Settings</Button>{/if}{/snippet}
+					{#snippet trailing()}{#if org.isAdmin && h.kind === "org"}<Button variant="ghost" size="xs" onclick={() => (settings = h)}>Settings</Button>{/if}{/snippet}
 				</HosterRow>
 			{/each}
 		</div>

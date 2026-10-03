@@ -140,11 +140,11 @@ export class RunnerDevices {
 	}
 
 	private async tellAdmins(row: RunnerRow, change: DeviceChangeRow): Promise<void> {
-		const { db, env } = this.deps;
+		const { db } = this.deps;
 		const admins =
 			row.scope === "org" && row.orgId
 				? (await db.select({ id: orgMember.userId, role: orgMember.role }).from(orgMember).where(eq(orgMember.orgId, row.orgId))).filter((m) => m.role === "owner" || m.role === "admin").map((m) => m.id)
-				: (await db.select({ id: user.id, email: user.email, isAdmin: user.isAdmin }).from(user)).filter((u) => u.isAdmin || env.ADMIN_EMAILS.includes(u.email)).map((u) => u.id);
+				: (await db.select({ id: user.id }).from(user).where(eq(user.isAdmin, true))).map((u) => u.id);
 		const [owner] = row.orgId ? await db.select({ slug: org.slug }).from(org).where(eq(org.id, row.orgId)) : [];
 		const href = owner ? `/${owner.slug}/runners` : "/admin/runners";
 		for (const userId of admins) {

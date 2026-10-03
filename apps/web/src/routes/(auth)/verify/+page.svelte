@@ -66,7 +66,4 @@
 
 <div class="flex flex-wrap items-center justify-between gap-[8px]">
 	<Button variant="outline" size="sm" loading={pending === "resend"} disabled={auth.busy} onclick={resend}>Resend code</Button>
-	{#if !auth.verificationRequired}
-		<Button variant="ghost" size="sm" href={next}>Verify later</Button>
-	{/if}
 </div>

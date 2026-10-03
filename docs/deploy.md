@@ -105,8 +105,6 @@ a secret environment variable. It wins over the file.
 | `WEB_ORIGINS` | yes | origins allowed to call the API (comma-separated); normally the web URL |
 | `COOKIE_DOMAIN` | usually | the shared parent domain, e.g. `.example.com` |
 | `TRUST_PROXY` | behind a proxy | use `X-Forwarded-For` for rate limits |
-| `REQUIRE_EMAIL_VERIFICATION` | no | refuse unverified accounts (only useful once email is delivered) |
-| `ADMIN_EMAILS` | no | accounts that may register official runners |
 | `S3_*` | no | the bucket for account content (avatars, org images); not used for workspace files |
 | `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |
 | `RUNNER_DIST_DIR` | no | compiled runner archives to serve; `dist/runner` in a checkout, `/app/dist/runner` in the image |
@@ -123,11 +121,11 @@ feedback, email and the audit log. The first one claims it:
 2. The API prints `admin claim code for you@example.com: 1234-5678 (expires
    in 10 minutes)` to its console (`docker compose logs api`). Only someone
    who can read the server's output can finish: type the code in.
-3. From then on the claim is closed; admins make others admins on
-   `/admin/users`. The last admin cannot be removed.
+3. From then on the claim is closed. Whoever claimed it is the **owner**:
+   only the owner makes others admins (and removes them) on `/admin/users`,
+   and the owner cannot be demoted or disabled.
 
-`ADMIN_EMAILS` still makes the listed accounts admins (an override for
-operators). `IGNORE_INITIAL_ADMIN=1` skips the code on a local instance
+`IGNORE_INITIAL_ADMIN=1` skips the code on a local instance
 (`PUBLIC_WEB_URL` on localhost): the first person to press **Become admin**
 is the admin, and the API warns at boot while that is possible.
 `IGNORE_INITIAL_ADMIN=force` allows it anywhere; use it only on a trusted
@@ -148,9 +146,10 @@ transports, chosen with `EMAIL_TRANSPORT`:
 A transport that is missing a setting stops the API at boot. A message the
 transport refuses does not fail the sign-up or invite that caused it: it is
 logged as `email_failed` together with its text, so a code or link can still
-be passed on by hand. With `console`, leave `REQUIRE_EMAIL_VERIFICATION` off
-and hand invite links over yourself (the app shows each link once when it is
-created).
+be passed on by hand. Every account confirms its email with a code before it
+can use the app. With `console`, read the code from the API log (`docker
+compose logs api`) and pass it on, and hand invite links over yourself (the
+app shows each link once when it is created).
 
 ## Storage
 
@@ -210,7 +209,7 @@ installer it shows on the machine, or deploy the compose file it shows
 (`GET /runner-compose.yml`, for Coolify and other compose hosts) with
 `RUNNER_TOKEN` and `RUNNER_API_URL` set; details and the manual routes are in
 [runner.md](runner.md). Official runners, shared by every organization, are
-registered by an account listed in `ADMIN_EMAILS`.
+registered by an instance admin.
 
 The API hands out the runner builds itself, so the repository can stay
 private: `GET /install.sh`, `GET /install.ps1`, `GET /runner-compose.yml` and

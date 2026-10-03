@@ -1,9 +1,10 @@
 import { randomToken, sha256Hex } from "@yard/shared";
 import { HOSTER_PROTOCOL_VERSION, type HosterHelloMessage, HosterLinkMessage, LinkCloseCode } from "@yard/shared/protocol";
 import type { ServerWebSocket } from "bun";
-import { eq } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { hoster } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { hosterDomain } from "../lib/hoster-domain.ts";
 import { verifyDeviceProof } from "../lib/runner-devices.ts";
 import { pathMatcher, type WsData, type WsRoute } from "./router.ts";
 
@@ -82,11 +83,8 @@ export function hosterLinkRoute(deps: AppDeps): WsRoute<Data> {
 				if (message.type !== "hello") return ws.close(LinkCloseCode.helloInvalid, "expected hello");
 				if (message.protocol !== HOSTER_PROTOCOL_VERSION) return ws.close(LinkCloseCode.versionMismatch, `protocol ${HOSTER_PROTOCOL_VERSION} required`);
 				if (!message.device) return ws.close(LinkCloseCode.helloInvalid, "a hoster must prove its device");
-				// A domain name, lowercased; never the app's own domain or a parent of it (apps there could read its cookies).
-				const domain = message.domain.toLowerCase();
-				const own = [deps.env.PUBLIC_API_URL, deps.env.PUBLIC_WEB_URL].map((u) => new URL(u).hostname);
-				if (!/^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$|^localhost$/.test(domain) || (domain !== "localhost" && own.some((h) => h === domain || h.endsWith(`.${domain}`) || (deps.env.COOKIE_DOMAIN && deps.env.COOKIE_DOMAIN.replace(/^\./, "").endsWith(domain)))))
-					return ws.close(LinkCloseCode.helloInvalid, "the hoster's domain must be a domain of its own, not the app's or a parent of it");
+				const domain = hosterDomain(deps.env, message.domain);
+				if (!domain) return ws.close(LinkCloseCode.helloInvalid, "the hoster's domain must be a domain of its own, not the app's or a parent of it");
 				message.domain = domain;
 				data.hello = message;
 				data.nonce = randomToken(24);
@@ -98,11 +96,14 @@ export function hosterLinkRoute(deps: AppDeps): WsRoute<Data> {
 			if (!(await verifyDeviceProof(device, data.nonce, message.signature))) return ws.close(LinkCloseCode.deviceProofInvalid, "device proof did not verify");
 			const [row] = await deps.db.select().from(hoster).where(eq(hoster.id, data.hosterId));
 			if (!row) return ws.close(LinkCloseCode.tokenRejected, "token rejected");
+			if (row.scope === "official" && row.domain && row.domain !== hello.domain) return ws.close(LinkCloseCode.helloInvalid, `this hoster is registered for ${row.domain}`);
+			const [taken] = await deps.db.select({ id: hoster.id }).from(hoster).where(and(sql`lower(${hoster.domain}) = ${hello.domain}`, ne(hoster.id, row.id)));
+			if (taken) return ws.close(LinkCloseCode.helloInvalid, "another hoster already serves this domain");
 			const pinned = row.devicePublicKey;
 			if (pinned && (pinned !== device.publicKey || row.deviceMachineIdHash !== device.machineIdHash)) {
 				return ws.close(LinkCloseCode.deviceRejected, "this hoster is pinned to another machine; an admin can reset its device");
 			}
-			await deps.db
+			const saved = await deps.db
 				.update(hoster)
 				.set({
 					domain: hello.domain,
@@ -112,7 +113,10 @@ export function hosterLinkRoute(deps: AppDeps): WsRoute<Data> {
 					lastSeenAt: new Date(),
 					...(pinned ? {} : { devicePublicKey: device.publicKey, deviceMachineIdHash: device.machineIdHash, deviceHostname: device.hostname, devicePinnedAt: new Date() }),
 				})
-				.where(eq(hoster.id, row.id));
+				.where(eq(hoster.id, row.id))
+				.then(() => true, () => false);
+			// Two hosters saying the same domain at once: the unique index lets one in.
+			if (!saved) return ws.close(LinkCloseCode.helloInvalid, "another hoster already serves this domain");
 			data.greeted = true;
 			deps.hosters.attach(row.id, data.close!);
 			send(ws, { type: "welcome", hosterId: row.id, serverTime: new Date().toISOString() });
