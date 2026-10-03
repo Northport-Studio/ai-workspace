@@ -98,6 +98,10 @@
 			onadd={files.canEdit ? (path) => void add(path) : undefined}
 			onmenu={(node, anchor) => (menu = { node, anchor })}
 			onrowpointerdown={files.canEdit ? press : undefined}
+			selection={tree.selected}
+			onpick={(node, mods) => tree.pick(node.path, mods, nodes.map((row) => row.path))}
+			ondelete={() => files.askRemove(root, [...tree.selected])}
+			onclear={() => tree.clearSelection()}
 		/>
 		{#if tree.truncated}
 			<span class="px-[8px] pt-[4px] text-[11px] leading-[1.45] text-fg-5">Only the first files are listed.</span>

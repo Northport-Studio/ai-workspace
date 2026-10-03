@@ -43,9 +43,20 @@
 		onrowpointerdown?: (node: FileTreeNode, event: PointerEvent) => void;
 		/** The path whose action is in flight: its button shows as busy. */
 		busy?: string | null;
+		/** Rows picked for a bulk action; with it the tree takes several (Cmd/Ctrl-click, Shift-click). */
+		selection?: ReadonlySet<string>;
+		/**
+		 * A row was pressed. `toggle` (Cmd/Ctrl) and `range` (Shift) only pick: the file is not opened, the folder not
+		 * folded. A plain press picks the row and then opens or folds it as usual.
+		 */
+		onpick?: (node: FileTreeNode, mods: { toggle: boolean; range: boolean }) => void;
+		/** Delete or Backspace on a row: the picked rows are to be deleted. */
+		ondelete?: () => void;
+		/** Escape on a row: nothing is picked any more. */
+		onclear?: () => void;
 	}
 
-	let { nodes, selected = "", tone = "paper", label = "Files", onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null }: Props = $props();
+	let { nodes, selected = "", tone = "paper", label = "Files", onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null, selection, onpick, ondelete, onclear }: Props = $props();
 
 	const BADGES = { A: "bg-paper-green", M: "bg-paper-amber", D: "bg-paper-red", C: "bg-red-solid" };
 	const BADGE_LABELS = { A: "added", M: "modified", D: "deleted", C: "conflict: two versions wait for a decision" };
@@ -59,7 +70,14 @@
 	/** The one row in the tab order: the selected file, or the first row. */
 	const tabStop = $derived(nodes.some((n) => n.path === selected) ? selected : nodes[0]?.path);
 
-	function activate(node: FileTreeNode) {
+	const picking = (event: MouseEvent | PointerEvent) => !!onpick && (event.metaKey || event.ctrlKey || event.shiftKey);
+
+	function activate(node: FileTreeNode, event: MouseEvent) {
+		if (onpick) {
+			const mods = { toggle: event.metaKey || event.ctrlKey, range: event.shiftKey };
+			onpick(node, mods);
+			if (mods.toggle || mods.range) return;
+		}
 		if (node.dir) ontoggle(node.path);
 		else onselect(node.path);
 	}
@@ -74,6 +92,14 @@
 			event.preventDefault();
 			event.stopPropagation();
 			onadd(node.path);
+		} else if (ondelete && (event.key === "Delete" || event.key === "Backspace") && selection?.size) {
+			event.preventDefault();
+			event.stopPropagation();
+			ondelete();
+		} else if (onclear && event.key === "Escape" && selection?.size) {
+			event.preventDefault();
+			event.stopPropagation();
+			onclear();
 		} else if (node.dir && ((event.key === "ArrowRight" && !node.open) || (event.key === "ArrowLeft" && node.open))) {
 			event.preventDefault();
 			ontoggle(node.path);
@@ -98,9 +124,9 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="flex min-w-0 flex-col font-mono text-[12px]" role="tree" aria-label={label} tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
+<div class="flex min-w-0 flex-col font-mono text-[12px]" role="tree" aria-label={label} aria-multiselectable={selection ? true : undefined} tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
 	{#each nodes as node (node.path)}
-		{@const current = !node.dir && node.path === selected}
+		{@const current = (!node.dir && node.path === selected) || !!selection?.has(node.path)}
 		<div class="group relative flex min-w-0" data-file-row={node.path} data-dir={node.dir ? "true" : undefined}>
 			<button
 				type="button"
@@ -122,10 +148,11 @@
 				)}
 				style="padding-left:{8 + node.depth * 14}px"
 				title={node.path}
-				onclick={() => activate(node)}
+				data-picked={selection?.has(node.path) ? "" : undefined}
+				onclick={(event) => activate(node, event)}
 				onkeydown={(event) => keydown(event, node)}
 				oncontextmenu={(event) => contextmenu(event, node)}
-				onpointerdown={(event) => !node.dir && onrowpointerdown?.(node, event)}
+				onpointerdown={(event) => !node.dir && !picking(event) && onrowpointerdown?.(node, event)}
 			>
 				{#if node.dir}
 					<Icon name={node.open ? "chevron-down" : "chevron-right"} size={10} class="flex-none" />

@@ -25,6 +25,10 @@ export class FileTreeState {
 	errorCode = $state<string | null>(null);
 	truncated = $state(false);
 	readonly openDirs = new SvelteSet<string>();
+	/** Files and folders picked in the explorer: added to the chat or deleted together. */
+	readonly selected = new SvelteSet<string>();
+	/** Where a Shift-click range starts. */
+	#anchor: string | null = null;
 	#badges = $state.raw<ReadonlyMap<string, Badge>>(new Map());
 
 	#users = 0;
@@ -81,6 +85,8 @@ export class FileTreeState {
 		try {
 			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: this.#params }));
 			this.files = list.files.filter((file) => !INTERNAL.test(file));
+			// What was deleted or moved away is no longer picked.
+			for (const path of [...this.selected]) if (!this.files.some((file) => file === path || file.startsWith(`${path}/`))) this.selected.delete(path);
 			this.truncated = list.truncated;
 			this.error = null;
 			this.errorCode = null;
@@ -91,6 +97,34 @@ export class FileTreeState {
 		} finally {
 			this.listing = false;
 		}
+	}
+
+	/**
+	 * A row was pressed. Plain: it alone is picked. `toggle` (Cmd/Ctrl): it is added or taken out. `range` (Shift):
+	 * the rows from the last one pressed to it, in the order `visible` lists them.
+	 */
+	pick(path: string, mods: { toggle: boolean; range: boolean }, visible: string[]): void {
+		if (mods.range && this.#anchor !== null) {
+			const from = visible.indexOf(this.#anchor);
+			const to = visible.indexOf(path);
+			if (from > -1 && to > -1) {
+				if (!mods.toggle) this.selected.clear();
+				for (const row of visible.slice(Math.min(from, to), Math.max(from, to) + 1)) this.selected.add(row);
+				return;
+			}
+		}
+		if (mods.toggle) {
+			if (!this.selected.delete(path)) this.selected.add(path);
+		} else {
+			this.selected.clear();
+			this.selected.add(path);
+		}
+		this.#anchor = path;
+	}
+
+	clearSelection(): void {
+		this.selected.clear();
+		this.#anchor = null;
 	}
 
 	toggleDir(path: string): void {

@@ -240,6 +240,22 @@ describe("repositories", () => {
 		expect((await mallory.request(`/v1/workspaces/${wsId}/fs/files?${q}`)).status).toBe(404);
 	});
 
+	test("files and folders are deleted from the explorer together; what Yard keeps and the reference clones are not", async () => {
+		const base = `/v1/workspaces/${wsId}`;
+		for (const path of ["uploads/old/a.txt", "uploads/old/b.txt", "uploads/keep.txt", "uploads/gone.txt"]) await alex.json(`${base}/fs/file?scope=workspace&path=${path}`, { method: "PUT", json: { content: "x" } });
+		const remove = (query: string, paths: string[], who = alex) => who.request(`${base}/fs/remove?${query}`, { json: { paths } });
+		// A folder and a file inside it: the folder goes with everything in it.
+		expect((await remove("scope=workspace", ["uploads/old", "uploads/old/a.txt", "uploads/gone.txt"])).status).toBe(200);
+		const left = (await alex.json<{ files: string[] }>(`${base}/fs/files?scope=workspace`)).files;
+		expect(left).toContain("uploads/keep.txt");
+		expect(left.filter((f) => f.startsWith("uploads/old") || f === "uploads/gone.txt")).toEqual([]);
+		// Yard's own state, the clones and paths that climb out are refused before the runner is asked.
+		for (const path of [".yard/snapshot.json", "repos/atlas", "uploads/../.yard", "/"]) expect((await remove("scope=workspace", [path])).status).toBeOneOf([400, 403]);
+		expect((await remove("scope=repo&repo=atlas", ["README.md"])).status).toBe(403);
+		expect((await alex.json<{ files: string[] }>(`${base}/fs/files?scope=repo&repo=atlas`)).files).toContain("README.md");
+		expect((await remove("scope=workspace", ["uploads/keep.txt"], mallory)).status).toBe(404);
+	});
+
 	test("the reference clone is read-only on disk too, and can be put on another branch", async () => {
 		const clone = join(runner.test.runner.account(wsId).home, "repos", "atlas");
 		// Not just refused by the API: a shell in the workspace cannot write the files either. Git's own directory

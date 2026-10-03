@@ -77,6 +77,9 @@ const blockFor = (blocks: readonly Block[], path: string): Block | null =>
 export class WorkspaceFiles {
 	/** `<root>|<path>` while something is being done to that file, for the row's busy state. */
 	busy = $state<string | null>(null);
+	/** Picked rows waiting for "Delete?" to be answered. */
+	pendingRemove = $state.raw<{ root: CodeRoot; paths: string[] } | null>(null);
+	removing = $state(false);
 	/** Copies and moves into the workspace put the files on the workspace canvas too. Remembered on this browser. */
 	copiesToCanvas = $state(readCopiesToCanvas());
 
@@ -384,6 +387,41 @@ export class WorkspaceFiles {
 			return null;
 		} finally {
 			if (this.busy === key) this.busy = null;
+		}
+	}
+
+	/** Asks before deleting what was picked in a tree. Nothing is asked where nothing can be deleted. */
+	askRemove(root: CodeRoot, paths: string[]): void {
+		if (paths.length === 0) return;
+		const why = this.removeRefusal(root);
+		if (why) this.session.toast(why, "error");
+		else this.pendingRemove = { root, paths };
+	}
+
+	/** Why the rows of this root cannot be deleted; null when they can. */
+	removeRefusal(root: CodeRoot): string | null {
+		if (root.scope === "repo") return "Reference clones are read-only. Make changes in a project.";
+		return this.readOnlyReason;
+	}
+
+	/** Deletes files and folders of one root; a folder goes with everything in it. */
+	async remove(root: CodeRoot, paths: string[]): Promise<boolean> {
+		const session = this.session;
+		this.removing = true;
+		try {
+			await unwrap(api.POST("/v1/workspaces/{ws}/fs/remove", { params: { path: { ws: this.#ws }, query: rootQuery(root) }, body: { paths } }));
+			const tree = this.#trees.get(rootKey(root));
+			tree?.clearSelection();
+			// The runner announces the change; the tree on screen does not wait for it.
+			tree?.refresh();
+			session.toast(paths.length === 1 ? `Deleted ${nameOf(paths[0]!)}` : `Deleted ${paths.length} items`);
+			return true;
+		} catch (err) {
+			session.toast(this.#errorText(err, paths.length === 1 ? `${nameOf(paths[0]!)} could not be deleted.` : "The items could not be deleted."), "error");
+			return false;
+		} finally {
+			this.removing = false;
+			this.pendingRemove = null;
 		}
 	}
 

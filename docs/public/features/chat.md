@@ -70,6 +70,9 @@ are marked as worth particular attention.
 
 Attach files with the **Attach files** button in the composer, by pasting, or by dropping them on the
 composer. They upload into the workspace and the agent can open them.
+Files already in the workspace or a project are attached with **Add to chat**
+after picking them in the sidebar's [Files section](files.md); nothing is
+uploaded, the agent is told where they are.
 
 ## Sending, queue and stop
 

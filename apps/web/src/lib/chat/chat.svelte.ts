@@ -515,6 +515,13 @@ export class ChatController {
 		}
 	}
 
+	/** Files already in the box (picked in the explorer, or named with @): attached as they are, nothing is uploaded. */
+	addPaths(entries: { name: string; path: string }[]): void {
+		const have = new Set(this.attachments.flatMap((entry) => entry.path ?? []));
+		const fresh = entries.filter((entry) => !have.has(entry.path) && have.add(entry.path));
+		this.attachments = [...this.attachments, ...fresh.map((entry) => ({ id: `path-${++counter}`, name: entry.name, path: entry.path }))];
+	}
+
 	removeAttachment(id: string): void {
 		this.attachments = this.attachments.filter((entry) => entry.id !== id);
 	}

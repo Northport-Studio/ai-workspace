@@ -217,8 +217,8 @@ export const SendChatBody = z
 		text: z.string().trim().min(1).max(20_000),
 		/** Canvas blocks to use as context. Empty means "the whole workspace or container". */
 		contextBlockIds: z.array(z.string()).max(50).default([]),
-		/** Paths under the workspace home (`.yard/attachments/…`, `uploads/…`). */
-		attachments: z.array(z.string().max(500)).max(20).default([]),
+		/** Paths under the workspace home (`.yard/attachments/…`, `uploads/…`), or `~/workspace/…` paths picked in the explorer. */
+		attachments: z.array(z.string().max(1100)).max(100).default([]),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "SendChatBody" });

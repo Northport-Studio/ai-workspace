@@ -238,6 +238,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/fs/files": { policy: "ws.view", query: fs },
 	"GET /v1/workspaces/{ws}/fs/file": { policy: "ws.view", query: `${fs}&path=canvas/a.md` },
 	"PUT /v1/workspaces/{ws}/fs/file": { policy: "ws.edit", query: `${fs}&path=canvas/a.md`, body: { content: "x" } },
+	"POST /v1/workspaces/{ws}/fs/remove": { policy: "ws.edit", query: fs, body: { paths: ["canvas/gone.md"] }, skipAllowed: true },
 	"GET /v1/workspaces/{ws}/fs/grep": { policy: "ws.view", query: `${fs}&q=todo` },
 	"GET /v1/workspaces/{ws}/git/status": { policy: "ws.view", query: fs },
 	"GET /v1/workspaces/{ws}/git/commits": { policy: "ws.view", query: fs },
