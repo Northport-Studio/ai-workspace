@@ -3,6 +3,7 @@
  * file is told apart from binary bytes. No state: `preview.svelte.ts` reads
  * the files.
  */
+import { isWorkspacePath } from "@yard/shared/doc";
 import { languageFor } from "#lib/code/highlight.ts";
 
 export type PreviewKind = "markdown" | "text" | "code" | "image" | "video" | "audio" | "pdf" | "other";
@@ -89,4 +90,36 @@ export function decodeHead(bytes: Uint8Array, truncated: boolean): string {
 		if (end - start < need) end = start;
 	}
 	return new TextDecoder("utf-8").decode(bytes.subarray(0, end)).replace(/^﻿/, "");
+}
+
+/**
+ * Where the images and linked files of a Markdown file load from. Its own address
+ * names it by a `path` parameter; a relative path is read from the file's
+ * directory (`../uploads/a.png` beside `canvas/note.md` is `uploads/a.png`)
+ * and loads from the same address with that path. Anything that is not a
+ * file inside the workspace (a web address, a path that climbs out) is left
+ * as written.
+ */
+export function workspaceUrlFor(fileUrl: string): (src: string) => string | null {
+	return (src) => {
+		if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("/")) return null;
+		let url: URL;
+		try {
+			url = new URL(fileUrl, globalThis.location?.href);
+		} catch {
+			return null;
+		}
+		const file = url.searchParams.get("path");
+		if (!file) return null;
+		const parts = file.split("/").slice(0, -1);
+		for (const part of src.split(/[?#]/)[0]!.split("/")) {
+			if (part === "" || part === ".") continue;
+			if (part !== "..") parts.push(part);
+			else if (!parts.pop()) return null;
+		}
+		const path = parts.join("/");
+		if (!isWorkspacePath(path)) return null;
+		url.searchParams.set("path", path);
+		return url.href;
+	};
 }

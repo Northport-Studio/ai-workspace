@@ -94,3 +94,31 @@ describe("renderMarkdown", () => {
 		expect(html).not.toContain("Which table?");
 	});
 });
+
+describe("images", () => {
+	const workspaceUrl = (src: string) => (src === "uploads/a.png" ? 'https://api.test/file?path=uploads%2Fa.png&x="><script>' : null);
+
+	test("a reply never draws an image; it stays the text it was written as", () => {
+		const html = renderMarkdown("![Mockup](uploads/a.png)");
+		expect(html).not.toContain("<img");
+	});
+
+	test("with a source for it, an image inside the workspace is drawn, escaped; anything else stays text", () => {
+		const html = renderMarkdown('![A "mock"](uploads/a.png)\n\n![x](https://evil.test/x.png) ![y](javascript:alert(1))', { workspaceUrl });
+		expect(html).toContain('<img src="https://api.test/file?path=uploads%2Fa.png&amp;x=&quot;&gt;&lt;script&gt;" alt="A &quot;mock&quot;" loading="lazy">');
+		expect(html).not.toContain("evil.test/x.png\"");
+		expect(html.match(/<img/g)?.length).toBe(1);
+		expect(html).not.toContain("<script");
+	});
+});
+
+describe("relative links in a Markdown file", () => {
+	const workspaceUrl = (path: string) => (path === "../uploads/a.png" ? "https://api.test/file?path=uploads%2Fa.png" : null);
+
+	test("open the workspace file in a new tab, not the address resolved against the page", () => {
+		const html = renderMarkdown("[the mockup](../uploads/a.png) and [web](https://example.com) and `a.png`", { workspaceUrl });
+		expect(html).toContain('<a href="https://api.test/file?path=uploads%2Fa.png" data-workspace-file="" target="_blank" rel="noopener noreferrer">the mockup</a>');
+		expect(html).toContain('<a href="https://example.com" target="_blank" rel="noopener noreferrer">web</a>');
+		expect(html).toContain("<code>a.png</code>");
+	});
+});

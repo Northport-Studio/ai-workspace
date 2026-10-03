@@ -12,7 +12,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
 import { highlightLines } from "#lib/code/highlight.ts";
 import { hub } from "#lib/realtime/hub.ts";
-import { decodeHead, looksBinary, PDF_PREVIEW_BYTES, TEXT_PREVIEW_BYTES, type PreviewKind } from "./preview-kind.ts";
+import { decodeHead, workspaceUrlFor, looksBinary, PDF_PREVIEW_BYTES, TEXT_PREVIEW_BYTES, type PreviewKind } from "./preview-kind.ts";
 
 export { isTextual, mayBeText, previewKind, type PreviewKind } from "./preview-kind.ts";
 
@@ -24,7 +24,7 @@ export interface TextPreview {
 	text: string;
 	/** Only the first 64 KB were read. */
 	truncated: boolean;
-	/** Markdown as sanitised HTML (raw HTML in the source is escaped, images are not fetched). */
+	/** Markdown as sanitised HTML (raw HTML in the source is escaped; only images inside the workspace are drawn). */
 	html?: string;
 	/** Code as highlighted HTML, one string per line. */
 	lines?: string[];
@@ -166,11 +166,11 @@ class FilePreviews {
 			const text = decodeHead(bytes, truncated);
 			const shown: PreviewKind = kind === "other" ? "text" : kind;
 			const entry: TextPreview = { status: "ready", text, truncated };
-			if (shown === "markdown") entry.html = renderMarkdown(text);
+			if (shown === "markdown") entry.html = renderMarkdown(text, { workspaceUrl: workspaceUrlFor(url) });
 			if (shown === "code") entry.lines = await highlightLines(text, name);
 			this.#text.set(url, entry);
 			// Fenced code in Markdown is highlighted once its grammars have loaded.
-			if (shown === "markdown" && (await highlightFences(text)) && this.#text.get(url) === entry) this.#text.set(url, { ...entry, html: renderMarkdown(text) });
+			if (shown === "markdown" && (await highlightFences(text)) && this.#text.get(url) === entry) this.#text.set(url, { ...entry, html: renderMarkdown(text, { workspaceUrl: workspaceUrlFor(url) }) });
 		} catch (err) {
 			const code = (err as { code?: string }).code ?? "network";
 			// What was read before stays; it only says it is out of date.
