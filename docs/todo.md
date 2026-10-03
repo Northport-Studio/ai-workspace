@@ -326,6 +326,10 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 - [x] 153. The workspace chat agent puts a repository file on the canvas with `yard-canvas extract <repo> <path> [--lines A-B]` (`docker/box/yard-canvas.ts`, in the box image beside `yard-shot`) instead of copying it into a note. The command leaves a request in `.yard/run/canvas/`; `DocStore` checks it through the path jail (`CanvasRequest` in `apps/runner/src/doc/canvas-requests.ts`), adds a read-only code block beside the repository's block (`spotBeside` in `@yard/shared/canvas`), the same block Extract to canvas makes, and answers in `<request>.result.json`. The workspace prompt says when to use it. Test: `apps/runner/src/doc/store.test.ts` ("yard-canvas requests": the block and its place, a repeat, a range, traversal, a symlink out, an unknown repository, a missing file, broken JSON)
 - [x] 154. The `yard` CLI talks to `https://api.useyard.app` (`DEFAULT_API_URL` in `apps/runner/src/cli/util.ts`) unless `--api`, `YARD_API_URL` or the last sign-in says otherwise: `yard login`, `yard runner up|enroll --token <token>` and `yard hoster up --token … --domain …` no longer need `--api`. A token is only for enrolling. `yard update` and `yard runner status` ask the enrolled API for builds, else the hosted one, so updating needs no enrolment.
 
+## Phase 55 — File previews in the chat
+
+- [x] 155. A file named in a reply or an activity step shows a preview while the pointer rests on it (500 ms; a keyboard focus shows it at once, touch never): where it is, its language, lines and size, a few highlighted lines around the line the link points at, or a thumbnail for an image. Read through `GET /fs/file`, kept per chat and dropped on `fs.changed`/`git.changed` (`apps/web/src/lib/chat/file-peek.svelte.ts`, `packages/shared/ui/app/FilePeek.svelte`).
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |

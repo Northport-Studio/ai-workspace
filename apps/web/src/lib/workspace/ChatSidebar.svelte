@@ -9,6 +9,7 @@
 	import ConnectAgentCard from "#lib/chat/ConnectAgentCard.svelte";
 	import MessageActions from "#lib/chat/MessageActions.svelte";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
+	import { FilePeek } from "#lib/chat/file-peek.svelte.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -140,6 +141,14 @@
 			return target ? fileHref(base, container, target) : null;
 		};
 	});
+	// A file link shows a short preview while the pointer rests on it.
+	// Keyed on the slug, not the container: its other fields change while a card is open.
+	const peekContainer = $derived(scopeContainer?.slug ?? null);
+	const peek = $derived(files ? new FilePeek(workspace.id, peekContainer) : undefined);
+	$effect(() => {
+		const current = peek;
+		return () => current?.dispose();
+	});
 	// Images and other media in a reply load from the chat's own directory, through the API, never from an address the reply names.
 	const srcOf = $derived.by(() => {
 		const current = files;
@@ -231,7 +240,7 @@
 		</div>
 	{:else}
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}
