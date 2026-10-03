@@ -437,7 +437,7 @@ root, no real bucket). Each lists what was verified instead.
   including the blank-page, overflow and console-error warnings; the exact
   `docker run` arguments for GPU and display sharing; and that the GPU
   setting is remembered per workspace and ignored on machines without one.
-- **Deployment files (73).** `deploy/docker-compose.yml`, `apps/api/Dockerfile`,
+- **Deployment files (73).** `docker-compose.yml`, `apps/api/Dockerfile`,
   `apps/web/Dockerfile` and `deploy/Caddyfile.web` were written without a
   Docker daemon to try them on. Run the commands at the top of
   `docs/deploy.md` on a host with Docker and check that sign-up works
