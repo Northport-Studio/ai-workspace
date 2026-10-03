@@ -129,6 +129,58 @@ describe("canvas document on the runner", () => {
 	});
 });
 
+describe("yard-canvas requests", () => {
+	test("an extract request becomes a code block beside its repo block; bad requests are refused", async () => {
+		const { mkdirSync: mkdir, mkdtempSync, symlinkSync, writeFileSync: write, readFileSync: read, existsSync: exists } = await import("node:fs");
+		const { tmpdir } = await import("node:os");
+		const WS = "ws_canvasreq00000000000000000";
+		const ref = { workspaceId: WS, container: null };
+		const t = createTestRunner();
+		try {
+			const home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
+			const entry = await t.runner.docs.open(ref);
+			const repo = addBlock(entry.doc, { type: "repo", x: 0, y: 0, title: "acme/app", repoId: "rpo_1", slug: "app" }, "api");
+			mkdir(join(home, "repos", "app", "docs"), { recursive: true });
+			write(join(home, "repos", "app", "docs", "roadmap.md"), "# Roadmap\n");
+			const outside = mkdtempSync(join(tmpdir(), "yard-outside-"));
+			write(join(outside, "secret.md"), "TOP SECRET");
+			symlinkSync(join(outside, "secret.md"), join(home, "repos", "app", "link.md"));
+
+			const dir = join(home, ".yard", "run", "canvas");
+			mkdir(dir, { recursive: true });
+			const ask = async (name: string, body: unknown) => {
+				write(join(dir, `${name}.json`), JSON.stringify(body));
+				await t.runner.docs.rescan(ref);
+				expect(exists(join(dir, `${name}.json`))).toBe(false);
+				return JSON.parse(read(join(dir, `${name}.result.json`), "utf8"));
+			};
+			const codes = () => readBlocks(entry.doc).filter((b) => b.type === "code");
+
+			const first = await ask("r1", { op: "extract", repo: "app", path: "docs/roadmap.md" });
+			expect(first).toMatchObject({ ok: true, existing: false });
+			const block = codes()[0]!;
+			expect(block).toMatchObject({ id: first.blockId, repoBlockId: repo.id, repoId: "rpo_1", path: "docs/roadmap.md", by: "Agent" });
+			expect(block.x).toBeGreaterThanOrEqual(repo.x + repo.w);
+
+			expect(await ask("r2", { op: "extract", repo: "app", path: "docs/roadmap.md" })).toEqual({ ok: true, blockId: first.blockId, existing: true });
+			expect(await ask("r3", { op: "extract", repo: "app", path: "docs/roadmap.md", from: 1, to: 1 })).toMatchObject({ ok: true, existing: false });
+			expect(codes()).toHaveLength(2);
+
+			expect((await ask("r4", { op: "extract", repo: "app", path: "../../etc/passwd" })).ok).toBe(false);
+			expect((await ask("r5", { op: "extract", repo: "..", path: "etc/passwd" })).ok).toBe(false);
+			expect((await ask("r6", { op: "extract", repo: "app", path: "link.md" })).ok).toBe(false);
+			expect((await ask("r7", { op: "extract", repo: "other", path: "docs/roadmap.md" })).error).toContain("no repository block");
+			expect((await ask("r8", { op: "extract", repo: "app", path: "docs/missing.md" })).error).toContain("not a file");
+			write(join(dir, "r9.json"), "{ not json");
+			await t.runner.docs.rescan(ref);
+			expect(JSON.parse(read(join(dir, "r9.result.json"), "utf8")).ok).toBe(false);
+			expect(codes()).toHaveLength(2);
+		} finally {
+			await t.stop();
+		}
+	});
+});
+
 describe("hostile paths", () => {
 	test("a note cannot be pointed outside its canvas, and planted symlinks are never read or written through", async () => {
 		const { mkdtempSync, symlinkSync, readFileSync: read, existsSync: exists, writeFileSync: write, lstatSync, mkdirSync: mkdir } = await import("node:fs");

@@ -67,7 +67,7 @@
 	// An agent connected from a card is the one the chat uses, unless the one picked is connected already.
 	$effect(() => {
 		const wanted = actionsState.connecting;
-		if (!wanted || !agent.accounts.activeFor(wanted)) return;
+		if (!wanted || !agent.accounts.activeFor(wanted, session.workspace!.id)) return;
 		untrack(() => {
 			if (!agent.connected(agent.provider ?? "")) agent.select(wanted, "");
 			actionsState.connecting = null;

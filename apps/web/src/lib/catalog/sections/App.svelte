@@ -908,7 +908,9 @@
 <Demo name="RunnerRow" note="official, pro, org; offline; trailing actions" column>
 	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU · 16 GB · included in plan" workspaces={1} online />
 	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU · 64 GB · A10G GPU · metered" workspaces={1} online />
-	<RunnerRow name="northport-mac-02" kind="org" spec="macOS · 10 CPU · 32 GB · v0.1.0" workspaces={3} online notice="Update available: 0.1.0 → 0.2.0 · run: yard update" />
+	<RunnerRow name="northport-mac-02" kind="org" spec="macOS · 10 CPU · 32 GB · v0.1.0" workspaces={3} online notice="Update available: 0.1.0 → 0.2.0">
+		{#snippet trailing()}<Button size="xs">Update</Button><Button variant="ghost" size="xs">Settings</Button>{/snippet}
+	</RunnerRow>
 	<RunnerRow name="northport-gpu-01" kind="org" spec="Linux · 32 CPU · 128 GB · RTX 4090" workspaces={2} online>
 		{#snippet trailing()}<IconButton label="Runner actions" variant="bare"><Icon name="dots" size={15} /></IconButton>{/snippet}
 	</RunnerRow>
@@ -1070,11 +1072,14 @@
 	</div>
 </Demo>
 
-<Demo name="AgentAccountRow" note="signed in and active, signed in (second account), not signed in, expired; busy; on an API key, and a key the provider rejected" column>
+<Demo name="AgentAccountRow" note="signed in and active, signed in (second account), pinned to a workspace, not signed in, expired; busy; on an API key, and a key the provider rejected" column>
 	<div class="flex max-w-[640px] flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[2px]">
 		<AgentAccountRow agentName="Claude Code" label="Claude Code" status="active" active onsignin={() => (connectionEvent = "sign in again")} onremove={() => (connectionEvent = "remove")} />
 		<div class="border-t border-line-dim">
 			<AgentAccountRow agentName="Claude Code" label="Work account" status="active" onsignin={() => (connectionEvent = "sign in again")} onuse={() => (connectionEvent = "use this")} onremove={() => (connectionEvent = "remove")} />
+		</div>
+		<div class="border-t border-line-dim">
+			<AgentAccountRow agentName="Claude Code" label="Client account" status="active" pinnedTo={["Asset library · Northport"]} onsignin={() => (connectionEvent = "sign in again")} onremove={() => (connectionEvent = "remove")} />
 		</div>
 		<div class="border-t border-line-dim">
 			<AgentAccountRow agentName="Codex" status="pending" onsignin={() => (connectionEvent = "sign in")} onremove={() => (connectionEvent = "remove")} />

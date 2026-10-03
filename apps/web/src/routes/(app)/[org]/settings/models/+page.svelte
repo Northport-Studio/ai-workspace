@@ -35,7 +35,7 @@
 		<SettingsHeading
 			first
 			title="Models"
-			description="In Yard, agents run with each person's own account, inside containers. {org.name} holds no API keys: everyone signs in to the agents they use from their account page, and picks the model per chat."
+			description="In Yard, agents run with each person's own account, inside containers. {org.name} holds no API keys: everyone signs in to the agents they use from their account page, can pin an account to a workspace, and picks the model per chat."
 		/>
 
 		{#if agents.error && !agents.loaded}

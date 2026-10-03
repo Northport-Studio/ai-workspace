@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AGENT_CATALOG, AgentAccount, AgentLoginCodeBody, AgentLoginState, AgentProvider, CreateAgentAccountBody, Ok, StartAgentLoginBody } from "@yard/shared/contract";
+import { AGENT_CATALOG, AgentAccount, AgentAccountWorkspaceParam, AgentLoginCodeBody, AgentLoginState, AgentProvider, CreateAgentAccountBody, Ok, StartAgentLoginBody } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { toAgentAccount } from "../lib/agents.ts";
@@ -16,6 +16,8 @@ const list = createRoute({ method: "get", path: "/agent-accounts", tags, summary
 const create = createRoute({ method: "post", path: "/agent-accounts", tags, summary: "Add an agent account (then sign it in)", request: { body: jsonBody(CreateAgentAccountBody) }, responses: { 200: jsonRes(AgentAccount), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/agent-accounts/{id}", tags, summary: "Remove an agent account and its stored credentials", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const activate = createRoute({ method: "put", path: "/agent-accounts/{id}/active", tags, summary: "Use this account for its agent's turns", request: { params: IdParam }, responses: { 200: jsonRes(AgentAccount), ...errorResponses } });
+const link = createRoute({ method: "put", path: "/agent-accounts/{id}/workspaces/{ws}", tags, summary: "Pin this account to a workspace: it runs only there", request: { params: AgentAccountWorkspaceParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const unlink = createRoute({ method: "delete", path: "/agent-accounts/{id}/workspaces/{ws}", tags, summary: "Unpin this account from a workspace", request: { params: AgentAccountWorkspaceParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const loginStart = createRoute({ method: "post", path: "/agent-accounts/{id}/login", tags, summary: "Start signing in (runs the agent's own login on a runner)", request: { params: IdParam, body: jsonBody(StartAgentLoginBody) }, responses: { 200: jsonRes(AgentLoginState), ...errorResponses } });
 const loginStatus = createRoute({ method: "get", path: "/agent-accounts/{id}/login", tags, summary: "Where the sign-in stands", request: { params: IdParam }, responses: { 200: jsonRes(AgentLoginState), ...errorResponses } });
 const loginCode = createRoute({ method: "post", path: "/agent-accounts/{id}/login/code", tags, summary: "Submit the code the provider showed", request: { params: IdParam, body: jsonBody(AgentLoginCodeBody) }, responses: { 200: jsonRes(AgentLoginState), ...errorResponses } });
@@ -31,7 +33,8 @@ export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(list, async (c) => {
 		const auth = requireAuth(c);
-		return c.json({ accounts: (await agents.list(auth.user.id)).map(toAgentAccount) }, 200);
+		const [rows, links] = await Promise.all([agents.list(auth.user.id), agents.linksOf(auth.user.id)]);
+		return c.json({ accounts: rows.map((row) => toAgentAccount(row, links.get(row.id))) }, 200);
 	});
 
 	v1.openapi(create, async (c) => {
@@ -49,7 +52,22 @@ export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(activate, async (c) => {
 		const auth = requireAuth(c);
+		// A pinned account cannot be the one in use, so it has no pins to return.
 		return c.json(toAgentAccount(await agents.setActive(auth.user.id, c.req.valid("param").id)), 200);
+	});
+
+	v1.openapi(link, async (c) => {
+		const auth = requireAuth(c);
+		const { id, ws } = c.req.valid("param");
+		await agents.link(auth.user.id, id, ws, auth.apiKey);
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(unlink, async (c) => {
+		const auth = requireAuth(c);
+		const { id, ws } = c.req.valid("param");
+		await agents.unlink(auth.user.id, id, ws);
+		return c.json({ ok: true as const }, 200);
 	});
 
 	v1.openapi(loginStart, async (c) => {

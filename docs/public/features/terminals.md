@@ -1,0 +1,86 @@
+---
+title: Terminals
+slug: features/terminals
+description: Open a shell in a workspace or a project's container from the footer panel, and connect terminals straight to a runner.
+section: Features
+order: 9
+updated: 2026-10-03
+covers:
+  - apps/web/src/lib/terminal/**
+  - apps/web/src/lib/workspace/BottomArea.svelte
+  - packages/shared/ui/container/TerminalFrame.svelte
+  - packages/shared/ui/app/BottomPanel.svelte
+  - apps/api/src/ws/terminal.ts
+  - apps/runner/src/direct/**
+---
+
+Every workspace has a terminal: a shell inside the same container the
+agents use, on the workspace's runner. Nothing runs on your computer or on
+Yard's servers.
+
+## Open a terminal
+
+Choose **Terminal** in the footer of a workspace. A panel opens at the
+bottom of the page with one tab per place you can open a shell:
+
+- **workspace**: the workspace's own container, in the workspace's files;
+- one tab per project, named after it: that project's container, in the
+  project's directory with its worktrees.
+
+On a project's page, the **Terminal** button in the toolbar opens the
+panel on that project's tab. A project gets its tab once it has been set
+up.
+
+Drag the panel's top edge to make it taller or shorter, and close it with
+**Close panel** or the footer button again. The footer's **Git** button
+opens the same panel with the project worktrees instead.
+
+## Who can use it
+
+People who can edit the workspace can open terminals; viewers cannot (see
+[sharing and roles](sharing-and-roles.md)). The prompt names you and the
+workspace, for example `alex@asset-library`, so it is clear whose shell it
+is.
+
+When the runner goes offline the panel says "Runner offline. The terminal
+comes back when it reconnects." A dropped connection is retried by itself;
+if the shell exits, open the tab again.
+
+## Copy and paste
+
+| Keys | What they do |
+| --- | --- |
+| `Ctrl+Shift+C` | Copy the selection. |
+| `Ctrl+C` or `⌘C` | Copy the selection; with nothing selected, interrupt the running command. |
+| `Ctrl+V`, `Ctrl+Shift+V` or `⌘V` | Paste. |
+
+A right-click opens a menu with **Copy**, **Paste**, **Select all** and
+**Clear**. Where the browser does not let Yard read the clipboard, the
+paste keys fall back to the browser's own paste.
+
+## From your own computer
+
+The `yard` command-line tool can open the same shell from a local terminal
+with `yard workspace shell`. See [installing the CLI](../install/cli.md)
+and the [CLI reference](../reference/cli.md).
+
+## Direct runner domains
+
+Normally a terminal's traffic passes through Yard's API on its way to the
+runner. An organization admin can give a runner an address of its own, so
+browsers connect to it directly:
+
+1. On the runner machine, run `yard runner direct set --listen <host:port>`
+   (with `--cert` and `--key`, or behind your own HTTPS proxy).
+2. In Yard, open **Runners**, choose **Settings** on the runner, and enter
+   its https address under **Own address**. Choose **Save**, then **Check**.
+
+The settings say whether the address "answers as this runner". This works
+only for runners that are pinned to their machine. File downloads use the
+same address.
+
+A terminal that connects directly shows "direct". When the address cannot
+be reached, the terminal falls back to the usual route through the API by
+itself, so nothing breaks for people outside your network.
+
+See [installing a runner](../install/runner.md) for setting up runners.

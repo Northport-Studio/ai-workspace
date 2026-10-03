@@ -85,6 +85,9 @@ export const RotatedRunnerToken = CreatedRunner.extend({
 	fromEnv: z.boolean(),
 }).meta({ id: "RotatedRunnerToken" });
 
+/** The runner installed `to` and is restarting into it; it is offline for a moment. */
+export const RunnerUpdateStarted = z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) }).meta({ id: "RunnerUpdateStarted" });
+
 export const RunnerReleaseFile = z
 	.object({
 		name: z.string(),

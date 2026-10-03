@@ -17,7 +17,7 @@ export const NAV_LINKS: NavLink[] = [
 	{ label: "Workspace", href: "/#canvas" },
 	{ label: "Teams", href: "/#teams" },
 	{ label: "FAQ", href: "/#faq" },
-	{ label: "Docs", href: "https://useyard.app/docs" },
+	{ label: "Docs", href: "/docs" },
 ];
 
 export const HERO = {
@@ -122,6 +122,7 @@ export const FAQ = [
 ];
 
 export const FOOTER_LINKS: NavLink[] = [
+	{ label: "Docs", href: "/docs" },
 	{ label: "Privacy", href: "/privacy" },
 	{ label: "Terms", href: "/terms" },
 	{ label: "Sign in", href: "/signin" },
