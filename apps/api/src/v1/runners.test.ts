@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { sha256Hex } from "@yard/shared";
 import type { LinkMessage } from "@yard/shared/protocol";
+import { workspace } from "../db/schema/index.ts";
 import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -77,5 +78,40 @@ describe("runner tokens", () => {
 		expect((await outsider.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/rotate-token`, {})).status).toBe(404);
 		expect((await outsider.post(`/v1/admin/runners/${created.runner.id}/rotate-token`, {})).status).toBe(403);
 		expect(await hashOf(created.runner.id)).toBe(before);
+	});
+});
+
+describe("personal runners", () => {
+	test("only the owner places workspaces on it; everyone else reads unless the owner allows editing", async () => {
+		const invite = await body(await owner.post(`/v1/orgs/${orgId}/invites`, { email: "sam@northport.dev", role: "member" }));
+		const sam = await t.signUp("sam@northport.dev", "Sam Lee");
+		expect((await sam.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {})).status).toBe(200);
+
+		const mine = (await body(await sam.post("/v1/me/runners", { name: "sams-pc" }))).runner;
+		expect(mine).toMatchObject({ kind: "personal", mine: true, othersCanEdit: false, owner: { id: sam.id } });
+
+		// The org's admin sees it listed only as Sam's, and cannot place a workspace on it.
+		expect((await sam.get(`/v1/orgs/${orgId}/runners`).then(body)).runners.find((r: { id: string }) => r.id === mine.id)).toMatchObject({ mine: true });
+		const seen = (await owner.get(`/v1/orgs/${orgId}/runners`).then(body)).runners as { id: string }[];
+		expect(seen.some((r) => r.id === mine.id)).toBe(false);
+		expect((await owner.post(`/v1/orgs/${orgId}/workspaces`, { name: "Mine now", runnerId: mine.id })).status).toBe(404);
+		expect((await owner.patch(`/v1/me/runners/${mine.id}`, { othersCanEdit: true })).status).toBe(404);
+
+		const [ws] = await t.deps.db.insert(workspace).values({ orgId, runnerId: mine.id, slug: "sams-space", name: "Sam's space", status: "ready", createdBy: sam.id }).returning();
+		const roleOf = async (who: TestUser) => (await body(await who.get(`/v1/workspaces/${ws!.id}`))).role;
+		expect(await roleOf(sam)).toBe("owner");
+		// An org owner is an owner of every workspace, except on someone's own machine.
+		expect(await roleOf(owner)).toBe("viewer");
+		expect((await owner.patch(`/v1/workspaces/${ws!.id}`, { name: "Renamed" })).status).toBe(403);
+
+		expect((await sam.patch(`/v1/me/runners/${mine.id}`, { othersCanEdit: true })).status).toBe(200);
+		// Editing is the most others get.
+		expect(await roleOf(owner)).toBe("editor");
+		expect((await owner.patch(`/v1/workspaces/${ws!.id}`, { name: "Renamed" })).status).toBe(403);
+
+		// Leaving the organization archives what the person hosts on their own runner.
+		expect((await owner.delete(`/v1/orgs/${orgId}/members/${sam.id}`)).status).toBe(200);
+		const after = await t.deps.db.query.workspace.findFirst({ where: (w, { eq }) => eq(w.id, ws!.id) });
+		expect(after?.status).toBe("archived");
 	});
 });

@@ -1,4 +1,4 @@
-import { index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import { boolean, index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { createdAt, id, ts } from "./_columns.ts";
 import { org } from "./org.ts";
@@ -8,8 +8,8 @@ export const runner = pgTable(
 	"runner",
 	{
 		id: id("rnr"),
-		/** `official` runners are shared by every org; `org` runners belong to one. */
-		scope: text("scope", { enum: ["official", "org"] }).notNull(),
+		/** `official` runners are shared by every org; `org` runners belong to one; `personal` runners belong to one person, in every org they are in. */
+		scope: text("scope", { enum: ["official", "org", "personal"] }).notNull(),
 		orgId: text("org_id").references(() => org.id, { onDelete: "cascade" }),
 		name: text("name").notNull(),
 		/** Official runners marked `pro` are only offered to paid plans. */
@@ -34,10 +34,14 @@ export const runner = pgTable(
 		directStatus: text("direct_status", { enum: ["unverified", "ok", "unreachable"] }),
 		directCheckedAt: ts("direct_checked_at"),
 		directError: text("direct_error"),
+		/** A personal runner's owner: the only person who may place workspaces or run sign-ins on it. */
+		ownerId: text("owner_id").references(() => user.id, { onDelete: "cascade" }),
+		/** Personal runners: whether people other than the owner may edit (never own) the workspaces it hosts. */
+		othersCanEdit: boolean("others_can_edit").notNull().default(false),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
-	(t) => [index("runner_org_idx").on(t.orgId)],
+	(t) => [index("runner_org_idx").on(t.orgId), index("runner_owner_idx").on(t.ownerId)],
 );
 
 /** A runner that connected from a machine other than the one it is pinned to, and what an admin decided. */

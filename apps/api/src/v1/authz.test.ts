@@ -151,6 +151,17 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/hosters/{id}/rotate-token": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/hosters/{id}/reset-device": { policy: "org.admin" },
 	"GET /v1/admin/hosters": { policy: "instance.admin" },
+	"GET /v1/me/runners": { policy: "user" },
+	"POST /v1/me/runners": { policy: "user", body: { name: "another-pc" } },
+	"PATCH /v1/me/runners/{id}": { policy: "mine", body: { othersCanEdit: true } },
+	"DELETE /v1/me/runners/{id}": { policy: "mine", skipAllowed: true },
+	"POST /v1/me/runners/{id}/rotate-token": { policy: "mine" },
+	"POST /v1/me/runners/{id}/device/approve": { policy: "mine" },
+	"POST /v1/me/runners/{id}/device/reject": { policy: "mine" },
+	"POST /v1/me/runners/{id}/device/reset": { policy: "mine" },
+	"PUT /v1/me/runners/{id}/direct": { policy: "mine", body: { url: "https://my-pc.northport.dev" } },
+	"DELETE /v1/me/runners/{id}/direct": { policy: "mine" },
+	"POST /v1/me/runners/{id}/direct/verify": { policy: "mine" },
 	"GET /v1/orgs/{org}/runners": { policy: "org.member" },
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
@@ -313,7 +324,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "not_found"]);
+const HIDDEN = new Set(["org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -349,6 +360,7 @@ beforeAll(async () => {
 	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws!.id, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
 	const [ntf] = await db.insert(notification).values({ userId: people.member.id, workspaceId: ws!.id, kind: "done", title: "Done", body: "", href: "/" }).returning();
 	const runner = (await (await owner.post(`/v1/orgs/${org.id}/runners`, { name: "northport-01" })).json()) as { runner: { id: string } };
+	const personal = (await (await people.member.post("/v1/me/runners", { name: "member-pc" })).json()) as { runner: { id: string } };
 	const invite = (await (await owner.post(`/v1/orgs/${org.id}/invites`, { role: "member" })).json()) as { invite: { id: string }; url: string };
 	const account = (await (await people.member.post("/v1/agent-accounts", { provider: "codex" })).json()) as { id: string };
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
@@ -380,6 +392,7 @@ beforeAll(async () => {
 		"id@notifications": ntf!.id,
 		"id@passkeys": "pky_not_a_real_one",
 		"id@runners": runner.runner.id,
+		"id@me-runners": personal.runner.id,
 		"id@invites": invite.invite.id,
 		"id@installations": ghi!.id,
 		"id@repos": rp!.id,
@@ -396,7 +409,8 @@ function fill(path: string): string {
 		.map((part, i) => {
 			const name = part.match(/^\{(\w+)\}$/)?.[1];
 			if (!name) return part;
-			const value = ids[`${name}@${parts[i - 1]}`] ?? ids[name];
+			// `/v1/me/runners/{id}` is a personal runner, not an organization's.
+			const value = (parts[2] === "me" ? ids[`${name}@me-${parts[i - 1]}`] : undefined) ?? ids[`${name}@${parts[i - 1]}`] ?? ids[name];
 			if (!value) throw new Error(`no value for {${name}} in ${path}`);
 			return value;
 		})

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type RunnerKind = "official" | "official-pro" | "org";
+	export type RunnerKind = "official" | "official-pro" | "org" | "personal";
 </script>
 
 <script lang="ts">
@@ -10,6 +10,8 @@
 	interface Props {
 		name: string;
 		kind: RunnerKind;
+		/** Whose it is, for a personal runner: shown after the kind (`PERSONAL · Alex`). */
+		owner?: string;
 		/** Hardware line, e.g. `Linux · 32 CPU · 128 GB · RTX 4090`. */
 		spec: string;
 		/** Number of workspaces hosted on this runner. */
@@ -23,9 +25,9 @@
 		trailing?: Snippet;
 	}
 
-	let { name, kind, spec, workspaces, online, lastSeen, notice, trailing }: Props = $props();
+	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, trailing }: Props = $props();
 
-	const KINDS: Record<RunnerKind, string> = { official: "OFFICIAL", "official-pro": "OFFICIAL · PRO", org: "ORG" };
+	const KINDS: Record<RunnerKind, string> = { official: "OFFICIAL", "official-pro": "OFFICIAL · PRO", org: "ORG", personal: "PERSONAL" };
 </script>
 
 <div class="flex flex-wrap items-center gap-[16px] rounded-[12px] border border-line bg-surface-2 px-[17px] py-[15px]" data-runner={name} data-online={online}>
@@ -33,7 +35,7 @@
 	<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
 		<div class="flex items-center gap-[8px]">
 			<span class="min-w-0 truncate font-mono text-[13.5px] font-semibold text-fg">{name}</span>
-			<span class={cx("flex-none whitespace-nowrap rounded-[4px] px-[6px] py-[2px] font-mono text-[10px]", kind === "org" ? "bg-hover-2 text-fg-3" : "bg-accent/16 text-accent-text")}>{KINDS[kind]}</span>
+			<span class={cx("flex-none whitespace-nowrap rounded-[4px] px-[6px] py-[2px] font-mono text-[10px]", kind === "org" || kind === "personal" ? "bg-hover-2 text-fg-3" : "bg-accent/16 text-accent-text")}>{KINDS[kind]}{owner ? ` · ${owner}` : ""}</span>
 		</div>
 		<span class="text-[12px] text-fg-4">{spec}</span>
 		{#if notice}<span class="font-mono text-[11px] text-amber" data-runner-notice>{notice}</span>{/if}

@@ -141,12 +141,19 @@ export class RunnerDevices {
 
 	private async tellAdmins(row: RunnerRow, change: DeviceChangeRow): Promise<void> {
 		const { db, env } = this.deps;
+		// A personal runner's machine is its owner's call; an organization's, its admins'; an official one, the instance admins'.
 		const admins =
-			row.scope === "org" && row.orgId
+			row.scope === "personal"
+				? row.ownerId
+					? [row.ownerId]
+					: []
+				: row.scope === "org" && row.orgId
 				? (await db.select({ id: orgMember.userId, role: orgMember.role }).from(orgMember).where(eq(orgMember.orgId, row.orgId))).filter((m) => m.role === "owner" || m.role === "admin").map((m) => m.id)
 				: (await db.select({ id: user.id, email: user.email, isAdmin: user.isAdmin }).from(user)).filter((u) => u.isAdmin || env.ADMIN_EMAILS.includes(u.email)).map((u) => u.id);
-		const [owner] = row.orgId ? await db.select({ slug: org.slug }).from(org).where(eq(org.id, row.orgId)) : [];
-		const href = owner ? `/${owner.slug}/runners` : "/admin/runners";
+		// The owner's first organization shows their personal runners; with none, the app home.
+		const orgId = row.scope === "personal" ? (row.ownerId ? (await db.select({ orgId: orgMember.orgId }).from(orgMember).where(eq(orgMember.userId, row.ownerId)).orderBy(orgMember.createdAt).limit(1))[0]?.orgId : undefined) : row.orgId;
+		const [owner] = orgId ? await db.select({ slug: org.slug }).from(org).where(eq(org.id, orgId)) : [];
+		const href = owner ? `/${owner.slug}/runners` : row.scope === "personal" ? "/app" : "/admin/runners";
 		for (const userId of admins) {
 			await notify(this.deps, {
 				userId,

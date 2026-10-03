@@ -4,7 +4,7 @@ import { RunnersState, runnerSpec, type Runner } from "#lib/state/runners.svelte
 import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 
-const KIND = { official: "official", "official-pro": "official · Pro", org: "org" } as const;
+const KIND = { official: "official", "official-pro": "official · Pro", org: "org", personal: "personal" } as const;
 
 /** The Runner tab: where the workspace runs, what that machine is, and moving it to another one. */
 export class RunnerSettings {

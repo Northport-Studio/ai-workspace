@@ -20,7 +20,7 @@
 	let bucketPicked = $state<string | null>(null);
 	const bucketId = $derived(buckets.find((b) => b.id === bucketPicked)?.id ?? buckets[0]?.id ?? null);
 
-	const KIND: Record<Runner["kind"], string> = { official: "OFFICIAL", "official-pro": "OFFICIAL · PRO", org: "ORG" };
+	const KIND: Record<Runner["kind"], string> = { official: "OFFICIAL", "official-pro": "OFFICIAL · PRO", org: "ORG", personal: "PERSONAL" };
 
 	let name = $state("");
 	let picked = $state<string | null>(null);
