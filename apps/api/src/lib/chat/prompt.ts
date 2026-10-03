@@ -54,6 +54,15 @@ const TOOLS = `# Seeing your work
 - Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.
 - Keep what you make a picture or file from (the HTML behind a mockup, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.`;
 
+/** Workspace turns only: the canvas tool (`docker/box/yard-canvas.ts`). Projects have no repository blocks to link to. */
+const CANVAS = `# Bringing repository files onto the canvas
+
+When asked to extract, pull out, show or bring a file (or some lines of it) from a repository onto the canvas, do not read it and copy it into a note. Run:
+
+- \`yard-canvas extract <repo> <path> [--lines 10-40]\` — \`<repo>\` is the directory name under repos/, \`<path>\` the file inside it. It adds a read-only code block linked to that repository's block and prints its id. Find the path with \`ls\` or \`rg --files\` first if you are not sure of it.
+
+Write a note in canvas/ only for material of your own (a summary, an analysis); when it is about a repository file, extract the file too.`;
+
 /** The first message in a workspace whose canvas is empty. */
 const FIRST = `# A new, empty workspace
 
@@ -104,7 +113,7 @@ ${repos}
 # Rules
 
 - Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec”.
-- Put new material in canvas/ as Markdown notes with a clear \`# Title\` first line.
+- Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
 - In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
 ${RULES}`;
 }
@@ -139,7 +148,7 @@ export function buildPrompt(input: PromptInput): string {
 	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
 	const context = contextSection(input.context, input.attachments, whole);
 	const history = historySection(input.history);
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, ACTIONS] : [head, layout, TOOLS, ACTIONS];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now

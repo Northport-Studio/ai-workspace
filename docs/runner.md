@@ -411,6 +411,27 @@ the **Screenshot** button in a container does the same through the API.
 `yard-display` starts Xvfb (`:99`, 1920×1080) on first use and prints the
 display name.
 
+## Putting repository files on the canvas
+
+Agents put a repository file (or some of its lines) on the workspace canvas
+with a command, rather than reading the file and copying it into a note:
+
+```sh
+yard-canvas extract <repo> <path> [--lines 10-40]   # <repo>: the directory under repos/
+```
+
+It adds the same read-only code block, linked to the repository's block, as
+**Extract to canvas** in the app. The box holds no credentials, so the
+command only checks its arguments and leaves a request in
+`.yard/run/canvas/` (not committed, not listed). The runner's canvas store
+picks it up on its next look at the files, checks it again through the path
+jail (`apps/runner/src/doc/canvas-requests.ts`, `DocStore.applyCanvasRequests`),
+adds the block beside the repository block and answers in
+`<request>.result.json`. The command waits for that answer and prints one
+line of JSON with the block id or the reason it was refused. Only the
+workspace canvas takes requests; a project canvas does not. Boxes built
+before this command existed need `yard runner setup --rebuild`.
+
 ## GPU and desktop machines
 
 If the machine has an NVIDIA GPU and Docker's `nvidia` runtime
