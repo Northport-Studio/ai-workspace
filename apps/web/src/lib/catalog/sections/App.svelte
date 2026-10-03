@@ -22,6 +22,9 @@
 		ChatTabs,
 		type ChatTab,
 		Composer,
+		ComposerSuggest,
+		DictationButton,
+		type ComposerCommand,
 		ContextChips,
 		FeatureCard,
 		FooterBar,
@@ -164,6 +167,14 @@
 	let sent = $state("—");
 	let pickerOpen = $state(false);
 	let nextId = 0;
+	let listening = $state(false);
+	const demoFiles = ["apps/web/src/users/BulkActionBar.tsx", "apps/web/src/assets/AssetGrid.tsx", "apps/web/src/assets/useAssetSelection.ts", "docs/bulk-select.md"];
+	const demoCommands: ComposerCommand[] = [
+		{ name: "stop", summary: "Stop the agent's turn", run: () => (working = false) },
+		{ name: "model", summary: "Choose the agent and model", run: () => (pickerOpen = true) },
+		{ name: "spec", args: "<what it should do>", summary: "Start a project from this", run: () => (sent = "spec") },
+		{ name: "clear", summary: "Empty the message", run: () => (draft = "") },
+	];
 
 	const agents: PickerAgent[] = [
 		{
@@ -507,6 +518,22 @@
 	</div>
 </Demo>
 
+<Demo name="ComposerSuggest" note="what a composer offers while typing: /commands at the start, @files after a space; the highlighted row is picked with Enter or Tab">
+	<div class="flex w-[340px] flex-col gap-[12px]">
+		<div class="relative mt-[150px] h-[1px]"><ComposerSuggest id="demo-commands" items={demoCommands.map((command) => ({ kind: "command" as const, command }))} active={1} onpick={() => {}} onhover={() => {}} /></div>
+		<div class="relative h-[1px]"><ComposerSuggest id="demo-files" placement="below" items={demoFiles.map((path) => ({ kind: "file" as const, path }))} active={0} onpick={() => {}} onhover={() => {}} /></div>
+		<div class="h-[130px]"></div>
+	</div>
+</Demo>
+
+<Demo name="DictationButton" note="off, listening (pulsing dot); renders nothing where the browser has no speech recognition">
+	<div class="flex items-center gap-[8px]">
+		<DictationButton listening={false} supported onclick={() => {}} />
+		<DictationButton listening supported onclick={() => {}} />
+		<DictationButton listening={false} supported={false} onclick={() => {}} />
+	</div>
+</Demo>
+
 <Demo name="ContextChips" note="selected blocks, or the empty pill; with pinned blocks (always in the context) counted">
 	<div class="flex w-[340px] flex-col gap-[12px] rounded-[9px] bg-surface p-[12px]">
 		<ContextChips {chips} emptyText="whole workspace · select blocks to focus" onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
@@ -516,7 +543,7 @@
 	</div>
 </Demo>
 
-<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; Stop while working; disabled">
+<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; Stop while working; disabled">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-[9px] bg-surface p-[12px]">
 		<Composer
 			value={draft}
@@ -532,6 +559,10 @@
 			onremoveattachment={(id) => (attachments = attachments.filter((a) => a.id !== id))}
 			onpickmodel={() => (pickerOpen = !pickerOpen)}
 			onremovequeued={(id) => (queued = queued.filter((q) => q.id !== id))}
+			commands={demoCommands}
+			files={demoFiles}
+			onmention={(path) => (attachments = [...attachments, { id: `f${++nextId}`, name: path.split("/").pop()! }])}
+			dictation={{ listening, supported: true, ontoggle: () => (listening = !listening) }}
 		/>
 		<div class="flex items-center gap-[8px]">
 			<Button size="xs" variant="outline" onclick={() => (working = !working)}>{working ? "Agent: working" : "Agent: idle"}</Button>

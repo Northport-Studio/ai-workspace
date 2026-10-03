@@ -18,12 +18,15 @@
 		Popover,
 		SelectionChips,
 		WorktreeChecklist,
+		type ComposerCommand,
 		type FormatKind,
 		type InstructionsAttachment,
 		type PickerAgent,
 		type WorktreeMode,
 		type WorktreeRepo,
 	} from "@yard/shared/ui";
+	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
+	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -40,16 +43,18 @@
 		from?: SpecRequest["from"];
 		/** The blocks are the ones `from` linked from the workspace ("Start a new project…" on a finished project). */
 		linked?: boolean;
+		/** What the instructions start with. */
+		initialInstructions?: string;
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
 	}
 
-	let { session, blocks, whole = false, from = null, linked = false, oncreated, onclose }: Props = $props();
+	let { session, blocks, whole = false, from = null, linked = false, initialInstructions = "", oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
 
-	let instructions = $state("");
+	let instructions = $state(untrack(() => initialInstructions));
 	let chips = $state.raw(untrack(() => blocks));
 	/** Repositories ticked, with the mode chosen for each. */
 	let picked = $state.raw<Record<string, WorktreeMode>>({});
@@ -135,6 +140,21 @@
 		instructions = `${instructions.slice(0, at + 1)}${next.label} ${instructions.slice(at + 1)}`;
 	}
 
+	// ── @files, /commands and dictation ─────────────────────────────────
+	// The workspace's files: a mentioned one is attached, so the new project gets a copy.
+	const workspaceFiles = $derived(chatFilesOf(workspace.id, null));
+	$effect(() => workspaceFiles.use());
+	function mention(path: string) {
+		if (attachments.some((item) => item.path === path)) return;
+		attachments = [...attachments, { id: `mention-${++attachmentSeq}`, name: path.split("/").pop() || path, path }];
+	}
+	const commands: ComposerCommand[] = [
+		{ name: "attach", summary: "Attach files from this device", run: () => fileInput?.click() },
+		{ name: "model", summary: "Choose the agent and model", run: () => (pickerAnchor = document.querySelector<HTMLElement>("[data-dialog='create-spec'] [data-agent-pill]")) },
+	];
+	const dictation = new Dictation();
+	$effect(() => () => dictation.stop());
+
 	let attachmentSeq = 0;
 	function attach(files: File[]) {
 		for (const file of files) {
@@ -216,6 +236,10 @@
 				onattach={() => fileInput?.click()}
 				onfiles={attach}
 				onremoveattachment={(id) => (attachments = attachments.filter((item) => item.id !== id))}
+				{commands}
+				files={workspaceFiles.paths}
+				onmention={mention}
+				dictation={{ listening: dictation.listening, supported: dictation.supported, ontoggle: () => dictation.toggle((phrase) => (instructions = appendDictated(instructions, phrase))) }}
 			/>
 			<div class="flex flex-col gap-[6px]" data-spec-context={whole ? "canvas" : "selection"} data-spec-from={from?.slug}>
 				<!-- A whole canvas can be many blocks: the list scrolls instead of pushing the rest of the dialog away. -->

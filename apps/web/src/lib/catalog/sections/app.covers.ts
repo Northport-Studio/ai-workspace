@@ -12,6 +12,8 @@ export const covers = [
 	"ChatMessage",
 	"ChatTabs",
 	"Composer",
+	"ComposerSuggest",
+	"DictationButton",
 	"ConnectionCard",
 	"ContextChips",
 	"FeatureCard", "FeedbackDialog",

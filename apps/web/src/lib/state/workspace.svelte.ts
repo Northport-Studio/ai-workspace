@@ -55,6 +55,8 @@ export interface SpecRequest {
 	from?: { id: string; slug: string; title: string } | null;
 	/** "Start a new project…" on a finished project: the blocks are the ones `from` linked from the workspace. */
 	linked?: boolean;
+	/** What the instructions start with (`/spec …` in the chat). */
+	instructions?: string;
 }
 
 const CANVAS_VIEW = "canvas";

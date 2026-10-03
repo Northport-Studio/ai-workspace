@@ -15,8 +15,12 @@
 </script>
 
 <script lang="ts">
+	import { tick } from "svelte";
 	import Icon from "../Icon.svelte";
 	import { cx } from "../cx.ts";
+	import ComposerSuggest from "./ComposerSuggest.svelte";
+	import DictationButton from "./DictationButton.svelte";
+	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerSuggestion } from "./composer-assist.ts";
 
 	interface Props {
 		value: string;
@@ -37,6 +41,14 @@
 		/** Receives the pill element so the parent can anchor the model picker to it. */
 		onpickmodel: (anchor: HTMLElement) => void;
 		onremovequeued?: (id: string) => void;
+		/** Offered when the text starts with `/`. */
+		commands?: ComposerCommand[];
+		/** Paths offered after `@`. */
+		files?: string[];
+		/** An `@file` was picked from the list. */
+		onmention?: (path: string) => void;
+		/** The mic button; left out, there is none. */
+		dictation?: { listening: boolean; supported: boolean; ontoggle: () => void };
 	}
 
 	let {
@@ -54,6 +66,10 @@
 		onremoveattachment,
 		onpickmodel,
 		onremovequeued,
+		commands = [],
+		files = [],
+		onmention,
+		dictation,
 	}: Props = $props();
 
 	// 12.5px × 1.5 line height, plus 10px + 4px padding.
@@ -75,7 +91,54 @@
 		field.style.height = `${Math.min(field.scrollHeight, MAX_ROWS * LINE + PAD)}px`;
 	});
 
+	// ── /commands and @files ────────────────────────────────────────────
+	const uid = $props.id();
+	const listId = `composer-suggest-${uid}`;
+	let caret = $state(0);
+	let active = $state(0);
+	/** Escape closed the list; typing opens it again. */
+	let dismissed = $state(false);
+	const items = $derived(dismissed || disabled ? [] : suggestionsFor(value, caret, commands, files));
+	$effect(() => {
+		void items.length;
+		active = 0;
+	});
+
+	function track(target: HTMLTextAreaElement) {
+		caret = target.selectionStart;
+	}
+
+	async function pick(item: ComposerSuggestion) {
+		const next = applySuggestion(value, caret, item);
+		oninput(next.value);
+		if (item.kind === "file") onmention?.(item.path);
+		next.run?.();
+		await tick();
+		field?.focus();
+		field?.setSelectionRange(next.caret, next.caret);
+		caret = next.caret;
+	}
+
 	function keydown(event: KeyboardEvent) {
+		if (items.length > 0 && !event.isComposing) {
+			if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+				event.preventDefault();
+				active = (active + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+				return;
+			}
+			if (event.key === "Enter" || event.key === "Tab") {
+				event.preventDefault();
+				void pick(items[active]!);
+				return;
+			}
+			if (event.key === "Escape") {
+				// Only the list closes, not a dialog around the composer.
+				event.preventDefault();
+				event.stopPropagation();
+				dismissed = true;
+				return;
+			}
+		}
 		if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
 		event.preventDefault();
 		if (canSend) onsend();
@@ -144,11 +207,14 @@
 		ondragleave={dragleave}
 		ondrop={drop}
 		class={cx(
-			"flex flex-col rounded-[10px] border transition-colors duration-100",
+			"relative flex flex-col rounded-[10px] border transition-colors duration-100",
 			dragDepth > 0 ? "border-dashed border-accent bg-accent/8" : "border-line-2 bg-surface-3 focus-within:border-line-check",
 			disabled && "opacity-60",
 		)}
 	>
+		{#if items.length > 0}
+			<ComposerSuggest {items} {active} id={listId} onpick={(item) => void pick(item)} onhover={(i) => (active = i)} />
+		{/if}
 		<textarea
 			bind:this={field}
 			rows="3"
@@ -156,7 +222,21 @@
 			{disabled}
 			{value}
 			aria-label="Message"
-			oninput={(e) => oninput(e.currentTarget.value)}
+			aria-autocomplete={commands.length || files.length ? "list" : undefined}
+			aria-controls={items.length > 0 ? listId : undefined}
+			aria-activedescendant={items.length > 0 ? `${listId}-${active}` : undefined}
+			oninput={(e) => {
+				dismissed = false;
+				track(e.currentTarget);
+				oninput(e.currentTarget.value);
+			}}
+			onkeyup={(e) => !["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key) && track(e.currentTarget)}
+			onclick={(e) => track(e.currentTarget)}
+			onblur={() => (dismissed = true)}
+			onfocus={(e) => {
+				dismissed = false;
+				track(e.currentTarget);
+			}}
 			onkeydown={keydown}
 			onpaste={paste}
 			class="box-border w-full resize-none overflow-y-auto border-none bg-transparent px-[10px] pb-[4px] pt-[10px] text-[12.5px] leading-[1.5] text-fg outline-none placeholder:text-fg-4"
@@ -192,6 +272,7 @@
 				{disabled}
 				aria-haspopup="dialog"
 				title="Choose model"
+				data-composer-model
 				onclick={(e) => onpickmodel(e.currentTarget)}
 				class="min-w-0 truncate rounded-[6px] border border-line-soft bg-transparent px-[8px] py-[4px] text-[11px] text-fg-3 transition-colors duration-100 hover:bg-white/4 hover:text-fg"
 			>
@@ -202,12 +283,14 @@
 				{disabled}
 				aria-label="Attach files"
 				title="Attach files"
+				data-composer-attach
 				onclick={() => picker?.click()}
 				class="flex-none rounded-[6px] border-none bg-transparent px-[6px] py-[4px] text-[12px] leading-none text-fg-3 transition-colors duration-100 hover:bg-white/4 hover:text-fg"
 			>
 				<Icon name="paperclip" size={14} />
 			</button>
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" onchange={picked} />
+			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
 			{#if working}
 				<button

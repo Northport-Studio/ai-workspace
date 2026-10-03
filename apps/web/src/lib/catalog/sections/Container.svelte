@@ -349,7 +349,7 @@
 	<ZoomButtons {zoom} onzoomin={() => (zoom = Math.min(3, zoom + 0.25))} onzoomout={() => (zoom = Math.max(0.5, zoom - 0.25))} />
 </Demo>
 
-<Demo name="InstructionsField" note="toolbar formats the selection; paste or drop files; attachment chips" column>
+<Demo name="InstructionsField" note="toolbar formats the selection; paste or drop files; attachment chips; / for commands, @ for files, the mic dictates" column>
 	<div class="max-w-[560px]">
 		<InstructionsField
 			value={instr}
@@ -359,6 +359,10 @@
 			onattach={() => (attachments = [...attachments, { id: `a${Date.now()}`, name: `notes-${attachments.length + 1}.pdf` }])}
 			onfiles={(files) => (attachments = [...attachments, ...files.map((f, i) => ({ id: `f${Date.now()}-${i}`, name: f.name }))])}
 			onremoveattachment={(id) => (attachments = attachments.filter((a) => a.id !== id))}
+			commands={[{ name: "attach", summary: "Attach files from this device" }, { name: "model", summary: "Choose the agent and model" }]}
+			files={["apps/web/src/users/BulkActionBar.tsx", "apps/web/src/assets/AssetGrid.tsx", "docs/bulk-select.md"]}
+			onmention={(path) => (attachments = [...attachments, { id: `m${Date.now()}`, name: path.split("/").pop()! }])}
+			dictation={{ listening: false, supported: true, ontoggle: () => {} }}
 		/>
 	</div>
 	<div class="max-w-[560px]">

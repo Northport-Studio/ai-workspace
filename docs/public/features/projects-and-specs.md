@@ -28,7 +28,8 @@ sidebar.
 The **Create spec** dialog has:
 
 - an instructions field for what the project should do, where you can
-  attach files and point at blocks;
+  attach files, point at blocks, type `@` to attach a workspace file, use
+  `/attach` and `/model`, and dictate with the microphone button;
 - the blocks it starts from, as chips you can remove, plus any
   [pinned blocks](chat.md#context), which are always included;
 - a **Repositories** list: for each repository, choose **new worktree** (the

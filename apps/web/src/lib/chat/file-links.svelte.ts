@@ -29,6 +29,8 @@ export class ChatFiles {
 	#index = $state.raw(new FileIndex([]));
 	/** The lists have been read at least once. */
 	loaded = $state(false);
+	/** Every file, relative to the chat's directory (a worktree's under its repo slug): what `@` offers in the composer. */
+	paths = $state.raw<string[]>([]);
 
 	#lists = new Map<string, Listed>();
 	#worktrees: string[] = [];
@@ -119,6 +121,7 @@ export class ChatFiles {
 	}
 
 	#build(): void {
+		this.paths = [...new Set(this.#roots.flatMap(({ id, root }) => (this.#lists.get(rootKey(root))?.files ?? []).map((file) => (id ? `${id}/${file}` : file))))];
 		this.#index = new FileIndex(
 			this.#roots.flatMap(({ id, root }) => {
 				const list = this.#lists.get(rootKey(root));
