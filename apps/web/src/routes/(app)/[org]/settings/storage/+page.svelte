@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Banner, Button, Select, TextField } from "@yard/shared/ui";
+	import { Banner, Button, Select, SettingsHeading, SettingsPanel, TextField } from "@yard/shared/ui";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { RETENTION_OPTIONS, retentionDays } from "#lib/state/retention.ts";
 	import { type StorageKind, StorageState } from "#lib/state/storage.svelte.ts";
@@ -39,13 +39,12 @@
 <svelte:head><title>Storage · {org?.name ?? "Yard"}</title></svelte:head>
 
 <div class="flex min-w-0 flex-col gap-[12px]" data-page="settings-storage">
-	<span class="text-[18px] font-semibold">Persistent storage</span>
-	<span class="-mt-[6px] text-[13px] leading-[1.5] text-fg-3">Where workspace files live durably. Runners write here continuously; the API hands out signed upload URLs.</span>
+	<SettingsHeading first title="Persistent storage" description="Where workspace files live durably. Runners write here continuously; the API hands out signed upload URLs." />
 
 	{#if !orgState.isAdmin}
 		<Banner tone="info">Only admins can view and change storage settings.</Banner>
 	{:else}
-		<div class="flex flex-col gap-[14px] rounded-[12px] border border-line bg-surface-2 p-[16px]">
+		<SettingsPanel>
 			<div class="flex flex-wrap gap-[8px]" role="radiogroup" aria-label="Storage provider">
 				{#each PROVIDERS as p (p.kind)}
 					<button
@@ -106,7 +105,7 @@
 				</div>
 				<Select class="[&>button]:py-[8px]" value={String(org?.retentionDays ?? 90)} options={RETENTION_OPTIONS} onchange={setRetention} label="Retention" hideLabel />
 			</div>
-		</div>
+		</SettingsPanel>
 
 		<p class="m-0 text-[12px] leading-[1.5] text-fg-5" data-history-remote-note>Pushing workspace history to a git remote is set per workspace, under Workspace settings → General.</p>
 	{/if}

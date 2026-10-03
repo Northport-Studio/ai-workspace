@@ -42,8 +42,8 @@ its own small-window layout there.
 
 | Screen / state | Reference | Target | Status |
 | --- | --- | --- | --- |
-| Workspaces | `yard-org`, Workspaces | `org-workspaces` | differs: an ARCHIVED toggle under the grid. Sidebar, header and cards match |
-| Organization menu | `yard-org`, switcher open | `org-menu` | match |
+| Workspaces | `yard-org`, Workspaces | `org-workspaces` | differs: the Yard mark before the organization switcher, and an ARCHIVED section (caps label and card rows) under the grid. Header and cards match |
+| Organization menu | `yard-org`, switcher open | `org-menu` | match (icon chevron and check, as in the workspace header switchers) |
 | New workspace dialog | `yard-org`, dialog | `org-workspaces-new` | match |
 | Runners | `yard-org`, Runners | `org-runners` | differs: a Remove action at the end of each org runner row. Rows match |
 | Register runner dialog | none | `org-runners-register` | not compared |

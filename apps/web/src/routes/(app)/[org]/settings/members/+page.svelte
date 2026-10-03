@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import type { OrgRole } from "@yard/shared";
-	import { Button, ChipListField, ConfirmDialog, Pill, Select, SettingRow, SettingsHeading, TextField, type SelectOption } from "@yard/shared/ui";
+	import { Button, ChipListField, ConfirmDialog, Pill, Select, SettingRow, SettingsHeading, SettingsPanel, TextField, type SelectOption } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { copyText, LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
 	import { emailDomain, getOrgState, MAX_EMAIL_DOMAINS, type InviteRole, type Member } from "#lib/state/orgs.svelte.ts";
@@ -154,8 +154,7 @@
 
 {#if org}
 	<div class="contents" data-page="settings-members">
-		<h2 class="m-0 text-[18px] font-semibold leading-[normal]">Members</h2>
-		<p class="m-0 -mt-[6px] text-[13px] leading-[1.5] text-fg-3">Admins manage runners, repos, members and storage.</p>
+		<SettingsHeading first title="Members" description="Admins manage runners, repos, members and storage." />
 
 		<!-- One row per person, as in the design: name, address, role. -->
 		<div class="contents" data-member-list>
@@ -184,10 +183,9 @@
 		</div>
 
 		{#if orgState.isAdmin}
-			<h2 class="m-0 mt-[14px] text-[18px] font-semibold leading-[normal]">Invite people</h2>
-			<p class="m-0 -mt-[6px] text-[13px] leading-[1.5] text-fg-3">Send an invite to an address, or share a link anyone can use for 7 days.</p>
+			<SettingsHeading title="Invite people" description="Send an invite to an address, or share a link anyone can use for 7 days." />
 
-			<div class="flex flex-col gap-[12px] rounded-[12px] border border-line bg-surface-2 p-[14px]">
+			<SettingsPanel>
 				<form class="flex items-start gap-[8px]" onsubmit={invite}>
 					<TextField
 						class="min-w-0 flex-1"
@@ -210,13 +208,13 @@
 				{#if createdUrl}
 					<OneTimeLink url={createdUrl} ondismiss={() => (createdUrl = null)} />
 				{/if}
-			</div>
+			</SettingsPanel>
 
 			<SettingsHeading
 				title="Who can join"
 				description="Limit invites and invite links to addresses at your own domains. People already in {org.name} stay members either way; the list only decides who can join from now on."
 			/>
-			<div class="flex flex-col gap-[12px] rounded-[12px] border border-line bg-surface-2 p-[14px]" data-allowed-domains>
+			<SettingsPanel data-allowed-domains>
 				<div class="flex flex-col gap-[3px]">
 					<span class="text-[14px] font-medium">Allowed email domains</span>
 					<span class="text-[12px] leading-[1.5] text-fg-4">
@@ -239,13 +237,11 @@
 					onadd={addDomain}
 					onremove={removeDomain}
 				/>
-			</div>
+			</SettingsPanel>
 
-			<h2 class="m-0 mt-[14px] text-[18px] font-semibold leading-[normal]">Pending invites</h2>
-			{#if orgState.invites.length === 0}
-				<p class="m-0 -mt-[6px] text-[13px] text-fg-4">No pending invites.</p>
-			{:else}
-				<ul class="m-0 flex list-none flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[4px]">
+			<SettingsHeading title="Pending invites" description={orgState.invites.length === 0 ? "No pending invites." : undefined} />
+			{#if orgState.invites.length > 0}
+				<SettingsPanel variant="list" as="ul">
 					{#each orgState.invites as inv, i (inv.id)}
 						<li class={["flex items-center gap-[10px] py-[8px]", i > 0 && "border-t border-line-dim"]}>
 							<span class="flex min-w-0 flex-1 flex-col">
@@ -256,7 +252,7 @@
 							<Button variant="ghost" size="xs" onclick={() => revoke(inv.id)}>Revoke</Button>
 						</li>
 					{/each}
-				</ul>
+				</SettingsPanel>
 			{/if}
 		{/if}
 	</div>

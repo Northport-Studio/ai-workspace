@@ -51,7 +51,7 @@
 
 				<SettingsHeading title="Containers" description="Every container in the organization: each workspace's own, and one per open project. Select a workspace to open its Resources settings." />
 				{#if rows.length === 0}
-					<EmptyState class="rounded-[12px]! p-[16px]! text-[13px]!" title="No workspaces yet">Containers show up here once a workspace is created.</EmptyState>
+					<EmptyState size="page" title="No workspaces yet">Containers show up here once a workspace is created.</EmptyState>
 				{:else}
 					<ContainerUsageTable {rows} label="Containers in {org.name}" stale={usage.stale} />
 				{/if}
