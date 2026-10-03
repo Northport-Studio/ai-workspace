@@ -9,6 +9,9 @@ export type AgentTodo = z.infer<typeof AgentTodo>;
 export const ToolKind = z.enum(["read", "edit", "run", "search", "other"]);
 export type ToolKind = z.infer<typeof ToolKind>;
 
+/** How many characters of a tool call's input, and of its result, are kept to show in the chat. */
+export const TOOL_TEXT_MAX = 4000;
+
 /**
  * What an agent turn emits, whatever CLI produced it. Each adapter on the
  * runner turns its CLI's own output into these.
@@ -20,7 +23,8 @@ export const AgentEvent = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("text.delta"), text: z.string() }),
 	/** A finished block of the reply. */
 	z.object({ type: z.literal("message"), text: z.string() }),
-	z.object({ type: z.literal("tool"), id: z.string(), phase: z.enum(["start", "end"]), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional() }),
+	/** `input` (at the start) and `output` (at the end) are what the agent sent and got back, clipped to `TOOL_TEXT_MAX`. */
+	z.object({ type: z.literal("tool"), id: z.string(), phase: z.enum(["start", "end"]), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), input: z.string().optional(), output: z.string().optional() }),
 	/** The agent's current plan: the whole list each time it changes. */
 	z.object({ type: z.literal("todos"), items: z.array(AgentTodo) }),
 	/**

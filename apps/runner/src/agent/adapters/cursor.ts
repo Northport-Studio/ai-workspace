@@ -1,5 +1,5 @@
 import type { AgentEvent } from "@yard/shared/contract";
-import { type AgentAdapter, describeTool, safeJson } from "../adapter.ts";
+import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput } from "../adapter.ts";
 
 /**
  * Cursor's CLI in print mode with `--output-format stream-json`. Its events
@@ -37,14 +37,15 @@ export const cursor: AgentAdapter = {
 			for (const block of Array.isArray(content) ? content : []) if (block.type === "text" && block.text) events.push({ type: "message", text: block.text });
 		} else if (msg.type === "tool_call") {
 			const id = String(msg.call_id ?? msg.id ?? "");
-			const call = (msg.tool_call ?? {}) as Record<string, { args?: Record<string, unknown> }>;
+			const call = (msg.tool_call ?? {}) as Record<string, { args?: Record<string, unknown>; result?: { success?: unknown; error?: unknown } }>;
 			const name = Object.keys(call)[0] ?? "tool";
 			const described = describeTool(name.replace(/ToolCall$/, ""), call[name]?.args);
 			if (msg.subtype === "started") {
 				state.tools.set(id, described);
-				events.push({ type: "tool", id, phase: "start", ...described });
+				events.push({ type: "tool", id, phase: "start", ...described, input: toolInput(call[name]?.args) });
 			} else if (msg.subtype === "completed") {
-				events.push({ type: "tool", id, phase: "end", ...(state.tools.get(id) ?? described), ok: true });
+				const result = call[name]?.result;
+				events.push({ type: "tool", id, phase: "end", ...(state.tools.get(id) ?? described), ok: true, output: toolOutput(result?.error ?? result?.success) });
 			}
 		} else if (msg.type === "result") {
 			state.sawResult = true;

@@ -17,6 +17,7 @@ import { registerFeedbackRoutes } from "./feedback.ts";
 import { registerTwoFactorRoutes } from "./two-factor.ts";
 import { registerFsRoutes } from "./fs.ts";
 import { registerGithubRoutes } from "./github.ts";
+import { registerGithubSigninRoutes } from "./github-signin.ts";
 import { registerRepoRoutes } from "./repos.ts";
 import { registerHealthRoutes } from "./health.ts";
 import { registerInviteRoutes } from "./invites.ts";
@@ -45,6 +46,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerWorkspaceRoutes(v1, deps);
 	registerWorkspaceContentRoutes(v1, deps);
 	registerGithubRoutes(v1, deps);
+	registerGithubSigninRoutes(v1, deps);
 	registerRepoRoutes(v1, deps);
 	registerFsRoutes(v1, deps);
 	registerAgentAccountRoutes(v1, deps);

@@ -4,6 +4,7 @@ export { default as AgentLoginPanel, type AgentLoginPhase, type AgentLoginView }
 export { default as AppHeader } from "./app/AppHeader.svelte";
 export { default as AuthShell } from "./app/AuthShell.svelte";
 export { default as BottomPanel } from "./app/BottomPanel.svelte";
+export { default as CardRow } from "./app/CardRow.svelte";
 export { default as ChatActionCard, type ChatActionButton, type ChatActionState } from "./app/ChatActionCard.svelte";
 export { default as ChatActivity, type ActivityKind, type ActivityStep } from "./app/ChatActivity.svelte";
 export { default as ChatForkConfirm } from "./app/ChatForkConfirm.svelte";

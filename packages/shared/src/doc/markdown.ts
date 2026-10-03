@@ -25,6 +25,12 @@ function decodePath(address: string | null): string | null {
 	}
 }
 
+/** Notes live in `canvas/`, so `../uploads/a.png` written from a note means `uploads/a.png`. Any other `..` stays refused. */
+export function notePath(address: string | null): string | null {
+	const path = decodePath(address);
+	return path?.startsWith("../uploads/") ? path.slice(3) : path;
+}
+
 /** Everything that could end the address early, or read as markup, is percent-encoded. Other scripts stay readable. */
 const encodePath = (path: string): string => path.replace(/[\u0000-\u007f]/g, (c) => (/[A-Za-z0-9._~/@+,=-]/.test(c) ? c : `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`));
 const encodeUrl = (url: string): string => url.replace(/[\s()<>"\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
@@ -130,7 +136,7 @@ function attachmentOf(inline: Token): { type: string; attrs: Record<string, unkn
 	if (source.startsWith("![")) {
 		const kids = imageMd.parseInline(source, {})[0]?.children ?? [];
 		const image = kids.length === 1 && kids[0]!.type === "image" ? kids[0]! : null;
-		const path = image && image.attrGet("title") === null ? decodePath(image.attrGet("src")) : null;
+		const path = image && image.attrGet("title") === null ? notePath(image.attrGet("src")) : null;
 		return image && isWorkspacePath(path) ? { type: "note_image", attrs: { path, title: plainText(image.children) } } : null;
 	}
 	const kids = inline.children ?? [];
@@ -140,7 +146,7 @@ function attachmentOf(inline: Token): { type: string; attrs: Record<string, unkn
 	const mark = open.attrGet("title");
 	const title = plainText(kids.slice(1, -1));
 	if (mark === CARD) return isWebUrl(address) ? { type: "note_link", attrs: { url: address, title } } : null;
-	const path = decodePath(address);
+	const path = notePath(address);
 	const bytes = mark === null ? null : BYTES.exec(mark);
 	if (!isWorkspacePath(path) || (mark !== null && !bytes)) return null;
 	return { type: "note_file", attrs: { path, title, size: bytes ? Number(bytes[1]) : null } };

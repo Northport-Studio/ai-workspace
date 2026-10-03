@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
-	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, TextField } from "@yard/shared/ui";
+	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, SettingsHeading, TextField } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -115,8 +115,7 @@
 
 {#if org}
 	<div class="contents" data-page="settings-general">
-		<h2 class="m-0 text-[18px] font-semibold leading-[normal]">General</h2>
-		<p class="m-0 -mt-[6px] text-[13px] leading-[1.5] text-fg-3">Name and URL for this organization.</p>
+		<SettingsHeading first title="General" description="Name and URL for this organization." />
 
 		<SettingRow label="Organization name" description="Shown across workspaces" value={orgState.isAdmin ? undefined : org.name}>
 			{#if editing === "name"}
@@ -139,7 +138,7 @@
 		{/if}
 
 		{#if org.role === "owner"}
-			<h2 class="m-0 mt-[16px] text-[18px] font-semibold leading-[normal]">Danger zone</h2>
+			<SettingsHeading title="Danger zone" />
 			<SettingRow tone="danger" label="Delete organization" description="Removes the organization, its workspaces and its members. This cannot be undone.">
 				<Button variant="danger-outline" size="xs" onclick={openDelete}>Delete…</Button>
 			</SettingRow>

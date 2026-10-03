@@ -30,6 +30,30 @@ export const OrgGithub = z
 	})
 	.meta({ id: "OrgGithub" });
 
+export const GithubDisconnectRepo = z
+	.object({
+		id: z.string(),
+		fullName: z.string(),
+		orgSlug: z.string(),
+		orgName: z.string(),
+		/** Workspaces it is mounted in; it is removed from each. */
+		workspaces: z.array(z.object({ slug: z.string(), name: z.string() })),
+		/** A live project still uses it: it stays connected until that project is closed. */
+		blockedBy: z.string().nullable(),
+	})
+	.meta({ id: "GithubDisconnectRepo" });
+/** Repositories only the caller's GitHub token can read: disconnecting removes them. */
+export const GithubDisconnectPreview = z.object({ repos: z.array(GithubDisconnectRepo) }).meta({ id: "GithubDisconnectPreview" });
+export const GithubDisconnectResult = z
+	.object({
+		ok: z.literal(true),
+		/** Repositories removed from the caller's organizations and their workspaces. */
+		removed: z.number().int(),
+		/** Full names of the ones kept because a project still uses them. */
+		kept: z.array(z.string()),
+	})
+	.meta({ id: "GithubDisconnectResult" });
+
 export const InstallUrl = z.object({ url: z.string() }).meta({ id: "InstallUrl" });
 export const SetPatBody = z.object({ token: z.string().trim().min(20).max(300) }).meta({ id: "SetPatBody" });
 

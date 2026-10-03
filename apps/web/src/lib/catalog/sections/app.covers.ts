@@ -5,6 +5,7 @@ export const covers = [
 	"AppHeader",
 	"AuthShell",
 	"BottomPanel",
+	"CardRow",
 	"ChatActionCard",
 	"ChatActivity",
 	"ChatForkConfirm",

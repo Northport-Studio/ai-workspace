@@ -14,7 +14,7 @@ GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App*
 | --- | --- |
 | Homepage URL | your web origin, e.g. `https://app.example.com` |
 | Callback URL | `https://api.example.com/v1/github/oauth/callback` |
-| Setup URL | `https://api.example.com/v1/github/app/installed` |
+| Setup URL | `https://api.example.com/v1/github/app/installed` (GitHub disables this field while OAuth during installation is on; installs then finish at the Callback URL, which Yard handles too) |
 | Redirect on update | on |
 | Request user authorization (OAuth) during installation | on |
 | Expire user authorization tokens | on (Yard refreshes them) |
@@ -73,6 +73,25 @@ also set `GITHUB_API_URL` (`https://ghe.example.com/api/v3`) and
 Tokens are handed to a runner for one git command at a time, in that
 command's environment. They are never written to disk on the runner and are
 scrubbed from logs.
+
+## Signing in with GitHub
+
+With the App configured, the sign-in page also offers **Continue with
+GitHub**. It uses the same client ID and Callback URL as Connect, so the App
+needs no other settings.
+
+- A GitHub account is linked to **one** Yard account. Connecting it to a
+  second one, by OAuth or with a token, answers `github_account_taken`.
+- A linked GitHub account signs its person straight in; an authenticator app
+  or passkey on the account is still asked for.
+- A GitHub account Yard does not know yet goes to **Finish signing up**: the
+  name and email come from GitHub, the person confirms the email, chooses a
+  password, and verifies the email with the usual code. The account then
+  works with email and password too, so disconnecting GitHub never locks
+  anyone out.
+- An email that already has a Yard account is not linked automatically:
+  that person signs in with their password and connects GitHub from
+  Account → GitHub.
 
 ## Without a GitHub App
 

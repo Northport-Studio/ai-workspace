@@ -9,6 +9,7 @@ export { default as RecoveryCodes } from "./settings/RecoveryCodes.svelte";
 export { default as SettingsHeading } from "./settings/SettingsHeading.svelte";
 export { default as SettingsLayout, type SettingsNavItem } from "./settings/SettingsLayout.svelte";
 export { default as SettingsListRow } from "./settings/SettingsListRow.svelte";
+export { default as SettingsPanel } from "./settings/SettingsPanel.svelte";
 export { default as SettingsSection } from "./settings/SettingsSection.svelte";
 export { default as Sparkline } from "./settings/Sparkline.svelte";
 export { default as StackedBar, type StackedSegment, type StackedTone } from "./settings/StackedBar.svelte";

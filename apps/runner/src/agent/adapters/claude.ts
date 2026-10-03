@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentTodo } from "@yard/shared/contract";
-import { type AgentAdapter, describeTool, safeJson } from "../adapter.ts";
+import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput } from "../adapter.ts";
 
 /**
  * Claude Code in print mode with `--output-format stream-json`: one JSON
@@ -54,17 +54,17 @@ export const claude: AgentAdapter = {
 					}
 					const described = describeTool(block.name, block.input);
 					state.tools.set(block.id, described);
-					events.push({ type: "tool", id: block.id, phase: "start", ...described });
+					events.push({ type: "tool", id: block.id, phase: "start", ...described, input: toolInput(block.input) });
 				}
 			}
 			state.streamed = false;
 		} else if (msg.type === "user") {
-			const content = ((msg.message as { content?: unknown })?.content ?? []) as { type: string; tool_use_id?: string; is_error?: boolean }[];
+			const content = ((msg.message as { content?: unknown })?.content ?? []) as { type: string; tool_use_id?: string; is_error?: boolean; content?: unknown }[];
 			if (Array.isArray(content)) {
 				for (const block of content) {
 					if (block.type !== "tool_result" || !block.tool_use_id) continue;
 					const started = state.tools.get(block.tool_use_id);
-					if (started) events.push({ type: "tool", id: block.tool_use_id, phase: "end", ...started, ok: !block.is_error });
+					if (started) events.push({ type: "tool", id: block.tool_use_id, phase: "end", ...started, ok: !block.is_error, output: toolOutput(block.content) });
 				}
 			}
 		} else if (msg.type === "result") {

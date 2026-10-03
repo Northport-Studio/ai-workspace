@@ -45,6 +45,14 @@ export interface RenderOptions {
 	 * domain (`spec.md`).
 	 */
 	fileHref?: (text: string) => string | null;
+	/**
+	 * Where a relative path in the text loads from (an image, or a link's
+	 * target), or null to leave it as written. Without it images are never
+	 * drawn: an agent reply must not make the browser fetch from wherever it
+	 * points. Previews of Markdown files pass it, for files inside the
+	 * workspace.
+	 */
+	workspaceUrl?: (path: string) => string | null;
 }
 
 /** Marks a link that opens a file in the app. */
@@ -80,11 +88,18 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 	const token = tokens[idx]!;
 	const text = fileTextOf(tokens, idx, token.attrGet("href") ?? "", token.markup === "linkify");
 	const file = text ? fileHrefOf(env, text) : null;
+	// A relative target written as a link, never a bare name the linkifier guessed at.
+	const raw = !file && text && token.markup !== "linkify" ? ((env as RenderOptions | undefined)?.workspaceUrl?.(text) ?? null) : null;
 	if (file) {
 		// Inside the app: the router takes it, in this tab.
 		token.attrSet("href", file);
 		token.attrSet(FILE_LINK, "");
 	} else {
+		// The file itself, never the relative address resolved against the page.
+		if (raw) {
+			token.attrSet("href", raw);
+			token.attrSet("data-workspace-file", "");
+		}
 		token.attrSet("target", "_blank");
 		token.attrSet("rel", "noopener noreferrer");
 	}
@@ -116,12 +131,30 @@ export function hideOpenQuestions(text: string): string {
 	return MARKERS.some((marker) => (newline < 0 ? marker.startsWith(info) : info === marker)) ? text.slice(0, at).trimEnd() : text;
 }
 
+md.renderer.rules.image = (tokens, idx, _options, env) => {
+	const token = tokens[idx]!;
+	const written = token.attrGet("src") ?? "";
+	let src: string;
+	try {
+		src = decodeURI(written);
+	} catch {
+		src = written;
+	}
+	const url = (env as RenderOptions | undefined)?.workspaceUrl?.(src) ?? null;
+	const alt = token.content;
+	return url ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy">` : escapeHtml(`![${alt}](${src})`);
+};
+
+/** The same rules with images read: only used when the caller says where images load from. */
+const withImages = new MarkdownIt({ html: false, linkify: true, breaks: false });
+withImages.renderer.rules = md.renderer.rules;
+
 /** The reply without the fences the chat draws as a form or as cards. */
 const prose = (text: string) => stripChatActions(stripChatQuestions(text));
 
 /** An agent reply as HTML. Synchronous: code that has not been highlighted yet is shown plain. */
 export function renderMarkdown(text: string, options: RenderOptions = {}): string {
-	return md.render(prose(text), options);
+	return (options.workspaceUrl ? withImages : md).render(prose(text), options);
 }
 
 /**

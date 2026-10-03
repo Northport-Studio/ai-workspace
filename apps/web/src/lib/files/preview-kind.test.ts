@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { decodeHead, looksBinary, mayBeText, previewKind } from "./preview-kind.ts";
+import { decodeHead, workspaceUrlFor, looksBinary, mayBeText, previewKind } from "./preview-kind.ts";
 
 describe("previewKind", () => {
 	test("markup is code and is never rendered: HTML, XML and SVG are read as text", () => {
@@ -42,5 +42,19 @@ describe("reading the head of a file", () => {
 		expect(decodeHead(bytes.subarray(0, 4), true)).toBe("ab");
 		expect(decodeHead(bytes, false)).toBe("ab図");
 		expect(decodeHead(new TextEncoder().encode("﻿hi"), false)).toBe("hi");
+	});
+});
+
+describe("workspaceUrlFor", () => {
+	const resolve = workspaceUrlFor("https://api.test/v1/workspaces/w1/file?path=canvas%2Fnote.md&container=c1");
+
+	test("reads an image path from the Markdown file's directory, keeping the rest of the address", () => {
+		expect(resolve("../uploads/a.png")).toBe("https://api.test/v1/workspaces/w1/file?path=uploads%2Fa.png&container=c1");
+		expect(resolve("pic.png")).toBe("https://api.test/v1/workspaces/w1/file?path=canvas%2Fpic.png&container=c1");
+		expect(resolve("./pic.png")).toBe("https://api.test/v1/workspaces/w1/file?path=canvas%2Fpic.png&container=c1");
+	});
+
+	test("never leaves the workspace or follows another address", () => {
+		for (const src of ["../../etc/passwd", "../../../x.png", "/etc/passwd", "https://evil.test/x.png", "//evil.test/x.png", "data:image/png;base64,AAAA", "javascript:alert(1)", ".."]) expect(resolve(src)).toBeNull();
 	});
 });

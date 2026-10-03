@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, Button, ConfirmDialog, EmptyState, PageHeader, Spinner, WorkspaceCard } from "@yard/shared/ui";
+	import { Banner, Button, CardRow, ConfirmDialog, EmptyState, PageHeader, SidebarSectionLabel, Spinner, WorkspaceCard } from "@yard/shared/ui";
 	import { BucketsState, PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -99,7 +99,7 @@
 <div class="contents" data-page="workspaces">
 	<PageHeader title="Workspaces" description="One per product or team. The canvas persists like a design file; projects come and go for each task.">
 		{#snippet action()}
-			<Button class="font-semibold" onclick={openNew}>+ New workspace</Button>
+			<Button onclick={openNew}>+ New workspace</Button>
 		{/snippet}
 	</PageHeader>
 
@@ -111,7 +111,7 @@
 	{:else if !list.loaded}
 		<div class="flex justify-center py-[40px]"><Spinner size={18} /></div>
 	{:else if list.workspaces.length === 0}
-		<EmptyState class="rounded-[14px]! p-[18px]! text-[13px]!">
+		<EmptyState size="page">
 			No workspaces yet. Create one for your first project; it needs a runner that is online.
 			{#snippet action()}
 				<span class="flex flex-wrap gap-x-[16px] gap-y-[4px] text-[13px]">
@@ -143,14 +143,7 @@
 
 	{#if list.loaded}
 		<div class="flex flex-col gap-[10px]">
-			<button
-				type="button"
-				aria-expanded={showArchived}
-				class="self-start rounded-[6px] border-none bg-transparent px-[2px] py-[2px] font-mono text-[11px] tracking-[.05em] text-fg-4 hover:text-fg-2"
-				onclick={() => (showArchived = !showArchived)}
-			>
-				ARCHIVED {showArchived ? "▾" : "▸"}
-			</button>
+			<SidebarSectionLabel label={list.archivedLoaded ? `Archived · ${list.archived.length}` : "Archived"} expanded={showArchived} ontoggle={() => (showArchived = !showArchived)} />
 			{#if showArchived}
 				{#if !list.archivedLoaded}
 					<div class="flex py-[8px]"><Spinner size={14} /></div>
@@ -159,18 +152,16 @@
 				{:else}
 					<ul class="m-0 flex list-none flex-col gap-[8px] p-0" data-archived-list>
 						{#each list.archived as w (w.id)}
-							<li class="flex flex-wrap items-center gap-[14px] rounded-[11px] border border-line bg-surface-2 px-[15px] py-[13px]" data-archived={w.slug}>
-								<div class="flex min-w-[180px] flex-1 flex-col gap-[3px]">
-									<span class="truncate text-[14px] font-medium">{w.name}</span>
-									<span class="text-[12px] text-fg-4">Archived {relativeTime(w.archivedAt ?? w.updatedAt)} · {w.storageConnected && w.lastSyncedAt ? "a read-only copy is kept for the retention period" : "files are kept for the retention period"}</span>
-								</div>
-								<div class="flex flex-none flex-wrap items-center gap-[6px]">
-									<Button variant="outline" size="xs" href="{base}/w/{w.slug}" title="Open it read-only, from its stored copy">View</Button>
-									{#if w.role === "owner"}
-										<Button variant="soft" size="xs" loading={recover.busyId === w.id} disabled={recover.busyId !== null} onclick={() => recover.start(w)}>Recover</Button>
-										<Button variant="danger-outline" size="xs" onclick={() => (deleting = w)}>Delete</Button>
-									{/if}
-								</div>
+							<li data-archived={w.slug}>
+								<CardRow title={w.name} description={`Archived ${relativeTime(w.archivedAt ?? w.updatedAt)} · ${w.storageConnected && w.lastSyncedAt ? "a read-only copy is kept for the retention period" : "files are kept for the retention period"}`}>
+									{#snippet trailing()}
+										<Button variant="outline" size="xs" href="{base}/w/{w.slug}" title="Open it read-only, from its stored copy">View</Button>
+										{#if w.role === "owner"}
+											<Button variant="soft" size="xs" loading={recover.busyId === w.id} disabled={recover.busyId !== null} onclick={() => recover.start(w)}>Recover</Button>
+											<Button variant="danger-outline" size="xs" onclick={() => (deleting = w)}>Delete</Button>
+										{/if}
+									{/snippet}
+								</CardRow>
 							</li>
 						{/each}
 					</ul>

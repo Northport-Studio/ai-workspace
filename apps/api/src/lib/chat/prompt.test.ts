@@ -62,6 +62,12 @@ describe("prompts", () => {
 		expect(prompt).toContain("Co-Authored-By");
 	});
 
+	test("an empty workspace's first message asks what to make; later messages do not", () => {
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "A weather todo app" })).toContain("A new, empty workspace");
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [{ who: "Alex", text: "hi" }], message: "x" })).not.toContain("A new, empty workspace");
+		expect(buildPrompt({ ...base, mode: "chat", context: { ...none, lines: ["- note"] }, history: [], message: "x" })).not.toContain("A new, empty workspace");
+	});
+
 	test("spec drafting and implementing address the container's worktrees", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "creating" as const, instructions: "Add bulk select.", spec: "" };
 		const repos = [

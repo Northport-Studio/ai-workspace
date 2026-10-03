@@ -20,7 +20,28 @@
 	let tokenOpen = $state(false);
 	let token = $state("");
 	let tokenError = $state<string | null>(null);
-	let confirming = $state(false);
+	/** Disconnecting asks twice when it takes repositories with it: first the account, then what goes. */
+	let step = $state<"closed" | "confirm" | "repos">("closed");
+
+	const removable = $derived((github.disconnectRepos ?? []).filter((r) => !r.blockedBy));
+	const blocked = $derived((github.disconnectRepos ?? []).filter((r) => r.blockedBy));
+	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+	const reposTitle = $derived(removable.length ? `Remove ${plural(removable.length, "repository", "repositories")}?` : "Disconnect GitHub?");
+	const reposBody = $derived.by(() => {
+		const parts: string[] = [];
+		if (removable.length) {
+			const workspaces = new Set(removable.flatMap((r) => r.workspaces.map((w) => `${r.orgSlug}/${w.slug}`))).size;
+			parts.push(
+				`You connected these with your GitHub token. Without it Yard cannot read them, so they are removed from your organizations${workspaces ? ` and from the ${plural(workspaces, "workspace", "workspaces")} they are mounted in, with the files cloned there` : ""}:`,
+				...removable.map((r) => `• ${r.fullName} — ${r.orgName}${r.workspaces.length ? ` · in ${r.workspaces.map((w) => w.name).join(", ")}` : ""}`),
+			);
+		}
+		if (blocked.length) {
+			if (parts.length) parts.push("");
+			parts.push("Still used by a project, so kept until it is closed:", ...blocked.map((r) => `• ${r.fullName} (“${r.blockedBy}”)`));
+		}
+		return parts.join("\n");
+	});
 
 	const renew = $derived(github.needsRenewal);
 	// Without a GitHub App a token is the only way in, so the field is simply there. A connection that needs renewing is renewed the same way.
@@ -46,10 +67,18 @@
 		} else tokenError = github.error;
 	}
 
+	async function review() {
+		if (!(await github.previewDisconnect())) return void toasts.show(github.error ?? "Could not check your repositories", "error");
+		if (github.disconnectRepos?.length) step = "repos";
+		else await disconnect();
+	}
+
 	async function disconnect() {
 		if (await github.disconnect()) {
-			confirming = false;
-			toasts.show("GitHub disconnected");
+			step = "closed";
+			const done = github.lastDisconnect;
+			const extra = [done?.removed ? `${plural(done.removed, "repository", "repositories")} removed` : "", done?.kept.length ? `${done.kept.length} kept` : ""].filter(Boolean);
+			toasts.show(["GitHub disconnected", ...extra].join(" · "));
 		} else toasts.show(github.error ?? "Could not disconnect GitHub", "error");
 	}
 </script>
@@ -71,9 +100,9 @@
 			{:else if !tokenOpen}
 				<Button size="sm" onclick={() => (tokenOpen = true)}>Reconnect</Button>
 			{/if}
-			<Button variant="ghost" size="sm" onclick={() => (confirming = true)}>Disconnect</Button>
+			<Button variant="ghost" size="sm" onclick={() => (step = "confirm")}>Disconnect</Button>
 		{:else if me?.connected}
-			<Button variant="ghost" size="sm" onclick={() => (confirming = true)}>Disconnect</Button>
+			<Button variant="ghost" size="sm" onclick={() => (step = "confirm")}>Disconnect</Button>
 		{:else if github.configured}
 			<Button size="sm" loading={github.busy === "connect"} onclick={connect}>Connect GitHub</Button>
 			{#if !tokenOpen}<Button variant="outline" size="sm" onclick={() => (tokenOpen = true)}>Use a token instead</Button>{/if}
@@ -103,14 +132,16 @@
 	{/if}
 </ConnectionCard>
 
-{#if confirming}
+{#if step === "confirm"}
 	<ConfirmDialog
 		tone="danger"
 		title="Disconnect GitHub?"
 		body={`Yard forgets ${me?.login ? `@${me.login}` : "your GitHub account"}. Until you connect again you cannot add repositories, push or open pull requests.`}
-		confirmLabel="Disconnect"
-		busy={github.busy === "disconnect"}
-		onconfirm={disconnect}
-		oncancel={() => (confirming = false)}
+		confirmLabel="Continue"
+		busy={github.busy === "preview" || github.busy === "disconnect"}
+		onconfirm={review}
+		oncancel={() => (step = "closed")}
 	/>
+{:else if step === "repos"}
+	<ConfirmDialog tone="danger" title={reposTitle} body={reposBody} confirmLabel={removable.length ? "Disconnect and remove" : "Disconnect"} busy={github.busy === "disconnect"} onconfirm={disconnect} oncancel={() => (step = "closed")} />
 {/if}

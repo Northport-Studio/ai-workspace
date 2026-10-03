@@ -97,7 +97,7 @@ a secret environment variable. It wins over the file.
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
-| `DATABASE_URL` | yes | `postgres://…` |
+| `DATABASE_URL` | yes | `postgres://…`; percent-encode special characters in the password, or omit it and set `PGPASSWORD` |
 | `MASTER_KEY_PATH` | yes, unless `MASTER_KEY` | see above |
 | `MASTER_KEY` | no | the key itself, base64; for hosts without a persistent disk |
 | `FEEDBACK_WEBHOOK_URL` | no | where "Suggest this to the Yard team" messages are also sent, as a JSON POST (`text`/`content` fields suit Slack and Discord incoming webhooks); instance admins read them at `GET /v1/admin/feedback` either way |

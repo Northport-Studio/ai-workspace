@@ -1,14 +1,17 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { GithubIdentity, InstallUrl, Ok, OrgGithub, SetPatBody } from "@yard/shared/contract";
+import { GithubDisconnectPreview, GithubDisconnectResult, GithubIdentity, InstallUrl, Ok, OrgGithub, SetPatBody } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
+import type { Context } from "hono";
 import type { App } from "../app.ts";
 import { githubInstallation, orgMember } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { oauthStates, safeNext } from "../lib/github/oauth-state.ts";
 import { OneTimeStates } from "../lib/one-time.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
+import { finishGithubSignin } from "./github-signin.ts";
 
 const tags = ["github"];
 const OrgParam = z.object({ org: z.string() });
@@ -17,17 +20,15 @@ const status = createRoute({ method: "get", path: "/orgs/{org}/github", tags, su
 const installUrl = createRoute({ method: "post", path: "/orgs/{org}/github/install-url", tags, summary: "Where to send the browser to install the GitHub App", request: { params: OrgParam, query: z.object({ next: z.string().max(300).optional() }) }, responses: { 200: jsonRes(InstallUrl), ...errorResponses } });
 const removeInstallation = createRoute({ method: "delete", path: "/orgs/{org}/github/installations/{id}", tags, summary: "Forget an installation", request: { params: OrgParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const me = createRoute({ method: "get", path: "/github/me", tags, summary: "The caller's GitHub connection", responses: { 200: jsonRes(GithubIdentity), ...errorResponses } });
-const disconnect = createRoute({ method: "delete", path: "/github/me", tags, summary: "Disconnect GitHub", responses: { 200: jsonRes(Ok), ...errorResponses } });
+const disconnectPreview = createRoute({ method: "get", path: "/github/me/disconnect-preview", tags, summary: "Repositories that disconnecting GitHub removes", responses: { 200: jsonRes(GithubDisconnectPreview), ...errorResponses } });
+const disconnect = createRoute({ method: "delete", path: "/github/me", tags, summary: "Disconnect GitHub, and remove the repositories only its token could read", responses: { 200: jsonRes(GithubDisconnectResult), ...errorResponses } });
 const setPat = createRoute({ method: "put", path: "/github/pat", tags, summary: "Connect with a personal access token", request: { body: jsonBody(SetPatBody) }, responses: { 200: jsonRes(GithubIdentity), ...errorResponses } });
 const connectUrl = createRoute({ method: "post", path: "/github/connect-url", tags, summary: "Where to send the browser to connect a GitHub account", request: { body: jsonBody(z.object({ next: z.string().max(300).optional() })) }, responses: { 200: jsonRes(InstallUrl), ...errorResponses } });
 
-/** Only same-site paths are followed after a redirect. */
-const safeNext = (next: string | undefined, fallback: string) => (next && /^\/(?!\/)/.test(next) && !next.includes("\\") ? next : fallback);
 
 export function registerGithubRoutes(v1: App, deps: AppDeps): void {
-	const { db, env, github, githubUsers } = deps;
+	const { db, env, github, githubUsers, repos } = deps;
 	const installStates = new OneTimeStates<{ orgId: string; orgSlug: string; userId: string; next: string | null }>();
-	const oauthStates = new OneTimeStates<{ userId: string; next: string }>();
 	const web = env.PUBLIC_WEB_URL.replace(/\/$/, "");
 	const api = env.PUBLIC_API_URL.replace(/\/$/, "");
 	const ghWeb = env.GITHUB_WEB_URL.replace(/\/$/, "");
@@ -55,16 +56,19 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ url: `${ghWeb}/apps/${github.slug}/installations/new?state=${encodeURIComponent(state)}` }, 200);
 	});
 
-	// GitHub sends the browser here after the App is installed. The `state` issued above is what proves which
+	// GitHub sends the browser back after the App is installed. The `state` issued above is what proves which
 	// org and admin started it; the installation id itself is then confirmed with GitHub rather than trusted.
-	v1.get("/github/app/installed", async (c) => {
+	const completeInstall = async (c: Context) => {
 		const state = installStates.consume(c.req.query("state"));
-		const installationId = Number(c.req.query("installation_id"));
-		if (!state || !Number.isInteger(installationId)) return c.redirect(`${web}/app?github=failed`);
+		if (!state) return c.redirect(`${web}/app?github=failed`);
 		const [stillAdmin] = await db.select({ role: orgMember.role }).from(orgMember).where(and(eq(orgMember.orgId, state.orgId), eq(orgMember.userId, state.userId)));
 		if (!stillAdmin || stillAdmin.role === "member") return c.redirect(`${web}/app?github=failed`);
 		const back = state.next ?? `/${state.orgSlug}/settings/repositories`;
 		const done = (outcome: string) => c.redirect(`${web}${back}${back.includes("?") ? "&" : "?"}github=${outcome}`);
+		// Someone who is not an owner of the GitHub org can only ask for the App; there is no installation until an owner approves.
+		if (c.req.query("setup_action") === "request") return done("requested");
+		const installationId = Number(c.req.query("installation_id"));
+		if (!c.req.query("installation_id") || !Number.isInteger(installationId)) return done("failed");
 		try {
 			const installation = await github.installation(installationId);
 			const values = { orgId: state.orgId, installationId, accountLogin: installation.account.login, accountType: installation.account.type, suspendedAt: installation.suspended_at ? new Date(installation.suspended_at) : null };
@@ -80,7 +84,9 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 			return done("failed");
 		}
 		return done("installed");
-	});
+	};
+
+	v1.get("/github/app/installed", completeInstall);
 
 	v1.openapi(removeInstallation, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param");
@@ -94,7 +100,7 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(connectUrl, async (c) => {
 		const auth = requireAuth(c, { allowUnverified: true });
 		if (!github.configured) throw new RequestError(409, "github_not_configured", "This Yard instance has no GitHub App configured. Use a personal access token instead.");
-		const state = oauthStates.issue({ userId: auth.user.id, next: safeNext(c.req.valid("json").next, "/account") });
+		const state = oauthStates.issue({ mode: "connect", userId: auth.user.id, next: safeNext(c.req.valid("json").next, "/account") });
 		const url = new URL(`${ghWeb}/login/oauth/authorize`);
 		url.searchParams.set("client_id", env.GITHUB_APP_CLIENT_ID!);
 		url.searchParams.set("redirect_uri", `${api}/v1/github/oauth/callback`);
@@ -103,23 +109,36 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.get("/github/oauth/callback", async (c) => {
+		// With "Request user authorization during installation" on, GitHub ignores the Setup URL and finishes
+		// installs here instead, carrying the install `state`.
+		if (installStates.peek(c.req.query("state"))) return completeInstall(c);
 		const state = oauthStates.consume(c.req.query("state"));
 		const code = c.req.query("code");
+		if (state?.mode === "signin") return c.redirect(code ? await finishGithubSignin(c, deps, code, state.next) : `${web}/signin?github=failed`);
 		if (!state || !code) return c.redirect(`${web}/account?github=failed`);
 		const join = state.next.includes("?") ? "&" : "?";
 		try {
 			await githubUsers.connectWithCode(state.userId, code);
-		} catch {
-			return c.redirect(`${web}${state.next}${join}github=failed`);
+		} catch (err) {
+			const outcome = err instanceof RequestError && err.code === "github_account_taken" ? "account_taken" : "failed";
+			return c.redirect(`${web}${state.next}${join}github=${outcome}`);
 		}
 		return c.redirect(`${web}${state.next}${join}github=connected`);
 	});
 
 	v1.openapi(me, async (c) => c.json(await githubUsers.identity(requireAuth(c, { allowUnverified: true }).user.id), 200));
 
+	v1.openapi(disconnectPreview, async (c) => {
+		const items = await repos.orphanedBy(requireAuth(c, { allowUnverified: true }).user.id);
+		return c.json({ repos: items.map((i) => ({ id: i.row.id, fullName: i.row.fullName, orgSlug: i.org.slug, orgName: i.org.name, workspaces: i.workspaces.map((w) => ({ slug: w.slug, name: w.name })), blockedBy: i.blockedBy })) }, 200);
+	});
+
 	v1.openapi(disconnect, async (c) => {
-		await githubUsers.disconnect(requireAuth(c, { allowUnverified: true }).user.id);
-		return c.json({ ok: true as const }, 200);
+		const userId = requireAuth(c, { allowUnverified: true }).user.id;
+		// The token goes first: cleaning up must never be what keeps it stored.
+		await githubUsers.disconnect(userId);
+		const { removed, kept } = await repos.removeOrphaned(userId);
+		return c.json({ ok: true as const, removed, kept }, 200);
 	});
 
 	v1.openapi(setPat, async (c) => {
@@ -127,7 +146,8 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 		await deps.limiter.hit(`github-pat:${auth.user.id}`, { max: 10, windowMs: 10 * 60_000 });
 		try {
 			await githubUsers.connectWithPat(auth.user.id, c.req.valid("json").token);
-		} catch {
+		} catch (err) {
+			if (err instanceof RequestError && err.code === "github_account_taken") throw err;
 			throw new RequestError(400, "github_token_invalid", "GitHub did not accept that token.");
 		}
 		return c.json(await githubUsers.identity(auth.user.id), 200);
