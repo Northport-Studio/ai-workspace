@@ -123,8 +123,10 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
 - rules: never touch `~/repos`, no attribution trailers, do not push or
   open pull requests, never print secrets;
 - how to take screenshots of its own work (`yard-shot`);
-- in a workspace, how to put a repository file on the canvas as a linked
-  code block (`yard-canvas extract`) instead of copying it into a note;
+- in a workspace and in a project, how to put a repository file on the
+  canvas as a linked code block (`yard-canvas extract`) instead of copying it
+  into a note, and how to lay out what it adds: `yard-canvas size`,
+  `yard-canvas group` (one titled group per topic) and `yard-canvas list`;
 - the selected blocks (with note text inlined) or, with nothing selected,
   a listing of the whole canvas; repository highlights as "pay particular
   attention to";

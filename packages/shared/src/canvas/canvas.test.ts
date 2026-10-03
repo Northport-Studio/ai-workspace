@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
-import { addBlock, ancestorsOf, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, groupBlocks, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
+import { addBlock, ancestorsOf, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, groupBlocks, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, noteSizeFor, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
 
 function seeded() {
 	const doc = new Y.Doc();
@@ -175,5 +175,16 @@ describe("emptySpot", () => {
 		expect(overlaps).toBe(false);
 		// The hole between the two notes of the first row.
 		expect(spot).toEqual({ x: 360, y: 60 });
+	});
+});
+
+describe("noteSizeFor", () => {
+	test("a short note keeps the default width and sizes itself; a write-up with pictures opens wide and scrolls", () => {
+		expect(noteSizeFor("# Short\n\nOne line.\n")).toEqual({ w: 280 });
+		const design = ["# Design 4 · Components", "", "![Overview](uploads/design.png)", "", ...Array.from({ length: 30 }, (_, i) => `- \`apps/app/src/lib/components/design/Part${i}.svelte\`: page structure`)].join("\n");
+		const size = noteSizeFor(design);
+		expect(size.w).toBeGreaterThanOrEqual(480);
+		expect(size.h).toBe(560);
+		expect(noteSizeFor("| a | b |\n| - | - |\n| 1 | 2 |\n\n![x](uploads/x.png)\n").w).toBe(560);
 	});
 });

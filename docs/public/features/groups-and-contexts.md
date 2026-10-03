@@ -18,7 +18,9 @@ covers:
 A **group** gathers blocks that belong together, such as "UI rules" or
 "Customer feedback", into one named card on the [canvas](canvas.md). The
 blocks inside show as small tiles. A group is handy on its own, and it is a
-quick way to hand a whole topic to an agent.
+quick way to hand a whole topic to an agent. Agents make groups too: when
+one puts several notes, code excerpts and pictures on the canvas, it gathers
+each topic into a titled group.
 
 ## Making a group
 

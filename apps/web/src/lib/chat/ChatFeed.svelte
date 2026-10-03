@@ -6,6 +6,7 @@
 	import type { ChatActivityDto, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 	import { activitySummary, clockTime, fileName } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
+	import { previewKind } from "#lib/files/preview-kind.ts";
 
 	interface Props {
 		chat: ChatController;
@@ -125,8 +126,14 @@
 
 	const toggle = (id: string) => (expanded = { ...expanded, [id]: !expanded[id] });
 
-	/** Steps that read or changed a file carry its path: those open the file. */
-	const linked = (steps: ChatActivityDto[]) => (fileHref ? steps.map((step) => ((step.kind === "read" || step.kind === "edit") && step.detail ? { ...step, href: fileHref(step.detail) ?? undefined } : step)) : steps);
+	/** Steps that read or changed a file carry its path: those open the file, and a picture that was read is shown. */
+	const linked = (steps: ChatActivityDto[]) =>
+		steps.map((step) => {
+			if ((step.kind !== "read" && step.kind !== "edit") || !step.detail) return step;
+			const href = fileHref?.(step.detail) ?? undefined;
+			const image = step.kind === "read" && previewKind(step.detail) === "image" ? (fileSrc?.(step.detail) ?? undefined) : undefined;
+			return href || image ? { ...step, href, image } : step;
+		});
 
 	const fileLink = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-file-link]") : null);
 

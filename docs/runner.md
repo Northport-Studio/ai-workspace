@@ -450,24 +450,40 @@ display name.
 
 ## Putting repository files on the canvas
 
-Agents put a repository file (or some of its lines) on the workspace canvas
-with a command, rather than reading the file and copying it into a note:
+Agents put a repository file (or some of its lines) on the canvas with a
+command, rather than reading the file and copying it into a note:
 
 ```sh
-yard-canvas extract <repo> <path> [--lines 10-40]   # <repo>: the directory under repos/
+yard-canvas extract <repo> <path> [--lines 10-40]
+# <repo>: the directory under repos/ in the workspace, or the repository's
+# checkout in a project directory (~/workspace/<project>/<repo>)
 ```
 
-It adds the same read-only code block, linked to the repository's block, as
-**Extract to canvas** in the app. The box holds no credentials, so the
+In the workspace it adds the same read-only code block, linked to the
+repository's block, as **Extract to canvas** in the app. A project's canvas
+has no repository blocks: there the block names its repository and shows the
+file from the project's own checkout. The box holds no credentials, so the
 command only checks its arguments and leaves a request in
-`.yard/run/canvas/` (not committed, not listed). The runner's canvas store
-picks it up on its next look at the files, checks it again through the path
-jail (`apps/runner/src/doc/canvas-requests.ts`, `DocStore.applyCanvasRequests`),
-adds the block beside the repository block and answers in
-`<request>.result.json`. The command waits for that answer and prints one
-line of JSON with the block id or the reason it was refused. Only the
-workspace canvas takes requests; a project canvas does not. Boxes built
-before this command existed need `yard runner setup --rebuild`.
+`.yard/run/canvas/` (not committed, not listed) of the directory whose canvas
+it changes. The runner's canvas store picks it up on its next look at the
+files, checks it again through the path jail
+(`apps/runner/src/doc/canvas-requests.ts`, `DocStore.applyCanvasRequests`),
+adds the block and answers in `<request>.result.json`. The command waits for
+that answer and prints one line of JSON with the block id or the reason it
+was refused.
+
+### Keeping the box image current
+
+A box image built on this machine carries the `yard.box-context` label: a
+hash of the build context the runner executable embeds. When the runner
+starts and finds an image built from another context (it was built before an
+update brought a new tool such as `yard-canvas`), it builds it again in the
+background; `yard runner setup` does the same in the foreground, and
+`--rebuild` builds even when the label matches. A running box keeps its
+image; a stopped box made from an older image is replaced the next time it
+starts (its files live in the mounted home, so nothing is lost). Registry
+images are used as published, and a GPU image is rebuilt only by
+`yard runner setup --rebuild`.
 
 ## GPU and desktop machines
 

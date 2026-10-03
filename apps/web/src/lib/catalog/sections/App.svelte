@@ -142,7 +142,8 @@
 			output: "FAIL src/lib/components/assets/AssetGrid.test.ts > selects a range on shift-click\nAssertionError: expected [ 'a1', 'a2' ] to deeply equal [ 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10', 'a11', 'a12' ]",
 			ok: false,
 		},
-		{ id: "s7", kind: "other", label: "Updated the plan" },
+		{ id: "s7", kind: "read", label: "Read", detail: "uploads/mood-board.png", input: '{\n  "file_path": "/home/ws/workspace/uploads/mood-board.png"\n}', output: "[image]", href: "#ChatActivity", image: "/og.png" },
+		{ id: "s8", kind: "other", label: "Updated the plan" },
 	];
 	let activityOpen = $state(true);
 	let activityDoneOpen = $state(false);
@@ -500,7 +501,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatActivity" note="running (open; steps about a file link to it), finished (collapsed), empty">
+<Demo name="ChatActivity" note="running (open; steps about a file link to it; a read of an image shows it), finished (collapsed), empty">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
 		<ChatActivity {steps} running open={activityOpen} ontoggle={() => (activityOpen = !activityOpen)} />
 		<ChatActivity {steps} running={false} summary="Edited 2 files and ran the tests" open={activityDoneOpen} ontoggle={() => (activityDoneOpen = !activityDoneOpen)} />

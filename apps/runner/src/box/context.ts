@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 // Every file `docker/box/Dockerfile` copies in, plus the GPU variant. Imported
@@ -37,4 +38,18 @@ export async function materializeBoxContext(dir: string): Promise<string> {
 		chmodSync(target, 0o644);
 	}
 	return dir;
+}
+
+/**
+ * A short hash of the embedded build context. Built images carry it as the `yard.box-context` label, so a runner can
+ * tell an image built from an older context (one without a tool this runner's agents are told to use) and build again.
+ */
+export async function boxContextHash(): Promise<string> {
+	const hash = createHash("sha256");
+	for (const name of Object.keys(BOX_FILES).sort()) {
+		hash.update(`${name}\0`);
+		hash.update(new Uint8Array(await Bun.file(BOX_FILES[name]!).arrayBuffer()));
+		hash.update("\0");
+	}
+	return hash.digest("hex").slice(0, 16);
 }

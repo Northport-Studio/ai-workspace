@@ -108,12 +108,22 @@ export const RepoBlock = z.object({
 	branch: z.string().default("main"),
 	highlights: z.array(Highlight).default([]),
 });
-/** A read-only excerpt of a repository file, connected to its repo block. */
+/**
+ * A read-only excerpt of a repository file, connected to its repo block. A project's canvas has no repo blocks: there
+ * `repoBlockId` is "" and `repo` names the repository's directory instead (`<project>/<repo>`, or `repos/<repo>` when
+ * the block is shown on the workspace canvas).
+ */
 export const CodeBlock = z.object({
 	...base,
 	type: z.literal("code"),
 	repoBlockId: z.string(),
 	repoId: z.string(),
+	repo: z
+		.string()
+		.regex(/^[a-z0-9][a-z0-9._-]{0,63}$/)
+		.refine((r) => !r.includes(".."), "not a repository")
+		.optional()
+		.catch(undefined),
 	path: BlockPath,
 	from: z.number().int().optional(),
 	to: z.number().int().optional(),

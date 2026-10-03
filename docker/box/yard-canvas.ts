@@ -1,28 +1,43 @@
 #!/usr/bin/env bun
 // @ts-nocheck — runs inside the box image, not in any workspace tsconfig; the runner embeds it as a file.
 /**
- * Puts things on the workspace canvas from inside a box, so an agent does not
- * copy a file into a note by hand.
+ * Puts things on the canvas from inside a box, so an agent does not copy a
+ * file into a note by hand. Works in the workspace (`~/workspace`) and in a
+ * project (`~/workspace/<project>`), on that directory's own canvas.
  *
  *   yard-canvas extract <repo> <path> [--lines A-B]
+ *   yard-canvas size <target> <W>[x<H>]
+ *   yard-canvas group "<title>" <target>... [--into <group id>]
+ *   yard-canvas list
  *
- * Adds a read-only code block for a file (or some of its lines) of the
- * repository at `repos/<repo>/`, linked to that repository's block, as
- * "Extract to canvas" does in the app. The tool only leaves a request in
+ * Adds a read-only code block for a file (or some of its lines) of a
+ * repository, as "Extract to canvas" does in the app: in the workspace the
+ * repository at `repos/<repo>/`, linked to that repository's block; in a
+ * project its own checkout at `<repo>/`. The tool only leaves a request in
  * `.yard/run/canvas/`; the runner checks it and changes the canvas
  * (`apps/runner/src/doc/canvas-requests.ts`). Prints one line of JSON:
  * `{ ok, blockId, existing }` or `{ ok: false, error }`.
+ *
+ * `size` gives a block a width and, optionally, a height (without one it is as
+ * tall as its content). `group` gathers blocks into a new group with that
+ * title, or into an existing one. A <target> is a block id, a note's file
+ * (`canvas/<name>.md`) or the file an image or file block shows
+ * (`uploads/<name>`). `list` prints the blocks of this canvas, one JSON line
+ * each, read from `.yard/canvas/` here: no request is made.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
+
+const USAGE = 'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | list';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
 	const i = args.indexOf(name);
 	return i > -1 ? args[i + 1] : undefined;
 };
-const positional = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--lines");
+const VALUED = new Set(["--lines", "--into"]);
+const positional = args.filter((a, i) => !a.startsWith("--") && !VALUED.has(args[i - 1]));
 
 function fail(message: string): never {
 	console.log(JSON.stringify({ ok: false, error: message }));
@@ -31,70 +46,134 @@ function fail(message: string): never {
 
 const isDir = (p: string) => existsSync(p) && statSync(p).isDirectory();
 
-/** The workspace directory: the nearest one up from here with `repos/` and `.yard/`. */
-function workspaceRoot(): string | null {
+/**
+ * The directory whose canvas this changes: the nearest one up from here that is the workspace (`repos/` and
+ * `.yard/`) or a project (`spec.md` and `.yard/`). A project sits inside the workspace, so it is found first.
+ */
+function canvasRoot(): { dir: string; kind: "workspace" | "project" } | null {
 	let dir = resolve(process.cwd());
 	for (;;) {
-		if (isDir(join(dir, "repos")) && isDir(join(dir, ".yard"))) return dir;
+		if (isDir(join(dir, ".yard"))) {
+			if (isDir(join(dir, "repos"))) return { dir, kind: "workspace" };
+			if (existsSync(join(dir, "spec.md"))) return { dir, kind: "project" };
+		}
 		const up = dirname(dir);
 		if (up === dir) return null;
 		dir = up;
 	}
 }
 
-const [mode, repo, rawPath] = positional;
-if (mode !== "extract" || !repo || !rawPath) fail("usage: yard-canvas extract <repo> <path> [--lines A-B]   (<repo> is the directory name under repos/)");
+const root = canvasRoot();
+if (!root) fail("run this from the workspace (~/workspace) or a project directory in it");
 
-const root = workspaceRoot();
-if (!root) fail("run this from the workspace (~/workspace); projects cannot extract yet");
-const repos = join(root, "repos");
-if (!/^[A-Za-z0-9._-]{1,100}$/.test(repo) || !isDir(join(repos, repo))) {
-	const known = readdirSync(repos).filter((name) => isDir(join(repos, name)));
-	fail(`no repository ${repo} under repos/. There: ${known.join(", ") || "none"}`);
+/** Where repositories are checked out here, and the names of those there are. */
+const reposDir = root.kind === "workspace" ? join(root.dir, "repos") : root.dir;
+const repoNames = () => readdirSync(reposDir).filter((name) => isDir(join(reposDir, name)) && (root.kind === "workspace" || existsSync(join(reposDir, name, ".git"))));
+
+/** Leaves a request for the runner and prints its answer. */
+async function send(request: Record<string, unknown>): Promise<never> {
+	const dir = join(root.dir, ".yard", "run", "canvas");
+	mkdirSync(dir, { recursive: true });
+	const id = `${Date.now()}-${randomBytes(4).toString("hex")}`;
+	// Written aside, then renamed: the runner never reads half a request.
+	const tmp = join(dir, `.${id}.tmp`);
+	writeFileSync(tmp, JSON.stringify(request));
+	renameSync(tmp, join(dir, `${id}.json`));
+
+	const resultFile = join(dir, `${id}.result.json`);
+	const until = Date.now() + 8_000;
+	while (Date.now() < until) {
+		if (existsSync(resultFile)) {
+			let result;
+			try {
+				result = JSON.parse(readFileSync(resultFile, "utf8"));
+			} catch {
+				await Bun.sleep(100);
+				continue;
+			}
+			rmSync(resultFile, { force: true });
+			console.log(JSON.stringify(result));
+			process.exit(result.ok ? 0 : 1);
+		}
+		await Bun.sleep(250);
+	}
+	console.log(JSON.stringify({ ok: true, queued: true, note: "the runner will change the canvas shortly" }));
+	process.exit(0);
 }
 
-// Accept `repos/<repo>/…`, `./…` and the like: what is stored is the path inside the repository.
-let path = rawPath.replace(/^\.\//, "");
-for (const prefix of [`repos/${repo}/`, `${repo}/`]) if (path.startsWith(prefix) && !existsSync(join(repos, repo, path))) path = path.slice(prefix.length);
-path = path.replace(/^\/+/, "");
-if (path.split("/").some((part) => part === "" || part === "." || part === "..")) fail(`not a path inside the repository: ${rawPath}`);
-const file = join(repos, repo, path);
-if (!existsSync(file) || !statSync(file).isFile()) fail(`${path} is not a file in ${repo}`);
+async function extract(): Promise<never> {
+	const [, repo, rawPath] = positional;
+	const where = root.kind === "workspace" ? "the directory name under repos/" : "the repository's directory in this project";
+	if (!repo || !rawPath) fail(`usage: yard-canvas extract <repo> <path> [--lines A-B]   (<repo> is ${where})`);
+	if (!/^[A-Za-z0-9._-]{1,100}$/.test(repo) || repo === "." || repo === ".." || !repoNames().includes(repo)) {
+		fail(`no repository ${repo} ${root.kind === "workspace" ? "under repos/" : "in this project"}. There: ${repoNames().join(", ") || "none"}`);
+	}
 
-let from: number | undefined;
-let to: number | undefined;
-const lines = flag("--lines");
-if (lines !== undefined) {
-	const m = /^(\d+)(?:-(\d+))?$/.exec(lines);
-	if (!m) fail("--lines must look like 10-40 or 12");
-	from = Number(m[1]);
-	to = m[2] ? Number(m[2]) : from;
-	if (from < 1 || to < from) fail("--lines must be a range from 1 upwards, e.g. 10-40");
+	// Accept `repos/<repo>/…`, `./…` and the like: what is stored is the path inside the repository.
+	let path = rawPath.replace(/^\.\//, "");
+	for (const prefix of [`repos/${repo}/`, `${repo}/`]) if (path.startsWith(prefix) && !existsSync(join(reposDir, repo, path))) path = path.slice(prefix.length);
+	path = path.replace(/^\/+/, "");
+	if (path.split("/").some((part) => part === "" || part === "." || part === "..")) fail(`not a path inside the repository: ${rawPath}`);
+	const file = join(reposDir, repo, path);
+	if (!existsSync(file) || !statSync(file).isFile()) fail(`${path} is not a file in ${repo}`);
+
+	let from: number | undefined;
+	let to: number | undefined;
+	const lines = flag("--lines");
+	if (lines !== undefined) {
+		const m = /^(\d+)(?:-(\d+))?$/.exec(lines);
+		if (!m) fail("--lines must look like 10-40 or 12");
+		from = Number(m[1]);
+		to = m[2] ? Number(m[2]) : from;
+		if (from < 1 || to < from) fail("--lines must be a range from 1 upwards, e.g. 10-40");
+	}
+	return send({ op: "extract", repo, path, from, to });
 }
 
-const dir = join(root, ".yard", "run", "canvas");
-mkdirSync(dir, { recursive: true });
-const id = `${Date.now()}-${randomBytes(4).toString("hex")}`;
-// Written aside, then renamed: the runner never reads half a request.
-const tmp = join(dir, `.${id}.tmp`);
-writeFileSync(tmp, JSON.stringify({ op: "extract", repo, path, from, to }));
-renameSync(tmp, join(dir, `${id}.json`));
+async function size(): Promise<never> {
+	const [, target, dims] = positional;
+	const m = /^(\d+)(?:x(\d+))?$/.exec(dims ?? "");
+	if (!target || !m) fail("usage: yard-canvas size <target> <W>[x<H>]   (e.g. canvas/design.md 520x480; without a height it is as tall as its content)");
+	return send({ op: "size", target, w: Number(m[1]), h: m[2] ? Number(m[2]) : undefined });
+}
 
-const resultFile = join(dir, `${id}.result.json`);
-const until = Date.now() + 8_000;
-while (Date.now() < until) {
-	if (existsSync(resultFile)) {
-		let result;
+async function group(): Promise<never> {
+	const [, title, ...targets] = positional;
+	if (!title || targets.length === 0) fail('usage: yard-canvas group "<title>" <target>... [--into <group id>]');
+	return send({ op: "group", title, targets, into: flag("--into") });
+}
+
+/** The blocks of this canvas as their metadata files say, one JSON line each. */
+function list(): never {
+	const dir = join(root.dir, ".yard", "canvas");
+	const names = isDir(dir) ? readdirSync(dir).filter((name) => name.endsWith(".json")) : [];
+	for (const name of names.sort()) {
+		let block;
 		try {
-			result = JSON.parse(readFileSync(resultFile, "utf8"));
+			block = JSON.parse(readFileSync(join(dir, name), "utf8"));
 		} catch {
-			await Bun.sleep(100);
 			continue;
 		}
-		rmSync(resultFile, { force: true });
-		console.log(JSON.stringify(result));
-		process.exit(result.ok ? 0 : 1);
+		if (!block || typeof block.id !== "string" || block.type === "container") continue;
+		const what = block.type === "note" ? { title: block.title, file: block.file ?? `canvas/${block.id}.md` } : block.type === "code" ? { path: block.path, repo: block.repo } : block.file ? { title: block.title, file: block.file } : { title: block.title };
+		console.log(JSON.stringify({ id: block.id, type: block.type, ...what, parent: block.parent, w: block.w, h: block.h }));
 	}
-	await Bun.sleep(250);
+	process.exit(0);
 }
-console.log(JSON.stringify({ ok: true, queued: true, note: "the runner will add it to the canvas shortly" }));
+
+switch (positional[0]) {
+	case "extract":
+		await extract();
+		break;
+	case "size":
+		await size();
+		break;
+	case "group":
+		await group();
+		break;
+	case "list":
+		list();
+		break;
+	default:
+		fail(USAGE);
+}

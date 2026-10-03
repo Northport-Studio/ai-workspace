@@ -90,6 +90,11 @@ There are two kinds of agent:
 Agents can take screenshots of what they build with a headless browser;
 pictures they save land on the canvas.
 
+Both kinds put things on their canvas in a tidy way: a repository file goes
+on as a linked, read-only code block rather than a copy, a note opens sized
+for what it holds (wide when it has pictures or tables), and an agent can
+gather what belongs together into a titled group, one per topic.
+
 ## What an agent is told
 
 With every message, the agent gets:

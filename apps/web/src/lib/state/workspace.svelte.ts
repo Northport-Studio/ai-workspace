@@ -765,6 +765,16 @@ export class WorkspaceSession {
 			session.#announce();
 		},
 		fileUrl: (path, from) => session.fileUrl(path, from ?? container),
+		repoFile: (repo, path, line) => {
+			const query = new URLSearchParams();
+			const own = container ? session.containers.find((c) => c.slug === container)?.repos.find((r) => r.slug === repo && r.mode === "worktree" && !r.worktreeRemoved) : undefined;
+			if (own) query.set("tab", "files");
+			query.set("root", own ? repo : `repo:${repo}`);
+			query.set("path", path);
+			if (line) query.set("line", String(line));
+			const base = own ? session.containerHref(container!) : `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`;
+			return { href: `${base}?${query}`, worktree: !!own };
+		},
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
 		toast: (text, tone) => session.toast(text, tone),
 		createSpec: (blocks, whole, flow) => session.createSpec(blocks, whole, container, undefined, flow),

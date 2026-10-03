@@ -58,6 +58,11 @@ export interface CanvasHost {
 	sendPresence(cursor: { x: number; y: number } | null, selection: string[]): void;
 	/** URL the browser can load a file of this canvas from (images, attachments). `container` reads it from that project instead (a slug). */
 	fileUrl(path: string, container?: string): string;
+	/**
+	 * Where a file of a repository opens from this canvas: in a project with a worktree of `repo`, that worktree, else
+	 * the workspace's read-only reference clone (`repos/<repo>`). `worktree` says which one it is.
+	 */
+	repoFile?(repo: string, path: string, line?: number): { href: string; worktree: boolean };
 	/** Uploads a file into the workspace and resolves to its path there. */
 	upload(file: File, onProgress?: (fraction: number) => void): Promise<{ path: string; size: number }>;
 	toast(text: string, tone?: "default" | "error"): void;

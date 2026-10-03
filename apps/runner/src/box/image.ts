@@ -1,5 +1,8 @@
 import type { HostExec } from "../exec.ts";
-import { materializeBoxContext } from "./context.ts";
+import { boxContextHash, materializeBoxContext } from "./context.ts";
+
+/** The label a built image carries: the hash of the build context it was built from (`boxContextHash`). */
+export const BOX_CONTEXT_LABEL = "yard.box-context";
 
 export interface EnsureImageOptions {
 	/** The image boxes run, e.g. `yard-box:latest` or `ghcr.io/acme/yard-box:1.2.0`. */
@@ -48,10 +51,13 @@ export async function streamDocker(args: string[], onLine?: (line: string) => vo
  */
 export async function ensureBoxImage(options: EnsureImageOptions): Promise<EnsureImageResult> {
 	const { image, exec, onLine } = options;
+	const contextHash = await boxContextHash();
 	if (!options.force) {
-		const present = await exec(["docker", "image", "inspect", "--format", "{{.Id}}", image]);
-		if (present.code === 0) return "present";
-		if (looksRemote(image)) {
+		const present = await exec(["docker", "image", "inspect", "--format", `{{index .Config.Labels "${BOX_CONTEXT_LABEL}"}}`, image]);
+		// A registry image is whatever was published; one built here must come from this runner's context.
+		if (present.code === 0 && (looksRemote(image) || present.stdout.trim() === contextHash)) return "present";
+		if (present.code === 0) onLine?.(`${image} was built from an older box context than this runner's; rebuilding it`);
+		else if (looksRemote(image)) {
 			onLine?.(`pulling ${image}…`);
 			if ((await streamDocker(["pull", image], onLine)) === 0) return "pulled";
 			onLine?.(`could not pull ${image}; building it instead`);
@@ -59,12 +65,12 @@ export async function ensureBoxImage(options: EnsureImageOptions): Promise<Ensur
 	}
 	const context = await materializeBoxContext(options.contextDir);
 	onLine?.(`building ${image} (this takes a few minutes the first time)…`);
-	const code = await streamDocker(["build", "--progress=plain", "-t", image, context], onLine);
+	const code = await streamDocker(["build", "--progress=plain", "--label", `${BOX_CONTEXT_LABEL}=${contextHash}`, "-t", image, context], onLine);
 	if (code !== 0) throw new Error(`docker build of ${image} failed (exit ${code})`);
 	if (options.gpu) {
 		const gpuImage = image.replace(/:[^/]*$/, "") + ":gpu";
 		onLine?.(`building ${gpuImage}…`);
-		const gpuCode = await streamDocker(["build", "--progress=plain", "-t", gpuImage, "-f", `${context}/Dockerfile.gpu`, context], onLine);
+		const gpuCode = await streamDocker(["build", "--progress=plain", "--label", `${BOX_CONTEXT_LABEL}=${contextHash}`, "-t", gpuImage, "-f", `${context}/Dockerfile.gpu`, context], onLine);
 		if (gpuCode !== 0) throw new Error(`docker build of ${gpuImage} failed (exit ${gpuCode})`);
 	}
 	return "built";
