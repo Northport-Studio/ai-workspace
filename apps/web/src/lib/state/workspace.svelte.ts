@@ -12,6 +12,7 @@ import { FILE_DRAG_TYPE } from "#lib/files/drag.ts";
 import { WorkspaceFiles, type AddedFile, type AddToCanvasOptions, type FileRef } from "#lib/files/files.svelte.ts";
 import { ConnectionHealth } from "#lib/realtime/health.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
+import { openConnectRepos } from "#lib/repos/connect.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
 import { HistoryState } from "./history.svelte.ts";
@@ -216,6 +217,21 @@ export class WorkspaceSession {
 	addRepo: (id: string, options?: MountOptions) => Promise<MountedRepo> = (id, options) => this.#repos().addRepo(id, options);
 	/** Creates a repository on GitHub and mounts it. Null hides the option. */
 	createRepo: ((name: string, options?: MountOptions) => Promise<MountedRepo>) | null = (name, options) => this.#repos().createRepo(name, options);
+	/** Whoever waits for the "Connect a repository" dialog to close (the canvas's repository menu). */
+	#connectDone: (() => void) | null = null;
+	/** Opens the "Connect a repository" dialog; resolves when it closes. */
+	connectRepos: () => Promise<void> = () =>
+		new Promise((resolve) => {
+			this.#connectDone?.();
+			this.#connectDone = resolve;
+			void openConnectRepos();
+		});
+	/** The dialog closed (Done, Escape, the scrim). */
+	connectReposClosed(): void {
+		const done = this.#connectDone;
+		this.#connectDone = null;
+		done?.();
+	}
 
 	#repos(): RepoHost {
 		const ws = this.workspace;
@@ -721,6 +737,7 @@ export class WorkspaceSession {
 		get createRepo() {
 			return session.createRepo ?? undefined;
 		},
+		connectRepos: () => session.connectRepos(),
 		// The branch a repository is read at is chosen on the workspace canvas; a project works in worktrees of its own.
 		loadBranches: container ? undefined : (id) => session.#repos().loadBranches(id),
 		setBranch: container ? undefined : (id, branch) => session.#repos().setBranch(id, branch),

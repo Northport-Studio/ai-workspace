@@ -521,6 +521,7 @@
 			creating={repoMenu.creating}
 			newName={repoMenu.newName}
 			createBusy={repoMenu.createBusy}
+			canConnect={repoMenu.canConnect}
 			onquery={(value) => repoMenu.setQuery(value)}
 			onactive={(id) => repoMenu.setActive(id)}
 			onpick={(id) => void fromRepoMenu(repoMenu.pick(id))}
@@ -528,6 +529,7 @@
 			oncreateclose={() => repoMenu.closeCreate()}
 			onnewname={(value) => (repoMenu.newName = value)}
 			oncreate={() => void fromRepoMenu(repoMenu.create())}
+			onconnect={() => void repoMenu.connect()}
 		/>
 	</Popover>
 {/if}

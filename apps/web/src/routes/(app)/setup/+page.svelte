@@ -9,7 +9,7 @@
 	import { RETENTION_OPTIONS, SETUP_STEPS, SetupWizard, STORAGE_OPTIONS } from "#lib/state/setup.svelte.ts";
 	import type { InviteRole } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
-	import GithubAccount from "../GithubAccount.svelte";
+	import GithubAccount from "#lib/repos/GithubAccount.svelte";
 	import OneTimeLink from "../OneTimeLink.svelte";
 
 	const wizard = new SetupWizard();
