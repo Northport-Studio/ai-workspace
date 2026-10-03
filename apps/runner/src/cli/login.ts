@@ -35,11 +35,7 @@ async function keep(url: string, key: string, keyId: string | null): Promise<num
 }
 
 export async function loginCommand(): Promise<number> {
-	const url = (arg("api") ?? process.env.YARD_API_URL ?? apiUrl())?.replace(/\/$/, "");
-	if (!url) {
-		fail("which Yard? yard login --api https://api.example.com");
-		return 1;
-	}
+	const url = apiUrl();
 	if (has("with-key")) {
 		const key = process.env.YARD_API_KEY ?? (await readStdin());
 		if (!key) {

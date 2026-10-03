@@ -10,6 +10,7 @@ import { acquireInstanceLock, clearRuntimeStatus, readRuntimeStatus, otherInstan
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { hosterCommand } from "./cli/hoster.ts";
+import { DEFAULT_API_URL } from "./cli/util.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, redact } from "./log.ts";
@@ -40,10 +41,11 @@ import { RUNNER_VERSION } from "./version.ts";
 const USAGE = `yard ${RUNNER_VERSION}
 
 Usage:
-  yard runner up --api <url> --token <token> [--mode docker|direct] [--service]
+  yard runner up --token <token> [--api <url>] [--mode docker|direct] [--service]
                                                   Prepare this machine, enrol and run
   yard runner setup [--rebuild]                   Check Docker and build or pull the box image
-  yard runner enroll --api <url> --token <token>  Register this machine with an API
+  yard runner enroll --token <token> [--api <url>]
+                                                  Register this machine with an API
   yard runner start                               Connect and serve workspaces (in this terminal)
   yard runner service install | uninstall         Keep the runner running in the background (launchd on macOS, systemd on Linux)
   yard runner service status [--json]             Is the service installed and running, is its link up, its last log lines
@@ -54,7 +56,7 @@ Usage:
   yard runner direct off                          Stop serving browsers directly
   yard runner doctor                              Check this machine can host workspaces
   yard runner status                              Show the saved configuration
-  yard update [--check]                           Install the newest build from the API this machine is enrolled with
+  yard update [--check]                           Install the newest build (from the API this machine is enrolled with, else api.useyard.app)
   yard version
 
 Working with Yard:
@@ -79,6 +81,7 @@ Runner modes:
 
 One runner runs per machine (per data directory): start and up say so, and do nothing, when one already runs.
 
+--api defaults to ${DEFAULT_API_URL}; give it only for a self-hosted Yard.
 Settings come from the environment (RUNNER_API_URL, RUNNER_TOKEN, RUNNER_DATA_DIR, …; see docs/runner.md).
 `;
 
@@ -345,7 +348,7 @@ async function restartSelf(): Promise<number> {
 async function start(config: RunnerConfig): Promise<number> {
 	const by = startedBy();
 	if (!config.apiUrl || !config.token) {
-		fail("this runner is not enrolled. Run: yard runner up --api <url> --token <token>");
+		fail("this runner is not enrolled. Run: yard runner up --token <token> [--api <url>]");
 		return configExit();
 	}
 	redact(config.token);
@@ -465,15 +468,13 @@ async function start(config: RunnerConfig): Promise<number> {
 
 /** `yard update`: swap the executable for the newest build and restart the service. */
 async function update(config: RunnerConfig): Promise<number> {
-	if (!config.apiUrl) {
-		fail("this runner is not enrolled, so there is no API to ask for builds. Run: yard runner up --api <url> --token <token>");
-		return 1;
-	}
+	// Builds are public: a machine that was never enrolled asks the hosted Yard.
+	const api = config.apiUrl ?? DEFAULT_API_URL;
 	let available: AvailableUpdate | null;
 	try {
-		available = await checkForUpdate(config.apiUrl);
+		available = await checkForUpdate(api);
 	} catch (err) {
-		fail(`could not ask ${config.apiUrl} for the newest build: ${err instanceof Error ? err.message : err}`);
+		fail(`could not ask ${api} for the newest build: ${err instanceof Error ? err.message : err}`);
 		return 1;
 	}
 	if (!available) {
@@ -777,7 +778,7 @@ async function main(): Promise<number> {
 		}
 		case "status": {
 			const config = loadConfig();
-			const available = config.apiUrl ? await checkForUpdate(config.apiUrl, { timeoutMs: 4_000 }).catch(() => null) : null;
+			const available = await checkForUpdate(config.apiUrl ?? DEFAULT_API_URL, { timeoutMs: 4_000 }).catch(() => null);
 			const runtime = readRuntimeStatus(config.dataDir);
 			say(
 				JSON.stringify(
@@ -806,10 +807,10 @@ async function main(): Promise<number> {
 		case "direct":
 			return directCommand(loadConfig());
 		case "enroll": {
-			const apiUrl = arg("api")?.replace(/\/$/, "");
 			const token = arg("token");
-			if (!apiUrl || !token) {
-				fail("usage: yard runner enroll --api <url> --token <token>");
+			const apiUrl = (arg("api") ?? DEFAULT_API_URL).replace(/\/$/, "");
+			if (!token) {
+				fail("usage: yard runner enroll --token <token> [--api <url>]");
 				return 1;
 			}
 			const current = loadConfig();
@@ -817,7 +818,7 @@ async function main(): Promise<number> {
 			if (running !== null) {
 				// Its handshake would be refused while the running one holds the link on this token, and a new token would not reach it.
 				if (token === current.token && apiUrl === current.apiUrl) say(`already enrolled with this token, and running (pid ${running}).`);
-				else fail(`a runner is running on this data directory (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --api <url> --token <token> --service`);
+				else fail(`a runner is running on this data directory (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --token <token> [--api <url>] --service`);
 				return token === current.token && apiUrl === current.apiUrl ? 0 : 1;
 			}
 			if (!(await enroll(current, apiUrl, token))) return 1;
@@ -825,10 +826,11 @@ async function main(): Promise<number> {
 			return 0;
 		}
 		case "up": {
-			const apiUrl = arg("api")?.replace(/\/$/, "");
 			const token = arg("token");
-			if ((apiUrl && !token) || (!apiUrl && token)) {
-				fail("usage: yard runner up --api <url> --token <token> [--mode docker|direct] [--service]");
+			// A token enrols; without --api it is a token of the hosted Yard. An address alone enrols nothing.
+			const apiUrl = token ? (arg("api") ?? DEFAULT_API_URL).replace(/\/$/, "") : undefined;
+			if (arg("api") && !token) {
+				fail("usage: yard runner up --token <token> [--api <url>] [--mode docker|direct] [--service]");
 				return 1;
 			}
 			const before = loadConfig();
@@ -840,7 +842,7 @@ async function main(): Promise<number> {
 				const kind = await holderKind(before.dataDir, holder);
 				if (!has("service") || !kind) {
 					alreadyRunning(holder, kind, readRuntimeStatus(before.dataDir));
-					if (changes) say(kind ? "The --api/--token given were not used. To move the service to them: yard runner up --api <url> --token <token> --service" : "The --api/--token given were not used: stop that runner first, then run this again.");
+					if (changes) say(kind ? "The --api/--token given were not used. To move the service to them: yard runner up --token <token> [--api <url>] --service" : "The --api/--token given were not used: stop that runner first, then run this again.");
 					else if (has("service")) say("To run it as the background service instead, stop it first, then run this again.");
 					return 0;
 				}
@@ -879,7 +881,7 @@ async function main(): Promise<number> {
 				if (!(await enroll(config, apiUrl, token))) return giveBack();
 			} else if (!config.apiUrl || !config.token) {
 				// RUNNER_API_URL and RUNNER_TOKEN count as enrolled: that is how a container is configured.
-				fail("not enrolled yet. Run: yard runner up --api <url> --token <token>   (or set RUNNER_API_URL and RUNNER_TOKEN)");
+				fail("not enrolled yet. Run: yard runner up --token <token> [--api <url>]   (or set RUNNER_API_URL and RUNNER_TOKEN)");
 				return giveBack();
 			}
 			const available = await checkForUpdate(loadConfig().apiUrl!, { timeoutMs: 4_000 }).catch(() => null);

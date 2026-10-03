@@ -321,9 +321,10 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 
 - [x] 152. Update a runner from the app. Runners and Admin → Runners show an Update button on an online runner that is behind the newest build; it calls the `runner.update` link method through `POST /v1/orgs/{org}/runners/{id}/update` (org admins) or `POST /v1/admin/runners/{id}/update` (instance admins, audited as `runner.updated`). The runner installs the build the way `yard update` does, answers, and restarts: through its service manager or container, or, started from a terminal, by starting the new executable in place. It refuses while a command or agent turn runs. A runner from before the call gets a 409 `runner_update_unsupported` telling the admin to run `yard update` once. Test: `apps/api/src/v1/runners.test.ts` (runner update)
 
-## Phase 54 — Agents extract repository files
+## Phase 54 — Agents extract repository files; the CLI's default API
 
 - [x] 153. The workspace chat agent puts a repository file on the canvas with `yard-canvas extract <repo> <path> [--lines A-B]` (`docker/box/yard-canvas.ts`, in the box image beside `yard-shot`) instead of copying it into a note. The command leaves a request in `.yard/run/canvas/`; `DocStore` checks it through the path jail (`CanvasRequest` in `apps/runner/src/doc/canvas-requests.ts`), adds a read-only code block beside the repository's block (`spotBeside` in `@yard/shared/canvas`), the same block Extract to canvas makes, and answers in `<request>.result.json`. The workspace prompt says when to use it. Test: `apps/runner/src/doc/store.test.ts` ("yard-canvas requests": the block and its place, a repeat, a range, traversal, a symlink out, an unknown repository, a missing file, broken JSON)
+- [x] 154. The `yard` CLI talks to `https://api.useyard.app` (`DEFAULT_API_URL` in `apps/runner/src/cli/util.ts`) unless `--api`, `YARD_API_URL` or the last sign-in says otherwise: `yard login`, `yard runner up|enroll --token <token>` and `yard hoster up --token … --domain …` no longer need `--api`. A token is only for enrolling. `yard update` and `yard runner status` ask the enrolled API for builds, else the hosted one, so updating needs no enrolment.
 
 ## Feature parity with the product summary
 
