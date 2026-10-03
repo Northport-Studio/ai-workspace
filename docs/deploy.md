@@ -26,9 +26,16 @@ it at `/docker-compose.yml` and set the variables from `deploy/.env.example`
 in its environment settings, `MASTER_KEY` included; nothing has to exist on
 the server beforehand. Values containing `$` must be marked literal there
 (Coolify's "Is Literal?"), or compose reads `$NAME` inside them as a variable.
+Coolify publishes no host ports for this stack (its own proxy uses 8080): in
+the service settings give `web` the domain `https://app.example.com:8080` and
+`api` the domain `https://api.example.com:8787`. The `:port` tells Coolify's
+proxy which container port to route to; WebSockets pass through it as is.
 
-This starts Postgres, the API on `127.0.0.1:8787` and the web app on
-`127.0.0.1:8080`. Put your TLS proxy in front:
+Run by hand, this starts Postgres, the API on `127.0.0.1:8787` and the web app
+on `127.0.0.1:8080`. Those bindings come from `docker-compose.override.yml`,
+which compose loads automatically when no `-f` is given (if you pass
+`-f docker-compose.yml`, add `-f docker-compose.override.yml` too). Put your
+TLS proxy in front:
 
 - `https://app.example.com` → `127.0.0.1:8080`
 - `https://api.example.com` → `127.0.0.1:8787`, with WebSocket upgrades

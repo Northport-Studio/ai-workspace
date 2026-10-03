@@ -8,6 +8,11 @@
 # compose is run by hand or by a platform that sets the project directory to
 # the checkout (Coolify: Docker Compose Location /docker-compose.yml).
 #
+# Host ports (127.0.0.1:8080 and :8787) are published by
+# docker-compose.override.yml, which compose loads only when no -f is given.
+# On Coolify set the domains on the services instead: web →
+# https://app.example.com:8080, api → https://api.example.com:8787.
+#
 # Put a TLS-terminating proxy in front and route:
 #   https://app.example.com  → web:8080
 #   https://api.example.com  → api:8787   (WebSockets on /ws and /ws/*)
@@ -62,8 +67,8 @@ services:
       GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID:-}
       GITHUB_APP_CLIENT_SECRET: ${GITHUB_APP_CLIENT_SECRET:-}
       GITHUB_APP_WEBHOOK_SECRET: ${GITHUB_APP_WEBHOOK_SECRET:-}
-    ports:
-      - "127.0.0.1:8787:8787"
+    expose:
+      - "8787"
 
   web:
     build:
@@ -73,8 +78,8 @@ services:
     environment:
       PUBLIC_API_URL: ${PUBLIC_API_URL}
       PUBLIC_API_WS_URL: ${PUBLIC_API_WS_URL:?set PUBLIC_API_WS_URL (wss://…)}
-    ports:
-      - "127.0.0.1:8080:8080"
+    expose:
+      - "8080"
 
 volumes:
   db:
