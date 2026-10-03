@@ -14,21 +14,35 @@ export type WorkspaceOrgAccess = z.infer<typeof WorkspaceOrgAccess>;
 export const isOrgAdmin = (role: OrgRole | null | undefined): boolean =>
 	role === "owner" || role === "admin";
 
+/** A personal runner's owner and whether they let others edit what it hosts. */
+export interface PersonalRunnerPolicy {
+	ownerId: string;
+	othersCanEdit: boolean;
+}
+
 /**
  * Effective workspace role: org owners/admins always own it; an explicit
  * workspace membership wins next; otherwise the org-wide access applies.
+ * On someone's personal runner the runner's owner owns the workspace and
+ * everyone else is capped: viewer, or at most editor when the owner allows it.
  */
 export function effectiveWorkspaceRole(input: {
 	orgRole: OrgRole | null;
 	memberRole: WorkspaceRole | null;
 	orgAccess: WorkspaceOrgAccess;
+	/** Set when the workspace lives on someone's personal runner. */
+	personalRunner?: PersonalRunnerPolicy | null;
+	userId?: string;
 }): WorkspaceRole | null {
 	if (!input.orgRole) return null;
-	if (isOrgAdmin(input.orgRole)) return "owner";
-	if (input.memberRole) return input.memberRole;
-	if (input.orgAccess === "edit") return "editor";
-	if (input.orgAccess === "view") return "viewer";
-	return null;
+	const base: WorkspaceRole | null = isOrgAdmin(input.orgRole)
+		? "owner"
+		: (input.memberRole ?? (input.orgAccess === "edit" ? "editor" : input.orgAccess === "view" ? "viewer" : null));
+	const p = input.personalRunner;
+	if (!p) return base;
+	if (input.userId === p.ownerId) return "owner";
+	if (!base) return null;
+	return p.othersCanEdit ? (base === "owner" ? "editor" : base) : "viewer";
 }
 
 export const canEditWorkspace = (role: WorkspaceRole | null): boolean =>

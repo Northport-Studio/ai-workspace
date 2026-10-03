@@ -2,7 +2,7 @@ import { RequestError, slugify, type WorkspaceRole } from "@yard/shared";
 import { docIds, parseDocId } from "@yard/shared/canvas";
 import type { Workspace } from "@yard/shared/contract";
 import { and, count, eq, inArray, ne, or } from "drizzle-orm";
-import { docPending, githubInstallation, org, runner, workspace } from "../db/schema/index.ts";
+import { docPending, githubInstallation, org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
@@ -31,6 +31,7 @@ export class Workspaces {
 		const extra: Partial<Pick<Workspace, "repoCount" | "containerCount" | "agentWorking">> = {};
 		for (const counter of this.counters) Object.assign(extra, await counter(row.id));
 		const caps = r ? (links.capabilities(r.id) ?? r.capabilities) : null;
+		const owner = r?.scope === "personal" && r.ownerId ? ((await db.select({ name: user.name }).from(user).where(eq(user.id, r.ownerId)))[0] ?? null) : null;
 		return {
 			id: row.id,
 			orgId: row.orgId,
@@ -38,7 +39,16 @@ export class Workspaces {
 			name: row.name,
 			status: row.status,
 			error: row.error,
-			runner: r ? { id: r.id, name: r.name, kind: r.scope === "org" ? "org" : r.tier === "pro" ? "official-pro" : "official", online: links.isOnline(r.id), gpu: (caps?.gpu.length ?? 0) > 0 } : null,
+			runner: r
+				? {
+						id: r.id,
+						name: r.name,
+						kind: r.scope === "personal" ? "personal" : r.scope === "org" ? "org" : r.tier === "pro" ? "official-pro" : "official",
+						online: links.isOnline(r.id),
+						gpu: (caps?.gpu.length ?? 0) > 0,
+						personal: r.scope === "personal" ? { ownerName: owner?.name ?? "", othersCanEdit: r.othersCanEdit } : null,
+					}
+				: null,
 			role,
 			orgAccess: row.orgAccess,
 			defaultAgent: row.defaultAgent,
@@ -61,13 +71,13 @@ export class Workspaces {
 		};
 	}
 
-	/** A runner this org may place workspaces on: its own, or an official one its plan includes. */
-	async usableRunner(orgId: string, runnerId: string): Promise<RunnerRow> {
+	/** A runner this org may place workspaces on: its own, an official one its plan includes, or the caller's own personal runner. */
+	async usableRunner(orgId: string, runnerId: string, userId: string): Promise<RunnerRow> {
 		const { db } = this.deps;
 		const [row] = await db
 			.select()
 			.from(runner)
-			.where(and(eq(runner.id, runnerId), or(eq(runner.orgId, orgId), eq(runner.scope, "official"))));
+			.where(and(eq(runner.id, runnerId), or(eq(runner.orgId, orgId), eq(runner.scope, "official"), and(eq(runner.scope, "personal"), eq(runner.ownerId, userId)))));
 		if (!row) throw new RequestError(404, "runner_not_found", "That runner is not available to this organization.");
 		if (row.scope === "official" && row.tier === "pro") {
 			const [o] = await db.select({ plan: org.plan }).from(org).where(eq(org.id, orgId));
@@ -122,6 +132,25 @@ export class Workspaces {
 		const [row] = await this.deps.db.update(workspace).set(values).where(eq(workspace.id, workspaceId)).returning();
 		if (row) this.remember(row);
 		return row ?? null;
+	}
+
+	/**
+	 * Archives a workspace: agents at work stop first, so their turns end cleanly rather than by losing their box; with the
+	 * runner online it uploads a final copy and frees the machine, offline the runtime is cleaned up when it reconnects.
+	 */
+	async archive(ws: WorkspaceRow): Promise<WorkspaceRow> {
+		const { links, rooms, broker } = this.deps;
+		await this.deps.chats.closeWorkspace(ws.id);
+		if (ws.runnerId && links.isOnline(ws.runnerId)) {
+			await links.call(ws.runnerId, "workspace.archive", { workspaceId: ws.id }, { timeoutMs: 10 * 60_000 }).catch((err) => {
+				if ((err as { code?: string }).code !== "workspace_not_provisioned") throw err;
+			});
+		}
+		rooms.closeWorkspace(ws.id);
+		const row = await this.set(ws.id, { status: "archived", archivedAt: new Date() });
+		broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
+		broker.publish(`org:${ws.orgId}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
+		return row ?? ws;
 	}
 
 	private announce(row: WorkspaceRow): void {
@@ -423,10 +452,12 @@ export class Workspaces {
 		});
 
 		links.onStatus(async (runnerId, online) => {
-			const [r] = await db.select({ orgId: runner.orgId }).from(runner).where(eq(runner.id, runnerId));
+			const [r] = await db.select({ orgId: runner.orgId, scope: runner.scope, ownerId: runner.ownerId }).from(runner).where(eq(runner.id, runnerId));
 			const hosted = await db.select({ id: workspace.id, orgId: workspace.orgId, status: workspace.status }).from(workspace).where(eq(workspace.runnerId, runnerId));
 			const orgs = new Set(hosted.map((w) => w.orgId));
 			if (r?.orgId) orgs.add(r.orgId);
+			// A personal runner shows in every organization its owner is in.
+			if (r?.scope === "personal" && r.ownerId) for (const m of await db.select({ orgId: orgMember.orgId }).from(orgMember).where(eq(orgMember.userId, r.ownerId))) orgs.add(m.orgId);
 			for (const orgId of orgs) broker.publish(`org:${orgId}`, "runner.status", { runnerId, online });
 			for (const w of hosted) broker.publish(`ws:${w.id}`, "runner.status", { runnerId, online });
 			if (!online) return;

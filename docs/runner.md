@@ -322,6 +322,30 @@ offers runners of its own version; `.github/workflows/release.yml` attaches
 the same files to a GitHub release on a `v*` tag. Bump
 `apps/runner/src/version.ts` for a new build.
 
+## Personal runners
+
+A **personal runner** is a runner that belongs to one person, for the PC under
+their desk. Anyone signed in registers one (Runners → Register runner →
+Personal, or `POST /v1/me/runners`) and starts it with the same command as
+any other runner. It belongs to the account, not to an organization: it shows
+up on the Runners page of every organization the person is in, and nowhere
+for anyone else.
+
+- **Only the owner uses it.** Only they can put a workspace on it (creating,
+  moving or restoring one) or sign an agent in on it. Anyone else gets "not
+  found".
+- **Others read by default.** People who open a workspace hosted on it can
+  view it, and that includes organization owners and admins. The owner can
+  turn on **Let others edit** in the runner's settings; then they can edit
+  (never manage or share) it. This is the one rule in
+  `effectiveWorkspaceRole`, so terminals, chats, the canvas and the API all
+  follow it, and a change reaches open workspaces at once.
+- **While it is online.** Like any runner, workspaces on it are read-only
+  from the bucket when it is offline.
+- **When the owner leaves an organization,** that organization's workspaces
+  on their runner are archived (a final copy goes to the bucket). An admin
+  can then restore them onto another runner.
+
 ## POSIX modes
 
 | Mode | What happens | Use it for |

@@ -1,10 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isOrgAdmin, RequestError, slugify } from "@yard/shared";
 import { CreateOrgBody, Member, Ok, Org, UpdateMemberBody, UpdateOrgBody } from "@yard/shared/contract";
-import { and, count, eq, ne } from "drizzle-orm";
+import { and, count, eq, inArray, ne } from "drizzle-orm";
 import type { App } from "../app.ts";
 import type { Db } from "../db/client.ts";
-import { org, orgMember, user } from "../db/schema/index.ts";
+import { org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { toMember, toOrg } from "../lib/dto.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -144,6 +144,14 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 		}
 		if (!leaving && target.role === "admin" && scope.role !== "owner") throw new RequestError(403, "forbidden", "Only an owner can remove an admin.");
 		await db.delete(orgMember).where(and(eq(orgMember.orgId, scope.org.id), eq(orgMember.userId, userId)));
+		// What the person hosts on their personal runners stays out of reach of everyone else (they are capped to viewing), so
+		// it is archived: that uploads a final copy, and an admin can put it back on another runner.
+		const theirs = (await db.select({ id: runner.id }).from(runner).where(and(eq(runner.scope, "personal"), eq(runner.ownerId, userId)))).map((r) => r.id);
+		if (theirs.length) {
+			for (const ws of await db.select().from(workspace).where(and(eq(workspace.orgId, scope.org.id), ne(workspace.status, "archived"), inArray(workspace.runnerId, theirs)))) {
+				await deps.workspaces.archive(ws).catch((err) => console.error(JSON.stringify({ tag: "member_left_archive_failed", workspaceId: ws.id, error: String(err) })));
+			}
+		}
 		return c.json({ ok: true as const }, 200);
 	});
 }

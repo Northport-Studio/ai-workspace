@@ -1,15 +1,19 @@
-import { canEditWorkspace, effectiveWorkspaceRole, notFound, RequestError, type OrgRole, type WorkspaceRole } from "@yard/shared";
+import { canEditWorkspace, effectiveWorkspaceRole, notFound, type PersonalRunnerPolicy, RequestError, type OrgRole, type WorkspaceRole } from "@yard/shared";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
 import type { AuthContext } from "../auth/session.ts";
 import type { Db } from "../db/client.ts";
-import { org, orgMember, workspace, workspaceMember } from "../db/schema/index.ts";
+import { org, orgMember, runner, workspace, workspaceMember } from "../db/schema/index.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { type ApiKeyAuth, roleThroughKey } from "./api-keys.ts";
 import type { OrgRow } from "./scope.ts";
 
 export type WorkspaceRow = typeof workspace.$inferSelect;
+
+/** The cap a personal runner puts on everyone but its owner; null for any other runner. */
+export const personalPolicy = (r: Pick<typeof runner.$inferSelect, "scope" | "ownerId" | "othersCanEdit"> | null | undefined): PersonalRunnerPolicy | null =>
+	r?.scope === "personal" && r.ownerId ? { ownerId: r.ownerId, othersCanEdit: r.othersCanEdit } : null;
 
 export interface WorkspaceScope {
 	auth: AuthContext;
@@ -24,10 +28,11 @@ export type Need = "view" | "edit" | "own";
 /** A user's standing on a workspace, or null when they have none (not in the org, or no access here). */
 export async function workspaceAccess(db: Db, userId: string, workspaceId: string, key?: ApiKeyAuth): Promise<Omit<WorkspaceScope, "auth"> | null> {
 	const [row] = await db
-		.select({ workspace, org, orgRole: orgMember.role })
+		.select({ workspace, org, orgRole: orgMember.role, runner })
 		.from(workspace)
 		.innerJoin(org, eq(org.id, workspace.orgId))
 		.innerJoin(orgMember, and(eq(orgMember.orgId, org.id), eq(orgMember.userId, userId)))
+		.leftJoin(runner, eq(runner.id, workspace.runnerId))
 		.where(eq(workspace.id, workspaceId));
 	if (!row) return null;
 	const orgRole = roleThroughKey(key, row.org.id, row.orgRole);
@@ -36,8 +41,8 @@ export async function workspaceAccess(db: Db, userId: string, workspaceId: strin
 		.select({ role: workspaceMember.role })
 		.from(workspaceMember)
 		.where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)));
-	const role = effectiveWorkspaceRole({ orgRole, memberRole: member?.role ?? null, orgAccess: row.workspace.orgAccess });
-	return role ? { ...row, orgRole, role } : null;
+	const role = effectiveWorkspaceRole({ orgRole, memberRole: member?.role ?? null, orgAccess: row.workspace.orgAccess, personalRunner: personalPolicy(row.runner), userId });
+	return role ? { workspace: row.workspace, org: row.org, orgRole, role } : null;
 }
 
 export const satisfies = (role: WorkspaceRole, need: Need): boolean => (need === "view" ? true : need === "edit" ? canEditWorkspace(role) : role === "owner");
