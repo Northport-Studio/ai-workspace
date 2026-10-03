@@ -17677,7 +17677,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start working: the agent implements the spec */
+        /** Work: the agent implements the spec */
         post: {
             parameters: {
                 query?: never;
@@ -23376,6 +23376,8 @@ export interface components {
             private: boolean;
             defaultBranch: string;
             connected: boolean;
+            url: string;
+            installation: boolean;
         };
         Repo: {
             id: string;

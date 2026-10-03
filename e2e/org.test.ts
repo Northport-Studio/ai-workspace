@@ -56,15 +56,34 @@ describe("organization", () => {
 		const ws = e2e.seeded.workspace!;
 		const page = await open("alex", `/:org/w/:workspace?settings=general`);
 		try {
-			const field = page.locator("[data-dialog='workspace-settings'] input[name='history-remote']");
-			await field.waitFor(T);
-			// Something that is not an https remote is refused before it is sent.
-			await field.fill("ssh://git@github.com/northport/history.git");
-			await field.blur();
-			await page.waitForSelector("[data-history-remote] >> text=Use an https:// address", T);
-			await field.fill("github.com/northport/asset-history.git");
-			await page.click("[data-dialog='workspace-settings'] button:has-text('Save')");
-			await until("the remote to be saved", () => e2e.api<Ws>("alex", `/v1/workspaces/${ws.id}`), (w) => w.historyRemote === "https://github.com/northport/asset-history.git");
+			const dialog = page.locator("[data-dialog='workspace-settings']");
+			// There is nothing to type an address into: the remote is picked from the organization's GitHub repositories.
+			await dialog.locator("[data-history-remote='none']").waitFor(T);
+			expect(await dialog.locator("[data-history-remote] input").count()).toBe(0);
+			await dialog.locator("[data-history-remote] button:has-text('Choose repository')").click();
+			const search = page.getByRole("combobox", { name: "Search repositories" });
+			await search.waitFor(T);
+			await page.waitForSelector("[data-repo-option='northport/atlas']", T);
+			await search.fill("billing");
+			await page.waitForSelector("[data-repo-option='northport/atlas']", { state: "detached", ...T });
+			await page.click("[data-repo-option='northport/billing-api']");
+			await dialog.locator("[data-history-remote='github'] [data-history-remote-name]:text-is('northport/billing-api')").waitFor(T);
+			await dialog.locator("button:has-text('Save')").click();
+			// Saved as the repository's https address on the (stand-in) GitHub, which is what the history mirror pushes to.
+			const saved = await until("the remote to be saved", () => e2e.api<Ws>("alex", `/v1/workspaces/${ws.id}`), (w) => !!w.historyRemote);
+			expect(saved.historyRemote).toMatch(/^https:\/\/[^/]+\/northport\/billing-api\.git$/);
+
+			// A remote from before the picker (any https address) is shown as it is, and can only be removed.
+			await e2e.api("alex", `/v1/workspaces/${ws.id}`, { method: "PATCH", json: { historyRemote: "https://git.example.com/northport/asset-history.git" } });
+			await page.goto(`${e2e.baseUrl}/${e2e.seeded.org.slug}/w/${ws.slug}?settings=general`);
+			const custom = dialog.locator("[data-history-remote='custom']");
+			await custom.waitFor(T);
+			expect(await custom.innerText()).toContain("Custom remote");
+			expect(await custom.innerText()).toContain("https://git.example.com/northport/asset-history.git");
+			await custom.locator("button:has-text('Remove')").click();
+			await dialog.locator("[data-history-remote='none']").waitFor(T);
+			await dialog.locator("button:has-text('Save')").click();
+			await until("the remote to be removed", () => e2e.api<Ws>("alex", `/v1/workspaces/${ws.id}`), (w) => w.historyRemote === null);
 			// It belongs to this workspace only: the organization's storage settings no longer have one.
 			const storage = await open("alex", "/:org/settings/storage");
 			await storage.waitForSelector("[data-history-remote-note]", T);

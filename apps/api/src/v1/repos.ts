@@ -56,12 +56,12 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const actor = await githubUsers.actor(scope.auth.user);
 		const identity = await githubUsers.identity(scope.auth.user.id);
 		const found = new Map<string, GithubListedRepo>();
+		const installations = (await db.select().from(githubInstallation).where(eq(githubInstallation.orgId, scope.org.id))).filter((i) => !i.suspendedAt);
 		if (identity.kind === "pat") {
 			for (const r of await githubRest<GithubListedRepo[]>(env, "/user/repos", { token: actor.token, query: { per_page: 100, sort: "pushed" } })) found.set(r.full_name, r);
 		} else {
 			// Only repos inside the org's installations *and* visible to this person.
-			for (const installation of await db.select().from(githubInstallation).where(eq(githubInstallation.orgId, scope.org.id))) {
-				if (installation.suspendedAt) continue;
+			for (const installation of installations) {
 				for (let page = 1; page <= 3; page++) {
 					const res = await githubRest<{ repositories: GithubListedRepo[]; total_count: number }>(env, `/user/installations/${installation.installationId}/repositories`, { token: actor.token, query: { per_page: 100, page } }).catch(() => null);
 					if (!res) break;
@@ -71,11 +71,15 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 			}
 		}
 		const connected = new Set((await db.select({ fullName: repo.fullName }).from(repo).where(eq(repo.orgId, scope.org.id))).map((r) => r.fullName));
+		// The same rule the history mirror pushes by (`WorkspaceService.mirror`): the App's installation for the repository's owner.
+		const owners = new Set(deps.github.configured ? installations.map((i) => i.accountLogin.toLowerCase()) : []);
+		// Always https, which is what a history remote has to be; the mirror matches it to GitHub by host.
+		const web = `https://${new URL(env.GITHUB_WEB_URL).host}`;
 		const q = c.req.valid("query").q?.toLowerCase();
 		const out = [...found.values()]
 			.filter((r) => !q || r.full_name.toLowerCase().includes(q))
 			.sort((a, b) => a.full_name.localeCompare(b.full_name))
-			.map((r) => ({ fullName: r.full_name, description: r.description, private: r.private, defaultBranch: r.default_branch, connected: connected.has(r.full_name) }));
+			.map((r) => ({ fullName: r.full_name, description: r.description, private: r.private, defaultBranch: r.default_branch, connected: connected.has(r.full_name), url: `${web}/${r.full_name}.git`, installation: owners.has(r.full_name.split("/")[0]!.toLowerCase()) }));
 		return c.json({ repos: out }, 200);
 	});
 

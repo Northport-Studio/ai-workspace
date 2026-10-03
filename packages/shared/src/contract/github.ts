@@ -65,6 +65,10 @@ export const GithubRepo = z
 		defaultBranch: z.string(),
 		/** Already connected to this organization. */
 		connected: z.boolean(),
+		/** Its https git address, as a workspace's `historyRemote` takes it. */
+		url: z.string(),
+		/** A GitHub App installation of this organization covers it, so Yard can push a workspace's history there with the installation's token. */
+		installation: z.boolean(),
 	})
 	.meta({ id: "GithubRepo" });
 

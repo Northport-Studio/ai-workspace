@@ -3472,6 +3472,12 @@
 					},
 					"connected": {
 						"type": "boolean"
+					},
+					"url": {
+						"type": "string"
+					},
+					"installation": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -3479,7 +3485,9 @@
 					"description",
 					"private",
 					"defaultBranch",
-					"connected"
+					"connected",
+					"url",
+					"installation"
 				]
 			},
 			"Repo": {
@@ -26288,7 +26296,7 @@
 				"tags": [
 					"containers"
 				],
-				"summary": "Start working: the agent implements the spec",
+				"summary": "Work: the agent implements the spec",
 				"parameters": [
 					{
 						"schema": {
