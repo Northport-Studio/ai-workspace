@@ -30,6 +30,8 @@ import { DocRooms } from "./ws/doc-rooms.ts";
 import { Presence } from "./ws/hub.ts";
 import type { WsRoute } from "./ws/router.ts";
 import { type TerminalRecord, Terminals } from "./lib/terminals.ts";
+import { BoxCli } from "./lib/box-cli.ts";
+import { BoxSessions } from "./lib/box-session.ts";
 
 /** Everything a request handler or background job may need. Built once in `bootApi`. */
 export interface AppDeps {
@@ -76,6 +78,8 @@ export interface AppDeps {
 	/** Called for every verified GitHub webhook delivery. */
 	githubWebhook: ((event: string, payload: unknown) => Promise<void> | void)[];
 	terminals: Terminals;
+	/** Signs and checks the sessions the `yard` command in a box acts with. */
+	boxSessions: BoxSessions;
 	/** Called when a terminal is closed through the API. */
 	terminalClosed: ((record: TerminalRecord) => void)[];
 	/** How many live workspaces a runner hosts. */
@@ -126,6 +130,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		runnerDist: new RunnerDist(env.RUNNER_DIST_DIR),
 		repoUnmountGuards: [],
 		terminals: new Terminals(),
+		boxSessions: new BoxSessions(masterKey),
 		terminalClosed: [],
 		runnerWorkspaceCount: async () => 0,
 		inviteAccepted: [],
@@ -174,6 +179,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.chats = new ChatEngine(deps);
 	deps.containers = new Containers(deps);
 	deps.containers.install();
+	new BoxCli(deps).install();
 	deps.conflicts = new Conflicts(deps);
 	deps.conflicts.install();
 	deps.retention = new Retention(deps);

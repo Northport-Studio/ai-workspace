@@ -9,6 +9,7 @@ covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
   - apps/runner/src/hoster/daemon.ts
+  - docker/box/yard.ts
 ---
 
 This page lists every `yard` command. To install the CLI and sign in, see
@@ -212,6 +213,26 @@ and `yard hoster --help` print a summary.
 
 DNS: point `yard.<domain>` at the hoster's machine and `*.<domain>` at
 `yard.<domain>`.
+
+## Inside a Yard box
+
+Every Yard terminal and every agent has a `yard` command of its own. It
+needs no sign-in, and it can only reach the workspace it runs in: in a
+project's terminal, only that project. It acts as the person whose agent is
+running, or who opened the terminal. Everyone in a terminal shares it, and
+everything it can do needs edit access to the workspace anyway.
+
+| Command | What it does |
+| --- | --- |
+| `yard whoami` | Who it acts as, with which role, in which workspace and project. |
+| `yard repo list` | The repositories mounted in the workspace. |
+| `yard project list` | The open projects. |
+| `yard worktree list [--project <name>]` | A project's checkouts: repository, worktree or read-only, branch. |
+| `yard worktree add <repo> [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. Yard's Git view, Git panel and agents see it at once. |
+
+`--project` is only needed in the workspace's own terminal. In a project it is
+always that project. `--json` prints the answer as one line of JSON. A person
+adds new repositories to the workspace in Yard: the box cannot.
 
 ## Environment variables
 

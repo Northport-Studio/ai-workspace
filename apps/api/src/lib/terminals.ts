@@ -4,6 +4,8 @@ export interface TerminalRecord {
 	container: string | null;
 	runnerId: string;
 	title: string;
+	/** Who opened it: the `yard` command in this shell acts for them (everyone attached shares the shell). */
+	userId: string;
 	/** What the prompt shows: who opened it and the workspace it is in. */
 	user?: string;
 	host?: string;

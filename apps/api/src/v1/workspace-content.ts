@@ -307,7 +307,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		if (existing) return c.json({ id: existing.id, container: existing.container, title: existing.title }, 200);
 		// The prompt reads `alex@asset-library`: the person who opened the shell and the workspace, not the POSIX
 		// account and the container's id.
-		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: container ?? "workspace", user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63) };
+		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: container ?? "workspace", userId: scope.auth.user.id, user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63) };
 		terminals.add(record);
 		return c.json({ id: record.id, container, title: record.title }, 200);
 	});

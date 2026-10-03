@@ -16,6 +16,8 @@ export interface TurnDeps {
 	returnCredentials?(accountId: string, from: string, bundle: string, turnId: string): Promise<ReturnResult>;
 	/** How often a running turn looks for refreshed credentials. */
 	credentialsCheckMs?: number;
+	/** Answers the `yard` command in the box while a turn with a box session runs there. */
+	boxCli?: { hold(spec: BoxSpec): () => void };
 }
 
 /** CLIs refresh their tokens as they start; a look every couple of seconds catches that long before the turn ends. */
@@ -74,6 +76,7 @@ export class TurnRunner {
 				return done(130);
 			}
 			const creds = new TurnCredentials(this.deps.driver, spec, params.turnId, this.deps.chown);
+			const releaseCli = params.boxSession ? this.deps.boxCli?.hold(spec) : undefined;
 			let watch: ReturnType<typeof setInterval> | null = null;
 			// Refreshed tokens go back as soon as they appear, not only when the turn ends: a turn cut short (the
 			// runner restarted, the box was stopped) must not take the only copy of a new refresh token with it.
@@ -111,8 +114,11 @@ export class TurnRunner {
 				// A key never reaches a log line, and its turn gets an empty config directory of its own rather than
 				// whatever a CLI left in the workspace home.
 				if (params.apiKey) redact(params.apiKey);
+				if (params.boxSession) redact(params.boxSession);
 				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials || params.apiKey ? creds.boxDir : null, apiKey: params.apiKey, toolsDir: this.deps.driver.toolsDir };
 				const env: Record<string, string> = { ...adapter.env(request), YARD_TURN: params.turnId, CI: "1", NO_COLOR: "1" };
+				// The `yard` command in the box acts for this turn's person, in this workspace (and project) only.
+				if (params.boxSession) Object.assign(env, { YARD_BOX_SESSION: params.boxSession, YARD_RUN_DIR: this.deps.driver.runPath(spec) });
 				if (params.author) {
 					env.GIT_AUTHOR_NAME = params.author.name;
 					env.GIT_AUTHOR_EMAIL = params.author.email;
@@ -180,6 +186,7 @@ export class TurnRunner {
 				if (watch) clearInterval(watch);
 				await returning;
 				creds.dispose();
+				releaseCli?.();
 				this.release();
 			}
 		};

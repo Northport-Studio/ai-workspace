@@ -104,6 +104,14 @@ branch, lines added and removed, and one button for the next step:
 - **Merge** while the pull request is open. Yard asks first, then squashes
   the branch into its base on GitHub, as you.
 
+A project's Git tab also lets you change which repositories it has. A
+read-only checkout has **Make writable**, which puts it on the project's
+branch where it is, keeping what is in it. Under the cards, **+ owner/repo**
+adds a worktree of any repository in the workspace that the project does not
+have yet. Agents do the same from the project's terminal with
+`yard worktree add <repo>` (see [the CLI reference](../reference/cli.md#inside-a-yard-box)).
+A worktree made with plain `git worktree add` is one Yard does not know about.
+
 Beside the card, choose **Uncommitted changes**, **All changes** or a single
 commit to read its diff file by file. An uncommitted change to one file can
 be discarded. Viewers, and everyone while the runner is offline, can read

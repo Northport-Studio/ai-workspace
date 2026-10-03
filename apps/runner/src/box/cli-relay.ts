@@ -1,0 +1,98 @@
+import { BOX_CLI_DIR, BoxCliRequest, BoxCliRequestName, type BoxCliResult } from "@yard/shared/protocol";
+import { log } from "../log.ts";
+import { safeList, safeRead, safeRemove, safeWrite } from "../fs/safe.ts";
+import type { BoxSpec } from "./driver.ts";
+
+const POLL_MS = 250;
+const MAX_REQUEST = 64 * 1024;
+const MAX_IN_FLIGHT = 4;
+
+export interface BoxCliCall {
+	workspaceId: string;
+	container: string | null;
+	session: string;
+	request: BoxCliRequest["request"];
+}
+
+/**
+ * Carries what the `yard` command in a box asks (`docker/box/yard.ts`) to the
+ * API over the runner's link. The box leaves `<run dir>/cli/<id>.json`; this
+ * reads it through the path jail (the box owns that directory and can plant
+ * symlinks in it), checks it, and calls `box.call` with the workspace and
+ * project of the box it was found in, never with any the request names. The
+ * answer goes to `<id>.result.json`.
+ *
+ * A box is only looked at while a turn or terminal that was handed a box
+ * session runs in it (`hold`).
+ */
+export class BoxCliRelay {
+	private readonly held = new Map<string, { spec: BoxSpec; count: number; timer: ReturnType<typeof setInterval>; inFlight: Set<string> }>();
+
+	constructor(private readonly call: (params: BoxCliCall) => Promise<BoxCliResult>) {}
+
+	/** Starts answering requests from this box until every holder has let go. */
+	hold(spec: BoxSpec): () => void {
+		let entry = this.held.get(spec.id);
+		if (!entry) {
+			const created = { spec, count: 0, inFlight: new Set<string>(), timer: setInterval(() => this.sweep(created), POLL_MS) };
+			created.timer.unref?.();
+			this.held.set(spec.id, created);
+			entry = created;
+		}
+		entry.count++;
+		let released = false;
+		return () => {
+			if (released) return;
+			released = true;
+			const current = this.held.get(spec.id);
+			if (!current || --current.count > 0) return;
+			clearInterval(current.timer);
+			this.held.delete(spec.id);
+		};
+	}
+
+	stop(): void {
+		for (const entry of this.held.values()) clearInterval(entry.timer);
+		this.held.clear();
+	}
+
+	private sweep(entry: { spec: BoxSpec; inFlight: Set<string> }): void {
+		const { spec } = entry;
+		for (const name of safeList(spec.runDir, BOX_CLI_DIR)) {
+			if (entry.inFlight.size >= MAX_IN_FLIGHT) return;
+			if (!BoxCliRequestName.test(name) || name.endsWith(".result.json") || entry.inFlight.has(name)) continue;
+			const rel = `${BOX_CLI_DIR}/${name}`;
+			const raw = safeRead(spec.runDir, rel, MAX_REQUEST + 1);
+			safeRemove(spec.runDir, rel);
+			if (!raw) continue;
+			entry.inFlight.add(name);
+			void this.answer(spec, raw)
+				.then((result) => {
+					try {
+						safeWrite(spec.runDir, `${BOX_CLI_DIR}/${name.replace(/\.json$/, ".result.json")}`, JSON.stringify(result));
+					} catch (err) {
+						log.warn("box_cli_result_failed", { boxId: spec.id, error: String(err) });
+					}
+					if (!result.ok) log.info("box_cli_refused", { boxId: spec.id, code: result.code });
+				})
+				.finally(() => entry.inFlight.delete(name));
+		}
+	}
+
+	private async answer(spec: BoxSpec, raw: Buffer): Promise<BoxCliResult> {
+		if (raw.length > MAX_REQUEST) return { ok: false, code: "invalid_request", error: "The request is too large." };
+		let parsed: ReturnType<typeof BoxCliRequest.safeParse>;
+		try {
+			parsed = BoxCliRequest.safeParse(JSON.parse(raw.toString("utf8")));
+		} catch {
+			return { ok: false, code: "invalid_request", error: "The request is not JSON." };
+		}
+		if (!parsed.success) return { ok: false, code: "invalid_request", error: parsed.error.issues[0]?.message ?? "invalid request" };
+		try {
+			return await this.call({ workspaceId: spec.workspaceId, container: spec.container, session: parsed.data.session, request: parsed.data.request });
+		} catch (err) {
+			const code = (err as { code?: string }).code ?? "unavailable";
+			return { ok: false, code, error: code === "link_closed" ? "The runner is not connected to Yard right now; try again in a moment." : (err as Error).message || "The request failed." };
+		}
+	}
+}

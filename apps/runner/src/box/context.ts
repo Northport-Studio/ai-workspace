@@ -13,6 +13,8 @@ import pty from "../../../../docker/box/yard-pty.py" with { type: "file" };
 import shot from "../../../../docker/box/yard-shot.ts" with { type: "file" };
 // @ts-expect-error As above.
 import canvasTool from "../../../../docker/box/yard-canvas.ts" with { type: "file" };
+// @ts-expect-error As above.
+import yardTool from "../../../../docker/box/yard.ts" with { type: "file" };
 
 const BOX_FILES: Record<string, string> = {
 	Dockerfile: dockerfile,
@@ -22,6 +24,7 @@ const BOX_FILES: Record<string, string> = {
 	"yard-pty.py": pty,
 	"yard-shot.ts": shot as string,
 	"yard-canvas.ts": canvasTool as string,
+	"yard.ts": yardTool as string,
 };
 
 /**
