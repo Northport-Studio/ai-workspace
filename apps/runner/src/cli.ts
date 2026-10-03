@@ -7,6 +7,7 @@ import { detectCapabilities } from "./capabilities.ts";
 import { directToolsDir, isRoot, loadConfig, type RunnerConfig } from "./config.ts";
 import { hostExec } from "./exec.ts";
 import { acquireInstanceLock, clearRuntimeStatus, readRuntimeStatus, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
+import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { configPath, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
@@ -92,7 +93,8 @@ async function enroll(config: RunnerConfig, apiUrl: string, token: string): Prom
 	}
 	redact(token);
 	// Only the handshake: nothing is served until `start`.
-	const link = new Link({ apiUrl, token, registry: new RpcRegistry(), capabilities: () => detectCapabilities(config) });
+	// The device goes with the first hello, so the runner is pinned to this machine from the start.
+	const link = new Link({ apiUrl, token, registry: new RpcRegistry(), capabilities: () => detectCapabilities(config), device: () => loadDevice(config.dataDir, hostExec) });
 	link.start();
 	try {
 		const runnerId = await link.waitUntilConnected(15_000);

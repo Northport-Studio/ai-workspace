@@ -45,6 +45,11 @@ environment. Those checks are written out under "Needs a manual check" in
   decision 17. *Verify elsewhere: the pages in a browser.* Still open: a
   short-lived token injected into terminals so agents and skills can call
   the API.
+- **Runner device pinning** — a runner proves its device key and machine
+  on every connection; another machine is held, without work, until an admin
+  approves or rejects it on the Runners page; Reset device pins the next one
+  on trust. See runner.md → "The runner's machine". *Verify elsewhere:
+  machine ids on macOS and Windows, and a compose runner recreated.*
 - **Agent accounts by API key** — a person can add an Anthropic, OpenAI or
   Cursor key instead of signing a CLI in; it is sealed like a sign-in and
   reaches the CLI through its environment for one turn. Per person for now.
@@ -116,55 +121,11 @@ taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
 - **Trust change:** a runner with a domain has an inbound port. It is opt-in,
   serves nothing without a ticket except the well-known check, and is
   rate-limited. runner.md's trust model gets a paragraph.
-- **Needs:** device pinning (below), so a direct domain belongs to a known
+- **Needs:** device pinning (done), so a direct domain belongs to a known
   machine.
 - **Open:** whether hosted dev servers on a runner (before hosters exist)
   should use the same domain; how a runner behind NAT with a dynamic IP
   keeps its record current (out of scope: the operator's DNS).
-
-#### Runner device pinning
-
-- **What:** the API remembers which machine a runner first connected from.
-  When a runner later connects from a different machine, it is held until an
-  admin confirms the change on the Runners page.
-- **Why:** a runner token alone lets anyone run a runner and receive
-  workspace files and agent turns. Pinning makes a leaked token useless
-  without an admin's click.
-- **Fingerprint:** at enrolment the runner makes an Ed25519 **device key**
-  (in its data directory, 0600) and sends the public half. Each hello also
-  carries `machineIdHash` (sha256 of the OS machine id — `/etc/machine-id`,
-  macOS `IOPlatformUUID`, Windows `MachineGuid` — salted with the runner id,
-  so the raw id never leaves the machine), `hostname`, `os`, `arch`. The API
-  answers the hello with a nonce; the runner signs it; only then `welcome`.
-  The key proves possession; the machine id catches a copied data
-  directory (same key, different machine). Hostname, OS and the source IP
-  are shown to the admin but do not decide anything.
-- **Mismatch:** the API keeps the connection but in a `pending` state: no
-  RPCs, no workspaces placed, nothing sent. It records a
-  `runner_device_change` row (old and new fingerprint, IP, first seen),
-  notifies org admins (instance admins for official runners), and the
-  Runners page shows "This runner connected from another machine" with
-  **Approve** and **Reject**. Approve pins the new device and the runner
-  goes live without reconnecting. Reject closes the link (new close code)
-  and offers to rotate the token. The runner logs
-  `link_pending_approval` and waits.
-- **Token rotation (step 111):** the pin belongs to the runner, not to the
-  token. A rotation over the link happens on a device-verified connection,
-  so the pin stays. A runner started with a fresh token from
-  `yard runner up` on a new machine is a new runner with its own first pin.
-  An admin can **Reset device** from the runner's menu: the next connection
-  is pinned on trust, like the first.
-- **One runner per token:** today a second machine with the same token waits
-  (close code 4011) and takes over when the first is gone. With pinning the
-  second machine is a device change: it waits for approval instead of
-  taking over silently.
-- **Existing runners** are pinned on their next connection.
-- **Protocol:** `LinkHello` gains `device`; a `challenge`/`proof` pair before
-  `welcome`; the link protocol version goes up, with older runners accepted
-  unpinned for one release and shown as "update to pin this runner".
-- **Open:** compose installs see the container's machine id, which changes
-  with the container: mount the host's `/etc/machine-id` read-only in the
-  compose file, or rely on the device key alone there.
 
 #### Admin panel and claiming the first admin
 

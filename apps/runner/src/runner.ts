@@ -25,6 +25,7 @@ import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot, USER_HOME_DIR } fr
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
+import { loadDevice } from "./device.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { saveRotatedToken } from "./persist.ts";
@@ -69,6 +70,8 @@ export class Runner {
 	/** Refreshed agent credentials on their way back to the API (they wait here while the link is down). */
 	readonly credentialReturns = new CredentialReturns(() => this.api);
 	link: Link | null = null;
+	/** Tests: pretend to be another machine. */
+	deviceOverride: { machineId?: string | null; hostname?: string } | undefined;
 	/** How handlers reach the API. A no-op until the link is up. */
 	api: ApiChannel = nullChannel;
 
@@ -893,6 +896,7 @@ export class Runner {
 			token,
 			registry: this.registry,
 			capabilities: () => this.capabilities(),
+			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			onConnected: (runnerId) => {
 				this.api = link;
 				this.credentialReturns.flush();

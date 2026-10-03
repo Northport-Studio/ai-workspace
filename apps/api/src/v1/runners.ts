@@ -32,6 +32,21 @@ const rotateOfficial = createRoute({
 	request: { params: z.object({ id: z.string() }) },
 	responses: { 200: jsonRes(RotatedRunnerToken), ...errorResponses },
 });
+const DeviceParams = OrgParam.extend({ id: z.string() });
+const deviceRoute = (action: "approve" | "reject" | "reset", official: boolean) =>
+	createRoute({
+		method: "post",
+		path: official ? `/admin/runners/{id}/device/${action}` : `/orgs/{org}/runners/{id}/device/${action}`,
+		tags,
+		summary:
+			action === "approve"
+				? `Pin the runner to the machine it connected from instead (${official ? "instance admins" : "org admins"}); a waiting connection goes live`
+				: action === "reject"
+					? `Refuse the other machine (${official ? "instance admins" : "org admins"}); its connection is closed`
+					: `Forget the runner's machine (${official ? "instance admins" : "org admins"}); the next connection is pinned on trust`,
+		request: { params: official ? z.object({ id: z.string() }) : DeviceParams },
+		responses: { 200: jsonRes(Runner), ...errorResponses },
+	});
 const createOfficial = createRoute({
 	method: "post",
 	path: "/admin/runners",
@@ -46,7 +61,20 @@ type RunnerRow = typeof runner.$inferSelect;
 export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	const { db, links, env } = deps;
 
-	const toRunner = async (row: RunnerRow): Promise<z.infer<typeof Runner>> => ({
+	const deviceOf = async (row: RunnerRow): Promise<z.infer<typeof Runner>["device"]> => {
+		const change = await deps.devices.pendingChange(row.id);
+		return {
+			state: change ? "pending" : row.devicePublicKey ? "pinned" : "unpinned",
+			hostname: row.deviceHostname,
+			os: row.deviceOs,
+			pinnedAt: row.devicePinnedAt?.toISOString() ?? null,
+			change: change
+				? { id: change.id, hostname: change.hostname, os: change.os, arch: change.arch, ip: change.ip, firstSeenAt: change.firstSeenAt.toISOString(), lastSeenAt: change.lastSeenAt.toISOString(), waiting: deps.devices.isHeld(row.id) }
+				: null,
+		};
+	};
+
+	const toRunner = async (row: RunnerRow, withDevice = true): Promise<z.infer<typeof Runner>> => ({
 		id: row.id,
 		name: row.name,
 		kind: row.scope === "org" ? "org" : row.tier === "pro" ? "official-pro" : "official",
@@ -56,6 +84,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
 		workspaceCount: await deps.runnerWorkspaceCount(row.id),
 		createdAt: row.createdAt.toISOString(),
+		device: withDevice ? await deviceOf(row) : null,
 	});
 
 	const newToken = () => `yrn_${randomToken(32)}`;
@@ -110,7 +139,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			.from(runner)
 			.where(or(eq(runner.orgId, scope.org.id), eq(runner.scope, "official")))
 			.orderBy(runner.scope, runner.createdAt);
-		return c.json({ runners: await Promise.all(rows.map(toRunner)) }, 200);
+		return c.json({ runners: await Promise.all(rows.map((row) => toRunner(row, row.scope === "org"))) }, 200);
 	});
 
 	v1.openapi(create, async (c) => {
@@ -147,6 +176,34 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (!row) throw new RequestError(404, "runner_not_found");
 		return c.json(await rotateToken(row), 200);
 	});
+
+	/** Approve, reject or reset; the runner is found by the caller's scope first. */
+	const decideDevice = async (row: RunnerRow, action: "approve" | "reject" | "reset", by: string) => {
+		if (action === "reset") await deps.devices.reset(row, by);
+		else {
+			const change = await deps.devices.pendingChange(row.id);
+			if (!change) throw new RequestError(409, "no_device_change", "This runner has no machine waiting for a decision.");
+			if (action === "approve") await deps.devices.approve(row, change, by);
+			else await deps.devices.reject(row, change, by);
+		}
+		const [fresh] = await db.select().from(runner).where(eq(runner.id, row.id));
+		return toRunner(fresh!);
+	};
+	for (const action of ["approve", "reject", "reset"] as const) {
+		v1.openapi(deviceRoute(action, false), async (c) => {
+			const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
+			const scope = await requireOrgAdmin(c, orgRef);
+			const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.orgId, scope.org.id), eq(runner.scope, "org")));
+			if (!row) throw new RequestError(404, "runner_not_found");
+			return c.json(await decideDevice(row, action, scope.auth.user.id), 200);
+		});
+		v1.openapi(deviceRoute(action, true), async (c) => {
+			const auth = requireInstanceAdmin(c);
+			const [row] = await db.select().from(runner).where(and(eq(runner.id, (c.req.valid("param") as { id: string }).id), eq(runner.scope, "official")));
+			if (!row) throw new RequestError(404, "runner_not_found");
+			return c.json(await decideDevice(row, action, auth.user.id), 200);
+		});
+	}
 
 	v1.openapi(createOfficial, async (c) => {
 		const auth = requireInstanceAdmin(c);

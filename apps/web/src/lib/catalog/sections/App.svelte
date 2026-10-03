@@ -36,6 +36,7 @@
 		PageHeader,
 		Pill,
 		QuestionsCard,
+		RunnerDeviceChange,
 		RunnerRow,
 		SavePanel,
 		SidebarClosedRow,
@@ -859,6 +860,13 @@
 	<RunnerRow name="yard-server-01" kind="org" spec="Linux · 16 CPU · 64 GB" workspaces={0} online={false} lastSeen="3h ago">
 		{#snippet trailing()}<Button size="xs" variant="outline">Remove</Button>{/snippet}
 	</RunnerRow>
+</Demo>
+
+<Demo name="RunnerDeviceChange" note="a runner's token used from another machine: waiting now, and one not connected" column>
+	<div class="flex max-w-[620px] flex-col gap-[12px]">
+		<RunnerDeviceChange runner="northport-gpu-01" pinned={{ hostname: "gpu-box", os: "linux" }} incoming={{ hostname: "unknown-laptop", os: "darwin", ip: "203.0.113.7", since: "4m ago" }} waiting onapprove={() => {}} onreject={() => {}} />
+		<RunnerDeviceChange runner="northport-mac-02" pinned={null} incoming={{ hostname: "mac-mini-2", os: "darwin", ip: null, since: "2d ago" }} waiting={false} busy="approve" onapprove={() => {}} onreject={() => {}} />
+	</div>
 </Demo>
 
 <Demo name="MemberRow" note="Share dialog rows; trailing role control" column>

@@ -27,6 +27,7 @@ export { default as OrgSwitcher, type OrgOption } from "./app/OrgSwitcher.svelte
 export { default as PageHeader } from "./app/PageHeader.svelte";
 export { default as QuestionsCard, type Question, type QuestionAnswer } from "./app/QuestionsCard.svelte";
 export { default as RepoRow } from "./app/RepoRow.svelte";
+export { default as RunnerDeviceChange } from "./app/RunnerDeviceChange.svelte";
 export { default as RunnerRow, type RunnerKind } from "./app/RunnerRow.svelte";
 export { default as SavePanel } from "./app/SavePanel.svelte";
 export { default as SidebarClosedRow } from "./app/SidebarClosedRow.svelte";

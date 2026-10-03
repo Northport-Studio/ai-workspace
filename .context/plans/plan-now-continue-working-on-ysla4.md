@@ -1,10 +1,10 @@
 ---
 state: implementing
-last_updated: 2026-10-03T15:00:00Z
-last_action: Finished phase 3 (API keys, CLI device sign-in, key pages); starting phase 4 (runner device pinning).
-progress: 13/71
+last_updated: 2026-10-03T16:30:00Z
+last_action: Finished phase 4 (runner device pinning); starting phase 5 (direct runner domains).
+progress: 18/71
 phases: 13
-current_phase: 4
+current_phase: 5
 auto_continue: true
 ---
 

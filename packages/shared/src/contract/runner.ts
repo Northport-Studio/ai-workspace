@@ -5,6 +5,23 @@ import { RUNNER_NAME_PATTERN } from "../slug.ts";
 export const RunnerKind = z.enum(["official", "official-pro", "org"]);
 export type RunnerKind = z.infer<typeof RunnerKind>;
 
+export const RunnerDeviceChange = z
+	.object({ id: z.string(), hostname: z.string(), os: z.string(), arch: z.string(), ip: z.string().nullable(), firstSeenAt: z.string(), lastSeenAt: z.string(), waiting: z.boolean() })
+	.meta({ id: "RunnerDeviceChange" });
+
+export const RunnerDevice = z
+	.object({
+		/** `unpinned`: not pinned yet, or a runner too old to prove its machine. `pending`: another machine waits for an admin. */
+		state: z.enum(["pinned", "unpinned", "pending"]),
+		hostname: z.string().nullable(),
+		os: z.string().nullable(),
+		pinnedAt: z.string().nullable(),
+		/** The machine waiting for a decision; `waiting` when it is connected right now. */
+		change: RunnerDeviceChange.nullable(),
+	})
+	.meta({ id: "RunnerDevice" });
+export type RunnerDevice = z.infer<typeof RunnerDevice>;
+
 export const Runner = z
 	.object({
 		id: z.string(),
@@ -16,6 +33,8 @@ export const Runner = z
 		lastSeenAt: z.string().nullable(),
 		workspaceCount: z.number().int(),
 		createdAt: z.string(),
+		/** Device pinning; null for runners the caller does not manage (official runners in an org's list). */
+		device: RunnerDevice.nullable(),
 	})
 	.meta({ id: "Runner" });
 export type Runner = z.infer<typeof Runner>;

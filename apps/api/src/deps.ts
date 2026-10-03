@@ -9,6 +9,7 @@ import { Mailer } from "./lib/email.ts";
 import { GithubApp } from "./lib/github/app.ts";
 import { GithubUsers } from "./lib/github/user-auth.ts";
 import { LinkRegistry } from "./lib/link-registry.ts";
+import { RunnerDevices } from "./lib/runner-devices.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
@@ -33,6 +34,8 @@ export interface AppDeps {
 	storage: Storage;
 	/** Connected runners and the RPC plumbing to them. */
 	links: LinkRegistry;
+	/** Which machine each runner is pinned to, and connections held for an admin's decision. */
+	devices: RunnerDevices;
 	/** Realtime fan-out to browsers. */
 	broker: Broker;
 	presence: Presence;
@@ -84,6 +87,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		presence: new Presence(),
 		rooms: new DocRooms(links),
 		workspaces: null as never,
+		devices: null as never,
 		github: new GithubApp(env),
 		githubUsers: new GithubUsers(db, env, secrets),
 		githubWebhook: [],
@@ -104,6 +108,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 			throw new Error("API key routes are not installed");
 		},
 	};
+	deps.devices = new RunnerDevices(deps);
 	deps.workspaces = new Workspaces(deps);
 	deps.workspaces.install();
 	deps.repos = new Repos(deps);

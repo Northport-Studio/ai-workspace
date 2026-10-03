@@ -26,6 +26,8 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /var/lib/yard:/var/lib/yard
+      # The host's machine id, so the runner stays pinned to this machine when its container is recreated.
+      - /etc/machine-id:/etc/machine-id:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |

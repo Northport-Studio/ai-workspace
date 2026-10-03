@@ -462,6 +462,9 @@ machine where you are the only person with workspaces.
 - **Paths:** every path the API sends is resolved component by component
   with symlinks checked, so a symlink committed to a repository cannot be
   used to read or write outside the workspace.
+- **Which machine:** a runner is pinned to the machine it first connects
+  from (see "The runner's machine" below), so a leaked token alone does not
+  let another machine receive workspace files or agent turns.
 
 Direct mode (the `process` driver) has no containers, so the points about
 boxes do not apply to it: a workspace is separated from the machine only by
@@ -488,6 +491,35 @@ token and revokes the old one (org admins; `POST
   shows the commands to reconnect the machine: `yard runner up --api …
   --token … --service` on a machine that has the CLI, the installer one-liner,
   or the compose variables. The new token is shown only once.
+
+## The runner's machine
+
+A runner is pinned to one machine. On its first connection (or enrolment) it
+makes an Ed25519 **device key** in its data directory (`device.key`, 0600)
+and sends the public half with `sha256(key:machine id)`. The machine id is
+the OS's own (`/etc/machine-id`, macOS `IOPlatformUUID`, Windows
+`MachineGuid`); only the hash leaves the machine. Every connection then signs
+a fresh challenge from the API with the key before the API says `welcome`.
+
+- **Another machine:** a different key, or the same key with a different
+  machine id (a data directory copied elsewhere), is held: connected, but
+  given no work and no workspaces. The org's admins (instance admins for an
+  official runner) are notified, and the Runners page shows "connected from
+  another machine" with **Approve this machine** (the runner is pinned to it
+  and goes live without reconnecting) and **Reject** (the connection is
+  closed with code 4013, the runner stops instead of retrying, and that
+  machine is refused from then on; rotate the token too). The runner logs
+  `link_pending_approval` while it waits.
+- **Reset device** (a runner's Settings): the runner forgets its machine and
+  the next one that connects is pinned without asking, as when it was new.
+- **Token rotation** keeps the pin: the pin belongs to the runner, not the
+  token.
+- **Older runners** (before 0.7.0) cannot prove a machine. They still connect
+  to a runner that has never been pinned, which then shows "Not pinned", but
+  never to a pinned one. Update them to pin them.
+- **Compose installs** mount the host's `/etc/machine-id` read-only, so a
+  recreated container is still the same machine. Without it the device key
+  in the data volume alone identifies the machine.
 
 ## Staying connected
 
