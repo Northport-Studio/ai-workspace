@@ -19,7 +19,7 @@ const claim = createRoute({ method: "post", path: "/admin/claim", tags, summary:
 const overview = createRoute({ method: "get", path: "/admin/overview", tags, summary: "Counts across the instance (instance admins)", responses: { 200: jsonRes(AdminOverview), ...errorResponses } });
 const orgs = createRoute({ method: "get", path: "/admin/orgs", tags, summary: "Every organization, with counts (instance admins)", responses: { 200: jsonRes(z.object({ orgs: z.array(AdminOrg) })), ...errorResponses } });
 const users = createRoute({ method: "get", path: "/admin/users", tags, summary: "People on this instance (instance admins)", request: { query: z.object({ q: z.string().max(100).optional() }) }, responses: { 200: jsonRes(z.object({ users: z.array(AdminUser) })), ...errorResponses } });
-const updateUser = createRoute({ method: "patch", path: "/admin/users/{id}", tags, summary: "Make someone an admin or not, disable or enable them (instance admins)", request: { params: IdParam, body: jsonBody(UpdateAdminUserBody) }, responses: { 200: jsonRes(AdminUser), ...errorResponses } });
+const updateUser = createRoute({ method: "patch", path: "/admin/users/{id}", tags, summary: "Make someone an admin or not (the owner), disable or enable them (instance admins)", request: { params: IdParam, body: jsonBody(UpdateAdminUserBody) }, responses: { 200: jsonRes(AdminUser), ...errorResponses } });
 const endSessions = createRoute({ method: "delete", path: "/admin/users/{id}/sessions", tags, summary: "Sign someone out everywhere and revoke their API keys (instance admins)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const runners = createRoute({ method: "get", path: "/admin/runners", tags, summary: "Every runner, official and organizations' (instance admins)", responses: { 200: jsonRes(z.object({ runners: z.array(AdminRunner) })), ...errorResponses } });
 const usage = createRoute({ method: "get", path: "/admin/usage/ai", tags, summary: "Agent turns, tokens and cost (instance admins)", request: { query: z.object({ groupBy: AiUsageGroup.default("org"), days: z.coerce.number().int().min(1).max(365).default(30) }) }, responses: { 200: jsonRes(z.object({ rows: z.array(AiUsageRow) })), ...errorResponses } });
@@ -42,12 +42,12 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 	const toAdminUser = async (row: typeof user.$inferSelect): Promise<z.infer<typeof AdminUser>> => {
 		const [s] = await db.select({ n: count() }).from(session).where(and(eq(session.userId, row.id), gt(session.expiresAt, new Date())));
 		const [o] = await db.select({ n: count() }).from(orgMember).where(eq(orgMember.userId, row.id));
-		return { id: row.id, name: row.name, email: row.email, isAdmin: row.isAdmin, adminByEnv: env.ADMIN_EMAILS.includes(row.email), disabled: !!row.disabledAt, sessions: s?.n ?? 0, orgs: o?.n ?? 0, createdAt: row.createdAt.toISOString() };
+		return { id: row.id, name: row.name, email: row.email, isAdmin: row.isAdmin, isOwner: row.isOwner, disabled: !!row.disabledAt, sessions: s?.n ?? 0, orgs: o?.n ?? 0, createdAt: row.createdAt.toISOString() };
 	};
 
 	v1.openapi(claimState, async (c) => {
 		const auth = requireAuth(c);
-		return c.json({ open: !(await hasAdmin(deps)), method: claimMethod(env), isAdmin: isInstanceAdmin(auth, env) }, 200);
+		return c.json({ open: !(await hasAdmin(deps)), method: claimMethod(env), isAdmin: isInstanceAdmin(auth), isOwner: auth.user.isOwner }, 200);
 	});
 
 	v1.openapi(claimRequest, async (c) => {
@@ -116,12 +116,10 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 		const body = c.req.valid("json");
 		const [row] = await db.select().from(user).where(eq(user.id, id));
 		if (!row) throw notFound("not_found");
-		if (body.isAdmin === false || body.disabled === true) {
-			// The last admin cannot take themselves (or be taken) out: the instance would have nobody to run it.
-			const admins = await db.select({ id: user.id }).from(user).where(and(eq(user.isAdmin, true), isNull(user.disabledAt)));
-			const remaining = admins.filter((a) => a.id !== id).length + env.ADMIN_EMAILS.filter((e) => e !== row.email).length;
-			if (row.isAdmin && remaining === 0) throw new RequestError(409, "last_admin", "This is the only admin. Make someone else admin first.");
-		}
+		// The owner is always an admin, so the instance always has someone to run it.
+		if (row.isOwner && (body.isAdmin === false || body.disabled === true)) throw new RequestError(409, "owner_locked", "The owner is always an admin and cannot be disabled.");
+		const touchesAdmin = body.isAdmin !== undefined || (row.isAdmin && body.disabled !== undefined);
+		if (touchesAdmin && !auth.user.isOwner) throw new RequestError(403, "owner_only", "Only the owner can make or remove admins.");
 		if (body.disabled === true && id === auth.user.id) throw new RequestError(409, "cannot_disable_self", "You cannot disable your own account.");
 		const [updated] = await db
 			.update(user)
@@ -140,8 +138,9 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(endSessions, async (c) => {
 		const auth = requireInstanceAdmin(c);
 		const { id } = c.req.valid("param");
-		const [row] = await db.select({ id: user.id }).from(user).where(eq(user.id, id));
+		const [row] = await db.select({ id: user.id, isAdmin: user.isAdmin }).from(user).where(eq(user.id, id));
 		if (!row) throw notFound("not_found");
+		if (row.isAdmin && row.id !== auth.user.id && !auth.user.isOwner) throw new RequestError(403, "owner_only", "Only the owner can sign out another admin.");
 		// Everywhere means the CLI and scripts too: the person's API keys are revoked with their sessions.
 		await db.delete(session).where(eq(session.userId, id));
 		await db.update(apiKey).set({ revokedAt: new Date() }).where(and(eq(apiKey.userId, id), isNull(apiKey.revokedAt)));
@@ -246,7 +245,6 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 				storage: { platformBucket: !!env.S3_BUCKET },
 				githubApp: !!env.GITHUB_APP_ID,
 				masterKey: env.MASTER_KEY ? ("env" as const) : ("file" as const),
-				adminEmails: env.ADMIN_EMAILS.length,
 				directTickets: (await db.select({ n: count() }).from(runner).where(isNotNull(runner.directUrl)))[0]!.n > 0,
 			},
 			200,

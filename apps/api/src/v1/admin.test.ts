@@ -1,7 +1,7 @@
 /**
  * The first instance admin is claimed with a code only someone who can read
- * the API's console has; claiming is closed once there is an admin, and the
- * instance always keeps at least one.
+ * the API's console has; claiming is closed once there is an admin. Whoever
+ * claims it is the owner, who alone makes and removes admins.
  */
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -28,14 +28,14 @@ describe("claiming the first admin", () => {
 		t = await createTestApp();
 		const alex = await t.signUp("alex@northport.dev");
 		const sam = await t.signUp("sam@northport.dev");
-		expect(await (await alex.get("/v1/admin/claim")).json()).toEqual({ open: true, method: "code", isAdmin: false });
+		expect(await (await alex.get("/v1/admin/claim")).json()).toEqual({ open: true, method: "code", isAdmin: false, isOwner: false });
 		expect((await alex.get("/v1/admin/overview")).status).toBe(403);
 
 		const code = await codeFor(alex);
 		// Another person cannot use alex's code.
 		expect((await sam.post("/v1/admin/claim", { code })).status).toBe(409);
 		expect((await alex.post("/v1/admin/claim", { code })).status).toBe(200);
-		expect(await (await alex.get("/v1/admin/claim")).json()).toMatchObject({ open: false, isAdmin: true });
+		expect(await (await alex.get("/v1/admin/claim")).json()).toMatchObject({ open: false, isAdmin: true, isOwner: true });
 		expect((await alex.get("/v1/admin/overview")).status).toBe(200);
 		// Closed for everyone after that.
 		expect((await sam.post("/v1/admin/claim/request")).status).toBe(409);
@@ -75,23 +75,32 @@ describe("claiming the first admin", () => {
 });
 
 describe("the admin panel", () => {
-	test("the last admin cannot be demoted or disabled; a disabled person is signed out and cannot sign in", async () => {
+	test("the owner manages admins and cannot be removed; a disabled person is signed out and cannot sign in", async () => {
 		t = await createTestApp();
 		const alex = await t.signUp("alex@northport.dev");
 		const sam = await t.signUp("sam@northport.dev");
+		const dave = await t.signUp("dave@northport.dev");
 		await alex.post("/v1/admin/claim", { code: await codeFor(alex) });
 		expect((await alex.patch(`/v1/admin/users/${alex.id}`, { isAdmin: false })).status).toBe(409);
 		expect((await alex.patch(`/v1/admin/users/${sam.id}`, { isAdmin: true })).status).toBe(200);
-		expect((await alex.patch(`/v1/admin/users/${alex.id}`, { isAdmin: false })).status).toBe(200);
-		expect((await sam.patch(`/v1/admin/users/${sam.id}`, { isAdmin: false })).status).toBe(409);
+		// Another admin can neither touch the owner nor make or remove admins.
+		expect((await sam.patch(`/v1/admin/users/${alex.id}`, { isAdmin: false })).status).toBe(409);
+		expect((await sam.patch(`/v1/admin/users/${alex.id}`, { disabled: true })).status).toBe(409);
+		expect((await sam.patch(`/v1/admin/users/${dave.id}`, { isAdmin: true })).status).toBe(403);
+		expect((await sam.delete(`/v1/admin/users/${alex.id}/sessions`)).status).toBe(403);
+		const listedAlex = (await (await sam.get("/v1/admin/users?q=alex")).json()) as { users: { isOwner: boolean }[] };
+		expect(listedAlex.users).toEqual([expect.objectContaining({ isOwner: true })]);
 
-		const dave = await t.signUp("dave@northport.dev");
+		// Admins still disable people who are not admins.
 		expect((await sam.patch(`/v1/admin/users/${dave.id}`, { disabled: true })).status).toBe(200);
 		expect((await dave.get("/v1/auth/me")).status).toBe(401);
 		const signIn = await t.request("/v1/auth/signin", { method: "POST", json: { email: "dave@northport.dev", password: "correct horse battery" } });
 		expect(signIn.status).toBe(403);
 		const listed = (await (await sam.get("/v1/admin/users?q=dave")).json()) as { users: { disabled: boolean }[] };
 		expect(listed.users).toEqual([expect.objectContaining({ disabled: true })]);
+		// The owner removes an admin.
+		expect((await alex.patch(`/v1/admin/users/${sam.id}`, { isAdmin: false })).status).toBe(200);
+		expect((await sam.get("/v1/admin/overview")).status).toBe(403);
 	});
 
 	test("AI usage is summed by organization, person, provider, model and day", async () => {
