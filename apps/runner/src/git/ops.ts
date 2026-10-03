@@ -326,6 +326,25 @@ export class GitOps {
 		});
 	}
 
+	/** The checkouts of a clone other than the clone itself, with the branch each is on (null when detached), as git records them. */
+	async listWorktrees(spec: BoxSpec, primary: string): Promise<{ path: string; branch: string | null }[]> {
+		const res = await this.git.run(spec, primary, ["worktree", "list", "--porcelain"], { allowFail: true });
+		const out: { path: string; branch: string | null }[] = [];
+		for (const block of res.stdout.split("\n\n").slice(1)) {
+			const path = block.match(/^worktree (.+)$/m)?.[1];
+			if (!path || /^prunable/m.test(block)) continue;
+			out.push({ path, branch: block.match(/^branch refs\/heads\/(.+)$/m)?.[1] ?? null });
+		}
+		return out;
+	}
+
+	/** Moves a checkout to where Yard keeps it; git updates its own records. */
+	moveWorktree(spec: BoxSpec, primary: string, from: string, to: string): Promise<void> {
+		return withLock(primary, async () => {
+			await this.git.run(spec, primary, ["worktree", "move", from, to]);
+		});
+	}
+
 	removeWorktree(spec: BoxSpec, primary: string, target: string, options: { deleteBranch?: string } = {}): Promise<void> {
 		return withLock(primary, async () => {
 			await this.git.run(spec, primary, ["worktree", "remove", "--force", target], { allowFail: true });

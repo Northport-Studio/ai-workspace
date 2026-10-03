@@ -182,7 +182,17 @@ and `done → ready | draft`; anything else is refused
   `POST /v1/containers/{id}/repos` (`Containers.attachRepos`, runner
   `container.attachRepos`). The rows change only when the runner managed
   it, so the footer, the Git tab and the prompts never name a checkout that
-  is not there.
+  is not there. Agents do it with `yard worktree add <repo>` in the box
+  ([runner.md](runner.md#the-yard-command-inside-a-box)). The project prompt
+  tells them to, and never to use `git worktree add` themselves.
+- **Checkouts made without Yard are adopted.** Every refresh of a project
+  (a turn's end, opening it, a git change) asks the runner which checkouts
+  git knows of directly in the project's directory (`container.worktrees`).
+  A checkout of a workspace repository in a folder of another name is moved
+  to `<slug>/<repo>` when that is free. One at `<slug>/<repo>` with no row
+  becomes the project's: a worktree on the branch it is on, or read-only when
+  detached. A read-only row whose checkout is now on a branch becomes a
+  worktree on that branch.
 - **Start working →** (beside Create spec, or "Start right away" in its
   dialog) makes a project with `flow: "direct"`: it is set up the same way
   but skips the spec. When the worktrees are ready it goes `creating →

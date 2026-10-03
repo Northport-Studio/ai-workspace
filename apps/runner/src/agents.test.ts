@@ -557,6 +557,18 @@ describe("containers", () => {
 		await alex.json(`/v1/containers/${reading.id}?force=true`, { method: "DELETE" });
 	}, 90_000);
 
+	test("a worktree made by hand in a project is moved to where Yard keeps it and becomes the project's", async () => {
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Try it by hand" } });
+		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		// What an agent did before it had `yard worktree add`: git, by hand, in a folder of its own choosing.
+		await git(join(home, "repos", "atlas"), "worktree", "add", "-q", "-b", "agent/try", join(dir(made.slug), "atlas-wt"), "origin/main");
+		const seen = await container(made.id);
+		expect(seen.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: "agent/try" })]);
+		expect(existsSync(join(dir(made.slug), "atlas-wt"))).toBe(false);
+		expect(await git(join(dir(made.slug), "atlas"), "branch", "--show-current")).toBe("agent/try");
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 60_000);
+
 	test("Start working right away: no spec is drafted, the agent works from the instructions and the project ends done", async () => {
 		events.length = 0;
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Fix the typo in the header", flow: "direct", blockIds: [noteId], repos: [{ repoId: atlasId, mode: "worktree" }] } });

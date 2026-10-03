@@ -367,6 +367,10 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 
 - [x] 171. `yard` inside every box (`docker/box/yard.ts`, in the image beside `yard-canvas`): `whoami`, `repo list`, `project list`, `worktree list`, `worktree add <repo> [--readonly]`. No API key: the API hands each agent turn and terminal a signed, expiring box session (`lib/box-session.ts`; `AgentTurnParams.boxSession`, `pty.open.boxSession`, put in the process's environment as `YARD_BOX_SESSION`). The command leaves a request in the box's run directory, the runner relays it over the link while that turn or terminal lives (`box/cli-relay.ts`, path jail), and the API (`lib/box-cli.ts`, `box.call`) answers only for the runner hosting that workspace, for the session's workspace and project, with the person's current access. Docs: runner.md, security.md, decision 18, the CLI reference. Test: `apps/runner/src/box-cli.test.ts` (another workspace's or project's session refused, a viewer cannot add, forged and expired sessions, unknown operations, a symlinked request directory)
 
+## Phase 63 — Agents use Yard for worktrees
+
+- [x] 172. Checkouts made in a project without Yard become the project's. `refresh` asks the runner's `container.worktrees` (`git worktree list` of every workspace clone; `GitOps.listWorktrees` / `moveWorktree`) for checkouts directly in the project's directory. One in a folder of another name is moved to `<slug>/<repo>` when that is free. A repository checked out there with no row gets one (a worktree on its branch, or read-only when detached), and a read-only row now on a branch becomes a worktree, so the git footer, the Git tab and the prompts see it (`Containers.adoptWorktrees`). The project prompt has "Repositories in this project": `yard worktree list` / `yard worktree add <repo>`, never `git worktree add`. An implement turn with no writable worktree is told to add one first, and the workspace prompt names `yard project|repo|worktree list`. Tests: `apps/runner/src/agents.test.ts` ("a worktree made by hand in a project…"), `apps/api/src/lib/chat/prompt.test.ts`
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |

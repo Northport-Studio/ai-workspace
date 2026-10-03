@@ -313,6 +313,14 @@ export const runnerMethods = {
 		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })) }),
 		z.object({ repos: z.array(z.object({ slug: z.string(), branch: z.string().nullable() })) }),
 	),
+	/**
+	 * The checkouts git knows of directly inside a container's directory, made by Yard or not (an agent's own
+	 * `git worktree add`). One of a repository Yard keeps elsewhere is moved to `<slug>/<repo>` when that is free.
+	 */
+	"container.worktrees": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string() }),
+		z.object({ worktrees: z.array(z.object({ repo: z.string(), dir: z.string(), branch: z.string().nullable() })) }),
+	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
 	"container.copyBlocks": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional() }),

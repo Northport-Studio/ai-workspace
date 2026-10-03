@@ -10,7 +10,7 @@ import { readBlockBase, writeBlockBase } from "../conflicts/bases.ts";
 import { decide, kindOf } from "../conflicts/reconcile.ts";
 import type { ConflictStore } from "../conflicts/store.ts";
 import type { DocStore } from "../doc/store.ts";
-import { safeCopy, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
+import { safeCopy, safeList, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
 import { ARCHIVED_DIR, archivedDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
 import { assertBranch, type GitOps } from "../git/ops.ts";
@@ -387,6 +387,41 @@ export async function attachRepos(deps: Pick<ContainerDeps, "boxes" | "gitOps" |
 		out.push({ slug: repo.slug, branch: (await deps.gitOps.status(spec, target)).branch });
 	}
 	deps.chown(join(containerDir(account, input.slug), ".git", "info"), account);
+	return out;
+}
+
+/**
+ * Every checkout of a workspace repository directly inside a container's directory, whoever made it. git records
+ * the path it was made with: the host's, or the box's `~/workspace/…` for one an agent made in its box. One in a
+ * directory of another name (`<slug>/atlas-wt`) is moved to `<slug>/<repo>`, where Yard keeps it, when that is free.
+ */
+export async function scanWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps">, account: WorkspaceAccount, slug: string): Promise<{ repo: string; dir: string; branch: string | null }[]> {
+	assertSlug(slug);
+	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));
+	const dir = containerDir(account, slug);
+	const prefixes = [...new Set([dir, deps.boxes.driver.boxPath(spec, dir)])].map((p) => `${p.replace(/\/+$/, "")}/`);
+	const out = [];
+	for (const repo of safeList(account.home, "repos")) {
+		if (!isValidRepoSlug(repo)) continue;
+		const primary = repoDir(account, repo);
+		if (!existsSync(join(primary, ".git"))) continue;
+		for (const entry of await deps.gitOps.listWorktrees(spec, primary)) {
+			const prefix = prefixes.find((p) => entry.path.startsWith(p));
+			const name = prefix ? entry.path.slice(prefix.length) : "";
+			if (!name || name.includes("/") || !isValidRepoSlug(name)) continue;
+			let at = name;
+			if (name !== repo && !existsSync(worktreeDir(account, slug, repo))) {
+				try {
+					await deps.gitOps.moveWorktree(spec, primary, entry.path, worktreeDir(account, slug, repo));
+					log.info("worktree_moved", { container: slug, repo, from: name });
+					at = repo;
+				} catch (err) {
+					log.warn("worktree_move_failed", { container: slug, repo, from: name, error: String(err) });
+				}
+			}
+			out.push({ repo, dir: at, branch: entry.branch });
+		}
+	}
 	return out;
 }
 

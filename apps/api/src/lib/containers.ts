@@ -497,6 +497,7 @@ export class Containers {
 		const { db, links, rooms } = this.deps;
 		const ws = await this.workspaceOf(row);
 		if (!ws.runnerId || !links.isOnline(ws.runnerId) || row.status === "creating") return row;
+		const adopted = !row.closedAt && (await this.adoptWorktrees(row, ws, ws.runnerId));
 		const rows = await this.repoRows(row.id);
 		const status = await links.call(ws.runnerId, "container.status", { workspaceId: ws.id, slug: row.slug, repos: rows.filter((r) => r.link.mode === "worktree").map((r) => ({ slug: r.repo.slug, base: r.link.base })) }, { timeoutMs: 60_000 });
 		let additions = 0;
@@ -514,8 +515,39 @@ export class Containers {
 		const criteria = countCriteria(await rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
 		const changed = additions !== row.additions || deletions !== row.deletions || criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal;
 		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total }, { quiet: true });
-		if (changed) this.announce(next);
+		if (changed || adopted) this.announce(next);
 		return next;
+	}
+
+	/**
+	 * Checkouts made in the project without Yard (an agent's own `git worktree add`) become the project's: a
+	 * repository of the workspace checked out at `<slug>/<repo>` with no row gets one, and a read-only row whose
+	 * checkout is now on a branch becomes a worktree on it. True when a row changed.
+	 */
+	private async adoptWorktrees(row: ContainerRow, ws: WorkspaceRow, runnerId: string): Promise<boolean> {
+		const { db, links } = this.deps;
+		// A runner from before the scan answers unknown_method: nothing to adopt then.
+		const found = await links.call(runnerId, "container.worktrees", { workspaceId: ws.id, slug: row.slug }, { timeoutMs: 60_000 }).catch(() => null);
+		if (!found?.worktrees.length) return false;
+		const mounted = await db.select({ repo, branch: workspaceRepo.branch }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
+		const existing = await this.repoRows(row.id);
+		let changed = false;
+		for (const tree of found.worktrees) {
+			if (tree.dir !== tree.repo) continue;
+			const m = mounted.find((x) => x.repo.slug === tree.repo);
+			if (!m) continue;
+			const from = m.branch ?? m.repo.defaultBranch;
+			const have = existing.find((e) => e.repo.id === m.repo.id);
+			if (!have) {
+				await db.insert(containerRepo).values({ containerId: row.id, repoId: m.repo.id, mode: tree.branch ? "worktree" : "readonly", branch: tree.branch ?? from, base: `origin/${from}` }).onConflictDoNothing();
+			} else if (have.link.mode === "readonly" && tree.branch) {
+				await db.update(containerRepo).set({ mode: "worktree", branch: tree.branch }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, m.repo.id)));
+			} else continue;
+			changed = true;
+			console.log(JSON.stringify({ tag: "worktree_adopted", containerId: row.id, repo: tree.repo, branch: tree.branch }));
+			this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: tree.repo });
+		}
+		return changed;
 	}
 
 	/** Refreshes soon, once, however many changes arrive in the meantime. */
