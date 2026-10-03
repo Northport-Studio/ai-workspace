@@ -257,6 +257,10 @@ Planned from the product owner's list of 2026-10-03; see "Next: the workspace, r
 
 - [ ] 131. Docs at `/docs` in the web app, rendered from Markdown in `docs/public/`: what Yard is, installing the `yard` CLI and a runner, every feature, the hotkeys, the API reference (from the OpenAPI document), tutorials with demo parts that run on mock data, example uses and example prompts, and tips (pointing an agent at the design system, a repository or a file, pinning, groups). Each page has front matter with `updated` (the date) and `covers` (the code it describes); `bun run check:docs` warns when a page is older than the code it covers, and AGENTS.md asks agents to update the pages their change touches
 
+## Phase 41 — Planned: storage buckets
+
+- [ ] 132. Storage buckets the host and orgs configure, with workspaces pinned to one and moved between them. Instance admins add any number of buckets (R2, S3, GCS, S3-compatible, each with a location) in /admin → Storage, replacing the single `S3_*` env bucket. Org admins add their own and choose a default in Settings → Storage. A workspace picks its bucket when it is created and stays on it: changing an org's buckets never moves existing workspaces. An org admin migrates a workspace to another bucket from its settings: the files are copied, uploads are paused for a final catch-up copy, the workspace switches over and the runner syncs again. Existing env and org buckets are imported at boot, and every workspace stays on the bucket that holds its files. Design and open questions: roadmap → "Storage buckets: a registry, pinned workspaces, and migration".
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |
