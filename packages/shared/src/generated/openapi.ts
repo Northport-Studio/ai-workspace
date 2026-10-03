@@ -5702,7 +5702,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Disconnect GitHub */
+        /** Disconnect GitHub, and remove the repositories only its token could read */
         delete: {
             parameters: {
                 query?: never;
@@ -5718,7 +5718,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Ok"];
+                        "application/json": components["schemas"]["GithubDisconnectResult"];
                     };
                 };
                 /** @description Invalid request */
@@ -5777,6 +5777,96 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/github/me/disconnect-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Repositories that disconnecting GitHub removes */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GithubDisconnectPreview"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -14399,6 +14489,26 @@ export interface components {
         };
         InstallUrl: {
             url: string;
+        };
+        GithubDisconnectPreview: {
+            repos: components["schemas"]["GithubDisconnectRepo"][];
+        };
+        GithubDisconnectRepo: {
+            id: string;
+            fullName: string;
+            orgSlug: string;
+            orgName: string;
+            workspaces: {
+                slug: string;
+                name: string;
+            }[];
+            blockedBy: string | null;
+        };
+        GithubDisconnectResult: {
+            /** @enum {boolean} */
+            ok: true;
+            removed: number;
+            kept: string[];
         };
         SetPatBody: {
             token: string;

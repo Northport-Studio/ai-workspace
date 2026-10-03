@@ -75,6 +75,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/github/connect-url": { policy: "user", body: { next: "/account" } },
 	"GET /v1/github/me": { policy: "user" },
 	"DELETE /v1/github/me": { policy: "user" },
+	"GET /v1/github/me/disconnect-preview": { policy: "user" },
 	"PUT /v1/github/pat": { policy: "user", body: { token: "ghp_0123456789abcdefghij" }, skipAllowed: true },
 	"GET /v1/agent/catalog": { policy: "user" },
 	"GET /v1/agent-accounts": { policy: "user" },
