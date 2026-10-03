@@ -41,7 +41,7 @@ export function runnerUpdateNotice(runner: Runner, latest: string | null | undef
 	return `${kind === "major" ? "New major version" : "Update available"}: ${runner.version} → ${latest} · run: yard update`;
 }
 
-/** The runners an organization can use: its own and the official ones. */
+/** The runners an organization can use: its own, the official ones, and the signed-in person's personal ones. */
 export class RunnersState {
 	runners = $state<Runner[]>([]);
 	loaded = $state(false);
@@ -56,6 +56,11 @@ export class RunnersState {
 
 	get online(): Runner[] {
 		return this.runners.filter((r) => r.online);
+	}
+
+	/** Personal runners are the person's own and managed under `/v1/me/runners`, whatever organization is open. */
+	#personal(id: string): boolean {
+		return this.runners.find((r) => r.id === id)?.kind === "personal";
 	}
 
 	async load(): Promise<void> {
@@ -126,12 +131,12 @@ export class RunnersState {
 	}
 
 	/** Registers a runner. The token in the result is shown once. */
-	async register(name: string): Promise<CreatedRunner | null> {
+	async register(name: string, personal = false): Promise<CreatedRunner | null> {
 		const org = this.orgId();
 		if (!org) return null;
 		this.error = null;
 		try {
-			const created = await unwrap(api.POST("/v1/orgs/{org}/runners", { params: { path: { org } }, body: { name } }));
+			const created = personal ? await unwrap(api.POST("/v1/me/runners", { body: { name } })) : await unwrap(api.POST("/v1/orgs/{org}/runners", { params: { path: { org } }, body: { name } }));
 			this.runners = [...this.runners, created.runner];
 			return created;
 		} catch (err) {
@@ -146,7 +151,7 @@ export class RunnersState {
 		if (!org) return null;
 		this.error = null;
 		try {
-			const rotated = await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/rotate-token", { params: { path: { org, id } } }));
+			const rotated = this.#personal(id) ? await unwrap(api.POST("/v1/me/runners/{id}/rotate-token", { params: { path: { id } } })) : await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/rotate-token", { params: { path: { org, id } } }));
 			this.runners = this.runners.map((r) => (r.id === id ? rotated.runner : r));
 			return rotated;
 		} catch (err) {
@@ -162,8 +167,13 @@ export class RunnersState {
 		this.error = null;
 		try {
 			const path = { org, id };
-			const updated =
-				action === "approve"
+			const updated = this.#personal(id)
+				? action === "approve"
+					? await unwrap(api.POST("/v1/me/runners/{id}/device/approve", { params: { path: { id } } }))
+					: action === "reject"
+						? await unwrap(api.POST("/v1/me/runners/{id}/device/reject", { params: { path: { id } } }))
+						: await unwrap(api.POST("/v1/me/runners/{id}/device/reset", { params: { path: { id } } }))
+				: action === "approve"
 					? await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/device/approve", { params: { path } }))
 					: action === "reject"
 						? await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/device/reject", { params: { path } }))
@@ -183,12 +193,30 @@ export class RunnersState {
 		this.error = null;
 		try {
 			const path = { org, id };
-			const updated =
-				url === "verify"
+			const updated = this.#personal(id)
+				? url === "verify"
+					? await unwrap(api.POST("/v1/me/runners/{id}/direct/verify", { params: { path: { id } } }))
+					: url === null
+						? await unwrap(api.DELETE("/v1/me/runners/{id}/direct", { params: { path: { id } } }))
+						: await unwrap(api.PUT("/v1/me/runners/{id}/direct", { params: { path: { id } }, body: { url } }))
+				: url === "verify"
 					? await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/direct/verify", { params: { path } }))
 					: url === null
 						? await unwrap(api.DELETE("/v1/orgs/{org}/runners/{id}/direct", { params: { path } }))
 						: await unwrap(api.PUT("/v1/orgs/{org}/runners/{id}/direct", { params: { path }, body: { url } }));
+			this.runners = this.runners.map((r) => (r.id === id ? updated : r));
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		}
+	}
+
+	/** Whether people other than the owner may edit what a personal runner hosts (they can always view it). */
+	async setOthersCanEdit(id: string, othersCanEdit: boolean): Promise<boolean> {
+		this.error = null;
+		try {
+			const updated = await unwrap(api.PATCH("/v1/me/runners/{id}", { params: { path: { id } }, body: { othersCanEdit } }));
 			this.runners = this.runners.map((r) => (r.id === id ? updated : r));
 			return true;
 		} catch (err) {
@@ -202,7 +230,8 @@ export class RunnersState {
 		if (!org) return false;
 		this.error = null;
 		try {
-			await unwrap(api.DELETE("/v1/orgs/{org}/runners/{id}", { params: { path: { org, id } } }));
+			if (this.#personal(id)) await unwrap(api.DELETE("/v1/me/runners/{id}", { params: { path: { id } } }));
+			else await unwrap(api.DELETE("/v1/orgs/{org}/runners/{id}", { params: { path: { org, id } } }));
 			this.runners = this.runners.filter((r) => r.id !== id);
 			return true;
 		} catch (err) {

@@ -45,7 +45,7 @@ export class RunnerSettings {
 	}
 
 	get options(): SelectOption[] {
-		const options = this.runners.online.map((runner) => {
+		const options = this.runners.online.filter((runner) => runner.kind !== "personal" || runner.mine).map((runner) => {
 			const gpu = runner.capabilities?.gpu[0]?.replace(/^NVIDIA\s+(GeForce\s+)?/i, "");
 			return { value: runner.id, label: [runner.name, KIND[runner.kind], gpu].filter(Boolean).join(" · ") };
 		});

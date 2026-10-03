@@ -26,7 +26,8 @@
 	let picked = $state<string | null>(null);
 	let useGpu = $state(false);
 
-	const online = $derived(runners.filter((runner) => runner.online));
+	// Someone else's personal runner is not offered: only its owner can put workspaces on it.
+	const online = $derived(runners.filter((runner) => runner.online && (runner.kind !== "personal" || runner.mine)));
 	// Until one is picked (or when the picked one drops offline) the first online runner is the choice.
 	const runnerId = $derived(online.find((runner) => runner.id === picked)?.id ?? online[0]?.id ?? null);
 	const runner = $derived(runners.find((r) => r.id === runnerId) ?? null);
