@@ -2,13 +2,14 @@
 	/*
 	 * The cards under an agent's reply: a suggestion for the Yard team (a small form, then "Sent"), or a way to
 	 * connect what is missing (a button to where it is set up, "Connected ✓" once it is there). An integration
-	 * Yard does not have yet turns into a suggestion.
+	 * Yard does not have yet turns into a suggestion. A spec card selects the blocks the agent named, or opens
+	 * "Create spec" filled in with its proposal.
 	 */
 	import { goto } from "$app/navigation";
 	import { ChatActionCard, type ChatActionButton } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
-	import { actionKey, connectLabel, integrationName, type ChatAction, type ChatActionsState, type ConnectAction } from "./chat-actions.svelte.ts";
+	import { actionKey, connectLabel, integrationName, type ChatAction, type ChatActionsState, type ConnectAction, type SpecAction } from "./chat-actions.svelte.ts";
 
 	interface Props {
 		message: ChatMessageDto;
@@ -27,13 +28,33 @@
 	};
 
 	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
-	const suggestion = (action: ChatAction): { title: string; summary: string } =>
+	const suggestion = (action: Exclude<ChatAction, SpecAction>): { title: string; summary: string } =>
 		action.kind === "feedback"
 			? action
 			: { title: `Connect ${integrationName(action.integration)} to Yard`, summary: `${action.label ? `${action.label}. ` : ""}I asked the agent for something that needs ${integrationName(action.integration)}, and Yard cannot connect it yet.` };
 
 	/** Actions that can become a suggestion, in order: the message counts what was sent from it the same way. */
-	const suggestable = (action: ChatAction) => action.kind === "feedback" || action.target === "integration";
+	const suggestable = (action: ChatAction) => action.kind === "feedback" || (action.kind === "connect" && action.target === "integration");
+
+	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+	/** A spec card's text: the start of the instructions, then what the project gets. */
+	function specText(action: SpecAction): string {
+		const brief = action.instructions.trim();
+		const what = [action.blocks.length ? plural(action.blocks.length, "block") : "", ...action.repos, action.files.length ? plural(action.files.length, "file") : ""].filter(Boolean).join(" · ");
+		return [brief.length > 160 ? `${brief.slice(0, 159).trimEnd()}…` : brief, what].filter(Boolean).join("\n");
+	}
+
+	function specButtons(action: SpecAction): ChatActionButton[] {
+		if (!canAct || state.inProject) return [];
+		return [...(action.blocks.length ? [{ id: "select", label: "Select on canvas" }] : []), { id: "create", label: "Create spec…", primary: true }];
+	}
+
+	/** Why some named blocks were left out of the dialog. */
+	function missingText(missing: number, named: number): string {
+		const which = missing === named ? (named === 1 ? "The named block is" : "The named blocks are") : `${plural(missing, "named block")} ${missing === 1 ? "is" : "are"}`;
+		return `${which} not on the workspace canvas, so the dialog leaves ${missing === 1 ? "it" : "them"} out.`;
+	}
 
 	function agentButtons(): ChatActionButton[] {
 		return [...state.agentChoices.map((agent, i) => ({ id: `agent:${agent.provider}`, label: agent.name, primary: i === 0, title: `Sign in to ${agent.name}` })), { id: "agent-key", label: "Use an API key", menu: true }];
@@ -53,7 +74,18 @@
 		{@const nth = message.actions.slice(0, index).filter(suggestable).length}
 		{@const asSuggestion = action.kind === "feedback" || (action.kind === "connect" && action.target === "integration" && (state.suggesting[key] || state.isSent(message, index, nth)))}
 		<div data-chat-action-kind={action.kind} data-chat-action-target={action.kind === "connect" ? action.target : undefined}>
-			{#if asSuggestion}
+			{#if action.kind === "spec"}
+				{@const missing = state.missing[key] ?? 0}
+				<ChatActionCard
+					state="offer"
+					eyebrow="CREATE SPEC"
+					title={action.title}
+					text={specText(action)}
+					error={missing ? missingText(missing, action.blocks.length) : null}
+					actions={specButtons(action)}
+					onaction={(id) => (id === "select" ? state.selectOnCanvas(action.blocks) : state.openSpec(key, action))}
+				/>
+			{:else if asSuggestion}
 				{@const source = suggestion(action)}
 				{@const draft = state.draft(key, source)}
 				{@const sent = state.isSent(message, index, nth)}

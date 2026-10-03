@@ -31,7 +31,7 @@
 		/** Caps line above the title: `SUGGEST TO THE YARD TEAM`, `CONNECT`, `NOT AVAILABLE YET`. */
 		eyebrow: string;
 		title: string;
-		/** A sentence under the title. */
+		/** A sentence under the title. Line breaks are kept. */
 		text?: string;
 		actions?: ChatActionButton[];
 		/** The id of the action in flight: its button spins and the others wait. */
@@ -89,7 +89,7 @@
 			<span class={cx("h-[6px] w-[6px] flex-none rounded-full", dot)} aria-hidden="true"></span>{eyebrow}
 		</span>
 		<span class="break-words text-[12.5px] font-semibold leading-[1.45] text-fg">{title}</span>
-		{#if text && state !== "sent"}<span class="break-words text-[12px] leading-[1.5] text-fg-3">{text}</span>{/if}
+		{#if text && state !== "sent"}<span class="whitespace-pre-line break-words text-[12px] leading-[1.5] text-fg-3">{text}</span>{/if}
 	</div>
 
 	{#if state === "form"}

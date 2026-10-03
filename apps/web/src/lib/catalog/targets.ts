@@ -1108,4 +1108,35 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-bid]" }, { click: "footer button:has-text('Terminal')" }, { waitFor: "[data-terminal='workspace'] .xterm-rows" }, { rightClick: "[data-terminal='workspace']" }],
 	},
+	// An agent reply that hands work to a project: the Create spec card under it.
+	{
+		id: "workspace-chat-spec-action",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-sidebar='right'][data-chat-status='idle'] [data-chat-action-kind='spec'] [data-chat-action='create']",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-bid]" },
+			{ click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ fill: ["[data-sidebar='right'] textarea >> nth=-1", '@@say That needs a project: the clone under repos/ is read-only.\n@@say ```json chat-actions\n@@say [{"kind":"spec","title":"Add the Yard logo to assets/","instructions":"Create assets/ at the root of atlas and add the logo files from the attachments.","repos":["atlas"],"files":["uploads/yard-logo.png","uploads/yard-mark.svg"]}]\n@@say ```'] },
+			{ click: "[data-sidebar='right'] button:text-is('Send') >> nth=-1", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
+			{ waitFor: "[data-sidebar='right'] [data-chat-action-kind='spec']" },
+		],
+	},
+	// "Create spec…" on that card: the dialog opens with the agent's instructions, its repository ticked and its files attached.
+	{
+		id: "workspace-chat-spec-dialog",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-dialog='create-spec'] textarea",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-bid]" },
+			{ click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ fill: ["[data-sidebar='right'] textarea >> nth=-1", '@@say That needs a project: the clone under repos/ is read-only.\n@@say ```json chat-actions\n@@say [{"kind":"spec","title":"Add the Yard logo to assets/","instructions":"Create assets/ at the root of atlas and add the logo files from the attachments.","repos":["atlas"],"files":["uploads/yard-logo.png","uploads/yard-mark.svg"]}]\n@@say ```'] },
+			{ click: "[data-sidebar='right'] button:text-is('Send') >> nth=-1", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
+			{ waitFor: "[data-sidebar='right'][data-chat-status='idle'] [data-chat-action-kind='spec'] [data-chat-action='create']" },
+			{ click: "[data-sidebar='right'] [data-chat-action-kind='spec'] [data-chat-action='create'] >> nth=-1" },
+		],
+	},
 ];

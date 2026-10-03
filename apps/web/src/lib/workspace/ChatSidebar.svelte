@@ -51,7 +51,7 @@
 
 	onMount(() => void agent.load());
 
-	// The cards under agent replies (suggest it, connect what is missing), and connecting an agent right here.
+	// The cards under agent replies (suggest it, connect what is missing, create a project), and connecting an agent right here.
 	const actionsState = untrack(
 		() =>
 			new ChatActionsState({
@@ -60,6 +60,9 @@
 				orgSlug: () => session.orgSlug,
 				runnerOnline: () => session.runnerOnline,
 				accounts: agent.accounts,
+				inProject: () => !!session.chatScope,
+				proposeSpec: (action) => session.proposeSpec(action),
+				selectOnCanvas: (ids) => session.selectOnCanvas(ids),
 			}),
 	);
 	const canAct = $derived(workspace.role !== "viewer");
