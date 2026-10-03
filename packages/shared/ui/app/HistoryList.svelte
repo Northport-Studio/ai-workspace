@@ -18,6 +18,8 @@
 		commits: HistoryCommit[];
 		title?: string;
 		onrevert: (sha: string) => void;
+		/** A commit was clicked: show what it changed. Without it the rows are plain text. */
+		onopen?: (sha: string) => void;
 		/** Whether this person may revert. Viewers get the list without the Revert buttons. */
 		canRevert?: boolean;
 		loading?: boolean;
@@ -25,7 +27,7 @@
 		empty?: string;
 	}
 
-	let { commits, title = "WORKSPACE HISTORY", onrevert, canRevert = true, loading = false, empty = "No history yet." }: Props = $props();
+	let { commits, title = "WORKSPACE HISTORY", onrevert, onopen, canRevert = true, loading = false, empty = "No history yet." }: Props = $props();
 </script>
 
 <div class="flex flex-col whitespace-normal">
@@ -38,10 +40,19 @@
 	{:else}
 		<ul class="m-0 flex list-none flex-col p-0">
 			{#each commits as commit (commit.sha)}
-				<li class={cx("flex items-center gap-[8px] rounded-[7px] px-[8px] py-[5px]", commit.isHead && "bg-accent/10")} aria-current={commit.isHead ? "true" : undefined}>
-					<span class="flex-none font-mono text-[11px] text-accent-text">{commit.short}</span>
-					<span class="min-w-0 flex-1 truncate text-[12px] text-fg-2" title={commit.message}>{commit.message}</span>
-					{#if commit.when}<span class="flex-none font-mono text-[10.5px] text-fg-5">{commit.when}</span>{/if}
+				<li class={cx("flex items-center gap-[8px] rounded-[7px] px-[8px] py-[5px]", commit.isHead && "bg-accent/10", onopen && "hover:bg-hover-3")} aria-current={commit.isHead ? "true" : undefined}>
+					{#snippet summary()}
+						<span class="flex-none font-mono text-[11px] text-accent-text">{commit.short}</span>
+						<span class="min-w-0 flex-1 truncate text-[12px] text-fg-2" title={commit.message}>{commit.message}</span>
+						{#if commit.when}<span class="flex-none font-mono text-[10.5px] text-fg-5">{commit.when}</span>{/if}
+					{/snippet}
+					{#if onopen}
+						<button type="button" class="flex min-w-0 flex-1 items-center gap-[8px] border-none bg-transparent p-0 text-left" aria-label="Show changes in {commit.short}" data-history-open={commit.sha} onclick={() => onopen(commit.sha)}>
+							{@render summary()}
+						</button>
+					{:else}
+						{@render summary()}
+					{/if}
 					{#if !commit.isHead && canRevert}
 						<button
 							type="button"

@@ -105,7 +105,6 @@ a secret environment variable. It wins over the file.
 | `WEB_ORIGINS` | yes | origins allowed to call the API (comma-separated); normally the web URL |
 | `COOKIE_DOMAIN` | usually | the shared parent domain, e.g. `.example.com` |
 | `TRUST_PROXY` | behind a proxy | use `X-Forwarded-For` for rate limits |
-| `REQUIRE_EMAIL_VERIFICATION` | no | refuse unverified accounts (only useful once email is delivered) |
 | `S3_*` | no | the platform bucket; organizations can configure their own |
 | `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |
 | `RUNNER_DIST_DIR` | no | compiled runner archives to serve; `dist/runner` in a checkout, `/app/dist/runner` in the image |
@@ -147,9 +146,10 @@ transports, chosen with `EMAIL_TRANSPORT`:
 A transport that is missing a setting stops the API at boot. A message the
 transport refuses does not fail the sign-up or invite that caused it: it is
 logged as `email_failed` together with its text, so a code or link can still
-be passed on by hand. With `console`, leave `REQUIRE_EMAIL_VERIFICATION` off
-and hand invite links over yourself (the app shows each link once when it is
-created).
+be passed on by hand. Every account confirms its email with a code before it
+can use the app. With `console`, read the code from the API log (`docker
+compose logs api`) and pass it on, and hand invite links over yourself (the
+app shows each link once when it is created).
 
 ## Storage
 

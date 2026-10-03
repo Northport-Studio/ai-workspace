@@ -89,6 +89,14 @@ applied as a single ProseMirror transaction, and between a note and the
 canvas (`apps/web/src/lib/canvas/note-dnd.ts`) as a single transaction on
 the collaborative document, which the canvas's undo takes back in one step.
 
+The workspace canvas's Undo and Redo span two histories: this session's own
+steps (a `Y.UndoManager`, gone when the canvas is closed) and the saved git
+history. Whichever happened last is taken back first, by timestamp
+(`apps/web/src/lib/canvas/timeline.ts`). Commits the person made since the
+canvas was opened are their own steps, saved, and are skipped. Any other
+commit is undone by restoring the canvas to the commit before it, as a new
+commit, so nothing in the history is lost.
+
 A spec is the same kind of document, but it points at things instead of
 holding them. A reference is written `[[kind:target]](label)`, with `kind`
 one of `image`, `file` (a path in the project directory), `link` (a web

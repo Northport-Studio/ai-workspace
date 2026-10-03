@@ -17,8 +17,8 @@ export const TOOL_TEXT_MAX = 4000;
  * runner turns its CLI's own output into these.
  */
 export const AgentEvent = z.discriminatedUnion("type", [
-	/** The CLI's own session id, kept so the next turn can resume the conversation. */
-	z.object({ type: z.literal("session"), id: z.string() }),
+	/** The CLI's own session id, kept so the next turn can resume the conversation, and the model it runs when it says. */
+	z.object({ type: z.literal("session"), id: z.string(), model: z.string().optional() }),
 	/** A piece of the reply as it is being written. */
 	z.object({ type: z.literal("text.delta"), text: z.string() }),
 	/** A finished block of the reply. */

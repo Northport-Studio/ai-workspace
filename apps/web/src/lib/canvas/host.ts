@@ -1,6 +1,7 @@
 import type { Block, CanvasSnapshot } from "@yard/shared/canvas";
 import type { HubSocket } from "@yard/shared/realtime";
 import type { CanvasState } from "./canvas.svelte.ts";
+import type { TimelineCommit } from "./timeline.ts";
 
 /** Someone else looking at the same canvas. */
 export interface CanvasPerson {
@@ -77,6 +78,12 @@ export interface CanvasHost {
 	/** Creates a new repository on GitHub and mounts it. Absent when that is not possible. */
 	createRepo?(name: string, options?: MountOptions): Promise<MountedRepoInfo>;
 	/**
+	 * Opens the page's "Connect a repository" dialog (GitHub App, account, connect or create), for an organization
+	 * with nothing (or not the right thing) connected yet. Resolves when the dialog closes; the repository menu then
+	 * lists again. Absent hides the option.
+	 */
+	connectRepos?(): Promise<void>;
+	/**
 	 * The branches of a mounted repository and the one that is checked out (`GET /v1/workspaces/{ws}/repos/{id}/branches`),
 	 * read when the repo block's branch dropdown opens. Absent: the branch is plain text.
 	 */
@@ -127,6 +134,19 @@ export interface CanvasHost {
 	 * person. When absent, link blocks keep what they were made with.
 	 */
 	linkPreview?(url: string): Promise<LinkPreviewInfo | null>;
+	/**
+	 * The canvas's saved history (git commits), so Undo and Redo go on past this session's own steps, in the order
+	 * things happened (`timeline.ts`). Absent: Undo and Redo are this session's steps only.
+	 */
+	readonly savedHistory?: CanvasSavedHistory;
+}
+
+/** The commits of a canvas and the way back to one of them. */
+export interface CanvasSavedHistory {
+	/** Newest first. */
+	readonly commits: readonly TimelineCommit[];
+	/** Puts the canvas back to how it was at `sha`, as a new commit. Rejects with a readable message. */
+	restore(sha: string): Promise<void>;
 }
 
 /** What a page says about itself. Every part can be missing. */

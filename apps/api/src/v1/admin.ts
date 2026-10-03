@@ -183,7 +183,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 			{
 				rows: rows.map((r) => ({
 					key: r.key ?? "",
-					label: r.key ? (labels.get(r.key) ?? r.key) : "(unknown)",
+					label: r.key ? (labels.get(r.key) ?? r.key) : groupBy === "model" ? "(default model)" : "(unknown)",
 					turns: Number(r.turns),
 					inputTokens: Number(r.inputTokens),
 					outputTokens: Number(r.outputTokens),
@@ -245,7 +245,6 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 				storage: { platformBucket: !!env.S3_BUCKET },
 				githubApp: !!env.GITHUB_APP_ID,
 				masterKey: env.MASTER_KEY ? ("env" as const) : ("file" as const),
-				requireEmailVerification: env.REQUIRE_EMAIL_VERIFICATION,
 				directTickets: (await db.select({ n: count() }).from(runner).where(isNotNull(runner.directUrl)))[0]!.n > 0,
 			},
 			200,

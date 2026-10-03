@@ -39,7 +39,14 @@ async function call(apiUrl: string, origin: string, path: string, init: { method
 const cookieOf = (res: Response) => (res.headers.get("set-cookie") ?? "").split(";")[0]!;
 
 export async function seed(apiUrl: string, origin: string): Promise<Seeded> {
-	const signUp = async (email: string, name: string) => cookieOf(await call(apiUrl, origin, "/v1/auth/signup", { json: { email, name, password: PASSWORD } }));
+	// Every account confirms its email before it can use the app; the code is in the test outbox.
+	const signUp = async (email: string, name: string) => {
+		const cookie = cookieOf(await call(apiUrl, origin, "/v1/auth/signup", { json: { email, name, password: PASSWORD } }));
+		const { messages } = (await (await call(apiUrl, origin, `/v1/test/outbox?to=${encodeURIComponent(email)}`)).json()) as { messages: { text: string }[] };
+		const code = messages.at(-1)?.text.match(/\b(\d{6})\b/)?.[1];
+		await call(apiUrl, origin, "/v1/auth/verify", { json: { code }, cookie });
+		return cookie;
+	};
 
 	const alex = await signUp("alex@northport.dev", "Alex Kim");
 	const org = (await (await call(apiUrl, origin, "/v1/orgs", { json: { name: "Northport" }, cookie: alex })).json()) as { id: string; slug: string };

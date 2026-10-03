@@ -30,7 +30,6 @@ const EnvSchema = z.object({
 	COOKIE_DOMAIN: optional,
 	/** Set when the API sits behind a reverse proxy that sets X-Forwarded-For. */
 	TRUST_PROXY: bool(false),
-	REQUIRE_EMAIL_VERIFICATION: bool(false),
 	/**
 	 * `1`: on a local instance (PUBLIC_WEB_URL is localhost), the first signed-in person to press "Become admin" at
 	 * /admin is the admin, without the console code. `force`: anywhere. For development and trusted networks only.
