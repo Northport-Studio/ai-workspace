@@ -280,6 +280,48 @@ taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
   `PUBLIC_WEB_URL` is not localhost; whether an admin may open any org's
   workspaces (current answer: no).
 
+#### Storage buckets: a registry, pinned workspaces, and migration
+
+- **Today:** the platform bucket comes from `S3_*` in the environment, and
+  an org can replace it with one bucket of its own (`org_storage`). Every
+  workspace follows whatever its org points at right now
+  (`Storage.bucketFor(orgId)`), so changing the org's bucket silently
+  points existing workspaces at a bucket that does not hold their files.
+- **Registry:** a `storage_bucket` table (scope `instance` or `org`;
+  provider R2, S3, GCS or S3-compatible; endpoint, region, bucket, key id,
+  a display location such as "EU (Frankfurt)", a default flag, and
+  "accepts new workspaces"). Instance admins manage the host's buckets in
+  /admin → Storage; org admins manage their own in Settings → Storage and
+  choose a default for new workspaces. Secrets are sealed per bucket
+  (`bucket:<id>`).
+- **Pinned workspaces:** `workspace.storage_bucket_id` is set at creation
+  (a picker in the create dialog, defaulting to the org's default and then
+  the host's) and never changes on its own. Adding or changing an org's
+  buckets leaves existing workspaces where they are. Every sign, list and
+  delete resolves the workspace's own bucket, including the runner's
+  `storage.sign`, uploads, offline reads, snapshots and retention.
+- **Carrying existing data over:** an idempotent boot step imports the env
+  bucket and each `org_storage` row and pins every existing workspace to
+  the bucket that already holds its files. Secrets are AAD-bound to
+  scope/owner/name (`secretbox.ts`), so they are re-sealed in code, not
+  renamed in SQL.
+- **Migration:** an org admin moves a workspace to another bucket from its
+  settings. The API copies the objects from one bucket to the other through
+  signed URLs (the runner never holds keys). It then refuses the runner's
+  upload signs for a final catch-up copy, waits for already-issued upload
+  URLs to expire (short lifetimes while a copy runs), switches the pin in
+  one transaction, and calls `sync.now`. The runner's local manifest only
+  advances after a full successful upload, so changes made during the
+  switch go to the new bucket. A failure leaves the workspace on its old
+  bucket. A restart resumes from the copy (copying again is harmless).
+  Progress is shown in the workspace's settings.
+- **Open:** delete the old copy right away or keep it for the org's
+  retention period; whether orgs get several buckets or one; picking the
+  bucket closest to the runner automatically; whether objects should pass
+  through the API (bandwidth) or the runner should copy them.
+- **Depends on:** the admin panel above (a minimal /admin → Storage page
+  is enough to start).
+
 #### A feedback button in the top bar
 
 - **What:** a **Feedback** button in the org header and the workspace
