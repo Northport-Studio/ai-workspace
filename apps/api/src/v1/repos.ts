@@ -181,11 +181,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, ws, "edit");
 		const current = await mountedRow(scope.workspace.id, id);
 		if (!current) throw new RequestError(404, "repo_not_found");
-		for (const guard of deps.repoUnmountGuards) await guard(scope.workspace.id, current.repo.id);
-		if (scope.workspace.runnerId && links.isOnline(scope.workspace.runnerId)) {
-			await links.call(scope.workspace.runnerId, "repo.remove", { workspaceId: scope.workspace.id, slug: current.repo.slug }).catch(() => {});
-		}
-		await db.delete(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
+		await repos.unmount(scope.workspace, current.repo);
 		return c.json({ ok: true as const }, 200);
 	});
 }

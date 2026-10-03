@@ -5,9 +5,10 @@ import { errorText } from "./nav.ts";
 export type OrgGithub = components["schemas"]["OrgGithub"];
 export type GithubInstallation = components["schemas"]["GithubInstallation"];
 export type GithubIdentity = components["schemas"]["GithubIdentity"];
+export type GithubDisconnectRepo = components["schemas"]["GithubDisconnectRepo"];
 
 /** What is in flight, so the right button spins. */
-export type GithubAction = "install" | "remove" | "connect" | "token" | "disconnect";
+export type GithubAction = "install" | "remove" | "connect" | "token" | "preview" | "disconnect";
 
 /** `GitHub App` / `Token`: how an identity is connected. */
 export function githubKindLabel(me: GithubIdentity | null): string | undefined {
@@ -43,6 +44,10 @@ export class GithubState {
 	loading = $state(false);
 	busy = $state<GithubAction | null>(null);
 	error = $state<string | null>(null);
+	/** What disconnecting would take with it, once `previewDisconnect` has asked. */
+	disconnectRepos = $state<GithubDisconnectRepo[] | null>(null);
+	/** How the last disconnect went: repositories removed, and the ones a project kept. */
+	lastDisconnect = $state<{ removed: number; kept: string[] } | null>(null);
 
 	constructor(private readonly orgId: () => string | undefined = () => undefined) {}
 
@@ -137,9 +142,18 @@ export class GithubState {
 		});
 	}
 
+	/** Repositories disconnecting would remove, for the second confirmation. */
+	previewDisconnect(): Promise<boolean> {
+		return this.#run("preview", async () => {
+			this.disconnectRepos = (await unwrap(api.GET("/v1/github/me/disconnect-preview"))).repos;
+		});
+	}
+
 	disconnect(): Promise<boolean> {
 		return this.#run("disconnect", async () => {
-			await unwrap(api.DELETE("/v1/github/me"));
+			const { removed, kept } = await unwrap(api.DELETE("/v1/github/me"));
+			this.lastDisconnect = { removed, kept };
+			this.disconnectRepos = null;
 			this.#setMe({ connected: false, login: null, name: null, email: null, kind: null, usable: false });
 		});
 	}

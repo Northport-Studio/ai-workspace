@@ -172,7 +172,12 @@ describe("GitHub and repositories", () => {
 		try {
 			await page.waitForSelector("text=@alexkim", T);
 			await page.click("text=Disconnect");
-			await page.click("[role='dialog'] button:has-text('Disconnect')");
+			await page.click("[role='dialog'] button:has-text('Continue')");
+			// A second step lists the repositories only this token could read, when there are any.
+			const removeRepos = page.locator("[role='dialog'] button:has-text('Disconnect')");
+			const gone = page.locator("text=GitHub is not connected");
+			await Promise.race([removeRepos.waitFor(T), gone.waitFor(T)]);
+			if (await removeRepos.isVisible()) await removeRepos.click();
 			await page.waitForSelector("text=GitHub is not connected", T);
 			await page.click("text=Use a token instead");
 			await page.fill("input[name='github-token']", "ghp_thisisnotarealtokenatall123456");

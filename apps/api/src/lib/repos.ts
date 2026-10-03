@@ -1,7 +1,7 @@
 import { RequestError } from "@yard/shared";
 import type { Repo } from "@yard/shared/contract";
-import { and, count, eq } from "drizzle-orm";
-import { githubInstallation, repo, workspaceRepo } from "../db/schema/index.ts";
+import { and, count, eq, inArray, isNull } from "drizzle-orm";
+import { container, containerRepo, githubInstallation, org, orgMember, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
 export type RepoRow = typeof repo.$inferSelect;
@@ -24,7 +24,6 @@ export interface GithubRepoInfo {
 	clone_url: string;
 }
 
-/** Repository bookkeeping shared by the routes. */
 /** Git's own words for a clone that was refused, turned into what to do about it. */
 export function cloneError(message: string, fullName: string): string {
 	if (/could not read Username|Authentication failed|terminal prompts disabled|Repository not found|returned error: 40[134]/i.test(message)) {
@@ -33,6 +32,23 @@ export function cloneError(message: string, fullName: string): string {
 	return message;
 }
 
+type InstallationRow = typeof githubInstallation.$inferSelect;
+
+/** The org's live App installation for a repo's owner, when there is one. */
+const coveredBy = (installations: InstallationRow[], fullName: string): InstallationRow | undefined => {
+	const owner = fullName.split("/")[0]!.toLowerCase();
+	return installations.find((i) => i.accountLogin.toLowerCase() === owner && !i.suspendedAt);
+};
+
+export interface OrphanedRepo {
+	row: RepoRow;
+	org: { slug: string; name: string };
+	workspaces: { id: string; slug: string; name: string; runnerId: string | null }[];
+	/** Title of a live project that still uses it. */
+	blockedBy: string | null;
+}
+
+/** Repository bookkeeping shared by the routes. */
 export class Repos {
 	constructor(private readonly deps: AppDeps) {}
 
@@ -76,11 +92,79 @@ export class Repos {
 	async readToken(orgId: string, userId: string, fullName: string): Promise<string | null> {
 		const own = await this.deps.githubUsers.token(userId).catch(() => null);
 		if (own) return own;
-		const owner = fullName.split("/")[0]!.toLowerCase();
 		const installations = await this.deps.db.select().from(githubInstallation).where(eq(githubInstallation.orgId, orgId));
-		const match = installations.find((i) => i.accountLogin.toLowerCase() === owner && !i.suspendedAt);
+		const match = coveredBy(installations, fullName);
 		if (match && this.deps.github.configured) return this.deps.github.installationToken(match.installationId).catch(() => null);
 		return null;
+	}
+
+	/** Takes a repo out of a workspace: refuses while a project uses it, removes the clone when the runner is online, forgets the mount. */
+	async unmount(ws: { id: string; runnerId: string | null }, row: RepoRow): Promise<void> {
+		const { db, links } = this.deps;
+		for (const guard of this.deps.repoUnmountGuards) await guard(ws.id, row.id);
+		if (ws.runnerId && links.isOnline(ws.runnerId)) {
+			await links.call(ws.runnerId, "repo.remove", { workspaceId: ws.id, slug: row.slug }).catch(() => {});
+		}
+		await db.delete(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, row.id)));
+	}
+
+	/**
+	 * Repos a person connected that only their own GitHub token can read: in
+	 * orgs they still belong to, with no App installation for the owner.
+	 */
+	async orphanedBy(userId: string): Promise<OrphanedRepo[]> {
+		const { db } = this.deps;
+		const rows = await db
+			.select({ repo, org: { slug: org.slug, name: org.name } })
+			.from(repo)
+			.innerJoin(org, eq(org.id, repo.orgId))
+			.innerJoin(orgMember, and(eq(orgMember.orgId, repo.orgId), eq(orgMember.userId, userId)))
+			.where(eq(repo.createdBy, userId))
+			.orderBy(repo.fullName);
+		if (!rows.length) return [];
+		const installations = await db.select().from(githubInstallation).where(inArray(githubInstallation.orgId, [...new Set(rows.map((r) => r.repo.orgId))]));
+		const orphaned = rows.filter((r) => !coveredBy(installations.filter((i) => i.orgId === r.repo.orgId), r.repo.fullName));
+		if (!orphaned.length) return [];
+		const ids = orphaned.map((r) => r.repo.id);
+		const mounts = await db
+			.select({ repoId: workspaceRepo.repoId, id: workspace.id, slug: workspace.slug, name: workspace.name, runnerId: workspace.runnerId })
+			.from(workspaceRepo)
+			.innerJoin(workspace, eq(workspace.id, workspaceRepo.workspaceId))
+			.where(inArray(workspaceRepo.repoId, ids));
+		const users = await db
+			.select({ repoId: containerRepo.repoId, title: container.title })
+			.from(containerRepo)
+			.innerJoin(container, eq(container.id, containerRepo.containerId))
+			.where(and(inArray(containerRepo.repoId, ids), isNull(container.deletedAt)));
+		return orphaned.map((r) => ({
+			row: r.repo,
+			org: r.org,
+			workspaces: mounts.filter((m) => m.repoId === r.repo.id).map(({ id, slug, name, runnerId }) => ({ id, slug, name, runnerId })),
+			blockedBy: users.find((u) => u.repoId === r.repo.id)?.title ?? null,
+		}));
+	}
+
+	/** After someone disconnects GitHub: takes out the repos only their token could reach. Ones a live project still uses stay. */
+	async removeOrphaned(userId: string): Promise<{ removed: number; kept: string[] }> {
+		let removed = 0;
+		const kept: string[] = [];
+		for (const item of await this.orphanedBy(userId)) {
+			if (item.blockedBy) {
+				kept.push(item.row.fullName);
+				continue;
+			}
+			try {
+				for (const ws of item.workspaces) {
+					await this.unmount(ws, item.row);
+					this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: null, repo: item.row.slug });
+				}
+				await this.deps.db.delete(repo).where(eq(repo.id, item.row.id));
+				removed++;
+			} catch {
+				kept.push(item.row.fullName);
+			}
+		}
+		return { removed, kept };
 	}
 
 	/** Clones or fetches on the runner, in the background, and records how it went. */
