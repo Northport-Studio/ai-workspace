@@ -105,10 +105,11 @@
 						status={account.status}
 						auth={account.auth}
 						active={account.isActive}
+						pinnedTo={account.workspaces.map((w) => `${w.name} · ${w.orgName}`)}
 						busy={agents.busy}
 						onsignin={() => agents.signIn(account.id)}
 						onreplace={() => agents.startReplace(account)}
-						onuse={() => useAccount(account)}
+						onuse={account.workspaces.length ? undefined : () => useAccount(account)}
 						onremove={() => (removing = account)}
 					/>
 				</li>

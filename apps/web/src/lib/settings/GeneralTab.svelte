@@ -37,6 +37,17 @@
 			<Select label="Default effort" hideLabel class="w-[150px] max-w-full" value={form.agentDefaults.defaultEffort ?? ""} options={form.effortChoices} disabled={!canManage} onchange={(value) => form.pickEffort(value)} />
 		{/if}
 	</div>
+	{#if form.pinnableAgents.length > 0}
+		<div class="flex flex-col gap-[8px]" data-workspace-accounts>
+			<span class="text-[12.5px] leading-[1.5] text-fg-3">Just for you: which of your own accounts runs here. A pinned account runs only in the workspaces it is pinned to.</span>
+			{#each form.pinnableAgents as agent (agent.provider)}
+				<div class="flex flex-wrap items-center gap-[8px]">
+					<span class="w-[120px] flex-none truncate text-[13px] text-fg-2">{agent.name}</span>
+					<Select label="Your {agent.name} account here" hideLabel class="min-w-[180px] flex-1" value={form.pinnedValue(agent.provider)} options={form.accountChoices(agent.provider)} disabled={form.pinning} onchange={(value) => void form.pinAccount(agent.provider, value)} />
+				</div>
+			{/each}
+		</div>
+	{/if}
 	<ToggleRow
 		title="Delete project worktrees when done"
 		description="When its pull request is merged, or when you mark the project done. Checkouts with unpushed work are kept; branches stay on the remote."

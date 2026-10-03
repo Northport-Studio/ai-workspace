@@ -99,10 +99,20 @@ export class AgentAccountsState {
 		return this.catalog.find((a) => a.provider === provider)?.name ?? provider;
 	}
 
-	/** The account turns run with for this agent, if one is signed in. */
-	activeFor(provider: string): AgentAccount | null {
-		const signedIn = this.accounts.filter((a) => a.provider === provider && a.status === "active");
+	/**
+	 * The account turns run with for this agent, if one is signed in. In `workspaceId`: the account pinned there (only
+	 * while it is signed in: turns never fall back from it), else the one in use among the unpinned ones.
+	 */
+	activeFor(provider: string, workspaceId?: string): AgentAccount | null {
+		const pinned = workspaceId ? this.pinnedIn(provider, workspaceId) : null;
+		if (pinned) return pinned.status === "active" ? pinned : null;
+		const signedIn = this.accounts.filter((a) => a.provider === provider && a.status === "active" && a.workspaces.length === 0);
 		return signedIn.find((a) => a.isActive) ?? signedIn[0] ?? null;
+	}
+
+	/** This person's account of `provider` pinned to the workspace, if any. */
+	pinnedIn(provider: string, workspaceId: string): AgentAccount | null {
+		return this.accounts.find((a) => a.provider === provider && a.workspaces.some((w) => w.id === workspaceId)) ?? null;
 	}
 
 	async load(): Promise<boolean> {
@@ -305,6 +315,33 @@ export class AgentAccountsState {
 			const account = await unwrap(api.PUT("/v1/agent-accounts/{id}/active", { params: { path: { id } } }));
 			// One active account per agent.
 			this.accounts = this.accounts.map((a) => (a.id === id ? account : a.provider === account.provider ? { ...a, isActive: false } : a));
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		}
+	}
+
+	/** Pins an account to a workspace: it runs only there (and any others it is pinned to), in place of the default. */
+	async pin(id: string, workspaceId: string): Promise<boolean> {
+		this.error = null;
+		try {
+			await unwrap(api.PUT("/v1/agent-accounts/{id}/workspaces/{ws}", { params: { path: { id, ws: workspaceId } } }));
+			// Pinning the account in use hands "active" to another one: read the list again.
+			await this.#reloadAccounts();
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		}
+	}
+
+	/** Unpins it: with no pins left it runs everywhere again. */
+	async unpin(id: string, workspaceId: string): Promise<boolean> {
+		this.error = null;
+		try {
+			await unwrap(api.DELETE("/v1/agent-accounts/{id}/workspaces/{ws}", { params: { path: { id, ws: workspaceId } } }));
+			await this.#reloadAccounts();
 			return true;
 		} catch (err) {
 			this.error = errorText(err);

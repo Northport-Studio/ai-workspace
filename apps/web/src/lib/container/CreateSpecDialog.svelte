@@ -89,7 +89,7 @@
 	let effortChoice = $state<string | null>(null);
 	let pickerAnchor = $state<HTMLElement | null>(null);
 
-	const connected = $derived(agents.catalog.filter((agent) => agents.activeFor(agent.provider)));
+	const connected = $derived(agents.catalog.filter((agent) => agents.activeFor(agent.provider, workspace.id)));
 	const provider = $derived(choice?.provider ?? (workspace.defaultAgent && connected.some((agent) => agent.provider === workspace.defaultAgent) ? workspace.defaultAgent : (connected[0]?.provider ?? null)));
 	const current = $derived(agents.catalog.find((agent) => agent.provider === provider) ?? null);
 	const model = $derived(choice?.model ?? (provider === workspace.defaultAgent ? (workspace.defaultModel ?? "") : ""));
@@ -97,8 +97,8 @@
 	const pickerAgents = $derived<PickerAgent[]>(
 		agents.catalog
 			// The scripted agent only shows where it is signed in (tests and demos).
-			.filter((agent) => agent.provider !== "fake" || agents.activeFor(agent.provider))
-			.map((agent) => ({ id: agent.provider, label: agent.name, connected: !!agents.activeFor(agent.provider), models: agent.models.map((m) => ({ id: m.id, label: m.name })) })),
+			.filter((agent) => agent.provider !== "fake" || agents.activeFor(agent.provider, workspace.id))
+			.map((agent) => ({ id: agent.provider, label: agent.name, connected: !!agents.activeFor(agent.provider, workspace.id), models: agent.models.map((m) => ({ id: m.id, label: m.name })) })),
 	);
 	const agentLabel = $derived(
 		!agents.loaded
