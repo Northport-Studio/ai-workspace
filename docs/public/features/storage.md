@@ -61,8 +61,8 @@ organization's buckets you can:
 - **Remove** it. This is only possible when no workspace uses it. Yard
   forgets the bucket and its key; nothing in the bucket is deleted.
 
-Buckets provided by the instance are listed too, but only its admins
-manage them (see [the admin panel](admin.md)).
+Buckets provided by your Yard itself are listed too. They cannot be
+changed here.
 
 ## Which bucket a workspace uses
 
@@ -92,6 +92,6 @@ covered in [projects and specs](projects-and-specs.md#close-reopen-or-delete).
 
 ## Workspace history
 
-Pushing a workspace's history to a git remote is not a storage setting. It
-is set per workspace under **Workspace settings → General → History
-remote**. See [history](history.md).
+Pushing a workspace's history to a GitHub repository is not a storage
+setting. The repository is chosen per workspace under **Workspace settings →
+General → History remote**. See [history](history.md).

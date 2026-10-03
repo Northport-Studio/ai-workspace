@@ -252,13 +252,37 @@ board (engineering, design, leads) and not only as a place to start agents.
 
 - **More block types** — a kanban board, a backlog of tasks, and similar
   structured blocks that live on the canvas next to notes and files, and
-  that an agent can read and update like any other block. *Open:* whether
-  a board's cards are blocks themselves (so they can be selected into a
-  project) or rows inside one block.
+  that an agent can read and update like any other block. More custom
+  blocks follow the same pattern as the roadmap block below: a view over a
+  file in the workspace (a changelog, a decision log, a table of open
+  questions, a release checklist), which a person or an agent fills in and
+  refreshes, and which can be selected into a project like a note. *Open:*
+  whether a board's cards are blocks themselves (so they can be selected
+  into a project) or rows inside one block, and whether every custom block
+  is built into Yard or a workspace can describe its own (a file, a schema
+  for what is parsed out of it, a layout).
+- **Roadmap block** — a block that shows a roadmap (phases, items, their
+  state) parsed out of a file that was extracted onto the canvas, such as
+  a repository's `docs/roadmap.md`. A regular file is parsed by its
+  headings and lists; one that has no such shape is read by an agent, which
+  writes the structured form the block draws. **Refresh with AI** runs that
+  agent again when the file or the work behind it has changed, and shows
+  what moved since the last refresh. The file stays the source: the block
+  is a view of it, and it can be pinned or selected into a project like any
+  other block. *Open:* where the parsed form is kept (beside the file, or
+  in the block), whether editing an item in the block writes back to the
+  file, and whether a refresh is a normal chat turn (so it shows up in chat
+  and costs what a turn costs) or a job of its own.
 - **Jira as live context** — connect a Jira project and show its issues on
   the canvas, kept live, without Yard becoming a tracker itself. An issue
-  block can be selected into a project like a note. *Open:* read-only or
-  two-way (moving a card in Yard moves it in Jira), and whether Linear
+  block can be selected into a project like a note. As a custom block this
+  is one of several: a single issue, a board or sprint, and the result of a
+  saved filter (JQL), each with its status, assignee and a link back to
+  Jira, so an agent gets the issue text and its comments as context and a
+  finished project can be linked to the issue it came from. The connection
+  itself is an organization integration (see "Integrations" above).
+  *Open:* read-only or two-way (moving a card in Yard moves it in Jira, a
+  project that finishes comments on its issue), and whether Linear
   (already listed under "Needs another environment") shares the same
   block.
 - **Linked files from Google Drive and the like** — a pasted Drive (or

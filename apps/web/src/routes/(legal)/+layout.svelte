@@ -1,14 +1,13 @@
 <script lang="ts">
-	import { MarketingNav } from "@yard/shared/ui";
-	import { NAV_LINKS } from "#lib/marketing/content.ts";
+	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
 
 	let { children } = $props();
 </script>
 
 <div class="min-h-screen bg-bg-deep text-fg">
+	<SiteHeader />
 	<div class="mx-auto box-content max-w-[1180px] px-[20px] min-[480px]:px-[28px]">
-		<header><MarketingNav links={NAV_LINKS} signInHref="/signin" startHref="/signup" /></header>
 		<main class="legal mx-auto max-w-[720px] pb-[72px] pt-[40px] md:pt-[64px]">
 			{@render children()}
 		</main>
@@ -34,7 +33,7 @@
 		font-size: 19px;
 		font-weight: 600;
 		letter-spacing: -0.01em;
-		scroll-margin-top: 24px;
+		scroll-margin-top: 92px;
 	}
 	.legal :global(h3) {
 		margin: 22px 0 6px;

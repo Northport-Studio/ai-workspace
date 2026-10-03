@@ -472,7 +472,7 @@
 				onselect={() => (sidebarView = c.id)}
 				onstop={c.status === "ready" && c.agent ? () => (rowMenu = `stop ${c.title}`) : undefined}
 				onstart={c.status === "draft" || (c.status === "ready" && !c.agent && !c.needsInput) ? () => (rowMenu = `start ${c.title}`) : undefined}
-				startLabel={c.status === "draft" ? "Start working" : "Resume"}
+				startLabel={c.status === "draft" ? "Work" : "Resume"}
 				onclose={() => (rowMenu = `close ${c.title}`)}
 				onmenu={() => (rowMenu = `menu of ${c.title}`)}
 			/>
@@ -1013,7 +1013,7 @@
 	</div>
 </Demo>
 
-<Demo name="MarketingNav" note="signed out and signed in; links hide on narrow screens" surface="deep" column>
+<Demo name="MarketingNav" note="signed out, then signed in with the page scrolled under it (page background, bottom border); sticks to the top of the public pages; links hide on narrow screens" surface="deep" column>
 	<MarketingNav
 		links={[
 			{ label: "Product", href: "#product" },
@@ -1025,7 +1025,7 @@
 		startHref="#MarketingNav"
 		homeHref="#MarketingNav"
 	/>
-	<MarketingNav links={[{ label: "Product", href: "#product" }, { label: "Docs", href: "#docs" }]} signInHref="#MarketingNav" startHref="#MarketingNav" homeHref="#MarketingNav" signedIn />
+	<MarketingNav links={[{ label: "Product", href: "#product" }, { label: "Docs", href: "#docs" }]} signInHref="#MarketingNav" startHref="#MarketingNav" homeHref="#MarketingNav" signedIn scrolled />
 </Demo>
 
 <Demo name="FeedbackDialog" note="the header's Feedback button: kind, title, details, the page it is sent from">

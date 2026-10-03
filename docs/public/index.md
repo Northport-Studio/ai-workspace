@@ -63,8 +63,7 @@ and ends with pull requests for someone to review.
   contexts](features/groups-and-contexts.md), [history](features/history.md),
   [sharing and roles](features/sharing-and-roles.md),
   [comments](features/comments.md), [API keys](features/api-keys.md),
-  [storage](features/storage.md), [the admin panel](features/admin.md) and
-  [feedback](features/feedback.md).
+  [storage](features/storage.md) and [feedback](features/feedback.md).
 - **Tutorials:** [canvas basics](tutorials/canvas-basics.md), [your first
   project](tutorials/first-project.md) and [pointing an agent at
   blocks](tutorials/pointing-agents.md), each with a demo you can try on the

@@ -52,7 +52,7 @@ revoked. The `yard` CLI gets its own key when you run `yard login`.
 
 Some things can never be done with a key, whatever its scopes: managing
 keys, sessions, passwords, passkeys and two-step sign-in, agent sign-ins,
-connecting GitHub, approving a CLI sign-in and claiming the admin panel.
+connecting GitHub and approving a CLI sign-in.
 Sign in to the app for those. An organization key also cannot reach a
 person's own settings.
 

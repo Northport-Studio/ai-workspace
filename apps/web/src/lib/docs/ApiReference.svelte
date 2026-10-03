@@ -99,10 +99,10 @@
 		border-radius: 12px;
 		background: var(--color-surface);
 		padding: 14px 16px 4px;
-		scroll-margin-top: 24px;
+		scroll-margin-top: 92px;
 	}
 	.schema {
-		scroll-margin-top: 24px;
+		scroll-margin-top: 92px;
 	}
 	.api :global(h3.op-head) {
 		display: flex;
