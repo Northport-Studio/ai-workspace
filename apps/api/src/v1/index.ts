@@ -1,6 +1,8 @@
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { registerAgentAccountRoutes } from "./agent-accounts.ts";
+import { registerApiKeyRoutes } from "./api-keys.ts";
+import { registerCliLoginRoutes } from "./cli-login.ts";
 import { registerAuthRoutes } from "./auth.ts";
 import { registerChatRoutes } from "./chats.ts";
 import { registerContainerRoutes } from "./containers.ts";
@@ -27,6 +29,8 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerHealthRoutes(v1);
 	registerAuthRoutes(v1, deps);
 	registerOrgRoutes(v1, deps);
+	registerApiKeyRoutes(v1, deps);
+	registerCliLoginRoutes(v1, deps);
 	registerInviteRoutes(v1, deps);
 	registerRunnerRoutes(v1, deps);
 	registerRunnerReleaseRoutes(v1, deps);

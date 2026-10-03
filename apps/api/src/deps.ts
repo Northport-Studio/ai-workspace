@@ -65,6 +65,8 @@ export interface AppDeps {
 	/** WebSocket endpoints, matched in order before Hono sees the request. */
 	// biome-ignore lint/suspicious/noExplicitAny: routes carry their own data type
 	wsRoutes: WsRoute<any>[];
+	/** Mints a personal API key (set by the API key routes; used by the CLI sign-in). */
+	mintApiKey: (input: { userId: string; name: string; scopes: string[] }) => Promise<{ id: string; secret: string }>;
 }
 
 export function createDeps(env: Env, db: Db): AppDeps {
@@ -98,6 +100,9 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		runnerWorkspaceCount: async () => 0,
 		inviteAccepted: [],
 		wsRoutes: [],
+		mintApiKey: async () => {
+			throw new Error("API key routes are not installed");
+		},
 	};
 	deps.workspaces = new Workspaces(deps);
 	deps.workspaces.install();

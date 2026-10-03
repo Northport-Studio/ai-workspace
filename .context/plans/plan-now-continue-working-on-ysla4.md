@@ -1,10 +1,10 @@
 ---
 state: implementing
-last_updated: 2026-10-03T13:30:00Z
-last_action: Finished phase 2 (Postmark transport); starting phase 3 (API keys and CLI device login).
-progress: 7/71
+last_updated: 2026-10-03T15:00:00Z
+last_action: Finished phase 3 (API keys, CLI device sign-in, key pages); starting phase 4 (runner device pinning).
+progress: 13/71
 phases: 13
-current_phase: 3
+current_phase: 4
 auto_continue: true
 ---
 

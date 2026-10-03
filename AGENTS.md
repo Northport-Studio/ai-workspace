@@ -43,7 +43,13 @@ the visual contract: `docs/design/`.
   access returns 404, not 403.
 - **Secrets.** Tokens, bucket keys and agent credential bundles are sealed at
   rest and passed to runners per call. Never write a token to a file or a
-  log. Never create or edit a root `.npmrc`.
+  log; the two exceptions (the runner's own saved token, and the `yard`
+  CLI's API key where there is no OS keychain, both 0600) are decision 17.
+  Never create or edit a root `.npmrc`.
+- **API keys.** What a `yard_…` key may call is decided in one place,
+  `keyRefusal` in `apps/api/src/lib/api-keys.ts`, before any route runs. A
+  new route that manages credentials, sessions or sign-ins goes on its
+  deny-list.
 - **No API proxy in the web app.** The browser calls the API origin directly
   with cookies (CORS allowlist + origin guard). No `hooks.server.ts`, no Vite
   proxy, no server routes.

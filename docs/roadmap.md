@@ -38,6 +38,13 @@ environment. Those checks are written out under "Needs a manual check" in
   a timeout once. *Verify elsewhere: a real Postmark server token.* Later:
   HTML bodies for every transport, and a bounce webhook that marks an
   address so invites to it say it bounced.
+- **API keys** — personal and organization keys (`yard_pk_…`,
+  `yard_ok_…`) with scopes, a deny-list no key passes, rotation with a grace
+  period, Account and Settings → API keys, and the device-code sign-in the
+  `yard` CLI will use (`/cli/login`). Where the CLI keeps its key is
+  decision 17. *Verify elsewhere: the pages in a browser.* Still open: a
+  short-lived token injected into terminals so agents and skills can call
+  the API.
 - **Agent accounts by API key** — a person can add an Anthropic, OpenAI or
   Cursor key instead of signing a CLI in; it is sealed like a sign-in and
   reaches the CLI through its environment for one turn. Per person for now.
@@ -57,51 +64,6 @@ environment. Those checks are written out under "Needs a manual check" in
 Asked for by the product owner on 2026-10-03. Each entry says what it is,
 why, a design sketch, what it needs first, and what is still open. Ideas
 taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
-
-#### API keys
-
-- **What:** keys a person or an organization creates to call the API without
-  a browser session: scripts, CI, and the `yard` CLI.
-- **Why:** `yard login` and `yard workspace` need a credential; today only a
-  session cookie exists.
-- **Data:** `api_key` (id prefix `key`): `ownerKind` `user | org`, `userId`,
-  `orgId`, `name`, `prefix` (the first characters, shown in lists),
-  `tokenHash` (sha256; the key is 32 random bytes, so a fast hash is
-  enough, as for sessions), `scopes`, `role` (org keys: the org role it acts
-  with, at most the creator's), `expiresAt`, `lastUsedAt`, `lastUsedIp`,
-  `createdBy`, `revokedAt`. Format `yard_pk_…` (personal) and `yard_ok_…`
-  (org), with a checksum suffix so secret scanners can recognise them.
-  Shown once.
-- **Scopes:** coarse to start: `read`, `write`, `runners` (register and
-  manage runners), `admin` (instance admin routes, only for an admin's
-  personal key). A call needs the scope *and* the role the owner has now; a
-  key never gains what its owner lost.
-- **Never with a key:** creating or listing keys, sessions, password,
-  passkeys and two-step settings, agent account sign-in, and the admin claim.
-  One deny-list in the auth middleware, tested like the authz table.
-- **Routes:** `GET/POST /v1/me/api-keys`, `DELETE /v1/me/api-keys/{id}`,
-  `POST /v1/me/api-keys/{id}/rotate`; the same under
-  `/v1/orgs/{org}/api-keys` for org admins. Every one in `authz.test.ts`.
-- **Auth:** `Authorization: Bearer yard_…` in `middleware/auth.ts`, next to
-  the cookie. A bearer request carries no cookie, so the origin guard does
-  not apply to it; CORS stays as it is (keys are for non-browser clients).
-  Rate limit per key. `lastUsedAt` is written at most once a minute.
-- **Rotation:** rotate issues a new secret; the old one keeps working for a
-  grace period (24 h by default, 0 allowed), then stops.
-- **CLI:** `yard login [--api <url>]` opens the browser on
-  `/cli/login?code=XXXX-XXXX`; the person confirms the code and the
-  scopes; the API mints a personal key named "yard CLI on <hostname>" and
-  the CLI, polling `POST /v1/cli/login/poll`, receives it once.
-  `yard login --with-key` reads a key from stdin or `YARD_API_KEY`.
-  `yard logout` revokes it. Account → API keys lists keys with their last
-  use.
-- **Open:** where the CLI keeps the key. The OS keychain where there is one
-  (macOS Keychain, libsecret), else a 0600 file like the runner's saved
-  token. AGENTS.md says never to write a token to a file; the runner
-  already does for its own token, so this needs a written decision.
-  Also: a short-lived token injected into terminals so agents and skills
-  can call the API (Eye of Horus does this with a session of kind `cli`,
-  with a fixed deny-list).
 
 #### Direct runner domains
 

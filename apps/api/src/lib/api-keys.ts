@@ -1,0 +1,160 @@
+import { isOrgAdmin, type OrgRole, RequestError, sha256Hex } from "@yard/shared";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
+import type { Db } from "../db/client.ts";
+import { apiKey, user } from "../db/schema/index.ts";
+import type { UserRow } from "../auth/session.ts";
+
+export const API_KEY_SCOPES = ["read", "write", "runners", "admin"] as const;
+export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+export type ApiKeyRow = typeof apiKey.$inferSelect;
+
+/** What a request authenticated by a key carries next to its user. */
+export interface ApiKeyAuth {
+	id: string;
+	ownerKind: "user" | "org";
+	orgId: string | null;
+	scopes: ApiKeyScope[];
+	/** Org keys: the highest org role the key acts with. */
+	role: "admin" | "member" | null;
+}
+
+const PREFIX = { user: "yard_pk_", org: "yard_ok_" } as const;
+const KEY_PATTERN = /^yard_(pk|ok)_([0-9a-f]{64})([0-9a-f]{8})$/;
+
+const CRC_TABLE = (() => {
+	const table = new Uint32Array(256);
+	for (let n = 0; n < 256; n++) {
+		let c = n;
+		for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+		table[n] = c >>> 0;
+	}
+	return table;
+})();
+
+function crc32(text: string): string {
+	let crc = 0xffffffff;
+	for (const byte of new TextEncoder().encode(text)) crc = CRC_TABLE[(crc ^ byte) & 0xff]! ^ (crc >>> 8);
+	return ((crc ^ 0xffffffff) >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * A new secret: `yard_pk_` (personal) or `yard_ok_` (organization), 32 random
+ * bytes in hex, and a CRC32 of the rest, so a secret scanner (or the API,
+ * before touching the database) can tell a real key from a typo.
+ */
+export function mintKey(kind: "user" | "org"): { secret: string; prefix: string } {
+	const bytes = crypto.getRandomValues(new Uint8Array(32));
+	const body = `${PREFIX[kind]}${[...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+	const secret = `${body}${crc32(body)}`;
+	return { secret, prefix: secret.slice(0, PREFIX[kind].length + 6) };
+}
+
+/** True for something shaped like a key with a valid checksum. */
+export function looksLikeKey(token: string): boolean {
+	const m = token.match(KEY_PATTERN);
+	return !!m && crc32(token.slice(0, -8)) === m[3];
+}
+
+export const hashKey = (secret: string): Promise<string> => sha256Hex(secret);
+
+/**
+ * The key and its user, or null when the secret is unknown, revoked or
+ * expired. A rotated secret keeps working until its grace period ends.
+ */
+export async function resolveApiKey(db: Db, secret: string): Promise<{ key: ApiKeyRow; user: UserRow } | null> {
+	if (!looksLikeKey(secret)) return null;
+	const hash = await hashKey(secret);
+	const now = new Date();
+	const [row] = await db
+		.select({ key: apiKey, user })
+		.from(apiKey)
+		.innerJoin(user, eq(user.id, apiKey.userId))
+		.where(and(isNull(apiKey.revokedAt), or(eq(apiKey.tokenHash, hash), and(eq(apiKey.previousTokenHash, hash), gt(apiKey.previousExpiresAt, now)))));
+	if (!row) return null;
+	if (row.key.expiresAt && row.key.expiresAt < now) return null;
+	return row;
+}
+
+/** `lastUsedAt` and `lastUsedIp`, written at most once a minute per key. */
+export async function touchApiKey(db: Db, key: ApiKeyRow, ip: string | null): Promise<void> {
+	if (key.lastUsedAt && Date.now() - key.lastUsedAt.getTime() < 60_000 && key.lastUsedIp === ip) return;
+	await db.update(apiKey).set({ lastUsedAt: new Date(), lastUsedIp: ip }).where(eq(apiKey.id, key.id));
+}
+
+export const keyAuth = (key: ApiKeyRow): ApiKeyAuth => ({ id: key.id, ownerKind: key.ownerKind, orgId: key.orgId, scopes: key.scopes as ApiKeyScope[], role: key.role ?? null });
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * What a key may call. One place, checked by `requireAuth` for every route.
+ * ------------------------------------------------------------------------------------------------------------- */
+
+const match = (pattern: string, path: string): boolean => new RegExp(`^${pattern.replace(/\*/g, "[^/]+")}(/|$)`).test(path);
+
+/**
+ * Never with a key, whoever owns it: managing keys, the session and sign-in
+ * settings, signing agents in, connecting GitHub, approving a CLI sign-in
+ * and claiming the instance. A leaked key must not be able to make itself
+ * permanent or take over the account.
+ */
+const NEVER: { method?: string; path: string }[] = [
+	{ path: "/v1/me/api-keys" },
+	{ path: "/v1/orgs/*/api-keys" },
+	{ method: "POST", path: "/v1/auth" },
+	{ method: "PUT", path: "/v1/auth" },
+	{ method: "PATCH", path: "/v1/auth" },
+	{ method: "DELETE", path: "/v1/auth" },
+	{ path: "/v1/auth/passkeys" },
+	{ path: "/v1/auth/2fa" },
+	{ path: "/v1/auth/password" },
+	{ path: "/v1/agent-accounts/*/login" },
+	{ path: "/v1/github/connect-url" },
+	{ path: "/v1/github/pat" },
+	{ path: "/v1/cli/login" },
+	{ path: "/v1/admin/claim" },
+];
+
+/** A person's own things: an org key, which acts for an organization, does not reach them. */
+const PERSONAL: { method?: string; path: string; exact?: boolean }[] = [
+	{ path: "/v1/auth" },
+	{ path: "/v1/me" },
+	{ path: "/v1/agent-accounts" },
+	{ path: "/v1/notifications" },
+	{ path: "/v1/github/me" },
+	{ path: "/v1/invites/*/accept" },
+	{ path: "/v1/admin" },
+	{ path: "/v1/orgs", exact: true },
+];
+
+const RUNNER_PATHS = ["/v1/orgs/*/runners", "/v1/admin/runners"];
+
+/** Null when the key may make this call, else the refusal. Role checks still follow in the route itself. */
+export function keyRefusal(key: ApiKeyAuth, isAdmin: boolean, method: string, path: string): RequestError | null {
+	const rule = (r: { method?: string; path: string; exact?: boolean }) => (!r.method || r.method === method) && (r.exact ? path === r.path : match(r.path, path));
+	if (NEVER.some(rule)) return new RequestError(403, "key_not_allowed", "This cannot be done with an API key. Sign in to the app to do it.");
+	if (key.ownerKind === "org" && PERSONAL.some(rule)) return new RequestError(403, "key_not_allowed", "An organization key cannot reach a person's own settings.");
+	// Signing the CLI out revokes the calling key itself, whatever it may otherwise do.
+	if (path === "/v1/cli/logout") return null;
+	const need = (scope: ApiKeyScope) => (key.scopes.includes(scope) ? null : new RequestError(403, "key_scope", `This API key needs the \`${scope}\` scope for this.`));
+	if (match("/v1/admin", path)) return key.ownerKind !== "user" || !isAdmin ? new RequestError(403, "forbidden") : (need("admin") ?? (RUNNER_PATHS.some((p) => match(p, path)) ? need("runners") : null));
+	if (RUNNER_PATHS.some((p) => match(p, path))) return need("runners");
+	return method === "GET" || method === "HEAD" ? need("read") : need("write");
+}
+
+const RANK: Record<OrgRole, number> = { member: 0, admin: 1, owner: 2 };
+
+/**
+ * The org role a request acts with. For an org key: 404 outside its own
+ * organization, and never more than the key's role (nor than the creator's
+ * current role, which is what `role` already is).
+ */
+export function roleThroughKey(key: ApiKeyAuth | undefined, orgId: string, role: OrgRole): OrgRole | null {
+	if (!key || key.ownerKind === "user") return role;
+	if (key.orgId !== orgId) return null;
+	const cap = key.role ?? "member";
+	return RANK[cap] < RANK[role] ? cap : role;
+}
+
+/** Org keys are minted with at most the creator's role, and only org admins mint them. */
+export function checkOrgKeyRole(creatorRole: OrgRole, wanted: "admin" | "member"): void {
+	if (!isOrgAdmin(creatorRole)) throw new RequestError(403, "forbidden", "Only org admins can create organization keys.");
+	if (RANK[wanted] > RANK[creatorRole]) throw new RequestError(403, "forbidden");
+}

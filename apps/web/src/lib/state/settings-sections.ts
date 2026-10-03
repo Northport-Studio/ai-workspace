@@ -14,6 +14,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 	{ id: "models", label: "Models" },
 	{ id: "storage", label: "Storage & git" },
 	{ id: "usage", label: "Usage", admin: true },
+	{ id: "api-keys", label: "API keys", admin: true },
 ];
 
 /** Account sub-navigation, under `/account`. Profile is `/account` itself. */
@@ -22,6 +23,7 @@ export const ACCOUNT_SECTIONS = [
 	{ id: "security", label: "Security", path: "/account/security" },
 	{ id: "agents", label: "Agents", path: "/account/agents" },
 	{ id: "github", label: "GitHub", path: "/account/github" },
+	{ id: "api-keys", label: "API keys", path: "/account/api-keys" },
 ] as const;
 
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number]["id"];

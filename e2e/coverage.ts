@@ -215,6 +215,11 @@ export const RULES: readonly Rule[] = [
 		],
 		run: ["connections", "spec-flow", "groups", "code"],
 	},
+	{
+		why: "API keys and the CLI sign-in page (their settings frames are what the org and security journeys open)",
+		paths: ["apps/web/src/routes/(app)/account/api-keys/**", "apps/web/src/routes/(app)/*/settings/api-keys/**", "apps/web/src/routes/(app)/cli/**", "apps/web/src/lib/state/api-keys.svelte.ts", "apps/web/src/lib/state/cli-login.svelte.ts", "apps/web/src/lib/settings/ApiKeysPanel.svelte", "packages/shared/ui/settings/ApiKeySecret.svelte", "apps/api/src/v1/api-keys.ts", "apps/api/src/v1/cli-login.ts", "apps/api/src/lib/api-keys.ts"],
+		run: ["org", "security"],
+	},
 	{ why: "account pages", paths: ["apps/web/src/routes/(app)/account/*", "apps/web/src/routes/(app)/OneTimeLink.svelte"], run: ["org", "security", "connections"] },
 	{
 		why: "runners",

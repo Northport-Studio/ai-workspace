@@ -1,3 +1,4 @@
+export { default as ApiKeySecret } from "./settings/ApiKeySecret.svelte";
 export { default as ChipListField } from "./settings/ChipListField.svelte";
 export { default as ContainerUsageTable, type ContainerUsageRow } from "./settings/ContainerUsageTable.svelte";
 export { default as LimitField, type LimitPreset } from "./settings/LimitField.svelte";

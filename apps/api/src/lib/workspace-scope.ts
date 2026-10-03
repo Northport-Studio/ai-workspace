@@ -6,6 +6,7 @@ import type { AuthContext } from "../auth/session.ts";
 import type { Db } from "../db/client.ts";
 import { org, orgMember, workspace, workspaceMember } from "../db/schema/index.ts";
 import { requireAuth } from "../middleware/auth.ts";
+import { type ApiKeyAuth, roleThroughKey } from "./api-keys.ts";
 import type { OrgRow } from "./scope.ts";
 
 export type WorkspaceRow = typeof workspace.$inferSelect;
@@ -21,7 +22,7 @@ export interface WorkspaceScope {
 export type Need = "view" | "edit" | "own";
 
 /** A user's standing on a workspace, or null when they have none (not in the org, or no access here). */
-export async function workspaceAccess(db: Db, userId: string, workspaceId: string): Promise<Omit<WorkspaceScope, "auth"> | null> {
+export async function workspaceAccess(db: Db, userId: string, workspaceId: string, key?: ApiKeyAuth): Promise<Omit<WorkspaceScope, "auth"> | null> {
 	const [row] = await db
 		.select({ workspace, org, orgRole: orgMember.role })
 		.from(workspace)
@@ -29,12 +30,14 @@ export async function workspaceAccess(db: Db, userId: string, workspaceId: strin
 		.innerJoin(orgMember, and(eq(orgMember.orgId, org.id), eq(orgMember.userId, userId)))
 		.where(eq(workspace.id, workspaceId));
 	if (!row) return null;
+	const orgRole = roleThroughKey(key, row.org.id, row.orgRole);
+	if (!orgRole) return null;
 	const [member] = await db
 		.select({ role: workspaceMember.role })
 		.from(workspaceMember)
 		.where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)));
-	const role = effectiveWorkspaceRole({ orgRole: row.orgRole, memberRole: member?.role ?? null, orgAccess: row.workspace.orgAccess });
-	return role ? { ...row, role } : null;
+	const role = effectiveWorkspaceRole({ orgRole, memberRole: member?.role ?? null, orgAccess: row.workspace.orgAccess });
+	return role ? { ...row, orgRole, role } : null;
 }
 
 export const satisfies = (role: WorkspaceRole, need: Need): boolean => (need === "view" ? true : need === "edit" ? canEditWorkspace(role) : role === "owner");
@@ -46,7 +49,7 @@ export const satisfies = (role: WorkspaceRole, need: Need): boolean => (need ===
  */
 export async function requireWorkspace(c: Context<AppEnv>, workspaceId: string, need: Need = "view"): Promise<WorkspaceScope> {
 	const auth = requireAuth(c);
-	const access = await workspaceAccess(c.get("deps").db, auth.user.id, workspaceId);
+	const access = await workspaceAccess(c.get("deps").db, auth.user.id, workspaceId, auth.apiKey);
 	if (!access) throw notFound("workspace_not_found");
 	if (!satisfies(access.role, need)) throw new RequestError(403, "forbidden", need === "own" ? "Only workspace owners can do this." : "You have view-only access to this workspace.");
 	return { auth, ...access };

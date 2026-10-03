@@ -5,6 +5,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { Db } from "../db/client.ts";
 import { session, user } from "../db/schema/index.ts";
 import type { Env } from "../env.ts";
+import type { ApiKeyAuth } from "../lib/api-keys.ts";
 
 export const SESSION_COOKIE = "yard_session";
 const TTL_MS = 30 * 24 * 3600_000;
@@ -14,7 +15,10 @@ export type UserRow = typeof user.$inferSelect;
 
 export interface AuthContext {
 	user: UserRow;
+	/** The session's id; empty for a request authenticated by an API key. */
 	sessionId: string;
+	/** Set when the request carried `Authorization: Bearer yard_…` instead of a session cookie. */
+	apiKey?: ApiKeyAuth;
 }
 
 function cookieOptions(env: Env) {

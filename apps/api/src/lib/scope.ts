@@ -6,6 +6,7 @@ import type { AuthContext } from "../auth/session.ts";
 import type { Db } from "../db/client.ts";
 import { org, orgMember } from "../db/schema/index.ts";
 import { requireAuth } from "../middleware/auth.ts";
+import { roleThroughKey } from "./api-keys.ts";
 
 export type OrgRow = typeof org.$inferSelect;
 
@@ -32,8 +33,9 @@ export async function findMembership(db: Db, userId: string, orgRef: string): Pr
 export async function requireOrgMember(c: Context<AppEnv>, orgRef: string): Promise<OrgScope> {
 	const auth = requireAuth(c);
 	const found = await findMembership(c.get("deps").db, auth.user.id, orgRef);
-	if (!found) throw notFound("org_not_found");
-	return { auth, ...found };
+	const role = found && roleThroughKey(auth.apiKey, found.org.id, found.role);
+	if (!found || !role) throw notFound("org_not_found");
+	return { auth, org: found.org, role };
 }
 
 export async function requireOrgAdmin(c: Context<AppEnv>, orgRef: string): Promise<OrgScope> {

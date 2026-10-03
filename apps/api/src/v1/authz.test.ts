@@ -84,6 +84,19 @@ const ROUTES: Record<string, Route> = {
 	// Scoped to the caller in the query itself: someone else's id changes nothing (asserted separately below).
 	"POST /v1/notifications/{id}/read": { policy: "user" },
 
+	"POST /v1/cli/login/start": { policy: "public" },
+	"POST /v1/cli/login/poll": { policy: "public" },
+	"GET /v1/me/api-keys": { policy: "user" },
+	"POST /v1/me/api-keys": { policy: "user", body: { name: "ci", scopes: ["read"] } },
+	// No pending sign-in has this code: a signed-in caller gets past the gate and finds nothing.
+	"GET /v1/cli/login/{code}": { policy: "user" },
+	"POST /v1/cli/login/{code}/approve": { policy: "user" },
+	"POST /v1/cli/login/{code}/deny": { policy: "user" },
+	// Revokes the calling API key; a session is told to sign out in the app instead (asserted in api-keys.test.ts).
+	"POST /v1/cli/logout": { policy: "user", skipAllowed: true },
+
+	"POST /v1/me/api-keys/{id}/rotate": { policy: "mine", body: { graceHours: 0 } },
+	"DELETE /v1/me/api-keys/{id}": { policy: "mine", skipAllowed: true },
 	"DELETE /v1/agent-accounts/{id}": { policy: "mine", skipAllowed: true },
 	"PUT /v1/agent-accounts/{id}/active": { policy: "mine" },
 	"POST /v1/agent-accounts/{id}/login": { policy: "mine", body: {} },
@@ -103,6 +116,10 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/invites": { policy: "org.admin", body: { role: "member" } },
 	"GET /v1/orgs/{org}/invites": { policy: "org.admin" },
 	"DELETE /v1/orgs/{org}/invites/{id}": { policy: "org.admin" },
+	"GET /v1/orgs/{org}/api-keys": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/api-keys": { policy: "org.admin", body: { name: "deploy", scopes: ["read"] } },
+	"POST /v1/orgs/{org}/api-keys/{id}/rotate": { policy: "org.admin", body: { graceHours: 0 } },
+	"DELETE /v1/orgs/{org}/api-keys/{id}": { policy: "org.admin", skipAllowed: true },
 	"GET /v1/orgs/{org}/runners": { policy: "org.member" },
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
@@ -272,6 +289,7 @@ beforeAll(async () => {
 	const runner = (await (await owner.post(`/v1/orgs/${org.id}/runners`, { name: "northport-01" })).json()) as { runner: { id: string } };
 	const invite = (await (await owner.post(`/v1/orgs/${org.id}/invites`, { role: "member" })).json()) as { invite: { id: string }; url: string };
 	const account = (await (await people.member.post("/v1/agent-accounts", { provider: "codex" })).json()) as { id: string };
+	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
 
 	Object.assign(ids, {
 		org: org.id,
@@ -287,6 +305,8 @@ beforeAll(async () => {
 		"id@conflicts": "cfl_0000000000000000000000000a",
 		"id@chats": ch!.id,
 		"id@agent-accounts": account.id,
+		"id@api-keys": key.key.id,
+		code: "ABCD-EFGH",
 		"id@notifications": ntf!.id,
 		"id@passkeys": "pky_not_a_real_one",
 		"id@runners": runner.runner.id,

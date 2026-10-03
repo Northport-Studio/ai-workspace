@@ -42,6 +42,37 @@ viewer, a member and an admin. A new route without an entry fails the test.
 - Sessions, invite tokens, runner tokens and verification codes are stored
   as hashes. Passwords are Argon2id.
 
+## API keys
+
+- `yard_pk_…` (personal) and `yard_ok_…` (organization): 32 random bytes and
+  a CRC32 checksum, so secret scanners can recognise them and a mistyped key
+  is refused before the database is asked. Only the sha256 is stored; the
+  secret is shown once.
+- Sent as `Authorization: Bearer`. A request that carries a session cookie is
+  a browser and is authenticated by the cookie alone. A bearer request with
+  no cookie skips the origin guard (it cannot be forged across sites) but not
+  CORS, which still only allows the web app's origins.
+- What a key may call is decided before any route runs (`keyRefusal`):
+  scopes (`read` for GET, `write` otherwise, `runners` for runner routes,
+  `admin` for `/v1/admin`, only on an instance admin's personal key), and a
+  deny-list no key passes: managing keys, the session and password, passkeys
+  and two-step settings, agent sign-ins, connecting GitHub, approving a CLI
+  sign-in, claiming the instance. A leaked key cannot make itself permanent
+  or take the account over.
+- A key acts as its owner (an org key as the admin who made it) with the
+  role that person has now, so it never keeps what its owner lost. An org
+  key reaches only its organization (404 elsewhere) and none of the person's
+  own settings, and acts with at most its own role.
+- Rotation makes a new secret; the old one keeps working for the grace
+  period chosen (0 to 30 days). Revoked and expired keys answer 401. Each key
+  is rate-limited (600 requests a minute) and records when and from where it
+  was last used.
+- `yard login` is a device-code sign-in: the terminal shows a code, the
+  person confirms it in a browser where they are signed in, and the CLI,
+  polling with a device token, receives a personal key once. The key waits
+  sealed until it is picked up, and the row is marked before the key is read,
+  so two polls cannot both receive it.
+
 ## Rate limits
 
 Sign-in (per account and per address), sign-up, verification codes, invites,
