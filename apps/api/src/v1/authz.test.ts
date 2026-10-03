@@ -108,6 +108,8 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/agent-accounts/{id}/login": { policy: "mine" },
 	"POST /v1/agent-accounts/{id}/login/code": { policy: "mine", body: { code: "abc" } },
 	"POST /v1/agent-accounts/{id}/login/cancel": { policy: "mine" },
+	"PUT /v1/agent-accounts/{id}/workspaces/{ws}": { policy: "mine" },
+	"DELETE /v1/agent-accounts/{id}/workspaces/{ws}": { policy: "mine" },
 
 	// Claiming the first admin: any signed-in person may ask (there is no admin in this test). A wrong code is refused past the gate.
 	"GET /v1/admin/claim": { policy: "user" },

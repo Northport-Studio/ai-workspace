@@ -25,12 +25,14 @@
 		onsignin?: () => void;
 		/** Give an account that runs on a key another key. Only shown for a key. */
 		onreplace?: () => void;
-		/** Make this the account turns run with. Shown for signed-in accounts that are not active. */
+		/** Make this the account turns run with. Shown for signed-in accounts that are not active and not pinned. */
 		onuse?: () => void;
+		/** Workspaces this account is pinned to (display names): it runs only there. */
+		pinnedTo?: string[];
 		onremove?: () => void;
 	}
 
-	let { agentName, label, status, auth = "login", active = false, busy = false, onsignin, onreplace, onuse, onremove }: Props = $props();
+	let { agentName, label, status, auth = "login", active = false, busy = false, onsignin, onreplace, onuse, pinnedTo = [], onremove }: Props = $props();
 
 	const STATUS: Record<AgentAccountStatus, { text: string; tone: PillTone }> = {
 		pending: { text: "Not signed in", tone: "muted" },
@@ -45,6 +47,7 @@
 	};
 	const byKey = $derived(auth === "api_key");
 	const info = $derived((byKey ? KEY_STATUS : STATUS)[status]);
+	const pinned = $derived(pinnedTo.length > 0);
 	const showLabel = $derived(!!label && label.trim().toLowerCase() !== agentName.trim().toLowerCase());
 </script>
 
@@ -57,6 +60,11 @@
 		{#if showLabel}<span class="truncate text-[12px] text-fg-4">{label}</span>{/if}
 		{#if byKey && status === "expired"}<span class="text-[12px] leading-[1.4] text-amber" role="status">The provider rejected this key.</span>{/if}
 	</div>
+	{#if pinned}
+		<span class="max-w-[220px] truncate" title={`Runs only in ${pinnedTo.join(", ")}`} data-agent-pinned>
+			<Pill tone="accent">Only in {pinnedTo.length === 1 ? pinnedTo[0] : `${pinnedTo.length} workspaces`}</Pill>
+		</span>
+	{/if}
 	<Pill tone={info.tone}>{info.text}</Pill>
 	<div class="ml-auto flex flex-none items-center gap-[4px]">
 		{#if byKey}
@@ -64,7 +72,7 @@
 		{:else if onsignin}
 			<Button variant={status === "active" ? "ghost" : "soft"} size="xs" disabled={busy} onclick={() => onsignin()}>{status === "pending" ? "Sign in" : "Sign in again"}</Button>
 		{/if}
-		{#if onuse && status === "active" && !active}
+		{#if onuse && status === "active" && !active && !pinned}
 			<Button variant="ghost" size="xs" disabled={busy} onclick={() => onuse()}>Use this</Button>
 		{/if}
 		{#if onremove}
