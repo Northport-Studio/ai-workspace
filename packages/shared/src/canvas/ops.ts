@@ -249,8 +249,54 @@ export function freeSpot(blocks: Block[], x: number, y: number): { x: number; y:
 
 /** Height to assume for a block that sizes itself to its content. */
 const ASSUMED_HEIGHT: Partial<Record<Block["type"], number>> = { note: 220, image: 200, code: 220, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220 };
-function heightOf(b: Block): number {
-	return b.h ?? DEFAULT_HEIGHT[b.type] ?? ASSUMED_HEIGHT[b.type] ?? 160;
+/** A better guess at the height of a block that sizes itself, where the caller knows one (a note's text). Undefined: use the assumed height. */
+export type MeasureBlock = (b: Block) => number | undefined;
+function heightOf(b: Block, measure?: MeasureBlock): number {
+	return b.h ?? DEFAULT_HEIGHT[b.type] ?? measure?.(b) ?? ASSUMED_HEIGHT[b.type] ?? 160;
+}
+
+/** Notes never open taller than this by themselves: the rest of the text scrolls. */
+const NOTE_MAX_HEIGHT = 560;
+
+/**
+ * About how tall a note of this markdown is drawn `w` wide: its lines wrapped at the note's text size, headings a
+ * little taller, pictures at the width of the note. A guess for placing and sizing, not a measurement.
+ */
+export function noteHeightFor(markdown: string, w: number): number {
+	const perLine = Math.max(16, Math.floor((w - 28) / 7));
+	let height = 40;
+	let fenced = false;
+	for (const raw of markdown.split("\n")) {
+		const line = raw.trimEnd();
+		if (line.startsWith("```")) {
+			fenced = !fenced;
+			height += 18;
+		} else if (fenced) height += 18;
+		else if (/^\s*!\[[^\]]*\]\([^)]+\)\s*$/.test(line)) height += Math.round((w - 28) * 0.6) + 8;
+		else if (/^#{1,6}\s/.test(line)) height += 30;
+		else if (line === "") height += 6;
+		else height += 20 * Math.ceil(line.length / perLine);
+	}
+	return height;
+}
+
+/**
+ * The size a note an agent wrote opens at, from its markdown: wider when it holds pictures, tables, code or long
+ * lines, so it does not come out as a narrow column; a height only when it would otherwise grow past
+ * `NOTE_MAX_HEIGHT` (it then scrolls). A short note keeps the default width and sizes itself.
+ */
+export function noteSizeFor(markdown: string): { w: number; h?: number } {
+	const lines = markdown.split("\n");
+	const images = lines.filter((l) => /^\s*!\[[^\]]*\]\([^)]+\)\s*$/.test(l)).length;
+	const tables = lines.filter((l, i) => /^\s*\|/.test(l) && !/^\s*\|/.test(lines[i - 1] ?? "")).length;
+	const code = lines.some((l) => l.trimStart().startsWith("```"));
+	const longest = Math.max(0, ...lines.map((l) => l.length));
+	let w = DEFAULT_WIDTH.note;
+	if (images + tables >= 2) w = 560;
+	else if (images || tables || code || longest > 70) w = 480;
+	else if (markdown.length > 600) w = 360;
+	const height = noteHeightFor(markdown, w);
+	return height > NOTE_MAX_HEIGHT ? { w, h: NOTE_MAX_HEIGHT } : { w };
 }
 
 /**
@@ -259,15 +305,15 @@ function heightOf(b: Block): number {
  * just to the right of everything. For blocks nobody positioned by hand
  * (a note an agent wrote, a screenshot, a new container).
  */
-export function emptySpot(blocks: Block[], w = 280, h = 200): { x: number; y: number } {
+export function emptySpot(blocks: Block[], w = 280, h = 200, measure?: MeasureBlock): { x: number; y: number } {
 	const top = blocks.filter((b) => !b.parent);
 	if (top.length === 0) return { x: 60, y: 60 };
 	const gap = 28;
-	const hits = (x: number, y: number) => top.some((b) => x < b.x + b.w + gap && x + w + gap > b.x && y < b.y + heightOf(b) + gap && y + h + gap > b.y);
+	const hits = (x: number, y: number) => top.some((b) => x < b.x + b.w + gap && x + w + gap > b.x && y < b.y + heightOf(b, measure) + gap && y + h + gap > b.y);
 	const minX = Math.min(...top.map((b) => b.x));
 	const minY = Math.min(...top.map((b) => b.y));
 	const maxRight = Math.max(...top.map((b) => b.x + b.w));
-	const maxBottom = Math.max(...top.map((b) => b.y + heightOf(b)));
+	const maxBottom = Math.max(...top.map((b) => b.y + heightOf(b, measure)));
 	for (let y = minY; y + h <= maxBottom; y += 20) {
 		for (let x = minX; x + w <= maxRight; x += 20) if (!hits(x, y)) return { x, y };
 	}
@@ -275,12 +321,12 @@ export function emptySpot(blocks: Block[], w = 280, h = 200): { x: number; y: nu
 }
 
 /** A free spot for a block beside `anchor` (to its right, moving down), or `emptySpot` when that column is full or the anchor sits in a group. */
-export function spotBeside(blocks: Block[], anchor: Block, w = 280, h = 200): { x: number; y: number } {
-	if (anchor.parent) return emptySpot(blocks, w, h);
+export function spotBeside(blocks: Block[], anchor: Block, w = 280, h = 200, measure?: MeasureBlock): { x: number; y: number } {
+	if (anchor.parent) return emptySpot(blocks, w, h, measure);
 	const top = blocks.filter((b) => !b.parent);
 	const gap = 28;
-	const hits = (x: number, y: number) => top.some((b) => x < b.x + b.w + gap && x + w + gap > b.x && y < b.y + heightOf(b) + gap && y + h + gap > b.y);
+	const hits = (x: number, y: number) => top.some((b) => x < b.x + b.w + gap && x + w + gap > b.x && y < b.y + heightOf(b, measure) + gap && y + h + gap > b.y);
 	const x = anchor.x + anchor.w + 40;
 	for (let y = anchor.y + 20; y < anchor.y + 2020; y += 20) if (!hits(x, y)) return { x, y };
-	return emptySpot(blocks, w, h);
+	return emptySpot(blocks, w, h, measure);
 }

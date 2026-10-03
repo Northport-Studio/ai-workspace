@@ -18,7 +18,7 @@
 		canvas = state;
 		const release = untrack(() => {
 			session.setView("canvas");
-			return session.bindCanvas({ select: (ids) => state.select(ids), titleOf: (block) => state.titleOf(block) });
+			return session.bindCanvas({ select: (ids) => state.select(ids), titleOf: (block) => state.titleOf(block), block: (id) => state.byId.get(id) });
 		});
 		return () => {
 			release();

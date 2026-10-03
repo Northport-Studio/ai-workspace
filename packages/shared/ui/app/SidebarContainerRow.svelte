@@ -15,8 +15,9 @@
 		done: { label: "DONE", tone: "green", stageIndex: 3 },
 	};
 
-	/** Label, tone and stage for a container status. */
-	export function containerStatusInfo(status: ContainerStatus): ContainerStatusInfo {
+	/** Label, tone and stage for a container status. `direct`: the project skips the spec, so while it is created it is being set up. */
+	export function containerStatusInfo(status: ContainerStatus, direct = false): ContainerStatusInfo {
+		if (status === "creating" && direct) return { ...STATUS.creating, label: "SETTING UP" };
 		return STATUS[status];
 	}
 </script>
@@ -30,6 +31,8 @@
 	interface Props {
 		title: string;
 		status: ContainerStatus;
+		/** The project skips the spec ("Start working →"): it reads SETTING UP while it is created. */
+		direct?: boolean;
 		agentRunning: boolean;
 		/** The agent is waiting on the user; replaces the status text. */
 		needsInput?: boolean;
@@ -64,6 +67,7 @@
 	let {
 		title,
 		status,
+		direct = false,
 		agentRunning,
 		needsInput = false,
 		additions,
@@ -82,7 +86,7 @@
 		dropActive = false,
 	}: Props = $props();
 
-	const info = $derived(containerStatusInfo(status));
+	const info = $derived(containerStatusInfo(status, direct));
 	const TONES = { accent: "text-accent-text", amber: "text-amber", green: "text-green" };
 
 	const total = $derived(progress ? Math.max(0, progress.total) : 0);

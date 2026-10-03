@@ -29,12 +29,12 @@ describe("chat context", () => {
 	});
 
 	test("selected blocks are listed with paths; notes are inlined; highlights set priority", () => {
-		const { doc, note, repo, ctx } = canvas();
+		const { doc, note, repo, ctx, inside } = canvas();
 		const built = buildContext(doc, [note.id, repo.id, ctx.id], (slug) => `repos/${slug}`);
 		expect(built.refs.map((r) => r.title)).toEqual(["Bulk select", "northport/atlas", "Billing rules"]);
-		expect(built.lines).toContain(`- NOTE “Bulk select” — canvas/${note.id}.md`);
+		expect(built.lines).toContain(`- NOTE “Bulk select” — canvas/${note.id}.md [block ${note.id}]`);
 		expect(built.lines).toContain("  - pay particular attention to src/Bar.tsx:3-9 — the bar to extend");
-		expect(built.lines).toContain("- LINK “Pricing” — https://example.com/pricing (in group “Billing rules”)");
+		expect(built.lines).toContain(`- LINK “Pricing” — https://example.com/pricing (in group “Billing rules”) [block ${inside.id}]`);
 		expect(built.notes[0]!.text).toContain("Select many assets.");
 	});
 
@@ -60,6 +60,8 @@ describe("prompts", () => {
 		expect(prompt).toContain("<message>\nSummarise these.\n</message>");
 		expect(prompt).toContain("```json chat-questions");
 		expect(prompt).toContain("Co-Authored-By");
+		// Work for a project is offered as a button, not as click-by-click instructions.
+		expect(prompt).toContain('"kind": "spec"');
 	});
 
 	test("an empty workspace's first message asks what to make; later messages do not", () => {
@@ -90,5 +92,6 @@ describe("prompts", () => {
 		}
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Hi" })).not.toContain("[[kind:target]]");
 		expect(work).toContain("tick it in spec.md");
+		for (const prompt of [draft, work]) expect(prompt).not.toContain('"kind": "spec"');
 	});
 });

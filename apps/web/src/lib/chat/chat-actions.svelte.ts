@@ -1,6 +1,6 @@
 /*
- * What the cards under an agent's reply do: send a suggestion to the people who build Yard, or lead to where the
- * missing piece is connected (and say so once it is). Also the card a person without an agent account sees when
+ * What the cards under an agent's reply do: send a suggestion to the people who build Yard, lead to where the
+ * missing piece is connected (and say so once it is), or open "Create spec" filled in with what the agent proposed. Also the card a person without an agent account sees when
  * a message is refused, and the send it asks about once an agent is connected.
  */
 import type { components } from "@yard/shared/client";
@@ -13,6 +13,7 @@ import type { AgentChoice, ChatController, ChatMessageDto } from "./chat.svelte.
 export type ChatAction = ChatMessageDto["actions"][number];
 export type ConnectAction = Extract<ChatAction, { kind: "connect" }>;
 export type ConnectTarget = ConnectAction["target"];
+export type SpecAction = Extract<ChatAction, { kind: "spec" }>;
 type OrgStorage = components["schemas"]["OrgStorage"];
 
 /** What the chat's cards need from the workspace they are in. Functions: the workspace loads after the sidebar is made. */
@@ -23,6 +24,12 @@ export interface ChatActionsHost {
 	runnerOnline(): boolean;
 	/** The person's agent accounts (the chat's model picker reads the same ones). */
 	accounts: AgentAccountsState;
+	/** A project's chat is shown: spec cards only make sense next to the workspace canvas. */
+	inProject(): boolean;
+	/** Opens "Create spec" filled in with a spec action; returns how many of its blocks the canvas does not have. */
+	proposeSpec(action: SpecAction): number;
+	/** Selects these blocks on the workspace canvas. */
+	selectOnCanvas(ids: string[]): void;
 }
 
 /** A suggestion as the person is editing it. */
@@ -77,6 +84,8 @@ export class ChatActionsState {
 	drafts = $state.raw<Record<string, FeedbackDraft>>({});
 	/** Offers turned into the suggestion form ("Not available yet — suggest it"), by action key. */
 	suggesting = $state.raw<Record<string, boolean>>({});
+	/** Blocks a spec card named that the canvas did not have when it was opened, by action key. */
+	missing = $state.raw<Record<string, number>>({});
 	/** The action key whose suggestion is being sent. */
 	sending = $state<string | null>(null);
 	/** Why a suggestion was not sent, by action key. */
@@ -205,6 +214,21 @@ export class ChatActionsState {
 		this.keyMenu = null;
 		this.connecting = provider;
 		this.accounts.startAdd(provider);
+	}
+
+	// ── Projects ────────────────────────────────────────────────────────
+
+	get inProject(): boolean {
+		return this.host.inProject();
+	}
+
+	/** "Create spec…" on a spec card: the dialog, filled in. */
+	openSpec(key: string, action: SpecAction): void {
+		this.missing = { ...this.missing, [key]: this.host.proposeSpec(action) };
+	}
+
+	selectOnCanvas(ids: string[]): void {
+		this.host.selectOnCanvas(ids);
 	}
 
 	// ── Suggestions ─────────────────────────────────────────────────────

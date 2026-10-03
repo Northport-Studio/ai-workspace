@@ -30,7 +30,7 @@ const CHAT_LOG_MS = 600;
 /** What the agent is doing, in the words the toolbar and the canvas block use. Null when it is idle. */
 export function agentLine(container: ContainerDto): string | null {
 	if (container.agentState !== "running") return null;
-	if (container.status === "creating") return "agent writing spec.md";
+	if (container.status === "creating") return container.flow === "direct" ? "setting up" : "agent writing spec.md";
 	if (container.status !== "ready") return "agent running";
 	const plan = container.plan;
 	if (plan.length === 0) return "agent running";
@@ -126,12 +126,12 @@ export class ContainersState {
 		if (!container) return null;
 		return {
 			status: container.status,
-			agentText: container.status === "creating" && container.agentState === "running" ? "agent writing spec" : agentLine(container),
+			agentText: container.status === "creating" && container.agentState === "running" ? (container.flow === "direct" ? "setting up" : "agent writing spec") : agentLine(container),
 			needsInput: container.agentState === "awaiting_input",
 			additions: container.additions,
 			deletions: container.deletions,
 			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
-			specLine: container.status === "creating" ? "Writing spec.md…" : container.criteria.total ? `spec.md · ${container.criteria.done}/${container.criteria.total} criteria` : "spec.md",
+			specLine: container.status === "creating" ? (container.flow === "direct" ? "Setting up…" : "Writing spec.md…") : container.flow === "direct" && !container.criteria.total ? "no spec" : container.criteria.total ? `spec.md · ${container.criteria.done}/${container.criteria.total} criteria` : "spec.md",
 		};
 	}
 

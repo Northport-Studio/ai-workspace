@@ -212,7 +212,7 @@ what is still open.
   prompt carries the conversation). Keeping the CLI's session files per
   chat and account would give agents their full tool history back.
 - **Spec review** — approve or reject each AI change to the spec.
-- **Chat** — renaming and closing chats (one chat per person, with tabs, is step 114; dictation, `/` commands and `@` files are step 160).
+- **Chat** — renaming and closing chats (one chat per person, with tabs, is step 114; dictation, `/` commands and `@` files are step 168).
 - **A closed project's own chat and files, read-only** — today a closed
   project shows a closed state with Reopen; its chat and files are reachable
   again only after reopening.
@@ -223,7 +223,7 @@ what is still open.
   held, applied after a history commit, and can be undone as a whole; a view
   of what they changed, block by block, would let a person keep some.
 - **Integrations** — Account → Integrations and Settings → Integrations
-  exist (step 161): a service connected with a person's or an
+  exist (step 169): a service connected with a person's or an
   organization's own key, sealed and checked with the service first, a
   person's key before the organization's. Mistral (dictation) is the first.
   Next on the same pages:

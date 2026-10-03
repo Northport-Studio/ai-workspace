@@ -54,7 +54,7 @@
 
 	onMount(() => void agent.load());
 
-	// The cards under agent replies (suggest it, connect what is missing), and connecting an agent right here.
+	// The cards under agent replies (suggest it, connect what is missing, create a project), and connecting an agent right here.
 	const actionsState = untrack(
 		() =>
 			new ChatActionsState({
@@ -63,6 +63,9 @@
 				orgSlug: () => session.orgSlug,
 				runnerOnline: () => session.runnerOnline,
 				accounts: agent.accounts,
+				inProject: () => !!session.chatScope,
+				proposeSpec: (action) => session.proposeSpec(action),
+				selectOnCanvas: (ids) => session.selectOnCanvas(ids),
 			}),
 	);
 	const canAct = $derived(workspace.role !== "viewer");
@@ -159,8 +162,12 @@
 		return (text: string) => {
 			const target = current?.resolve(text) ?? null;
 			if (target) return target.root === "" ? session.fileUrl(target.path, container) : null;
+			// An absolute path inside the box (what an agent passes to its tools): what follows `~/workspace/`, and the project's own directory, is the path here.
+			const home = /^(?:\/home\/[^/]+|~)\/workspace\/(.+)$/.exec(text)?.[1];
+			const local = home && container ? (home.startsWith(`${container}/`) ? home.slice(container.length + 1) : null) : home;
+			if (home && !local) return null;
 			// Not in the lists (ignored by git, or written a moment ago): a plain relative path is still read from the directory.
-			const path = text.replace(/^(\.\/)+/, "");
+			const path = (local ?? text).replace(/^(\.\/)+/, "");
 			return isWorkspacePath(path) && !path.startsWith("/") && !path.startsWith("~") && !path.split("/").includes("..") ? session.fileUrl(path, container) : null;
 		};
 	});

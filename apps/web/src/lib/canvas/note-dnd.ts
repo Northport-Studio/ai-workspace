@@ -261,6 +261,12 @@ export function noteFiles(canvas: CanvasState): EditorFiles {
 			url: (path) => canvas.host.fileUrl(path),
 			upload: (file, onProgress) => canvas.host.upload(file, onProgress),
 			failed: (name, err) => canvas.host.toast(`${name} could not be uploaded. ${(err as Error)?.message ?? ""}`.trim(), "error"),
+			codeHref: (repo, path, line) => {
+				const target = canvas.host.repoFile?.(repo, path, line);
+				if (!target) return { href: "", known: false };
+				// Known here: the project's worktree, or a repo block of this canvas (the workspace has it mounted).
+				return { href: target.href, known: target.worktree || canvas.blocks.some((b) => b.type === "repo" && b.slug === repo) };
+			},
 		};
 		hosts.set(canvas, files);
 	}

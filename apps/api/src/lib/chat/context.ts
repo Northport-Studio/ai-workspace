@@ -47,11 +47,13 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 		const noteText = block.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(id))) : null;
 		const title = noteText !== null ? titleFromMarkdown(noteText, "") || titleOf(block) : titleOf(block);
 		if (!whole && !block.parent) out.refs.push({ id, type: block.type, title });
+		// The id lets the agent name the block, e.g. in a spec action.
+		const tag = ` [block ${id}]`;
 		const inside = (block.parent ? ` (in group “${titleOf(byId.get(block.parent) ?? block)}”)` : "") + (block.pinned ? " (pinned: always relevant)" : "");
 		switch (block.type) {
 			case "note": {
 				const path = noteFilePath(block);
-				out.lines.push(`- ${KIND.note} “${title}” — ${path}${inside}`);
+				out.lines.push(`- ${KIND.note} “${title}” — ${path}${inside}${tag}`);
 				if (!whole || block.pinned) {
 					const text = noteText ?? "";
 					if (text.trim()) out.notes.push({ title, path, text: text.length > NOTE_LIMIT ? `${text.slice(0, NOTE_LIMIT)}\n…(truncated; read the file for the rest)` : text });
@@ -60,18 +62,18 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 			}
 			case "image":
 			case "file":
-				out.lines.push(`- ${KIND[block.type]} “${title}” — ${block.file}${inside}`);
+				out.lines.push(`- ${KIND[block.type]} “${title}” — ${block.file}${inside}${tag}`);
 				break;
 			case "link":
-				out.lines.push(`- ${KIND.link} “${title}” — ${block.url}${inside}`);
+				out.lines.push(`- ${KIND.link} “${title}” — ${block.url}${inside}${tag}`);
 				break;
 			case "repo": {
 				const dir = repoPath(block.slug);
 				if (dir === null) {
-					out.lines.push(`- ${KIND.repo} ${title} — ${MISSING}`);
+					out.lines.push(`- ${KIND.repo} ${title} — ${MISSING}${tag}`);
 					break;
 				}
-				out.lines.push(`- ${KIND.repo} ${title} — ${dir}/`);
+				out.lines.push(`- ${KIND.repo} ${title} — ${dir}/${tag}`);
 				for (const h of block.highlights) {
 					const where = h.kind === "lines" ? `${h.path}:${h.from}-${h.to}` : h.kind === "dir" ? `${h.path}/` : h.path;
 					out.lines.push(`  - pay particular attention to ${where}${h.note ? ` — ${h.note}` : ""}`);
@@ -80,19 +82,20 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 			}
 			case "code": {
 				const repo = all.find((b) => b.id === block.repoBlockId);
-				const dir = repo?.type === "repo" ? repoPath(repo.slug) : "repos";
+				// An excerpt a project's agent made names its repository itself.
+				const dir = repo?.type === "repo" ? repoPath(repo.slug) : block.repo ? repoPath(block.repo) : "repos";
 				if (dir === null) {
-					out.lines.push(`- ${KIND.code} ${block.path} in ${repo?.type === "repo" ? repo.title : "a repository"} — ${MISSING}`);
+					out.lines.push(`- ${KIND.code} ${block.path} in ${repo?.type === "repo" ? repo.title : (block.repo ?? "a repository")} — ${MISSING}${tag}`);
 					break;
 				}
-				out.lines.push(`- ${KIND.code} ${dir}/${block.path}${block.from ? ` lines ${block.from}-${block.to ?? block.from}` : ""}`);
+				out.lines.push(`- ${KIND.code} ${dir}/${block.path}${block.from ? ` lines ${block.from}-${block.to ?? block.from}` : ""}${tag}`);
 				break;
 			}
 			case "context":
-				out.lines.push(`- ${KIND.context} “${title}”${block.source ? ` (from ${block.source})` : ""}`);
+				out.lines.push(`- ${KIND.context} “${title}”${block.source ? ` (from ${block.source})` : ""}${tag}`);
 				break;
 			case "container":
-				out.lines.push(`- ${KIND.container} “${title}” — ~/${block.slug}/ (a task in progress; read spec.md there for what it covers)`);
+				out.lines.push(`- ${KIND.container} “${title}” — ~/${block.slug}/ (a task in progress; read spec.md there for what it covers)${tag}`);
 				break;
 		}
 	}

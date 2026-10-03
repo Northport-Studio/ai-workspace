@@ -108,9 +108,9 @@ offline, the chat is read-only.
 ## Replies
 
 A reply shows the agent's text and, folded underneath, the steps it took
-(files read and changed, commands run) and its plan. File names in a reply
-that exist in the workspace open in [Files](files.md), at the line when one
-is given.
+(files read and changed, commands run) and its plan. When the agent looked
+at a picture, its step shows that picture. File names in a reply that exist
+in the workspace open in [Files](files.md), at the line when one is given.
 
 If your agent account was signed out, the reply says so with **Sign in
 again**.
@@ -130,6 +130,13 @@ An agent can also end with an action card:
   sends a feature request to the people who run Yard. The same goes for an
   integration Yard does not have yet ("Suggest it"). See
   [feedback](feedback.md).
+- **Create spec** cards come from the workspace agent when the work needs
+  a project, for example a change to a repository. **Select on canvas**
+  selects the blocks it names; **Create spec…** opens the Create spec
+  dialog already filled in with its instructions, those blocks, the
+  repositories to work in and any files to attach. Check it and choose
+  **Create project**. A block that is no longer on the canvas is left out,
+  and the card says so.
 
 ## Keeping a conversation
 

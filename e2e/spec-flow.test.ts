@@ -68,7 +68,9 @@ async function unfoldClosed(page: Page) {
 	await closedSection(page).waitFor(T);
 	if ((await closedSection(page).getAttribute("data-closed-section")) !== "open") await closedSection(page).getByRole("button").click();
 }
-const stage = (page: Page) => page.locator("header [aria-current='step']").innerText();
+/** The project's stage (Explore, Draft, Working, Done), as its sidebar row's status says. */
+const STAGE_NAME: Record<string, string> = { creating: "Explore", draft: "Draft", ready: "Working", done: "Done" };
+const stage = async (page: Page, slug: string) => STAGE_NAME[(await row(page, slug).getAttribute("data-status")) ?? ""] ?? "";
 const specAction = (page: Page, label: string) => page.locator("[data-spec-actions]").getByRole("button", { name: label });
 const specEditor = (page: Page) => page.locator("[data-spec-editor]");
 const CTR_CANVAS = "[data-container-canvas] [data-canvas-layer]";
@@ -172,7 +174,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			const spec = await specEditor(alex).innerText();
 			expect(spec).toContain("Acceptance criteria");
 			expect(spec).toContain("Context used");
-			expect(await stage(alex)).toContain("Draft");
+			expect(await stage(alex, slugA)).toContain("Draft");
 			expect(await alex.locator("header").innerText()).toContain(TITLE_A);
 			expect(await row(alex, slugA).innerText()).toContain("DRAFT");
 			// The two selected blocks are cards on the container's canvas; its worktree is in the toolbar.
@@ -293,7 +295,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 	);
 
 	test(
-		"Start working: the plan advances, criteria fill, row and stage say Working, and it ends in Done with commits",
+		"Start working: the plan advances, criteria fill, the row says Working, and it ends in Done with commits",
 		journey("spec-start-done", pages, async () => {
 			await alex.locator("[data-spec-pane]").waitFor(T);
 			// Everything the page shows on the way, sampled faster than the scripted agent moves.
@@ -302,7 +304,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 				(window as unknown as { __seen: typeof seen }).__seen = seen;
 				const sample = () => {
 					seen.row.add(document.querySelector(`[data-container-row="${slug}"]`)?.textContent?.match(/WRITING SPEC|DRAFT|WORKING|DONE|needs input/)?.[0] ?? "");
-					seen.stage.add(document.querySelector("header [aria-current='step']")?.textContent?.trim() ?? "");
+					seen.stage.add(({ creating: "Explore", draft: "Draft", ready: "Working", done: "Done" } as Record<string, string>)[document.querySelector(`[data-container-row="${slug}"]`)?.getAttribute("data-status") ?? ""] ?? "");
 					seen.plan.add(document.querySelector("[data-plan-card]")?.textContent?.match(/(\d+\/\d+) steps/)?.[1] ?? "");
 					seen.criteria.add(document.querySelector("[data-criteria]")?.getAttribute("data-criteria") ?? "");
 					seen.agent.add(document.querySelector("[data-view='container']")?.textContent?.match(/agent running · step \d+\/\d+/)?.[0] ?? "");
@@ -330,7 +332,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			const [finished, total] = plan.match(/(\d+)\/(\d+) steps/)!.slice(1).map(Number);
 			expect(finished).toBe(total!);
 			expect(total).toBeGreaterThanOrEqual(4);
-			expect(await stage(alex)).toContain("Done");
+			expect(await stage(alex, slugA)).toContain("Done");
 			expect(await row(alex, slugA).innerText()).toContain("DONE");
 			await specAction(alex, "Push changes").waitFor(T);
 			// The agent ticked the criteria in the document people are looking at.
@@ -574,7 +576,7 @@ describe("the other ways a project can go", () => {
 			await specAction(alex, "Start working →").click();
 			await alex.waitForSelector("[data-view='container'][data-container-status='ready'][data-container-agent='running']", T);
 			await alex.locator("[data-spec-actions]").filter({ hasText: "Agent working" }).waitFor(T);
-			expect(await stage(alex)).toContain("Working");
+			expect(await stage(alex, slugB)).toContain("Working");
 			expect(await row(alex, slugB).innerText()).toContain("WORKING");
 			expect(await alex.locator("[data-view='container']").innerText()).toContain("agent running");
 
@@ -592,7 +594,7 @@ describe("the other ways a project can go", () => {
 			await specAction(alex, "Stop").click();
 			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
 			await specAction(alex, "Start working →").waitFor(T);
-			expect(await stage(alex)).toContain("Draft");
+			expect(await stage(alex, slugB)).toContain("Draft");
 			expect(await row(alex, slugB).innerText()).toContain("DRAFT");
 			const stopped = await containerOf(idB);
 			expect(stopped.status).toBe("draft");
@@ -1297,7 +1299,7 @@ describe("a project without a repository, and a project started from another pro
 			await alex.goto(`${wsUrl}/c/${source.slug}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector("[data-view='container'][data-container-status='done']", T);
 			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
-			expect(await stage(alex)).toBe("Done");
+			expect(await stage(alex, source.slug)).toBe("Done");
 			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
 
 			// The project page's canvas bar can still start one.
@@ -1324,7 +1326,7 @@ describe("a project without a repository, and a project started from another pro
 			// Back on the finished project: the sidebar's + New starts one too, from instructions alone.
 			await alex.goto(`${wsUrl}/c/${source.slug}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector("[data-view='container'][data-container-status='done']", T);
-			expect(await stage(alex)).toBe("Done");
+			expect(await stage(alex, source.slug)).toBe("Done");
 			await alex.locator("[data-sidebar='left']").getByRole("button", { name: "New project" }).click();
 			await dialog.waitFor(T);
 			await dialog.locator("textarea").fill("Sidebar project. Start fresh.");

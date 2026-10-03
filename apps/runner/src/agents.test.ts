@@ -534,6 +534,26 @@ describe("containers", () => {
 		await alex.json(`/v1/workspaces/${wsId}/repos/${atlasId}/branch`, { method: "PUT", json: { branch: "main" } });
 	}, 90_000);
 
+	test("Start working right away: no spec is drafted, the agent works from the instructions and the project ends done", async () => {
+		events.length = 0;
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Fix the typo in the header", flow: "direct", blockIds: [noteId], repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		expect(made).toMatchObject({ status: "creating", flow: "direct" });
+		await until(async () => (await container(made.id)).status === "done", 40_000, "the direct run");
+		const done = await container(made.id);
+		expect(done).toMatchObject({ status: "done", agentState: "idle", flow: "direct" });
+		expect(done.plan.every((t) => t.status === "completed")).toBe(true);
+		// It went from setup straight to work: never a draft.
+		const stages = events.filter((e) => e.name === "container.status" && (e.payload as { containerId: string }).containerId === made.id).map((e) => (e.payload as { status: string }).status);
+		expect(stages).toEqual(expect.arrayContaining(["creating", "ready", "done"]));
+		expect(stages).not.toContain("draft");
+		const chat = await chatOf(alex, done.chatId);
+		expect(chat.messages.map((m) => m.role)).toEqual(["user", "agent"]);
+		expect(chat.messages[0]!.text).toBe("Fix the typo in the header");
+		expect(await rooms().read(docIds.container(wsId, made.slug), runner.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)))).toBe("");
+		expect(await git(join(dir(made.slug), "atlas"), "log", "-1", "--format=%s")).toStartWith("Implement");
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 90_000);
+
 	test("an account the provider rejects is marked expired, and the chat says so", async () => {
 		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
 		await say(alex, chat.id, "@@authfail");

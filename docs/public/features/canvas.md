@@ -90,6 +90,9 @@ or that the whole canvas will be used when nothing is.
   [group](groups-and-contexts.md).
 - **Create spec →** starts a project from the selection. See
   [projects and specs](projects-and-specs.md).
+- **Start working →** starts a project that skips the spec: the agent goes
+  straight to work. See
+  [start without a spec](projects-and-specs.md#start-without-a-spec).
 
 ## Copying and deleting
 

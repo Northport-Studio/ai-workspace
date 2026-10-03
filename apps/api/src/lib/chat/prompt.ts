@@ -42,6 +42,19 @@ const ACTIONS = `If you are asked for something you cannot do here — a capabil
 - "connect" offers to connect what is missing: { "kind": "connect", "target": "agent" | "github" | "storage" | "runner" | "integration", "label": "Connect GitHub", "integration": "luma" (only for "integration") }. Use it when the missing piece is a connection the person can make, e.g. GitHub for a private repository, storage for backups.
 Offer at most two actions, and only when they help.`;
 
+/** Workspace turns only: work for a project is offered as a filled-in "Create spec" (a `spec` chat action). */
+const SPEC_ACTION = `# Handing work to a project
+
+When something needs a change to a repository (or any work that belongs in a project), do not tell people which blocks to select and which button to press. Say in a sentence why it needs a project, then offer it in a chat-actions block (one block per reply: put any other action in the same list):
+
+\`\`\`json chat-actions
+[{ "kind": "spec", "title": "Add the Yard logo to assets/", "instructions": "…", "blocks": ["<block id>"], "repos": ["<slug under repos/>"], "files": ["uploads/<file>"] }]
+\`\`\`
+
+- "instructions" is what the project should do, concrete: target paths, names, constraints. It becomes the project's first request.
+- "blocks" are the ids shown as [block …] in the context list (or the file names in .yard/canvas/); "repos" the directory names under repos/ to work in; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
+- People see a card with "Select on canvas" and "Create spec…", which opens the dialog filled in; they review it and create the project.`;
+
 const RULES = `- Do not add Co-Authored-By trailers or any tool attribution to commits, pull requests or files.
 - Do not push, and do not open pull requests: people do that from Yard once they have reviewed the work.
 - Never print tokens, keys or the contents of credential files.
@@ -54,14 +67,24 @@ const TOOLS = `# Seeing your work
 - Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.
 - Keep what you make a picture or file from (the HTML behind a mockup, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.`;
 
-/** Workspace turns only: the canvas tool (`docker/box/yard-canvas.ts`). Projects have no repository blocks to link to. */
-const CANVAS = `# Bringing repository files onto the canvas
+/** The canvas tool (`docker/box/yard-canvas.ts`), in the workspace and in a project: it changes the canvas of the directory it runs in. */
+const CANVAS = `# Putting things on the canvas
 
 When asked to extract, pull out, show or bring a file (or some lines of it) from a repository onto the canvas, do not read it and copy it into a note. Run:
 
-- \`yard-canvas extract <repo> <path> [--lines 10-40]\` — \`<repo>\` is the directory name under repos/, \`<path>\` the file inside it. It adds a read-only code block linked to that repository's block and prints its id. Find the path with \`ls\` or \`rg --files\` first if you are not sure of it.
+- \`yard-canvas extract <repo> <path> [--lines 10-40]\` — \`<repo>\` is the repository's directory (under repos/ in the workspace, in the task directory in a project), \`<path>\` the file inside it. It adds a read-only code block linked to that repository and prints its id. Find the path with \`ls\` or \`rg --files\` first if you are not sure of it.
 
-Write a note in canvas/ only for material of your own (a summary, an analysis); when it is about a repository file, extract the file too.`;
+Write a note in canvas/ only for material of your own (a summary, an analysis); when it is about a repository file, extract the file too.
+
+Lay out what you add so it reads well:
+
+- \`yard-canvas size <target> <W>[x<H>]\` — a note opens sized for its text; resize when it should be wider or taller (about 480–560 wide for notes with pictures or tables, about 280 for a short note).
+- \`yard-canvas group "<title>" <target>... [--into <group id>]\` — gather what belongs together (the notes, excerpts and pictures of one topic) into one titled group, one group per topic. Write the notes first: a new note appears on the canvas within a few seconds, so if a target is not found yet, wait a moment and run it again.
+- \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups and sizes.
+
+A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's file (\`uploads/<name>.png\`).
+
+In a note, name a repository file as \`[[code:<repo>/<path>]](<file name>)\` (or \`[[code:<repo>/<path>#L10-40]](…)\` for some lines), inside a sentence or alone on a line, not as inline code: it then opens in the right checkout, the project's worktree when there is one, else the workspace's read-only clone. \`<repo>\` is the repository's directory name, \`<path>\` the path inside it.`;
 
 /** The first message in a workspace whose canvas is empty. */
 const FIRST = `# A new, empty workspace
@@ -75,6 +98,7 @@ spec.md points at things instead of copying them, with \`[[kind:target]](label)\
 - \`[[image:<path>]](…)\` and \`[[file:<path>]](…)\` — the file at that path in this directory (what people attach is under uploads/). Look at a referenced image before you rely on it.
 - \`[[block:<id>]](…)\` — a block of this task's canvas. \`.yard/canvas/<id>.json\` says what it is (a note, a context, a code excerpt with its repository, path and lines); a note's text is \`canvas/<id>.md\` unless that file names another.
 - \`[[repo:<slug>]](…)\` — the repository checked out at \`<slug>/\` in this directory.
+- \`[[code:<slug>/<path>]](…)\` and \`[[code:<slug>/<path>#L10-40]](…)\` — a file (or some lines of it) of that repository: \`<slug>/<path>\` here.
 - \`[[link:<url>]](…)\` — a web address.
 
 When you edit spec.md keep references exactly as they are written. To point at something yourself, write one in the same form.`;
@@ -112,7 +136,7 @@ ${repos}
 
 # Rules
 
-- Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec”.
+- Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec” or “Start working”: offer it as a spec action (below).
 - Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
 - In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
 ${RULES}`;
@@ -130,7 +154,7 @@ function containerLayout(input: PromptInput): string {
 
 You are the agent for the project “${c.title}” in the Yard workspace “${input.workspaceName}”, running inside the project's own isolated container. Your working directory is the task directory, \`~/workspace/${c.slug}\`; all paths below are relative to it.
 
-- spec.md — the specification for this task. People edit it live while you work; re-read it rather than relying on memory.
+- spec.md — the specification for this task, empty when the project started without one. People edit it live while you work; re-read it rather than relying on memory.
 - canvas/ — notes and cards linked to this task, one Markdown file each.
 - uploads/ and .yard/attachments/ — files people attached.
 ${lines.length ? lines.join("\n") : "- (no repositories are attached to this task)"}
@@ -148,7 +172,7 @@ export function buildPrompt(input: PromptInput): string {
 	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
 	const context = contextSection(input.context, input.attachments, whole);
 	const history = historySection(input.history);
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, CANVAS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS, SPEC_ACTION];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now
@@ -178,22 +202,25 @@ ${QUESTIONS}`);
 	}
 
 	if (input.mode === "implement") {
+		// A project started without a spec is worked on from its instructions alone.
+		const specless = !input.container!.spec.trim();
+		const criteria = specless ? "" : "\n- Work through the acceptance criteria. When one is met, tick it in spec.md (`- [x]`).";
 		parts.push(`# What to do now
 
-Implement \`spec.md\` in the worktrees.
+${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
 
-- Keep a to-do list of your plan and update it as you go: it is shown to the team as your progress.
-- Work through the acceptance criteria. When one is met, tick it in spec.md (\`- [x]\`).
+- Keep a to-do list of your plan and update it as you go: it is shown to the team as your progress.${criteria}
 - Commit in each worktree as you complete a step, with a clear message. Leave nothing uncommitted when you finish.
 - Run the project's tests and linters where they exist, and fix what you broke.
 - When everything is done, finish with a short summary: what changed in each repository and anything a reviewer should look at.
 
 ${QUESTIONS}`);
-		parts.push(`<spec>\n${input.container!.spec.trim() || "(spec.md is empty; work from the instructions below)"}\n</spec>`);
-		if (!input.container!.spec.trim()) parts.push(`<instructions>\n${input.container!.instructions.trim()}\n</instructions>`);
+		if (specless) parts.push(`<instructions>\n${input.container!.instructions.trim()}\n</instructions>`);
+		else parts.push(`<spec>\n${input.container!.spec.trim()}\n</spec>`);
 		if (context) parts.push(context);
 		if (history) parts.push(history);
-		if (input.message.trim()) parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
+		// A project started without a spec sends its instructions as the first message: they are listed above already.
+		if (input.message.trim() && !(specless && input.message.trim() === input.container!.instructions.trim())) parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
 		return parts.join("\n\n");
 	}
 

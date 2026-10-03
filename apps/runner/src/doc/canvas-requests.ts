@@ -1,25 +1,47 @@
 /**
  * Requests the in-box `yard-canvas` tool (`docker/box/yard-canvas.ts`) leaves
- * in `.yard/run/canvas/` for the runner to apply to the workspace canvas. The
- * box writes them, so they are untrusted: checked here before any field
- * becomes part of a path. The runner answers each with `<name>.result.json`.
+ * in `.yard/run/canvas/` for the runner to apply to the canvas of that
+ * directory (the workspace, or a project). The box writes them, so they are
+ * untrusted: checked here before any field becomes part of a path or names a
+ * block. The runner answers each with `<name>.result.json`.
  */
-import { BlockPath } from "@yard/shared/canvas";
+import { BlockId, BlockPath, NoteFile } from "@yard/shared/canvas";
 import { z } from "zod";
 
 export const CANVAS_REQUEST_DIR = ".yard/run/canvas";
 export const RequestName = /^[A-Za-z0-9_-]{1,64}\.json$/;
 
-export const CanvasRequest = z
+/** A block, by its id, by its note's file (`canvas/<name>.md`) or by the file it shows (`uploads/…`). */
+export const RequestTarget = z.union([BlockId, NoteFile, BlockPath.refine((p) => p !== "", "a path is required")]);
+
+const Extract = z
 	.object({
 		op: z.literal("extract"),
-		/** The repository's directory under `repos/`, as the prompt lists it. */
+		/** The repository's directory: under `repos/` in the workspace, in the project directory in a project. */
 		repo: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/).refine((r) => r !== "." && r !== "..", "not a repository"),
 		path: BlockPath.refine((p) => p !== "", "a path is required"),
 		from: z.number().int().positive().optional(),
 		to: z.number().int().positive().optional(),
 	})
 	.refine((r) => r.from === undefined || r.to === undefined || r.to >= r.from, "to must not be before from");
+
+/** Gives a block a size; without `h` it is as tall as its content again. */
+const Size = z.object({
+	op: z.literal("size"),
+	target: RequestTarget,
+	w: z.number().int().min(120).max(1600),
+	h: z.number().int().min(80).max(1600).optional(),
+});
+
+/** Gathers blocks into a new titled group, or `into` an existing one. */
+const Group = z.object({
+	op: z.literal("group"),
+	title: z.string().trim().min(1).max(80),
+	targets: z.array(RequestTarget).min(1).max(40),
+	into: BlockId.optional(),
+});
+
+export const CanvasRequest = z.union([Extract, Size, Group]);
 export type CanvasRequest = z.infer<typeof CanvasRequest>;
 
-export type CanvasResult = { ok: true; blockId: string; existing: boolean } | { ok: false; error: string };
+export type CanvasResult = { ok: true; blockId: string; existing?: boolean; moved?: number } | { ok: false; error: string };

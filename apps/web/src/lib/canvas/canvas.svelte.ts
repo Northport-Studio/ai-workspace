@@ -1,3 +1,4 @@
+import { goto } from "$app/navigation";
 import { untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import * as Y from "yjs";
@@ -1456,6 +1457,12 @@ export class CanvasState {
 	openRepo(blockId: string): void {
 		const block = this.byId.get(blockId);
 		const repo = block?.type === "code" ? this.byId.get(block.repoBlockId) : block;
+		// An excerpt a project's agent made has no repo block: its file opens in the Files view of that checkout.
+		if (repo?.type !== "repo" && block?.type === "code" && block.repo) {
+			const target = this.host.repoFile?.(block.repo, block.path, block.from);
+			if (target) void goto(target.href);
+			return;
+		}
 		if (repo?.type !== "repo") return;
 		if (!repo.parent) this.select([repo.id]);
 		this.expandedId = repo.id;

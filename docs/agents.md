@@ -123,8 +123,10 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
 - rules: never touch `~/repos`, no attribution trailers, do not push or
   open pull requests, never print secrets;
 - how to take screenshots of its own work (`yard-shot`);
-- in a workspace, how to put a repository file on the canvas as a linked
-  code block (`yard-canvas extract`) instead of copying it into a note;
+- in a workspace and in a project, how to put a repository file on the
+  canvas as a linked code block (`yard-canvas extract`) instead of copying it
+  into a note, and how to lay out what it adds: `yard-canvas size`,
+  `yard-canvas group` (one titled group per topic) and `yard-canvas list`;
 - the selected blocks (with note text inlined) or, with nothing selected,
   a listing of the whole canvas; repository highlights as "pay particular
   attention to";
@@ -153,14 +155,14 @@ Code, routes and the API call it a `container`.
 
 | Status | Shown as | What is happening |
 | --- | --- | --- |
-| `creating` | Writing spec | The runner builds the project; the agent drafts `spec.md` |
+| `creating` | Writing spec (Setting up, without a spec) | The runner builds the project; the agent drafts `spec.md`, or nothing yet for a project that skips the spec |
 | `draft` | Draft | People and the agent refine the spec |
 | `ready` | Working | The agent implements the spec |
 | `done` | Done | Review, push, pull requests |
 
 `agent_state` (`idle`, `running`, `awaiting_input`, `error`) says what the
 agent is doing within a status. The only status changes that exist are
-`creating → draft`, `draft → ready`, `ready → draft` (Stop), `ready → done`
+`creating → draft | ready`, `draft → ready`, `ready → draft` (Stop), `ready → done`
 and `done → ready | draft`; anything else is refused
 (`apps/api/src/lib/containers.ts`).
 
@@ -171,6 +173,13 @@ and `done → ready | draft`; anything else is refused
   project's own canvas too: blocks linked from the workspace go by their
   workspace id, blocks made in that project are copied to the workspace
   canvas first (`sync-back`, same id), and the new project links them.
+- **Start working →** (beside Create spec, or "Start right away" in its
+  dialog) makes a project with `flow: "direct"`: it is set up the same way
+  but skips the spec. When the worktrees are ready it goes `creating →
+  ready` and runs an `implement` turn in the creator's chat, with the
+  instructions as their first message; the implement prompt works from the
+  instructions while `spec.md` is empty. Stop returns it to draft like any
+  other, where a spec can still be written.
 - The conversation goes on the canvas when someone asks for it: **Add chat
   log to canvas** in the chat's header, the project's menu or its sidebar
   row (`POST /v1/containers/{id}/chat-log-block`, once per project).

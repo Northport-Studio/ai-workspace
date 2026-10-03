@@ -40,7 +40,7 @@ import { BlockId, BlockPath } from "../canvas/model.ts";
  * is. There is ONE markdown form for all of them:
  *
  *   reference := "[[" kind ":" target "]](" label ")"
- *   kind      := "image" | "file" | "link" | "block" | "repo"
+ *   kind      := "image" | "file" | "link" | "block" | "repo" | "code"
  *   target    := one or more characters, none of them "]" or white space
  *   label     := text on the same line. "\\", "\(" and "\)" stand for a
  *                backslash and the two brackets; brackets that are not
@@ -57,6 +57,13 @@ import { BlockId, BlockPath } from "../canvas/model.ts";
  *       id. Its text is `canvas/<id>.md`, its metadata `.yard/canvas/<id>.json`.
  *   [[repo:atlas]](northport/atlas)
  *       A repository, by the name of its directory.
+ *   [[code:atlas/src/app.css#L10-40]](app.css)
+ *       A file of a repository (optionally some of its lines), by the
+ *       repository's directory name and the path inside it. It opens the
+ *       project's own worktree of that repository when the document is in
+ *       a project that has one, else the workspace's read-only clone. The
+ *       path is percent-encoded like an attachment's; `#L10` or `#L10-40`
+ *       after it is the lines.
  *
  * The label is what a person reads (and what an agent reading the plain
  * text reads); the target is what is opened. Two nodes hold the form:
@@ -68,7 +75,8 @@ import { BlockId, BlockPath } from "../canvas/model.ts";
  * The form cannot be an ordinary link: `[[` never opens one. Reading is as
  * strict as for attachments. The target is checked by its kind: a path by
  * the rules of `BlockPath` (after percent-decoding), a web address by
- * `isWebUrl`, a block id by `BlockId`, a repository by `isRepoSlug`. Anything
+ * `isWebUrl`, a block id by `BlockId`, a repository by `isRepoSlug`, a
+ * repository file by `parseCodeTarget`. Anything
  * that fails, an unknown kind, or a label that does not close stays literal
  * text. A paragraph that is nothing but one mention reads back as a card;
  * the parser never produces that paragraph, so text → document → text is
@@ -94,7 +102,7 @@ export function isWebUrl(value: unknown): value is string {
 	}
 }
 
-export const REFERENCE_KINDS = ["image", "file", "link", "block", "repo"] as const;
+export const REFERENCE_KINDS = ["image", "file", "link", "block", "repo", "code"] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 /** The two nodes a reference can be: a card of its own, or a chip in the text. */
 export const REFERENCE_TYPES = ["reference", "mention"] as const;
@@ -102,7 +110,7 @@ export const REFERENCE_TYPES = ["reference", "mention"] as const;
 /** What a reference says: the kind of thing, where it is, and what it is called. */
 export interface Reference {
 	kind: ReferenceKind;
-	/** A path, a web address, a block id or a repository's directory name, by `kind`. */
+	/** A path, a web address, a block id, a repository's directory name or `<repo>/<path>[#L<from>[-<to>]]`, by `kind`. */
 	target: string;
 	title: string;
 }
@@ -111,6 +119,36 @@ const REPO_SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
 /** The name of a repository's directory (`repos/<slug>`, `<container>/<slug>`): the pattern the runner accepts. */
 export const isRepoSlug = (value: unknown): value is string => typeof value === "string" && REPO_SLUG.test(value) && !value.includes("..");
+
+/** What a `code` reference points at: a repository by its directory name, a path inside it, and maybe some lines. */
+export interface CodeTarget {
+	repo: string;
+	path: string;
+	from?: number;
+	to?: number;
+}
+
+const LINES = /#L(\d+)(?:-(\d+))?$/;
+
+/** A `code` reference's target, read: null when any part of it is not allowed. */
+export function parseCodeTarget(target: unknown): CodeTarget | null {
+	if (typeof target !== "string") return null;
+	const lines = LINES.exec(target);
+	const rest = lines ? target.slice(0, lines.index) : target;
+	const slash = rest.indexOf("/");
+	if (slash < 1) return null;
+	const repo = rest.slice(0, slash);
+	const path = rest.slice(slash + 1);
+	if (!isRepoSlug(repo) || !isWorkspacePath(path)) return null;
+	if (!lines) return { repo, path };
+	const from = Number(lines[1]);
+	const to = lines[2] === undefined ? undefined : Number(lines[2]);
+	if (!Number.isSafeInteger(from) || from < 1 || (to !== undefined && (!Number.isSafeInteger(to) || to < from))) return null;
+	return to === undefined ? { repo, path, from } : { repo, path, from, to };
+}
+
+/** The target of a `code` reference to this file (and lines). */
+export const codeTarget = ({ repo, path, from, to }: CodeTarget): string => `${repo}/${path}${from ? `#L${from}${to && to !== from ? `-${to}` : ""}` : ""}`;
 
 export const isReferenceKind = (value: unknown): value is ReferenceKind => typeof value === "string" && (REFERENCE_KINDS as readonly string[]).includes(value);
 
@@ -126,6 +164,8 @@ export function isReferenceTarget(kind: unknown, target: unknown): target is str
 			return BlockId.safeParse(target).success;
 		case "repo":
 			return isRepoSlug(target);
+		case "code":
+			return parseCodeTarget(target) !== null;
 		default:
 			return false;
 	}
@@ -142,7 +182,7 @@ export function referenceOf(node: { type: { name: string }; attrs: Record<string
 export const referenceLabel = (ref: { kind?: unknown; target?: unknown; title?: unknown }): string => {
 	const title = typeof ref.title === "string" ? ref.title.trim() : "";
 	const target = typeof ref.target === "string" ? ref.target : "";
-	return title || (ref.kind === "image" || ref.kind === "file" ? baseName(target) : target) || "Reference";
+	return title || (ref.kind === "image" || ref.kind === "file" ? baseName(target) : ref.kind === "code" ? baseName(parseCodeTarget(target)?.path ?? target) : target) || "Reference";
 };
 
 /** Last segment of a path: the name shown for an attachment without a title. */

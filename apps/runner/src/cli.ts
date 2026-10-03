@@ -2,7 +2,7 @@
 import { chmodSync, closeSync, existsSync, openSync, readSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
-import { ensureBoxImage } from "./box/image.ts";
+import { ensureBoxImage, looksRemote } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { directToolsDir, isRoot, loadConfig, type RunnerConfig } from "./config.ts";
 import { hostExec } from "./exec.ts";
@@ -283,6 +283,21 @@ async function setup(config: RunnerConfig, force: boolean): Promise<boolean> {
 	}
 }
 
+/**
+ * After an update the executable carries a newer box context than the image on this machine was built from (a tool
+ * agents are told to use may be missing from it). Builds it again in the background; boxes started afterwards use it.
+ * A registry image is left as published, and a GPU image is rebuilt only by `yard runner setup --rebuild`.
+ */
+async function refreshBoxImage(config: RunnerConfig): Promise<void> {
+	if (looksRemote(config.boxImage) || config.boxImage.endsWith(":gpu")) return;
+	try {
+		const result = await ensureBoxImage({ image: config.boxImage, contextDir: join(config.dataDir, "box"), exec: hostExec, onLine: (line) => log.info("box_image", { line }) });
+		if (result === "built") log.info("box_image_rebuilt", { image: config.boxImage, note: "boxes started from now on use the new image" });
+	} catch (err) {
+		log.warn("box_image_rebuild_failed", { image: config.boxImage, error: err instanceof Error ? err.message : String(err) });
+	}
+}
+
 const UPDATE_CHECK_EVERY_MS = 6 * 3600_000;
 /** How often a service that found another runner holding this machine looks again. */
 const LOCK_RETRY_MS = 5_000;
@@ -378,6 +393,7 @@ async function start(config: RunnerConfig): Promise<number> {
 	const runner = new Runner(config);
 	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
 	if (config.mode === "direct") log.warn("not_containerized", { note: "direct mode: workspaces run as processes on this machine" });
+	else if (config.driver === "docker") void refreshBoxImage(config);
 
 	// A Mac that idles to sleep drops the link and every workspace with it. The assertion ends with this process.
 	if (process.platform === "darwin" && config.keepAwake) {

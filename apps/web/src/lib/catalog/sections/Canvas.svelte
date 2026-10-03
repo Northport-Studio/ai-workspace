@@ -878,9 +878,10 @@
 	{/if}
 </Demo>
 
-<Demo name="SelectionBar" note="nothing selected (whole canvas), empty canvas, one block with “Link to project ▾”, many blocks (truncated, with Link and Group), its menu open, disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
+<Demo name="SelectionBar" note="nothing selected (whole canvas), empty canvas, with “Start working →” (a project that skips the spec), one block with “Link to project ▾”, many blocks (truncated, with Link and Group), its menu open, disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
 	<SelectionBar count={0} total={9} summary="No selection · uses every block" oncreate={() => (lastAction = "create spec from the whole canvas")} />
 	<SelectionBar count={0} summary="Start from instructions alone" oncreate={() => (lastAction = "create spec")} />
+	<SelectionBar count={2} summary="Header typo, UI rules" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "start working")} />
 	<SelectionBar count={1} summary="hannah-sketch.png" actions={[{ id: "link", label: "Link to project", menu: true }]} onaction={(id) => (lastAction = `selection: ${id}`)} oncreate={() => (lastAction = "create spec")} />
 	<SelectionBar
 		count={4}

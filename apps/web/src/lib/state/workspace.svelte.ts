@@ -41,9 +41,13 @@ export interface SessionUser {
 export interface CanvasBinding {
 	select(ids: string[]): void;
 	titleOf(block: Block): string;
+	/** The block with this id on that canvas, if it has one. */
+	block(id: string): Block | undefined;
 }
 
 type MountedRepo = { repoId: string; slug: string; title: string; branch: string };
+/** How a new project starts: a spec first, or straight to work. */
+export type ContainerFlow = components["schemas"]["Container"]["flow"];
 
 /** What the "Create spec" dialog starts from. */
 export interface SpecRequest {
@@ -55,8 +59,14 @@ export interface SpecRequest {
 	from?: { id: string; slug: string; title: string } | null;
 	/** "Start a new project…" on a finished project: the blocks are the ones `from` linked from the workspace. */
 	linked?: boolean;
-	/** What the instructions start with (`/spec …` in the chat). */
+	/** Which flow the dialog opens with: a spec first, or (`direct`, "Start working →") straight to work. */
+	flow?: ContainerFlow;
+	/** Filled in from an agent's spec action, or `/spec …` in the chat: the dialog starts with these instructions. */
 	instructions?: string;
+	/** Repository slugs to tick (as worktrees) once the mounted list is known. */
+	repos?: string[];
+	/** Files under the workspace home to attach (`uploads/…`). */
+	attachments?: string[];
 }
 
 const CANVAS_VIEW = "canvas";
@@ -167,8 +177,9 @@ export class WorkspaceSession {
 	/**
 	 * "Create spec →" on the canvas selection or, with nothing selected, on the whole canvas. `from` is the slug of the
 	 * project whose canvas that is: its blocks are named by their workspace id, and the ones made there are marked `local`.
+	 * `flow` is `direct` for "Start working →": the dialog opens on starting right away, without a spec.
 	 */
-	createSpec: (blocks: Block[], whole?: boolean, from?: string | null, childrenOf?: (block: Block) => string[]) => void = (blocks, whole = false, from = null, childrenOf) => {
+	createSpec: (blocks: Block[], whole?: boolean, from?: string | null, childrenOf?: (block: Block) => string[], flow?: ContainerFlow) => void = (blocks, whole = false, from = null, childrenOf, flow = "spec") => {
 		const source = from ? (this.containerState?.bySlug(from) ?? null) : null;
 		this.specRequest = {
 			blocks: blocks.filter(isContextual).map((block) => {
@@ -179,6 +190,7 @@ export class WorkspaceSession {
 			}),
 			whole,
 			from: source ? { id: source.id, slug: source.slug, title: source.title } : null,
+			flow,
 		};
 	};
 	/** A container block (or its sidebar row) was opened. `tab` is "files" or "git"; the canvas and spec otherwise. */
@@ -530,6 +542,39 @@ export class WorkspaceSession {
 		if (this.view !== CANVAS_VIEW) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
 	}
 
+	/** The workspace canvas, while it is the page shown (a project's page binds its own canvas). */
+	get #workspaceCanvas(): CanvasBinding | null {
+		return this.view === CANVAS_VIEW ? this.#canvas : null;
+	}
+
+	/**
+	 * "Select on canvas" on an agent's spec card: these blocks become the selection of the workspace canvas. Ids it no
+	 * longer has are skipped. From another page this goes to the canvas and shows the first one; pressing again selects them all.
+	 */
+	selectOnCanvas(ids: string[]): void {
+		const canvas = this.#workspaceCanvas;
+		if (!canvas) return this.showOnCanvas(ids[0] ?? "");
+		canvas.select(ids.filter((id) => canvas.block(id)));
+	}
+
+	/**
+	 * "Create spec…" on an agent's spec card: the dialog, filled in with what the agent proposed. Blocks are looked up on the
+	 * workspace canvas; returns how many it does not have (gone, or the canvas is not the page shown).
+	 */
+	proposeSpec(proposal: { instructions: string; blocks: string[]; repos: string[]; files: string[] }): number {
+		const canvas = this.#workspaceCanvas;
+		const found = proposal.blocks.map((id) => canvas?.block(id)).filter((block): block is Block => !!block && isContextual(block));
+		this.specRequest = {
+			blocks: found.map((block) => ({ id: block.id, label: this.titleOf(block) || "Untitled" })),
+			whole: false,
+			from: null,
+			instructions: proposal.instructions,
+			repos: proposal.repos,
+			attachments: proposal.files,
+		};
+		return proposal.blocks.length - found.length;
+	}
+
 	/**
 	 * "Add chat log to canvas" / "Show chat log on canvas" for a project: its conversation becomes a chat-log block on the
 	 * workspace canvas (the one that is there when it already is). On the canvas the block is selected; elsewhere a toast offers to show it.
@@ -721,9 +766,19 @@ export class WorkspaceSession {
 			session.#announce();
 		},
 		fileUrl: (path, from) => session.fileUrl(path, from ?? container),
+		repoFile: (repo, path, line) => {
+			const query = new URLSearchParams();
+			const own = container ? session.containers.find((c) => c.slug === container)?.repos.find((r) => r.slug === repo && r.mode === "worktree" && !r.worktreeRemoved) : undefined;
+			if (own) query.set("tab", "files");
+			query.set("root", own ? repo : `repo:${repo}`);
+			query.set("path", path);
+			if (line) query.set("line", String(line));
+			const base = own ? session.containerHref(container!) : `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`;
+			return { href: `${base}?${query}`, worktree: !!own };
+		},
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
 		toast: (text, tone) => session.toast(text, tone),
-		createSpec: (blocks, whole) => session.createSpec(blocks, whole, container),
+		createSpec: (blocks, whole, flow) => session.createSpec(blocks, whole, container, undefined, flow),
 		openContainer: (id, slug) => session.openContainer(id, slug),
 		askAbout: (ids) => session.askAbout(ids),
 		// Blocks whose file waits for a decision between two versions get a CONFLICT badge.

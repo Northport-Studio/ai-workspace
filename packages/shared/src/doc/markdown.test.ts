@@ -233,6 +233,9 @@ describe("references", () => {
 			{ kind: "block", target: "blk_1", title: "C:\\dir\\(x) *not bold* [[repo:a]](b) `code`" },
 			{ kind: "block", target: "blk_1", title: "ends with a backslash \\" },
 			{ kind: "repo", target: "atlas.web_2", title: "" },
+			{ kind: "code", target: "gymtrack/apps/app/src/app.css", title: "app.css" },
+			{ kind: "code", target: "gymtrack/apps/app/src/lib/design/tokens.ts#L3-9", title: "tokens.ts" },
+			{ kind: "code", target: "gymtrack/docs/my notes (1).md#L12", title: "" },
 			{ kind: "link", target: "https://example.com/a?q=1&b=%5Bx%5D#top", title: "A [card]" },
 		] as const;
 		for (const attrs of cases) {
@@ -268,6 +271,12 @@ describe("references", () => {
 			"[[repo:Atlas]](x)",
 			"[[repo:..]](x)",
 			"[[repo:a/b]](x)",
+			"[[code:../x]](x)",
+			"[[code:Gym/x.ts]](x)",
+			"[[code:gym]](x)",
+			"[[code:gym/../etc/passwd]](x)",
+			"[[code:gym/a.ts#L0]](x)",
+			"[[code:gym/a.ts#L9-3]](x)",
 			"[[repo:.git]](x)",
 			"[[note:blk_1]](x)",
 			"[[IMAGE:uploads/a.png]](x)",

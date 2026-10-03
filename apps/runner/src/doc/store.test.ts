@@ -181,6 +181,97 @@ describe("yard-canvas requests", () => {
 	});
 });
 
+describe("yard-canvas requests in a project", () => {
+	test("an extract names its repository (a checkout in the project directory) and needs no repo block", async () => {
+		const { mkdirSync: mkdir, writeFileSync: write, readFileSync: read } = await import("node:fs");
+		const WS = "ws_canvasreqproj00000000000000";
+		const ref = { workspaceId: WS, container: "proj" };
+		const t = createTestRunner();
+		try {
+			const home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
+			mkdir(join(home, "proj", "app", "src"), { recursive: true });
+			write(join(home, "proj", "spec.md"), "# Proj\n");
+			write(join(home, "proj", "app", ".git"), "gitdir: /elsewhere\n");
+			write(join(home, "proj", "app", "src", "tokens.ts"), "export const a = 1;\n");
+			mkdir(join(home, "proj", "notes"), { recursive: true });
+			write(join(home, "proj", "notes", "a.md"), "# A\n");
+			const entry = await t.runner.docs.open(ref);
+
+			const dir = join(home, "proj", ".yard", "run", "canvas");
+			mkdir(dir, { recursive: true });
+			const ask = async (name: string, body: unknown) => {
+				write(join(dir, `${name}.json`), JSON.stringify(body));
+				await t.runner.docs.rescan(ref);
+				return JSON.parse(read(join(dir, `${name}.result.json`), "utf8"));
+			};
+			const codes = () => readBlocks(entry.doc).filter((b) => b.type === "code");
+
+			const first = await ask("p1", { op: "extract", repo: "app", path: "src/tokens.ts" });
+			expect(first).toMatchObject({ ok: true, existing: false });
+			expect(codes()[0]).toMatchObject({ id: first.blockId, repoBlockId: "", repo: "app", path: "src/tokens.ts", by: "Agent" });
+			expect(await ask("p2", { op: "extract", repo: "app", path: "src/tokens.ts" })).toEqual({ ok: true, blockId: first.blockId, existing: true });
+			// Not a checkout (no .git), traversal, a missing file.
+			expect((await ask("p3", { op: "extract", repo: "notes", path: "a.md" })).error).toContain("no repository");
+			expect((await ask("p4", { op: "extract", repo: "app", path: "../spec.md" })).ok).toBe(false);
+			expect((await ask("p5", { op: "extract", repo: "app", path: "src/missing.ts" })).error).toContain("not a file");
+			expect(codes()).toHaveLength(1);
+		} finally {
+			await t.stop();
+		}
+	});
+});
+
+describe("yard-canvas size and group", () => {
+	test("an agent's note opens sized for its text; size and group change blocks named by id or file", async () => {
+		const { mkdirSync: mkdir, writeFileSync: write, readFileSync: read } = await import("node:fs");
+		const WS = "ws_canvaslayout000000000000000";
+		const ref = { workspaceId: WS, container: null };
+		const t = createTestRunner();
+		try {
+			const home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
+			const entry = await t.runner.docs.open(ref);
+			mkdir(join(home, "canvas"), { recursive: true });
+			write(join(home, "canvas", "short.md"), "# Short\n\nOne line.\n");
+			const long = ["# Design system", "", "![Tokens](uploads/tokens.png)", "", ...Array.from({ length: 40 }, (_, i) => `- \`apps/app/src/lib/design/file-${i}.ts\`: what lives in this file and why it matters to the design`)].join("\n");
+			write(join(home, "canvas", "design.md"), long);
+			await t.runner.docs.rescan(ref);
+			const notes = () => readBlocks(entry.doc).filter((b) => b.type === "note");
+			const short = notes().find((b) => b.type === "note" && b.file === "canvas/short.md")!;
+			const design = notes().find((b) => b.type === "note" && b.file === "canvas/design.md")!;
+			expect(short.w).toBe(280);
+			expect(short.h).toBeUndefined();
+			expect(design.w).toBeGreaterThanOrEqual(480);
+			expect(design.h).toBe(560);
+			// Placed apart, by the heights their text suggests.
+			const apart = short.x >= design.x + design.w || design.x >= short.x + short.w || short.y >= design.y + 560 || design.y >= short.y + 120;
+			expect(apart).toBe(true);
+
+			const dir = join(home, ".yard", "run", "canvas");
+			mkdir(dir, { recursive: true });
+			const ask = async (name: string, body: unknown) => {
+				write(join(dir, `${name}.json`), JSON.stringify(body));
+				await t.runner.docs.rescan(ref);
+				return JSON.parse(read(join(dir, `${name}.result.json`), "utf8"));
+			};
+			expect(await ask("s1", { op: "size", target: "canvas/short.md", w: 400 })).toEqual({ ok: true, blockId: short.id });
+			expect(notes().find((b) => b.id === short.id)).toMatchObject({ w: 400 });
+			expect((await ask("s2", { op: "size", target: short.id, w: 99999 })).ok).toBe(false);
+			expect((await ask("s3", { op: "size", target: "canvas/none.md", w: 300 })).error).toContain("nothing on this canvas");
+
+			expect((await ask("g1", { op: "group", title: "Design", targets: ["canvas/short.md", "canvas/missing.md"] })).error).toContain("canvas/missing.md");
+			expect(notes().every((b) => !b.parent)).toBe(true);
+			const grouped = await ask("g2", { op: "group", title: "Design", targets: ["canvas/short.md", design.id] });
+			expect(grouped).toMatchObject({ ok: true, moved: 2 });
+			const group = readBlocks(entry.doc).find((b) => b.id === grouped.blockId)!;
+			expect(group).toMatchObject({ type: "context", title: "Design", by: "Agent" });
+			expect(notes().every((b) => b.parent === group.id)).toBe(true);
+			expect((await ask("g3", { op: "group", title: "x", targets: [short.id], into: short.id })).error).toContain("not a group");
+		} finally {
+			await t.stop();
+		}
+	});
+});
+
 describe("hostile paths", () => {
 	test("a note cannot be pointed outside its canvas, and planted symlinks are never read or written through", async () => {
 		const { mkdtempSync, symlinkSync, readFileSync: read, existsSync: exists, writeFileSync: write, lstatSync, mkdirSync: mkdir } = await import("node:fs");

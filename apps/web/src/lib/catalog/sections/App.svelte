@@ -146,7 +146,8 @@
 			output: "FAIL src/lib/components/assets/AssetGrid.test.ts > selects a range on shift-click\nAssertionError: expected [ 'a1', 'a2' ] to deeply equal [ 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10', 'a11', 'a12' ]",
 			ok: false,
 		},
-		{ id: "s7", kind: "other", label: "Updated the plan" },
+		{ id: "s7", kind: "read", label: "Read", detail: "uploads/mood-board.png", input: '{\n  "file_path": "/home/ws/workspace/uploads/mood-board.png"\n}', output: "[image]", href: "#ChatActivity", image: "/og.png" },
+		{ id: "s8", kind: "other", label: "Updated the plan" },
 	];
 	let activityOpen = $state(true);
 	let activityDoneOpen = $state(false);
@@ -477,6 +478,7 @@
 			/>
 		{/each}
 		<SidebarContainerRow title="Drop target" status="draft" agentRunning={false} additions={0} deletions={0} active={false} dropActive onselect={() => {}} />
+		<SidebarContainerRow title="Fix the header typo (no spec)" status="creating" direct agentRunning additions={0} deletions={0} active={false} caption="setting up" onselect={() => {}} />
 	</div>
 	<div class="flex flex-col gap-[6px] self-start">
 		<span class="font-mono text-[10px] text-fg-5">containerStatusInfo()</span>
@@ -512,7 +514,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatActivity" note="running (open; steps about a file link to it), finished (collapsed), empty">
+<Demo name="ChatActivity" note="running (open; steps about a file link to it; a read of an image shows it), finished (collapsed), empty">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
 		<ChatActivity {steps} running open={activityOpen} ontoggle={() => (activityOpen = !activityOpen)} />
 		<ChatActivity {steps} running={false} summary="Edited 2 files and ran the tests" open={activityDoneOpen} ontoggle={() => (activityDoneOpen = !activityDoneOpen)} />
@@ -671,7 +673,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatActionCard" note="under an agent reply: the suggestion form, then sent; a connect offer, and connected; an integration Yard does not have yet; the refused-send card. Last action: {actionEvent}">
+<Demo name="ChatActionCard" note="under an agent reply: the suggestion form, then sent; a connect offer, and connected; an integration Yard does not have yet; a project to create (Create spec, filled in); the refused-send card. Last action: {actionEvent}">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard
 			state={suggestState}
@@ -698,6 +700,15 @@
 		<ChatActionCard state="offer" eyebrow="CONNECT" title="Set up storage" text="The organization's bucket keeps workspaces backed up, and readable while a runner is offline." actions={[{ id: "go", label: "Set up storage →", primary: true }]} onaction={(id) => (actionEvent = id)} />
 		<ChatActionCard state="connected" eyebrow="CONNECT" title="Connect GitHub" />
 		<ChatActionCard state="offer" eyebrow="NOT AVAILABLE YET" title="Luma cannot be connected yet" text="Yard has no Luma integration so far. Suggest it, and the Yard team hears that you need it." actions={[{ id: "suggest", label: "Suggest it", primary: true }]} onaction={(id) => (actionEvent = id)} />
+		<ChatActionCard
+			state="offer"
+			eyebrow="CREATE SPEC"
+			title="Add the Yard logo to assets/"
+			text={"Create assets/ at the repository root and add yard-logo.png, yard-mark.png and yard-mark.svg from the attachments.\n2 blocks · ai-workspace · 3 files"}
+			actions={[{ id: "select", label: "Select on canvas" }, { id: "create", label: "Create spec…", primary: true }]}
+			onaction={(id) => (actionEvent = id)}
+		/>
+		<ChatActionCard state="offer" eyebrow="CREATE SPEC" title="Add the Yard logo to assets/" text="Put the logo under assets/.\n2 blocks · ai-workspace" error="1 named block is not on the workspace canvas, so the dialog leaves it out." actions={[{ id: "create", label: "Create spec…", primary: true }]} onaction={(id) => (actionEvent = id)} />
 	</div>
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard

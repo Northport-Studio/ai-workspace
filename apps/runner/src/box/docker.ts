@@ -144,22 +144,28 @@ export class DockerDriver implements BoxDriver {
 		// `$HOME` inside the box. Made through the jail (the home belongs to the workspace user, who could have put a
 		// link where it goes) and given to that user, or Docker would create it as root.
 		ensureDir(spec.home, USER_HOME_DIR, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
-		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}', containerName(spec.id)]);
+		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}|{{.Image}}', containerName(spec.id)]);
 		if (state.code === 0) {
-			const [running, layout, shape] = state.stdout.trim().split("|");
+			const [running, layout, shape, image] = state.stdout.trim().split("|");
 			if (layout === BOX_LAYOUT) {
-				// A running box keeps what it was started with until it stops; changed limits apply from its next start.
+				// A running box keeps what it was started with until it stops; changed limits and a rebuilt image apply from its next start.
 				if (running === "true") return;
-				if (shape === boxShape(spec)) {
+				if (shape === boxShape(spec) && (await this.isCurrentImage(image ?? ""))) {
 					const started = await this.exec0(["docker", "start", containerName(spec.id)]);
 					if (started.code === 0) return;
 				}
 			}
-			// Left over from an older runner, made with other settings, or it will not start: make a new one. Nothing is lost, the files live in the mounted home.
+			// Left over from an older runner, made with other settings or from an older image, or it will not start: make a new one. Nothing is lost, the files live in the mounted home.
 			await this.exec0(["docker", "rm", "-f", containerName(spec.id)]);
 		}
 		const run = await this.exec0(["docker", ...buildRunArgs(spec, this.image)]);
 		if (run.code !== 0) throw new Error(`could not start box ${spec.id}: ${run.stderr.trim()}`);
+	}
+
+	/** Whether a box made from image `id` runs the image boxes are made from now. When that cannot be told, it does. */
+	private async isCurrentImage(id: string): Promise<boolean> {
+		const current = await this.exec0(["docker", "image", "inspect", "-f", "{{.Id}}", this.image]);
+		return current.code !== 0 || !id || current.stdout.trim() === id;
 	}
 
 	exec(spec: BoxSpec, argv: string[], options: ExecOptions = {}): ExecHandle {

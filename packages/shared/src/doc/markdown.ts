@@ -33,6 +33,17 @@ export function notePath(address: string | null): string | null {
 
 /** Everything that could end the address early, or read as markup, is percent-encoded. Other scripts stay readable. */
 const encodePath = (path: string): string => path.replace(/[\u0000-\u007f]/g, (c) => (/[A-Za-z0-9._~/@+,=-]/.test(c) ? c : `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`));
+/** A `code` target: the repository and path encoded as a path is, the lines (`#L10-40`) as written. */
+const CODE_LINES = /#L\d+(?:-\d+)?$/;
+function encodeCode(target: string): string {
+	const lines = CODE_LINES.exec(target)?.[0] ?? "";
+	return encodePath(target.slice(0, target.length - lines.length)) + lines;
+}
+function decodeCode(written: string): string | null {
+	const lines = CODE_LINES.exec(written)?.[0] ?? "";
+	const path = decodePath(written.slice(0, written.length - lines.length));
+	return path === null ? null : path + lines;
+}
 const encodeUrl = (url: string): string => url.replace(/[\s()<>"\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
 
 const percent = (c: string): string => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`;
@@ -68,7 +79,7 @@ export function readReference(source: string): { ref: Reference; length: number 
 		} else label += c;
 	}
 	// A path is the decoded text, as for attachments; a web address is kept as written.
-	const target = kind === "image" || kind === "file" ? decodePath(open[2]!) : open[2]!;
+	const target = kind === "image" || kind === "file" ? decodePath(open[2]!) : kind === "code" ? decodeCode(open[2]!) : open[2]!;
 	if (!isReferenceTarget(kind, target)) return null;
 	return { ref: { kind, target, title: label.replace(/\s+/g, " ").trim() }, length: at + 1 };
 }
@@ -88,7 +99,7 @@ function escapeLabel(label: string): string {
 /** The markdown form of a reference; null for one whose target is not allowed (it is then written as plain text). */
 export function writeReference(ref: { kind?: unknown; target?: unknown; title?: unknown }): string | null {
 	if (!isReferenceKind(ref.kind) || !isReferenceTarget(ref.kind, ref.target)) return null;
-	const target = ref.kind === "image" || ref.kind === "file" ? encodePath(ref.target) : ref.kind === "link" ? encodeUrl(ref.target).replace(/[[\]]/g, percent) : ref.target;
+	const target = ref.kind === "image" || ref.kind === "file" ? encodePath(ref.target) : ref.kind === "code" ? encodeCode(ref.target) : ref.kind === "link" ? encodeUrl(ref.target).replace(/[[\]]/g, percent) : ref.target;
 	return `[[${ref.kind}:${target}]](${escapeLabel(typeof ref.title === "string" ? ref.title : "")})`;
 }
 

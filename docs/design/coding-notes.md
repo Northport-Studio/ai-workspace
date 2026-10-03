@@ -8,7 +8,7 @@ Behaviour the prototype encodes, and what the build does with it.
 | --- | --- |
 | Project branch is `ctr/<slug>`; slug is the lowercased title, non-alphanumerics → `-`, max 28 chars | `packages/shared/src/slug.ts`, runner worktree creation |
 | Project title = first sentence of the instructions, max 42 chars | API container creation |
-| Project statuses `creating → draft → ready → done`, shown as WRITING SPEC / DRAFT / WORKING / DONE; header stages Explore / Draft / Working / Done | `container.status` enum, `StageTracker` |
+| Project statuses `creating → draft → ready → done`, shown as WRITING SPEC / DRAFT / WORKING / DONE in the sidebar row (the header shows no stages) | `container.status` enum, `SidebarContainerRow` |
 | Stop returns the project to `draft` | container stage machine |
 | Done bar steps: Push changes → Open PRs → Merge PRs → Delete project | Done flow |
 | Workspace files: `canvas/`, `uploads/`, `contexts/`, `.yard/` | runner filesystem layout |

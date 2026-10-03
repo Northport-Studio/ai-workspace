@@ -58,11 +58,19 @@ export interface CanvasHost {
 	sendPresence(cursor: { x: number; y: number } | null, selection: string[]): void;
 	/** URL the browser can load a file of this canvas from (images, attachments). `container` reads it from that project instead (a slug). */
 	fileUrl(path: string, container?: string): string;
+	/**
+	 * Where a file of a repository opens from this canvas: in a project with a worktree of `repo`, that worktree, else
+	 * the workspace's read-only reference clone (`repos/<repo>`). `worktree` says which one it is.
+	 */
+	repoFile?(repo: string, path: string, line?: number): { href: string; worktree: boolean };
 	/** Uploads a file into the workspace and resolves to its path there. */
 	upload(file: File, onProgress?: (fraction: number) => void): Promise<{ path: string; size: number }>;
 	toast(text: string, tone?: "default" | "error"): void;
-	/** "Create spec →" was pressed with these blocks selected or, with `whole`, with nothing selected: then they are every block of the canvas that can be context. */
-	createSpec(blocks: Block[], whole?: boolean): void;
+	/**
+	 * "Create spec →" was pressed with these blocks selected or, with `whole`, with nothing selected: then they are every block of the canvas that can be context.
+	 * `flow` is `direct` for "Start working →": a project that skips the spec.
+	 */
+	createSpec(blocks: Block[], whole?: boolean, flow?: "spec" | "direct"): void;
 	/** A project was opened ("Open chat" on its chat log). */
 	openContainer(containerId: string, slug: string): void;
 	/** "Ask AI" on a block: start a chat message about it. */

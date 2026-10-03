@@ -10,6 +10,8 @@
 		detail?: string;
 		/** Where the file the step is about opens: makes the label a link. */
 		href?: string;
+		/** Address of the picture the step read: shown under its result. */
+		image?: string;
 		/** The call as the agent sent it, and what came back: when there is either, the row opens to show them. */
 		input?: string;
 		output?: string;
@@ -63,7 +65,7 @@
 			{#each steps as step, i (step.id)}
 				{@const iconClass = cx("flex-none", running && i === steps.length - 1 ? "text-accent-text" : "text-fg-5")}
 				<li class="min-w-0 font-mono text-[11px] text-fg-4">
-					{#if step.input || step.output}
+					{#if step.input || step.output || step.image}
 						<!-- A native disclosure: the row opens to what the agent sent and got back, with no state of its own here.
 						     Closed it is one truncated line; hovering swaps the kind icon for a chevron, and open the line wraps in full. -->
 						<details class="group/step min-w-0">
@@ -92,6 +94,12 @@
 								{#if step.output}
 									<span class="text-[10px] text-fg-5">{step.ok === false ? "Error" : "Result"}</span>
 									<pre class={PRE}>{step.output}</pre>
+								{/if}
+								{#if step.image}
+									<!-- A picture the agent looked at: shown as it is now, read from the chat's own directory. -->
+									<a href={step.href ?? step.image} data-file-link={step.href ? "" : undefined} target={step.href ? undefined : "_blank"} rel="noopener" class="self-start" data-step-image>
+										<img src={step.image} alt={step.detail ?? step.label} loading="lazy" class="block max-h-[240px] max-w-full rounded-[6px] border border-line bg-surface-2 object-contain" />
+									</a>
 								{/if}
 							</div>
 						</details>

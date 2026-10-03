@@ -92,7 +92,7 @@
 		if (!openable) return;
 		const created = untrack(() => new ContainerView(session, wanted));
 		view = created;
-		const release = untrack(() => session.bindCanvas({ select: (ids) => created.canvas.select(ids), titleOf: (block) => created.canvas.titleOf(block) }));
+		const release = untrack(() => session.bindCanvas({ select: (ids) => created.canvas.select(ids), titleOf: (block) => created.canvas.titleOf(block), block: (id) => created.canvas.byId.get(id) }));
 		return () => {
 			release();
 			created.destroy();
@@ -168,12 +168,12 @@
 	/** The canvas is too narrow for the tools and the bar side by side: the bar sits above them. */
 	const BAR_BESIDE_FROM = 1000;
 
-	function createFromCanvas() {
+	function createFromCanvas(flow: "spec" | "direct" = "spec") {
 		const canvas = view?.canvas;
 		if (!canvas) return;
 		const childrenOf = (block: Block) => canvas.blocks.filter((child) => child.parent === block.id).map((child) => child.origin ?? child.id);
-		if (selected.length) session.createSpec(selected, false, slug, childrenOf);
-		else session.createSpec(everything, true, slug, childrenOf);
+		if (selected.length) session.createSpec(selected, false, slug, childrenOf, flow);
+		else session.createSpec(everything, true, slug, childrenOf, flow);
 	}
 
 	/** The button the project's menu hangs from, while it is open. */
@@ -272,7 +272,8 @@
 					onaction={(id) => {
 						if (id === "take") view?.canvas.askTake();
 					}}
-					oncreate={createFromCanvas}
+					oncreate={() => createFromCanvas()}
+					onstart={() => createFromCanvas("direct")}
 				/>
 			</div>
 		{:else}
@@ -301,6 +302,7 @@
 		<ContainerToolbar
 			title={container.title}
 			status={container.status}
+			direct={container.flow === "direct"}
 			needsInput={container.agentState === "awaiting_input"}
 			agentText={agentLine(container) ?? undefined}
 			additions={container.additions}

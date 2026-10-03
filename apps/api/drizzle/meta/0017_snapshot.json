@@ -1,5 +1,5 @@
 {
-  "id": "2a36c7fd-1614-4cfc-80d9-d6a4adbe11c6",
+  "id": "30f92fbb-187d-447e-8a34-6b897085c3a6",
   "prevId": "b0f70d66-5d18-4824-a716-256dd8c421c8",
   "version": "7",
   "dialect": "postgresql",
@@ -2931,6 +2931,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "flow": {
+          "name": "flow",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'spec'"
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -3384,12 +3391,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'new'"
-        },
-        "archived_at": {
-          "name": "archived_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "context": {
           "name": "context",
