@@ -97,7 +97,7 @@ type Rule = { method?: string; writes?: boolean; path: string; exact?: boolean }
  * settings, signing agents in, connecting GitHub, approving a CLI sign-in,
  * claiming the instance; and nothing that would let a leaked key outlive its
  * revocation or move data elsewhere: who belongs to an org or a workspace
- * (members, invites, sharing), storage credentials and buckets, hoster
+ * (members, invites, sharing), storage credentials and buckets, integration keys, hoster
  * tokens, changing people as an instance admin, deleting an org. (Eye of
  * Horus's CLI tokens have the same kind of list.)
  */
@@ -122,6 +122,8 @@ const NEVER: Rule[] = [
 	{ writes: true, path: "/v1/orgs/*/members" },
 	{ writes: true, path: "/v1/workspaces/*/share" },
 	{ writes: true, path: "/v1/orgs/*/storage" },
+	{ writes: true, path: "/v1/me/integrations" },
+	{ writes: true, path: "/v1/orgs/*/integrations" },
 	{ writes: true, path: "/v1/admin/storage" },
 	{ writes: true, path: "/v1/orgs/*/hosters" },
 	{ writes: true, path: "/v1/admin/hosters" },

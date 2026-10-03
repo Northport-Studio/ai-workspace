@@ -45,6 +45,7 @@
 		QuestionsCard,
 		RunnerDeviceChange,
 		HosterRow,
+		IntegrationCard,
 		RunnerRow,
 		SavePanel,
 		SidebarClosedRow,
@@ -168,6 +169,7 @@
 	let pickerOpen = $state(false);
 	let nextId = 0;
 	let listening = $state(false);
+	let integrationKey = $state("");
 	const demoFiles = ["apps/web/src/users/BulkActionBar.tsx", "apps/web/src/assets/AssetGrid.tsx", "apps/web/src/assets/useAssetSelection.ts", "docs/bulk-select.md"];
 	const demoCommands: ComposerCommand[] = [
 		{ name: "stop", summary: "Stop the agent's turn", run: () => (working = false) },
@@ -526,10 +528,20 @@
 	</div>
 </Demo>
 
-<Demo name="DictationButton" note="off, listening (pulsing dot); renders nothing where the browser has no speech recognition">
+<Demo name="IntegrationCard" note="not connected with the key field; connected (key shown only by its end); a key that can no longer be read; read-only for an org member" column>
+	<div class="flex max-w-[620px] flex-col gap-[10px]">
+		<IntegrationCard name="Mistral" description="Speech to text with Voxtral: dictation in the chat and in Create spec, in every browser." uses={["dictation"]} connected={false} draft={integrationKey} keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key from La Plateforme" oninput={(v) => (integrationKey = v)} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." uses={["dictation"]} connected hint="…a1b2" connectedLabel="3 days ago" draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." uses={["dictation"]} connected unreadable draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" problem="Mistral refused that key. Check it and try again." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." uses={["dictation"]} connected hint="…9876" draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" editable={false} readOnlyText="Only org admins can connect or change it." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="DictationButton" note="off, listening (pulsing dot), transcribing a recording; renders nothing where the browser has no speech recognition">
 	<div class="flex items-center gap-[8px]">
 		<DictationButton listening={false} supported onclick={() => {}} />
 		<DictationButton listening supported onclick={() => {}} />
+		<DictationButton listening={false} supported busy onclick={() => {}} />
 		<DictationButton listening={false} supported={false} onclick={() => {}} />
 	</div>
 </Demo>

@@ -211,7 +211,7 @@
 	}
 
 	// ── Composer extras: /commands, @files, dictation ───────────────────
-	const dictation = new Dictation();
+	const dictation = new Dictation(() => session.workspace?.orgId ?? null);
 	$effect(() => () => dictation.stop());
 	/** The composer's own buttons, for the commands that stand for them. */
 	const composerButton = (name: string) => document.querySelector<HTMLElement>(`[data-sidebar='right'] [data-composer-${name}]`);
@@ -333,7 +333,7 @@
 			{commands}
 			files={files?.paths ?? []}
 			onmention={mention}
-			dictation={{ listening: dictation.listening, supported: dictation.supported, ontoggle: dictate }}
+			dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: dictate }}
 		/>
 	</div>
 	{/if}

@@ -48,7 +48,7 @@
 		/** An `@file` was picked from the list. */
 		onmention?: (path: string) => void;
 		/** The mic button; left out, there is none. */
-		dictation?: { listening: boolean; supported: boolean; ontoggle: () => void };
+		dictation?: { listening: boolean; supported: boolean; busy?: boolean; ontoggle: () => void };
 	}
 
 	let {
@@ -290,7 +290,7 @@
 				<Icon name="paperclip" size={14} />
 			</button>
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" onchange={picked} />
-			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} {disabled} onclick={dictation.ontoggle} />{/if}
+			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
 			{#if working}
 				<button

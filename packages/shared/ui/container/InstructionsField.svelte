@@ -78,7 +78,7 @@
 		/** An `@file` was picked from the list. */
 		onmention?: (path: string) => void;
 		/** The mic button; left out, there is none. */
-		dictation?: { listening: boolean; supported: boolean; ontoggle: () => void };
+		dictation?: { listening: boolean; supported: boolean; busy?: boolean; ontoggle: () => void };
 	}
 
 	let { value, placeholder = "What should this project do?", attachments, oninput, onformat, onattach, onfiles, onremoveattachment, commands = [], files = [], onmention, dictation }: Props = $props();
@@ -178,7 +178,7 @@
 		<button type="button" class={TOOL} onclick={() => onattach()}>📎 Attach</button>
 		{#if dictation}
 			<span class="flex-1"></span>
-			<DictationButton listening={dictation.listening} supported={dictation.supported} onclick={dictation.ontoggle} />
+			<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} onclick={dictation.ontoggle} />
 		{/if}
 	</div>
 	{#if items.length > 0}

@@ -21,6 +21,7 @@ import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
 import { Retention } from "./lib/retention.ts";
 import { RunnerDist } from "./lib/runner-dist.ts";
+import { Integrations } from "./lib/integrations.ts";
 import { SecretBox, SecretStore } from "./lib/secretbox.ts";
 import { Storage } from "./lib/storage.ts";
 import { Workspaces } from "./lib/workspaces.ts";
@@ -38,6 +39,8 @@ export interface AppDeps {
 	limiter: RateLimiter;
 	secrets: SecretStore;
 	storage: Storage;
+	/** Keys people and organizations connected for outside services (Mistral, …). */
+	integrations: Integrations;
 	/** Connected runners and the RPC plumbing to them. */
 	links: LinkRegistry;
 	/** Which machine each runner is pinned to, and connections held for an admin's decision. */
@@ -100,6 +103,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		limiter: new RateLimiter(db),
 		secrets,
 		storage: new Storage(db, env, secrets),
+		integrations: new Integrations(env, secrets),
 		links,
 		broker: new Broker(),
 		presence: new Presence(),

@@ -152,7 +152,7 @@
 		{ name: "attach", summary: "Attach files from this device", run: () => fileInput?.click() },
 		{ name: "model", summary: "Choose the agent and model", run: () => (pickerAnchor = document.querySelector<HTMLElement>("[data-dialog='create-spec'] [data-agent-pill]")) },
 	];
-	const dictation = new Dictation();
+	const dictation = new Dictation(() => workspace.orgId);
 	$effect(() => () => dictation.stop());
 
 	let attachmentSeq = 0;
@@ -239,7 +239,7 @@
 				{commands}
 				files={workspaceFiles.paths}
 				onmention={mention}
-				dictation={{ listening: dictation.listening, supported: dictation.supported, ontoggle: () => dictation.toggle((phrase) => (instructions = appendDictated(instructions, phrase))) }}
+				dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: () => dictation.toggle((phrase) => (instructions = appendDictated(instructions, phrase))) }}
 			/>
 			<div class="flex flex-col gap-[6px]" data-spec-context={whole ? "canvas" : "selection"} data-spec-from={from?.slug}>
 				<!-- A whole canvas can be many blocks: the list scrolls instead of pushing the rest of the dialog away. -->
