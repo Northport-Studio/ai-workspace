@@ -50,6 +50,8 @@ export class AdminState {
 	usageGroup = $state<AiUsageGroup>("org");
 	usageDays = $state(30);
 	feedback = $state.raw<FeedbackItem[] | null>(null);
+	/** Which feedback is listed: the inbox or what was archived. */
+	feedbackView = $state<"inbox" | "archived">("inbox");
 	email = $state.raw<{ transport: string; delivers: boolean; emails: S["EmailEvent"][] } | null>(null);
 	audit = $state.raw<S["AuditEvent"][] | null>(null);
 	system = $state.raw<S["AdminSystem"] | null>(null);
@@ -81,7 +83,13 @@ export class AdminState {
 	loadRunnerRelease = () => this.#try(async () => void (this.latestRunner = (await unwrap(api.GET("/v1/runner/releases"))).latest?.version ?? null));
 	loadHosters = () => this.#try(async () => void (this.hosters = (await unwrap(api.GET("/v1/admin/hosters"))).hosters as AdminHoster[]));
 	loadUsage = () => this.#try(async () => void (this.usage = (await unwrap(api.GET("/v1/admin/usage/ai", { params: { query: { groupBy: this.usageGroup, days: this.usageDays } } }))).rows));
-	loadFeedback = () => this.#try(async () => void (this.feedback = (await unwrap(api.GET("/v1/admin/feedback"))).feedback as FeedbackItem[]));
+	loadFeedback = () =>
+		this.#try(async () => {
+			const view = this.feedbackView;
+			const { feedback } = await unwrap(api.GET("/v1/admin/feedback", { params: { query: { archived: view === "archived" ? "true" : "false" } } }));
+			// Switched again while this was out: the newer answer wins.
+			if (view === this.feedbackView) this.feedback = feedback as FeedbackItem[];
+		});
 	loadEmail = () => this.#try(async () => void (this.email = await unwrap(api.GET("/v1/admin/email"))));
 	loadAudit = () => this.#try(async () => void (this.audit = (await unwrap(api.GET("/v1/admin/audit"))).events));
 	loadSystem = () => this.#try(async () => void (this.system = await unwrap(api.GET("/v1/admin/system"))));
@@ -105,6 +113,21 @@ export class AdminState {
 			await unwrap(api.PATCH("/v1/admin/feedback/{id}", { params: { path: { id } }, body: { status } }));
 			this.feedback = this.feedback?.map((f) => (f.id === id ? { ...f, status } : f)) ?? null;
 		});
+	}
+
+	/** Archiving moves it out of the list on screen (the inbox), unarchiving out of the archived one. */
+	async setFeedbackArchived(id: string, archived: boolean): Promise<boolean> {
+		return this.#run(`feedback:${id}`, async () => {
+			await unwrap(api.PATCH("/v1/admin/feedback/{id}", { params: { path: { id } }, body: { archived } }));
+			this.feedback = this.feedback?.filter((f) => f.id !== id) ?? null;
+		});
+	}
+
+	showFeedback(view: "inbox" | "archived"): void {
+		if (view === this.feedbackView) return;
+		this.feedbackView = view;
+		this.feedback = null;
+		void this.loadFeedback();
 	}
 
 	async sendTestEmail(): Promise<S["EmailEvent"] | null> {

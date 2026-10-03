@@ -245,6 +245,8 @@ export const feedback = pgTable(
 		messageId: text("message_id"),
 		/** Where an instance admin got with it. */
 		status: text("status", { enum: ["new", "seen", "done"] }).notNull().default("new"),
+		/** Put away by an instance admin: out of the inbox, listed under Archived. */
+		archivedAt: ts("archived_at"),
 		/** Where it was sent from: the page, org, workspace and project, app version, viewport. */
 		context: jsonb("context").$type<{ path?: string; orgId?: string; workspaceId?: string; containerId?: string; appVersion?: string; viewport?: { w: number; h: number } }>(),
 		createdAt: createdAt(),

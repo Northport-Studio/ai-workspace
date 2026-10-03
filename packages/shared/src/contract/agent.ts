@@ -123,6 +123,8 @@ export const Feedback = z
 		chatId: z.string().nullable(),
 		messageId: z.string().nullable(),
 		status: z.enum(["new", "seen", "done"]),
+		/** Put away by an instance admin; null while it is in the inbox. */
+		archivedAt: z.string().nullable(),
 		context: FeedbackContext.nullable(),
 		createdAt: z.string(),
 	})

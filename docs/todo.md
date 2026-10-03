@@ -337,6 +337,7 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 ## Phase 57 — Composer, explorer selection, project repositories, feedback archive
 
 - [x] 157. Every repository a new project's context names is checked out in it. Create spec lists the repositories of the selected repo and code blocks first, ticked and locked ("from context"), as a new worktree unless switched to read-only (`WorktreeRepo.locked`). `Containers.create` adds any such repository the request left out as `readonly`, so an API caller or an older tab cannot link a repository the task directory lacks. For projects made before, the prompt says a context repository is "not checked out in this task" instead of naming a directory that is not there (`buildContext`'s `repoPath` returns null), and a repo block on a project's canvas says whether it is a worktree, read-only or not checked out in that project (`RepoBlock.note`). Tests: the existing Create spec full-stack journey.
+- [x] 158. Instance admins archive feedback. `feedback.archived_at` (migration `0017`); `PATCH /v1/admin/feedback/{id}` takes `archived` as well as `status` (audited as `feedback.archive` / `feedback.unarchive`), `GET /v1/admin/feedback?archived=true` lists the archived, the default the inbox, and the overview's new-feedback count leaves archived ones out. The Feedback page has Inbox / Archived and an Archive or Unarchive button per item. Tests: `apps/api/src/v1/admin.test.ts`.
 
 ## Feature parity with the product summary
 

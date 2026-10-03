@@ -6062,6 +6062,12 @@
 							"done"
 						]
 					},
+					"archivedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"context": {
 						"allOf": [
 							{
@@ -6089,6 +6095,7 @@
 					"chatId",
 					"messageId",
 					"status",
+					"archivedAt",
 					"context",
 					"createdAt"
 				]
@@ -27710,7 +27717,22 @@
 				"tags": [
 					"feedback"
 				],
-				"summary": "Everything people sent (instance admins)",
+				"summary": "Everything people sent, the inbox or the archived (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"true",
+								"false"
+							],
+							"default": "false"
+						},
+						"required": false,
+						"name": "archived",
+						"in": "query"
+					}
+				],
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -29721,7 +29743,7 @@
 				"tags": [
 					"admin"
 				],
-				"summary": "Mark feedback seen or done (instance admins)",
+				"summary": "Mark feedback seen or done, or archive it (instance admins)",
 				"parameters": [
 					{
 						"schema": {
@@ -29746,11 +29768,11 @@
 											"seen",
 											"done"
 										]
+									},
+									"archived": {
+										"type": "boolean"
 									}
-								},
-								"required": [
-									"status"
-								]
+								}
 							}
 						}
 					}
@@ -29773,11 +29795,18 @@
 												"seen",
 												"done"
 											]
+										},
+										"archivedAt": {
+											"type": [
+												"string",
+												"null"
+											]
 										}
 									},
 									"required": [
 										"id",
-										"status"
+										"status",
+										"archivedAt"
 									]
 								}
 							}

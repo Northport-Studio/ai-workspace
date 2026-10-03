@@ -19276,10 +19276,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Everything people sent (instance admins) */
+        /** Everything people sent, the inbox or the archived (instance admins) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    archived?: "true" | "false";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -21317,7 +21319,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Mark feedback seen or done (instance admins) */
+        /** Mark feedback seen or done, or archive it (instance admins) */
         patch: {
             parameters: {
                 query?: never;
@@ -21331,7 +21333,8 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        status: "new" | "seen" | "done";
+                        status?: "new" | "seen" | "done";
+                        archived?: boolean;
                     };
                 };
             };
@@ -21346,6 +21349,7 @@ export interface paths {
                             id: string;
                             /** @enum {string} */
                             status: "new" | "seen" | "done";
+                            archivedAt: string | null;
                         };
                     };
                 };
@@ -23148,6 +23152,7 @@ export interface components {
             messageId: string | null;
             /** @enum {string} */
             status: "new" | "seen" | "done";
+            archivedAt: string | null;
             context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
             createdAt: string;
         };
