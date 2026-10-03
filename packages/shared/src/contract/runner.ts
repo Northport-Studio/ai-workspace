@@ -1,0 +1,116 @@
+import { z } from "zod";
+import { RunnerCapabilities } from "../protocol/link.ts";
+import { RUNNER_NAME_PATTERN } from "../slug.ts";
+
+export const RunnerKind = z.enum(["official", "official-pro", "org"]);
+export type RunnerKind = z.infer<typeof RunnerKind>;
+
+export const Runner = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		kind: RunnerKind,
+		online: z.boolean(),
+		capabilities: RunnerCapabilities.nullable(),
+		version: z.string().nullable(),
+		lastSeenAt: z.string().nullable(),
+		workspaceCount: z.number().int(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "Runner" });
+export type Runner = z.infer<typeof Runner>;
+
+export const CreateRunnerBody = z
+	.object({
+		name: z
+			.string()
+			.trim()
+			.toLowerCase()
+			.regex(RUNNER_NAME_PATTERN, "Use lowercase letters, numbers and dashes"),
+	})
+	.meta({ id: "CreateRunnerBody" });
+
+export const CreatedRunner = z
+	.object({
+		runner: Runner,
+		/** Shown once; only its hash is stored. */
+		token: z.string(),
+		/** Ready-to-paste enrolment command for a machine that already has the runner. */
+		command: z.string(),
+		/** One line that downloads the runner and starts it: macOS / Linux (`curl … | sh`) and Windows (PowerShell). */
+		installCommand: z.string(),
+		installCommandWindows: z.string(),
+		/** Running it as a container instead: the compose file (also served at `url`) and the two variables it needs. */
+		compose: z.object({ url: z.string(), file: z.string(), env: z.string() }),
+	})
+	.meta({ id: "CreatedRunner" });
+
+/** A new token for an existing runner. Like a new runner's, it is shown once; the old one stops working. */
+export const RotatedRunnerToken = CreatedRunner.extend({
+	/** The runner was online, saved the new token and stays connected: nothing to do on the machine. */
+	delivered: z.boolean(),
+	/** The runner reads its token from RUNNER_TOKEN (a compose deployment): it keeps working, but the variable should be updated when convenient. */
+	fromEnv: z.boolean(),
+}).meta({ id: "RotatedRunnerToken" });
+
+export const RunnerReleaseFile = z
+	.object({
+		name: z.string(),
+		os: z.enum(["linux", "darwin", "windows"]),
+		arch: z.enum(["x64", "arm64"]),
+		size: z.number().int(),
+		sha256: z.string(),
+		url: z.string(),
+	})
+	.meta({ id: "RunnerReleaseFile" });
+export type RunnerReleaseFile = z.infer<typeof RunnerReleaseFile>;
+
+export const RunnerReleases = z
+	.object({
+		/** The newest build, or null when this API serves none. */
+		latest: z
+			.object({
+				version: z.string(),
+				builtAt: z.string(),
+				files: z.array(RunnerReleaseFile),
+			})
+			.nullable(),
+		/** The public install scripts, which download `latest`. */
+		installScript: z.object({ sh: z.string(), ps1: z.string() }),
+		/** The runner as a container, for hosts that deploy a compose file. */
+		composeFile: z.string(),
+	})
+	.meta({ id: "RunnerReleases" });
+export type RunnerReleases = z.infer<typeof RunnerReleases>;
+
+export const StorageKind = z.enum(["managed", "r2", "s3", "gcs"]);
+export type StorageKind = z.infer<typeof StorageKind>;
+
+export const OrgStorage = z
+	.object({
+		kind: StorageKind,
+		endpoint: z.string().nullable(),
+		region: z.string().nullable(),
+		bucket: z.string().nullable(),
+		accessKeyId: z.string().nullable(),
+		/** Never returned; only whether one is stored. */
+		hasSecret: z.boolean(),
+		/** Whether uploads can work right now (own bucket configured, or a platform bucket exists). */
+		usable: z.boolean(),
+	})
+	.meta({ id: "OrgStorage" });
+export type OrgStorage = z.infer<typeof OrgStorage>;
+
+export const UpdateOrgStorageBody = z
+	.object({
+		kind: StorageKind,
+		endpoint: z.string().trim().url().max(300).optional(),
+		region: z.string().trim().max(60).optional(),
+		bucket: z.string().trim().min(3).max(63).optional(),
+		accessKeyId: z.string().trim().max(200).optional(),
+		/** Omit to keep the stored secret. */
+		secretAccessKey: z.string().max(400).optional(),
+	})
+	.meta({ id: "UpdateOrgStorageBody" });
+
+export const StorageTestResult = z.object({ ok: z.boolean(), step: z.string().nullable(), detail: z.string().nullable() }).meta({ id: "StorageTestResult" });

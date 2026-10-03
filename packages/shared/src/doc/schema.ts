@@ -1,0 +1,244 @@
+import { getSchema, mergeAttributes, Node, type Extensions } from "@tiptap/core";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
+import StarterKit from "@tiptap/starter-kit";
+import { BlockId, BlockPath } from "../canvas/model.ts";
+
+/**
+ * Attachments: a note is an ordered list of blocks, and besides text some of
+ * them are things. Each is a leaf node that only exists at the top level of
+ * a document (never inside a list or a quote), and each has exactly one
+ * markdown form, alone on its own line:
+ *
+ *   noteImage   ![title](uploads/sketch.png)
+ *               An image whose address is a path inside the workspace.
+ *   noteFile    [report.pdf](uploads/report.pdf)
+ *               [report.pdf](uploads/report.pdf "20480 bytes")
+ *               A link, with nothing else on the line, to a path inside the
+ *               workspace. The size is optional.
+ *   noteLink    [Design doc](https://example.com/design "card")
+ *               A link to a web address with the title `card`.
+ *
+ * Reading is strict, so the forms cannot be confused with text: an image
+ * with a web address or inside a sentence stays literal text, and a link to
+ * a web address without the `card` title stays an ordinary paragraph. A
+ * paragraph that is nothing but one link to a workspace path always reads
+ * as a file; the parser never produces the paragraph form, so text →
+ * document → text is the identity.
+ *
+ * Paths come from other browsers and from files agents wrote: they are
+ * untrusted. `isWorkspacePath` applies the rules of `BlockPath` (relative,
+ * no `.`, `..` or empty segments) and also refuses anything that
+ * reads as a URL. Characters outside `A–Z a–z 0–9 . _ ~ / @ + , = -` are
+ * percent-encoded in the markdown form.
+ *
+ * References: a spec does not hold the things it talks about, it points at
+ * them. A reference names something that lives on the canvas beside the
+ * document (or in the directory the document is in) and leaves it where it
+ * is. There is ONE markdown form for all of them:
+ *
+ *   reference := "[[" kind ":" target "]](" label ")"
+ *   kind      := "image" | "file" | "link" | "block" | "repo"
+ *   target    := one or more characters, none of them "]" or white space
+ *   label     := text on the same line. "\\", "\(" and "\)" stand for a
+ *                backslash and the two brackets; brackets that are not
+ *                escaped must pair up. May be empty.
+ *
+ *   [[image:uploads/sketch.png]](Sketch of the grid)
+ *       A picture, by its path in the directory the document is in.
+ *   [[file:uploads/brief.pdf]](brief.pdf)
+ *       Any other file, by its path.
+ *   [[link:https://example.com/design]](Design doc)
+ *       A web address (`http` or `https`).
+ *   [[block:blk_8fK2]](Open questions)
+ *       A block on the canvas (a note, a context, a code excerpt), by its
+ *       id. Its text is `canvas/<id>.md`, its metadata `.yard/canvas/<id>.json`.
+ *   [[repo:atlas]](northport/atlas)
+ *       A repository, by the name of its directory.
+ *
+ * The label is what a person reads (and what an agent reading the plain
+ * text reads); the target is what is opened. Two nodes hold the form:
+ *
+ *   reference   The form alone on a line of the document itself: a card.
+ *   mention     The form anywhere else (in a sentence, a heading, a list
+ *               item, a quote): a chip inside the text.
+ *
+ * The form cannot be an ordinary link: `[[` never opens one. Reading is as
+ * strict as for attachments. The target is checked by its kind: a path by
+ * the rules of `BlockPath` (after percent-decoding), a web address by
+ * `isWebUrl`, a block id by `BlockId`, a repository by `isRepoSlug`. Anything
+ * that fails, an unknown kind, or a label that does not close stays literal
+ * text. A paragraph that is nothing but one mention reads back as a card;
+ * the parser never produces that paragraph, so text → document → text is
+ * the identity here too.
+ */
+export const ATTACHMENT_TYPES = ["noteImage", "noteFile", "noteLink"] as const;
+export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
+
+const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+/** A non-empty path inside the workspace home, by the rules of `BlockPath`, that cannot be mistaken for a URL. */
+export function isWorkspacePath(value: unknown): value is string {
+	return typeof value === "string" && value !== "" && !SCHEME.test(value) && !/^[#?]/.test(value) && !/[\u0000-\u001f\u007f]/.test(value) && BlockPath.safeParse(value).success;
+}
+
+/** An `http(s)` address, the only kind a link card opens. */
+export function isWebUrl(value: unknown): value is string {
+	if (typeof value !== "string" || !/^https?:\/\//i.test(value) || /\s/.test(value)) return false;
+	try {
+		return new URL(value).hostname !== "";
+	} catch {
+		return false;
+	}
+}
+
+export const REFERENCE_KINDS = ["image", "file", "link", "block", "repo"] as const;
+export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
+/** The two nodes a reference can be: a card of its own, or a chip in the text. */
+export const REFERENCE_TYPES = ["reference", "mention"] as const;
+
+/** What a reference says: the kind of thing, where it is, and what it is called. */
+export interface Reference {
+	kind: ReferenceKind;
+	/** A path, a web address, a block id or a repository's directory name, by `kind`. */
+	target: string;
+	title: string;
+}
+
+const REPO_SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+/** The name of a repository's directory (`repos/<slug>`, `<container>/<slug>`): the pattern the runner accepts. */
+export const isRepoSlug = (value: unknown): value is string => typeof value === "string" && REPO_SLUG.test(value) && !value.includes("..");
+
+export const isReferenceKind = (value: unknown): value is ReferenceKind => typeof value === "string" && (REFERENCE_KINDS as readonly string[]).includes(value);
+
+/** Whether `target` is something a reference of this kind may point at. Everything a reference is drawn from or opens goes through this. */
+export function isReferenceTarget(kind: unknown, target: unknown): target is string {
+	switch (kind) {
+		case "image":
+		case "file":
+			return isWorkspacePath(target);
+		case "link":
+			return isWebUrl(target);
+		case "block":
+			return BlockId.safeParse(target).success;
+		case "repo":
+			return isRepoSlug(target);
+		default:
+			return false;
+	}
+}
+
+/** The reference a node holds, or null for a node that is not one or whose target is not allowed. */
+export function referenceOf(node: { type: { name: string }; attrs: Record<string, unknown> }): Reference | null {
+	if (node.type.name !== "reference" && node.type.name !== "mention") return null;
+	const { kind, target, title } = node.attrs;
+	return isReferenceKind(kind) && isReferenceTarget(kind, target) ? { kind, target, title: typeof title === "string" ? title : "" } : null;
+}
+
+/** What a reference is called when it has no label of its own. */
+export const referenceLabel = (ref: { kind?: unknown; target?: unknown; title?: unknown }): string => {
+	const title = typeof ref.title === "string" ? ref.title.trim() : "";
+	const target = typeof ref.target === "string" ? ref.target : "";
+	return title || (ref.kind === "image" || ref.kind === "file" ? baseName(target) : target) || "Reference";
+};
+
+/** Last segment of a path: the name shown for an attachment without a title. */
+export const baseName = (path: string): string => path.split("/").pop() || path;
+
+/** What attribute parsers need of an element. The API and the runner compile this file without DOM types. */
+type Attributed = { getAttribute(name: string): string | null; hasAttribute(name: string): boolean };
+
+const text = (name: string, attribute: string) => ({
+	default: "",
+	parseHTML: (element: Attributed) => element.getAttribute(attribute) ?? "",
+	renderHTML: (attrs: Record<string, unknown>) => ({ [attribute]: String(attrs[name] ?? "") }),
+});
+
+const attachment = (name: AttachmentType | "reference", marker: string, attributes: () => Record<string, object>, label: (attrs: Record<string, unknown>) => string) =>
+	Node.create({
+		name,
+		group: "attachment",
+		atom: true,
+		selectable: true,
+		// Moved by the block handle, with pointer events: the browser's own drag does not work on touch screens.
+		draggable: false,
+		addAttributes: attributes,
+		parseHTML: () => [{ tag: `div[${marker}]` }],
+		renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { [marker]: "" })],
+		renderText: ({ node }) => label(node.attrs),
+	});
+
+const NoteImage = attachment(
+	"noteImage",
+	"data-note-image",
+	() => ({ path: text("path", "data-path"), title: text("title", "data-title") }),
+	(attrs) => String(attrs.title || baseName(String(attrs.path ?? ""))),
+);
+
+const NoteFile = attachment(
+	"noteFile",
+	"data-note-file",
+	() => ({
+		path: text("path", "data-path"),
+		title: text("title", "data-title"),
+		/** Bytes, when known. */
+		size: {
+			default: null,
+			parseHTML: (element: Attributed) => {
+				const size = Number(element.getAttribute("data-size") ?? "");
+				return element.hasAttribute("data-size") && Number.isSafeInteger(size) && size >= 0 ? size : null;
+			},
+			renderHTML: (attrs: Record<string, unknown>) => (typeof attrs.size === "number" ? { "data-size": String(attrs.size) } : {}),
+		},
+	}),
+	(attrs) => String(attrs.title || baseName(String(attrs.path ?? ""))),
+);
+
+const NoteLink = attachment(
+	"noteLink",
+	"data-note-link",
+	() => ({ url: text("url", "data-url"), title: text("title", "data-title") }),
+	(attrs) => String(attrs.title || attrs.url || ""),
+);
+
+const referenceAttributes = () => ({ kind: text("kind", "data-kind"), target: text("target", "data-target"), title: text("title", "data-title") });
+
+/** A reference alone on its line: a card among the blocks of the document. */
+const ReferenceCard = attachment("reference", "data-reference", referenceAttributes, referenceLabel);
+
+/** A reference inside text: a chip. It is one character wide to the caret and cannot be typed in. */
+const Mention = Node.create({
+	name: "mention",
+	group: "inline",
+	inline: true,
+	atom: true,
+	selectable: true,
+	draggable: false,
+	addAttributes: referenceAttributes,
+	parseHTML: () => [{ tag: "span[data-mention]" }],
+	renderHTML: ({ node, HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { "data-mention": "" }), referenceLabel(node.attrs)],
+	renderText: ({ node }) => referenceLabel(node.attrs),
+});
+
+/** Text blocks anywhere; attachments only as blocks of the document itself. */
+const Doc = Node.create({ name: "doc", topNode: true, content: "(block | attachment)+" });
+
+/**
+ * The one rich-text schema for notes and specs. The web editor, and the
+ * runner when it turns documents into markdown files, both build it from
+ * these extensions, so a document means the same thing everywhere.
+ * History is off: undo comes from the collaborative document.
+ */
+export const docExtensions = (): Extensions => [
+	Doc,
+	StarterKit.configure({ document: false, undoRedo: false, link: { openOnClick: false, autolink: true } }),
+	TaskList,
+	TaskItem.configure({ nested: true }),
+	NoteImage,
+	NoteFile,
+	NoteLink,
+	ReferenceCard,
+	Mention,
+];
+
+export const docSchema = getSchema(docExtensions());

@@ -1,0 +1,446 @@
+import { RequestError, slugify, type WorkspaceRole } from "@yard/shared";
+import { docIds, parseDocId } from "@yard/shared/canvas";
+import type { Workspace } from "@yard/shared/contract";
+import { and, count, eq, inArray, ne, or } from "drizzle-orm";
+import { docPending, githubInstallation, org, runner, workspace } from "../db/schema/index.ts";
+import type { AppDeps } from "../deps.ts";
+import { keys } from "./storage.ts";
+import type { WorkspaceRow } from "./workspace-scope.ts";
+
+type RunnerRow = typeof runner.$inferSelect;
+
+const RESERVED = new Set(["settings", "runners", "new"]);
+
+export const limitsOf = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb">) => ({ cpus: row.limitCpus, memoryMb: row.limitMemoryMb });
+
+/** What a runner is told about a workspace: who it is for, whether it gets the GPU, its ceilings, and what its boxes call themselves. */
+export const provisionParams = (row: WorkspaceRow) => ({ workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu, limits: limitsOf(row), hostname: row.slug.slice(0, 63) });
+
+/** Everything about workspaces that is not an HTTP handler: DTOs, provisioning, and what runner events mean. */
+export class Workspaces {
+	/** workspaceId → where it lives. Runner events are frequent, so this avoids a query per event. */
+	private readonly placement = new Map<string, { runnerId: string | null; orgId: string }>();
+	/** Counts that other features contribute to workspace cards (repos, containers). */
+	readonly counters: ((workspaceId: string) => Promise<Partial<Pick<Workspace, "repoCount" | "containerCount" | "agentWorking">>>)[] = [];
+
+	constructor(private readonly deps: AppDeps) {}
+
+	async toDto(row: WorkspaceRow, role: WorkspaceRole, runnerRow?: RunnerRow | null): Promise<Workspace> {
+		const { db, links } = this.deps;
+		const r = runnerRow === undefined ? (row.runnerId ? ((await db.select().from(runner).where(eq(runner.id, row.runnerId)))[0] ?? null) : null) : runnerRow;
+		const extra: Partial<Pick<Workspace, "repoCount" | "containerCount" | "agentWorking">> = {};
+		for (const counter of this.counters) Object.assign(extra, await counter(row.id));
+		const caps = r ? (links.capabilities(r.id) ?? r.capabilities) : null;
+		return {
+			id: row.id,
+			orgId: row.orgId,
+			slug: row.slug,
+			name: row.name,
+			status: row.status,
+			error: row.error,
+			runner: r ? { id: r.id, name: r.name, kind: r.scope === "org" ? "org" : r.tier === "pro" ? "official-pro" : "official", online: links.isOnline(r.id), gpu: (caps?.gpu.length ?? 0) > 0 } : null,
+			role,
+			orgAccess: row.orgAccess,
+			defaultAgent: row.defaultAgent,
+			defaultModel: row.defaultModel,
+			defaultEffort: row.defaultEffort,
+			useGpu: row.useGpu,
+			deleteWorktreesWhenDone: row.deleteWorktreesWhenDone,
+			limits: limitsOf(row),
+			historyRemote: row.historyRemote,
+			blockCount: row.blockCount,
+			repoCount: extra.repoCount ?? 0,
+			containerCount: extra.containerCount ?? 0,
+			agentWorking: extra.agentWorking ?? false,
+			head: row.head,
+			lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
+			storageConnected: !!(await this.deps.storage.bucketFor(row.orgId)),
+			archivedAt: row.archivedAt?.toISOString() ?? null,
+			updatedAt: row.updatedAt.toISOString(),
+			createdAt: row.createdAt.toISOString(),
+		};
+	}
+
+	/** A runner this org may place workspaces on: its own, or an official one its plan includes. */
+	async usableRunner(orgId: string, runnerId: string): Promise<RunnerRow> {
+		const { db } = this.deps;
+		const [row] = await db
+			.select()
+			.from(runner)
+			.where(and(eq(runner.id, runnerId), or(eq(runner.orgId, orgId), eq(runner.scope, "official"))));
+		if (!row) throw new RequestError(404, "runner_not_found", "That runner is not available to this organization.");
+		if (row.scope === "official" && row.tier === "pro") {
+			const [o] = await db.select({ plan: org.plan }).from(org).where(eq(org.id, orgId));
+			if (!o || o.plan === "free") throw new RequestError(403, "plan_required", "This runner is part of a paid plan.");
+		}
+		return row;
+	}
+
+	async freeSlug(orgId: string, name: string, exceptId?: string): Promise<string> {
+		const base = slugify(name, 40) || "workspace";
+		for (let i = 0; i < 100; i++) {
+			const candidate = i === 0 ? base : `${base}-${i + 1}`;
+			if (RESERVED.has(candidate)) continue;
+			const [clash] = await this.deps.db
+				.select({ id: workspace.id })
+				.from(workspace)
+				.where(and(eq(workspace.orgId, orgId), eq(workspace.slug, candidate), exceptId ? ne(workspace.id, exceptId) : undefined));
+			if (!clash) return candidate;
+		}
+		return `${base}-${Date.now().toString(36)}`;
+	}
+
+	private remember(row: Pick<WorkspaceRow, "id" | "runnerId" | "orgId">): void {
+		this.placement.set(row.id, { runnerId: row.runnerId, orgId: row.orgId });
+	}
+
+	/** The runner a workspace is on, when that is already known without asking the database. */
+	runnerOfCached(workspaceId: string): string | null {
+		return this.placement.get(workspaceId)?.runnerId ?? null;
+	}
+
+	forget(workspaceId: string): void {
+		this.placement.delete(workspaceId);
+	}
+
+	/** Where a workspace lives, or null if it does not exist. */
+	async where(workspaceId: string): Promise<{ runnerId: string | null; orgId: string } | null> {
+		const cached = this.placement.get(workspaceId);
+		if (cached) return cached;
+		const [row] = await this.deps.db.select({ id: workspace.id, runnerId: workspace.runnerId, orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, workspaceId));
+		if (!row) return null;
+		this.remember(row);
+		return this.placement.get(workspaceId)!;
+	}
+
+	/** True when `runnerId` is the runner hosting this workspace. Everything a runner says about a workspace is checked against this. */
+	async hostedBy(runnerId: string, workspaceId: string): Promise<boolean> {
+		return (await this.where(workspaceId))?.runnerId === runnerId;
+	}
+
+	async set(workspaceId: string, values: Partial<WorkspaceRow>): Promise<WorkspaceRow | null> {
+		const [row] = await this.deps.db.update(workspace).set(values).where(eq(workspace.id, workspaceId)).returning();
+		if (row) this.remember(row);
+		return row ?? null;
+	}
+
+	private announce(row: WorkspaceRow): void {
+		const payload = { workspaceId: row.id, status: row.status, error: row.error, runnerId: row.runnerId };
+		this.deps.broker.publish(`org:${row.orgId}`, "workspace.status", payload);
+		this.deps.broker.publish(`ws:${row.id}`, "workspace.status", payload);
+	}
+
+	/**
+	 * Creates the workspace on its runner: POSIX account, home, history repo,
+	 * box. Runs in the background; the row's status says how it went.
+	 */
+	async provision(row: WorkspaceRow, options: { restore?: boolean; restoredBy?: string } = {}): Promise<void> {
+		const { links } = this.deps;
+		if (!row.runnerId) return;
+		try {
+			const account = await links.call(row.runnerId, "workspace.provision", provisionParams(row), { timeoutMs: 180_000 });
+			if (options.restore) {
+				await links.call(row.runnerId, "workspace.restore", { workspaceId: row.id }, { timeoutMs: 15 * 60_000 });
+				// Files are back; clones, worktrees and container boxes are made again around them.
+				if (options.restoredBy) await this.deps.containers.rehydrate(row, options.restoredBy);
+			}
+			const updated = await this.set(row.id, { status: "ready", error: null, archivedAt: null });
+			if (updated) this.announce(updated);
+			void account;
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			const updated = await this.set(row.id, { status: "error", error: message.slice(0, 300) });
+			if (updated) this.announce(updated);
+			console.error(JSON.stringify({ tag: "workspace_provision_failed", workspaceId: row.id, error: message }));
+		}
+	}
+
+	/**
+	 * Moves a workspace to another runner while its current one is online: the
+	 * home is copied straight across (no bucket involved), and only once the
+	 * new runner has all of it does the workspace switch over. Until then it
+	 * stays where it is, so a failed copy loses nothing. Runs in the
+	 * background; the row's status says how it went.
+	 */
+	async move(row: WorkspaceRow, target: Pick<RunnerRow, "id" | "name">): Promise<void> {
+		const { links } = this.deps;
+		const sourceId = row.runnerId;
+		if (!sourceId) return;
+		try {
+			await links.call(target.id, "workspace.provision", { ...provisionParams(row), gpu: row.useGpu && (links.capabilities(target.id)?.gpu.length ?? 0) > 0 }, { timeoutMs: 180_000 });
+			await this.copy(row.id, sourceId, target.id);
+			const updated = await this.set(row.id, { runnerId: target.id, status: "ready", error: null, archivedAt: null });
+			if (updated) this.announce(updated);
+			// The old machine lets go last. Its copy stays in that runner's archive directory for a while.
+			await links.call(sourceId, "workspace.archive", { workspaceId: row.id, moved: true }, { timeoutMs: 10 * 60_000 }).catch((err) => {
+				console.error(JSON.stringify({ tag: "workspace_move_cleanup_failed", workspaceId: row.id, runnerId: sourceId, error: String(err instanceof Error ? err.message : err) }));
+			});
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			console.error(JSON.stringify({ tag: "workspace_move_failed", workspaceId: row.id, from: sourceId, to: target.id, error: message }));
+			await links.call(target.id, "workspace.remove", { workspaceId: row.id }).catch(() => {});
+			// Still on its old runner, untouched.
+			const updated = await this.set(row.id, { status: "ready", error: `Moving to ${target.name} did not work: ${message}`.slice(0, 300) });
+			if (updated) this.announce(updated);
+		}
+	}
+
+	/**
+	 * A runner that was offline while one of its workspaces was moved away
+	 * (restored elsewhere from the bucket) or archived still has the old copy.
+	 * When it is back it is told to let go; the copy goes to that runner's
+	 * archive directory. Only workspaces this API knows and has placed
+	 * elsewhere are touched: a home it has never heard of is left alone.
+	 */
+	private async releaseMoved(runnerId: string): Promise<void> {
+		const { links, db } = this.deps;
+		try {
+			const held = await links.call(runnerId, "workspace.list", {});
+			if (!held.workspaceIds.length) return;
+			const rows = await db.select({ id: workspace.id, runnerId: workspace.runnerId, status: workspace.status }).from(workspace).where(inArray(workspace.id, held.workspaceIds));
+			for (const row of rows) {
+				// Still being moved here by a copy in flight: that is not stale.
+				if (row.runnerId === runnerId || row.status === "provisioning") continue;
+				if (row.runnerId === null && row.status !== "archived") continue;
+				await links.call(runnerId, "workspace.archive", { workspaceId: row.id, moved: true }, { timeoutMs: 10 * 60_000 }).catch((err) => {
+					console.error(JSON.stringify({ tag: "workspace_release_failed", workspaceId: row.id, runnerId, error: String(err instanceof Error ? err.message : err) }));
+				});
+			}
+		} catch (err) {
+			// An older runner does not know `workspace.list`; its stale copies stay until it is updated.
+			if ((err as { code?: string }).code !== "unknown_method") console.error(JSON.stringify({ tag: "workspace_release_failed", runnerId, error: String(err instanceof Error ? err.message : err) }));
+		}
+	}
+
+	/** Relays the export stream of one runner into the import stream of another. Resolves with the bytes copied. */
+	private async copy(workspaceId: string, sourceId: string, targetId: string): Promise<number> {
+		const { links } = this.deps;
+		const out = await links.openStream(sourceId, "workspace.export", { workspaceId }, { timeoutMs: 180_000 });
+		const into = await links.openStream(targetId, "workspace.import", { workspaceId }, { timeoutMs: 180_000 }).catch((err) => {
+			out.close();
+			throw err;
+		});
+		return new Promise<number>((resolve, reject) => {
+			let settled = false;
+			const settle = (error: Error | null, bytes = 0) => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(timer);
+				out.close();
+				into.close();
+				if (error) reject(error);
+				else resolve(bytes);
+			};
+			const timer = setTimeout(() => settle(new Error("the copy took longer than an hour")), 60 * 60_000);
+			timer.unref?.();
+			out.onData((chunk) => {
+				const c = chunk as { type?: string; message?: string };
+				if (c.type === "data") into.write(chunk);
+				else if (c.type === "end") into.write({ type: "end" });
+				else if (c.type === "error") settle(new Error(c.message ?? "the current runner could not pack the workspace"));
+			});
+			into.onData((chunk) => {
+				const c = chunk as { type?: string; message?: string; bytes?: number };
+				if (c.type === "ack") out.write(chunk);
+				else if (c.type === "done") settle(null, c.bytes ?? 0);
+				else if (c.type === "error") settle(new Error(c.message ?? "the new runner could not unpack the workspace"));
+			});
+			// A stream that ends without its last word means the runner went away.
+			out.onEnd((info) => {
+				if (info.error) settle(new Error("the current runner disconnected during the copy"));
+			});
+			into.onEnd((info) => {
+				// The final chunk and the end arrive together; let the chunk win.
+				setTimeout(() => settle(new Error(info.error ? "the new runner disconnected during the copy" : "the copy ended early")), 50);
+			});
+		});
+	}
+
+	private readonly mirroring = new Map<string, ReturnType<typeof setTimeout>>();
+
+	/**
+	 * When the organization has a "workspace history remote", every canvas
+	 * commit is pushed there, to `yard/<workspace>` (and
+	 * `yard/<workspace>--<container>`). Bursts of commits become one push.
+	 */
+	private mirrorSoon(runnerId: string, workspaceId: string, containerSlug: string | null): void {
+		const key = `${workspaceId}:${containerSlug ?? ""}`;
+		if (this.mirroring.has(key)) return;
+		const timer = setTimeout(() => {
+			this.mirroring.delete(key);
+			void this.mirror(runnerId, workspaceId, containerSlug).catch((err) => console.error(JSON.stringify({ tag: "history_mirror_failed", workspaceId, error: String(err instanceof Error ? err.message : err) })));
+		}, this.deps.env.NODE_ENV === "test" ? 50 : 15_000);
+		timer.unref?.();
+		this.mirroring.set(key, timer);
+	}
+
+	async mirror(runnerId: string, workspaceId: string, containerSlug: string | null): Promise<boolean> {
+		const { db, links, github, env } = this.deps;
+		const [row] = await db.select({ slug: workspace.slug, orgId: workspace.orgId, remote: workspace.historyRemote }).from(workspace).where(eq(workspace.id, workspaceId));
+		if (!row?.remote || !links.isOnline(runnerId)) return false;
+		// A remote on GitHub is pushed to as the organization's App installation for that owner.
+		let auth: { token: string } | undefined;
+		try {
+			const url = new URL(row.remote);
+			if (url.host === new URL(env.GITHUB_WEB_URL).host && github.configured) {
+				const owner = url.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
+				const installations = await db.select().from(githubInstallation).where(eq(githubInstallation.orgId, row.orgId));
+				const match = installations.find((i) => i.accountLogin.toLowerCase() === owner && !i.suspendedAt);
+				if (match) auth = { token: await github.installationToken(match.installationId) };
+			}
+		} catch {
+			return false;
+		}
+		await links.call(runnerId, "history.push", { workspaceId, container: containerSlug, url: row.remote, branch: `yard/${row.slug}${containerSlug ? `--${containerSlug}` : ""}`, auth }, { timeoutMs: 5 * 60_000 });
+		return true;
+	}
+
+	async runnerWorkspaceCount(runnerId: string): Promise<number> {
+		const [row] = await this.deps.db.select({ n: count() }).from(workspace).where(and(eq(workspace.runnerId, runnerId), ne(workspace.status, "archived")));
+		return row?.n ?? 0;
+	}
+
+	/**
+	 * Puts an archived workspace back. The runner's own archived copy is the
+	 * freshest one when it still has it; otherwise the last synced copy in the
+	 * bucket is restored (and clones and project worktrees are made again).
+	 */
+	async unarchive(row: WorkspaceRow, actorId: string): Promise<void> {
+		const { links, storage } = this.deps;
+		try {
+			const local = await links.call(row.runnerId!, "workspace.unarchive", { workspaceId: row.id, orgId: row.orgId }, { timeoutMs: 10 * 60_000 });
+			if (local.restored) {
+				await links.call(row.runnerId!, "workspace.provision", provisionParams(row), { timeoutMs: 180_000 });
+				await this.deps.containers.rehydrate(row, actorId);
+			} else if ((await storage.bucketFor(row.orgId)) && row.lastSyncedAt) {
+				await this.provision(row, { restore: true, restoredBy: actorId });
+				return;
+			} else {
+				throw new Error("No copy of this workspace was found: the runner no longer has its archive and nothing was synced to storage.");
+			}
+			const updated = await this.set(row.id, { status: "ready", error: null, archivedAt: null });
+			if (updated) this.announce(updated);
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			const updated = await this.set(row.id, { status: "archived", error: message.slice(0, 300) });
+			if (updated) this.announce(updated);
+		}
+	}
+
+	/** For each document with edits waiting for this runner, a history commit of how the runner has it now. */
+	private async snapshotBeforePending(runnerId: string, workspaceIds: string[]): Promise<Map<string, string | null>> {
+		const { db, links } = this.deps;
+		const points = new Map<string, string | null>();
+		if (!workspaceIds.length) return points;
+		const docs = [...new Set((await db.select({ docId: docPending.docId }).from(docPending).where(inArray(docPending.workspaceId, workspaceIds))).map((r) => r.docId))];
+		for (const docId of docs) {
+			const ref = parseDocId(docId);
+			if (!ref) continue;
+			const saved = await links
+				.call(runnerId, "history.save", { ...ref, message: "Before changes made while the runner was away", author: { name: "Yard", email: "yard@localhost" } }, { timeoutMs: 60_000 })
+				.catch(() => ({ sha: null }));
+			// Nothing to commit means the runner's files already are that state: the current head is the point to go back to.
+			points.set(docId, saved.sha ?? (await links.call(runnerId, "history.status", ref).then((s) => s.head ?? null).catch(() => null)));
+		}
+		return points;
+	}
+
+	/** Hands over the edits that waited, in the order they were made, and tells the people watching. */
+	private async deliverPending(runnerId: string, restorePoints: Map<string, string | null>): Promise<void> {
+		const { db, links, broker } = this.deps;
+		for (const [docId, restoreSha] of restorePoints) {
+			const ref = parseDocId(docId);
+			if (!ref) continue;
+			const rows = await db.select().from(docPending).where(eq(docPending.docId, docId)).orderBy(docPending.createdAt);
+			let applied = 0;
+			for (const row of rows) {
+				try {
+					await links.call(runnerId, "doc.apply", { ...ref, update: row.update, author: row.authorName && row.authorEmail ? { name: row.authorName, email: row.authorEmail } : undefined });
+					await db.delete(docPending).where(eq(docPending.id, row.id));
+					applied++;
+				} catch (err) {
+					// Kept for the next reconnect.
+					console.error(JSON.stringify({ tag: "doc_pending_failed", docId, error: String(err) }));
+					break;
+				}
+			}
+			if (applied) broker.publish(`ws:${ref.workspaceId}`, "doc.offline", { docId, applied, restoreSha });
+		}
+	}
+
+	/** Wires runner events and runner-initiated calls. Called once at boot. */
+	install(): void {
+		const { links, broker, rooms, db, storage } = this.deps;
+		rooms.pending = {
+			add: async (docId, workspaceId, update, author) => {
+				await db.insert(docPending).values({ docId, workspaceId, update, authorName: author?.name ?? null, authorEmail: author?.email ?? null });
+			},
+		};
+		this.deps.runnerWorkspaceCount = (runnerId) => this.runnerWorkspaceCount(runnerId);
+
+		// A runner may only get signed URLs for workspaces it hosts, and the API builds every key.
+		links.handle("storage.sign", async (runnerId, params) => {
+			const place = await this.where(params.workspaceId);
+			if (!place || place.runnerId !== runnerId) throw new RequestError(403, "forbidden", "This runner does not host that workspace.");
+			const urls: { path: string; url: string }[] = [];
+			for (const item of params.items) {
+				if (item.path.includes("..") || item.path.startsWith("/")) throw new RequestError(400, "invalid_path");
+				const url = await storage.sign(place.orgId, item.op === "put" ? "PUT" : "GET", keys.workspace(place.orgId, params.workspaceId, item.path), 3600);
+				if (!url) return { urls: [], configured: false };
+				urls.push({ path: item.path, url });
+			}
+			return { urls, configured: true };
+		});
+
+		links.on("doc.update", async (runnerId, p) => {
+			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
+			rooms.applyFromRunner(p.container ? docIds.container(p.workspaceId, p.container) : docIds.workspace(p.workspaceId), p.update);
+		});
+
+		links.on("canvas.dirty", async (runnerId, p) => {
+			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
+			if (!p.container) await db.update(workspace).set({ blockCount: p.blocks }).where(eq(workspace.id, p.workspaceId));
+			broker.publish(`ws:${p.workspaceId}`, "canvas.dirty", p);
+		});
+
+		links.on("history.changed", async (runnerId, p) => {
+			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
+			if (!p.container) await db.update(workspace).set({ head: p.head }).where(eq(workspace.id, p.workspaceId));
+			broker.publish(`ws:${p.workspaceId}`, "history.changed", p);
+			this.mirrorSoon(runnerId, p.workspaceId, p.container);
+		});
+
+		links.on("fs.changed", async (runnerId, p) => {
+			if (await this.hostedBy(runnerId, p.workspaceId)) broker.publish(`ws:${p.workspaceId}`, "fs.changed", p);
+		});
+		links.on("git.changed", async (runnerId, p) => {
+			if (await this.hostedBy(runnerId, p.workspaceId)) broker.publish(`ws:${p.workspaceId}`, "git.changed", p);
+		});
+		links.on("sync.done", async (runnerId, p) => {
+			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
+			await db.update(workspace).set({ lastSyncedAt: new Date(p.at) }).where(eq(workspace.id, p.workspaceId));
+			broker.publish(`ws:${p.workspaceId}`, "workspace.status", { workspaceId: p.workspaceId, lastSyncedAt: p.at });
+		});
+
+		links.onStatus(async (runnerId, online) => {
+			const [r] = await db.select({ orgId: runner.orgId }).from(runner).where(eq(runner.id, runnerId));
+			const hosted = await db.select({ id: workspace.id, orgId: workspace.orgId, status: workspace.status }).from(workspace).where(eq(workspace.runnerId, runnerId));
+			const orgs = new Set(hosted.map((w) => w.orgId));
+			if (r?.orgId) orgs.add(r.orgId);
+			for (const orgId of orgs) broker.publish(`org:${orgId}`, "runner.status", { runnerId, online });
+			for (const w of hosted) broker.publish(`ws:${w.id}`, "runner.status", { runnerId, online });
+			if (!online) return;
+			void this.releaseMoved(runnerId);
+			// Before anything else reaches the runner, its own state is saved: that is what "Undo" goes back to if
+			// the edits that waited for it turn out not to be wanted.
+			const restorePoints = await this.snapshotBeforePending(runnerId, hosted.map((w) => w.id));
+			await rooms.resync(runnerId);
+			await this.deliverPending(runnerId, restorePoints);
+			// Workspaces whose provisioning was cut short by a disconnect get another go.
+			for (const w of hosted.filter((h) => h.status === "provisioning")) {
+				const [row] = await db.select().from(workspace).where(eq(workspace.id, w.id));
+				if (row) void this.provision(row);
+			}
+		});
+	}
+}

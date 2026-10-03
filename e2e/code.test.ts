@@ -1,0 +1,271 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Glob } from "bun";
+import type { Page } from "@playwright/test";
+import { type E2E, startE2E, until } from "./harness.ts";
+import { CANVAS_READY, journey, openCanvas, TOP } from "./helpers.ts";
+
+/**
+ * The code views: the repository explorer on the canvas, the file workbench
+ * and the git page. One person, one journey.
+ */
+let e2e: E2E;
+let page: Page;
+let wsUrl: string;
+
+beforeAll(async () => {
+	e2e = await startE2E();
+	wsUrl = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
+	page = await openCanvas(e2e, "alex");
+}, 120_000);
+afterAll(() => e2e?.stop());
+
+const T = { timeout: 15_000 };
+const pages = () => [page];
+/** Monaco draws spaces as no-break spaces. */
+const plain = (text: string) => text.replace(/ /g, " ");
+const editorText = () => page.evaluate(() => [...document.querySelectorAll(".monaco-editor .view-line")].map((l) => l.textContent ?? "").join("\n")).then(plain);
+const editorShows = (text: string) => until(`the editor shows "${text}"`, editorText, (t) => t.includes(text), 15_000);
+const editorReady = (scope: string) => page.waitForSelector(`[data-file-workbench='${scope}'] [data-code-editor][data-ready='true'] .view-line`, T);
+const highlightNotes = () => page.locator("[data-explorer-highlights] input").evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
+/** The name of the file open in the workbench (the tree row also carries its git status letter). */
+const openFile = async () => (await page.locator("[role=treeitem][aria-selected='true']").innerText()).split("\n")[0]!.trim();
+const codeBlocks = () => page.locator(TOP, { hasText: "FILE · RO" });
+/** What the runner has on disk, by glob under its data directory. */
+const runnerFiles = (pattern: string) => Promise.all([...new Glob(pattern).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].map((f) => Bun.file(f).text().catch(() => "")));
+async function openExplorer() {
+	await page.locator(TOP, { hasText: "Explore & extract files" }).getByRole("button", { name: /Explore & extract files/ }).click();
+	await page.waitForSelector("[data-explorer-code] [aria-label='Line 1']", T);
+}
+
+describe("the repository explorer", () => {
+	test(
+		"lines 3–9 of a file are highlighted with a note; the list, the stars and the repo block follow",
+		journey("code-explorer-highlight", pages, async () => {
+			await openExplorer();
+			// It opens on the first highlighted file; another file can be opened and left again.
+			await page.click("[data-explorer-tree] >> text=UserTable.tsx");
+			await until("the other file's text", () => page.locator("[data-explorer-code]").innerText(), (t) => t.includes("UserTable()"));
+			await page.click("[data-explorer-tree] button:text-is('BulkActionBar.tsx')");
+			await page.waitForSelector("[data-explorer-code] [aria-label='Line 21']", T);
+			expect(await page.locator("[data-explorer-code] .hljs-keyword").count()).toBeGreaterThan(3);
+
+			await page.click("[data-explorer-code] [aria-label='Line 3']");
+			await page.click("[data-explorer-code] [aria-label='Line 9']", { modifiers: ["Shift"] });
+			expect(await page.locator("[data-explorer-code] [aria-pressed='true']").count()).toBe(7);
+			await page.locator("[data-explorer-code] input[aria-label='Note']").fill("Keep these props");
+			await page.click("[data-explorer-code] >> text=Highlight lines");
+			await until("three highlights in the list", () => page.locator("[data-explorer-highlights] input").count(), (n) => n === 3);
+			const list = await page.locator("[data-explorer-highlights]").innerText();
+			expect(list).toContain("HIGHLIGHTS · 3");
+			expect(list).toContain("users/BulkActionBar.tsx:3–9");
+			expect(await highlightNotes()).toContain("Keep these props");
+			await page.waitForSelector("[data-bid] >> text=3 highlight(s)", T);
+
+			// A note can be edited in the list.
+			await page.locator("[data-explorer-highlights] input").nth(1).fill("Grid lives here");
+			// A star in the tree highlights a whole file, and takes it away again.
+			await page.click("[data-explorer-tree] [aria-label='Highlight UserTable.tsx']");
+			await page.waitForSelector("[data-bid] >> text=4 highlight(s)", T);
+			await page.click("[data-explorer-tree] [aria-label='Remove highlight from UserTable.tsx']");
+			await page.waitForSelector("[data-bid] >> text=3 highlight(s)", T);
+			// A highlight in the list jumps to its file and lines.
+			await page.click("[data-explorer-tree] >> text=UserTable.tsx");
+			await page.click("[data-explorer-highlights] button:has-text('BulkActionBar.tsx:3–9')");
+			await page.waitForSelector("[data-explorer-code] [aria-label='Line 9'][aria-pressed='true']", T);
+			expect(await page.locator("[data-explorer-code] [aria-pressed='true']").count()).toBe(7);
+		}),
+		60_000,
+	);
+
+	test(
+		"extracting the picked lines adds a code block with them to the canvas; highlights survive a reload and the block opens its range",
+		journey("code-explorer-extract", pages, async () => {
+			const before = await codeBlocks().count();
+			await page.locator("[data-explorer-code]").getByRole("button", { name: /^Extract/ }).click();
+			await page.waitForSelector("[data-repo-explorer]", { state: "detached", ...T });
+			await until("one more code block", () => codeBlocks().count(), (n) => n === before + 1);
+			const block = page.locator(TOP, { hasText: ":3–9" });
+			await block.waitFor(T);
+			await block.locator(".hljs-keyword").first().waitFor(T);
+			const text = await block.innerText();
+			expect(text).toContain("interface Props");
+			expect(text).toContain("onClear(): void;");
+			expect(text).not.toContain("import { Button }");
+			expect(text).toContain("from northport/atlas");
+			// It was put where it can be seen.
+			await until(
+				"the extracted block is inside the canvas",
+				async () => {
+					const box = await block.boundingBox();
+					const area = await page.locator("[data-canvas]").boundingBox();
+					return !!box && !!area && box.x >= area.x && box.x + box.width <= area.x + area.width + 1 && box.y >= area.y && box.y + box.height <= area.y + area.height + 1;
+				},
+				Boolean,
+			);
+
+			// The runner has the highlights (the edited note included) before everyone leaves.
+			await until("the runner has the highlights", () => runnerFiles("**/.yard/canvas/*.json"), (files) => files.some((f) => f.includes("Grid lives here") && f.includes("Keep these props")), 15_000);
+			await page.reload({ waitUntil: "domcontentloaded" });
+			await page.waitForSelector(`${CANVAS_READY} >> text=3 highlight(s)`, { timeout: 20_000 });
+			await page.locator(TOP, { hasText: ":3–9" }).dblclick({ position: { x: 150, y: 14 } });
+			await page.waitForSelector("[data-explorer-code] [aria-label='Line 3'][aria-pressed='true']", T);
+			expect(await page.locator("[data-explorer-code] [aria-pressed='true']").count()).toBe(7);
+			const notes = await highlightNotes();
+			expect(notes).toContain("Grid lives here");
+			expect(notes).toContain("Keep these props");
+			await page.keyboard.press("Escape");
+			await page.waitForSelector("[data-repo-explorer]", { state: "detached", ...T });
+		}),
+		60_000,
+	);
+});
+
+describe("the file workbench", () => {
+	const STAMP = "Edited in the workbench";
+
+	test(
+		"a note's file in the workspace is edited and saved; leaving unsaved changes asks first",
+		journey("code-files-edit", pages, async () => {
+			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
+			await editorReady("workspace");
+			const path = await openFile();
+			expect(path).toMatch(/\.md$/);
+			const original = await editorText();
+			await page.click(".monaco-editor .view-lines");
+			await page.keyboard.press("Control+End");
+			await page.keyboard.type(`\n${STAMP}\n`);
+			await page.waitForSelector("[data-file-workbench][data-dirty='true']", T);
+			await page.keyboard.press("Control+s");
+			await page.waitForSelector("[data-file-workbench][data-dirty='false']", T);
+			// It is a file on the runner now.
+			await until("the saved file on the runner", () => runnerFiles("**/canvas/*.md"), (files) => files.some((f) => f.includes(STAMP)));
+
+			await page.reload({ waitUntil: "domcontentloaded" });
+			await editorReady("workspace");
+			await page.click(`[role=treeitem]:has-text("${path}")`);
+			await editorShows(STAMP);
+			expect(await editorText()).toContain(original.split("\n")[0]!);
+
+			// Unsaved changes are not thrown away without asking.
+			await page.click(".monaco-editor .view-lines");
+			await page.keyboard.type("x");
+			await page.waitForSelector("[data-file-workbench][data-dirty='true']", T);
+			const other = page.locator("[role=treeitem][aria-selected='false']:not([aria-expanded])").first();
+			const otherName = (await other.innerText()).split("\n")[0]!.trim();
+			await other.click();
+			await page.waitForSelector("[role='dialog'] >> text=Discard unsaved changes?", T);
+			await page.click("[role='dialog'] >> text=Cancel");
+			await page.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			expect(await page.locator("[data-file-workbench]").getAttribute("data-dirty")).toBe("true");
+			expect(await openFile()).toBe(path);
+			await other.click();
+			await page.click("[role='dialog'] >> text=Discard changes");
+			await page.waitForSelector("[data-file-workbench][data-dirty='false']", T);
+			await until("the other file is open", openFile, (name) => name === otherName);
+		}),
+		60_000,
+	);
+
+	test(
+		"a repository on the workspace is read-only: no Save, typing is refused, and so is the API",
+		journey("code-files-readonly", pages, async () => {
+			await page.click("[data-view='files'] [role='combobox']");
+			await page.click("[role='option']:has-text('northport/atlas')");
+			await editorReady("repo");
+			await page.waitForSelector("[data-workbench-readonly]", T);
+			expect(await page.locator("[data-file-workbench] button:text-is('Save')").count()).toBe(0);
+			const before = await editorText();
+			expect(before.trim().length).toBeGreaterThan(0);
+			await page.click(".monaco-editor .view-lines");
+			await page.keyboard.type("nope");
+			// The editor says why nothing happened; by then the keys have been handled.
+			await page.locator(".monaco-editor-overlaymessage").filter({ hasText: /read-only/i }).waitFor(T);
+			expect(await editorText()).toBe(before);
+			expect(await page.locator("[data-file-workbench]").getAttribute("data-dirty")).toBe("false");
+			const res = await fetch(`${e2e.apiUrl}/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=repo&repo=atlas&path=README.md`, {
+				method: "PUT",
+				headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, "content-type": "application/json" },
+				body: JSON.stringify({ content: "x" }),
+			});
+			expect(res.status).toBe(403);
+		}),
+		60_000,
+	);
+});
+
+describe("git", () => {
+	const LINE = "Bulk select is on its way.";
+	const worktree = () => page.locator("[data-worktree='atlas']");
+
+	test(
+		"a change written in a container's worktree shows under Uncommitted with its diff, and can be committed",
+		journey("code-git-commit", pages, async () => {
+			await page.goto(`${wsUrl}/files?root=${encodeURIComponent(`worktree:${e2e.seeded.container!.slug}:atlas`)}`, { waitUntil: "domcontentloaded" });
+			await editorReady("worktree");
+			await page.click("[role=treeitem]:has-text('README.md')");
+			await editorShows("The Northport web app");
+			await page.click(".monaco-editor .view-lines");
+			await page.keyboard.press("Control+End");
+			await page.keyboard.type(`\n${LINE}\n`);
+			await page.click("[data-file-workbench] button:text-is('Save')");
+			await page.waitForSelector("[data-file-workbench][data-dirty='false']", T);
+			// The tree marks the file as modified.
+			await page.waitForSelector("[role=treeitem]:has-text('README.md') >> text=M", T);
+
+			await page.goto(`${wsUrl}/git`, { waitUntil: "domcontentloaded" });
+			await page.waitForSelector("[data-worktree='atlas'] [role='option']:has-text('Uncommitted changes')", T);
+			await page.waitForSelector("[data-worktree='atlas'][data-git-selected='uncommitted']", T);
+			await until("the diff shows the new line", async () => plain(await page.locator("[data-git-diff]").innerText().catch(() => "")), (t) => t.includes(LINE));
+			const card = await worktree().innerText();
+			expect(card).toContain("README.md");
+			expect(card).toMatch(/\+[1-9]/);
+
+			await page.click("[data-worktree='atlas'] >> text=Commit >> nth=0");
+			await page.fill("[data-worktree='atlas'] textarea", "Say bulk select is coming");
+			await page.click("[data-git-diff] button:has-text('Commit')");
+			await page.waitForSelector("[data-worktree='atlas'] [role='option']:has-text('Say bulk select is coming')", T);
+			await until("Uncommitted changes is gone", () => worktree().innerText(), (t) => !t.includes("Uncommitted changes"));
+			const head = await worktree().locator("> div > div").first().innerText();
+			expect(head).toMatch(/\+[1-9]\d*/);
+			expect(head).toContain("Push");
+			// The commit's own diff is the same line.
+			await until("the commit's diff", async () => plain(await page.locator("[data-git-diff]").innerText().catch(() => "")), (t) => t.includes(LINE));
+			const state = await e2e.api<{ repos: { commits: number; pushed: boolean }[] }>("alex", `/v1/containers/${e2e.seeded.container!.id}`);
+			expect(state.repos[0]!.commits).toBe(1);
+			expect(state.repos[0]!.pushed).toBe(false);
+		}),
+		90_000,
+	);
+
+	test(
+		"the commit is pushed, a pull request opened and merged from the worktree card",
+		journey("code-git-pr", pages, async () => {
+			await page.click("[data-worktree='atlas'] button:has-text('Push')");
+			await page.waitForSelector("[data-worktree='atlas'] button:has-text('Open PR')", T);
+			await page.click("[data-worktree='atlas'] button:has-text('Open PR')");
+			await page.waitForSelector("[data-worktree='atlas'] a:has-text('· open')", T);
+			expect(await worktree().locator("a:has-text('· open')").getAttribute("href")).toContain("/pull/");
+			await page.click("[data-worktree='atlas'] button:has-text('Merge')");
+			await page.click("[role='dialog'] >> text=Merge pull request >> nth=-1");
+			await page.waitForSelector("[data-worktree='atlas'] a:has-text('· merged')", T);
+			expect(await worktree().locator("a:has-text('· merged')").getAttribute("href")).toContain("/pull/");
+			// Nothing is left to do on the card.
+			for (const label of ["Merge", "Open PR", "Push", "Commit"]) expect(await worktree().getByRole("button", { name: label, exact: true }).count()).toBe(0);
+			expect(await worktree().getByRole("button", { name: "Merged", exact: true }).isDisabled()).toBe(true);
+			const state = await e2e.api<{ repos: { pushed: boolean; unpushed: number }[] }>("alex", `/v1/containers/${e2e.seeded.container!.id}`);
+			expect(state.repos[0]!.pushed).toBe(true);
+			expect(state.repos[0]!.unpushed).toBe(0);
+		}),
+		90_000,
+	);
+
+	test("the container knows about a pull request that was opened and merged from the worktree card", async () => {
+		const state = await e2e.api<{ repos: { pr: { state: string } | null }[] }>("alex", `/v1/containers/${e2e.seeded.container!.id}`);
+		expect(state.repos[0]!.pr?.state).toBe("merged");
+	});
+});
+
+test("the code views logged no errors", () => {
+	// The refused write to a read-only repository is logged by the browser as a failed resource.
+	expect(e2e.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+});

@@ -1,0 +1,314 @@
+import { z } from "zod";
+import { AgentProvider, AgentTodo, ToolKind } from "./agent-events.ts";
+
+/** The agent CLIs Yard can run, and what each lets you choose. An empty model id means "the CLI's default". */
+export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; efforts: string[] }[] = [
+	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "", name: "Default" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], efforts: ["low", "medium", "high"] },
+	{ provider: "codex", name: "Codex", login: "device", models: [{ id: "", name: "Default" }, { id: "gpt-5-codex", name: "GPT-5 Codex" }, { id: "gpt-5", name: "GPT-5" }], efforts: ["low", "medium", "high"] },
+	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "", name: "Auto" }], efforts: [] },
+	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "", name: "Default" }], efforts: [] },
+];
+
+export const AgentAccount = z
+	.object({
+		id: z.string(),
+		provider: AgentProvider,
+		label: z.string(),
+		status: z.enum(["pending", "active", "expired"]),
+		/** `login`: signed in through the CLI. `api_key`: a key from the provider's console; there is nothing to sign in. */
+		auth: z.enum(["login", "api_key"]),
+		/** The account used for this provider's turns. One per provider. */
+		isActive: z.boolean(),
+		lastUsedAt: z.string().nullable(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "AgentAccount" });
+export type AgentAccount = z.infer<typeof AgentAccount>;
+
+export const CreateAgentAccountBody = z
+	.object({
+		provider: AgentProvider,
+		label: z.string().trim().max(60).optional(),
+		/** An API key instead of a sign-in. Stored sealed; never returned. */
+		apiKey: z.string().trim().min(16).max(400).regex(/^\S+$/, "A key has no spaces").optional(),
+	})
+	.meta({ id: "CreateAgentAccountBody" });
+
+/** Where a sign-in stands. `none` when no attempt is in progress. */
+export const AgentLoginState = z
+	.object({
+		accountId: z.string(),
+		phase: z.enum(["none", "starting", "awaiting_code", "awaiting_device", "verifying", "authorized", "error", "expired"]),
+		/** Open this to authorise. */
+		url: z.string().nullable(),
+		/** Device flow: type this on the page at `url`. */
+		userCode: z.string().nullable(),
+		error: z.string().nullable(),
+	})
+	.meta({ id: "AgentLoginState" });
+export type AgentLoginState = z.infer<typeof AgentLoginState>;
+
+export const StartAgentLoginBody = z.object({ runnerId: z.string().optional() }).meta({ id: "StartAgentLoginBody" });
+export const AgentLoginCodeBody = z.object({ code: z.string().trim().min(1).max(500) }).meta({ id: "AgentLoginCodeBody" });
+
+export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional() });
+export type AgentChoice = z.infer<typeof AgentChoice>;
+
+// ---- chat ----------------------------------------------------------------------------
+
+export const ChatStatus = z.enum(["idle", "running", "awaiting_input", "error"]);
+export type ChatStatus = z.infer<typeof ChatStatus>;
+
+export const ChatActivity = z.object({ id: z.string(), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), done: z.boolean() }).meta({ id: "ChatActivity" });
+export type ChatActivity = z.infer<typeof ChatActivity>;
+
+export const ChatQuestionDto = z.object({ id: z.string(), question: z.string(), type: z.enum(["choice", "multi", "text"]), options: z.array(z.string()).optional() });
+
+/**
+ * Something an agent offers the person instead of doing it: send the
+ * request to the people who build Yard, or connect what is missing. Written
+ * by the agent as a fenced ```json chat-actions block at the end of a reply.
+ */
+export const ChatAction = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("feedback"), title: z.string().max(140), summary: z.string().max(2000) }),
+	z.object({
+		kind: z.literal("connect"),
+		target: z.enum(["agent", "github", "storage", "runner", "integration"]),
+		label: z.string().max(140),
+		/** For `integration`: which one, e.g. `luma`. */
+		integration: z.string().max(40).optional(),
+	}),
+]);
+export type ChatAction = z.infer<typeof ChatAction>;
+
+export const FeedbackBody = z
+	.object({
+		kind: z.enum(["feature", "bug", "other"]),
+		title: z.string().trim().min(1).max(140),
+		body: z.string().trim().max(5000).default(""),
+		workspaceId: z.string().optional(),
+		chatId: z.string().optional(),
+		/** The agent message whose action this answers. */
+		messageId: z.string().optional(),
+	})
+	.meta({ id: "FeedbackBody" });
+export const Feedback = z
+	.object({ id: z.string(), kind: z.string(), title: z.string(), body: z.string(), author: z.object({ id: z.string(), name: z.string(), email: z.string() }).nullable(), workspaceId: z.string().nullable(), chatId: z.string().nullable(), messageId: z.string().nullable(), createdAt: z.string() })
+	.meta({ id: "Feedback" });
+
+export const ChatContextRef = z.object({ id: z.string(), type: z.string(), title: z.string() });
+export type ChatContextRef = z.infer<typeof ChatContextRef>;
+
+export const ChatMessage = z
+	.object({
+		id: z.string(),
+		chatId: z.string(),
+		seq: z.number().int(),
+		role: z.enum(["user", "agent", "system"]),
+		/** Who wrote a user message. */
+		author: z.object({ id: z.string(), name: z.string() }).nullable(),
+		text: z.string(),
+		/** Blocks the sender attached as context. */
+		context: z.array(ChatContextRef),
+		attachments: z.array(z.string()),
+		/** Agent messages: what it did while writing this. */
+		activity: z.array(ChatActivity),
+		questions: z.array(ChatQuestionDto),
+		/** Offers the agent made instead of doing something itself. */
+		actions: z.array(ChatAction),
+		/** Ids of feedback already sent from this message's actions. */
+		feedbackSent: z.array(z.string()),
+		/** Set on a failed turn. `auth` means the sender's agent account needs signing in again. */
+		error: z.object({ message: z.string(), auth: z.boolean() }).nullable(),
+		cancelled: z.boolean(),
+		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "ChatMessage" });
+export type ChatMessage = z.infer<typeof ChatMessage>;
+
+export const ChatQueueItem = z
+	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), createdAt: z.string() })
+	.meta({ id: "ChatQueueItem" });
+export type ChatQueueItem = z.infer<typeof ChatQueueItem>;
+
+/** The turn in progress: enough to draw the streaming reply after a reload. */
+export const ChatLive = z
+	.object({ turnId: z.string(), text: z.string(), activity: z.array(ChatActivity), todos: z.array(AgentTodo), queuedPosition: z.number().int().nullable(), startedBy: z.string() })
+	.meta({ id: "ChatLive" });
+export type ChatLive = z.infer<typeof ChatLive>;
+
+const ChatPerson = z.object({ id: z.string(), name: z.string() });
+
+/** Where a chat was started from: someone else's chat, quoted up to and including message `seq`. */
+export const ChatFork = z.object({ chatId: z.string(), owner: ChatPerson.nullable(), seq: z.number().int() }).meta({ id: "ChatFork" });
+
+/** One person's chat, as the tabs above the chat list it. */
+export const ChatSummary = z
+	.object({
+		id: z.string(),
+		workspaceId: z.string(),
+		containerId: z.string().nullable(),
+		/** Whose chat it is: only they write in it. Null when that person's account is gone. */
+		owner: ChatPerson.nullable(),
+		forkedFrom: ChatFork.nullable(),
+		status: ChatStatus,
+		/** How many messages it has. */
+		messages: z.number().int(),
+		lastActivityAt: z.string(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "ChatSummary" });
+export type ChatSummary = z.infer<typeof ChatSummary>;
+
+export const Chat = z
+	.object({
+		id: z.string(),
+		workspaceId: z.string(),
+		containerId: z.string().nullable(),
+		owner: ChatPerson.nullable(),
+		forkedFrom: ChatFork.nullable(),
+		status: ChatStatus,
+		messages: z.array(ChatMessage),
+		/** True when older messages exist. */
+		hasMore: z.boolean(),
+		queue: z.array(ChatQueueItem),
+		live: ChatLive.nullable(),
+	})
+	.meta({ id: "Chat" });
+export type Chat = z.infer<typeof Chat>;
+
+export const SendChatBody = z
+	.object({
+		text: z.string().trim().min(1).max(20_000),
+		/** Canvas blocks to use as context. Empty means "the whole workspace or container". */
+		contextBlockIds: z.array(z.string()).max(50).default([]),
+		/** Paths under the workspace home (`.yard/attachments/…`, `uploads/…`). */
+		attachments: z.array(z.string().max(500)).max(20).default([]),
+		...AgentChoice.shape,
+	})
+	.meta({ id: "SendChatBody" });
+
+/** What `chat.delta` carries. */
+export type ChatDelta =
+	| { chatId: string; turnId: string; kind: "text"; text: string }
+	| { chatId: string; turnId: string; kind: "tool"; activity: ChatActivity }
+	| { chatId: string; turnId: string; kind: "todos"; todos: AgentTodo[] }
+	| { chatId: string; turnId: string; kind: "queued"; position: number }
+	| { chatId: string; turnId: string; kind: "started" };
+
+// ---- containers ----------------------------------------------------------------------
+
+export const ContainerStatus = z.enum(["creating", "draft", "ready", "done"]);
+export type ContainerStatus = z.infer<typeof ContainerStatus>;
+export const AgentState = z.enum(["idle", "running", "awaiting_input", "error"]);
+export type AgentState = z.infer<typeof AgentState>;
+
+export const ContainerPr = z.object({ number: z.number().int(), url: z.string(), state: z.enum(["open", "closed", "merged"]) });
+
+export const ContainerRepo = z
+	.object({
+		repoId: z.string(),
+		slug: z.string(),
+		fullName: z.string(),
+		mode: z.enum(["worktree", "readonly"]),
+		/** `ctr/<slug>` for worktrees. */
+		branch: z.string(),
+		base: z.string(),
+		additions: z.number().int(),
+		deletions: z.number().int(),
+		commits: z.number().int(),
+		/** Uncommitted files. */
+		dirty: z.number().int(),
+		pushed: z.boolean(),
+		unpushed: z.number().int(),
+		/** The checkout was deleted when the container was done; it comes back when the container is started again. */
+		worktreeRemoved: z.boolean(),
+		pr: ContainerPr.nullable(),
+	})
+	.meta({ id: "ContainerRepo" });
+export type ContainerRepo = z.infer<typeof ContainerRepo>;
+
+export const Container = z
+	.object({
+		id: z.string(),
+		workspaceId: z.string(),
+		slug: z.string(),
+		title: z.string(),
+		instructions: z.string(),
+		status: ContainerStatus,
+		agentState: AgentState,
+		error: z.string().nullable(),
+		/** The agent's plan while working: the whole list, as last reported. */
+		plan: z.array(AgentTodo),
+		/** Spec acceptance criteria: ticked / total. */
+		criteria: z.object({ done: z.number().int(), total: z.number().int() }),
+		chatId: z.string(),
+		/** The container's block on the workspace canvas. */
+		blockId: z.string().nullable(),
+		/** Ids of the workspace blocks linked into it. */
+		links: z.array(z.string()),
+		/** The chat-log block on the workspace canvas, once someone exported the conversation there. */
+		chatLogBlockId: z.string().nullable(),
+		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
+		closedAt: z.string().nullable(),
+		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
+		repos: z.array(ContainerRepo),
+		additions: z.number().int(),
+		deletions: z.number().int(),
+		createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		createdAt: z.string(),
+		updatedAt: z.string(),
+	})
+	.meta({ id: "Container" });
+export type Container = z.infer<typeof Container>;
+
+export const CreateContainerBody = z
+	.object({
+		/** What to build. The title is its first sentence unless one is given. */
+		instructions: z.string().trim().min(1).max(20_000),
+		title: z.string().trim().min(1).max(80).optional(),
+		blockIds: z.array(z.string()).max(100).default([]),
+		repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).max(20).default([]),
+		attachments: z.array(z.string().max(500)).max(20).default([]),
+		/** Where to put the container block on the workspace canvas. */
+		x: z.number().optional(),
+		y: z.number().optional(),
+		...AgentChoice.shape,
+	})
+	.meta({ id: "CreateContainerBody" });
+
+export const UpdateContainerBody = z.object({ title: z.string().trim().min(1).max(80) }).meta({ id: "UpdateContainerBody" });
+export const ContainerBlocksBody = z.object({ blockIds: z.array(z.string()).min(1).max(100) }).meta({ id: "ContainerBlocksBody" });
+export const StartContainerBody = AgentChoice.meta({ id: "StartContainerBody" });
+export const ContainerPrsBody = z.object({ title: z.string().max(200).optional(), body: z.string().max(20_000).optional() }).meta({ id: "ContainerPrsBody" });
+export const ContainerMergeBody = z.object({ method: z.enum(["merge", "squash", "rebase"]).default("squash") }).meta({ id: "ContainerMergeBody" });
+
+/** What `container.status` carries. */
+export interface ContainerStatusEvent {
+	workspaceId: string;
+	containerId: string;
+	slug: string;
+	status: ContainerStatus;
+	agentState: AgentState;
+	error: string | null;
+	deleted?: boolean;
+	/** Closed (archived, reopenable): gone from the sidebar and the canvas like a deleted one, but still listed among closed ones. */
+	closed?: boolean;
+}
+
+// ---- notifications -------------------------------------------------------------------
+
+export const Notification = z
+	.object({
+		id: z.string(),
+		kind: z.enum(["needs_input", "done", "error"]),
+		title: z.string(),
+		body: z.string(),
+		/** Path in the web app to open. */
+		href: z.string(),
+		readAt: z.string().nullable(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "Notification" });
+export type Notification = z.infer<typeof Notification>;

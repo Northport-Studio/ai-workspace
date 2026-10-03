@@ -1,0 +1,231 @@
+import { isValidContainerSlug } from "@yard/shared";
+import { parseDocId } from "@yard/shared/canvas";
+import { canEditWorkspace } from "@yard/shared";
+import { ClientMessage, decodeBinaryFrame, type ServerMessage } from "@yard/shared/protocol";
+import type { ServerWebSocket } from "bun";
+import { and, eq } from "drizzle-orm";
+import { resolveSessionToken, sessionTokenFromCookieHeader, type UserRow } from "../auth/session.ts";
+import { orgMember } from "../db/schema/index.ts";
+import type { AppDeps } from "../deps.ts";
+import { workspaceAccess } from "../lib/workspace-scope.ts";
+import { isAllowedOrigin } from "../middleware/origin-guard.ts";
+import type { Subscriber } from "./broker.ts";
+import type { DocPeer } from "./doc-rooms.ts";
+import { pathMatcher, type WsData, type WsRoute } from "./router.ts";
+
+const MAX_SUBSCRIPTIONS = 64;
+
+interface HubData {
+	user: UserRow;
+	socketId: string;
+	channels: Set<string>;
+	docs: Set<string>;
+	/** Documents being opened, with the frames that arrived for them meanwhile. */
+	joining: Map<string, { kind: number; payload: Uint8Array }[]>;
+	/** Workspaces this socket has announced presence in. */
+	presentIn: Set<string>;
+	peer: (Subscriber & DocPeer) | null;
+}
+
+export interface PresenceEntry {
+	socketId: string;
+	userId: string;
+	name: string;
+	view: string;
+	cursor: { x: number; y: number } | null;
+	selection: string[];
+}
+
+/** Who is where. Kept per workspace, in memory. */
+export class Presence {
+	private readonly byWorkspace = new Map<string, Map<string, PresenceEntry>>();
+
+	set(workspaceId: string, entry: PresenceEntry): void {
+		let map = this.byWorkspace.get(workspaceId);
+		if (!map) this.byWorkspace.set(workspaceId, (map = new Map()));
+		map.set(entry.socketId, entry);
+	}
+
+	remove(workspaceId: string, socketId: string): boolean {
+		const map = this.byWorkspace.get(workspaceId);
+		if (!map?.delete(socketId)) return false;
+		if (map.size === 0) this.byWorkspace.delete(workspaceId);
+		return true;
+	}
+
+	list(workspaceId: string): PresenceEntry[] {
+		return [...(this.byWorkspace.get(workspaceId)?.values() ?? [])];
+	}
+}
+
+let socketSeq = 0;
+
+/**
+ * `GET /ws` — the one socket each browser tab keeps open. The session cookie
+ * is checked at upgrade, along with the Origin. Every subscription is then
+ * authorised on its own: being connected grants nothing.
+ */
+export function hubRoute(deps: AppDeps): WsRoute<HubData> {
+	const { broker, rooms, presence } = deps;
+
+	const reply = (ws: ServerWebSocket<WsData>, message: ServerMessage) => void ws.send(JSON.stringify(message));
+
+	/** May this user subscribe to `channel`? Returns what the channel needs to know, or null. */
+	async function authorise(user: UserRow, channel: string): Promise<{ kind: "plain" } | { kind: "doc"; runnerId: string; canEdit: boolean } | null> {
+		const [prefix, ...rest] = channel.split(":");
+		const id = rest.join(":");
+		if (prefix === "user") return id === user.id ? { kind: "plain" } : null;
+		if (prefix === "org") {
+			const [member] = await deps.db.select({ role: orgMember.role }).from(orgMember).where(and(eq(orgMember.orgId, id), eq(orgMember.userId, user.id)));
+			return member ? { kind: "plain" } : null;
+		}
+		if (prefix === "ws") return (await workspaceAccess(deps.db, user.id, id)) ? { kind: "plain" } : null;
+		if (prefix === "doc") {
+			const ref = parseDocId(id);
+			if (!ref || (ref.container !== null && !isValidContainerSlug(ref.container))) return null;
+			const access = await workspaceAccess(deps.db, user.id, ref.workspaceId);
+			if (!access || access.workspace.status !== "ready" || !access.workspace.runnerId) return null;
+			return { kind: "doc", runnerId: access.workspace.runnerId, canEdit: canEditWorkspace(access.role) };
+		}
+		return null;
+	}
+
+	const leavePresence = (data: HubData, workspaceId: string) => {
+		if (presence.remove(workspaceId, data.socketId)) broker.publish(`ws:${workspaceId}`, "presence", { people: presence.list(workspaceId) });
+		data.presentIn.delete(workspaceId);
+	};
+
+	return {
+		name: "hub",
+		match: pathMatcher("/ws"),
+
+		async upgrade(req) {
+			// Browsers always send Origin on WebSocket handshakes; refusing unknown ones stops other sites using the cookie.
+			if (!isAllowedOrigin(deps.env, req.headers.get("origin"))) return new Response("bad origin", { status: 403 });
+			const auth = await resolveSessionToken(deps.db, sessionTokenFromCookieHeader(req.headers.get("cookie")));
+			if (!auth) return new Response("unauthorized", { status: 401 });
+			return { user: auth.user, socketId: `s${++socketSeq}`, channels: new Set(), docs: new Set(), joining: new Map(), presentIn: new Set(), peer: null };
+		},
+
+		open(ws, data) {
+			data.peer = {
+				send: (text) => void ws.send(text),
+				sendBinary: (frame) => void ws.send(frame),
+			};
+			reply(ws, { type: "hello", userId: data.user.id });
+		},
+
+		async message(ws, data, raw) {
+			const peer = data.peer!;
+			if (typeof raw !== "string") {
+				const frame = decodeBinaryFrame(new Uint8Array(raw));
+				// Frames that arrive while the document is still being opened wait for it, so the client's first sync request is not lost.
+				const waiting = data.joining.get(frame.docId);
+				if (waiting) {
+					if (waiting.length < 64) waiting.push({ kind: frame.kind, payload: frame.payload });
+				} else if (data.docs.has(frame.docId)) rooms.receive(peer, frame.kind, frame.docId, frame.payload);
+				return;
+			}
+			let parsed: ReturnType<typeof ClientMessage.safeParse>;
+			try {
+				parsed = ClientMessage.safeParse(JSON.parse(raw));
+			} catch {
+				return;
+			}
+			if (!parsed.success) return;
+			const message = parsed.data;
+
+			switch (message.type) {
+				case "ping": {
+					// With the pong: how the runner of each workspace this tab watches is doing, so the page can tell a
+					// slow or silent link from a healthy one before anything is declared offline.
+					const runners: Record<string, { rttMs: number | null; quietMs: number } | null> = {};
+					for (const channel of data.channels) {
+						if (!channel.startsWith("ws:")) continue;
+						const workspaceId = channel.slice(3);
+						const runnerId = deps.workspaces.runnerOfCached(workspaceId) ?? (await deps.workspaces.where(workspaceId))?.runnerId ?? null;
+						runners[workspaceId] = runnerId ? deps.links.health(runnerId) : null;
+					}
+					return reply(ws, { type: "pong", t: message.t, runners });
+				}
+
+				case "sub": {
+					const { channel } = message;
+					if (data.channels.has(channel)) return reply(ws, { type: "sub.ok", channel });
+					if (data.channels.size >= MAX_SUBSCRIPTIONS) return reply(ws, { type: "sub.error", channel, code: "too_many" });
+					const granted = await authorise(data.user, channel);
+					if (!granted) return reply(ws, { type: "sub.error", channel, code: "forbidden" });
+					if (granted.kind === "doc") {
+						const docId = channel.slice(4);
+						try {
+							data.channels.add(channel);
+							data.docs.add(docId);
+							// Acknowledge first: the client attaches its document handler on the ack, and sync frames follow.
+							reply(ws, { type: "sub.ok", channel });
+							data.joining.set(docId, []);
+							await rooms.join(peer, docId, granted.runnerId, { canEdit: granted.canEdit, author: { name: data.user.name, email: data.user.email } });
+							const held = data.joining.get(docId) ?? [];
+							data.joining.delete(docId);
+							// Unsubscribed (or gone) while the document was opening.
+							if (!data.docs.has(docId)) return rooms.leave(peer, docId);
+							for (const frame of held) rooms.receive(peer, frame.kind, docId, frame.payload);
+						} catch (err) {
+							data.joining.delete(docId);
+							data.channels.delete(channel);
+							data.docs.delete(docId);
+							const code = (err as { code?: string }).code === "runner_offline" ? "runner_offline" : "unavailable";
+							return reply(ws, { type: "sub.error", channel, code });
+						}
+						return;
+					}
+					data.channels.add(channel);
+					broker.subscribe(channel, peer);
+					reply(ws, { type: "sub.ok", channel });
+					// Someone arriving learns who is already here without waiting for the next move of a cursor.
+					if (channel.startsWith("ws:")) reply(ws, { type: "event", channel, name: "presence", payload: { people: presence.list(channel.slice(3)) } });
+					return;
+				}
+
+				case "unsub": {
+					const { channel } = message;
+					if (!data.channels.delete(channel)) return;
+					if (channel.startsWith("doc:")) {
+						data.docs.delete(channel.slice(4));
+						rooms.leave(peer, channel.slice(4));
+					} else {
+						broker.unsubscribe(channel, peer);
+						if (channel.startsWith("ws:")) leavePresence(data, channel.slice(3));
+					}
+					return;
+				}
+
+				case "presence": {
+					// Presence is only accepted for a workspace this socket is subscribed to (and so allowed to see).
+					if (!data.channels.has(`ws:${message.workspaceId}`)) return;
+					presence.set(message.workspaceId, {
+						socketId: data.socketId,
+						userId: data.user.id,
+						name: data.user.name,
+						view: message.view.slice(0, 80),
+						cursor: message.cursor ?? null,
+						selection: (message.selection ?? []).slice(0, 50),
+					});
+					data.presentIn.add(message.workspaceId);
+					broker.publish(`ws:${message.workspaceId}`, "presence", { people: presence.list(message.workspaceId) });
+					return;
+				}
+			}
+		},
+
+		close(_ws, data) {
+			const peer = data.peer;
+			if (!peer) return;
+			for (const docId of data.docs) rooms.leave(peer, docId);
+			broker.unsubscribeAll(
+				peer,
+				[...data.channels].filter((c) => !c.startsWith("doc:")),
+			);
+			for (const workspaceId of [...data.presentIn]) leavePresence(data, workspaceId);
+		},
+	};
+}

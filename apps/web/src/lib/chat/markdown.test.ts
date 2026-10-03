@@ -1,0 +1,96 @@
+// @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
+import { describe, expect, test } from "bun:test";
+import { highlightFences, hideOpenQuestions, renderMarkdown } from "./markdown.ts";
+
+describe("renderMarkdown", () => {
+	test("escapes raw HTML instead of rendering it", () => {
+		const html = renderMarkdown('Hello <img src=x onerror="alert(1)"> and\n\n<script>alert(1)</script>\n\n<div onclick="x()">block</div>');
+		expect(html).not.toContain("<img");
+		expect(html).not.toContain("<script");
+		expect(html).not.toContain("<div");
+		expect(html).toContain("&lt;img");
+		expect(html).toContain("&lt;script&gt;");
+	});
+
+	test("does not turn javascript: and data: links into links", () => {
+		const html = renderMarkdown("[click](javascript:alert(1)) [x](JaVaScRiPt:alert(1)) [y](vbscript:x) [z](data:text/html;base64,PHNjcmlwdD4=) <javascript:alert(1)>");
+		expect(html).not.toContain("<a ");
+		expect(html).not.toContain('href="javascript');
+	});
+
+	test("links open in a new tab without an opener, bare URLs included", () => {
+		const html = renderMarkdown("See [the docs](https://useyard.app/docs) or https://example.com/a?b=1.");
+		expect(html).toContain('<a href="https://useyard.app/docs" target="_blank" rel="noopener noreferrer">the docs</a>');
+		expect(html).toContain('<a href="https://example.com/a?b=1" target="_blank" rel="noopener noreferrer">');
+	});
+
+	test("a fence renders as code, with its content escaped", () => {
+		const html = renderMarkdown("Run this:\n\n```ts\nconst a = '<b>';\n```\n");
+		expect(html).toContain('<pre class="hljs-host"><code>');
+		expect(html).toContain("&lt;b&gt;");
+		expect(html).not.toContain("<b>");
+	});
+
+	test("a fence is highlighted once its grammar has loaded", async () => {
+		const text = "```ts\nconst answer: number = 42;\n```";
+		expect(await highlightFences(text)).toBe(true);
+		expect(renderMarkdown(text)).toContain('<span class="hljs-keyword">const</span>');
+		// Nothing new the second time.
+		expect(await highlightFences(text)).toBe(false);
+		// An unknown language stays plain, and a fence info string cannot inject markup.
+		expect(await highlightFences('```"><script>\nx\n```')).toBe(false);
+		expect(renderMarkdown('```"><script>\nx\n```')).not.toContain("<script");
+	});
+
+	test("an unfinished question fence is held back while the reply streams", () => {
+		expect(hideOpenQuestions("One thing.\n\n```json")).toBe("One thing.");
+		expect(hideOpenQuestions("One thing.\n\n```json chat-ques")).toBe("One thing.");
+		expect(hideOpenQuestions('One thing.\n\n```json chat-questions\n[{ "id": "q1"')).toBe("One thing.");
+		// Ordinary JSON, and a fence that is complete, are left alone.
+		expect(hideOpenQuestions('Look:\n\n```json\n{ "a": 1')).toBe('Look:\n\n```json\n{ "a": 1');
+		const closed = "One thing.\n\n```json chat-questions\n[]\n```";
+		expect(hideOpenQuestions(closed)).toBe(closed);
+	});
+
+	test("a name that is a real file becomes a link into the app; anything else stays as it was", () => {
+		const files: Record<string, string> = { "test.md": "/o/w/ws/c/task?tab=files&path=test.md", "src/a.ts:12": "/o/w/ws/c/task?tab=files&path=src%2Fa.ts&line=12", "spec.md": "/o/w/ws/c/task?tab=files&path=spec.md", "docs/plan.md": "/o/w/ws/c/task?tab=files&path=docs%2Fplan.md" };
+		const asked: string[] = [];
+		const fileHref = (text: string) => {
+			asked.push(text);
+			return files[text] ?? null;
+		};
+		const html = renderMarkdown("`test.md` now exists, see `src/a.ts:12` and `npm test`. Also [the plan](docs/plan.md), [gone](docs/gone.md), [site](https://example.com/a.md) and spec.md or example.com.", { fileHref });
+		// Inline code that names a file: a link in this tab, the code inside it.
+		expect(html).toContain('<a href="/o/w/ws/c/task?tab=files&amp;path=test.md" data-file-link><code>test.md</code></a>');
+		expect(html).toContain('<a href="/o/w/ws/c/task?tab=files&amp;path=src%2Fa.ts&amp;line=12" data-file-link><code>src/a.ts:12</code></a>');
+		expect(html).toContain("<code>npm test</code>");
+		expect(html).not.toContain("<code>npm test</code></a>");
+		// A relative link target that is a file; one that is not keeps opening like any link.
+		expect(html).toContain('<a href="/o/w/ws/c/task?tab=files&amp;path=docs%2Fplan.md" data-file-link="">the plan</a>');
+		expect(html).toContain('<a href="docs/gone.md" target="_blank" rel="noopener noreferrer">gone</a>');
+		// A real URL is never asked about; a bare `spec.md` the linkifier took for a domain is.
+		expect(html).toContain('<a href="https://example.com/a.md" target="_blank" rel="noopener noreferrer">site</a>');
+		expect(html).toContain('<a href="/o/w/ws/c/task?tab=files&amp;path=spec.md" data-file-link="">spec.md</a>');
+		expect(html).toContain('<a href="http://example.com" target="_blank" rel="noopener noreferrer">example.com</a>');
+		expect(asked).not.toContain("https://example.com/a.md");
+		expect(asked).toContain("example.com");
+	});
+
+	test("file links: code inside a link is not linked twice, fences are left alone, and nothing is asked without a resolver", () => {
+		const fileHref = () => "/files?path=x";
+		const nested = renderMarkdown("[`a.ts`](https://example.com)", { fileHref });
+		expect(nested.match(/<a /g)!.length).toBe(1);
+		expect(nested).toContain('href="https://example.com"');
+		expect(renderMarkdown("```\na.ts\n```", { fileHref })).not.toContain("data-file-link");
+		expect(renderMarkdown("`a.ts` and spec.md")).not.toContain("data-file-link");
+		// What the resolver returns is an attribute value, whatever is in it.
+		expect(renderMarkdown("`a.ts`", { fileHref: () => '/x?a="><script>' })).not.toContain("<script>");
+	});
+
+	test("the question fence is stripped", () => {
+		const html = renderMarkdown('I need one thing.\n\n```json chat-questions\n[{ "id": "q1", "question": "Which table?", "type": "choice", "options": ["a", "b"] }]\n```');
+		expect(html).toContain("I need one thing.");
+		expect(html).not.toContain("chat-questions");
+		expect(html).not.toContain("Which table?");
+	});
+});

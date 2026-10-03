@@ -1,0 +1,618 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Page, Route } from "@playwright/test";
+import { type E2E, startE2E, until, type Who } from "./harness.ts";
+import { journey, setRole, TOP } from "./helpers.ts";
+
+/**
+ * The chat sidebar and the notifications menu, with the scripted agent
+ * answering. One conversation: later tests rely on what earlier ones said.
+ */
+let e2e: E2E;
+let alex: Page;
+let other: Page | undefined;
+let workspaceId: string;
+
+const T = { timeout: 20_000 };
+const SIDEBAR = "[data-sidebar='right']";
+const pages = () => [alex, other];
+
+interface ChatState {
+	id: string;
+	status: string;
+	messages: { role: string; text: string; cancelled: boolean; attachments: string[]; context: { title: string }[] }[];
+	queue: { id: string; text: string }[];
+}
+const chatState = () => e2e.api<ChatState>("alex", `/v1/workspaces/${workspaceId}/chat`);
+
+async function open(who: Who, init?: string): Promise<Page> {
+	const context = await e2e.context(who);
+	// Init scripts also run in the blank document a new tab starts with, where storage is not available.
+	if (init) await context.addInitScript(`if (location.origin === ${JSON.stringify(e2e.baseUrl)}) { ${init} }`);
+	const page = await context.newPage();
+	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+	await page.waitForSelector(`${SIDEBAR} textarea`, T);
+	return page;
+}
+
+beforeAll(async () => {
+	e2e = await startE2E();
+	workspaceId = e2e.seeded.workspace!.id;
+	alex = await open("alex");
+}, 120_000);
+afterAll(() => e2e?.stop());
+
+async function send(page: Page, text: string, how: "button" | "enter" = "button") {
+	await page.fill(`${SIDEBAR} textarea`, text);
+	if (how === "enter") await page.press(`${SIDEBAR} textarea`, "Enter");
+	else await page.click(`${SIDEBAR} button:text-is('Send')`);
+}
+const status = (page: Page, value: string) => page.waitForSelector(`${SIDEBAR}[data-chat-status='${value}']`, T);
+const streamed = (page: Page) => page.evaluate(() => document.querySelector("[data-chat-streaming]")?.textContent ?? "");
+const lastAgent = (page: Page) => page.evaluate(() => [...document.querySelectorAll("[data-chat-message='agent']")].pop()?.textContent?.trim() ?? "");
+/** Text with whitespace collapsed, the way a paragraph is read. */
+const flat = (text: string) => text.replace(/\s+/g, " ").trim();
+const words = (n: number, word = "word") => Array.from({ length: n }, (_, i) => `${word}${i + 1}`).join(" ");
+/** How far the feed is from its end, in pixels. */
+const fromEnd = (page: Page) => page.locator("[data-chat-feed]").evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+/** Lengths of the streaming reply, sampled until it is replaced by the final message. */
+async function sample(page: Page, forMs: number): Promise<number[]> {
+	const seen: number[] = [];
+	const end = Date.now() + forMs;
+	while (Date.now() < end) {
+		const length = (await streamed(page)).length;
+		if (length && seen[seen.length - 1] !== length) seen.push(length);
+		if (seen.length && !length) break;
+		await new Promise((r) => setTimeout(r, 40));
+	}
+	return seen;
+}
+const growing = (lengths: number[]) => lengths.every((n, i) => i === 0 || n > lengths[i - 1]!);
+
+describe("the workspace chat", () => {
+	test(
+		"a message sent with a block selected carries it as context; the reply streams, shows its tool step and ends as the stored message",
+		journey("chat-send", pages, async () => {
+			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
+			await alex.click(`${TOP}:has(.paper-doc)`);
+			const chip = alex.locator(`${SIDEBAR} [aria-label^='Remove '][aria-label$=' from context']`);
+			await chip.first().waitFor(T);
+			expect(await chip.count()).toBe(1);
+			expect(await alex.locator(`${SIDEBAR} span:has(> [aria-label$=' from context'])`).first().innerText()).toContain("Bulk select");
+
+			const first = `Part one ${words(30)}.`;
+			const second = `Part two ${words(30, "more")}.`;
+			await send(alex, `@@say ${first}\n@@write canvas/check-one.md\n# Check one\n\nWritten by the check.\n@@end\n@@sleep 200\n@@say ${second}`);
+			// Optimistic: the composer empties at once.
+			expect(await alex.inputValue(`${SIDEBAR} textarea`)).toBe("");
+			await alex.waitForSelector("[data-chat-message='user'] >> text=Part one", T);
+			expect(await alex.locator(`${SIDEBAR} >> text=/^context: /`).last().innerText()).toContain("Bulk select");
+
+			await alex.waitForSelector("[data-chat-streaming]", T);
+			const lengths = await sample(alex, 15_000);
+			expect(lengths.length).toBeGreaterThanOrEqual(4);
+			expect(growing(lengths)).toBe(true);
+
+			await status(alex, "idle");
+			await alex.waitForSelector("[data-chat-live]", { state: "detached", ...T });
+			const summary = alex.locator("[data-chat-activity]").last();
+			expect(await summary.innerText()).toContain("Edited 1 file");
+			await summary.locator("button").click();
+			await until("the tool step names the file", () => summary.innerText(), (t) => /check-one\.md/.test(t));
+
+			const stored = (await chatState()).messages.filter((m) => m.role === "agent").pop()!;
+			expect(stored.text).toBe(`${first}\n\n${second}`);
+			expect(flat(await lastAgent(alex))).toBe(flat(stored.text));
+			expect(await alex.locator("[data-chat-streaming]").count()).toBe(0);
+			// What the agent wrote is a note on the canvas.
+			await alex.locator(TOP, { hasText: "Written by the check." }).first().waitFor(T);
+
+			// Removing the chip deselects on the canvas.
+			await chip.first().click();
+			await alex.waitForSelector(`${SIDEBAR} >> text=whole workspace · select blocks to focus`, T);
+			expect(await alex.locator("[data-bid] [aria-label='Block actions']").count()).toBe(0);
+		}),
+		90_000,
+	);
+
+	test(
+		"during a long turn Stop replaces Send; a second message queues and can be taken back; Stop ends the turn",
+		journey("chat-stop", pages, async () => {
+			await send(alex, "@@say working\n@@sleep 15000");
+			await status(alex, "running");
+			await alex.waitForSelector(`${SIDEBAR} button:text-is('Stop')`, T);
+			expect(await alex.locator(`${SIDEBAR} button:text-is('Send')`).count()).toBe(0);
+			await alex.waitForSelector("[data-chat-streaming] >> text=working", T);
+
+			// Typing still works while it runs; Enter queues.
+			await send(alex, "second message for the queue", "enter");
+			const strip = alex.locator(`${SIDEBAR} [aria-label='Queued messages']`);
+			await strip.waitFor(T);
+			expect(await strip.innerText()).toContain("second message for the queue");
+			expect(await strip.innerText()).toContain("QUEUED · 1");
+			await until("the message is queued on the server", chatState, (s) => s.queue.length === 1);
+			await until("the feed stays at its end when the queue strip takes room", () => fromEnd(alex), (px) => px < 4);
+			await strip.locator("[aria-label='Remove queued message']").click();
+			await strip.waitFor({ state: "detached", ...T });
+			await until("the queue is empty on the server", chatState, (s) => s.queue.length === 0);
+			expect((await chatState()).status).toBe("running");
+
+			await alex.click(`${SIDEBAR} button:text-is('Stop')`);
+			await status(alex, "idle");
+			const stopped = alex.locator("[data-chat-stopped]").last();
+			await stopped.waitFor(T);
+			expect(await stopped.innerText()).toContain("Stopped");
+			await alex.waitForSelector(`${SIDEBAR} button:text-is('Send')`, T);
+			const state = await chatState();
+			expect(state.messages[state.messages.length - 1]!.cancelled).toBe(true);
+			expect(state.messages.some((m) => m.text === "second message for the queue")).toBe(false);
+		}),
+		90_000,
+	);
+
+	test(
+		"a question from the agent is a form; submitting it sends the answer and the chat is idle again",
+		journey("chat-question", pages, async () => {
+			await send(alex, "@@ask Which table holds assets?|assets|files");
+			await status(alex, "awaiting_input");
+			const card = alex.locator("[data-chat-questions='open']");
+			await card.waitFor(T);
+			expect(await card.locator("[role='radio']").count()).toBe(2);
+			// The fence the agent wrote is not shown as text.
+			expect(await alex.locator(SIDEBAR).innerText()).not.toContain("chat-questions");
+			expect(await card.locator("button:text-is('Submit')").isDisabled()).toBe(true);
+			await card.locator("[role='radio'] >> text=assets").click();
+			await card.locator("button:text-is('Submit')").click();
+			await alex.waitForSelector("[data-chat-message='user'] >> text=**Which table holds assets?**", T);
+			await status(alex, "idle");
+			await alex.waitForSelector("[data-chat-questions]", { state: "detached", ...T });
+			const state = await chatState();
+			expect(state.messages.filter((m) => m.role === "user").pop()!.text).toBe("**Which table holds assets?**\nassets");
+			expect(state.status).toBe("idle");
+		}),
+		60_000,
+	);
+
+	test(
+		"two people on the same chat both see the reply stream; the other's message carries their name",
+		journey("chat-two-people", pages, async () => {
+			const hannah = (other = await open("hannah"));
+			// Hannah's own chat opens first; Alex's is the tab beside it.
+			await hannah.click(`${SIDEBAR} [data-chat-tab]:has-text('Alex Kim')`);
+			await hannah.waitForSelector(`${SIDEBAR}:not([data-chat-mine]) [data-chat-message='agent']`, T);
+			const text = `Shared ${words(60, "both")}.`;
+			const [a, h] = await Promise.all([
+				alex.waitForSelector("[data-chat-streaming]", T).then(() => sample(alex, 15_000)),
+				hannah.waitForSelector("[data-chat-streaming]", T).then(() => sample(hannah, 15_000)),
+				send(alex, `@@say ${text}`),
+			]);
+			expect(a.length).toBeGreaterThanOrEqual(3);
+			expect(h.length).toBeGreaterThanOrEqual(3);
+			expect(growing(a) && growing(h)).toBe(true);
+			await status(hannah, "idle");
+			await status(alex, "idle");
+			expect(flat(await lastAgent(hannah))).toBe(text);
+			expect(flat(await lastAgent(alex))).toBe(text);
+			// Someone else's message carries their name; your own does not.
+			expect(await hannah.locator("[data-chat-message='user']").last().innerText()).toContain("Alex Kim");
+			expect(await alex.locator("[data-chat-message='user']").last().innerText()).not.toContain("Alex Kim");
+			await hannah.context().close();
+			other = undefined;
+		}),
+		90_000,
+	);
+
+	test(
+		"reloading in the middle of a turn brings the reply so far back, and it keeps growing",
+		journey("chat-reload", pages, async () => {
+			const parts = [`Alpha ${words(40, "a")}.`, `Beta ${words(40, "b")}.`, `Gamma ${words(40, "c")}.`];
+			await send(alex, parts.map((part) => `@@say ${part}\n@@sleep 900`).join("\n"));
+			await alex.waitForFunction(() => (document.querySelector("[data-chat-streaming]")?.textContent ?? "").includes("Beta"), undefined, T);
+			const before = (await streamed(alex)).length;
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await alex.waitForSelector("[data-chat-streaming]", T);
+			const after = await streamed(alex);
+			expect(after).toContain("Alpha a1 a2");
+			expect(after).toContain("Beta");
+			expect(after.length).toBeGreaterThanOrEqual(before - 2);
+			await alex.waitForSelector(`${SIDEBAR} button:text-is('Stop')`, T);
+			const lengths = await sample(alex, 20_000);
+			expect(lengths.length).toBeGreaterThanOrEqual(3);
+			await status(alex, "idle");
+			const stored = (await chatState()).messages.filter((m) => m.role === "agent").pop()!;
+			expect(stored.text).toBe(parts.join("\n\n"));
+			expect(flat(await lastAgent(alex))).toBe(flat(stored.text));
+			// Nothing doubled where the fetched copy and the socket overlapped.
+			expect((await lastAgent(alex)).split("Alpha").length).toBe(2);
+		}),
+		90_000,
+	);
+
+	test(
+		"asking an agent you are not signed in to shows Connect an agent and gives the message back; the scripted agent then answers",
+		journey("chat-no-agent", pages, async () => {
+			// Sam has no agent account. The scripted agent would answer by default, so the remembered pick is Claude Code.
+			const sam = (other = await open("sam", `localStorage.setItem("yard:chat-agent:${workspaceId}", JSON.stringify({ provider: "claude", model: "opus", effort: "high" }))`));
+			const pill = sam.locator(`${SIDEBAR} button[title='Choose model']`);
+			await until("the remembered pick on the pill", () => pill.innerText(), (t) => t.includes("Claude Opus · High"));
+			await pill.click();
+			const picker = sam.locator("[data-chat-picker]");
+			await picker.waitFor(T);
+			expect(await picker.locator("[data-model-row] >> text=Opus").isDisabled()).toBe(true);
+			const scripted = picker.locator("[role='radiogroup'][aria-label='Scripted agent (tests) models'] [data-model-row]");
+			expect(await scripted.isEnabled()).toBe(true);
+			await sam.keyboard.press("Escape");
+			await picker.waitFor({ state: "detached", ...T });
+
+			await send(sam, "hello from sam");
+			// In the feed, not a toast: a card that connects an agent right here.
+			const card = sam.locator("[data-chat-feed] [data-chat-connect]");
+			await card.waitFor(T);
+			expect(await card.getAttribute("data-chat-connect")).toBe("offer");
+			expect(await card.innerText()).toContain("Connect an agent to chat");
+			await until("the feed follows the card into view", () => fromEnd(sam), (px) => px < 4);
+			expect(await card.locator("[data-chat-action]").allInnerTexts()).toEqual(["Claude Code", "Codex", "Cursor", "Scripted agent (tests)", "Use an API key"]);
+			// The refused message is back in the composer, not lost and not queued.
+			expect(await sam.inputValue(`${SIDEBAR} textarea`)).toBe("hello from sam");
+			expect(await sam.locator(`${SIDEBAR} [aria-label='Queued messages']`).count()).toBe(0);
+			expect(await sam.locator("[data-chat-message='user'] >> text=hello from sam").count()).toBe(0);
+
+			// "Use an API key" offers the agents that take one; the add dialog asks for the key.
+			await card.locator("[data-chat-action='agent-key']").click();
+			const keyMenu = sam.getByRole("menu", { name: "Use an API key for" });
+			expect(await keyMenu.getByRole("menuitem").allInnerTexts()).toEqual(["Claude Code", "Codex", "Cursor"]);
+			await keyMenu.getByRole("menuitem", { name: "Claude Code" }).click();
+			await sam.waitForSelector("[role='dialog'] [data-agent-add-way='key'] >> text=Use an API key", T);
+			await sam.keyboard.press("Escape");
+			await sam.waitForSelector("[role='dialog']", { state: "detached", ...T });
+
+			// Signing in to the scripted agent from the card, in the same dialog as under Account → Agents.
+			await card.locator("[data-chat-action='agent:fake']").click();
+			await sam.waitForSelector("[role='dialog'] [data-login-phase='awaiting_code']", T);
+			await sam.fill("input[name='agent-login-code']", "letmein");
+			await sam.click("[role='dialog'] >> text=Submit");
+			await sam.waitForSelector("[role='dialog'] [data-login-phase='authorized']", T);
+			await sam.click("[role='dialog'] >> text=Done");
+			await sam.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			// Connected: the chat uses it, and asks before sending what is still in the composer.
+			await sam.locator("[data-chat-connect='ready']").waitFor(T);
+			expect(await card.innerText()).toContain("is connected ✓");
+			expect(await card.innerText()).toContain("“hello from sam” is still in the composer.");
+			await until("the pill names the agent just connected", async () => (await pill.innerText()).trim(), (t) => t === "Scripted agent");
+			expect(await sam.locator("[data-chat-message='user'] >> text=hello from sam").count()).toBe(0);
+			// When the API still refuses the message, the card says why instead of nothing happening.
+			const refuse = async (route: Route) => {
+				if (route.request().method() !== "POST") return route.fallback();
+				await route.fulfill({ status: 412, contentType: "application/json", body: JSON.stringify({ error: "Sign in to that agent first (Account → Agents).", code: "agent_not_connected" }) });
+			};
+			await sam.route("**/v1/chats/*/messages", refuse);
+			await card.getByRole("button", { name: "Send it now" }).click();
+			await until("the card says why it did not send", () => card.locator("[data-chat-action-error]").innerText(), (t) => t.includes("Sign in to that agent first"));
+			expect(await sam.inputValue(`${SIDEBAR} textarea`)).toBe("hello from sam");
+			await sam.unroute("**/v1/chats/*/messages", refuse);
+			await sam.locator("[data-chat-connect='ready']").waitFor(T);
+			await card.getByRole("button", { name: "Send it now" }).click();
+			await sam.waitForSelector("[data-chat-message='user'] >> text=hello from sam", T);
+			await card.waitFor({ state: "detached", ...T });
+			expect(await sam.inputValue(`${SIDEBAR} textarea`)).toBe("");
+			await status(sam, "idle");
+			expect(await lastAgent(sam)).toContain("hello from sam");
+			expect(JSON.parse(await sam.evaluate((key) => localStorage.getItem(key) ?? "{}", `yard:chat-agent:${workspaceId}`)).provider).toBe("fake");
+			await sam.context().close();
+			other = undefined;
+		}),
+		90_000,
+	);
+
+	test(
+		"a notification arrives live: the bell counts it, the menu lists it, opening it goes to the container and marks it read",
+		journey("chat-notifications", pages, async () => {
+			const container = e2e.seeded.container!;
+			const bell = alex.locator("[data-notifications]");
+			expect(await bell.getAttribute("data-unread")).toBe("0");
+			await bell.locator("button").click();
+			await alex.waitForSelector("[role='dialog'][aria-label='Notifications'] [data-notifications-empty]", T);
+			await alex.keyboard.press("Escape");
+
+			// Work on the seeded container, started through the API; the scripted agent finishes it.
+			await e2e.api("alex", `/v1/containers/${container.id}/start`, { json: {} });
+			await alex.waitForSelector("[data-notifications][data-unread='1'] [data-unread-dot]", { timeout: 60_000 });
+			await alex.locator("text=/“Bulk select for assets” is done/").first().waitFor(T);
+			await bell.locator("button").click();
+			const item = alex.locator("[role='dialog'][aria-label='Notifications'] [data-notification='done']");
+			await item.waitFor(T);
+			expect(await item.innerText()).toContain("“Bulk select for assets” is done");
+			expect(await item.locator("[aria-label='unread']").count()).toBe(1);
+			await item.locator("button").click();
+			await alex.waitForSelector("[data-notifications][data-unread='0']", T);
+			await alex.waitForURL(new RegExp(`/w/${e2e.seeded.workspace!.slug}/c/${container.slug}`), T);
+			const listed = await until("the notification is read on the server", () => e2e.api<{ unread: number; notifications: { readAt: string | null }[] }>("alex", "/v1/notifications"), (n) => n.unread === 0);
+			expect(listed.notifications[0]?.readAt).toBeTruthy();
+		}),
+		120_000,
+	);
+
+	test(
+		"the draft, the context chips and an attachment survive going to a container and back; each chat keeps its own; the attachment is sent",
+		journey("chat-draft", pages, async () => {
+			// Which conversation the sidebar shows: the workspace's, or the container's own.
+			const ids = { workspace: (await chatState()).id, container: (await e2e.api<{ chatId: string }>("alex", `/v1/containers/${e2e.seeded.container!.id}`)).chatId };
+			expect(ids.container).not.toBe(ids.workspace);
+			const scopeIs = async (scope: "workspace" | "container") => {
+				await alex.waitForSelector(`${SIDEBAR}[data-chat-id='${ids[scope]}']`, T);
+				await until("the chat header names what it is about", () => alex.locator("[data-chat-scope]").innerText(), (t) => t.includes(scope === "container" ? "Bulk select for assets" : "Asset library"));
+			};
+			await alex.click("[data-sidebar='left'] >> text=Workspace canvas");
+			await alex.waitForURL((url) => !url.pathname.includes("/c/"), T);
+			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
+			await scopeIs("workspace");
+			await alex.click(`${TOP}:has-text('Open questions')`, { position: { x: 120, y: 14 } });
+			const chips = alex.locator(`${SIDEBAR} [aria-label$=' from context']`);
+			await chips.first().waitFor(T);
+			await alex.fill(`${SIDEBAR} textarea`, "a draft that must survive");
+			await alex.setInputFiles(`${SIDEBAR} input[type='file']`, { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("attached by the check\n") });
+			await alex.waitForSelector(`${SIDEBAR} [aria-label='Remove notes.txt']`, T);
+			await alex.waitForSelector(`${SIDEBAR} [role='progressbar']`, { state: "detached", ...T });
+
+			// The container has its own chat, with its own (empty) draft.
+			await alex.click("[data-sidebar='left'] >> text=Bulk select for assets");
+			await alex.waitForURL(/\/c\//, T);
+			await scopeIs("container");
+			expect(await alex.inputValue(`${SIDEBAR} textarea`)).toBe("");
+			expect(await alex.locator(`${SIDEBAR} [aria-label='Remove notes.txt']`).count()).toBe(0);
+			await alex.fill(`${SIDEBAR} textarea`, "container draft");
+
+			await alex.click("[data-sidebar='left'] >> text=Workspace canvas");
+			await alex.waitForURL((url) => !url.pathname.includes("/c/"), T);
+			await scopeIs("workspace");
+			expect(await alex.inputValue(`${SIDEBAR} textarea`)).toBe("a draft that must survive");
+			expect(await chips.count()).toBe(1);
+			expect(await alex.locator(`${SIDEBAR} [aria-label='Remove notes.txt']`).count()).toBe(1);
+
+			await alex.click("[data-sidebar='left'] >> text=Bulk select for assets");
+			await scopeIs("container");
+			expect(await alex.inputValue(`${SIDEBAR} textarea`)).toBe("container draft");
+			await alex.fill(`${SIDEBAR} textarea`, "");
+			await alex.click("[data-sidebar='left'] >> text=Workspace canvas");
+			await scopeIs("workspace");
+
+			await alex.click(`${SIDEBAR} button:text-is('Send')`);
+			await alex.waitForSelector(`${SIDEBAR} >> text=/^attached: .*notes\\.txt/`, T);
+			await status(alex, "idle");
+			const sent = (await chatState()).messages.filter((m) => m.role === "user").pop()!;
+			expect(sent.text).toBe("a draft that must survive");
+			expect(sent.attachments.length).toBe(1);
+			expect(sent.attachments[0]).toMatch(/notes.*\.txt$/);
+			expect(sent.context.length).toBe(1);
+			expect(sent.context[0]!.title).toContain("Open questions");
+		}),
+		90_000,
+	);
+
+	test(
+		"scrolled up while a reply streams, the feed stays put and offers New messages",
+		journey("chat-scrolled-up", pages, async () => {
+			const feed = alex.locator("[data-chat-feed]");
+			expect(await feed.evaluate((el) => el.scrollHeight > el.clientHeight + 200)).toBe(true);
+			await send(alex, `@@say ${words(50, "s")}\n@@sleep 600\n@@say ${words(20, "t")}`);
+			await alex.waitForSelector("[data-chat-streaming]", T);
+			await feed.evaluate((el) => el.scrollTo({ top: 0 }));
+			await alex.waitForSelector("[data-chat-new]", T);
+			expect(await feed.evaluate((el) => el.scrollTop)).toBeLessThan(5);
+			await alex.click("[data-chat-new]");
+			await alex.waitForSelector("[data-chat-new]", { state: "detached", ...T });
+			await status(alex, "idle");
+			await until("the feed follows the end again", () => fromEnd(alex), (px) => px < 40);
+		}),
+		60_000,
+	);
+
+	test(
+		"a failed turn shows an error card; an account failure links to the agents page",
+		journey("chat-errors", pages, async () => {
+			await send(alex, "@@fail The build exploded.");
+			await alex.waitForSelector("[data-chat-error='failed'] >> text=The build exploded.", T);
+			await status(alex, "error");
+			await send(alex, "@@authfail");
+			const card = alex.locator("[data-chat-error='auth']").last();
+			await card.waitFor(T);
+			expect(await card.locator("a").getAttribute("href")).toBe("/account#agents");
+			// The chat is not stuck: the next message is answered.
+			await send(alex, "@@say recovered");
+			await until("the reply after the failures", () => lastAgent(alex), (t) => t === "recovered");
+			await status(alex, "idle");
+		}),
+		60_000,
+	);
+
+	test(
+		"a reply that offers a suggestion is a form; sent, it says so, after a reload too",
+		journey("chat-feedback", pages, async () => {
+			const fence = JSON.stringify([{ kind: "feedback", title: "Generate videos with Luma", summary: "A teaser video made from the canvas sketches." }]);
+			await send(alex, ["@@say Yard cannot make videos yet.", "@@say ```json chat-actions", `@@say ${fence}`, "@@say ```"].join("\n"));
+			const card = alex.locator("[data-chat-action-kind='feedback']").last();
+			await card.waitFor(T);
+			await status(alex, "idle");
+			// The fence is drawn as the card, not as code.
+			expect(await lastAgent(alex)).toBe("Yard cannot make videos yet.");
+			expect(await card.innerText()).toContain("Suggest this to the Yard team");
+			const title = card.locator("input");
+			expect(await title.inputValue()).toBe("Generate videos with Luma");
+			const details = card.locator("textarea");
+			expect(await details.inputValue()).toBe("A teaser video made from the canvas sketches.");
+			await details.fill("A teaser video made from the canvas sketches. 10 seconds is enough.");
+			await card.getByRole("button", { name: "Send" }).click();
+			await card.locator("[data-chat-action-state='sent'] >> text=Sent — thank you").waitFor(T);
+			const message = (await chatState()).messages.filter((m) => m.role === "agent").pop() as unknown as { feedbackSent: string[] };
+			expect(message.feedbackSent.length).toBe(1);
+
+			// After a reload (and on a browser that never sent it) the message says it was sent.
+			await alex.evaluate(() => localStorage.removeItem("yard:feedback-sent"));
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+			await alex.locator("[data-chat-action-kind='feedback']").last().locator("[data-chat-action-state='sent']").waitFor(T);
+		}),
+		60_000,
+	);
+
+	test(
+		"a reply that offers to connect storage shows Connected or the way there; an integration Yard lacks turns into a suggestion",
+		journey("chat-connect", pages, async () => {
+			const fence = JSON.stringify([
+				{ kind: "connect", target: "storage", label: "Set up storage" },
+				{ kind: "connect", target: "integration", integration: "luma", label: "Connect Luma" },
+			]);
+			await send(alex, ["@@say Backups need storage, and video needs Luma.", "@@say ```json chat-actions", `@@say ${fence}`, "@@say ```"].join("\n"));
+			const storage = alex.locator("[data-chat-action-target='storage']").last();
+			await storage.waitFor(T);
+			await status(alex, "idle");
+			const { usable } = await e2e.api<{ usable: boolean }>("alex", `/v1/orgs/${e2e.seeded.org.id}/storage`);
+			if (usable) {
+				await storage.locator("[data-chat-action-state='connected'] >> text=Connected ✓").waitFor(T);
+				expect(await storage.getByRole("button").count()).toBe(0);
+			} else {
+				await storage.getByRole("button", { name: "Set up storage →" }).waitFor(T);
+				expect(await storage.innerText()).not.toContain("Connected");
+			}
+
+			// Luma cannot be connected: "Suggest it" opens the suggestion, prefilled, and Back goes back.
+			const luma = alex.locator("[data-chat-action-target='integration']").last();
+			expect(await luma.innerText()).toContain("Luma cannot be connected yet");
+			await luma.getByRole("button", { name: "Suggest it" }).click();
+			expect(await luma.locator("input").inputValue()).toBe("Connect Luma to Yard");
+			await luma.getByRole("button", { name: "Back" }).click();
+			await luma.getByRole("button", { name: "Suggest it" }).waitFor(T);
+
+			if (!usable) {
+				await storage.getByRole("button", { name: "Set up storage →" }).click();
+				await alex.waitForURL(new RegExp(`/${e2e.seeded.org.slug}/settings/storage$`), T);
+				await alex.goBack({ waitUntil: "domcontentloaded" });
+				await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+			}
+		}),
+		60_000,
+	);
+
+	test(
+		"in a long conversation Load earlier brings the older page in without moving what is being read",
+		journey("chat-load-earlier", pages, async () => {
+			// Sixty messages fit a page: make the conversation longer than that, through the API.
+			const chat = await chatState();
+			for (let i = 1; i <= 34; i++) {
+				await e2e.api("alex", `/v1/chats/${chat.id}/messages`, { json: { text: `@@say filler reply ${i}`, provider: "fake" } });
+				await until(`filler reply ${i}`, chatState, (now) => now.status !== "running" && now.queue.length === 0 && now.messages[now.messages.length - 1]?.text === `filler reply ${i}`, 20_000);
+			}
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			const button = alex.locator("[data-chat-older]");
+			await button.waitFor(T);
+			const feed = alex.locator("[data-chat-feed]");
+			const messages = alex.locator("[data-chat-message]");
+			const before = await messages.count();
+			// A freshly opened chat starts at the end.
+			await until("the feed opens at its end", () => fromEnd(alex), (px) => px < 40);
+			await feed.evaluate((el) => el.scrollTo({ top: 0 }));
+			const y = (await messages.first().boundingBox())!.y;
+			await button.click();
+			await until("the older messages", () => messages.count(), (n) => n > before);
+			const moved = async () => Math.abs((await messages.nth((await messages.count()) - before).boundingBox())!.y - y);
+			await until("what was being read is where it was", moved, (px) => px < 3);
+			await button.waitFor({ state: "detached", ...T });
+			expect(await moved()).toBeLessThan(3);
+			// Everything is here now, back to the first message of the conversation.
+			expect(await alex.locator("[data-chat-message='user']").first().innerText()).toContain("Part one word1 word2");
+		}),
+		180_000,
+	);
+
+	test(
+		"a file the agent names in its reply or changes in a step is a link that opens it; names that are not files stay as they are",
+		journey("chat-file-links", pages, async () => {
+			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
+			const links = (reply: ReturnType<Page["locator"]>) => reply.locator("a[data-file-link]");
+			const openFile = (page: Page, scope: string) => page.locator(`[data-file-workbench='${scope}'] [role='treeitem'][aria-selected='true']`);
+			// The editor draws spaces as non-breaking ones.
+			const editorText = async (page: Page) => (await page.locator("[data-file-workbench] [data-code-editor][data-ready='true'] .view-lines").innerText()).replace(/\u00a0/g, " ");
+
+			// The workspace chat: files of the workspace home.
+			await alex.goto(base, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+			await send(alex, "@@write notes/release.md\n# Release notes\n\nSecond.\n\nBulk select shipped.\n@@end\n@@say `notes/release.md` now exists, the last line is `./notes/release.md:5`. I did not run `npm test` and there is no `notes/missing.md`.");
+			const reply = alex.locator("[data-chat-message='agent']").filter({ hasText: "the last line is" }).last();
+			await until("the file names become links", () => links(reply).allInnerTexts(), (names) => names.length === 2, 20_000);
+			expect(await links(reply).allInnerTexts()).toEqual(["notes/release.md", "./notes/release.md:5"]);
+			// Everything else in code is still just code.
+			expect(await reply.locator("code").allInnerTexts()).toEqual(["notes/release.md", "./notes/release.md:5", "npm test", "notes/missing.md"]);
+			expect(await links(reply).first().getAttribute("href")).toBe(`${e2e.path("/:org/w/:workspace")}/files?path=notes%2Frelease.md`);
+			// The step that wrote it links to it as well.
+			const steps = alex.locator("[data-chat-activity]").last();
+			await steps.locator("button").click();
+			await steps.locator("a[data-file-link]", { hasText: "Wrote release.md" }).waitFor(T);
+
+			await links(reply).first().click();
+			await alex.waitForURL(/\/files\?path=notes%2Frelease\.md$/, T);
+			await until("the file is open", () => openFile(alex, "workspace").innerText().catch(() => ""), (name) => name.includes("release.md"), 20_000);
+			await until("its contents are shown", () => editorText(alex).catch(() => ""), (text) => text.includes("Release notes"), 20_000);
+			// The chat is still there (it belongs to the workspace): the link with a line puts the caret on that line.
+			await links(reply).nth(1).click();
+			await alex.waitForURL(/\/files\?path=notes%2Frelease\.md&line=5$/, T);
+			await until("the caret is on line 5", () => alex.locator("[data-code-editor] .active-line-number").innerText().catch(() => ""), (line) => line.trim() === "5");
+
+			// A container's chat: its own files, and its worktrees under the repository's name.
+			const container = e2e.seeded.container!;
+			await alex.goto(`${base}/c/${container.slug}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR}[data-chat-status='idle'] textarea:not([disabled])`, T);
+			await until("the container's chat is shown", () => alex.locator("[data-chat-scope]").innerText(), (text) => text.includes("project agent"));
+			await send(alex, "@@write test.md\n# Test\n\nMade by the agent.\n@@end\n@@append atlas/yard-notes.md A note in the worktree.\n@@say test.md now exists at the root of the task directory, laid out as the spec describes. The worktree has `atlas/yard-notes.md`, and `example.com` is not a file.");
+			const made = alex.locator("[data-chat-message='agent']").filter({ hasText: "now exists at the root of the task directory" }).last();
+			await until("the file names become links", () => links(made).allInnerTexts(), (names) => names.length === 2, 20_000);
+			// A bare `test.md` in the sentence is the file, not a web address.
+			expect(await links(made).allInnerTexts()).toEqual(["test.md", "atlas/yard-notes.md"]);
+			expect(await links(made).first().getAttribute("href")).toBe(`${e2e.path("/:org/w/:workspace")}/c/${container.slug}?tab=files&path=test.md`);
+			expect(await links(made).nth(1).getAttribute("href")).toBe(`${e2e.path("/:org/w/:workspace")}/c/${container.slug}?tab=files&root=atlas&path=yard-notes.md`);
+			expect(await made.locator("a:not([data-file-link])").count()).toBe(0);
+
+			await links(made).first().click();
+			await alex.waitForURL(/\?tab=files&path=test\.md$/, T);
+			await until("the container's file is open", () => openFile(alex, "container").innerText().catch(() => ""), (name) => name.includes("test.md"), 20_000);
+			await until("its contents are shown", () => editorText(alex).catch(() => ""), (text) => text.includes("Made by the agent."), 20_000);
+			// From the Files tab the other link switches to the worktree and opens the file there.
+			await links(made).nth(1).click();
+			await alex.waitForURL(/\?tab=files&root=atlas&path=yard-notes\.md$/, T);
+			await until("the worktree's file is open", () => openFile(alex, "worktree").innerText().catch(() => ""), (name) => name.includes("yard-notes.md"), 20_000);
+			await until("its contents are shown", () => editorText(alex).catch(() => ""), (text) => text.includes("A note in the worktree."), 20_000);
+
+			await alex.goto(base, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+		}),
+		120_000,
+	);
+
+	test(
+		"a viewer can read the chat but not write",
+		journey("chat-viewer", pages, async () => {
+			await setRole(e2e, "hannah", "viewer");
+			const hannah = (other = await open("hannah"));
+			await hannah.waitForSelector("[data-chat-blocked]", T);
+			expect(await hannah.locator("[data-chat-blocked]").innerText()).toContain("Viewers");
+			expect(await hannah.locator(`${SIDEBAR} textarea`).isDisabled()).toBe(true);
+			// Everyone's chats are readable: Alex's is a tab.
+			await hannah.click(`${SIDEBAR} [data-chat-tab]:has-text('Alex Kim')`);
+			await until("the conversation is readable", () => hannah.locator("[data-chat-message]").count(), (n) => n > 5);
+			// The API agrees.
+			const chat = await chatState();
+			const res = await fetch(`${e2e.apiUrl}/v1/chats/${chat.id}/messages`, {
+				method: "POST",
+				headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.hannah, "content-type": "application/json" },
+				body: JSON.stringify({ text: "let me in", provider: "fake" }),
+			});
+			expect([403, 404]).toContain(res.status);
+			await hannah.context().close();
+			other = undefined;
+		}),
+		60_000,
+	);
+});
+
+test("the chat logged no errors", () => {
+	// A refused send (no agent account) is answered 4xx on purpose; the browser logs it as a failed resource.
+	expect(e2e.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+});

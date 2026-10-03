@@ -1,0 +1,7 @@
+[install]
+# Exact versions keep the lockfile the single source of truth.
+exact = false
+
+[test]
+# Each app owns its tests; the root never runs a combined suite.
+coverage = false

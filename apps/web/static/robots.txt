@@ -1,0 +1,12 @@
+# The public pages are the home page and the legal pages. Everything else is
+# the signed-in app, which has nothing for a crawler.
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /account
+Disallow: /setup
+Disallow: /verify
+Disallow: /invite/
+Disallow: /design-system
+
+Sitemap: https://useyard.app/sitemap.xml

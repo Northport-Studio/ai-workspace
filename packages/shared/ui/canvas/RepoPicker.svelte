@@ -1,0 +1,239 @@
+<script lang="ts" module>
+	export interface RepoPickerItem {
+		id: string;
+		/** `owner/name`. */
+		name: string;
+		private?: boolean;
+		/** The repository's description, when it has one. */
+		description?: string;
+		/** Default branch; shown when there is no description. */
+		branch?: string;
+		/** It already has a block on this canvas: picking it shows that block. */
+		onCanvas?: boolean;
+	}
+
+	/** Id of the "Create repository" row, for `activeId`. */
+	export const REPO_PICKER_CREATE = "+create";
+
+	/** `name` cut at the first place it contains `query`, so the match can be marked. */
+	function marked(name: string, query: string): [string, string, string] {
+		const needle = query.trim().toLowerCase();
+		const at = needle ? name.toLowerCase().indexOf(needle) : -1;
+		return at < 0 ? [name, "", ""] : [name.slice(0, at), name.slice(at, at + needle.length), name.slice(at + needle.length)];
+	}
+
+	/** Keeps the highlighted row inside the scrolling list. */
+	function reveal(node: HTMLElement, active: boolean) {
+		const show = (on: boolean) => {
+			if (on) node.scrollIntoView({ block: "nearest" });
+		};
+		show(active);
+		return { update: show };
+	}
+</script>
+
+<script lang="ts">
+	import Badge from "../Badge.svelte";
+	import Icon from "../Icon.svelte";
+	import Spinner from "../Spinner.svelte";
+	import { cx } from "../cx.ts";
+
+	interface Props {
+		/** Repositories that match the search, in the order to show them. */
+		items: RepoPickerItem[];
+		query: string;
+		/** The list is still being fetched. */
+		loading?: boolean;
+		/** The highlighted row: a repository id, or `REPO_PICKER_CREATE`. */
+		activeId: string | null;
+		/** The repository being added right now; its row shows a spinner and nothing else can be picked. */
+		busyId?: string | null;
+		/** Why the last pick or create did not work. */
+		error?: string | null;
+		/** Offer "Create repository". */
+		canCreate?: boolean;
+		/** The inline name field is open. */
+		creating?: boolean;
+		newName?: string;
+		/** The new repository is being created. */
+		createBusy?: boolean;
+		onquery: (value: string) => void;
+		onactive: (id: string) => void;
+		onpick: (id: string) => void;
+		oncreateopen?: () => void;
+		oncreateclose?: () => void;
+		onnewname?: (value: string) => void;
+		oncreate?: () => void;
+	}
+
+	let {
+		items,
+		query,
+		loading = false,
+		activeId,
+		busyId = null,
+		error = null,
+		canCreate = false,
+		creating = false,
+		newName = "",
+		createBusy = false,
+		onquery,
+		onactive,
+		onpick,
+		oncreateopen,
+		oncreateclose,
+		onnewname,
+		oncreate,
+	}: Props = $props();
+	const uid = $props.id();
+
+	const busy = $derived(busyId !== null || createBusy);
+	/** Everything the arrow keys stop at, top to bottom. */
+	const stops = $derived([...items.map((item) => item.id), ...(canCreate ? [REPO_PICKER_CREATE] : [])]);
+	const optionId = (id: string) => `${uid}-${id === REPO_PICKER_CREATE ? "create" : `o-${id}`}`;
+
+	function searchKey(event: KeyboardEvent) {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			if (busy || !activeId) return;
+			if (activeId === REPO_PICKER_CREATE) oncreateopen?.();
+			else onpick(activeId);
+			return;
+		}
+		if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) || stops.length === 0) return;
+		event.preventDefault();
+		const at = activeId ? stops.indexOf(activeId) : -1;
+		const next = event.key === "Home" ? 0 : event.key === "End" ? stops.length - 1 : event.key === "ArrowDown" ? (at + 1) % stops.length : (at - 1 + stops.length) % stops.length;
+		onactive(stops[next]!);
+	}
+
+	/** Puts the caret in the name field when it opens. */
+	function focusOnMount(node: HTMLInputElement) {
+		node.focus();
+		node.select();
+	}
+</script>
+
+<div class="flex flex-col text-fg">
+	<label class="flex items-center gap-[8px] border-b border-line px-[12px] py-[10px]">
+		<Icon name="search" size={14} class="flex-none text-fg-4" />
+		<input
+			type="text"
+			role="combobox"
+			aria-label="Search repositories"
+			aria-expanded="true"
+			aria-controls="{uid}-list"
+			aria-activedescendant={activeId ? optionId(activeId) : undefined}
+			aria-autocomplete="list"
+			autocomplete="off"
+			spellcheck="false"
+			value={query}
+			placeholder="Search repositories…"
+			class="min-w-0 flex-1 border-none bg-transparent p-0 text-[13px] text-fg outline-none placeholder:text-fg-5"
+			oninput={(event) => onquery(event.currentTarget.value)}
+			onkeydown={searchKey}
+		/>
+		{#if loading}<Spinner size={11} />{:else}<span class="flex-none font-mono text-[10px] text-fg-5">{items.length}</span>{/if}
+	</label>
+
+	<div id="{uid}-list" role="listbox" aria-label="Repositories" class="flex max-h-[min(296px,45vh)] flex-col gap-[2px] overflow-y-auto overscroll-contain p-[5px]">
+		{#each items as item (item.id)}
+			{@const active = item.id === activeId}
+			{@const [before, match, after] = marked(item.name, query)}
+			<!-- svelte-ignore a11y_click_events_have_key_events -->
+			<div
+				use:reveal={active}
+				id={optionId(item.id)}
+				role="option"
+				tabindex="-1"
+				aria-selected={active}
+				aria-disabled={busy}
+				data-repo-option={item.name}
+				class={cx("flex cursor-pointer flex-col gap-[3px] rounded-[8px] px-[9px] py-[8px] transition-colors duration-100", active ? "bg-hover-3" : "bg-transparent", busy && busyId !== item.id && "opacity-50")}
+				onpointermove={() => {
+					if (!active) onactive(item.id);
+				}}
+				onclick={() => {
+					if (!busy) onpick(item.id);
+				}}
+			>
+				<span class="flex items-center gap-[7px]">
+					<Icon name={item.private ? "lock" : "github"} size={13} class="flex-none text-fg-4" />
+					<span class="min-w-0 flex-1 truncate font-mono text-[12.5px]">{before}{#if match}<mark class="rounded-[2px] bg-accent/25 text-fg">{match}</mark>{/if}{after}</span>
+					{#if busyId === item.id}
+						<Spinner size={11} />
+					{:else if item.onCanvas}
+						<span class="flex flex-none items-center gap-[3px] font-mono text-[10px] text-accent-text"><Icon name="check" size={11} />On canvas</span>
+					{/if}
+					{#if item.private !== undefined}<Badge tone="muted" size="xs">{item.private ? "PRIVATE" : "PUBLIC"}</Badge>{/if}
+				</span>
+				<span class="flex items-center gap-[6px] pl-[20px] text-[11.5px] text-fg-4">
+					<span class="min-w-0 flex-1 truncate">{item.description || (item.branch ? `Default branch ${item.branch}` : "No description")}</span>
+					{#if item.description && item.branch}<span class="flex flex-none items-center gap-[3px] font-mono text-[10px] text-fg-5"><Icon name="branch" size={11} />{item.branch}</span>{/if}
+				</span>
+			</div>
+		{:else}
+			<span class="px-[9px] py-[12px] text-[12px] text-fg-4">
+				{#if loading}Loading repositories…{:else if query.trim()}No repository matches “{query.trim()}”.{:else}No repositories are connected to this organization yet.{/if}
+			</span>
+		{/each}
+	</div>
+
+	{#if error}
+		<span role="alert" class="border-t border-line px-[12px] py-[8px] text-[11.5px] leading-[1.4] text-red-text">{error}</span>
+	{/if}
+
+	{#if canCreate}
+		<div class="border-t border-line p-[5px]">
+			{#if creating}
+				<div class="flex flex-col gap-[6px] p-[6px]">
+					<div class="flex gap-[6px]">
+						<input
+							use:focusOnMount
+							type="text"
+							aria-label="Name of the new repository"
+							autocomplete="off"
+							spellcheck="false"
+							value={newName}
+							placeholder="new-repo-name"
+							disabled={createBusy}
+							class="min-w-0 flex-1 rounded-[7px] border border-line-2 bg-input px-[9px] py-[7px] font-mono text-[12px] text-fg outline-none placeholder:text-fg-5 focus:border-accent/70"
+							oninput={(event) => onnewname?.(event.currentTarget.value)}
+							onkeydown={(event) => {
+								if (event.key !== "Enter") return;
+								event.preventDefault();
+								if (!createBusy) oncreate?.();
+							}}
+						/>
+						<button
+							type="button"
+							disabled={createBusy || !newName.trim()}
+							class="flex flex-none items-center gap-[6px] whitespace-nowrap rounded-[7px] border-none bg-accent px-[11px] py-[7px] text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
+							onclick={() => oncreate?.()}
+						>
+							{#if createBusy}<Spinner size={10} />Creating…{:else}Create{/if}
+						</button>
+						<button type="button" disabled={createBusy} class="flex-none rounded-[7px] border border-line-3 bg-transparent px-[9px] py-[7px] text-[12px] text-fg-2 hover:bg-hover-3 disabled:opacity-50" onclick={() => oncreateclose?.()}>Cancel</button>
+					</div>
+					<span class="text-[11px] leading-[1.4] text-fg-5">A new private repository on GitHub, added to this canvas.</span>
+				</div>
+			{:else}
+				{@const active = activeId === REPO_PICKER_CREATE}
+				<button
+					type="button"
+					id={optionId(REPO_PICKER_CREATE)}
+					data-repo-create
+					disabled={busy}
+					class={cx("flex w-full items-center gap-[8px] rounded-[8px] border-none px-[9px] py-[8px] text-left text-[12.5px] text-fg transition-colors duration-100 disabled:opacity-50", active ? "bg-hover-3" : "bg-transparent")}
+					onpointermove={() => {
+						if (!active) onactive(REPO_PICKER_CREATE);
+					}}
+					onclick={() => oncreateopen?.()}
+				>
+					<Icon name="plus" size={13} class="flex-none text-accent-text" />
+					<span class="min-w-0 flex-1 truncate">Create repository{#if query.trim() && items.length === 0}{" "}<span class="font-mono text-fg-3">“{query.trim()}”</span>{/if}</span>
+				</button>
+			{/if}
+		</div>
+	{/if}
+</div>

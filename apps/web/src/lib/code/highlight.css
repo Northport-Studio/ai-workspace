@@ -1,0 +1,127 @@
+/*
+ * Token colours for highlight.js markup (see `highlight.ts`), mapped to the
+ * design tokens. `.hljs-host` is the class the code components put on their
+ * code area. On dark surfaces that is all it takes; a host on paper adds
+ * `hljs-paper` (dark diff blocks inside a paper pane stay dark).
+ */
+.hljs-host {
+	--hl-comment: var(--color-fg-6);
+	--hl-keyword: var(--color-accent-text);
+	--hl-string: var(--color-green);
+	--hl-number: var(--color-amber);
+	--hl-title: var(--color-fg);
+	--hl-type: var(--color-accent-link);
+	--hl-tag: var(--color-red-text);
+	--hl-attr: var(--color-amber);
+	--hl-meta: var(--color-fg-4);
+	--hl-punctuation: var(--color-fg-4);
+	--hl-added: var(--color-green);
+	--hl-removed: var(--color-red-text);
+}
+
+.hljs-host.hljs-paper,
+.hljs-paper .hljs-host {
+	--hl-comment: var(--color-ink-5);
+	--hl-keyword: var(--color-paper-accent);
+	--hl-string: var(--color-paper-green);
+	--hl-number: var(--color-paper-amber);
+	--hl-title: var(--color-ink);
+	--hl-type: var(--color-paper-accent);
+	--hl-tag: var(--color-paper-red);
+	--hl-attr: var(--color-paper-amber);
+	--hl-meta: var(--color-ink-4);
+	--hl-punctuation: var(--color-ink-4);
+	--hl-added: var(--color-paper-green);
+	--hl-removed: var(--color-paper-red);
+}
+
+.hljs-host .hljs-comment,
+.hljs-host .hljs-quote {
+	color: var(--hl-comment);
+	font-style: italic;
+}
+
+.hljs-host .hljs-keyword,
+.hljs-host .hljs-selector-tag,
+.hljs-host .hljs-literal,
+.hljs-host .hljs-built_in,
+.hljs-host .hljs-doctag,
+.hljs-host .hljs-section {
+	color: var(--hl-keyword);
+}
+
+.hljs-host .hljs-string,
+.hljs-host .hljs-regexp,
+.hljs-host .hljs-template-string,
+.hljs-host .hljs-char.escape_ {
+	color: var(--hl-string);
+}
+
+.hljs-host .hljs-number,
+.hljs-host .hljs-symbol,
+.hljs-host .hljs-bullet,
+.hljs-host .hljs-variable,
+.hljs-host .hljs-template-variable,
+.hljs-host .hljs-link {
+	color: var(--hl-number);
+}
+
+.hljs-host .hljs-title,
+.hljs-host .hljs-function,
+.hljs-host .hljs-class {
+	color: var(--hl-title);
+}
+
+.hljs-host .hljs-type,
+.hljs-host .hljs-title.class_,
+.hljs-host .hljs-selector-class,
+.hljs-host .hljs-selector-id,
+.hljs-host .hljs-selector-pseudo {
+	color: var(--hl-type);
+}
+
+.hljs-host .hljs-tag,
+.hljs-host .hljs-name {
+	color: var(--hl-tag);
+}
+
+.hljs-host .hljs-attr,
+.hljs-host .hljs-attribute,
+.hljs-host .hljs-property {
+	color: var(--hl-attr);
+}
+
+.hljs-host .hljs-meta,
+.hljs-host .hljs-params {
+	color: var(--hl-meta);
+}
+
+.hljs-host .hljs-punctuation,
+.hljs-host .hljs-operator {
+	color: var(--hl-punctuation);
+}
+
+/* Inside a tag, attributes and their values keep their own colours. */
+.hljs-host .hljs-tag .hljs-attr {
+	color: var(--hl-attr);
+}
+
+.hljs-host .hljs-tag .hljs-string {
+	color: var(--hl-string);
+}
+
+.hljs-host .hljs-addition {
+	color: var(--hl-added);
+}
+
+.hljs-host .hljs-deletion {
+	color: var(--hl-removed);
+}
+
+.hljs-host .hljs-emphasis {
+	font-style: italic;
+}
+
+.hljs-host .hljs-strong {
+	font-weight: 600;
+}

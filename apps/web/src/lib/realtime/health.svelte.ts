@@ -1,0 +1,132 @@
+import type { HubPong, HubSocket, HubStatus } from "@yard/shared/realtime";
+
+/** How often an open workspace pings. */
+export const PING_EVERY_MS = 5_000;
+/** The footer says how long ago the last reply was once it is older than this. */
+export const STALE_AFTER_MS = 5_000;
+/** No reply for this long: the connection is lagging and the canvas goes read-only until it recovers. */
+export const LAG_AFTER_MS = 12_000;
+/** The runner said nothing to the API for this long: the same. */
+export const RUNNER_QUIET_MS = 20_000;
+
+export type HealthTone = "green" | "amber" | "red" | "muted";
+
+/** Tone of a round trip: fine, slow, or bad enough to feel. */
+export function rttTone(ms: number | null): HealthTone {
+	if (ms === null) return "muted";
+	return ms < 200 ? "green" : ms < 800 ? "amber" : "red";
+}
+
+/** "24 ms", "1.2 s". */
+export function rttText(ms: number): string {
+	return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** "8 s", "2 min": how long ago something was, for the footer. */
+export function agoText(ms: number): string {
+	const seconds = Math.floor(ms / 1000);
+	return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
+}
+
+/**
+ * How the connection of one open workspace is doing: the browser ↔ API round trip, what the API says about the
+ * workspace's runner, and how long ago the last reply was. `start()` makes the hub ping every five seconds;
+ * the returned function stops it. Everything the server does not report (an older API) stays "unknown" and never counts as lag.
+ */
+export class ConnectionHealth {
+	/** Browser ↔ API round trip of the last answered ping; null until one is answered. */
+	apiRttMs = $state<number | null>(null);
+	/** API ↔ runner round trip; null while unknown. */
+	runnerRttMs = $state<number | null>(null);
+	/** How long the runner had been quiet when the API last answered; null while unknown. */
+	runnerQuietMs = $state<number | null>(null);
+	/** The socket dropped and is being opened again; over once the new connection has answered a ping. */
+	reconnecting = $state(false);
+
+	/** When the last reply arrived; until the first one, when waiting for it began. */
+	#lastReplyAt = $state(0);
+	/** A clock that ticks once a second while this is running, so "8 s ago" counts up on screen. */
+	#now = $state(0);
+	#running = $state(false);
+	/** The socket has been open at least once: only then is a closed one "reconnecting". */
+	#wasOpen = false;
+
+	constructor(
+		private readonly socket: HubSocket,
+		private readonly workspaceId: () => string,
+		/** The runner is supposed to be there: its silence only means lag then (an offline runner is said elsewhere). */
+		private readonly runnerExpected: () => boolean,
+	) {}
+
+	/** How long ago the last reply was, in ms. 0 while not running. */
+	get sinceReplyMs(): number {
+		return this.#running && this.#lastReplyAt ? Math.max(0, this.#now - this.#lastReplyAt) : 0;
+	}
+
+	/** The last reply is old enough to mention. */
+	get stale(): boolean {
+		return this.sinceReplyMs > STALE_AFTER_MS;
+	}
+
+	/** Why the connection counts as lagging, or null while it is healthy. */
+	get lagReason(): "reconnecting" | "no-reply" | "runner-quiet" | null {
+		if (!this.#running) return null;
+		if (this.reconnecting) return "reconnecting";
+		if (this.sinceReplyMs > LAG_AFTER_MS) return "no-reply";
+		if (this.runnerExpected() && this.runnerQuietMs !== null && this.runnerQuietMs > RUNNER_QUIET_MS) return "runner-quiet";
+		return null;
+	}
+
+	get lagging(): boolean {
+		return this.lagReason !== null;
+	}
+
+	start(): () => void {
+		this.#running = true;
+		this.#now = Date.now();
+		this.#lastReplyAt = this.#now;
+		this.#wasOpen = this.socket.status === "open";
+		const offPong = this.socket.onPong((pong) => this.#pong(pong));
+		const offStatus = this.socket.onStatus((status) => this.#status(status));
+		const offBeat = this.socket.setPingEvery(PING_EVERY_MS);
+		const clock = setInterval(() => (this.#now = Date.now()), 1000);
+		// A hidden tab's timers sleep: on coming back, ask at once and count the silence from now, not from before the nap.
+		const shown = () => {
+			if (document.visibilityState !== "visible") return;
+			this.#now = Date.now();
+			this.#lastReplyAt = Math.max(this.#lastReplyAt, this.#now - STALE_AFTER_MS);
+			this.socket.ping();
+		};
+		document.addEventListener("visibilitychange", shown);
+		return () => {
+			this.#running = false;
+			offPong();
+			offStatus();
+			offBeat();
+			clearInterval(clock);
+			document.removeEventListener("visibilitychange", shown);
+		};
+	}
+
+	#pong(pong: HubPong): void {
+		this.#now = Math.max(this.#now, pong.at);
+		this.#lastReplyAt = pong.at;
+		this.reconnecting = false;
+		this.apiRttMs = pong.rttMs;
+		const runner = pong.runners[this.workspaceId()];
+		this.runnerRttMs = runner ? runner.rttMs : null;
+		this.runnerQuietMs = runner ? runner.quietMs : null;
+	}
+
+	#status(status: HubStatus): void {
+		if (status === "open") {
+			// Not healthy yet: the ping sent on opening has to come back first.
+			this.#wasOpen = true;
+		} else if (this.#wasOpen) {
+			this.reconnecting = true;
+			this.apiRttMs = null;
+			this.runnerRttMs = null;
+			this.runnerQuietMs = null;
+		}
+	}
+}

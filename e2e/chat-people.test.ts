@@ -1,0 +1,162 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Page } from "@playwright/test";
+import { type E2E, startE2E, until, type Who } from "./harness.ts";
+import { journey, setRole } from "./helpers.ts";
+
+/**
+ * Chats are per person: everyone reads everyone's, live; writing into
+ * someone else's starts a chat of your own. And the agent keeps working
+ * when nobody has the page open.
+ */
+let e2e: E2E;
+let alex: Page | undefined;
+let hannah: Page | undefined;
+/** A page of Hannah's while she is a viewer. */
+let viewer: Page | undefined;
+let workspaceId: string;
+
+const T = { timeout: 20_000 };
+const SIDEBAR = "[data-sidebar='right']";
+const pages = () => [alex, hannah, viewer];
+
+interface ChatState {
+	id: string;
+	status: string;
+	owner: { id: string; name: string } | null;
+	messages: { role: string; text: string }[];
+}
+
+async function openWorkspace(who: Who, path = "/:org/w/:workspace"): Promise<Page> {
+	const page = await (await e2e.context(who)).newPage();
+	await page.goto(`${e2e.baseUrl}${e2e.path(path)}`, { waitUntil: "domcontentloaded" });
+	await page.waitForSelector(`${SIDEBAR} textarea`, T);
+	return page;
+}
+async function send(page: Page, text: string) {
+	await page.fill(`${SIDEBAR} textarea`, text);
+	await page.click(`${SIDEBAR} button:text-is('Send')`);
+}
+const status = (page: Page, value: string) => page.waitForSelector(`${SIDEBAR}[data-chat-status='${value}']`, T);
+const lastAgent = (page: Page) => page.evaluate(() => [...document.querySelectorAll("[data-chat-message='agent']")].pop()?.textContent?.trim() ?? "");
+const tab = (page: Page, label: string) => page.locator(`${SIDEBAR} [data-chat-tab]`, { hasText: label });
+
+/** Signs a seeded person in to the scripted agent, the way the seed does it for Alex. */
+async function connectAgent(who: Who) {
+	const account = await e2e.api<{ id: string }>(who, "/v1/agent-accounts", { json: { provider: "fake", label: "Scripted agent" } });
+	await e2e.api(who, `/v1/agent-accounts/${account.id}/login`, { json: {} });
+	await until("the sign-in URL", () => e2e.api<{ phase: string }>(who, `/v1/agent-accounts/${account.id}/login`), (s) => s.phase === "awaiting_code", 20_000);
+	await e2e.api(who, `/v1/agent-accounts/${account.id}/login/code`, { json: { code: "letmein" } });
+	await until("the account", () => e2e.api<{ accounts: { status: string }[] }>(who, "/v1/agent-accounts"), (r) => r.accounts.some((a) => a.status === "active"), 20_000);
+}
+
+beforeAll(async () => {
+	e2e = await startE2E();
+	workspaceId = e2e.seeded.workspace!.id;
+	await connectAgent("hannah");
+}, 180_000);
+afterAll(() => e2e?.stop());
+
+describe("chats with several people", () => {
+	test(
+		"the agent finishes a turn after the page that asked closes; reopening shows the result",
+		journey("chat-background", pages, async () => {
+			alex = await openWorkspace("alex");
+			await send(alex, "@@say Starting.\n@@sleep 2500\n@@say Finished with nobody watching.");
+			await alex.waitForSelector("[data-chat-streaming]", T);
+			await alex.context().close();
+			alex = undefined;
+			const done = await until("the turn to finish on the server", () => e2e.api<ChatState>("alex", `/v1/workspaces/${workspaceId}/chat`), (c) => c.status === "idle" && c.messages.at(-1)?.role === "agent", 30_000);
+			expect(done.messages.at(-1)!.text).toBe("Starting.\n\nFinished with nobody watching.");
+			alex = await openWorkspace("alex");
+			await status(alex, "idle");
+			expect((await lastAgent(alex)).replace(/\s+/g, " ")).toContain("Finished with nobody watching.");
+		}),
+		90_000,
+	);
+
+	test(
+		"each person has a tab; Hannah watches Alex's reply live, and writing into it starts her own chat after she confirms",
+		journey("chat-people-fork", pages, async () => {
+			alex ??= await openWorkspace("alex");
+			hannah = await openWorkspace("hannah");
+			// Her own (empty) chat opens first; Alex's is listed beside it, by name.
+			await hannah.waitForSelector(`${SIDEBAR}[data-chat-mine]`, T);
+			await tab(hannah, "Alex Kim").click();
+			await hannah.waitForSelector(`${SIDEBAR}:not([data-chat-mine]) [data-chat-message='agent']`, T);
+
+			await send(alex, "@@say Plan: tags first, colours later.\n@@sleep 1500\n@@say Ready for the next step.");
+			await hannah.waitForSelector("[data-chat-streaming]", T);
+			await status(hannah, "idle");
+			expect(await lastAgent(hannah)).toContain("Ready for the next step.");
+
+			// Writing here asks first, at the composer. Cancel keeps the draft and sends nothing.
+			await hannah.fill(`${SIDEBAR} textarea`, "@@say Colours too, then.");
+			await hannah.click(`${SIDEBAR} button:text-is('Send')`);
+			const confirm = hannah.locator(`${SIDEBAR} [data-chat-fork]`);
+			await confirm.waitFor(T);
+			expect(await confirm.innerText()).toContain("This is Alex Kim's chat");
+			await confirm.getByRole("button", { name: "Cancel" }).click();
+			await confirm.waitFor({ state: "detached", ...T });
+			expect(await hannah.inputValue(`${SIDEBAR} textarea`)).toBe("@@say Colours too, then.");
+
+			await hannah.click(`${SIDEBAR} button:text-is('Send')`);
+			await confirm.getByRole("button", { name: "Start my chat" }).click();
+			// Her new chat opens, says where it came from, and her agent answers there.
+			await hannah.waitForSelector(`${SIDEBAR}[data-chat-mine] [data-chat-message='agent']`, { timeout: 30_000 });
+			await status(hannah, "idle");
+			expect(await hannah.locator(`${SIDEBAR} [data-chat-feed]`).innerText()).toContain("Started from Alex Kim's chat");
+			expect(await lastAgent(hannah)).toContain("Colours too, then.");
+			expect(await hannah.inputValue(`${SIDEBAR} textarea`)).toBe("");
+
+			// Alex's chat is untouched, and Alex sees Hannah's chat appear as a tab, live.
+			await tab(alex, "Hannah Lee").waitFor(T);
+			expect(await lastAgent(alex)).toContain("Ready for the next step.");
+			await tab(alex, "Hannah Lee").click();
+			await alex.waitForSelector(`${SIDEBAR}:not([data-chat-mine]) [data-chat-message='agent']`, T);
+			expect(await lastAgent(alex)).toContain("Colours too, then.");
+			await tab(alex, "You").first().click();
+		}),
+		120_000,
+	);
+
+	test(
+		"in Alex's project Hannah sees his spec chat; her Start working runs in her own chat, live for Alex too",
+		journey("chat-people-project", pages, async () => {
+			const project = "/:org/w/:workspace/c/:container";
+			await hannah!.goto(`${e2e.baseUrl}${e2e.path(project)}`, { waitUntil: "domcontentloaded" });
+			await hannah!.waitForSelector("[data-spec-pane] [data-spec-editor] .paper-doc h1", T);
+			await hannah!.waitForSelector(`${SIDEBAR}:not([data-chat-mine]) [data-chat-message='agent']`, T);
+			expect(await hannah!.locator(`${SIDEBAR} [data-chat-tab][aria-selected='true']`).innerText()).toContain("Alex Kim");
+
+			await alex!.goto(`${e2e.baseUrl}${e2e.path(project)}`, { waitUntil: "domcontentloaded" });
+			await alex!.waitForSelector(`${SIDEBAR}[data-chat-mine] [data-chat-message='agent']`, T);
+
+			await hannah!.click("[data-spec-actions] button:has-text('Start working')");
+			await hannah!.waitForSelector(`${SIDEBAR}[data-chat-mine] >> text=Hannah Lee started work on the spec.`, { timeout: 30_000 });
+			// Alex gets her chat as a tab while the work runs, and can follow it.
+			await tab(alex!, "Hannah Lee").waitFor(T);
+			await tab(alex!, "Hannah Lee").click();
+			await alex!.waitForSelector(`${SIDEBAR} >> text=Hannah Lee started work on the spec.`, T);
+			const container = e2e.seeded.container!;
+			await until("the work to finish", () => e2e.api<{ status: string }>("alex", `/v1/containers/${container.id}`), (c) => c.status === "done", 60_000);
+		}),
+		120_000,
+	);
+
+	test(
+		"a viewer reads everyone's chats but cannot write",
+		journey("chat-people-viewer", pages, async () => {
+			await setRole(e2e, "hannah", "viewer");
+			await hannah?.context().close();
+			viewer = await openWorkspace("hannah");
+			await tab(viewer, "Alex Kim").click();
+			await viewer.waitForSelector(`${SIDEBAR} [data-chat-message='agent']`, T);
+			expect(await viewer.locator(`${SIDEBAR} [data-chat-blocked]`).innerText()).toContain("Viewers can read the chat");
+			expect(await viewer.locator(`${SIDEBAR} textarea`).isDisabled()).toBe(true);
+			await viewer.context().close();
+			viewer = undefined;
+			await setRole(e2e, "hannah", "editor");
+		}),
+		60_000,
+	);
+});

@@ -1,0 +1,192 @@
+#!/usr/bin/env bun
+/**
+ * A scripted agent for tests and demos. It reads the prompt from stdin and
+ * prints Claude Code's stream-json events, so the rest of the system cannot
+ * tell it from the real CLI.
+ *
+ * It recognises the mode marker Yard puts at the top of every prompt
+ * (`<!-- yard:mode=… -->`) and behaves sensibly for each, and it obeys
+ * explicit directives anywhere in the prompt, one per line:
+ *
+ *   @@say <text>                 reply with this text
+ *   @@write <path>               write a file; content follows until @@end
+ *   @@append <path> <text>       append a line to a file
+ *   @@todo a | b | c             announce a plan
+ *   @@step <n>                   mark the first n plan items done
+ *   @@run <command>              run a shell command
+ *   @@ask <question> | a | b     ask the user (ends the turn)
+ *   @@sleep <ms>                 wait
+ *   @@fail <message>             end the turn with an error
+ *   @@authfail                   fail as if the account were signed out
+ */
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+const prompt = await Bun.stdin.text();
+const session = process.argv.includes("--resume") ? process.argv[process.argv.indexOf("--resume") + 1]! : `fake-${Date.now().toString(36)}`;
+const delay = Number(process.env.FAKE_AGENT_DELAY_MS ?? 15);
+let tool = 0;
+
+const emit = (obj: unknown) => process.stdout.write(`${JSON.stringify(obj)}\n`);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// `@@signedin` makes the turn need an account, as a real CLI always does.
+if (process.env.FAKE_AGENT_REQUIRE_CREDS === "1" || /^@@signedin\b/m.test(prompt)) {
+	const creds = process.env.FAKE_AGENT_CREDS;
+	if (!creds || !existsSync(join(creds, "credentials.json"))) {
+		process.stderr.write("fake-agent: not signed in\n");
+		emit({ type: "result", subtype: "error", is_error: true, result: "fake-agent: not signed in", session_id: session });
+		process.exit(1);
+	}
+	// A real CLI refreshes its tokens as it runs; do the same so the round trip is exercised.
+	writeFileSync(join(creds, "credentials.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(creds, "credentials.json"), "utf8")), refreshedAt: Date.now() }));
+}
+
+emit({ type: "system", subtype: "init", cwd: process.cwd(), session_id: session, model: "fake", permissionMode: "bypassPermissions" });
+
+async function say(text: string) {
+	for (const word of text.split(/(?<=\s)/)) {
+		emit({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: word } }, session_id: session });
+		if (delay) await sleep(delay);
+	}
+	emit({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text }] }, session_id: session });
+}
+
+async function useTool(name: string, input: Record<string, unknown>, run: () => string | void = () => {}) {
+	const id = `toolu_fake_${++tool}`;
+	emit({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name, input }] }, session_id: session });
+	if (delay) await sleep(delay);
+	let content = "ok";
+	let isError = false;
+	try {
+		content = run() ?? "ok";
+	} catch (err) {
+		content = String(err);
+		isError = true;
+	}
+	emit({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }] }, session_id: session });
+}
+
+const write = (path: string, content: string) =>
+	useTool("Write", { file_path: path, content }, () => {
+		mkdirSync(dirname(path) || ".", { recursive: true });
+		writeFileSync(path, content);
+	});
+
+let todos: string[] = [];
+const plan = (done: number) =>
+	useTool("TodoWrite", { todos: todos.map((content, i) => ({ content, status: i < done ? "completed" : i === done ? "in_progress" : "pending", activeForm: content })) });
+
+const sh = (command: string) =>
+	useTool("Bash", { command }, () => {
+		const res = Bun.spawnSync(["sh", "-c", command], { stdout: "pipe", stderr: "pipe" });
+		if (res.exitCode !== 0) throw new Error(res.stderr.toString() || `exit ${res.exitCode}`);
+		return res.stdout.toString();
+	});
+
+function finish(text: string, isError = false): never {
+	emit({ type: "result", subtype: isError ? "error" : "success", is_error: isError, result: text, session_id: session, total_cost_usd: 0, usage: { input_tokens: prompt.length >> 2, output_tokens: 64 } });
+	process.exit(isError ? 1 : 0);
+}
+
+// --- explicit directives ---------------------------------------------------------
+// When the prompt carries a new message, only that message is the script: instructions and
+// history repeated around it were already acted on in an earlier turn.
+const latest = prompt.match(/<message>\n?([\s\S]*?)\n?<\/message>/)?.[1];
+const lines = (latest ?? prompt).split("\n");
+let scripted = false;
+for (let i = 0; i < lines.length; i++) {
+	const line = lines[i]!.trim();
+	if (!line.startsWith("@@")) continue;
+	scripted = true;
+	const [cmd, ...restParts] = line.slice(2).split(" ");
+	const rest = restParts.join(" ");
+	if (cmd === "say") await say(rest);
+	else if (cmd === "write") {
+		const body: string[] = [];
+		while (++i < lines.length && lines[i]!.trim() !== "@@end") body.push(lines[i]!);
+		await write(rest.trim(), `${body.join("\n")}\n`);
+	} else if (cmd === "append") {
+		const [path, ...text] = rest.split(" ");
+		await useTool("Edit", { file_path: path }, () => appendFileSync(path!, `${text.join(" ")}\n`));
+	} else if (cmd === "todo") {
+		todos = rest.split("|").map((t) => t.trim()).filter(Boolean);
+		await plan(0);
+	} else if (cmd === "step") await plan(Number(rest));
+	else if (cmd === "run") await sh(rest);
+	else if (cmd === "sleep") await sleep(Number(rest));
+	else if (cmd === "ask") {
+		const [question, ...options] = rest.split("|").map((s) => s.trim());
+		const fence = JSON.stringify([{ id: "q1", question, type: options.length ? "choice" : "text", ...(options.length ? { options } : {}) }], null, 2);
+		await say(`I need one thing before I continue.\n\n\`\`\`json chat-questions\n${fence}\n\`\`\``);
+		finish("Waiting for an answer.");
+	} else if (cmd === "fail") finish(rest || "Something went wrong.", true);
+	else if (cmd === "authfail") {
+		process.stderr.write("Invalid API key · Please run /login\n");
+		finish("Invalid API key · Please run /login", true);
+	}
+}
+if (scripted) finish("Done.");
+
+// --- default behaviour per Yard mode ----------------------------------------------
+const mode = prompt.match(/<!-- yard:mode=([a-z-]+) -->/)?.[1] ?? "chat";
+const section = (name: string) => prompt.match(new RegExp(`<${name}>\\n?([\\s\\S]*?)\\n?</${name}>`))?.[1]?.trim() ?? "";
+
+if (mode === "spec-draft") {
+	const instructions = section("instructions") || "New task";
+	const title = instructions.split(/[.\n]/)[0]!.slice(0, 60);
+	const context = [...section("context").matchAll(/^- (.+)$/gm)].map((m) => m[1]!);
+	await say("Reading the linked context, then writing the spec.");
+	const spec = [
+		`# ${title}`,
+		"",
+		"## Goal",
+		"",
+		instructions,
+		"",
+		"## Context used",
+		"",
+		...(context.length ? context.map((c) => `- ${c}`) : ["Instructions only."]),
+		"",
+		"## Acceptance criteria",
+		"",
+		`- [ ] ${title} works as described`,
+		"- [ ] Existing behaviour is unchanged",
+		"- [ ] Tests cover the new behaviour",
+		"",
+	].join("\n");
+	await write("spec.md", spec);
+	await say("spec.md is ready for review.");
+	finish("spec.md is ready for review.");
+}
+
+if (mode === "implement") {
+	const spec = existsSync("spec.md") ? readFileSync("spec.md", "utf8") : "";
+	const criteria = [...spec.matchAll(/^- \[[ x]\] (.+)$/gm)].map((m) => m[1]!);
+	// Worktrees are the directories in the container that are git checkouts.
+	const worktrees = readdirSync(".").filter((d) => !d.startsWith(".") && d !== "canvas" && statSync(d).isDirectory() && existsSync(join(d, ".git")));
+	todos = ["Read spec.md and linked blocks", "Plan tasks across worktrees", ...criteria.map((c) => c.slice(0, 70)), "Run tests and fix failures"];
+	await plan(0);
+	await useTool("Read", { file_path: "spec.md" });
+	await plan(1);
+	await say(`Working in ${worktrees.length || "no"} worktree(s).`);
+	await plan(2);
+	for (let c = 0; c < criteria.length; c++) {
+		for (const dir of worktrees) {
+			const path = join(dir, "yard-changes.md");
+			await useTool("Edit", { file_path: path }, () => appendFileSync(path, `- ${criteria[c]}\n`));
+		}
+		// Tick the criterion in the spec, as a real agent is told to.
+		const current = readFileSync("spec.md", "utf8");
+		await useTool("Edit", { file_path: "spec.md" }, () => writeFileSync("spec.md", current.replace(`- [ ] ${criteria[c]}`, `- [x] ${criteria[c]}`)));
+		await plan(3 + c);
+	}
+	for (const dir of worktrees) await sh(`cd ${JSON.stringify(dir)} && git add -A && git commit -q -m ${JSON.stringify(`Implement: ${(spec.match(/^# (.+)$/m)?.[1] ?? "spec").slice(0, 50)}`)}`);
+	await plan(todos.length);
+	await say("All steps are finished and committed in the worktrees.");
+	finish("Done.");
+}
+
+const question = section("message") || prompt.trim().split("\n").at(-1) || "";
+await say(`Here is what I found about “${question.slice(0, 80)}”. I looked at the files you selected and nothing needed changing.`);
+finish("Done.");

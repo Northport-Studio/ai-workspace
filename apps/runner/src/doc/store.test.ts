@@ -1,0 +1,185 @@
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { addBlock, blocksMap, getBlock, moveBlocks, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
+import * as Y from "yjs";
+import { createTestRunner, type TestRunner } from "../testing/harness.ts";
+import { until } from "../testing/stack.ts";
+
+const WS = "ws_doc0000000000000000000000";
+const ref = { workspaceId: WS, container: null };
+const root = { workspaceId: WS, scope: "workspace" as const };
+const author = { name: "Alex Kim", email: "alex@northport.dev" };
+
+let t: TestRunner;
+let home: string;
+/** Stands in for the API's replica: applies what the runner emits, sends what it changes. */
+let replica: Y.Doc;
+const events: { name: string; payload: any }[] = [];
+
+beforeAll(async () => {
+	t = createTestRunner();
+	home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
+	replica = new Y.Doc();
+	t.runner.api = {
+		call: (() => Promise.reject(new Error("no api"))) as never,
+		emit: (name: string, payload: any) => {
+			events.push({ name, payload });
+			if (name === "doc.update") Y.applyUpdate(replica, Buffer.from(payload.update, "base64"), "runner");
+		},
+	} as never;
+	const loaded = await t.call("doc.load", ref);
+	expect(loaded.fresh).toBe(true);
+	Y.applyUpdate(replica, Buffer.from(loaded.state, "base64"), "runner");
+	replica.on("update", (update: Uint8Array, origin: unknown) => {
+		if (origin !== "runner") void t.call("doc.apply", { ...ref, update: Buffer.from(update).toString("base64"), author });
+	});
+});
+afterAll(() => t.stop());
+
+const lastDirty = () => events.filter((e) => e.name === "canvas.dirty").at(-1)?.payload;
+
+describe("canvas document on the runner", () => {
+	test("edits become files: block metadata, note markdown, and a list of unsaved changes", async () => {
+		const note = addBlock(replica, { type: "note", x: 40, y: 60, by: "Alex" });
+		applyMarkdownToFragment(replica.getXmlFragment(noteFragmentName(note.id)), "# Bulk select\n\n- [ ] Shift-click selects a range\n", "user");
+		addBlock(replica, { type: "link", x: 370, y: 300, title: "Support thread #4471", url: "https://support.northport.dev/t/4471" });
+
+		await until(() => existsSync(join(home, "canvas", `${note.id}.md`)) && lastDirty()?.changes.length >= 2, 4000, "materialize");
+		expect(readFileSync(join(home, "canvas", `${note.id}.md`), "utf8")).toBe("# Bulk select\n\n- [ ] Shift-click selects a range\n");
+		const meta = JSON.parse(readFileSync(join(home, ".yard", "canvas", `${note.id}.json`), "utf8"));
+		// The first line is the note's title in its metadata file…
+		expect(meta).toMatchObject({ type: "note", x: 40, y: 60, by: "Alex", title: "Bulk select" });
+		// …but the runner never writes it into the live block: that write could undo a move made at the same moment.
+		await Bun.sleep(150);
+		expect((getBlock(replica, note.id) as { title: string }).title).toBe("");
+		expect(lastDirty().changes).toContain("Added Support thread #4471");
+		expect(lastDirty().blocks).toBe(2);
+	});
+
+	test("Save commits with the editor as author and clears the unsaved list", async () => {
+		const saved = await t.call("history.save", { ...ref, message: "First notes", author });
+		expect(saved.sha).toMatch(/^[0-9a-f]{40}$/);
+		expect(lastDirty().changes).toEqual([]);
+		const log = await t.call("git.log", { root, limit: 1 });
+		expect(log.commits[0]).toMatchObject({ message: "First notes", author: "Alex Kim" });
+		// Document state and the offline snapshot are not part of history.
+		const files = (await t.call("git.diffFiles", { root, target: saved.sha! })).files.map((f) => f.path);
+		expect(files.some((f) => f.endsWith(".ybin") || f.endsWith("snapshot.json"))).toBe(false);
+		expect(files.filter((f) => f.startsWith(".yard/canvas/")).length).toBe(2);
+		expect((await t.call("history.status", ref)).dirty).toEqual([]);
+	});
+
+	test("moving blocks is reported once, not per drag", async () => {
+		const [a, b] = readBlocks(replica);
+		moveBlocks(replica, [{ id: a!.id, x: 100, y: 100 }]);
+		await until(() => lastDirty()?.changes.includes("Moved 1 block"), 4000);
+		moveBlocks(replica, [{ id: a!.id, x: 120, y: 120 }, { id: b!.id, x: 400, y: 320 }]);
+		await until(() => lastDirty()?.changes.includes("Moved 2 blocks"), 4000);
+		expect(lastDirty().changes.filter((c: string) => c.startsWith("Moved"))).toEqual(["Moved 2 blocks"]);
+	});
+
+	test("a file edited on disk flows into the live document", async () => {
+		const note = readBlocks(replica).find((b) => b.type === "note")!;
+		writeFileSync(join(home, "canvas", `${note.id}.md`), "# Bulk select\n\n- [x] Shift-click selects a range\n- [ ] Delete with Undo\n");
+		await until(() => fragmentToMarkdown(replica.getXmlFragment(noteFragmentName(note.id))).includes("Delete with Undo"), 4000, "file → doc");
+		expect(fragmentToMarkdown(replica.getXmlFragment(noteFragmentName(note.id)))).toContain("- [x] Shift-click");
+	});
+
+	test("a markdown file dropped into canvas/ becomes a note, and deleting a note's file removes the block", async () => {
+		writeFileSync(join(home, "canvas", "summary.md"), "# Summary\n\nWritten by an agent.\n");
+		await until(() => readBlocks(replica).some((b) => b.type === "note" && b.file === "canvas/summary.md"), 4000, "new note");
+		const created = readBlocks(replica).find((b) => b.type === "note" && b.file === "canvas/summary.md")!;
+		expect(fragmentToMarkdown(replica.getXmlFragment(noteFragmentName(created.id)))).toContain("Written by an agent.");
+		await until(() => existsSync(join(home, ".yard", "canvas", `${created.id}.json`)), 4000);
+
+		rmSync(join(home, "canvas", "summary.md"));
+		await until(() => !readBlocks(replica).some((b) => b.id === created.id), 4000, "note removed");
+	});
+
+	test("restore puts the canvas back as a new commit and every replica follows", async () => {
+		const first = (await t.call("git.log", { root })).commits.find((c) => c.message === "First notes")!;
+		const before = readBlocks(replica).length;
+		addBlock(replica, { type: "link", x: 0, y: 0, title: "Temporary", url: "https://example.com" });
+		await until(() => lastDirty()?.changes.includes("Added Temporary"), 4000);
+
+		const restored = await t.call("history.restore", { ...ref, sha: first.sha, author });
+		expect(restored.sha).not.toBe(first.sha);
+		await until(() => !readBlocks(replica).some((b) => b.type === "link" && b.title === "Temporary"), 4000, "restore");
+		expect(readBlocks(replica).length).toBe(before);
+		const note = readBlocks(replica).find((b) => b.type === "note")!;
+		expect(note).toMatchObject({ x: 40, y: 60 });
+		expect(fragmentToMarkdown(replica.getXmlFragment(noteFragmentName(note.id)))).toBe("# Bulk select\n\n- [ ] Shift-click selects a range\n");
+		const log = await t.call("git.log", { root, limit: 2 });
+		expect(log.commits[0]!.message).toStartWith("Revert to");
+	});
+
+	test("after a restart the document comes back from its saved state, not as new content", async () => {
+		const stateBefore = (await t.call("doc.load", ref)).state;
+		await t.runner.docs.closeWorkspace(WS);
+		const reloaded = await t.call("doc.load", ref);
+		expect(reloaded.fresh).toBe(false);
+		const merged = new Y.Doc();
+		Y.applyUpdate(merged, Buffer.from(stateBefore, "base64"));
+		Y.applyUpdate(merged, Buffer.from(reloaded.state, "base64"));
+		const note = readBlocks(merged).find((b) => b.type === "note")!;
+		// Merging old and reloaded state must not duplicate text.
+		expect(fragmentToMarkdown(merged.getXmlFragment(noteFragmentName(note.id)))).toBe("# Bulk select\n\n- [ ] Shift-click selects a range\n");
+	});
+});
+
+describe("hostile paths", () => {
+	test("a note cannot be pointed outside its canvas, and planted symlinks are never read or written through", async () => {
+		const { mkdtempSync, symlinkSync, readFileSync: read, existsSync: exists, writeFileSync: write, lstatSync, mkdirSync: mkdir } = await import("node:fs");
+		const { tmpdir } = await import("node:os");
+		const outside = mkdtempSync(join(tmpdir(), "yard-outside-"));
+		write(join(outside, "secret.txt"), "TOP SECRET");
+
+		const WS = "ws_hostile0000000000000000000";
+		const t = createTestRunner();
+		try {
+			const home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
+			const entry = await t.runner.docs.open({ workspaceId: WS, container: null });
+
+			// 1. A block written by a browser with a traversal path: the path is dropped, the note lands in canvas/.
+			entry.doc.transact(() => blocksMap(entry.doc).set("blk_evil", { id: "blk_evil", type: "note", x: 0, y: 0, w: 280, title: "", file: "../../../outside.md" } as never), "api");
+			applyMarkdownToFragment(entry.doc.getXmlFragment(noteFragmentName("blk_evil")), "# pwned\n", "api");
+			// 2. A block whose id is a path.
+			entry.doc.transact(() => blocksMap(entry.doc).set("../../x", { id: "../../x", type: "link", x: 0, y: 0, w: 240, title: "x", url: "https://example.com" } as never), "api");
+			t.runner.docs.materialize(entry);
+			expect(exists(join(home, "canvas", "blk_evil.md"))).toBe(true);
+			expect(exists(join(home, "..", "outside.md"))).toBe(false);
+			expect(exists(join(home, "..", "..", "outside.md"))).toBe(false);
+			expect(exists(join(home, "x.json"))).toBe(false);
+
+			// 3. Symlinks planted from inside the box: a note file, the snapshot, and a metadata file.
+			symlinkSync(join(outside, "secret.txt"), join(home, "canvas", "linked.md"));
+			mkdir(join(home, ".yard"), { recursive: true });
+			const { rmSync } = await import("node:fs");
+			rmSync(join(home, ".yard", "snapshot.json"), { force: true });
+			symlinkSync(join(outside, "snapshot-target.json"), join(home, ".yard", "snapshot.json"));
+			await t.runner.docs.rescan({ workspaceId: WS, container: null });
+			// The outside file's contents never enter the document.
+			const all = readBlocks(entry.doc).map((b) => (b.type === "note" ? fragmentToMarkdown(entry.doc.getXmlFragment(noteFragmentName(b.id))) : "")).join("\n");
+			expect(all).not.toContain("TOP SECRET");
+
+			addBlock(entry.doc, { type: "link", x: 5, y: 5, title: "after", url: "https://example.com/after" });
+			t.runner.docs.materialize(entry);
+			// The snapshot was written as a real file in the workspace; nothing appeared outside and the secret is untouched.
+			expect(exists(join(outside, "snapshot-target.json"))).toBe(false);
+			expect(lstatSync(join(home, ".yard", "snapshot.json")).isSymbolicLink()).toBe(false);
+			expect(read(join(outside, "secret.txt"), "utf8")).toBe("TOP SECRET");
+
+			// 4. fs.write through a planted symlink replaces the link instead of following it.
+			symlinkSync(join(outside, "secret.txt"), join(home, "uploads-link.txt"));
+			await t.call("fs.write", { root: { workspaceId: WS, scope: "workspace" }, path: "notes.txt", content: "hello", encoding: "utf8" });
+			expect(t.call("fs.write", { root: { workspaceId: WS, scope: "workspace" }, path: "uploads-link.txt", content: "overwritten", encoding: "utf8" })).rejects.toThrow();
+			expect(read(join(outside, "secret.txt"), "utf8")).toBe("TOP SECRET");
+			// A container slug that is a path is refused wherever it arrives.
+			expect(() => t.runner.boxes.spec(t.runner.accounts.lookup(WS)!, "../../etc")).toThrow(/invalid container/);
+		} finally {
+			await t.stop();
+		}
+	});
+});

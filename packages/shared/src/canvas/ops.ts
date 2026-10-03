@@ -1,0 +1,275 @@
+/** Pure operations on a canvas document. Shared by the web app and the runner. */
+import * as Y from "yjs";
+import type { z } from "zod";
+import { newId } from "../ids.ts";
+import { Block, DEFAULT_HEIGHT, DEFAULT_WIDTH, noteFragmentName, upgradeBlock } from "./model.ts";
+
+export const blocksMap = (doc: Y.Doc): Y.Map<Block> => doc.getMap<Block>("blocks");
+
+/**
+ * Blocks in the document that pass validation; anything malformed is skipped rather than crashing a canvas.
+ * A block of a shape that is no longer made is read as what it is today (`upgradeBlock`).
+ */
+export function readBlocks(doc: Y.Doc): Block[] {
+	const out: Block[] = [];
+	for (const value of blocksMap(doc).values()) {
+		const parsed = Block.safeParse(value);
+		if (parsed.success) out.push(upgradeBlock(parsed.data));
+	}
+	return out;
+}
+
+export function getBlock(doc: Y.Doc, id: string): Block | null {
+	const parsed = Block.safeParse(blocksMap(doc).get(id));
+	return parsed.success ? upgradeBlock(parsed.data) : null;
+}
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+/** A block to add: any block shape, with the id and width optional (defaults come from the design). */
+export type NewBlock = DistributiveOmit<z.input<typeof Block>, "id" | "w"> & { id?: string; w?: number };
+
+export function addBlock(doc: Y.Doc, input: NewBlock, origin?: unknown): Block {
+	const id = input.id ?? newId("blk");
+	const block = Block.parse({ w: DEFAULT_WIDTH[input.type], h: DEFAULT_HEIGHT[input.type], createdAt: new Date().toISOString(), ...input, id });
+	doc.transact(() => blocksMap(doc).set(id, block), origin);
+	return block;
+}
+
+/** Shallow-merges `patch` into a block. Blocks are replaced whole, so concurrent edits to one block are last-writer-wins. */
+export function updateBlock(doc: Y.Doc, id: string, patch: Partial<Block>, origin?: unknown): Block | null {
+	const current = getBlock(doc, id);
+	if (!current) return null;
+	const next = Block.safeParse({ ...current, ...patch, id: current.id, type: current.type });
+	if (!next.success) return null;
+	doc.transact(() => blocksMap(doc).set(id, next.data), origin);
+	return next.data;
+}
+
+export function moveBlocks(doc: Y.Doc, moves: { id: string; x: number; y: number }[], origin?: unknown): void {
+	doc.transact(() => {
+		for (const move of moves) {
+			const block = getBlock(doc, move.id);
+			if (block) blocksMap(doc).set(move.id, { ...block, x: Math.round(move.x), y: Math.round(move.y) });
+		}
+	}, origin);
+}
+
+/**
+ * Deletes blocks. Everything inside a deleted group goes with it (groups in
+ * it included), code blocks go with their repo, and container links to
+ * deleted blocks are dropped.
+ */
+export function deleteBlocks(doc: Y.Doc, ids: string[], origin?: unknown): string[] {
+	const map = blocksMap(doc);
+	const doomed = new Set(ids);
+	const all = readBlocks(doc);
+	// Until nothing more goes: a group inside a group takes its own members along.
+	for (let grew = true; grew; ) {
+		grew = false;
+		for (const block of all) {
+			if (doomed.has(block.id)) continue;
+			if ((block.parent && doomed.has(block.parent)) || (block.type === "code" && doomed.has(block.repoBlockId))) {
+				doomed.add(block.id);
+				grew = true;
+			}
+		}
+	}
+	doc.transact(() => {
+		for (const id of doomed) {
+			map.delete(id);
+			const fragment = doc.getXmlFragment(noteFragmentName(id));
+			if (fragment.length > 0) fragment.delete(0, fragment.length);
+		}
+		for (const block of readBlocks(doc)) {
+			if (block.type === "container" && block.links.some((l) => doomed.has(l))) {
+				map.set(block.id, { ...block, links: block.links.filter((l) => !doomed.has(l)) });
+			}
+		}
+	}, origin);
+	return [...doomed];
+}
+
+/** A block that can live inside a group: anything but a placeholder or a chat log (or the project frame of an older document). */
+export const isGroupable = (block: Block): boolean => block.type !== "container" && block.type !== "setup" && block.type !== "chatlog";
+
+/** The groups a block sits in, nearest first. Stops at a loop, should a broken document hold one. */
+export function ancestorsOf(doc: Y.Doc, id: string): string[] {
+	const out: string[] = [];
+	for (let parent = getBlock(doc, id)?.parent; parent && !out.includes(parent) && parent !== id; parent = getBlock(doc, parent)?.parent) out.push(parent);
+	return out;
+}
+
+/**
+ * Moves blocks into a group (a `context` block): they leave the canvas and
+ * show inside it. A group may go into a group, never into itself or into
+ * one of its own members, so no loop can form. Returns how many moved.
+ */
+export function moveIntoContext(doc: Y.Doc, ids: string[], contextId: string, origin?: unknown): number {
+	const context = getBlock(doc, contextId);
+	if (context?.type !== "context") return 0;
+	// The group itself and every group it sits in: none of those may move into it.
+	const above = new Set([contextId, ...ancestorsOf(doc, contextId)]);
+	let moved = 0;
+	doc.transact(() => {
+		for (const id of ids) {
+			const block = getBlock(doc, id);
+			if (!block || above.has(block.id) || !isGroupable(block) || block.parent === contextId) continue;
+			blocksMap(doc).set(id, { ...block, parent: contextId });
+			moved++;
+		}
+	}, origin);
+	return moved;
+}
+
+/** Takes a block back out of its group and places it at `x`,`y`. */
+export function moveOutOfContext(doc: Y.Doc, id: string, x: number, y: number, origin?: unknown): void {
+	const block = getBlock(doc, id);
+	if (!block?.parent) return;
+	const { parent: _parent, ...rest } = block;
+	doc.transact(() => blocksMap(doc).set(id, { ...rest, x: Math.round(x), y: Math.round(y) } as Block), origin);
+}
+
+/** How large a new group is drawn for `count` members: up to three tiles a row, and no taller than a few rows (it scrolls). */
+export function groupSize(count: number): { w: number; h: number } {
+	const columns = Math.min(3, Math.max(2, count));
+	const rows = Math.ceil(Math.max(1, count) / columns);
+	return { w: Math.max(DEFAULT_WIDTH.context, 36 + columns * 124), h: Math.min(420, Math.max(DEFAULT_HEIGHT.context ?? 220, 92 + rows * 96)) };
+}
+
+/**
+ * Groups blocks: a new group takes the place of the top-left one (or goes
+ * to `x`,`y`) and the blocks move into it. Returns the group, or null when nothing in `ids` can
+ * be grouped. Blocks keep their own coordinates, so they are not lost if the
+ * group is read by an older client.
+ */
+export function groupBlocks(doc: Y.Doc, ids: string[], input: { title?: string; by?: string; id?: string; x?: number; y?: number } = {}, origin?: unknown): Block | null {
+	const members = [...new Set(ids)].flatMap((id) => getBlock(doc, id) ?? []).filter((block) => isGroupable(block) && !block.parent);
+	if (members.length === 0) return null;
+	const size = groupSize(members.length);
+	let group!: Block;
+	doc.transact(() => {
+		group = addBlock(doc, { type: "context", id: input.id, title: input.title?.trim() || "Group", by: input.by, x: Math.round(input.x ?? Math.min(...members.map((b) => b.x))), y: Math.round(input.y ?? Math.min(...members.map((b) => b.y))), ...size }, origin);
+		moveIntoContext(
+			doc,
+			members.map((b) => b.id),
+			group.id,
+			origin,
+		);
+	}, origin);
+	return group;
+}
+
+/**
+ * Ungroups: the members go back to where the group sits (the canvas, or the
+ * group around it), laid out in rows from the group's top-left corner, and
+ * the group itself is removed. Returns the ids of the members.
+ */
+export function ungroupBlocks(doc: Y.Doc, groupId: string, origin?: unknown, heightFor: (block: Block) => number = heightOf): string[] {
+	const group = getBlock(doc, groupId);
+	if (group?.type !== "context") return [];
+	const members = readBlocks(doc)
+		.filter((block) => block.parent === groupId)
+		.sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? "") || a.id.localeCompare(b.id));
+	const gap = 24;
+	const rowWidth = Math.max(group.w, 640);
+	let x = group.x;
+	let y = group.y;
+	let rowHeight = 0;
+	doc.transact(() => {
+		for (const member of members) {
+			if (x > group.x && x + member.w > group.x + rowWidth) {
+				x = group.x;
+				y += rowHeight + gap;
+				rowHeight = 0;
+			}
+			const { parent: _parent, ...rest } = member;
+			blocksMap(doc).set(member.id, (group.parent ? { ...rest, parent: group.parent } : { ...rest, x: Math.round(x), y: Math.round(y) }) as Block);
+			x += member.w + gap;
+			rowHeight = Math.max(rowHeight, heightFor(member));
+		}
+		blocksMap(doc).delete(groupId);
+	}, origin);
+	return members.map((member) => member.id);
+}
+
+/**
+ * Old documents only (a project's frame on the workspace canvas held its links; they are `Container.links` on the
+ * API now, and no canvas calls this). Links blocks to a container block. Returns how many were newly linked.
+ */
+export function linkToContainer(doc: Y.Doc, containerBlockId: string, ids: string[], origin?: unknown): number {
+	const container = getBlock(doc, containerBlockId);
+	if (container?.type !== "container") return 0;
+	const add = ids.filter((id) => {
+		const block = getBlock(doc, id);
+		return block && block.type !== "container" && block.type !== "setup" && block.type !== "chatlog" && !container.links.includes(id);
+	});
+	if (add.length) doc.transact(() => blocksMap(doc).set(containerBlockId, { ...container, links: [...container.links, ...add] }), origin);
+	return add.length;
+}
+
+/** Old documents only, like `linkToContainer`. */
+export function unlinkFromContainer(doc: Y.Doc, containerBlockId: string, id: string, origin?: unknown): void {
+	const container = getBlock(doc, containerBlockId);
+	if (container?.type !== "container") return;
+	doc.transact(() => blocksMap(doc).set(containerBlockId, { ...container, links: container.links.filter((l) => l !== id) }), origin);
+}
+
+export interface Edge {
+	id: string;
+	kind: "source";
+	from: string;
+	to: string;
+}
+
+/** Connector lines to draw: a code block is tied to its repo block while both are on the canvas itself. */
+export function edgesFor(blocks: Block[]): Edge[] {
+	const visible = new Map(blocks.filter((b) => !b.parent).map((b) => [b.id, b]));
+	const edges: Edge[] = [];
+	for (const block of visible.values()) {
+		if (block.type === "code" && visible.has(block.repoBlockId)) edges.push({ id: `s:${block.id}`, kind: "source", from: block.repoBlockId, to: block.id });
+	}
+	return edges;
+}
+
+/** How many projects link each block: `links` is what each project links (`Container.links` on the API). */
+export function usageCounts(projects: Iterable<{ links: readonly string[] }>): Map<string, number> {
+	const counts = new Map<string, number>();
+	for (const project of projects) for (const id of new Set(project.links)) counts.set(id, (counts.get(id) ?? 0) + 1);
+	return counts;
+}
+
+/** A free spot for a new block near `x`,`y`: steps down and right until it does not sit exactly on another block. */
+export function freeSpot(blocks: Block[], x: number, y: number): { x: number; y: number } {
+	let spot = { x: Math.round(x), y: Math.round(y) };
+	const taken = (p: { x: number; y: number }) => blocks.some((b) => !b.parent && Math.abs(b.x - p.x) < 24 && Math.abs(b.y - p.y) < 24);
+	for (let i = 0; i < 40 && taken(spot); i++) spot = { x: spot.x + 28, y: spot.y + 28 };
+	return spot;
+}
+
+/** Height to assume for a block that sizes itself to its content. */
+const ASSUMED_HEIGHT: Partial<Record<Block["type"], number>> = { note: 220, image: 200, code: 220, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220 };
+function heightOf(b: Block): number {
+	return b.h ?? DEFAULT_HEIGHT[b.type] ?? ASSUMED_HEIGHT[b.type] ?? 160;
+}
+
+/**
+ * A place for a new block of the given size that covers nothing: the first
+ * gap inside the area the canvas already uses, scanning row by row, or else
+ * just to the right of everything. For blocks nobody positioned by hand
+ * (a note an agent wrote, a screenshot, a new container).
+ */
+export function emptySpot(blocks: Block[], w = 280, h = 200): { x: number; y: number } {
+	const top = blocks.filter((b) => !b.parent);
+	if (top.length === 0) return { x: 60, y: 60 };
+	const gap = 28;
+	const hits = (x: number, y: number) => top.some((b) => x < b.x + b.w + gap && x + w + gap > b.x && y < b.y + heightOf(b) + gap && y + h + gap > b.y);
+	const minX = Math.min(...top.map((b) => b.x));
+	const minY = Math.min(...top.map((b) => b.y));
+	const maxRight = Math.max(...top.map((b) => b.x + b.w));
+	const maxBottom = Math.max(...top.map((b) => b.y + heightOf(b)));
+	for (let y = minY; y + h <= maxBottom; y += 20) {
+		for (let x = minX; x + w <= maxRight; x += 20) if (!hits(x, y)) return { x, y };
+	}
+	return { x: maxRight + 40, y: minY };
+}

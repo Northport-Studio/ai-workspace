@@ -1,0 +1,383 @@
+/**
+ * Who may call what. Every operation in the OpenAPI document must appear in
+ * `ROUTES` with a policy; a new route without one fails this test. For each
+ * route the people who must be refused are checked first (anonymous, someone
+ * from another organization, a viewer, a plain member), then the people who
+ * must get through.
+ *
+ * No runner is connected, so a call that passes authorization usually ends
+ * in `409 runner_offline`: that still proves it got past the gate.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { chat, container, fileConflict, githubInstallation, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+
+type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
+type Policy =
+	/** No session needed. */
+	| "public"
+	/** Any signed-in person; not tied to an organization. */
+	| "user"
+	| "org.member"
+	| "org.admin"
+	| "org.owner"
+	| "ws.view"
+	| "ws.edit"
+	| "ws.own"
+	/** A personal resource (here: the member's). Everyone else gets 404. */
+	| "mine"
+	/** Instance administrators only (ADMIN_EMAILS). */
+	| "instance.admin";
+
+type Outcome = "ok" | 401 | 403 | 404;
+
+const EXPECT: Record<Exclude<Policy, "public">, Record<Actor, Outcome>> = {
+	user: { anon: 401, outsider: "ok", viewer: "ok", member: "ok", admin: "ok" },
+	"org.member": { anon: 401, outsider: 404, viewer: "ok", member: "ok", admin: "ok" },
+	"org.admin": { anon: 401, outsider: 404, viewer: 403, member: 403, admin: "ok" },
+	"org.owner": { anon: 401, outsider: 404, viewer: 403, member: 403, admin: 403 },
+	"ws.view": { anon: 401, outsider: 404, viewer: "ok", member: "ok", admin: "ok" },
+	"ws.edit": { anon: 401, outsider: 404, viewer: 403, member: "ok", admin: "ok" },
+	"ws.own": { anon: 401, outsider: 404, viewer: 403, member: 403, admin: "ok" },
+	mine: { anon: 401, outsider: 404, viewer: 404, member: "ok", admin: 404 },
+	"instance.admin": { anon: 401, outsider: 403, viewer: 403, member: 403, admin: 403 },
+};
+
+interface Route {
+	policy: Policy;
+	body?: unknown;
+	query?: string;
+	/** The allowed call would destroy what later rows need (or the caller's own session): only the refusals are checked. */
+	skipAllowed?: boolean;
+}
+
+const fs = "scope=workspace";
+const wt = "scope=worktree&container=bulk-select&repo=atlas";
+
+const ROUTES: Record<string, Route> = {
+	"GET /v1/health": { policy: "public" },
+	"POST /v1/auth/signup": { policy: "public" },
+	"POST /v1/auth/signin": { policy: "public" },
+	"POST /v1/auth/signout": { policy: "public" },
+	"GET /v1/invites/{token}": { policy: "public" },
+	"GET /v1/runner/releases": { policy: "public" },
+	"GET /v1/runner/releases/{version}/{file}": { policy: "public" },
+
+	"GET /v1/auth/me": { policy: "user" },
+	"PATCH /v1/auth/me": { policy: "user", body: { name: "Renamed" } },
+	// These three answer a signed-in caller with a business error for the sample input (wrong code, wrong password, bad token).
+	"POST /v1/auth/verify": { policy: "user", body: { code: "000000" }, skipAllowed: true },
+	"POST /v1/auth/verify/resend": { policy: "user" },
+	"PUT /v1/auth/password": { policy: "user", body: { current: "wrong password", next: "another long password" }, skipAllowed: true },
+	"GET /v1/orgs": { policy: "user" },
+	"POST /v1/orgs": { policy: "user", body: { name: "Another" } },
+	"POST /v1/invites/{token}/accept": { policy: "user", skipAllowed: true },
+	"POST /v1/github/connect-url": { policy: "user", body: { next: "/account" } },
+	"GET /v1/github/me": { policy: "user" },
+	"DELETE /v1/github/me": { policy: "user" },
+	"PUT /v1/github/pat": { policy: "user", body: { token: "ghp_0123456789abcdefghij" }, skipAllowed: true },
+	"GET /v1/agent/catalog": { policy: "user" },
+	"GET /v1/agent-accounts": { policy: "user" },
+	"POST /v1/agent-accounts": { policy: "user", body: { provider: "claude" } },
+	"GET /v1/notifications": { policy: "user" },
+	"POST /v1/notifications/read-all": { policy: "user" },
+	// Scoped to the caller in the query itself: someone else's id changes nothing (asserted separately below).
+	"POST /v1/notifications/{id}/read": { policy: "user" },
+
+	"DELETE /v1/agent-accounts/{id}": { policy: "mine", skipAllowed: true },
+	"PUT /v1/agent-accounts/{id}/active": { policy: "mine" },
+	"POST /v1/agent-accounts/{id}/login": { policy: "mine", body: {} },
+	"GET /v1/agent-accounts/{id}/login": { policy: "mine" },
+	"POST /v1/agent-accounts/{id}/login/code": { policy: "mine", body: { code: "abc" } },
+	"POST /v1/agent-accounts/{id}/login/cancel": { policy: "mine" },
+
+	"POST /v1/admin/runners": { policy: "instance.admin", body: { name: "official-01" } },
+	"POST /v1/admin/runners/{id}/rotate-token": { policy: "instance.admin" },
+
+	"GET /v1/orgs/{org}": { policy: "org.member" },
+	"PATCH /v1/orgs/{org}": { policy: "org.admin", body: { retentionDays: 90 } },
+	"DELETE /v1/orgs/{org}": { policy: "org.owner" },
+	"GET /v1/orgs/{org}/members": { policy: "org.member" },
+	"PATCH /v1/orgs/{org}/members/{userId}": { policy: "org.admin", body: { role: "member" } },
+	"DELETE /v1/orgs/{org}/members/{userId}": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/invites": { policy: "org.admin", body: { role: "member" } },
+	"GET /v1/orgs/{org}/invites": { policy: "org.admin" },
+	"DELETE /v1/orgs/{org}/invites/{id}": { policy: "org.admin" },
+	"GET /v1/orgs/{org}/runners": { policy: "org.member" },
+	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
+	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
+	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
+	"GET /v1/orgs/{org}/storage": { policy: "org.admin" },
+	"PUT /v1/orgs/{org}/storage": { policy: "org.admin", body: { kind: "managed" } },
+	"POST /v1/orgs/{org}/storage/test": { policy: "org.admin", body: { kind: "managed" } },
+	"GET /v1/orgs/{org}/workspaces": { policy: "org.member" },
+	"POST /v1/orgs/{org}/workspaces": { policy: "org.member", body: { name: "New", runnerId: "rnr_none" } },
+	// Listed by org membership; whether this workspace is visible is the workspace's own rule (404 when not).
+	"GET /v1/orgs/{org}/workspaces/{slug}": { policy: "org.member" },
+	"GET /v1/orgs/{org}/github": { policy: "org.member" },
+	"POST /v1/orgs/{org}/github/install-url": { policy: "org.admin", body: {} },
+	"DELETE /v1/orgs/{org}/github/installations/{id}": { policy: "org.admin" },
+	"GET /v1/orgs/{org}/github/repos": { policy: "org.member" },
+	"GET /v1/orgs/{org}/repos": { policy: "org.member" },
+	"POST /v1/orgs/{org}/repos": { policy: "org.member", body: { fullName: "northport/atlas" } },
+	"POST /v1/orgs/{org}/repos/new": { policy: "org.member", body: { name: "new-repo", private: true } },
+	"DELETE /v1/orgs/{org}/repos/{id}": { policy: "org.admin" },
+
+	"GET /v1/workspaces/{ws}": { policy: "ws.view" },
+	"PATCH /v1/workspaces/{ws}": { policy: "ws.own", body: { deleteWorktreesWhenDone: true } },
+	"DELETE /v1/workspaces/{ws}": { policy: "ws.own" },
+	"POST /v1/workspaces/{ws}/retry": { policy: "ws.own" },
+	"POST /v1/workspaces/{ws}/archive": { policy: "ws.own", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/share": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/share/members/{userId}": { policy: "ws.own", body: { role: "editor" } },
+	"POST /v1/workspaces/{ws}/share/invite": { policy: "ws.own", body: { email: "new@northport.dev", role: "viewer" } },
+	"GET /v1/workspaces/{ws}/history": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/history/save": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/history/{sha}/revert": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/uploads": { policy: "ws.edit", body: { name: "a.png", size: 10 } },
+	"POST /v1/workspaces/{ws}/uploads/{id}/complete": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/snapshot": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/terminals": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/terminals": { policy: "ws.edit", body: {} },
+	"DELETE /v1/workspaces/{ws}/terminals/{id}": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/repos": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/repos": { policy: "ws.edit", body: { repoId: "rpo_none" } },
+	"POST /v1/workspaces/{ws}/repos/{id}/fetch": { policy: "ws.edit" },
+	"DELETE /v1/workspaces/{ws}/repos/{id}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/fs/files": { policy: "ws.view", query: fs },
+	"GET /v1/workspaces/{ws}/fs/file": { policy: "ws.view", query: `${fs}&path=canvas/a.md` },
+	"PUT /v1/workspaces/{ws}/fs/file": { policy: "ws.edit", query: `${fs}&path=canvas/a.md`, body: { content: "x" } },
+	"GET /v1/workspaces/{ws}/fs/grep": { policy: "ws.view", query: `${fs}&q=todo` },
+	"GET /v1/workspaces/{ws}/git/status": { policy: "ws.view", query: fs },
+	"GET /v1/workspaces/{ws}/git/commits": { policy: "ws.view", query: fs },
+	"GET /v1/workspaces/{ws}/git/diff-files": { policy: "ws.view", query: `${fs}&target=uncommitted` },
+	"GET /v1/workspaces/{ws}/git/diff": { policy: "ws.view", query: `${fs}&target=uncommitted` },
+	"POST /v1/workspaces/{ws}/git/commit": { policy: "ws.edit", query: wt, body: { message: "Save" } },
+	"POST /v1/workspaces/{ws}/git/discard": { policy: "ws.edit", query: wt, body: { paths: ["a.txt"] } },
+	"POST /v1/workspaces/{ws}/link-preview": { policy: "ws.edit", body: { url: "https://example.com/" } },
+	"POST /v1/workspaces/{ws}/fs/transfer": { policy: "ws.edit", body: { from: { scope: "workspace", path: "canvas/a.md" }, to: { scope: "workspace" } } },
+	"POST /v1/workspaces/{ws}/git/push": { policy: "ws.edit", query: wt, body: {} },
+	"GET /v1/workspaces/{ws}/git/pr": { policy: "ws.view", query: wt },
+	"POST /v1/workspaces/{ws}/git/pr": { policy: "ws.edit", query: wt, body: { title: "Bulk select" } },
+	"POST /v1/workspaces/{ws}/git/pr/merge": { policy: "ws.edit", query: wt, body: {} },
+	"GET /v1/workspaces/{ws}/chat": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/chats": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/containers": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/containers": { policy: "ws.edit", body: { instructions: "Add bulk select." } },
+	"GET /v1/workspaces/{ws}/containers/by-slug/{slug}": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/chat-logs": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/screenshots": { policy: "ws.edit", body: { mode: "url", url: "http://localhost:3000" } },
+
+	"GET /v1/chats/{id}": { policy: "ws.view" },
+	"GET /v1/chats/{id}/messages": { policy: "ws.view", query: "before=10" },
+	"POST /v1/chats/{id}/messages": { policy: "ws.edit", body: { text: "hello" } },
+	"POST /v1/chats/{id}/fork": { policy: "ws.edit", body: { text: "hello" } },
+	"DELETE /v1/chats/{id}/queue/{item}": { policy: "ws.edit" },
+	"POST /v1/chats/{id}/cancel": { policy: "ws.edit" },
+
+	"GET /v1/containers/{id}": { policy: "ws.view" },
+	"PATCH /v1/containers/{id}": { policy: "ws.edit", body: { title: "Bulk select v2" } },
+	"DELETE /v1/containers/{id}": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/containers/{id}/retry": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/start": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/stop": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/done": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/close": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/containers/purge-closed": { policy: "ws.own" },
+	"GET /v1/workspaces/{ws}/usage": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/containers/stop-runtime": { policy: "ws.own" },
+	"GET /v1/workspaces/{ws}/processes": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/processes/kill": { policy: "ws.edit", body: { pid: 4242 } },
+	"GET /v1/workspaces/{ws}/repos/{id}/branches": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/repos/{id}/branch": { policy: "ws.edit", body: { branch: "main" } },
+	"POST /v1/notifications/clear": { policy: "user" },
+	"POST /v1/auth/2fa/totp/setup": { policy: "user" },
+	"POST /v1/auth/2fa/totp/enable": { policy: "user", body: { code: "000000" }, skipAllowed: true },
+	"POST /v1/auth/2fa/totp/disable": { policy: "user", body: { code: "000000" } },
+	"POST /v1/auth/2fa/verify": { policy: "public", body: { challengeId: "nope", code: "000000" }, skipAllowed: true },
+	"GET /v1/auth/passkeys": { policy: "user" },
+	"POST /v1/auth/passkeys/register/options": { policy: "user" },
+	"POST /v1/auth/passkeys/register/verify": { policy: "user", body: { name: "Laptop", response: {} }, skipAllowed: true },
+	"DELETE /v1/auth/passkeys/{id}": { policy: "user" },
+	"POST /v1/auth/passkeys/login/options": { policy: "public", body: {} },
+	"POST /v1/auth/passkeys/login/verify": { policy: "public", body: { ticket: "nope", response: { id: "x" } }, skipAllowed: true },
+	"POST /v1/workspaces/{ws}/unarchive": { policy: "ws.own", body: {} },
+	"GET /v1/orgs/{org}/usage": { policy: "org.admin" },
+	"POST /v1/feedback": { policy: "user", body: { kind: "feature", title: "Video generation" } },
+	"GET /v1/admin/feedback": { policy: "instance.admin" },
+	"POST /v1/containers/{id}/reopen": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/chat-log-block": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/push": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/prs": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/merge": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/links": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
+	"DELETE /v1/containers/{id}/links/{block}": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/sync-back": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
+	"POST /v1/containers/{id}/discard-edits": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
+	"GET /v1/workspaces/{ws}/conflicts": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/conflicts/{id}": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/conflicts/{id}/resolve": { policy: "ws.edit", body: { pick: "ours" } },
+	"POST /v1/workspaces/{ws}/conflicts/{id}/ask-agent": { policy: "ws.edit" },
+
+	// Routes that answer with something other than JSON are not in the OpenAPI document; they are listed here by hand.
+	"GET /v1/workspaces/{ws}/file": { policy: "ws.view", query: "path=uploads/a.png" },
+	"PUT /v1/workspaces/{ws}/uploads/{id}/content": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/conflicts/{id}/file": { policy: "ws.view", query: "side=ours" },
+};
+
+/** Not in the document and not behind a session: each authenticates its caller another way. */
+const SELF_AUTHENTICATING = [
+	"GET /v1/github/app/installed", // single-use signed state
+	"GET /v1/github/oauth/callback", // single-use signed state
+	"POST /v1/github/webhook", // HMAC signature
+	"GET /v1/test/outbox", // only mounted with YARD_TEST_ENDPOINTS
+];
+
+/** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
+const HIDDEN = new Set(["org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "not_found"]);
+
+let t: TestApp;
+const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
+const ids: Record<string, string> = {};
+
+beforeAll(async () => {
+	// Nothing here may reach the real GitHub.
+	t = await createTestApp({ GITHUB_API_URL: "http://127.0.0.1:9", GITHUB_WEB_URL: "http://127.0.0.1:9" });
+	const { db } = t.deps;
+	const owner = await t.signUp("owner@northport.dev", "Owner");
+	const org = (await (await owner.post("/v1/orgs", { name: "Northport" })).json()) as { id: string };
+	const join = async (email: string, role: "admin" | "member") => {
+		const created = (await (await owner.post(`/v1/orgs/${org.id}/invites`, { email, role })).json()) as { url: string };
+		const person = await t.signUp(email);
+		const accepted = await person.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
+		if (accepted.status !== 200) throw new Error(`could not join: ${accepted.status}`);
+		return person;
+	};
+	people.admin = await join("admin@northport.dev", "admin");
+	people.member = await join("member@northport.dev", "member");
+	people.viewer = await join("viewer@northport.dev", "member");
+	const spare = await join("spare@northport.dev", "member");
+	people.outsider = await t.signUp("outsider@elsewhere.dev");
+	await people.outsider.post("/v1/orgs", { name: "Elsewhere" });
+
+	const [ws] = await db.insert(workspace).values({ orgId: org.id, slug: "asset-library", name: "Asset library", status: "ready", createdBy: owner.id }).returning();
+	await db.insert(workspaceMember).values({ workspaceId: ws!.id, userId: people.viewer.id, role: "viewer" });
+	const [rp] = await db.insert(repo).values({ orgId: org.id, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
+	await db.insert(workspaceRepo).values({ workspaceId: ws!.id, repoId: rp!.id, status: "ready" });
+	const [ctr] = await db.insert(container).values({ workspaceId: ws!.id, slug: "bulk-select", title: "Bulk select", instructions: "Add bulk select.", status: "draft" }).returning();
+	const [ch] = await db.insert(chat).values({ workspaceId: ws!.id, containerId: ctr!.id }).returning();
+	const [ghi] = await db.insert(githubInstallation).values({ orgId: org.id, installationId: 7, accountLogin: "northport" }).returning();
+	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws!.id, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
+	const [ntf] = await db.insert(notification).values({ userId: people.member.id, workspaceId: ws!.id, kind: "done", title: "Done", body: "", href: "/" }).returning();
+	const runner = (await (await owner.post(`/v1/orgs/${org.id}/runners`, { name: "northport-01" })).json()) as { runner: { id: string } };
+	const invite = (await (await owner.post(`/v1/orgs/${org.id}/invites`, { role: "member" })).json()) as { invite: { id: string }; url: string };
+	const account = (await (await people.member.post("/v1/agent-accounts", { provider: "codex" })).json()) as { id: string };
+
+	Object.assign(ids, {
+		org: org.id,
+		ws: ws!.id,
+		userId: spare.id,
+		token: invite.url.split("/invite/")[1]!,
+		sha: "abc1234",
+		item: "que_none",
+		block: "blk_none",
+		"slug@workspaces": "asset-library",
+		"slug@by-slug": "bulk-select",
+		"id@containers": ctr!.id,
+		"id@conflicts": "cfl_0000000000000000000000000a",
+		"id@chats": ch!.id,
+		"id@agent-accounts": account.id,
+		"id@notifications": ntf!.id,
+		"id@passkeys": "pky_not_a_real_one",
+		"id@runners": runner.runner.id,
+		"id@invites": invite.invite.id,
+		"id@installations": ghi!.id,
+		"id@repos": rp!.id,
+		"id@terminals": "trm_none",
+		"id@uploads": "upl_none",
+	});
+});
+afterAll(() => t.close());
+
+/** Fills `{param}` placeholders; `{id}` and `{slug}` mean different things under different parents. */
+function fill(path: string): string {
+	const parts = path.split("/");
+	return parts
+		.map((part, i) => {
+			const name = part.match(/^\{(\w+)\}$/)?.[1];
+			if (!name) return part;
+			const value = ids[`${name}@${parts[i - 1]}`] ?? ids[name];
+			if (!value) throw new Error(`no value for {${name}} in ${path}`);
+			return value;
+		})
+		.join("/");
+}
+
+async function call(key: string, route: Route, actor: Actor): Promise<{ status: number; code: string }> {
+	const [method, path] = key.split(" ") as [string, string];
+	const hasBody = method !== "GET" && method !== "DELETE";
+	const res = await t.request(`${fill(path)}${route.query ? `?${route.query}` : ""}`, {
+		method,
+		cookie: actor === "anon" ? undefined : people[actor].cookie,
+		...(hasBody ? { json: route.body ?? {} } : {}),
+	});
+	const code = res.headers.get("content-type")?.includes("json") ? (((await res.json()) as { code?: string }).code ?? "") : "";
+	return { status: res.status, code };
+}
+
+const refused = (o: Outcome): o is 401 | 403 | 404 => o !== "ok";
+
+describe("authorization matrix", () => {
+	test("every documented operation has a policy, and every policy names a real operation", async () => {
+		const doc = (await (await t.request("/v1/openapi.json")).json()) as { paths: Record<string, Record<string, unknown>> };
+		const documented = Object.entries(doc.paths).flatMap(([path, item]) => Object.keys(item).map((method) => `${method.toUpperCase()} ${path}`));
+		const unlisted = documented.filter((key) => !ROUTES[key]);
+		expect(unlisted).toEqual([]);
+		const stale = Object.keys(ROUTES).filter((key) => !documented.includes(key) && !key.endsWith("/file") && !key.endsWith("/content") && !key.endsWith("/{file}"));
+		expect(stale).toEqual([]);
+		expect(SELF_AUTHENTICATING).toHaveLength(4);
+	});
+
+	test("people who must be refused are refused, with the status that gives nothing away", async () => {
+		const wrong: string[] = [];
+		for (const [key, route] of Object.entries(ROUTES)) {
+			if (route.policy === "public") continue;
+			for (const actor of ["anon", "outsider", "viewer", "member", "admin"] as Actor[]) {
+				const expected = EXPECT[route.policy][actor];
+				if (!refused(expected)) continue;
+				const got = await call(key, route, actor);
+				if (got.status !== expected) wrong.push(`${key} as ${actor}: expected ${expected}, got ${got.status} ${got.code}`);
+				// A refusal by 404 must look exactly like "no such thing".
+				else if (expected === 404 && !HIDDEN.has(got.code)) wrong.push(`${key} as ${actor}: 404 with revealing code "${got.code}"`);
+			}
+		}
+		expect(wrong).toEqual([]);
+	}, 120_000);
+
+	test("people who are allowed get past the gate", async () => {
+		const wrong: string[] = [];
+		for (const [key, route] of Object.entries(ROUTES)) {
+			if (route.policy === "public" || route.skipAllowed) continue;
+			for (const actor of ["outsider", "viewer", "member", "admin"] as Actor[]) {
+				if (EXPECT[route.policy][actor] !== "ok") continue;
+				const got = await call(key, route, actor);
+				const blocked = got.status === 401 || got.status === 403 || (got.status === 404 && ["org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found"].includes(got.code));
+				// 400 means the sample request in the table is wrong, which would hide a real answer.
+				if (blocked || got.status === 400 || got.status >= 500) wrong.push(`${key} as ${actor}: ${got.status} ${got.code}`);
+			}
+		}
+		expect(wrong).toEqual([]);
+	}, 120_000);
+
+	test("marking someone else's notification as read changes nothing", async () => {
+		const [fresh] = await t.deps.db.insert(notification).values({ userId: people.member.id, kind: "done", title: "Fresh", body: "", href: "/" }).returning();
+		expect((await people.admin.post(`/v1/notifications/${fresh!.id}/read`)).status).toBe(200);
+		const mine = (await (await people.member.get("/v1/notifications")).json()) as { unread: number };
+		expect(mine.unread).toBe(1);
+	});
+
+	test("a request from another origin is refused before anything else", async () => {
+		const res = await t.request(`/v1/orgs/${ids.org}`, { method: "PATCH", cookie: people.admin.cookie, origin: "https://evil.example", json: { name: "Owned" } });
+		expect(res.status).toBe(403);
+	});
+});

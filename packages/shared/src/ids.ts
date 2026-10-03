@@ -1,0 +1,44 @@
+/** Prefixed, sortable-enough ids: `<prefix>_<26 base32 chars>` from 16 random bytes. */
+export const ID_PREFIXES = [
+	"usr", "org", "ws", "ctr", "rnr", "rpo", "cht", "msg", "blk", "inv", "ses", "sec", "upl", "pky", "fbk", "dpd",
+	"ntf", "agt", "evc", "que", "trm", "ghi", "ctx", "cfl",
+] as const;
+export type IdPrefix = (typeof ID_PREFIXES)[number];
+
+const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+
+function base32(bytes: Uint8Array): string {
+	let bits = 0;
+	let value = 0;
+	let out = "";
+	for (const byte of bytes) {
+		value = (value << 8) | byte;
+		bits += 8;
+		while (bits >= 5) {
+			out += ALPHABET[(value >>> (bits - 5)) & 31];
+			bits -= 5;
+		}
+	}
+	if (bits > 0) out += ALPHABET[(value << (5 - bits)) & 31];
+	return out;
+}
+
+export function newId(prefix: IdPrefix): string {
+	const bytes = new Uint8Array(16);
+	crypto.getRandomValues(bytes);
+	return `${prefix}_${base32(bytes)}`;
+}
+
+/** Random URL-safe token (base64url of `bytes` random bytes). */
+export function randomToken(bytes = 32): string {
+	const buf = new Uint8Array(bytes);
+	crypto.getRandomValues(buf);
+	let bin = "";
+	for (const b of buf) bin += String.fromCharCode(b);
+	return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export async function sha256Hex(input: string): Promise<string> {
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}

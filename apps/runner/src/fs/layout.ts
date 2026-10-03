@@ -1,0 +1,52 @@
+import { join } from "node:path";
+import { isValidContainerSlug } from "@yard/shared";
+import type { RootRef, WorkspaceAccount } from "@yard/shared/protocol";
+import { RpcError } from "../rpc.ts";
+
+/**
+ * Layout of a workspace home (`~`):
+ *
+ *   canvas/      block files (notes, links)
+ *   uploads/     uploaded files and images
+ *   contexts/    reusable context groups
+ *   .yard/      block metadata, document state, attachments
+ *   repos/<r>/   primary clones (reference only)
+ *   <slug>/      one directory per task container: spec.md, canvas/, .yard/
+ *   <slug>/<r>/  git worktree on branch ctr/<slug>
+ */
+export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", ".yard"] as const;
+export const CONTAINER_DIRS = ["canvas", ".yard"] as const;
+
+/**
+ * The box user's own `$HOME`: tool caches and settings (`.bun`, `.npm`,
+ * `.config`, shell history) go here, not into the workspace. Inside a box it
+ * is `/home/<user>`, and the workspace is `~/workspace`.
+ */
+export const USER_HOME_DIR = ".yard/userhome";
+
+/** What the workspace history repo tracks: an allowlist, so dotfiles and caches in `~` never get committed. */
+export const WORKSPACE_EXCLUDE = ["/*", "!/canvas", "!/uploads", "!/contexts", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/conflicts/", `/${USER_HOME_DIR}/`].join("\n");
+
+const REPO_SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+export const isValidRepoSlug = (slug: string) => REPO_SLUG.test(slug) && !slug.includes("..");
+
+export const repoDir = (account: Pick<WorkspaceAccount, "home">, repo: string) => join(account.home, "repos", repo);
+export const containerDir = (account: Pick<WorkspaceAccount, "home">, slug: string) => join(account.home, slug);
+/** Where a closed container's directory waits to be reopened. Hidden, so it is neither a container nor on the canvas. */
+export const ARCHIVED_DIR = ".archived";
+export const archivedDir = (account: Pick<WorkspaceAccount, "home">, slug: string) => join(account.home, ARCHIVED_DIR, slug);
+export const worktreeDir = (account: Pick<WorkspaceAccount, "home">, slug: string, repo: string) => join(account.home, slug, repo);
+
+/** Absolute directory a `RootRef` points at. Slugs are validated so they cannot smuggle path segments. */
+export function resolveRoot(account: Pick<WorkspaceAccount, "home">, ref: RootRef): string {
+	if (ref.scope === "workspace") return account.home;
+	if (ref.scope === "repo") {
+		if (!ref.repo || !isValidRepoSlug(ref.repo)) throw new RpcError("invalid_repo", "invalid repo");
+		return repoDir(account, ref.repo);
+	}
+	if (!ref.container || !isValidContainerSlug(ref.container)) throw new RpcError("invalid_container", "invalid container");
+	if (ref.scope === "container") return containerDir(account, ref.container);
+	if (!ref.repo || !isValidRepoSlug(ref.repo)) throw new RpcError("invalid_repo", "invalid repo");
+	return worktreeDir(account, ref.container, ref.repo);
+}

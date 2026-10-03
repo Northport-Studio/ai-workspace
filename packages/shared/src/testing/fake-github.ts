@@ -1,0 +1,234 @@
+/**
+ * A small stand-in for GitHub (API and web host on one origin) for tests.
+ * Repositories are real bare git repos on disk, so clone, push and merge
+ * behave like the real thing. Tokens are plain strings that name the user:
+ * `ghu_<login>` (OAuth), `ghp_<login>` (personal access token),
+ * `ghs_<installation>` (installation). App JWTs are accepted unverified.
+ */
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+interface FakeUser {
+	id: number;
+	login: string;
+	name: string;
+	email: string;
+	/** Repos (`owner/name`) this person can see. */
+	repos: Set<string>;
+}
+
+interface FakeRepo {
+	fullName: string;
+	private: boolean;
+	description: string | null;
+	defaultBranch: string;
+	dir: string;
+}
+
+interface FakePull {
+	number: number;
+	repo: string;
+	title: string;
+	body: string;
+	head: string;
+	base: string;
+	state: "open" | "closed";
+	mergedAt: string | null;
+	author: string;
+}
+
+export interface FakeGithub {
+	url: string;
+	/** Adds a person. `repos` are the repositories they can access. */
+	addUser(login: string, options?: { name?: string; email?: string; repos?: string[] }): FakeUser;
+	addRepo(fullName: string, options?: { private?: boolean; description?: string; files?: Record<string, string> }): Promise<FakeRepo>;
+	addInstallation(id: number, account: string, type?: "Organization" | "User"): void;
+	/** The person the browser-facing pages (authorize, install) act as. */
+	actingAs(login: string): void;
+	/** Where the App's install flow sends the browser back to. */
+	installCallback: string;
+	nextInstallationId: number;
+	pulls: FakePull[];
+	/** Refresh grants served so far. */
+	refreshes: number;
+	git(repo: string, ...args: string[]): Promise<string>;
+	stop(): void;
+}
+
+async function run(cwd: string, ...args: string[]): Promise<string> {
+	const proc = Bun.spawn(["git", "-c", "user.name=Seed", "-c", "user.email=seed@example.com", "-c", "init.defaultBranch=main", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+	if (code !== 0) throw new Error(`git ${args.join(" ")}: ${err}`);
+	return out.trim();
+}
+
+export function startFakeGithub(): FakeGithub {
+	const root = mkdtempSync(join(tmpdir(), "yard-github-"));
+	const users = new Map<string, FakeUser>();
+	const repos = new Map<string, FakeRepo>();
+	const installations = new Map<number, { account: string; type: string }>();
+	const pulls: FakePull[] = [];
+	let acting = "";
+	let userSeq = 1000;
+	let pullSeq = 820;
+
+	const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+	const notFound = () => json({ message: "Not Found" }, 404);
+	const repoJson = (r: FakeRepo) => ({ full_name: r.fullName, description: r.description, private: r.private, default_branch: r.defaultBranch, clone_url: `file://${r.dir}`, permissions: { push: true } });
+	const pullJson = (p: FakePull) => ({ number: p.number, html_url: `${fake.url}/${p.repo}/pull/${p.number}`, title: p.title, state: p.state, draft: false, merged_at: p.mergedAt, user: { login: p.author } });
+
+	function userFor(req: Request): FakeUser | null {
+		const token = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+		const m = token.match(/^gh[up]_([A-Za-z0-9-]+?)(?:_r\d+)?$/);
+		return m ? (users.get(m[1]!) ?? null) : null;
+	}
+	const canSee = (user: FakeUser | null, repo: FakeRepo) => !repo.private || !!user?.repos.has(repo.fullName);
+
+	async function createRepo(fullName: string, options: { private?: boolean; description?: string; files?: Record<string, string> } = {}): Promise<FakeRepo> {
+		const dir = join(root, `${fullName}.git`);
+		mkdirSync(dir, { recursive: true });
+		await run(dir, "init", "--bare", "-q", "-b", "main");
+		const seed = mkdtempSync(join(tmpdir(), "yard-seed-"));
+		await run(seed, "init", "-q", "-b", "main");
+		for (const [path, content] of Object.entries(options.files ?? { "README.md": `# ${fullName.split("/")[1]}\n` })) {
+			mkdirSync(join(seed, path, ".."), { recursive: true });
+			writeFileSync(join(seed, path), content);
+		}
+		await run(seed, "add", "-A");
+		await run(seed, "commit", "-q", "-m", "Initial commit");
+		await run(seed, "push", "-q", dir, "main");
+		const repo: FakeRepo = { fullName, private: options.private ?? true, description: options.description ?? null, defaultBranch: "main", dir };
+		repos.set(fullName, repo);
+		return repo;
+	}
+
+	const server = Bun.serve({
+		port: 0,
+		async fetch(req) {
+			const url = new URL(req.url);
+			const path = url.pathname;
+			const body = req.method === "GET" ? null : ((await req.json().catch(() => null)) as Record<string, unknown> | null);
+
+			// --- browser-facing pages -------------------------------------------------
+			if (path === "/login/oauth/authorize") {
+				const back = new URL(url.searchParams.get("redirect_uri")!);
+				back.searchParams.set("code", `code_${acting}`);
+				back.searchParams.set("state", url.searchParams.get("state") ?? "");
+				return Response.redirect(back.toString(), 302);
+			}
+			if (/^\/apps\/[^/]+\/installations\/new$/.test(path)) {
+				const back = new URL(fake.installCallback);
+				back.searchParams.set("installation_id", String(fake.nextInstallationId));
+				back.searchParams.set("setup_action", "install");
+				// With "Request user authorization during installation" GitHub also returns an OAuth code.
+				back.searchParams.set("code", `code_${acting}`);
+				back.searchParams.set("state", url.searchParams.get("state") ?? "");
+				return Response.redirect(back.toString(), 302);
+			}
+
+			// --- OAuth token endpoint -------------------------------------------------
+			if (path === "/login/oauth/access_token") {
+				if (body?.grant_type === "refresh_token") {
+					const m = String(body.refresh_token ?? "").match(/^ghr_([A-Za-z0-9-]+)/);
+					if (!m || !users.has(m[1]!)) return json({ error: "bad_refresh_token" });
+					fake.refreshes++;
+					return json({ access_token: `ghu_${m[1]}_r${fake.refreshes}`, expires_in: 28800, refresh_token: `ghr_${m[1]}`, refresh_token_expires_in: 15897600 });
+				}
+				const login = String(body?.code ?? "").replace(/^code_/, "");
+				if (!users.has(login)) return json({ error: "bad_verification_code", error_description: "The code passed is incorrect or expired." });
+				return json({ access_token: `ghu_${login}`, expires_in: 28800, refresh_token: `ghr_${login}`, refresh_token_expires_in: 15897600 });
+			}
+
+			// --- REST -----------------------------------------------------------------
+			const user = userFor(req);
+			if (path === "/user") return user ? json({ id: user.id, login: user.login, name: user.name, email: null }) : json({ message: "Bad credentials" }, 401);
+			if (path === "/user/emails") return user ? json([{ email: user.email, primary: true, verified: true }]) : json({ message: "Bad credentials" }, 401);
+			if (path === "/user/repos" && req.method === "GET") return user ? json([...repos.values()].filter((r) => user.repos.has(r.fullName)).map(repoJson)) : json({ message: "Bad credentials" }, 401);
+
+			let m = path.match(/^\/app\/installations\/(\d+)(\/access_tokens)?$/);
+			if (m) {
+				const inst = installations.get(Number(m[1]));
+				if (!inst) return notFound();
+				if (m[2]) return json({ token: `ghs_${m[1]}`, expires_at: new Date(Date.now() + 3600_000).toISOString() }, 201);
+				return json({ id: Number(m[1]), account: { login: inst.account, type: inst.type }, suspended_at: null });
+			}
+
+			m = path.match(/^\/user\/installations\/(\d+)\/repositories$/);
+			if (m) {
+				const inst = installations.get(Number(m[1]));
+				if (!user || !inst) return notFound();
+				const list = [...repos.values()].filter((r) => r.fullName.startsWith(`${inst.account}/`) && canSee(user, r));
+				return json({ total_count: list.length, repositories: list.map(repoJson) });
+			}
+
+			if ((path === "/user/repos" || /^\/orgs\/[^/]+\/repos$/.test(path)) && req.method === "POST") {
+				if (!user) return json({ message: "Bad credentials" }, 401);
+				const owner = path === "/user/repos" ? user.login : path.split("/")[2]!;
+				const fullName = `${owner}/${String(body?.name)}`;
+				if (repos.has(fullName)) return json({ message: "name already exists on this account" }, 422);
+				const created = await createRepo(fullName, { private: body?.private !== false });
+				user.repos.add(fullName);
+				return json(repoJson(created), 201);
+			}
+
+			m = path.match(/^\/repos\/([^/]+\/[^/]+)(\/pulls(?:\/(\d+)\/merge)?)?$/);
+			if (m) {
+				const repo = repos.get(m[1]!);
+				const viaInstallation = (req.headers.get("authorization") ?? "").includes("ghs_");
+				if (!repo || (!viaInstallation && !canSee(user, repo))) return notFound();
+				if (!m[2]) return json(repoJson(repo));
+				if (m[3]) {
+					const pull = pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![3]));
+					if (!pull || pull.state !== "open") return json({ message: "Pull Request is not mergeable" }, 405);
+					const head = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`);
+					await run(repo.dir, "update-ref", `refs/heads/${pull.base}`, head);
+					pull.state = "closed";
+					pull.mergedAt = new Date().toISOString();
+					return json({ merged: true });
+				}
+				if (req.method === "GET") {
+					const head = url.searchParams.get("head")?.split(":")[1];
+					return json(pulls.filter((p) => p.repo === repo.fullName && (!head || p.head === head)).sort((a, b) => b.number - a.number).map(pullJson));
+				}
+				if (!user) return json({ message: "Bad credentials" }, 401);
+				const head = String(body?.head);
+				const exists = await run(repo.dir, "rev-parse", "--verify", "-q", `refs/heads/${head}`).catch(() => "");
+				if (!exists || pulls.some((p) => p.repo === repo.fullName && p.head === head && p.state === "open")) return json({ message: "Validation Failed" }, 422);
+				const pull: FakePull = { number: ++pullSeq, repo: repo.fullName, title: String(body?.title), body: String(body?.body ?? ""), head, base: String(body?.base), state: "open", mergedAt: null, author: user.login };
+				pulls.push(pull);
+				return json(pullJson(pull), 201);
+			}
+
+			return notFound();
+		},
+	});
+
+	const fake: FakeGithub = {
+		url: `http://localhost:${server.port}`,
+		installCallback: "",
+		nextInstallationId: 1,
+		pulls,
+		refreshes: 0,
+		addUser(login, options = {}) {
+			const user: FakeUser = { id: ++userSeq, login, name: options.name ?? login, email: options.email ?? `${login}@example.com`, repos: new Set(options.repos ?? []) };
+			users.set(login, user);
+			if (!acting) acting = login;
+			return user;
+		},
+		addRepo: createRepo,
+		addInstallation(id, account, type = "Organization") {
+			installations.set(id, { account, type });
+		},
+		actingAs(login) {
+			acting = login;
+		},
+		git(repo, ...args) {
+			const r = repos.get(repo);
+			if (!r || !existsSync(r.dir)) throw new Error(`unknown repo ${repo}`);
+			return run(r.dir, ...args);
+		},
+		stop: () => server.stop(true),
+	};
+	return fake;
+}

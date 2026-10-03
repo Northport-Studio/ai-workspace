@@ -1,0 +1,9 @@
+LoadState=loaded
+ActiveState=activating
+SubState=auto-restart
+MainPID=0
+ExecMainStartTimestamp=Sat 2026-10-03 10:04:40 UTC
+UnitFileState=enabled
+ExecMainStatus=78
+NRestarts=0
+Result=exit-code

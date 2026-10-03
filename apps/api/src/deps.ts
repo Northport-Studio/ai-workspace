@@ -1,0 +1,115 @@
+import type { Db } from "./db/client.ts";
+import type { orgInvite } from "./db/schema/index.ts";
+import type { Env } from "./env.ts";
+import { Agents } from "./lib/agents.ts";
+import { ChatEngine } from "./lib/chat/engine.ts";
+import { Conflicts } from "./lib/conflicts.ts";
+import { Containers } from "./lib/containers.ts";
+import { Mailer } from "./lib/email.ts";
+import { GithubApp } from "./lib/github/app.ts";
+import { GithubUsers } from "./lib/github/user-auth.ts";
+import { LinkRegistry } from "./lib/link-registry.ts";
+import { loadMasterKey } from "./lib/master-key.ts";
+import { RateLimiter } from "./lib/rate-limit.ts";
+import { Repos } from "./lib/repos.ts";
+import { Retention } from "./lib/retention.ts";
+import { RunnerDist } from "./lib/runner-dist.ts";
+import { SecretBox, SecretStore } from "./lib/secretbox.ts";
+import { Storage } from "./lib/storage.ts";
+import { Workspaces } from "./lib/workspaces.ts";
+import { Broker } from "./ws/broker.ts";
+import { DocRooms } from "./ws/doc-rooms.ts";
+import { Presence } from "./ws/hub.ts";
+import type { WsRoute } from "./ws/router.ts";
+import { type TerminalRecord, Terminals } from "./lib/terminals.ts";
+
+/** Everything a request handler or background job may need. Built once in `bootApi`. */
+export interface AppDeps {
+	env: Env;
+	db: Db;
+	mailer: Mailer;
+	limiter: RateLimiter;
+	secrets: SecretStore;
+	storage: Storage;
+	/** Connected runners and the RPC plumbing to them. */
+	links: LinkRegistry;
+	/** Realtime fan-out to browsers. */
+	broker: Broker;
+	presence: Presence;
+	/** Live canvas documents. */
+	rooms: DocRooms;
+	workspaces: Workspaces;
+	github: GithubApp;
+	githubUsers: GithubUsers;
+	repos: Repos;
+	/** People's agent accounts and their sign-in sessions. */
+	agents: Agents;
+	chats: ChatEngine;
+	containers: Containers;
+	/** Changes to one file by two writers that could not be merged. */
+	conflicts: Conflicts;
+	retention: Retention;
+	/** Compiled runner builds people download from the app. */
+	runnerDist: RunnerDist;
+	/** Throw to stop a repository being removed from a workspace (e.g. containers still use it). */
+	repoUnmountGuards: ((workspaceId: string, repoId: string) => Promise<void>)[];
+	/** Called for every verified GitHub webhook delivery. */
+	githubWebhook: ((event: string, payload: unknown) => Promise<void> | void)[];
+	terminals: Terminals;
+	/** Called when a terminal is closed through the API. */
+	terminalClosed: ((record: TerminalRecord) => void)[];
+	/** How many live workspaces a runner hosts. */
+	runnerWorkspaceCount: (runnerId: string) => Promise<number>;
+	/** Called after someone joins through an invite (workspace roles hook in here). */
+	inviteAccepted: ((event: { invite: typeof orgInvite.$inferSelect; userId: string }) => Promise<void>)[];
+	/** WebSocket endpoints, matched in order before Hono sees the request. */
+	// biome-ignore lint/suspicious/noExplicitAny: routes carry their own data type
+	wsRoutes: WsRoute<any>[];
+}
+
+export function createDeps(env: Env, db: Db): AppDeps {
+	const secrets = new SecretStore(db, new SecretBox(loadMasterKey(env)));
+	const links = new LinkRegistry();
+	const deps: AppDeps = {
+		env,
+		db,
+		mailer: new Mailer(env),
+		limiter: new RateLimiter(db),
+		secrets,
+		storage: new Storage(db, env, secrets),
+		links,
+		broker: new Broker(),
+		presence: new Presence(),
+		rooms: new DocRooms(links),
+		workspaces: null as never,
+		github: new GithubApp(env),
+		githubUsers: new GithubUsers(db, env, secrets),
+		githubWebhook: [],
+		repos: null as never,
+		agents: null as never,
+		chats: null as never,
+		containers: null as never,
+		conflicts: null as never,
+		retention: null as never,
+		runnerDist: new RunnerDist(env.RUNNER_DIST_DIR),
+		repoUnmountGuards: [],
+		terminals: new Terminals(),
+		terminalClosed: [],
+		runnerWorkspaceCount: async () => 0,
+		inviteAccepted: [],
+		wsRoutes: [],
+	};
+	deps.workspaces = new Workspaces(deps);
+	deps.workspaces.install();
+	deps.repos = new Repos(deps);
+	deps.repos.install();
+	deps.agents = new Agents(deps);
+	deps.agents.install();
+	deps.chats = new ChatEngine(deps);
+	deps.containers = new Containers(deps);
+	deps.containers.install();
+	deps.conflicts = new Conflicts(deps);
+	deps.conflicts.install();
+	deps.retention = new Retention(deps);
+	return deps;
+}

@@ -1,0 +1,37 @@
+gui/501/app.useyard.runner = {
+	active count = 0
+	path = /Users/alex/Library/LaunchAgents/app.useyard.runner.plist
+	type = LaunchAgent
+	state = not running
+
+	program = /Users/alex/.yard/bin/yard
+	arguments = {
+		/Users/alex/.yard/bin/yard
+		runner
+		start
+	}
+
+	stdout path = /Users/alex/.yard/logs/runner.log
+	stderr path = /Users/alex/.yard/logs/runner.log
+	default environment = {
+		PATH => /usr/bin:/bin:/usr/sbin:/sbin
+	}
+
+	environment = {
+		RUNNER_DATA_DIR => /Users/alex/.yard
+		XPC_SERVICE_NAME => app.useyard.runner
+	}
+
+	domain = gui/501 [100005]
+	asid = 100005
+	minimum runtime = 5
+	exit timeout = 5
+	runs = 1
+	last exit code = 78
+
+	spawn type = interactive (4)
+	jetsam priority = 40
+	job state = exited
+
+	properties = keepalive | runatload | inferred program
+}

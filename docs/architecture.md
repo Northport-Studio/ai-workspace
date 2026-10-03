@@ -1,0 +1,186 @@
+# Architecture
+
+```
+ browser ──HTTPS + WS──▶  API  ◀──one outbound WS per runner──  runner ──docker──▶ boxes
+    │                      │                                     │
+    │                      ├─ Postgres (rows only)               ├─ workspace homes (files, git)
+    └── signed PUT ───────▶└─ signs URLs ─▶  R2 / S3 / GCS  ◀────┘ signed PUT/GET
+```
+
+## Components
+
+**Web** (`apps/web`) — a static SvelteKit SPA. It calls the API origin
+directly with a session cookie; there is no server-side proxy.
+
+**API** (`apps/api`) — connects things and stores rows: auth, orgs,
+workspaces, projects, chats, GitHub, signed upload URLs. It relays realtime
+frames between browsers and runners. It runs no files, no git, no containers.
+
+**Runner** (`apps/runner`) — a daemon you start on any machine with Docker.
+It dials out to the API, so it needs no inbound port. It owns:
+
+- one **POSIX user per workspace** (in a POSIX group per org) whose home
+  directory is the workspace;
+- one **box** (Docker container) per workspace and one per project;
+- git clones, worktrees, terminals, agent CLIs, the virtual display;
+- continuous sync of workspace files to the org's bucket.
+
+If a runner is offline its workspaces are read-only, served from the bucket.
+
+**Box** (`docker/box`) — the image boxes run: git, gh, ripgrep, node, bun,
+chromium, Xvfb, and the agent CLIs. A box runs as the workspace uid with the
+workspace home mounted at `/home/<workspace user>`.
+
+## Filesystem on a runner
+
+```
+<dataDir>/home/yws-<id>/            ~  (workspace home, a git repo for history)
+  canvas/                           block files: notes (.md), link (.json)
+  uploads/                          uploaded files and images
+  .yard/                           block metadata, Yjs state, attachments
+  repos/<repo>/                     primary clones (reference only)
+  <container-slug>/                 one per project, its own git repo
+    spec.md
+    canvas/  .yard/
+    <repo>/                         git worktree on branch ctr/<container-slug>
+  .archived/<container-slug>/       a closed project, until it is reopened
+<dataDir>/run/<boxId>/              per-box runtime dir, mounted at /run/yard
+<dataDir>/state/                    uid/gid allocations, runner state
+<dataDir>/archive/  trash/          archived workspaces, deleted projects
+```
+
+The home's git history tracks only `canvas/`, `uploads/`, `contexts/` and
+`.yard/`. Edits are committed in batches: 20 seconds after the last change,
+or on Save.
+
+## Protocols
+
+- **Runner link** (`packages/shared/src/protocol/link.ts`): JSON frames over
+  `GET /ws/runner` with a bearer token. `hello` → `welcome`, bidirectional
+  `rpc.req` / `rpc.res`, `stream.data` / `stream.end` for terminals, agent
+  turns and logins, `event`, `ping` / `pong` (sent by both ends, so an idle
+  link is never silent). Runners reconnect with backoff (1 s → 30 s) and a
+  60 s silence watchdog.
+- **Browser hub** (`packages/shared/src/protocol/ws.ts`): one socket per tab
+  on `GET /ws`. JSON frames for subscriptions, presence and events; binary
+  frames for Yjs sync, tagged with the document id.
+- **HTTP**: `/v1/*`, described by `/v1/openapi.json`; types and client are
+  generated into `packages/shared/src/generated/openapi.ts`.
+
+## Collaboration
+
+Canvas, notes and specs are Yjs documents. The API keeps an in-memory replica
+per open document and relays updates; the runner holds the authoritative copy,
+writes it to plain files, and commits. When an agent edits one of those files,
+the runner diffs the change back into the document so open editors follow.
+
+A note is an ordered list of blocks: text (paragraphs, headings, list items,
+quotes, code, dividers) and attachments (an image, a file, a link card). The
+schema and its markdown form are one definition, used by the editor and by
+the runner (`packages/shared/src/doc/`): an attachment is a line of its own,
+`![title](uploads/sketch.png)` for an image, `[name](uploads/report.pdf)`
+for a file and `[title](https://… "card")` for a link card, so an agent that
+writes such a line into a note file attaches something too. Attachment paths
+are checked like every path stored in a canvas document (`isWorkspacePath`,
+the rules of `BlockPath`) before the browser asks for the file. What the
+block handle does (move, turn into, duplicate, delete) is a pure function
+from a document to a change (`doc/blocks.ts`): inside one editor it is
+applied as a single ProseMirror transaction, and between a note and the
+canvas (`apps/web/src/lib/canvas/note-dnd.ts`) as a single transaction on
+the collaborative document, which the canvas's undo takes back in one step.
+
+A spec is the same kind of document, but it points at things instead of
+holding them. A reference is written `[[kind:target]](label)`, with `kind`
+one of `image`, `file` (a path in the project directory), `link` (a web
+address), `block` (the id of a block on the project's canvas: a note, a
+context, a code excerpt) and `repo` (the directory name of a repository).
+Alone on a line it is a card (`reference` node); inside text it is a chip
+(`mention` node). The form cannot be read as an ordinary link, the target is
+validated by its kind when the markdown is parsed (`BlockPath` rules,
+`isWebUrl`, `BlockId`, the repo-slug pattern) and anything that fails stays
+literal text; the grammar is at the top of `doc/schema.ts`. The editor
+resolves a reference live against the project's canvas document
+(`apps/web/src/lib/container/spec-refs.svelte.ts`): a renamed note is
+renamed in the spec, a block that is gone shows as missing with the label it
+was given. Dragging a canvas block over the spec inserts a reference and
+leaves the block where it is; a workspace block picked from the reference
+picker is linked into the project first, so what the spec names is always
+in the project directory. Project prompts explain the form and where
+each kind lives (`apps/api/src/lib/chat/prompt.ts`).
+
+When two writers change one file from the same starting point (a project
+taking a note back, a save over an agent's edit, an agent writing a note
+someone is typing in), the runner merges the two line by line against that
+base (`packages/shared/src/merge/`, `apps/runner/src/conflicts/`). What
+cannot be merged is a conflict: the file keeps its current version, the
+other one and the base are kept in `~/.yard/conflicts/<id>/`, and people
+settle it on the Conflicts page. Bases of a project's linked blocks and of
+files copied into it live in `<slug>/.yard/bases/`.
+
+## Agents and projects
+
+An agent is a CLI that runs inside a box. The API queues chat messages,
+builds the prompt for a turn and opens an `agent.turn` stream to the
+workspace's runner; the runner starts the CLI in the workspace's or the
+project's box, converts its output to common events, and streams them
+back. Credentials for the sender's own agent account travel with the turn
+and are removed from the box when it ends.
+
+Every chat belongs to one person (`chat.user_id`) and runs on their agent
+account: providers do not allow one chat session to be shared. Everyone in
+the workspace reads everyone's chats live (all `chat.*` events go to the
+workspace channel, `chat.created` included); only the owner writes in one.
+Writing into someone else's chat (`POST /v1/chats/{id}/fork`) makes a new
+chat of the writer's own in the same place, with `forked_from_id` and
+`forked_seq`: its turns quote that chat's messages up to `forked_seq` as
+text history, never a shared session. A project's spec is drafted in its
+creator's chat and "Start working" runs in the chat of whoever pressed it.
+
+Nothing waits for a browser. Turns run between the API and the runner;
+closing the page changes nothing. Queued messages are kept in `chat_queue`
+and wait while the runner is offline; when it connects (also after an API
+restart) they run (`ChatEngine.resume`), and a project whose setup a restart
+cut off is set up again by itself. Pull requests merged or closed on GitHub
+are noticed by the `pull_request` webhook and a sweep every 10 minutes, not
+only when someone opens the project. Chats from before chats had owners
+were given one at boot: a project's to its creator, the workspace's to the
+workspace's creator.
+
+A project is one task: a directory in the workspace home with its own box
+and one worktree per repository on `ctr/<slug>`; its status moves
+`creating → draft → ready → done`. The UI calls it a project; code, routes
+and the API keep the name `container`. Details: [agents.md](agents.md).
+
+Where the code is:
+
+| Concern | API | Runner |
+| --- | --- | --- |
+| Agent accounts, sign-in | `lib/agents.ts`, `v1/agent-accounts.ts` | `agent/login/*`, `agent/creds.ts` |
+| Chat turns | `lib/chat/{engine,prompt,context}.ts`, `v1/chats.ts` | `agent/turn.ts`, `agent/adapters/*` |
+| Projects | `lib/containers.ts`, `v1/containers.ts` | `container/lifecycle.ts` |
+| GitHub | `lib/github/*`, `v1/{github,repos,fs}.ts` | `git/*` |
+| Screenshots | `v1/screens.ts` | `screen.capture` in `runner.ts`, `docker/box/yard-shot.ts` |
+| Retention | `lib/retention.ts` | `trash.ts` |
+
+## Storage
+
+Each org sets its own R2, S3 or GCS bucket (or uses the platform default).
+The API only signs URLs. Browsers upload straight to the bucket, then the
+runner pulls the file into the workspace. Runners push changed files, git
+bundles and a manifest. Archived workspaces and deleted projects lose their
+runtime immediately; their files stay in the bucket for the org's retention
+period.
+
+## Security boundaries
+
+| Boundary | Enforced by |
+| --- | --- |
+| Tenant (org / workspace) | every handler resolves scope from the row (`apps/api/src/lib/scope.ts`, `workspace-scope.ts`); checked route by route in `v1/authz.test.ts` |
+| Browser → API | session cookie, CORS allowlist, origin guard on writes and WS upgrades |
+| API → runner | runner token (stored hashed); each RPC checks the workspace lives on that runner |
+| Workspace → workspace | distinct POSIX uid per workspace, home mode 0700 |
+| Code → host | boxes: non-root uid, all capabilities dropped, no `docker.sock`, no privileged mode |
+| Paths | symlink-aware jail on every wire path |
+| Secrets | sealed at rest (AES-256-GCM), passed per call, redacted from logs |
+
+More in [security.md](security.md).

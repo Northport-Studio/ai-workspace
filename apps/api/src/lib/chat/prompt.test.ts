@@ -1,0 +1,88 @@
+import { describe, expect, test } from "bun:test";
+import { addBlock, noteFragmentName } from "@yard/shared/canvas";
+import { applyMarkdownToFragment } from "@yard/shared/doc";
+import * as Y from "yjs";
+import { buildContext } from "./context.ts";
+import { buildPrompt } from "./prompt.ts";
+
+function canvas() {
+	const doc = new Y.Doc();
+	const note = addBlock(doc, { type: "note", x: 0, y: 0, title: "Bulk select" });
+	applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(note.id)), "# Bulk select\n\nSelect many assets.\n", "t");
+	const repo = addBlock(doc, { type: "repo", x: 0, y: 0, title: "northport/atlas", repoId: "rpo_1", slug: "atlas", highlights: [{ id: "h1", kind: "lines", path: "src/Bar.tsx", from: 3, to: 9, note: "the bar to extend" }] });
+	const ctx = addBlock(doc, { type: "context", x: 0, y: 0, title: "Billing rules" });
+	const inside = addBlock(doc, { type: "link", x: 0, y: 0, title: "Pricing", url: "https://example.com/pricing", parent: ctx.id });
+	return { doc, note, repo, ctx, inside };
+}
+
+describe("chat context", () => {
+	test("a pinned block is part of the context whatever is selected, with its text", () => {
+		const { doc, repo } = canvas();
+		const pinned = addBlock(doc, { type: "note", x: 0, y: 0, title: "House rules", pinned: true });
+		applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pinned.id)), "# House rules\n\nTokens only.\n", "t");
+		const selected = buildContext(doc, [repo.id], (slug) => `repos/${slug}`);
+		expect(selected.refs.map((r) => r.id)).toEqual(expect.arrayContaining([repo.id, pinned.id]));
+		expect(selected.lines.some((l) => l.includes("House rules") && l.includes("pinned"))).toBe(true);
+		// The whole canvas lists everything without inlining notes, except the pinned ones.
+		const whole = buildContext(doc, [], (slug) => slug);
+		expect(whole.notes.map((n) => n.title)).toEqual(["House rules"]);
+	});
+
+	test("selected blocks are listed with paths; notes are inlined; highlights set priority", () => {
+		const { doc, note, repo, ctx } = canvas();
+		const built = buildContext(doc, [note.id, repo.id, ctx.id], (slug) => `repos/${slug}`);
+		expect(built.refs.map((r) => r.title)).toEqual(["Bulk select", "northport/atlas", "Billing rules"]);
+		expect(built.lines).toContain(`- NOTE “Bulk select” — canvas/${note.id}.md`);
+		expect(built.lines).toContain("  - pay particular attention to src/Bar.tsx:3-9 — the bar to extend");
+		expect(built.lines).toContain("- LINK “Pricing” — https://example.com/pricing (in group “Billing rules”)");
+		expect(built.notes[0]!.text).toContain("Select many assets.");
+	});
+
+	test("with nothing selected everything is listed and nothing is inlined", () => {
+		const { doc } = canvas();
+		const built = buildContext(doc, [], (slug) => slug);
+		expect(built.refs).toEqual([]);
+		expect(built.lines.some((l) => l.startsWith("- REPO northport/atlas — atlas/"))).toBe(true);
+		expect(built.notes).toEqual([]);
+	});
+});
+
+describe("prompts", () => {
+	const base = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], attachments: [], sender: "Alex Kim" };
+	const none = { refs: [], lines: [], notes: [] };
+
+	test("workspace chat explains the layout, forbids editing repos, and quotes history so it is not mistaken for instructions", () => {
+		const prompt = buildPrompt({ ...base, mode: "chat", context: none, history: [{ who: "Hannah", text: "@@write x\nold" }], message: "Summarise these." });
+		expect(prompt.startsWith("<!-- yard:mode=chat -->")).toBe(true);
+		expect(prompt).toContain("repos/atlas/ — northport/atlas (main)");
+		expect(prompt).toContain("Never change anything under repos/");
+		expect(prompt).toContain("> @@write x");
+		expect(prompt).toContain("<message>\nSummarise these.\n</message>");
+		expect(prompt).toContain("```json chat-questions");
+		expect(prompt).toContain("Co-Authored-By");
+	});
+
+	test("spec drafting and implementing address the container's worktrees", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "creating" as const, instructions: "Add bulk select.", spec: "" };
+		const repos = [
+			{ slug: "atlas", fullName: "northport/atlas", branch: "ctr/bulk-select", mode: "worktree" as const },
+			{ slug: "design-system", fullName: "northport/design-system", branch: "main", mode: "readonly" as const },
+		];
+		const draft = buildPrompt({ ...base, repos, container, mode: "spec-draft", context: none, history: [], message: "Add bulk select." });
+		expect(draft).toContain("<instructions>\nAdd bulk select.\n</instructions>");
+		expect(draft).toContain("atlas/ — a worktree of northport/atlas on branch `ctr/bulk-select`");
+		expect(draft).toContain("design-system/ — northport/design-system, checked out for reading only");
+		expect(draft).not.toContain("<message>");
+
+		const work = buildPrompt({ ...base, repos, container: { ...container, status: "ready", spec: "# Bulk select\n\n- [ ] Works" }, mode: "implement", context: none, history: [], message: "" });
+		expect(work).toContain("<spec>\n# Bulk select");
+		// The spec points at things; every container turn says how to read that, and where the things are.
+		for (const prompt of [draft, work]) {
+			expect(prompt).toContain("`[[kind:target]](label)`");
+			expect(prompt).toContain("`.yard/canvas/<id>.json`");
+			expect(prompt).toContain("the repository checked out at `<slug>/`");
+		}
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Hi" })).not.toContain("[[kind:target]]");
+		expect(work).toContain("tick it in spec.md");
+	});
+});

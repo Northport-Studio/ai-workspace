@@ -1,0 +1,1397 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Glob } from "bun";
+import { appendFileSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { Locator, Page } from "@playwright/test";
+import { type E2E, startE2E, until } from "./harness.ts";
+import { boxOf, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } from "./helpers.ts";
+
+/**
+ * A project (a "container" in code, routes and the API) from start to
+ * finish, with two people watching: created from a selection, its spec
+ * edited together, a block linked and synced back, the agent working to
+ * Done, the branch pushed, reviewed, merged, its chat log put on the canvas
+ * on request, and the project closed, reopened and deleted. Then the side
+ * paths: Stop, a question, failures, a delete that would lose work, what a
+ * viewer may do, a project without a repository, and a project started from
+ * another project's canvas.
+ */
+let e2e: E2E;
+let alex: Page;
+let hannah: Page;
+let wsUrl: string;
+let workspaceId: string;
+
+beforeAll(async () => {
+	e2e = await startE2E();
+	workspaceId = e2e.seeded.workspace!.id;
+	wsUrl = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
+	alex = await openCanvas(e2e, "alex");
+	hannah = await openCanvas(e2e, "hannah");
+}, 120_000);
+afterAll(() => e2e?.stop());
+
+const T = { timeout: 20_000 };
+const pages = () => [alex, hannah];
+
+interface Ctr {
+	id: string;
+	slug: string;
+	title: string;
+	status: string;
+	agentState: string;
+	error: string | null;
+	chatId: string;
+	chatLogBlockId: string | null;
+	/** Ids of the workspace blocks linked into it. */
+	links: string[];
+	closedAt: string | null;
+	criteria: { done: number; total: number };
+	repos: { slug: string; commits: number; dirty: number; pushed: boolean; worktreeRemoved: boolean; pr: { number: number; state: string } | null }[];
+}
+const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
+const createContainer = (title: string, instructions: string) => e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title, instructions, blockIds: [], repos: [] } });
+
+/** A block drawn on the canvas itself (not a tile inside a container block). */
+const top = (page: Page, scope = "[data-canvas-layer]") => page.locator(`${scope} > [data-bid]`);
+const note = (page: Page, text: string) => top(page).filter({ has: page.locator(".paper-doc") }).filter({ hasText: text });
+/** A project's frame on the workspace canvas, as there used to be. There is none: a project is a row in the sidebar. */
+const projectFrames = (page: Page) => top(page).filter({ hasText: "PROJECT" }).filter({ hasText: /(drop|release) to link|PROJECT CANVAS|LINKED FROM THE WORKSPACE/ });
+const chatLogBlock = (page: Page, title: string) => top(page).filter({ hasText: "CHAT LOG" }).filter({ hasText: title });
+const row = (page: Page, slug: string) => page.locator(`[data-sidebar='left'] [data-container-row='${slug}']`);
+/** A project under "Closed" in the sidebar (the section has to be unfolded first). */
+const closedRow = (page: Page, slug: string) => page.locator(`[data-sidebar='left'] [data-closed-row='${slug}']`);
+const closedSection = (page: Page) => page.locator("[data-sidebar='left'] [data-closed-section]");
+/** How many projects the sidebar lists as closed (0 when the section is not there). */
+const closedCount = async (page: Page) => Number((await closedSection(page).getAttribute("data-closed-count", { timeout: 500 }).catch(() => "0")) ?? 0);
+async function unfoldClosed(page: Page) {
+	await closedSection(page).waitFor(T);
+	if ((await closedSection(page).getAttribute("data-closed-section")) !== "open") await closedSection(page).getByRole("button").click();
+}
+const stage = (page: Page) => page.locator("header [aria-current='step']").innerText();
+const specAction = (page: Page, label: string) => page.locator("[data-spec-actions]").getByRole("button", { name: label });
+const specEditor = (page: Page) => page.locator("[data-spec-editor]");
+const CTR_CANVAS = "[data-container-canvas] [data-canvas-layer]";
+/** The spec.md files the runner has written, one per container. */
+const specFiles = () => Promise.all([...new Glob("**/spec.md").scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].map((f) => Bun.file(f).text().catch(() => "")));
+
+/** The container once its agent has finished, with the agent's work committed in its worktree. */
+async function finishedWithCommit(id: string): Promise<Ctr> {
+	const done = await until("the finished container's numbers", () => containerOf(id), (c) => c.status === "done" && c.agentState !== "running" && c.criteria.total > 0 && c.criteria.done === c.criteria.total && c.repos[0]!.commits + c.repos[0]!.dirty > 0, 60_000);
+	expect(done.repos[0]).toMatchObject({ dirty: 0 });
+	expect(done.repos[0]!.commits).toBeGreaterThan(0);
+	return done;
+}
+
+/** Fits the canvas and waits until the view has stopped moving. */
+async function fit(page: Page, scope = "[data-view='canvas']") {
+	await page.locator(scope).getByRole("button", { name: "Fit" }).click();
+	const layer = page.locator(`${scope} [data-canvas-layer]`);
+	let last = "";
+	await until(
+		"the canvas to settle after Fit",
+		async () => {
+			const now = (await layer.getAttribute("style")) ?? "";
+			const same = now === last;
+			last = now;
+			return same;
+		},
+		Boolean,
+	);
+}
+async function openContainer(page: Page, slug: string) {
+	// The row's first button opens it; the second is its menu.
+	await row(page, slug).getByRole("button").first().click();
+	await page.waitForURL(new RegExp(`/c/${slug}$`), T);
+}
+async function backToCanvas(page: Page) {
+	await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
+	await page.waitForSelector(CANVAS_READY, T);
+}
+/** Types a line of its own at the end of the spec, and waits until the runner's spec.md has it (the agent reads the file). */
+async function addSpecLine(page: Page, line: string) {
+	const editor = specEditor(page).locator(".ProseMirror");
+	await caretToEnd(page, editor);
+	await page.keyboard.press("Enter");
+	await page.keyboard.press("Enter");
+	await page.keyboard.type(line);
+	await until(`spec.md on the runner has "${line}"`, specFiles, (files) => files.some((f) => f.split("\n").some((l) => l.trim() === line)), 15_000);
+}
+
+const TITLE_A = "Add keyboard shortcuts to the asset grid";
+const MARK = "EDITED-IN-CONTAINER";
+let slugA = "";
+let idA = "";
+let slugB = "";
+let idB = "";
+
+describe("a project from selection to merged pull request, then closed, reopened and deleted", () => {
+	test(
+		"select two blocks → Create spec → the agent drafts spec.md; the project shows up for everyone, without a chat-log block",
+		journey("spec-create", pages, async () => {
+			await note(alex, "Bulk select in the asset library").first().click({ position: { x: 40, y: 12 } });
+			await top(alex).filter({ hasText: "support.northport.dev" }).first().click({ position: { x: 30, y: 10 }, modifiers: ["Shift"] });
+			await alex.getByText("SELECTION · 2 BLOCKS").waitFor(T);
+			await alex.getByRole("button", { name: "Create spec →" }).click();
+			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
+			await dialog.waitFor(T);
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
+
+			const field = dialog.locator("textarea");
+			await field.fill(`${TITLE_A}. Cmd+A selects all visible assets and Escape clears the selection. See `);
+			await dialog.getByRole("button", { name: "@ Block" }).click();
+			expect(await field.inputValue()).toMatch(/See @(Bulk select in the asset library|Support thread #4471) $/);
+
+			const atlas = dialog.locator("label").filter({ hasText: "northport/atlas" }).getByRole("checkbox");
+			expect(await atlas.getAttribute("aria-checked")).toBe("false");
+			await atlas.click();
+			expect(await dialog.getByRole("radio", { name: "new worktree" }).getAttribute("aria-checked")).toBe("true");
+			expect(await dialog.locator("[data-agent-pill]").innerText()).toContain("Scripted agent");
+
+			// The row says WRITING SPEC from the moment the API answers; the page then moves to the container.
+			const writing = alex.waitForSelector("[data-sidebar='left'] [data-container-row][data-status='creating']", T);
+			await dialog.getByRole("button", { name: "Create project" }).click();
+			const rowEl = await writing;
+			expect(await rowEl.innerText()).toContain("WRITING SPEC");
+			slugA = (await rowEl.getAttribute("data-container-row")) ?? "";
+			expect(slugA).not.toBe("");
+			await alex.waitForURL(new RegExp(`/c/${slugA}$`), T);
+			await toast(alex, "the agent is writing spec.md").waitFor(T);
+			idA = (await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugA}`)).id;
+
+			// The other person, on the workspace canvas, gets the row in the sidebar and nothing on the canvas: no frame for the project, and no chat log (that goes on the canvas when someone asks for it).
+			await row(hannah, slugA).waitFor(T);
+			await fit(hannah);
+			expect(await projectFrames(hannah).count()).toBe(0);
+			expect(await top(hannah).filter({ hasText: TITLE_A }).count()).toBe(0);
+			expect(await row(hannah, slugA).innerText()).not.toContain("CONTAINER");
+			expect(await hannah.locator("[data-sidebar='left']").innerText()).toMatch(/PROJECTS · \d+/);
+
+			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
+			await specEditor(alex).locator(".paper-doc h1").filter({ hasText: TITLE_A }).waitFor(T);
+			const spec = await specEditor(alex).innerText();
+			expect(spec).toContain("Acceptance criteria");
+			expect(spec).toContain("Context used");
+			expect(await stage(alex)).toContain("Draft");
+			expect(await alex.locator("header").innerText()).toContain(TITLE_A);
+			expect(await row(alex, slugA).innerText()).toContain("DRAFT");
+			// The two selected blocks are cards on the container's canvas; its worktree is in the toolbar.
+			await top(alex, CTR_CANVAS).filter({ hasText: "Bulk select in the asset library" }).first().waitFor(T);
+			await top(alex, CTR_CANVAS).filter({ hasText: "Support thread #4471" }).first().waitFor(T);
+			expect(await alex.locator("[data-view='container']").innerText()).toContain(`atlas @ ctr/${slugA}`);
+			await until("the project's row says DRAFT for the other person", () => row(hannah, slugA).innerText(), (t) => t.includes("DRAFT"));
+			// The toolbar calls it a project, and nothing put its conversation on the canvas.
+			expect(await alex.locator("[data-view='container']").innerText()).toContain("PROJECT");
+			expect(await chatLogBlock(hannah, TITLE_A).count()).toBe(0);
+			expect((await containerOf(idA)).chatLogBlockId).toBeNull();
+		}),
+		90_000,
+	);
+
+	test(
+		"the spec is edited together, and the title follows everywhere",
+		journey("spec-edit-together", pages, async () => {
+			await hannah.goto(`${wsUrl}/c/${slugA}`, { waitUntil: "domcontentloaded" });
+			await specEditor(hannah).locator(".paper-doc h1").waitFor(T);
+			const firstParagraph = (page: Page) => specEditor(page).locator(".paper-doc p").first();
+			await caretToEnd(alex, firstParagraph(alex));
+			await alex.keyboard.type(" Typed by Alex in the spec.");
+			await specEditor(hannah).filter({ hasText: "Typed by Alex in the spec." }).waitFor(T);
+			await caretToEnd(hannah, firstParagraph(hannah));
+			await hannah.keyboard.type(" Hannah agrees.");
+			await specEditor(alex).filter({ hasText: "Hannah agrees." }).waitFor(T);
+			// Both edits are in the file the agent will read.
+			await until("spec.md on the runner has both edits", specFiles, (files) => files.some((f) => f.includes("Typed by Alex in the spec.") && f.includes("Hannah agrees.")), 15_000);
+
+			const title = alex.locator("input[aria-label='Project title']");
+			await title.fill("Keyboard shortcuts for the asset grid");
+			await title.press("Enter");
+			await row(hannah, slugA).filter({ hasText: "Keyboard shortcuts for the asset grid" }).waitFor(T);
+			await until("the header follows", () => hannah.locator("header").innerText(), (t) => t.includes("Keyboard shortcuts for the asset grid"));
+			await title.fill(TITLE_A);
+			await title.press("Enter");
+			await row(hannah, slugA).filter({ hasText: TITLE_A }).waitFor(T);
+		}),
+		60_000,
+	);
+
+	test(
+		"a block dropped on the project's row in the sidebar is linked without moving; edited in the container it is a LOCAL EDIT until synced; Discard drops later edits",
+		journey("spec-link-sync", pages, async () => {
+			await alex.getByRole("button", { name: "← Workspace" }).click();
+			await alex.waitForSelector(CANVAS_READY, T);
+			await fit(alex);
+			const source = note(alex, "Open questions").first();
+			const sourceId = (await source.getAttribute("data-bid"))!;
+			// There is no frame to drop it on: the project's row in the sidebar takes it.
+			const target = alex.locator(`[data-sidebar='left'] [data-project-drop="${idA}"]`);
+			const from = await boxOf(source);
+			const to = await boxOf(target);
+			// Grab the note by its label row, away from its text and checkboxes.
+			await alex.mouse.move(from.x + from.width / 2, from.y + 8);
+			await alex.mouse.down();
+			await alex.mouse.move(from.x + from.width / 2 + 20, from.y + 30, { steps: 4 });
+			await alex.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+			await until("the row shows its drop state", () => target.getAttribute("data-project-drop-over"), (v) => v === "");
+			expect(await alex.locator("[data-project-drop-hint]").innerText()).toContain(`Release to link it into ${TITLE_A}`);
+			await alex.mouse.up();
+			await toast(alex, "Linked to").waitFor(T);
+			await until("the project links the note", () => containerOf(idA), (c) => c.links.includes(sourceId));
+			// The drop linked it; it did not open the project.
+			expect(new URL(alex.url()).pathname).not.toContain("/c/");
+			await note(alex, "Open questions").filter({ hasText: "IN 1 PROJECT" }).first().waitFor(T);
+			// Linking keeps the block where it was.
+			const after = await boxOf(note(alex, "Open questions").first());
+			expect(Math.abs(after.x - from.x)).toBeLessThan(2);
+			expect(Math.abs(after.y - from.y)).toBeLessThan(2);
+
+			await openContainer(alex, slugA);
+			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
+			// Room for the canvas: the chat goes away.
+			await alex.getByRole("button", { name: "Hide chat" }).click();
+			const card = top(alex, CTR_CANVAS).filter({ hasText: "Open questions" }).first();
+			await card.waitFor(T);
+			await fit(alex, "[data-container-canvas]");
+			expect(await alex.locator("[data-local-edits]").count()).toBe(0);
+			const edit = async (text: string) => {
+				// A note is written in the pane a double-click opens beside the canvas (over it, where the canvas is narrow).
+				await card.locator("h2").dblclick();
+				const pane = alex.locator("[data-container-canvas] [data-expand-pane] [role='dialog']");
+				await pane.waitFor(T);
+				await caretToEnd(alex, pane.locator(".ProseMirror h2"));
+				await alex.keyboard.type(` ${text}`);
+				await alex.keyboard.press("Escape");
+				await pane.waitFor({ state: "detached", ...T });
+			};
+			await edit(MARK);
+			await card.filter({ hasText: "LOCAL EDIT" }).waitFor(T);
+			const bar = alex.locator("[data-local-edits]");
+			await bar.waitFor(T);
+			expect(await bar.innerText()).toMatch(/1 block\(s\) edited only in this (project|container)/);
+
+			// The workspace original is untouched until the sync.
+			await backToCanvas(hannah);
+			expect(await note(hannah, "Open questions").first().innerText()).not.toContain(MARK);
+			await alex.locator("[data-container-canvas] [data-canvas]").click({ position: { x: 5, y: 300 } });
+			await bar.getByRole("button", { name: "Sync to workspace" }).click();
+			await toast(alex, "to the workspace canvas").waitFor(T);
+			await note(hannah, MARK).first().waitFor(T);
+			await until("the bar goes away", () => alex.locator("[data-local-edits]").count(), (n) => n === 0);
+			expect(await card.innerText()).not.toContain("LOCAL EDIT");
+
+			// Discard brings the workspace text back.
+			await edit("THROWAWAY");
+			await alex.locator("[data-local-edits]").waitFor(T);
+			await alex.locator("[data-container-canvas] [data-canvas]").click({ position: { x: 5, y: 300 } });
+			await alex.locator("[data-local-edits]").getByRole("button", { name: "Discard" }).click();
+			await until("the discarded text goes", () => card.innerText(), (text) => !text.includes("THROWAWAY") && !text.includes("LOCAL EDIT"));
+			expect(await card.innerText()).toContain(MARK);
+			expect(await note(hannah, "Open questions").first().innerText()).not.toContain("THROWAWAY");
+			await alex.getByRole("button", { name: "Show chat" }).click();
+		}),
+		90_000,
+	);
+
+	test(
+		"Start working: the plan advances, criteria fill, row and stage say Working, and it ends in Done with commits",
+		journey("spec-start-done", pages, async () => {
+			await alex.locator("[data-spec-pane]").waitFor(T);
+			// Everything the page shows on the way, sampled faster than the scripted agent moves.
+			await alex.evaluate((slug) => {
+				const seen = { row: new Set<string>(), stage: new Set<string>(), plan: new Set<string>(), criteria: new Set<string>(), agent: new Set<string>() };
+				(window as unknown as { __seen: typeof seen }).__seen = seen;
+				const sample = () => {
+					seen.row.add(document.querySelector(`[data-container-row="${slug}"]`)?.textContent?.match(/WRITING SPEC|DRAFT|WORKING|DONE|needs input/)?.[0] ?? "");
+					seen.stage.add(document.querySelector("header [aria-current='step']")?.textContent?.trim() ?? "");
+					seen.plan.add(document.querySelector("[data-plan-card]")?.textContent?.match(/(\d+\/\d+) steps/)?.[1] ?? "");
+					seen.criteria.add(document.querySelector("[data-criteria]")?.getAttribute("data-criteria") ?? "");
+					seen.agent.add(document.querySelector("[data-view='container']")?.textContent?.match(/agent running · step \d+\/\d+/)?.[0] ?? "");
+				};
+				new MutationObserver(sample).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+				setInterval(sample, 10);
+			}, slugA);
+			await specAction(alex, "Start working →").click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='done']", { timeout: 60_000 });
+			const seen = await alex.evaluate(() => {
+				const s = (window as unknown as { __seen: Record<string, Set<string>> }).__seen;
+				return Object.fromEntries(Object.entries(s).map(([key, set]) => [key, [...set].filter(Boolean)]));
+			});
+			expect(seen.row).toContain("WORKING");
+			expect(seen.stage).toContain("Working");
+			expect(seen.plan!.length).toBeGreaterThanOrEqual(3);
+			expect(seen.agent!.length).toBeGreaterThanOrEqual(2);
+
+			const done = await finishedWithCommit(idA);
+			await alex.locator(`[data-criteria='${done.criteria.total}/${done.criteria.total}']`).waitFor(T);
+			const criteria = await alex.evaluate(() => [...(window as unknown as { __seen: Record<string, Set<string>> }).__seen.criteria!].filter(Boolean));
+			expect(criteria.length).toBeGreaterThanOrEqual(2);
+			expect(criteria[0]).toBe(`0/${done.criteria.total}`);
+			const plan = await alex.locator("[data-plan-card]").innerText();
+			const [finished, total] = plan.match(/(\d+)\/(\d+) steps/)!.slice(1).map(Number);
+			expect(finished).toBe(total!);
+			expect(total).toBeGreaterThanOrEqual(4);
+			expect(await stage(alex)).toContain("Done");
+			expect(await row(alex, slugA).innerText()).toContain("DONE");
+			await specAction(alex, "Push changes").waitFor(T);
+			// The agent ticked the criteria in the document people are looking at.
+			await until("ticked criteria in the editor", () => specEditor(alex).locator("ul[data-type='taskList'] input[type='checkbox']:checked").count(), (n) => n === done.criteria.total);
+			// +/− arrive with the fresh numbers.
+			await until("additions in the toolbar", () => alex.locator("[data-view='container']").innerText(), (text) => /\+[1-9]\d*/.test(text));
+			// The other person sees it finished too.
+			expect(await projectFrames(hannah).count()).toBe(0);
+			await until("DONE in the other person's sidebar", () => row(hannah, slugA).innerText(), (t) => t.includes("DONE"));
+		}),
+		120_000,
+	);
+
+	test(
+		"the Git tab shows the commit and its diff, Files the worktree; then Push → Open PRs → Merge PRs",
+		journey("spec-git-prs", pages, async () => {
+			await alex.getByRole("tab", { name: "Git", exact: true }).click();
+			await alex.waitForURL(/tab=git/, T);
+			const worktree = alex.locator("[data-git-view] [data-worktree='atlas']");
+			await worktree.locator("[role='listbox']").filter({ hasText: "Implement:" }).waitFor(T);
+			const diff = worktree.locator("[data-git-diff]");
+			await diff.filter({ hasText: "yard-changes.md" }).waitFor(T);
+			// The first changed file opens by itself, with what the agent wrote for each criterion.
+			await diff.filter({ hasText: "Existing behaviour is unchanged" }).waitFor(T);
+			expect(await diff.getByRole("button", { name: "yard-changes.md" }).getAttribute("aria-expanded")).toBe("true");
+
+			// Files: the container's own files first (spec.md), then the worktree through the switcher.
+			await alex.getByRole("tab", { name: "Files", exact: true }).click();
+			await alex.waitForSelector("[data-file-workbench='container'] [data-code-editor][data-ready='true'] .view-line", T);
+			expect(await alex.locator("[data-file-workbench] [role='treeitem'][aria-selected='true']").innerText()).toContain("spec.md");
+			await alex.locator("[data-view='container'] [role='combobox'], [data-view='container'] button[aria-haspopup='listbox']").first().click();
+			await alex.getByRole("option", { name: /atlas/ }).click();
+			await alex.waitForURL(/root=atlas/, T);
+			await alex.locator("[data-file-workbench='worktree'] [role='treeitem']").filter({ hasText: "yard-changes.md" }).waitFor(T);
+
+			await alex.getByRole("tab", { name: "Canvas + spec" }).click();
+			await specAction(alex, "Push changes").waitFor(T);
+			// The bar says what comes next, and why the step after it cannot be taken yet.
+			const bar = alex.locator("[data-done-bar]");
+			expect(await bar.getAttribute("data-done-bar")).toBe("push");
+			expect(await bar.innerText()).toContain("atlas has commits that are not on GitHub yet. Push them, then open pull requests.");
+			expect(await specAction(alex, "Open PRs →").isDisabled()).toBe(true);
+			expect(await bar.locator("[data-done-reasons]").innerText()).toContain("Open PRs: push first");
+			expect(await specAction(alex, "Close project").isEnabled()).toBe(true);
+			expect(await bar.locator("[data-primary]").innerText()).toBe("Push changes");
+			await specAction(alex, "Push changes").click();
+			await until("the push lands", () => containerOf(idA), (c) => c.repos[0]!.pushed, 60_000);
+			await until("Open PRs becomes available", () => specAction(alex, "Open PRs →").isDisabled(), (disabled) => !disabled);
+			expect(await specAction(alex, "Push changes").isDisabled()).toBe(true);
+			expect(await bar.getAttribute("data-done-bar")).toBe("open-prs");
+			expect(await bar.locator("[data-done-reasons]").innerText()).toContain("Push changes: everything committed is already on GitHub.");
+			expect(await bar.locator("[data-primary]").innerText()).toBe("Open PRs →");
+			await specAction(alex, "Open PRs →").click();
+			const link = alex.locator("[data-pr-link='open']");
+			await link.waitFor(T);
+			expect(await link.innerText()).toMatch(/atlas #\d+/);
+			expect(await link.getAttribute("href")).toContain("/pull/");
+			expect(await alex.locator("[data-spec-actions]").innerText()).toContain("PRs open");
+			expect((await containerOf(idA)).repos[0]!.pr?.state).toBe("open");
+			// The bottom panel's Git rows list the worktree.
+			await alex.locator("footer").getByText("Git", { exact: true }).click();
+			const gitRow = alex.locator("[data-git-panel]").filter({ hasText: `northport/atlas · ${TITLE_A}` });
+			await gitRow.waitFor(T);
+			await specAction(alex, "Merge PRs").click();
+			await alex.locator("[role='dialog']").getByRole("button", { name: "Merge PRs" }).click();
+			await alex.locator("[data-pr-link='merged']").waitFor(T);
+			// Merged: closing is what is left, and it is the main button. Deleting is in the menu.
+			await alex.locator("[data-done-bar='merged']").waitFor(T);
+			await specAction(alex, "View merged PRs").waitFor(T);
+			expect(await bar.locator("[data-primary]").innerText()).toBe("Close project");
+			expect(await bar.innerText()).toContain("Close the project to archive it; it can be reopened later.");
+			expect(await bar.getByRole("button", { name: /Delete/ }).count()).toBe(0);
+			await specAction(alex, "More actions").click();
+			await alex.getByRole("menu", { name: "More actions" }).getByRole("menuitem", { name: "Delete project…" }).waitFor(T);
+			await alex.keyboard.press("Escape");
+			expect((await containerOf(idA)).repos[0]!.pr?.state).toBe("merged");
+			// "Delete project worktrees when done": the merge was the moment. The checkout is gone, the project is not.
+			await until("the merged checkout is removed", () => containerOf(idA), (c) => c.repos[0]!.worktreeRemoved);
+			await until("its row leaves the Git panel", () => gitRow.count(), (n) => n === 0);
+			await alex.locator("[data-panel='git'] [aria-label='Close panel']").click();
+		}),
+		120_000,
+	);
+
+	test(
+		"the chat log goes on the canvas when someone asks: from the chat's header, with Show; asked again it shows the one that is there",
+		journey("spec-chat-log", pages, async () => {
+			expect(await chatLogBlock(hannah, TITLE_A).count()).toBe(0);
+			const button = alex.locator("[data-sidebar='right'] [data-chat-log-button]");
+			await button.waitFor(T);
+			expect(await button.getAttribute("data-chat-log-button")).toBe("add");
+			await button.getByRole("button", { name: "Add chat log to canvas" }).click();
+			// On the project's page the canvas is elsewhere: the toast offers to go there.
+			const added = toast(alex, "Chat log added to the workspace canvas");
+			await added.waitFor(T);
+			// The other person, on the canvas, gets the block with the conversation in it.
+			await fit(hannah);
+			const log = chatLogBlock(hannah, TITLE_A);
+			await log.waitFor(T);
+			await until("the chat log's count", () => log.innerText(), (t) => /[1-9]\d* msgs/.test(t));
+			const blockId = (await containerOf(idA)).chatLogBlockId;
+			expect(blockId).not.toBeNull();
+			expect(await log.getAttribute("data-bid")).toBe(blockId);
+			await until("the button now shows it", () => button.getAttribute("data-chat-log-button"), (state) => state === "show");
+
+			await added.getByRole("button", { name: "Show" }).click();
+			await alex.waitForURL(new RegExp(`/w/${e2e.seeded.workspace!.slug}$`), T);
+			await alex.waitForSelector(CANVAS_READY, T);
+			await until("the chat log is selected on the canvas", () => top(alex).evaluateAll((els) => els.filter((el) => el.classList.contains("shadow-selected")).map((el) => el.getAttribute("data-bid"))), (ids) => ids.length === 1 && ids[0] === blockId);
+
+			// From the sidebar row's menu the entry now reads "Show…": no second block, the same one selected again.
+			await row(alex, slugA).hover();
+			await row(alex, slugA).getByRole("button", { name: `Actions for ${TITLE_A}` }).click();
+			const menu = alex.getByRole("menu", { name: `Actions for ${TITLE_A}` });
+			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Open project", "Show chat log on canvas", "Close project", "Delete…"]);
+			await menu.getByRole("menuitem", { name: "Show chat log on canvas" }).click();
+			await until("the chat log is selected again", () => top(alex).evaluateAll((els) => els.filter((el) => el.classList.contains("shadow-selected")).map((el) => el.getAttribute("data-bid"))), (ids) => ids.length === 1 && ids[0] === blockId);
+			expect(await chatLogBlock(alex, TITLE_A).count()).toBe(1);
+		}),
+		90_000,
+	);
+
+	test(
+		"Close project: the confirm says what happens; it leaves the sidebar and the canvas for everyone and is listed under Closed; its address shows the closed state; Reopen brings it back with its spec",
+		journey("spec-close-reopen", pages, async () => {
+			await openContainer(alex, slugA);
+			await specAction(alex, "Close project").click();
+			const confirm = alex.locator("[role='dialog']").filter({ hasText: `Close project "${TITLE_A}"?` });
+			await confirm.waitFor(T);
+			const says = await confirm.innerText();
+			for (const part of ["It is archived and can be reopened from Closed in the sidebar.", "Until then its files, canvas and chat are not available in the workspace."]) expect(says).toContain(part);
+			// Two sentences, and a line about GitHub or the agent only when it applies: no essay.
+			expect(says).not.toContain("archived, not deleted");
+			await confirm.getByRole("button", { name: "Close project" }).click();
+			// Whoever closed it is back on the workspace canvas.
+			await alex.waitForURL(new RegExp(`/w/${e2e.seeded.workspace!.slug}$`), T);
+			await alex.waitForSelector(CANVAS_READY, T);
+			await toast(alex, `Closed "${TITLE_A}"`).waitFor(T);
+			for (const page of pages()) {
+				await until("the row goes", () => row(page, slugA).count(), (n) => n === 0);
+				expect(await projectFrames(page).count()).toBe(0);
+				// Folded away under the projects: "Closed · 1".
+				await until("the closed section counts it", () => closedCount(page), (n) => n === 1);
+				expect(await closedSection(page).innerText()).toContain("CLOSED · 1");
+				expect(await closedRow(page, slugA).count()).toBe(0);
+			}
+			// Nothing was deleted: the chat log is still on the canvas, the API lists the project among the closed ones only.
+			await fit(alex);
+			await chatLogBlock(alex, TITLE_A).waitFor(T);
+			const listed = async (query: string) => (await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${workspaceId}/containers${query}`)).containers.map((c) => c.id);
+			expect(await listed("")).not.toContain(idA);
+			expect(await listed("?closed=true")).toContain(idA);
+			expect((await containerOf(idA)).closedAt).not.toBeNull();
+			// On the runner its directory moved to the archive, spec and all.
+			const archived = [...new Glob(`**/.archived/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })];
+			expect(archived.length).toBe(1);
+			expect(await Bun.file(archived[0]!).text()).toContain("Typed by Alex in the spec.");
+			// The block that was linked loses its badge; it is still on the canvas, with the synced edit.
+			await until("the badge goes", () => note(alex, "Open questions").first().innerText(), (t) => !/IN 1 (PROJECT|CONTAINER)/.test(t));
+			expect(await note(alex, "Open questions").first().innerText()).toContain(MARK);
+
+			// Unfolded, the section lists it with what can be done.
+			await unfoldClosed(hannah);
+			await closedRow(hannah, slugA).waitFor(T);
+			expect(await closedRow(hannah, slugA).innerText()).toContain(TITLE_A);
+			expect(await closedRow(hannah, slugA).getByRole("button").allInnerTexts()).toEqual([TITLE_A, "Reopen", "Delete forever"]);
+
+			// Its address is a calm closed state, not "does not exist"; a closed project takes no actions.
+			await hannah.goto(`${wsUrl}/c/${slugA}`, { waitUntil: "domcontentloaded" });
+			const state = hannah.locator("[data-container-state='closed']");
+			await state.waitFor(T);
+			expect(await state.innerText()).toContain("This project is closed.");
+			expect(await state.innerText()).toContain(TITLE_A);
+			expect(await hannah.locator("[data-container-state='missing']").count()).toBe(0);
+			const refused = await fetch(`${e2e.apiUrl}/v1/containers/${idA}/start`, { method: "POST", headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, "content-type": "application/json" }, body: "{}" });
+			expect(refused.status).toBe(409);
+			expect(((await refused.json()) as { code: string }).code).toBe("container_closed");
+
+			// Reopen: the page becomes the project again, with the spec people wrote, and it is back for everyone.
+			await state.getByRole("button", { name: "Reopen project" }).click();
+			await hannah.waitForSelector("[data-view='container'][data-container-status='done']", { timeout: 60_000 });
+			await specEditor(hannah).locator(".paper-doc h1").filter({ hasText: TITLE_A }).waitFor(T);
+			expect(await specEditor(hannah).innerText()).toContain("Typed by Alex in the spec.");
+			await row(alex, slugA).waitFor(T);
+			await fit(alex);
+			// Back as a row; reopening puts no frame on the canvas either.
+			expect(await projectFrames(alex).count()).toBe(0);
+			for (const page of pages()) await until("nothing is listed as closed", () => closedCount(page), (n) => n === 0);
+			expect((await containerOf(idA)).closedAt).toBeNull();
+		}),
+		120_000,
+	);
+
+	test(
+		"Delete… in the sidebar row's menu deletes a project for good, after a confirm that points at closing; a chat log that was put on the canvas stays, and the address says the project is gone",
+		journey("spec-delete", pages, async () => {
+			await backToCanvas(hannah);
+			await row(alex, slugA).hover();
+			await row(alex, slugA).getByRole("button", { name: `Actions for ${TITLE_A}` }).click();
+			await alex.getByRole("menu", { name: `Actions for ${TITLE_A}` }).getByRole("menuitem", { name: "Delete…" }).click();
+			const confirm = alex.locator("[role='dialog']").filter({ hasText: `Delete project "${TITLE_A}"?` });
+			await confirm.waitFor(T);
+			expect(await confirm.innerText()).toContain("This cannot be undone");
+			expect(await confirm.innerText()).toContain("To keep it, close it instead");
+			await confirm.getByRole("button", { name: "Delete project" }).click();
+			await toast(alex, `Deleted project "${TITLE_A}"`).waitFor(T);
+			for (const page of pages()) {
+				await until("the row goes", () => row(page, slugA).count(), (n) => n === 0);
+				expect(await projectFrames(page).count()).toBe(0);
+				// Deleted is not closed: nothing to reopen.
+				expect(await closedCount(page)).toBe(0);
+			}
+			// Its chat log stays on the canvas, marked as deleted, with its messages.
+			await fit(alex);
+			const log = chatLogBlock(alex, TITLE_A);
+			await log.waitFor(T);
+			const text = await until("the chat log's count and deleted mark", () => log.innerText(), (t) => /[1-9]\d* msgs/.test(t) && t.includes("deleted"));
+			expect(text).not.toContain("No messages yet");
+			// Its address now says so.
+			await hannah.goto(`${wsUrl}/c/${slugA}`, { waitUntil: "domcontentloaded" });
+			await hannah.locator("[data-container-state='missing']").filter({ hasText: "This project does not exist (it may have been deleted)" }).waitFor(T);
+			await hannah.getByRole("link", { name: "Back to the workspace" }).click();
+			await hannah.waitForSelector(CANVAS_READY, T);
+			expect((await fetch(`${e2e.apiUrl}/v1/containers/${idA}`, { headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex } })).status).toBe(404);
+		}),
+		90_000,
+	);
+});
+
+describe("the other ways a project can go", () => {
+	test(
+		"Stop while the agent works returns the project to Draft",
+		journey("spec-stop", pages, async () => {
+			const created = await createContainer("Slow task", "A task that takes a while, to try Stop.");
+			idB = created.id;
+			slugB = created.slug;
+			await until("the second spec draft", () => containerOf(idB), (c) => c.status === "draft");
+			await openContainer(alex, slugB);
+			await specEditor(alex).locator(".paper-doc h1").waitFor(T);
+			await addSpecLine(alex, "@@sleep 20000");
+			await specAction(alex, "Start working →").click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='ready'][data-container-agent='running']", T);
+			await alex.locator("[data-spec-actions]").filter({ hasText: "Agent working" }).waitFor(T);
+			expect(await stage(alex)).toContain("Working");
+			expect(await row(alex, slugB).innerText()).toContain("WORKING");
+			expect(await alex.locator("[data-view='container']").innerText()).toContain("agent running");
+
+			// The bottom panel has a terminal tab for each container next to the workspace's.
+			await alex.locator("[data-view='container']").getByRole("button", { name: "Terminal" }).click();
+			const tabs = alex.locator("[data-panel='terminal'] [role='tablist'][aria-label='Terminals'] [role='tab']");
+			await until("terminal tabs", () => tabs.allInnerTexts(), (names) => names.includes("workspace") && names.includes(slugB));
+			expect(await alex.locator("[data-panel='terminal'] [role='tab'][aria-selected='true']").innerText()).toBe(slugB);
+			await alex.locator(`[data-terminal='${slugB}'] .xterm-rows`).waitFor(T);
+			await alex.locator("[data-panel='terminal'] [aria-label='Close panel']").click();
+
+			// It really is a long turn: still running after all that.
+			const midway = await containerOf(idB);
+			expect([midway.status, midway.agentState, midway.error]).toEqual(["ready", "running", null]);
+			await specAction(alex, "Stop").click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
+			await specAction(alex, "Start working →").waitFor(T);
+			expect(await stage(alex)).toContain("Draft");
+			expect(await row(alex, slugB).innerText()).toContain("DRAFT");
+			const stopped = await containerOf(idB);
+			expect(stopped.status).toBe("draft");
+			expect(stopped.agentState).not.toBe("running");
+		}),
+		90_000,
+	);
+
+	test(
+		"a question the agent asks while drafting is answered from the chat, and the spec gets written",
+		journey("spec-question", pages, async () => {
+			const asking = await createContainer("Asking task", "Pick the table.\n@@ask Which table holds assets?|assets|files");
+			await until("the question", () => containerOf(asking.id), (c) => c.status === "creating" && c.agentState === "awaiting_input");
+			await openContainer(alex, asking.slug);
+			const pane = alex.locator("[data-spec-pane]");
+			await pane.filter({ hasText: "The agent has a question" }).waitFor(T);
+			expect(await pane.innerText()).toContain("Reply in the chat");
+			expect(await alex.locator("[data-view='container']").innerText()).toContain("NEEDS INPUT");
+			expect(await row(alex, asking.slug).innerText()).toContain("needs input");
+			expect(await pane.getByRole("button", { name: "Start working →" }).count()).toBe(0);
+
+			// The chat beside it is the container's, with the question as a form.
+			await alex.waitForSelector(`[data-sidebar='right'][data-chat-id='${asking.chatId}']`, T);
+			expect(await alex.locator("[data-chat-scope]").innerText()).toContain("Asking task");
+			const card = alex.locator("[data-sidebar='right'] [data-chat-questions='open']");
+			await card.waitFor(T);
+			expect(await card.innerText()).toContain("Which table holds assets?");
+			await card.locator("[role='radio'] >> text=assets").click();
+			await card.locator("button:text-is('Submit')").click();
+			await alex.waitForSelector("[data-sidebar='right'] [data-chat-message='user'] >> text=**Which table holds assets?**", T);
+
+			// With the answer the agent finishes the draft.
+			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", { timeout: 30_000 });
+			await specEditor(alex).locator(".paper-doc h1").waitFor(T);
+			expect(await specEditor(alex).innerText()).toContain("Acceptance criteria");
+			await specAction(alex, "Start working →").waitFor(T);
+			await until("the row says DRAFT", () => row(alex, asking.slug).innerText(), (t) => t.includes("DRAFT") && !t.includes("needs input"));
+			const answered = await containerOf(asking.id);
+			expect(answered.status).toBe("draft");
+			expect(answered.agentState).not.toBe("awaiting_input");
+			await e2e.api("alex", `/v1/containers/${asking.id}?force=true`, { method: "DELETE" });
+			await until("its row goes", () => row(alex, asking.slug).count(), (n) => n === 0);
+		}),
+		90_000,
+	);
+
+	test(
+		"a draft that fails says why and can still be started; a run that fails offers Resume and Back to draft",
+		journey("spec-failures", pages, async () => {
+			const failing = await createContainer("Failing draft", "Draft this.\n@@fail The model is overloaded");
+			await until("the failed draft", () => containerOf(failing.id), (c) => c.status === "draft" && c.agentState === "error");
+			await openContainer(alex, failing.slug);
+			const pane = alex.locator("[data-spec-pane]");
+			await pane.filter({ hasText: "The agent stopped before the spec was finished" }).waitFor(T);
+			expect(await pane.innerText()).toContain("The model is overloaded");
+			await specAction(alex, "Start working →").waitFor(T);
+
+			// A run that fails leaves the container in Working with the error and a way on.
+			await specEditor(alex).locator(".ProseMirror").click();
+			await alex.keyboard.type("@@fail The tests could not be run");
+			await until("spec.md on the runner has the line", specFiles, (files) => files.some((f) => f.includes("@@fail The tests could not be run")), 15_000);
+			await specAction(alex, "Start working →").click();
+			const stopped = alex.locator("[data-spec-stopped]");
+			await stopped.waitFor(T);
+			expect(await stopped.innerText()).toContain("The tests could not be run");
+			await stopped.getByRole("button", { name: "Resume →" }).waitFor(T);
+			await stopped.getByRole("button", { name: "Back to draft" }).click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
+			await e2e.api("alex", `/v1/containers/${failing.id}?force=true`, { method: "DELETE" });
+			await until("its row goes", () => row(alex, failing.slug).count(), (n) => n === 0);
+		}),
+		90_000,
+	);
+
+	test(
+		"closing or deleting a project with work that is not on GitHub is refused first, with Close anyway / Delete anyway",
+		journey("spec-delete-unpushed", pages, async () => {
+			const seeded = e2e.seeded.container!;
+			const work = async () => {
+				await e2e.api("alex", `/v1/containers/${seeded.id}/start`, { json: {} });
+				await until("the agent is at work", () => containerOf(seeded.id), (c) => c.status === "ready" || c.status === "done");
+			};
+			await work();
+			await finishedWithCommit(seeded.id);
+			await backToCanvas(alex);
+			await fit(alex);
+			// Closing would drop the same work with the worktree: it is refused first too, with Close anyway.
+			await row(alex, seeded.slug).hover();
+			await row(alex, seeded.slug).getByRole("button", { name: "Actions for Bulk select for assets" }).click();
+			await alex.getByRole("menu", { name: "Actions for Bulk select for assets" }).getByRole("menuitem", { name: "Close project" }).click();
+			const closing = alex.locator("[role='dialog']").filter({ hasText: 'Close project "Bulk select for assets"?' });
+			await closing.waitFor(T);
+			// The confirm says so up front, in one line under the two sentences.
+			expect(await closing.innerText()).toContain("has work that is not on GitHub yet");
+			await closing.getByRole("button", { name: "Close project" }).click();
+			await closing.getByRole("button", { name: "Close anyway" }).waitFor(T);
+			expect(await closing.innerText()).toContain("not on GitHub");
+			expect(await row(alex, seeded.slug).count()).toBe(1);
+			expect((await containerOf(seeded.id)).closedAt).toBeNull();
+			await closing.getByRole("button", { name: "Cancel" }).click();
+			await closing.waitFor({ state: "detached", ...T });
+
+			await row(alex, seeded.slug).hover();
+			await row(alex, seeded.slug).getByRole("button", { name: "Actions for Bulk select for assets" }).click();
+			await alex.getByRole("menu", { name: "Actions for Bulk select for assets" }).getByRole("menuitem", { name: "Delete…" }).click();
+			const confirm = alex.locator("[role='dialog']").filter({ hasText: 'Delete project "Bulk select for assets"?' });
+			await confirm.getByRole("button", { name: "Delete project" }).click();
+			await confirm.getByRole("button", { name: "Delete anyway" }).waitFor(T);
+			expect(await confirm.innerText()).toContain("not on GitHub");
+			expect(await row(alex, seeded.slug).count()).toBe(1);
+			expect((await containerOf(seeded.id)).status).toBe("done");
+			await confirm.getByRole("button", { name: "Delete anyway" }).click();
+			await until("the forced delete", () => row(alex, seeded.slug).count(), (n) => n === 0);
+			expect(await projectFrames(alex).count()).toBe(0);
+		}),
+		120_000,
+	);
+
+	test(
+		"a viewer sees the project and watches the agent, with no Start, Stop, Close, Delete or rename",
+		journey("spec-viewer", pages, async () => {
+			await setRole(e2e, "hannah", "viewer");
+			await hannah.goto(`${wsUrl}/c/${slugB}`, { waitUntil: "domcontentloaded" });
+			await specEditor(hannah).locator(".paper-doc h1").waitFor(T);
+			const view = hannah.locator("[data-view='container']");
+			const text = await view.innerText();
+			expect(text).toContain("Slow task");
+			expect(text).toContain("DRAFT");
+			expect(await specEditor(hannah).locator(".ProseMirror").getAttribute("contenteditable")).toBe("false");
+			for (const label of ["Start working →", "Discard", "Stop", "Close project", "More actions", "Project menu", "Push changes", "Continue working"]) expect(await view.getByRole("button", { name: label }).count()).toBe(0);
+			expect(await hannah.locator("input[aria-label='Project title']").count()).toBe(0);
+			// Nor may a viewer put the chat log on the canvas, or reach a row's menu.
+			expect(await hannah.locator("[data-chat-log-button]").count()).toBe(0);
+			expect(await row(hannah, slugB).getByRole("button").count()).toBe(1);
+
+			// While the agent works the viewer watches, without a Stop.
+			await e2e.api("alex", `/v1/containers/${idB}/start`, { json: {} });
+			await hannah.waitForSelector("[data-view='container'][data-container-status='ready']", T);
+			await hannah.locator("[data-spec-actions]").filter({ hasText: "Agent working" }).waitFor(T);
+			expect(await view.getByRole("button", { name: "Stop" }).count()).toBe(0);
+			await e2e.api("alex", `/v1/containers/${idB}/stop`, { json: {} });
+			await hannah.waitForSelector("[data-view='container'][data-container-status='draft']", T);
+
+			// On the workspace canvas the project's row offers a viewer no actions (no Close, no Delete), a block cannot be linked into a project, and Create spec is off.
+			await backToCanvas(hannah);
+			await fit(hannah);
+			await row(hannah, slugB).hover();
+			expect(await row(hannah, slugB).getByRole("button", { name: /^(Actions for|Close project|Stop agent)/ }).count()).toBe(0);
+			await note(hannah, "Open questions").first().click({ position: { x: 120, y: 10 } });
+			const actions = hannah.locator("[aria-label='Block actions']");
+			await actions.waitFor(T);
+			expect(await actions.getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI"]);
+			expect(await hannah.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
+			expect(await hannah.locator("[data-canvas-layer] button[data-block-badge]").count()).toBe(0);
+			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
+			// The API agrees.
+			for (const path of [`/v1/containers/${idB}/start`, `/v1/containers/${idB}/stop`]) {
+				const res = await fetch(`${e2e.apiUrl}${path}`, { method: "POST", headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.hannah, "content-type": "application/json" }, body: "{}" });
+				expect([403, 404]).toContain(res.status);
+			}
+		}),
+		90_000,
+	);
+});
+
+describe("a spec from the whole canvas, and the chat that opens when the agent starts", () => {
+	interface Meta {
+		id: string;
+		type: string;
+		parent?: string;
+	}
+	/** The blocks the runner keeps for a canvas: the workspace home's, or a container directory's. */
+	const blocksIn = (dir: string): Meta[] => [...new Glob("*.json").scanSync({ cwd: join(dir, ".yard", "canvas"), absolute: true, dot: true })].map((file) => JSON.parse(readFileSync(file, "utf8")) as Meta);
+	const containerDir = (slug: string) => {
+		const spec = [...new Glob(`**/${slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0];
+		if (!spec) throw new Error(`no directory for the container ${slug}`);
+		return dirname(spec);
+	};
+	const chat = (page: Page) => page.locator("[data-sidebar='right']");
+	const hideChat = async (page: Page) => {
+		await chat(page).locator("[data-chat-header]").getByRole("button", { name: "Hide chat" }).click();
+		await chat(page).waitFor({ state: "detached", ...T });
+	};
+	let slugC = "";
+	let created: Ctr;
+
+	test(
+		"with nothing selected Create spec takes the whole canvas: every block that can be context is linked, and the chat opens on the new container",
+		journey("spec-whole-canvas", pages, async () => {
+			await backToCanvas(alex);
+			const head = alex.getByText(/^WHOLE CANVAS · \d+ BLOCKS?$/);
+			await head.waitFor(T);
+			const total = Number((await head.innerText()).match(/\d+/)![0]);
+			expect(total).toBeGreaterThan(3);
+			// The chat is closed, to see it open by itself.
+			await hideChat(alex);
+
+			await alex.getByRole("button", { name: "Create spec →" }).click();
+			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
+			await dialog.locator("[data-spec-context='canvas']").waitFor(T);
+			const text = await dialog.innerText();
+			expect(text).toContain(`CONTEXT · WHOLE CANVAS · ${total} BLOCKS`);
+			expect(text).toContain("every block on the canvas is linked as context");
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(total);
+			await dialog.locator("textarea").fill("Whole canvas task. Use everything on the canvas.");
+			await dialog.getByRole("button", { name: "Create project" }).click();
+			await alex.waitForURL(/\/c\/whole-canvas-task[^/?]*$/, T);
+			slugC = new URL(alex.url()).pathname.split("/").pop()!;
+			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
+
+			// The agent is drafting: the chat came back by itself, on this container's conversation.
+			await alex.locator(`[data-sidebar='right'][data-chat-id='${created.chatId}']`).waitFor(T);
+			expect(await alex.locator("[data-chat-scope]").innerText()).toContain("project agent");
+			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
+
+			// On the runner: everything on the workspace canvas that can be context (a context with what is in it) is in the container.
+			const dir = containerDir(slugC);
+			const workspace = blocksIn(dirname(dir));
+			const contextual = workspace.filter((block) => !block.parent && !["container", "setup", "chatlog"].includes(block.type));
+			expect(contextual.length).toBe(total);
+			const wanted = [...contextual, ...workspace.filter((block) => block.parent && contextual.some((top) => top.id === block.parent))].map((block) => block.id).sort();
+			expect(wanted.length).toBeGreaterThan(total);
+			const linked = await until("the container's blocks", () => blocksIn(dir).map((block) => block.id).sort(), (ids) => ids.length >= wanted.length);
+			expect(linked).toEqual(wanted);
+			// And on its canvas: one card for each.
+			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
+			await fit(alex, "[data-container-canvas]");
+			await until("a card for every block", () => top(alex, CTR_CANVAS).count(), (n) => n === total);
+		}),
+		90_000,
+	);
+
+	test(
+		"Start opens the chat for the person who pressed it, once: closed again it stays closed, it does not open for anyone watching, and a phone shows activity on Show chat instead",
+		journey("spec-chat-opens", pages, async () => {
+			// Someone else is watching the container with their chat closed.
+			await hannah.goto(`${wsUrl}/c/${slugC}`, { waitUntil: "domcontentloaded" });
+			await specEditor(hannah).locator(".paper-doc h1").waitFor(T);
+			await hideChat(hannah);
+			// A turn long enough to look at: the line is written to spec.md the way an agent would, and shows in the editor once it is in the document.
+			appendFileSync(join(containerDir(slugC), "spec.md"), "\n@@sleep 20000\n");
+			await specEditor(alex).filter({ hasText: "@@sleep 20000" }).waitFor(T);
+			await hideChat(alex);
+
+			// From a phone the chat would lie over the spec: it stays closed, and the button that opens it says the agent is working.
+			const phone = await e2e.open("alex", `/:org/w/:workspace/c/${slugC}`, { width: 390, height: 844 });
+			try {
+				await specAction(phone, "Start working →").click();
+				await phone.waitForSelector("[data-view='container'][data-container-agent='running']", T);
+				await phone.locator("[data-content] [data-sidebar-toggle='right'][data-activity='running']").waitFor(T);
+				expect(await chat(phone).count()).toBe(0);
+				// Their other window did not press Start: nothing opens there, or for the person watching.
+				await alex.waitForSelector("[data-view='container'][data-container-agent='running']", T);
+				await alex.locator("[data-content] [data-sidebar-toggle='right'][data-activity='running']").waitFor(T);
+				expect(await chat(alex).count()).toBe(0);
+				await hannah.waitForSelector("[data-view='container'][data-container-agent='running']", T);
+				expect(await chat(hannah).count()).toBe(0);
+				// On the phone the button opens the chat over the page, with the turn in it.
+				await phone.getByRole("button", { name: "Show chat" }).click();
+				await phone.locator(`[data-sidebar='right'][data-chat-id='${created.chatId}'][data-chat-status='running']`).waitFor(T);
+			} finally {
+				await phone.context().close();
+			}
+			await specAction(alex, "Stop").click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
+			await alex.locator("[data-content] [data-sidebar-toggle='right']:not([data-activity])").waitFor(T);
+
+			// On a wide window Start brings the chat back, showing this container's agent at work.
+			await specAction(alex, "Start working →").click();
+			await alex.locator(`[data-sidebar='right'][data-chat-id='${created.chatId}']`).waitFor(T);
+			await alex.waitForSelector("[data-view='container'][data-container-agent='running']", T);
+			// Closed while the agent is still at it, it is not forced open again.
+			await hideChat(alex);
+			await alex.locator("[data-spec-actions]").filter({ hasText: "Agent working" }).waitFor(T);
+			expect((await containerOf(created.id)).agentState).toBe("running");
+			expect(await chat(alex).count()).toBe(0);
+			expect(await chat(hannah).count()).toBe(0);
+			await specAction(alex, "Stop").click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
+			expect(await chat(alex).count()).toBe(0);
+
+			// Both get their chat back from the button at the edge of the view.
+			for (const page of [alex, hannah]) {
+				await page.locator("[data-content]").getByRole("button", { name: "Show chat" }).click();
+				await chat(page).waitFor(T);
+			}
+		}),
+		120_000,
+	);
+});
+
+describe("the spec is a block editor that points at the canvas", () => {
+	const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFUlEQVR4nGP8z8Dwn4EIwESMolGFAGzbAhHVVrBXAAAAAElFTkSuQmCC";
+	const doc = (page: Page) => specEditor(page).locator(".ProseMirror");
+	/** The blocks of the spec, top to bottom, as short strings: `h2:Goal`, `image:sketch.png`. */
+	const outline = (page: Page) =>
+		doc(page).evaluate((el) =>
+			[...el.children]
+				.map((child) => {
+					const reference = (child as HTMLElement).dataset.reference;
+					if (reference) return `${reference}:${child.textContent?.trim().split("\n")[0]?.slice(0, 24)}`;
+					const tag = child.tagName.toLowerCase();
+					return `${child.getAttribute("data-type") === "taskList" ? "todo" : tag}:${child.textContent?.trim().slice(0, 24)}`;
+				})
+				.filter((line) => line !== "p:"),
+		);
+	const specOf = async (slug: string) => {
+		const files = [...new Glob(`**/${slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })];
+		return files[0] ? Bun.file(files[0]).text().catch(() => "") : "";
+	};
+	const loaded = (image: Locator) => image.evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0);
+	/** The handle of the block the pointer is over. */
+	async function handleOf(page: Page, target: Locator): Promise<{ x: number; y: number }> {
+		const box = await boxOf(target);
+		const at = { x: box.x + Math.min(box.width / 2, 60), y: box.y + Math.min(box.height / 2, 9) };
+		await page.mouse.move(at.x + 3, at.y + 1);
+		await page.mouse.move(at.x, at.y);
+		return until(
+			"the handle is beside the block",
+			async () => {
+				const grip = await specEditor(page).locator("[data-block-handle]").boundingBox();
+				return grip && grip.y + grip.height > box.y - 2 && grip.y < box.y + Math.max(box.height, 20) ? { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 } : null;
+			},
+			(grip) => grip !== null,
+		) as Promise<{ x: number; y: number }>;
+	}
+	/** Puts the caret in a new empty line at the end of the spec. */
+	async function newLine(page: Page) {
+		// The end of a long spec is below the fold of its pane.
+		await doc(page).evaluate((el) => {
+			for (let box = el.parentElement; box; box = box.parentElement) if (box.scrollHeight > box.clientHeight + 1) box.scrollTop = box.scrollHeight;
+		});
+		await caretToEnd(page, doc(page));
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("Enter");
+	}
+
+	let slug = "";
+	let briefId = "";
+	/** The id of a note on the workspace canvas, by its title, as the runner has it. */
+	async function idOfWorkspaceNote(title: string): Promise<string> {
+		for (const path of new Glob("**/canvas/blk_*.md").scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })) {
+			if ((await Bun.file(path).text().catch(() => "")).includes(title)) return path.split("/").pop()!.replace(/\.md$/, "");
+		}
+		throw new Error(`no note called "${title}" on the runner`);
+	}
+
+	test(
+		"blocks of the spec are reordered by their handle; the runner's spec.md follows",
+		journey("spec-blocks-reorder", pages, async () => {
+			await setRole(e2e, "hannah", "editor");
+			briefId = e2e.seeded.blocks!.brief;
+			const created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, {
+				json: { title: "Spec with references", instructions: "Spec with references. Point at the sketch and the repository.", blockIds: [briefId], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] },
+			});
+			slug = created.slug;
+			await until("the spec is drafted", () => containerOf(created.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			await alex.goto(`${wsUrl}/c/${slug}`, { waitUntil: "domcontentloaded" });
+			await doc(alex).locator("h1").waitFor(T);
+			const before = await outline(alex);
+			expect(before.slice(0, 3).map((line) => line.split(":")[0])).toEqual(["h1", "h2", "p"]);
+
+			// The Goal heading is dragged by its handle to below its paragraph: a line shows where it will go.
+			const grip = await handleOf(alex, doc(alex).locator("h2").first());
+			const paragraph = await boxOf(doc(alex).locator(":scope > p").first());
+			await alex.mouse.move(grip.x, grip.y);
+			await alex.mouse.down();
+			await alex.mouse.move(grip.x + 4, grip.y + 6, { steps: 2 });
+			await alex.mouse.move(paragraph.x + 60, paragraph.y + paragraph.height - 2, { steps: 10 });
+			await specEditor(alex).locator("[data-drop-line]").waitFor(T);
+			await alex.locator("[data-block-ghost]").waitFor(T);
+			await alex.mouse.up();
+			const want = [before[0]!, before[2]!, before[1]!, ...before.slice(3)];
+			await until("the heading is below its paragraph", () => outline(alex), (got) => JSON.stringify(got) === JSON.stringify(want));
+			expect(await specEditor(alex).locator("[data-drop-line]").count()).toBe(0);
+			await until("spec.md on the runner has the new order", () => specOf(slug), (text) => /^# .+\n\n(?!## Goal).+\n\n## Goal\n/.test(text), 15_000);
+
+			// The menu on the handle moves it back.
+			const again = await handleOf(alex, doc(alex).locator("h2").first());
+			await alex.mouse.click(again.x, again.y);
+			const menu = alex.getByRole("menu", { name: "Block options" });
+			await menu.getByRole("menuitem", { name: "Move up" }).click();
+			await until("the heading is back above its paragraph", () => outline(alex), (got) => JSON.stringify(got) === JSON.stringify(before));
+			// The spec's menu offers what a block editor does, and what a spec adds to it.
+			const third = await handleOf(alex, doc(alex).locator("h2").first());
+			await alex.mouse.click(third.x, third.y);
+			await menu.getByRole("menuitem", { name: "Duplicate" }).waitFor(T);
+			const items = await menu.getByRole("menuitem").allInnerTexts();
+			for (const label of ["Duplicate", "Move up", "Move down", "Delete", "Reference a block below…", "Mention a repository below…"]) expect(items.some((item) => item.includes(label))).toBe(true);
+			expect(items.some((item) => item.startsWith("Turn into"))).toBe(true);
+			await alex.keyboard.press("Escape");
+			await menu.waitFor({ state: "detached", timeout: 5000 });
+		}),
+		120_000,
+	);
+
+	test(
+		"an image dragged from the canvas into the spec is referenced, not moved; spec.md has the reference and it survives a reload",
+		journey("spec-reference-drag", pages, async () => {
+			// A picture on the container's canvas.
+			await alex.locator("[data-container-canvas] input[data-canvas-upload]").setInputFiles({ name: "grid-sketch.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") });
+			const image = top(alex, CTR_CANVAS).filter({ has: alex.locator("img[alt='grid-sketch.png']") });
+			await image.waitFor(T);
+			await until("the picture is uploaded", () => loaded(image.locator("img")), (width) => width > 0, 15_000);
+			await fit(alex, "[data-container-canvas]");
+			const blocksBefore = await top(alex, CTR_CANVAS).count();
+			const idOfImage = await image.getAttribute("data-bid");
+			const placeBefore = await image.evaluate((el) => `${(el as HTMLElement).style.left},${(el as HTMLElement).style.top}`);
+
+			// Dragged over the spec: the drop line shows between two blocks; let go, a reference is there.
+			const from = await boxOf(image);
+			const target = await boxOf(doc(alex).locator("h2").nth(1));
+			const start = { x: from.x + from.width - 30, y: from.y + 14 };
+			await alex.mouse.move(start.x, start.y);
+			await alex.mouse.down();
+			await alex.mouse.move(start.x + 6, start.y + 6, { steps: 2 });
+			await alex.mouse.move(target.x + 80, target.y - 4, { steps: 14 });
+			await specEditor(alex).locator("[data-drop-line]").waitFor(T);
+			await alex.mouse.up();
+
+			const card = doc(alex).locator(":scope > [data-reference='image']");
+			await card.waitFor(T);
+			expect(await card.getAttribute("data-target")).toMatch(/^uploads\/.*grid-sketch\.png$/);
+			await until("the reference shows the picture", () => loaded(card.locator("img")), (width) => width > 0, 15_000);
+			const lines = await outline(alex);
+			const at = lines.findIndex((line) => line.startsWith("image:"));
+			expect(lines[at + 1]).toMatch(/^h2:/);
+			expect(await specEditor(alex).locator("[data-drop-line]").count()).toBe(0);
+			await toast(alex, "It stays on the canvas").waitFor(T);
+
+			// The block is still on the canvas, where it was.
+			expect(await top(alex, CTR_CANVAS).count()).toBe(blocksBefore);
+			await until("the block is back in its place", () => alex.locator(`${CTR_CANVAS} > [data-bid="${idOfImage}"]`).evaluate((el) => `${(el as HTMLElement).style.left},${(el as HTMLElement).style.top}`), (place) => place === placeBefore);
+
+			// The agent reads the reference as a line of plain text.
+			const path = (await card.getAttribute("data-target"))!;
+			const line = `[[image:${path}]](grid-sketch.png)`;
+			await until("spec.md on the runner has the reference line", () => specOf(slug), (text) => text.split("\n").includes(line), 15_000);
+
+			// A note is referenced by its id and shows its kind and title; pressing it opens the note.
+			const noteBlock = alex.locator(`${CTR_CANVAS} > [data-bid="${briefId}"]`);
+			const noteBox = await boxOf(noteBlock);
+			const below = await boxOf(card);
+			await alex.mouse.move(noteBox.x + noteBox.width - 30, noteBox.y + 14);
+			await alex.mouse.down();
+			await alex.mouse.move(noteBox.x + noteBox.width - 24, noteBox.y + 20, { steps: 2 });
+			await alex.mouse.move(below.x + 80, below.y + below.height + 3, { steps: 14 });
+			await specEditor(alex).locator("[data-drop-line]").waitFor(T);
+			await alex.mouse.up();
+			const noteCard = doc(alex).locator(`:scope > [data-reference='block'][data-target='${briefId}']`);
+			await noteCard.waitFor(T);
+			expect(await noteCard.innerText()).toContain("Bulk select in the asset library");
+			expect(await noteCard.innerText()).toContain("NOTE");
+			expect(await noteBlock.count()).toBe(1);
+			await until("spec.md has the block reference", () => specOf(slug), (text) => text.includes(`[[block:${briefId}]](Bulk select in the asset library)`), 15_000);
+			await noteCard.locator("[data-reference-card]").click();
+			await alex.locator("[data-container-canvas] [data-expand-pane] [data-expand-close]").first().waitFor(T);
+			await alex.keyboard.press("Escape");
+
+			// After a reload both are still references, and the picture still shows.
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await doc(alex).locator(":scope > [data-reference='image']").waitFor(T);
+			await until("the picture shows after the reload", () => loaded(doc(alex).locator(":scope > [data-reference='image'] img")), (width) => width > 0, 15_000);
+			expect(await doc(alex).locator(`:scope > [data-reference='block'][data-target='${briefId}']`).innerText()).toContain("Bulk select in the asset library");
+			expect(await alex.locator(`${CTR_CANVAS} > [data-bid="${idOfImage}"]`).count()).toBe(1);
+		}),
+		120_000,
+	);
+
+	test(
+		"a repository is mentioned from the slash menu and a block with @; a dropped file is uploaded and referenced; a workspace block is linked when referenced; a reference whose block is gone says so",
+		journey("spec-reference-mention", pages, async () => {
+			await newLine(alex);
+			await alex.keyboard.type("/mention");
+			const slash = alex.locator("[data-slash-menu]");
+			await slash.getByRole("option", { name: "Mention a repository…" }).waitFor(T);
+			await alex.keyboard.press("Enter");
+			const picker = alex.locator("[data-reference-menu='repo']");
+			await picker.getByRole("option", { name: /northport\/atlas/ }).waitFor(T);
+			await alex.keyboard.type("atl");
+			await alex.keyboard.press("Enter");
+			const mention = doc(alex).locator("p [data-reference='repo'][data-target='atlas']");
+			await mention.waitFor(T);
+			expect(await mention.innerText()).toContain("northport/atlas");
+			// The caret is after it: the sentence goes on.
+			await alex.keyboard.type("gets the bar, as in @");
+			const any = alex.locator("[data-reference-menu='any']");
+			await any.getByRole("option", { name: /Bulk select in the asset library/ }).waitFor(T);
+			await alex.keyboard.type("Bulk select in");
+			await alex.keyboard.press("Enter");
+			await doc(alex).locator(`p [data-reference='block'][data-target='${briefId}']`).waitFor(T);
+			await alex.keyboard.type("for now.");
+			const line = `[[repo:atlas]](northport/atlas) gets the bar, as in [[block:${briefId}]](Bulk select in the asset library) for now.`;
+			await until("spec.md has the sentence with both mentions", () => specOf(slug), (text) => text.split("\n").includes(line), 15_000);
+
+			// A file dragged in from the desktop is uploaded into the container and referenced where the line was.
+			const heading = await boxOf(doc(alex).locator("h2").first());
+			await alex.evaluate(
+				async ({ x, y }) => {
+					const data = new DataTransfer();
+					data.items.add(new File(["a,b\n1,2\n"], "export.csv", { type: "text/csv" }));
+					const target = document.elementFromPoint(x, y)!;
+					if (!target.closest("[data-spec-editor]")) throw new Error("the drop point is not on the spec");
+					const init = { dataTransfer: data, clientX: x, clientY: y, bubbles: true, cancelable: true };
+					target.dispatchEvent(new DragEvent("dragenter", init));
+					target.dispatchEvent(new DragEvent("dragover", init));
+					await new Promise((r) => requestAnimationFrame(() => r(null)));
+					if (!document.querySelector("[data-spec-editor] [data-drop-line]")) throw new Error("no drop line while files are over the spec");
+					target.dispatchEvent(new DragEvent("drop", init));
+				},
+				{ x: heading.x + 40, y: heading.y + 2 },
+			);
+			const file = doc(alex).locator(":scope > [data-reference='file']");
+			await file.waitFor(T);
+			expect(await file.getAttribute("data-target")).toMatch(/^uploads\/.*export\.csv$/);
+			expect(await file.innerText()).toMatch(/export\.csv[\s\S]*CSV · 8 B/);
+			expect((await outline(alex))[1]).toMatch(/^file:export\.csv/);
+			await until("spec.md references the uploaded file", () => specOf(slug), (text) => /^\[\[file:uploads\/[^\]]*export\.csv\]\]\(export\.csv\)$/m.test(text), 15_000);
+			const uploaded = [...new Glob(`**/${slug}/uploads/*export.csv`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })];
+			expect(uploaded.length).toBe(1);
+
+			// A block of the workspace canvas that is not in the container yet is linked when it is referenced.
+			const questions = e2e.seeded.blocks!.brief === briefId ? await idOfWorkspaceNote("Open questions") : "";
+			expect(await alex.locator(`${CTR_CANVAS} > [data-bid="${questions}"]`).count()).toBe(0);
+			const grip = await handleOf(alex, doc(alex).locator("h2").first());
+			await alex.mouse.click(grip.x, grip.y);
+			await alex.getByRole("menu", { name: "Block options" }).getByRole("menuitem", { name: "Reference a block below…" }).click();
+			const blocks = alex.locator("[data-reference-menu='block']");
+			await blocks.getByRole("combobox").fill("Open q");
+			await blocks.getByRole("option", { name: /Open questions/ }).click();
+			const linked = doc(alex).locator(`:scope > [data-reference='block'][data-target='${questions}']`);
+			await linked.waitFor(T);
+			await alex.locator(`${CTR_CANVAS} > [data-bid="${questions}"]`).waitFor(T);
+			await until("the linked note is no longer missing", () => linked.getAttribute("data-missing"), (missing) => missing === null);
+			expect(await linked.innerText()).toMatch(/Open questions[\s\S]*NOTE/);
+			await until("the runner copied the note into the container", () => [...new Glob(`**/${slug}/canvas/${questions}.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].length, (count) => count === 1, 15_000);
+
+			// Hannah sees the same chips, live.
+			await hannah.goto(`${wsUrl}/c/${slug}`, { waitUntil: "domcontentloaded" });
+			await doc(hannah).locator("p [data-reference='repo'][data-target='atlas']").waitFor(T);
+
+			// The note leaves the container: its card and its mention say it is missing, the text keeps its label.
+			await e2e.api("alex", `/v1/containers/${(await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`)).id}/links/${briefId}`, { method: "DELETE" });
+			await doc(alex).locator(`:scope > [data-reference='block'][data-target='${briefId}'][data-missing]`).waitFor(T);
+			await doc(hannah).locator(`p [data-reference='block'][data-target='${briefId}'][data-missing]`).waitFor(T);
+			expect(await doc(alex).locator(`:scope > [data-reference='block'][data-target='${briefId}']`).innerText()).toContain("Bulk select in the asset library");
+			expect(await specOf(slug)).toContain(line);
+		}),
+		120_000,
+	);
+});
+
+describe("a project without a repository, and a project started from another project's canvas", () => {
+	const filesOf = (pattern: string) => [...new Glob(pattern).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })];
+	let plain: Ctr;
+
+	test(
+		"with no repository attached the bar says so in plain words, takes the project's files into the workspace, and closes it",
+		journey("spec-no-repo", pages, async () => {
+			await setRole(e2e, "hannah", "editor");
+			await backToCanvas(hannah);
+			// The scripted agent drafts the spec and leaves a file and a folder next to it; nothing is attached to push.
+			const script = ["@@write spec.md", "# Research notes", "", "## Goal", "", "Write down what was found.", "", "## Acceptance criteria", "", "- [x] The findings are written down", "@@end", "@@write findings.md", "# Findings", "", "The grid is fine.", "@@end", "@@write data/rows.csv", "a,b", "1,2", "@@end"];
+			plain = await createContainer("Research notes", `Research notes. Write down what was found.\n${script.join("\n")}`);
+			await until("the draft", () => containerOf(plain.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			expect(plain.repos).toEqual([]);
+			await alex.goto(`${wsUrl}/c/${plain.slug}`, { waitUntil: "domcontentloaded" });
+			await specEditor(alex).locator(".paper-doc h1").filter({ hasText: "Research notes" }).waitFor(T);
+			// Before the work starts the bar already says there is no repository, instead of "0 worktrees".
+			expect(await alex.locator("[data-spec-actions]").innerText()).toContain("in this project's files · no repository attached");
+			await specAction(alex, "Start working →").click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='done']", { timeout: 60_000 });
+
+			// No dead Push / Open PRs buttons: a sentence, and the two things that make sense.
+			const bar = alex.locator("[data-done-bar='no-repo']");
+			await bar.waitFor(T);
+			expect(await bar.innerText()).toContain("No repository is attached, so there is nothing to push. What was made is in this project's files.");
+			expect(await bar.getByRole("button").allInnerTexts()).toEqual(["⋯", "Take files into the workspace…", "Close project"]);
+			expect(await bar.locator("button:disabled").count()).toBe(0);
+			expect(await bar.locator("[data-primary]").innerText()).toBe("Close project");
+			await alex.locator("[data-spec-actions]").getByRole("button", { name: "Continue working" }).waitFor(T);
+
+			// The dialog lists what the project made, not its spec, canvas or bookkeeping.
+			await specAction(alex, "Take files into the workspace…").click();
+			const dialog = alex.locator("[data-dialog='take-files']");
+			await dialog.locator("[data-take-list]").waitFor(T);
+			const entries = await dialog.locator("[data-take-entry]").evaluateAll((els) => els.map((el) => el.getAttribute("data-take-entry")));
+			expect(entries).toEqual(["data", "findings.md"]);
+			expect(await dialog.locator("[data-take-list]").getByRole("checkbox", { checked: true }).count()).toBe(2);
+			// What is taken goes on the workspace canvas too, unless that is turned off.
+			expect(await dialog.locator("[data-take-to-canvas]").getByRole("checkbox").isChecked()).toBe(true);
+			expect(await dialog.getByRole("tab", { name: "Copy" }).getAttribute("aria-selected")).toBe("true");
+			await dialog.getByRole("button", { name: "Copy 2 items" }).click();
+			await toast(alex, `Copied 2 files to ~/uploads/${plain.slug} and added them to the workspace canvas`).waitFor(T);
+			await dialog.waitFor({ state: "detached", ...T });
+			// In the workspace now, and still in the project: it was a copy.
+			await until("the files are in the workspace", () => filesOf(`**/uploads/${plain.slug}/findings.md`).length + filesOf(`**/uploads/${plain.slug}/data/rows.csv`).length, (n) => n === 2, 15_000);
+			expect(await Bun.file(filesOf(`**/uploads/${plain.slug}/findings.md`)[0]!).text()).toContain("The grid is fine.");
+			expect(filesOf(`**/${plain.slug}/findings.md`).filter((file) => !file.includes("/uploads/")).length).toBe(1);
+			// The other person, on the workspace canvas, gets a file block for each: the file and the one in the folder.
+			await fit(hannah);
+			await top(hannah).filter({ hasText: "findings.md" }).first().waitFor(T);
+			await top(hannah).filter({ hasText: "rows.csv" }).first().waitFor(T);
+
+			// Close: back on the canvas, gone for the other person, listed as closed, the workspace keeps the copies.
+			await specAction(alex, "Close project").click();
+			await alex.locator("[role='dialog']").filter({ hasText: 'Close project "Research notes"?' }).getByRole("button", { name: "Close project" }).click();
+			await alex.waitForURL(new RegExp(`/w/${e2e.seeded.workspace!.slug}$`), T);
+			await alex.waitForSelector(CANVAS_READY, T);
+			await until("the row goes for the other person", () => row(hannah, plain.slug).count(), (n) => n === 0);
+			expect(await projectFrames(hannah).count()).toBe(0);
+			await unfoldClosed(hannah);
+			await closedRow(hannah, plain.slug).waitFor(T);
+			expect(filesOf(`**/uploads/${plain.slug}/findings.md`).length).toBe(1);
+			expect(filesOf(`**/.archived/${plain.slug}/findings.md`).length).toBe(1);
+		}),
+		120_000,
+	);
+
+	test(
+		"Reopen from the Closed section brings a project back and opens it",
+		journey("spec-reopen-sidebar", pages, async () => {
+			await closedRow(hannah, plain.slug).getByRole("button", { name: "Reopen" }).click();
+			await hannah.waitForURL(new RegExp(`/c/${plain.slug}$`), { timeout: 60_000 });
+			await hannah.waitForSelector("[data-view='container'][data-container-status='done']", T);
+			await specEditor(hannah).locator(".paper-doc h1").filter({ hasText: "Research notes" }).waitFor(T);
+			await toast(hannah, 'Reopened "Research notes"').waitFor(T);
+			await row(alex, plain.slug).waitFor(T);
+			await fit(alex);
+			expect(await projectFrames(alex).count()).toBe(0);
+			// Its files came back with it.
+			expect(filesOf(`**/${plain.slug}/findings.md`).filter((file) => !file.includes("/uploads/") && !file.includes("/.archived/")).length).toBe(1);
+		}),
+		90_000,
+	);
+
+	test(
+		"Create spec on a project's own canvas starts a new project: a linked block goes by its workspace id, a block made there is copied to the workspace canvas first",
+		journey("spec-from-project", pages, async () => {
+			const brief = e2e.seeded.blocks!.brief;
+			const source = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Source project", instructions: "Source project. Collect what the next task needs.", blockIds: [brief], repos: [] } });
+			await until("the source's draft", () => containerOf(source.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			await backToCanvas(hannah);
+			await alex.goto(`${wsUrl}/c/${source.slug}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
+			const linked = alex.locator(`${CTR_CANVAS} > [data-bid="${brief}"]`);
+			await linked.waitFor(T);
+
+			// With nothing selected the bar offers everything on this canvas.
+			const bar = alex.locator("[data-project-selection-bar]");
+			await until("the bar counts the canvas", () => bar.innerText(), (t) => t.includes("WHOLE CANVAS · 1 BLOCK"));
+
+			// A note made here exists only on this project's canvas.
+			await alex.locator("[data-container-canvas] [aria-label='Canvas tools']").getByRole("button", { name: "+ Block" }).click();
+			await until("the new note", () => top(alex, CTR_CANVAS).count(), (n) => n === 2);
+			const madeHere = (await top(alex, CTR_CANVAS).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!))).find((id) => id !== brief)!;
+			const onWorkspace = (id: string) => hannah.locator(`[data-view='canvas'] [data-canvas-layer] > [data-bid="${id}"]`);
+			expect(await onWorkspace(madeHere).count()).toBe(0);
+
+			// Both selected: the bar says so, and the dialog says where the selection is from.
+			await fit(alex, "[data-container-canvas]");
+			// The new note is selected already; the linked card joins it.
+			await linked.click({ position: { x: 40, y: 12 }, modifiers: ["Shift"] });
+			await until("the bar counts the selection", () => bar.innerText(), (t) => t.includes("SELECTION · 2 BLOCKS"));
+			await bar.getByRole("button", { name: "Create spec →" }).click();
+			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
+			await dialog.locator(`[data-spec-from='${source.slug}']`).waitFor(T);
+			expect(await dialog.innerText()).toContain('Starts a new project from the canvas of "Source project"');
+			const fromNote = await dialog.locator("[data-spec-from-note]").innerText();
+			expect(fromNote).toContain('The selection is from the project "Source project".');
+			expect(fromNote).toContain("1 block was made there and is copied to the workspace canvas first");
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
+			await dialog.locator("textarea").fill("Follow-up project. Build on what the source project collected.");
+			await dialog.getByRole("button", { name: "Create project" }).click();
+			await alex.waitForURL(/\/c\/follow-up-project[^/?]*$/, T);
+			const slug = new URL(alex.url()).pathname.split("/").pop()!;
+			const created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`);
+			await until("the follow-up's draft", () => containerOf(created.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+
+			// The new project has both blocks as cards, under the ids they have on the workspace canvas.
+			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
+			await fit(alex, "[data-container-canvas]");
+			const cards = await until("both cards", () => top(alex, CTR_CANVAS).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!).sort()), (ids) => ids.length === 2);
+			expect(cards).toEqual([brief, madeHere].sort());
+			// The block made in the source project is on the workspace canvas now, for everyone, and the source project is untouched.
+			await fit(hannah);
+			await onWorkspace(madeHere).waitFor(T);
+			expect((await containerOf(source.id)).status).toBe("draft");
+			await row(alex, source.slug).waitFor(T);
+		}),
+		120_000,
+	);
+	test(
+		"a finished project still starts new ones: from its done bar (with its linked blocks), its canvas and the sidebar's + New",
+		journey("spec-new-from-done", pages, async () => {
+			const brief = e2e.seeded.blocks!.brief;
+			const script = ["@@write spec.md", "# Finished source", "", "## Goal", "", "Collect the findings.", "", "## Acceptance criteria", "", "- [x] The findings are collected", "@@end"];
+			const source = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Finished source", instructions: `Finished source. Collect the findings.\n${script.join("\n")}`, blockIds: [brief], repos: [] } });
+			await until("the source's draft", () => containerOf(source.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			await e2e.api("alex", `/v1/containers/${source.id}/start`, { json: {} });
+			await until("the source is done", () => containerOf(source.id), (c) => c.status === "done" && c.agentState !== "running", 60_000);
+			await alex.goto(`${wsUrl}/c/${source.slug}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector("[data-view='container'][data-container-status='done']", T);
+			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
+			expect(await stage(alex)).toBe("Done");
+			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
+
+			// The project page's canvas bar can still start one.
+			const bar = alex.locator("[data-project-selection-bar]");
+			await until("the bar counts the canvas", () => bar.innerText(), (t) => t.includes("WHOLE CANVAS · 1 BLOCK"));
+			expect(await bar.getByRole("button", { name: "Create spec →" }).isEnabled()).toBe(true);
+			await bar.getByRole("button", { name: "Create spec →" }).click();
+			await dialog.locator(`[data-spec-from='${source.slug}']`).waitFor(T);
+			await dialog.getByRole("button", { name: "Cancel" }).click();
+			await dialog.waitFor({ state: "detached", ...T });
+
+			// The done bar's "Start a new project…" opens the dialog with the blocks this project linked from the workspace.
+			await alex.locator("[data-spec-actions]").getByRole("button", { name: "Start a new project…" }).click();
+			await dialog.locator(`[data-spec-from='${source.slug}']`).waitFor(T);
+			expect(await dialog.innerText()).toContain("LINKED FROM THE WORKSPACE");
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(1);
+			await dialog.locator("textarea").fill("Next step project. Build on the findings.");
+			await dialog.getByRole("button", { name: "Create project" }).click();
+			await alex.waitForURL(/\/c\/next-step-project[^/?]*$/, T);
+			const next = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
+			expect(next.links).toEqual([brief]);
+			await until("its draft", () => containerOf(next.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+
+			// Back on the finished project: the sidebar's + New starts one too, from instructions alone.
+			await alex.goto(`${wsUrl}/c/${source.slug}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector("[data-view='container'][data-container-status='done']", T);
+			expect(await stage(alex)).toBe("Done");
+			await alex.locator("[data-sidebar='left']").getByRole("button", { name: "New project" }).click();
+			await dialog.waitFor(T);
+			await dialog.locator("textarea").fill("Sidebar project. Start fresh.");
+			await dialog.getByRole("button", { name: "Create project" }).click();
+			await alex.waitForURL(/\/c\/sidebar-project[^/?]*$/, T);
+			const fresh = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
+			await until("its draft", () => containerOf(fresh.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			// The finished project is untouched.
+			expect((await containerOf(source.id)).status).toBe("done");
+			for (const id of [source.id, next.id, fresh.id]) await e2e.api("alex", `/v1/containers/${id}?force=true`, { method: "DELETE" });
+		}),
+		150_000,
+	);
+
+	test(
+		"Delete forever under Closed deletes a closed project for good, after the confirm",
+		journey("spec-delete-forever", pages, async () => {
+			const doomed = await createContainer("Throwaway", "Throwaway. Nothing to keep.");
+			await until("its draft", () => containerOf(doomed.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			await backToCanvas(alex);
+			await row(alex, doomed.slug).waitFor(T);
+			await e2e.api("alex", `/v1/containers/${doomed.id}/close`, { json: {} });
+			await until("the row goes", () => row(alex, doomed.slug).count(), (n) => n === 0);
+			await unfoldClosed(alex);
+			await closedRow(alex, doomed.slug).getByRole("button", { name: "Delete forever" }).click();
+			const confirm = alex.locator("[role='dialog']").filter({ hasText: 'Delete project "Throwaway"?' });
+			await confirm.waitFor(T);
+			expect(await confirm.innerText()).toContain("This cannot be undone");
+			await confirm.getByRole("button", { name: "Delete project" }).click();
+			await toast(alex, 'Deleted project "Throwaway"').waitFor(T);
+			for (const page of pages()) await until("it leaves Closed", () => closedRow(page, doomed.slug).count(), (n) => n === 0);
+			expect((await fetch(`${e2e.apiUrl}/v1/containers/${doomed.id}`, { headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex } })).status).toBe(404);
+			expect(filesOf(`**/.archived/${doomed.slug}/spec.md`).length).toBe(0);
+		}),
+		90_000,
+	);
+});
+
+test(
+	"reading a worktree's git state does not make the agent's commits fail",
+	async () => {
+		const commits = Array.from({ length: 8 }, (_, n) => `@@write atlas/probe-${n}.md\nprobe ${n}\n@@end\n@@run cd atlas && { git add -A && git commit -q -m probe-${n}; } 2>>../git-err.txt; true`).join("\n");
+		let slug = "";
+		let reading = true;
+		const read = async () => {
+			while (reading) {
+				if (slug) await e2e.api("alex", `/v1/workspaces/${workspaceId}/git/status?scope=worktree&container=${slug}&repo=atlas`).catch(() => {});
+				else await new Promise((r) => setTimeout(r, 5));
+			}
+		};
+		const readers = [read(), read(), read()];
+		try {
+			const created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Lock probe", instructions: `Lock probe.\n${commits}`, blockIds: [], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
+			slug = created.slug;
+			await until("the scripted turn ends", () => containerOf(created.id), (c) => c.status === "draft", 60_000);
+		} finally {
+			reading = false;
+			await Promise.all(readers);
+		}
+		const refused = await Promise.all([...new Glob(`**/${slug}/git-err.txt`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].map((f) => Bun.file(f).text()));
+		expect(refused.join("")).toBe("");
+		expect((await containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`)).id)).repos[0]!.commits).toBe(8);
+	},
+	120_000,
+);
+
+test("the project journey logged no errors", () => {
+	// Refused requests (the delete that would lose work, a project that is gone or closed) are logged by the browser as failed resources.
+	expect(e2e.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+});

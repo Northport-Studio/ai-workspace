@@ -1,0 +1,75 @@
+import { boolean, index, integer, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
+import { createdAt, id, ts, updatedAt } from "./_columns.ts";
+import { user } from "./auth.ts";
+import { org } from "./org.ts";
+import { workspace } from "./workspace.ts";
+
+/** The GitHub App installed on a GitHub account, linked to one Yard organization. */
+export const githubInstallation = pgTable(
+	"github_installation",
+	{
+		id: id("ghi"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		installationId: integer("installation_id").notNull().unique(),
+		accountLogin: text("account_login").notNull(),
+		accountType: text("account_type").notNull().default("Organization"),
+		suspendedAt: ts("suspended_at"),
+		createdAt: createdAt(),
+	},
+	(t) => [index("github_installation_org_idx").on(t.orgId)],
+);
+
+/** Who a Yard user is on GitHub. Their tokens are sealed in `secret` (scope user, name `github`). */
+export const githubIdentity = pgTable("github_identity", {
+	userId: text("user_id")
+		.primaryKey()
+		.references(() => user.id, { onDelete: "cascade" }),
+	kind: text("kind", { enum: ["app", "pat"] }).notNull(),
+	githubId: integer("github_id").notNull(),
+	login: text("login").notNull(),
+	name: text("name"),
+	/** Git author email for this person's commits. */
+	email: text("email").notNull(),
+	updatedAt: updatedAt(),
+});
+
+export const repo = pgTable(
+	"repo",
+	{
+		id: id("rpo"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		/** Directory name under `~/repos`; unique within the org. */
+		slug: text("slug").notNull(),
+		fullName: text("full_name").notNull(),
+		cloneUrl: text("clone_url").notNull(),
+		description: text("description"),
+		private: boolean("private").notNull().default(true),
+		defaultBranch: text("default_branch").notNull().default("main"),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [unique("repo_org_full_name").on(t.orgId, t.fullName), unique("repo_org_slug").on(t.orgId, t.slug)],
+);
+
+export const workspaceRepo = pgTable(
+	"workspace_repo",
+	{
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		repoId: text("repo_id")
+			.notNull()
+			.references(() => repo.id, { onDelete: "cascade" }),
+		status: text("status", { enum: ["cloning", "ready", "error"] }).notNull().default("cloning"),
+		error: text("error"),
+		head: text("head"),
+		/** The branch this workspace reads the repository at and starts projects from. Null: the repository's default. */
+		branch: text("branch"),
+		createdAt: createdAt(),
+	},
+	(t) => [primaryKey({ columns: [t.workspaceId, t.repoId] })],
+);

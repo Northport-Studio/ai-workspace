@@ -1,0 +1,88 @@
+import { OpenAPIHono } from "@hono/zod-openapi";
+import { RequestError } from "@yard/shared";
+import type { AuthContext } from "./auth/session.ts";
+import type { AppDeps } from "./deps.ts";
+import { sessionLoader } from "./middleware/auth.ts";
+import { corsMiddleware } from "./middleware/cors.ts";
+import { securityHeaders } from "./middleware/headers.ts";
+import { originGuard } from "./middleware/origin-guard.ts";
+import { installPs1, installSh, runnerCompose } from "./lib/install-scripts.ts";
+import { installV1Routes } from "./v1/index.ts";
+import { API_VERSION } from "./version.ts";
+
+export interface AppEnv {
+	Bindings: { ip?: string } | undefined;
+	Variables: {
+		deps: AppDeps;
+		auth: AuthContext | null;
+	};
+}
+
+export type App = OpenAPIHono<AppEnv>;
+
+/** Validation failures from zod-openapi become the same `{ error, code }` shape as everything else. */
+export const newRouter = () =>
+	new OpenAPIHono<AppEnv>({
+		defaultHook: (result, c) => {
+			if (!result.success) {
+				const issue = result.error.issues[0];
+				const where = issue?.path.join(".");
+				return c.json(
+					{ error: issue ? `${where ? `${where}: ` : ""}${issue.message}` : "invalid request", code: "invalid_request" },
+					400,
+				);
+			}
+		},
+	});
+
+export const OPENAPI_INFO = {
+	openapi: "3.1.0",
+	info: { title: "Yard API", version: API_VERSION },
+} as const;
+
+export function createApp(deps: AppDeps): App {
+	const app = newRouter();
+
+	app.use("*", securityHeaders(deps.env));
+	app.use("*", corsMiddleware(deps.env));
+	app.use("*", async (c, next) => {
+		c.set("deps", deps);
+		await next();
+	});
+	app.use("*", originGuard(deps.env));
+	app.use("*", sessionLoader(deps));
+
+	app.get("/health", (c) => c.json({ ok: true, version: API_VERSION, time: new Date().toISOString() }));
+	// `curl -fsSL <api>/install.sh | sh -s -- --token <token>`: the public runner installers (docs/runner.md).
+	app.get("/install.sh", (c) => {
+		c.header("Cache-Control", "public, max-age=300");
+		return c.text(installSh(deps.env.PUBLIC_API_URL));
+	});
+	app.get("/install.ps1", (c) => {
+		c.header("Cache-Control", "public, max-age=300");
+		return c.text(installPs1(deps.env.PUBLIC_API_URL));
+	});
+	// The same runner as one container, for hosts that deploy a compose file.
+	app.get("/runner-compose.yml", (c) => {
+		c.header("Cache-Control", "public, max-age=300");
+		c.header("Content-Type", "text/yaml; charset=utf-8");
+		return c.body(runnerCompose(deps.env.PUBLIC_API_URL));
+	});
+
+	const v1 = newRouter();
+	installV1Routes(v1, deps);
+	app.route("/v1", v1);
+
+	app.doc31("/v1/openapi.json", OPENAPI_INFO);
+
+	app.notFound((c) => c.json({ error: "not found", code: "not_found" }, 404));
+	app.onError((err, c) => {
+		if (err instanceof RequestError) {
+			return c.json({ error: err.message, code: err.code }, err.status as 400);
+		}
+		console.error(JSON.stringify({ tag: "unhandled", path: new URL(c.req.url).pathname, error: String(err), stack: (err as Error).stack }));
+		return c.json({ error: "internal error", code: "internal" }, 500);
+	});
+
+	return app;
+}

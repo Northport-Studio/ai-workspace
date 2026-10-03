@@ -1,0 +1,248 @@
+/**
+ * The canvas data model. One collaborative document per canvas:
+ *
+ *   doc.getMap("blocks")           blockId → block (a plain JSON-able object)
+ *   doc.getXmlFragment("note:<id>")  rich text of note <id>
+ *   doc.getXmlFragment("spec")     a container's spec.md (container canvases only)
+ *
+ * On the runner each block is a hidden metadata file
+ * (`.yard/canvas/<id>.json`) and each note a markdown file
+ * (`canvas/<id>.md`), all under git.
+ */
+import { z } from "zod";
+
+export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup"]);
+export type BlockType = z.infer<typeof BlockType>;
+
+export const Highlight = z.object({
+	id: z.string(),
+	kind: z.enum(["dir", "file", "lines"]),
+	path: z.string(),
+	/** 1-based inclusive range for `lines`. */
+	from: z.number().int().optional(),
+	to: z.number().int().optional(),
+	note: z.string().default(""),
+});
+export type Highlight = z.infer<typeof Highlight>;
+
+/** Block ids become file names on the runner (`.yard/canvas/<id>.json`, `canvas/<id>.md`). */
+export const BlockId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
+/**
+ * A path inside a workspace or container directory, as stored on a block.
+ * Blocks are written by browsers, so this is untrusted: relative, no `..`,
+ * no hidden first segment games. The runner checks again when it uses one.
+ */
+export const BlockPath = z
+	.string()
+	.max(400)
+	// Empty while an upload is still on its way: the block exists before its file does.
+	.refine((p) => p === "" || (!p.startsWith("/") && !p.includes("\0") && !p.includes("\\") && p.split("/").every((part) => part !== "" && part !== "." && part !== "..")), "must be a relative path inside the workspace");
+
+/** Where a note's markdown lives: a file directly in `canvas/`. */
+export const NoteFile = z.string().regex(/^canvas\/[A-Za-z0-9][A-Za-z0-9._ -]{0,120}\.md$/);
+
+const base = {
+	id: BlockId,
+	x: z.number(),
+	y: z.number(),
+	w: z.number(),
+	/** Unset means "as tall as the content". */
+	h: z.number().optional(),
+	/** The group (a `context` block) this block was moved into; it is then shown inside that group, not on the canvas. Groups can sit in groups. */
+	parent: BlockId.optional(),
+	/** Display name of whoever created it. */
+	by: z.string().optional(),
+	createdAt: z.string().optional(),
+	/** Container canvases: the workspace block this one was linked from. */
+	origin: BlockId.optional(),
+	/** Container canvases: changed here and not yet synced back to the workspace. */
+	localEdit: z.boolean().optional(),
+	/** Always part of the agent's context in this workspace, whatever is selected. */
+	pinned: z.boolean().optional(),
+};
+
+export const NoteBlock = z.object({
+	...base,
+	type: z.literal("note"),
+	/** Cached first line, for chips and tiles. */
+	title: z.string().default(""),
+	/** Markdown file holding the text. Defaults to `canvas/<id>.md`; set when the file was created by an agent under another name. */
+	// Anything that is not a plain `canvas/<name>.md` is dropped, which puts the note back at its default file.
+	file: NoteFile.optional().catch(undefined),
+});
+export const ImageBlock = z.object({ ...base, type: z.literal("image"), title: z.string(), /** Path under the workspace home, e.g. `uploads/sketch.png`. */ file: BlockPath, uploading: z.boolean().optional() });
+export const FileBlock = z.object({ ...base, type: z.literal("file"), title: z.string(), file: BlockPath, size: z.number().optional(), mime: z.string().optional(), uploading: z.boolean().optional() });
+export const LinkBlock = z.object({
+	...base,
+	type: z.literal("link"),
+	title: z.string(),
+	url: z.string(),
+	/** What the page says about itself, fetched once inside the workspace's box (`POST …/link-preview`). */
+	description: z.string().max(400).optional(),
+	/** Preview image: an absolute http(s) URL on the page's own site. */
+	image: z.string().max(2000).regex(/^https?:\/\//).optional().catch(undefined),
+	site: z.string().max(80).optional(),
+	/**
+	 * How the block shows its page: as a card (the default) or as the page itself, live in a frame ("Show page").
+	 * Either way the address is what the block stands for in a chat or a spec.
+	 */
+	view: z.enum(["card", "web"]).optional().catch(undefined),
+	/**
+	 * Whether the page lets other sites show it in a frame, as its headers said when the preview was read
+	 * (`X-Frame-Options`, `Content-Security-Policy: frame-ancestors`). False: the page view shows a notice instead.
+	 * Unset: not known yet.
+	 */
+	frameable: z.boolean().optional().catch(undefined),
+});
+export const RepoBlock = z.object({
+	...base,
+	type: z.literal("repo"),
+	/** `owner/name`. */
+	title: z.string(),
+	repoId: z.string(),
+	/** Directory name under `~/repos`. */
+	slug: z.string(),
+	branch: z.string().default("main"),
+	highlights: z.array(Highlight).default([]),
+});
+/** A read-only excerpt of a repository file, connected to its repo block. */
+export const CodeBlock = z.object({
+	...base,
+	type: z.literal("code"),
+	repoBlockId: z.string(),
+	repoId: z.string(),
+	path: BlockPath,
+	from: z.number().int().optional(),
+	to: z.number().int().optional(),
+});
+/** A group, as the product calls it. The type keeps its first name. */
+export const ContextBlock = z.object({ ...base, type: z.literal("context"), title: z.string(), /** Old documents: the workspace a group was once copied from. Nothing reads it; a group is only a grouping of blocks. */ source: z.string().optional() });
+/**
+ * Old documents only: a project used to have a frame on the workspace canvas. Nothing makes one any more and no
+ * canvas draws one (the API removes it the next time it touches the project); the type stays so such a document
+ * still parses. What a project links is `Container.links` on the API.
+ */
+export const ContainerBlock = z.object({
+	...base,
+	type: z.literal("container"),
+	title: z.string(),
+	containerId: z.string(),
+	slug: z.string(),
+	/** Ids of workspace blocks linked into the container. */
+	links: z.array(z.string()).default([]),
+});
+export const ChatLogBlock = z.object({ ...base, type: z.literal("chatlog"), containerId: z.string(), title: z.string() });
+/**
+ * A placeholder that asks which repository to add; replaced by the repo block once chosen. Old documents may hold
+ * one of kind `context` (it used to offer groups of other workspaces): that one is read as an empty group, see `upgradeBlock`.
+ */
+export const SetupBlock = z.object({ ...base, type: z.literal("setup"), kind: z.enum(["repo", "context"]) });
+
+export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock]);
+export type Block = z.infer<typeof Block>;
+export type BlockOf<T extends BlockType> = Extract<Block, { type: T }>;
+
+/** Default width per block type, from the design. */
+export const DEFAULT_WIDTH: Record<BlockType, number> = {
+	note: 280,
+	image: 230,
+	file: 240,
+	link: 240,
+	repo: 280,
+	code: 290,
+	context: 300,
+	container: 440,
+	chatlog: 300,
+	setup: 300,
+};
+export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270 };
+
+/** A link block showing its page: the size it opens at, and the height it is held at when none was set. */
+export const WEB_VIEW_SIZE = { w: 420, h: 300 };
+/** A link block showing its page ("Show page") rather than its card. */
+export const isWebView = (block: Block): block is BlockOf<"link"> => block.type === "link" && block.view === "web";
+
+/** Smallest size a block can be resized to: its label row and a line or two of content stay readable. */
+export const MIN_SIZE: Record<BlockType, { w: number; h: number }> = {
+	note: { w: 180, h: 80 },
+	image: { w: 120, h: 90 },
+	file: { w: 180, h: 80 },
+	link: { w: 180, h: 80 },
+	repo: { w: 220, h: 132 },
+	code: { w: 220, h: 110 },
+	context: { w: 200, h: 130 },
+	container: { w: 280, h: 160 },
+	chatlog: { w: 220, h: 96 },
+	setup: { w: 260, h: 160 },
+};
+
+/** A box no smaller than the block type allows. */
+export function clampSize(type: BlockType, w: number, h: number): { w: number; h: number } {
+	const min = MIN_SIZE[type];
+	return { w: Math.max(min.w, w), h: Math.max(min.h, h) };
+}
+
+/** Frames are drawn beneath ordinary blocks. */
+export const zIndexOf = (type: BlockType): number => (type === "container" || type === "context" ? 1 : 3);
+
+export const noteFragmentName = (blockId: string) => `note:${blockId}`;
+export const noteFilePath = (block: { id: string; file?: string }) => block.file ?? `canvas/${block.id}.md`;
+
+/** What the runner writes for read-only viewing when it is offline. */
+export interface CanvasSnapshot {
+	version: 1;
+	docId: string;
+	updatedAt: string;
+	blocks: Block[];
+	/** Note markdown by block id. */
+	notes: Record<string, string>;
+	spec: string | null;
+}
+export const SPEC_FRAGMENT = "spec";
+
+/** Collaborative document ids, also the realtime channel suffix: `ws:<workspaceId>` or `ctr:<workspaceId>:<slug>`. */
+export const docIds = {
+	workspace: (workspaceId: string) => `ws:${workspaceId}`,
+	container: (workspaceId: string, slug: string) => `ctr:${workspaceId}:${slug}`,
+};
+
+export function parseDocId(docId: string): { workspaceId: string; container: string | null } | null {
+	const parts = docId.split(":");
+	if (parts[0] === "ws" && parts.length === 2 && parts[1]) return { workspaceId: parts[1], container: null };
+	if (parts[0] === "ctr" && parts.length === 3 && parts[1] && parts[2]) return { workspaceId: parts[1], container: parts[2] };
+	return null;
+}
+
+/** What a block is called in chips, tiles and lists. */
+export function blockTitle(block: Block): string {
+	switch (block.type) {
+		case "note":
+			return block.title || "Note";
+		case "code":
+			return block.path.split("/").pop() ?? block.path;
+		case "setup":
+			return block.kind === "repo" ? "Add a repository" : "Group";
+		case "chatlog":
+			return `Chat log · ${block.title}`;
+		default:
+			return block.title;
+	}
+}
+
+/**
+ * A block as it is understood today. A group placeholder from an older document (a `setup` block of kind
+ * `context`, which offered the groups of other workspaces) is an empty group: same id, same place. The document
+ * itself changes the next time the block is written (moved, renamed, filled).
+ */
+export function upgradeBlock(block: Block): Block {
+	if (block.type !== "setup" || block.kind !== "context") return block;
+	const { type: _type, kind: _kind, w: _w, h: _h, ...rest } = block;
+	return { ...rest, type: "context", title: "Group", w: DEFAULT_WIDTH.context, h: DEFAULT_HEIGHT.context };
+}
+
+/** Drawn on a canvas. A project's frame from an older document is not: projects are listed in the sidebar. */
+export const isOnCanvas = (block: Block): boolean => block.type !== "container";
+
+/** Blocks that can be selected as context for a spec or a chat message. */
+export const isContextual = (block: Block): boolean => block.type !== "container" && block.type !== "setup" && block.type !== "chatlog";

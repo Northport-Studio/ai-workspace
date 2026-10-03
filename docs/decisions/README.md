@@ -1,0 +1,31 @@
+# Decisions
+
+Short records of choices that shape the codebase. Add one when introducing a
+dependency or departing from an existing pattern.
+
+| # | Decision | Why |
+| --- | --- | --- |
+| 1 | The API has no runtime; runners own files, git and containers | A runner can live on any machine (server, GPU desktop); the API stays a stateless broker and never executes untrusted code |
+| 2 | The runner drives Docker through the `docker` CLI | Present wherever Docker is, makes `--gpus` and interactive `exec` trivial, no SDK to track |
+| 3 | The web app is a static SPA that calls the API directly (CORS + cookie) | No proxy layer to keep in sync; deployable to any static host; web and API must share a parent domain |
+| 4 | Yjs for canvas, notes and spec, persisted by the runner as plain files under git | Live collaboration with files as the durable, agent-editable form |
+| 5 | PGlite when `DATABASE_URL` is unset (development and tests) | Zero-setup Postgres semantics; production always uses a real server |
+| 6 | Agent credentials are a sealed bundle in the API database, materialised on a runner only for the duration of a turn | A user's account works on any runner; tokens are not left on disk |
+| 7 | The canvas is hand-written DOM + SVG | Blocks are rich DOM (editors, code); a canvas library would fight that |
+| 8 | Tiptap (headless) for rich text | Collaborative rich-text editing is not reasonable to rewrite; all chrome and styling stay ours |
+| 9 | One POSIX user per workspace, group per org, home = workspace | Kernel-level isolation between workspaces; `~` is the workspace, `~/<container>` a task |
+| 10 | SigV4 presigning is written in-repo | ~100 lines with WebCrypto; avoids pulling the AWS SDK into the API |
+| 11 | Every agent turn is self-contained: the prompt carries the recent conversation instead of resuming the CLI's own session | A chat is shared: the next message may come from another person, with another account or agent, on another runner. CLI session files also live beside the credentials, which exist in a box only for one turn |
+| 12 | One deployment-wide GitHub App, plus each person's own GitHub connection | Pushes, pull requests and merges are made as the person who pressed the button; a personal token is the fallback when no App is configured |
+| 13 | Agents never push or open pull requests | People do that from Yard with their own token after reviewing the diff, which also limits what prompt injection can reach |
+| 14 | Chat and container state changes go through one place each (`ChatEngine`, `Containers`) with hooks between them | The stage machine stays small and testable; nothing else writes those rows |
+| 15 | End-to-end tests are `bun test` files that boot the API, a stand-in GitHub, a runner and a browser in one process | The stack needs Bun at runtime; no database, Docker, GitHub or bucket is needed to run them |
+| 16 | markdown-it (no raw HTML) renders chat and notes | Already needed for the note ↔ markdown conversion; with HTML off its output needs no separate sanitiser |
+
+## Allowed third-party UI/runtime libraries
+
+Svelte, SvelteKit, Tailwind, Geist fonts (self-hosted), Monaco, xterm.js,
+Yjs, Tiptap core + ProseMirror, highlight.js, markdown-it, Hono, zod,
+drizzle, postgres.js, PGlite, openapi-fetch, Playwright (tests and
+screenshots only). Anything else needs a row above. No design frameworks and
+no icon packages.

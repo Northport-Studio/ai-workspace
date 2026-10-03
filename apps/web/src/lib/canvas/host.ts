@@ -1,0 +1,191 @@
+import type { Block, CanvasSnapshot } from "@yard/shared/canvas";
+import type { HubSocket } from "@yard/shared/realtime";
+import type { CanvasState } from "./canvas.svelte.ts";
+
+/** Someone else looking at the same canvas. */
+export interface CanvasPerson {
+	socketId: string;
+	userId: string;
+	name: string;
+	cursor: { x: number; y: number } | null;
+	selection: string[];
+}
+
+/**
+ * Everything the canvas needs from the page around it. The workspace page
+ * implements this; the canvas never reaches for global state itself.
+ * Properties are read reactively (implement them as getters over `$state`).
+ */
+export interface CanvasHost {
+	readonly workspaceId: string;
+	/** Container slug when this is a container's canvas; null for the workspace canvas. */
+	readonly container: string | null;
+	/** Collaborative document id: `ws:<workspaceId>` or `ctr:<workspaceId>:<slug>`. */
+	readonly docId: string;
+	readonly socket: HubSocket;
+	/** View-only: the person is a viewer, or the runner is offline. */
+	readonly readOnly: boolean;
+	/**
+	 * The connection to the server is judged to be lagging: what is typed may not be getting through. The canvas is
+	 * read-only and says so exactly as it does for a runner that is offline. Absent means false.
+	 */
+	readonly lagging?: boolean;
+	/**
+	 * The open projects of this workspace and the workspace blocks each links (`Container.links`). The workspace
+	 * canvas counts its `IN N PROJECTS` badges from it and offers "Link to project"; a chat log finds its project in it.
+	 */
+	readonly projects?: readonly CanvasProject[];
+	/**
+	 * Blocks whose file has an open conflict (two changes that could not be merged), by block id. They carry a
+	 * `CONFLICT` badge; pressing it opens the conflict (`openConflict`). Absent means none.
+	 */
+	readonly conflicts?: ReadonlyMap<string, { id: string; path: string }>;
+	/** Opens the review of one conflict. */
+	openConflict?(id: string): void;
+	/**
+	 * The workspace's runner is offline: nothing can be saved. The canvas stops what is in progress, says so when an
+	 * edit is tried, and reads its document again so nothing unsaved stays on screen. Absent means "not known": the
+	 * canvas then only follows `readOnly`.
+	 */
+	readonly runnerOffline?: boolean;
+	/** Set while the runner is offline: the last synced copy, shown instead of the live document. */
+	readonly snapshot: CanvasSnapshot | null;
+	readonly user: { id: string; name: string };
+	/** Other people on this canvas, for cursors and selection outlines. */
+	readonly people: CanvasPerson[];
+	/** Announce this person's cursor (canvas coordinates) and selection. Called at most ~10 times a second. */
+	sendPresence(cursor: { x: number; y: number } | null, selection: string[]): void;
+	/** URL the browser can load a file of this canvas from (images, attachments). `container` reads it from that project instead (a slug). */
+	fileUrl(path: string, container?: string): string;
+	/** Uploads a file into the workspace and resolves to its path there. */
+	upload(file: File, onProgress?: (fraction: number) => void): Promise<{ path: string; size: number }>;
+	toast(text: string, tone?: "default" | "error"): void;
+	/** "Create spec →" was pressed with these blocks selected or, with `whole`, with nothing selected: then they are every block of the canvas that can be context. */
+	createSpec(blocks: Block[], whole?: boolean): void;
+	/** A project was opened ("Open chat" on its chat log). */
+	openContainer(containerId: string, slug: string): void;
+	/** "Ask AI" on a block: start a chat message about it. */
+	askAbout(blockIds: string[]): void;
+	/** Repositories that can be added to this canvas (for the repository menu). */
+	loadRepos(): Promise<RepoOption[]>;
+	/**
+	 * Mounts a repository in the workspace; resolves to what the repo block needs.
+	 * It waits for the clone unless `wait` is false: then it resolves as soon as the
+	 * runner has started cloning, and the repo block shows the progress.
+	 */
+	addRepo(id: string, options?: MountOptions): Promise<MountedRepoInfo>;
+	/** Creates a new repository on GitHub and mounts it. Absent when that is not possible. */
+	createRepo?(name: string, options?: MountOptions): Promise<MountedRepoInfo>;
+	/**
+	 * The branches of a mounted repository and the one that is checked out (`GET /v1/workspaces/{ws}/repos/{id}/branches`),
+	 * read when the repo block's branch dropdown opens. Absent: the branch is plain text.
+	 */
+	loadBranches?(repoId: string): Promise<{ branches: string[]; current: string }>;
+	/**
+	 * Has the runner check another branch out in the workspace's copy of a repository (`PUT …/repos/{id}/branch`);
+	 * resolves once it is checked out, to the branch that is. New projects start from it. Rejects with a readable message.
+	 */
+	setBranch?(repoId: string, branch: string): Promise<{ branch: string }>;
+	/** The selection changed (the chat uses it as context). */
+	selectionChanged(blocks: Block[]): void;
+	/**
+	 * "Link to project ▸ <name>" on workspace blocks, or blocks dropped on a project's row in the sidebar. The host has
+	 * them copied into the project and the link recorded (`POST /v1/containers/{id}/links`); it rejects with a readable message.
+	 */
+	linkToContainer?(containerId: string, blockIds: string[]): Promise<void>;
+	/**
+	 * "Unlink from <name>" on a workspace block: the project lets go of its copy (`DELETE /v1/containers/{id}/links/{block}`),
+	 * the block stays on the workspace canvas. Rejects with a readable message.
+	 */
+	unlinkFromContainer?(containerId: string, blockId: string): Promise<void>;
+	/**
+	 * A project's own canvas: "Take into workspace" on blocks of it. The host has the runner write them into the
+	 * workspace (`POST /v1/containers/{id}/sync-back`): a block linked from the workspace updates its original, one
+	 * made in the project becomes a workspace block with the same id, in a free place. Rejects with a readable
+	 * message. Absent on the workspace canvas.
+	 */
+	takeIntoWorkspace?(blockIds: string[]): Promise<void>;
+	/** "Unlink" on a block of a container canvas: the block leaves the container, its workspace original stays. Rejects with a readable message. */
+	unlinkBlock?(blockId: string): Promise<void>;
+	/**
+	 * OPTIONAL ADDITION (files brief): a canvas was opened on this host. The page's file trees use it to put a
+	 * file on the canvas that is on screen. The returned function is called when the canvas goes away.
+	 */
+	attach?(canvas: CanvasState): () => void;
+	/** The drag type a row of a file tree carries. With `dropFile`, such a drag can be dropped on the canvas. */
+	readonly fileDragType?: string;
+	/** A file row was dropped at this point (canvas coordinates). `payload` is what the tree put on the drag. */
+	dropFile?(payload: string, at: { x: number; y: number }): void;
+	/** "Open in Files" on an image or file block: shows the file (a path under this canvas's directory) in the Files view. */
+	openFile?(path: string): void;
+	/** What a chat-log block shows: the container's chat, also after the container is gone. Null while unknown. */
+	chatLog?(containerId: string): { messages: number; last: { role: string; text: string }[]; deleted: boolean } | null;
+	/**
+	 * What a web page says about itself, for a link block (`POST /v1/workspaces/{ws}/link-preview`: the page is read
+	 * inside the workspace's box, never by the browser). Resolves to null when there is nothing to show: the page
+	 * could not be read, the runner is away, the address is not one. It never rejects and never says anything to the
+	 * person. When absent, link blocks keep what they were made with.
+	 */
+	linkPreview?(url: string): Promise<LinkPreviewInfo | null>;
+}
+
+/** What a page says about itself. Every part can be missing. */
+export interface LinkPreviewInfo {
+	title: string | null;
+	description: string | null;
+	/** Absolute http(s) address of the page's preview picture. */
+	image: string | null;
+	/** The site's name, or its host. */
+	site: string | null;
+	/** Whether the page lets other sites show it in a frame; unknown when missing. */
+	frameable?: boolean;
+}
+
+export interface RepoOption {
+	id: string;
+	/** `owner/name`. */
+	label: string;
+	/** One line about it: its description, or its visibility and default branch. */
+	description: string;
+	private?: boolean;
+	/** The repository's own description on GitHub, when it has one. */
+	about?: string;
+	/** Default branch. */
+	branch?: string;
+}
+
+/** What a repo block needs to know about a repository mounted in the workspace. */
+export interface MountedRepoInfo {
+	repoId: string;
+	slug: string;
+	/** `owner/name`. */
+	title: string;
+	branch: string;
+}
+
+export interface MountOptions {
+	/** False: do not wait for the clone to finish. */
+	wait?: boolean;
+}
+
+/** A project as the workspace canvas knows it. */
+export interface CanvasProject {
+	/** Container id. */
+	id: string;
+	slug: string;
+	title: string;
+	/** Ids of the workspace blocks linked into it. */
+	links: readonly string[];
+}
+
+/** Live facts about a project, for the lists that show one (the sidebar). */
+export interface ContainerInfo {
+	status: "creating" | "draft" | "ready" | "done";
+	agentText: string | null;
+	needsInput: boolean;
+	additions: number;
+	deletions: number;
+	worktrees: number;
+	/** e.g. `spec.md · 2/3 criteria`. */
+	specLine: string;
+}

@@ -1,0 +1,343 @@
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { GitAuthor, GitCommit, GitFileChange, GitStatus } from "@yard/shared/protocol";
+import type { BoxSpec } from "../box/driver.ts";
+import { RpcError } from "../rpc.ts";
+import type { Git, GitOptions } from "./run.ts";
+
+export const YARD_AUTHOR: GitAuthor = { name: "Yard", email: "yard@localhost" };
+
+const FIELD = "\x1f";
+const RECORD = "\x1e";
+
+/** Serialises operations per repository so two commits or worktree changes never interleave. */
+const locks = new Map<string, Promise<unknown>>();
+export function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+	const previous = locks.get(key) ?? Promise.resolve();
+	const next = previous.then(fn, fn);
+	locks.set(
+		key,
+		next.catch(() => {}),
+	);
+	return next;
+}
+
+const SHA = /^[0-9a-f]{7,64}$/;
+export function assertSha(value: string): string {
+	if (!SHA.test(value)) throw new RpcError("invalid_ref", "invalid commit id");
+	return value;
+}
+
+/** Branch names the runner will create or push. No leading dash, no refspec tricks. */
+const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,200}$/;
+export function assertBranch(value: string): string {
+	if (!BRANCH.test(value) || value.includes("..") || value.endsWith("/") || value.endsWith(".lock")) throw new RpcError("invalid_ref", "invalid branch name");
+	return value;
+}
+
+export class GitOps {
+	constructor(private readonly git: Git) {}
+
+	/** A history repo: created once, with an exclude file that controls what is tracked. */
+	async initHistoryRepo(spec: BoxSpec, dir: string, exclude: string): Promise<void> {
+		if (!existsSync(join(dir, ".git"))) {
+			await this.git.run(spec, dir, ["init", "-q", "-b", "main"]);
+		}
+		// Hooks never run for history repos, whatever ends up in the tree.
+		await this.git.run(spec, dir, ["config", "core.hooksPath", "/dev/null"]);
+		const infoDir = join(dir, ".git", "info");
+		mkdirSync(infoDir, { recursive: true });
+		writeFileSync(join(infoDir, "exclude"), `${exclude}\n`);
+		const head = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", "HEAD"], { allowFail: true });
+		if (head.code !== 0) {
+			await this.git.run(spec, dir, ["commit", "-q", "--allow-empty", "-m", "Workspace created"], { author: YARD_AUTHOR });
+		}
+	}
+
+	async head(spec: BoxSpec, dir: string): Promise<string | null> {
+		const res = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", "HEAD"], { allowFail: true });
+		return res.code === 0 ? res.stdout.trim() : null;
+	}
+
+	/** Stages everything the repo tracks and commits. Returns null when there was nothing to commit. */
+	commitAll(spec: BoxSpec, dir: string, message: string, author: GitAuthor): Promise<string | null> {
+		return withLock(dir, async () => {
+			await this.git.run(spec, dir, ["add", "-A"]);
+			const staged = await this.git.run(spec, dir, ["diff", "--cached", "--quiet"], { allowFail: true });
+			if (staged.code === 0) return null;
+			await this.git.run(spec, dir, ["commit", "-q", "-m", message || "Update"], { author });
+			return this.head(spec, dir);
+		});
+	}
+
+	async log(spec: BoxSpec, dir: string, limit: number, range?: string): Promise<GitCommit[]> {
+		const args = ["log", `-n${Math.min(Math.max(limit, 1), 500)}`, `--format=%H${FIELD}%h${FIELD}%s${FIELD}%an${FIELD}%ae${FIELD}%aI${RECORD}`];
+		if (range) args.push(range, "--");
+		const res = await this.git.run(spec, dir, args, { allowFail: true });
+		if (res.code !== 0) return [];
+		return res.stdout
+			.split(RECORD)
+			.map((r) => r.trim())
+			.filter(Boolean)
+			.map((r) => {
+				const [sha, short, message, author, email, date] = r.split(FIELD);
+				return { sha: sha!, short: short!, message: message ?? "", author: author ?? "", email: email ?? "", date: date ?? "" };
+			});
+	}
+
+	async status(spec: BoxSpec, dir: string): Promise<GitStatus> {
+		const res = await this.git.run(spec, dir, ["status", "--porcelain=v2", "--branch", "--untracked-files=all"]);
+		let branch: string | null = null;
+		let head: string | null = null;
+		let upstream: string | null = null;
+		let ahead = 0;
+		let behind = 0;
+		let dirty = 0;
+		for (const line of res.stdout.split("\n")) {
+			if (line.startsWith("# branch.oid ")) head = line.slice(13) === "(initial)" ? null : line.slice(13);
+			else if (line.startsWith("# branch.head ")) branch = line.slice(14) === "(detached)" ? null : line.slice(14);
+			else if (line.startsWith("# branch.upstream ")) upstream = line.slice(18);
+			else if (line.startsWith("# branch.ab ")) {
+				const m = line.match(/\+(\d+) -(\d+)/);
+				if (m) {
+					ahead = Number(m[1]);
+					behind = Number(m[2]);
+				}
+			} else if (line && !line.startsWith("#")) dirty++;
+		}
+		const stat = await this.git.run(spec, dir, ["diff", "--shortstat", "HEAD"], { allowFail: true });
+		const additions = Number(stat.stdout.match(/(\d+) insertion/)?.[1] ?? 0);
+		const deletions = Number(stat.stdout.match(/(\d+) deletion/)?.[1] ?? 0);
+		return { branch, head, dirty, ahead, behind, upstream, additions, deletions };
+	}
+
+	/** Tracked plus untracked-but-not-ignored files. */
+	async files(spec: BoxSpec, dir: string, cap = 20_000): Promise<{ files: string[]; truncated: boolean }> {
+		const res = await this.git.run(spec, dir, ["ls-files", "-co", "--exclude-standard", "-z"], { maxBytes: 16 * 1024 * 1024 });
+		const all = res.stdout.split("\0").filter(Boolean);
+		return { files: all.slice(0, cap), truncated: all.length > cap || res.truncated };
+	}
+
+	/**
+	 * What a diff view means:
+	 *  - `uncommitted`  working tree (including untracked files) against HEAD
+	 *  - `<sha>`        that one commit
+	 *  - `base:<ref>`   everything on this branch since it left `<ref>`, plus uncommitted changes
+	 */
+	private diffArgs(target: string): { args: string[]; untracked: boolean } {
+		if (target === "uncommitted") return { args: ["HEAD"], untracked: true };
+		if (target.startsWith("base:")) return { args: [`${assertBranchOrSha(target.slice(5))}...`], untracked: true };
+		const sha = assertSha(target);
+		return { args: [`${sha}^!`], untracked: false };
+	}
+
+	async diffFiles(spec: BoxSpec, dir: string, target: string): Promise<GitFileChange[]> {
+		const { args, untracked } = this.diffArgs(target);
+		const base = args[0] === "HEAD" || args[0]!.endsWith("...") ? await this.workingTreeBase(spec, dir, args[0]!) : args;
+		const [numstat, names] = await Promise.all([
+			this.git.run(spec, dir, ["diff", "--numstat", "-z", "--no-renames", ...base], { allowFail: true }),
+			this.git.run(spec, dir, ["diff", "--name-status", "-z", "--no-renames", ...base], { allowFail: true }),
+		]);
+		const status = new Map<string, GitFileChange["status"]>();
+		const nameParts = names.stdout.split("\0").filter(Boolean);
+		for (let i = 0; i + 1 < nameParts.length; i += 2) status.set(nameParts[i + 1]!, (nameParts[i]![0] as GitFileChange["status"]) ?? "M");
+		const files: GitFileChange[] = [];
+		for (const row of numstat.stdout.split("\0").filter(Boolean)) {
+			const [add, del, ...rest] = row.split("\t");
+			const path = rest.join("\t");
+			files.push({ path, status: status.get(path) ?? "M", additions: add === "-" ? 0 : Number(add), deletions: del === "-" ? 0 : Number(del), binary: add === "-" });
+		}
+		if (untracked) {
+			const others = await this.git.run(spec, dir, ["ls-files", "-o", "--exclude-standard", "-z"], { allowFail: true });
+			for (const path of others.stdout.split("\0").filter(Boolean)) {
+				const lines = await this.git.run(spec, dir, ["diff", "--no-index", "--numstat", "/dev/null", path], { allowFail: true });
+				const add = lines.stdout.split("\t")[0] ?? "0";
+				files.push({ path, status: "A", additions: add === "-" ? 0 : Number(add), deletions: 0, binary: add === "-" });
+			}
+		}
+		return files.sort((a, b) => a.path.localeCompare(b.path));
+	}
+
+	/** `HEAD` → working tree vs HEAD; `<ref>...` → working tree vs the merge base with `<ref>`. */
+	private async workingTreeBase(spec: BoxSpec, dir: string, arg: string): Promise<string[]> {
+		if (arg === "HEAD") return ["HEAD"];
+		const ref = arg.slice(0, -3);
+		const base = await this.git.run(spec, dir, ["merge-base", ref, "HEAD"], { allowFail: true });
+		return [base.code === 0 ? base.stdout.trim() : ref];
+	}
+
+	async diff(spec: BoxSpec, dir: string, target: string, path: string | undefined, maxLines: number): Promise<{ diff: string; truncated: boolean }> {
+		const { args, untracked } = this.diffArgs(target);
+		const base = args[0] === "HEAD" || args[0]!.endsWith("...") ? await this.workingTreeBase(spec, dir, args[0]!) : args;
+		const gitArgs = ["diff", "--no-color", "--no-renames", ...base];
+		if (path) gitArgs.push("--", path);
+		let out = (await this.git.run(spec, dir, gitArgs, { allowFail: true, maxBytes: 4 * 1024 * 1024 })).stdout;
+		if (untracked) {
+			const others = await this.git.run(spec, dir, ["ls-files", "-o", "--exclude-standard", "-z", ...(path ? ["--", path] : [])], { allowFail: true });
+			for (const file of others.stdout.split("\0").filter(Boolean).slice(0, 200)) {
+				out += (await this.git.run(spec, dir, ["diff", "--no-color", "--no-index", "/dev/null", file], { allowFail: true, maxBytes: 1024 * 1024 })).stdout;
+			}
+		}
+		const lines = out.split("\n");
+		const truncated = lines.length > maxLines;
+		return { diff: truncated ? lines.slice(0, maxLines).join("\n") : out, truncated };
+	}
+
+	revert(spec: BoxSpec, dir: string, sha: string, author: GitAuthor): Promise<string> {
+		return withLock(dir, async () => {
+			const res = await this.git.run(spec, dir, ["revert", "--no-edit", assertSha(sha)], { author, allowFail: true });
+			if (res.code !== 0) {
+				await this.git.run(spec, dir, ["revert", "--abort"], { allowFail: true });
+				throw new RpcError("revert_conflict", "That change conflicts with later edits and cannot be reverted automatically.");
+			}
+			return (await this.head(spec, dir))!;
+		});
+	}
+
+	/** Restores the tracked files to a past commit as one new commit, without rewriting history. */
+	restoreTo(spec: BoxSpec, dir: string, sha: string, author: GitAuthor): Promise<string> {
+		return withLock(dir, async () => {
+			const target = assertSha(sha);
+			await this.git.run(spec, dir, ["read-tree", "--reset", "-u", target]);
+			const staged = await this.git.run(spec, dir, ["diff", "--cached", "--quiet"], { allowFail: true });
+			if (staged.code !== 0) await this.git.run(spec, dir, ["commit", "-q", "-m", `Revert to ${target.slice(0, 7)}`], { author });
+			return (await this.head(spec, dir))!;
+		});
+	}
+
+	async discard(spec: BoxSpec, dir: string, paths: string[]): Promise<void> {
+		if (paths.length === 0) {
+			await this.git.run(spec, dir, ["reset", "-q", "--hard", "HEAD"]);
+			await this.git.run(spec, dir, ["clean", "-qfd"]);
+			return;
+		}
+		for (const path of paths) {
+			if (path.startsWith("-") || path.includes("\0")) throw new RpcError("invalid_path", "invalid path");
+			const tracked = await this.git.run(spec, dir, ["ls-files", "--error-unmatch", "--", path], { allowFail: true });
+			if (tracked.code === 0) await this.git.run(spec, dir, ["checkout", "-q", "HEAD", "--", path]);
+			else await this.git.run(spec, dir, ["clean", "-qfd", "--", path]);
+		}
+	}
+
+	/** Clones (or fetches) a primary repository under `~/repos`. */
+	/**
+	 * A reference clone is for reading. Its files are made read-only (everything
+	 * but `.git`, which worktrees write to), so an edit in a terminal fails
+	 * with "Permission denied" instead of quietly changing what every project
+	 * branches from. The files belong to the workspace user, who could change
+	 * the mode back on purpose: this stops accidents, it is not a wall.
+	 */
+	private async lockPrimary(spec: BoxSpec, dir: string, locked: boolean): Promise<void> {
+		const mode = locked ? "a-w" : "u+w";
+		await this.git.exec(spec, dir, ["sh", "-c", `find . -path ./.git -prune -o -exec chmod ${mode} {} + 2>/dev/null; exit 0`]);
+	}
+
+	/** Remote branches of a primary clone, asked from the remote now (refs only: the checkout does not move). */
+	async remoteBranches(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth"> = {}): Promise<string[]> {
+		await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, allowFail: true, timeoutMs: 5 * 60_000 });
+		const res = await this.git.run(spec, dir, ["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin"], { allowFail: true });
+		return res.stdout
+			.split("\n")
+			.map((line) => line.trim().replace(/^origin\//, ""))
+			.filter((name) => name && name !== "HEAD" && name !== "origin")
+			.sort();
+	}
+
+	/** Fetches and puts a primary clone on `branch` of its remote. Refuses a branch the remote does not have. */
+	checkoutPrimary(spec: BoxSpec, dir: string, branch: string, options: Pick<GitOptions, "auth">): Promise<{ head: string | null }> {
+		return withLock(dir, async () => {
+			assertBranch(branch);
+			await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, timeoutMs: 15 * 60_000 });
+			const known = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { allowFail: true });
+			if (known.code !== 0) throw new RpcError("unknown_branch", `The repository has no branch called ${branch}.`);
+			await this.lockPrimary(spec, dir, false);
+			try {
+				await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", branch, `origin/${branch}`]);
+			} finally {
+				await this.lockPrimary(spec, dir, true);
+			}
+			return { head: await this.head(spec, dir) };
+		});
+	}
+
+	/** Makes a primary clone writable again so the runner can remove it. */
+	unlockPrimary(spec: BoxSpec, dir: string): Promise<void> {
+		return this.lockPrimary(spec, dir, false);
+	}
+
+	ensurePrimary(spec: BoxSpec, dir: string, url: string, options: Pick<GitOptions, "auth"> & { branch?: string }): Promise<{ defaultBranch: string; head: string | null }> {
+		return withLock(dir, async () => {
+			if (existsSync(join(dir, ".git"))) await this.lockPrimary(spec, dir, false);
+			if (!existsSync(join(dir, ".git"))) {
+				mkdirSync(join(dir, ".."), { recursive: true });
+				await this.git.run(spec, join(dir, ".."), ["clone", "-q", "--", url, dir], { ...options, timeoutMs: 15 * 60_000 });
+				await this.git.run(spec, dir, ["config", "core.hooksPath", "/dev/null"]);
+			} else {
+				await this.git.run(spec, dir, ["remote", "set-url", "origin", url]);
+				await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, timeoutMs: 15 * 60_000 });
+			}
+			const symbolic = await this.git.run(spec, dir, ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], { allowFail: true });
+			const defaultBranch = symbolic.code === 0 ? symbolic.stdout.trim().replace(/^origin\//, "") : ((await this.status(spec, dir)).branch ?? "main");
+			// Keep the reference checkout at the remote's tip, on the branch this workspace reads it at; nobody edits it.
+			const wanted = options.branch && (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${assertBranch(options.branch)}`], { allowFail: true })).code === 0 ? options.branch : defaultBranch;
+			await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", wanted, `origin/${wanted}`], { allowFail: true });
+			await this.lockPrimary(spec, dir, true);
+			return { defaultBranch, head: await this.head(spec, dir) };
+		});
+	}
+
+	addWorktree(spec: BoxSpec, primary: string, target: string, branch: string, base: string): Promise<void> {
+		return withLock(primary, async () => {
+			assertBranch(branch);
+			await this.git.run(spec, primary, ["worktree", "prune"]);
+			if (existsSync(join(target, ".git"))) return;
+			// --no-track: the new branch must not count origin/<default> as its upstream, or "pushed" would look true before any push.
+			const exists = await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
+			// The local branch may have been deleted with a finished container while its work lives on the remote: pick it up from there.
+			const remote = exists.code === 0 ? null : await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { allowFail: true });
+			const args =
+				exists.code === 0
+					? ["worktree", "add", "-q", target, branch]
+					: remote?.code === 0
+						? ["worktree", "add", "-q", "--track", "-b", branch, target, `origin/${branch}`]
+						: ["worktree", "add", "-q", "--no-track", "-b", branch, target, base];
+			await this.git.run(spec, primary, args);
+			await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
+		});
+	}
+
+	/** A read-only checkout: detached at the default branch, so nothing can be committed to a branch from it. */
+	addDetachedWorktree(spec: BoxSpec, primary: string, target: string, base: string): Promise<void> {
+		return withLock(primary, async () => {
+			await this.git.run(spec, primary, ["worktree", "prune"]);
+			if (existsSync(join(target, ".git"))) return;
+			await this.git.run(spec, primary, ["worktree", "add", "-q", "--detach", target, base]);
+		});
+	}
+
+	removeWorktree(spec: BoxSpec, primary: string, target: string, options: { deleteBranch?: string } = {}): Promise<void> {
+		return withLock(primary, async () => {
+			await this.git.run(spec, primary, ["worktree", "remove", "--force", target], { allowFail: true });
+			await this.git.run(spec, primary, ["worktree", "prune"], { allowFail: true });
+			if (options.deleteBranch) await this.git.run(spec, primary, ["branch", "-D", assertBranch(options.deleteBranch)], { allowFail: true });
+		});
+	}
+
+	async push(spec: BoxSpec, dir: string, auth: NonNullable<GitOptions["auth"]>, branch?: string): Promise<string> {
+		const current = branch ?? (await this.status(spec, dir)).branch;
+		if (!current) throw new RpcError("detached_head", "This checkout is not on a branch.");
+		assertBranch(current);
+		await this.git.run(spec, dir, ["push", "-q", "-u", "origin", `refs/heads/${current}:refs/heads/${current}`], { auth, timeoutMs: 10 * 60_000 });
+		return current;
+	}
+
+	/** One bundle file holding every ref, for backup to the bucket. */
+	async bundle(spec: BoxSpec, dir: string, outFile: string): Promise<boolean> {
+		const res = await this.git.run(spec, dir, ["bundle", "create", "-q", outFile, "--all"], { allowFail: true, timeoutMs: 10 * 60_000 });
+		return res.code === 0;
+	}
+}
+
+function assertBranchOrSha(value: string): string {
+	return SHA.test(value) ? value : assertBranch(value);
+}

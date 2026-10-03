@@ -1,0 +1,58 @@
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, test } from "bun:test";
+import { loadConfig } from "./config.ts";
+import { scrub, redact } from "./log.ts";
+import { dropPrivileges } from "./box/process.ts";
+import { configPath, loadPersistedConfig, savePersistedConfig, updatePersistedConfig } from "./persist.ts";
+
+const tmp = () => mkdtempSync(join(tmpdir(), "yard-runner-"));
+
+describe("runner config", () => {
+	test("the process driver refuses to start without the explicit unsafe flag", () => {
+		const dataDir = tmp();
+		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process" })).toThrow(/no isolation/);
+		const ok = loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1" });
+		expect(ok.driver).toBe("process");
+		expect(ok.posixMode).toBe("off");
+	});
+
+	test("enrolment is persisted with mode 0600 and read back", () => {
+		const dataDir = tmp();
+		savePersistedConfig(dataDir, { apiUrl: "http://localhost:8787", token: "secret-token-value", enrolledAt: "2026-01-01T00:00:00Z" });
+		expect(statSync(configPath(dataDir)).mode & 0o777).toBe(0o600);
+		expect(loadPersistedConfig(dataDir)?.token).toBe("secret-token-value");
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir }).apiUrl).toBe("http://localhost:8787");
+		expect(readFileSync(configPath(dataDir), "utf8")).toContain("enrolledAt");
+	});
+
+	test("docker is the mode unless direct was chosen at install, and choosing it survives enrolment", () => {
+		const dataDir = tmp();
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir })).toMatchObject({ mode: "docker", driver: "docker", unsafeNoIsolation: false });
+
+		updatePersistedConfig(dataDir, { mode: "direct" });
+		updatePersistedConfig(dataDir, { apiUrl: "https://api.example.com", token: "yrn_token", enrolledAt: "2026-01-01T00:00:00Z" });
+		expect(loadPersistedConfig(dataDir)).toMatchObject({ mode: "direct", token: "yrn_token" });
+		// Direct mode is the process driver, allowed because a person confirmed it. Not root here, so no per-workspace users.
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir })).toMatchObject({ mode: "direct", driver: "process", unsafeNoIsolation: true, posixMode: "off" });
+		// The environment wins over the saved choice (a container is configured only by its environment).
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_MODE: "docker" })).toMatchObject({ mode: "docker", driver: "docker" });
+		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_MODE: "sideways" })).toThrow();
+	});
+
+	test("a runner can be configured by its environment alone", () => {
+		const config = loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_API_URL: "https://api.example.com/", RUNNER_TOKEN: "yrn_env", RUNNER_AUTO_UPDATE: "1" });
+		expect(config).toMatchObject({ apiUrl: "https://api.example.com", token: "yrn_env", autoUpdate: true, keepAwake: true });
+		expect(loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_KEEP_AWAKE: "0" }).keepAwake).toBe(false);
+	});
+
+	test("in direct mode with POSIX users, commands are dropped to the workspace user before they run", () => {
+		expect(dropPrivileges(62001, 61001)).toEqual(["setpriv", "--reuid=62001", "--regid=61001", "--clear-groups", "--no-new-privs", "--"]);
+	});
+
+	test("registered secrets are scrubbed from log lines", () => {
+		redact("ghs_supersecrettoken");
+		expect(scrub("pushing with ghs_supersecrettoken now")).toBe("pushing with [redacted] now");
+	});
+});

@@ -1,0 +1,20 @@
+[Unit]
+Description=Yard runner
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+# Root is needed to create the per-workspace POSIX users and to chown their homes.
+User=root
+Environment=RUNNER_DATA_DIR=/var/lib/yard
+Environment=RUNNER_DRIVER=docker
+Environment=RUNNER_POSIX_MODE=host
+Environment=RUNNER_BOX_IMAGE=yard-box:latest
+ExecStart=/usr/local/bin/bun /opt/yard-runner/apps/runner/src/cli.ts start
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

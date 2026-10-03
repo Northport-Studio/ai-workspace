@@ -1,0 +1,88 @@
+# GitHub App
+
+Yard talks to GitHub through one GitHub App per deployment. Organizations
+install it on their GitHub accounts to choose which repositories Yard may
+see. Each person then connects **their own** GitHub account, and that
+personal connection is what clones, pushes and opens pull requests — so work
+is attributed to the person and limited to what they can access.
+
+## Create the App
+
+GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App**.
+
+| Field | Value |
+| --- | --- |
+| Homepage URL | your web origin, e.g. `https://app.example.com` |
+| Callback URL | `https://api.example.com/v1/github/oauth/callback` |
+| Setup URL | `https://api.example.com/v1/github/app/installed` |
+| Redirect on update | on |
+| Request user authorization (OAuth) during installation | on |
+| Expire user authorization tokens | on (Yard refreshes them) |
+| Webhook URL | `https://api.example.com/v1/github/webhook` |
+| Webhook secret | a long random string |
+
+Repository permissions:
+
+| Permission | Access | Why |
+| --- | --- | --- |
+| Contents | Read and write | clone, push branches |
+| Pull requests | Read and write | open and merge PRs |
+| Metadata | Read | list repositories |
+| Administration | Read and write | only if people should be able to create repositories from the canvas |
+
+Account permissions: **Email addresses: Read** (used for the commit author
+email; without it Yard uses the `…@users.noreply.github.com` address).
+
+Subscribe to events: Installation, Pull request, Push.
+
+After creating it, generate a private key and a client secret.
+
+## Configure the API
+
+```sh
+GITHUB_APP_ID=123456
+GITHUB_APP_SLUG=yard-yourcompany          # the last part of the App's public URL
+GITHUB_APP_CLIENT_ID=Iv1.…
+GITHUB_APP_CLIENT_SECRET=…
+GITHUB_APP_WEBHOOK_SECRET=…
+GITHUB_APP_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\n…\n-----END RSA PRIVATE KEY-----\n"
+```
+
+The private key may be given with literal `\n`. For GitHub Enterprise Server
+also set `GITHUB_API_URL` (`https://ghe.example.com/api/v3`) and
+`GITHUB_WEB_URL` (`https://ghe.example.com`).
+
+## What happens
+
+1. **Install** — an org admin opens Settings → Repositories → Install GitHub
+   App. Yard issues a single-use `state`, GitHub sends the browser back to
+   the Setup URL, and Yard confirms the installation id with GitHub before
+   linking it to the organization. An installation can be linked to one
+   Yard organization only.
+2. **Connect** — each person clicks Connect GitHub on their Account page.
+   Their access and refresh tokens are sealed at rest and refreshed
+   automatically.
+3. **Import** — the repository list shows only repositories that are inside
+   the organization's installations **and** visible to the person asking.
+4. **Work** — clones and fetches use the person's token (or the installation
+   token when they have not connected). Commits are authored with the
+   person's GitHub name and email. Pushes, pull requests and merges always
+   use the person's own token; without a connection those actions answer
+   `github_not_connected`.
+
+Tokens are handed to a runner for one git command at a time, in that
+command's environment. They are never written to disk on the runner and are
+scrubbed from logs.
+
+## Without a GitHub App
+
+For local development or when an App is not an option, a person can paste a
+personal access token (classic: `repo` scope; fine-grained: Contents and
+Pull requests read/write) on their Account page. Repository listing then
+comes from that token.
+
+## Webhooks
+
+`POST /v1/github/webhook` verifies `X-Hub-Signature-256` over the raw body
+with the webhook secret and rejects anything else. Installation deleted /
+suspended / unsuspended events keep the organization's installations current.

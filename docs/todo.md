@@ -1,0 +1,483 @@
+# Build tracker
+
+One line per build step. `[x]` done and verified, `[~]` built but with a
+manual check still open (listed at the bottom), `[ ]` not started.
+`bun run check:docs` verifies every step number appears exactly once.
+
+## Phase 1 — Foundations
+
+- [x] 1. Extract the design and write the design inventory
+- [x] 2. Scaffold the bun workspace root
+- [x] 3. Write the development docs, roadmap and tracker
+- [x] 4. Create `packages/shared` with the contract, protocols and ids
+- [x] 5. Scaffold `apps/api` (Hono + OpenAPI + CORS + error mapping)
+- [x] 6. Add drizzle with a Postgres/PGlite dual driver and migrations
+- [x] 7. Generate OpenAPI types and the typed client into shared
+- [x] 8. Scaffold `apps/web` (SvelteKit SPA, Tailwind 4, direct API calls)
+- [x] 9. Scaffold `apps/runner` (CLI entry, config, logging)
+- [x] 10. Add CI and the root check pipeline
+
+## Phase 2 — Design system
+
+- [x] 11. Design tokens and base CSS in shared
+- [x] 12. Form and display primitives
+- [x] 13. Overlay, navigation and layout primitives
+- [x] 14. Stateless product components
+- [x] 15. `/design-system` page and the catalog check
+- [x] 16. Screenshot capture script; compare against the design
+
+## Phase 3 — Accounts
+
+- [x] 17. Email + password auth and sessions
+- [x] 18. Placeholder email sender
+- [x] 19. Organizations, members, roles and invites
+- [x] 20. Secret sealing
+- [x] 21. Auth state and the auth pages
+- [x] 22. Home page
+- [x] 23. Org shell, org settings and the setup wizard
+- [x] 24. Auth and tenant-isolation integration tests
+
+## Phase 4 — Runner core
+
+- [x] 25. Runner registry
+- [x] 26. API side of the runner link
+- [x] 27. Runner link client and enrolment
+- [x] 28. POSIX users and groups on the runner
+- [~] 29. Box driver abstraction, Docker driver and the box image
+- [x] 30. Workspace filesystem layout, path jail and file RPCs
+- [x] 31. In-box git runner
+- [x] 32. Terminals (PTY) end to end
+- [~] 33. Object storage: presigning, org bucket config, uploads and runner sync
+- [~] 34. Package the runner for servers and desktops
+- [x] 35. Runner integration tests
+
+## Phase 5 — Workspaces, canvas, collaboration
+
+- [x] 36. Workspaces (API, provisioning, settings, archive)
+- [x] 37. Browser realtime hub
+- [x] 38. Yjs document sync with runner-side persistence
+- [x] 39. Canvas data model
+- [x] 40. Canvas engine
+- [x] 41. Block types, the note editor and Expand
+- [x] 42. Ingest: upload, drag-and-drop and paste
+- [x] 43. Workspace shell
+- [x] 44. History, revert and manual save
+- [x] 45. Share (workspace roles, invites, link access)
+- [~] 46. Read-only mode when the runner is offline
+
+## Phase 6 — GitHub and code
+
+- [~] 47. GitHub App (config, install, webhook, installation tokens)
+- [~] 48. Per-user GitHub connections
+- [x] 49. Repo import and attach to a workspace
+- [x] 50. Repo explorer, highlights and file blocks
+- [x] 51. Files tab (Monaco workbench per worktree)
+- [x] 52. Git tab (commits, diffs, PRs)
+- [x] 53. Footer Git panel
+
+## Phase 7 — Agents and the spec flow
+
+- [~] 54. Agent credential vault and the CLI login flow
+- [x] 55. Agent adapters and the turn runner
+- [x] 56. Chat API (messages, queue, cancel, streaming, prompts)
+- [x] 57. Chat UI
+- [x] 58. Workspace agent
+- [x] 59. Containers and the Create spec dialog
+- [x] 60. Container view and the spec draft
+- [x] 61. Container linking and sync-back
+- [x] 62. Start working, progress and stop
+- [x] 63. Done flow (push, PRs, merge, delete)
+- [x] 64. Agent and chat integration tests
+
+## Phase 8 — Display and GPU
+
+- [x] 65. Virtual display and screenshot capture
+- [~] 66. GPU passthrough and the desktop runner profile
+
+## Phase 9 — Hardening
+
+- [x] 67. Full-stack e2e harness
+- [x] 68. E2E journeys
+- [x] 69. Design parity sweep
+- [x] 70. Security hardening
+- [x] 71. Org settings and retention
+- [x] 72. Hoster preparation (contract stubs, docs)
+- [x] 73. Close out docs and the tracker
+
+## Phase 10 — Runners everywhere
+
+- [~] 74. Compiled runner for macOS, Linux and Windows, served by the API with a one-line installer
+
+## Phase 11 — Canvas handling
+
+- [x] 75. Canvas handling: every block is grabbed anywhere (text, buttons, placeholders) and resized from corners and edges with a minimum per type; the Repo tool opens a searchable repository menu that places the repo block directly; a context is a solid card of previews and its blocks drag back out
+- [x] 76. Notes as blocks: a handle beside every block of a note (drag to reorder, click for Turn into / Duplicate / Delete / Move, `/` on an empty line); images, files and link cards as blocks of a note, attached from the menu, by paste or by dropping files on it; blocks drag between a note and the canvas in both directions; double-click expands a note
+
+## Phase 12 — Runners in the field
+
+- [x] 77. Agent sign-in no longer reports "ended before it finished" on success: login events are handled in order and the end of the stream waits for the credentials to be saved
+- [x] 78. The runner link stays up when idle: pings from both ends, sleep detection, a forced reconnect when a socket will not close; macOS runners hold a no-idle-sleep assertion
+- [~] 79. Install modes: Docker (default, one container per workspace, home at `/home/yws-…` inside it) or direct on the machine (confirmed, not containerized; one POSIX user per workspace as root on Linux)
+- [~] 80. The runner as a compose file (`/runner-compose.yml`, `deploy/runner-compose.yml`) configured by `RUNNER_TOKEN` and `RUNNER_API_URL`
+- [x] 81. Self-update: `yard-runner update`, update notices in the log, `status` and the Runners page, optional `RUNNER_AUTO_UPDATE`
+- [x] 82. Moving a workspace copies its home straight from one runner to the other; it switches only when the copy is complete
+- [x] 83. "Delete container worktrees when done" acts when a pull request is merged or the container is marked done by a person, never on unpushed work; starting the container again restores the checkout
+
+## Phase 13 — The spec as a document
+
+- [x] 84. The spec is a block editor that points at the canvas: references (`[[kind:target]](label)` for an image, a file, a link, a block or a repository) as cards and as mentions inside text, resolved live from the container's canvas; a canvas block dragged into the spec is referenced, not moved; dropped files are uploaded and referenced; "Reference a block…", "Mention a repository…" and `@` open a picker that links a workspace block into the container when it is picked; the agent's prompt explains the form
+
+## Phase 14 — The workspace frame at work
+
+- [x] 85. The frame follows the work: each sidebar hides from a button in its own top row (a panel icon, not a header glyph) and comes back from the same icon at the top corner of the view, in room the view's top row keeps free; "Create spec" with nothing selected takes the whole canvas as context; the chat opens for the person who creates a container or presses Start (once, on a wide window; a phone shows activity on "Show chat"); file names in agent replies and tool steps that are real files of the chat's directory open in Files, at the line when one is given
+
+## Phase 15 — Files and offline
+
+- [x] 86. The Files tab lists what is really in a workspace's or container's directory (files an agent left at the root included), without a box round trip; boxes are not re-checked before every command
+- [x] 87. Offline: images and files are served from the bucket copy while the runner is away; a workspace leaves a dead runner only when a synced copy exists (clones, worktrees and boxes are rebuilt), and the banner and settings say what a missing bucket means; a returning runner lets go of copies that moved away
+
+## Phase 16 — Projects
+
+- [x] 88. A container is called a project in everything a person reads (code, routes and the API keep `container`). The bar under a finished spec always names the next step (`done-bar.ts`): without a repository or without commits it says so and offers "Take files into the workspace…" (`fs/transfer` into `~/uploads/<project>`, then onto the canvas) and "Close project"; with commits Push → Open PRs → Merge, each disabled button with its reason, and Close as the last step; Delete moved into a menu. Closing archives a project (confirm, "Close anyway" for unpushed work), lists it under "Closed · N" in the sidebar with Reopen and Delete forever, and its address shows a closed state. The chat log goes on the canvas when asked ("Add chat log to canvas"). "Create spec" works on a project's own canvas: linked blocks go by their workspace id, blocks made there are synced to the workspace first. Open: "Delete forever" on a closed project is refused by the API (`DELETE /v1/containers/{id}` answers `container_closed`)
+
+## Phase 17 — Files beside the canvas
+
+- [x] 89. Files beside the canvas: the sidebar has a Files section with the directory of the canvas on screen (the workspace home; on a project's page that project's directory with its worktrees to unfold), kept in step with the runner and read-only when it is away; a file from any tree (that section, the Files views, the repository explorer) goes onto a canvas from a button, a menu, the keyboard or by dragging its row there, as an image or file block that points at the file where it is, or at a copy in the canvas's `uploads/` when it lives elsewhere; files and folders are copied or moved between a project and the workspace from the same menu (`session.addFileToCanvas`, `fs/transfer`)
+
+## Phase 18 — Groups, and projects on the canvas
+
+- [x] 90. Groups and live project frames: a context is called a group in everything a person reads (the block type stays `context`); Ctrl/Cmd+G groups the selected blocks as one undo step, with the name typed on the spot, and Ctrl/Cmd+Shift+G ungroups where the group was (`groupBlocks`, `ungroupBlocks`); a group can sit in a group (never in itself or its own members) after a warning; dragging a block out of a group asks first. A project's frame on the workspace canvas shows that project's own canvas as live tiles (`ProjectPreview`, open only while the frame is on screen; the linked list while it loads or the runner is away); a tile dragged out is taken into the workspace (`sync-back`), a block dropped on the frame is linked. The repository placeholder of older canvases becomes the repo block as soon as the runner is asked to clone, and keeps the reason on the block when it cannot. The moment the runner is offline the canvas stops a drag or resize in progress, refuses edits with one message, shows "Runner offline" on its status chip, and reads its document again so nothing the server dropped stays on screen
+
+## Phase 19 — A runner that stays up, and what the roadmap had next
+
+- [x] 91. The runner no longer freezes on a terminal resize: the size is written to the relay from inside the box, never by the runner opening a named pipe (which blocked the whole daemon on macOS — `EINTR`, offline, no logs until interrupted). Liveness is checked every 10 s from both ends and a runner that stops answering a write is dropped at once, so the workspace turns read-only within seconds; uncaught errors are logged instead of ending the daemon
+- [x] 92. A changed master key is survivable: `MASTER_KEY` for hosts without a persistent disk, a loud log when a key is created, unreadable secrets read as missing (sign in or connect again) instead of a 500, and a refused clone says what to connect
+- [x] 93. Projects close and reopen (`~/.archived/<slug>`, `closed_at`), files copy and move between a project and the workspace (`fs.transfer`), the chat log becomes a block only on request, and blocks taken out of a project land on a free spot with their grouping
+- [~] 94. Email delivery through SMTP or Resend (`EMAIL_TRANSPORT`), never failing the request that caused the mail
+- [~] 95. Agent accounts by API key: a key instead of a CLI sign-in, sealed like one, handed to the CLI for the turn only
+- [x] 96. Link previews: title, description and image of a link block, fetched inside the workspace's box
+
+## Phase 20 — Roadmap: accounts by key, link previews
+
+- [x] 97. The screens for both: Account → Agents offers "Sign in with …" and "Use an API key" side by side (`AgentAddPanel`; a password field, a hint per provider, never for the scripted agent), a key account carries an "API key" chip, has "Replace key" (add the new one, then remove the old) where a sign-in has "Sign in again", and says "The provider rejected this key." when it is; the key leaves the field when it is sent and is never in a toast, a URL or storage. A link block reads its page once when it is made (Link dialog, pasted or dropped address, a link card dragged out of a note) and on "Refresh preview" (`CanvasState.previewLink`, never on a read-only or offline canvas): site, title unless one was typed, two lines of description, and the picture as a cover where the block is wide or tall enough (`LinkBlock`); the preview joins the undo step that made the block; `img-src` allows `https:` for those pictures
+
+## Phase 21 — Workspace settings
+
+- [x] 98. Workspace settings are a tabbed dialog (880×620 with a tab rail; the whole window with a tab strip on a phone) whose tab is in the address (`?settings=resources`, `openSettings(tab)` in `apps/web/src/lib/settings/tabs.ts`), one component and one `*.svelte.ts` model per tab: General (name, default model, worktrees switch, archive), Runner (state, version, machine, move with its notes, GPU switch), Resources (usage of each container read every 5 s while the tab shows and the window is visible — tiles with sparklines, a meter row per container, GPU, storage as a stacked bar — and CPU / memory limits saved with `PATCH /v1/workspaces/{ws}` `limits`, owners only), Processes (per container, Kill behind a confirm), Projects (open ones with Stop agent / Close; closed ones with Reopen, Delete forever and, for owners behind a typed confirmation, Delete all) and Access (who can open it, with a way into Share). A runner in direct mode shows the disk only and says why; the sidebar's Closed section has "Manage…". Shared parts in `packages/shared/ui/settings/` (`TabRail`, `StatTile`, `Sparkline`, `Meter`, `UsageRow`, `StackedBar`, `LimitField`, `ProcessTable`, `SettingsListRow`, `SettingsSection`); `e2e/settings.test.ts`. Open: no "stop all containers" (the API has no route), a closed project's own size is shown only when the runner reports it per project (the total always is), and moving to another runner is not covered by a browser test (the test stack has one online runner)
+
+## Phase 22 — Getting around the workspace frame
+
+- [x] 99. The frame's quick ways. Header: the Yard mark at the far left goes to the organization's workspaces ("Yard home"; `/` is the public page also for someone signed in), and the two crumbs are menu buttons made of one stateless `NavSwitcher` (`packages/shared/ui/app/NavSwitcher.svelte`, on `/design-system`): the organization (every organization of the person, the open one checked, "Organization settings" for an admin) and the workspace (the organization's workspaces kept live over its channel and read again on opening, each with its runner's dot and a "working" marker, a search field past eight, "New workspace…" which opens the dialog in place, "All workspaces"); arrows, Home/End, Enter, Escape and type-ahead work, rows are links, and on a phone both crumbs stay, cut short, with the menu clamped to the window (`apps/web/src/lib/workspace/nav.svelte.ts`). Sidebar: "Show sidebar" carries the number of open projects, tinted and pulsing while an agent runs and amber while one waits for an answer; a project row shows quick actions on hover or focus (always on touch) — Stop agent while it runs, Start working / Resume when that is next, Close (one confirm, which says so when the agent is still at work; the API stops it), ⋯ for the rest — and its bar follows the agent's own task list as done/total with the percentage and the task it is on (`containerProgress` in `containers.svelte.ts`; the spec's criteria when the agent keeps no list, the stage bar before there is either), live for projects that are not open because `container.plan` arrives on the workspace channel; rows carry `data-project-drop` for blocks dragged off the canvas. Notifications: a "Clear" link empties the list (`POST /v1/notifications/clear`). Connection: the hub pings every 5 s while a workspace is open (`HubSocket.setPingEvery`, `{ type: "ping", t }` answered with the runner's round trip and silence), the footer shows "API 24 ms · runner 31 ms" toned by threshold and "last reply 8 s ago" once that is over 5 s, and `session.lagging` (no reply for 12 s, the runner silent for 20 s, or the socket reconnecting until its first answered ping) makes the canvases read-only until the next healthy reply (`apps/web/src/lib/realtime/health.svelte.ts`); fields an older API does not send are unknown, not lag, and a tab whose timers slept neither hangs up nor counts the nap. Terminal: Ctrl+Shift+C copies, Ctrl+C (⌘C) copies a selection and is the interrupt without one, Ctrl+V (⌘V) and Ctrl+Shift+V paste through `navigator.clipboard` as a bracketed paste (left to the browser's own paste event where reading is not granted), a right-click menu has Copy / Paste / Select all / Clear, and "Copied" shows for a moment. Journeys in `e2e/frame.test.ts`.
+
+## Phase 23 — A canvas of blocks: no project frames, plain groups, the repo's branch, offline said on the canvas
+
+- [x] 100. The workspace canvas holds blocks only. A project has no frame there (the sidebar lists projects): `container` blocks of older documents are read and never drawn, selected, counted or measured (`isOnCanvas`; the type stays in the schema), and `project-preview`, the frame's tiles and its drop target are gone. What a project links is `Container.links` on the API: the `IN N PROJECTS` badge is counted from the session's project list (`CanvasHost.projects`, `usageCounts`), and is a button listing those projects. A block goes into a project from "Link to project ▾" in its action bar or the selection bar (`POST /v1/containers/{id}/links`), or by dropping it on the project's row in the sidebar (`data-project-drop="<container id>"`, lit through `data-project-drop-over`); "Unlink from …" is in the same menu and behind the badge (`DELETE …/links/{block}`). On a project's own canvas "Take into workspace" (action bar and selection bar, after a confirm) sends blocks made there to the workspace (`POST …/sync-back`). Offline is said on the canvas: a red pill with a spinner, "Runner offline · read-only", top centre of the workspace and project canvases while `host.runnerOffline` or `host.lagging`, in place of the amber chip; the pointer is `not-allowed` over the surface and the blocks, panning and zooming still work, the page banner stays. The repo block's branch is a dropdown (`BranchPicker`, `RepoBranchState`): branches read on opening (`GET /v1/workspaces/{ws}/repos/{id}/branches`), a search field from nine up, choosing one checks it out on the runner (`PUT …/branch`) while the block says "checking out …", then the block's `branch` is written to the document and the block's file list, code blocks and the explorer read the repository again, on every tab; disabled while read-only or offline. Groups are only groups: the Group tool (and Ctrl/Cmd+G with nothing selected) makes an empty group in a free place, named on the spot; nothing lists or copies groups of other workspaces (`GET /v1/orgs/{org}/contexts` is no longer called), a block's `source` is ignored, and a group placeholder of an older document (`setup` of kind `context`) is read as an empty group (`upgradeBlock`). Journeys: `e2e/canvas.test.ts`, `e2e/groups.test.ts`, `e2e/spec-flow.test.ts`
+
+## Phase 24 — What a workspace uses, and keeping it in bounds
+
+- [~] 101. Limits and usage: CPU and memory ceilings per workspace (`--cpus`, `--memory` with swap capped, applied at a container's next start), live usage from `docker stats`, disk per part of the home, processes in a container with a way to end one, and "stop all containers"; none of it exists on a runner without containers, which says so
+- [x] 102. Reference clones are read-only on disk (not only through the API) and can be put on another branch of the remote; projects created afterwards start from it and open their pull requests against it
+- [x] 103. A project is no longer a block on the workspace canvas: what it links is kept on the project, old frames are removed the first time a project is read, closing a project stops its agent, and closed projects can be cleared out at once
+- [x] 104. The connection is visible: each pong carries how the runner of the workspace is doing, and a terminal's prompt names the person and the workspace (`alex@asset-library`)
+
+## Phase 25 — Settings the product owner asked for: per-workspace history, who may join, two-step sign-in, usage
+
+- [x] 105. Settings round. A workspace's history remote is its own (Workspace settings → General, `PATCH /v1/workspaces/{ws}` `{ historyRemote }`, https only, checked before it is sent; gone from the org's Storage page and the setup wizard). Org → Members limits joining to email domains (`allowedEmailDomains`, `ChipListField`); an invite outside them is refused under the field and on the invite page (`domain_not_allowed`). Account → Security: an authenticator app (QR code drawn from `uqr`'s matrix by `QrCode`, the key shown beside it, recovery codes shown once with copy and download, turned off with a code) and passkeys through `@simplewebauthn/browser` (add, list, remove); sign-in asks for the code, a recovery code or a passkey after the password, and "Sign in with a passkey" needs no password. The runners page flips a runner online/offline from the org channel's `runner.status` (the poll stays as the fallback) and says when an offline one was last seen. Archived workspaces get View (read-only from the stored canvas, `ArchivedWorkspace`: banner, no terminal, chat or projects; "nothing to view" without storage) and Recover (`POST …/unarchive`, a runner picker when it is not obvious, the card follows the status to ready). Retention offers 3, 7, 14, 30, 90, 365 days and forever. Org → Usage: totals and every container of the organization, every 10 s (`ContainerUsageTable`). Account has the org settings' layout (`SettingsLayout`, `SettingsHeading`): Profile, Security, Agents, GitHub at `/account/*`; `/account#agents` and `#github` still land there. A GitHub connection the server can no longer read says "needs to be renewed" with Reconnect, in Account and in Repositories. Journeys: `e2e/org.test.ts`, `e2e/security.test.ts`
+
+## Phase 26 — The canvas's own tools: organize, undo for every step, pins, notes written beside the canvas
+
+- [x] 106. Canvas round. "Organize…" (toolbar, and the new canvas menu on a right-click) opens `OrganizeDialog`: by type (a grid section per kind, repos with their code excerpts beside them, from the top-left of the content) or by proximity (islands of blocks within 60/120/240 px of each other are tidied by type around their own centre and pushed apart if they would overlap; loose blocks are collected into one area beside them), with a before/after preview and a summary, applied as one undo step (`packages/shared/src/canvas/organize.ts`, unit-tested). Every canvas action is one named undo step on the canvas's `Y.UndoManager` (move, resize, add, upload — whose finished file is folded into the step that made the block —, delete, group, ungroup, rename, link preview, note drag-in/out, organize, pin); the toolbar has Undo / Redo with the step's name ("Undo move"), and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y; text typed in a note is the note editor's own Undo while the caret is in it. Blocks can be pinned (block and selection bar, `PINNED` marker; `pinned` on the block); the chat's Context line and Create spec name them. A note is no longer edited on the canvas: a click selects it, a double-click, Enter or "Edit" opens it in a resizable pane beside the live canvas (width remembered, the explorer has its own), full screen below 900 px. The selection bar is an overlay beside or above the tools and never moves them
+
+## Phase 27 — Files on the canvas show what is in them; nothing typed before the runner went is lost
+
+- [x] 107. Files round. A file block shows a preview sized to the block and whole in the expanded view (double-click or Enter opens it, Download is there): Markdown rendered by the chat's renderer (raw HTML escaped, no images fetched), plain text, code highlighted with line numbers (HTML, XML, SVG, Svelte and Vue are code, never rendered; more grammars in `highlight.ts`), images, `<video controls>`, `<audio controls>`, and PDFs in the browser's own viewer from a blob of the bytes (the API's `Content-Security-Policy: sandbox` keeps the viewer from running on the file URL itself), anything else the plain card (`FilePreviewBlock`, `FilePreview`; `apps/web/src/lib/files/preview*.ts`). Text is read when the block is near the screen, at most 64 KB ("… truncated"), binary bytes are told apart, a file is read again on `fs.changed`, and a preview that was read stays when the runner goes. "Take into workspace" on a project's canvas moves the files of blocks made there (image and file blocks, note attachments and references) into the same folder of the workspace with `fs/transfer`, skips those of linked blocks, points the blocks at where the files went and links the project's blocks back from the workspace; the dialog says what moves and what is skipped. Copying or moving into the workspace (the file menu, "Take files into the workspace…") also puts the files on the workspace canvas ("Add to the workspace canvas", on unless turned off). A sidebar row is dragged onto the canvas with pointer events (a chip follows the pointer, the canvas lights up, a long press starts it on touch, Escape cancels; the drop goes through `host.dropFile`). The canvas no longer throws its document away when the runner goes or comes back: edits it made stay and are offered to the server again (`DocProvider.resync`), a copy that is read again takes over unsent edits when the two share their history; Save says why it cannot while the runner is away and the footer counts "N changes waiting for the runner"; `doc.offline` shows "Applied N changes made while the runner was away" with Undo (the history revert to `restoreSha`). Journeys: `e2e/files.test.ts`, `e2e/offline-edits.test.ts`
+
+## Phase 28 — Agents that say what they cannot do, and a workspace that goes on after Done
+
+- [x] 108. Chat and project round. An agent reply can end with a ```` ```json chat-actions ```` block (`meta.actions`, `ChatMessage.actions`): a `feedback` action is a "Suggest this to the Yard team" form under the reply, title and details pre-filled and editable, sent to `POST /v1/feedback` with the message's id, then "Sent — thank you" (the message's `feedbackSent`, so after a reload too); a `connect` action leads to where it is set up (agents right in the chat, Account → GitHub, Org settings → Storage, Runners) and says "Connected ✓" once it is (an agent signed in, the GitHub connection usable, storage usable, the runner online); an `integration` Yard has no page for is "Not available yet" with "Suggest it". A message refused with `agent_not_connected` shows "Connect an agent to chat" in the feed: Claude Code, Codex, Cursor (the sign-in of Account → Agents in a dialog) and "Use an API key"; the message stays in the composer, the chat switches to the agent just connected and asks before sending it (`ChatActionCard`, `apps/web/src/lib/chat/chat-actions.svelte.ts`). A finished project still starts the next one: "Start a new project…" under its done bar (the Create spec dialog with the blocks it linked from the workspace), "Create spec →" on its canvas, and "+ New" beside Projects in the sidebar. The Close project confirm is two sentences (archived, reopenable from Closed; its files, canvas and chat are not in the workspace until then) and one line only when the agent is working, work is not on GitHub yet, or branches are there. Journeys: `e2e/chat.test.ts`, `e2e/spec-flow.test.ts`
+
+## Phase 29 — The server side of that round: held edits, `~/workspace`, the `yard` CLI
+
+- [x] 109. API and runner round. Canvas writes that reach the API while the runner is away, or that `doc.apply` refuses, are kept in `doc_pending` instead of dropped; when the runner is back the API saves a history commit ("Before changes made while the runner was away"), brings the replica up to date, applies what was held and sends `doc.offline { docId, applied, restoreSha }`. On load the runner no longer counts a note's cached title as a change to its metadata file, so a held move is not undone by a rewrite. Pinned blocks are in every chat's and every new project's context (`chat/context.ts`, `containers.ts`); a link to a block a project no longer has is pruned when its canvas changes. Two-step sign-in: `auth/totp.ts` (RFC 6238, tested against its vectors, hashed recovery codes), `v1/two-factor.ts` (authenticator, passkeys through `@simplewebauthn/server`, a challenge after the password). `POST /v1/feedback` records a suggestion, marks the message and forwards it to `FEEDBACK_WEBHOOK_URL`; `GET /v1/admin/feedback` lists them. `POST /v1/workspaces/{ws}/unarchive` moves the runner's newest local archive copy back, or restores from the bucket; `GET /v1/orgs/{org}/usage` adds up every workspace and container. A GitHub token the API can no longer decrypt is `usable: false` and a 412 `github_reconnect`. A box's `$HOME` is `~/.yard/userhome` on the host (dotfiles, caches; not synced, not listed) and the workspace is mounted at `~/workspace`, where shells and agents start (`BOX_LAYOUT` 4, so boxes are recreated). The runner executable is now the `yard` CLI: `yard runner up|setup|enroll|start|service|doctor|status`, `yard update`, `yard version`; `yard login` and `yard workspace` say they are not there yet; the archives are `yard-<os>-<arch>` with a `yard-runner` link, and the old top-level commands still work. Tests: `apps/api/src/v1/two-factor.test.ts`, `orgs.test.ts`, `apps/runner/src/workspace.test.ts` ("edits made while the runner is away", "recovering an archived workspace"), `agents.test.ts`, `box/docker.test.ts`
+
+## Phase 30 — Agent sign-ins that hold up: dropped links, refreshed tokens, races
+
+- [x] 110. Agent sign-in round. A sign-in survives a dropped link: the runner keeps the CLI waiting for 5 minutes after its stream went away (`LoginManager.attach` / `detach`, keyed by `loginId`), the API waits up to 4 minutes for the runner to come back and reattaches with `agent.login { resume: true }`; the runner repeats the URL and what it said meanwhile, a code pasted while it was away (or just before the drop) is typed in afterwards (the same code twice is ignored), and a runner that restarted says "Start again". Refreshed tokens are never lost: a turn looks at its credential directory every 2 s and hands a changed bundle to the API with the acknowledged `agent.credentials { accountId, turnId, from, bundle }` while it runs and before `done`; with the link down it waits in memory (`CredentialReturns`) until the link is back. The API stores it only while it still holds the bundle the turn started from (`from` = its SHA-256), one write at a time per account, and a turn starting within 8 s of another turn of the same account waits for that one's refresh and starts from it (`Agents.beginTurn`). An account is marked expired only when the provider refused the bundle that is still stored: not for a link drop, an empty balance (no longer an auth error for Claude), a race with another turn's refresh, or a bundle sealed under another master key (refused with its own message, not marked). The account in use gives way to a signed-in one of the same agent when it is signed out, and a fresh sign-in becomes the one in use unless another signed-in account is, so "Send it now" after connecting uses the account just connected; the chat card signs a signed-out account in again instead of adding one, and says why when the send is still refused (`ChatActionCard` error in every state). Tests: `apps/runner/src/agent/agent.test.ts` (an attempt outlives a dropped link; a result waits for the next stream; refreshed tokens go back mid-turn, and wait while the link is down), `apps/runner/src/agents.test.ts` ("agent sign-ins that hold up"); journey: `e2e/chat.test.ts` (a refused "Send it now" shows its reason)
+
+## Phase 31 — Runners you can look after: service control, one per machine, token rotation
+
+- [x] 111. Runner CLI round. `yard runner service status [--json]` puts together launchd's or systemd's view (`launchctl print`, `systemctl show`: loaded, running, pid, since, restarts, last exit code), what the running runner writes about itself in `<dataDir>/runner.status.json` (service or terminal, link connected, as which runner) and the last log lines; `service start | stop | restart` wait until it happened (launchd `stop` is `bootout`), `service logs [-f] [-n]` tails the log file or the journal; all through `HostExec` and a `ServiceTarget` (user LaunchAgent, root LaunchDaemon, user and system units), parsers tested against fixtures (`apps/runner/src/service.test.ts`, `__fixtures__/service/`). One runner per machine: `yard runner start` / `up` where one runs say so (pid, service or terminal, how to see its status and logs, how to stop it) and exit 0; `up --service` while the service runs moves it to the new settings (stops it when the token or API changed, enrols, reinstalls, starts it again on the old settings if that fails); started by launchd/systemd (`YARD_SERVICE`) while a terminal runner holds the lock, the service waits (`runner_waiting`) instead of exiting; a refused token or no enrolment exits 78, which the unit does not restart (`RestartPreventExitStatus`), or 0 under launchd (`KeepAlive` is `SuccessfulExit = false`). Runners → Settings → Rotate token (`POST /v1/orgs/{org}/runners/{id}/rotate-token`, `POST /v1/admin/runners/{id}/rotate-token`): an online runner gets the new token over the link (`runner.rotateToken`), saves it (and the sha256 of the one it replaced, so an old `RUNNER_TOKEN` resolves to the new token) and stays connected, then the old hash is replaced; offline or older runners are revoked anyway and the dialog shows the commands to reconnect. The Register runner dialog turns what is typed into a name the API accepts (`runnerName`, `RUNNER_NAME_PATTERN` shared with `CreateRunnerBody`) and says which. Tests: `apps/api/src/v1/runners.test.ts`, `apps/runner/src/link.test.ts` (rotation end to end), `instance-lock.test.ts` (the CLI refusing and the service waiting); journey: `e2e/org.test.ts`
+
+## Phase 32 — Pages live in link blocks, documents dark like the rest, hidden files out of the way
+
+- [x] 112. Canvas round. A link block can show its page ("Show page" / "Show card" in its action bar, stored on the block as `view: "web"`, default the card): the page live in an `<iframe>` the size of the block (opens at 420×300, brought into view, resizable), under a slim bar with the site, the address and Open ↗. The frame is sandboxed (`allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox`, never top navigation), sends no referrer and loads lazily; only http(s) addresses are framed and never the web app's or the API's own origin (`apps/web/src/lib/canvas/frame.ts`, tested), and a plain http page is not framed in an app served over https. Whether a site refuses frames is read with its preview inside the box: the fetch now reports `X-Frame-Options` and `Content-Security-Policy` and the runner decides (`frameableBy` in `apps/runner/src/preview.ts`: `frame-ancestors` wins, every policy counts, named hosts are a refusal), the result rides on `link.preview` / `LinkPreview` as `frameable` and is stored on the block; a refusing site shows "This site does not allow being shown inside other pages." with Open instead. A cover lies over the page until the block is selected on its own in Select mode and nothing is being dragged, resized, panned or lassoed, so the canvas keeps the pointer (`CanvasState.webInteractive`; `pressing` is set by the gestures for the whole press, so a press that selects the block still drags it); double-click and Expand show it larger beside the canvas under its address with Reload and Open. The web host's CSP gains `frame-src 'self' blob: https:` (`deploy/Caddyfile.web`; the page's own CSP meta lists `frame-src` too) and nothing else changed. Documents are dark: the paper tokens (`--paper`, `--ink*`, `--paper-line*`, status colours) take dark values, with `--paper-panel` (code blocks, plan card, action bar, diff lines), `--paper-accent` (links and the primary colour on paper) and `--paper-scroll` new; the design's light paper is the `.paper-light` scope (the QR code keeps it), Monaco's paper theme takes its dark base on a dark sheet, highlighting, to-do ticks, badges and selection follow (`docs/design/tokens.md`). Files trees (the sidebar's Files section and the Files view) leave dotfiles and dot-folders out until "Show hidden files" in their "…" menu, remembered on this browser (`apps/web/src/lib/files/view-options.svelte.ts`); only a view filter: a link to a hidden file still opens it. Tests: `apps/runner/src/preview.test.ts`, `apps/runner/src/runner.test.ts` (a page that refuses frames), `apps/web/src/lib/canvas/frame.test.ts`; journeys: `e2e/webview.test.ts` (fixture pages in `apps/web/scripts/preview-fixture.ts`, one with `X-Frame-Options: DENY`), `e2e/files.test.ts` (hidden files)
+
+## Phase 33 — Browser tests that run anywhere, and only the ones a change can break
+
+- [x] 113. E2E round. `bun run e2e:changed` runs only the journeys the changes since the merge-base with `origin/main` (or `main`; `--base <ref>`, `--base HEAD` for uncommitted work only) can break, uncommitted and new files included, and prints each file it runs with the changes that pulled it in; `--dry-run` prints only, `--list` shows the areas of every e2e file and any tracked file the map does not know, and it rebuilds the web app first when the build is older than its sources (`--no-build`). The map is `e2e/coverage.ts`: ordered path globs, first match wins, to e2e files, `all` (harness, test stack, API and runner core, contract and protocol, dependencies, tokens and primitives) or `none` (docs, unit tests, tooling); a changed e2e file runs itself, a file an e2e file imports runs that file, and an unmapped source file runs everything and is named (`scripts/e2e-changed.ts`, `scripts/lib/e2e-select.ts`, unit-tested in `scripts/lib/e2e-select.test.ts`, which `bun run test` now runs). CI runs `e2e:changed` against the base branch on a pull request and every file on `main` (full history checked out, job timeout 60 minutes: the full suite alone takes about 10 minutes on an 8-core machine). The harness uses Playwright's own Chromium unless `CHROMIUM_PATH` is set and says how to install it when there is none, so the screenshot journey runs in CI too; pages run in `en-US` and UTC and the stack in UTC on every machine; the stack's data directory is its real path (macOS's `/var` → `/private/var`). A failure leaves, in `test-results/e2e-failures/`, each page's picture and its console, uncaught errors, failed requests and failed API answers (`*.console.txt`) and the latest API and runner log lines (`*.stack.log`); a stack that does not come up leaves `<file>-startup.log`, and a canvas that does not open leaves its page. Setup for macOS and Linux: `docs/development.md` → Browser tests. The note journey waits for the editor (not only the page) to have the caret before a keyboard shortcut moves a line
+
+## Phase 34 — One chat per person, and work that goes on with nobody watching
+
+- [x] 114. Chat round. Chats belong to a person (`chat.user_id`, `forked_from_id`, `forked_seq`, migration 0010; the one-chat-per-place constraint is gone): `GET /v1/workspaces/{ws}/chat?container=` is the caller's own chat in the workspace or a project (made when they have none), `GET /v1/workspaces/{ws}/chats?container=` lists everyone's that have messages (and the caller's own), and sending into someone else's chat is refused with `not_your_chat`. `POST /v1/chats/{id}/fork` starts a chat of the caller's own in the same place that quotes the other one's messages to its agent as text (a system line says where it came from; no session is shared) and sends the message there. The spec is drafted in the creator's chat, "Start working" runs in the presser's chat, Stop stops the spec or implementation run in whoever's chat it is, a side conversation ending does not reset a project another chat is working in, and an answer in a chat started from one where the agent asked mid-work continues that work. Chats from before owners were given to the project's creator, or the workspace's creator for the workspace chat (at boot, `ChatEngine.recover`). The sidebar shows tabs (`ChatTabs`): "You" first, then everyone else's by name, kept live (`chat.created`, `chat.status`); the workspace opens on your own chat, a project on yours when it has messages and otherwise on the one active last. Writing (or answering the agent's questions) in someone else's chat shows `ChatForkConfirm` at the composer, Cancel / "Start my chat", then opens the new chat with the message sent; viewers read every chat and write in none. Background: queued messages wait for an offline runner instead of failing and run when it connects (also after an API restart, `ChatEngine.resume` from `links.onStatus`), a project whose setup a restart cut off is set up again by itself when its runner is back, archiving a workspace stops its agents first, and pull requests merged on GitHub are noticed by the `pull_request` webhook and a 10-minute sweep instead of only when someone opens the project. Tests: `apps/runner/src/agents.test.ts` ("one chat per person", "work goes on with nobody watching": a turn finishing after its socket closed, a queued message and an interrupted project setup carrying on after an API restart), `apps/api/src/v1/authz.test.ts`; journeys: `e2e/chat-people.test.ts` (the page closed mid-turn and reopened, two people with tabs, live streaming in another's chat, the fork confirmation, a viewer, Start working in someone else's project), `e2e/chat.test.ts`, `e2e/spec-flow.test.ts`
+
+## Phase 35 — Two writers, one file: merged when it can be, a conflict to review when it cannot
+
+- [x] 115. Conflicts round. Writes that could collide now start from a known base and merge instead of overwriting: a line-based three-way merge (`packages/shared/src/merge/`, `merge3`: edits of different lines merge, identical edits count once, an insertion where the other side changed something conflicts) decides with `decide()` in `apps/runner/src/conflicts/reconcile.ts`. Bases are kept per project in `<slug>/.yard/bases/` (outside history): a linked note's markdown and a linked image's or file's bytes when the project is created or a block is linked, and the content of a file copied in from the workspace (`origins.json`). "Take into workspace" / sync back merges a project's note or file with what the workspace did meanwhile, and the base moves to what was taken; a file copied back into the folder it came from goes back to its own name, merged, instead of a numbered copy; `PUT /fs/file` takes `base` (the Files editor sends what it loaded) and merges with an agent's or another person's change; the canvas merges an agent's edit of a note file with typing that was not written out yet (`DocStore.mergeFromDisk`, before it overwrote the agent's edit). What cannot be merged becomes a conflict: the file keeps its current version, both other versions are kept in `~/.yard/conflicts/<id>/` (`ConflictStore`), the runner emits `conflict.opened`, the API stores a `file_conflict` row (migration 0010), tells the workspace (`conflict.opened` / `conflict.resolved` events) and notifies the people named on either side. Review at `/:org/w/:workspace/conflicts` (footer chip "N conflicts", a red `CONFLICT` badge on the canvas block, `C` in the Files trees): text clash by clash with each side's removed and added lines against the base, Keep current / incoming / both / Edit result per clash or for the whole file, the merged parts shown; pictures Before and both versions side by side; other files to download; Keep both puts the incoming version under a second name. Settling writes the result, commits "Resolved conflict in …" as the person and closes the row. "Ask the agent" sends the conflict to the person's workspace chat, the agent writes `proposal`, and the review offers it. Routes: `GET /v1/workspaces/{ws}/conflicts`, `GET …/conflicts/{id}`, `GET …/conflicts/{id}/file?side=`, `POST …/conflicts/{id}/resolve`, `POST …/conflicts/{id}/ask-agent`. Components on /design-system: `ConflictList`, `ConflictHunk`, `ConflictContext`, `ConflictFilePick`. Tests: `packages/shared/src/merge/merge.test.ts`, `apps/runner/src/conflicts.test.ts` (two projects take one note back, a picture changed on both sides, a save over an agent's edit, an agent writing a note being typed in, a file copied back), `apps/runner/src/conflict-review.test.ts` (through the API: rows, events, notifications, who may settle); journey: `e2e/conflicts.test.ts` (a note settled per hunk from its canvas badge, a picture settled by looking at both)
+
+## Phase 36 — Planned: handling blocks on the canvas
+
+Planned from the product owner's list of 2026-10-03; see "Next: the workspace, reworked" in [roadmap.md](roadmap.md).
+
+- [ ] 116. Block action bar with icons and a menu. Quick actions as icons with a tooltip (Expand, Open in Files, Ask AI with the spark icon, Delete with the trash icon), everything else (Pin, Link to project, Show page, Refresh preview, Turn into…, the preview switch below) in a "…" menu, so the bar stays one short row. Per block, the preview can be turned off: the block then shows only the file's name, path, size and type (code, Markdown, images, video, PDF), stored on the block (`preview: false`), one undo step
+- [ ] 117. Copy and paste blocks. Ctrl/Cmd+C, X and V and the canvas menu; pasting goes at the pointer, or offset from the originals, as one undo step. Within a canvas, and between workspaces through the clipboard (a `application/x-yard-blocks` entry plus plain text, links and image data for other apps). Files and attachments come along: in the same workspace the copy points at the same file; into another workspace the files are copied, like "Take into the workspace". Pasting plain text makes a note, a URL a link block, image data an upload
+- [ ] 118. Where a dropped file lives. A file block shows its path (under the name, and in the action bar's tooltip). A file dragged from a repository's clone or a project's worktree becomes an extracted-file block linked to that repository, branch and path (as "Extract these lines" makes, with the whole file), not a plain workspace file
+- [ ] 119. A smaller toolbar: one "Add" button with a menu (Note, Link, Repo, Group) and Upload beside it; keyboard shortcuts stay
+- [ ] 120. Select and Hand in the top controls get their own SVG icons drawn after the pointer each mode shows (arrow, open hand); the shortcuts V and H stay in the tooltips
+
+## Phase 37 — Planned: other ways to look at a workspace
+
+- [ ] 121. A list view beside the canvas. An appearance setting (Account, per person, and per workspace to override) picks the main view: Canvas or Lists. Both exist at the same time and show the same document: the list view groups blocks by kind and by group (repositories, files and assets, notes, links, projects), each section filterable and collapsible; selecting items there is the same selection as on the canvas, and the chat, Create spec and Link to project work on it. Lists is the default under 900 px; the canvas stays one tap away
+- [ ] 122. Groups as canvases of their own. A group on the workspace canvas shows its blocks as a small canvas (fit to its content) that can be panned and zoomed inside the frame; blocks can be dragged into and out of it from the main canvas. Opening it shows the group's canvas full size with a big centred header naming it ("Group · UI rules") and a way back; adding blocks happens there, not in the small view. The same for org contexts (step 130)
+- [ ] 123. A hub at the centre of the canvas. A fixed card at 0,0 that cannot be selected, moved or deleted: the workspace's name, its projects and their stages, hosted apps, the runner's health and quick actions (Create spec, Add, Invite) and short guides for a new workspace. Lists open as menus, popovers or dialogs, never as blocks on the canvas. Organize leaves room around it
+- [ ] 124. Leaving a full-screen view. The Files, Git and file views, and the expanded block, get a back button in their own header ("← Canvas") that returns to the canvas of the workspace or project they belong to. The header's "← Workspace" in a project goes, or becomes explicit ("Leave project"), so going back to a canvas never closes a project by surprise
+- [ ] 125. The project view without the split. The project's canvas fills the page with a card in its top right: title, stage, criteria met, the agent's latest step and status, branches and pull requests, and "Open spec" (the spec as a panel or full page). The card updates live and collapses to a chip on a phone
+- [ ] 126. One health indicator and an action history in the footer. "API … ms · runner … ms" becomes one dot with a word (Healthy / Slow / Runner offline) that opens a popover: round trips to the API and the runner, the runner's name, version and last seen, the socket's state and reconnects, storage sync. Next to it, "History" opens the canvas's undo and redo steps as a list (who, what, when; your steps and others' marked), where a step can be undone, or the canvas taken back to it, as one new step. The history is kept per canvas for the session, and from the workspace history commits beyond that
+
+## Phase 38 — Planned: agents that share a workspace
+
+- [ ] 127. Another account when one cannot go on. Already in step 110: an expired account in use falls back to another signed-in account of the same agent, and "Sign in again" signs the same account in again. Still to do: when the chat's own account is signed out or out of usage, the chat says so and offers (like writing into someone else's chat) "Continue with Claude 2": a new turn under the other account that re-reads the chat as text and loses the agent's own context; for usage limits also "Wait": the message is queued and sent when the limit resets (the reset time from the provider's error when it says one). Verify on the deployed API that an expired "Claude" with a signed-in "Claude 2" sends through "Claude 2"
+- [ ] 128. Merge projects into a new one. Select two or more projects (sidebar or canvas) and "Merge into a new project…": a new project whose worktrees start from merges of their branches per repository (git merge in the box; clean merges done, conflicts left for the agent and the conflict review of step 115), whose canvas and files are the union of theirs (same-named files merged or both kept), with a chat seeded from their specs and chats as text, so its agent can finish the merge and write one spec
+- [ ] 129. Agents that take turns instead of overwriting. Writes from agents in the same workspace go through a per-file queue on the runner: an agent's edit is a change against the version it read; changes that do not overlap are applied in order, an overlapping one is merged (step 115) or, when it cannot be, the agent is told and waits on that file (its turn pauses with "waiting for a conflict in X") until the conflict is settled, then re-reads and continues. Locks are per file and short; the canvas stays a CRDT. Sized for 2–3 agents on one file at a time, with a fair order and a timeout so none waits forever
+
+## Phase 39 — Planned: contexts the whole organization shares
+
+- [ ] 130. Org contexts. An org-wide context ("Branding") is a canvas of blocks and files stored with the organization (in the org's bucket, a copy on each runner that uses it). It can be added to any workspace's canvas, where it shows as a nested canvas (step 122). Dragging a block or file into it in one workspace adds it for every workspace that has it, also on other runners; removing works the same. Updates may lag by seconds (the API relays changes, each runner applies them to its copy), edits to the same file are merged as in step 115, and a workspace whose runner is offline catches up when it is back. Org settings list the contexts, who may edit them and where they are used
+
+## Phase 40 — Planned: the app's own documentation
+
+- [ ] 131. Docs at `/docs` in the web app, rendered from Markdown in `docs/public/`: what Yard is, installing the `yard` CLI and a runner, every feature, the hotkeys, the API reference (from the OpenAPI document), tutorials with demo parts that run on mock data, example uses and example prompts, and tips (pointing an agent at the design system, a repository or a file, pinning, groups). Each page has front matter with `updated` (the date) and `covers` (the code it describes); `bun run check:docs` warns when a page is older than the code it covers, and AGENTS.md asks agents to update the pages their change touches
+
+## Feature parity with the product summary
+
+| Feature | Step | Status |
+| --- | --- | --- |
+| Sign up / sign in with email + password, verification code logged | 17, 18, 21 | done |
+| Organizations, roles, invite by email or link | 19, 23 | done |
+| Org setup wizard | 23 | done |
+| Register your own runner; official and org runners | 25–27, 34, 74 | done |
+| Runner as one executable per platform, installed with one command from the app | 74 | done on macOS; Linux and Windows builds exist and need a manual check |
+| POSIX user per workspace, group per org, `~` and `~/<container>` | 28, 30 | done (host mode needs a root check on Linux) |
+| A Docker container per workspace and per task; agents only inside | 29, 55 | done (the Docker driver itself needs a manual check) |
+| Files on the runner and in the org's R2/S3/GCS bucket via signed URLs | 33 | done (a real bucket needs a manual check) |
+| Workspace per project on a chosen runner; move (runner to runner, no bucket needed), archive | 36, 71, 82 | done |
+| Runner install modes (Docker / direct), compose install, self-update | 79–81 | done; the Docker box layout, direct mode as root and the compose file need a manual check |
+| Live collaboration and presence | 37, 38 | done |
+| Canvas: notes, images, links, repos, file blocks, contexts, containers | 39–41, 50, 75 | done |
+| Notes as ordered blocks with attachments; blocks move between notes and the canvas | 76 | done |
+| Select / Hand modes, box-select, middle-mouse pan, Expand | 40, 41 | done |
+| Upload, drag-and-drop, paste images and text | 42 | done |
+| History with revert, batched saves, manual Save | 44 | done |
+| Share: roles, org-wide access, link | 45 | done |
+| Read-only when the runner is down | 46 | done (the stored copy needs a bucket: manual check) |
+| GitHub App; each user connects their own GitHub and commits as themselves | 47, 48 | done (a real GitHub App needs a manual check) |
+| Repo import; highlights with notes; extract files as blocks | 49, 50 | done |
+| Files tab with syntax highlighting and editing | 51 | done |
+| Git tab: commits, diffs, PRs; footer Git panel | 52, 53 | done |
+| Claude / Codex / Cursor sign-in with the paste-code flow | 54 | done against a scripted CLI; the real CLIs need a manual check |
+| Workspace agent and per-container agent chat with context chips | 56–58 | done |
+| Create spec → container with worktrees on `ctr/<slug>` | 59 | done |
+| Spec draft, collaborative refinement, container canvas, sync back | 60, 61 | done |
+| Start working: plan, progress, stop, asks when context is missing | 62 | done |
+| Done: push, open PRs, merge, then close (archived, reopenable) or delete; the next step is always stated; chat log on the canvas on request | 63, 88 | done, except deleting a closed project (see 88) |
+| Terminals per container | 32 | done |
+| Screenshots, virtual display, GPU | 65, 66 | page screenshots done; the virtual display and GPU need a manual check |
+| Retention for archived workspaces and deleted containers | 71 | done |
+| End-to-end tests and screenshot verification | 16, 67–69 | done: browser journeys in `e2e/`, every screen captured, parity recorded in `docs/design/parity.md` |
+| Hosted apps for worktrees | 72 | later (stubs only) |
+| Luma integration | — | out of scope |
+
+## Needs a manual check
+
+- **Per-person chats with real agents (114).** Two people with real Claude accounts in one project: one drafts the spec, the other answers the agent's question from the first one's chat ("Start my chat"); check the new chat's agent picks the work up from the quoted messages, and that a GitHub App webhook for a merged pull request marks the project's PR merged without anyone opening it. Not covered: a canvas upload whose tab closes between the bucket upload and its completion still leaves an "uploading" block, and a link block's preview is still written by the browser that asked for it (both need canvas-side changes).
+
+- **Conflicts with real agents (115).** Let a real agent (Claude, Codex) edit a note while someone types in it, and ask it to resolve a text conflict ("Ask the agent"): check its proposal lands in the review, that a project's agent editing a linked image is reviewed side by side, and that older projects (linked before bases were kept) still take their notes back as before.
+
+- **Pages in link blocks on real sites and browsers (112).** Show page on a
+  few real sites over https (a docs site, YouTube, Figma, GitHub, Google
+  Docs) in Chrome, Firefox and Safari: those that allow frames load and take
+  the pointer only once the block is selected; GitHub and Google refuse and
+  show the notice (their headers were read by the preview); a site that only
+  refuses for some user agents or behind a redirect may still show the
+  browser's own "refused to connect" page, which cannot be detected from the
+  app. Verified instead: local fixture pages in headless Chromium, and the
+  header rules in `frameableBy`'s tests. There is no light theme in the app
+  yet, so the dark documents were checked in the one theme there is; the
+  light paper values are kept in `.paper-light`.
+
+- **Agent sign-ins on a real Mac runner (110).** A real Claude Code sign-in on a Mac runner where the laptop sleeps between opening the URL and pasting the code, and a Claude turn that starts after the access token expired (about 8 h idle) while a second chat starts at the same time; both should finish without "needs signing in again". The e2e for a refused "Send it now" could not run here: the journey stops earlier while the chat round's per-person chats are in progress.
+
+- **`yard runner service` on real macOS and Linux machines (111).** The
+  fixtures of `launchctl print` and `systemctl show` were written from the
+  documented formats, not captured: this sandbox has neither tool. On a Mac
+  (LaunchAgent, and as root a LaunchDaemon) and a Linux box (user unit with
+  lingering, and a system unit) check `yard runner service status` (pid,
+  since, link, log lines), `stop` / `start` / `restart`, `logs -f`, that
+  `yard runner start` in a terminal says the service already runs, that a
+  service started while a terminal runner runs waits and takes over, and
+  that a revoked token stops the service instead of restarting it; replace
+  the fixtures with the real output if it differs.
+
+- **The `~/workspace` box layout and the `yard` CLI on real machines (109).**
+  Update a Docker runner to 0.5.0 and check that its boxes are recreated, a
+  terminal opens in `~/workspace`, `ls ~` shows only `workspace` and the
+  dotfiles, and the workspace's files and history are untouched. Install a
+  runner with the one-line installer on Linux and macOS (`yard` on the PATH,
+  `yard-runner` linked to it, the service runs `yard runner start`) and with
+  the compose file. Verified instead: the `docker run` arguments in
+  `box/docker.test.ts`, the process driver in the runner's tests, and the
+  archive contents from `scripts/build-runner.ts`.
+
+- **Dragging files from the sidebar, and PDF previews, in real browsers (107).**
+  Drag a row of the sidebar's Files onto the canvas in Firefox, Safari and on
+  a phone (long press, then drag; the sidebar closes on a narrow screen), and
+  open a PDF block in Chrome, Firefox and Safari. Verified instead: the drag
+  with Playwright's mouse in headless Chromium, and that the PDF block's
+  viewer frame gets a `blob:` URL (headless Chromium has no PDF viewer).
+
+- **Passkeys and authenticator apps on real devices (105).** Add a passkey
+  with Touch ID / Windows Hello / a phone, and set up the authenticator app
+  by scanning the QR code with a real app (1Password, Google Authenticator).
+  Verified instead: both with Chromium's virtual authenticator and codes
+  computed by the test as an app would.
+
+These could not be exercised in the development environment (no Docker, no
+root, no real bucket). Each lists what was verified instead.
+
+- **Box image and Docker driver (29).** `docker build -t yard-box docker/box`,
+  then `docker run --rm yard-box sh -c 'claude --version; codex --version; cursor-agent --version; git --version; chromium --version'`.
+  Verified instead: the exact `docker run` / `docker exec` arguments
+  (`apps/runner/src/box/docker.test.ts`) and every runner feature through the
+  process driver.
+- **Host POSIX mode (28).** As root on Ubuntu: start a runner with
+  `RUNNER_POSIX_MODE=host`, create a workspace, then `getent passwd | grep yws-`
+  and `ls -ld /var/lib/yard/home/yws-*` (mode `drwx------`, owned by the
+  workspace user). Verified instead: the `groupadd` / `useradd` commands
+  issued and the allocation rules.
+- **Real R2 / S3 / GCS bucket (33).** Settings → Storage → Test connection
+  against a real bucket. Verified instead: the presigner against the AWS
+  documentation's example signature, and uploads against an in-memory S3
+  double, and browser uploads through the API relay.
+- **Runner installers (34).** `sudo ./deploy/install-runner.sh --api … --token …`
+  on a clean Ubuntu host, and `docker compose -f docker-compose.runner.yml up`.
+- **Compiled runner on Linux and Windows (74).** `curl -fsSL <api>/install.sh | sh -s -- --token …`
+  on an Ubuntu machine (as root: `host` mode and a system unit; as a user:
+  `off` mode and a user unit), and `irm <api>/install.ps1 | iex` on Windows
+  with Docker Desktop. Verified instead: the macOS build end to end against a
+  local API (download, checksum, box image build, enrolment, a workspace
+  with a box, launchd service), the Linux and Windows builds compile, and
+  the API's download routes (`apps/api/src/lib/runner-dist.test.ts`).
+- **Offline copy from storage (46).** With a bucket configured, stop the
+  runner and reload the workspace: the canvas shows the last synced copy,
+  read-only. Verified instead: the snapshot is written, uploaded and served
+  (`apps/runner/src/workspace.test.ts`), and the read-only state in the
+  browser with the runner stopped (without a bucket the page keeps the copy
+  it already had).
+- **Box layout on a real Docker (79).** After updating a runner, open a
+  terminal in a workspace: `pwd` prints `/home/yws-…` and `git worktree
+  list` in a repository with containers still resolves. Boxes made by an
+  older runner are replaced on first use (label `yard.layout`). Verified
+  instead: the `docker run` arguments, and every feature through the
+  process driver.
+- **Direct mode as root on Linux (79).** `yard-runner up --mode direct` as
+  root: commands should run as the workspace's own user (`ps -o user= -p …`
+  shows `yws-…`), and one workspace's terminal must not be able to read
+  another's home. Verified instead: the mode choice and confirmation, the
+  `setpriv` arguments, and direct mode as an ordinary user (everything runs
+  as that user).
+- **Compose install (80).** Deploy `deploy/runner-compose.yml` on a Linux
+  host (Coolify or `docker compose`) with `RUNNER_TOKEN` and
+  `RUNNER_API_URL`; the runner should come online and build the box image.
+  The file parses and its boot script is syntax-checked, but no Docker
+  daemon was available to run it. The pinned Docker CLI and buildx versions
+  in it are the first thing to look at if it fails.
+- **Self-update on macOS and Windows, and through a service (81).** Verified
+  on Linux end to end against a local API (0.1.0 → 0.2.0, checksum, swap);
+  the launchd/systemd restart after it and the Windows rename were not run.
+- **Idle link on a sleeping Mac (78).** Leave a macOS runner idle for an
+  hour with the lid open: it should stay online (`keep_awake` in the log).
+  Close the lid and open it: `link_woke`, then either nothing or one
+  reconnect. Verified instead: a link that stays up on the runner's own
+  pings and one that is dropped and redialled when the API goes silent
+  (`apps/runner/src/link.test.ts`).
+- **A real GitHub App (47, 48).** Create the App as described in
+  `docs/github-app.md`, set `GITHUB_APP_*`, install it from Settings →
+  Repositories, connect an account, mount a private repository, push a
+  branch from a container and open a pull request. Verified instead: the
+  whole flow against a stand-in GitHub with real git remotes
+  (`apps/runner/src/github.test.ts`), including token refresh, webhook
+  signatures and one person not seeing another's repositories.
+- **Real agent CLIs (54, 55, 77).** On a runner with the box image: Account →
+  Agents → add Claude Code, open the URL, paste the code; the same for
+  Codex (device code) and Cursor. Then send one chat message with each and
+  check that text streams, tool steps are listed and a to-do list shows as a
+  plan. Verified: the Claude Code and Codex sign-in drivers against the real
+  CLIs up to the point a person has to act (the OAuth URL and the device
+  code come out), and the whole flow, including the moment the credentials
+  are saved, against a scripted CLI that speaks Claude Code's format.
+  Finishing a real sign-in, and a real turn, were not possible here. If a
+  CLI's output has changed, the parser to adjust is in
+  `apps/runner/src/agent/adapters/`.
+- **Virtual display and GPU (65, 66).** In a container terminal on a Docker
+  runner: `yard-shot screen -o uploads/screen.png` after starting a window
+  with `DISPLAY=$(yard-display)`. On an NVIDIA host with
+  `nvidia-container-toolkit`: build `docker/box/Dockerfile.gpu`, switch
+  "Use the runner's GPU" on in workspace settings, then `nvidia-smi` and
+  `vglrun -d egl glxinfo -B` inside a container. Verified instead: page
+  screenshots end to end with a real browser inside the (process) box,
+  including the blank-page, overflow and console-error warnings; the exact
+  `docker run` arguments for GPU and display sharing; and that the GPU
+  setting is remembered per workspace and ignored on machines without one.
+- **Deployment files (73).** `deploy/docker-compose.yml`, `apps/api/Dockerfile`,
+  `apps/web/Dockerfile` and `deploy/Caddyfile.web` were written without a
+  Docker daemon to try them on. Run the commands at the top of
+  `docs/deploy.md` on a host with Docker and check that sign-up works
+  through your TLS proxy.
+- **History remote (71, 105).** With a GitHub repository as a workspace's
+  history remote (Workspace settings → General) and the App installed on its owner, save a
+  canvas and look for the `yard/<workspace>` branch. Verified instead:
+  the push to a local bare repository, and the URL rules.
+- **Limits, usage and processes on a Docker runner (step above).** Set a
+  CPU and a memory limit in Settings → Resources, open a terminal and check
+  `nproc`/`cat /sys/fs/cgroup/memory.max` after the container restarts;
+  watch the usage meters move; start `sleep 600` and end it from
+  Settings → Processes; press "Stop all". Verified instead: the `docker run`
+  arguments, that a container made with other settings is replaced rather
+  than restarted, the parsers against sample lines written from Docker's
+  documented `stats` format (no daemon was available to capture a real
+  one — replace the sample in `apps/runner/src/usage.test.ts` with a
+  captured line), and the whole path on a runner without containers.
+- **Terminal resize on macOS Docker Desktop (step above).** With the 0.3.0
+  runner on a Mac: open a terminal in the app, resize the panel several
+  times, leave it idle; the runner must stay online and `stty size` in the
+  terminal must follow the panel. Verified instead: resizing through the
+  in-box write with the process driver, and the cause by reading (a FIFO on
+  a directory shared between macOS and the Docker VM never connects).
+- **Agent accounts by API key.** Add a real Anthropic, OpenAI or Cursor key
+  under Account → Agents and send one chat message with it. Verified
+  instead: the account, sealing and hand-over to the turn, and that each
+  adapter sets the variable its CLI documents (`ANTHROPIC_API_KEY`,
+  `CODEX_API_KEY`/`OPENAI_API_KEY`, `CURSOR_API_KEY`); no turn was run with
+  a real key.
+- **Email delivery.** Set `EMAIL_TRANSPORT=smtp` (with `SMTP_URL`,
+  `EMAIL_FROM`) or `resend` (with `RESEND_API_KEY`, `EMAIL_FROM`), sign up
+  with a new address and check the code arrives; invite someone and check
+  the link does. Verified instead: the Resend request and its failure path
+  against a stand-in, and that a transport without its settings stops the
+  API at boot. No real SMTP server or Resend account was available here.
+- **One browser test hung twice (67, 68).** In about fifteen full runs of
+  `bun run e2e` on a heavily loaded machine, `e2e/workspace.test.ts` twice
+  stopped with the page no longer answering (once on Save to history, once
+  on a reload). It did not happen in the last five runs and could not be
+  reproduced on its own. If it happens again, the harness writes the stuck
+  page's JavaScript stack to `test-results/e2e-failures/*.hung.txt`, which says
+  whether the app or the browser stalled.

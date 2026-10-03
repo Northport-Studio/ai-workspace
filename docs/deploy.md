@@ -1,0 +1,183 @@
+# Deploying Yard
+
+Three things run in production:
+
+| Piece | What | Where |
+| --- | --- | --- |
+| **API** | one Bun process, stateless apart from Postgres and a key file | any host or container platform |
+| **Web** | a static build | any static host or the bundled Caddy image |
+| **Runners** | a daemon per machine that hosts workspaces | servers, cloud VMs, GPU desktops — see [runner.md](runner.md) |
+
+The browser calls the API directly, so the web app and the API need
+**https origins under one parent domain** (for example `app.example.com`
+and `api.example.com`): the session cookie is set by the API and sent with
+requests from the app.
+
+## With Docker Compose
+
+```sh
+cp deploy/.env.example deploy/.env             # fill in the URLs and a database password
+head -c 32 /dev/urandom > deploy/master.key && chmod 600 deploy/master.key
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+```
+
+This starts Postgres, the API on `127.0.0.1:8787` and the web app on
+`127.0.0.1:8080`. Put your TLS proxy in front:
+
+- `https://app.example.com` → `127.0.0.1:8080`
+- `https://api.example.com` → `127.0.0.1:8787`, with WebSocket upgrades
+  allowed (`/ws`, `/ws/runner`, `/ws/terminals/*`) and no response
+  buffering or short idle timeouts on them.
+
+Migrations run when the API starts.
+
+## Without Docker
+
+```sh
+bun install --frozen-lockfile
+bun run build:web                               # → apps/web/build (serve it as static files)
+cd apps/api && NODE_ENV=production DATABASE_URL=postgres://… MASTER_KEY_PATH=/etc/yard/master.key \
+  PUBLIC_API_URL=https://api.example.com PUBLIC_WEB_URL=https://app.example.com \
+  WEB_ORIGINS=https://app.example.com COOKIE_DOMAIN=.example.com TRUST_PROXY=true bun src/index.ts
+```
+
+For the static build, serve `200.html` for unknown paths (it is the app
+shell), and replace `config.js` next to `index.html` with:
+
+```js
+window.__YARD_CONFIG__ = { apiUrl: "https://api.example.com" };
+```
+
+`deploy/Caddyfile.web` shows the headers to send, including the content
+security policy.
+
+## Passkeys and two-factor sign-in
+
+Passkeys are bound to the web app's host name: the relying-party id is the
+host of `PUBLIC_WEB_URL`, and `WEB_ORIGINS` are the origins a passkey may be
+used from. Changing the web app's domain later means people add their
+passkeys again (authenticator apps and recovery codes are not affected).
+
+## The master key
+
+`MASTER_KEY_PATH` points at 32 random bytes (raw or base64). It seals every
+stored secret: GitHub tokens, agent credentials, bucket keys. On a host with
+no disk that survives a deploy (most container platforms), set `MASTER_KEY`
+instead: the same 32 bytes, base64 (`head -c 32 /dev/urandom | base64`), as
+a secret environment variable. It wins over the file.
+
+- In production the API refuses to start without it (it is only generated
+  automatically in development).
+- **Back it up separately from the database.** Without it the sealed values
+  cannot be read: people would have to reconnect GitHub and sign their
+  agents in again, and organizations re-enter bucket keys.
+- A database dump without the key reveals no secrets.
+- **If the key changes** (a deploy that started with a fresh disk and
+  `NODE_ENV` other than `production`, say), nothing crashes: the API logs
+  `secret_unreadable`, treats each such secret as missing, and the app asks
+  for it again — agent accounts show "needs signing in", GitHub has to be
+  reconnected, and cloning a private repository fails with a message that
+  says so. `master_key_created` in the API log at start is the sign that a
+  new key was just made.
+
+## Environment
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | `postgres://…` |
+| `MASTER_KEY_PATH` | yes, unless `MASTER_KEY` | see above |
+| `MASTER_KEY` | no | the key itself, base64; for hosts without a persistent disk |
+| `FEEDBACK_WEBHOOK_URL` | no | where "Suggest this to the Yard team" messages are also sent, as a JSON POST (`text`/`content` fields suit Slack and Discord incoming webhooks); instance admins read them at `GET /v1/admin/feedback` either way |
+| `PUBLIC_API_URL`, `PUBLIC_WEB_URL` | yes | the two public origins |
+| `WEB_ORIGINS` | yes | origins allowed to call the API (comma-separated); normally the web URL |
+| `COOKIE_DOMAIN` | usually | the shared parent domain, e.g. `.example.com` |
+| `TRUST_PROXY` | behind a proxy | use `X-Forwarded-For` for rate limits |
+| `REQUIRE_EMAIL_VERIFICATION` | no | refuse unverified accounts (only useful once email is delivered) |
+| `ADMIN_EMAILS` | no | accounts that may register official runners |
+| `S3_*` | no | the platform bucket; organizations can configure their own |
+| `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |
+| `RUNNER_DIST_DIR` | no | compiled runner archives to serve; `dist/runner` in a checkout, `/app/dist/runner` in the image |
+
+`YARD_ENABLE_FAKE_AGENT` and `YARD_TEST_ENDPOINTS` are test switches; the
+API refuses to start with them in production.
+
+## Email
+
+Verification codes, invite links and notifications go through one of three
+transports, chosen with `EMAIL_TRANSPORT`:
+
+| Value | What it needs | What it does |
+| --- | --- | --- |
+| `console` (default) | nothing | writes each message to the API log as a `{"tag":"email",…}` line; nothing is delivered |
+| `smtp` | `EMAIL_FROM`, `SMTP_URL` (`smtp://user:pass@host:587` or `smtps://…:465`) | sends through your mail server |
+| `resend` | `EMAIL_FROM`, `RESEND_API_KEY` | sends through Resend's HTTP API |
+
+A transport that is missing a setting stops the API at boot. A message the
+transport refuses does not fail the sign-up or invite that caused it: it is
+logged as `email_failed` together with its text, so a code or link can still
+be passed on by hand. With `console`, leave `REQUIRE_EMAIL_VERIFICATION` off
+and hand invite links over yourself (the app shows each link once when it is
+created).
+
+## Storage
+
+Set the `S3_*` variables for a platform bucket, or let each organization
+enter its own under Settings → Storage & git (R2, S3 or GCS). With no bucket
+at all Yard still works, but a workspace then lives only on its runner:
+nothing is backed up, and while that runner is offline nothing of it can be
+shown or moved.
+
+What a bucket changes when a runner goes offline:
+
+| | With a bucket | Without one |
+| --- | --- | --- |
+| Canvas | read-only, the last synced copy | read-only, only what the page already had loaded |
+| Images and files | served from the last synced copy | unavailable until the runner is back |
+| Moving the workspace to another runner | allowed: restored from the last synced copy; clones and worktrees are made again from GitHub | refused: the runner holds the only copy |
+
+A move between two runners that are both online never needs the bucket; the
+files go straight across. When the old runner of an offline move comes back,
+the API tells it to let go of its stale copy (kept in that runner's
+`archive/` for `RUNNER_ARCHIVE_DAYS`).
+
+For Cloudflare R2: create a bucket and an API token with object read and
+write on it; the endpoint is `https://<account-id>.r2.cloudflarestorage.com`
+and the region `auto`. Add a CORS rule on the bucket allowing `PUT` and `GET`
+from your web origin, because browsers upload straight to it.
+
+## Runners
+
+Register one in the app (Runners → Register runner) and run the one-line
+installer it shows on the machine, or deploy the compose file it shows
+(`GET /runner-compose.yml`, for Coolify and other compose hosts) with
+`RUNNER_TOKEN` and `RUNNER_API_URL` set; details and the manual routes are in
+[runner.md](runner.md). Official runners, shared by every organization, are
+registered by an account listed in `ADMIN_EMAILS`.
+
+The API hands out the runner builds itself, so the repository can stay
+private: `GET /install.sh`, `GET /install.ps1`, `GET /runner-compose.yml` and
+`/v1/runner/releases` are public and serve what `RUNNER_DIST_DIR` holds (`bun run build:runner`
+output). The API image builds them for every platform, which adds about
+150 MB and a few minutes to `docker build`; pass
+`--build-arg RUNNER_TARGETS=linux-x64,darwin-arm64` to build fewer.
+
+## One API process
+
+Runner connections, live documents and agent sign-ins are held in memory.
+Run a single API instance; restarting it is safe (runners and browsers
+reconnect, and a turn that was running is reported as stopped).
+
+## Upgrading
+
+Deploy the new API first (it migrates the database on start), then the web
+build, then runners. A runner speaking an older protocol version is told so
+when it connects and stays offline until updated.
+
+## Try it without deploying anything
+
+```sh
+bun install && bun run build:web && bun run demo
+```
+
+starts the whole product on your machine with a scripted agent and a
+stand-in GitHub. Nothing is isolated or kept: it is for looking around.

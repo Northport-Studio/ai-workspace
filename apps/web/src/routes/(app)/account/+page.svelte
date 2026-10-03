@@ -1,0 +1,71 @@
+<script lang="ts">
+	import { onMount } from "svelte";
+	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
+	import { Button, Pill, SettingRow, SettingsHeading, TextField } from "@yard/shared/ui";
+	import { auth } from "#lib/state/auth.svelte.ts";
+	import { accountSectionFromHash } from "#lib/state/settings-sections.ts";
+	import { toasts } from "#lib/state/toasts.svelte.ts";
+
+	const user = $derived(auth.user);
+
+	onMount(() => {
+		// Older links: `/account#agents`, `/account#github`, and GitHub coming back to `/account?github=…`.
+		const github = page.url.searchParams.get("github");
+		if (github) return void goto(`/account/github?github=${encodeURIComponent(github)}`, { replaceState: true });
+		const section = accountSectionFromHash(location.hash);
+		if (section) void goto(section.path, { replaceState: true });
+	});
+
+	let name = $state(auth.user?.name ?? "");
+	/** Which form was submitted last: its button spins and it shows `auth.error`. */
+	let active = $state<"profile" | "signout" | null>(null);
+
+	auth.clearError();
+
+	async function saveProfile(event: SubmitEvent) {
+		event.preventDefault();
+		if (auth.busy || !name.trim()) return;
+		active = "profile";
+		if (await auth.updateProfile(name.trim())) {
+			name = auth.user?.name ?? name;
+			toasts.show("Profile saved");
+		}
+	}
+
+	async function signOut() {
+		if (auth.busy) return;
+		active = "signout";
+		if (await auth.signOut()) await goto("/signin");
+	}
+</script>
+
+<svelte:head><title>Profile · Account · Yard</title></svelte:head>
+
+{#if user}
+	<div class="contents" data-account-section="profile">
+		<SettingsHeading first title="Profile" description="How you appear to the people you work with." />
+		<form class="flex flex-col gap-[14px] rounded-[12px] border border-line bg-surface-2 p-[16px]" onsubmit={saveProfile}>
+			<TextField label="Name" name="name" autocomplete="name" value={name} oninput={(v) => (name = v)} />
+			<TextField label="Email" type="email" name="email" autocomplete="email" disabled value={user.email} />
+			<div class="-mt-[6px] flex flex-wrap items-center gap-[8px] text-[12px] text-fg-4">
+				{#if user.emailVerified}
+					<Pill tone="green">verified</Pill>
+					<span>This address is confirmed.</span>
+				{:else}
+					<Pill tone="amber">unverified</Pill>
+					<a href="/verify?next=%2Faccount">Verify email</a>
+				{/if}
+			</div>
+			{#if active === "profile" && auth.error}<p class="m-0 text-[12.5px] leading-[1.45] text-red-text" role="alert">{auth.error}</p>{/if}
+			<div class="flex justify-end">
+				<Button type="submit" size="sm" loading={active === "profile" && auth.busy} disabled={!name.trim() || name.trim() === user.name}>Save</Button>
+			</div>
+		</form>
+
+		<SettingsHeading title="Session" />
+		<SettingRow label="Sign out" description="Ends the session on this device. Password, two-step sign-in and passkeys are under Security.">
+			<Button variant="outline" size="sm" loading={active === "signout" && auth.busy} onclick={signOut}>Sign out</Button>
+		</SettingRow>
+	</div>
+{/if}

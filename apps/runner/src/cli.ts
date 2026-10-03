@@ -1,0 +1,813 @@
+#!/usr/bin/env bun
+import { chmodSync, closeSync, existsSync, openSync, readSync } from "node:fs";
+import { join } from "node:path";
+import { materializeBoxContext } from "./box/context.ts";
+import { ensureBoxImage } from "./box/image.ts";
+import { detectCapabilities } from "./capabilities.ts";
+import { directToolsDir, isRoot, loadConfig, type RunnerConfig } from "./config.ts";
+import { hostExec } from "./exec.ts";
+import { acquireInstanceLock, clearRuntimeStatus, readRuntimeStatus, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
+import { Link } from "./link.ts";
+import { log, redact } from "./log.ts";
+import { configPath, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
+import { RpcRegistry } from "./rpc.ts";
+import { Runner } from "./runner.ts";
+import {
+	controlService,
+	currentTarget,
+	EXIT_CONFIG,
+	installService,
+	logFile,
+	logsCommand,
+	recentLogs,
+	restartService,
+	type ServiceAction,
+	serviceFile,
+	serviceKind,
+	serviceLabel,
+	type ServiceManager,
+	serviceManager,
+	serviceState,
+	uninstallService,
+} from "./service.ts";
+import { type AvailableUpdate, checkForUpdate, installUpdate, updateNotice } from "./update.ts";
+import { RUNNER_VERSION } from "./version.ts";
+
+const USAGE = `yard ${RUNNER_VERSION}
+
+Usage:
+  yard runner up --api <url> --token <token> [--mode docker|direct] [--service]
+                                                  Prepare this machine, enrol and run
+  yard runner setup [--rebuild]                   Check Docker and build or pull the box image
+  yard runner enroll --api <url> --token <token>  Register this machine with an API
+  yard runner start                               Connect and serve workspaces (in this terminal)
+  yard runner service install | uninstall         Keep the runner running in the background (launchd on macOS, systemd on Linux)
+  yard runner service status [--json]             Is the service installed and running, is its link up, its last log lines
+  yard runner service start | stop | restart      Control the background service
+  yard runner service logs [-f] [-n <lines>]      Show (or follow) the service's log
+  yard runner doctor                              Check this machine can host workspaces
+  yard runner status                              Show the saved configuration
+  yard update [--check]                           Install the newest build from the API this machine is enrolled with
+  yard version
+
+Coming later: yard login, yard workspace.
+
+Runner modes:
+  docker   (default, recommended) every workspace runs in its own container.
+  direct   (discouraged) no containers: agents, terminals and repository code
+           run as processes on this machine. Asks for confirmation; --yes skips it.
+
+One runner runs per machine (per data directory): start and up say so, and do nothing, when one already runs.
+
+Settings come from the environment (RUNNER_API_URL, RUNNER_TOKEN, RUNNER_DATA_DIR, …; see docs/runner.md).
+`;
+
+function arg(name: string): string | undefined {
+	const i = process.argv.indexOf(name.length === 1 ? `-${name}` : `--${name}`);
+	return i > -1 ? process.argv[i + 1] : undefined;
+}
+const has = (name: string) => process.argv.includes(`--${name}`);
+
+/** True inside a `bun build --compile` binary: the sources live in the embedded filesystem. */
+const compiled = import.meta.url.includes("/$bunfs/");
+/** What a service should run to get this same program. */
+const selfArgv = () => [...(compiled ? [process.execPath] : [process.execPath, import.meta.path]), "runner"];
+
+const say = (line: string) => console.log(line);
+const fail = (line: string) => console.error(line);
+
+/** Proves the token works, then saves it. */
+async function enroll(config: RunnerConfig, apiUrl: string, token: string): Promise<boolean> {
+	let parsed: URL;
+	try {
+		parsed = new URL(apiUrl);
+	} catch {
+		fail(`not a URL: ${apiUrl}`);
+		return false;
+	}
+	const local = ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname);
+	if (parsed.protocol !== "https:" && !local && !has("insecure")) {
+		fail("refusing a non-HTTPS API URL (the runner token would travel in the clear). Pass --insecure to allow it.");
+		return false;
+	}
+	redact(token);
+	// Only the handshake: nothing is served until `start`.
+	const link = new Link({ apiUrl, token, registry: new RpcRegistry(), capabilities: () => detectCapabilities(config) });
+	link.start();
+	try {
+		const runnerId = await link.waitUntilConnected(15_000);
+		updatePersistedConfig(config.dataDir, { apiUrl, token, enrolledAt: new Date().toISOString() });
+		say(`enrolled as ${runnerId}`);
+		return true;
+	} catch (err) {
+		fail(`enrolment failed: ${err instanceof Error ? err.message : err}`);
+		return false;
+	} finally {
+		link.stop();
+	}
+}
+
+/** One line typed by the person at the terminal, or null when there is no terminal to ask (a service, CI, a pipe with no tty). */
+function ask(question: string): string | null {
+	let fd: number | null = null;
+	let own = false;
+	try {
+		if (process.stdin.isTTY) fd = 0;
+		else if (process.platform !== "win32") {
+			// `curl … | sh` leaves stdin on the pipe; the terminal itself is still there.
+			fd = openSync("/dev/tty", "r");
+			own = true;
+		}
+	} catch {
+		fd = null;
+	}
+	if (fd === null) return null;
+	process.stdout.write(question);
+	const bytes: number[] = [];
+	const one = new Uint8Array(1);
+	try {
+		for (;;) {
+			const n = readSync(fd, one, 0, 1, null);
+			if (n === 0 || one[0] === 10) break;
+			if (one[0] !== 13) bytes.push(one[0]!);
+		}
+	} catch {
+		return null;
+	} finally {
+		if (own) closeSync(fd);
+	}
+	return Buffer.from(bytes).toString("utf8").trim();
+}
+
+const DIRECT_WARNING = (posixUsers: boolean) => `
+  Direct mode is NOT containerized.
+
+  Agents, terminals and everything a repository runs become ordinary
+  processes on this machine. They can reach its network and devices and use
+  whatever is installed here. ${
+		posixUsers
+			? `Each workspace gets its own POSIX user, so one
+  workspace cannot read another's files or this runner's data, but nothing
+  else separates it from the machine.`
+			: `On this machine they run as YOUR user
+  account (${process.env.USER ?? "the account running the runner"}): they can read and change your files.`
+	}
+  Agent CLIs (claude, codex, cursor-agent) must be installed on this
+  machine, and may pick up accounts already signed in on it.
+
+  Docker mode gives every workspace its own container and is the
+  recommended way to run a runner.
+`;
+
+/**
+ * Decides how workspaces run here and saves the answer. Asked once, at the
+ * first `up`; `--mode` changes it later. Docker unless the person chooses
+ * otherwise and confirms they understand what direct mode gives up.
+ */
+async function chooseMode(config: RunnerConfig): Promise<boolean> {
+	// Set from the environment (a container, a test): nothing to ask or save.
+	if (process.env.RUNNER_MODE || process.env.RUNNER_DRIVER) return true;
+	const saved = loadPersistedConfig(config.dataDir)?.mode;
+	const flagged = arg("mode") ?? (has("direct") ? "direct" : undefined);
+	let mode: RunnerMode | undefined;
+	if (flagged) {
+		const parsed = RunnerMode.safeParse(flagged);
+		if (!parsed.success) {
+			fail(`unknown mode "${flagged}". Use --mode docker or --mode direct.`);
+			return false;
+		}
+		mode = parsed.data;
+	} else if (saved) {
+		mode = saved;
+	} else {
+		say("How should this runner run workspaces?");
+		say("  1) Docker (recommended): every workspace in its own container, isolated from this machine");
+		say("  2) Directly on this machine (discouraged): no containers");
+		const answer = ask("Choose 1 or 2 [1]: ");
+		mode = answer === "2" || answer?.toLowerCase() === "direct" ? "direct" : "docker";
+		if (answer === null) say("No terminal to ask on: using Docker. Pass --mode to choose.");
+	}
+	if (mode === "direct" && saved !== "direct") {
+		const posixUsers = loadConfig({ ...process.env, RUNNER_MODE: "direct" }).posixMode === "host";
+		say(DIRECT_WARNING(posixUsers));
+		if (!has("yes")) {
+			const answer = ask('Type "direct" to continue without containers, or anything else to use Docker: ');
+			if (answer === null) {
+				fail("direct mode needs confirmation: run this in a terminal, or pass --yes.");
+				return false;
+			}
+			if (answer.toLowerCase() !== "direct") mode = "docker";
+		}
+	}
+	if (mode !== saved) updatePersistedConfig(config.dataDir, { mode });
+	return true;
+}
+
+/** Direct mode has no box image: the machine itself must have what the image would bring. */
+async function setupDirect(config: RunnerConfig): Promise<boolean> {
+	const present = async (tool: string) => (await hostExec(process.platform === "win32" ? ["where", tool] : ["sh", "-c", `command -v ${tool}`])).code === 0;
+	const missing: string[] = [];
+	for (const tool of ["git", "python3", "bash", "tar"]) if (!(await present(tool))) missing.push(tool);
+	if (missing.length) {
+		fail(`direct mode needs these on this machine: ${missing.join(", ")}`);
+		return false;
+	}
+	const agents: string[] = [];
+	for (const tool of ["claude", "codex", "cursor-agent"]) if (await present(tool)) agents.push(tool);
+	say(agents.length ? `agent CLIs found: ${agents.join(", ")} ✓` : "no agent CLI found (claude, codex, cursor-agent): install one before running agents here");
+	const dir = await materializeBoxContext(directToolsDir(config.dataDir));
+	// Workspace users run these helpers, so they must be able to reach them; git runs the credential helper directly.
+	chmodSync(dir, 0o755);
+	for (const script of ["askpass.sh", "yard-display.sh", "yard-pty.py"]) chmodSync(join(dir, script), 0o755);
+	say(`direct mode: no containers${config.posixMode === "host" ? ", one POSIX user per workspace" : ", everything runs as this account"} ✓`);
+	return true;
+}
+
+async function checkDocker(): Promise<boolean> {
+	const res = await hostExec(["docker", "version", "--format", "{{.Server.Version}}"], { timeoutMs: 15_000 });
+	if (res.code === 0 && res.stdout.trim()) {
+		say(`docker ${res.stdout.trim()} ✓`);
+		return true;
+	}
+	fail("Docker is not available. Install Docker Desktop (macOS, Windows) or Docker Engine (Linux) and make sure it is running:");
+	fail("  https://docs.docker.com/get-docker/");
+	fail("  (A machine that cannot run Docker can host workspaces without containers: yard runner up --mode direct. Read what that gives up first.)");
+	if (res.stderr.trim()) fail(`  (${res.stderr.trim().split("\n")[0]})`);
+	return false;
+}
+
+/** Builds or pulls the box image; with a usable NVIDIA GPU also the GPU variant, which is then the image boxes use. */
+async function setup(config: RunnerConfig, force: boolean): Promise<boolean> {
+	if (config.mode === "direct") return setupDirect(config);
+	if (config.driver !== "docker") return true;
+	if (!(await checkDocker())) return false;
+	const caps = await detectCapabilities(config);
+	const gpu = caps.gpu.length > 0 && !has("no-gpu");
+	try {
+		const result = await ensureBoxImage({ image: config.boxImage, contextDir: join(config.dataDir, "box"), gpu, force, exec: hostExec, onLine: (l) => say(`  ${l}`) });
+		say(`box image ${config.boxImage} ${result} ✓`);
+		if (gpu && result === "built") {
+			const gpuImage = `${config.boxImage.replace(/:[^/]*$/, "")}:gpu`;
+			updatePersistedConfig(config.dataDir, { boxImage: gpuImage });
+			config.boxImage = gpuImage;
+			say(`GPU found (${caps.gpu.join(", ")}): boxes use ${gpuImage}`);
+		}
+		return true;
+	} catch (err) {
+		fail(err instanceof Error ? err.message : String(err));
+		return false;
+	}
+}
+
+const UPDATE_CHECK_EVERY_MS = 6 * 3600_000;
+/** How often a service that found another runner holding this machine looks again. */
+const LOCK_RETRY_MS = 5_000;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Polls `check` until it holds or `ms` pass; whether it held. */
+async function waitFor(check: () => boolean | Promise<boolean>, ms: number): Promise<boolean> {
+	const until = Date.now() + ms;
+	for (;;) {
+		if (await check()) return true;
+		if (Date.now() > until) return false;
+		await pause(250);
+	}
+}
+
+/** The service manager that started this process, or null when a person did (a terminal, a script). */
+function startedBy(): ServiceManager | null {
+	const flagged = process.env.YARD_SERVICE;
+	if (flagged === "launchd" || flagged === "systemd") return flagged;
+	// Services installed before YARD_SERVICE existed: launchd names the job in the environment.
+	if (process.env.XPC_SERVICE_NAME === serviceLabel) return "launchd";
+	return null;
+}
+
+/** Exit code for "starting again will not help" (refused token, not enrolled); see EXIT_CONFIG. */
+const configExit = () => (startedBy() === "launchd" ? 0 : EXIT_CONFIG);
+
+/** Whether the runner holding this machine is the background service; null when it runs in a terminal. */
+async function holderKind(dataDir: string, holder: number): Promise<ServiceManager | null> {
+	const status = readRuntimeStatus(dataDir);
+	if (status?.pid === holder) return status.service;
+	// An older runner writes no status: ask the service manager whose process it is.
+	const state = existsSync(serviceFile()) ? await serviceState(hostExec).catch(() => null) : null;
+	return state?.pid === holder ? serviceManager() : null;
+}
+
+const linkLine = (status: RuntimeStatus) => (status.connected ? `connected to ${status.apiUrl} as ${status.runnerId} (since ${status.changedAt})` : `not connected to ${status.apiUrl ?? "the API"} since ${status.changedAt}; it keeps trying`);
+
+/** What `start` and `up` say instead of starting a second runner. */
+function alreadyRunning(holder: number, service: ServiceManager | null, status: RuntimeStatus | null): void {
+	say(`A runner is already running on this machine (pid ${holder}, ${service ? `the background service, ${service}` : "started in a terminal"}). Not starting a second one.`);
+	if (status) say(`  link:    ${linkLine(status)}`);
+	if (service) {
+		say("  status:  yard runner service status");
+		say("  logs:    yard runner service logs -f");
+		say("  stop:    yard runner service stop");
+	} else {
+		say("  status:  yard runner status");
+		say(`  stop:    Ctrl-C in its terminal, or: kill ${holder}`);
+	}
+}
+
+/** Runs the daemon until SIGINT/SIGTERM or a fatal link error. */
+async function start(config: RunnerConfig): Promise<number> {
+	const by = startedBy();
+	if (!config.apiUrl || !config.token) {
+		fail("this runner is not enrolled. Run: yard runner up --api <url> --token <token>");
+		return configExit();
+	}
+	redact(config.token);
+	let holder = acquireInstanceLock(config.dataDir);
+	if (holder !== null && by) {
+		// Started by launchd/systemd while a runner in a terminal holds this machine. Exiting would only have the
+		// service manager start this again every few seconds; waiting means the service takes over once that one stops.
+		log.warn("runner_waiting", { pid: holder, note: "another runner is running from this data directory (two would take turns on the link); this one starts when it stops" });
+		while (holder !== null) {
+			await pause(LOCK_RETRY_MS);
+			holder = acquireInstanceLock(config.dataDir);
+		}
+	} else if (holder !== null) {
+		// Two runners on one token take turns on the link, and neither stays reachable.
+		alreadyRunning(holder, await holderKind(config.dataDir, holder), readRuntimeStatus(config.dataDir));
+		return 0;
+	}
+	process.on("exit", () => {
+		clearRuntimeStatus(config.dataDir);
+		releaseInstanceLock(config.dataDir);
+	});
+	const runtime: RuntimeStatus = { pid: process.pid, startedAt: new Date().toISOString(), version: RUNNER_VERSION, service: by, apiUrl: config.apiUrl, connected: false, runnerId: null, changedAt: new Date().toISOString() };
+	writeRuntimeStatus(config.dataDir, runtime);
+	const runner = new Runner(config);
+	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
+	if (config.mode === "direct") log.warn("not_containerized", { note: "direct mode: workspaces run as processes on this machine" });
+
+	// A Mac that idles to sleep drops the link and every workspace with it. The assertion ends with this process.
+	if (process.platform === "darwin" && config.keepAwake) {
+		try {
+			Bun.spawn(["caffeinate", "-i", "-w", String(process.pid)], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).unref();
+			log.info("keep_awake", { note: "holding a no-idle-sleep assertion while the runner runs (RUNNER_KEEP_AWAKE=0 turns this off)" });
+		} catch {
+			// No caffeinate: the link still reconnects after a sleep.
+		}
+	}
+
+	const state: { outcome: "stopped" | "fatal" | "updated" } = { outcome: "stopped" };
+	// One handler failing must not take the daemon, or its link, down with it.
+	process.on("uncaughtException", (err) => log.error("uncaught", { error: String(err), stack: err instanceof Error ? err.stack?.split("\n").slice(0, 6).join(" | ") : undefined }));
+	process.on("unhandledRejection", (err) => log.error("unhandled_rejection", { error: String(err) }));
+
+	let noticed: string | null = null;
+	const stopped = new Promise<void>((resolve) => {
+		const stop = () => resolve();
+		process.on("SIGINT", stop);
+		process.on("SIGTERM", stop);
+		runner.connect(config.apiUrl!, config.token!, {
+			onLink: (connected, runnerId) => {
+				if (connected === runtime.connected && (runnerId ?? runtime.runnerId) === runtime.runnerId) return;
+				Object.assign(runtime, { connected, runnerId: runnerId ?? runtime.runnerId, changedAt: new Date().toISOString() });
+				writeRuntimeStatus(config.dataDir, runtime);
+			},
+			onFatal: (reason) => {
+				state.outcome = "fatal";
+				if (/protocol/.test(reason)) fail("this runner is too old for the API. Run: yard update");
+				resolve();
+			},
+		});
+
+		const check = async () => {
+			try {
+				const update = await checkForUpdate(config.apiUrl!);
+				if (!update) return;
+				if (noticed !== update.latest) {
+					noticed = update.latest;
+					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: "yard update" });
+				}
+				// Only between jobs: a terminal or an agent turn is never cut off for an update.
+				if (!config.autoUpdate || !compiled || runner.boxes.anyBusy()) return;
+				await installUpdate(update, process.execPath, hostExec);
+				log.info("updated", { from: update.current, to: update.latest });
+				state.outcome = "updated";
+				resolve();
+			} catch (err) {
+				log.warn("update_check_failed", { error: String(err instanceof Error ? err.message : err) });
+			}
+		};
+		setTimeout(check, 30_000).unref?.();
+		setInterval(check, config.autoUpdate ? UPDATE_CHECK_EVERY_MS / 6 : UPDATE_CHECK_EVERY_MS).unref?.();
+	});
+	await stopped;
+	await runner.stop();
+	clearRuntimeStatus(config.dataDir);
+	releaseInstanceLock(config.dataDir);
+	// After an update the service manager starts the new executable; a non-zero exit makes every one of them do so.
+	return state.outcome === "fatal" ? configExit() : state.outcome === "updated" ? 75 : 0;
+}
+
+/** `yard update`: swap the executable for the newest build and restart the service. */
+async function update(config: RunnerConfig): Promise<number> {
+	if (!config.apiUrl) {
+		fail("this runner is not enrolled, so there is no API to ask for builds. Run: yard runner up --api <url> --token <token>");
+		return 1;
+	}
+	let available: AvailableUpdate | null;
+	try {
+		available = await checkForUpdate(config.apiUrl);
+	} catch (err) {
+		fail(`could not ask ${config.apiUrl} for the newest build: ${err instanceof Error ? err.message : err}`);
+		return 1;
+	}
+	if (!available) {
+		say(`yard ${RUNNER_VERSION} is up to date`);
+		return 0;
+	}
+	if (has("check")) {
+		say(updateNotice(available));
+		return 0;
+	}
+	if (!compiled) {
+		say(`${available.latest} is available, but this runner runs from a checkout: update the checkout instead (git pull && bun install).`);
+		return 1;
+	}
+	say(`updating ${available.current} → ${available.latest}…`);
+	try {
+		await installUpdate(available, process.execPath, hostExec);
+	} catch (err) {
+		fail(`update failed: ${err instanceof Error ? err.message : err}`);
+		return 1;
+	}
+	say(`installed ${available.latest} at ${process.execPath}`);
+	if (await restartService(hostExec)) say("service restarted ✓");
+	else say("restart the runner to use it (stop the running one, then: yard runner start)");
+	return 0;
+}
+
+async function service(config: RunnerConfig): Promise<number> {
+	const extra: Record<string, string> = {};
+	for (const key of ["RUNNER_SHARE_HOST_DISPLAY", "RUNNER_BOX_IDLE_MINUTES", "RUNNER_AGENT_CONCURRENCY", "RUNNER_TRASH_HOURS", "RUNNER_ARCHIVE_DAYS", "RUNNER_KEEP_AWAKE", "RUNNER_AUTO_UPDATE", "RUNNER_DRIVER", "RUNNER_UNSAFE_NO_ISOLATION"]) {
+		if (process.env[key]) extra[key] = process.env[key]!;
+	}
+	try {
+		const out = await installService({ dataDir: config.dataDir, mode: config.mode, posixMode: config.posixMode, boxImage: config.boxImage, argv: selfArgv(), extra }, hostExec);
+		say(`service installed: ${out.file}`);
+		say("it starts now and after every reboot.");
+		say("  status:  yard runner service status");
+		say("  logs:    yard runner service logs -f");
+		say("  stop:    yard runner service stop   (start, restart; uninstall removes it)");
+		return 0;
+	} catch (err) {
+		fail(err instanceof Error ? err.message : String(err));
+		return 1;
+	}
+}
+
+/** `2026-10-03T10:00:00.000Z (5 min ago)`, for times the runner wrote itself. */
+function when(iso: string | null | undefined): string {
+	if (!iso) return "";
+	const t = Date.parse(iso);
+	if (!Number.isFinite(t)) return iso;
+	const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+	const ago = s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : s < 86_400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86_400)} d`;
+	return `${new Date(t).toISOString().replace(/\.\d+Z$/, "Z")} (${ago} ago)`;
+}
+
+/** When a process started, from `ps` (launchd does not say). */
+async function processStart(pid: number): Promise<string | null> {
+	const res = await hostExec(["ps", "-o", "lstart=", "-p", String(pid)], { timeoutMs: 5_000 });
+	const text = res.stdout.trim();
+	if (res.code !== 0 || !text) return null;
+	const t = Date.parse(text);
+	return Number.isFinite(t) ? new Date(t).toISOString() : text;
+}
+
+/** `yard runner service status`: the service manager's view, the runner's own (its link), and its last log lines. */
+async function serviceStatusCommand(config: RunnerConfig): Promise<number> {
+	const t = currentTarget();
+	const manager = serviceManager(t);
+	const file = serviceFile(t);
+	const installed = manager !== null && existsSync(file);
+	const state = installed ? await serviceState(hostExec, t) : null;
+	const holder = runningInstance(config.dataDir);
+	const runtime = readRuntimeStatus(config.dataDir);
+	const lines = Number(arg("lines") ?? arg("n") ?? 10);
+	const logs = installed ? await recentLogs(hostExec, config.dataDir, t, Number.isFinite(lines) ? lines : 10) : [];
+	const since = state?.pid ? (runtime?.pid === state.pid ? runtime.startedAt : (state.since ?? (await processStart(state.pid)))) : null;
+	/** The service process is up, but a runner started in a terminal holds the machine: it waits for that one. */
+	const waiting = !!(state?.running && holder !== null && holder !== state.pid);
+	const logTarget = manager === "systemd" ? logsCommand(config.dataDir, t, { follow: true }).join(" ") : logFile(config.dataDir);
+	const report = {
+		manager,
+		kind: manager ? serviceKind(t) : null,
+		installed,
+		file: installed ? file : null,
+		loaded: state?.loaded ?? false,
+		running: state?.running ?? false,
+		pid: state?.pid ?? null,
+		since,
+		enabled: state?.enabled ?? null,
+		state: state?.state ?? null,
+		lastExitCode: state?.lastExitCode ?? null,
+		restarts: state?.restarts ?? null,
+		waitingFor: waiting ? holder : null,
+		terminalRunner: holder !== null && holder !== state?.pid ? holder : null,
+		link: runtime ? { connected: runtime.connected, apiUrl: runtime.apiUrl, runnerId: runtime.runnerId, since: runtime.changedAt, pid: runtime.pid } : null,
+		log: logTarget,
+		recentLogs: logs,
+	};
+	if (has("json")) {
+		say(JSON.stringify(report, null, 2));
+		return report.running ? 0 : 3;
+	}
+	if (!manager) {
+		say(`There is no background service on ${process.platform}: run the runner in a terminal with: yard runner start`);
+		if (holder !== null) say(`A runner is running on this machine (pid ${holder}).`);
+		return 3;
+	}
+	say(`Background service (${serviceKind(t)})`);
+	if (!installed) {
+		say("  installed  no. Install it with: yard runner service install");
+		if (holder !== null) say(`  a runner is running in a terminal (pid ${holder})${runtime ? `, ${linkLine(runtime)}` : ""}`);
+		return 3;
+	}
+	say(`  installed  ${file}${state?.enabled === true ? (manager === "launchd" ? ` · starts at ${t.root ? "boot" : "login"}` : " · enabled, starts at boot") : state?.enabled === false ? " · disabled" : ""}`);
+	if (state?.running) say(`  state      running · pid ${state.pid}${since ? ` · since ${when(since)}` : ""}${state.restarts ? ` · ${manager === "launchd" ? `${state.restarts} run${state.restarts === 1 ? "" : "s"}` : `${state.restarts} restart${state.restarts === 1 ? "" : "s"}`}` : ""}`);
+	else say(`  state      ${state?.loaded ? state.state : "stopped (not loaded)"}${state?.lastExitCode ? ` · last exit code ${state.lastExitCode}` : ""}`);
+	if (waiting) say(`  waiting    a runner started in a terminal (pid ${holder}) holds this machine; the service takes over when it stops`);
+	else if (!state?.running && holder !== null) say(`  note       a runner is running in a terminal (pid ${holder})`);
+	if (runtime) say(`  link       ${runtime.pid === state?.pid || !state?.running ? "" : `(the terminal runner) `}${linkLine(runtime)}`);
+	else if (state?.running && !waiting) say("  link       unknown (this runner version writes no status)");
+	say(`  log        ${manager === "launchd" ? logTarget : `the journal (${logsCommand(config.dataDir, t, { follow: true }).slice(0, 4).join(" ")})`} · follow: yard runner service logs -f`);
+	if (logs.length) {
+		say("");
+		say("Recent log lines:");
+		for (const line of logs) say(`  ${line.length > 220 ? `${line.slice(0, 220)}…` : line}`);
+	}
+	return state?.running ? 0 : 3;
+}
+
+/** `yard runner service start | stop | restart`. */
+async function serviceControlCommand(config: RunnerConfig, action: ServiceAction): Promise<number> {
+	const t = currentTarget();
+	const manager = serviceManager(t);
+	if (!manager) {
+		fail(`there is no background service on ${process.platform}: run the runner in a terminal with: yard runner start`);
+		return 1;
+	}
+	if (!existsSync(serviceFile(t))) {
+		fail("no background service is installed. Install one with: yard runner service install (or: yard runner up --service)");
+		return 1;
+	}
+	const before = await serviceState(hostExec, t);
+	const holder = runningInstance(config.dataDir);
+	if (action === "start" && before.running) {
+		say(`the background service is already running (pid ${before.pid}). Restart it with: yard runner service restart`);
+		return 0;
+	}
+	if (action === "stop" && !before.running) {
+		say("the background service is not running");
+		return 0;
+	}
+	if (action !== "stop" && holder !== null && holder !== before.pid) {
+		// The service would start, find this machine taken and wait: say so instead of looking like it started.
+		alreadyRunning(holder, null, readRuntimeStatus(config.dataDir));
+		say("The background service would only wait for it. Stop that runner first, then: yard runner service start");
+		return 0;
+	}
+	try {
+		await controlService(action, hostExec, t);
+	} catch (err) {
+		fail(err instanceof Error ? err.message : String(err));
+		return 1;
+	}
+	if (action === "stop") {
+		const gone = await waitFor(async () => !(await serviceState(hostExec, t)).running && runningInstance(config.dataDir) !== before.pid, 20_000);
+		if (!gone) {
+			fail(`asked the service to stop, but pid ${before.pid} is still running. Look at: yard runner service status`);
+			return 1;
+		}
+		say(`stopped the background service (pid ${before.pid}).`);
+		say(manager === "launchd" ? `It starts again at the next ${t.root ? "boot" : "login"}, or with: yard runner service start. To remove it: yard runner service uninstall` : "It starts again at boot, or with: yard runner service start. To remove it: yard runner service uninstall");
+		return 0;
+	}
+	let now = before;
+	const up = await waitFor(async () => {
+		now = await serviceState(hostExec, t);
+		return now.running && (action === "start" || now.pid !== before.pid);
+	}, 20_000);
+	if (!up) {
+		fail(`the service did not come up (${now.state}${now.lastExitCode ? `, last exit code ${now.lastExitCode}` : ""}). Look at: yard runner service logs`);
+		return 1;
+	}
+	say(`${action === "start" ? "started" : "restarted"} the background service (pid ${now.pid}). Status: yard runner service status`);
+	return 0;
+}
+
+/** `yard runner service logs [-f] [-n <lines>]`: the log, in this terminal. */
+async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
+	const t = currentTarget();
+	if (!serviceManager(t)) {
+		fail(`there is no background service on ${process.platform}`);
+		return 1;
+	}
+	if (serviceManager(t) === "launchd" && !existsSync(logFile(config.dataDir))) {
+		say(`no log yet at ${logFile(config.dataDir)}`);
+		return 0;
+	}
+	const lines = Number(arg("lines") ?? arg("n") ?? 50);
+	const argv = logsCommand(config.dataDir, t, { follow: has("follow") || process.argv.includes("-f"), lines: Number.isFinite(lines) ? lines : 50 });
+	const proc = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+	return proc.exited;
+}
+
+/** Commands that belong to `yard runner`. Given on their own they still work: that is how `yard-runner` was used. */
+const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status"]);
+
+async function main(): Promise<number> {
+	const top = process.argv[2];
+	if (top === "login" || top === "workspace") {
+		say(`\`yard ${top}\` is not available yet. For now the CLI runs runners: yard runner --help`);
+		return 1;
+	}
+	if (top === "runner" && (!process.argv[3] || process.argv[3] === "--help" || process.argv[3] === "help")) {
+		say(USAGE);
+		return 0;
+	}
+	// `yard runner <command> …` and the older `yard-runner <command> …` are the same thing.
+	if (top === "runner") process.argv.splice(2, 1);
+	else if (top && !RUNNER_COMMANDS.has(top) && !["version", "--version", "-v", "update", "help", "--help", "-h"].includes(top)) {
+		fail(`unknown command: ${top}`);
+		say(USAGE);
+		return 1;
+	}
+	const command = process.argv[2];
+	switch (command) {
+		case "version":
+		case "--version":
+		case "-v":
+			say(RUNNER_VERSION);
+			return 0;
+		case "doctor": {
+			const config = loadConfig();
+			const image = config.driver === "docker" ? await hostExec(["docker", "image", "inspect", "--format", "{{.Id}}", config.boxImage]) : null;
+			say(
+				JSON.stringify(
+					{
+						version: RUNNER_VERSION,
+						compiled,
+						root: isRoot(),
+						dataDir: config.dataDir,
+						homeRoot: config.homeRoot,
+						mode: config.mode,
+						containerized: config.driver === "docker",
+						driver: config.driver,
+						posixMode: config.posixMode,
+						boxImage: config.boxImage,
+						boxImagePresent: image ? image.code === 0 : null,
+						enrolled: !!(config.apiUrl && config.token),
+						service: serviceFile(),
+						capabilities: await detectCapabilities(config),
+					},
+					null,
+					2,
+				),
+			);
+			return 0;
+		}
+		case "status": {
+			const config = loadConfig();
+			const available = config.apiUrl ? await checkForUpdate(config.apiUrl, { timeoutMs: 4_000 }).catch(() => null) : null;
+			const runtime = readRuntimeStatus(config.dataDir);
+			say(
+				JSON.stringify(
+					{
+						version: RUNNER_VERSION,
+						configFile: configPath(config.dataDir),
+						apiUrl: config.apiUrl,
+						enrolled: !!config.token,
+						mode: config.mode,
+						boxImage: config.mode === "docker" ? config.boxImage : null,
+						logFile: logFile(config.dataDir),
+						runningPid: runningInstance(config.dataDir),
+						running: runtime ? { pid: runtime.pid, startedAt: runtime.startedAt, by: runtime.service ?? "terminal", connected: runtime.connected, runnerId: runtime.runnerId, since: runtime.changedAt } : null,
+						service: existsSync(serviceFile()) ? serviceFile() : null,
+						latest: available?.latest ?? RUNNER_VERSION,
+					},
+					null,
+					2,
+				),
+			);
+			if (available) say(updateNotice(available));
+			return 0;
+		}
+		case "setup":
+			return (await setup(loadConfig(), has("rebuild"))) ? 0 : 1;
+		case "enroll": {
+			const apiUrl = arg("api")?.replace(/\/$/, "");
+			const token = arg("token");
+			if (!apiUrl || !token) {
+				fail("usage: yard runner enroll --api <url> --token <token>");
+				return 1;
+			}
+			const current = loadConfig();
+			const running = runningInstance(current.dataDir);
+			if (running !== null) {
+				// Its handshake would be refused while the running one holds the link on this token, and a new token would not reach it.
+				if (token === current.token && apiUrl === current.apiUrl) say(`already enrolled with this token, and running (pid ${running}).`);
+				else fail(`a runner is running on this machine (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --api <url> --token <token> --service`);
+				return token === current.token && apiUrl === current.apiUrl ? 0 : 1;
+			}
+			if (!(await enroll(current, apiUrl, token))) return 1;
+			say("start it with: yard runner start");
+			return 0;
+		}
+		case "up": {
+			const apiUrl = arg("api")?.replace(/\/$/, "");
+			const token = arg("token");
+			if ((apiUrl && !token) || (!apiUrl && token)) {
+				fail("usage: yard runner up --api <url> --token <token> [--mode docker|direct] [--service]");
+				return 1;
+			}
+			const before = loadConfig();
+			const holder = runningInstance(before.dataDir);
+			/** Set when the background service was stopped here to move it to new settings; it is started again if those fail. */
+			let stoppedService = false;
+			const changes = (!!apiUrl && apiUrl !== before.apiUrl) || (!!token && token !== before.token);
+			if (holder !== null) {
+				const kind = await holderKind(before.dataDir, holder);
+				if (!has("service") || !kind) {
+					alreadyRunning(holder, kind, readRuntimeStatus(before.dataDir));
+					if (changes) say(kind ? "The --api/--token given were not used. To move the service to them: yard runner up --api <url> --token <token> --service" : "The --api/--token given were not used: stop that runner first, then run this again.");
+					else if (has("service")) say("To run it as the background service instead, stop it first, then run this again.");
+					return 0;
+				}
+				// The background service runs: it is moved to the new settings, never joined by a second runner.
+				if (changes) {
+					say("the background service is running: stopping it to switch it to the new settings…");
+					try {
+						await controlService("stop", hostExec);
+					} catch (err) {
+						fail(err instanceof Error ? err.message : String(err));
+						return 1;
+					}
+					if (!(await waitFor(() => runningInstance(before.dataDir) === null, 20_000))) {
+						fail(`the service did not stop (pid ${holder}). Look at: yard runner service status`);
+						return 1;
+					}
+					stoppedService = true;
+				} else say("the background service is already running: restarting it on the current settings.");
+			}
+			/** Puts a service stopped above back on its old settings when the new ones did not work out. */
+			const giveBack = async (): Promise<number> => {
+				if (stoppedService) {
+					await controlService("start", hostExec).catch(() => {});
+					say("started the background service again on its previous settings.");
+				}
+				return 1;
+			};
+			if (!(await chooseMode(loadConfig()))) return giveBack();
+			const config = loadConfig();
+			const how = config.mode === "direct" ? "direct (no containers)" : "one container per workspace";
+			say(`yard ${RUNNER_VERSION} · data in ${config.dataDir} · ${how} · ${config.posixMode === "host" ? "one POSIX user per workspace" : "files owned by this account"}`);
+			if (process.platform === "win32") say("Windows support is experimental: Linux boxes run through Docker Desktop.");
+			if (!(await setup(config, has("rebuild")))) return giveBack();
+			// With the service still running on this very token a second handshake would be refused as a duplicate: it is already enrolled.
+			if (apiUrl && token && (holder === null || changes)) {
+				if (!(await enroll(config, apiUrl, token))) return giveBack();
+			} else if (!config.apiUrl || !config.token) {
+				// RUNNER_API_URL and RUNNER_TOKEN count as enrolled: that is how a container is configured.
+				fail("not enrolled yet. Run: yard runner up --api <url> --token <token>   (or set RUNNER_API_URL and RUNNER_TOKEN)");
+				return giveBack();
+			}
+			const available = await checkForUpdate(loadConfig().apiUrl!, { timeoutMs: 4_000 }).catch(() => null);
+			if (available) say(updateNotice(available));
+			if (has("service")) return service(loadConfig());
+			say("connecting… (Ctrl-C stops the runner; add --service to keep it running in the background)");
+			return start(loadConfig());
+		}
+		case "update":
+			return update(loadConfig());
+		case "service": {
+			const sub = process.argv[3];
+			if (sub === "install") return service(loadConfig());
+			if (sub === "uninstall") {
+				const file = await uninstallService(hostExec);
+				say(file ? `removed ${file}` : "no service was installed");
+				return 0;
+			}
+			if (sub === "status") return serviceStatusCommand(loadConfig());
+			if (sub === "start" || sub === "stop" || sub === "restart") return serviceControlCommand(loadConfig(), sub);
+			if (sub === "logs") return serviceLogsCommand(loadConfig());
+			fail("usage: yard runner service install | uninstall | status | start | stop | restart | logs [-f]");
+			return 1;
+		}
+		case "start":
+			return start(loadConfig());
+		default:
+			say(USAGE);
+			return command && !["help", "--help", "-h"].includes(command) ? 1 : 0;
+	}
+}
+
+process.exit(await main());

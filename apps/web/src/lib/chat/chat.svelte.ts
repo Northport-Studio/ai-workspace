@@ -1,0 +1,809 @@
+import { type ChatQuestion, formatAnswers } from "@yard/shared/chat";
+import type { components } from "@yard/shared/client";
+import type { ChatDelta } from "@yard/shared/contract";
+import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import { hub } from "#lib/realtime/hub.ts";
+import { errorText } from "#lib/state/nav.ts";
+import { toasts } from "#lib/state/toasts.svelte.ts";
+import { uploadFile } from "#lib/uploads.ts";
+import { mergeLiveText } from "./feed.ts";
+
+export type ChatDto = components["schemas"]["Chat"];
+export type ChatSummaryDto = components["schemas"]["ChatSummary"];
+export type ChatMessageDto = components["schemas"]["ChatMessage"];
+export type ChatQueueItemDto = components["schemas"]["ChatQueueItem"];
+export type ChatActivityDto = components["schemas"]["ChatActivity"];
+export type ChatStatus = ChatDto["status"];
+export type AgentProvider = NonNullable<components["schemas"]["SendChatBody"]["provider"]>;
+type Todo = NonNullable<ChatDto["live"]>["todos"][number];
+
+/** A container's chats. Without one the sidebar shows the workspace's. `chatId` is the container's first chat. */
+export interface ChatScope {
+	containerId: string;
+	chatId?: string;
+	title: string;
+}
+
+/** Writing into someone else's chat waits for this to be confirmed: it starts a chat of the writer's own. */
+export interface ForkAsk {
+	/** Whose chat it is. */
+	owner: string;
+	/** What would be sent: the composer's draft, or the answers to the agent's questions. */
+	kind: "draft" | "answer";
+	choice: AgentChoice;
+	/** The answers, formatted, when `kind` is `answer`. */
+	text?: string;
+}
+
+/** Which agent a message is sent to. Empty fields mean "the default". */
+export interface AgentChoice {
+	provider?: AgentProvider;
+	model?: string;
+	effort?: string;
+}
+
+export interface SendOptions extends AgentChoice {
+	contextBlockIds?: string[];
+	/** Paths of uploaded files. */
+	attachments?: string[];
+}
+
+/** The turn in progress, as far as this tab has seen it. */
+export interface LiveTurn {
+	/** Empty until the first event of the turn says which one it is. */
+	turnId: string;
+	text: string;
+	activity: ChatActivityDto[];
+	todos: Todo[];
+	/** Waiting for a free slot on the runner. */
+	queuedPosition: number | null;
+}
+
+/** A message waiting for the agent. `pending` ones have not reached the server yet. */
+export interface QueueEntry {
+	id: string;
+	text: string;
+	author: { id: string; name: string };
+	pending: boolean;
+}
+
+export interface ChatAttachment {
+	id: string;
+	name: string;
+	/** 0–1 while uploading; undefined once the file is in the workspace. */
+	progress?: number;
+	/** Where the file is in the workspace, once uploaded. */
+	path?: string;
+}
+
+/** A canvas block used as context for the next message. */
+export interface ChatContextBlock {
+	id: string;
+	label: string;
+}
+
+/** Why the last send was refused. */
+export interface SendProblem {
+	/** `agent_not_connected`, `runner_offline`, `container_deleted`, `forbidden`, `rate_limited`, or the API's code. */
+	code: string;
+	message: string;
+}
+
+export type QuestionAnswers = Record<string, string | string[]>;
+
+/** What a chat needs to know about the workspace it belongs to. Functions, because the workspace loads after the session is made. */
+export interface ChatHost {
+	workspaceId(): string;
+	user(): { id: string; name: string };
+	/** A chat of this person's own was started from another one: it is shown, with the message on its way. */
+	forked?(chat: ChatDto): void;
+}
+
+interface Buffered {
+	name: string;
+	chatId: string;
+	payload: unknown;
+}
+
+const emptyLive = (turnId = ""): LiveTurn => ({ turnId, text: "", activity: [], todos: [], queuedPosition: null });
+let counter = 0;
+
+function problemOf(err: unknown): SendProblem {
+	if (err instanceof ApiRequestError) {
+		if (err.code === "agent_not_connected") return { code: err.code, message: err.message || "Connect an agent account first." };
+		if (err.code === "runner_offline") return { code: err.code, message: "The runner is offline, so the agent cannot run. Your message was not sent." };
+		if (err.code === "container_deleted") return { code: err.code, message: "This project was deleted. Its chat is read-only." };
+		if (err.code === "container_closed") return { code: err.code, message: "This project is closed. Its chat is read-only until it is reopened." };
+		if (err.code === "not_your_chat") return { code: err.code, message: "This is someone else's chat. Start your own from it to write here." };
+		if (err.status === 403) return { code: "forbidden", message: "You can read this chat but not send messages." };
+		if (err.status === 429) return { code: "rate_limited", message: "You are sending messages too quickly. Wait a moment and try again." };
+		return { code: err.code || "error", message: errorText(err) };
+	}
+	return { code: "error", message: errorText(err) };
+}
+
+/**
+ * One chat with an agent: its messages, what is queued, the reply being
+ * written, and the composer's unsent state. Kept up to date by the realtime
+ * events the registry hands it. Actions report success as a boolean.
+ */
+export class ChatController {
+	/** The chat's id. */
+	id = $state<string | null>(null);
+	/** Whose chat it is: only they write in it. */
+	owner = $state.raw<{ id: string; name: string } | null>(null);
+	/** The chat this one was started from, quoted to its agent as text. */
+	forkedFrom = $state.raw<ChatDto["forkedFrom"]>(null);
+	/** Sending was asked for in someone else's chat: waiting for "Start my chat". */
+	forkAsk = $state.raw<ForkAsk | null>(null);
+	forking = $state(false);
+	messages = $state.raw<ChatMessageDto[]>([]);
+	/** Older messages exist on the server. */
+	hasMore = $state(false);
+	status = $state<ChatStatus>("idle");
+	live = $state.raw<LiveTurn | null>(null);
+	loading = $state(false);
+	/** The first load has finished (successfully or not). */
+	loaded = $state(false);
+	loadingOlder = $state(false);
+	error = $state<string | null>(null);
+	/** Why the last send was refused. Cleared by the next send. */
+	problem = $state.raw<SendProblem | null>(null);
+	/** The container is gone: the chat can be read, not written. */
+	deleted = $state(false);
+	stopping = $state(false);
+
+	// The composer: kept here so it survives switching to another chat and back.
+	draft = $state("");
+	context = $state.raw<ChatContextBlock[]>([]);
+	attachments = $state.raw<ChatAttachment[]>([]);
+
+	// The question form.
+	answers = $state.raw<QuestionAnswers>({});
+	/** Id of the message whose questions were just answered. */
+	answeredFor = $state<string | null>(null);
+	answering = $state(false);
+
+	#queue = $state.raw<ChatQueueItemDto[]>([]);
+	#pending = $state.raw<QueueEntry[]>([]);
+	/** Queue ids the server has told this tab about. */
+	#seen = new Set<string>();
+	/** Unsent messages taken back before the server answered. */
+	#withdrawn = new Set<string>();
+	/** Turns whose final message has arrived: a late delta must not reopen them. */
+	#ended = new Set<string>();
+	/** Events that arrived while a load was out. */
+	#buffer: Buffered[] | null = null;
+	#load: Promise<boolean> | null = null;
+	#disposed = false;
+
+	constructor(
+		private readonly host: ChatHost,
+		chatId: string,
+		/** The container the chat is in; null for the workspace's. */
+		readonly containerId: string | null = null,
+	) {
+		this.id = chatId;
+	}
+
+	/** This person's own chat: what they write goes to their agent here. Unknown until loaded. */
+	get mine(): boolean {
+		return !this.owner || this.owner.id === this.host.user().id;
+	}
+
+	/** Waiting messages, oldest first: the server's, then the ones on their way there. */
+	get queue(): QueueEntry[] {
+		return [...this.#queue.map((item) => ({ id: item.id, text: item.text, author: item.author, pending: false })), ...this.#pending];
+	}
+
+	get running(): boolean {
+		return this.status === "running";
+	}
+
+	get uploading(): boolean {
+		return this.attachments.some((file) => file.path === undefined);
+	}
+
+	/** The newest agent message that asked something nobody has answered yet. */
+	get openQuestions(): ChatMessageDto | null {
+		const last = this.messages[this.messages.length - 1];
+		return last && last.role === "agent" && last.questions.length > 0 ? last : null;
+	}
+
+	// ── Loading ─────────────────────────────────────────────────────────
+
+	/** Reads the chat. Calls made while one is out share it. */
+	load(): Promise<boolean> {
+		this.#load ??= this.#fetch(0).finally(() => (this.#load = null));
+		return this.#load;
+	}
+
+	async #fetch(attempt: number): Promise<boolean> {
+		if (this.#disposed) return false;
+		if (!this.loaded) this.loading = true;
+		this.#buffer = [];
+		try {
+			const chat = await unwrap(api.GET("/v1/chats/{id}", { params: { path: { id: this.id! } } }));
+			if (this.#disposed) return false;
+			const during = (this.#buffer ?? []).filter((event) => event.chatId === chat.id);
+			this.#buffer = null;
+			this.#apply(chat, during);
+			this.error = null;
+			// Something other than a piece of the reply changed while the request was out: the copy may already be old.
+			if (during.some((event) => event.name !== "chat.delta") && attempt < 2) return this.#fetch(attempt + 1);
+			return true;
+		} catch (err) {
+			if (!this.#disposed) this.error = errorText(err);
+			return false;
+		} finally {
+			this.#buffer = null;
+			this.loading = false;
+			this.loaded = true;
+		}
+	}
+
+	/** Takes a copy of the chat that was read elsewhere (the tabs read this person's own). */
+	adopt(chat: ChatDto): void {
+		if (this.loaded || this.#disposed) return;
+		this.#apply(chat, []);
+		this.loaded = true;
+	}
+
+	#apply(chat: ChatDto, during: Buffered[]): void {
+		this.id = chat.id;
+		this.owner = chat.owner;
+		this.forkedFrom = chat.forkedFrom;
+		// Pages loaded with "Load earlier" stay, unless so much was missed that there is a gap.
+		const first = chat.messages[0]?.seq ?? Number.POSITIVE_INFINITY;
+		const older = this.messages.filter((message) => message.seq < first);
+		const contiguous = older.length > 0 && older[older.length - 1]!.seq === first - 1;
+		this.messages = contiguous ? [...older, ...chat.messages] : chat.messages;
+		if (!contiguous) this.hasMore = chat.hasMore;
+		this.#queue = chat.queue;
+		for (const item of chat.queue) this.#seen.add(item.id);
+		this.status = chat.status;
+
+		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, todos: chat.live.todos, queuedPosition: chat.live.queuedPosition } : null;
+		if (live) {
+			const deltas = during.filter((event) => event.name === "chat.delta").map((event) => event.payload as ChatDelta).filter((delta) => delta.turnId === live!.turnId);
+			live = { ...live, text: mergeLiveText(live.text, deltas.flatMap((delta) => (delta.kind === "text" ? [delta.text] : []))) };
+			for (const delta of deltas) if (delta.kind !== "text") live = this.#reduce(live, delta);
+		} else if (chat.status === "running") {
+			live = emptyLive();
+		}
+		this.live = live;
+	}
+
+	/** Reads the page before the oldest message shown. */
+	async loadOlder(): Promise<boolean> {
+		const first = this.messages[0];
+		if (!this.id || !first || !this.hasMore || this.loadingOlder) return false;
+		this.loadingOlder = true;
+		try {
+			const page = await unwrap(api.GET("/v1/chats/{id}/messages", { params: { path: { id: this.id }, query: { before: first.seq } } }));
+			const known = new Set(this.messages.map((message) => message.id));
+			this.messages = [...page.messages.filter((message) => !known.has(message.id)), ...this.messages];
+			this.hasMore = page.hasMore;
+			return true;
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.loadingOlder = false;
+		}
+	}
+
+	// ── Realtime ────────────────────────────────────────────────────────
+
+	/** Takes a `chat.*` event from the workspace channel. Events of other chats are ignored. */
+	event(name: string, payload: unknown): void {
+		const chatId = (payload as { chatId?: unknown } | null)?.chatId;
+		if (typeof chatId !== "string" || this.#disposed) return;
+		this.#buffer?.push({ name, chatId, payload });
+		if (chatId !== this.id) return;
+		if (name === "chat.queue") {
+			const { queue } = payload as { queue: ChatQueueItemDto[] };
+			for (const item of queue) this.#seen.add(item.id);
+			this.#queue = queue;
+		} else if (name === "chat.message") {
+			this.#message(payload as ChatMessageDto);
+		} else if (name === "chat.status") {
+			const { status } = payload as { status: ChatStatus };
+			this.status = status;
+			if (status !== "running") {
+				this.live = null;
+				this.stopping = false;
+			} else if (!this.live) this.live = emptyLive();
+		} else if (name === "chat.delta") {
+			const delta = payload as ChatDelta;
+			if (this.#ended.has(delta.turnId)) return;
+			const live = this.live;
+			// A new turn id means the previous turn is over, whatever this tab saw of it.
+			this.live = this.#reduce(!live || (live.turnId && live.turnId !== delta.turnId) ? emptyLive(delta.turnId) : live, delta);
+		}
+	}
+
+	#reduce(live: LiveTurn, delta: ChatDelta): LiveTurn {
+		const next = live.turnId ? live : { ...live, turnId: delta.turnId };
+		if (delta.kind === "text") return { ...next, text: next.text + delta.text };
+		if (delta.kind === "tool") {
+			const at = next.activity.findIndex((step) => step.id === delta.activity.id);
+			return { ...next, activity: at < 0 ? [...next.activity, delta.activity] : next.activity.map((step, i) => (i === at ? delta.activity : step)) };
+		}
+		if (delta.kind === "todos") return { ...next, todos: delta.todos };
+		if (delta.kind === "queued") return { ...next, queuedPosition: delta.position };
+		return { ...next, queuedPosition: null };
+	}
+
+	#message(message: ChatMessageDto): void {
+		const at = this.messages.findIndex((existing) => existing.id === message.id);
+		if (at >= 0) this.messages = this.messages.map((existing, i) => (i === at ? message : existing));
+		else this.messages = [...this.messages, message].sort((a, b) => a.seq - b.seq);
+		if (message.role === "agent") {
+			// The finished reply takes the place of the one being streamed.
+			if (this.live?.turnId) this.#ended.add(this.live.turnId);
+			this.live = null;
+		} else if (message.role === "user" && this.answeredFor) {
+			// The answer is in the conversation now; the form has nothing left to show.
+			this.answeredFor = null;
+			this.answers = {};
+		}
+	}
+
+	// ── Actions ─────────────────────────────────────────────────────────
+
+	/** Queues a message. It shows in the queue at once and starts when the agent is free. */
+	async send(text: string, options: SendOptions = {}): Promise<boolean> {
+		const body = text.trim();
+		if (!body) return false;
+		if (!this.id && !(await this.load())) {
+			this.problem = { code: "error", message: this.error ?? "The chat could not be loaded." };
+			return false;
+		}
+		const user = this.host.user();
+		const entry: QueueEntry = { id: `pending-${++counter}`, text: body, author: { id: user.id, name: user.name }, pending: true };
+		this.#pending = [...this.#pending, entry];
+		this.problem = null;
+		try {
+			const item = await unwrap(
+				api.POST("/v1/chats/{id}/messages", {
+					params: { path: { id: this.id! } },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+				}),
+			);
+			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
+			if (this.#withdrawn.delete(entry.id)) {
+				void this.unqueue(item.id);
+				return false;
+			}
+			// The socket usually says so first. When it has not yet, show the item until it does.
+			if (!this.#seen.has(item.id)) {
+				this.#seen.add(item.id);
+				this.#queue = [...this.#queue, item];
+			}
+			return true;
+		} catch (err) {
+			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
+			this.#withdrawn.delete(entry.id);
+			this.problem = problemOf(err);
+			if (this.problem.code === "container_deleted") this.deleted = true;
+			return false;
+		}
+	}
+
+	/** Sends what is in the composer with the chosen agent. The draft comes back if the send is refused. */
+	async submit(choice: AgentChoice = {}): Promise<boolean> {
+		if (this.uploading) {
+			toasts.show("Wait for the upload to finish.");
+			return false;
+		}
+		if (!this.mine) {
+			if (!this.draft.trim() && !this.attachments.length) return false;
+			// Someone else's chat: asked first, because it starts a chat of this person's own.
+			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "draft", choice };
+			return false;
+		}
+		const draft = this.draft;
+		const files = this.attachments;
+		const text = draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
+		if (!text) return false;
+		this.draft = "";
+		this.attachments = [];
+		const ok = await this.send(text, { ...choice, contextBlockIds: this.context.map((block) => block.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		if (!ok && this.problem) {
+			if (!this.draft) this.draft = draft;
+			this.attachments = [...files, ...this.attachments];
+		}
+		return ok;
+	}
+
+	/** Stops the running turn. */
+	async stop(): Promise<boolean> {
+		if (!this.id || this.stopping) return false;
+		this.stopping = true;
+		try {
+			const { stopped } = await unwrap(api.POST("/v1/chats/{id}/cancel", { params: { path: { id: this.id } } }));
+			// The status event clears `stopping`; when nothing was running there will be none.
+			if (!stopped) this.stopping = false;
+			return stopped;
+		} catch (err) {
+			this.stopping = false;
+			toasts.show(errorText(err), "error");
+			return false;
+		}
+	}
+
+	/** Takes a waiting message back. */
+	async unqueue(itemId: string): Promise<boolean> {
+		if (this.#pending.some((pending) => pending.id === itemId)) {
+			// Not on the server yet: it is removed there as soon as it arrives.
+			this.#withdrawn.add(itemId);
+			this.#pending = this.#pending.filter((pending) => pending.id !== itemId);
+			return true;
+		}
+		if (!this.id) return false;
+		const before = this.#queue;
+		this.#queue = before.filter((item) => item.id !== itemId);
+		try {
+			await unwrap(api.DELETE("/v1/chats/{id}/queue/{item}", { params: { path: { id: this.id, item: itemId } } }));
+			return true;
+		} catch (err) {
+			if (err instanceof ApiRequestError && err.status === 404) {
+				toasts.show("That message has already started.");
+				return false;
+			}
+			// Still waiting as far as this tab knows: put it back.
+			if (!this.#queue.some((item) => item.id === itemId) && before.some((item) => item.id === itemId)) this.#queue = before;
+			toasts.show(errorText(err), "error");
+			return false;
+		}
+	}
+
+	setAnswer(questionId: string, value: string | string[]): void {
+		this.answers = { ...this.answers, [questionId]: value };
+	}
+
+	/** Sends the filled-in form back to the agent as an ordinary message. */
+	async answer(questions: ChatQuestion[], answers: QuestionAnswers = this.answers, options: SendOptions = {}): Promise<boolean> {
+		if (this.answering) return false;
+		if (!this.mine) {
+			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "answer", choice: options, text: formatAnswers(questions, answers) };
+			return false;
+		}
+		const asked = this.openQuestions?.id ?? null;
+		this.answering = true;
+		this.answeredFor = asked;
+		try {
+			const ok = await this.send(formatAnswers(questions, answers), options);
+			if (!ok) this.answeredFor = null;
+			// The user message may have arrived before the request returned.
+			else if (this.openQuestions?.id !== asked) {
+				this.answeredFor = null;
+				this.answers = {};
+			}
+			return ok;
+		} finally {
+			this.answering = false;
+		}
+	}
+
+	// ── Composer ────────────────────────────────────────────────────────
+
+	setContext(blocks: ChatContextBlock[]): void {
+		this.context = blocks;
+	}
+
+	removeContext(blockId: string): void {
+		this.context = this.context.filter((block) => block.id !== blockId);
+	}
+
+	/** Uploads files into the workspace as attachments of the next message. */
+	attach(files: File[]): void {
+		for (const file of files) {
+			const id = `file-${++counter}`;
+			this.attachments = [...this.attachments, { id, name: file.name || "pasted file", progress: 0 }];
+			const patch = (change: Partial<ChatAttachment>) => (this.attachments = this.attachments.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)));
+			uploadFile(this.host.workspaceId(), file, { purpose: "attachments", onProgress: (fraction) => patch({ progress: Math.min(fraction, 0.99) }) }).then(
+				({ path }) => patch({ path, progress: undefined }),
+				(err) => {
+					// Removed while uploading: nothing to report.
+					if (!this.attachments.some((entry) => entry.id === id)) return;
+					this.attachments = this.attachments.filter((entry) => entry.id !== id);
+					toasts.show(`${file.name || "The file"} was not uploaded: ${errorText(err)}`, "error");
+				},
+			);
+		}
+	}
+
+	removeAttachment(id: string): void {
+		this.attachments = this.attachments.filter((entry) => entry.id !== id);
+	}
+
+	dismissProblem(): void {
+		this.problem = null;
+	}
+
+	cancelFork(): void {
+		this.forkAsk = null;
+	}
+
+	/**
+	 * "Start my chat": a new chat of this person's own, quoting this one, with
+	 * the message sent there. This chat is left as it was; the composer here
+	 * empties, and the host shows the new chat.
+	 */
+	async confirmFork(): Promise<boolean> {
+		const ask = this.forkAsk;
+		if (!ask || !this.id || this.forking) return false;
+		const files = this.attachments;
+		const text = ask.kind === "answer" ? (ask.text ?? "") : this.draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
+		if (!text) {
+			this.forkAsk = null;
+			return false;
+		}
+		this.forking = true;
+		this.problem = null;
+		try {
+			const { chat } = await unwrap(
+				api.POST("/v1/chats/{id}/fork", {
+					params: { path: { id: this.id } },
+					body: {
+						text,
+						contextBlockIds: this.context.map((block) => block.id),
+						attachments: ask.kind === "draft" ? files.flatMap((file) => (file.path ? [file.path] : [])) : [],
+						provider: ask.choice.provider,
+						model: ask.choice.model || undefined,
+						effort: ask.choice.effort || undefined,
+					},
+				}),
+			);
+			this.forkAsk = null;
+			if (ask.kind === "draft") {
+				this.draft = "";
+				this.attachments = [];
+			} else this.answers = {};
+			this.host.forked?.(chat);
+			return true;
+		} catch (err) {
+			this.forkAsk = null;
+			this.problem = problemOf(err);
+			return false;
+		} finally {
+			this.forking = false;
+		}
+	}
+
+	dispose(): void {
+		this.#disposed = true;
+		this.#buffer = null;
+	}
+}
+
+/**
+ * Everyone's chats in the workspace, or in one container: the tabs above the
+ * chat. One is this person's own ("You"); the others are read, and writing
+ * into one starts a chat of their own. Kept live by the workspace channel.
+ */
+export class ChatTabs {
+	chats = $state.raw<ChatSummaryDto[]>([]);
+	/** The chat shown. Null until the first load decides. */
+	selectedId = $state<string | null>(null);
+	/** This person's newest chat here. */
+	mineId = $state<string | null>(null);
+	loaded = $state(false);
+	error = $state<string | null>(null);
+	#load: Promise<boolean> | null = null;
+	#disposed = false;
+
+	constructor(
+		private readonly host: ChatHost,
+		private readonly registry: ChatRegistry,
+		/** Null for the workspace's chats. */
+		readonly containerId: string | null,
+	) {}
+
+	/** Own chats first (newest first), then everyone else's by who was active last. */
+	get ordered(): ChatSummaryDto[] {
+		const me = this.host.user().id;
+		const mine = this.chats.filter((chat) => chat.owner?.id === me).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+		const others = this.chats.filter((chat) => chat.owner?.id !== me).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+		return [...mine, ...others];
+	}
+
+	load(): Promise<boolean> {
+		this.#load ??= this.#fetch().finally(() => (this.#load = null));
+		return this.#load;
+	}
+
+	async #fetch(): Promise<boolean> {
+		const ws = this.host.workspaceId();
+		const query = this.containerId ? { container: this.containerId } : {};
+		try {
+			const [list, mine] = await Promise.all([
+				unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query } })),
+				unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query } })),
+			]);
+			if (this.#disposed) return false;
+			this.registry.controller(mine.id, this.containerId).adopt(mine);
+			this.mineId = mine.id;
+			const known = new Map(list.chats.map((chat) => [chat.id, chat]));
+			if (!known.has(mine.id)) known.set(mine.id, summaryOf(mine));
+			this.chats = [...known.values()];
+			if (!this.selectedId || !known.has(this.selectedId)) this.selectedId = this.#preferred();
+			this.error = null;
+			return true;
+		} catch (err) {
+			if (!this.#disposed) this.error = errorText(err);
+			return false;
+		} finally {
+			this.loaded = true;
+		}
+	}
+
+	/**
+	 * What opens first: this person's own chat, in the workspace always, and
+	 * in a project when it has something in it. Otherwise the project chat
+	 * that was active last (so a project someone else set up shows its spec
+	 * being drafted), and their own empty one when there is none.
+	 */
+	#preferred(): string | null {
+		const me = this.host.user().id;
+		const mine = this.chats.find((chat) => chat.id === this.mineId);
+		if (!this.containerId || (mine && (mine.messages > 0 || mine.status === "running"))) return this.mineId;
+		const active = this.chats.filter((chat) => chat.owner?.id !== me && (chat.messages > 0 || chat.status === "running")).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))[0];
+		return active?.id ?? this.mineId;
+	}
+
+	select(chatId: string): void {
+		if (this.chats.some((chat) => chat.id === chatId)) this.selectedId = chatId;
+	}
+
+	/** A chat of this person's own was started from another: it joins the tabs and is shown. */
+	add(chat: ChatDto): void {
+		this.registry.controller(chat.id, this.containerId).adopt(chat);
+		this.#upsert(summaryOf(chat));
+		this.mineId = chat.id;
+		this.selectedId = chat.id;
+	}
+
+	#upsert(summary: ChatSummaryDto): void {
+		const at = this.chats.findIndex((chat) => chat.id === summary.id);
+		this.chats = at < 0 ? [...this.chats, summary] : this.chats.map((chat, i) => (i === at ? summary : chat));
+	}
+
+	#patch(chatId: string, change: Partial<ChatSummaryDto>): boolean {
+		const at = this.chats.findIndex((chat) => chat.id === chatId);
+		if (at < 0) return false;
+		this.chats = this.chats.map((chat, i) => (i === at ? { ...chat, ...change } : chat));
+		return true;
+	}
+
+	/** Takes a `chat.*` event from the workspace channel. */
+	event(name: string, payload: unknown): void {
+		if (this.#disposed || !this.loaded) return;
+		const p = payload as { chatId?: string; id?: string; containerId?: string | null; status?: ChatStatus; createdAt?: string };
+		if (name === "chat.created") {
+			const summary = payload as ChatSummaryDto;
+			if ((summary.containerId ?? null) !== this.containerId) return;
+			// An empty chat of someone else's is not a tab until they write in it.
+			if (summary.owner?.id === this.host.user().id || summary.messages > 0) this.#upsert(summary);
+			return;
+		}
+		if (!p.chatId) return;
+		if (name === "chat.status" && p.status) {
+			if (!this.#patch(p.chatId, { status: p.status }) && (p.containerId ?? null) === this.containerId && p.status === "running") void this.load();
+			// This person's own agent started (they pressed Start working, or created the project): show it.
+			else if (p.status === "running" && p.chatId === this.mineId && this.selectedId !== this.mineId && this.#startedHere) {
+				this.#startedHere = false;
+				this.selectedId = this.mineId;
+			}
+		} else if (name === "chat.message") {
+			const message = payload as ChatMessageDto;
+			const known = this.chats.find((chat) => chat.id === message.chatId);
+			// A chat that is not a tab yet becomes one when its turn starts (`chat.status` says where it is).
+			if (known) this.#patch(message.chatId, { messages: Math.max(known.messages, message.seq), lastActivityAt: message.createdAt });
+		}
+	}
+
+	#startedHere = false;
+
+	/** This person is about to set their own agent to work here: when it starts, their chat is shown. */
+	expectOwnStart(): void {
+		this.#startedHere = true;
+		if (this.mineId && this.selectedId !== this.mineId) this.selectedId = this.mineId;
+	}
+
+	dispose(): void {
+		this.#disposed = true;
+	}
+}
+
+function summaryOf(chat: ChatDto): ChatSummaryDto {
+	const last = chat.messages[chat.messages.length - 1];
+	return {
+		id: chat.id,
+		workspaceId: chat.workspaceId,
+		containerId: chat.containerId,
+		owner: chat.owner,
+		forkedFrom: chat.forkedFrom,
+		status: chat.status,
+		messages: last?.seq ?? 0,
+		lastActivityAt: last?.createdAt ?? new Date().toISOString(),
+		createdAt: last?.createdAt ?? new Date().toISOString(),
+	};
+}
+
+/**
+ * The chats of one open workspace, one controller per chat, so each keeps its
+ * composer while another is shown, and one set of tabs per place (the
+ * workspace, each container). Owns the subscription that feeds them.
+ */
+export class ChatRegistry {
+	#chats = new Map<string, ChatController>();
+	#tabs = new Map<string, ChatTabs>();
+	#off: (() => void) | null = null;
+	/** The subscription has been confirmed once; later confirmations are reconnects. */
+	#joined = false;
+	#disposed = false;
+	readonly #host: ChatHost;
+
+	constructor(host: ChatHost) {
+		this.#host = { ...host, forked: (chat) => this.tabs(chat.containerId).add(chat) };
+	}
+
+	/** The tabs of the workspace's chats (`null`) or a container's. */
+	tabs(containerId: string | null): ChatTabs {
+		const key = containerId ?? "";
+		let tabs = this.#tabs.get(key);
+		if (!tabs) {
+			tabs = new ChatTabs(this.#host, this, containerId);
+			this.#tabs.set(key, tabs);
+		}
+		this.#listen();
+		return tabs;
+	}
+
+	/** The controller of one chat. */
+	controller(chatId: string, containerId: string | null): ChatController {
+		let chat = this.#chats.get(chatId);
+		if (!chat) {
+			chat = new ChatController(this.#host, chatId, containerId);
+			this.#chats.set(chatId, chat);
+		}
+		this.#listen();
+		return chat;
+	}
+
+	#listen(): void {
+		const workspaceId = this.#host.workspaceId();
+		if (this.#off || this.#disposed || !workspaceId) return;
+		this.#off = hub.subscribe(
+			`ws:${workspaceId}`,
+			(event) => {
+				if (!event.name.startsWith("chat.")) return;
+				for (const chat of this.#chats.values()) chat.event(event.name, event.payload);
+				for (const tabs of this.#tabs.values()) tabs.event(event.name, event.payload);
+			},
+			{
+				onReady: () => {
+					// After a reconnect: whatever was missed is in a fresh copy (the reply so far included).
+					if (this.#joined) {
+						for (const chat of this.#chats.values()) if (chat.loaded) void chat.load();
+						for (const tabs of this.#tabs.values()) if (tabs.loaded) void tabs.load();
+					}
+					this.#joined = true;
+				},
+			},
+		);
+	}
+
+	dispose(): void {
+		this.#disposed = true;
+		this.#off?.();
+		this.#off = null;
+		for (const chat of this.#chats.values()) chat.dispose();
+		for (const tabs of this.#tabs.values()) tabs.dispose();
+		this.#chats.clear();
+		this.#tabs.clear();
+	}
+}

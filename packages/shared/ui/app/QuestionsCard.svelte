@@ -1,0 +1,117 @@
+<script lang="ts" module>
+	export interface Question {
+		id: string;
+		question: string;
+		/** `choice` picks one option, `multi` any number, `text` is free text. */
+		type: "choice" | "multi" | "text";
+		options?: string[];
+	}
+
+	export type QuestionAnswer = string | string[];
+</script>
+
+<script lang="ts">
+	import Button from "../Button.svelte";
+	import Checkbox from "../Checkbox.svelte";
+	import { cx } from "../cx.ts";
+	import TextField from "../TextField.svelte";
+
+	interface Props {
+		questions: Question[];
+		answers: Record<string, QuestionAnswer>;
+		/** Already submitted: render a compact read-only summary. */
+		answered: boolean;
+		busy?: boolean;
+		onanswer: (id: string, value: QuestionAnswer) => void;
+		onsubmit: () => void;
+	}
+
+	let { questions, answers, answered, busy = false, onanswer, onsubmit }: Props = $props();
+	const uid = $props.id();
+
+	function picked(id: string): string[] {
+		const value = answers[id];
+		return Array.isArray(value) ? value : [];
+	}
+
+	function text(id: string): string {
+		const value = answers[id];
+		return Array.isArray(value) ? value.join(", ") : (value ?? "");
+	}
+
+	function toggle(id: string, option: string) {
+		const current = picked(id);
+		onanswer(id, current.includes(option) ? current.filter((o) => o !== option) : [...current, option]);
+	}
+
+	/** Arrow keys move the choice, as in a native radio group. */
+	function choiceKeydown(event: KeyboardEvent & { currentTarget: HTMLElement }, q: Question) {
+		const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0;
+		const options = q.options ?? [];
+		if (step === 0 || options.length === 0) return;
+		event.preventDefault();
+		const next = (Math.max(0, options.indexOf(text(q.id))) + step + options.length) % options.length;
+		onanswer(q.id, options[next]!);
+		event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")[next]?.focus();
+	}
+
+	const anyAnswered = $derived(questions.some((q) => text(q.id).trim().length > 0));
+</script>
+
+{#if answered}
+	<div class="flex flex-col gap-[8px] rounded-[12px] border border-line bg-surface-3 p-[12px]">
+		<span class="flex items-center gap-[7px] text-[12px] font-semibold text-fg-2"><span class="text-green">✓</span>Input sent to the agent</span>
+		{#each questions as q (q.id)}
+			<div class="flex flex-col gap-[1px]">
+				<span class="text-[11.5px] leading-[1.45] text-fg-4">{q.question}</span>
+				<span class="break-words text-[12.5px] leading-[1.45] text-fg-2">{text(q.id) || "—"}</span>
+			</div>
+		{/each}
+	</div>
+{:else}
+	<div class="flex flex-col gap-[12px] rounded-[12px] border border-accent/35 bg-surface-3 p-[12px]">
+		<span class="flex items-center gap-[8px] text-[12.5px] font-semibold text-fg">
+			<span class="h-[7px] w-[7px] flex-none rounded-full bg-amber"></span>The agent needs input
+		</span>
+		{#each questions as q (q.id)}
+			<div class="flex flex-col gap-[6px]">
+				<span id="{uid}-{q.id}" class="text-[12.5px] leading-[1.5] text-fg">{q.question}</span>
+				{#if q.type === "choice"}
+					<div role="radiogroup" tabindex="-1" aria-labelledby="{uid}-{q.id}" class="flex flex-col gap-[2px]" onkeydown={(e) => choiceKeydown(e, q)}>
+						{#each q.options ?? [] as option, i (option)}
+							{@const on = answers[q.id] === option}
+							<button
+								type="button"
+								role="radio"
+								aria-checked={on}
+								tabindex={on || (!text(q.id) && i === 0) ? 0 : -1}
+								disabled={busy}
+								onclick={() => onanswer(q.id, option)}
+								class="flex items-center gap-[8px] rounded-[7px] border-none bg-transparent px-[6px] py-[5px] text-left text-[12.5px] text-fg-2 transition-colors duration-100 hover:bg-white/4"
+							>
+								<span class={cx("grid h-[14px] w-[14px] flex-none place-items-center rounded-full border-[1.5px]", on ? "border-accent" : "border-line-check")}>
+									{#if on}<span class="h-[6px] w-[6px] rounded-full bg-accent"></span>{/if}
+								</span>
+								<span class="min-w-0 flex-1">{option}</span>
+							</button>
+						{/each}
+					</div>
+				{:else if q.type === "multi"}
+					<div role="group" aria-labelledby="{uid}-{q.id}" class="flex flex-col gap-[2px]">
+						{#each q.options ?? [] as option (option)}
+							<label class="flex cursor-pointer items-center gap-[8px] rounded-[7px] px-[6px] py-[5px] text-[12.5px] text-fg-2 transition-colors duration-100 hover:bg-white/4">
+								<Checkbox checked={picked(q.id).includes(option)} size={14} label={option} disabled={busy} onchange={() => toggle(q.id, option)} />
+								<span class="min-w-0 flex-1">{option}</span>
+							</label>
+						{/each}
+					</div>
+				{:else}
+					<TextField size="sm" value={text(q.id)} placeholder="Type your answer" disabled={busy} oninput={(v) => onanswer(q.id, v)} onenter={() => anyAnswered && onsubmit()} />
+				{/if}
+			</div>
+		{/each}
+		<div class="flex justify-end">
+			<Button size="sm" loading={busy} disabled={!anyAnswered} onclick={onsubmit}>Submit</Button>
+		</div>
+	</div>
+{/if}

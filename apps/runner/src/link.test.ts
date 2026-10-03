@@ -1,0 +1,254 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { loadConfig } from "./config.ts";
+import { Link } from "./link.ts";
+import { loadPersistedConfig } from "./persist.ts";
+import { RpcRegistry } from "./rpc.ts";
+import { createTestRunner } from "./testing/harness.ts";
+import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
+
+let stack: TestStack;
+let alex: Person;
+let orgId: string;
+
+beforeAll(async () => {
+	stack = await bootStack();
+	alex = await stack.signUp("alex@northport.dev", "Alex Kim");
+	orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
+});
+afterAll(() => stack.stop());
+
+const listRunners = async (who: Person, org = orgId) => (await who.json<{ runners: { id: string; name: string; online: boolean; kind: string; capabilities: { driver: string } | null }[] }>(`/v1/orgs/${org}/runners`)).runners;
+
+describe("runner link", () => {
+	test("a registered runner connects, reports capabilities and answers RPC", async () => {
+		expect(await listRunners(alex)).toEqual([]);
+		const { runnerId, test: r } = await stack.startRunner(alex, orgId, "northport-gpu-01");
+
+		const [listed] = await listRunners(alex);
+		expect(listed).toMatchObject({ id: runnerId, name: "northport-gpu-01", online: true, kind: "org" });
+		expect(listed!.capabilities!.driver).toBe("process");
+
+		const info = await stack.api.deps.links.call(runnerId, "runner.info", {});
+		expect(info.cpus).toBeGreaterThan(0);
+
+		// The runner can call the API too.
+		const time = await r.runner.api.call("api.time", {});
+		expect(Date.parse(time.time)).toBeGreaterThan(0);
+	});
+
+	test("RPC errors, invalid params and unknown workspaces come back as typed errors", async () => {
+		const [runner] = await listRunners(alex);
+		const links = stack.api.deps.links;
+		expect(links.call(runner!.id, "fs.read", { root: { workspaceId: "ws_missing", scope: "workspace" }, path: "x" })).rejects.toMatchObject({ code: "workspace_not_provisioned" });
+		expect(links.call(runner!.id, "fs.read", { root: { workspaceId: 5 } } as never)).rejects.toMatchObject({ code: "invalid_params" });
+		expect(links.call("rnr_not_connected", "runner.info", {})).rejects.toMatchObject({ code: "runner_offline", status: 409 });
+	});
+
+	test("files and a terminal work end to end through the API's registry", async () => {
+		const [runner] = await listRunners(alex);
+		const links = stack.api.deps.links;
+		const ws = "ws_linktest00000000000000000";
+		await links.call(runner!.id, "workspace.provision", { workspaceId: ws, orgId });
+		const root = { workspaceId: ws, scope: "workspace" as const };
+		await links.call(runner!.id, "fs.write", { root, path: "canvas/hello.md", content: "hi", encoding: "utf8" });
+		expect((await links.call(runner!.id, "fs.read", { root, path: "canvas/hello.md" })).content).toBe("hi");
+
+		const stream = await links.openStream(runner!.id, "pty.open", { workspaceId: ws, terminalId: "trm_1", cols: 80, rows: 24 });
+		let output = "";
+		let ended: { code?: number } | null = null;
+		stream.onData((chunk) => {
+			const c = chunk as { type: string; data?: string };
+			if (c.type === "output" && c.data) output += Buffer.from(c.data, "base64").toString("utf8");
+		});
+		stream.onEnd((info) => {
+			ended = info;
+		});
+		stream.write({ type: "input", data: "cat canvas/hello.md; echo; echo DONE-$((40+2))\n" });
+		await until(() => output.includes("DONE-42"), 8000, "terminal output");
+		expect(output).toContain("hi");
+		stream.write({ type: "input", data: "exit\n" });
+		await until(() => ended !== null, 8000, "terminal exit");
+	});
+
+	test("a wrong token is refused and the runner does not retry", async () => {
+		const r = createTestRunner();
+		let fatal = "";
+		const link = r.runner.connect(stack.url, "yrn_not_a_real_token", { backoffMinMs: 40, onFatal: (reason) => (fatal = reason) });
+		expect(link.waitUntilConnected(3000)).rejects.toThrow();
+		await until(() => fatal !== "" || !link.connected, 3000);
+		expect(link.connected).toBe(false);
+		await r.stop();
+	});
+
+	test("a second process on the same token waits instead of taking the link; the same process reconnecting does take it", async () => {
+		const { runnerId, token } = await stack.startRunner(alex, orgId, "shared-token");
+		const caps = () => ({ os: "darwin", arch: "arm64", hostname: "second-mac", cpus: 1, memBytes: 1, docker: null, gpu: [], display: false, driver: "process" as const, posixMode: "off" as const });
+		const links = stack.api.deps.links;
+		const before = links.capabilities(runnerId)!.hostname;
+
+		// Another process (the background service beside a terminal's `yard runner start`): refused, and the first keeps the link.
+		const second = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps, instance: "another-process", backoffMinMs: 40 });
+		second.start();
+		await new Promise((resolve) => setTimeout(resolve, 1500));
+		expect(second.connected).toBe(false);
+		expect(links.capabilities(runnerId)!.hostname).toBe(before);
+		expect((await links.call(runnerId, "runner.info", {})).cpus).toBeGreaterThan(0);
+		second.stop();
+
+		// A runner older than 0.5.0 sends no instance: it still replaces the connection, as before.
+		const legacy = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps, instance: "", backoffMinMs: 40 });
+		legacy.start();
+		await legacy.waitUntilConnected(5000);
+		expect(links.capabilities(runnerId)!.hostname).toBe("second-mac");
+		legacy.stop();
+		expect((await alex.request(`/v1/orgs/${orgId}/runners/${runnerId}`, { method: "DELETE" })).status).toBe(200);
+	});
+
+	test("rotating the token of an online runner: it saves the new one, stays connected, the old one is refused and it reconnects with the new one", async () => {
+		const { runnerId, token: old, test: r } = await stack.startRunner(alex, orgId, "rotating-01");
+		const links = stack.api.deps.links;
+		const rotated = await alex.json<{ token: string; delivered: boolean; fromEnv: boolean; command: string; runner: { online: boolean } }>(`/v1/orgs/${orgId}/runners/${runnerId}/rotate-token`, { method: "POST" });
+		expect(rotated.delivered).toBe(true);
+		expect(rotated.fromEnv).toBe(false);
+		expect(rotated.token).not.toBe(old);
+		expect(rotated.command).toContain(`--token ${rotated.token}`);
+		// Still connected on the link it had, and the new token is on disk for the next start.
+		expect(links.isOnline(runnerId)).toBe(true);
+		expect((await links.call(runnerId, "runner.info", {})).cpus).toBeGreaterThan(0);
+		const saved = loadPersistedConfig(r.dataDir)!;
+		expect(saved.token).toBe(rotated.token);
+		// Only hashes of the old one are kept, so an old RUNNER_TOKEN in the environment resolves to the new one.
+		expect(JSON.stringify(saved)).not.toContain(old);
+		expect(loadConfig({ RUNNER_DATA_DIR: r.dataDir, RUNNER_TOKEN: old, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1" }).token).toBe(rotated.token);
+		expect(loadConfig({ RUNNER_DATA_DIR: r.dataDir, RUNNER_TOKEN: "yrn_some_other_token", RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1" }).token).toBe("yrn_some_other_token");
+
+		// The old token no longer gets in.
+		let fatal = "";
+		const stale = new Link({ apiUrl: stack.url, token: old, registry: new RpcRegistry(), capabilities: () => r.runner.registry.dispatch("runner.info", {}) as never, instance: "stale", backoffMinMs: 40, onFatal: (reason) => (fatal = reason) });
+		stale.start();
+		await until(() => fatal !== "", 5000, "the old token to be refused");
+		expect(fatal).toContain("rejected");
+		stale.stop();
+
+		// Dropped, the runner dials again with the new token and is back.
+		links.drop(runnerId, "test");
+		await until(() => !links.isOnline(runnerId), 5000, "drop");
+		await until(() => links.isOnline(runnerId), 8000, "reconnect with the new token");
+		expect(r.runner.link!.token).toBe(rotated.token);
+
+		// Offline: the token is replaced all the same, and the answer says how to reconnect the machine.
+		await r.runner.stop();
+		await until(() => !links.isOnline(runnerId), 5000, "offline");
+		const offline = await alex.json<{ token: string; delivered: boolean; command: string; installCommand: string; compose: { env: string } }>(`/v1/orgs/${orgId}/runners/${runnerId}/rotate-token`, { method: "POST" });
+		expect(offline.delivered).toBe(false);
+		expect(offline.installCommand).toContain(offline.token);
+		expect(offline.compose.env).toContain(`RUNNER_TOKEN=${offline.token}`);
+		let refused = "";
+		const restarted = r.runner.connect(stack.url, rotated.token, { backoffMinMs: 40, onFatal: (reason) => (refused = reason) });
+		await until(() => refused !== "", 5000, "the previous token to be refused");
+		restarted.stop();
+		expect((await alex.request(`/v1/orgs/${orgId}/runners/${runnerId}`, { method: "DELETE" })).status).toBe(200);
+	});
+
+	test("the runner reconnects after the API restarts", async () => {
+		const [runner] = await listRunners(alex);
+		await stack.restartApi();
+		expect(stack.api.deps.links.isOnline(runner!.id)).toBe(false);
+		await until(() => stack.api.deps.links.isOnline(runner!.id), 8000, "reconnect");
+		const info = await stack.api.deps.links.call(runner!.id, "runner.info", {});
+		expect(info.driver).toBe("process");
+		expect((await listRunners(alex))[0]!.online).toBe(true);
+	});
+
+	test("only org admins manage runners; other orgs cannot see or remove them", async () => {
+		const mallory = await stack.signUp("mallory@elsewhere.dev");
+		const otherOrg = (await mallory.json<{ id: string }>("/v1/orgs", { json: { name: "Elsewhere" } })).id;
+		const [runner] = await listRunners(alex);
+
+		expect(await listRunners(mallory, otherOrg)).toEqual([]);
+		expect((await mallory.request(`/v1/orgs/${orgId}/runners`)).status).toBe(404);
+		// Through her own org, another org's runner is not found.
+		expect((await mallory.request(`/v1/orgs/${otherOrg}/runners/${runner!.id}`, { method: "DELETE" })).status).toBe(404);
+		expect((await mallory.request("/v1/admin/runners", { json: { name: "yard-standard" } })).status).toBe(403);
+
+		const removed = await alex.request(`/v1/orgs/${orgId}/runners/${runner!.id}`, { method: "DELETE" });
+		expect(removed.status).toBe(200);
+		await until(() => !stack.api.deps.links.isOnline(runner!.id), 5000, "disconnect");
+		expect(await listRunners(alex)).toEqual([]);
+	});
+});
+
+describe("official runners", () => {
+	test("an instance admin registers one and every org sees it", async () => {
+		const strict = await bootStack({ ADMIN_EMAILS: "root@useyard.app" });
+		const root = await strict.signUp("root@useyard.app");
+		const created = await root.json<{ runner: { id: string; kind: string }; command: string; token: string }>("/v1/admin/runners", { json: { name: "yard-gpu", tier: "pro" } });
+		expect(created.runner.kind).toBe("official-pro");
+		expect(created.command).toContain(`--token ${created.token}`);
+		const someone = await strict.signUp("someone@example.com");
+		const org = (await someone.json<{ id: string }>("/v1/orgs", { json: { name: "Some Org" } })).id;
+		expect((await listRunners(someone, org)).map((r) => r.name)).toEqual(["yard-gpu"]);
+		// It is not theirs to remove.
+		expect((await someone.request(`/v1/orgs/${org}/runners/${created.runner.id}`, { method: "DELETE" })).status).toBe(404);
+		// Nor to rotate; the instance admin can, and gets the commands for a runner that is not connected.
+		expect((await someone.request(`/v1/orgs/${org}/runners/${created.runner.id}/rotate-token`, { method: "POST" })).status).toBe(404);
+		expect((await someone.request(`/v1/admin/runners/${created.runner.id}/rotate-token`, { method: "POST" })).status).toBe(403);
+		const rotated = await root.json<{ token: string; delivered: boolean; command: string }>(`/v1/admin/runners/${created.runner.id}/rotate-token`, { method: "POST" });
+		expect(rotated.delivered).toBe(false);
+		expect(rotated.token).not.toBe(created.token);
+		// The token is stored only as a hash.
+		const rows = await strict.api.deps.db.query.runner.findMany();
+		expect(JSON.stringify(rows)).not.toContain(created.token);
+		expect(JSON.stringify(rows)).not.toContain(rotated.token);
+		await strict.stop();
+	});
+});
+
+describe("keeping the link alive", () => {
+	/** A stand-in API: welcomes the runner, then stays quiet. It never pings; it answers pings only when told to. */
+	function quietApi(answerPings: boolean) {
+		let connections = 0;
+		const server = Bun.serve({
+			port: 0,
+			fetch(req, srv) {
+				return srv.upgrade(req) ? undefined : new Response("no", { status: 400 });
+			},
+			websocket: {
+				open() {
+					connections++;
+				},
+				message(ws, raw) {
+					const message = JSON.parse(String(raw)) as { type: string; t?: number };
+					if (message.type === "hello") ws.send(JSON.stringify({ type: "welcome", runnerId: "rnr_quiet", serverTime: new Date().toISOString() }));
+					else if (message.type === "ping" && answerPings) ws.send(JSON.stringify({ type: "pong", t: message.t }));
+				},
+			},
+		});
+		return { url: `http://localhost:${server.port}`, connections: () => connections, stop: () => server.stop(true) };
+	}
+	const capabilities = () => ({ os: "linux", arch: "x64", hostname: "test", cpus: 1, memBytes: 1, docker: null, gpu: [], driver: "process" as const, posixMode: "off" as const }) as never;
+	const timings = { backoffMinMs: 20, pingEveryMs: 40, silenceMs: 200, watchdogEveryMs: 20 };
+
+	test("an idle link stays up on the runner's own pings", async () => {
+		const api = quietApi(true);
+		const link = new Link({ apiUrl: api.url, token: "t", registry: new RpcRegistry(), capabilities, ...timings });
+		link.start();
+		await link.waitUntilConnected(5000);
+		// Several silence windows pass with nothing to do.
+		await new Promise((resolve) => setTimeout(resolve, 900));
+		expect(link.connected).toBe(true);
+		expect(api.connections()).toBe(1);
+		link.stop();
+		api.stop();
+	});
+
+	test("a link that went dead is dropped and dialled again", async () => {
+		const api = quietApi(false);
+		const link = new Link({ apiUrl: api.url, token: "t", registry: new RpcRegistry(), capabilities, ...timings });
+		link.start();
+		await link.waitUntilConnected(5000);
+		await until(() => api.connections() >= 3, 8000, "reconnects after silence");
+		link.stop();
+		api.stop();
+	});
+});

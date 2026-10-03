@@ -1,0 +1,115 @@
+import { z } from "zod";
+import { OrgRole, WorkspaceRole } from "../roles.ts";
+import { Email } from "./auth.ts";
+
+export const OrgSlug = z
+	.string()
+	.trim()
+	.toLowerCase()
+	.regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/, "Use lowercase letters, numbers and dashes");
+
+export const RetentionDays = z.union([z.literal(0), z.literal(3), z.literal(7), z.literal(14), z.literal(30), z.literal(90), z.literal(365)]);
+
+/** `example.com`: an email domain, lowercased, without the `@`. */
+export const EmailDomain = z
+	.string()
+	.trim()
+	.toLowerCase()
+	.transform((v) => v.replace(/^@/, ""))
+	.pipe(z.string().regex(/^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, "Enter a domain like example.com"));
+
+export const Org = z
+	.object({
+		id: z.string(),
+		slug: z.string(),
+		name: z.string(),
+		plan: z.string(),
+		/** 0 keeps files forever. */
+		retentionDays: z.number().int(),
+		defaultAgent: z.string().nullable(),
+		defaultModel: z.string().nullable(),
+		defaultEffort: z.string().nullable(),
+		/** Only addresses at these domains may join through invites and invite links. Empty: anyone invited. */
+		allowedEmailDomains: z.array(z.string()),
+		role: OrgRole,
+		memberCount: z.number().int(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "Org" });
+export type Org = z.infer<typeof Org>;
+
+export const CreateOrgBody = z.object({ name: z.string().trim().min(1).max(60), slug: OrgSlug.optional() }).meta({ id: "CreateOrgBody" });
+
+export const UpdateOrgBody = z
+	.object({
+		name: z.string().trim().min(1).max(60),
+		slug: OrgSlug,
+		retentionDays: RetentionDays,
+		defaultAgent: z.string().max(40).nullable(),
+		defaultModel: z.string().max(80).nullable(),
+		defaultEffort: z.string().max(20).nullable(),
+		allowedEmailDomains: z.array(EmailDomain).max(20),
+	})
+	.partial()
+	.meta({ id: "UpdateOrgBody" });
+
+export const Member = z
+	.object({
+		userId: z.string(),
+		name: z.string(),
+		email: z.string(),
+		role: OrgRole,
+		joinedAt: z.string(),
+	})
+	.meta({ id: "Member" });
+export type Member = z.infer<typeof Member>;
+
+export const UpdateMemberBody = z.object({ role: OrgRole }).meta({ id: "UpdateMemberBody" });
+
+export const Invite = z
+	.object({
+		id: z.string(),
+		/** Null for a shareable link invite. */
+		email: z.string().nullable(),
+		role: OrgRole,
+		workspaceId: z.string().nullable(),
+		workspaceRole: WorkspaceRole.nullable(),
+		maxUses: z.number().int().nullable(),
+		uses: z.number().int(),
+		expiresAt: z.string(),
+		createdAt: z.string(),
+		invitedBy: z.string(),
+	})
+	.meta({ id: "Invite" });
+export type Invite = z.infer<typeof Invite>;
+
+export const CreateInviteBody = z
+	.object({
+		/** Omit to create a link anyone with it can use. */
+		email: Email.optional(),
+		role: z.enum(["admin", "member"]).default("member"),
+		maxUses: z.number().int().min(1).max(500).optional(),
+	})
+	.meta({ id: "CreateInviteBody" });
+
+export const CreatedInvite = z
+	.object({
+		invite: Invite,
+		/** Shown once: the token is only stored hashed. */
+		url: z.string(),
+	})
+	.meta({ id: "CreatedInvite" });
+
+export const InvitePreview = z
+	.object({
+		orgName: z.string(),
+		orgSlug: z.string(),
+		role: OrgRole,
+		email: z.string().nullable(),
+		invitedBy: z.string(),
+		workspaceName: z.string().nullable(),
+	})
+	.meta({ id: "InvitePreview" });
+export type InvitePreview = z.infer<typeof InvitePreview>;
+
+export const AcceptedInvite = z.object({ org: z.object({ id: z.string(), slug: z.string(), name: z.string() }), workspaceId: z.string().nullable() }).meta({ id: "AcceptedInvite" });

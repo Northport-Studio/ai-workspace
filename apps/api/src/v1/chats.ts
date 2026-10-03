@@ -1,0 +1,135 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import { RequestError } from "@yard/shared";
+import { Chat, ChatMessage, ChatQueueItem, ChatSummary, Ok, SendChatBody } from "@yard/shared/contract";
+import type { Context } from "hono";
+import type { App, AppEnv } from "../app.ts";
+import type { AppDeps } from "../deps.ts";
+import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { LIMITS } from "../lib/rate-limit.ts";
+import { type Need, requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
+
+const tags = ["chat"];
+const IdParam = z.object({ id: z.string() });
+
+const ScopeQuery = z.object({ container: z.string().optional() });
+const workspaceChat = createRoute({ method: "get", path: "/workspaces/{ws}/chat", tags, summary: "Your own chat in the workspace, or in one of its projects (made when you have none)", request: { params: z.object({ ws: z.string() }), query: ScopeQuery }, responses: { 200: jsonRes(Chat), ...errorResponses } });
+const list = createRoute({ method: "get", path: "/workspaces/{ws}/chats", tags, summary: "Everyone's chats in the workspace, or in one of its projects", request: { params: z.object({ ws: z.string() }), query: ScopeQuery }, responses: { 200: jsonRes(z.object({ chats: z.array(ChatSummary) })), ...errorResponses } });
+const fork = createRoute({
+	method: "post",
+	path: "/chats/{id}/fork",
+	tags,
+	summary: "Write into someone else's chat: starts a chat of your own that quotes theirs, and sends the message there",
+	request: { params: IdParam, body: jsonBody(SendChatBody) },
+	responses: { 200: jsonRes(z.object({ chat: Chat, item: ChatQueueItem })), ...errorResponses },
+});
+const get = createRoute({ method: "get", path: "/chats/{id}", tags, summary: "A chat: recent messages, what is queued, and the turn in progress", request: { params: IdParam }, responses: { 200: jsonRes(Chat), ...errorResponses } });
+const older = createRoute({ method: "get", path: "/chats/{id}/messages", tags, summary: "Older messages", request: { params: IdParam, query: z.object({ before: z.coerce.number().int().positive() }) }, responses: { 200: jsonRes(z.object({ messages: z.array(ChatMessage), hasMore: z.boolean() })), ...errorResponses } });
+const send = createRoute({ method: "post", path: "/chats/{id}/messages", tags, summary: "Send a message to the agent (queued if it is busy)", request: { params: IdParam, body: jsonBody(SendChatBody) }, responses: { 200: jsonRes(ChatQueueItem), ...errorResponses } });
+const unqueue = createRoute({ method: "delete", path: "/chats/{id}/queue/{item}", tags, summary: "Take back a message that has not started", request: { params: IdParam.extend({ item: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const cancel = createRoute({ method: "post", path: "/chats/{id}/cancel", tags, summary: "Stop the running turn", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ stopped: z.boolean() })), ...errorResponses } });
+
+export function registerChatRoutes(v1: App, deps: AppDeps): void {
+	const { chats, containers, links, agents, limiter } = deps;
+
+	/** A chat is reached through its workspace: no access to the workspace, no chat (404). */
+	async function open(c: Context<AppEnv>, chatId: string, need: Need) {
+		const row = await chats.byId(chatId);
+		if (!row) {
+			// Same answer as for someone else's chat.
+			throw new RequestError(404, "chat_not_found");
+		}
+		const scope = await requireWorkspace(c, row.workspaceId, need).catch((err) => {
+			if (err instanceof RequestError && err.status === 404) throw new RequestError(404, "chat_not_found");
+			throw err;
+		});
+		return { row, scope };
+	}
+
+	/** The container a `?container=` names, checked against the workspace (another workspace's is not found). */
+	async function containerIn(workspaceId: string, containerId: string | undefined): Promise<string | null> {
+		if (!containerId) return null;
+		const ctr = await containers.byId(containerId);
+		if (!ctr || ctr.workspaceId !== workspaceId) throw new RequestError(404, "container_not_found");
+		return ctr.id;
+	}
+
+	/** What kind of turn a message in this chat becomes. */
+	async function modeOf(row: Awaited<ReturnType<typeof chats.byId>> & {}) {
+		let mode: "chat" | "spec-draft" | "implement" = "chat";
+		let ctr: Awaited<ReturnType<typeof containers.byId>> = null;
+		if (row.containerId) {
+			ctr = await containers.byId(row.containerId);
+			if (!ctr) throw new RequestError(409, "container_deleted", "This project was deleted. Its chat is read-only.");
+			if (ctr.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Its chat is read-only until it is reopened.");
+			mode = containers.modeFor(ctr, await chats.lastAgentMode(row));
+		}
+		return { mode, ctr };
+	}
+
+	v1.openapi(workspaceChat, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		const containerId = await containerIn(scope.workspace.id, c.req.valid("query").container);
+		return c.json(await chats.state(await chats.ensure(scope.workspace.id, containerId, scope.auth.user.id)), 200);
+	});
+
+	v1.openapi(list, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		const containerId = await containerIn(scope.workspace.id, c.req.valid("query").container);
+		return c.json({ chats: await chats.list(scope.workspace.id, containerId, scope.auth.user.id) }, 200);
+	});
+
+	v1.openapi(get, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "view");
+		return c.json(await chats.state(row), 200);
+	});
+
+	v1.openapi(older, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "view");
+		return c.json(await chats.messages(row.id, c.req.valid("query").before), 200);
+	});
+
+	v1.openapi(send, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		// One person per chat: their agent account runs it. Someone else's is written into by forking it.
+		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Start your own from it to write here.");
+		requireLive(scope, (id) => links.isOnline(id));
+		const body = c.req.valid("json");
+		const { mode, ctr } = await modeOf(row);
+		// Told now, rather than as a failed turn a moment later.
+		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
+		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
+		return c.json(await chats.send(row, scope.auth.user, body, mode), 200);
+	});
+
+	v1.openapi(fork, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		requireLive(scope, (id) => links.isOnline(id));
+		const body = c.req.valid("json");
+		const { mode, ctr } = await modeOf(row);
+		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
+		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
+		const made = await chats.fork(row, scope.auth.user);
+		const item = await chats.send(made, scope.auth.user, body, mode);
+		return c.json({ chat: await chats.state(made), item }, 200);
+	});
+
+	v1.openapi(unqueue, async (c) => {
+		const { id, item } = c.req.valid("param");
+		const { row, scope } = await open(c, id, "edit");
+		await chats.unqueue(row, item, scope.auth.user.id, scope.role === "owner");
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(cancel, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "edit");
+		// Stopping a container's spec or implementation run also moves its stage, so that path owns it. Anyone who
+		// can edit may stop a run: stopping shares no agent session.
+		const mode = chats.runningMode(row.id);
+		if (row.containerId && mode && mode !== "chat") {
+			const ctr = await containers.byId(row.containerId);
+			if (ctr) await containers.stop(ctr);
+			return c.json({ stopped: true }, 200);
+		}
+		return c.json({ stopped: chats.cancel(row.id) }, 200);
+	});
+}

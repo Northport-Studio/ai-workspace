@@ -1,0 +1,294 @@
+<script lang="ts">
+	import { onMount, untrack } from "svelte";
+	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+	import { Banner, ChatForkConfirm, ChatTabs, Composer, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner } from "@yard/shared/ui";
+	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
+	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
+	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
+	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import ConnectAgentCard from "#lib/chat/ConnectAgentCard.svelte";
+	import MessageActions from "#lib/chat/MessageActions.svelte";
+	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
+	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
+	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+
+	interface Props {
+		session: WorkspaceSession;
+		/** Width in px, or a CSS length when the sidebar lies over the canvas. */
+		width: string;
+		/** The button in the header row was pressed: the chat goes away. */
+		onhide: () => void;
+	}
+
+	let { session, width, onhide }: Props = $props();
+
+	const workspace = $derived(session.workspace!);
+	const scope = $derived(session.chatScope);
+	/** Everyone's chats here (the workspace's, or the open container's), and the one shown. Each keeps its own messages and composer. */
+	const tabs = $derived(session.chatTabs);
+	const chat = $derived(session.chat);
+	$effect(() => {
+		const current = tabs;
+		untrack(() => {
+			if (!current.loaded) void current.load();
+		});
+	});
+	const tabList = $derived(
+		tabs.ordered.map((entry) => {
+			const owner = entry.owner?.name ?? "Someone";
+			const mine = entry.owner?.id === session.user.id;
+			return { id: entry.id, label: mine ? "You" : owner, owner: mine ? session.user.name : owner, ownerId: entry.owner?.id ?? entry.id, mine, running: entry.status === "running", from: entry.forkedFrom ? (entry.forkedFrom.owner?.name ?? "someone") : null };
+		}),
+	);
+	const me = $derived(session.user.id);
+	/** Pinned blocks are always in the context, whatever is selected. */
+	const pinnedText = $derived(session.pinned.length ? ` · ${session.pinned.length} pinned` : "");
+
+	// Which agent messages go to. The sidebar is recreated with the session, so the workspace is fixed for its lifetime.
+	const agent = untrack(() => new AgentChoiceState(session.workspace!.id, () => ({ provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null })));
+	let pickerAnchor = $state<HTMLElement | null>(null);
+
+	onMount(() => void agent.load());
+
+	// The cards under agent replies (suggest it, connect what is missing), and connecting an agent right here.
+	const actionsState = untrack(
+		() =>
+			new ChatActionsState({
+				workspaceId: () => session.workspace?.id ?? "",
+				orgId: () => session.workspace?.orgId ?? null,
+				orgSlug: () => session.orgSlug,
+				runnerOnline: () => session.runnerOnline,
+				accounts: agent.accounts,
+			}),
+	);
+	const canAct = $derived(workspace.role !== "viewer");
+	// An agent connected from a card is the one the chat uses, unless the one picked is connected already.
+	$effect(() => {
+		const wanted = actionsState.connecting;
+		if (!wanted || !agent.accounts.activeFor(wanted)) return;
+		untrack(() => {
+			if (!agent.connected(agent.provider ?? "")) agent.select(wanted, "");
+			actionsState.connecting = null;
+		});
+	});
+	/** The agent the refused message would go to is connected now: the card asks whether to send it. */
+	const agentReady = $derived(agent.accounts.loaded && !!agent.provider && agent.connected(agent.provider));
+	const readyName = $derived(agent.accounts.catalog.find((entry) => entry.provider === agent.provider)?.name ?? "The agent");
+
+	$effect(() => {
+		const current = chat;
+		untrack(() => {
+			if (current && !current.loaded && !current.loading) void current.load();
+		});
+	});
+
+	// The canvas selection is the chat's context. A page change empties the selection (its canvas goes away);
+	// that is not the person deselecting, so the chips of each chat stay until the selection changes again.
+	let navigating = false;
+	let keepOnEmpty = false;
+	beforeNavigate(() => {
+		navigating = true;
+	});
+	afterNavigate(() => {
+		navigating = false;
+		keepOnEmpty = true;
+	});
+	$effect(() => {
+		const blocks = session.contextBlocks;
+		const current = chat;
+		untrack(() => {
+			if (!current || navigating || (blocks.length === 0 && keepOnEmpty)) return;
+			keepOnEmpty = false;
+			current.setContext(blocks.map((block) => ({ id: block.id, label: session.titleOf(block).slice(0, 22) || "Untitled" })));
+		});
+	});
+
+	// File names in the agent's messages open the file. Which names are files is read from the chat's
+	// directory: the container's (with its worktrees), or the workspace home.
+	const scopeContainer = $derived(scope ? (session.containerState?.byId(scope.containerId) ?? null) : null);
+	// A container chat without its container (deleted, or not loaded yet) has no directory to look in.
+	const files = $derived(scope && !scopeContainer ? null : chatFilesOf(workspace.id, scopeContainer?.slug ?? null));
+	const worktrees = $derived((scopeContainer?.repos ?? []).filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved).map((repo) => repo.slug).join("\n"));
+	$effect(() => {
+		const current = files;
+		const repos = worktrees ? worktrees.split("\n") : [];
+		if (!current) return;
+		return untrack(() => {
+			current.setWorktrees(repos);
+			return current.use();
+		});
+	});
+	// A finished turn is when new files get mentioned: the lists are read again in case a change was not announced.
+	let wasRunning = false;
+	$effect(() => {
+		const running = !!chat?.running;
+		const current = files;
+		untrack(() => {
+			if (wasRunning && !running) current?.refresh();
+			wasRunning = running;
+		});
+	});
+	const filesBase = $derived(`/${session.orgSlug}/w/${workspace.slug}`);
+	const hrefOf = $derived.by(() => {
+		const current = files;
+		const base = filesBase;
+		const container = scopeContainer?.slug ?? null;
+		if (!current) return undefined;
+		return (text: string) => {
+			const target = current.resolve(text);
+			return target ? fileHref(base, container, target) : null;
+		};
+	});
+
+	/** Where the chat lies over the page it would cover the file that was just opened. */
+	function fileOpened() {
+		if (window.innerWidth < OVERLAY_BELOW) onhide();
+	}
+
+	/** Why nothing can be sent, or null when it can. */
+	const blocked = $derived(
+		!chat
+			? "Loading the chat…"
+			: chat.deleted
+			? "This project was deleted. Its chat is read-only."
+			: workspace.role === "viewer"
+				? "Viewers can read the chat but not send messages."
+				: workspace.status !== "ready"
+					? "The workspace is not ready yet."
+					: !session.runnerOnline
+						? "The runner is offline, so the agent cannot run. The chat is read-only."
+						: null,
+	);
+
+	const intro = $derived(
+		scope
+			? `Project agent for "${scope.title}". I work only inside this project's worktrees.`
+			: "Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat.",
+	);
+
+	const queued = $derived(
+		(chat?.queue ?? []).map((item) => ({
+			id: item.id,
+			text: item.author.id === me ? item.text : `${item.author.name}: ${item.text}`,
+			// People take back their own; owners can clear anyone's.
+			removable: item.author.id === me || session.isOwner,
+		})),
+	);
+
+	// A project's conversation can be put on the workspace canvas as a chat-log block. Nothing does that by itself.
+	const hasLog = $derived(!!scopeContainer?.chatLogBlockId);
+	const exporting = $derived(!!scopeContainer && !!session.containerState?.isBusy(scopeContainer.id, "chatlog"));
+	const canExport = $derived(!!scopeContainer && session.canEdit);
+
+	function removeChip(id: string) {
+		chat?.removeContext(id);
+		session.deselect(id);
+	}
+
+	function answer() {
+		const asking = chat?.openQuestions;
+		if (chat && asking) void chat.answer(asking.questions, chat.answers, agent.choice);
+	}
+</script>
+
+<aside aria-label="Chat" class="flex min-h-0 flex-none flex-col bg-surface" style="width:{width}" data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
+	<div class="flex flex-none items-center gap-[8px] border-b border-line-faint py-[7px] pl-[12px] pr-[10px]" data-chat-header>
+		<span class="text-[12.5px] font-semibold">Chat</span>
+		<span class="min-w-0 truncate rounded-[5px] bg-hover px-[7px] py-[2px] font-mono text-[10.5px] text-fg-3" data-chat-scope>{scope ? `project agent · ${scope.title}` : `workspace agent · ${workspace.name}`}</span>
+		<span class="flex-1"></span>
+		{#if canExport && scopeContainer}
+			{@const target = scopeContainer}
+			<span data-chat-log-button={hasLog ? "show" : "add"}>
+				<IconButton label={hasLog ? "Show chat log on canvas" : "Add chat log to canvas"} size={26} disabled={exporting} onclick={() => void session.chatLogToCanvas(target.id)}>
+					{#if exporting}<Spinner size={9} />{:else}<Icon name={hasLog ? "expand" : "upload"} size={13} />{/if}
+				</IconButton>
+			</span>
+		{/if}
+		<SidebarToggle side="right" label="Hide chat" open onclick={onhide} />
+	</div>
+
+	{#if tabList.length > 1}
+		<ChatTabs tabs={tabList} selected={tabs.selectedId} onselect={(id) => tabs.select(id)} />
+	{/if}
+
+	{#if !chat}
+		<div class="flex flex-1 items-center justify-center text-fg-4" data-chat-loading>
+			{#if tabs.error}<span class="px-[16px] text-center text-[12px]">{tabs.error}</span>{:else}<Spinner size={12} />{/if}
+		</div>
+	{:else}
+	{#key chat}
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} onfileopen={fileOpened}>
+			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
+			{#snippet notice()}
+				{#if chat.problem?.code === "agent_not_connected"}
+					<ConnectAgentCard state={actionsState} ready={agentReady} agentName={readyName} draft={chat.draft} sending={actionsState.sendingNow} error={actionsState.sendNowError} onsend={() => void actionsState.sendNow(chat, agent.choice)} ondismiss={() => actionsState.dismissNow(chat)} />
+				{/if}
+			{/snippet}
+		</ChatFeed>
+	{/key}
+	{/if}
+
+	{#if chat}
+	<div class="flex flex-none flex-col gap-[8px] border-t border-line-faint p-[12px]">
+		{#if chat.forkAsk}
+			{@const ask = chat.forkAsk}
+			<ChatForkConfirm owner={ask.owner} answering={ask.kind === "answer"} busy={chat.forking} oncancel={() => chat.cancelFork()} onconfirm={() => void chat.confirmFork()} />
+		{/if}
+		{#if chat.problem && chat.problem.code !== "agent_not_connected" && chat.problem.code !== "container_deleted"}
+			<Banner tone="red">
+				{chat.problem.message}
+				{#snippet action()}
+					<button type="button" aria-label="Dismiss" class="border-none bg-transparent px-[6px] py-[2px] text-[13px] text-inherit hover:text-fg" onclick={() => chat.dismissProblem()}>×</button>
+				{/snippet}
+			</Banner>
+		{/if}
+		{#if blocked}
+			<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" role="note" data-chat-blocked>{blocked}</p>
+		{/if}
+		<ContextChips chips={chat.context} emptyText={scope ? `whole project${pinnedText} · select cards to focus` : `whole workspace${pinnedText} · select blocks to focus`} pinned={session.pinned.length} onremove={removeChip} />
+		<Composer
+			value={chat.draft}
+			placeholder={blocked ? "Chat is read-only" : chat.mine ? "Ask about the workspace or the open project…" : `Reply to ${chat.owner?.name ?? "them"}: starts your own chat…`}
+			working={chat.running && blocked === null}
+			disabled={blocked !== null}
+			modelLabel={agent.label}
+			attachments={chat.attachments}
+			{queued}
+			oninput={(value) => (chat.draft = value)}
+			onsend={() => chat.submit(agent.choice)}
+			onstop={() => chat.stop()}
+			onattach={(files) => chat.attach(files)}
+			onremoveattachment={(id) => chat.removeAttachment(id)}
+			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
+			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
+		/>
+	</div>
+	{/if}
+</aside>
+
+<svelte:window onfocus={() => actionsState.refresh()} />
+
+<AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />
+
+{#if pickerAnchor}
+	<Popover anchor={pickerAnchor} placement="top-start" width={280} padding={0} label="Agent and model" onclose={() => (pickerAnchor = null)}>
+		<div data-chat-picker>
+			<ModelPicker
+				agents={agent.agents}
+				agent={agent.provider ?? ""}
+				model={agent.model}
+				effort={agent.effort}
+				efforts={agent.efforts}
+				onselect={(provider, model) => {
+					agent.select(provider, model);
+					pickerAnchor = null;
+				}}
+				oneffort={(effort) => agent.setEffort(effort)}
+				onconnect={() => {
+					pickerAnchor = null;
+					void goto("/account#agents");
+				}}
+			/>
+		</div>
+	</Popover>
+{/if}

@@ -1,0 +1,42 @@
+# Yard runner as a container (Coolify, Portainer, or: docker compose -f runner-compose.yml up -d).
+#
+# Set these where you deploy it:
+#   RUNNER_TOKEN     the token from Yard -> Runners -> Register runner
+#   RUNNER_API_URL   the Yard API to connect to (default: https://api.example.com)
+#
+# Workspaces still run one container each: the runner starts them as
+# siblings through the host's Docker socket, which is why the socket is
+# mounted here (into the runner only, never into a workspace container).
+# Workspace files live in /var/lib/yard on the host. That path has to be the
+# same inside and outside this container, because the workspace containers
+# mount it by its host path. For a Linux host with Docker Engine.
+services:
+  yard-runner:
+    image: buildpack-deps:bookworm-curl
+    restart: unless-stopped
+    environment:
+      RUNNER_API_URL: ${RUNNER_API_URL:-https://api.example.com}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:?set RUNNER_TOKEN to the token from Yard -> Runners -> Register runner}
+      RUNNER_DATA_DIR: /var/lib/yard
+      RUNNER_MODE: docker
+      # Workspace files are owned by per-workspace numeric ids; no accounts are created on the host.
+      RUNNER_POSIX_MODE: numeric
+      # Installs a newer runner build by itself, between jobs. Restarting the container also fetches the newest one.
+      RUNNER_AUTO_UPDATE: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/yard:/var/lib/yard
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        # The Docker CLI and its build plugin; the daemon is the host's, through the socket.
+        if ! command -v docker >/dev/null 2>&1; then
+          case "$$(uname -m)" in x86_64) ARCH=amd64 ;; *) ARCH=arm64 ;; esac
+          curl -fsSL "https://download.docker.com/linux/static/stable/$$(uname -m)/docker-27.5.1.tgz" | tar -xz -C /usr/local/bin --strip-components=1 docker/docker
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          curl -fsSL "https://github.com/docker/buildx/releases/download/v0.19.3/buildx-v0.19.3.linux-$$ARCH" -o /usr/local/lib/docker/cli-plugins/docker-buildx
+          chmod 755 /usr/local/lib/docker/cli-plugins/docker-buildx
+        fi
+        curl -fsSL "$$RUNNER_API_URL/install.sh" | sh -s -- --dir /usr/local/bin
+        exec yard runner up

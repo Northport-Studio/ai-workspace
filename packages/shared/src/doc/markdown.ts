@@ -1,0 +1,378 @@
+import type { Node as PmNode } from "@tiptap/pm/model";
+import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from "@tiptap/y-tiptap";
+import MarkdownIt from "markdown-it";
+import type Token from "markdown-it/lib/token.mjs";
+import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from "prosemirror-markdown";
+import type * as Y from "yjs";
+import { docSchema, isReferenceKind, isReferenceTarget, isWebUrl, isWorkspacePath, type Reference } from "./schema.ts";
+
+// Tables have no node in the schema, and neither do images inside a sentence or from the web: they stay as literal text instead of failing the parse.
+const md = new MarkdownIt("commonmark", { html: false, linkify: false }).enable("strikethrough").disable(["image"]);
+/** Reads the one image an own-line `![title](path)` is; the main parser leaves images alone. */
+const imageMd = new MarkdownIt("commonmark", { html: false, linkify: false });
+
+const BYTES = /^(\d{1,15}) bytes$/;
+/** The title that marks an own-line web link as a link card. */
+const CARD = "card";
+
+/** Markdown-it percent-encodes link addresses; a workspace path is the decoded text. */
+function decodePath(address: string | null): string | null {
+	if (!address) return null;
+	try {
+		return address.split("/").map(decodeURIComponent).join("/");
+	} catch {
+		return null;
+	}
+}
+
+/** Everything that could end the address early, or read as markup, is percent-encoded. Other scripts stay readable. */
+const encodePath = (path: string): string => path.replace(/[\u0000-\u007f]/g, (c) => (/[A-Za-z0-9._~/@+,=-]/.test(c) ? c : `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`));
+const encodeUrl = (url: string): string => url.replace(/[\s()<>"\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+
+const percent = (c: string): string => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`;
+
+// ── References: `[[kind:target]](label)`, see `schema.ts` ───────────────────
+
+const REFERENCE_OPEN = /^\[\[([a-z]+):([^\]\s]+)\]\]\(/;
+/** What looks like the start of a reference, whatever is in it. */
+const REFERENCE_SHAPE = /^\[\[[A-Za-z]+:[^\]\n]*\]\]/;
+
+/** The reference `source` starts with, and how many characters it takes; null when what is there is not one (it then stays text). */
+export function readReference(source: string): { ref: Reference; length: number } | null {
+	const open = REFERENCE_OPEN.exec(source);
+	if (!open || !isReferenceKind(open[1])) return null;
+	const kind = open[1];
+	let label = "";
+	let depth = 0;
+	let at = open[0].length;
+	for (; ; at++) {
+		const c = source[at];
+		if (c === undefined || c === "\n") return null;
+		const next = source[at + 1];
+		if (c === "\\" && (next === "\\" || next === "(" || next === ")")) {
+			label += next;
+			at++;
+		} else if (c === "(") {
+			depth++;
+			label += c;
+		} else if (c === ")") {
+			if (depth === 0) break;
+			depth--;
+			label += c;
+		} else label += c;
+	}
+	// A path is the decoded text, as for attachments; a web address is kept as written.
+	const target = kind === "image" || kind === "file" ? decodePath(open[2]!) : open[2]!;
+	if (!isReferenceTarget(kind, target)) return null;
+	return { ref: { kind, target, title: label.replace(/\s+/g, " ").trim() }, length: at + 1 };
+}
+
+/** Brackets that pair up are written as they are; any that would not are escaped, so the label always ends where it should. */
+function escapeLabel(label: string): string {
+	const text = label.replace(/\s+/g, " ").trim().replace(/\\/g, "\\\\");
+	let depth = 0;
+	let paired = true;
+	for (const c of text) {
+		if (c === "(") depth++;
+		else if (c === ")" && --depth < 0) paired = false;
+	}
+	return paired && depth === 0 ? text : text.replace(/[()]/g, "\\$&");
+}
+
+/** The markdown form of a reference; null for one whose target is not allowed (it is then written as plain text). */
+export function writeReference(ref: { kind?: unknown; target?: unknown; title?: unknown }): string | null {
+	if (!isReferenceKind(ref.kind) || !isReferenceTarget(ref.kind, ref.target)) return null;
+	const target = ref.kind === "image" || ref.kind === "file" ? encodePath(ref.target) : ref.kind === "link" ? encodeUrl(ref.target).replace(/[[\]]/g, percent) : ref.target;
+	return `[[${ref.kind}:${target}]](${escapeLabel(typeof ref.title === "string" ? ref.title : "")})`;
+}
+
+md.inline.ruler.before("link", "reference", (state, silent) => {
+	if (state.src.charCodeAt(state.pos) !== 0x5b || state.src.charCodeAt(state.pos + 1) !== 0x5b) return false;
+	const rest = state.src.slice(state.pos, state.posMax);
+	const found = readReference(rest);
+	if (found) {
+		if (!silent) state.push("mention", "", 0).meta = found.ref;
+		state.pos += found.length;
+		return true;
+	}
+	// Something that has the shape but is not allowed stays the text it is: without this, markdown would read it as a link to its label.
+	const shape = REFERENCE_SHAPE.exec(rest);
+	if (!shape) return false;
+	if (!silent) state.push("text", "", 0).content = shape[0];
+	state.pos += shape[0].length;
+	return true;
+});
+
+/** Every reference in a line of markdown replaced by its label: for titles and previews, which are plain text. */
+export function referencesAsText(line: string): string {
+	let out = "";
+	let from = 0;
+	for (let at = line.indexOf("[["); at >= 0; at = line.indexOf("[[", at)) {
+		const found = readReference(line.slice(at));
+		if (!found) {
+			at += 2;
+			continue;
+		}
+		out += line.slice(from, at) + (found.ref.title || found.ref.target);
+		at += found.length;
+		from = at;
+	}
+	return out + line.slice(from);
+}
+
+const plainText = (tokens: Token[] | null): string => (tokens ?? []).map((token) => (token.type === "text" || token.type === "text_special" || token.type === "code_inline" ? token.content : token.type === "softbreak" || token.type === "hardbreak" ? " " : "")).join("");
+
+/** The attachment a paragraph is, when its whole content is one of the forms described in `schema.ts`. */
+function attachmentOf(inline: Token): { type: string; attrs: Record<string, unknown> } | null {
+	const source = inline.content.trim();
+	// A reference with nothing beside it is a card.
+	if (inline.children?.length === 1 && inline.children[0]!.type === "mention") return { type: "reference", attrs: inline.children[0]!.meta as Record<string, unknown> };
+	if (source.startsWith("![")) {
+		const kids = imageMd.parseInline(source, {})[0]?.children ?? [];
+		const image = kids.length === 1 && kids[0]!.type === "image" ? kids[0]! : null;
+		const path = image && image.attrGet("title") === null ? decodePath(image.attrGet("src")) : null;
+		return image && isWorkspacePath(path) ? { type: "note_image", attrs: { path, title: plainText(image.children) } } : null;
+	}
+	const kids = inline.children ?? [];
+	const open = kids[0];
+	if (kids.length < 2 || open?.type !== "link_open" || kids[kids.length - 1]!.type !== "link_close" || kids.slice(1, -1).some((token) => token.type === "link_open" || token.type === "link_close")) return null;
+	const address = open.attrGet("href");
+	const mark = open.attrGet("title");
+	const title = plainText(kids.slice(1, -1));
+	if (mark === CARD) return isWebUrl(address) ? { type: "note_link", attrs: { url: address, title } } : null;
+	const path = decodePath(address);
+	const bytes = mark === null ? null : BYTES.exec(mark);
+	if (!isWorkspacePath(path) || (mark !== null && !bytes)) return null;
+	return { type: "note_file", attrs: { path, title, size: bytes ? Number(bytes[1]) : null } };
+}
+
+md.core.ruler.push("attachments", (state) => {
+	const tokens = state.tokens;
+	for (let i = 0; i + 2 < tokens.length; i++) {
+		const [open, inline, close] = [tokens[i]!, tokens[i + 1]!, tokens[i + 2]!];
+		// Only as a block of the document itself: the schema has no attachments inside lists or quotes.
+		if (open.type !== "paragraph_open" || open.level !== 0 || inline.type !== "inline" || close.type !== "paragraph_close") continue;
+		const found = attachmentOf(inline);
+		if (!found) continue;
+		const token = new state.Token(found.type, "", 0);
+		token.block = true;
+		token.map = open.map;
+		token.meta = found.attrs;
+		tokens.splice(i, 3, token);
+	}
+});
+
+const parser = new MarkdownParser(docSchema, md, {
+	blockquote: { block: "blockquote" },
+	paragraph: { block: "paragraph" },
+	list_item: { block: "listItem" },
+	bullet_list: { block: "bulletList" },
+	ordered_list: { block: "orderedList", getAttrs: (tok) => ({ start: Number(tok.attrGet("start") ?? 1) }) },
+	heading: { block: "heading", getAttrs: (tok) => ({ level: Number(tok.tag.slice(1)) }) },
+	code_block: { block: "codeBlock", noCloseToken: true },
+	fence: { block: "codeBlock", getAttrs: (tok) => ({ language: tok.info.trim() || null }), noCloseToken: true },
+	hr: { node: "horizontalRule" },
+	note_image: { node: "noteImage", getAttrs: (tok) => tok.meta },
+	note_file: { node: "noteFile", getAttrs: (tok) => tok.meta },
+	note_link: { node: "noteLink", getAttrs: (tok) => tok.meta },
+	reference: { node: "reference", getAttrs: (tok) => tok.meta },
+	mention: { node: "mention", getAttrs: (tok) => tok.meta },
+	hardbreak: { node: "hardBreak" },
+	em: { mark: "italic" },
+	strong: { mark: "bold" },
+	s: { mark: "strike" },
+	link: { mark: "link", getAttrs: (tok) => ({ href: tok.attrGet("href") }) },
+	code_inline: { mark: "code", noCloseToken: true },
+});
+
+type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[]; text?: string; marks?: unknown[] };
+
+const TASK = /^\[( |x|X)\] ?/;
+
+/** `- [ ] item` parses as a bullet list; turn lists made only of such items into task lists. */
+function liftTaskLists(node: Json): Json {
+	const content = node.content?.map(liftTaskLists);
+	if (node.type !== "bulletList" || !content?.length) return { ...node, ...(content ? { content } : {}) };
+	const firstText = (item: Json) => item.content?.[0]?.type === "paragraph" ? item.content[0].content?.[0] : undefined;
+	if (!content.every((item) => item.type === "listItem" && typeof firstText(item)?.text === "string" && TASK.test(firstText(item)!.text!))) return { ...node, content };
+	return {
+		type: "taskList",
+		content: content.map((item) => {
+			const text = firstText(item)!;
+			const checked = TASK.exec(text.text!)![1] !== " ";
+			const rest = text.text!.replace(TASK, "");
+			const paragraph = item.content![0]!;
+			const inline = rest ? [{ ...text, text: rest }, ...paragraph.content!.slice(1)] : paragraph.content!.slice(1);
+			return { type: "taskItem", attrs: { checked }, content: [{ ...paragraph, ...(inline.length ? { content: inline } : { content: undefined }) }, ...item.content!.slice(1)] };
+		}),
+	};
+}
+
+const strip = (node: Json): Json => {
+	const out: Json = { ...node };
+	// A mention is never bold or a link: the collaborative document keeps marks on text only, so one written here would be gone there.
+	if (out.type === "mention") delete out.marks;
+	if (out.content === undefined) delete out.content;
+	else out.content = out.content.map(strip);
+	return out;
+};
+
+export function markdownToNode(markdown: string): PmNode {
+	const parsed = parser.parse(markdown.replace(/\r\n/g, "\n"));
+	return docSchema.nodeFromJSON(strip(liftTaskLists(parsed.toJSON() as Json)));
+}
+
+/** How many lists of one family stand directly before the child at `index`. */
+function listsBefore(parent: PmNode, index: number, family: (name: string) => boolean): number {
+	let count = 0;
+	for (let i = index - 1; i >= 0 && family(parent.child(i).type.name); i--) count++;
+	return count;
+}
+
+/**
+ * Two lists in a row read as one list unless the marker changes, so a list
+ * right after another takes the other marker (`*` after `-`, `1)` after
+ * `1.`). That keeps a to-do list apart from the bullets above it.
+ */
+const bullet = (parent: PmNode, index: number): string => (listsBefore(parent, index, (name) => name === "bulletList" || name === "taskList") % 2 ? "*" : "-");
+
+const oneLine = (value: unknown): string => String(value ?? "").replace(/\s+/g, " ").trim();
+
+/** A reference whose target is not allowed (it can only come from a document someone tampered with) is written as its label, as text. */
+function writeReferenceNode(state: MarkdownSerializerState, node: PmNode): void {
+	const form = writeReference(node.attrs);
+	if (form) state.write(form);
+	else state.text(oneLine(node.attrs.title) || "reference");
+}
+
+const serializer = new MarkdownSerializer(
+	{
+		blockquote: (state, node) => state.wrapBlock("> ", null, node, () => state.renderContent(node)),
+		codeBlock: (state, node) => {
+			state.write(`\`\`\`${(node.attrs.language as string | null) ?? ""}\n`);
+			state.text(node.textContent, false);
+			state.ensureNewLine();
+			state.write("```");
+			state.closeBlock(node);
+		},
+		heading: (state, node) => {
+			state.write(`${"#".repeat(node.attrs.level as number)} `);
+			state.renderInline(node);
+			state.closeBlock(node);
+		},
+		horizontalRule: (state, node) => {
+			state.write("---");
+			state.closeBlock(node);
+		},
+		noteImage: (state, node) => {
+			state.write(`![${state.esc(oneLine(node.attrs.title))}](${encodePath(String(node.attrs.path ?? ""))})`);
+			state.closeBlock(node);
+		},
+		noteFile: (state, node) => {
+			const size = node.attrs.size as unknown;
+			state.write(`[${state.esc(oneLine(node.attrs.title))}](${encodePath(String(node.attrs.path ?? ""))}${typeof size === "number" && Number.isSafeInteger(size) && size >= 0 ? ` "${size} bytes"` : ""})`);
+			state.closeBlock(node);
+		},
+		noteLink: (state, node) => {
+			state.write(`[${state.esc(oneLine(node.attrs.title))}](${encodeUrl(String(node.attrs.url ?? ""))} "${CARD}")`);
+			state.closeBlock(node);
+		},
+		reference: (state, node) => {
+			writeReferenceNode(state, node);
+			state.closeBlock(node);
+		},
+		mention: (state, node) => writeReferenceNode(state, node),
+		bulletList: (state, node, parent, index) => {
+			const mark = bullet(parent, index);
+			state.renderList(node, "  ", () => `${mark} `);
+		},
+		orderedList: (state, node, parent, index) => {
+			const start = (node.attrs.start as number) || 1;
+			const dot = listsBefore(parent, index, (name) => name === "orderedList") % 2 ? ")" : ".";
+			state.renderList(node, "   ", (i) => `${start + i}${dot} `);
+		},
+		listItem: (state, node) => state.renderContent(node),
+		taskList: (state, node, parent, index) => {
+			const mark = bullet(parent, index);
+			state.renderList(node, "  ", (i) => `${mark} [${node.child(i).attrs.checked ? "x" : " "}] `);
+		},
+		taskItem: (state, node) => state.renderContent(node),
+		paragraph: (state, node) => {
+			state.renderInline(node);
+			state.closeBlock(node);
+		},
+		hardBreak: (state: MarkdownSerializerState, node, parent, index) => {
+			for (let i = index + 1; i < parent.childCount; i++) {
+				if (parent.child(i).type !== node.type) {
+					state.write("\\\n");
+					return;
+				}
+			}
+		},
+		text: (state, node) => state.text(node.text ?? ""),
+	},
+	{
+		italic: { open: "*", close: "*", mixable: true, expelEnclosingWhitespace: true },
+		bold: { open: "**", close: "**", mixable: true, expelEnclosingWhitespace: true },
+		strike: { open: "~~", close: "~~", mixable: true, expelEnclosingWhitespace: true },
+		underline: { open: "", close: "" },
+		code: { open: "`", close: "`", escape: false },
+		link: {
+			open: "[",
+			close: (_state, mark) => `](${(mark.attrs.href as string).replace(/[()"]/g, "\\$&")})`,
+			mixable: true,
+		},
+	},
+);
+
+export function nodeToMarkdown(node: PmNode): string {
+	const out = serializer.serialize(node, { tightLists: true }).trimEnd();
+	return out ? `${out}\n` : "";
+}
+
+/** The document a collaborative fragment (a note or a spec) holds right now. A fragment nothing was written to yet reads as an empty document. */
+export function fragmentToNode(fragment: Y.XmlFragment): PmNode {
+	const node = yXmlFragmentToProseMirrorRootNode(fragment, docSchema);
+	return node.childCount === 0 ? docSchema.topNodeType.createAndFill()! : node;
+}
+
+/** The markdown a collaborative fragment (a note or a spec) materialises to. */
+export function fragmentToMarkdown(fragment: Y.XmlFragment): string {
+	return nodeToMarkdown(yXmlFragmentToProseMirrorRootNode(fragment, docSchema));
+}
+
+/**
+ * Makes a fragment hold `node`, changing only what differs so open editors
+ * keep their cursors. Runs inside the caller's transaction when there is one.
+ */
+export function applyNodeToFragment(fragment: Y.XmlFragment, node: PmNode, origin: unknown = "file"): void {
+	const doc = fragment.doc;
+	if (!doc) throw new Error("fragment is not attached to a document");
+	doc.transact(() => {
+		updateYFragment(doc, fragment, node, { mapping: new Map(), isOMark: new Map() });
+	}, origin);
+}
+
+/**
+ * Makes a fragment say what `markdown` says, changing only what differs so
+ * open editors keep their cursors. Used when a file was edited on disk (by
+ * an agent, or by hand in a terminal).
+ */
+export function applyMarkdownToFragment(fragment: Y.XmlFragment, markdown: string, origin: unknown = "file"): void {
+	applyNodeToFragment(fragment, markdownToNode(markdown), origin);
+}
+
+/** First heading or line of text, for block titles. */
+export function titleFromMarkdown(markdown: string, fallback = "Note"): string {
+	for (const line of markdown.split("\n")) {
+		// A reference is called by its label.
+		const text = referencesAsText(line)
+			.replace(/^#{1,6}\s+/, "")
+			.replace(/^[-*]\s+(\[[ xX]\]\s+)?/, "")
+			// An attachment on its own line is called by its title.
+			.replace(/^!?\[([^\]]*)\]\([^)]*\)$/, "$1")
+			.trim();
+		if (text) return text.slice(0, 80);
+	}
+	return fallback;
+}

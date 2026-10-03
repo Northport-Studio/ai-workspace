@@ -1,0 +1,213 @@
+/**
+ * The public install scripts (`GET /install.sh`, `GET /install.ps1`). They
+ * download the newest runner build from this API, verify its checksum, put
+ * it in place and hand over to `yard runner up`, which does the rest
+ * (Docker check, box image, enrolment, service). The API URL is baked in,
+ * so the one-liner needs nothing but the token.
+ */
+
+const safeUrl = (url: string) => url.replace(/[^A-Za-z0-9:/._-]/g, "");
+
+export function installSh(apiUrl: string): string {
+	const api = safeUrl(apiUrl.replace(/\/$/, ""));
+	return `#!/bin/sh
+# Yard CLI installer for macOS and Linux. It installs "yard", which runs runners ("yard runner ...").
+#
+#   curl -fsSL ${api}/install.sh | sh -s -- --token <token>
+#
+# Options:
+#   --token <token>   from Yard -> Runners -> Register runner (or YARD_TOKEN)
+#   --api <url>       another API than the one this script came from
+#   --dir <path>      where to put the executable (default: /usr/local/bin as root, ~/.yard/bin otherwise)
+#   --mode <mode>     docker (default, recommended: one container per workspace) or direct (no containers;
+#                     discouraged). Without it the runner asks, and explains what direct mode gives up.
+#   --yes             with --mode direct: skip the confirmation
+#   --no-service      run in the foreground instead of installing a launchd/systemd service
+#   --insecure        allow a plain-http API URL
+#
+# Run again where the service already runs, it updates the executable and moves the service to the given token;
+# it never starts a second runner. Afterwards: yard runner service status | logs -f | stop | start | restart
+set -eu
+
+API="\${YARD_API:-${api}}"
+TOKEN="\${YARD_TOKEN:-}"
+DIR=""
+SERVICE=1
+EXTRA=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--token) TOKEN="$2"; shift 2 ;;
+		--api) API="$2"; shift 2 ;;
+		--dir) DIR="$2"; shift 2 ;;
+		--no-service) SERVICE=0; shift ;;
+		--mode) case "$2" in docker|direct) EXTRA="$EXTRA --mode $2" ;; *) echo "unknown mode: $2 (docker or direct)" >&2; exit 1 ;; esac; shift 2 ;;
+		--yes) EXTRA="$EXTRA --yes"; shift ;;
+		--insecure) EXTRA="$EXTRA --insecure"; shift ;;
+		*) echo "unknown option: $1" >&2; exit 1 ;;
+	esac
+done
+API="\${API%/}"
+
+case "$(uname -s)" in
+	Darwin) OS=darwin ;;
+	Linux) OS=linux ;;
+	*) echo "unsupported operating system: $(uname -s)" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+	x86_64|amd64) ARCH=x64 ;;
+	arm64|aarch64) ARCH=arm64 ;;
+	*) echo "unsupported CPU: $(uname -m)" >&2; exit 1 ;;
+esac
+for tool in curl tar; do
+	command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required" >&2; exit 1; }
+done
+if [ -z "$DIR" ]; then
+	if [ "$(id -u)" -eq 0 ]; then DIR=/usr/local/bin; else DIR="$HOME/.yard/bin"; fi
+fi
+
+FILE="yard-$OS-$ARCH.tar.gz"
+URL="$API/v1/runner/releases/latest/$FILE"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "Downloading $URL"
+curl -fsSL "$URL" -o "$TMP/$FILE"
+EXPECTED="$(curl -fsSL "$URL.sha256" 2>/dev/null | cut -d' ' -f1 || true)"
+if [ -n "$EXPECTED" ]; then
+	if command -v sha256sum >/dev/null 2>&1; then ACTUAL="$(sha256sum "$TMP/$FILE" | cut -d' ' -f1)"; else ACTUAL="$(shasum -a 256 "$TMP/$FILE" | cut -d' ' -f1)"; fi
+	if [ "$ACTUAL" != "$EXPECTED" ]; then echo "checksum mismatch for $FILE" >&2; exit 1; fi
+fi
+tar -xzf "$TMP/$FILE" -C "$TMP"
+mkdir -p "$DIR"
+cp "$TMP/yard" "$DIR/yard.new"
+chmod 755 "$DIR/yard.new"
+mv -f "$DIR/yard.new" "$DIR/yard"
+# The old name keeps working for scripts and services made before the CLI was called yard.
+ln -sf yard "$DIR/yard-runner"
+echo "Installed $DIR/yard ($("$DIR/yard" version))"
+
+if [ -z "$TOKEN" ]; then
+	echo "Next: $DIR/yard runner up --api $API --token <token>   (the token is in Yard -> Runners -> Register runner)"
+	exit 0
+fi
+if [ "$SERVICE" -eq 1 ]; then
+	exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" --service $EXTRA
+else
+	exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" $EXTRA
+fi
+`;
+}
+
+export function installPs1(apiUrl: string): string {
+	const api = safeUrl(apiUrl.replace(/\/$/, ""));
+	return `# Yard runner installer for Windows (experimental: boxes are Linux containers under Docker Desktop).
+#
+#   $env:YARD_TOKEN = "<token>"; irm ${api}/install.ps1 | iex
+#
+# Variables: YARD_TOKEN (required to connect), YARD_API (another API), YARD_DIR (install directory).
+$ErrorActionPreference = "Stop"
+$Api = if ($env:YARD_API) { $env:YARD_API.TrimEnd("/") } else { "${api}" }
+$Token = $env:YARD_TOKEN
+$Dir = if ($env:YARD_DIR) { $env:YARD_DIR } else { Join-Path $env:LOCALAPPDATA "Yard\\bin" }
+$Arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq "Arm64") { "arm64" } else { "x64" }
+if ($Arch -ne "x64") { throw "only x64 Windows builds exist today" }
+
+$File = "yard-windows-$Arch.zip"
+$Url = "$Api/v1/runner/releases/latest/$File"
+$Tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("yard-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $Tmp | Out-Null
+try {
+	Write-Host "Downloading $Url"
+	Invoke-WebRequest -Uri $Url -OutFile (Join-Path $Tmp $File) -UseBasicParsing
+	$Expected = $null
+	try { $Expected = ((Invoke-RestMethod -Uri "$Url.sha256" -UseBasicParsing) -split " ")[0] } catch {}
+	if ($Expected) {
+		$Actual = (Get-FileHash (Join-Path $Tmp $File) -Algorithm SHA256).Hash.ToLower()
+		if ($Actual -ne $Expected.ToLower()) { throw "checksum mismatch for $File" }
+	}
+	Expand-Archive -Path (Join-Path $Tmp $File) -DestinationPath $Tmp -Force
+	New-Item -ItemType Directory -Path $Dir -Force | Out-Null
+	Copy-Item (Join-Path $Tmp "yard.exe") (Join-Path $Dir "yard.exe") -Force
+} finally {
+	Remove-Item $Tmp -Recurse -Force -ErrorAction SilentlyContinue
+}
+$Exe = Join-Path $Dir "yard.exe"
+$UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
+if (-not ($UserPath -split ";" | Where-Object { $_ -eq $Dir })) {
+	[Environment]::SetEnvironmentVariable("Path", "$UserPath;$Dir", "User")
+}
+Write-Host "Installed $Exe ($(& $Exe version))"
+if (-not $Token) {
+	Write-Host "Next: & \\"$Exe\\" runner up --api $Api --token <token>   (the token is in Yard -> Runners -> Register runner)"
+	return
+}
+& $Exe runner up --api $Api --token $Token
+`;
+}
+
+/**
+ * `GET /runner-compose.yml`: the runner as one container, for hosts that
+ * deploy a compose file (Coolify, Portainer, plain `docker compose`). Two
+ * variables configure it: RUNNER_TOKEN and RUNNER_API_URL.
+ *
+ * The container is a plain Debian image that fetches the Docker CLI and the
+ * newest runner build from this API when it starts, so there is no image to
+ * publish or keep in step, and restarting it is how it updates.
+ */
+export function runnerCompose(apiUrl: string): string {
+	const api = safeUrl(apiUrl.replace(/\/$/, ""));
+	return `# Yard runner as a container (Coolify, Portainer, or: docker compose -f runner-compose.yml up -d).
+#
+# Set these where you deploy it:
+#   RUNNER_TOKEN     the token from Yard -> Runners -> Register runner
+#   RUNNER_API_URL   the Yard API to connect to (default: ${api})
+#
+# Workspaces still run one container each: the runner starts them as
+# siblings through the host's Docker socket, which is why the socket is
+# mounted here (into the runner only, never into a workspace container).
+# Workspace files live in /var/lib/yard on the host. That path has to be the
+# same inside and outside this container, because the workspace containers
+# mount it by its host path. For a Linux host with Docker Engine.
+services:
+  yard-runner:
+    image: buildpack-deps:bookworm-curl
+    restart: unless-stopped
+    environment:
+      RUNNER_API_URL: \${RUNNER_API_URL:-${api}}
+      RUNNER_TOKEN: \${RUNNER_TOKEN:?set RUNNER_TOKEN to the token from Yard -> Runners -> Register runner}
+      RUNNER_DATA_DIR: /var/lib/yard
+      RUNNER_MODE: docker
+      # Workspace files are owned by per-workspace numeric ids; no accounts are created on the host.
+      RUNNER_POSIX_MODE: numeric
+      # Installs a newer runner build by itself, between jobs. Restarting the container also fetches the newest one.
+      RUNNER_AUTO_UPDATE: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/yard:/var/lib/yard
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        # The Docker CLI and its build plugin; the daemon is the host's, through the socket.
+        if ! command -v docker >/dev/null 2>&1; then
+          case "$$(uname -m)" in x86_64) ARCH=amd64 ;; *) ARCH=arm64 ;; esac
+          curl -fsSL "https://download.docker.com/linux/static/stable/$$(uname -m)/docker-27.5.1.tgz" | tar -xz -C /usr/local/bin --strip-components=1 docker/docker
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          curl -fsSL "https://github.com/docker/buildx/releases/download/v0.19.3/buildx-v0.19.3.linux-$$ARCH" -o /usr/local/lib/docker/cli-plugins/docker-buildx
+          chmod 755 /usr/local/lib/docker/cli-plugins/docker-buildx
+        fi
+        curl -fsSL "$$RUNNER_API_URL/install.sh" | sh -s -- --dir /usr/local/bin
+        exec yard runner up
+`;
+}
+
+/** The one-liners shown next to a new runner's token, and what a compose deployment needs. */
+export function installCommands(apiUrl: string, token: string): { sh: string; ps1: string; composeUrl: string; composeEnv: string } {
+	const api = apiUrl.replace(/\/$/, "");
+	return {
+		sh: `curl -fsSL ${api}/install.sh | sh -s -- --token ${token}`,
+		ps1: `$env:YARD_TOKEN = "${token}"; irm ${api}/install.ps1 | iex`,
+		composeUrl: `${api}/runner-compose.yml`,
+		composeEnv: `RUNNER_API_URL=${api}\nRUNNER_TOKEN=${token}`,
+	};
+}

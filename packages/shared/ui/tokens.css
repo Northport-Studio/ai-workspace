@@ -1,0 +1,169 @@
+/*
+ * Yard design tokens. Values are transcribed from docs/design/tokens.md.
+ * Components use the Tailwind utilities these generate (bg-surface-2,
+ * text-fg-3, border-line, …) and never raw colour values.
+ */
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@theme {
+	--font-sans: "Geist Variable", Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
+	--font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+	/* Dark surfaces, darkest to lightest */
+	--color-bg-deep: #0b0a0f;
+	--color-bg: #0d0c11;
+	--color-input: #0f0e13;
+	--color-header: #111016;
+	--color-surface: #121117;
+	--color-surface-2: #141319;
+	--color-surface-3: #17161d;
+	--color-surface-4: #1b1a22;
+	--color-hover: #1d1c24;
+	--color-hover-2: #24232c;
+	--color-hover-3: #2c2a36;
+	--color-hover-4: #2a2833;
+	--color-off: #3a3842;
+	--color-scrim: rgba(5, 4, 8, 0.72);
+
+	/* Borders: white at low alpha */
+	--color-line-dim: rgba(255, 255, 255, 0.06);
+	--color-line-faint: rgba(255, 255, 255, 0.07);
+	--color-line: rgba(255, 255, 255, 0.08);
+	--color-line-soft: rgba(255, 255, 255, 0.1);
+	--color-line-2: rgba(255, 255, 255, 0.12);
+	--color-line-3: rgba(255, 255, 255, 0.14);
+	--color-line-strong: rgba(255, 255, 255, 0.16);
+	--color-line-check: rgba(255, 255, 255, 0.25);
+
+	/* Text on dark */
+	--color-fg: #ecebf2;
+	--color-fg-2: #c4c2cd;
+	--color-fg-3: #a3a1ae;
+	--color-fg-4: #8e8c99;
+	--color-fg-5: #76747f;
+	--color-fg-6: #6f6d7a;
+	--color-fg-7: #5a5866;
+	--color-fg-8: #4a4855;
+	--color-on-light: #111111;
+
+	/* Accent */
+	--color-accent: #9d7cff;
+	--color-accent-strong: #7c5cf0;
+	--color-accent-text: #c8b8ff;
+	--color-accent-link: #b49cff;
+	--color-accent-link-hover: #d4c7ff;
+
+	/* Status */
+	--color-green: oklch(0.8 0.15 150);
+	--color-green-tint: rgb(74, 222, 128);
+	--color-amber: oklch(0.85 0.12 85);
+	--color-amber-tint: rgb(255, 214, 120);
+	--color-amber-solid: oklch(0.82 0.13 75);
+	--color-red: oklch(0.72 0.16 25);
+	--color-red-text: oklch(0.75 0.16 25);
+	--color-red-solid: oklch(0.6 0.19 25);
+	--color-red-tint: rgb(248, 113, 113);
+	--color-red-soft: #fca5a5;
+	--color-star: #f5c451;
+	--color-done: #14532d;
+	--color-done-fg: #d1fae5;
+
+	/*
+	 * Paper: documents (notes, the spec, files and git panes). Yard is dark, so they are dark sheets with light
+	 * ink; the light paper of the design is kept below as `.paper-light`, for what must stay light whatever the
+	 * theme (a QR code) and for a light theme. Components only use these names, never the values.
+	 */
+	--color-paper: #18171e;
+	--color-paper-white: #1d1c24;
+	--color-ink: #ecebf2;
+	--color-ink-2: #c4c2cd;
+	--color-ink-3: #a3a1ae;
+	--color-ink-4: #8e8c99;
+	--color-ink-5: #76747f;
+	--color-paper-line: rgba(255, 255, 255, 0.08);
+	--color-paper-line-2: rgba(255, 255, 255, 0.1);
+	--color-paper-line-3: rgba(255, 255, 255, 0.13);
+	--color-paper-fill: rgba(255, 255, 255, 0.07);
+	--color-paper-check: rgba(255, 255, 255, 0.28);
+	--color-paper-selected: #26223a;
+	--color-paper-green: oklch(0.78 0.15 150);
+	--color-paper-red: oklch(0.75 0.16 25);
+	--color-paper-amber: oklch(0.82 0.13 75);
+	--color-paper-disabled: #5a5866;
+	/* A dark slab set into a document: code blocks, the agent's plan and action bar, diff lines. */
+	--color-paper-panel: #0f0e13;
+	/* Links and the primary colour on a document. */
+	--color-paper-accent: #b49cff;
+	--color-paper-scroll: rgba(255, 255, 255, 0.14);
+
+	/* Avatar hues */
+	--color-avatar-1: oklch(0.74 0.13 250);
+	--color-avatar-2: oklch(0.74 0.13 30);
+	--color-avatar-3: oklch(0.74 0.13 150);
+	--color-avatar-4: oklch(0.74 0.13 330);
+	--color-avatar-5: oklch(0.74 0.13 90);
+	--color-avatar-6: oklch(0.74 0.13 200);
+
+	/* Organization tiles: the current accent, then the design's second org and the same tone at other hues */
+	--color-org-1: #9d7cff;
+	--color-org-2: oklch(0.66 0.14 160);
+	--color-org-3: oklch(0.66 0.14 40);
+	--color-org-4: oklch(0.66 0.14 250);
+	--color-org-5: oklch(0.66 0.14 330);
+
+	/* Shadows */
+	--shadow-block: 0 14px 30px rgba(0, 0, 0, 0.3);
+	--shadow-selected: 0 0 0 2px #9d7cff, 0 18px 36px rgba(0, 0, 0, 0.45);
+	--shadow-card-selected: 0 0 0 2px #9d7cff, 0 12px 26px rgba(0, 0, 0, 0.35);
+	--shadow-card: 0 12px 26px rgba(0, 0, 0, 0.3);
+	--shadow-toolbar: 0 14px 30px rgba(0, 0, 0, 0.4);
+	--shadow-bar: 0 10px 24px rgba(0, 0, 0, 0.45);
+	--shadow-menu: 0 16px 36px rgba(0, 0, 0, 0.5);
+	--shadow-popover: 0 20px 40px rgba(0, 0, 0, 0.5);
+	--shadow-dialog: 0 30px 70px rgba(0, 0, 0, 0.6);
+	--shadow-toast: 0 10px 30px rgba(0, 0, 0, 0.4);
+	--shadow-hero: 0 40px 100px rgba(0, 0, 0, 0.5);
+
+	--animate-spin-fast: hspin 0.8s linear infinite;
+
+	@keyframes hspin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+}
+
+/* The design's light paper: for what stays light in every theme (scanners expect a QR code dark on light). */
+.paper-light {
+	--color-paper: #fbfaf8;
+	--color-paper-white: #ffffff;
+	--color-ink: #1b1a20;
+	--color-ink-2: #3a3842;
+	--color-ink-3: #55525e;
+	--color-ink-4: #6a6774;
+	--color-ink-5: #9a97a3;
+	--color-paper-line: #ebe8e3;
+	--color-paper-line-2: #e6e3dd;
+	--color-paper-line-3: #e1ded8;
+	--color-paper-fill: #ece9e4;
+	--color-paper-check: #c9c5be;
+	--color-paper-selected: #efedf7;
+	--color-paper-green: #15803d;
+	--color-paper-red: #b42318;
+	--color-paper-amber: #b45309;
+	--color-paper-disabled: #b5b2bc;
+	--color-paper-panel: #1b1a20;
+	--color-paper-accent: #7c5cf0;
+	--color-paper-scroll: rgba(0, 0, 0, 0.18);
+}
+
+:root {
+	/* Layout constants shared by state modules and CSS */
+	--header-h: 50px;
+	--footer-h: 32px;
+	--panel-h: 230px;
+	--canvas-dot: rgba(255, 255, 255, 0.07);
+	--canvas-dot-inner: rgba(255, 255, 255, 0.06);
+	color-scheme: dark;
+}

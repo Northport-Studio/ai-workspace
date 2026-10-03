@@ -1,0 +1,294 @@
+<script lang="ts">
+	/*
+	 * "Create spec": what the new project should do, the blocks it starts from
+	 * and the repositories it works in. Creating it starts the agent on spec.md.
+	 * The selection may come from the workspace canvas or from another project's
+	 * own canvas: blocks made there are taken into the workspace first.
+	 */
+	import { untrack } from "svelte";
+	import {
+		Banner,
+		Button,
+		DialogBody,
+		DialogFooter,
+		DialogHeader,
+		InstructionsField,
+		Modal,
+		ModelPicker,
+		Popover,
+		SelectionChips,
+		WorktreeChecklist,
+		type FormatKind,
+		type InstructionsAttachment,
+		type PickerAgent,
+		type WorktreeMode,
+		type WorktreeRepo,
+	} from "@yard/shared/ui";
+	import { sourcesOf } from "#lib/code/sources.svelte.ts";
+	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
+	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
+	import type { SpecRequest, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { uploadFile } from "#lib/uploads.ts";
+
+	interface Props {
+		session: WorkspaceSession;
+		/** The blocks that were selected when "Create spec" was pressed or, with `whole`, every block of the canvas that can be context. */
+		blocks: SpecRequest["blocks"];
+		/** Nothing was selected: the spec starts from the whole canvas. */
+		whole?: boolean;
+		/** The project whose canvas the selection was made on; null for the workspace canvas. */
+		from?: SpecRequest["from"];
+		/** The blocks are the ones `from` linked from the workspace ("Start a new project…" on a finished project). */
+		linked?: boolean;
+		oncreated: (container: ContainerDto) => void;
+		onclose: () => void;
+	}
+
+	let { session, blocks, whole = false, from = null, linked = false, oncreated, onclose }: Props = $props();
+
+	const workspace = $derived(session.workspace!);
+	const containers = $derived(session.containerState!);
+
+	let instructions = $state("");
+	let chips = $state.raw(untrack(() => blocks));
+	/** Repositories ticked, with the mode chosen for each. */
+	let picked = $state.raw<Record<string, WorktreeMode>>({});
+	let attachments = $state.raw<(InstructionsAttachment & { path?: string })[]>([]);
+	let fileInput = $state<HTMLInputElement>();
+	let creating = $state(false);
+	let error = $state<{ text: string; code: string | null } | null>(null);
+
+	// Mounted repositories, shared with the code views and kept fresh while a clone finishes.
+	const sources = $derived(sourcesOf(workspace.id));
+	$effect(() => sources.use());
+
+	const repos = $derived<WorktreeRepo[]>(
+		sources.repos.map((mounted) => ({
+			id: mounted.repo.id,
+			name: mounted.repo.fullName,
+			checked: mounted.repo.id in picked,
+			mode: picked[mounted.repo.id] ?? "worktree",
+			disabled: mounted.status !== "ready",
+			note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : undefined,
+		})),
+	);
+	const ready = $derived(new Set(sources.repos.filter((mounted) => mounted.status === "ready").map((mounted) => mounted.repo.id)));
+
+	function toggleRepo(id: string) {
+		if (id in picked) {
+			const { [id]: _gone, ...rest } = picked;
+			picked = rest;
+		} else picked = { ...picked, [id]: "worktree" };
+	}
+
+	// ── Agent and model ─────────────────────────────────────────────────
+	const agents = new AgentAccountsState();
+	void agents.load();
+	/** Set once the person picks: until then the workspace's default (or their first connected agent) is used. */
+	let choice = $state.raw<{ provider: string; model: string } | null>(null);
+	let effortChoice = $state<string | null>(null);
+	let pickerAnchor = $state<HTMLElement | null>(null);
+
+	const connected = $derived(agents.catalog.filter((agent) => agents.activeFor(agent.provider)));
+	const provider = $derived(choice?.provider ?? (workspace.defaultAgent && connected.some((agent) => agent.provider === workspace.defaultAgent) ? workspace.defaultAgent : (connected[0]?.provider ?? null)));
+	const current = $derived(agents.catalog.find((agent) => agent.provider === provider) ?? null);
+	const model = $derived(choice?.model ?? (provider === workspace.defaultAgent ? (workspace.defaultModel ?? "") : ""));
+	const effort = $derived(effortChoice ?? (provider === workspace.defaultAgent ? (workspace.defaultEffort ?? "") : ""));
+	const pickerAgents = $derived<PickerAgent[]>(
+		agents.catalog
+			// The scripted agent only shows where it is signed in (tests and demos).
+			.filter((agent) => agent.provider !== "fake" || agents.activeFor(agent.provider))
+			.map((agent) => ({ id: agent.provider, label: agent.name, connected: !!agents.activeFor(agent.provider), models: agent.models.map((m) => ({ id: m.id, label: m.name })) })),
+	);
+	const agentLabel = $derived(
+		!agents.loaded
+			? "Agent…"
+			: current
+				? [current.name, current.models.find((m) => m.id === model && m.id)?.name, current.efforts.includes(effort) ? effort : ""].filter(Boolean).join(" · ")
+				: "No agent connected",
+	);
+
+	// ── Instructions ────────────────────────────────────────────────────
+	let before = "";
+	function input(value: string) {
+		before = instructions;
+		instructions = value;
+	}
+
+	/** "@ Block" puts an `@` at the caret; the title of a selected block that is not mentioned yet follows it. */
+	function format(kind: FormatKind) {
+		if (kind !== "mention") return;
+		const next = chips.find((chip) => !instructions.includes(`@${chip.label}`)) ?? chips[0];
+		if (!next) return;
+		let at = 0;
+		while (at < before.length && before[at] === instructions[at]) at++;
+		if (instructions[at] !== "@") return;
+		instructions = `${instructions.slice(0, at + 1)}${next.label} ${instructions.slice(at + 1)}`;
+	}
+
+	let attachmentSeq = 0;
+	function attach(files: File[]) {
+		for (const file of files) {
+			const id = `a${++attachmentSeq}`;
+			attachments = [...attachments, { id, name: file.name || "file", progress: 0 }];
+			const set = (patch: Partial<(typeof attachments)[number]>) => (attachments = attachments.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+			uploadFile(workspace.id, file, { purpose: "attachments", onProgress: (progress) => set({ progress }) }).then(
+				(result) => set({ path: result.path, progress: undefined }),
+				(err) => {
+					attachments = attachments.filter((item) => item.id !== id);
+					session.toast(`${file.name || "The file"} could not be attached. ${(err as Error)?.message ?? ""}`.trim(), "error");
+				},
+			);
+		}
+	}
+
+	function filesChosen(event: Event & { currentTarget: HTMLInputElement }) {
+		const files = [...(event.currentTarget.files ?? [])];
+		event.currentTarget.value = "";
+		if (files.length) attach(files);
+	}
+
+	const uploading = $derived(attachments.some((item) => !item.path));
+	const canCreate = $derived(instructions.trim().length > 0 && !uploading && !creating);
+
+	// What the chips are, said above them: the selection, or the whole canvas when nothing was selected.
+	const total = untrack(() => blocks.length);
+	const count = (n: number) => `${n} BLOCK${n === 1 ? "" : "S"}`;
+	const chipsLabel = $derived(linked ? "CONTEXT · LINKED FROM THE WORKSPACE" : !whole ? (total === 0 ? "CONTEXT" : "CONTEXT FROM SELECTION") : chips.length === total ? `CONTEXT · WHOLE CANVAS · ${count(total)}` : `CONTEXT · ${chips.length} OF ${count(total)} ON THE CANVAS`);
+	/** Blocks that exist only on the other project's canvas: they are copied to the workspace canvas before the new project links them. */
+	const local = $derived(chips.filter((chip) => chip.local));
+
+	async function create() {
+		if (!canCreate) return;
+		creating = true;
+		error = null;
+		// A new project links blocks of the workspace canvas. What was made on the other project's canvas goes there first, under the same ids.
+		if (from && local.length > 0 && !(await containers.syncBack(from.id, local.map((chip) => chip.id)))) {
+			creating = false;
+			error = { text: `The blocks made in "${from.title}" could not be copied to the workspace canvas. ${containers.error ?? ""}`.trim(), code: containers.errorCode };
+			return;
+		}
+		const container = await containers.create({
+			instructions: instructions.trim(),
+			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
+			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
+			repos: Object.entries(picked)
+				.filter(([repoId]) => ready.has(repoId))
+				.map(([repoId, mode]) => ({ repoId, mode })),
+			attachments: attachments.flatMap((item) => item.path ?? []),
+			// Only what was picked here is sent; otherwise the workspace's defaults apply.
+			...((choice || effortChoice) && provider ? { provider: provider as NonNullable<ContainerDto["agent"]["provider"]>, model: model || undefined, effort: effort || undefined } : {}),
+		});
+		creating = false;
+		if (container) oncreated(container);
+		else error = { text: containers.error ?? "The project could not be created.", code: containers.errorCode };
+	}
+
+	function keydown(event: KeyboardEvent) {
+		if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+			event.preventDefault();
+			void create();
+		}
+	}
+</script>
+
+<Modal width={600} label="Create spec" onclose={() => !creating && onclose()}>
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="contents" data-dialog="create-spec" onkeydown={keydown}>
+		<DialogHeader title="Create spec" description={from ? `Starts a new project from the canvas of "${from.title}", with its own worktrees and spec.md. "${from.title}" stays as it is.` : "Starts a new project with its own worktrees and spec.md. Linked blocks stay on the workspace canvas."} />
+		<DialogBody>
+			<InstructionsField
+				value={instructions}
+				placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
+				{attachments}
+				oninput={input}
+				onformat={format}
+				onattach={() => fileInput?.click()}
+				onfiles={attach}
+				onremoveattachment={(id) => (attachments = attachments.filter((item) => item.id !== id))}
+			/>
+			<div class="flex flex-col gap-[6px]" data-spec-context={whole ? "canvas" : "selection"} data-spec-from={from?.slug}>
+				<!-- A whole canvas can be many blocks: the list scrolls instead of pushing the rest of the dialog away. -->
+				<div class={[whole && "max-h-[124px] overflow-auto"]}>
+					<SelectionChips
+						{chips}
+						label={chipsLabel}
+						emptyText={linked ? "No blocks are linked into it. The instructions alone will be used." : !whole && total === 0 ? "No blocks selected. Select some on a canvas first, or use the instructions alone." : whole && total > 0 ? "Every block was removed. The instructions alone will be used." : whole ? "The canvas has no blocks yet. The instructions alone will be used." : undefined}
+						onremove={(id) => (chips = chips.filter((chip) => chip.id !== id))}
+					/>
+				</div>
+				{#if whole && total > 0}
+					<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4">Nothing was selected, so every block on the canvas is linked as context. Remove the ones this task does not need.</p>
+				{/if}
+				{#if from && !(linked && total === 0)}
+					<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" data-spec-from-note>
+						{linked ? `These are the blocks "${from.title}" linked from the workspace.` : `${whole ? "The canvas is" : "The selection is"} from the project "${from.title}".`}
+						{#if local.length > 0}
+							{local.length === 1 ? "1 block was" : `${local.length} blocks were`} made there and {local.length === 1 ? "is" : "are"} copied to the workspace canvas first, so the new project can link {local.length === 1 ? "it" : "them"}.
+						{/if}
+					</p>
+				{/if}
+				{#if session.pinned.length > 0}
+					<!-- Pinned on the workspace canvas: every new project gets them, whatever was picked above (the API adds them). -->
+					<div class="flex flex-wrap items-center gap-[5px]" data-spec-pinned={session.pinned.length}>
+						<span class="font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">ALWAYS INCLUDED · PINNED</span>
+						{#each session.pinned as pin (pin.id)}
+							<span class="max-w-[200px] truncate rounded-[5px] bg-hover px-[7px] py-[3px] font-mono text-[10.5px] text-fg-3" title="Pinned on the workspace canvas">{pin.label}</span>
+						{/each}
+					</div>
+				{/if}
+			</div>
+			<WorktreeChecklist
+				{repos}
+				emptyText={sources.loaded ? "No repositories on this workspace yet. Add one with Repo on the canvas." : "Loading repositories…"}
+				ontoggle={toggleRepo}
+				onmode={(id, mode) => (picked = { ...picked, [id]: mode })}
+			/>
+			{#if error}
+				<Banner tone="red">
+					{error.text}
+					{#if error.code === "agent_not_connected"}<a href="/account#agents" class="underline hover:text-fg">Connect an agent under Account → Agents</a>{/if}
+				</Banner>
+			{/if}
+		</DialogBody>
+		<DialogFooter justify="between">
+			<button
+				type="button"
+				class="flex min-w-0 items-center gap-[6px] rounded-[7px] border border-line-2 bg-transparent px-[9px] py-[6px] font-mono text-[11px] text-fg-3 transition-colors duration-100 hover:bg-white/4 hover:text-fg"
+				aria-haspopup="dialog"
+				aria-expanded={pickerAnchor !== null}
+				data-agent-pill
+				onclick={(event) => (pickerAnchor = pickerAnchor ? null : event.currentTarget)}
+			>
+				<span class="truncate">{agentLabel}</span><span aria-hidden="true">▾</span>
+			</button>
+			<div class="flex flex-none items-center gap-[8px]">
+				<Button variant="ghost" size="sm" disabled={creating} onclick={() => onclose()}>Cancel</Button>
+				<Button size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>Create project</Button>
+			</div>
+		</DialogFooter>
+	</div>
+	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Attach files" onchange={filesChosen} />
+</Modal>
+
+{#if pickerAnchor}
+	<Popover anchor={pickerAnchor} placement="top-start" width={300} padding={8} maxHeight={360} label="Agent and model" onclose={() => (pickerAnchor = null)}>
+		{#if pickerAgents.length}
+			<ModelPicker
+				agents={pickerAgents}
+				agent={provider ?? ""}
+				{model}
+				{effort}
+				efforts={current?.efforts ?? []}
+				onselect={(agent, modelId) => {
+					choice = { provider: agent, model: modelId };
+					pickerAnchor = null;
+				}}
+				oneffort={(value) => (effortChoice = value)}
+				onconnect={() => window.open("/account#agents", "_blank", "noopener")}
+			/>
+		{:else}
+			<p class="m-0 p-[6px] text-[12px] leading-[1.5] text-fg-3">No agents are available. <a href="/account#agents" class="text-accent-text underline">Connect one under Account → Agents.</a></p>
+		{/if}
+	</Popover>
+{/if}

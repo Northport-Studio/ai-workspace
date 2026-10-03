@@ -1,0 +1,22 @@
+# The Yard web app: a static build served by Caddy. The API origin is
+# given at run time (PUBLIC_API_URL), so one image works everywhere.
+#
+#   docker build -f apps/web/Dockerfile -t yard-web .
+FROM oven/bun:1.3-debian AS build
+WORKDIR /app
+COPY package.json bun.lock ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY apps/runner/package.json apps/runner/
+COPY packages/shared/package.json packages/shared/
+RUN bun install --frozen-lockfile
+COPY packages/shared packages/shared
+COPY apps/web apps/web
+COPY tsconfig.base.json ./
+RUN bun --filter @yard/web build
+
+FROM caddy:2-alpine
+COPY --from=build /app/apps/web/build /srv
+COPY deploy/Caddyfile.web /etc/caddy/Caddyfile
+ENV PUBLIC_API_URL=http://localhost:8787
+EXPOSE 8080

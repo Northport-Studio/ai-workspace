@@ -1,0 +1,199 @@
+import { chownSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { HostExec } from "../exec.ts";
+import { USER_HOME_DIR } from "../fs/layout.ts";
+import { ensureDir } from "../fs/ops.ts";
+import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
+
+export const containerName = (id: string) => `yard-${id}`;
+
+/** Bumped when the mounts or settings of a box change: a box made with another layout is replaced, not reused. */
+export const BOX_LAYOUT = "4";
+
+/** The box user's `$HOME`. Never the host's path: nothing inside should look like the machine it runs on. */
+export const boxHome = (spec: Pick<BoxSpec, "user">) => `/home/${spec.user}`;
+/** Where the workspace itself is inside the box: `~/workspace`, apart from the dotfiles tools leave in `$HOME`. */
+export const boxWorkspace = (spec: Pick<BoxSpec, "user">) => `${boxHome(spec)}/workspace`;
+
+/** A host path under the workspace home, as people and agents see it inside the box. Anything else is returned unchanged. */
+export function toBoxPath(spec: Pick<BoxSpec, "user" | "home">, hostPath: string): string {
+	if (hostPath === spec.home) return boxWorkspace(spec);
+	return hostPath.startsWith(`${spec.home}/`) ? boxWorkspace(spec) + hostPath.slice(spec.home.length) : hostPath;
+}
+
+/**
+ * `docker run` arguments for a box. The box runs as the workspace uid with
+ * every capability dropped, cannot gain privileges, and sees only the
+ * workspace home and its run directory. The Docker socket is never mounted.
+ *
+ * The workspace home is mounted at `~/workspace` (`/home/<user>/workspace`),
+ * where terminals and agents work, with the user's own `$HOME` around it
+ * (`.yard/userhome` on the host) so tool caches and dotfiles stay out of the
+ * workspace. It is also mounted at the path it has on the host, which the
+ * runner uses for its own commands and which keeps the absolute pointers git
+ * writes into worktrees valid whichever way they were created.
+ */
+/** The settings a box is created with and keeps for life: when they change, a stopped box is replaced instead of started again. */
+export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay">) => [spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? ""].join("/");
+
+export function buildRunArgs(spec: BoxSpec, image: string): string[] {
+	const args = [
+		"run",
+		"-d",
+		"--name",
+		containerName(spec.id),
+		"--init",
+		"--user",
+		`${spec.uid}:${spec.gid}`,
+		"--cap-drop",
+		"ALL",
+		"--security-opt",
+		"no-new-privileges",
+		"--pids-limit",
+		String(spec.limits.pids ?? 2048),
+		"--label",
+		`yard.box=${spec.id}`,
+		"--label",
+		`yard.workspace=${spec.workspaceId}`,
+		"--label",
+		`yard.kind=${spec.kind}`,
+		"--label",
+		`yard.layout=${BOX_LAYOUT}`,
+		"--label",
+		`yard.shape=${boxShape(spec)}`,
+		"-e",
+		`HOME=${boxHome(spec)}`,
+		"-e",
+		`USER=${spec.user}`,
+		"-w",
+		toBoxPath(spec, spec.workdir),
+		"-v",
+		`${join(spec.home, USER_HOME_DIR)}:${boxHome(spec)}`,
+		"-v",
+		`${spec.home}:${boxWorkspace(spec)}`,
+		"-v",
+		`${spec.home}:${spec.home}`,
+		"-v",
+		`${spec.runDir}:/run/yard`,
+		// The workspace account exists inside the box too, so `whoami`, ssh and `~` behave.
+		"-v",
+		`${join(spec.runDir, "etc", "passwd")}:/etc/passwd:ro`,
+		"-v",
+		`${join(spec.runDir, "etc", "group")}:/etc/group:ro`,
+		"--tmpfs",
+		"/tmp:exec,mode=1777",
+	];
+	if (spec.hostname) args.push("--hostname", spec.hostname);
+	// Swap is capped with memory: past the limit the kernel reclaims inside the box (or ends its largest process)
+	// instead of pushing the whole machine into swap.
+	if (spec.limits.memory) args.push("--memory", spec.limits.memory, "--memory-swap", spec.limits.memory);
+	if (spec.limits.cpus) args.push("--cpus", spec.limits.cpus);
+	if (spec.gpu) args.push("--gpus", "all", "-e", "NVIDIA_DRIVER_CAPABILITIES=all");
+	// Opt-in on desktop runners: windows opened in the box appear on the machine's own screen.
+	if (spec.hostDisplay) args.push("-v", "/tmp/.X11-unix:/tmp/.X11-unix", "-e", `DISPLAY=${spec.hostDisplay}`);
+	for (const [key, value] of Object.entries(spec.env)) args.push("-e", `${key}=${value}`);
+	args.push(image, "sleep", "infinity");
+	return args;
+}
+
+export function buildExecArgs(spec: BoxSpec, argv: string[], options: ExecOptions = {}): string[] {
+	const args = ["exec"];
+	if (options.interactive || options.stdin !== undefined) args.push("-i");
+	args.push("-w", options.cwd ?? spec.workdir);
+	for (const [key, value] of Object.entries(options.env ?? {})) args.push("-e", `${key}=${value}`);
+	args.push(containerName(spec.id), ...argv);
+	return args;
+}
+
+export class DockerDriver implements BoxDriver {
+	readonly name = "docker" as const;
+	readonly toolsDir = "/opt/yard";
+
+	constructor(
+		private readonly image: string,
+		private readonly exec0: HostExec,
+	) {}
+
+	runPath(): string {
+		return "/run/yard";
+	}
+
+	boxPath(spec: BoxSpec, hostPath: string): string {
+		return toBoxPath(spec, hostPath);
+	}
+
+	async running(id: string): Promise<boolean> {
+		const res = await this.exec0(["docker", "inspect", "-f", "{{.State.Running}}", containerName(id)]);
+		return res.code === 0 && res.stdout.trim() === "true";
+	}
+
+	/** The run directory belongs to the box user (FIFOs, bundles); the account files in it are root-owned and mounted read-only. */
+	private prepareRunDir(spec: BoxSpec): void {
+		mkdirSync(join(spec.runDir, "etc"), { recursive: true });
+		try {
+			chownSync(spec.runDir, spec.uid, spec.gid);
+		} catch {
+			// Not root (development): the box user may not be able to write here.
+		}
+		writeFileSync(join(spec.runDir, "etc", "passwd"), `root:x:0:0:root:/root:/bin/sh\n${spec.user}:x:${spec.uid}:${spec.gid}:Yard workspace:${boxHome(spec)}:/bin/bash\n`, { mode: 0o644 });
+		writeFileSync(join(spec.runDir, "etc", "group"), `root:x:0:\n${spec.group}:x:${spec.gid}:\n`, { mode: 0o644 });
+	}
+
+	async ensure(spec: BoxSpec): Promise<void> {
+		this.prepareRunDir(spec);
+		// `$HOME` inside the box. Made through the jail (the home belongs to the workspace user, who could have put a
+		// link where it goes) and given to that user, or Docker would create it as root.
+		ensureDir(spec.home, USER_HOME_DIR, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
+		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}', containerName(spec.id)]);
+		if (state.code === 0) {
+			const [running, layout, shape] = state.stdout.trim().split("|");
+			if (layout === BOX_LAYOUT) {
+				// A running box keeps what it was started with until it stops; changed limits apply from its next start.
+				if (running === "true") return;
+				if (shape === boxShape(spec)) {
+					const started = await this.exec0(["docker", "start", containerName(spec.id)]);
+					if (started.code === 0) return;
+				}
+			}
+			// Left over from an older runner, made with other settings, or it will not start: make a new one. Nothing is lost, the files live in the mounted home.
+			await this.exec0(["docker", "rm", "-f", containerName(spec.id)]);
+		}
+		const run = await this.exec0(["docker", ...buildRunArgs(spec, this.image)]);
+		if (run.code !== 0) throw new Error(`could not start box ${spec.id}: ${run.stderr.trim()}`);
+	}
+
+	exec(spec: BoxSpec, argv: string[], options: ExecOptions = {}): ExecHandle {
+		const interactive = !!options.interactive;
+		const proc = Bun.spawn(["docker", ...buildExecArgs(spec, argv, options)], {
+			stdout: "pipe",
+			stderr: "pipe",
+			stdin: interactive || options.stdin !== undefined ? "pipe" : "ignore",
+		});
+		if (options.stdin !== undefined && proc.stdin) {
+			proc.stdin.write(options.stdin);
+			if (!interactive) void proc.stdin.end();
+		}
+		return {
+			stdout: proc.stdout as ReadableStream<Uint8Array>,
+			stderr: proc.stderr as ReadableStream<Uint8Array>,
+			write: interactive ? (data) => void proc.stdin?.write(data) : undefined,
+			drain: interactive ? async () => void (await proc.stdin?.flush()) : undefined,
+			closeStdin: interactive ? () => void proc.stdin?.end() : undefined,
+			exited: proc.exited,
+			kill: (signal) => proc.kill(signal),
+		};
+	}
+
+	async stop(id: string): Promise<void> {
+		await this.exec0(["docker", "stop", "-t", "5", containerName(id)]);
+	}
+
+	async remove(id: string): Promise<void> {
+		await this.exec0(["docker", "rm", "-f", containerName(id)]);
+	}
+
+	async list(): Promise<string[]> {
+		const res = await this.exec0(["docker", "ps", "-a", "--filter", "label=yard.box", "--format", '{{.Label "yard.box"}}']);
+		return res.code === 0 ? res.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : [];
+	}
+}

@@ -1,0 +1,930 @@
+import { isValidContainerSlug } from "@yard/shared";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { AgentLoginEvent } from "@yard/shared/contract";
+import type { ConflictActor, ConflictRecord, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
+import { DockerDriver } from "./box/docker.ts";
+import type { BoxDriver, BoxSpec } from "./box/driver.ts";
+import { runInBox } from "./box/driver.ts";
+import { BoxManager } from "./box/manager.ts";
+import { ProcessDriver } from "./box/process.ts";
+import { detectCapabilities } from "./capabilities.ts";
+import { LoginManager } from "./agent/login/manager.ts";
+import { CredentialReturns } from "./agent/returns.ts";
+import { TurnRunner } from "./agent/turn.ts";
+import { closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, restoreWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
+import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
+import { decide, digest } from "./conflicts/reconcile.ts";
+import { ConflictStore } from "./conflicts/store.ts";
+import { DocStore } from "./doc/store.ts";
+import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
+import { hostExec, type HostExec } from "./exec.ts";
+import { assertChildOfRoot } from "./fs/jail.ts";
+import { safeRead } from "./fs/safe.ts";
+import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot, USER_HOME_DIR } from "./fs/layout.ts";
+import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
+import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
+import { Git } from "./git/run.ts";
+import { Link, nullChannel } from "./link.ts";
+import { log, redact } from "./log.ts";
+import { saveRotatedToken } from "./persist.ts";
+import { PosixAccounts } from "./posix/accounts.ts";
+import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
+import { fetchPreview } from "./preview.ts";
+import { boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
+import { PtyRegistry } from "./pty/session.ts";
+import { type ApiChannel, RpcError, RpcRegistry } from "./rpc.ts";
+import { stateFile } from "./state.ts";
+import { SyncEngine } from "./sync/engine.ts";
+import { sweepDirectory } from "./trash.ts";
+import { provisionWorkspace } from "./workspace/provision.ts";
+import { restoreWorkspace } from "./workspace/restore.ts";
+import { exportWorkspace, importWorkspace } from "./workspace/transfer.ts";
+
+export interface RunnerOptions {
+	/** Host command runner; replaced in tests. */
+	exec?: HostExec;
+	/** Shorter document timers for tests. */
+	docTimings?: { materializeMs?: number; autosaveMs?: number; pollMs?: number };
+	/** Multiplies the sign-in drivers' waits; tests use a small value. */
+	loginTimeScale?: number;
+}
+
+/** Everything a runner is, assembled once. Later features register more RPC handlers on `registry`. */
+export class Runner {
+	readonly registry = new RpcRegistry();
+	/** Host commands (docker, nvidia-smi); replaced in tests. */
+	private readonly exec: HostExec;
+	readonly driver: BoxDriver;
+	readonly boxes: BoxManager;
+	readonly accounts: PosixAccounts;
+	readonly git: Git;
+	readonly gitOps: GitOps;
+	readonly ptys = new PtyRegistry();
+	readonly sync: SyncEngine;
+	readonly docs: DocStore;
+	readonly conflicts: ConflictStore;
+	readonly turns: TurnRunner;
+	readonly logins: LoginManager;
+	/** Refreshed agent credentials on their way back to the API (they wait here while the link is down). */
+	readonly credentialReturns = new CredentialReturns(() => this.api);
+	link: Link | null = null;
+	/** How handlers reach the API. A no-op until the link is up. */
+	api: ApiChannel = nullChannel;
+
+	constructor(
+		readonly config: RunnerConfig,
+		options: RunnerOptions = {},
+	) {
+		const exec = options.exec ?? hostExec;
+		this.exec = exec;
+		const dirs = paths(config);
+		for (const dir of [config.homeRoot, dirs.state, dirs.run, dirs.archive, dirs.trash]) mkdirSync(dir, { recursive: true });
+
+		this.driver =
+			config.driver === "docker"
+				? new DockerDriver(config.boxImage, exec)
+				: new ProcessDriver(config.unsafeNoIsolation, {
+						asWorkspaceUser: config.mode === "direct" && config.posixMode === "host",
+						// A runner installed in direct mode has no checkout next to it: `up` unpacks the helpers into the data directory.
+						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
+					});
+		this.boxes = new BoxManager(config, this.driver);
+		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
+		const bundled = stateFile(dirs.state, "bundles", { heads: {} as Record<string, string> });
+		this.git = new Git(this.driver);
+		this.gitOps = new GitOps(this.git);
+		this.sync = new SyncEngine({
+			stateDir: dirs.state,
+			sign: (workspaceId, items) => this.api.call("storage.sign", { workspaceId, items }),
+			bundle: async (account) => {
+				const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+				const head = await this.gitOps.head(spec, account.home);
+				const key = `${account.workspaceId}:workspace`;
+				if (!head || bundled.get().heads[key] === head) return [];
+				// Written through the box's run directory, which is outside the tracked tree.
+				mkdirSync(join(spec.runDir, "bundles"), { recursive: true });
+				this.accounts.chownTree(join(spec.runDir, "bundles"), account);
+				const ok = await this.gitOps.bundle(spec, account.home, join(this.driver.runPath(spec), "bundles", "workspace.bundle"));
+				if (!ok) return [];
+				return [
+					{
+						name: "workspace.bundle",
+						file: join(spec.runDir, "bundles", "workspace.bundle"),
+						uploaded: () =>
+							bundled.update((s) => {
+								s.heads[key] = head;
+							}),
+					},
+				];
+			},
+			onDone: (workspaceId, uploaded) => this.api.emit("sync.done", { workspaceId, at: new Date().toISOString(), uploaded }),
+		});
+		this.docs = new DocStore({
+			dirFor: (ref) => {
+				const account = this.account(ref.workspaceId);
+				return { account, dir: resolveRoot(account, ref.container ? { workspaceId: ref.workspaceId, scope: "container", container: ref.container } : { workspaceId: ref.workspaceId, scope: "workspace" }) };
+			},
+			chown: (path, account) => this.accounts.chownTree(path, account),
+			commit: async (ref, dir, message, author) => this.gitOps.commitAll(await this.boxFor(ref), dir, message, author),
+			restore: async (ref, dir, sha, author) => this.gitOps.restoreTo(await this.boxFor(ref), dir, sha, author),
+			head: async (ref, dir) => this.gitOps.head(await this.boxFor(ref), dir),
+			emitUpdate: (ref, update) => this.api.emit("doc.update", { ...ref, update }),
+			emitDirty: (ref, changes, blocks) => this.api.emit("canvas.dirty", { ...ref, changes, blocks }),
+			emitHistory: (ref, head) => this.api.emit("history.changed", { ...ref, head }),
+			touched: (account) => this.sync.schedule(account),
+			conflict: (ref, account, input) =>
+				void this.conflicts
+					.create({
+						account,
+						container: ref.container,
+						path: input.path,
+						kind: "text",
+						source: "canvas",
+						blockId: input.blockId,
+						ours: { kind: "person", name: input.author.name === YARD_AUTHOR.name ? "The canvas" : input.author.name },
+						theirs: this.diskActor(ref.workspaceId, ref.container),
+						base: input.base,
+						oursData: input.ours,
+						theirsData: input.theirs,
+						key: `canvas:${ref.container ?? ""}:${input.path}`,
+					})
+					.catch((err) => log.warn("conflict_record_failed", { path: input.path, error: String(err) })),
+			timings: options.docTimings,
+		});
+		this.conflicts = new ConflictStore({
+			emitOpened: (conflict) => this.api.emit("conflict.opened", { workspaceId: conflict.workspaceId, conflict }),
+			emitResolved: (workspaceId, id, resolution, by) => this.api.emit("conflict.resolved", { workspaceId, id, resolution, by }),
+			chown: (path, account) => this.accounts.chownTree(path, account),
+			flush: (ref) => this.docs.rescan(ref),
+			// The canvas takes in what was written (a note) before the change is committed with everything else unsaved.
+			commit: async (ref, message, author) => {
+				await this.docs.rescan(ref);
+				return this.docs.save(ref, message, author);
+			},
+			changed: (account, container, paths) => this.changed(account, container ? { workspaceId: account.workspaceId, scope: "container", container } : { workspaceId: account.workspaceId, scope: "workspace" }, paths),
+		});
+		this.turns = new TurnRunner({
+			driver: this.driver,
+			chown: (path) => this.chownAsRoot(path),
+			concurrency: config.agentConcurrency,
+			enableFake: config.enableFakeAgent,
+			returnCredentials: (accountId, from, bundle, turnId) => this.credentialReturns.deliver(accountId, from, bundle, turnId),
+		});
+		this.logins = new LoginManager({
+			driver: this.driver,
+			// Sign-ins run in a box of their own, under an account that belongs to no workspace.
+			sandbox: async () => this.boxes.ensure(this.boxes.spec(await this.accounts.ensureWorkspace({ workspaceId: "ws_agentlogin", orgId: "org_agentlogin" }), null)),
+			chown: (path) => this.chownAsRoot(path),
+			enableFake: config.enableFakeAgent,
+			timeScale: options.loginTimeScale,
+		});
+		this.boxes.onStatus = (spec, running) =>
+			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running });
+
+		this.registerHandlers();
+	}
+
+	/** The account for a provisioned workspace, or a typed error the API can show. */
+	account(workspaceId: string): WorkspaceAccount {
+		const account = this.accounts.lookup(workspaceId);
+		if (!account) throw new RpcError("workspace_not_provisioned", "This workspace is not on this runner.");
+		return account;
+	}
+
+	owner(account: WorkspaceAccount): Owner {
+		return { uid: account.uid, gid: account.gid, chown: this.config.posixMode !== "off" };
+	}
+
+	/** Resolves a root reference to its directory and the box that operates on it. */
+	async rooted(ref: RootRef): Promise<{ account: WorkspaceAccount; root: string; spec: BoxSpec }> {
+		const account = this.account(ref.workspaceId);
+		const root = resolveRoot(account, ref);
+		// Primary clones are operated on from the workspace box; containers from their own.
+		const spec = await this.boxes.ensure(this.boxes.spec(account, ref.scope === "workspace" || ref.scope === "repo" ? null : (ref.container ?? null)));
+		return { account, root, spec };
+	}
+
+	/** Ownership for files under a box's run directory, by the box they belong to. */
+	private readonly runOwners = new Map<string, WorkspaceAccount>();
+
+	private chownAsRoot(path: string): void {
+		for (const [runDir, account] of this.runOwners) if (path.startsWith(runDir)) return this.accounts.chownTree(path, account);
+	}
+
+	private containerDeps(): ContainerDeps {
+		return {
+			boxes: this.boxes,
+			git: this.git,
+			gitOps: this.gitOps,
+			docs: this.docs,
+			owner: (a) => this.owner(a),
+			chown: (path, a) => this.accounts.chownTree(path, a),
+			trashDir: paths(this.config).trash,
+			conflicts: this.conflicts,
+		};
+	}
+
+	/** Who last saved a file through the API, and what they saved: the other side of a later conflict, while it is still theirs. Forgotten on restart. */
+	private readonly lastWriters = new Map<string, { actor: ConflictActor; digest: string }>();
+
+	/** Agent turns running now, by `<workspace>:<container slug>`: who else changed a file on disk. */
+	private readonly turnsIn = new Map<string, number>();
+
+	/** Who changed a file on disk in this workspace or project, as well as can be told: its agent when a turn is running. */
+	diskActor(workspaceId: string, container: string | null): ConflictActor {
+		const busy = (this.turnsIn.get(`${workspaceId}:${container ?? ""}`) ?? 0) > 0;
+		return busy ? { kind: "agent", name: "Agent", ...(container ? { container } : {}) } : { kind: "disk", name: "A change on disk", ...(container ? { container } : {}) };
+	}
+
+	/** The running box a canvas document's git commands execute in. */
+	private boxFor(ref: { workspaceId: string; container: string | null }): Promise<BoxSpec> {
+		return this.boxes.ensure(this.boxes.spec(this.account(ref.workspaceId), ref.container));
+	}
+
+	/** Stops and removes every box of a workspace. */
+	private async removeBoxes(workspaceId: string): Promise<void> {
+		for (const id of await this.driver.list()) {
+			if (id === `ws-${workspaceId}` || id.startsWith(`ctr-${workspaceId}-`)) await this.boxes.remove(id).catch((err) => log.warn("box_remove_failed", { id, error: String(err) }));
+		}
+	}
+
+	/** Like `rooted` but without starting a box, for plain file access. */
+	located(ref: RootRef): { account: WorkspaceAccount; root: string } {
+		const account = this.account(ref.workspaceId);
+		return { account, root: resolveRoot(account, ref) };
+	}
+
+	private registerHandlers(): void {
+		const r = this.registry;
+
+		r.method("runner.info", () => this.capabilities());
+		// Saved before answering: the API revokes the old token as soon as this returns.
+		r.method("runner.rotateToken", (p) => {
+			redact(p.token);
+			saveRotatedToken(this.config.dataDir, this.link?.token ?? this.config.token, p.token);
+			this.config.token = p.token;
+			this.link?.setToken(p.token);
+			log.info("token_rotated", { note: "saved the new runner token; the old one stops working now" });
+			return { ok: true as const, fromEnv: this.config.tokenFromEnv === true };
+		});
+
+		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
+		// The sign-in sandbox has an account too, but it is not a workspace.
+		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => id !== "ws_agentlogin") }));
+		r.method("workspace.status", (p) => {
+			const account = this.accounts.lookup(p.workspaceId);
+			return { provisioned: !!account, account };
+		});
+
+		r.method("box.ensure", async (p) => {
+			const spec = await this.boxes.ensure(this.boxes.spec(this.account(p.workspaceId), p.container ?? null, { gpu: p.gpu }));
+			return { boxId: spec.id, running: true };
+		});
+		r.method("box.stop", async (p) => {
+			await this.boxes.stop(this.boxes.spec(this.account(p.workspaceId), p.container ?? null).id);
+			return { ok: true as const };
+		});
+		r.method("box.status", async (p) => {
+			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
+			return { boxId: spec.id, running: await this.driver.running(spec.id) };
+		});
+
+		r.method("fs.list", (p) => listDir(this.located(p.root).root, p.path, { recursive: p.recursive, includeHidden: p.includeHidden }));
+		r.method("fs.stat", (p) => {
+			const entry = statPath(this.located(p.root).root, p.path);
+			return { exists: !!entry, entry };
+		});
+		r.method("fs.read", (p) => readFile(this.located(p.root).root, p.path, p.maxBytes, p.encoding === "base64"));
+		r.method("fs.write", async (p) => {
+			const { account, root } = this.located(p.root);
+			const writerKey = `${p.root.workspaceId}:${p.root.scope}:${p.root.container ?? ""}:${p.root.repo ?? ""}:${p.path}`;
+			// Only recent saves matter; the oldest are let go.
+			if (this.lastWriters.size > 5000) for (const key of [...this.lastWriters.keys()].slice(0, 1000)) this.lastWriters.delete(key);
+			// Written from a known starting point (an editor that loaded the file): merged with whatever changed it since.
+			if (p.base !== undefined && p.encoding === "utf8") {
+				const incoming = Buffer.from(p.content, "utf8");
+				const current = safeRead(root, p.path, 64 * 1024 * 1024);
+				const outcome = decide(p.path, Buffer.from(p.base, "utf8"), current, incoming);
+				if (outcome.action === "keep") return { size: current?.length ?? 0, merged: 0 };
+				if (outcome.action === "conflict" && current) {
+					const written = this.lastWriters.get(writerKey);
+					const container = p.root.scope === "container" ? (p.root.container ?? null) : null;
+					const at = p.root.scope === "workspace" || p.root.scope === "container" ? container : null;
+					// Conflicts are kept for a workspace's or a project's own files; a worktree's file has git for that.
+					if (at !== null || p.root.scope === "workspace") {
+						const record = await this.conflicts.create({
+							account,
+							container: at,
+							path: p.path,
+							kind: outcome.kind,
+							source: "save",
+							blockId: this.docs.blockAt({ workspaceId: account.workspaceId, container: at }, p.path),
+							// Whoever saved what is there now, if it is still exactly what they saved; else whatever changed it on disk.
+							ours: written && written.digest === digest(current) ? written.actor : this.diskActor(account.workspaceId, at),
+							theirs: p.actor ?? { kind: "person", name: "Someone" },
+							base: p.base,
+							oursData: current,
+							theirsData: incoming,
+							key: `save:${at ?? ""}:${p.path}:${p.actor?.userId ?? ""}`,
+						});
+						return { size: 0, merged: 0, conflicts: [record] };
+					}
+				}
+				if (outcome.action === "write") {
+					const result = writeFile(root, p.path, outcome.data.toString("utf8"), "utf8", this.owner(account));
+					if (p.actor) this.lastWriters.set(writerKey, { actor: p.actor, digest: digest(outcome.data) });
+					this.changed(account, p.root, [p.path]);
+					return { ...result, merged: outcome.merged ? 1 : 0 };
+				}
+			}
+			const result = writeFile(root, p.path, p.content, p.encoding, this.owner(account));
+			if (p.actor) this.lastWriters.set(writerKey, { actor: p.actor, digest: digest(Buffer.from(p.content, p.encoding)) });
+			this.changed(account, p.root, [p.path]);
+			return result;
+		});
+		r.method("fs.mkdir", (p) => {
+			const { account, root } = this.located(p.root);
+			ensureDir(root, p.path, this.owner(account));
+			return { ok: true as const };
+		});
+		r.method("fs.move", (p) => {
+			const { account, root } = this.located(p.root);
+			movePath(root, p.from, p.to, this.owner(account));
+			this.changed(account, p.root, [p.from, p.to]);
+			return { ok: true as const };
+		});
+		r.method("fs.transfer", async (p) => {
+			if (p.from.workspaceId !== p.to.workspaceId) throw new RpcError("invalid_params", "both ends must be in one workspace");
+			const from = this.located(p.from);
+			const to = this.located(p.to);
+			const back = await this.transferBack(p.from, p.fromPath, p.to, p.toDir, p.move, p.actor);
+			if (back) return back;
+			const result = transferPath(from.root, p.fromPath, to.root, p.toDir, { move: p.move, owner: this.owner(to.account) });
+			this.changed(to.account, p.to, [result.path]);
+			if (p.move) this.changed(from.account, p.from, [p.fromPath]);
+			// A workspace file copied into a project: where it came from and what it was, so bringing it back can merge.
+			if (p.from.scope === "workspace" && p.to.scope === "container" && p.to.container && result.files === 1) {
+				const data = safeRead(to.root, result.path, 64 * 1024 * 1024);
+				if (data) recordOrigin(to.root, result.path, p.fromPath, data, (abs) => this.accounts.chownTree(abs, to.account));
+			}
+			return result;
+		});
+		r.method("conflict.list", (p) => ({ conflicts: this.conflicts.list(this.account(p.workspaceId)) }));
+		r.method("conflict.read", (p) => this.conflicts.read(this.account(p.workspaceId), p.id));
+		r.method("conflict.blob", (p) => this.conflicts.readBlob(this.account(p.workspaceId), p.id, p.side));
+		r.method("conflict.resolve", (p) => this.conflicts.resolve(this.account(p.workspaceId), p.id, p.resolution, p.author));
+
+		r.method("fs.remove", (p) => {
+			const { account, root } = this.located(p.root);
+			removePath(root, p.path);
+			this.changed(account, p.root, [p.path]);
+			return { ok: true as const };
+		});
+		r.method("fs.grep", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			// Fixed-string search. The query is a positional argument (never part of the script), and `--` / `-e`
+			// keep one that starts with a dash from being read as a flag. ripgrep where there is one (the box
+			// image has it); otherwise git's own grep, which is always there, also honours .gitignore, and
+			// behaves the same on every platform (plain `grep` does not: BusyBox lacks half the flags).
+			const script =
+				'if command -v rg >/dev/null 2>&1; then exec rg --line-number --no-heading --color never --max-columns 300 --fixed-strings --max-count 50 -- "$1" .; ' +
+				'else exec git grep --no-color -nIF --untracked --max-count 50 -e "$1" -- .; fi';
+			const res = await runInBox(this.driver, spec, ["sh", "-c", script, "sh", p.query], {
+				cwd: root,
+				timeoutMs: 20_000,
+				maxBytes: 2 * 1024 * 1024,
+			});
+			const matches: { path: string; line: number; text: string }[] = [];
+			for (const line of res.stdout.split("\n")) {
+				// ripgrep prefixes paths with `./`; git grep does not.
+				const m = line.match(/^(?:\.\/)?(.+?):(\d+):(.*)$/);
+				if (m) matches.push({ path: m[1]!, line: Number(m[2]), text: m[3]!.slice(0, 300) });
+				if (matches.length >= p.maxResults) break;
+			}
+			return { matches, truncated: res.truncated || matches.length >= p.maxResults };
+		});
+
+		r.method("git.status", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return this.gitOps.status(spec, root);
+		});
+		r.method("git.log", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return { commits: await this.gitOps.log(spec, root, p.limit, p.range) };
+		});
+		r.method("git.files", async (p) => {
+			// A workspace's or container's own directory is listed as it is on disk: its history repo tracks only the
+			// canvas and the spec, so asking git would hide what an agent or a person put next to them. No box is needed
+			// for that either. Clones and worktrees are listed by git, which knows what they ignore.
+			if (p.root.scope === "workspace" || p.root.scope === "container") {
+				const root = resolveRoot(this.account(p.root.workspaceId), p.root);
+				return listFiles(root, { skip: [".yard/docs", ".yard/run", ".yard/snapshot.json", ".yard/conflicts", ".yard/bases", USER_HOME_DIR, ...(p.root.scope === "workspace" ? ["repos", ARCHIVED_DIR] : [])] });
+			}
+			const { root, spec } = await this.rooted(p.root);
+			return this.gitOps.files(spec, root);
+		});
+		r.method("git.diffFiles", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return { files: await this.gitOps.diffFiles(spec, root, p.target) };
+		});
+		r.method("git.diff", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return this.gitOps.diff(spec, root, p.target, p.path, p.maxLines);
+		});
+		r.method("git.commit", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR);
+			if (sha) this.committed(account, p.root, sha);
+			return { sha };
+		});
+		r.method("git.revert", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const sha = await this.gitOps.revert(spec, root, p.sha, p.author);
+			this.committed(account, p.root, sha);
+			return { sha };
+		});
+		r.method("git.discard", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			await this.gitOps.discard(spec, root, p.paths);
+			this.changed(account, p.root, p.paths);
+			return { ok: true as const };
+		});
+		r.method("git.push", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return { branch: await this.gitOps.push(spec, root, p.auth, p.branch) };
+		});
+
+		r.method("doc.load", (p) => this.docs.state(p));
+		r.method("doc.apply", async (p) => {
+			await this.docs.apply(p, p.update, p.author);
+			return { ok: true as const };
+		});
+		r.method("doc.adopt", async (p) => {
+			await this.docs.adopt(p, p.state);
+			return { ok: true as const };
+		});
+		r.method("history.save", async (p) => ({ sha: await this.docs.save(p, p.message ?? "", p.author) }));
+		r.method("history.restore", async (p) => ({ sha: await this.docs.restore(p, p.sha, p.author) }));
+		r.method("history.status", (p) => this.docs.status(p));
+		r.method("history.push", async (p) => {
+			const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container ?? undefined });
+			let url: URL;
+			try {
+				url = new URL(p.url);
+			} catch {
+				throw new RpcError("invalid_url", "invalid remote url");
+			}
+			if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "the history remote must use https");
+			if (url.username || url.password) throw new RpcError("invalid_url", "credentials do not belong in the remote url");
+			await this.git.run(spec, root, ["push", "-q", url.toString(), `HEAD:refs/heads/${assertBranch(p.branch)}`], { auth: p.auth, timeoutMs: 5 * 60_000 });
+			return { ok: true as const };
+		});
+
+		r.method("workspace.restore", async (p) => {
+			const account = this.account(p.workspaceId);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			await this.docs.closeWorkspace(p.workspaceId);
+			return restoreWorkspace(
+				{
+					sign: (workspaceId, items) => this.api.call("storage.sign", { workspaceId, items }),
+					chown: (path, a) => this.accounts.chownTree(path, a),
+					git: this.git,
+					driver: this.driver,
+				},
+				account,
+				spec,
+			);
+		});
+		r.method("workspace.unarchive", async (p) => {
+			const account = await this.accounts.ensureWorkspace({ workspaceId: p.workspaceId, orgId: p.orgId });
+			const dir = paths(this.config).archive;
+			// Archived homes are `<user>-<when>`; the newest one is the copy to bring back.
+			const copies = existsSync(dir) ? readdirSync(dir).filter((name) => new RegExp(`^${account.user}-\\d+$`).test(name)).sort((a, b) => Number(b.split("-").pop()) - Number(a.split("-").pop())) : [];
+			if (!copies.length) return { restored: false };
+			await this.removeBoxes(p.workspaceId);
+			rmSync(account.home, { recursive: true, force: true });
+			renameSync(join(dir, copies[0]!), account.home);
+			// The account may have a new uid now; the files follow it.
+			this.accounts.chownTree(account.home, account);
+			return { restored: true };
+		});
+		r.method("workspace.archive", async (p) => {
+			const account = this.account(p.workspaceId);
+			await this.docs.closeWorkspace(p.workspaceId);
+			// One last upload so the bucket holds the final state; a failure must not block archiving.
+			if (!p.moved) await this.sync.sync(account).catch((err) => log.warn("archive_sync_failed", { workspaceId: p.workspaceId, error: String(err) }));
+			await this.removeBoxes(p.workspaceId);
+			await this.accounts.removeWorkspace(p.workspaceId);
+			const target = join(paths(this.config).archive, `${account.user}-${Date.now()}`);
+			if (existsSync(account.home)) renameSync(account.home, target);
+			return { ok: true as const };
+		});
+		r.method("workspace.remove", async (p) => {
+			const account = this.accounts.lookup(p.workspaceId);
+			if (!account) return { ok: true as const };
+			await this.docs.closeWorkspace(p.workspaceId);
+			await this.removeBoxes(p.workspaceId);
+			await this.accounts.removeWorkspace(p.workspaceId);
+			rmSync(account.home, { recursive: true, force: true });
+			return { ok: true as const };
+		});
+
+		r.method("repo.ensure", async (p) => {
+			const account = this.account(p.workspaceId);
+			if (!isValidRepoSlug(p.slug)) throw new RpcError("invalid_repo", "invalid repo");
+			let url: URL;
+			try {
+				url = new URL(p.url);
+			} catch {
+				throw new RpcError("invalid_url", "invalid repository url");
+			}
+			// https for real hosts; file:// only exists so tests can clone local fixtures.
+			if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "repository urls must use https");
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			const result = await this.gitOps.ensurePrimary(spec, repoDir(account, p.slug), p.url, { auth: p.auth, branch: p.branch });
+			this.api.emit("git.changed", { workspaceId: p.workspaceId, container: null, repo: p.slug });
+			return result;
+		});
+		r.method("repo.branches", async (p) => {
+			const account = this.account(p.workspaceId);
+			if (!isValidRepoSlug(p.slug)) throw new RpcError("invalid_repo", "invalid repo");
+			const dir = repoDir(account, p.slug);
+			if (!existsSync(join(dir, ".git"))) throw new RpcError("repo_not_cloned", `${p.slug} is not cloned in this workspace yet.`);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			return { branches: await this.gitOps.remoteBranches(spec, dir, { auth: p.auth }), current: (await this.gitOps.status(spec, dir)).branch ?? "" };
+		});
+		r.method("repo.checkout", async (p) => {
+			const account = this.account(p.workspaceId);
+			if (!isValidRepoSlug(p.slug)) throw new RpcError("invalid_repo", "invalid repo");
+			const dir = repoDir(account, p.slug);
+			if (!existsSync(join(dir, ".git"))) throw new RpcError("repo_not_cloned", `${p.slug} is not cloned in this workspace yet.`);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			const result = await this.gitOps.checkoutPrimary(spec, dir, p.branch, { auth: p.auth });
+			this.api.emit("git.changed", { workspaceId: p.workspaceId, container: null, repo: p.slug });
+			return result;
+		});
+		r.method("repo.remove", async (p) => {
+			const account = this.account(p.workspaceId);
+			if (!isValidRepoSlug(p.slug)) throw new RpcError("invalid_repo", "invalid repo");
+			const dir = repoDir(account, p.slug);
+			// Its files are read-only; they have to be writable again before they can be removed.
+			if (existsSync(dir)) await this.gitOps.unlockPrimary(await this.boxes.ensure(this.boxes.spec(account, null)), dir).catch(() => {});
+			rmSync(dir, { recursive: true, force: true });
+			return { ok: true as const };
+		});
+
+		r.method("workspace.usage", async (p) => {
+			const account = this.account(p.workspaceId);
+			const workspaceSpec = await this.boxes.ensure(this.boxes.spec(account, null));
+			const specs = [workspaceSpec, ...p.containers.filter((slug) => isValidContainerSlug(slug)).map((slug) => this.boxes.spec(account, slug))];
+			const [measured, disk, gpu] = await Promise.all([
+				boxUsage(this.driver, this.exec, specs),
+				diskUsage(this.driver, workspaceSpec, account.home, p.containers.filter((slug) => isValidContainerSlug(slug))),
+				this.boxes.gpuAvailable ? this.exec(["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"], { timeoutMs: 10_000 }).then((res) => (res.code === 0 ? parseGpu(res.stdout) : [])) : Promise.resolve([]),
+			]);
+			return { ...measured, gpu, disk };
+		});
+		r.method("workspace.stopBoxes", async (p) => {
+			this.account(p.workspaceId);
+			// Forced: terminals and turns in those boxes end with them.
+			return this.boxes.stopWorkspace(p.workspaceId, p.force);
+		});
+		r.method("box.processes", async (p) => {
+			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
+			// Looking at a box must not start one that is stopped: nothing runs in it.
+			if (!(await this.driver.running(spec.id))) return { supported: this.driver.name === "docker", processes: [] };
+			return boxProcesses(this.driver, spec);
+		});
+		r.method("box.kill", async (p) => {
+			if (this.driver.name !== "docker") throw new RpcError("unsupported", "This runner has no containers: its processes are the machine's own.");
+			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
+			if (!(await this.driver.running(spec.id))) throw new RpcError("not_found", "That container is not running.");
+			// Asked nicely first; a process that ignores it is ended a moment later.
+			const res = await runInBox(this.driver, spec, ["sh", "-c", 'kill -TERM "$1" 2>/dev/null || exit 3; sleep 2; kill -0 "$1" 2>/dev/null && kill -KILL "$1" 2>/dev/null; exit 0', "sh", String(p.pid)], { timeoutMs: 15_000 });
+			if (res.code === 3) throw new RpcError("not_found", "That process is no longer running.");
+			return { ok: true as const };
+		});
+
+		r.method("storage.pull", async (p) => {
+			const { account, root } = this.located(p.root);
+			const target = assertChildOfRoot(root, p.path);
+			const url = new URL(p.url);
+			if (url.protocol !== "https:" && url.protocol !== "http:") throw new RpcError("invalid_url", "invalid url");
+			const res = await fetch(url);
+			if (!res.ok || !res.body) throw new RpcError("download_failed", `download failed with ${res.status}`);
+			ensureDir(root, dirnameRel(root, target), this.owner(account));
+			const writer = Bun.file(target).writer();
+			for await (const chunk of res.body) writer.write(chunk);
+			await writer.end();
+			this.accounts.chownTree(target, account);
+			this.changed(account, p.root, [p.path]);
+			return { size: statSync(target).size };
+		});
+		r.method("sync.now", async (p) => {
+			const result = await this.sync.sync(this.account(p.workspaceId));
+			return { uploaded: result.uploaded, bytes: result.bytes };
+		});
+
+		r.method("container.create", async (p) => {
+			const account = this.account(p.workspaceId);
+			const created = await createContainer(this.containerDeps(), account, p);
+			this.sync.schedule(account);
+			return { path: created.path };
+		});
+		r.method("link.preview", async (p) => {
+			const account = this.account(p.workspaceId);
+			return fetchPreview(this.driver, await this.boxes.ensure(this.boxes.spec(account, null)), p.url);
+		});
+		r.method("container.close", async (p) => {
+			await closeContainer(this.containerDeps(), this.account(p.workspaceId), p);
+			return { ok: true as const };
+		});
+		r.method("container.reopen", async (p) => {
+			await reopenContainer(this.containerDeps(), this.account(p.workspaceId), p);
+			return { ok: true as const };
+		});
+		r.method("container.dropWorktrees", async (p) => {
+			await dropWorktrees(this.containerDeps(), this.account(p.workspaceId), p);
+			return { ok: true as const };
+		});
+		r.method("container.restoreWorktrees", async (p) => {
+			await restoreWorktrees(this.containerDeps(), this.account(p.workspaceId), p);
+			return { ok: true as const };
+		});
+		r.method("container.remove", async (p) => {
+			const account = this.account(p.workspaceId);
+			await this.sync.sync(account).catch(() => {});
+			await removeContainer(this.containerDeps(), account, p);
+			return { ok: true as const };
+		});
+		r.method("container.copyBlocks", async (p) => {
+			const result = await copyBlocks(this.containerDeps(), this.account(p.workspaceId), p.slug, p.direction, p.blockIds, p.actor);
+			return { copied: result.copied, merged: result.merged, conflicts: result.conflicts };
+		});
+		r.method("container.status", (p) => containerStatus(this.containerDeps(), this.account(p.workspaceId), p.slug, p.repos));
+
+		r.method("screen.capture", async (p) => {
+			const { account, root } = this.located({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container });
+			if (p.mode === "url" && !/^https?:\/\//i.test(p.url ?? "")) throw new RpcError("invalid_url", "A screenshot needs an http(s) URL.");
+			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
+			ensureDir(root, "uploads", this.owner(account));
+			const path = `uploads/screenshot-${new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-")}.png`;
+			const argv = ["bun", join(this.driver.toolsDir, "yard-shot.ts"), p.mode, ...(p.mode === "url" ? [p.url!, "--viewport", `${p.width}x${p.height}`, ...(p.fullPage ? ["--full-page"] : [])] : []), "-o", join(root, path)];
+			const release = this.boxes.hold(spec.id);
+			try {
+				const res = await runInBox(this.driver, spec, argv, { cwd: root, timeoutMs: 90_000 });
+				const line = res.stdout.trim().split("\n").at(-1) ?? "";
+				let report: { ok?: boolean; error?: string; width?: number; height?: number; warnings?: string[] } = {};
+				try {
+					report = JSON.parse(line);
+				} catch {
+					// Not JSON: the tool itself failed to run; stderr says why.
+				}
+				if (!report.ok) throw new RpcError("capture_failed", report.error ?? (res.stderr.trim().split("\n").at(-1) || "The screenshot could not be taken.").slice(0, 300));
+				this.api.emit("fs.changed", { workspaceId: account.workspaceId, container: p.container ?? null, paths: [path] });
+				return { path, width: report.width ?? 0, height: report.height ?? 0, warnings: report.warnings ?? [] };
+			} finally {
+				release();
+			}
+		});
+
+		r.stream("agent.turn", async (p, stream) => {
+			const account = this.account(p.workspaceId);
+			const container = p.container ?? null;
+			if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
+			const spec = await this.boxes.ensure(this.boxes.spec(account, container));
+			this.runOwners.set(spec.runDir, account);
+			const release = this.boxes.hold(spec.id);
+			const ref = { workspaceId: p.workspaceId, container };
+			const turnKey = `${p.workspaceId}:${container ?? ""}`;
+			this.turnsIn.set(turnKey, (this.turnsIn.get(turnKey) ?? 0) + 1);
+			let counted = true;
+			const uncount = () => {
+				if (!counted) return;
+				counted = false;
+				this.turnsIn.set(turnKey, Math.max(0, (this.turnsIn.get(turnKey) ?? 1) - 1));
+			};
+			const cancel = this.turns.run(spec, spec.workdir, p, (event) => {
+				stream.write(event);
+				if (event.type !== "done") return;
+				release();
+				// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
+				void this.docs
+					.rescan(ref)
+					.catch(() => {})
+					.then(() => {
+						uncount();
+						this.api.emit("git.changed", { workspaceId: p.workspaceId, container, repo: null });
+						this.sync.schedule(account);
+						stream.end(event.code);
+					});
+			});
+			stream.onData((chunk) => {
+				if ((chunk as { type?: string }).type === "cancel") cancel();
+			});
+			// The API went away mid-turn: stop the agent rather than let it run unobserved.
+			stream.onEnd(() => {
+				uncount();
+				cancel();
+			});
+		});
+
+		r.stream("agent.login", async (p, stream) => {
+			const sink = { emit: (event: AgentLoginEvent) => stream.write(event), end: () => stream.end(0) };
+			if (p.resume) {
+				// The API is back after a dropped link: the attempt it started is still waiting here, unless this runner restarted.
+				if (!this.logins.attach(p.loginId, sink)) {
+					stream.write({ type: "error", message: "The runner restarted during the sign-in. Start again." } satisfies AgentLoginEvent);
+					stream.end(0);
+					return;
+				}
+			} else {
+				const sandbox = await this.boxes.ensure(this.boxes.spec(await this.accounts.ensureWorkspace({ workspaceId: "ws_agentlogin", orgId: "org_agentlogin" }), null));
+				this.runOwners.set(sandbox.runDir, this.account("ws_agentlogin"));
+				await this.logins.start(p.loginId, p.provider, sink);
+			}
+			stream.onData((chunk) => {
+				const c = chunk as { type?: string; code?: unknown };
+				if (c.type === "code" && typeof c.code === "string") this.logins.submitCode(p.loginId, c.code);
+				else if (c.type === "cancel") this.logins.cancel(p.loginId);
+			});
+			// Not a cancel: the link dropped. The CLI keeps waiting for its code until the API attaches again.
+			stream.onEnd(() => this.logins.detach(p.loginId, sink));
+		});
+
+		r.stream("workspace.export", async (p, stream) => {
+			const account = this.account(p.workspaceId);
+			// Everything in memory goes to disk first, so the archive holds the latest canvas.
+			await this.docs.closeWorkspace(p.workspaceId);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			const release = this.boxes.hold(spec.id);
+			stream.onEnd(release);
+			exportWorkspace(this.driver, spec, account.home, stream, release);
+		});
+		r.stream("workspace.import", async (p, stream) => {
+			const account = this.account(p.workspaceId);
+			await this.docs.closeWorkspace(p.workspaceId);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			const release = this.boxes.hold(spec.id);
+			stream.onEnd(release);
+			importWorkspace(this.driver, spec, account.home, stream, release);
+		});
+
+		r.stream("pty.open", async (p, stream) => {
+			const account = this.account(p.workspaceId);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
+			const release = this.boxes.hold(spec.id);
+			const session = this.ptys.open(p.terminalId, this.driver, spec, spec.workdir, p.cols, p.rows, () => {}, p.user || p.host ? { user: p.user ?? spec.user, host: p.host ?? spec.hostname ?? "yard" } : undefined);
+			const detach = session.attach((chunk) => {
+				stream.write(chunk);
+				if (chunk.type === "system" && session.exited) stream.end(session.exitCode ?? 0);
+			});
+			session.resize(p.cols, p.rows);
+			stream.onData((chunk) => {
+				const c = chunk as { type?: string; data?: unknown; cols?: unknown; rows?: unknown };
+				if (c.type === "input" && typeof c.data === "string") session.write(c.data);
+				else if (c.type === "resize" && typeof c.cols === "number" && typeof c.rows === "number") session.resize(c.cols, c.rows);
+				else if (c.type === "close") this.ptys.close(p.terminalId);
+			});
+			stream.onEnd(() => {
+				detach();
+				release();
+			});
+		});
+	}
+
+	/**
+	 * A project's file that was copied in from the workspace, copied (or moved) back into the folder it came from:
+	 * it goes back to its own name, merged with what the workspace did to it meanwhile, instead of landing beside
+	 * it as a numbered copy. What cannot be merged is kept as a conflict. Null when this is not such a transfer.
+	 */
+	private async transferBack(fromRef: RootRef, fromPath: string, toRef: RootRef, toDir: string, move: boolean, actor?: ConflictActor): Promise<{ path: string; files: number; merged: number; conflicts: ConflictRecord[] } | null> {
+		if (fromRef.scope !== "container" || !fromRef.container || toRef.scope !== "workspace") return null;
+		const slug = fromRef.container;
+		const from = this.located(fromRef);
+		const to = this.located(toRef);
+		const source = fromPath.replace(/^\/+|\/+$/g, "");
+		const origin = originOf(from.root, source);
+		if (!origin) return null;
+		const dir = toDir.replace(/^\/+|\/+$/g, "");
+		if (dir !== (origin.path.includes("/") ? origin.path.slice(0, origin.path.lastIndexOf("/")) : "")) return null;
+		const incoming = safeRead(from.root, source, 64 * 1024 * 1024);
+		if (!incoming) return null;
+		const current = safeRead(to.root, origin.path, 64 * 1024 * 1024);
+		const outcome = decide(origin.path, origin.base, current, incoming);
+		if (outcome.action === "unknown") return null;
+		const chown = (abs: string) => this.accounts.chownTree(abs, to.account);
+		const conflicts: ConflictRecord[] = [];
+		let merged = 0;
+		if (outcome.action === "conflict" && current) {
+			conflicts.push(
+				await this.conflicts.create({
+					account: to.account,
+					container: null,
+					path: origin.path,
+					kind: outcome.kind,
+					source: "transfer",
+					blockId: this.docs.blockAt({ workspaceId: to.account.workspaceId, container: null }, origin.path),
+					ours: { kind: "person", name: "The workspace" },
+					theirs: actor ?? { kind: "project", name: slug, container: slug },
+					base: origin.base,
+					oursData: current,
+					theirsData: incoming,
+					key: `transfer:${slug}:${origin.path}`,
+					followUp: { originBase: { container: slug, path: source } },
+				}),
+			);
+		} else {
+			if (outcome.action === "write") {
+				writeFile(to.root, origin.path, outcome.data.toString("base64"), "base64", this.owner(to.account));
+				if (outcome.merged) merged++;
+			}
+			// The two agree now: what the project changes next is measured from here.
+			updateOriginBase(from.root, source, incoming, chown);
+		}
+		if (move) {
+			removePath(from.root, source);
+			if (conflicts.length === 0) forgetOrigin(from.root, source, chown);
+			this.changed(from.account, fromRef, [source]);
+		}
+		this.changed(to.account, toRef, [origin.path]);
+		return { path: origin.path, files: 1, merged, conflicts };
+	}
+
+	/** Files changed: tell the API and schedule a bucket sync. */
+	changed(account: WorkspaceAccount, ref: RootRef, relPaths: string[]): void {
+		this.api.emit("fs.changed", { workspaceId: account.workspaceId, container: ref.container ?? null, paths: relPaths });
+		this.sync.schedule(account);
+	}
+
+	committed(account: WorkspaceAccount, ref: RootRef, head: string): void {
+		this.api.emit("history.changed", { workspaceId: account.workspaceId, container: ref.container ?? null, head });
+		this.sync.schedule(account);
+	}
+
+	private housekeeping: ReturnType<typeof setInterval> | null = null;
+
+	/** Empties trash and old archives now and every hour. */
+	private startHousekeeping(): void {
+		if (this.housekeeping) return;
+		const dirs = paths(this.config);
+		const run = () => {
+			sweepDirectory(dirs.trash, this.config.trashHours * 3600_000);
+			sweepDirectory(dirs.archive, this.config.archiveDays * 24 * 3600_000);
+		};
+		run();
+		this.housekeeping = setInterval(run, 3600_000);
+		this.housekeeping.unref?.();
+	}
+
+	/** What this machine offers. Boxes only ask for the GPU when there is one Docker can hand over. */
+	private async capabilities() {
+		const found = await detectCapabilities(this.config);
+		this.boxes.gpuAvailable = found.gpu.length > 0;
+		return found;
+	}
+
+	/** Connects to the API and serves until stopped. */
+	connect(apiUrl: string, token: string, options: { onFatal?: (reason: string) => void; backoffMinMs?: number; onLink?: (connected: boolean, runnerId: string | null) => void } = {}): Link {
+		const { onLink, ...rest } = options;
+		const link = new Link({
+			apiUrl,
+			token,
+			registry: this.registry,
+			capabilities: () => this.capabilities(),
+			onConnected: (runnerId) => {
+				this.api = link;
+				this.credentialReturns.flush();
+				onLink?.(true, runnerId);
+			},
+			onDisconnected: () => {
+				this.api = nullChannel;
+				onLink?.(false, null);
+			},
+			...rest,
+		});
+		this.link = link;
+		link.start();
+		this.boxes.startIdleSweeper();
+		this.startHousekeeping();
+		return link;
+	}
+
+	async stop(): Promise<void> {
+		this.link?.stop();
+		this.boxes.stopSweeper();
+		if (this.housekeeping) clearInterval(this.housekeeping);
+		this.housekeeping = null;
+		this.logins.stop();
+		this.docs.stop();
+		this.sync.stop();
+		this.ptys.closeAll();
+		log.info("runner_stopped");
+	}
+}
+
+const dirnameRel = (root: string, abs: string): string => {
+	const dir = dirname(abs);
+	return dir.length > root.length ? dir.slice(root.length + 1) : "";
+};

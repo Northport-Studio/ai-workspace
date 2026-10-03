@@ -1,0 +1,327 @@
+import {
+	apiMethods,
+	type ApiMethod,
+	type LinkMessage,
+	type MethodParams,
+	type MethodResult,
+	type RunnerCapabilities,
+	runnerEvents,
+	type RunnerEvent,
+	runnerMethods,
+	type RunnerMethod,
+	runnerStreams,
+	type RunnerStream,
+} from "@yard/shared/protocol";
+import { RequestError } from "@yard/shared";
+import type { z } from "zod";
+
+const DEFAULT_TIMEOUT_MS = 30_000;
+/** A connection that sent something this recently is live: both ends ping every 10 s. */
+const ANSWERING_MS = 25_000;
+
+/** The transport half of a connected runner. Implemented by the WebSocket route. */
+export interface RunnerSocket {
+	send(message: LinkMessage): void;
+	close(code: number, reason: string): void;
+}
+
+interface Connection {
+	runnerId: string;
+	socket: RunnerSocket;
+	capabilities: RunnerCapabilities;
+	version: string;
+	/** The runner process (`hello.instance`); absent from runners older than 0.5.0. */
+	instance?: string;
+	connectedAt: number;
+	/** When the runner last sent anything, and how long its last ping took to come back. */
+	lastFrameAt: number;
+	rttMs: number | null;
+}
+
+interface Pending {
+	runnerId: string;
+	resolve(value: unknown): void;
+	reject(error: Error): void;
+	timer: ReturnType<typeof setTimeout>;
+}
+
+/** A stream the API opened on a runner. */
+export interface RunnerStreamHandle {
+	sid: string;
+	runnerId: string;
+	write(chunk: unknown): void;
+	close(): void;
+	onData(listener: (chunk: unknown) => void): void;
+	onEnd(listener: (info: { code?: number; error?: string }) => void): void;
+}
+
+/** How many chunks a stream keeps for a listener that has not been attached yet. */
+const EARLY_CHUNKS_MAX = 64;
+
+interface OpenStream {
+	runnerId: string;
+	data: ((chunk: unknown) => void)[];
+	end: ((info: { code?: number; error?: string }) => void)[];
+	seq: number;
+	closed: boolean;
+	/** Chunks that arrived before anyone listened: a runner handler may write while the stream is still opening (a terminal replays its scrollback on attach). */
+	early: unknown[];
+	/** How the runner ended the stream, when that happened before anyone listened. */
+	ended: { code?: number; error?: string } | null;
+}
+
+type ApiHandler<M extends ApiMethod> = (
+	runnerId: string,
+	params: z.output<(typeof apiMethods)[M]["params"]>,
+) => Promise<z.input<(typeof apiMethods)[M]["result"]>> | z.input<(typeof apiMethods)[M]["result"]>;
+
+type EventHandler<E extends RunnerEvent> = (runnerId: string, payload: z.output<(typeof runnerEvents)[E]>) => void | Promise<void>;
+
+/** Thrown when a runner cannot be reached or refuses a call; maps to an HTTP status for route handlers. */
+export class RunnerCallError extends RequestError {
+	constructor(code: string, message: string) {
+		super(code === "runner_offline" ? 409 : code === "timeout" ? 504 : code === "not_found" ? 404 : code === "invalid_path" || code === "invalid_params" ? 400 : 502, code, message);
+	}
+}
+
+/**
+ * Every connected runner, and the RPC plumbing to them. Held in memory, so
+ * the API runs as a single process for now (see docs/roadmap.md).
+ */
+export class LinkRegistry {
+	private readonly connections = new Map<string, Connection>();
+	private readonly pending = new Map<string, Pending>();
+	private readonly streams = new Map<string, OpenStream>();
+	// biome-ignore lint/suspicious/noExplicitAny: handlers are stored type-erased and validated at dispatch
+	private readonly apiHandlers = new Map<string, (runnerId: string, params: any) => unknown>();
+	// biome-ignore lint/suspicious/noExplicitAny: as above
+	private readonly eventHandlers = new Map<string, ((runnerId: string, payload: any) => unknown)[]>();
+	private readonly statusListeners: ((runnerId: string, online: boolean) => void | Promise<void>)[] = [];
+	private nextId = 1;
+
+	isOnline(runnerId: string): boolean {
+		return this.connections.has(runnerId);
+	}
+
+	capabilities(runnerId: string): RunnerCapabilities | null {
+		return this.connections.get(runnerId)?.capabilities ?? null;
+	}
+
+	onStatus(listener: (runnerId: string, online: boolean) => void | Promise<void>): void {
+		this.statusListeners.push(listener);
+	}
+
+	/**
+	 * Registers a runner's socket. A newer connection for the same runner replaces the old one: the same process
+	 * reconnecting (the old socket may not have noticed it is dead yet), or one whose old connection went quiet.
+	 * Another process on the same token while the current one still answers is refused instead, with the host that
+	 * holds the link; otherwise the two would take turns replacing each other and neither would stay reachable.
+	 */
+	attach(runnerId: string, socket: RunnerSocket, info: { capabilities: RunnerCapabilities; version: string; instance?: string }): { ok: true } | { ok: false; heldBy: string } {
+		const previous = this.connections.get(runnerId);
+		if (previous && previous.socket !== socket && previous.instance && info.instance && previous.instance !== info.instance && Date.now() - previous.lastFrameAt < ANSWERING_MS) {
+			return { ok: false, heldBy: previous.capabilities.hostname };
+		}
+		if (previous && previous.socket !== socket) {
+			this.failRunner(runnerId, "superseded");
+			previous.socket.close(4009, "superseded by a newer connection");
+		}
+		this.connections.set(runnerId, { runnerId, socket, ...info, connectedAt: Date.now(), lastFrameAt: Date.now(), rttMs: null });
+		if (!previous) for (const l of this.statusListeners) void l(runnerId, true);
+		return { ok: true };
+	}
+
+	/** The runner said something; `rttMs` when it was the answer to a ping. */
+	heard(runnerId: string, socket: RunnerSocket, rttMs?: number): void {
+		const conn = this.connections.get(runnerId);
+		if (!conn || conn.socket !== socket) return;
+		conn.lastFrameAt = Date.now();
+		if (rttMs !== undefined) conn.rttMs = rttMs;
+	}
+
+	/** How the link to a runner is doing, or null when it is not connected. */
+	health(runnerId: string): { rttMs: number | null; quietMs: number } | null {
+		const conn = this.connections.get(runnerId);
+		return conn ? { rttMs: conn.rttMs, quietMs: Date.now() - conn.lastFrameAt } : null;
+	}
+
+	/** Drops a runner's connection (it was deleted, or its token revoked). */
+	disconnect(runnerId: string, reason: string): void {
+		this.connections.get(runnerId)?.socket.close(4003, reason);
+	}
+
+	/**
+	 * Gives up on a runner that is connected but not answering: the socket is
+	 * closed with a code the runner reconnects on, so it is shown offline now
+	 * rather than when the silence check gets to it.
+	 */
+	drop(runnerId: string, reason: string): void {
+		this.connections.get(runnerId)?.socket.close(4000, reason);
+	}
+
+	/** Called when a runner's socket closes. Ignored if a newer socket already took over. */
+	detach(runnerId: string, socket: RunnerSocket): void {
+		if (this.connections.get(runnerId)?.socket !== socket) return;
+		this.connections.delete(runnerId);
+		this.failRunner(runnerId, "runner_offline");
+		for (const l of this.statusListeners) void l(runnerId, false);
+	}
+
+	private failRunner(runnerId: string, code: string): void {
+		for (const [id, p] of this.pending) {
+			if (p.runnerId !== runnerId) continue;
+			clearTimeout(p.timer);
+			this.pending.delete(id);
+			p.reject(new RunnerCallError("runner_offline", "The runner disconnected."));
+		}
+		for (const [sid, stream] of this.streams) {
+			if (stream.runnerId !== runnerId) continue;
+			this.streams.delete(sid);
+			stream.closed = true;
+			for (const l of stream.end) l({ error: code });
+		}
+	}
+
+	private request(runnerId: string, method: string, params: unknown, timeoutMs: number, id = `a${this.nextId++}`): Promise<{ id: string; result: unknown }> {
+		return new Promise((resolve, reject) => {
+			const conn = this.connections.get(runnerId);
+			if (!conn) return reject(new RunnerCallError("runner_offline", "The runner for this workspace is offline."));
+			const timer = setTimeout(() => {
+				this.pending.delete(id);
+				reject(new RunnerCallError("timeout", `The runner did not answer ${method} in time.`));
+			}, timeoutMs);
+			this.pending.set(id, { runnerId, resolve: (result) => resolve({ id, result }), reject, timer });
+			conn.socket.send({ type: "rpc.req", id, method, params });
+		});
+	}
+
+	/** Calls a method on a runner. Params and result are validated against the protocol. */
+	async call<M extends RunnerMethod>(
+		runnerId: string,
+		method: M,
+		params: MethodParams<typeof runnerMethods, M>,
+		options: { timeoutMs?: number } = {},
+	): Promise<MethodResult<typeof runnerMethods, M>> {
+		const { result } = await this.request(runnerId, method, params, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+		const parsed = runnerMethods[method].result.safeParse(result);
+		if (!parsed.success) throw new RunnerCallError("invalid_result", `The runner returned an unexpected result for ${method}.`);
+		return parsed.data as MethodResult<typeof runnerMethods, M>;
+	}
+
+	/** Opens a bidirectional stream on a runner (terminal, agent turn, login). */
+	async openStream<S extends RunnerStream>(runnerId: string, method: S, params: z.input<(typeof runnerStreams)[S]>, options: { timeoutMs?: number } = {}): Promise<RunnerStreamHandle> {
+		const conn = this.connections.get(runnerId);
+		if (!conn) throw new RunnerCallError("runner_offline", "The runner for this workspace is offline.");
+		// The stream is registered under its id before the request leaves, so no early chunk is lost.
+		const sid = `a${this.nextId++}`;
+		const state: OpenStream = { runnerId, data: [], end: [], seq: 0, closed: false, early: [], ended: null };
+		this.streams.set(sid, state);
+		try {
+			await this.request(runnerId, method, params, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, sid);
+		} catch (err) {
+			this.streams.delete(sid);
+			throw err;
+		}
+		return {
+			sid,
+			runnerId,
+			write: (chunk) => {
+				if (!state.closed) this.connections.get(runnerId)?.socket.send({ type: "stream.data", sid, seq: state.seq++, chunk });
+			},
+			close: () => {
+				if (state.closed) return;
+				state.closed = true;
+				this.streams.delete(sid);
+				this.connections.get(runnerId)?.socket.send({ type: "stream.end", sid });
+			},
+			onData: (listener) => {
+				state.data.push(listener);
+				for (const chunk of state.early.splice(0)) listener(chunk);
+			},
+			onEnd: (listener) => {
+				state.end.push(listener);
+				if (state.ended) listener(state.ended);
+			},
+		};
+	}
+
+	/** Handles a method runners may call on the API. */
+	handle<M extends ApiMethod>(method: M, handler: ApiHandler<M>): void {
+		this.apiHandlers.set(method, handler);
+	}
+
+	/** Subscribes to an event runners emit. */
+	on<E extends RunnerEvent>(name: E, handler: EventHandler<E>): void {
+		const list = this.eventHandlers.get(name) ?? [];
+		list.push(handler);
+		this.eventHandlers.set(name, list);
+	}
+
+	/** Dispatches one frame received from a runner. */
+	async receive(runnerId: string, message: LinkMessage): Promise<void> {
+		const conn = this.connections.get(runnerId);
+		if (!conn) return;
+		switch (message.type) {
+			case "rpc.res": {
+				const p = this.pending.get(message.id);
+				if (!p || p.runnerId !== runnerId) return;
+				this.pending.delete(message.id);
+				clearTimeout(p.timer);
+				if (message.ok) p.resolve(message.result);
+				else p.reject(new RunnerCallError(message.error?.code ?? "runner_error", message.error?.message ?? "The runner reported an error."));
+				return;
+			}
+			case "rpc.req": {
+				const def = (apiMethods as Record<string, { params: z.ZodType }>)[message.method];
+				const handler = this.apiHandlers.get(message.method);
+				const reply = (ok: boolean, body: unknown) =>
+					conn.socket.send(ok ? { type: "rpc.res", id: message.id, ok: true, result: body } : { type: "rpc.res", id: message.id, ok: false, error: body as { code: string; message: string } });
+				if (!def || !handler) return reply(false, { code: "unknown_method", message: `unknown method ${message.method}` });
+				const params = def.params.safeParse(message.params);
+				if (!params.success) return reply(false, { code: "invalid_params", message: params.error.issues[0]?.message ?? "invalid params" });
+				try {
+					reply(true, await handler(runnerId, params.data));
+				} catch (err) {
+					const code = err instanceof RequestError ? err.code : "internal";
+					if (!(err instanceof RequestError)) console.error(JSON.stringify({ tag: "runner_request_failed", method: message.method, error: String(err) }));
+					reply(false, { code, message: err instanceof Error ? err.message : String(err) });
+				}
+				return;
+			}
+			case "stream.data": {
+				const stream = this.streams.get(message.sid);
+				if (stream?.runnerId !== runnerId) return;
+				if (stream.data.length === 0) {
+					// Nobody is listening yet (the open request has not returned): keep a bounded backlog for the first listener.
+					if (stream.early.length < EARLY_CHUNKS_MAX) stream.early.push(message.chunk);
+				} else for (const l of stream.data) l(message.chunk);
+				return;
+			}
+			case "stream.end": {
+				const stream = this.streams.get(message.sid);
+				if (stream?.runnerId !== runnerId) return;
+				this.streams.delete(message.sid);
+				stream.closed = true;
+				stream.ended = { code: message.code, error: message.error };
+				for (const l of stream.end) l(stream.ended);
+				return;
+			}
+			case "event": {
+				const schema = (runnerEvents as Record<string, z.ZodType>)[message.name];
+				if (!schema) return;
+				const payload = schema.safeParse(message.payload);
+				if (!payload.success) return;
+				for (const handler of this.eventHandlers.get(message.name) ?? []) {
+					try {
+						await handler(runnerId, payload.data);
+					} catch (err) {
+						console.error(JSON.stringify({ tag: "runner_event_failed", event: message.name, error: String(err) }));
+					}
+				}
+				return;
+			}
+			default:
+				return;
+		}
+	}
+}

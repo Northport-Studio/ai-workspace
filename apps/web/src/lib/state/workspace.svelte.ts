@@ -1,0 +1,796 @@
+import { blockTitle, docIds, isContextual, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
+import type { components } from "@yard/shared/client";
+import { getContext, setContext } from "svelte";
+import { goto } from "$app/navigation";
+import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption } from "#lib/canvas/host.ts";
+import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
+import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
+import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
+import { API_URL } from "#lib/env.ts";
+import { FILE_DRAG_TYPE } from "#lib/files/drag.ts";
+import { WorkspaceFiles, type AddedFile, type AddToCanvasOptions, type FileRef } from "#lib/files/files.svelte.ts";
+import { ConnectionHealth } from "#lib/realtime/health.svelte.ts";
+import { hub } from "#lib/realtime/hub.ts";
+import { uploadFile } from "#lib/uploads.ts";
+import { ContainersState } from "./containers.svelte.ts";
+import { HistoryState } from "./history.svelte.ts";
+import { announceOfflineApplied } from "./offline-edits.ts";
+import { OVERLAY_BELOW, WorkspaceLayout } from "./layout.svelte.ts";
+import { errorText } from "./nav.ts";
+import { toasts, type ToastAction } from "./toasts.svelte.ts";
+
+export type WorkspaceDto = components["schemas"]["Workspace"];
+export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
+export type ContainerDto = components["schemas"]["Container"];
+
+/** Someone with this workspace open, as presence reports them. */
+export interface PresentPerson extends CanvasPerson {
+	/** "canvas", "files", "git" or a container slug. */
+	view: string;
+}
+
+export interface SessionUser {
+	id: string;
+	name: string;
+	email: string;
+}
+
+/** What the canvas page lends the session so the frame can act on the canvas. */
+export interface CanvasBinding {
+	select(ids: string[]): void;
+	titleOf(block: Block): string;
+}
+
+type MountedRepo = { repoId: string; slug: string; title: string; branch: string };
+
+/** What the "Create spec" dialog starts from. */
+export interface SpecRequest {
+	/** The blocks that become the new project's context, by their id on the workspace canvas. `local`: made in the project `from` and not on the workspace canvas yet (`children`: the blocks inside it, when it is a group). */
+	blocks: { id: string; label: string; local?: boolean; children?: string[] }[];
+	/** Nothing was selected: they are the whole canvas. */
+	whole: boolean;
+	/** The project whose canvas the selection was made on; null for the workspace canvas. */
+	from?: { id: string; slug: string; title: string } | null;
+	/** "Start a new project…" on a finished project: the blocks are the ones `from` linked from the workspace. */
+	linked?: boolean;
+}
+
+const CANVAS_VIEW = "canvas";
+/** How often provisioning is polled, in case its event was published before this tab subscribed. */
+const PROVISION_POLL_MS = 1500;
+/** How often the workspace is re-read while the tab is visible: a change of role is not announced over the socket. */
+const REFRESH_MS = 15_000;
+
+/** Workspaces this tab just created, by `org/slug`: their page starts from the row instead of fetching it again. */
+const created = new Map<string, WorkspaceDto>();
+
+/** Called by the workspaces list after creating one, right before it opens the workspace's page. */
+export function handOver(orgSlug: string, workspace: WorkspaceDto): void {
+	created.set(`${orgSlug}/${workspace.slug}`, workspace);
+}
+
+/**
+ * One open workspace: the row, its live status, who else is here, history,
+ * the frame's layout and everything the canvas asks its host for. Created by
+ * the workspace layout; `init()` starts it and `dispose()` ends it.
+ */
+export class WorkspaceSession {
+	workspace = $state.raw<WorkspaceDto | null>(null);
+	loading = $state(true);
+	notFound = $state(false);
+	error = $state<string | null>(null);
+
+	/** Other people with this workspace open (this person's own tabs are left out), whatever they are looking at. */
+	people = $state.raw<PresentPerson[]>([]);
+	/** What this tab is showing: "canvas", "files", "git" or a container slug. */
+	view = $state(CANVAS_VIEW);
+	/** The last synced copy of the canvas, shown while the runner is offline. */
+	snapshot = $state.raw<CanvasSnapshot | null>(null);
+	/** There is no stored copy of the canvas to show (no storage, or nothing was ever synced to it). */
+	snapshotMissing = $state(false);
+	/** The canvas selection, for the chat's context chips. */
+	selection = $state.raw<Block[]>([]);
+	/**
+	 * The pinned blocks of the workspace canvas, as it last showed them: always part of the agent's context and of new
+	 * projects (the API adds them), so the chat's context line and "Create spec" name them. Kept when the canvas page is left.
+	 */
+	pinned = $state.raw<{ id: string; label: string }[]>([]);
+	/** Blocks on the workspace canvas, as the runner last counted them. */
+	blockCount = $state(0);
+	/** The workspace's containers, kept live. Set once the row is known. */
+	containerState = $state.raw<ContainersState | null>(null);
+	/** "Create spec →" was pressed: the dialog is open with these blocks as context. `whole` when nothing was selected and they are the whole canvas. */
+	specRequest = $state.raw<SpecRequest | null>(null);
+	/** A container whose deletion is waiting to be confirmed. */
+	deleteRequest = $state.raw<{ id: string; slug: string; title: string } | null>(null);
+	/** A project whose closing (archived, reopenable) is waiting to be confirmed. */
+	closeRequest = $state.raw<{ id: string; slug: string; title: string } | null>(null);
+	/** "Take files into the workspace…" was pressed for this project: the dialog is open. */
+	takeFilesRequest = $state.raw<{ id: string; slug: string; title: string } | null>(null);
+	/** A block the workspace canvas should select and bring into view as soon as it has it. */
+	focusRequest = $state<string | null>(null);
+	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
+	chatScope = $state.raw<ChatScope | null>(null);
+	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
+	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user });
+	/** Terminal shown in the bottom panel: null is the workspace's, otherwise a container slug. */
+	terminalTab = $state<string | null>(null);
+	/** Container terminals that have been opened, each a tab next to `workspace`. */
+	terminalTabs = $state.raw<string[]>([]);
+	retrying = $state(false);
+
+	history = $state.raw<HistoryState | null>(null);
+	/** Files two writers changed in ways that could not be merged: what waits for a decision. */
+	conflicts = $state.raw<ConflictsState | null>(null);
+	readonly layout = new WorkspaceLayout();
+	/** What the file trees do with a file: put it on a canvas, copy or move it between a project and the workspace. */
+	readonly files = new WorkspaceFiles(this);
+	/** Ping times of this workspace's connection (browser ↔ API ↔ runner), and whether it is lagging. The footer shows it. */
+	readonly health = new ConnectionHealth(
+		hub,
+		() => this.#id,
+		() => this.ready && this.runnerOnline,
+	);
+
+	/** Set once the row is known. Plain on purpose: the canvas must not reopen its document each time the row is re-read. */
+	#id = "";
+	#disposers: (() => void)[] = [];
+	#provisionTimer: ReturnType<typeof setInterval> | null = null;
+	/** Sockets in the last presence list, to notice someone arriving. */
+	#sockets = new Set<string>();
+	#greeting: ReturnType<typeof setTimeout> | null = null;
+	#snapshotFor: string | null = null;
+	#canvas: CanvasBinding | null = null;
+	#disposed = false;
+	#presence: { cursor: { x: number; y: number } | null; selection: string[] } = { cursor: null, selection: [] };
+
+	constructor(
+		readonly orgSlug: string,
+		readonly slug: string,
+		readonly user: SessionUser,
+	) {
+		// Made here rather than the first time a template reads them: state made while a `$derived` runs is not
+		// tracked by it, so the chat would never notice the tabs deciding which chat to show.
+		this.chats.tabs(null);
+	}
+
+	// ── Extension points ────────────────────────────────────────────────
+	// Each is a plain function with a default. The phases that build
+	// containers, repositories and chat replace them on the session
+	// (`session.createSpec = …`); the canvas host and the frame call through
+	// to whatever is here at the time.
+
+	/**
+	 * "Create spec →" on the canvas selection or, with nothing selected, on the whole canvas. `from` is the slug of the
+	 * project whose canvas that is: its blocks are named by their workspace id, and the ones made there are marked `local`.
+	 */
+	createSpec: (blocks: Block[], whole?: boolean, from?: string | null, childrenOf?: (block: Block) => string[]) => void = (blocks, whole = false, from = null, childrenOf) => {
+		const source = from ? (this.containerState?.bySlug(from) ?? null) : null;
+		this.specRequest = {
+			blocks: blocks.filter(isContextual).map((block) => {
+				if (!source) return { id: block.id, label: this.titleOf(block) || "Untitled" };
+				const children = block.origin ? [] : (childrenOf?.(block) ?? []);
+				return { id: block.origin ?? block.id, label: this.titleOf(block) || "Untitled", ...(block.origin ? {} : { local: true }), ...(children.length ? { children } : {}) };
+			}),
+			whole,
+			from: source ? { id: source.id, slug: source.slug, title: source.title } : null,
+		};
+	};
+	/** A container block (or its sidebar row) was opened. `tab` is "files" or "git"; the canvas and spec otherwise. */
+	/** Where the conflicts of this workspace are reviewed; with `id`, that one is open. */
+	conflictsHref(id?: string): string {
+		return `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/conflicts${id ? `?id=${encodeURIComponent(id)}` : ""}`;
+	}
+
+	openConflict: (id?: string) => void = (id) => void goto(this.conflictsHref(id));
+
+	/** Says that some of what was just brought into the workspace could not be merged, with the way to the review. */
+	conflictsArrived(conflicts: { id: string; path: string }[]): void {
+		if (conflicts.length === 0) return;
+		const first = conflicts[0]!;
+		const name = first.path.split("/").pop() ?? first.path;
+		const text = conflicts.length === 1 ? `${name} was changed on both sides and could not be merged. Both versions are kept.` : `${conflicts.length} files were changed on both sides and could not be merged. Both versions of each are kept.`;
+		this.toast(text, "error", { label: "Review", run: () => this.openConflict(conflicts.length === 1 ? first.id : undefined) });
+	}
+
+	openContainer: (containerId: string, slug: string, tab?: string) => void = (_containerId, slug, tab) => void goto(`${this.containerHref(slug)}${tab ? `?tab=${tab}` : ""}`);
+	/** "Delete…" on a container: asks first (the frame shows the confirm). */
+	deleteContainer: (containerId: string, slug: string) => void = (containerId, slug) => {
+		this.containerState?.clearError();
+		this.deleteRequest = { id: containerId, slug, title: (this.containerState?.byId(containerId) ?? this.containerState?.closed.find((item) => item.id === containerId))?.title ?? slug };
+	};
+	/** "Close project": asks first (the frame shows the confirm). Closing archives it; it can be reopened. */
+	closeContainer: (containerId: string, slug: string) => void = (containerId, slug) => {
+		this.containerState?.clearError();
+		this.closeRequest = { id: containerId, slug, title: this.containerState?.byId(containerId)?.title ?? slug };
+	};
+	/** "Take files into the workspace…" on a project: the frame shows the dialog. */
+	takeFiles: (containerId: string) => void = (containerId) => {
+		const container = this.containerState?.byId(containerId);
+		if (container) this.takeFilesRequest = { id: container.id, slug: container.slug, title: container.title };
+	};
+	/** Repositories the Repo setup block offers: the organization's connected repositories. */
+	loadRepos: () => Promise<RepoOption[]> = () => this.#repos().loadRepos();
+	/** Mounts a repository in the workspace and waits for the clone. */
+	addRepo: (id: string, options?: MountOptions) => Promise<MountedRepo> = (id, options) => this.#repos().addRepo(id, options);
+	/** Creates a repository on GitHub and mounts it. Null hides the option. */
+	createRepo: ((name: string, options?: MountOptions) => Promise<MountedRepo>) | null = (name, options) => this.#repos().createRepo(name, options);
+
+	#repos(): RepoHost {
+		const ws = this.workspace;
+		if (!ws) throw new Error("The workspace is not loaded yet.");
+		return createRepoHost({ workspaceId: ws.id, org: ws.orgId });
+	}
+
+	/** Live facts for a container block. */
+	containerInfo: (containerId: string) => ContainerInfo | null = (containerId) => this.containerState?.info(containerId) ?? null;
+	// ── End of extension points ─────────────────────────────────────────
+
+	/** Containers of this workspace, oldest first. */
+	get containers(): ContainerDto[] {
+		return this.containerState?.items ?? [];
+	}
+
+	/** The container this tab has open, if any. */
+	get openContainerDto(): ContainerDto | null {
+		return this.containerState?.bySlug(this.view) ?? null;
+	}
+
+	containerHref(slug: string): string {
+		return `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/c/${slug}`;
+	}
+
+	get status(): WorkspaceDto["status"] | null {
+		return this.workspace?.status ?? null;
+	}
+
+	get ready(): boolean {
+		return this.workspace?.status === "ready";
+	}
+
+	get runnerOnline(): boolean {
+		return this.workspace?.runner?.online ?? false;
+	}
+
+	get lastSyncedAt(): string | null {
+		return this.workspace?.lastSyncedAt ?? null;
+	}
+
+	get isOwner(): boolean {
+		return this.workspace?.role === "owner";
+	}
+
+	/** View-only: the person is a viewer, the runner is offline, or the workspace is not set up. */
+	get readOnly(): boolean {
+		const ws = this.workspace;
+		return !ws || ws.role === "viewer" || !this.runnerOnline || ws.status !== "ready";
+	}
+
+	get canEdit(): boolean {
+		return !this.readOnly;
+	}
+
+	/**
+	 * The connection is not keeping up: no reply to a ping for over 12 s, the runner silent for over 20 s, or the socket
+	 * reconnecting. The canvases go read-only while it lasts, so nothing is typed into a connection that may lose it;
+	 * it clears with the next healthy reply.
+	 */
+	get lagging(): boolean {
+		return this.health.lagging;
+	}
+
+	get dirty(): string[] {
+		return this.history?.dirty ?? [];
+	}
+
+	get head(): string | null {
+		return this.history?.head ?? this.workspace?.head ?? null;
+	}
+
+	/** Everyone here once each, this person last: what the header's avatar stack shows. */
+	get everyone(): { id: string; name: string }[] {
+		const others = new Map(this.people.map((person) => [person.userId, { id: person.userId, name: person.name }]));
+		return [...others.values(), { id: this.user.id, name: this.user.name }];
+	}
+
+	/** The selected blocks that can be context for a chat message. */
+	get contextBlocks(): Block[] {
+		return this.selection.filter(isContextual);
+	}
+
+	titleOf(block: Block): string {
+		return this.#canvas?.titleOf(block) ?? blockTitle(block);
+	}
+
+	// ── Lifecycle ───────────────────────────────────────────────────────
+
+	async init(): Promise<void> {
+		const key = `${this.orgSlug}/${this.slug}`;
+		const fresh = created.get(key);
+		if (fresh) {
+			// Just created here: show its setup right away; the status event or the poll moves it on.
+			created.delete(key);
+			this.#start(fresh);
+			this.loading = false;
+			return;
+		}
+		try {
+			const ws = await unwrap(api.GET("/v1/orgs/{org}/workspaces/{slug}", { params: { path: { org: this.orgSlug, slug: this.slug } } }));
+			if (this.#disposed) return;
+			this.#start(ws);
+		} catch (err) {
+			if (this.#disposed) return;
+			if (err instanceof ApiRequestError && err.status === 404) this.notFound = true;
+			else this.error = errorText(err);
+		} finally {
+			this.loading = false;
+		}
+	}
+
+	dispose(): void {
+		this.#disposed = true;
+		for (const stop of this.#disposers.splice(0)) stop();
+		if (this.#provisionTimer) clearInterval(this.#provisionTimer);
+		this.#provisionTimer = null;
+		if (this.#greeting) clearTimeout(this.#greeting);
+		this.#greeting = null;
+		this.#canvas = null;
+		this.containerState?.dispose();
+		this.chats.dispose();
+		this.files.dispose();
+	}
+
+	#start(ws: WorkspaceDto): void {
+		this.#id = ws.id;
+		this.history = new HistoryState(ws.id);
+		this.containerState = new ContainersState(ws.id);
+		this.conflicts = new ConflictsState(ws.id);
+		this.#disposers.push(this.conflicts.start());
+		this.containerState.onagentstart = (container) => {
+			// Their own chat in the project is where their agent works: the tabs show it.
+			this.chats.tabs(container.id).expectOwnStart();
+			this.showAgentWork();
+		};
+		hub.start();
+		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: () => this.#announce() }));
+		// Subscribed first, so the pongs say how this workspace's runner is doing.
+		this.#disposers.push(this.health.start());
+
+		const refresh = () => {
+			if (document.visibilityState === "visible") void this.refresh();
+		};
+		const timer = setInterval(refresh, REFRESH_MS);
+		document.addEventListener("visibilitychange", refresh);
+		this.#disposers.push(() => {
+			clearInterval(timer);
+			document.removeEventListener("visibilitychange", refresh);
+		});
+
+		this.#apply(ws);
+	}
+
+	/** Takes a fresh copy of the row and brings everything that depends on it up to date. */
+	#apply(ws: WorkspaceDto): void {
+		const before = this.workspace;
+		// The row is re-read often; an identical copy must not look like a change to everything that reads it.
+		if (!before || JSON.stringify(before) !== JSON.stringify(ws)) this.workspace = ws;
+		this.blockCount = ws.blockCount;
+		const live = ws.status === "ready" && !!ws.runner?.online;
+		const wasLive = before?.status === "ready" && !!before.runner?.online;
+
+		if (ws.status === "provisioning") {
+			this.#provisionTimer ??= setInterval(() => void this.refresh(), PROVISION_POLL_MS);
+		} else if (this.#provisionTimer) {
+			clearInterval(this.#provisionTimer);
+			this.#provisionTimer = null;
+		}
+
+		if (live) {
+			this.snapshot = null;
+			this.snapshotMissing = false;
+			this.#snapshotFor = null;
+			if (!wasLive) {
+				void this.history?.load();
+				void this.loadContainers();
+			}
+		} else if (ws.status === "ready") {
+			void this.#loadSnapshot(ws.id);
+			if (!before) void this.loadContainers();
+		} else if (ws.status === "archived") {
+			// Archived: no runner holds it any more. The read-only view shows the copy in storage.
+			void this.#loadSnapshot(ws.id);
+		}
+	}
+
+	/** Re-reads the workspace. A 404 means access was taken away (or it was deleted). */
+	async refresh(): Promise<void> {
+		const id = this.workspace?.id;
+		if (!id) return;
+		try {
+			const ws = await unwrap(api.GET("/v1/workspaces/{ws}", { params: { path: { ws: id } } }));
+			if (!this.#disposed) this.#apply(ws);
+		} catch (err) {
+			if (!this.#disposed && err instanceof ApiRequestError && err.status === 404) {
+				this.workspace = null;
+				this.notFound = true;
+				this.dispose();
+			}
+		}
+	}
+
+	#event(name: string, payload: unknown): void {
+		const ws = this.workspace;
+		if (!ws) return;
+		if (name === "presence") {
+			const list = (payload as { people?: PresentPerson[] }).people ?? [];
+			this.people = list.filter((person) => person.userId !== this.user.id);
+			// The server sends the list to everyone but the tab that just announced itself, so a tab that
+			// joins does not learn who is here until someone else speaks. Answer a new arrival once.
+			const sockets = new Set(list.map((person) => person.socketId));
+			const arrival = [...sockets].some((id) => !this.#sockets.has(id));
+			this.#sockets = sockets;
+			if (arrival && !this.#greeting) {
+				this.#greeting = setTimeout(() => {
+					this.#greeting = null;
+					if (!this.#disposed) this.#announce();
+				}, 120);
+			}
+		} else if (name === "workspace.status") {
+			const p = payload as { status?: string; lastSyncedAt?: string };
+			// A finished sync only moves the timestamp; anything else is worth a fresh read.
+			if (p.status === undefined && p.lastSyncedAt) this.workspace = { ...ws, lastSyncedAt: p.lastSyncedAt };
+			else void this.refresh();
+		} else if (name === "runner.status") {
+			const p = payload as { runnerId: string; online: boolean };
+			if (ws.runner && p.runnerId === ws.runner.id && ws.runner.online !== p.online) this.#apply({ ...ws, runner: { ...ws.runner, online: p.online } });
+			void this.refresh();
+		} else if (name === "canvas.dirty") {
+			const p = payload as { container: string | null; changes: string[]; blocks: number };
+			if (p.container) return;
+			this.history?.setDirty(p.changes);
+			this.blockCount = p.blocks;
+		} else if (name === "history.changed") {
+			const p = payload as { container: string | null; head: string | null };
+			if (!p.container) this.history?.setHead(p.head);
+		} else if (name === "doc.offline") {
+			// Edits held while the runner was away were applied: say so, with Undo (see `offline-edits.ts`).
+			announceOfflineApplied(
+				{
+					workspaceId: ws.id,
+					canEdit: this.canEdit,
+					projectTitle: (slug) => this.containerState?.bySlug(slug)?.title ?? slug,
+					toast: (text, tone, action, ms) => toasts.show(text, tone, action, ms),
+					reload: (container) => {
+						if (!container) void this.history?.load();
+					},
+				},
+				payload,
+			);
+		} else if (name === "container.status" || name === "container.plan" || name === "git.changed" || name === "chat.message") {
+			this.containerState?.handle(name, payload);
+		}
+	}
+
+	async #loadSnapshot(workspaceId: string): Promise<void> {
+		if (this.#snapshotFor === workspaceId) return;
+		this.#snapshotFor = workspaceId;
+		try {
+			const link = await unwrap(api.GET("/v1/workspaces/{ws}/snapshot", { params: { path: { ws: workspaceId } } }));
+			if (!link.url) {
+				if (this.#snapshotFor === workspaceId) this.snapshotMissing = true;
+				return;
+			}
+			const response = await fetch(link.url);
+			// The runner may have come back while this was in flight.
+			if (!this.#disposed && this.#snapshotFor === workspaceId) {
+				if (response.ok) {
+					this.snapshot = (await response.json()) as CanvasSnapshot;
+					this.snapshotMissing = false;
+				} else this.snapshotMissing = true;
+			}
+		} catch {
+			// No copy in storage: the canvas says it is unavailable.
+			if (this.#snapshotFor === workspaceId) this.snapshotMissing = true;
+		}
+	}
+
+	async loadContainers(): Promise<void> {
+		await this.containerState?.load();
+	}
+
+	// ── Actions ─────────────────────────────────────────────────────────
+
+	toast(text: string, tone: "default" | "error" = "default", action?: ToastAction): void {
+		toasts.show(text, tone, action);
+	}
+
+	/** Shows the workspace canvas with this block selected and in view; from another page that means going there first. */
+	showOnCanvas(blockId: string): void {
+		this.focusRequest = blockId;
+		if (this.view !== CANVAS_VIEW) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+	}
+
+	/**
+	 * "Add chat log to canvas" / "Show chat log on canvas" for a project: its conversation becomes a chat-log block on the
+	 * workspace canvas (the one that is there when it already is). On the canvas the block is selected; elsewhere a toast offers to show it.
+	 */
+	async chatLogToCanvas(containerId: string): Promise<void> {
+		const containers = this.containerState;
+		if (!containers) return;
+		const had = !!containers.byId(containerId)?.chatLogBlockId;
+		const blockId = await containers.exportChatLog(containerId);
+		if (this.#disposed) return;
+		if (!blockId) return this.toast(containers.error ?? "The chat log could not be put on the canvas.", "error");
+		if (this.view === CANVAS_VIEW) this.showOnCanvas(blockId);
+		else this.toast(had ? "The chat log is on the workspace canvas" : "Chat log added to the workspace canvas", "default", { label: "Show", run: () => this.showOnCanvas(blockId) });
+	}
+
+	/**
+	 * Puts a file on a canvas as an image or file block. `source` says where the file is (`{ root: { scope: "workspace" }, path }`,
+	 * or a project's: `{ root: { scope: "container", container: slug }, path }`); `options.canvas` picks the canvas (a project's slug,
+	 * null for the workspace canvas; left out, the canvas of the file's own root). A file outside that canvas's directory is copied into
+	 * its `uploads/` first; one that is already on the canvas is selected instead. Resolves to the block, or null after an error toast.
+	 */
+	addFileToCanvas(source: FileRef, options?: AddToCanvasOptions): Promise<AddedFile | null> {
+		return this.files.addToCanvas(source, options);
+	}
+
+	fileUrl(path: string, container?: string | null): string {
+		const query = `path=${encodeURIComponent(path)}${container ? `&container=${encodeURIComponent(container)}` : ""}`;
+		return `${API_URL}/v1/workspaces/${this.workspace?.id ?? ""}/file?${query}`;
+	}
+
+	/** Changes settings (owners only). Throws with a readable message when the API refuses. */
+	async update(patch: WorkspacePatch): Promise<WorkspaceDto> {
+		const ws = await unwrap(api.PATCH("/v1/workspaces/{ws}", { params: { path: { ws: this.workspace!.id } }, body: patch }));
+		this.#apply(ws);
+		return ws;
+	}
+
+	async archive(): Promise<void> {
+		const ws = await unwrap(api.POST("/v1/workspaces/{ws}/archive", { params: { path: { ws: this.workspace!.id } } }));
+		this.#apply(ws);
+	}
+
+	/** Tries provisioning again after it failed. */
+	async retry(): Promise<void> {
+		if (!this.workspace) return;
+		this.retrying = true;
+		try {
+			this.#apply(await unwrap(api.POST("/v1/workspaces/{ws}/retry", { params: { path: { ws: this.workspace.id } } })));
+		} catch (err) {
+			this.toast(errorText(err), "error");
+		} finally {
+			this.retrying = false;
+		}
+	}
+
+	setView(view: string): void {
+		if (this.view === view) return;
+		this.view = view;
+		this.#presence = { cursor: null, selection: [] };
+		this.#announce();
+	}
+
+	#announce(): void {
+		const id = this.workspace?.id;
+		if (id) hub.sendPresence({ workspaceId: id, view: this.view, ...this.#presence });
+	}
+
+	setSelection(blocks: Block[]): void {
+		this.selection = blocks;
+	}
+
+	/** The canvas page registers itself so the frame can change the selection. Returns the release function. */
+	bindCanvas(binding: CanvasBinding): () => void {
+		this.#canvas = binding;
+		return () => {
+			if (this.#canvas !== binding) return;
+			this.#canvas = null;
+			this.selection = [];
+		};
+	}
+
+	/** A context chip was removed in the chat: that block leaves the canvas selection. */
+	deselect(blockId: string): void {
+		const rest = this.selection.filter((block) => block.id !== blockId);
+		if (this.#canvas) this.#canvas.select(rest.map((block) => block.id));
+		else this.selection = rest;
+	}
+
+	/** Opens the bottom panel on the workspace terminal (null) or a container's. */
+	openTerminal(container: string | null): void {
+		if (!this.canEdit) return this.toast(this.runnerOnline ? "Viewers cannot open a terminal." : "The runner is offline, so there is no terminal.");
+		if (container && !this.terminalTabs.includes(container)) this.terminalTabs = [...this.terminalTabs, container];
+		this.terminalTab = container;
+		this.layout.openPanel("terminal");
+	}
+
+	closeTerminalTab(container: string): void {
+		this.terminalTabs = this.terminalTabs.filter((slug) => slug !== container);
+		if (this.terminalTab === container) this.terminalTab = null;
+	}
+
+	openGit(): void {
+		this.layout.openPanel("git");
+	}
+
+	/** "Ask AI" on blocks: the chat opens with the question started. */
+	askAbout(blockIds: string[]): void {
+		const titles = blockIds.map((id) => this.selection.find((block) => block.id === id)).filter((block): block is Block => !!block).map((block) => this.titleOf(block));
+		this.layout.setRightOpen(true);
+		const draft = titles.length ? `About "${titles.join('", "')}": ` : "About this: ";
+		// The question goes to this person's own chat.
+		const tabs = this.chatTabs;
+		void (tabs.loaded ? Promise.resolve(true) : tabs.load()).then(() => {
+			if (!tabs.mineId) return;
+			tabs.select(tabs.mineId);
+			this.chats.controller(tabs.mineId, tabs.containerId).draft = draft;
+		});
+	}
+
+	/**
+	 * This person just set an agent to work (created a container, pressed Start): the chat opens so they can
+	 * watch it. Once, when they do it: closing the chat while the agent runs keeps it closed, and nothing opens
+	 * for the other people here. Where the chat lies over the page (a small window) it would hide the spec
+	 * being written, so it stays closed there and "Show chat" shows that the agent is working instead.
+	 */
+	showAgentWork(): void {
+		if (this.layout.rightOpen || window.innerWidth < OVERLAY_BELOW) return;
+		this.layout.setRightOpen(true);
+	}
+
+	/** Everyone's chats where the sidebar is: the workspace's, or the open container's. */
+	get chatTabs(): ChatTabs {
+		return this.chats.tabs(this.chatScope?.containerId ?? null);
+	}
+
+	/** The chat the sidebar shows, once the tabs know which. Its composer (draft, context, attachments) lives on the controller. */
+	get chat(): ChatController | null {
+		const tabs = this.chatTabs;
+		return tabs.selectedId ? this.chats.controller(tabs.selectedId, tabs.containerId) : null;
+	}
+
+	/** The container page says which chats go with it; `null` brings the workspace's back. */
+	setChatScope(scope: ChatScope | null): void {
+		if ((scope?.containerId ?? null) === (this.chatScope?.containerId ?? null) && scope?.title === this.chatScope?.title) return;
+		// See the constructor: the tabs exist before anything derives from them.
+		this.chats.tabs(scope?.containerId ?? null);
+		this.chatScope = scope;
+	}
+
+	// ── The canvas host ─────────────────────────────────────────────────
+
+	/** People on the workspace canvas, for cursors and selection outlines. */
+	get canvasPeople(): CanvasPerson[] {
+		return this.people.filter((person) => person.view === CANVAS_VIEW);
+	}
+
+	/** What `CanvasState` is built with. Getters read this session's state, so the canvas follows it. `container` is a slug, or null for the workspace canvas. */
+	readonly #host = (session: WorkspaceSession, container: string | null, snapshot: () => CanvasSnapshot | null): CanvasHost => ({
+		get workspaceId() {
+			return session.#id;
+		},
+		container,
+		get docId() {
+			return container ? docIds.container(session.#id, container) : docIds.workspace(session.#id);
+		},
+		socket: hub,
+		get readOnly() {
+			return session.readOnly || session.lagging;
+		},
+		// The connection is lagging: the canvas says so (and is read-only, see above) until pings are healthy again.
+		get lagging() {
+			return session.lagging;
+		},
+		// The canvas goes read-only on this at once, and reads its document again (see `CanvasState`).
+		get runnerOffline() {
+			return session.workspace !== null && !session.runnerOnline;
+		},
+		get snapshot() {
+			return snapshot();
+		},
+		get user() {
+			return { id: session.user.id, name: session.user.name };
+		},
+		get people() {
+			return container ? session.people.filter((person) => person.view === container) : session.canvasPeople;
+		},
+		sendPresence: (cursor, selection) => {
+			session.#presence = { cursor, selection };
+			session.#announce();
+		},
+		fileUrl: (path, from) => session.fileUrl(path, from ?? container),
+		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
+		toast: (text, tone) => session.toast(text, tone),
+		createSpec: (blocks, whole) => session.createSpec(blocks, whole, container),
+		openContainer: (id, slug) => session.openContainer(id, slug),
+		askAbout: (ids) => session.askAbout(ids),
+		// Blocks whose file waits for a decision between two versions get a CONFLICT badge.
+		get conflicts() {
+			return new Map([...(session.conflicts?.blocksOf(container) ?? new Map()).entries()].map(([blockId, conflict]) => [blockId, { id: conflict.id, path: conflict.path }]));
+		},
+		openConflict: (id) => session.openConflict(id),
+		// The open projects and what each links: the workspace canvas counts its "IN N PROJECTS" badges from these.
+		get projects() {
+			return session.containers.map((item) => ({ id: item.id, slug: item.slug, title: item.title, links: item.links ?? [] }));
+		},
+		loadRepos: () => session.loadRepos(),
+		addRepo: (id, options) => session.addRepo(id, options),
+		get createRepo() {
+			return session.createRepo ?? undefined;
+		},
+		// The branch a repository is read at is chosen on the workspace canvas; a project works in worktrees of its own.
+		loadBranches: container ? undefined : (id) => session.#repos().loadBranches(id),
+		setBranch: container ? undefined : (id, branch) => session.#repos().setBranch(id, branch),
+		selectionChanged: (blocks) => session.setSelection(blocks),
+		attach: (canvas) => session.files.attach(container, canvas),
+		fileDragType: FILE_DRAG_TYPE,
+		dropFile: (payload, at) => session.files.dropped(container, payload, at),
+		openFile: (path) => session.files.showFile(container ? { scope: "container", container } : { scope: "workspace" }, path),
+		linkToContainer: async (id, blockIds) => {
+			const containers = session.containerState;
+			if (!containers || !(await containers.link(id, blockIds))) throw new Error(containers?.error ?? "The blocks could not be linked.");
+			// What the project links now, for the badges: read at once, not when the event about it arrives.
+			await containers.refresh(id);
+		},
+		unlinkFromContainer: async (id, blockId) => {
+			const containers = session.containerState;
+			if (!containers || !(await containers.unlink(id, blockId))) throw new Error(containers?.error ?? "The block could not be unlinked.");
+			await containers.refresh(id);
+		},
+		chatLog: (id) => session.containerState?.chatLog(id) ?? null,
+		// A page's own title, description and picture for a link block. Whatever goes wrong, the block just stays as it is.
+		linkPreview: async (url) => {
+			try {
+				return await unwrap(api.POST("/v1/workspaces/{ws}/link-preview", { params: { path: { ws: session.#id } }, body: { url } }));
+			} catch {
+				return null;
+			}
+		},
+		// "Take into workspace" on a project's own canvas: the runner writes those blocks into the workspace.
+		takeIntoWorkspace: container
+			? async (blockIds) => {
+					const target = session.containerState?.bySlug(container);
+					if (!target) throw new Error("The project is not open.");
+					// The files of blocks made here move into the workspace with them (linked blocks' files are there already).
+					const taken = await session.files.takeBlocks(container, target.id, blockIds);
+					session.conflictsArrived(taken.conflicts);
+				}
+			: undefined,
+		unlinkBlock: container
+			? async (blockId) => {
+					const containers = session.containerState;
+					const target = containers?.bySlug(container);
+					if (!containers || !target || !(await containers.unlink(target.id, blockId))) throw new Error(containers?.error ?? "The block could not be unlinked.");
+				}
+			: undefined,
+	});
+
+	/** The host of the workspace canvas. */
+	readonly canvasHost: CanvasHost = this.#host(this, null, () => this.snapshot);
+
+	/** The host of a container's canvas. `snapshot` supplies the last synced copy while the runner is offline. */
+	containerHost(slug: string, snapshot: () => CanvasSnapshot | null = () => null): CanvasHost {
+		return this.#host(this, slug, snapshot);
+	}
+}
+
+const SESSION = Symbol("yard.workspace-session");
+
+/** Called by the workspace layout. The getter returns the session of the workspace in the URL. */
+export function provideSession(current: () => WorkspaceSession | null): void {
+	setContext(SESSION, current);
+}
+
+/**
+ * The session of the surrounding workspace layout. Pages are rendered once
+ * its workspace is loaded and are recreated when the workspace changes, so
+ * the value can be read once at component setup.
+ */
+export function useSession(): WorkspaceSession {
+	const session = getContext<(() => WorkspaceSession | null) | undefined>(SESSION)?.();
+	if (!session) throw new Error("useSession() must be called under the workspace layout");
+	return session;
+}

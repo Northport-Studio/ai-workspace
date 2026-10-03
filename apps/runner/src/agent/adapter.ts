@@ -1,0 +1,67 @@
+import type { AgentEvent, ToolKind } from "@yard/shared/contract";
+
+export interface TurnRequest {
+	model?: string;
+	effort?: string;
+	/** The CLI's session id from the previous turn. */
+	resume?: string;
+	/** Where the agent's credential directory is, as seen inside the box. Null when none was provided. */
+	credsDir: string | null;
+	/** The person's API key for this provider, when their account is a key rather than a sign-in. */
+	apiKey?: string;
+	/** Directory holding the runner's helper scripts, as seen inside the box. */
+	toolsDir: string;
+}
+
+/**
+ * One agent CLI. The prompt is always written to the process's stdin; the
+ * adapter says how to start it and how to read what it prints.
+ */
+export interface AgentAdapter {
+	argv(request: TurnRequest): string[];
+	env(request: TurnRequest): Record<string, string>;
+	/** Turns one line of the CLI's stdout into events. Must never throw on unexpected input. */
+	parse(line: string, state: ParseState): AgentEvent[];
+	/** True when stderr or an error message means "the account needs signing in again". */
+	isAuthError(text: string): boolean;
+}
+
+/** Scratch space an adapter keeps between lines of one turn. */
+export interface ParseState {
+	/** Tool call id → what was announced at its start, to label its end. */
+	tools: Map<string, { kind: ToolKind; label: string }>;
+	/** Whether text deltas were streamed for the current message (so the full message is not emitted twice). */
+	streamed: boolean;
+	sawResult: boolean;
+}
+
+export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false });
+
+export function safeJson(line: string): Record<string, unknown> | null {
+	const trimmed = line.trim();
+	if (!trimmed.startsWith("{")) return null;
+	try {
+		const value = JSON.parse(trimmed);
+		return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+	} catch {
+		return null;
+	}
+}
+
+const short = (text: string, max = 80) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const base = (path: unknown) => (typeof path === "string" ? (path.split("/").pop() ?? path) : "");
+
+/** A human label for a tool call, shared by the adapters whose tools look alike. */
+export function describeTool(name: string, input: Record<string, unknown> | undefined): { kind: ToolKind; label: string; detail?: string } {
+	const i = input ?? {};
+	const n = name.toLowerCase();
+	if (n === "read" || n === "notebookread") return { kind: "read", label: `Read ${base(i.file_path ?? i.path)}`, detail: String(i.file_path ?? i.path ?? "") };
+	if (n === "write") return { kind: "edit", label: `Wrote ${base(i.file_path ?? i.path)}`, detail: String(i.file_path ?? i.path ?? "") };
+	if (n === "edit" || n === "multiedit" || n === "notebookedit" || n === "apply_patch") return { kind: "edit", label: `Edited ${base(i.file_path ?? i.path)}`, detail: String(i.file_path ?? i.path ?? "") };
+	if (n === "bash" || n === "shell" || n === "command_execution") return { kind: "run", label: `Ran ${short(String(i.command ?? i.cmd ?? ""), 60)}`, detail: String(i.command ?? i.cmd ?? "") };
+	if (n === "grep" || n === "glob" || n === "websearch" || n === "search") return { kind: "search", label: `Searched ${short(String(i.pattern ?? i.query ?? ""), 50)}` };
+	if (n === "todowrite" || n === "update_plan") return { kind: "other", label: "Updated the plan" };
+	if (n === "webfetch") return { kind: "read", label: `Fetched ${short(String(i.url ?? ""), 60)}` };
+	if (n === "task" || n === "agent") return { kind: "other", label: `Delegated: ${short(String(i.description ?? ""), 60)}` };
+	return { kind: "other", label: name };
+}

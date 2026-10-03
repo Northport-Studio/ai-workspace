@@ -1,0 +1,201 @@
+import { z } from "zod";
+import { OrgRole, WorkspaceOrgAccess, WorkspaceRole } from "../roles.ts";
+import { Email } from "./auth.ts";
+import { RunnerKind } from "./runner.ts";
+
+/** Ceilings for each container of a workspace: CPU cores and memory. Null means no limit. Storage is reported, not capped. */
+export const WorkspaceLimits = z
+	.object({ cpus: z.number().min(0.25).max(256).nullable(), memoryMb: z.number().int().min(256).max(4_194_304).nullable() })
+	.meta({ id: "WorkspaceLimits" });
+export type WorkspaceLimits = z.infer<typeof WorkspaceLimits>;
+
+export const WorkspaceStatus = z.enum(["provisioning", "ready", "error", "archived"]);
+export type WorkspaceStatus = z.infer<typeof WorkspaceStatus>;
+
+export const WorkspaceRunner = z.object({ id: z.string(), name: z.string(), kind: RunnerKind, online: z.boolean(), gpu: z.boolean() }).meta({ id: "WorkspaceRunner" });
+
+export const Workspace = z
+	.object({
+		id: z.string(),
+		orgId: z.string(),
+		slug: z.string(),
+		name: z.string(),
+		status: WorkspaceStatus,
+		/** Why provisioning failed, when `status` is `error`. On a `ready` workspace: why the last move to another runner did not happen. */
+		error: z.string().nullable(),
+		runner: WorkspaceRunner.nullable(),
+		/** The caller's role here, after org role, explicit membership and org-wide access are combined. */
+		role: WorkspaceRole,
+		orgAccess: WorkspaceOrgAccess,
+		defaultAgent: z.string().nullable(),
+		defaultModel: z.string().nullable(),
+		defaultEffort: z.string().nullable(),
+		useGpu: z.boolean(),
+		deleteWorktreesWhenDone: z.boolean(),
+		limits: WorkspaceLimits,
+		historyRemote: z.string().nullable(),
+		blockCount: z.number().int(),
+		repoCount: z.number().int(),
+		containerCount: z.number().int(),
+		agentWorking: z.boolean(),
+		/** Latest history commit. */
+		head: z.string().nullable(),
+		lastSyncedAt: z.string().nullable(),
+		/**
+		 * The organization has a storage bucket this workspace is mirrored to. Without one the runner holds the
+		 * only copy: while it is offline nothing can be shown (no canvas copy, no images or files) or moved.
+		 */
+		storageConnected: z.boolean(),
+		archivedAt: z.string().nullable(),
+		updatedAt: z.string(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "Workspace" });
+export type Workspace = z.infer<typeof Workspace>;
+
+export const CreateWorkspaceBody = z.object({ name: z.string().trim().min(1).max(60), runnerId: z.string(), useGpu: z.boolean().optional() }).meta({ id: "CreateWorkspaceBody" });
+
+export const UpdateWorkspaceBody = z
+	.object({
+		name: z.string().trim().min(1).max(60),
+		/** Moves the workspace to another runner. */
+		runnerId: z.string(),
+		orgAccess: WorkspaceOrgAccess,
+		defaultAgent: z.string().max(40).nullable(),
+		defaultModel: z.string().max(80).nullable(),
+		defaultEffort: z.string().max(20).nullable(),
+		useGpu: z.boolean(),
+		deleteWorktreesWhenDone: z.boolean(),
+		limits: WorkspaceLimits,
+		/** Push every canvas commit of this workspace to this https git remote; null turns it off. */
+		historyRemote: z.string().trim().max(300).nullable(),
+	})
+	.partial()
+	.meta({ id: "UpdateWorkspaceBody" });
+
+export const ShareMember = z
+	.object({
+		userId: z.string(),
+		name: z.string(),
+		email: z.string(),
+		orgRole: OrgRole,
+		/** Effective role on this workspace, or null when they have no access. */
+		role: WorkspaceRole.nullable(),
+		/** Set when the role comes from an explicit grant rather than org-wide access. */
+		explicit: z.boolean(),
+	})
+	.meta({ id: "ShareMember" });
+export type ShareMember = z.infer<typeof ShareMember>;
+
+export const Share = z.object({ orgName: z.string(), orgAccess: WorkspaceOrgAccess, members: z.array(ShareMember) }).meta({ id: "Share" });
+export const SetShareRoleBody = z.object({ role: z.enum(["editor", "viewer"]).nullable() }).meta({ id: "SetShareRoleBody" });
+export const ShareInviteBody = z.object({ email: Email, role: z.enum(["editor", "viewer"]).default("editor") }).meta({ id: "ShareInviteBody" });
+export const ShareInviteResult = z
+	.object({
+		/** `granted`: an existing member now has the role. `invited`: an invite was sent. */
+		outcome: z.enum(["granted", "invited"]),
+		url: z.string().nullable(),
+	})
+	.meta({ id: "ShareInviteResult" });
+
+export const HistoryCommit = z.object({ sha: z.string(), short: z.string(), message: z.string(), author: z.string(), date: z.string(), isHead: z.boolean() }).meta({ id: "HistoryCommit" });
+export const History = z.object({ head: z.string().nullable(), dirty: z.array(z.string()), commits: z.array(HistoryCommit) }).meta({ id: "History" });
+export const SaveHistoryBody = z.object({ message: z.string().max(200).optional(), container: z.string().optional() }).meta({ id: "SaveHistoryBody" });
+export const HistoryResult = z.object({ sha: z.string().nullable() }).meta({ id: "HistoryResult" });
+
+export const CreateUploadBody = z
+	.object({
+		name: z.string().min(1).max(200),
+		size: z.number().int().min(0),
+		contentType: z.string().max(120).default("application/octet-stream"),
+		container: z.string().optional(),
+		/** `uploads` for canvas files, `attachments` for files attached to a chat message or a spec request. */
+		purpose: z.enum(["uploads", "attachments"]).default("uploads"),
+	})
+	.meta({ id: "CreateUploadBody" });
+
+export const UploadTicket = z
+	.object({
+		id: z.string(),
+		/** `bucket`: PUT the bytes to `url` (a signed bucket URL). `relay`: PUT them to `url` on the API, which passes them to the runner. */
+		mode: z.enum(["bucket", "relay"]),
+		url: z.string(),
+		/** Where the file will be inside the workspace. */
+		path: z.string(),
+	})
+	.meta({ id: "UploadTicket" });
+export const UploadResult = z.object({ path: z.string(), size: z.number() }).meta({ id: "UploadResult" });
+
+export const Terminal = z.object({ id: z.string(), container: z.string().nullable(), title: z.string() }).meta({ id: "Terminal" });
+export const CreateTerminalBody = z.object({ container: z.string().optional() }).meta({ id: "CreateTerminalBody" });
+
+const BoxUsage = z.object({
+	/** Project slug; null for the workspace's own container. */
+	container: z.string().nullable(),
+	running: z.boolean(),
+	cpuPercent: z.number().nullable(),
+	memBytes: z.number().nullable(),
+	memLimitBytes: z.number().nullable(),
+	netRxBytes: z.number().nullable(),
+	netTxBytes: z.number().nullable(),
+	pids: z.number().nullable(),
+});
+/** What a workspace is using right now. `supported` is false on a runner without containers, where only the disk numbers are real. */
+export const WorkspaceUsage = z
+	.object({
+		supported: z.boolean(),
+		measuredAt: z.string(),
+		boxes: z.array(BoxUsage),
+		gpu: z.array(z.object({ name: z.string(), utilPercent: z.number(), memUsedBytes: z.number(), memTotalBytes: z.number() })),
+		disk: z.object({ totalBytes: z.number(), workspaceBytes: z.number(), reposBytes: z.number(), archivedBytes: z.number(), projects: z.array(z.object({ slug: z.string(), bytes: z.number() })), /** Closed projects, in the archive. */ archived: z.array(z.object({ slug: z.string(), bytes: z.number() })) }),
+		limits: WorkspaceLimits,
+	})
+	.meta({ id: "WorkspaceUsage" });
+export type WorkspaceUsage = z.infer<typeof WorkspaceUsage>;
+
+export const UnarchiveBody = z.object({ runnerId: z.string().optional() }).meta({ id: "UnarchiveBody" });
+
+/** Everything an organization's workspaces use, from the runners that are online. */
+export const OrgUsage = z
+	.object({
+		measuredAt: z.string(),
+		totals: z.object({ runnersOnline: z.number().int(), containersRunning: z.number().int(), cpuPercent: z.number(), memBytes: z.number(), diskBytes: z.number() }),
+		workspaces: z.array(
+			z.object({
+				id: z.string(),
+				name: z.string(),
+				slug: z.string(),
+				runner: z.object({ id: z.string(), name: z.string(), online: z.boolean() }).nullable(),
+				usage: WorkspaceUsage.nullable(),
+				error: z.string().nullable(),
+			}),
+		),
+	})
+	.meta({ id: "OrgUsage" });
+
+export const ProcessList = z
+	.object({
+		supported: z.boolean(),
+		processes: z.array(z.object({ pid: z.number().int(), user: z.string(), elapsed: z.string(), rssBytes: z.number(), command: z.string() })),
+	})
+	.meta({ id: "ProcessList" });
+export const KillProcessBody = z.object({ container: z.string().optional(), pid: z.number().int().min(2) }).meta({ id: "KillProcessBody" });
+
+export const LinkPreviewBody = z.object({ url: z.string().url().max(2000) }).meta({ id: "LinkPreviewBody" });
+export const LinkPreview = z
+	.object({
+		url: z.string(),
+		title: z.string().nullable(),
+		description: z.string().nullable(),
+		image: z.string().nullable(),
+		site: z.string().nullable(),
+		/** Whether the page's headers (`X-Frame-Options`, `frame-ancestors`) let other sites show it in a frame. Unknown when missing. */
+		frameable: z.boolean().optional(),
+	})
+	.meta({ id: "LinkPreview" });
+
+export const SnapshotLink = z.object({ url: z.string().nullable(), lastSyncedAt: z.string().nullable() }).meta({ id: "SnapshotLink" });
+
+/** Upload limits, enforced by the API and mirrored by the client. */
+export const UPLOAD_MAX_BYTES = 200 * 1024 * 1024;
+export const UPLOAD_RELAY_MAX_BYTES = 25 * 1024 * 1024;

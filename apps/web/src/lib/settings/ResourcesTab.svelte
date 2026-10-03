@@ -1,0 +1,110 @@
+<script lang="ts">
+	/* Resources: what the containers use right now, where the disk goes, and the limits each container gets. */
+	import { untrack } from "svelte";
+	import { Banner, Button, EmptyState, LimitField, Meter, SettingsSection, Sparkline, StackedBar, StatTile, UsageRow, type LimitPreset } from "@yard/shared/ui";
+	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
+	import { bytes, cores, percent } from "./format.ts";
+	import type { ResourcesState } from "./resources.svelte.ts";
+	import type { RunnerSettings } from "./runner.svelte.ts";
+
+	interface Props {
+		session: WorkspaceSession;
+		resources: ResourcesState;
+		runner: RunnerSettings;
+	}
+
+	let { session, resources, runner }: Props = $props();
+
+	// Read while this tab is on screen; the model stops by itself when the window is hidden or the runner is away.
+	$effect(() => untrack(() => resources.watch()));
+
+	const usage = $derived(resources.usage);
+	const stale = $derived(resources.stale);
+	const machine = $derived(runner.current?.capabilities ?? null);
+	const maxCpus = $derived(machine?.cpus ?? 64);
+	const maxGb = $derived(machine ? Math.max(1, Math.floor(machine.memBytes / 2 ** 30)) : 512);
+
+	const CPU_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "No limit" }, ...[1, 2, 4, 8, 16].filter((n) => n <= maxCpus).map((n) => ({ value: n, label: String(n) }))]);
+	const MEMORY_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "No limit" }, ...[2, 4, 8, 16, 32, 64].filter((n) => n <= maxGb).map((n) => ({ value: n, label: `${n} GB` }))]);
+</script>
+
+<SettingsSection title="Usage" description="What this workspace's containers use right now, measured on its runner.">
+	{#snippet aside()}
+		{#if usage}<span class="font-mono text-[10.5px]" data-usage-measured>{stale ? `last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "live · every 5 s" : "disk only · every 30 s"}</span>{/if}
+	{/snippet}
+
+	{#if !resources.live}
+		<Banner tone="amber">{session.ready ? "The runner is offline, so nothing can be measured. The numbers come back with it." : "The workspace is not set up yet, so there is nothing to measure."}{#if stale}&nbsp;What you see is the last reading.{/if}</Banner>
+	{/if}
+	{#if resources.error && !usage}<Banner tone="red">{resources.error}</Banner>{/if}
+
+	{#if usage}
+		<div data-usage={usage.supported ? "supported" : "unsupported"} data-stale={stale || undefined} class="flex min-w-0 flex-col gap-[10px]">
+			{#if usage.supported}
+				<div class="grid grid-cols-2 gap-[8px] min-[720px]:grid-cols-4">
+					<StatTile label="CPU" value={resources.cpu.value} detail={resources.cpu.detail} {stale}>
+						{#snippet trend()}<Sparkline points={resources.cpuHistory} label="CPU over the last two minutes" format={(value) => cores(Number(value.toFixed(1)))} width={54} {stale} />{/snippet}
+					</StatTile>
+					<StatTile label="Memory" value={resources.memory.value} detail={resources.memory.detail} {stale}>
+						{#snippet trend()}<Sparkline points={resources.memoryHistory} label="Memory over the last two minutes" format={bytes} width={54} {stale} />{/snippet}
+					</StatTile>
+					<StatTile label="Network" value={resources.network.value} detail={resources.network.detail} {stale} />
+					<StatTile label="Storage" value={bytes(usage.disk.totalBytes)} detail="reported, not limited" {stale} />
+				</div>
+				{#each usage.gpu as gpu (gpu.name)}
+					<div data-usage-gpu>
+						<StatTile label={`GPU · ${gpu.name.replace(/^NVIDIA\s+(GeForce\s+)?/i, "")}`} value={percent(gpu.utilPercent)} detail={`${bytes(gpu.memUsedBytes)} of ${bytes(gpu.memTotalBytes)} video memory`} {stale}>
+							<Meter label="GPU memory" value={gpu.memTotalBytes ? gpu.memUsedBytes / gpu.memTotalBytes : null} {stale} />
+						</StatTile>
+					</div>
+				{/each}
+				<div class="flex min-w-0 flex-col gap-[6px]" data-usage-boxes>
+					{#each resources.boxes as box (box.key)}
+						<div data-usage-box={box.key || "workspace"}>
+							<UsageRow name={box.name} kind={box.kind} running={box.running} cpu={box.cpu} cpuText={box.cpuText} memory={box.memory} memoryText={box.memoryText} network={box.network} processes={box.processes} {stale} />
+						</div>
+					{/each}
+				</div>
+			{:else}
+				<EmptyState title="CPU, memory and network are not measured here">
+					<span data-usage-unsupported>This runner works in direct mode: the workspace runs on the machine itself, without containers around it, so there is nothing to measure or cap per workspace. Storage is still reported below.</span>
+				</EmptyState>
+			{/if}
+		</div>
+	{:else if resources.loading}
+		<div class="grid grid-cols-2 gap-[8px] min-[720px]:grid-cols-4">
+			{#each { length: 4 }, i (i)}<div class="h-[78px] rounded-[10px] border border-line bg-surface" aria-hidden="true"></div>{/each}
+		</div>
+	{/if}
+</SettingsSection>
+
+{#if usage}
+	<SettingsSection title="Storage" description="Where this workspace's disk space goes. Storage is reported, not limited: it cannot be capped yet.">
+		{#snippet aside()}<span class="font-mono text-[11px] text-fg-3" data-storage-total>{bytes(usage.disk.totalBytes)}</span>{/snippet}
+		<div data-storage>
+			<StackedBar label="Storage by owner" segments={resources.storage} {stale} />
+		</div>
+	</SettingsSection>
+{/if}
+
+<SettingsSection
+	title="Limits"
+	description="Each container of this workspace gets at most this much; work beyond it slows down or is stopped by the kernel, the rest of the machine is unaffected. Containers restart to apply it."
+>
+	<div class="flex min-w-0 flex-col gap-[12px] rounded-[10px] border border-line px-[12px] py-[12px]" data-limits>
+		<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={maxCpus} value={resources.cpus} presets={CPU_PRESETS} hint={machine ? `Beyond its share a container is slowed down, not stopped. This runner has ${cores(machine.cpus)}.` : "Beyond its share a container is slowed down, not stopped."} disabled={!resources.canLimit} onchange={(value) => (resources.cpus = value)} />
+		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={maxGb} value={resources.memoryGb} presets={MEMORY_PRESETS} hint={machine ? `A process that needs more is stopped by the kernel. This runner has ${bytes(machine.memBytes)}.` : "A process that needs more is stopped by the kernel."} disabled={!resources.canLimit} onchange={(value) => (resources.memoryGb = value)} />
+		<p class="m-0 text-[11.5px] leading-[1.5] text-fg-5" data-limits-note>
+			Storage cannot be capped yet: it is reported above, not limited. The GPU is all or nothing: switch it on the Runner tab.
+			{#if !session.isOwner}Organization owners and admins set limits.{:else if !resources.live}Limits can be changed when the runner is online.{:else if usage && !usage.supported}This runner works without containers, so limits have no effect on it.{/if}
+		</p>
+		{#if resources.limitsError}<Banner tone="red">{resources.limitsError}</Banner>{/if}
+		{#if session.isOwner}
+			<div class="flex items-center justify-end gap-[8px]">
+				{#if resources.limitsDirty}<Button variant="ghost" size="sm" disabled={resources.savingLimits} onclick={() => resources.resetLimits()}>Reset</Button>{/if}
+				<Button variant="soft" size="sm" disabled={!resources.limitsDirty || !resources.canLimit} loading={resources.savingLimits} onclick={() => resources.saveLimits()}>Apply limits</Button>
+			</div>
+		{/if}
+	</div>
+</SettingsSection>

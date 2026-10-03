@@ -1,0 +1,1 @@
+ALTER TABLE "agent_account" ADD COLUMN "auth" text DEFAULT 'login' NOT NULL;

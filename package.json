@@ -1,0 +1,38 @@
+{
+  "name": "yard",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "bun": ">=1.3.5"
+  },
+  "scripts": {
+    "dev": "bun run scripts/dev.ts",
+    "dev:api": "bun --filter @yard/api dev",
+    "dev:web": "bun --filter @yard/web dev",
+    "dev:runner": "bun --filter @yard/runner dev",
+    "build:web": "bun --filter @yard/web build",
+    "build:runner": "bun run scripts/build-runner.ts",
+    "typecheck": "bun --filter '*' typecheck && tsc --noEmit -p e2e",
+    "test": "bun --filter '*' test && bun test ./scripts",
+    "check": "bun run typecheck && bun run test && bun run check:codegen && bun run check:docs && bun run check:catalog",
+    "check:docs": "bun run scripts/check-docs.ts",
+    "check:codegen": "bun run packages/shared/scripts/codegen.ts --check",
+    "codegen": "bun run packages/shared/scripts/codegen.ts",
+    "db:generate": "bun --filter @yard/api db:generate",
+    "db:migrate": "bun --filter @yard/api db:migrate",
+    "check:catalog": "bun run scripts/check-catalog.ts",
+    "capture": "bun apps/web/scripts/capture.ts",
+    "demo": "bun apps/web/scripts/demo.ts",
+    "e2e": "bun test ./e2e --timeout 180000",
+    "e2e:changed": "bun run scripts/e2e-changed.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,17 @@
+# Keep local state and installs out of image builds: the Dockerfiles copy
+# whole app directories, which would otherwise take these with them.
+.git
+.context
+test-results
+**/node_modules
+**/.data
+**/build
+**/.svelte-kit
+**/dist
+**/*.log
+.env
+.env.*
+!.env.example
+deploy/.env
+deploy/master.key
+master.key

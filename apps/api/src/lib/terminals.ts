@@ -1,0 +1,28 @@
+export interface TerminalRecord {
+	id: string;
+	workspaceId: string;
+	container: string | null;
+	runnerId: string;
+	title: string;
+	/** What the prompt shows: who opened it and the workspace it is in. */
+	user?: string;
+	host?: string;
+}
+
+/** Open terminals, by id. The PTY itself lives on the runner; this is who may attach to it. */
+export class Terminals {
+	private readonly byId = new Map<string, TerminalRecord>();
+
+	add(record: TerminalRecord): void {
+		this.byId.set(record.id, record);
+	}
+	get(id: string): TerminalRecord | undefined {
+		return this.byId.get(id);
+	}
+	remove(id: string): void {
+		this.byId.delete(id);
+	}
+	forWorkspace(workspaceId: string): TerminalRecord[] {
+		return [...this.byId.values()].filter((t) => t.workspaceId === workspaceId);
+	}
+}

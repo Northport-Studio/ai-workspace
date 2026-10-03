@@ -1,0 +1,157 @@
+import { z } from "zod";
+import { FileConflict } from "./conflict.ts";
+
+export const GithubInstallation = z
+	.object({ id: z.string(), installationId: z.number().int(), accountLogin: z.string(), accountType: z.string(), suspended: z.boolean() })
+	.meta({ id: "GithubInstallation" });
+
+export const GithubIdentity = z
+	.object({
+		connected: z.boolean(),
+		login: z.string().nullable(),
+		name: z.string().nullable(),
+		/** Email used as the git author for this person's commits. */
+		email: z.string().nullable(),
+		/** `app`: connected through the GitHub App. `pat`: a personal access token. */
+		kind: z.enum(["app", "pat"]).nullable(),
+		/** Connected, but the stored token cannot be used (expired, or sealed with another server key): connect again. */
+		usable: z.boolean(),
+	})
+	.meta({ id: "GithubIdentity" });
+export type GithubIdentity = z.infer<typeof GithubIdentity>;
+
+export const OrgGithub = z
+	.object({
+		/** Whether this Yard instance has a GitHub App set up at all. */
+		configured: z.boolean(),
+		appSlug: z.string().nullable(),
+		installations: z.array(GithubInstallation),
+		me: GithubIdentity,
+	})
+	.meta({ id: "OrgGithub" });
+
+export const InstallUrl = z.object({ url: z.string() }).meta({ id: "InstallUrl" });
+export const SetPatBody = z.object({ token: z.string().trim().min(20).max(300) }).meta({ id: "SetPatBody" });
+
+export const GithubRepo = z
+	.object({
+		fullName: z.string(),
+		description: z.string().nullable(),
+		private: z.boolean(),
+		defaultBranch: z.string(),
+		/** Already connected to this organization. */
+		connected: z.boolean(),
+	})
+	.meta({ id: "GithubRepo" });
+
+export const Repo = z
+	.object({
+		id: z.string(),
+		/** Directory name under `~/repos` and in worktree paths. */
+		slug: z.string(),
+		fullName: z.string(),
+		description: z.string().nullable(),
+		private: z.boolean(),
+		defaultBranch: z.string(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "Repo" });
+export type Repo = z.infer<typeof Repo>;
+
+export const ConnectRepoBody = z.object({ fullName: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, "Use owner/name") }).meta({ id: "ConnectRepoBody" });
+export const CreateRepoBody = z
+	.object({
+		name: z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/, "Use letters, numbers, dashes, dots and underscores"),
+		private: z.boolean().default(true),
+		/** GitHub account to create it under; defaults to the org's first installation. */
+		owner: z.string().optional(),
+	})
+	.meta({ id: "CreateRepoBody" });
+
+export const WorkspaceRepo = z
+	.object({
+		repo: Repo,
+		status: z.enum(["cloning", "ready", "error"]),
+		error: z.string().nullable(),
+		head: z.string().nullable(),
+		/** The branch this workspace reads it at and starts projects from. */
+		branch: z.string(),
+	})
+	.meta({ id: "WorkspaceRepo" });
+export const RepoBranches = z.object({ branches: z.array(z.string()), current: z.string() }).meta({ id: "RepoBranches" });
+export const SetRepoBranchBody = z.object({ branch: z.string().min(1).max(200) }).meta({ id: "SetRepoBranchBody" });
+export type WorkspaceRepo = z.infer<typeof WorkspaceRepo>;
+
+export const MountRepoBody = z.object({ repoId: z.string() }).meta({ id: "MountRepoBody" });
+
+/** Which files a request is about: a container's own files, one of its worktrees, a repo's reference clone, or the workspace. */
+export const FsQuery = z.object({
+	scope: z.enum(["workspace", "container", "worktree", "repo"]),
+	container: z.string().optional(),
+	repo: z.string().optional(),
+});
+export type FsQuery = z.infer<typeof FsQuery>;
+
+/** Copies or moves a file or a directory from one root to another: out of a task into the workspace, or back. */
+export const TransferBody = z
+	.object({
+		from: FsQuery.extend({ path: z.string().min(1).max(1000) }),
+		to: FsQuery,
+		/** Directory under the destination root to put it in. Default: `uploads`. */
+		dir: z.string().max(400).optional(),
+		move: z.boolean().default(false),
+	})
+	.meta({ id: "TransferBody" });
+export const TransferResult = z
+	.object({
+		path: z.string(),
+		files: z.number().int(),
+		/** A file that came from the workspace went back to its own name: merged with the workspace's changes (1), or a conflict. */
+		merged: z.number().int().optional(),
+		conflicts: z.array(FileConflict).optional(),
+	})
+	.meta({ id: "TransferResult" });
+
+export const FileList = z.object({ files: z.array(z.string()), truncated: z.boolean() }).meta({ id: "FileList" });
+export const FileContent = z
+	.object({ path: z.string(), content: z.string(), binary: z.boolean(), size: z.number(), truncated: z.boolean() })
+	.meta({ id: "FileContent" });
+export const WriteFileBody = z
+	.object({
+		content: z.string().max(2 * 1024 * 1024),
+		/** The text the editor loaded. When the file changed since, the two are merged instead of the file being overwritten. */
+		base: z.string().max(2 * 1024 * 1024).optional(),
+	})
+	.meta({ id: "WriteFileBody" });
+export const GrepResult = z
+	.object({ matches: z.array(z.object({ path: z.string(), line: z.number().int(), text: z.string() })), truncated: z.boolean() })
+	.meta({ id: "GrepResult" });
+
+export const GitStatusDto = z
+	.object({
+		branch: z.string().nullable(),
+		head: z.string().nullable(),
+		dirty: z.number().int(),
+		ahead: z.number().int(),
+		behind: z.number().int(),
+		upstream: z.string().nullable(),
+		additions: z.number().int(),
+		deletions: z.number().int(),
+	})
+	.meta({ id: "GitStatus" });
+
+export const GitCommitDto = z.object({ sha: z.string(), short: z.string(), message: z.string(), author: z.string(), email: z.string(), date: z.string() }).meta({ id: "GitCommit" });
+export const GitFileChangeDto = z
+	.object({ path: z.string(), status: z.enum(["A", "M", "D", "R", "U"]), additions: z.number().int(), deletions: z.number().int(), binary: z.boolean() })
+	.meta({ id: "GitFileChange" });
+export const GitDiff = z.object({ diff: z.string(), truncated: z.boolean() }).meta({ id: "GitDiff" });
+export const CommitBody = z.object({ message: z.string().trim().min(1).max(500) }).meta({ id: "CommitBody" });
+export const DiscardBody = z.object({ paths: z.array(z.string()).max(500) }).meta({ id: "DiscardBody" });
+
+export const PullRequest = z
+	.object({ number: z.number().int(), url: z.string(), title: z.string(), state: z.enum(["open", "closed", "merged"]), draft: z.boolean() })
+	.meta({ id: "PullRequest" });
+export type PullRequest = z.infer<typeof PullRequest>;
+export const PullRequestState = z.object({ pr: PullRequest.nullable(), pushed: z.boolean() }).meta({ id: "PullRequestState" });
+export const OpenPrBody = z.object({ title: z.string().trim().min(1).max(200), body: z.string().max(20000).default("") }).meta({ id: "OpenPrBody" });
+export const MergePrBody = z.object({ method: z.enum(["merge", "squash", "rebase"]).default("squash") }).meta({ id: "MergePrBody" });

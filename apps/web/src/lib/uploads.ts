@@ -1,0 +1,47 @@
+import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+
+export interface UploadOptions {
+	/** Container slug, when the file belongs to a container rather than the workspace. */
+	container?: string;
+	/** `uploads` for canvas files, `attachments` for files attached to a chat message or a spec request. */
+	purpose?: "uploads" | "attachments";
+	/** 0–1 while the bytes are in flight. */
+	onProgress?: (fraction: number) => void;
+}
+
+export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
+
+function put(url: string, file: File, withCredentials: boolean, onProgress?: (fraction: number) => void): Promise<void> {
+	// XMLHttpRequest, because fetch cannot report upload progress.
+	return new Promise((resolve, reject) => {
+		const xhr = new XMLHttpRequest();
+		xhr.open("PUT", url);
+		xhr.withCredentials = withCredentials;
+		xhr.upload.onprogress = (event) => {
+			if (event.lengthComputable) onProgress?.(event.loaded / event.total);
+		};
+		xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new ApiRequestError(xhr.status, "upload_failed", `The upload failed (${xhr.status}).`)));
+		xhr.onerror = () => reject(new ApiRequestError(0, "network", "The upload was interrupted."));
+		xhr.send(file);
+	});
+}
+
+/**
+ * Puts a file into a workspace. With a storage bucket the browser uploads
+ * straight to it through a signed URL and the runner then pulls the file in;
+ * without one the bytes are relayed through the API. Returns the file's path
+ * inside the workspace.
+ */
+export async function uploadFile(workspaceId: string, file: File, options: UploadOptions = {}): Promise<{ path: string; size: number }> {
+	if (file.size > MAX_UPLOAD_BYTES) throw new ApiRequestError(413, "too_large", "Files can be at most 200 MB.");
+	const ticket = await unwrap(
+		api.POST("/v1/workspaces/{ws}/uploads", {
+			params: { path: { ws: workspaceId } },
+			body: { name: file.name || "file", size: file.size, contentType: file.type || "application/octet-stream", container: options.container, purpose: options.purpose ?? "uploads" },
+		}),
+	);
+	await put(ticket.url, file, ticket.mode === "relay", options.onProgress);
+	options.onProgress?.(1);
+	if (ticket.mode === "relay") return { path: ticket.path, size: file.size };
+	return unwrap(api.POST("/v1/workspaces/{ws}/uploads/{id}/complete", { params: { path: { ws: workspaceId, id: ticket.id } } }));
+}

@@ -1,0 +1,262 @@
+/*
+ * What the cards under an agent's reply do: send a suggestion to the people who build Yard, or lead to where the
+ * missing piece is connected (and say so once it is). Also the card a person without an agent account sees when
+ * a message is refused, and the send it asks about once an agent is connected.
+ */
+import type { components } from "@yard/shared/client";
+import { api, unwrap } from "#lib/api.ts";
+import type { AgentAccountsState, AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
+import { GithubState } from "#lib/state/github.svelte.ts";
+import { errorText } from "#lib/state/nav.ts";
+import type { AgentChoice, ChatController, ChatMessageDto } from "./chat.svelte.ts";
+
+export type ChatAction = ChatMessageDto["actions"][number];
+export type ConnectAction = Extract<ChatAction, { kind: "connect" }>;
+export type ConnectTarget = ConnectAction["target"];
+type OrgStorage = components["schemas"]["OrgStorage"];
+
+/** What the chat's cards need from the workspace they are in. Functions: the workspace loads after the sidebar is made. */
+export interface ChatActionsHost {
+	workspaceId(): string;
+	orgId(): string | null;
+	orgSlug(): string;
+	runnerOnline(): boolean;
+	/** The person's agent accounts (the chat's model picker reads the same ones). */
+	accounts: AgentAccountsState;
+}
+
+/** A suggestion as the person is editing it. */
+export interface FeedbackDraft {
+	title: string;
+	body: string;
+}
+
+const SENT_KEY = "yard:feedback-sent";
+/** Agents in the order the connect card offers them; any other agent the catalog has comes after. */
+const AGENT_ORDER = ["claude", "codex", "cursor"];
+
+/** The key of one action of one message: `<message id>:<index>`. */
+export const actionKey = (messageId: string, index: number) => `${messageId}:${index}`;
+
+/** Where each kind of connection is set up, or null when it is done right in the chat (agents) or has no page yet. */
+export function connectHref(target: ConnectTarget, orgSlug: string): string | null {
+	if (target === "github") return "/account#github";
+	if (target === "storage") return `/${orgSlug}/settings/storage`;
+	if (target === "runner") return `/${orgSlug}/runners`;
+	// Agents are added right in the chat; integrations (Luma, …) have no settings page yet.
+	return null;
+}
+
+/** The button of a connect card, in the words of its target. */
+export function connectLabel(action: ConnectAction): string {
+	if (action.label.trim()) return action.label.trim();
+	return action.target === "agent" ? "Connect an agent" : action.target === "github" ? "Connect GitHub" : action.target === "storage" ? "Set up storage" : action.target === "runner" ? "Register a runner" : `Connect ${integrationName(action.integration)}`;
+}
+
+/** `luma` → `Luma`, `luma.ai` → `Luma.ai`. */
+export function integrationName(id: string | undefined): string {
+	const name = (id ?? "").trim();
+	return name ? name[0]!.toUpperCase() + name.slice(1) : "it";
+}
+
+function readSent(): Record<string, string> {
+	try {
+		const raw = JSON.parse(localStorage.getItem(SENT_KEY) ?? "{}") as unknown;
+		return raw && typeof raw === "object" ? (raw as Record<string, string>) : {};
+	} catch {
+		return {};
+	}
+}
+
+/**
+ * The state of the action cards in one chat sidebar. Connection facts are read the first time a card asks for them,
+ * and again when asked to (`refresh`), e.g. when the person comes back to the tab after connecting something.
+ */
+export class ChatActionsState {
+	/** Edited suggestions, by action key. A card that is not here shows what the agent wrote. */
+	drafts = $state.raw<Record<string, FeedbackDraft>>({});
+	/** Offers turned into the suggestion form ("Not available yet — suggest it"), by action key. */
+	suggesting = $state.raw<Record<string, boolean>>({});
+	/** The action key whose suggestion is being sent. */
+	sending = $state<string | null>(null);
+	/** Why a suggestion was not sent, by action key. */
+	errors = $state.raw<Record<string, string>>({});
+	/** Suggestions sent from this browser: action key → feedback id. The message also counts them (`feedbackSent`). */
+	sent = $state.raw<Record<string, string>>(readSent());
+
+	/** The organization's storage, once read; null while unknown (not read yet, or not readable by this person). */
+	storage = $state.raw<OrgStorage | null>(null);
+	readonly github = new GithubState();
+	/** The agent the person just started connecting from a card: once it is signed in, the chat uses it. */
+	connecting = $state<AgentProvider | null>(null);
+	/** The "Use an API key" button whose menu of agents is open. */
+	keyMenu = $state<HTMLElement | null>(null);
+	/** "Send it now" on the connected card is on its way. */
+	sendingNow = $state(false);
+	/** Why "Send it now" did not send. Shown on the card: a refusal must never look like nothing happened. */
+	sendNowError = $state<string | null>(null);
+
+	#asked = new Set<ConnectTarget>();
+
+	constructor(private readonly host: ChatActionsHost) {}
+
+	get accounts(): AgentAccountsState {
+		return this.host.accounts;
+	}
+
+	/** The agents the connect card offers: Claude Code, Codex, Cursor, then whatever else this instance has. */
+	get agentChoices(): { provider: AgentProvider; name: string }[] {
+		const rank = (provider: string) => (AGENT_ORDER.includes(provider) ? AGENT_ORDER.indexOf(provider) : AGENT_ORDER.length);
+		return [...this.accounts.catalog].sort((a, b) => rank(a.provider) - rank(b.provider)).map((agent) => ({ provider: agent.provider, name: agent.name }));
+	}
+
+	/** Some agent account of this person is signed in. */
+	get hasAgent(): boolean {
+		return this.accounts.accounts.some((account) => account.status === "active");
+	}
+
+	// ── Connections ─────────────────────────────────────────────────────
+
+	/** Whether what a connect card offers is there: true, false, or null while it is not known yet. Reading starts on the first ask. */
+	connected(target: ConnectTarget): boolean | null {
+		this.#ensure(target);
+		if (target === "agent") return this.accounts.loaded ? this.hasAgent : null;
+		if (target === "github") return this.github.me ? this.github.usable : null;
+		if (target === "storage") return this.storage ? this.storage.usable : null;
+		if (target === "runner") return this.host.runnerOnline();
+		return false;
+	}
+
+	#ensure(target: ConnectTarget): void {
+		if (this.#asked.has(target)) return;
+		this.#asked.add(target);
+		// Asked while a component renders: the reads start after it.
+		queueMicrotask(() => void this.#read(target));
+	}
+
+	async #read(target: ConnectTarget): Promise<void> {
+		if (target === "agent" && !this.accounts.loaded && !this.accounts.loading) await this.accounts.load();
+		else if (target === "github") await this.github.loadMe();
+		else if (target === "storage") await this.#readStorage();
+	}
+
+	async #readStorage(): Promise<void> {
+		const org = this.host.orgId();
+		if (!org) return;
+		try {
+			this.storage = await unwrap(api.GET("/v1/orgs/{org}/storage", { params: { path: { org } } }));
+		} catch {
+			// Not readable by this person (or not reachable): the card keeps offering the page.
+		}
+	}
+
+	/** Reads again what the cards on screen asked about: something may have been connected in another tab. */
+	refresh(): void {
+		for (const target of this.#asked) {
+			if (target === "agent") void this.accounts.load();
+			else void this.#read(target);
+		}
+	}
+
+	href(target: ConnectTarget): string | null {
+		return connectHref(target, this.host.orgSlug());
+	}
+
+	// ── Agents, right from the chat ─────────────────────────────────────
+
+	/**
+	 * "Sign in" to an agent from a card: the same sign-in as under Account → Agents, in a dialog over the chat. An
+	 * account of that agent that is signed out is signed in again rather than a new one added beside it.
+	 */
+	signIn(provider: AgentProvider): void {
+		this.connecting = provider;
+		this.sendNowError = null;
+		void this.accounts.add(provider, { reuseSignedOut: true });
+	}
+
+	/** "Not now" on the card: it goes, and so does what it said. */
+	dismissNow(chat: ChatController): void {
+		this.sendNowError = null;
+		chat.dismissProblem();
+	}
+
+	/**
+	 * "Send it now" once the agent is connected: sends what is in the composer. When the API still refuses, the
+	 * card says why, and the accounts are read again (the one that looked connected may need signing in after all).
+	 */
+	async sendNow(chat: ChatController, choice: AgentChoice): Promise<boolean> {
+		if (this.sendingNow) return false;
+		this.sendingNow = true;
+		this.sendNowError = null;
+		try {
+			const ok = await chat.submit(choice);
+			if (!ok) {
+				this.sendNowError = chat.problem?.message ?? "The message was not sent. Try again.";
+				await this.accounts.load();
+			}
+			return ok;
+		} finally {
+			this.sendingNow = false;
+		}
+	}
+
+	/** "Use an API key" for an agent: the add dialog, which asks for the key (and still offers the sign-in). */
+	useKey(provider: AgentProvider): void {
+		this.keyMenu = null;
+		this.connecting = provider;
+		this.accounts.startAdd(provider);
+	}
+
+	// ── Suggestions ─────────────────────────────────────────────────────
+
+	/** The suggestion of an action as it is now: edited, or as the agent wrote it. */
+	draft(key: string, action: { title: string; summary: string }): FeedbackDraft {
+		return this.drafts[key] ?? { title: action.title, body: action.summary };
+	}
+
+	edit(key: string, action: { title: string; summary: string }, patch: Partial<FeedbackDraft>): void {
+		this.drafts = { ...this.drafts, [key]: { ...this.draft(key, action), ...patch } };
+		if (this.errors[key]) {
+			const { [key]: _gone, ...rest } = this.errors;
+			this.errors = rest;
+		}
+	}
+
+	setSuggesting(key: string, on: boolean): void {
+		this.suggesting = { ...this.suggesting, [key]: on };
+	}
+
+	/**
+	 * Whether the suggestion of an action was sent: from this browser, or (seen by the API) by anyone. `nth` is the
+	 * action's place among the message's suggestions: the message counts what was sent from it, in order.
+	 */
+	isSent(message: ChatMessageDto, index: number, nth: number): boolean {
+		return !!this.sent[actionKey(message.id, index)] || (message.feedbackSent?.length ?? 0) > nth;
+	}
+
+	/** Sends the suggestion of the action at `index` of `message`. Resolves to whether it went out. */
+	async send(message: ChatMessageDto, index: number, action: { title: string; summary: string }): Promise<boolean> {
+		const key = actionKey(message.id, index);
+		const draft = this.draft(key, action);
+		const title = draft.title.trim();
+		if (!title || this.sending) return false;
+		this.sending = key;
+		try {
+			const { id } = await unwrap(
+				api.POST("/v1/feedback", { body: { kind: "feature", title: title.slice(0, 140), body: draft.body.trim().slice(0, 5000), workspaceId: this.host.workspaceId() || undefined, chatId: message.chatId, messageId: message.id } }),
+			);
+			this.sent = { ...this.sent, [key]: id };
+			try {
+				localStorage.setItem(SENT_KEY, JSON.stringify(this.sent));
+			} catch {
+				// Not remembered on this browser; the message itself still says it was sent.
+			}
+			return true;
+		} catch (err) {
+			this.errors = { ...this.errors, [key]: errorText(err) };
+			return false;
+		} finally {
+			this.sending = null;
+		}
+	}
+}

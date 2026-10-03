@@ -1,0 +1,46 @@
+<script lang="ts">
+	import type { BlockOf } from "@yard/shared/canvas";
+	import { NoteBlock } from "@yard/shared/ui";
+	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import type { CanvasState } from "../canvas.svelte.ts";
+	import { noteDnd, noteFiles } from "../note-dnd.ts";
+
+	interface Props {
+		canvas: CanvasState;
+		block: BlockOf<"note">;
+	}
+
+	let { canvas, block }: Props = $props();
+
+	// The block object is replaced on every document change; the text it points at is not.
+	const fragment = $derived(canvas.noteFragment(block.id));
+</script>
+
+<!--
+	Read-only on the canvas: a click selects the note, a double-click (Enter, "Edit") opens it in the pane beside the
+	canvas to be written in. Always mounted, so other people's edits show. Its links and attachments still open, and
+	blocks dragged over it from the canvas (an image, a link, a note) still go into it.
+-->
+{#if canvas.expandedId === block.id}
+	<!--
+		Being written in the pane beside the canvas: shown here as its lines, still live. One editor per note on a page:
+		two editors of one note share its undo history, and each spoils the other's Redo.
+	-->
+	<NoteBlock author={block.by ?? "You"} preview={canvas.noteLines(block.id)} />
+{:else}
+	<NoteBlock author={block.by ?? "You"}>
+		<RichEditor
+			{fragment}
+			provider={canvas.provider}
+			user={canvas.user}
+			editable={false}
+			writable={!canvas.readOnly}
+			blocks={false}
+			files={noteFiles(canvas)}
+			dnd={noteDnd(canvas)}
+			compact
+			placeholder={canvas.readOnly ? undefined : "Empty note · double-click to write"}
+			onfilesover={() => (canvas.filesOver = false)}
+		/>
+	</NoteBlock>
+{/if}

@@ -1,0 +1,21 @@
+/*
+ * What the "Close project" confirm says: two short sentences, and one more line only when it matters
+ * (the agent is at work, work is not on GitHub yet, or branches are there). Plain logic, so it can be tested.
+ */
+import type { components } from "@yard/shared/client";
+
+type ContainerDto = components["schemas"]["Container"];
+
+export const CLOSE_BODY = "It is archived and can be reopened from Closed in the sidebar. Until then its files, canvas and chat are not available in the workspace.";
+
+/** The body of the confirm before `container` is closed. Without the row (not loaded) it is the two sentences alone. */
+export function closeBody(container: ContainerDto | null): string {
+	if (!container) return CLOSE_BODY;
+	const lines = [CLOSE_BODY];
+	if (container.agentState === "running" || container.agentState === "awaiting_input") lines.push("The agent is still working on it: closing stops the agent.");
+	const worktrees = container.repos.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved);
+	const unpushed = worktrees.filter((repo) => repo.dirty > 0 || (repo.commits > 0 && (!repo.pushed || repo.unpushed > 0) && repo.pr?.state !== "merged"));
+	if (unpushed.length > 0) lines.push(`${unpushed.map((repo) => repo.slug).join(", ")} ${unpushed.length === 1 ? "has" : "have"} work that is not on GitHub yet: it goes with the worktree.`);
+	else if (container.repos.some((repo) => repo.mode === "worktree" && (repo.pushed || repo.pr))) lines.push("Pushed branches and pull requests stay on GitHub.");
+	return lines.join("\n");
+}

@@ -1,0 +1,105 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { acquireInstanceLock, lockPath, readRuntimeStatus, releaseInstanceLock, runningInstance, runtimeStatusPath, writeRuntimeStatus } from "./instance-lock.ts";
+
+const dirs: string[] = [];
+const fresh = () => {
+	const dir = mkdtempSync(join(tmpdir(), "yard-lock-"));
+	dirs.push(dir);
+	return dir;
+};
+afterEach(() => {
+	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe("one runner per data directory", () => {
+	test("the first start takes the lock, and gives it up when it stops", () => {
+		const dir = fresh();
+		expect(acquireInstanceLock(dir)).toBeNull();
+		expect(runningInstance(dir)).toBe(process.pid);
+		releaseInstanceLock(dir);
+		expect(runningInstance(dir)).toBeNull();
+	});
+
+	test("a second start is refused while the first one runs", () => {
+		const dir = fresh();
+		const other = Bun.spawn(["sleep", "30"]);
+		try {
+			writeFileSync(lockPath(dir), `${other.pid}\n`);
+			expect(acquireInstanceLock(dir)).toBe(other.pid);
+			// Refused, so it leaves the other's lock alone.
+			releaseInstanceLock(dir);
+			expect(runningInstance(dir)).toBe(other.pid);
+		} finally {
+			other.kill();
+		}
+	});
+
+	test("a lock left by a runner that was killed is taken over", async () => {
+		const dir = fresh();
+		const gone = Bun.spawn(["true"]);
+		await gone.exited;
+		writeFileSync(lockPath(dir), `${gone.pid}\n`);
+		expect(acquireInstanceLock(dir)).toBeNull();
+		expect(runningInstance(dir)).toBe(process.pid);
+		writeFileSync(lockPath(dir), "not a pid\n");
+		expect(acquireInstanceLock(dir)).toBeNull();
+	});
+});
+
+describe("starting a runner where one already runs", () => {
+	const cli = join(import.meta.dir, "cli.ts");
+	/** `yard runner start` on a data directory whose lock a live process holds, enrolled with an API nobody answers on. */
+	const setup = () => {
+		const dir = fresh();
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ apiUrl: "http://127.0.0.1:9", token: "yrn_test_token_not_real_000", mode: "direct" }));
+		const holder = Bun.spawn(["sleep", "30"]);
+		writeFileSync(lockPath(dir), `${holder.pid}\n`);
+		const env = { ...process.env, RUNNER_DATA_DIR: dir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", YARD_SERVICE: "" };
+		return { dir, holder, env };
+	};
+
+	test("in a terminal: it says so, how to reach the one that runs, and exits 0 without starting", async () => {
+		const { dir, holder, env } = setup();
+		try {
+			writeRuntimeStatus(dir, { pid: holder.pid, startedAt: new Date().toISOString(), version: "0.0.0", service: "systemd", apiUrl: "https://api.example", connected: true, runnerId: "rnr_x", changedAt: new Date().toISOString() });
+			expect(readRuntimeStatus(dir)?.runnerId).toBe("rnr_x");
+			const proc = Bun.spawn(["bun", cli, "runner", "start"], { env, stdout: "pipe", stderr: "pipe" });
+			const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+			expect(code).toBe(0);
+			expect(out).toContain(`already running on this machine (pid ${holder.pid}, the background service, systemd)`);
+			expect(out).toContain("yard runner service stop");
+			expect(out).toContain("connected to https://api.example as rnr_x");
+			// It left the other one's lock alone.
+			expect(runningInstance(dir)).toBe(holder.pid);
+		} finally {
+			holder.kill();
+		}
+	});
+
+	test("as the service: it waits for the other one instead of exiting (no crash loop), then takes over", async () => {
+		const { dir, holder, env } = setup();
+		const proc = Bun.spawn(["bun", cli, "runner", "start"], { env: { ...env, YARD_SERVICE: "systemd" }, stdout: "pipe", stderr: "pipe" });
+		try {
+			await new Promise((resolve) => setTimeout(resolve, 1500));
+			expect(proc.exitCode).toBeNull();
+			expect(runningInstance(dir)).toBe(holder.pid);
+			holder.kill();
+			await holder.exited;
+			// Generous: the process loads the whole runner before it writes its status, and the suite runs beside other stacks.
+			const deadline = Date.now() + 45_000;
+			while (readRuntimeStatus(dir)?.pid !== proc.pid && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
+			expect(runningInstance(dir)).toBe(proc.pid);
+			// It says what it is: the service, not yet connected (nobody answers on that API).
+			const status = JSON.parse(readFileSync(runtimeStatusPath(dir), "utf8"));
+			expect(status).toMatchObject({ pid: proc.pid, service: "systemd", connected: false });
+		} finally {
+			holder.kill();
+			proc.kill();
+			await Promise.race([proc.exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
+			proc.kill(9);
+		}
+	}, 90_000);
+});

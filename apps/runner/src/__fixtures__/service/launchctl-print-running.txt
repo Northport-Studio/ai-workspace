@@ -1,0 +1,61 @@
+gui/501/app.useyard.runner = {
+	active count = 3
+	path = /Users/alex/Library/LaunchAgents/app.useyard.runner.plist
+	type = LaunchAgent
+	state = running
+
+	program = /Users/alex/.yard/bin/yard
+	arguments = {
+		/Users/alex/.yard/bin/yard
+		runner
+		start
+	}
+
+	stdout path = /Users/alex/.yard/logs/runner.log
+	stderr path = /Users/alex/.yard/logs/runner.log
+	inherited environment = {
+		SSH_AUTH_SOCK => /private/tmp/com.apple.launchd.k2V0nYgDdl/Listeners
+	}
+
+	default environment = {
+		PATH => /usr/bin:/bin:/usr/sbin:/sbin
+	}
+
+	environment = {
+		HOME => /Users/alex
+		RUNNER_DATA_DIR => /Users/alex/.yard
+		RUNNER_MODE => docker
+		YARD_SERVICE => launchd
+		XPC_SERVICE_NAME => app.useyard.runner
+	}
+
+	domain = gui/501 [100005]
+	asid = 100005
+	minimum runtime = 5
+	exit timeout = 5
+	runs = 2
+	pid = 48213
+	immediate reason = speculative
+	forks = 14
+	execs = 1
+	initialized = 1
+	trampolined = 1
+	started suspended = 0
+	proxy started suspended = 0
+	last exit code = 75
+
+	spawn type = interactive (4)
+	jetsam priority = 40
+	jetsam memory limit (active) = (unlimited)
+	jetsam memory limit (inactive) = (unlimited)
+	jetsamproperties category = daemon
+	jetsam thread limit = 32
+	cpumon = default
+	job state = running
+	probabilistic guard malloc policy = {
+		activation rate = 1/1000
+		sample rate = 1/0
+	}
+
+	properties = keepalive | runatload | inferred program
+}

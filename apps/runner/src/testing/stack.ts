@@ -1,0 +1,108 @@
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createTestRunner, type TestRunner } from "./harness.ts";
+
+const apiSrc = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..", "api", "src");
+
+// Loaded dynamically: the runner package does not depend on the API, only its tests do.
+const { bootApi } = (await import(join(apiSrc, "index.ts"))) as typeof import("../../../api/src/index.ts");
+const { loadEnv } = (await import(join(apiSrc, "env.ts"))) as typeof import("../../../api/src/env.ts");
+const { createDb } = (await import(join(apiSrc, "db", "client.ts"))) as typeof import("../../../api/src/db/client.ts");
+
+export const ORIGIN = "http://localhost:5173";
+export const PASSWORD = "correct horse battery";
+
+export interface Person {
+	id: string;
+	email: string;
+	cookie: string;
+	request(path: string, init?: { method?: string; json?: unknown }): Promise<Response>;
+	json<T = any>(path: string, init?: { method?: string; json?: unknown }): Promise<T>;
+}
+
+export interface TestStack {
+	api: Awaited<ReturnType<typeof bootApi>>;
+	url: string;
+	signUp(email: string, name?: string): Promise<Person>;
+	/** Registers an org runner through the API and connects a real runner process-driver instance to it. */
+	startRunner(owner: Person, orgId: string, name?: string): Promise<{ runnerId: string; token: string; test: TestRunner }>;
+	/** Stops the HTTP server and starts a new one on the same port and database, as a deploy would. */
+	restartApi(): Promise<void>;
+	stop(): Promise<void>;
+}
+
+/** The API on a real port with in-memory Postgres, ready for runners to connect. */
+export async function bootStack(extraEnv: Record<string, string> = {}): Promise<TestStack> {
+	const dbHandle = await createDb("pglite://memory");
+	const makeEnv = (port: number) =>
+		loadEnv({ NODE_ENV: "test", WEB_ORIGINS: ORIGIN, PUBLIC_WEB_URL: ORIGIN, PUBLIC_API_URL: `http://localhost:${port}`, YARD_TEST_ENDPOINTS: "1", TRUST_PROXY: "1", ...extraEnv });
+	// The API needs to know its own public URL (upload links), so the port is chosen before it boots.
+	const probe = Bun.serve({ port: 0, fetch: () => new Response() });
+	const port = probe.port!;
+	await probe.stop(true);
+	let api = await bootApi({ port, env: makeEnv(port), dbHandle });
+	const runners: TestRunner[] = [];
+	let signups = 0;
+
+	const stack: TestStack = {
+		api,
+		get url() {
+			return api.url;
+		},
+		async signUp(email, name = email.split("@")[0]!) {
+			const res = await fetch(`${api.url}/v1/auth/signup`, {
+				method: "POST",
+				headers: { origin: ORIGIN, "content-type": "application/json", "x-forwarded-for": `10.1.0.${++signups}` },
+				body: JSON.stringify({ email, name, password: PASSWORD }),
+			});
+			if (!res.ok) throw new Error(`signup failed: ${res.status} ${await res.text()}`);
+			const cookie = (res.headers.get("set-cookie") ?? "").split(";")[0]!;
+			const { user } = (await res.json()) as { user: { id: string } };
+			const request: Person["request"] = (path, init = {}) =>
+				fetch(`${api.url}${path}`, {
+					method: init.method ?? (init.json !== undefined ? "POST" : "GET"),
+					headers: { origin: ORIGIN, cookie, ...(init.json !== undefined ? { "content-type": "application/json" } : {}) },
+					body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
+				});
+			return {
+				id: user.id,
+				email,
+				cookie,
+				request,
+				async json(path, init) {
+					const r = await request(path, init);
+					if (!r.ok) throw new Error(`${init?.method ?? "GET"} ${path} → ${r.status} ${await r.text()}`);
+					return r.json() as never;
+				},
+			};
+		},
+		async startRunner(owner, orgId, name = `runner-${runners.length + 1}`) {
+			const created = await owner.json<{ runner: { id: string }; token: string }>(`/v1/orgs/${orgId}/runners`, { json: { name } });
+			const test = createTestRunner();
+			runners.push(test);
+			const link = test.runner.connect(api.url, created.token, { backoffMinMs: 40 });
+			await link.waitUntilConnected(10_000);
+			return { runnerId: created.runner.id, token: created.token, test };
+		},
+		async restartApi() {
+			const port = api.port;
+			await api.stop();
+			api = await bootApi({ port, env: makeEnv(port), dbHandle });
+			stack.api = api;
+		},
+		async stop() {
+			for (const r of runners) await r.stop();
+			await api.stop();
+			await dbHandle.close();
+		},
+	};
+	return stack;
+}
+
+export async function until(check: () => boolean | Promise<boolean>, ms = 8000, what = "condition"): Promise<void> {
+	const start = Date.now();
+	while (!(await check())) {
+		if (Date.now() - start > ms) throw new Error(`timed out waiting for ${what}`);
+		await Bun.sleep(25);
+	}
+}

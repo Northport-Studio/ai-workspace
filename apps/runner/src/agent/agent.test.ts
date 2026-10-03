@@ -1,0 +1,376 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { addBlock, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
+import type { AgentEvent, AgentLoginEvent } from "@yard/shared/contract";
+import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
+import { type ApiChannel, RpcError, type StreamContext } from "../rpc.ts";
+import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { until } from "../testing/stack.ts";
+
+const WS = "ws_agent000000000000000000000";
+let t: TestRunner;
+let home: string;
+
+/** Opens a stream the way the link would, collecting what the runner writes. */
+function openStream<E>(name: "agent.turn" | "agent.login", params: unknown) {
+	const chunks: E[] = [];
+	const dataListeners: ((chunk: unknown) => void)[] = [];
+	const endListeners: (() => void)[] = [];
+	let ended: number | null = null;
+	const ctx: StreamContext = {
+		sid: "s",
+		write: (chunk) => chunks.push(chunk as E),
+		end: (code) => (ended = code ?? 0),
+		onData: (l) => dataListeners.push(l),
+		onEnd: (l) => endListeners.push(l),
+	};
+	const opened = t.runner.registry.openStream(name, params, ctx);
+	return {
+		chunks,
+		opened,
+		send: (chunk: unknown) => dataListeners.forEach((l) => l(chunk)),
+		drop: () => endListeners.forEach((l) => l()),
+		get ended() {
+			return ended;
+		},
+	};
+}
+
+const turn = (extra: Record<string, unknown>) => openStream<AgentEvent>("agent.turn", { workspaceId: WS, turnId: `t${Math.random().toString(36).slice(2, 8)}`, provider: "fake", ...extra });
+const text = (events: AgentEvent[]) => events.filter((e) => e.type === "message").map((e) => (e as { text: string }).text).join("\n");
+
+beforeAll(async () => {
+	t = createTestRunner({ RUNNER_AGENT_CONCURRENCY: "1" });
+	home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
+});
+afterAll(() => t.stop());
+
+describe("agent turns", () => {
+	test("a turn streams text, tool steps and a plan, writes files in the box, and ends once", async () => {
+		const s = turn({ prompt: "@@say Starting.\n@@todo Read the notes | Write summary\n@@write canvas/summary.md\n# Summary\n\nAll good.\n@@end\n@@step 2\n@@say Finished.", author: { name: "Alex Kim", email: "alex@northport.dev" } });
+		await until(() => s.ended !== null, 10_000, "turn end");
+		const types = s.chunks.map((e) => e.type);
+		expect(types[0]).toBe("started");
+		expect(types.filter((x) => x === "done")).toEqual(["done"]);
+		expect(s.chunks.find((e) => e.type === "session")).toBeDefined();
+		expect(s.chunks.filter((e) => e.type === "text.delta").length).toBeGreaterThan(0);
+		expect(text(s.chunks)).toBe("Starting.\nFinished.");
+		expect(s.chunks).toContainEqual(expect.objectContaining({ type: "tool", phase: "end", kind: "edit", label: "Wrote summary.md", ok: true }));
+		const plans = s.chunks.filter((e) => e.type === "todos") as { items: { status: string }[] }[];
+		expect(plans.at(-1)!.items.map((i) => i.status)).toEqual(["completed", "completed"]);
+		expect(readFileSync(join(home, "canvas", "summary.md"), "utf8")).toBe("# Summary\n\nAll good.\n");
+		expect(s.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
+
+		// The file the agent wrote is on the canvas as a note by the time the turn ends.
+		const doc = await t.runner.docs.open({ workspaceId: WS, container: null });
+		expect(readBlocks(doc.doc).some((b) => b.type === "note" && b.file === "canvas/summary.md")).toBe(true);
+	});
+
+	test("a failing turn reports the error; an account problem is flagged as such", async () => {
+		const failed = turn({ prompt: "@@fail The tests do not pass." });
+		await until(() => failed.ended !== null, 10_000);
+		expect(failed.chunks).toContainEqual({ type: "error", message: "The tests do not pass.", auth: false });
+		expect(failed.chunks.at(-1)).toMatchObject({ type: "done", code: 1 });
+
+		const auth = turn({ prompt: "@@authfail" });
+		await until(() => auth.ended !== null, 10_000);
+		expect(auth.chunks.find((e) => e.type === "error")).toMatchObject({ auth: true });
+	});
+
+	test("cancel stops the process; a second turn waits for the slot and is told its position", async () => {
+		const long = turn({ prompt: "@@say one\n@@sleep 20000\n@@say never" });
+		await until(() => long.chunks.some((e) => e.type === "text.delta"), 10_000, "first output");
+		const queued = turn({ prompt: "@@say after" });
+		await until(() => queued.chunks.some((e) => e.type === "queued"), 5000, "queued");
+		expect(queued.chunks[0]).toEqual({ type: "queued", position: 1 });
+		expect(queued.chunks.some((e) => e.type === "started")).toBe(false);
+
+		const startedAt = Date.now();
+		long.send({ type: "cancel" });
+		await until(() => long.ended !== null, 6000, "cancelled");
+		expect(Date.now() - startedAt).toBeLessThan(4000);
+		expect(long.chunks.at(-1)).toMatchObject({ type: "done", cancelled: true });
+		expect(text(long.chunks)).not.toContain("never");
+
+		await until(() => queued.ended !== null, 10_000, "queued turn ran");
+		expect(text(queued.chunks)).toBe("after");
+	});
+
+	test("a queued turn can be cancelled without ever starting, and a dropped link stops a running turn", async () => {
+		const long = turn({ prompt: "@@sleep 20000" });
+		await until(() => long.chunks.some((e) => e.type === "started"), 5000);
+		const waiting = turn({ prompt: "@@say hi" });
+		await until(() => waiting.chunks.some((e) => e.type === "queued"), 5000);
+		waiting.send({ type: "cancel" });
+		expect(waiting.chunks.at(-1)).toMatchObject({ type: "done", code: 130, cancelled: true });
+		long.drop();
+		await until(() => long.chunks.some((e) => e.type === "done"), 6000, "stopped on link drop");
+	});
+
+	test("credentials exist in the box only during the turn; refreshed tokens come back", async () => {
+		// A bundle as a login would produce it.
+		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
+		const tar = Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]);
+		const bundle = Buffer.from(tar.stdout).toString("base64");
+
+		// Transcripts the CLI leaves beside its credentials are not part of the account.
+		const s = turn({ prompt: "@@run cat $FAKE_AGENT_CREDS/credentials.json && mkdir -p $FAKE_AGENT_CREDS/projects && echo transcript > $FAKE_AGENT_CREDS/projects/session.jsonl\n@@say ok", credentials: bundle, turnId: "tcreds" });
+		await until(() => s.ended !== null, 10_000);
+		expect(s.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
+		const credsRoot = join(t.dataDir, "run", `ws-${WS}`, "creds");
+		expect(existsSync(credsRoot) ? readdirSync(credsRoot) : []).toEqual([]);
+		// Unchanged credentials are not sent back.
+		expect(s.chunks.some((e) => e.type === "credentials")).toBe(false);
+
+		{
+			const refreshed = turn({ prompt: "@@signedin\n@@say ok", credentials: bundle });
+			await until(() => refreshed.ended !== null, 10_000);
+			const returned = refreshed.chunks.find((e) => e.type === "credentials") as { bundle: string } | undefined;
+			expect(returned).toBeDefined();
+			const out = mkdtempSync(join(tmpdir(), "creds-out-"));
+			writeFileSync(join(out, "b.tgz"), Buffer.from(returned!.bundle, "base64"));
+			Bun.spawnSync(["tar", "-xzf", join(out, "b.tgz"), "-C", out]);
+			expect(JSON.parse(readFileSync(join(out, "credentials.json"), "utf8"))).toMatchObject({ token: "fake-oauth-token", refreshedAt: expect.any(Number) });
+
+			const signedOut = turn({ prompt: "@@signedin\n@@say ok" });
+			await until(() => signedOut.ended !== null, 10_000);
+			expect(signedOut.chunks.find((e) => e.type === "error")).toMatchObject({ auth: true });
+		}
+	});
+
+	test("refreshed tokens go back over an acknowledged call while the turn still runs; with the link down they wait for it", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
+		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
+		const sha = (b: string) => createHash("sha256").update(b).digest("hex");
+		const calls: { accountId: string; turnId?: string; from: string; bundle: string }[] = [];
+		const up: ApiChannel = {
+			call: (async (method: string, params: (typeof calls)[number]) => {
+				if (method !== "agent.credentials") throw new RpcError("unknown_method");
+				calls.push(params);
+				return { saved: true };
+			}) as ApiChannel["call"],
+			emit: () => {},
+		};
+		const down: ApiChannel = { call: () => Promise.reject(new RpcError("link_closed", "not connected")), emit: () => {} };
+		const before = t.runner.api;
+		try {
+			t.runner.api = up;
+			// The fake CLI refreshes as it starts, then works on: the refresh is back long before the turn ends.
+			const s = turn({ prompt: "@@signedin\n@@sleep 4000\n@@say ok", credentials: bundle, accountId: "agt_1", turnId: "tback" });
+			await until(() => calls.length > 0, 8000, "the refresh to come back mid-turn");
+			expect(s.ended).toBeNull();
+			expect(calls[0]).toMatchObject({ accountId: "agt_1", turnId: "tback", from: sha(bundle) });
+			await until(() => s.ended !== null, 10_000);
+			// Delivered and acknowledged: the stream does not carry it as well, and nothing changed since.
+			expect(s.chunks.some((e) => e.type === "credentials")).toBe(false);
+			expect(calls.every((c) => c.from === sha(bundle) || calls.some((d) => sha(d.bundle) === c.from))).toBe(true);
+
+			// The link is down when the CLI refreshes: the bundle waits (in memory) and goes out once it is back.
+			t.runner.api = down;
+			calls.length = 0;
+			const offline = turn({ prompt: "@@signedin\n@@say ok", credentials: bundle, accountId: "agt_1", turnId: "toffline" });
+			await until(() => offline.ended !== null, 10_000);
+			expect(t.runner.credentialReturns.pending).toBe(1);
+			t.runner.api = up;
+			t.runner.credentialReturns.flush();
+			await until(() => calls.length === 1, 3000, "the waiting bundle to go out");
+			expect(calls[0]).toMatchObject({ accountId: "agt_1", turnId: "toffline", from: sha(bundle) });
+			expect(t.runner.credentialReturns.pending).toBe(0);
+		} finally {
+			t.runner.api = before;
+		}
+	}, 30_000);
+});
+
+describe("agent sign-in", () => {
+	test("the URL is extracted, a wrong code can be retried, the right one yields a credential bundle and leaves nothing behind", async () => {
+		const s = openStream<AgentLoginEvent>("agent.login", { loginId: "login1", provider: "fake" });
+		await s.opened;
+		await until(() => s.chunks.some((e) => e.type === "url"), 8000, "url");
+		expect(s.chunks.find((e) => e.type === "url")).toEqual({ type: "url", url: "https://claude.ai/oauth/authorize?code=true&client_id=fake&state=xyz" });
+
+		s.send({ type: "code", code: "wrong-code" });
+		await until(() => s.chunks.some((e) => e.type === "verifying"), 3000);
+		await Bun.sleep(200);
+		expect(s.chunks.some((e) => e.type === "authorized")).toBe(false);
+
+		s.send({ type: "code", code: "letmein" });
+		await until(() => s.ended !== null, 8000, "login end");
+		const authorized = s.chunks.find((e) => e.type === "authorized") as { bundle: string };
+		const out = mkdtempSync(join(tmpdir(), "login-out-"));
+		writeFileSync(join(out, "b.tgz"), Buffer.from(authorized.bundle, "base64"));
+		Bun.spawnSync(["tar", "-xzf", join(out, "b.tgz"), "-C", out]);
+		expect(JSON.parse(readFileSync(join(out, "credentials.json"), "utf8")).token).toBe("fake-oauth-token");
+
+		const sandboxCreds = join(t.dataDir, "run", "ws-ws_agentlogin", "creds");
+		expect(existsSync(sandboxCreds) ? readdirSync(sandboxCreds) : []).toEqual([]);
+	});
+
+	test("an attempt outlives a dropped link: a new stream picks it up, is told the URL again, and finishes it", async () => {
+		const first = openStream<AgentLoginEvent>("agent.login", { loginId: "login3", provider: "fake" });
+		await first.opened;
+		await until(() => first.chunks.some((e) => e.type === "url"), 8000, "url");
+		// The link drops (no cancel): the CLI keeps waiting for its code.
+		first.drop();
+		await Bun.sleep(300);
+		expect(t.runner.logins.size).toBe(1);
+
+		const again = openStream<AgentLoginEvent>("agent.login", { loginId: "login3", provider: "fake", resume: true });
+		await again.opened;
+		expect(again.chunks[0]).toEqual({ type: "url", url: "https://claude.ai/oauth/authorize?code=true&client_id=fake&state=xyz" });
+		again.send({ type: "code", code: "letmein" });
+		await until(() => again.ended !== null, 8000, "login end");
+		expect(again.chunks.some((e) => e.type === "authorized")).toBe(true);
+		expect(first.chunks.some((e) => e.type === "authorized")).toBe(false);
+		expect(t.runner.logins.size).toBe(0);
+
+		// A runner that does not have the attempt (it restarted) says so instead of hanging.
+		const unknown = openStream<AgentLoginEvent>("agent.login", { loginId: "login-gone", provider: "fake", resume: true });
+		await unknown.opened;
+		expect(unknown.chunks).toEqual([{ type: "error", message: "The runner restarted during the sign-in. Start again." }]);
+		expect(unknown.ended).toBe(0);
+	});
+
+	test("a sign-in that finishes while no stream is attached hands its result to the next one", async () => {
+		const first = openStream<AgentLoginEvent>("agent.login", { loginId: "login4", provider: "fake" });
+		await first.opened;
+		await until(() => first.chunks.some((e) => e.type === "url"), 8000, "url");
+		first.send({ type: "code", code: "letmein" });
+		// The link drops right after the code went in: the CLI finishes on its own.
+		first.drop();
+		await Bun.sleep(1500);
+		const again = openStream<AgentLoginEvent>("agent.login", { loginId: "login4", provider: "fake", resume: true });
+		await again.opened;
+		await until(() => again.ended !== null, 8000, "login end");
+		expect(again.chunks.some((e) => e.type === "authorized")).toBe(true);
+		const sandboxCreds = join(t.dataDir, "run", "ws-ws_agentlogin", "creds");
+		expect(existsSync(sandboxCreds) ? readdirSync(sandboxCreds) : []).toEqual([]);
+	});
+
+	test("cancelling an attempt removes its credential directory", async () => {
+		const s = openStream<AgentLoginEvent>("agent.login", { loginId: "login2", provider: "fake" });
+		await s.opened;
+		await until(() => s.chunks.some((e) => e.type === "url"), 8000);
+		s.send({ type: "cancel" });
+		await until(() => s.ended !== null, 3000);
+		expect(s.chunks.some((e) => e.type === "authorized")).toBe(false);
+		const sandboxCreds = join(t.dataDir, "run", "ws-ws_agentlogin", "creds");
+		expect(existsSync(sandboxCreds) ? readdirSync(sandboxCreds) : []).toEqual([]);
+	});
+});
+
+describe("containers", () => {
+	const SLUG = "bulk-select";
+	let noteId: string;
+
+	test("creating one copies the linked blocks, checks out worktrees on ctr/<slug>, and keeps its own history", async () => {
+		const base = mkdtempSync(join(tmpdir(), "yard-remote-"));
+		const remote = join(base, "atlas.git");
+		const seed = join(base, "seed");
+		mkdirSync(remote);
+		mkdirSync(seed);
+		await git(remote, "init", "--bare", "-q", "-b", "main");
+		await git(seed, "init", "-q", "-b", "main");
+		writeFileSync(join(seed, "README.md"), "# atlas\n");
+		await git(seed, "add", "-A");
+		await git(seed, "commit", "-q", "-m", "init");
+		await git(seed, "push", "-q", remote, "main");
+		await t.call("repo.ensure", { workspaceId: WS, slug: "atlas", url: `file://${remote}` });
+		await t.call("repo.ensure", { workspaceId: WS, slug: "design-system", url: `file://${remote}` });
+
+		const ws = await t.runner.docs.open({ workspaceId: WS, container: null });
+		const note = addBlock(ws.doc, { type: "note", x: 40, y: 60, by: "Alex" });
+		noteId = note.id;
+		applyMarkdownToFragment(ws.doc.getXmlFragment(noteFragmentName(note.id)), "# Bulk select\n\nSelect many assets.\n", "user");
+		const link = addBlock(ws.doc, { type: "link", x: 300, y: 60, title: "Support thread", url: "https://support.northport.dev/t/4471" });
+		await t.call("fs.write", { root: { workspaceId: WS, scope: "workspace" }, path: "uploads/sketch.png", content: "iVBORw==", encoding: "base64" });
+		const image = addBlock(ws.doc, { type: "image", x: 0, y: 0, title: "sketch.png", file: "uploads/sketch.png" });
+
+		const created = await t.call("container.create", {
+			workspaceId: WS,
+			slug: SLUG,
+			repos: [
+				{ slug: "atlas", mode: "worktree", branch: "ctr/bulk-select", base: "origin/main" },
+				{ slug: "design-system", mode: "readonly", branch: "ctr/bulk-select", base: "origin/main" },
+			],
+			blockIds: [note.id, link.id, image.id],
+			attachments: [],
+		});
+		expect(created.path).toBe(join(home, SLUG));
+		expect(existsSync(join(home, SLUG, "spec.md"))).toBe(true);
+		expect(existsSync(join(home, SLUG, "uploads", "sketch.png"))).toBe(true);
+
+		const ctr = await t.runner.docs.open({ workspaceId: WS, container: SLUG });
+		const blocks = readBlocks(ctr.doc);
+		expect(blocks.map((b) => b.origin).sort()).toEqual([note.id, link.id, image.id].sort());
+		expect(fragmentToMarkdown(ctr.doc.getXmlFragment(noteFragmentName(note.id)))).toBe("# Bulk select\n\nSelect many assets.\n");
+
+		const status = await t.call("container.status", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", base: "origin/main" }, { slug: "design-system", base: "origin/main" }] });
+		expect(status.repos.find((r) => r.slug === "atlas")).toMatchObject({ branch: "ctr/bulk-select", commits: 0, pushed: false });
+		expect(status.repos.find((r) => r.slug === "design-system")!.branch).toBeNull();
+
+		// The container's history tracks its spec and canvas, not the worktrees inside it.
+		const root = { workspaceId: WS, scope: "container" as const, container: SLUG };
+		await t.call("git.commit", { root, message: "Container created", author: { name: "Yard", email: "yard@localhost" } });
+		const tracked = (await t.call("git.files", { root })).files;
+		expect(tracked.some((f) => f.startsWith("atlas/") || f.startsWith("design-system/"))).toBe(false);
+		expect(tracked).toContain("spec.md");
+		// Creating it again changes nothing.
+		await t.call("container.create", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", mode: "worktree", branch: "ctr/bulk-select", base: "origin/main" }], blockIds: [note.id], attachments: [] });
+		expect(readBlocks((await t.runner.docs.open({ workspaceId: WS, container: SLUG })).doc).length).toBe(3);
+	});
+
+	test("the agent implements the spec in the worktree, in the container's box", async () => {
+		writeFileSync(join(home, SLUG, "spec.md"), "# Bulk select\n\n## Acceptance criteria\n\n- [ ] Shift-click selects a range\n- [ ] Delete offers Undo\n");
+		const s = turn({ container: SLUG, prompt: "<!-- yard:mode=implement -->\nImplement the spec.", author: { name: "Alex Kim", email: "alex@northport.dev" } });
+		await until(() => s.ended !== null, 20_000, "implementation");
+		expect(s.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
+		const plans = s.chunks.filter((e) => e.type === "todos") as { items: { text: string; status: string }[] }[];
+		expect(plans.at(-1)!.items.every((i) => i.status === "completed")).toBe(true);
+		expect(plans[0]!.items.map((i) => i.text)).toContain("Shift-click selects a range");
+
+		const status = await t.call("container.status", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", base: "origin/main" }] });
+		expect(status.repos[0]).toMatchObject({ commits: 1, dirty: 0, unpushed: 1 });
+		expect(status.repos[0]!.additions).toBeGreaterThan(0);
+		const log = await t.call("git.log", { root: { workspaceId: WS, scope: "worktree", container: SLUG, repo: "atlas" }, limit: 1 });
+		expect(log.commits[0]).toMatchObject({ author: "Alex Kim", email: "alex@northport.dev" });
+		// A linked note the agent rewrites is marked as edited only here, so it can be synced back or discarded.
+		const edit = turn({ container: SLUG, prompt: `@@write canvas/${noteId}.md\n# Bulk select\n\nRewritten by the agent.\n@@end` });
+		await until(() => edit.ended !== null, 20_000, "the edit");
+		await until(async () => readBlocks((await t.runner.docs.open({ workspaceId: WS, container: SLUG })).doc).find((b) => b.id === noteId)?.localEdit === true, 5000, "the local edit mark");
+		// The agent ticked the criteria in spec.md and the live document followed.
+		const ctr = await t.runner.docs.open({ workspaceId: WS, container: SLUG });
+		expect(fragmentToMarkdown(ctr.doc.getXmlFragment("spec"))).toContain("- [x] Shift-click selects a range");
+	});
+
+	test("container edits stay local until synced back; linking another block brings it in", async () => {
+		const ws = await t.runner.docs.open({ workspaceId: WS, container: null });
+		const ctr = await t.runner.docs.open({ workspaceId: WS, container: SLUG });
+		applyMarkdownToFragment(ctr.doc.getXmlFragment(noteFragmentName(noteId)), "# Bulk select\n\nSelect many assets, with Undo.\n", "user");
+		updateBlock(ctr.doc, noteId, { localEdit: true });
+		expect(fragmentToMarkdown(ws.doc.getXmlFragment(noteFragmentName(noteId)))).not.toContain("with Undo");
+
+		expect((await t.call("container.copyBlocks", { workspaceId: WS, slug: SLUG, direction: "syncBack", blockIds: [noteId] })).copied).toBe(1);
+		expect(fragmentToMarkdown(ws.doc.getXmlFragment(noteFragmentName(noteId)))).toContain("with Undo");
+		// The workspace block kept its own place on the canvas.
+		expect(readBlocks(ws.doc).find((b) => b.id === noteId)).toMatchObject({ x: 40, y: 60 });
+		expect(readBlocks(ctr.doc).find((b) => b.id === noteId)!.localEdit).toBeUndefined();
+
+		const extra = addBlock(ws.doc, { type: "link", x: 0, y: 0, title: "Figma", url: "https://figma.com/file/AL3" });
+		expect((await t.call("container.copyBlocks", { workspaceId: WS, slug: SLUG, direction: "link", blockIds: [extra.id] })).copied).toBe(1);
+		expect(readBlocks(ctr.doc).find((b) => b.id === extra.id)).toMatchObject({ origin: extra.id, title: "Figma" });
+	});
+
+	test("removing a container deletes its worktrees and moves its files to trash", async () => {
+		await t.call("container.remove", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", branch: "ctr/bulk-select", deleteBranch: true }, { slug: "design-system", branch: "ctr/bulk-select", deleteBranch: false }] });
+		expect(existsSync(join(home, SLUG))).toBe(false);
+		expect(readdirSync(join(t.dataDir, "trash")).some((n) => n.includes(SLUG))).toBe(true);
+		expect(await git(join(home, "repos", "atlas"), "branch", "--list", "ctr/bulk-select")).toBe("");
+		expect(t.call("container.create", { workspaceId: WS, slug: "../evil", repos: [], blockIds: [], attachments: [] })).rejects.toThrow(/invalid container/);
+	});
+});

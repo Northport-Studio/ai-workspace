@@ -1,0 +1,194 @@
+# Agents, chat and projects
+
+How an AI agent gets to work on a workspace, and what keeps that safe.
+
+## The rule
+
+An agent is a command-line program (Claude Code, Codex, Cursor) that runs
+**inside a box on a runner**: the workspace's box for the workspace chat, a
+project's box for that task. It never runs on the API and never on
+the runner host. The API builds a prompt, the runner starts the CLI in the
+box, and its output is streamed back.
+
+## Agent accounts
+
+Each person signs in to their own agent accounts (Account → Agents). A turn
+always runs with the account of the person who sent the message.
+
+Signing in runs the CLI's own login in a throwaway sandbox on a runner:
+
+1. The browser asks the API to start (`POST /v1/agent-accounts/{id}/login`).
+   The API picks an online runner the person can reach and opens an
+   `agent.login` stream to it.
+2. The runner starts the CLI's login under a pseudo-terminal, answers its
+   setup prompts, and extracts the authorisation URL from the output. The
+   browser shows the URL.
+3. The person opens it, authorises, and pastes the code they are shown. The
+   API relays the code; the runner types it in. (Codex uses a device code
+   instead: there is nothing to paste.)
+4. When the CLI writes its credential files, the runner packs them and
+   returns them. The API seals the bundle (AES-256-GCM, master key) in the
+   `secret` table. The sandbox is deleted.
+
+The timings of the Claude driver (`apps/runner/src/agent/login/claude.ts`)
+were tuned against the real CLI and should not be changed casually: 600 ms
+output polling, 12 s to decide "already signed in", 15 s to find the URL,
+blind Enter at 15 s and 18 s after the code, `/exit` at 23 s, kill at 90 s.
+
+A sign-in survives a dropped link (the laptop slept, the network blinked,
+the runner reconnected). The runner keeps the CLI waiting for its code for
+5 minutes after the stream went away (`LoginManager.detach`); the API waits
+up to 4 minutes for the runner to come back and opens a new stream with
+`resume: true` on the same `loginId`. The runner repeats the URL and
+whatever happened while nobody listened (a finished sign-in hands over its
+credentials then). A code pasted while the runner is away, or sent just
+before the link dropped, is typed in after the reattach; the runner ignores
+a code it already has. A runner that restarted says so ("Start again").
+
+For each turn the sealed bundle is sent to the runner, unpacked into the
+box's run directory (`/run/yard/creds/<turn>`), and removed when the turn
+ends. Transcripts, caches and logs that CLIs keep next to their credentials
+are never part of the bundle. Nothing about an agent account is kept on the
+runner between turns, so two runner processes cannot hold different keys.
+
+Refreshed tokens must never be lost: many providers' refresh tokens work
+once, so a bundle that does not come back leaves the API with a spent token
+and the next turn finds the account signed out. Therefore:
+
+- While a turn runs the runner looks at the credential directory every 2 s
+  (`lstat` only) and, when it changed, packs it and hands it to the API with
+  the acknowledged call `agent.credentials { accountId, turnId, from, bundle }`
+  — at once, not only when the turn ends, and always before the turn reports
+  `done`. If the link is down it waits in memory (`CredentialReturns`, up to
+  an hour) and goes out when the link is back; the turn's stream carries it
+  too (`credentials` event), for APIs without the call.
+- The API stores a returned bundle only if it still holds the bundle the
+  turn started from (`from` is its SHA-256): an older turn cannot overwrite
+  a newer refresh. Writes per account are serialised.
+- A turn that starts while another turn of the same account is in its first
+  8 s waits for that one's refresh (or the 8 s), then takes the latest
+  bundle, so two CLIs do not spend the same refresh token.
+
+An account is marked expired only when the provider refused it: the CLI's
+own sign-in error (not an empty balance or a usage limit), and only if the
+stored bundle is still the one that turn ran with — otherwise another turn
+refreshed the tokens meanwhile and the account is fine. A link drop, a
+runner going offline or a sealed bundle this server cannot read (its master
+key changed) never marks it; the last one is refused with a message that
+says so, and works again once the right key is back. The account in use for
+an agent that is signed out gives way to one of the same agent that is
+signed in, and a fresh sign-in becomes the one in use unless another
+signed-in account already is. The chat then shows a "sign in again" prompt.
+
+## A turn
+
+```
+browser ──POST /v1/chats/{id}/messages──▶ API ──agent.turn stream──▶ runner ──exec──▶ CLI in the box
+        ◀── chat.delta / chat.message ───     ◀──── AgentEvent ─────        ◀─ stdout ─
+```
+
+- Every message is **queued**. A chat runs one turn at a time; what is sent
+  meanwhile waits and can be taken back. A runner runs at most
+  `RUNNER_AGENT_CONCURRENCY` turns at once and reports the queue position.
+- The runner turns each CLI's own output format into the same `AgentEvent`s
+  (`packages/shared/src/contract/agent-events.ts`): text, tool steps, the
+  to-do list, errors. Adapters live in `apps/runner/src/agent/adapters/`,
+  with captured output in `__fixtures__/`.
+- The API relays text and tool steps to everyone on the workspace channel as
+  they arrive, and stores the finished reply. Anything that looks like a
+  credential is removed before it is stored (`apps/api/src/lib/redact.ts`).
+- **Stop** sends SIGTERM to the CLI and SIGKILL two seconds later.
+- Each turn is self-contained: the prompt carries the recent conversation.
+  A chat can therefore continue with another person's account, another
+  agent, or on another runner.
+
+### What the prompt contains
+
+Built in `apps/api/src/lib/chat/prompt.ts`:
+
+- where the agent is (the layout of `~` or of `~/<container>`), which
+  repositories are there and which of them it may change;
+- rules: never touch `~/repos`, no attribution trailers, do not push or
+  open pull requests, never print secrets;
+- how to take screenshots of its own work (`yard-shot`);
+- the selected blocks (with note text inlined) or, with nothing selected,
+  a listing of the whole canvas; repository highlights as "pay particular
+  attention to";
+- the question contract below;
+- the recent conversation, quoted, and the new message.
+
+### Questions
+
+When an agent cannot continue without a person, it ends its reply with:
+
+````
+```json chat-questions
+[{ "id": "q1", "question": "Which table?", "type": "choice", "options": ["users", "accounts"] }]
+```
+````
+
+The chat renders this as a form. The chat (and the project) becomes
+"awaiting input", and the person who started the work is notified. The
+answer is an ordinary message.
+
+## Projects
+
+A project is one task: a directory `~/<slug>` in the workspace home, its
+own box, and a worktree per chosen repository on the branch `ctr/<slug>`.
+Code, routes and the API call it a `container`.
+
+| Status | Shown as | What is happening |
+| --- | --- | --- |
+| `creating` | Writing spec | The runner builds the project; the agent drafts `spec.md` |
+| `draft` | Draft | People and the agent refine the spec |
+| `ready` | Working | The agent implements the spec |
+| `done` | Done | Review, push, pull requests |
+
+`agent_state` (`idle`, `running`, `awaiting_input`, `error`) says what the
+agent is doing within a status. The only status changes that exist are
+`creating → draft`, `draft → ready`, `ready → draft` (Stop), `ready → done`
+and `done → ready | draft`; anything else is refused
+(`apps/api/src/lib/containers.ts`).
+
+- **Create spec** copies the selected blocks into the project's own canvas
+  (each remembers the workspace block it came from), adds worktrees
+  (`new worktree` or `read-only` per repository), places a project block
+  on the workspace canvas, and starts a `spec-draft` turn. The bar is on a
+  project's own canvas too: blocks linked from the workspace go by their
+  workspace id, blocks made in that project are copied to the workspace
+  canvas first (`sync-back`, same id), and the new project links them.
+- The conversation goes on the canvas when someone asks for it: **Add chat
+  log to canvas** in the chat's header, the project's menu or its sidebar
+  row (`POST /v1/containers/{id}/chat-log-block`, once per project).
+- Edits on a project's canvas stay local until **Sync to workspace**.
+- **Start working** runs an `implement` turn. The agent's to-do list is its
+  plan; ticked checklist items in `spec.md` are the acceptance criteria
+  progress. Commits are authored as the person who pressed Start.
+- **Done**: the bar under the spec always names the next step
+  (`apps/web/src/lib/container/done-bar.ts`). With commits: Push, Open PRs
+  and Merge, which act with the GitHub token of the person who presses
+  them; a step that cannot be taken yet says why. Without a repository, or
+  with nothing committed, it says so and offers **Take files into the
+  workspace…** (`fs/transfer` into `~/uploads/<project>`).
+- **Close project** is the normal end: the project leaves the canvas and the
+  sidebar, its worktrees go, and its directory moves to `~/.archived/`.
+  Nothing is deleted; it is listed under "Closed" in the sidebar, its
+  address shows a closed state, and **Reopen** brings it back. Closing
+  refuses to drop worktree changes that are not on GitHub unless told to.
+- Deleting a project is for good, and refuses to lose unpushed work unless
+  told to; a chat log that was put on the canvas stays there.
+
+## Testing without an agent account
+
+`YARD_ENABLE_FAKE_AGENT=1` on the API and `RUNNER_ENABLE_FAKE_AGENT=1` on the
+runner (the API refuses to start with it in production) offer a
+scripted agent, `docker/box/fake-agent.ts`. It speaks Claude Code's output
+format and follows directives in the message (`@@say`, `@@write`, `@@todo`,
+`@@ask`, `@@sleep`, `@@fail`, …), or behaves sensibly for a spec draft or an
+implementation. Its sign-in accepts the code `letmein`. The test suites and
+the screenshot stack use it.
+
+## Not verified against the real services yet
+
+Listed with commands in [todo.md](todo.md): signing in to real Claude,
+Codex and Cursor accounts, and one real turn with each.

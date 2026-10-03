@@ -1,0 +1,23 @@
+# Runs a Yard runner as a container next to the host's Docker.
+#
+#   export RUNNER_DATA_DIR=/var/lib/yard
+#   docker build -t yard-box:latest docker/box
+#   docker compose -f docker-compose.runner.yml run --rm runner enroll --api https://api.example.com --token <token>
+#   docker compose -f docker-compose.runner.yml up -d
+services:
+  runner:
+    build:
+      context: .
+      dockerfile: apps/runner/Dockerfile
+    image: yard-runner:latest
+    restart: unless-stopped
+    environment:
+      RUNNER_DATA_DIR: ${RUNNER_DATA_DIR:-/var/lib/yard}
+      RUNNER_DRIVER: docker
+      # Ids only: the runner container has no business editing the host's /etc/passwd.
+      RUNNER_POSIX_MODE: numeric
+      RUNNER_BOX_IMAGE: ${RUNNER_BOX_IMAGE:-yard-box:latest}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Same path inside and outside: box mounts are resolved by the host daemon.
+      - ${RUNNER_DATA_DIR:-/var/lib/yard}:${RUNNER_DATA_DIR:-/var/lib/yard}

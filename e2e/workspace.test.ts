@@ -1,0 +1,462 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { type E2E, startE2E, until } from "./harness.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, drag, idOf, journey, openCanvas, posOf, toast, topCount } from "./helpers.ts";
+
+/**
+ * The frame around the canvas: the workspace list, sidebars, history,
+ * terminal, sharing, settings, presence and what happens when the runner
+ * goes away. One journey; later tests build on earlier ones.
+ */
+let e2e: E2E;
+let alex: Page;
+let hannah: Page;
+let org: string;
+/** The seeded workspace's address; a rename changes it. */
+let slug: string;
+let workspaceId: string;
+let thread: string;
+
+beforeAll(async () => {
+	e2e = await startE2E();
+	org = e2e.seeded.org.slug;
+	slug = e2e.seeded.workspace!.slug;
+	workspaceId = e2e.seeded.workspace!.id;
+}, 120_000);
+afterAll(() => e2e?.stop());
+
+const T = { timeout: 15_000 };
+const pages = () => [alex, hannah];
+const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
+const canvasStatus = (page: Page) => page.locator("[data-canvas-status]").innerText().catch(() => "");
+const sidebarWidth = (page: Page, side: "left" | "right") => page.locator(`[data-sidebar='${side}']`).evaluate((el) => el.getBoundingClientRect().width);
+const footer = (page: Page, label: string | RegExp) => page.locator("footer").getByRole("button", { name: label });
+const unsaved = (page: Page) => page.locator("[data-footer-unsaved]");
+/** Controls of the view that a "show sidebar" button lies over (there should be none). */
+const covered = (page: Page) =>
+	page.locator("[data-content]").evaluate((content) => {
+		const hit: string[] = [];
+		const toggles = [...content.querySelectorAll("[data-sidebar-toggle]")];
+		for (const toggle of toggles) {
+			const a = toggle.getBoundingClientRect();
+			for (const el of content.querySelectorAll("button, a, input, select, textarea, [role='tab'], [role='combobox'], [role='group'], [role='toolbar'], [role='status']")) {
+				// Blocks move under everything that floats on the canvas; the canvas's own controls are what counts.
+				if (toggles.some((other) => other.contains(el)) || el.closest("[data-canvas-layer]")) continue;
+				const b = el.getBoundingClientRect();
+				if (b.width === 0 || b.height === 0) continue;
+				if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) hit.push(`${toggle.getAttribute("aria-label")} over ${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40)}"`);
+			}
+		}
+		return hit;
+	});
+const terminalText = (page: Page) => page.locator("[data-terminal='workspace'] .xterm-rows").innerText().catch(() => "");
+const reload = async (page: Page) => {
+	await page.reload({ waitUntil: "domcontentloaded" });
+	await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+};
+/** Picks an option of one of the dialog's selects. */
+async function choose(page: Page, group: string, option: string) {
+	await page.locator(group).getByRole("combobox").click();
+	await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+interface History {
+	head: string | null;
+	dirty: string[];
+	commits: { sha: string; short: string; message: string; isHead: boolean }[];
+}
+const history = () => e2e.api<History>("alex", `/v1/workspaces/${workspaceId}/history`);
+
+describe("the workspace frame", () => {
+	test(
+		"the list shows the seeded workspace online; a workspace made from the dialog is set up and opens",
+		journey("workspace-create", pages, async () => {
+			alex = await e2e.open("alex", "/:org");
+			const card = alex.locator(`[data-workspace='${slug}']`);
+			await card.waitFor(T);
+			expect(await card.getAttribute("data-status")).toBe("ready");
+			const text = await card.innerText();
+			for (const part of ["Asset library", "online", "runner · northport-gpu-01", "1 repo", "1 project"]) expect(text).toContain(part);
+
+			await alex.getByRole("button", { name: "+ New workspace" }).click();
+			const dialog = alex.locator("[data-dialog='new-workspace']");
+			await dialog.waitFor(T);
+			// The online runner is the choice; the offline one cannot be picked.
+			const runners = dialog.getByRole("radiogroup", { name: "Runner" });
+			await runners.getByText("northport-gpu-01").waitFor(T);
+			expect(await runners.innerText()).toContain("yard-server-01");
+			expect(await runners.innerText()).toContain("offline");
+			await dialog.locator("input[name='workspace-name']").fill("Billing portal");
+			await dialog.getByRole("button", { name: "Create workspace" }).click();
+			await alex.waitForURL(new RegExp(`/${org}/w/billing-portal$`), T);
+			// Set up on the runner, then the (empty) canvas opens by itself.
+			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 30_000 });
+			expect(await alex.locator("header").innerText()).toContain("Billing portal");
+			expect(await alex.locator("header").innerText()).toContain("runner · northport-gpu-01");
+			expect(await topCount(alex)).toBe(0);
+			expect(await tools(alex).getByRole("button", { name: "+ Block" }).isEnabled()).toBe(true);
+
+			// Back on the list it is there, next to the seeded one.
+			await alex.locator("header").getByRole("link", { name: "Yard home" }).click();
+			await alex.waitForURL(new RegExp(`/${org}$`), T);
+			const created = alex.locator("[data-workspace='billing-portal'][data-status='ready']");
+			await created.waitFor(T);
+			expect(await created.innerText()).toContain("online");
+			expect(await alex.locator("[data-workspace]").count()).toBe(2);
+
+			await card.getByRole("link").click();
+			await alex.waitForURL(new RegExp(`/${org}/w/${slug}$`), T);
+			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			thread = await idOf(alex, "support.northport.dev");
+		}),
+		90_000,
+	);
+
+	test(
+		"both sidebars resize and close, and stay that way across a reload",
+		journey("workspace-sidebars", pages, async () => {
+			const left = await sidebarWidth(alex, "left");
+			const right = await sidebarWidth(alex, "right");
+			const dragHandle = async (name: string, by: number) => {
+				const box = await boxOf(alex.getByRole("separator", { name }));
+				const from = { x: box.x + box.width / 2, y: box.y + 300 };
+				await alex.mouse.move(from.x, from.y);
+				await alex.mouse.down();
+				await alex.mouse.move(from.x + by, from.y, { steps: 6 });
+				await alex.mouse.up();
+			};
+			await dragHandle("Resize sidebar", 64);
+			await dragHandle("Resize chat", -48);
+			expect(await sidebarWidth(alex, "left")).toBe(left + 64);
+			expect(await sidebarWidth(alex, "right")).toBe(right + 48);
+			await reload(alex);
+			expect(await sidebarWidth(alex, "left")).toBe(left + 64);
+			expect(await sidebarWidth(alex, "right")).toBe(right + 48);
+
+			// Each sidebar is closed from its own top row (the header has no button for it). That gives the canvas the room, and is remembered too.
+			const canvasBefore = (await boxOf(alex.locator("[data-canvas]"))).width;
+			expect(await alex.locator("header").getByRole("button", { name: /sidebar|chat/i }).count()).toBe(0);
+			expect(await alex.locator("[data-content] [data-sidebar-toggle]").count()).toBe(0);
+			const hideLeft = alex.locator("[data-sidebar='left']").getByRole("button", { name: "Hide sidebar" });
+			const hideRight = alex.locator("[data-sidebar='right'] [data-chat-header]").getByRole("button", { name: "Hide chat" });
+			expect(await hideLeft.locator("svg").count()).toBe(1);
+			// At the top of each: above the workspace row, and in the chat's header row.
+			expect((await boxOf(hideLeft)).y).toBeLessThan((await boxOf(alex.locator("[data-sidebar='left'] [aria-current='page']"))).y);
+			await hideLeft.click();
+			await hideRight.click();
+			expect(await alex.locator("[data-sidebar]").count()).toBe(0);
+			await until("the canvas takes the room", async () => (await boxOf(alex.locator("[data-canvas]"))).width, (w) => w > canvasBefore + left + right);
+			await reload(alex);
+			expect(await alex.locator("[data-sidebar]").count()).toBe(0);
+			// What brings them back sits in the top corners of the view, on the side of the sidebar, clear of the canvas controls.
+			const showLeft = alex.locator("[data-content]").getByRole("button", { name: "Show sidebar" });
+			const showRight = alex.locator("[data-content]").getByRole("button", { name: "Show chat" });
+			const content = await boxOf(alex.locator("[data-content]"));
+			const [atLeft, atRight] = [await boxOf(showLeft), await boxOf(showRight)];
+			expect(atLeft.x - content.x).toBeLessThan(20);
+			expect(content.x + content.width - (atRight.x + atRight.width)).toBeLessThan(20);
+			expect(Math.max(atLeft.y, atRight.y) - content.y).toBeLessThan(30);
+			expect(await covered(alex)).toEqual([]);
+			// The keyboard works them too.
+			await showLeft.focus();
+			await alex.keyboard.press("Enter");
+			await alex.locator("[data-sidebar='left']").waitFor(T);
+			await showRight.click();
+			expect(await sidebarWidth(alex, "left")).toBe(left + 64);
+			expect(await sidebarWidth(alex, "right")).toBe(right + 48);
+			expect(await alex.locator("[data-content] [data-sidebar-toggle]").count()).toBe(0);
+
+			// Back to how a new browser has them, for the tests that follow.
+			await dragHandle("Resize sidebar", -64);
+			await dragHandle("Resize chat", 48);
+			expect(await sidebarWidth(alex, "left")).toBe(left);
+			expect(await sidebarWidth(alex, "right")).toBe(right);
+		}),
+		60_000,
+	);
+
+	test(
+		"with the sidebars hidden, Show sidebar and Show chat lie over no control of any view, on a wide window and on a phone",
+		journey("workspace-sidebar-buttons", pages, async () => {
+			const views: [path: string, ready: string][] = [
+				["", CANVAS_READY],
+				["/files", "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line"],
+				["/git", "[data-view='git'] h2, [data-view='git'] [data-git-view]"],
+				[`/c/${e2e.seeded.container!.slug}`, "[data-spec-pane] [data-spec-editor] .paper-doc h1"],
+				[`/c/${e2e.seeded.container!.slug}?tab=files`, "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line"],
+				[`/c/${e2e.seeded.container!.slug}?tab=git`, "[data-git-view]"],
+			];
+			for (const viewport of [
+				{ width: 1440, height: 900 },
+				{ width: 390, height: 844 },
+			]) {
+				const page = await e2e.open("alex", "/:org/w/:workspace", viewport);
+				try {
+					await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+					// A wide window starts with both open; a phone with both hidden.
+					if (viewport.width > 900) {
+						await page.locator("[data-sidebar='left']").getByRole("button", { name: "Hide sidebar" }).click();
+						await page.locator("[data-sidebar='right']").getByRole("button", { name: "Hide chat" }).click();
+					}
+					for (const [path, ready] of views) {
+						if (path) await page.goto(`${e2e.baseUrl}/${org}/w/${slug}${path}`, { waitUntil: "domcontentloaded" });
+						await page.waitForSelector(ready, { timeout: 20_000 });
+						expect(await page.locator("[data-sidebar]").count()).toBe(0);
+						expect(await page.locator("[data-content] [data-sidebar-toggle]").count()).toBe(2);
+						expect({ view: path || "/", width: viewport.width, covered: await covered(page) }).toEqual({ view: path || "/", width: viewport.width, covered: [] });
+					}
+					// On a phone a sidebar opens over the view; its own button closes it again.
+					if (viewport.width < 900) {
+						await page.getByRole("button", { name: "Show sidebar" }).click();
+						await page.locator("[data-sidebar='left']").getByRole("button", { name: "Hide sidebar" }).click();
+						await page.getByRole("button", { name: "Show chat" }).click();
+						await page.locator("[data-sidebar='right']").getByRole("button", { name: "Hide chat" }).click();
+						expect(await page.locator("[data-sidebar]").count()).toBe(0);
+					}
+				} finally {
+					await page.context().close();
+				}
+			}
+		}),
+		120_000,
+	);
+
+	test(
+		"moving a block shows 1 unsaved; Save with a message puts it on top of the history; Revert moves the block back",
+		journey("workspace-history", pages, async () => {
+			// A clean start: everything the seed left unsaved is committed, so the next change is the only one.
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/history/save`, { json: { message: "Baseline" } });
+			const base = await until("a clean history", history, (h) => h.dirty.length === 0 && !!h.head);
+			const baseline = base.commits.find((commit) => commit.sha === base.head)!;
+			await unsaved(alex).waitFor({ state: "detached", ...T });
+			await footer(alex, new RegExp(`^${baseline.short} · main`)).waitFor(T);
+
+			const start = await posOf(alex, thread);
+			const box = await boxOf(byId(alex, thread));
+			await drag(alex, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 140, y: box.y + 72 });
+			const moved = { x: start.x + 40, y: start.y + 60 };
+			expect(await posOf(alex, thread)).toEqual(moved);
+			await until("the unsaved chip", () => unsaved(alex).innerText().catch(() => ""), (t) => t.includes("1 unsaved"));
+
+			await unsaved(alex).getByRole("button").click();
+			const panel = alex.getByRole("dialog", { name: "Save to history" });
+			await panel.waitFor(T);
+			expect(await panel.innerText()).toContain("SAVE TO HISTORY · 1 CHANGE");
+			await panel.getByLabel("Change description").fill("Moved the support thread");
+			await panel.getByRole("button", { name: "Save" }).click();
+			await toast(alex, "Saved to history").waitFor(T);
+			await unsaved(alex).waitFor({ state: "detached", ...T });
+			await panel.waitFor({ state: "detached", ...T });
+
+			const after = await until("the new head", history, (h) => h.head !== base.head && h.dirty.length === 0);
+			expect(after.commits[0]!.message).toBe("Moved the support thread");
+			await footer(alex, new RegExp(`^${after.commits[0]!.short} · main`)).click();
+			const list = alex.getByRole("dialog", { name: "Workspace history" });
+			await list.locator("li").first().waitFor(T);
+			const top = list.locator("li").first();
+			expect(await top.innerText()).toContain("Moved the support thread");
+			expect(await top.getAttribute("aria-current")).toBe("true");
+			expect(await list.locator("li").nth(1).innerText()).toContain("Baseline");
+
+			await list.getByRole("button", { name: `Revert to ${baseline.short}` }).click();
+			const confirm = alex.getByRole("dialog", { name: `Revert to ${baseline.short}?` });
+			await confirm.getByRole("button", { name: "Revert canvas" }).click();
+			await toast(alex, `Reverted to ${baseline.short}`).waitFor(T);
+			await until("the block is back where it was", () => posOf(alex, thread), (p) => p.x === start.x && p.y === start.y);
+			// Reverting is a new entry: nothing in the history is lost.
+			const reverted = await until("the revert in the history", history, (h) => h.head !== after.head);
+			expect(reverted.commits.some((commit) => commit.message === "Moved the support thread")).toBe(true);
+			expect(reverted.commits.length).toBe(after.commits.length + 1);
+		}),
+		60_000,
+	);
+
+	test(
+		"the terminal runs pwd in the workspace home and still shows it after a reload",
+		journey("workspace-terminal", pages, async () => {
+			await footer(alex, "Terminal").click();
+			await alex.waitForSelector("[data-panel='terminal'] [data-terminal='workspace'] .xterm-rows", T);
+			expect(await alex.locator("[data-panel='terminal'] [role='tab'][aria-selected='true']").innerText()).toBe("workspace");
+			await alex.locator("[data-terminal='workspace']").click();
+			await until("the shell is listening", () => alex.evaluate(() => document.activeElement?.classList.contains("xterm-helper-textarea") ?? false), Boolean);
+			// The arithmetic proves the line ran: the answer is not in what was typed.
+			await alex.keyboard.type("pwd && echo ran-$((6*7))\n");
+			const output = await until("the command's output", () => terminalText(alex), (t) => t.includes("ran-42"));
+			// pwd printed a directory under the runner's homes, and it is this workspace's: the canvas files are in it.
+			const home = output.split("\n").find((line) => line.trim().startsWith(join(e2e.stack.dataDir, "home") + "/"));
+			expect(home).toBeDefined();
+			expect(existsSync(join(home!.trim(), "canvas"))).toBe(true);
+			expect(existsSync(join(home!.trim(), ".yard"))).toBe(true);
+
+			// The shell lives on the runner: a reload attaches to it again and its screen comes back.
+			await reload(alex);
+			await alex.waitForSelector("[data-panel='terminal'] [data-terminal='workspace'] .xterm-rows", T);
+			await until("the earlier output after a reload", () => terminalText(alex), (t) => t.includes("ran-42") && t.includes(home!.trim()));
+			await alex.locator("[data-panel='terminal']").getByRole("button", { name: "Close panel" }).click();
+			await alex.waitForSelector("[data-panel]", { state: "detached", ...T });
+		}),
+		60_000,
+	);
+
+	test(
+		"each header shows both people",
+		journey("workspace-presence", pages, async () => {
+			hannah = await openCanvas(e2e, "hannah");
+			for (const page of pages()) {
+				await until("both avatars", () => page.locator("[data-presence] [title]").evaluateAll((els) => els.map((el) => el.getAttribute("title")).sort()), (names) => JSON.stringify(names) === JSON.stringify(["Alex Kim", "Hannah Lee"]));
+			}
+			// When one leaves, the other's header says so.
+			await hannah.goto("about:blank");
+			await until("alex alone", () => alex.locator("[data-presence] [title]").evaluateAll((els) => els.map((el) => el.getAttribute("title"))), (names) => JSON.stringify(names) === JSON.stringify(["Alex Kim"]));
+			await hannah.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
+			await hannah.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await until("hannah is back", () => alex.locator("[data-presence] [title]").count(), (n) => n === 2);
+		}),
+		60_000,
+	);
+
+	test(
+		"Share: 'Can view' for the organization makes a member read-only; Editor for her gives it back",
+		journey("workspace-share", pages, async () => {
+			const move = async (page: Page) => {
+				const box = await boxOf(byId(page, thread));
+				await drag(page, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 130, y: box.y + 42 });
+			};
+			// To begin with Hannah edits like anyone in the organization.
+			const start = await posOf(hannah, thread);
+			await move(hannah);
+			await until("alex sees hannah's move", () => posOf(alex, thread), (p) => p.x === start.x + 30 && p.y === start.y + 30);
+			await footer(hannah, "Terminal").waitFor(T);
+
+			await alex.locator("header").getByRole("button", { name: "Share" }).click();
+			const dialog = alex.locator("[data-dialog='share']");
+			await dialog.locator("[data-member='hannah@northport.dev']").waitFor(T);
+			expect(await dialog.locator("[data-share-org-access]").getByRole("combobox").innerText()).toContain("Can edit");
+			await choose(alex, "[data-share-org-access]", "Can view");
+			await until("the organization's access", () => dialog.locator("[data-share-org-access]").getByRole("combobox").innerText(), (t) => t.includes("Can view"));
+
+			await until("hannah's canvas is read-only", () => canvasStatus(hannah), (t) => t.includes("Read-only"));
+			for (const name of ["+ Block", "Upload", "Link", "Repo", "Group"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
+			await until("hannah has no Terminal", () => footer(hannah, "Terminal").count(), (n) => n === 0);
+			const fixed = await posOf(hannah, thread);
+			await move(hannah);
+			expect(await posOf(hannah, thread)).toEqual(fixed);
+
+			// Her own grant counts for more than the organization's.
+			await choose(alex, "[data-member='hannah@northport.dev']", "Editor");
+			await until("hannah can edit again", () => tools(hannah).getByRole("button", { name: "+ Block" }).isDisabled(), (disabled) => !disabled);
+			expect(await hannah.locator("[data-canvas-status]").count()).toBe(0);
+			await footer(hannah, "Terminal").waitFor(T);
+			await move(hannah);
+			await until("alex sees hannah's move again", () => posOf(alex, thread), (p) => p.x === fixed.x + 30 && p.y === fixed.y + 30);
+			// Alex never saw the move she could not make.
+			expect(await posOf(hannah, thread)).toEqual({ x: fixed.x + 30, y: fixed.y + 30 });
+
+			await choose(alex, "[data-share-org-access]", "Can edit");
+			await until("the organization can edit again", () => dialog.locator("[data-share-org-access]").getByRole("combobox").innerText(), (t) => t.includes("Can edit"));
+			await dialog.getByRole("button", { name: "Done" }).click();
+			await dialog.waitFor({ state: "detached", ...T });
+		}),
+		90_000,
+	);
+
+	test(
+		"Settings renames the workspace: the header and the address follow",
+		journey("workspace-rename", pages, async () => {
+			await alex.getByRole("button", { name: "Workspace settings" }).click();
+			const dialog = alex.locator("[data-dialog='workspace-settings']");
+			await dialog.waitFor(T);
+			await dialog.locator("input[name='workspace-name']").fill("Asset library v2");
+			await dialog.getByRole("button", { name: "Save" }).click();
+			await dialog.waitFor({ state: "detached", ...T });
+			await alex.waitForURL(new RegExp(`/${org}/w/asset-library-v2$`), T);
+			slug = "asset-library-v2";
+			await until("the header shows the new name", () => alex.locator("header").innerText(), (t) => t.includes("Asset library v2"));
+			expect(await alex.title()).toContain("Asset library v2");
+			// The canvas was not torn down for a rename.
+			expect(await topCount(alex)).toBeGreaterThan(3);
+			// It opens under its new address, and the list has the new name.
+			await reload(alex);
+			expect(await alex.locator("header").innerText()).toContain("Asset library v2");
+			const listed = await e2e.api<{ workspaces: { name: string; slug: string }[] }>("alex", `/v1/orgs/${e2e.seeded.org.id}/workspaces`);
+			expect(listed.workspaces.map((w) => w.slug).sort()).toEqual(["asset-library-v2", "billing-portal"]);
+			// A member cannot rename.
+			await hannah.getByRole("button", { name: "Workspace settings" }).click();
+			const hers = hannah.locator("[data-dialog='workspace-settings']");
+			await hers.waitFor(T);
+			expect(await hers.locator("input[name='workspace-name']").isDisabled()).toBe(true);
+			expect(await hers.getByText("Archive workspace").count()).toBe(0);
+			await hers.getByRole("button", { name: "Done" }).click();
+		}),
+		60_000,
+	);
+
+	test(
+		"when the runner goes offline the banner shows and the canvas is read-only; it comes back by itself",
+		journey("workspace-offline", pages, async () => {
+			const count = await topCount(alex);
+			expect(await alex.locator("header").getByLabel("online").count()).toBe(1);
+			await e2e.stack.runner.stop();
+			const banner = alex.getByRole("status").filter({ hasText: "offline — this workspace is read-only" });
+			await banner.waitFor(T);
+			expect(await banner.innerText()).toContain("northport-gpu-01");
+			// The canvas says so itself, top centre (the banner above stays as it is).
+			await until("the canvas is read-only", () => canvasStatus(alex), (t) => t.includes("Runner offline · read-only"));
+			expect(await tools(alex).getByRole("button", { name: "+ Block" }).isDisabled()).toBe(true);
+			expect(await alex.locator("[data-footer-status]").innerText()).toContain("Runner offline · read-only");
+			expect(await alex.locator("header").getByLabel("offline").count()).toBe(1);
+			// What was on the canvas stays on screen, and cannot be moved.
+			expect(await topCount(alex)).toBe(count);
+			const fixed = await posOf(alex, thread);
+			const box = await boxOf(byId(alex, thread));
+			await drag(alex, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 150, y: box.y + 52 });
+			expect(await posOf(alex, thread)).toEqual(fixed);
+
+			await e2e.stack.runner.start();
+			await banner.waitFor({ state: "detached", timeout: 30_000 });
+			await until("the canvas is editable again", () => tools(alex).getByRole("button", { name: "+ Block" }).isDisabled(), (disabled) => !disabled, 30_000);
+			await until("no read-only pill", () => alex.locator("[data-canvas-status]").count(), (n) => n === 0, 30_000);
+			expect(await alex.locator("[data-footer-status]").innerText()).not.toContain("offline");
+			await tools(alex).getByRole("button", { name: "+ Block" }).click();
+			await until("a block can be added again", () => topCount(alex), (n) => n === count + 1);
+			await until("and reaches the other person", () => topCount(hannah), (n) => n === count + 1, 30_000);
+		}),
+		120_000,
+	);
+
+	test(
+		"Archive from Settings returns to the list; the workspace is under Archived and its address says so",
+		journey("workspace-archive", pages, async () => {
+			await alex.goto(`${e2e.baseUrl}/${org}/w/billing-portal`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 20_000 });
+			await alex.getByRole("button", { name: "Workspace settings" }).click();
+			const dialog = alex.locator("[data-dialog='workspace-settings']");
+			await dialog.waitFor(T);
+			await dialog.getByRole("button", { name: "Archive", exact: true }).click();
+			const confirm = alex.getByRole("dialog", { name: 'Archive "Billing portal"?' });
+			await confirm.getByRole("button", { name: "Archive workspace" }).click();
+			await alex.waitForURL(new RegExp(`/${org}$`), T);
+			await toast(alex, "Archived").waitFor(T);
+
+			await alex.locator(`[data-workspace='${slug}']`).waitFor(T);
+			expect(await alex.locator("[data-workspace='billing-portal']").count()).toBe(0);
+			await alex.getByRole("button", { name: /^ARCHIVED/ }).click();
+			const archived = alex.locator("[data-archived-list] li");
+			await archived.first().waitFor(T);
+			expect(await archived.count()).toBe(1);
+			expect(await archived.first().innerText()).toContain("Billing portal");
+
+			await alex.goto(`${e2e.baseUrl}/${org}/w/billing-portal`, { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-workspace-state='archived']").waitFor(T);
+			expect(await alex.locator("[data-canvas]").count()).toBe(0);
+		}),
+		60_000,
+	);
+});
+
+test("the frame logged no errors", () => {
+	// Requests the pages handle on purpose (a runner that is offline) are logged by the browser as failed resources.
+	expect(e2e.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+});

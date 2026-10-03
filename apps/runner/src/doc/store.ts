@@ -1,0 +1,577 @@
+import { createHash } from "node:crypto";
+import { dirname, join } from "node:path";
+import { Block, type CanvasSnapshot, blocksMap, docIds, emptySpot, NoteFile, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
+import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
+import { newId } from "@yard/shared";
+import { merge3 } from "@yard/shared/merge";
+import type { DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol";
+import * as Y from "yjs";
+import { safeList, safeMkdir, safeRead, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
+import { log } from "../log.ts";
+
+const MATERIALIZE_MS = 1_500;
+const AUTOSAVE_MS = 20_000;
+const POLL_MS = 1_500;
+
+const hash = (text: string) => createHash("sha1").update(text).digest("hex");
+const b64 = (u: Uint8Array) => Buffer.from(u).toString("base64");
+
+export interface DocStoreDeps {
+	/** Directory of the canvas: the workspace home, or a container directory. */
+	dirFor(ref: DocRef): { account: WorkspaceAccount; dir: string };
+	/** Gives files the runner wrote to the workspace user. */
+	chown(path: string, account: WorkspaceAccount): void;
+	/** Commits everything tracked in `dir`. Returns the new head, or null when nothing changed. */
+	commit(ref: DocRef, dir: string, message: string, author: GitAuthor): Promise<string | null>;
+	restore(ref: DocRef, dir: string, sha: string, author: GitAuthor): Promise<string>;
+	head(ref: DocRef, dir: string): Promise<string | null>;
+	emitUpdate(ref: DocRef, update: string): void;
+	emitDirty(ref: DocRef, changes: string[], blocks: number): void;
+	emitHistory(ref: DocRef, head: string): void;
+	/**
+	 * A note file (or spec.md) was changed on disk while the document had edits of its own that were not written
+	 * yet, and the two could not be merged. The document's text is written; the file's is handed over here to be kept.
+	 */
+	conflict?(ref: DocRef, account: WorkspaceAccount, input: { path: string; blockId: string | null; base: string; ours: string; theirs: string; author: GitAuthor }): void;
+	/** Files changed on disk: schedule a bucket sync. */
+	touched(account: WorkspaceAccount): void;
+	timings?: { materializeMs?: number; autosaveMs?: number; pollMs?: number };
+}
+
+// Everything below is relative to a canvas directory the workspace user controls, and is only ever
+// touched through `fs/safe.ts`: the runner usually runs as root and must not follow a planted symlink.
+const META_DIR = ".yard/canvas";
+const STATE_FILE = ".yard/docs/canvas.ybin";
+const SNAPSHOT_FILE = ".yard/snapshot.json";
+
+const DEFAULT_AUTHOR: GitAuthor = { name: "Yard", email: "yard@localhost" };
+
+/** One canvas document, authoritative on the runner, mirrored to plain files. */
+export class CanvasDoc {
+	readonly doc = new Y.Doc();
+	/** Content hashes of files as last written or read, so the watcher can tell our writes from someone else's. */
+	readonly files = new Map<string, string>();
+	/** Text of each note file (and spec.md) as last written or read: what a change on disk is merged against. */
+	readonly texts = new Map<string, string>();
+	/** Serialized block metadata as last written. */
+	readonly metas = new Map<string, string>();
+	/** What changed since the last commit, in words. */
+	dirty: string[] = [];
+	lastAuthor: GitAuthor = DEFAULT_AUTHOR;
+	materializeTimer: ReturnType<typeof setTimeout> | null = null;
+	autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+	pollTimer: ReturnType<typeof setInterval> | null = null;
+	fresh = false;
+	busy: Promise<unknown> = Promise.resolve();
+
+	constructor(
+		readonly ref: DocRef,
+		readonly account: WorkspaceAccount,
+		readonly dir: string,
+	) {}
+
+	get id(): string {
+		return this.ref.container ? docIds.container(this.ref.workspaceId, this.ref.container) : docIds.workspace(this.ref.workspaceId);
+	}
+
+	get metaDir(): string {
+		return join(this.dir, META_DIR);
+	}
+
+	get stateFile(): string {
+		return join(this.dir, STATE_FILE);
+	}
+}
+
+/**
+ * Holds the authoritative copy of every open canvas document and keeps it in
+ * step with files: block metadata in `.yard/canvas/<id>.json`, notes as
+ * markdown, a container's spec as `spec.md`. Edits arriving from the API are
+ * written out shortly after; edits made to those files on disk (by an agent
+ * or in a terminal) are merged back into the document.
+ */
+export class DocStore {
+	private readonly docs = new Map<string, CanvasDoc>();
+	private readonly loading = new Map<string, Promise<CanvasDoc>>();
+
+	constructor(private readonly deps: DocStoreDeps) {}
+
+	/** Only the identifying fields: callers pass whole RPC params. */
+	private ref(ref: DocRef): DocRef {
+		return { workspaceId: ref.workspaceId, container: ref.container ?? null };
+	}
+
+	private key(ref: DocRef): string {
+		return `${ref.workspaceId}:${ref.container ?? ""}`;
+	}
+
+	private write(entry: CanvasDoc, relPath: string, content: string): boolean {
+		const digest = hash(content);
+		if (entry.files.get(relPath) === digest && safeRead(entry.dir, relPath) !== null) return false;
+		if (!this.put(entry, relPath, content)) return false;
+		entry.files.set(relPath, digest);
+		entry.texts.set(relPath, content);
+		return true;
+	}
+
+	/** Writes a file of this canvas for the workspace user. A path that would leave the canvas directory is refused, not written. */
+	private put(entry: CanvasDoc, relPath: string, content: string | Uint8Array): boolean {
+		try {
+			this.deps.chown(safeWrite(entry.dir, relPath, content), entry.account);
+			return true;
+		} catch (err) {
+			log.warn("canvas_write_refused", { doc: entry.id, path: relPath, error: (err as Error).message });
+			return false;
+		}
+	}
+
+	/** The document for `ref`, loading it from saved state or from the files on first use. */
+	open(ref: DocRef): Promise<CanvasDoc> {
+		const key = this.key(ref);
+		const existing = this.docs.get(key);
+		if (existing) return Promise.resolve(existing);
+		let loading = this.loading.get(key);
+		if (!loading) {
+			loading = this.load(ref).finally(() => this.loading.delete(key));
+			this.loading.set(key, loading);
+		}
+		return loading;
+	}
+
+	private async load(input: DocRef): Promise<CanvasDoc> {
+		const ref = this.ref(input);
+		const { account, dir } = this.deps.dirFor(ref);
+		const entry = new CanvasDoc(ref, account, dir);
+		for (const d of [".yard", META_DIR, dirname(STATE_FILE)]) this.deps.chown(safeMkdir(dir, d), account);
+
+		const saved = safeRead(dir, STATE_FILE, 256 * 1024 * 1024);
+		if (saved) {
+			try {
+				Y.applyUpdate(entry.doc, saved, "load");
+			} catch (err) {
+				log.warn("doc_state_unreadable", { doc: entry.id, error: String(err) });
+			}
+		} else {
+			entry.fresh = true;
+		}
+		// Bring the document in line with the files: on first load this builds it; later it picks up edits made while it was closed.
+		this.reconcileFromFiles(entry, "load");
+		this.snapshotBaseline(entry);
+		this.attach(entry);
+		this.docs.set(this.key(ref), entry);
+		return entry;
+	}
+
+	/** Remembers the current files as "what the document already knows", so they are not reported as changes. */
+	private snapshotBaseline(entry: CanvasDoc): void {
+		for (const block of readBlocks(entry.doc)) entry.metas.set(block.id, JSON.stringify(block));
+	}
+
+	private attach(entry: CanvasDoc): void {
+		entry.doc.on("update", (update: Uint8Array, origin: unknown) => {
+			// Edits that did not come from the API (files changed on disk, title caches) are sent up to it.
+			if (origin !== "api" && origin !== "load") this.deps.emitUpdate(entry.ref, b64(update));
+			if (origin !== "load") this.scheduleMaterialize(entry);
+		});
+		entry.pollTimer = setInterval(() => {
+			entry.busy = entry.busy.then(() => this.pollFiles(entry)).catch((err) => log.warn("doc_poll_failed", { doc: entry.id, error: String(err) }));
+		}, this.deps.timings?.pollMs ?? POLL_MS);
+	}
+
+	private scheduleMaterialize(entry: CanvasDoc): void {
+		if (entry.materializeTimer) clearTimeout(entry.materializeTimer);
+		entry.materializeTimer = setTimeout(() => {
+			entry.materializeTimer = null;
+			try {
+				this.materialize(entry);
+			} catch (err) {
+				log.error("doc_materialize_failed", { doc: entry.id, error: String(err) });
+			}
+		}, this.deps.timings?.materializeMs ?? MATERIALIZE_MS);
+	}
+
+	/** Reads block metadata and markdown from disk into the document, changing only what differs. */
+	private reconcileFromFiles(entry: CanvasDoc, origin: string): void {
+		const { doc, dir } = entry;
+		const onDisk = new Map<string, Block>();
+		for (const name of safeList(dir, META_DIR)) {
+			if (!name.endsWith(".json")) continue;
+			try {
+				const parsed = Block.safeParse(JSON.parse(safeReadText(dir, `${META_DIR}/${name}`) ?? ""));
+				if (parsed.success) onDisk.set(parsed.data.id, parsed.data);
+			} catch {
+				// A half-written or hand-broken metadata file is ignored, not fatal.
+			}
+		}
+		doc.transact(() => {
+			const map = blocksMap(doc);
+			for (const id of [...map.keys()]) if (!onDisk.has(id)) map.delete(id);
+			for (const [id, block] of onDisk) {
+				const live = map.get(id) as Block | undefined;
+				// A note's metadata file also carries the title cached from its text, which the live block never gets
+				// (see materialize); that alone is not a difference, or the rewrite would undo edits not yet written out.
+				const comparable = live && block.type === "note" && live.type === "note" ? { ...block, title: live.title } : block;
+				if (JSON.stringify(live) !== JSON.stringify(comparable)) map.set(id, block);
+			}
+		}, origin);
+		for (const block of onDisk.values()) {
+			if (block.type !== "note") continue;
+			const rel = noteFilePath(block);
+			const text = safeReadText(dir, rel) ?? "";
+			entry.files.set(rel, hash(text));
+			entry.texts.set(rel, text);
+			const fragment = doc.getXmlFragment(noteFragmentName(block.id));
+			if (fragmentToMarkdown(fragment) !== text) applyMarkdownToFragment(fragment, text, origin);
+		}
+		if (entry.ref.container) {
+			const text = safeReadText(dir, "spec.md") ?? "";
+			entry.files.set("spec.md", hash(text));
+			entry.texts.set("spec.md", text);
+			const fragment = doc.getXmlFragment(SPEC_FRAGMENT);
+			if (fragmentToMarkdown(fragment) !== text) applyMarkdownToFragment(fragment, text, origin);
+		}
+	}
+
+	/** Writes the document out to files and records, in words, what changed. */
+	materialize(entry: CanvasDoc): void {
+		const { doc } = entry;
+		const blocks = readBlocks(doc);
+		const changes: string[] = [];
+		let moved = 0;
+		const seen = new Set<string>();
+		/** The blocks with note titles filled in from their text. */
+		const titled: Block[] = [];
+
+		for (const block of blocks) {
+			seen.add(block.id);
+			let current = block;
+			if (block.type === "note") {
+				const markdown = this.mergeFromDisk(entry, noteFilePath(block), noteFragmentName(block.id), block.id);
+				if (this.write(entry, noteFilePath(block), markdown) && entry.metas.has(block.id)) changes.push(`Edited ${titleFromMarkdown(markdown, "") || "note"}`);
+				// The first line is kept as the note's title in its metadata file and in the offline copy, but never
+				// written back into the live block: a block is one value in the document, so a write from here
+				// would race with (and could undo) someone moving or resizing it at the same moment.
+				const title = titleFromMarkdown(markdown, "");
+				if (title !== block.title) current = { ...block, title };
+			}
+			titled.push(current);
+			const serialized = JSON.stringify(current);
+			const previous = entry.metas.get(block.id);
+			if (previous === serialized) continue;
+			if (!this.put(entry, `${META_DIR}/${block.id}.json`, `${JSON.stringify(current, null, 2)}\n`)) continue;
+			entry.metas.set(block.id, serialized);
+			if (!previous) {
+				changes.push(`Added ${describe(current)}`);
+			} else {
+				const before = JSON.parse(previous) as Block;
+				const onlyGeometry = withoutGeometry(before) === withoutGeometry(current);
+				if (onlyGeometry) moved++;
+				else if (before.parent !== current.parent) changes.push(current.parent ? `Moved ${describe(current)} into a context` : `Moved ${describe(current)} out of a context`);
+				else if (current.type === "container" && before.type === "container" && before.links.length !== current.links.length) changes.push(`Linked blocks to ${current.title}`);
+				else if (!(current.type === "note" && before.type === "note" && before.title !== current.title)) changes.push(`Edited ${describe(current)}`);
+			}
+		}
+		for (const [id, serialized] of [...entry.metas]) {
+			if (seen.has(id)) continue;
+			const gone = JSON.parse(serialized) as Block;
+			safeRemove(entry.dir, `${META_DIR}/${id}.json`);
+			if (gone.type === "note") {
+				safeRemove(entry.dir, noteFilePath(gone));
+				entry.files.delete(noteFilePath(gone));
+			}
+			entry.metas.delete(id);
+			changes.push(`Deleted ${describe(gone)}`);
+		}
+		if (moved) changes.push(`Moved ${moved} block${moved === 1 ? "" : "s"}`);
+
+		let spec: string | null = null;
+		if (entry.ref.container) {
+			spec = this.mergeFromDisk(entry, "spec.md", SPEC_FRAGMENT, null);
+			if (this.write(entry, "spec.md", spec)) changes.push("Edited spec.md");
+		}
+
+		this.put(entry, STATE_FILE, Y.encodeStateAsUpdate(doc));
+		const snapshot: CanvasSnapshot = {
+			version: 1,
+			docId: entry.id,
+			updatedAt: new Date().toISOString(),
+			blocks: titled,
+			notes: Object.fromEntries(readBlocks(doc).filter((b) => b.type === "note").map((b) => [b.id, fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id)))])),
+			spec,
+		};
+		this.put(entry, SNAPSHOT_FILE, JSON.stringify(snapshot));
+		entry.fresh = false;
+
+		if (changes.length) {
+			// "Moved 2 blocks" replaces an earlier "Moved 1 block" instead of piling up.
+			const merged = entry.dirty.filter((d) => !(moved && d.startsWith("Moved ") && d.includes(" block")));
+			for (const change of changes) if (!merged.includes(change)) merged.push(change);
+			entry.dirty = merged;
+			this.deps.emitDirty(entry.ref, entry.dirty, blocks.filter((b) => b.type !== "container").length);
+			this.deps.touched(entry.account);
+			if (entry.autosaveTimer) clearTimeout(entry.autosaveTimer);
+			entry.autosaveTimer = setTimeout(() => {
+				entry.autosaveTimer = null;
+				this.save(entry.ref, undefined, entry.lastAuthor).catch((err) => log.warn("autosave_failed", { doc: entry.id, error: String(err) }));
+			}, this.deps.timings?.autosaveMs ?? AUTOSAVE_MS);
+		}
+	}
+
+	/**
+	 * The text to write for a note (or the spec), when its file may have been changed on disk since it was last
+	 * written or read, while the document has edits that are not written yet (the poll waits for a pending write,
+	 * so both happened in the same moment: an agent writing the file while someone types). The two are merged
+	 * against the text both started from; the merge goes into the document too, so editors follow. When they
+	 * cannot be merged, the document's text is written and the file's is kept in a conflict.
+	 */
+	private mergeFromDisk(entry: CanvasDoc, rel: string, fragmentName: string, blockId: string | null): string {
+		const fragment = entry.doc.getXmlFragment(fragmentName);
+		const ours = fragmentToMarkdown(fragment);
+		const known = entry.files.get(rel);
+		const base = entry.texts.get(rel);
+		if (known === undefined || base === undefined) return ours;
+		const disk = safeReadText(entry.dir, rel);
+		if (disk === null || hash(disk) === known || disk === ours) return ours;
+		// Nobody typed since the last write: the file simply changed, which the poll takes in as it is.
+		if (ours === base) {
+			entry.files.set(rel, hash(disk));
+			entry.texts.set(rel, disk);
+			applyMarkdownToFragment(fragment, disk, "file");
+			return disk;
+		}
+		const result = merge3(base, ours, disk);
+		if (result.clean) {
+			applyMarkdownToFragment(fragment, result.text, "file");
+			// The document's markdown form of the merge is what gets written.
+			return fragmentToMarkdown(fragment);
+		}
+		log.info("doc_disk_conflict", { doc: entry.id, path: rel });
+		this.deps.conflict?.(entry.ref, entry.account, { path: rel, blockId, base, ours, theirs: disk, author: entry.lastAuthor });
+		return ours;
+	}
+
+	/** The block of an open canvas that shows this file (a note's text, an image or a file), if any. The document is not loaded for this. */
+	blockAt(ref: DocRef, path: string): string | null {
+		const entry = this.docs.get(this.key(this.ref(ref)));
+		if (!entry) return null;
+		for (const block of readBlocks(entry.doc)) {
+			if (block.type === "note" ? noteFilePath(block) === path : (block.type === "image" || block.type === "file") && block.file === path) return block.id;
+		}
+		return null;
+	}
+
+	/** Picks up edits made to note files and spec.md on disk, and note files that appeared or vanished. */
+	private async pollFiles(entry: CanvasDoc): Promise<void> {
+		if (entry.materializeTimer) return; // our own write is pending; look again next tick
+		const { doc, dir } = entry;
+		const notes = readBlocks(doc).filter((b) => b.type === "note");
+		const known = new Set(notes.map((b) => noteFilePath(b)));
+
+		for (const block of notes) {
+			const rel = noteFilePath(block);
+			const text = safeReadText(dir, rel);
+			if (text === null) {
+				// Removed on disk after we had written it: the block goes too.
+				if (entry.files.has(rel)) {
+					entry.files.delete(rel);
+					doc.transact(() => blocksMap(doc).delete(block.id), "file");
+				}
+				continue;
+			}
+			if (entry.files.get(rel) === hash(text)) continue;
+			entry.files.set(rel, hash(text));
+			entry.texts.set(rel, text);
+			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(block.id)), text, "file");
+			// In a container, a linked note changed on disk (by the agent) now differs from the workspace original.
+			if (entry.ref.container && block.origin && !block.localEdit) doc.transact(() => blocksMap(doc).set(block.id, { ...block, localEdit: true }), "file");
+		}
+
+		// A markdown file someone dropped into canvas/ becomes a note block.
+		{
+			for (const name of safeList(dir, "canvas")) {
+				const rel = `canvas/${name}`;
+				// Only names a note may point at (see `NoteFile` in the canvas model); anything else is left alone.
+				if (!NoteFile.safeParse(rel).success || known.has(rel)) continue;
+				const text = safeReadText(dir, rel);
+				if (text === null) continue;
+				const id = newId("blk");
+				const spot = emptySpot(readBlocks(doc), 280, 220);
+				doc.transact(() => {
+					blocksMap(doc).set(id, Block.parse({ id, type: "note", x: spot.x, y: spot.y, w: 280, title: titleFromMarkdown(text, ""), file: rel, by: "Agent", createdAt: new Date().toISOString() }));
+				}, "file");
+				entry.files.set(rel, hash(text));
+				entry.texts.set(rel, text);
+				applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(id)), text, "file");
+			}
+		}
+
+		const specText = entry.ref.container ? safeReadText(dir, "spec.md") : null;
+		if (specText !== null) {
+			const text = specText;
+			if (entry.files.get("spec.md") !== hash(text)) {
+				entry.files.set("spec.md", hash(text));
+				entry.texts.set("spec.md", text);
+				applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), text, "file");
+			}
+		}
+	}
+
+	/** Checks the files right now instead of waiting for the next poll (after an agent turn, say). */
+	async rescan(ref: DocRef): Promise<void> {
+		const entry = await this.open(ref);
+		if (entry.materializeTimer) {
+			clearTimeout(entry.materializeTimer);
+			entry.materializeTimer = null;
+			this.materialize(entry);
+		}
+		await this.pollFiles(entry);
+	}
+
+	async state(ref: DocRef): Promise<{ state: string; fresh: boolean }> {
+		const entry = await this.open(ref);
+		return { state: b64(Y.encodeStateAsUpdate(entry.doc)), fresh: entry.fresh };
+	}
+
+	async apply(ref: DocRef, update: string, author?: GitAuthor): Promise<void> {
+		const entry = await this.open(ref);
+		if (author) entry.lastAuthor = author;
+		Y.applyUpdate(entry.doc, Buffer.from(update, "base64"), "api");
+	}
+
+	/** Replaces the document wholesale with the API's replica. */
+	async adopt(ref: DocRef, state: string): Promise<void> {
+		const old = await this.open(ref);
+		this.close(old);
+		const entry = new CanvasDoc(old.ref, old.account, old.dir);
+		Y.applyUpdate(entry.doc, Buffer.from(state, "base64"), "load");
+		for (const [k, v] of old.metas) entry.metas.set(k, v);
+		for (const [k, v] of old.files) entry.files.set(k, v);
+		for (const [k, v] of old.texts) entry.texts.set(k, v);
+		entry.dirty = old.dirty;
+		this.attach(entry);
+		this.docs.set(this.key(ref), entry);
+		this.materialize(entry);
+	}
+
+	private flush(entry: CanvasDoc): void {
+		if (entry.materializeTimer) clearTimeout(entry.materializeTimer);
+		entry.materializeTimer = null;
+		this.materialize(entry);
+	}
+
+	/** Writes pending changes and commits them. */
+	async save(ref: DocRef, message: string | undefined, author: GitAuthor): Promise<string | null> {
+		const entry = await this.open(ref);
+		const run = entry.busy.then(async () => {
+			this.flush(entry);
+			if (entry.autosaveTimer) clearTimeout(entry.autosaveTimer);
+			entry.autosaveTimer = null;
+			const count = entry.dirty.length;
+			const text = message?.trim() || (count ? (message === undefined ? `Autosave · ${count} change${count === 1 ? "" : "s"}` : entry.dirty.join(", ")) : "Save");
+			const sha = await this.deps.commit(entry.ref, entry.dir, text.slice(0, 200), author);
+			entry.dirty = [];
+			this.deps.emitDirty(entry.ref, [], readBlocks(entry.doc).filter((b) => b.type !== "container").length);
+			if (sha) this.deps.emitHistory(entry.ref, sha);
+			return sha;
+		});
+		entry.busy = run.catch(() => {});
+		return run;
+	}
+
+	/** Puts the canvas back to how it was at `sha`, as one new commit, and updates the live document to match. */
+	async restore(ref: DocRef, sha: string, author: GitAuthor): Promise<string> {
+		const entry = await this.open(ref);
+		const run = entry.busy.then(async () => {
+			this.flush(entry);
+			if (entry.dirty.length) await this.deps.commit(entry.ref, entry.dir, `Autosave · ${entry.dirty.length} change${entry.dirty.length === 1 ? "" : "s"}`, author);
+			const head = await this.deps.restore(entry.ref, entry.dir, sha, author);
+			// The files now say something else; make the document agree, as ordinary edits everyone receives.
+			this.reconcileFromFiles(entry, "file");
+			entry.metas.clear();
+			this.snapshotBaseline(entry);
+			if (entry.materializeTimer) clearTimeout(entry.materializeTimer);
+			entry.materializeTimer = null;
+			// Nothing differs from the files now; this refreshes the saved state and the offline snapshot.
+			this.materialize(entry);
+			entry.dirty = [];
+			this.deps.emitDirty(entry.ref, [], readBlocks(entry.doc).filter((b) => b.type !== "container").length);
+			this.deps.emitHistory(entry.ref, head);
+			this.deps.touched(entry.account);
+			return head;
+		});
+		entry.busy = run.catch(() => {});
+		return run;
+	}
+
+	async status(ref: DocRef): Promise<{ head: string | null; dirty: string[] }> {
+		const entry = await this.open(ref);
+		return { head: await this.deps.head(entry.ref, entry.dir), dirty: entry.dirty };
+	}
+
+	private close(entry: CanvasDoc): void {
+		if (entry.materializeTimer) clearTimeout(entry.materializeTimer);
+		if (entry.autosaveTimer) clearTimeout(entry.autosaveTimer);
+		if (entry.pollTimer) clearInterval(entry.pollTimer);
+		entry.doc.destroy();
+	}
+
+	/** Writes out and forgets one document (its container is being removed). */
+	async closeDoc(ref: DocRef): Promise<void> {
+		const entry = this.docs.get(this.key(ref));
+		if (!entry) return;
+		try {
+			this.flush(entry);
+		} catch {
+			// Best effort: the container is going away.
+		}
+		this.close(entry);
+		this.docs.delete(this.key(ref));
+	}
+
+	/** Writes out and forgets every document of a workspace (it is being archived or removed). */
+	async closeWorkspace(workspaceId: string): Promise<void> {
+		for (const [key, entry] of [...this.docs]) {
+			if (entry.ref.workspaceId !== workspaceId) continue;
+			try {
+				this.flush(entry);
+			} catch {
+				// Best effort: the workspace is going away.
+			}
+			this.close(entry);
+			this.docs.delete(key);
+		}
+	}
+
+	stop(): void {
+		for (const entry of this.docs.values()) {
+			try {
+				if (entry.materializeTimer) this.flush(entry);
+			} catch (err) {
+				log.warn("doc_flush_failed", { doc: entry.id, error: String(err) });
+			}
+			this.close(entry);
+		}
+		this.docs.clear();
+	}
+}
+
+/** A block's content with position and size left out, for telling a move from an edit. */
+function withoutGeometry(block: Block): string {
+	const { x: _x, y: _y, w: _w, h: _h, ...rest } = block;
+	return JSON.stringify(rest);
+}
+
+function describe(block: Block): string {
+	switch (block.type) {
+		case "note":
+			return block.title || "note";
+		case "code":
+			return block.path.split("/").pop() ?? "file";
+		case "setup":
+			return "setup";
+		case "chatlog":
+			return "chat log";
+		default:
+			return block.title || block.type;
+	}
+}

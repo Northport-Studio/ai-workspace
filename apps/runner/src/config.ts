@@ -1,0 +1,123 @@
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { z } from "zod";
+import { existsSync } from "node:fs";
+import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
+
+/** Root on a Unix host: real accounts and /var/lib are available. */
+export const isRoot = () => process.platform !== "win32" && process.getuid?.() === 0;
+
+/** `/var/lib/yard` as root on Linux, `~/.yard` for a person's own machine (macOS, Windows, unprivileged Linux). */
+export function defaultDataDir(): string {
+	return process.platform === "linux" && isRoot() ? "/var/lib/yard" : join(homedir(), ".yard");
+}
+
+/** `setpriv` (util-linux) is how a directly-run command becomes the workspace's own user. */
+export const hasSetpriv = () => ["/usr/bin/setpriv", "/bin/setpriv", "/usr/sbin/setpriv", "/sbin/setpriv"].some((p) => existsSync(p));
+
+/**
+ * `host` needs root and a Linux userland (useradd). Everywhere else the
+ * workspace files stay owned by the account running the runner and boxes
+ * run as that uid: fine for a machine with one person on it, which is what
+ * a desktop runner is.
+ *
+ * Without containers (`direct`), separate accounts are the only thing
+ * between two workspaces, so they are used wherever they can be: as root on
+ * Linux with `setpriv`. Tests use the process driver without `direct` and
+ * stay with the current user.
+ */
+export function defaultPosixMode(driver: z.infer<typeof Driver>, direct = false): z.infer<typeof PosixMode> {
+	const canHost = process.platform === "linux" && isRoot();
+	if (driver === "process") return direct && canHost && hasSetpriv() ? "host" : "off";
+	return canHost ? "host" : "off";
+}
+
+export const Driver = z.enum(["docker", "process"]);
+export const PosixMode = z.enum(["host", "numeric", "off"]);
+
+export interface RunnerConfig {
+	/** Root for everything the runner owns. */
+	dataDir: string;
+	/** Workspace homes live here, one directory per workspace POSIX user. */
+	homeRoot: string;
+	driver: z.infer<typeof Driver>;
+	/** `direct`: no containers, chosen (and confirmed) at install. The driver is then `process`. */
+	mode: RunnerMode;
+	posixMode: z.infer<typeof PosixMode>;
+	boxImage: string;
+	boxIdleMinutes: number;
+	agentConcurrency: number;
+	apiUrl: string | null;
+	token: string | null;
+	/** The token came from RUNNER_TOKEN (a container), not from the saved config. */
+	tokenFromEnv?: boolean;
+	/** Lets the process driver start. It runs commands with no isolation. */
+	unsafeNoIsolation: boolean;
+	enableFakeAgent: boolean;
+	/** Hours a deleted container's directory stays in trash, and days an archived workspace's local copy is kept. 0 = never removed. */
+	trashHours: number;
+	archiveDays: number;
+	/** Desktop runners only: boxes use the machine's own X display instead of a virtual one. Weakens isolation. */
+	shareHostDisplay: boolean;
+	/** macOS: hold a power assertion so the machine does not idle-sleep while the runner is serving. */
+	keepAwake: boolean;
+	/** Install a newer runner build by itself when the API offers one and nothing is running. */
+	autoUpdate: boolean;
+}
+
+const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true";
+
+/** Environment first, then the config persisted by `enroll`. */
+export function loadConfig(env: Record<string, string | undefined> = process.env): RunnerConfig {
+	const dataDir = resolve(env.RUNNER_DATA_DIR ?? defaultDataDir());
+	const persisted = loadPersistedConfig(dataDir);
+	// RUNNER_MODE (or the choice saved at install) picks the driver; RUNNER_DRIVER is the low-level switch tests use.
+	const mode = RunnerMode.parse(env.RUNNER_MODE ?? persisted?.mode ?? "docker");
+	const direct = mode === "direct" && env.RUNNER_DRIVER === undefined;
+	const driver = Driver.parse(env.RUNNER_DRIVER ?? (direct ? "process" : "docker"));
+	const config: RunnerConfig = {
+		dataDir,
+		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? join(dataDir, "home")),
+		driver,
+		mode: direct ? "direct" : "docker",
+		posixMode: PosixMode.parse(env.RUNNER_POSIX_MODE ?? defaultPosixMode(driver, direct)),
+		boxImage: env.RUNNER_BOX_IMAGE ?? persisted?.boxImage ?? "yard-box:latest",
+		boxIdleMinutes: Number(env.RUNNER_BOX_IDLE_MINUTES ?? 30),
+		agentConcurrency: Number(env.RUNNER_AGENT_CONCURRENCY ?? 4),
+		apiUrl: env.RUNNER_API_URL?.replace(/\/$/, "") ?? persisted?.apiUrl ?? null,
+		token: resolveToken(env.RUNNER_TOKEN, persisted),
+		tokenFromEnv: !!env.RUNNER_TOKEN,
+		// Direct mode is the same driver, switched on by a person who was told what it means.
+		unsafeNoIsolation: flag(env.RUNNER_UNSAFE_NO_ISOLATION) || direct,
+		enableFakeAgent: flag(env.RUNNER_ENABLE_FAKE_AGENT),
+		shareHostDisplay: flag(env.RUNNER_SHARE_HOST_DISPLAY),
+		trashHours: Number(env.RUNNER_TRASH_HOURS ?? 24),
+		archiveDays: Number(env.RUNNER_ARCHIVE_DAYS ?? 30),
+		keepAwake: env.RUNNER_KEEP_AWAKE === undefined ? true : flag(env.RUNNER_KEEP_AWAKE),
+		autoUpdate: flag(env.RUNNER_AUTO_UPDATE),
+	};
+	if (config.driver === "process" && !config.unsafeNoIsolation) {
+		throw new Error(
+			"RUNNER_DRIVER=process runs agents and code with no isolation. It is for tests only; set RUNNER_UNSAFE_NO_ISOLATION=1 to allow it (to run without containers on purpose, install with `yard-runner up --mode direct`).",
+		);
+	}
+	return config;
+}
+
+/** The environment's token, unless the runner has since been given a new one for it over the link. */
+function resolveToken(fromEnv: string | undefined, persisted: ReturnType<typeof loadPersistedConfig>): string | null {
+	if (!fromEnv) return persisted?.token ?? null;
+	if (persisted?.token && persisted.replacedTokens?.includes(tokenHash(fromEnv))) return persisted.token;
+	return fromEnv;
+}
+
+/** Where a direct-mode runner keeps the helper scripts boxes otherwise get from their image. */
+export const directToolsDir = (dataDir: string) => join(dataDir, "tools");
+
+/** Layout under `dataDir`. */
+export const paths = (config: Pick<RunnerConfig, "dataDir">) => ({
+	state: join(config.dataDir, "state"),
+	run: join(config.dataDir, "run"),
+	archive: join(config.dataDir, "archive"),
+	trash: join(config.dataDir, "trash"),
+});

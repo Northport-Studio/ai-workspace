@@ -1,0 +1,232 @@
+<script lang="ts" module>
+	export interface ComposerAttachment {
+		id: string;
+		name: string;
+		/** Upload progress 0–1; omit once the file is uploaded. */
+		progress?: number;
+	}
+
+	export interface QueuedMessage {
+		id: string;
+		text: string;
+		/** Whether this person may take it back. Defaults to true. */
+		removable?: boolean;
+	}
+</script>
+
+<script lang="ts">
+	import Icon from "../Icon.svelte";
+	import { cx } from "../cx.ts";
+
+	interface Props {
+		value: string;
+		placeholder: string;
+		/** The agent is running: Send becomes Stop. Enter still sends (the parent queues it). */
+		working: boolean;
+		disabled?: boolean;
+		/** Text of the model pill, e.g. `Claude Opus · High`. */
+		modelLabel: string;
+		attachments: ComposerAttachment[];
+		/** Messages waiting for the agent to finish its current turn. */
+		queued?: QueuedMessage[];
+		oninput: (value: string) => void;
+		onsend: () => void;
+		onstop: () => void;
+		onattach: (files: File[]) => void;
+		onremoveattachment: (id: string) => void;
+		/** Receives the pill element so the parent can anchor the model picker to it. */
+		onpickmodel: (anchor: HTMLElement) => void;
+		onremovequeued?: (id: string) => void;
+	}
+
+	let {
+		value,
+		placeholder,
+		working,
+		disabled = false,
+		modelLabel,
+		attachments,
+		queued = [],
+		oninput,
+		onsend,
+		onstop,
+		onattach,
+		onremoveattachment,
+		onpickmodel,
+		onremovequeued,
+	}: Props = $props();
+
+	// 12.5px × 1.5 line height, plus 10px + 4px padding.
+	const LINE = 18.75;
+	const PAD = 14;
+	const MAX_ROWS = 10;
+
+	let field: HTMLTextAreaElement | undefined = $state();
+	let picker: HTMLInputElement | undefined = $state();
+	let dragDepth = $state(0);
+
+	const canSend = $derived(!disabled && (value.trim().length > 0 || attachments.length > 0));
+
+	// Grow with the content from 3 rows up to MAX_ROWS, then scroll.
+	$effect(() => {
+		void value;
+		if (!field) return;
+		field.style.height = "auto";
+		field.style.height = `${Math.min(field.scrollHeight, MAX_ROWS * LINE + PAD)}px`;
+	});
+
+	function keydown(event: KeyboardEvent) {
+		if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+		event.preventDefault();
+		if (canSend) onsend();
+	}
+
+	function paste(event: ClipboardEvent) {
+		const files = [...(event.clipboardData?.files ?? [])];
+		if (files.length === 0) return;
+		event.preventDefault();
+		onattach(files);
+	}
+
+	function hasFiles(event: DragEvent): boolean {
+		return !disabled && [...(event.dataTransfer?.types ?? [])].includes("Files");
+	}
+
+	function dragenter(event: DragEvent) {
+		if (!hasFiles(event)) return;
+		event.preventDefault();
+		dragDepth += 1;
+	}
+
+	function dragover(event: DragEvent) {
+		if (hasFiles(event)) event.preventDefault();
+	}
+
+	function dragleave(event: DragEvent) {
+		if (hasFiles(event)) dragDepth = Math.max(0, dragDepth - 1);
+	}
+
+	function drop(event: DragEvent) {
+		if (!hasFiles(event)) return;
+		event.preventDefault();
+		dragDepth = 0;
+		const files = [...(event.dataTransfer?.files ?? [])];
+		if (files.length) onattach(files);
+	}
+
+	function picked(event: Event & { currentTarget: HTMLInputElement }) {
+		const files = [...(event.currentTarget.files ?? [])];
+		event.currentTarget.value = "";
+		if (files.length) onattach(files);
+	}
+</script>
+
+<div class="flex flex-col gap-[6px]">
+	{#if queued.length > 0}
+		<div class="flex flex-col gap-[4px]" aria-label="Queued messages">
+			<span class="font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">QUEUED · {queued.length}</span>
+			{#each queued as message (message.id)}
+				<div class="flex items-center gap-[6px] rounded-[6px] bg-hover py-[4px] pl-[8px] pr-[4px] text-[11.5px] text-fg-3">
+					<span class="min-w-0 flex-1 truncate" title={message.text}>{message.text}</span>
+					{#if onremovequeued && message.removable !== false}
+						<button type="button" aria-label="Remove queued message" onclick={() => onremovequeued(message.id)} class="flex-none border-none bg-transparent px-[4px] py-0 text-[12px] text-fg-4 hover:text-fg">×</button>
+					{/if}
+				</div>
+			{/each}
+		</div>
+	{/if}
+
+	<div
+		role="group"
+		aria-label="Message composer"
+		ondragenter={dragenter}
+		ondragover={dragover}
+		ondragleave={dragleave}
+		ondrop={drop}
+		class={cx(
+			"flex flex-col rounded-[10px] border transition-colors duration-100",
+			dragDepth > 0 ? "border-dashed border-accent bg-accent/8" : "border-line-2 bg-surface-3 focus-within:border-line-check",
+			disabled && "opacity-60",
+		)}
+	>
+		<textarea
+			bind:this={field}
+			rows="3"
+			{placeholder}
+			{disabled}
+			{value}
+			aria-label="Message"
+			oninput={(e) => oninput(e.currentTarget.value)}
+			onkeydown={keydown}
+			onpaste={paste}
+			class="box-border w-full resize-none overflow-y-auto border-none bg-transparent px-[10px] pb-[4px] pt-[10px] text-[12.5px] leading-[1.5] text-fg outline-none placeholder:text-fg-4"
+		></textarea>
+
+		{#if attachments.length > 0}
+			<ul class="m-0 flex list-none flex-wrap gap-[5px] px-[10px] pb-[2px] pt-[4px]">
+				{#each attachments as file (file.id)}
+					{@const uploading = file.progress !== undefined && file.progress < 1}
+					<li class="relative flex max-w-full items-center gap-[4px] overflow-hidden rounded-[5px] bg-hover py-[3px] pl-[8px] pr-[4px] font-mono text-[11px] text-fg-2">
+						<Icon name="paperclip" size={11} class="flex-none" /><span class="min-w-0 truncate" title={file.name}>{file.name}</span>
+						{#if uploading}<span class="flex-none text-fg-5">{Math.round((file.progress ?? 0) * 100)}%</span>{/if}
+						<button type="button" aria-label="Remove {file.name}" onclick={() => onremoveattachment(file.id)} class="flex-none border-none bg-transparent px-[3px] py-0 text-fg-4 hover:text-fg">×</button>
+						{#if uploading}
+							<span
+								class="absolute bottom-0 left-0 h-[2px] bg-accent transition-[width] duration-150"
+								style="width:{Math.round((file.progress ?? 0) * 100)}%"
+								role="progressbar"
+								aria-label="Uploading {file.name}"
+								aria-valuemin={0}
+								aria-valuemax={100}
+								aria-valuenow={Math.round((file.progress ?? 0) * 100)}
+							></span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
+		<div class="flex items-center gap-[6px] p-[6px]">
+			<button
+				type="button"
+				{disabled}
+				aria-haspopup="dialog"
+				title="Choose model"
+				onclick={(e) => onpickmodel(e.currentTarget)}
+				class="min-w-0 truncate rounded-[6px] border border-line-soft bg-transparent px-[8px] py-[4px] text-[11px] text-fg-3 transition-colors duration-100 hover:bg-white/4 hover:text-fg"
+			>
+				{modelLabel}
+			</button>
+			<button
+				type="button"
+				{disabled}
+				aria-label="Attach files"
+				title="Attach files"
+				onclick={() => picker?.click()}
+				class="flex-none rounded-[6px] border-none bg-transparent px-[6px] py-[4px] text-[12px] leading-none text-fg-3 transition-colors duration-100 hover:bg-white/4 hover:text-fg"
+			>
+				<Icon name="paperclip" size={14} />
+			</button>
+			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" onchange={picked} />
+			<div class="flex-1"></div>
+			{#if working}
+				<button
+					type="button"
+					onclick={onstop}
+					class="flex-none rounded-[7px] border border-red-tint/40 bg-transparent px-[12px] py-[6px] text-[12.5px] font-semibold leading-[normal] text-red-soft transition-colors duration-100 hover:bg-red-tint/10"
+				>
+					Stop
+				</button>
+			{:else}
+				<button
+					type="button"
+					disabled={!canSend}
+					onclick={onsend}
+					class="flex-none rounded-[7px] border-none bg-accent px-[13px] py-[7px] text-[12.5px] font-semibold leading-[normal] text-white transition-[filter] duration-100 enabled:hover:brightness-110"
+				>
+					Send
+				</button>
+			{/if}
+		</div>
+	</div>
+</div>
