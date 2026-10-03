@@ -14,7 +14,7 @@ GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App*
 | --- | --- |
 | Homepage URL | your web origin, e.g. `https://app.example.com` |
 | Callback URL | `https://api.example.com/v1/github/oauth/callback` |
-| Setup URL | `https://api.example.com/v1/github/app/installed` |
+| Setup URL | `https://api.example.com/v1/github/app/installed` (GitHub disables this field while OAuth during installation is on; installs then finish at the Callback URL, which Yard handles too) |
 | Redirect on update | on |
 | Request user authorization (OAuth) during installation | on |
 | Expire user authorization tokens | on (Yard refreshes them) |

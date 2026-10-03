@@ -19,6 +19,8 @@ export function githubResultText(result: string | null): { text: string; tone: "
 	switch (result) {
 		case "installed":
 			return { text: "GitHub App installed", tone: "default" };
+		case "requested":
+			return { text: "Installation requested. A GitHub organization owner has to approve it, then install again.", tone: "default" };
 		case "connected":
 			return { text: "GitHub account connected", tone: "default" };
 		case "taken":
