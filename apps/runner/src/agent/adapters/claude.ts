@@ -32,7 +32,7 @@ export const claude: AgentAdapter = {
 		const events: AgentEvent[] = [];
 
 		if (msg.type === "system" && msg.subtype === "init" && typeof msg.session_id === "string") {
-			events.push({ type: "session", id: msg.session_id });
+			events.push({ type: "session", id: msg.session_id, ...(typeof msg.model === "string" && msg.model ? { model: msg.model } : {}) });
 		} else if (msg.type === "stream_event") {
 			const event = msg.event as { type?: string; delta?: { type?: string; text?: string } } | undefined;
 			if (event?.type === "content_block_delta" && event.delta?.type === "text_delta" && event.delta.text) {

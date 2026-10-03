@@ -43,6 +43,8 @@ interface LiveTurn {
 	queuedPosition: number | null;
 	/** What the agent CLI reported it used, summed over the turn. */
 	usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; costUsd: number | null };
+	/** The model the agent CLI said it runs, when it says. */
+	reportedModel: string | null;
 	startedAt: number;
 	error: { message: string; auth: boolean } | null;
 	cancelled: boolean;
@@ -376,7 +378,7 @@ export class ChatEngine {
 
 	private async startTurn(row: ChatRow, item: QueueRow): Promise<void> {
 		const { db, links, rooms, agents, githubUsers } = this.deps;
-		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, blocks: [], partial: "", text: "", activity: [], toolText: 0, todos: [], queuedPosition: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, startedAt: Date.now(), error: null, cancelled: false, finished: false };
+		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, blocks: [], partial: "", text: "", activity: [], toolText: 0, todos: [], queuedPosition: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, finished: false };
 		const [sender] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.userId));
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
@@ -480,6 +482,9 @@ export class ChatEngine {
 		if (turn.finished) return;
 		const ids = { chatId: turn.chat.id, turnId: turn.turnId };
 		switch (event.type) {
+			case "session":
+				if (event.model) turn.reportedModel = event.model;
+				return;
 			case "queued":
 				turn.queuedPosition = event.position;
 				return this.delta(turn, { ...ids, kind: "queued", position: event.position });
@@ -596,7 +601,8 @@ export class ChatEngine {
 			userId: turn.userId,
 			chatId: turn.chat.id,
 			provider: turn.agent.provider,
-			model: turn.agent.model ?? null,
+			// "auto"/"default" say nothing; otherwise what the CLI ran beats the alias it was given (or none, for the default).
+			model: (turn.reportedModel && !/^(auto|default)$/i.test(turn.reportedModel) ? turn.reportedModel : null) ?? turn.agent.model ?? turn.reportedModel ?? null,
 			accountKind: turn.agent.apiKey ? "key" : "signin",
 			inputTokens: Math.round(turn.usage.inputTokens),
 			outputTokens: Math.round(turn.usage.outputTokens),
