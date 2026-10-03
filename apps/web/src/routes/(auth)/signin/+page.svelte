@@ -2,8 +2,8 @@
 	import { onMount, tick } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, CodeInput, TextField } from "@yard/shared/ui";
-	import { auth } from "#lib/state/auth.svelte.ts";
+	import { Button, CodeInput, Icon, TextField } from "@yard/shared/ui";
+	import { auth, type TwoFactorChallenge } from "#lib/state/auth.svelte.ts";
 	import { safeNext, withNext } from "#lib/state/nav.ts";
 	import { passkeysSupported } from "#lib/state/webauthn.ts";
 
@@ -13,7 +13,7 @@
 	/** The second step asks for a recovery code instead of the app's code. */
 	let recovery = $state(false);
 	/** Which button was pressed last, so only it spins. */
-	let pending = $state<"password" | "code" | "passkey" | null>(null);
+	let pending = $state<"password" | "code" | "passkey" | "github" | null>(null);
 	let supported = $state(false);
 	let codeForm = $state<HTMLFormElement>();
 
@@ -26,7 +26,19 @@
 
 	auth.clearError();
 	auth.cancelChallenge();
-	onMount(() => (supported = passkeysSupported()));
+	onMount(() => {
+		supported = passkeysSupported();
+		void auth.loadProviders();
+		// GitHub comes back here when the account also needs its second step, or when the sign-in failed.
+		const params = page.url.searchParams;
+		const challengeId = params.get("challenge");
+		if (challengeId) {
+			auth.resumeChallenge(challengeId, (params.get("methods") ?? "").split(",").filter(Boolean) as TwoFactorChallenge["methods"]);
+			recovery = !auth.challenge?.methods.includes("totp") && !!auth.challenge?.methods.includes("recovery");
+		} else if (params.get("github") === "failed") {
+			auth.error = "GitHub did not complete the sign-in. Try again.";
+		}
+	});
 
 	async function done() {
 		await goto(next ?? "/app");
@@ -69,6 +81,13 @@
 		if (ok) await done();
 	}
 
+	async function github() {
+		if (auth.busy) return;
+		pending = "github";
+		// On success the browser leaves for GitHub, so the button keeps spinning.
+		if (!(await auth.signInWithGithub(next))) pending = null;
+	}
+
 	function useRecovery(on: boolean) {
 		recovery = on;
 		code = "";
@@ -91,7 +110,7 @@
 			{#if recovery}
 				Enter one of the recovery codes you saved when you set up the authenticator app. Each works once.
 			{:else if canTotp}
-				Enter the 6-digit code from your authenticator app for <span class="break-all text-fg">{email}</span>.
+				Enter the 6-digit code from your authenticator app{#if email}{" "}for <span class="break-all text-fg">{email}</span>{/if}.
 			{:else}
 				Confirm it is you with your passkey.
 			{/if}
@@ -145,8 +164,13 @@
 		<Button type="submit" full loading={pending === "password"} disabled={auth.busy && pending !== "password"} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Sign in</Button>
 	</form>
 
-	{#if supported}
+	{#if supported || auth.githubSignIn}
 		<div class="flex items-center gap-[10px] text-[11.5px] text-fg-5" aria-hidden="true"><span class="h-px flex-1 bg-line"></span>or<span class="h-px flex-1 bg-line"></span></div>
+	{/if}
+	{#if auth.githubSignIn}
+		<Button full variant="outline" loading={pending === "github"} disabled={auth.busy} onclick={github} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!"><Icon name="github" size={16} />Continue with GitHub</Button>
+	{/if}
+	{#if supported}
 		<Button full variant="outline" loading={pending === "passkey"} disabled={auth.busy} onclick={passkey} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Sign in with a passkey</Button>
 	{/if}
 

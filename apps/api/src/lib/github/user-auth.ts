@@ -7,7 +7,7 @@ import type { Env } from "../../env.ts";
 import type { SecretStore } from "../secretbox.ts";
 import { githubRest } from "./rest.ts";
 
-interface StoredTokens {
+export interface StoredTokens {
 	kind: "app" | "pat";
 	accessToken: string;
 	refreshToken?: string;
@@ -23,6 +23,16 @@ interface TokenResponse {
 	refresh_token_expires_in?: number;
 	error?: string;
 	error_description?: string;
+}
+
+/** Who someone is on GitHub, as the token's owner. */
+export interface GithubProfile {
+	githubId: number;
+	login: string;
+	name: string | null;
+	/** The verified primary email when GitHub has one, else the public profile email; null when neither is known. */
+	email: string | null;
+	emailVerified: boolean;
 }
 
 export interface GitActor {
@@ -56,36 +66,56 @@ export class GithubUsers {
 		return (await res.json()) as TokenResponse;
 	}
 
-	private async store(userId: string, tokens: StoredTokens): Promise<void> {
-		const profile = await githubRest<{ id: number; login: string; name: string | null; email: string | null }>(this.env, "/user", { token: tokens.accessToken });
-		let email = profile.email;
-		if (!email) {
-			// The public profile often has no email; ask for the verified primary one, and fall back to GitHub's noreply address.
-			const emails = await githubRest<{ email: string; primary: boolean; verified: boolean }[]>(this.env, "/user/emails", { token: tokens.accessToken }).catch(() => []);
-			email = emails.find((e) => e.primary && e.verified)?.email ?? `${profile.id}+${profile.login}@users.noreply.github.com`;
-		}
-		await this.secrets.putJson("user", userId, SECRET, tokens);
-		const values = { kind: tokens.kind, githubId: profile.id, login: profile.login, name: profile.name, email };
-		await this.db.insert(githubIdentity).values({ userId, ...values }).onConflictDoUpdate({ target: githubIdentity.userId, set: { ...values, updatedAt: new Date() } });
-	}
-
-	/** Finishes the OAuth redirect: trades the code for tokens and records who the user is on GitHub. */
-	async connectWithCode(userId: string, code: string): Promise<void> {
+	/** Trades an OAuth code for the user's tokens. */
+	async tokensFromCode(code: string): Promise<StoredTokens> {
 		const response = await this.exchange({ code });
 		if (!response.access_token) throw new RequestError(400, "github_oauth_failed", response.error_description ?? "GitHub did not accept the authorization.");
 		const now = Date.now();
-		await this.store(userId, {
+		return {
 			kind: "app",
 			accessToken: response.access_token,
 			refreshToken: response.refresh_token,
 			expiresAt: response.expires_in ? now + response.expires_in * 1000 : undefined,
 			refreshExpiresAt: response.refresh_token_expires_in ? now + response.refresh_token_expires_in * 1000 : undefined,
-		});
+		};
+	}
+
+	/** The GitHub account a token belongs to. */
+	async profile(accessToken: string): Promise<GithubProfile> {
+		const user = await githubRest<{ id: number; login: string; name: string | null; email: string | null }>(this.env, "/user", { token: accessToken });
+		// The public profile often has no email; ask for the verified primary one.
+		const emails = await githubRest<{ email: string; primary: boolean; verified: boolean }[]>(this.env, "/user/emails", { token: accessToken }).catch(() => []);
+		const verified = emails.find((e) => e.primary && e.verified)?.email;
+		return { githubId: user.id, login: user.login, name: user.name, email: verified ?? user.email, emailVerified: !!verified };
+	}
+
+	/** The Yard user a GitHub account is linked to, if any. */
+	async userIdForGithub(githubId: number): Promise<string | null> {
+		const [row] = await this.db.select({ userId: githubIdentity.userId }).from(githubIdentity).where(eq(githubIdentity.githubId, githubId));
+		return row?.userId ?? null;
+	}
+
+	/** Records the tokens and who the user is on GitHub. A GitHub account belongs to one Yard user only. */
+	async link(userId: string, tokens: StoredTokens, profile: GithubProfile): Promise<void> {
+		const owner = await this.userIdForGithub(profile.githubId);
+		if (owner && owner !== userId) throw new RequestError(409, "github_account_taken", "That GitHub account is already linked to another Yard account.");
+		await this.secrets.putJson("user", userId, SECRET, tokens);
+		// Commits need an author email; without one, GitHub's noreply address still attributes them.
+		const email = profile.email ?? `${profile.githubId}+${profile.login}@users.noreply.github.com`;
+		const values = { kind: tokens.kind, githubId: profile.githubId, login: profile.login, name: profile.name, email };
+		await this.db.insert(githubIdentity).values({ userId, ...values }).onConflictDoUpdate({ target: githubIdentity.userId, set: { ...values, updatedAt: new Date() } });
+	}
+
+	/** Finishes the OAuth redirect: trades the code for tokens and records who the user is on GitHub. */
+	async connectWithCode(userId: string, code: string): Promise<void> {
+		const tokens = await this.tokensFromCode(code);
+		await this.link(userId, tokens, await this.profile(tokens.accessToken));
 	}
 
 	/** Connects with a personal access token instead (no GitHub App, or GitHub Enterprise). */
 	async connectWithPat(userId: string, token: string): Promise<void> {
-		await this.store(userId, { kind: "pat", accessToken: token });
+		const tokens: StoredTokens = { kind: "pat", accessToken: token };
+		await this.link(userId, tokens, await this.profile(token));
 	}
 
 	async disconnect(userId: string): Promise<void> {

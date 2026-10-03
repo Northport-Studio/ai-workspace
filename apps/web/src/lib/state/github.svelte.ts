@@ -26,6 +26,8 @@ export function githubResultText(result: string | null): { text: string; tone: "
 			return { text: "GitHub account connected", tone: "default" };
 		case "taken":
 			return { text: "That GitHub installation is already linked to another organization.", tone: "error" };
+		case "account_taken":
+			return { text: "That GitHub account is already linked to another Yard account.", tone: "error" };
 		case "failed":
 			return { text: "GitHub did not complete the connection. Try again.", tone: "error" };
 		default:

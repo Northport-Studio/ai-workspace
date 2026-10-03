@@ -27,7 +27,7 @@ export const githubIdentity = pgTable("github_identity", {
 		.primaryKey()
 		.references(() => user.id, { onDelete: "cascade" }),
 	kind: text("kind", { enum: ["app", "pat"] }).notNull(),
-	githubId: integer("github_id").notNull(),
+	githubId: integer("github_id").notNull().unique("github_identity_github_id_unique"),
 	login: text("login").notNull(),
 	name: text("name"),
 	/** Git author email for this person's commits. */

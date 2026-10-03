@@ -7,6 +7,8 @@ export type User = components["schemas"]["User"];
 export type OrgSummary = components["schemas"]["OrgSummary"];
 /** The password was right and one more step is needed: a code from the authenticator app, a recovery code or a passkey. */
 export type TwoFactorChallenge = components["schemas"]["TwoFactorChallenge"]["twoFactor"];
+/** What GitHub said about someone signing up through it. */
+export type GithubSignupPending = components["schemas"]["GithubSignupPending"];
 
 const MIN_PASSWORD = 10;
 
@@ -42,6 +44,8 @@ class AuthState {
 	busy = $state(false);
 	/** Set after a sign-in whose password was right, while the second step is asked for. */
 	challenge = $state.raw<TwoFactorChallenge | null>(null);
+	/** The instance has a GitHub App, so "Continue with GitHub" can be offered. */
+	githubSignIn = $state(false);
 
 	#pending: Promise<void> | null = null;
 
@@ -143,6 +147,48 @@ class AuthState {
 				throw this.#challengeError(err);
 			}
 			this.challenge = null;
+			await this.#reload();
+		});
+	}
+
+	/** Whether signing in with GitHub is offered. A failure just leaves the button out. */
+	async loadProviders(): Promise<void> {
+		try {
+			this.githubSignIn = (await unwrap(api.GET("/v1/auth/providers"))).github;
+		} catch {
+			this.githubSignIn = false;
+		}
+	}
+
+	/** Sends the browser to GitHub. It comes back signed in, at the second step, or at the GitHub sign-up form. */
+	signInWithGithub(next: string | null): Promise<boolean> {
+		return this.#run(async () => {
+			const { url } = await unwrap(api.POST("/v1/auth/github/url", { body: next ? { next } : {} }));
+			location.assign(url);
+		});
+	}
+
+	/** A GitHub sign-in that needs the second step comes back to the sign-in page with the challenge in the URL. */
+	resumeChallenge(challengeId: string, methods: TwoFactorChallenge["methods"]): void {
+		this.challenge = { challengeId, methods };
+		this.error = null;
+	}
+
+	/** The GitHub sign-up a ticket stands for; null with `error` set when it expired. */
+	async githubSignup(ticket: string): Promise<GithubSignupPending | null> {
+		let pending: GithubSignupPending | null = null;
+		await this.#run(async () => {
+			pending = await unwrap(api.GET("/v1/auth/github/signup", { params: { query: { ticket } } }));
+		});
+		return pending;
+	}
+
+	/** Creates the account from a GitHub sign-in, with a password so it works without GitHub too. */
+	completeGithubSignup(ticket: string, name: string, email: string, password: string): Promise<boolean> {
+		if (!name.trim() || !email.trim()) return this.#invalid("Enter your name and email.");
+		if (password.length < MIN_PASSWORD) return this.#invalid(`Use at least ${MIN_PASSWORD} characters for the password.`);
+		return this.#run(async () => {
+			await unwrap(api.POST("/v1/auth/github/signup", { body: { ticket, name, email, password } }));
 			await this.#reload();
 		});
 	}
