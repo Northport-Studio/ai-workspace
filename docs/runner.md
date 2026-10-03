@@ -16,10 +16,17 @@ the tool itself. Runners installed as `yard-runner`
 keep working: the installer leaves a `yard-runner` link to `yard`, and the
 old commands (`yard-runner start`, …) mean the same as `yard runner start`.
 
+Every command talks to the hosted Yard, `https://api.useyard.app`, unless
+told otherwise: `--api <url>` (or `YARD_API_URL`) is only needed for a
+self-hosted instance. A token is only ever needed to enrol a machine
+(`yard runner up|enroll`, `yard hoster up`); people sign in with
+`yard login`. A runner enrolled with a self-hosted API stays there, but
+`yard runner up --token …` without `--api` enrols it with the hosted Yard.
+
 ### Working with workspaces from a terminal
 
 ```sh
-yard login --api https://api.example.com   # shows a code; confirm it in the browser
+yard login                                  # shows a code; confirm it in the browser (--api <url> for a self-hosted Yard)
 yard whoami
 yard org list && yard org use northport
 yard workspace list
@@ -37,7 +44,8 @@ do; `--with-key` reads an existing key from stdin or `YARD_API_KEY` instead
 (CI). The key is kept in the macOS Keychain or libsecret where there is one,
 else in `~/.config/yard/credentials.json` (0600); `YARD_CREDENTIAL_STORE=file`
 forces the file, `YARD_CONFIG_DIR` moves it. `--api` or `YARD_API_URL` picks
-another instance. Pushing sends text files and merges with changes made in
+another instance than the hosted one; after that the CLI keeps using the
+one it last signed in to. Pushing sends text files and merges with changes made in
 the workspace meanwhile; binary files are uploaded on the canvas for now.
 
 ## What a runner does
@@ -103,16 +111,17 @@ By hand: download the archive for the platform from the Runners page (or
 from `https://api.example.com/v1/runner/releases`), unpack it and run
 
 ```sh
-./yard runner up --api https://api.example.com --token <token> --service
+./yard runner up --token <token> --service                                 # the hosted Yard
+./yard runner up --api https://api.example.com --token <token> --service   # a self-hosted one
 ```
 
 Everything the installer does is a subcommand, so each step can be repeated
 on its own:
 
 ```sh
-yard runner up --api <url> --token <token> [--mode docker|direct] [--service]   # setup + enroll + start (or install the service)
+yard runner up --token <token> [--api <url>] [--mode docker|direct] [--service]   # setup + enroll + start (or install the service)
 yard runner setup [--rebuild]      # check Docker, build or pull the box image
-yard runner enroll --api <url> --token <token>
+yard runner enroll --token <token> [--api <url>]
 yard runner start                  # run in the foreground
 yard runner service install        # launchd (macOS) or systemd (Linux); `service uninstall` removes it
 yard runner service status [--json]  # installed? running (pid, since)? link up? last log lines
@@ -120,7 +129,7 @@ yard runner service start | stop | restart
 yard runner service logs [-f] [-n <lines>]
 yard runner doctor                 # what this machine offers: docker, GPU, posix mode, box image
 yard runner status                 # where it is enrolled, what runs, and whether a newer build exists
-yard update [--check]       # install the newest build and restart the service
+yard update [--check]       # install the newest build and restart the service (no enrolment needed)
 ```
 
 The older `yard-runner <command>` (without `runner`) still works.
@@ -275,6 +284,10 @@ yard update          # download, verify the SHA-256, swap the executable, restar
 yard update --check  # only say whether there is one
 ```
 
+Builds come from the API the machine is enrolled with, or from the hosted
+Yard when it is not enrolled at all, so the tool can be updated before (or
+without) registering a runner.
+
 Nothing has to be downloaded or unpacked by hand. With
 `RUNNER_AUTO_UPDATE=1` the runner installs a newer build by itself, only
 while no terminal or agent turn is running, and exits so its service manager
@@ -410,6 +423,27 @@ the **Screenshot** button in a container does the same through the API.
 
 `yard-display` starts Xvfb (`:99`, 1920×1080) on first use and prints the
 display name.
+
+## Putting repository files on the canvas
+
+Agents put a repository file (or some of its lines) on the workspace canvas
+with a command, rather than reading the file and copying it into a note:
+
+```sh
+yard-canvas extract <repo> <path> [--lines 10-40]   # <repo>: the directory under repos/
+```
+
+It adds the same read-only code block, linked to the repository's block, as
+**Extract to canvas** in the app. The box holds no credentials, so the
+command only checks its arguments and leaves a request in
+`.yard/run/canvas/` (not committed, not listed). The runner's canvas store
+picks it up on its next look at the files, checks it again through the path
+jail (`apps/runner/src/doc/canvas-requests.ts`, `DocStore.applyCanvasRequests`),
+adds the block beside the repository block and answers in
+`<request>.result.json`. The command waits for that answer and prints one
+line of JSON with the block id or the reason it was refused. Only the
+workspace canvas takes requests; a project canvas does not. Boxes built
+before this command existed need `yard runner setup --rebuild`.
 
 ## GPU and desktop machines
 

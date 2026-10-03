@@ -10,6 +10,8 @@ import display from "../../../../docker/box/yard-display.sh" with { type: "file"
 import pty from "../../../../docker/box/yard-pty.py" with { type: "file" };
 // @ts-expect-error TypeScript resolves this as a module; Bun embeds it as a file and gives back its path.
 import shot from "../../../../docker/box/yard-shot.ts" with { type: "file" };
+// @ts-expect-error As above.
+import canvasTool from "../../../../docker/box/yard-canvas.ts" with { type: "file" };
 
 const BOX_FILES: Record<string, string> = {
 	Dockerfile: dockerfile,
@@ -18,6 +20,7 @@ const BOX_FILES: Record<string, string> = {
 	"yard-display.sh": display,
 	"yard-pty.py": pty,
 	"yard-shot.ts": shot as string,
+	"yard-canvas.ts": canvasTool as string,
 };
 
 /**

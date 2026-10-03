@@ -273,3 +273,14 @@ export function emptySpot(blocks: Block[], w = 280, h = 200): { x: number; y: nu
 	}
 	return { x: maxRight + 40, y: minY };
 }
+
+/** A free spot for a block beside `anchor` (to its right, moving down), or `emptySpot` when that column is full or the anchor sits in a group. */
+export function spotBeside(blocks: Block[], anchor: Block, w = 280, h = 200): { x: number; y: number } {
+	if (anchor.parent) return emptySpot(blocks, w, h);
+	const top = blocks.filter((b) => !b.parent);
+	const gap = 28;
+	const hits = (x: number, y: number) => top.some((b) => x < b.x + b.w + gap && x + w + gap > b.x && y < b.y + heightOf(b) + gap && y + h + gap > b.y);
+	const x = anchor.x + anchor.w + 40;
+	for (let y = anchor.y + 20; y < anchor.y + 2020; y += 20) if (!hits(x, y)) return { x, y };
+	return emptySpot(blocks, w, h);
+}

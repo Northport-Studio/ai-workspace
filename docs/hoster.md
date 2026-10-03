@@ -92,7 +92,7 @@ Same `yard` binary, its own command group. It differs from `yard runner` in
 that it needs a domain, inbound ports and a proxy:
 
 ```
-yard hoster up --api <url> --token <token> --domain domain.com \
+yard hoster up --token <token> --domain domain.com [--api <url>] \
                [--tls dns01 --dns cloudflare | --tls http01 | --tls manual --cert <f> --key <f>] \
                [--email <acme email>] [--service]
 yard hoster setup                Pull the proxy and base images, write the proxy config

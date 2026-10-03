@@ -6,11 +6,11 @@ import { loadDevice } from "../device.ts";
 import { hostExec } from "../exec.ts";
 import { hosterDir, HosterConfig, loadHosterConfig, saveHosterConfig, startHoster } from "../hoster/daemon.ts";
 import { runningInstance } from "../instance-lock.ts";
-import { arg, fail, say } from "./util.ts";
+import { arg, DEFAULT_API_URL, fail, say } from "./util.ts";
 
 const USAGE = `yard hoster — serve previews under a domain of your own
 
-  yard hoster up --api <url> --token <token> --domain <domain> [--listen <host:port>] [--tls off|manual --cert <f> --key <f>]
+  yard hoster up --token <token> --domain <domain> [--api <url>] [--listen <host:port>] [--tls off|manual --cert <f> --key <f>]
   yard hoster start        Serve with the saved settings (in this terminal)
   yard hoster status       The saved settings
   yard hoster doctor       DNS for yard.<domain> and *.<domain>, the port, a runner on the same machine
@@ -60,7 +60,7 @@ export async function hosterCommand(): Promise<number> {
 	}
 	if (action === "up") {
 		const parsed = HosterConfig.safeParse({
-			apiUrl: arg("api")?.replace(/\/$/, ""),
+			apiUrl: (arg("api") ?? DEFAULT_API_URL).replace(/\/$/, ""),
 			token: arg("token"),
 			domain: arg("domain"),
 			listen: arg("listen") ?? undefined,
@@ -90,7 +90,7 @@ export async function hosterCommand(): Promise<number> {
 	}
 	const config = loadHosterConfig(dir());
 	if (!config) {
-		fail("no hoster is set up here. Run: yard hoster up --api <url> --token <token> --domain <domain>");
+		fail("no hoster is set up here. Run: yard hoster up --token <token> --domain <domain> [--api <url>]");
 		return 1;
 	}
 	if (action === "start") return serve(config);
