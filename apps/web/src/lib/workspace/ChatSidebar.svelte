@@ -9,6 +9,7 @@
 	import ConnectAgentCard from "#lib/chat/ConnectAgentCard.svelte";
 	import MessageActions from "#lib/chat/MessageActions.svelte";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
+	import { isWorkspacePath } from "@yard/shared/doc";
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
@@ -139,6 +140,19 @@
 			return target ? fileHref(base, container, target) : null;
 		};
 	});
+	// Images and other media in a reply load from the chat's own directory, through the API, never from an address the reply names.
+	const srcOf = $derived.by(() => {
+		const current = files;
+		const container = scopeContainer?.slug ?? null;
+		if (scope && !scopeContainer) return undefined;
+		return (text: string) => {
+			const target = current?.resolve(text) ?? null;
+			if (target) return target.root === "" ? session.fileUrl(target.path, container) : null;
+			// Not in the lists (ignored by git, or written a moment ago): a plain relative path is still read from the directory.
+			const path = text.replace(/^(\.\/)+/, "");
+			return isWorkspacePath(path) && !path.startsWith("/") && !path.startsWith("~") && !path.split("/").includes("..") ? session.fileUrl(path, container) : null;
+		};
+	});
 
 	/** Where the chat lies over the page it would cover the file that was just opened. */
 	function fileOpened() {
@@ -217,7 +231,7 @@
 		</div>
 	{:else}
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} onfileopen={fileOpened}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}

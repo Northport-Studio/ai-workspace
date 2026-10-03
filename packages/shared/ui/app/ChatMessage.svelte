@@ -164,6 +164,27 @@
 		color: var(--color-fg-3);
 	}
 
+	/* Media from the workspace: as wide as the column at most, a picture never taller than a screenful of chat. */
+	.chat-md :global(img),
+	.chat-md :global(video) {
+		display: block;
+		max-width: 100%;
+		max-height: 360px;
+		height: auto;
+		border-radius: 8px;
+		border: 1px solid var(--color-line-soft);
+	}
+
+	.chat-md :global(audio) {
+		display: block;
+		width: 100%;
+	}
+
+	.chat-md :global(a.chat-media) {
+		display: inline-block;
+		text-decoration: none;
+	}
+
 	.chat-md :global(hr) {
 		border: none;
 		border-top: 1px solid var(--color-line);

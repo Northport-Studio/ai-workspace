@@ -12,6 +12,7 @@
 import MarkdownIt from "markdown-it";
 import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
 import { escapeHtml, highlightLines, languageFor } from "#lib/code/highlight.ts";
+import { previewKind } from "#lib/files/preview-kind.ts";
 
 /** Fence names people write that are not file extensions. */
 const ALIASES: Record<string, string> = { typescript: "ts", javascript: "js", python: "py", rust: "rs", ruby: "rb", shell: "sh", console: "sh", golang: "go", "c++": "cpp", docker: "dockerfile" };
@@ -142,7 +143,16 @@ md.renderer.rules.image = (tokens, idx, _options, env) => {
 	}
 	const url = (env as RenderOptions | undefined)?.workspaceUrl?.(src) ?? null;
 	const alt = token.content;
-	return url ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy">` : escapeHtml(`![${alt}](${src})`);
+	// SVG and HTML are code by kind, so they are never drawn; neither is anything that is not media.
+	const kind = url ? previewKind(src) : "other";
+	if (!url || (kind !== "image" && kind !== "video" && kind !== "audio")) return escapeHtml(`![${alt}](${src})`);
+	// Players take their own clicks: they are not wrapped in a link.
+	if (kind !== "image") return `<${kind} src="${escapeHtml(url)}" controls preload="metadata" aria-label="${escapeHtml(alt)}"></${kind}>`;
+	const img = `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy">`;
+	if (insideLink(tokens, idx)) return img;
+	// The picture opens its file: in the app when the caller knows it, otherwise the file itself in a new tab.
+	const file = fileHrefOf(env, src);
+	return file ? `<a href="${escapeHtml(file)}" ${FILE_LINK} class="chat-media">${img}</a>` : `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" data-workspace-file class="chat-media">${img}</a>`;
 };
 
 /** The same rules with images read: only used when the caller says where images load from. */
