@@ -57,9 +57,8 @@ app says **project**, and so does this page; component names keep
 ### Frame
 
 - **Header** (50px): sidebar toggle `[`, org link, workspace name, runner
-  pill, optional `/ project title`, centered stage tracker
-  (Explore → Draft → Working → Done), presence avatars, Share, settings ⚙,
-  chat toggle `]`.
+  pill, optional `/ project title`, presence avatars, Share, settings ⚙,
+  chat toggle `]`. A project's stage shows in its sidebar row, not here.
 - **Left sidebar**: workspace row (violet initial tile, "Workspace canvas ·
   N blocks"), `PROJECTS · N` label, project rows (agent dot with halo,
   title, three progress segments, status in mono, `+adds −dels`), empty hint.
@@ -71,7 +70,7 @@ app says **project**, and so does this page; component names keep
   "Persisted to R2 · runner online".
 - **Bottom panel** (230px): tabs + close; Terminal (one tab per project plus
   `workspace`) or Git (worktree rows with Open PR / View diff).
-- Components: `AppHeader`, `StageTracker`, `PresenceStack`, `SidebarWorkspaceRow`,
+- Components: `AppHeader`, `PresenceStack`, `SidebarWorkspaceRow`,
   `SidebarContainerRow`, `ChatMessage`, `ContextChip`, `Composer`, `FooterBar`,
   `HistoryPopover`, `SavePopover`, `BottomPanel`, `ResizeHandle`.
 

@@ -4,13 +4,12 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { AppHeader, AvatarStack, Button, NavSwitcher, OfflineBanner, ResizeHandle, SidebarToggle, Spinner, StageTracker } from "@yard/shared/ui";
+	import { AppHeader, AvatarStack, Button, NavSwitcher, OfflineBanner, ResizeHandle, SidebarToggle, Spinner } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
 	import ConnectReposDialog from "#lib/repos/ConnectReposDialog.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { STAGE_OF } from "#lib/state/containers.svelte.ts";
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -35,8 +34,6 @@
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
 
 	let { children } = $props();
-
-	const STAGES = ["Explore", "Draft", "Working", "Done"];
 
 	const org = getOrgState();
 	const orgSlug = $derived(page.params.org ?? "");
@@ -117,15 +114,6 @@
 	// A terminal is a shell in the workspace: viewers do not get one.
 	const canTerminal = $derived(!!workspace && workspace.role !== "viewer" && workspace.status === "ready");
 	const panel = $derived(!layout || !workspace || workspace.status !== "ready" ? null : layout.panel === "terminal" && !canTerminal ? null : layout.panel);
-	// The tracker shows the stage of the open container or, on the canvas, of the one container block that is selected.
-	const stage = $derived.by(() => {
-		if (!session) return 0;
-		const open = session.openContainerDto;
-		if (open) return STAGE_OF[open.status];
-		const only = session.selection.length === 1 ? session.selection[0] : null;
-		const picked = only?.type === "container" ? session.containers.find((container) => container.id === only.containerId) : null;
-		return picked ? STAGE_OF[picked.status] : 0;
-	});
 	const sideWidth = (px: number) => (overlay.current ? `min(${px}px, calc(100vw - 56px))` : `${px}px`);
 
 	// A hidden sidebar leaves a button at the top of the content's edge on its side. The views keep that
@@ -232,7 +220,6 @@
 				onshare={() => (shareOpen = true)}
 				onsettings={() => openSettings("general")}
 			>
-				{#snippet center()}<div class="hidden items-center gap-[6px] min-[560px]:flex"><StageTracker stages={STAGES} current={stage} /></div>{/snippet}
 				{#snippet presence()}<span data-presence><AvatarStack people={session!.everyone} /></span>{/snippet}
 				{#snippet actions()}<FeedbackButton where={{ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id }} /><NotificationsMenu />{/snippet}
 				{#snippet orgSwitcher()}
