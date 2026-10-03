@@ -169,3 +169,5 @@ export type Hoster = z.infer<typeof Hoster>;
 export const CreatedHoster = z
 	.object({ hoster: Hoster, token: z.string(), command: z.string() })
 	.meta({ id: "CreatedHoster" });
+
+export const CreateOfficialHosterBody = CreateRunnerBody.extend({ domain: z.string().trim().toLowerCase().min(3).max(253) }).meta({ id: "CreateOfficialHosterBody" });
