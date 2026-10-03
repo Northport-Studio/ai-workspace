@@ -110,6 +110,7 @@
 		{:else if narrow.current}
 			<header class="sticky top-0 z-20 flex flex-none flex-col gap-[6px] border-b border-line-faint bg-bg-deep px-[10px] pb-[8px] pt-[8px]">
 				<div class="flex items-center gap-[8px]">
+					<Logo href={base} markOnly size={20} label="Yard home" />
 					<div class="min-w-0 max-w-[240px] flex-1">{@render switcher()}</div>
 					<div class="flex-1"></div>
 					{#if auth.user}
@@ -119,7 +120,7 @@
 							aria-label="Account menu"
 							aria-haspopup="menu"
 							aria-expanded={userMenuOpen}
-							class="flex-none rounded-full border-none bg-transparent p-[6px]"
+							class={["flex-none rounded-full border-none p-[4px] transition-colors duration-100", userMenuOpen ? "bg-hover" : "bg-transparent hover:bg-white/4"]}
 							onclick={() => (userMenuOpen = !userMenuOpen)}
 						>
 							<Avatar name={auth.user.name} seed={auth.user.id} size={26} />
@@ -135,7 +136,10 @@
 			</header>
 		{:else}
 			<aside class="flex w-[240px] flex-none flex-col gap-[4px] border-r border-line-faint bg-bg-deep px-[10px] py-[14px]">
-				{@render switcher()}
+				<div class="flex items-center gap-[6px] pl-[6px]">
+					<Logo href={base} markOnly size={20} label="Yard home" />
+					<div class="min-w-0 flex-1">{@render switcher()}</div>
+				</div>
 				<div class="h-[10px] flex-none"></div>
 				<nav aria-label="Organization" class="flex flex-col gap-[4px]">
 					{#each nav as item (item.href)}

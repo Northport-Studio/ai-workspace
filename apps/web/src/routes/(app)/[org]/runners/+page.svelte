@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
-	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerRow, Segmented, SettingRow, TextField } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerRow, Segmented, SettingRow, SettingsSection, TextField } from "@yard/shared/ui";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { type CreatedRunner, fileSize, releaseLabel, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
@@ -143,13 +143,13 @@
 	>
 		{#snippet action()}
 			{#if org.isAdmin}
-				<Button variant="outline" class="font-semibold" onclick={openRegister}>+ Register runner</Button>
+				<Button variant="outline" onclick={openRegister}>+ Register runner</Button>
 			{/if}
 		{/snippet}
 	</PageHeader>
 
 	{#if runners.loaded && runners.runners.length === 0}
-		<EmptyState class="rounded-[14px]! p-[18px]! text-[13px]!">
+		<EmptyState size="page">
 			No runners yet. {org.isAdmin ? "Register one on a server or on your own PC to host this organization's workspaces." : "Ask an admin to register one."}
 		</EmptyState>
 	{:else}
@@ -175,13 +175,11 @@
 	{/if}
 
 	{#if org.isAdmin && latest}
-		<section class="mt-[28px] flex flex-col gap-[10px]" data-runner-downloads>
-			<div class="flex flex-col gap-[3px]">
-				<h2 class="text-[14px] font-semibold text-fg">Runner {latest.version}</h2>
-				<p class="text-[12.5px] text-fg-4">
-					One executable per platform with everything inside; it needs only Docker on the machine. <strong class="font-medium text-fg-3">Register runner</strong> gives you a one-line installer. These are the same files, for installing by hand.
-				</p>
-			</div>
+		<div class="mt-[16px]" data-runner-downloads>
+		<SettingsSection title="Runner {latest.version}">
+			<p class="m-0 text-[12.5px] text-fg-4">
+				One executable per platform with everything inside; it needs only Docker on the machine. <strong class="font-medium text-fg-3">Register runner</strong> gives you a one-line installer. These are the same files, for installing by hand.
+			</p>
 			<div class="flex flex-wrap gap-[8px]">
 				{#each latest.files as file (file.name)}
 					<a
@@ -204,7 +202,8 @@
 					<a class="text-accent-text underline-offset-2 hover:underline" href={runners.releases.composeFile} target="_blank" rel="noreferrer">runner-compose.yml</a>.
 				{/if}
 			</p>
-		</section>
+		</SettingsSection>
+		</div>
 	{/if}
 </div>
 
