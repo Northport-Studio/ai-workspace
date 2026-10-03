@@ -317,6 +317,10 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 
 - [x] 151. Official hosters (hoster.md, Domains). Instance admins register them with a reserved domain (`POST /v1/admin/hosters` `{ name, domain }`, `…/{id}/rotate-token`, `…/{id}/reset-device`, `DELETE …/{id}`; audited, never with an API key) on **Admin → Hosters**; every organization lists them on its Hosters page (`kind: "official"`, read-only there: org routes find only `scope = "org"` rows). The hoster must connect with the declared domain, and a domain belongs to one hoster at a time (`hoster_domain_uniq`, migration `0013`; a clash is `domain_taken` on register and a refused hello otherwise); domain validation is shared in `apps/api/src/lib/hoster-domain.ts`. Tests: `apps/runner/src/hoster.test.ts` (declared domain, another domain refused, an org hoster cannot take it, visible to another org, org admins cannot manage it), `authz.test.ts`
 
+## Phase 53 — Runner updates from the app
+
+- [x] 152. Update a runner from the app. Runners and Admin → Runners show an Update button on an online runner that is behind the newest build; it calls the `runner.update` link method through `POST /v1/orgs/{org}/runners/{id}/update` (org admins) or `POST /v1/admin/runners/{id}/update` (instance admins, audited as `runner.updated`). The runner installs the build the way `yard update` does, answers, and restarts: through its service manager or container, or, started from a terminal, by starting the new executable in place. It refuses while a command or agent turn runs. A runner from before the call gets a 409 `runner_update_unsupported` telling the admin to run `yard update` once. Test: `apps/api/src/v1/runners.test.ts` (runner update)
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |

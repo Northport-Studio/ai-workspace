@@ -44,6 +44,8 @@ export class AdminState {
 	users = $state.raw<AdminUser[] | null>(null);
 	query = $state("");
 	runners = $state.raw<AdminRunner[] | null>(null);
+	/** The newest runner build this instance serves, to tell which runners are behind. */
+	latestRunner = $state<string | null>(null);
 	usage = $state.raw<AiUsageRow[] | null>(null);
 	usageGroup = $state<AiUsageGroup>("org");
 	usageDays = $state(30);
@@ -76,6 +78,7 @@ export class AdminState {
 	loadOrgs = () => this.#try(async () => void (this.orgs = (await unwrap(api.GET("/v1/admin/orgs"))).orgs));
 	loadUsers = () => this.#try(async () => void (this.users = (await unwrap(api.GET("/v1/admin/users", { params: { query: this.query.trim() ? { q: this.query.trim() } : {} } }))).users));
 	loadRunners = () => this.#try(async () => void (this.runners = (await unwrap(api.GET("/v1/admin/runners"))).runners));
+	loadRunnerRelease = () => this.#try(async () => void (this.latestRunner = (await unwrap(api.GET("/v1/runner/releases"))).latest?.version ?? null));
 	loadHosters = () => this.#try(async () => void (this.hosters = (await unwrap(api.GET("/v1/admin/hosters"))).hosters as AdminHoster[]));
 	loadUsage = () => this.#try(async () => void (this.usage = (await unwrap(api.GET("/v1/admin/usage/ai", { params: { query: { groupBy: this.usageGroup, days: this.usageDays } } }))).rows));
 	loadFeedback = () => this.#try(async () => void (this.feedback = (await unwrap(api.GET("/v1/admin/feedback"))).feedback as FeedbackItem[]));
@@ -129,6 +132,16 @@ export class AdminState {
 			}
 			await this.loadRunners();
 		});
+	}
+
+	/** Asks an online runner to install the newest build. It drops off for a moment; the list is read again as it comes back. */
+	async updateRunner(runner: AdminRunner): Promise<S["RunnerUpdateStarted"] | null> {
+		let started: S["RunnerUpdateStarted"] | null = null;
+		await this.#run(`update:${runner.id}`, async () => {
+			started = await unwrap(api.POST("/v1/admin/runners/{id}/update", { params: { path: { id: runner.id } } }));
+		});
+		if (started) for (const ms of [15_000, 60_000]) setTimeout(() => void this.loadRunners(), ms);
+		return started;
 	}
 
 	async registerOfficial(name: string, tier: "standard" | "pro"): Promise<S["CreatedRunner"] | null> {

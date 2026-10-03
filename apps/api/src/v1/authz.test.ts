@@ -127,6 +127,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/admin/system": { policy: "instance.admin" },
 	"POST /v1/admin/runners": { policy: "instance.admin", body: { name: "official-01" } },
 	"POST /v1/admin/runners/{id}/rotate-token": { policy: "instance.admin" },
+	"POST /v1/admin/runners/{id}/update": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/device/approve": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/device/reject": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/device/reset": { policy: "instance.admin" },
@@ -159,6 +160,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
 	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
+	// The runner is offline: an admin gets past the gate and is told so (409).
+	"POST /v1/orgs/{org}/runners/{id}/update": { policy: "org.admin" },
 	// No machine waits for a decision: an admin gets past the gate and is told so (409).
 	"POST /v1/orgs/{org}/runners/{id}/device/approve": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/runners/{id}/device/reject": { policy: "org.admin" },
