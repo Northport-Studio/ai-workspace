@@ -20142,7 +20142,6 @@ export interface components {
         Me: {
             user: components["schemas"]["User"];
             orgs: components["schemas"]["OrgSummary"][];
-            verificationRequired: boolean;
         };
         OrgSummary: {
             id: string;
@@ -21633,7 +21632,6 @@ export interface components {
             githubApp: boolean;
             /** @enum {string} */
             masterKey: "env" | "file";
-            requireEmailVerification: boolean;
             adminEmails: number;
             directTickets: boolean;
         };

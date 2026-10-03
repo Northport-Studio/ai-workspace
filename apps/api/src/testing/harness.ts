@@ -12,8 +12,8 @@ export interface TestApp {
 	dbHandle: DbHandle;
 	/** Calls the app in-process, as a browser on the allowed origin would. */
 	request(path: string, init?: RequestInit & { json?: unknown; cookie?: string; origin?: string | null; ip?: string }): Promise<Response>;
-	/** Signs up a fresh user and returns a client that sends their session cookie. */
-	signUp(email: string, name?: string): Promise<TestUser>;
+	/** Signs up a fresh user (verified unless `verified: false`) and returns a client that sends their session cookie. */
+	signUp(email: string, name?: string, options?: { verified?: boolean }): Promise<TestUser>;
 	/** The verification code or invite link most recently "sent" to an address. */
 	lastEmail(to: string): string;
 	close(): Promise<void>;
@@ -74,12 +74,18 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
 		env,
 		dbHandle,
 		request,
-		async signUp(email, name = email.split("@")[0]!) {
+		async signUp(email, name = email.split("@")[0]!, { verified = true } = {}) {
 			// Each signup comes from its own address so the per-IP signup limit never trips in tests.
 			const res = await request("/v1/auth/signup", { method: "POST", json: { email, password: TEST_PASSWORD, name }, ip: `10.0.0.${++signups}` } as never);
 			if (res.status !== 200) throw new Error(`signup failed: ${res.status} ${await res.text()}`);
 			const { user } = (await res.json()) as { user: { id: string; email: string } };
-			return clientFor(user.id, user.email, cookieFrom(res));
+			const client = clientFor(user.id, user.email, cookieFrom(res));
+			if (verified) {
+				const code = deps.mailer.list(user.email).at(-1)?.text.match(/\b(\d{6})\b/)?.[1];
+				const ok = code && (await client.post("/v1/auth/verify", { code }));
+				if (!ok || ok.status !== 200) throw new Error(`verification failed for ${email}`);
+			}
+			return client;
 		},
 		lastEmail(to) {
 			const message = deps.mailer.list(to).at(-1);

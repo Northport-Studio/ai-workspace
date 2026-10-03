@@ -68,7 +68,6 @@ export const AdminSystem = z
 		storage: z.object({ platformBucket: z.boolean() }),
 		githubApp: z.boolean(),
 		masterKey: z.enum(["env", "file"]),
-		requireEmailVerification: z.boolean(),
 		adminEmails: z.number().int(),
 		directTickets: z.boolean(),
 	})

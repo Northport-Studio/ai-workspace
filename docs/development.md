@@ -14,8 +14,9 @@ bun install
 bun run dev          # API on :8787 and web on :5173
 ```
 
-Open http://localhost:5173. Sign-up verification codes and invite links are
-printed in the API log (`{"tag":"email",…}`); nothing is sent.
+Open http://localhost:5173. Sign-up verification codes (required before the
+app opens) and invite links are printed in the API log (`{"tag":"email",…}`);
+nothing is sent.
 
 Copy `.env.example` to `.env` to change ports, origins or to point at a real
 Postgres.
