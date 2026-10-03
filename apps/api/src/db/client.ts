@@ -44,6 +44,12 @@ export async function createDb(url: string): Promise<DbHandle> {
 	const { default: postgres } = await import("postgres");
 	const { drizzle } = await import("drizzle-orm/postgres-js");
 	const { migrate } = await import("drizzle-orm/postgres-js/migrator");
+	if (!URL.canParse(url)) {
+		// Don't echo the URL: it usually carries the password.
+		throw new Error(
+			"DATABASE_URL is not a valid URL. Percent-encode special characters in the password, or leave it out of the URL and set PGPASSWORD.",
+		);
+	}
 	const client = postgres(url, { max: 10, onnotice: () => {} });
 	const db = drizzle(client, { schema });
 	return {
