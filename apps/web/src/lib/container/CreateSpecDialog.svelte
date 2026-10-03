@@ -44,16 +44,20 @@
 		linked?: boolean;
 		/** Which flow it opens with: a spec first, or (`direct`) straight to work. */
 		flow?: ContainerFlow;
+		/** What an agent's spec action proposed: the instructions, the repositories to tick (by slug) and the files to attach. */
+		initialInstructions?: string;
+		initialRepos?: string[];
+		initialAttachments?: string[];
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
 	}
 
-	let { session, blocks, whole = false, from = null, linked = false, flow = "spec", oncreated, onclose }: Props = $props();
+	let { session, blocks, whole = false, from = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
 
-	let instructions = $state("");
+	let instructions = $state(untrack(() => initialInstructions ?? ""));
 	/** Spec first, or start right away. The person can change it here whichever button opened the dialog. */
 	let chosen = $state<ContainerFlow>(untrack(() => flow));
 	const direct = $derived(chosen === "direct");
@@ -66,7 +70,7 @@
 	let chips = $state.raw(untrack(() => blocks));
 	/** Repositories ticked, with the mode chosen for each. */
 	let picked = $state.raw<Record<string, WorktreeMode>>({});
-	let attachments = $state.raw<(InstructionsAttachment & { path?: string })[]>([]);
+	let attachments = $state.raw<(InstructionsAttachment & { path?: string })[]>(untrack(() => (initialAttachments ?? []).map((path, i) => ({ id: `p${i}`, name: path.split("/").pop() || path, path }))));
 	let fileInput = $state<HTMLInputElement>();
 	let creating = $state(false);
 	let error = $state<{ text: string; code: string | null } | null>(null);
@@ -86,6 +90,16 @@
 		})),
 	);
 	const ready = $derived(new Set(sources.repos.filter((mounted) => mounted.status === "ready").map((mounted) => mounted.repo.id)));
+
+	// The repositories a spec action named are ticked once, when the mounted list is first known.
+	let seeded = false;
+	$effect(() => {
+		if (seeded || !sources.loaded) return;
+		seeded = true;
+		const wanted = untrack(() => initialRepos ?? []);
+		const found = sources.repos.filter((mounted) => wanted.includes(mounted.repo.slug));
+		if (found.length) untrack(() => (picked = { ...picked, ...Object.fromEntries(found.map((mounted) => [mounted.repo.id, "worktree" as const])) }));
+	});
 
 	function toggleRepo(id: string) {
 		if (id in picked) {

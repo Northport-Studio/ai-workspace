@@ -108,6 +108,13 @@ An agent can also end with an action card:
   sends a feature request to the people who run Yard. The same goes for an
   integration Yard does not have yet ("Suggest it"). See
   [feedback](feedback.md).
+- **Create spec** cards come from the workspace agent when the work needs
+  a project, for example a change to a repository. **Select on canvas**
+  selects the blocks it names; **Create spec…** opens the Create spec
+  dialog already filled in with its instructions, those blocks, the
+  repositories to work in and any files to attach. Check it and choose
+  **Create project**. A block that is no longer on the canvas is left out,
+  and the card says so.
 
 ## Keeping a conversation
 
