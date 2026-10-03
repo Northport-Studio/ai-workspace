@@ -143,8 +143,11 @@ origin.
   refuses to start without `RUNNER_UNSAFE_NO_ISOLATION=1`.
 - **Email is not delivered yet.** Verification codes and invite links are
   logged by the API (`EMAIL_TRANSPORT=console`); do not expose those logs.
-- **Single API instance.** Runner links, live documents and sign-in sessions
-  are held in memory; run one API process.
+- **Several API processes** (`CLUSTER=postgres`) forward runner calls to the
+  process that holds the runner over `/internal/runner-call`, authenticated
+  with an HMAC key derived from the master key. That endpoint must not be
+  reachable from outside: keep `INTERNAL_URL` on a private network. Streams
+  (terminals, agent turns, live documents) are not forwarded yet.
 
 ## Reporting
 

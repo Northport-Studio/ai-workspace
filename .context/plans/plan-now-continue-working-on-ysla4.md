@@ -1,8 +1,8 @@
 ---
-state: implementing
-last_updated: 2026-10-04T05:00:00Z
-last_action: Finished phase 12 (comments on blocks and spec passages; note passages and margin markers left for later); starting phase 13 (scale-out API).
-progress: 66/71
+state: completed
+last_updated: 2026-10-04T07:00:00Z
+last_action: Finished phase 13 (scale-out first part: registry, forwarded runner calls, hub events across processes, leader jobs); all 13 phases done, with what could not be run here listed in docs/todo.md.
+progress: 71/71
 phases: 13
 current_phase: 13
 auto_continue: true

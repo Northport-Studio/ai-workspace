@@ -211,11 +211,31 @@ output). The API image builds them for every platform, which adds about
 150 MB and a few minutes to `docker build`; pass
 `--build-arg RUNNER_TARGETS=linux-x64,darwin-arm64` to build fewer.
 
-## One API process
+## One API process, or several
 
-Runner connections, live documents and agent sign-ins are held in memory.
-Run a single API instance; restarting it is safe (runners and browsers
-reconnect, and a turn that was running is reported as stopped).
+By default (`CLUSTER=off`) run a single API instance; restarting it is safe
+(runners and browsers reconnect, and a turn that was running is reported as
+stopped).
+
+`CLUSTER=postgres` lets several API processes share the work, coordinated
+through the database (no other service): each sets `INTERNAL_URL` (how the
+others reach it, e.g. `http://10.0.0.5:8787`), all share the same
+`MASTER_KEY` and `DATABASE_URL` (a real Postgres). What works across
+processes today:
+
+- a runner's link lives on one process (`runner_connection`); every other
+  process sees it online and forwards its calls there over
+  `/internal/runner-call`, signed with a key derived from the master key;
+- hub events (chat, status, comments, notifications…) reach browsers on
+  every process (Postgres `LISTEN/NOTIFY`, large payloads through a table);
+- periodic jobs (retention, direct-domain checks) run on one process at a
+  time under an advisory lock.
+
+Not yet: **streams** (terminals, agent turns, agent sign-ins, live
+documents) must be opened on the process that holds the runner; elsewhere
+they answer `409 runner_elsewhere`. Until they are forwarded too, give the
+load balancer sticky sessions (by cookie) and accept that a workspace whose
+runner is on another process needs a reload; or keep one process.
 
 ## Upgrading
 

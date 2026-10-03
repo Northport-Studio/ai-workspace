@@ -15,6 +15,7 @@ import { RunnerDevices } from "./lib/runner-devices.ts";
 import { DirectTickets } from "./lib/direct-tickets.ts";
 import { StorageMigrations } from "./lib/storage-migration.ts";
 import { HosterLinks } from "./ws/hoster-link.ts";
+import { Cluster } from "./lib/cluster/cluster.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
@@ -47,6 +48,8 @@ export interface AppDeps {
 	storageMoves: StorageMigrations;
 	/** Connected hosters. */
 	hosters: HosterLinks;
+	/** Several API processes: the bus, the process registry, forwarding and job locks. Inert with CLUSTER=off. */
+	cluster: Cluster;
 	/** Realtime fan-out to browsers. */
 	broker: Broker;
 	presence: Presence;
@@ -86,7 +89,9 @@ export interface AppDeps {
 }
 
 export function createDeps(env: Env, db: Db): AppDeps {
-	const secrets = new SecretStore(db, new SecretBox(loadMasterKey(env)));
+	const masterKey = loadMasterKey(env);
+	const secrets = new SecretStore(db, new SecretBox(masterKey));
+	const cluster = new Cluster(env, db, masterKey);
 	const links = new LinkRegistry();
 	const deps: AppDeps = {
 		env,
@@ -104,6 +109,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		direct: null as never,
 		storageMoves: null as never,
 		hosters: new HosterLinks(),
+		cluster,
 		github: new GithubApp(env),
 		githubUsers: new GithubUsers(db, env, secrets),
 		githubWebhook: [],
@@ -127,6 +133,16 @@ export function createDeps(env: Env, db: Db): AppDeps {
 			throw new Error("API key routes are not installed");
 		},
 	};
+	if (cluster.enabled) {
+		links.elsewhere = { holder: (runnerId) => cluster.remoteRunners.get(runnerId), call: (instanceId, runnerId, method, params, timeoutMs) => cluster.forward(instanceId, runnerId, method, params, timeoutMs) };
+		links.onStatus((runnerId, online) => cluster.runnerLinked(runnerId, online));
+		deps.broker.relay = (channel, name, payload) => void cluster.publish("hub", { channel, name, payload });
+		cluster.on("hub", (body, from) => {
+			if (from === cluster.instanceId) return;
+			const { channel, name, payload } = body as { channel: string; name: Parameters<typeof deps.broker.deliver>[1]; payload: unknown };
+			deps.broker.deliver(channel, name, payload);
+		});
+	}
 	deps.mailer.record = async (entry) => void (await db.insert(emailEvent).values(entry));
 	deps.devices = new RunnerDevices(deps);
 	deps.direct = new DirectTickets(deps);

@@ -63,10 +63,10 @@ export class Retention {
 		return result;
 	}
 
-	/** Sweeps now and then hourly. */
-	start(): void {
+	/** Sweeps now and then hourly. With several API processes, one of them does it (`leader`). */
+	start(leader: (name: string, job: () => Promise<void>) => Promise<void> = (_name, job) => job()): void {
 		if (this.timer) return;
-		const run = () => void this.sweep().catch((err) => console.error(JSON.stringify({ tag: "retention_sweep_failed", error: String(err) })));
+		const run = () => void leader("retention", async () => void (await this.sweep())).catch((err) => console.error(JSON.stringify({ tag: "retention_sweep_failed", error: String(err) })));
 		this.timer = setInterval(run, HOUR);
 		this.timer.unref?.();
 		setTimeout(run, 30_000).unref?.();

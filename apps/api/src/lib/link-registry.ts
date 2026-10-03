@@ -80,7 +80,7 @@ type EventHandler<E extends RunnerEvent> = (runnerId: string, payload: z.output<
 /** Thrown when a runner cannot be reached or refuses a call; maps to an HTTP status for route handlers. */
 export class RunnerCallError extends RequestError {
 	constructor(code: string, message: string) {
-		super(code === "runner_offline" ? 409 : code === "timeout" ? 504 : code === "not_found" ? 404 : code === "invalid_path" || code === "invalid_params" ? 400 : 502, code, message);
+		super(code === "runner_offline" || code === "runner_elsewhere" ? 409 : code === "timeout" ? 504 : code === "not_found" ? 404 : code === "invalid_path" || code === "invalid_params" ? 400 : 502, code, message);
 	}
 }
 
@@ -99,7 +99,19 @@ export class LinkRegistry {
 	private readonly statusListeners: ((runnerId: string, online: boolean) => void | Promise<void>)[] = [];
 	private nextId = 1;
 
+	/**
+	 * Several API processes (`Cluster`): which process holds a runner held elsewhere, and how to call it there.
+	 * Unset with one process.
+	 */
+	elsewhere: { holder: (runnerId: string) => string | undefined; call: (instanceId: string, runnerId: string, method: string, params: unknown, timeoutMs: number) => Promise<unknown> } | null = null;
+
+	/** Connected to this process, or (with several processes) to another one. */
 	isOnline(runnerId: string): boolean {
+		return this.connections.has(runnerId) || !!this.elsewhere?.holder(runnerId);
+	}
+
+	/** Connected to this process itself. */
+	isLocal(runnerId: string): boolean {
 		return this.connections.has(runnerId);
 	}
 
@@ -183,6 +195,14 @@ export class LinkRegistry {
 	}
 
 	private request(runnerId: string, method: string, params: unknown, timeoutMs: number, id = `a${this.nextId++}`): Promise<{ id: string; result: unknown }> {
+		// Held by another API process: the call goes there (not for streams, whose frames must stay on one process).
+		const holder = this.connections.has(runnerId) ? undefined : this.elsewhere?.holder(runnerId);
+		if (holder && this.elsewhere) {
+			return this.elsewhere.call(holder, runnerId, method, params, timeoutMs).then(
+				(result) => ({ id, result }),
+				(err: { code?: string; message?: string }) => Promise.reject(new RunnerCallError(err.code ?? "runner_error", err.message ?? "The runner call failed.")),
+			);
+		}
 		return new Promise((resolve, reject) => {
 			const conn = this.connections.get(runnerId);
 			if (!conn) return reject(new RunnerCallError("runner_offline", "The runner for this workspace is offline."));
@@ -211,6 +231,7 @@ export class LinkRegistry {
 	/** Opens a bidirectional stream on a runner (terminal, agent turn, login). */
 	async openStream<S extends RunnerStream>(runnerId: string, method: S, params: z.input<(typeof runnerStreams)[S]>, options: { timeoutMs?: number } = {}): Promise<RunnerStreamHandle> {
 		const conn = this.connections.get(runnerId);
+		if (!conn && this.elsewhere?.holder(runnerId)) throw new RunnerCallError("runner_elsewhere", "This runner is connected to another API process; open this workspace again to be routed there.");
 		if (!conn) throw new RunnerCallError("runner_offline", "The runner for this workspace is offline.");
 		// The stream is registered under its id before the request leaves, so no early chunk is lost.
 		const sid = `a${this.nextId++}`;

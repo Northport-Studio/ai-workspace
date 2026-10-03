@@ -69,6 +69,22 @@ export function createApp(deps: AppDeps): App {
 		return c.body(runnerCompose(deps.env.PUBLIC_API_URL));
 	});
 
+	// Several API processes: another process calls a runner this one holds. Signed with the shared internal key.
+	app.post("/internal/runner-call", async (c) => {
+		const { cluster, links } = deps;
+		const raw = await c.req.text();
+		if (!cluster.enabled || !cluster.verify(raw, c.req.header("x-yard-internal"))) return c.json({ ok: false, code: "forbidden", message: "not an internal call" }, 403);
+		const { runnerId, method, params, timeoutMs } = JSON.parse(raw) as { runnerId: string; method: string; params: unknown; timeoutMs: number };
+		if (!links.isLocal(runnerId)) return c.json({ ok: false, code: "runner_offline", message: "The runner is not connected to this process any more." }, 200);
+		try {
+			const result = await links.call(runnerId, method as never, params as never, { timeoutMs });
+			return c.json({ ok: true, result }, 200);
+		} catch (err) {
+			const code = (err as { code?: string }).code ?? "runner_error";
+			return c.json({ ok: false, code, message: err instanceof Error ? err.message : String(err) }, 200);
+		}
+	});
+
 	const v1 = newRouter();
 	installV1Routes(v1, deps);
 	app.route("/v1", v1);

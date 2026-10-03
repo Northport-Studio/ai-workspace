@@ -65,6 +65,15 @@ const EnvSchema = z.object({
 	RUNNER_DIST_DIR: optional,
 	GITHUB_API_URL: z.string().default("https://api.github.com"),
 	GITHUB_WEB_URL: z.string().default("https://github.com"),
+	/**
+	 * Several API processes: `postgres` coordinates them through the database (LISTEN/NOTIFY, a process registry,
+	 * advisory locks); `memory` does so inside one process (tests); `off` (default) is one process, as before.
+	 */
+	CLUSTER: z.enum(["off", "memory", "postgres"]).default("off"),
+	/** How the other API processes reach this one (`http://10.0.0.5:8787`). Required with CLUSTER. */
+	INTERNAL_URL: optional,
+	/** `CLUSTER=memory`: processes with the same group talk to each other (tests run several stacks). */
+	CLUSTER_GROUP: z.string().default("default"),
 	/** Test-only switches. Never set in production. */
 	YARD_ENABLE_FAKE_AGENT: bool(false),
 	YARD_TEST_ENDPOINTS: bool(false),

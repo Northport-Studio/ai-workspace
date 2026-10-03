@@ -29,13 +29,14 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	await dbHandle.migrate();
 
 	const deps = createDeps(env, dbHandle.db);
+	await deps.cluster.start(env.DATABASE_URL);
 	// Nothing survives a restart mid-turn: clear what the rows still claim is running.
 	await deps.chats.recover();
 	await deps.containers.recover();
 	// Buckets from before the registry become registry entries; every workspace is pinned to the one holding its files.
 	await deps.storage.importLegacy();
 	await deps.storageMoves.resume();
-	if (env.NODE_ENV !== "test") deps.retention.start();
+	if (env.NODE_ENV !== "test") deps.retention.start((name, job) => deps.cluster.leader(name, job));
 	if (env.NODE_ENV !== "test") deps.direct.startChecks();
 	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));
 	deps.wsRoutes.push(runnerLinkRoute(deps), hosterLinkRoute(deps), terminalRoute(deps), hubRoute(deps));
@@ -71,6 +72,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		async stop() {
 			deps.containers.shutdown();
 			deps.retention.stop();
+			await deps.cluster.stop();
 			// Force-closing can wait on sockets whose close handlers are still running; do not let shutdown hang on them.
 			await Promise.race([server.stop(true), Bun.sleep(1_000)]);
 			if (!options.dbHandle) await dbHandle.close();

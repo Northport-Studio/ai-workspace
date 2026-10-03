@@ -53,6 +53,9 @@ services:
       MASTER_KEY: ${MASTER_KEY:?set MASTER_KEY}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-console}
+      # Several API processes (docs/deploy.md → One API process, or several): postgres, with INTERNAL_URL per process.
+      CLUSTER: ${CLUSTER:-off}
+      INTERNAL_URL: ${INTERNAL_URL:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
       SMTP_URL: ${SMTP_URL:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}

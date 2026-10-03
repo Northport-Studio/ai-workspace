@@ -253,11 +253,14 @@ service; they are listed so they are picked up where those exist.
   Linear issues. Each needs an account with the service.
 - **Billing** — plans, metered official GPU runners. Needs a payment
   provider account.
-- **Scale-out API** — the runner link registry, document rooms and login
-  state are in-process today; moving them to Postgres `LISTEN/NOTIFY` or
-  Redis allows more than one API instance. Until then a deployment must run
-  exactly one API process: two would each see only some of the runners.
-  Needs a multi-instance deployment to prove.
+- **Scale-out API** — first part built (`CLUSTER=postgres`: a process
+  registry, runner calls forwarded to the process holding the runner, hub
+  events on every process through `LISTEN/NOTIFY`, periodic jobs under
+  advisory locks; see deploy.md → One API process, or several). Still to
+  do: forwarding streams (terminals, agent turns, sign-ins, live documents),
+  presence across processes, and moving one-time values and pending
+  uploads into tables. Needs a multi-instance deployment with a real
+  Postgres to prove.
 
 ### Still to verify from earlier phases
 

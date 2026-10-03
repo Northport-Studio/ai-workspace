@@ -128,10 +128,16 @@ export class DirectTickets {
 
 	/** Every runner with a direct URL, again: hourly, so a domain that stopped answering is noticed. */
 	startChecks(everyMs = 3600_000): void {
-		const timer = setInterval(async () => {
-			const rows = await this.deps.db.select().from(runner).where(isNotNull(runner.directUrl)).catch(() => []);
-			for (const row of rows) await this.verify(row).catch(() => {});
-		}, everyMs);
+		const timer = setInterval(
+			() =>
+				void this.deps.cluster
+					.leader("direct-checks", async () => {
+						const rows = await this.deps.db.select().from(runner).where(isNotNull(runner.directUrl)).catch(() => []);
+						for (const row of rows) await this.verify(row).catch(() => {});
+					})
+					.catch(() => {}),
+			everyMs,
+		);
 		timer.unref?.();
 	}
 }

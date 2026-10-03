@@ -22,6 +22,6 @@
 		<SettingRow label="Email verification" description="REQUIRE_EMAIL_VERIFICATION" value={s.requireEmailVerification ? "required" : "optional"} />
 		<SettingRow label="ADMIN_EMAILS" description="Accounts that are admins because the environment says so." value={String(s.adminEmails)} />
 		<SettingRow label="Runners with their own address" description="Direct runner domains in use." value={s.directTickets ? "yes" : "none"} />
-		<SettingRow label="API processes" description="Run exactly one API process until the scale-out work is deployed: each would see only some of the runners." value="1" />
+		<SettingRow label="API processes" description="One by default. With CLUSTER=postgres several share the work; terminals and agent turns still open on the process that holds the runner (docs/deploy.md)." value="see CLUSTER" />
 	</div>
 {/if}

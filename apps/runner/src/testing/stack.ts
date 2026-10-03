@@ -28,20 +28,23 @@ export interface TestStack {
 	startRunner(owner: Person, orgId: string, name?: string): Promise<{ runnerId: string; token: string; test: TestRunner }>;
 	/** Stops the HTTP server and starts a new one on the same port and database, as a deploy would. */
 	restartApi(): Promise<void>;
+	/** Boots another API process on the same database (several processes behind one load balancer). */
+	addApi(extraEnv?: Record<string, string>): Promise<Awaited<ReturnType<typeof bootApi>>>;
 	stop(): Promise<void>;
 }
 
 /** The API on a real port with in-memory Postgres, ready for runners to connect. */
 export async function bootStack(extraEnv: Record<string, string> = {}): Promise<TestStack> {
 	const dbHandle = await createDb("pglite://memory");
-	const makeEnv = (port: number) =>
-		loadEnv({ NODE_ENV: "test", WEB_ORIGINS: ORIGIN, PUBLIC_WEB_URL: ORIGIN, PUBLIC_API_URL: `http://localhost:${port}`, YARD_TEST_ENDPOINTS: "1", TRUST_PROXY: "1", ...extraEnv });
+	const makeEnv = (port: number, more: Record<string, string> = {}) =>
+		loadEnv({ NODE_ENV: "test", WEB_ORIGINS: ORIGIN, PUBLIC_WEB_URL: ORIGIN, PUBLIC_API_URL: `http://localhost:${port}`, INTERNAL_URL: `http://localhost:${port}`, YARD_TEST_ENDPOINTS: "1", TRUST_PROXY: "1", ...extraEnv, ...more });
 	// The API needs to know its own public URL (upload links), so the port is chosen before it boots.
 	const probe = Bun.serve({ port: 0, fetch: () => new Response() });
 	const port = probe.port!;
 	await probe.stop(true);
 	let api = await bootApi({ port, env: makeEnv(port), dbHandle });
 	const runners: TestRunner[] = [];
+	const extra: Awaited<ReturnType<typeof bootApi>>[] = [];
 	let signups = 0;
 
 	const stack: TestStack = {
@@ -84,6 +87,14 @@ export async function bootStack(extraEnv: Record<string, string> = {}): Promise<
 			await link.waitUntilConnected(10_000);
 			return { runnerId: created.runner.id, token: created.token, test };
 		},
+		async addApi(more = {}) {
+			const probe = Bun.serve({ port: 0, fetch: () => new Response() });
+			const port = probe.port!;
+			await probe.stop(true);
+			const second = await bootApi({ port, env: makeEnv(port, more), dbHandle });
+			extra.push(second);
+			return second;
+		},
 		async restartApi() {
 			const port = api.port;
 			await api.stop();
@@ -92,6 +103,7 @@ export async function bootStack(extraEnv: Record<string, string> = {}): Promise<
 		},
 		async stop() {
 			for (const r of runners) await r.stop();
+			for (const other of extra) await other.stop();
 			await api.stop();
 			await dbHandle.close();
 		},
