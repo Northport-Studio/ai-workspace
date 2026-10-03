@@ -1,0 +1,11 @@
+# Loaded automatically by `docker compose` when no -f is given (the manual
+# deploy in docs/deploy.md): publishes the API and web app on loopback for a
+# TLS proxy on the same host. Platforms that pass -f docker-compose.yml
+# (Coolify) skip it and route to the containers over the Docker network.
+services:
+  api:
+    ports:
+      - "127.0.0.1:8787:8787"
+  web:
+    ports:
+      - "127.0.0.1:8080:8080"
