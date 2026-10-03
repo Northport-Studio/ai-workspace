@@ -16,6 +16,8 @@
 		onanswer: () => void;
 		/** Where a file named in a reply or a tool step leads, or null when it is not a file that exists. */
 		fileHref?: (text: string) => string | null;
+		/** Where a workspace path in a reply loads from, for its images, video and audio. */
+		fileSrc?: (path: string) => string | null;
 		/** A link to a file was followed (the router opens it). */
 		onfileopen?: () => void;
 		/** The cards under an agent message that offers something (`actions`): suggest it, connect what is missing. */
@@ -24,7 +26,7 @@
 		notice?: Snippet;
 	}
 
-	let { chat, me, intro, onanswer, fileHref, onfileopen, actions, notice }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, actions, notice }: Props = $props();
 
 	/** How close to the end still counts as "at the bottom". */
 	const NEAR = 40;
@@ -160,7 +162,7 @@
 					<div data-chat-message="system"><ChatMessage role="log" time={clockTime(message.createdAt)} text={message.text} /></div>
 				{:else}
 					{#if stripChatActions(stripChatQuestions(message.text))}
-						<div data-chat-message="agent"><AgentReply text={message.text} {fileHref} /></div>
+						<div data-chat-message="agent"><AgentReply text={message.text} {fileHref} {fileSrc} /></div>
 					{/if}
 					{#if message.activity.length > 0}
 						<div data-chat-activity>
@@ -205,7 +207,7 @@
 						<div data-chat-waiting><ChatMessage role="log" tone="accent" text="Queued · position {live.queuedPosition} on the runner" /></div>
 					{/if}
 					{#if live.text}
-						<div data-chat-streaming><AgentReply text={live.text} streaming {fileHref} /></div>
+						<div data-chat-streaming><AgentReply text={live.text} streaming {fileHref} {fileSrc} /></div>
 					{/if}
 					{#if live.todos.length > 0}
 						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 font-mono text-[11px]" aria-label="The agent's plan">

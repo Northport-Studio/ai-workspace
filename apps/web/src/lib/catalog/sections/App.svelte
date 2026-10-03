@@ -116,6 +116,7 @@
 
 	// Chat
 	const markdown = `<p>I added bulk select to <a href="#ChatMessage" data-file-link><code>AssetGrid.tsx</code></a> and wired it to <code>BulkActionBar</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
+	const media = `<p>The first mockups are on the canvas:</p><p><a href="#ChatMessage" data-file-link class="chat-media"><img src="/og.png" alt="Three weather moods" loading="lazy"></a></p><p>Each screen is also saved on its own in <a href="#ChatMessage" data-file-link><code>uploads/</code></a>.</p>`;
 	const steps: ActivityStep[] = [
 		{ id: "s1", kind: "read", label: "Read spec.md", href: "#ChatActivity" },
 		{ id: "s2", kind: "search", label: "Searched", detail: "useSelection in northport/atlas" },
@@ -463,13 +464,14 @@
 	</div>
 </Demo>
 
-<Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), streaming, log tones">
+<Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), an image from the workspace, streaming, log tones">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
 		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat." />
 		<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
 		<ChatMessage role="user" author="Hannah Lee" text="And make sure shift-click selects a range." />
 		<ChatMessage role="log" time="09:10" text="spec.md locked · 2 worktrees created" tone="accent" />
 		<ChatMessage role="assistant" html={markdown} />
+		<ChatMessage role="assistant" html={media} />
 		<ChatMessage role="log" time="09:12" text="✓ Billing banner copy done" tone="green" />
 		<ChatMessage role="log" time="09:14" text="pnpm test failed in northport/atlas" tone="red" />
 		<ChatMessage role="log" time="09:15" text="agent stopped" />
