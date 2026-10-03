@@ -35,14 +35,50 @@ were tuned against the real CLI and should not be changed casually: 600 ms
 output polling, 12 s to decide "already signed in", 15 s to find the URL,
 blind Enter at 15 s and 18 s after the code, `/exit` at 23 s, kill at 90 s.
 
+A sign-in survives a dropped link (the laptop slept, the network blinked,
+the runner reconnected). The runner keeps the CLI waiting for its code for
+5 minutes after the stream went away (`LoginManager.detach`); the API waits
+up to 4 minutes for the runner to come back and opens a new stream with
+`resume: true` on the same `loginId`. The runner repeats the URL and
+whatever happened while nobody listened (a finished sign-in hands over its
+credentials then). A code pasted while the runner is away, or sent just
+before the link dropped, is typed in after the reattach; the runner ignores
+a code it already has. A runner that restarted says so ("Start again").
+
 For each turn the sealed bundle is sent to the runner, unpacked into the
 box's run directory (`/run/yard/creds/<turn>`), and removed when the turn
-ends. If the CLI refreshed its tokens during the turn, the new files come
-back and replace the stored bundle. Transcripts, caches and logs that CLIs
-keep next to their credentials are never part of the bundle.
+ends. Transcripts, caches and logs that CLIs keep next to their credentials
+are never part of the bundle. Nothing about an agent account is kept on the
+runner between turns, so two runner processes cannot hold different keys.
 
-If the provider rejects the account, the account is marked expired and the
-chat shows a "sign in again" prompt.
+Refreshed tokens must never be lost: many providers' refresh tokens work
+once, so a bundle that does not come back leaves the API with a spent token
+and the next turn finds the account signed out. Therefore:
+
+- While a turn runs the runner looks at the credential directory every 2 s
+  (`lstat` only) and, when it changed, packs it and hands it to the API with
+  the acknowledged call `agent.credentials { accountId, turnId, from, bundle }`
+  — at once, not only when the turn ends, and always before the turn reports
+  `done`. If the link is down it waits in memory (`CredentialReturns`, up to
+  an hour) and goes out when the link is back; the turn's stream carries it
+  too (`credentials` event), for APIs without the call.
+- The API stores a returned bundle only if it still holds the bundle the
+  turn started from (`from` is its SHA-256): an older turn cannot overwrite
+  a newer refresh. Writes per account are serialised.
+- A turn that starts while another turn of the same account is in its first
+  8 s waits for that one's refresh (or the 8 s), then takes the latest
+  bundle, so two CLIs do not spend the same refresh token.
+
+An account is marked expired only when the provider refused it: the CLI's
+own sign-in error (not an empty balance or a usage limit), and only if the
+stored bundle is still the one that turn ran with — otherwise another turn
+refreshed the tokens meanwhile and the account is fine. A link drop, a
+runner going offline or a sealed bundle this server cannot read (its master
+key changed) never marks it; the last one is refused with a message that
+says so, and works again once the right key is back. The account in use for
+an agent that is signed out gives way to one of the same agent that is
+signed in, and a fresh sign-in becomes the one in use unless another
+signed-in account already is. The chat then shows a "sign in again" prompt.
 
 ## A turn
 

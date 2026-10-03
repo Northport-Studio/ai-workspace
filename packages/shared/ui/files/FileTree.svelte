@@ -8,7 +8,7 @@
 		/** Directories only: expanded or collapsed. */
 		open?: boolean;
 		/** Uncommitted change, where the root is under git. */
-		badge?: "A" | "M" | "D";
+		badge?: "A" | "M" | "D" | "C";
 		/** The file has a block on the canvas. */
 		onCanvas?: boolean;
 	}
@@ -47,8 +47,8 @@
 
 	let { nodes, selected = "", tone = "paper", label = "Files", onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null }: Props = $props();
 
-	const BADGES = { A: "bg-paper-green", M: "bg-paper-amber", D: "bg-paper-red" };
-	const BADGE_LABELS = { A: "added", M: "modified", D: "deleted" };
+	const BADGES = { A: "bg-paper-green", M: "bg-paper-amber", D: "bg-paper-red", C: "bg-red-solid" };
+	const BADGE_LABELS = { A: "added", M: "modified", D: "deleted", C: "conflict: two versions wait for a decision" };
 
 	const ROOM = {
 		1: "group-hover:pr-[30px] group-focus-within:pr-[30px] [@media(hover:none)]:pr-[30px]",

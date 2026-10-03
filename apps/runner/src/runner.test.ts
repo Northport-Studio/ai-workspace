@@ -54,13 +54,16 @@ describe("link previews", () => {
 		const site = Bun.serve({
 			port: 0,
 			fetch(req) {
-				if (new URL(req.url).pathname === "/data.json") return Response.json({ not: "a page" });
+				const path = new URL(req.url).pathname;
+				if (path === "/data.json") return Response.json({ not: "a page" });
+				if (path === "/private") return new Response("<title>Private</title>", { headers: { "content-type": "text/html", "x-frame-options": "DENY" } });
 				return new Response('<html><head><title>Design doc</title><meta property="og:description" content="How bulk select works"><meta property="og:image" content="/card.png"></head></html>', { headers: { "content-type": "text/html; charset=utf-8" } });
 			},
 		});
 		try {
 			const base = `http://127.0.0.1:${site.port}`;
-			expect(await t.call("link.preview", { workspaceId: WS, url: `${base}/doc` })).toEqual({ url: `${base}/doc`, title: "Design doc", description: "How bulk select works", image: `${base}/card.png`, site: `127.0.0.1:${site.port}` });
+			expect(await t.call("link.preview", { workspaceId: WS, url: `${base}/doc` })).toEqual({ url: `${base}/doc`, title: "Design doc", description: "How bulk select works", image: `${base}/card.png`, site: `127.0.0.1:${site.port}`, frameable: true });
+			expect(await t.call("link.preview", { workspaceId: WS, url: `${base}/private` })).toMatchObject({ title: "Private", frameable: false });
 			expect(t.call("link.preview", { workspaceId: WS, url: `${base}/data.json` })).rejects.toThrow(/could not be read/);
 			expect(t.call("link.preview", { workspaceId: WS, url: "file:///etc/passwd" })).rejects.toThrow(/only web addresses/);
 		} finally {

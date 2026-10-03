@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -15,6 +16,12 @@ const PersistedConfig = z.object({
 	boxImage: z.string().optional(),
 	/** Chosen at install. `direct` was confirmed by a person who read that it is not containerized. */
 	mode: RunnerMode.optional(),
+	/**
+	 * sha256 of tokens this runner was given a replacement for over the link. A runner configured with RUNNER_TOKEN
+	 * (a compose file) still has the old token in its environment after a rotation: when that token is one of these,
+	 * the saved `token` is the one to use. Hashes only, never the tokens.
+	 */
+	replacedTokens: z.array(z.string()).optional(),
 });
 export type PersistedConfig = z.infer<typeof PersistedConfig>;
 
@@ -48,4 +55,16 @@ export function updatePersistedConfig(dataDir: string, patch: Partial<PersistedC
 	const next = { ...(loadPersistedConfig(dataDir) ?? {}), ...patch };
 	savePersistedConfig(dataDir, next);
 	return next;
+}
+
+export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/**
+ * Saves a rotated token. The token it replaces is remembered by hash, so an environment that still sets the old one
+ * resolves to the new one (see `loadConfig`).
+ */
+export function saveRotatedToken(dataDir: string, previous: string | null, token: string): void {
+	const saved = loadPersistedConfig(dataDir);
+	const replaced = [...(saved?.replacedTokens ?? []), ...(previous ? [tokenHash(previous)] : [])].slice(-20);
+	updatePersistedConfig(dataDir, { token, replacedTokens: [...new Set(replaced)] });
 }

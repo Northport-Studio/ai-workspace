@@ -81,7 +81,9 @@ export const claude: AgentAdapter = {
 		return events;
 	},
 
+	// Only the provider refusing the credentials. An empty balance or a usage limit is not a sign-out: marking the
+	// account expired for it would make the person sign in again for nothing.
 	isAuthError(text) {
-		return /invalid api key|please run \/login|oauth token (has )?expired|authentication_error|not logged in|credit balance is too low/i.test(text);
+		return /invalid api key|please run \/login|oauth token (has )?expired|authentication_error|not logged in/i.test(text);
 	},
 };

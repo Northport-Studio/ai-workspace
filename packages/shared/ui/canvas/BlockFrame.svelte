@@ -4,6 +4,8 @@
 	/** A corner grip or an edge of the frame. */
 	export type ResizeGrip = ResizeCorner | ResizeEdge;
 
+	const BADGE_TONES = { accent: "bg-accent-text text-on-light", amber: "bg-amber-solid text-on-light", red: "bg-red-solid text-white" } as const;
+
 	const CORNERS: { id: ResizeCorner; label: string; pos: string }[] = [
 		{ id: "nw", label: "top left", pos: "-left-[5px] -top-[5px] cursor-nwse-resize" },
 		{ id: "ne", label: "top right", pos: "-right-[5px] -top-[5px] cursor-nesw-resize" },
@@ -40,8 +42,8 @@
 		selected: boolean;
 		/** Caps tag at the top-right corner, e.g. `IN 2 PROJECTS`. */
 		badge?: string;
-		/** `amber` marks a block changed only in a container (`LOCAL EDIT`). */
-		badgeTone?: "accent" | "amber";
+		/** `amber` marks a block changed only in a container (`LOCAL EDIT`); `red` one whose file has a conflict (`CONFLICT`). */
+		badgeTone?: "accent" | "amber" | "red";
 		/** The badge was pressed: it is then a button (the projects that link the block hang from it). */
 		onbadge?: (anchor: HTMLElement) => void;
 		/** What the badge button does, for its tooltip and for assistive tech. */
@@ -130,15 +132,15 @@
 			aria-label={badgeLabel ? `${badge}: ${badgeLabel}` : badge}
 			aria-haspopup="menu"
 			class={cx(
-				"absolute right-[12px] -top-[9px] z-[9] cursor-pointer whitespace-nowrap rounded-[5px] border-none px-[6px] py-[2px] font-mono text-[9.5px] font-semibold text-on-light hover:brightness-110 before:absolute before:-inset-[5px] before:content-['']",
-				badgeTone === "amber" ? "bg-amber-solid" : "bg-accent-text",
+				"absolute right-[12px] -top-[9px] z-[9] cursor-pointer whitespace-nowrap rounded-[5px] border-none px-[6px] py-[2px] font-mono text-[9.5px] font-semibold hover:brightness-110 before:absolute before:-inset-[5px] before:content-['']",
+				BADGE_TONES[badgeTone],
 			)}
 			onclick={(event) => onbadge(event.currentTarget)}
 		>
 			{badge}
 		</button>
 	{:else if badge}
-		<span data-block-badge class={cx("pointer-events-none absolute right-[12px] -top-[9px] z-[2] whitespace-nowrap rounded-[5px] px-[6px] py-[2px] font-mono text-[9.5px] font-semibold text-on-light", badgeTone === "amber" ? "bg-amber-solid" : "bg-accent-text")}>
+		<span data-block-badge class={cx("pointer-events-none absolute right-[12px] -top-[9px] z-[2] whitespace-nowrap rounded-[5px] px-[6px] py-[2px] font-mono text-[9.5px] font-semibold", BADGE_TONES[badgeTone])}>
 			{badge}
 		</span>
 	{/if}

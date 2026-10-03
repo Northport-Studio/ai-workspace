@@ -82,17 +82,23 @@ function token(name: string, alpha = 1): string {
 	return `#${hex(r ?? 0)}${hex(g ?? 0)}${hex(b ?? 0)}${opacity < 1 ? hex(opacity * 255) : ""}`;
 }
 
+/** A `#rrggbb` colour that light text reads on. */
+function isDark(hex: string): boolean {
+	const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255);
+	return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0) < 0.5;
+}
+
 /** Token colours shared by both themes; `pick` chooses the token name for the surface. */
 function rules(pick: (paper: string, dark: string) => string): monaco.editor.ITokenThemeRule[] {
 	const color = (paper: string, dark: string) => token(pick(paper, dark)).slice(1, 7);
 	return [
 		{ token: "comment", foreground: color("ink-5", "fg-6"), fontStyle: "italic" },
-		{ token: "keyword", foreground: color("accent-strong", "accent-text") },
+		{ token: "keyword", foreground: color("paper-accent", "accent-text") },
 		{ token: "string", foreground: color("paper-green", "green") },
 		{ token: "regexp", foreground: color("paper-green", "green") },
 		{ token: "number", foreground: color("paper-amber", "amber") },
 		{ token: "constant", foreground: color("paper-amber", "amber") },
-		{ token: "type", foreground: color("accent-strong", "accent-link") },
+		{ token: "type", foreground: color("paper-accent", "accent-link") },
 		{ token: "tag", foreground: color("paper-red", "red-text") },
 		{ token: "metatag", foreground: color("paper-red", "red-text") },
 		{ token: "attribute.name", foreground: color("paper-amber", "amber") },
@@ -109,7 +115,8 @@ function rules(pick: (paper: string, dark: string) => string): monaco.editor.ITo
  */
 export function defineThemes(): void {
 	monaco.editor.defineTheme("yard-paper", {
-		base: "vs",
+		// Paper follows the theme: a dark sheet takes Monaco's dark base, a light one its light base.
+		base: isDark(token("paper")) ? "vs-dark" : "vs",
 		inherit: true,
 		rules: rules((paper) => paper),
 		colors: {
@@ -117,7 +124,7 @@ export function defineThemes(): void {
 			"editor.foreground": token("ink"),
 			"editorLineNumber.foreground": token("ink-5"),
 			"editorLineNumber.activeForeground": token("ink-3"),
-			"editorCursor.foreground": token("accent-strong"),
+			"editorCursor.foreground": token("paper-accent"),
 			"editor.selectionBackground": token("accent", 0.28),
 			"editor.inactiveSelectionBackground": token("accent", 0.14),
 			"editor.lineHighlightBackground": token("paper"),
@@ -137,7 +144,7 @@ export function defineThemes(): void {
 			"inputValidation.infoBackground": token("paper"),
 			"inputValidation.infoBorder": token("paper-check"),
 			"inputValidation.infoForeground": token("ink-3"),
-			focusBorder: token("accent-strong"),
+			focusBorder: token("paper-accent"),
 		},
 	});
 	monaco.editor.defineTheme("yard-dark", {

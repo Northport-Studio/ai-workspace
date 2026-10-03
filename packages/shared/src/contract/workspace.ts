@@ -183,7 +183,15 @@ export const KillProcessBody = z.object({ container: z.string().optional(), pid:
 
 export const LinkPreviewBody = z.object({ url: z.string().url().max(2000) }).meta({ id: "LinkPreviewBody" });
 export const LinkPreview = z
-	.object({ url: z.string(), title: z.string().nullable(), description: z.string().nullable(), image: z.string().nullable(), site: z.string().nullable() })
+	.object({
+		url: z.string(),
+		title: z.string().nullable(),
+		description: z.string().nullable(),
+		image: z.string().nullable(),
+		site: z.string().nullable(),
+		/** Whether the page's headers (`X-Frame-Options`, `frame-ancestors`) let other sites show it in a frame. Unknown when missing. */
+		frameable: z.boolean().optional(),
+	})
 	.meta({ id: "LinkPreview" });
 
 export const SnapshotLink = z.object({ url: z.string().nullable(), lastSyncedAt: z.string().nullable() }).meta({ id: "SnapshotLink" });

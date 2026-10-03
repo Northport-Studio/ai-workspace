@@ -54,6 +54,11 @@ const gripOf = async (page: Page, id: string, where: string) => {
 	const box = await boxOf(byId(page, id).getByRole("button", { name: `Resize from the ${where}` }));
 	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
+/**
+ * A point on the code block's label row, near its right end: the link block beside it has a long action bar
+ * (Expand, Show page, Refresh preview, …) that lies over the left part of that row while the link is selected.
+ */
+const CODE_LABEL = { x: 260, y: 12 };
 const repoMenu = (page: Page) => page.getByRole("dialog", { name: "Add a repository" });
 /** The repo block of a repository (a code block can mention the same name in its text). */
 const repoBlockOf = (page: Page, name: string) => page.locator(TOP, { hasText: "REPO" }).filter({ hasText: name }).first();
@@ -269,12 +274,12 @@ describe("the workspace canvas, shared by two people", () => {
 
 			expect(await selectionBar(alex)).toContain("SELECTION · 1 BLOCK");
 			expect(await selectionBar(alex)).not.toContain("SELECTION · 1 BLOCKS");
-			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
+			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: CODE_LABEL });
 			expect(await selectionOf(alex)).toEqual([ids.thread, ids.code].sort());
 			// No action bar for more than one block; the bar counts both.
 			expect(await alex.getByRole("toolbar", { name: "Block actions" }).count()).toBe(0);
 			expect(await selectionBar(alex)).toContain("SELECTION · 2 BLOCKS");
-			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
+			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: CODE_LABEL });
 			expect(await selectionOf(alex)).toEqual([ids.thread]);
 
 			await alex.keyboard.press("Control+a");
@@ -309,7 +314,7 @@ describe("the workspace canvas, shared by two people", () => {
 		"dragging a selection moves all of it; undo and redo are one step each",
 		journey("canvas-group-drag", both, async () => {
 			await byId(alex, ids.thread).click({ position: { x: 100, y: 12 } });
-			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: { x: 150, y: 12 } });
+			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: CODE_LABEL });
 			const a0 = await posOf(alex, ids.thread);
 			const b0 = await posOf(alex, ids.code);
 			const box = await boxOf(byId(alex, ids.thread));
@@ -523,7 +528,7 @@ describe("the workspace canvas, shared by two people", () => {
 			for (const page of both()) await until("the height follows the content again", () => frameOf(page, ids.thread), (f) => f.w === "300px" && f.h === "auto");
 
 			// An edge on the side changes the width only: a block that sizes itself to its content keeps doing so.
-			await byId(alex, ids.code).click({ position: { x: 150, y: 12 } });
+			await byId(alex, ids.code).click({ position: CODE_LABEL });
 			const edge = await gripOf(alex, ids.code, "right edge");
 			await drag(alex, edge, { x: edge.x + 60, y: edge.y + 30 });
 			for (const page of both()) await until("the code block is wider, as tall as its content", () => frameOf(page, ids.code), (f) => f.w === "350px" && f.h === "auto");

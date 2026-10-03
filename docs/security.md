@@ -63,6 +63,14 @@ origin.
 - Uploads and repository files are treated as hostile: see above for
   serving; file names are sanitised; sizes are capped.
 - Markdown in notes and chat is rendered without raw HTML.
+- A link block can show its page live ("Show page"). The frame is sandboxed
+  (`allow-scripts allow-same-origin allow-forms allow-popups
+  allow-popups-to-escape-sandbox`, never top navigation), sends no referrer
+  and loads lazily. Only http(s) pages of other origins are framed: never the
+  web app's or the API's own origin, where script plus same-origin could lift
+  the sandbox. The web host's CSP allows `frame-src https:` for this and
+  nothing else changed; whether a site refuses frames (`X-Frame-Options`,
+  `frame-ancestors`) is read from its headers by the link preview, in the box.
 - Prompt injection: text on the canvas and in repositories reaches agents.
   An agent can only act inside its box, as the workspace user, on that
   workspace's files, and cannot push or open pull requests (people do, with

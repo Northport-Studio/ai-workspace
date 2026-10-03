@@ -8,7 +8,7 @@ import { api, unwrap } from "#lib/api.ts";
 import type { AgentAccountsState, AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 import { GithubState } from "#lib/state/github.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
-import type { ChatMessageDto } from "./chat.svelte.ts";
+import type { AgentChoice, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 
 export type ChatAction = ChatMessageDto["actions"][number];
 export type ConnectAction = Extract<ChatAction, { kind: "connect" }>;
@@ -91,6 +91,10 @@ export class ChatActionsState {
 	connecting = $state<AgentProvider | null>(null);
 	/** The "Use an API key" button whose menu of agents is open. */
 	keyMenu = $state<HTMLElement | null>(null);
+	/** "Send it now" on the connected card is on its way. */
+	sendingNow = $state(false);
+	/** Why "Send it now" did not send. Shown on the card: a refusal must never look like nothing happened. */
+	sendNowError = $state<string | null>(null);
 
 	#asked = new Set<ConnectTarget>();
 
@@ -160,10 +164,40 @@ export class ChatActionsState {
 
 	// ── Agents, right from the chat ─────────────────────────────────────
 
-	/** "Sign in" to an agent from a card: the same sign-in as under Account → Agents, in a dialog over the chat. */
+	/**
+	 * "Sign in" to an agent from a card: the same sign-in as under Account → Agents, in a dialog over the chat. An
+	 * account of that agent that is signed out is signed in again rather than a new one added beside it.
+	 */
 	signIn(provider: AgentProvider): void {
 		this.connecting = provider;
-		void this.accounts.add(provider);
+		this.sendNowError = null;
+		void this.accounts.add(provider, { reuseSignedOut: true });
+	}
+
+	/** "Not now" on the card: it goes, and so does what it said. */
+	dismissNow(chat: ChatController): void {
+		this.sendNowError = null;
+		chat.dismissProblem();
+	}
+
+	/**
+	 * "Send it now" once the agent is connected: sends what is in the composer. When the API still refuses, the
+	 * card says why, and the accounts are read again (the one that looked connected may need signing in after all).
+	 */
+	async sendNow(chat: ChatController, choice: AgentChoice): Promise<boolean> {
+		if (this.sendingNow) return false;
+		this.sendingNow = true;
+		this.sendNowError = null;
+		try {
+			const ok = await chat.submit(choice);
+			if (!ok) {
+				this.sendNowError = chat.problem?.message ?? "The message was not sent. Try again.";
+				await this.accounts.load();
+			}
+			return ok;
+		} finally {
+			this.sendingNow = false;
+		}
 	}
 
 	/** "Use an API key" for an agent: the add dialog, which asks for the key (and still offers the sign-in). */

@@ -14,13 +14,18 @@ export interface LinkPreview {
 	/** Absolute https/http URL of the page's preview image. */
 	image: string | null;
 	site: string | null;
+	/**
+	 * Whether the page lets other sites show it in a frame, from its response headers (see `frameableBy`).
+	 * A page that says nothing about it can be framed.
+	 */
+	frameable: boolean;
 }
 
 const MAX_BYTES = 512 * 1024;
 
 /** Reads the head of a page: stdlib only, a size cap, a timeout, and nothing but http(s). */
 const FETCH = `
-import sys, urllib.request
+import json, sys, urllib.request
 url = sys.argv[1]
 if not (url.startswith("http://") or url.startswith("https://")):
     sys.exit(2)
@@ -30,8 +35,36 @@ with urllib.request.urlopen(req, timeout=10) as res:
     if "html" not in kind:
         sys.exit(3)
     sys.stdout.buffer.write((res.geturl() + "\\n").encode())
+    framing = {"xfo": res.headers.get_all("X-Frame-Options") or [], "csp": res.headers.get_all("Content-Security-Policy") or []}
+    sys.stdout.buffer.write((json.dumps(framing) + "\\n").encode())
     sys.stdout.buffer.write(res.read(${MAX_BYTES}))
 `;
+
+/**
+ * Whether a page with these response headers may be shown in a frame on another site (the Yard web app).
+ * `Content-Security-Policy: frame-ancestors` wins over `X-Frame-Options` where both are sent, as browsers do;
+ * every policy sent must allow it. A list of named hosts is read as a refusal: the web app is not one of them.
+ * Only a wildcard or a bare scheme lets any site frame the page. Pure: the headers come from someone else's server.
+ */
+export function frameableBy(headers: { xfo: string[]; csp: string[] }): boolean {
+	const ancestors = headers.csp
+		.flatMap((policy) => policy.split(","))
+		.map((policy) => policy.split(";").map((directive) => directive.trim().split(/\s+/)).find(([name]) => name?.toLowerCase() === "frame-ancestors"))
+		.filter((directive): directive is string[] => !!directive);
+	if (ancestors.length) return ancestors.every(([, ...sources]) => sources.some((source) => source === "*" || /^https?:$/i.test(source)));
+	return !headers.xfo.flatMap((value) => value.split(",")).some((value) => /^(deny|sameorigin)$/i.test(value.trim()));
+}
+
+/** The header line of the fetch's output; anything unreadable says nothing, and nothing means "may be framed". */
+function framingLine(line: string): { xfo: string[]; csp: string[] } {
+	try {
+		const value = JSON.parse(line) as { xfo?: unknown; csp?: unknown };
+		const strings = (list: unknown) => (Array.isArray(list) ? list.filter((item): item is string => typeof item === "string").slice(0, 8) : []);
+		return { xfo: strings(value.xfo), csp: strings(value.csp) };
+	} catch {
+		return { xfo: [], csp: [] };
+	}
+}
 
 const decode = (text: string) =>
 	text
@@ -55,7 +88,7 @@ function meta(html: string, key: string): string | null {
 }
 
 /** What a page says about itself. Pure: `html` is untrusted text and is only ever read. */
-export function parsePreview(html: string, finalUrl: string): LinkPreview {
+export function parsePreview(html: string, finalUrl: string, frameable = true): LinkPreview {
 	const head = html.slice(0, MAX_BYTES);
 	const title = meta(head, "og:title") ?? meta(head, "twitter:title") ?? (head.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ? decode(head.match(/<title[^>]*>([\s\S]*?)<\/title>/i)![1]!) : null);
 	const rawImage = meta(head, "og:image") ?? meta(head, "og:image:url") ?? meta(head, "twitter:image");
@@ -80,6 +113,7 @@ export function parsePreview(html: string, finalUrl: string): LinkPreview {
 		description: clip(meta(head, "og:description") ?? meta(head, "description") ?? meta(head, "twitter:description"), 400),
 		image: image && image.length <= 2000 ? image : null,
 		site: clip(meta(head, "og:site_name"), 80) ?? host,
+		frameable,
 	};
 }
 
@@ -91,8 +125,10 @@ export async function fetchPreview(driver: BoxDriver, spec: BoxSpec, url: string
 		throw new RpcError("invalid_url", "not a URL");
 	}
 	if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new RpcError("invalid_url", "only web addresses have previews");
-	const res = await runInBox(driver, spec, ["python3", "-c", FETCH, parsed.toString()], { timeoutMs: 20_000, maxBytes: MAX_BYTES + 4096 });
+	const res = await runInBox(driver, spec, ["python3", "-c", FETCH, parsed.toString()], { timeoutMs: 20_000, maxBytes: MAX_BYTES + 64 * 1024 });
 	if (res.code !== 0) throw new RpcError("no_preview", "That page could not be read.");
-	const newline = res.stdout.indexOf("\n");
-	return parsePreview(res.stdout.slice(newline + 1), res.stdout.slice(0, newline) || parsed.toString());
+	const first = res.stdout.indexOf("\n");
+	const second = res.stdout.indexOf("\n", first + 1);
+	const framing = framingLine(res.stdout.slice(first + 1, second));
+	return parsePreview(res.stdout.slice(second + 1), res.stdout.slice(0, first) || parsed.toString(), frameableBy(framing));
 }

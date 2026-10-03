@@ -3,9 +3,12 @@ import { dirname, join } from "node:path";
 import { isValidContainerSlug } from "@yard/shared";
 import { Block, blocksMap, emptySpot, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
-import type { WorkspaceAccount } from "@yard/shared/protocol";
+import type { ConflictActor, ConflictRecord, WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import type { BoxManager } from "../box/manager.ts";
+import { readBlockBase, writeBlockBase } from "../conflicts/bases.ts";
+import { decide, kindOf } from "../conflicts/reconcile.ts";
+import type { ConflictStore } from "../conflicts/store.ts";
 import type { DocStore } from "../doc/store.ts";
 import { safeCopy, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
 import { ARCHIVED_DIR, archivedDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
@@ -16,7 +19,7 @@ import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 
 /** What a container's own history repo tracks: its spec and canvas, never its worktrees. */
-export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json"].join("\n");
+export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/bases/", "/.yard/conflicts/"].join("\n");
 
 export interface ContainerDeps {
 	boxes: BoxManager;
@@ -26,6 +29,8 @@ export interface ContainerDeps {
 	owner(account: WorkspaceAccount): Owner;
 	chown(path: string, account: WorkspaceAccount): void;
 	trashDir: string;
+	/** Where what cannot be merged on "Take into workspace" is kept. Without it, the project's version is written over the workspace's. */
+	conflicts?: ConflictStore;
 }
 
 export interface ContainerRepo {
@@ -42,18 +47,29 @@ function assertSlug(slug: string): void {
 /** Where linked cards land on a fresh container canvas (two columns, as in the design). */
 const cardSpot = (index: number) => ({ x: 30 + (index % 2) * 250, y: 44 + Math.floor(index / 2) * 130 });
 
+/** Big enough for the pictures and files blocks point at. */
+const MAX_FILE = 64 * 1024 * 1024;
+
+const sameBytes = (a: Buffer | null, b: Buffer | null) => !!a && !!b && a.equals(b);
+
 /**
  * Copies blocks between two canvas documents. Linking brings workspace
- * blocks into a container (remembering where each came from); syncing back
- * writes a container's edits over the workspace originals.
+ * blocks into a container (remembering where each came from, and what each
+ * looked like then: its base); syncing back brings a container's edits to
+ * the workspace originals. When the workspace changed the same note or file
+ * meanwhile, the two are merged against the base; what cannot be merged
+ * becomes a conflict and the workspace's version stays until someone
+ * decides. Without a base (linked before bases were kept) the container's
+ * version is written over the workspace's, as it always was.
  */
 export async function copyBlocks(
-	deps: Pick<ContainerDeps, "docs" | "owner">,
+	deps: Pick<ContainerDeps, "docs" | "owner" | "chown" | "conflicts">,
 	account: WorkspaceAccount,
 	slug: string,
 	direction: "link" | "syncBack",
 	blockIds: string[],
-): Promise<number> {
+	actor?: ConflictActor,
+): Promise<{ copied: number; merged: number; conflicts: ConflictRecord[] }> {
 	const workspaceRef = { workspaceId: account.workspaceId, container: null };
 	const containerRef = { workspaceId: account.workspaceId, container: slug };
 	const from = await deps.docs.open(direction === "link" ? workspaceRef : containerRef);
@@ -67,6 +83,14 @@ export async function copyBlocks(
 	for (const block of source.values()) if (block.parent && wanted.has(block.parent)) wanted.add(block.id);
 
 	let copied = 0;
+	let merged = 0;
+	const conflicts: ConflictRecord[] = [];
+	/** The text a workspace note gets on sync back: the project's, or the merge of both. */
+	const noteText = new Map<string, string>();
+	const projectDir = containerDir(account, slug);
+	const chown = (abs: string) => deps.chown(abs, account);
+	const project: ConflictActor = { ...actor, kind: "project", name: actor?.name ?? slug, container: slug };
+	const workspaceSide: ConflictActor = { kind: "person", name: "The workspace" };
 	const existing = readBlocks(to.doc);
 	/** Blocks this call added to the workspace, so the next one is not placed on top of them. */
 	const arrived: Block[] = [];
@@ -79,14 +103,64 @@ export async function copyBlocks(
 		// Files the block points at (an image, an attachment) are copied too, so each side is self-contained.
 		if ((block.type === "image" || block.type === "file") && block.file) {
 			try {
-				// Each side is self-contained; an existing file on the other side is kept.
-				if (safeRead(toDir, block.file, 1) === null && safeCopy(fromDir, block.file, toDir, block.file)) {
+				if (direction === "syncBack") {
+					const targetId = block.origin ?? id;
+					const outcome = syncFileBack(account, slug, targetId, block.file, chown);
+					if (outcome === "conflict") {
+						const record = await outcomeConflict(deps, account, slug, targetId, block.file, project, workspaceSide);
+						if (record) {
+							conflicts.push(record);
+							continue;
+						}
+					} else if (outcome === "merged") merged++;
+				} else if (safeRead(toDir, block.file, 1) === null && safeCopy(fromDir, block.file, toDir, block.file)) {
+					// Each side is self-contained; an existing file on the other side is kept.
 					const owner = deps.owner(account);
 					if (owner.chown) lchownSync(join(toDir, block.file), owner.uid, owner.gid);
 				}
+				// What the project starts from (linking), or what the two sides agree on now (taken back).
+				const now = safeRead(direction === "link" ? fromDir : toDir, block.file, MAX_FILE);
+				if (now && sameBytes(now, safeRead(projectDir, block.file, MAX_FILE))) writeBlockBase(projectDir, direction === "link" ? id : (block.origin ?? id), now, chown);
 			} catch (err) {
 				log.warn("block_file_copy_failed", { block: id, error: String(err) });
 			}
+		}
+
+		if (direction === "syncBack" && block.type === "note" && markdown !== null) {
+			const targetId = block.origin ?? id;
+			const target = existing.find((b) => b.id === targetId);
+			const base = target ? (readBlockBase(projectDir, targetId)?.toString("utf8") ?? null) : null;
+			if (target?.type === "note" && base !== null) {
+				const current = fragmentToMarkdown(to.doc.getXmlFragment(noteFragmentName(targetId)));
+				const outcome = decide(noteFilePath(target), Buffer.from(base), Buffer.from(current), Buffer.from(markdown));
+				if (outcome.action === "conflict" && deps.conflicts) {
+					conflicts.push(
+						await deps.conflicts.create({
+							account,
+							container: null,
+							path: noteFilePath(target),
+							kind: "text",
+							source: "sync-back",
+							blockId: targetId,
+							ours: workspaceSide,
+							theirs: project,
+							base,
+							oursData: current,
+							theirsData: markdown,
+							key: `sync:${slug}:${targetId}`,
+							followUp: { blockBase: { container: slug, blockId: targetId } },
+						}),
+					);
+					// The workspace note stays as it is, and so does the project's: it is still a local edit there.
+					continue;
+				}
+				if (outcome.action === "write") {
+					noteText.set(targetId, outcome.data.toString("utf8"));
+					if (outcome.merged) merged++;
+				} else if (outcome.action === "keep") noteText.set(targetId, current);
+			}
+			// Both sides agree on this text now: the project's next changes are measured from it.
+			writeBlockBase(projectDir, targetId, markdown, chown);
 		}
 
 		if (direction === "link") {
@@ -115,10 +189,58 @@ export async function copyBlocks(
 			from.doc.transact(() => blocksMap(from.doc).set(id, Block.parse(clean)), "runner");
 			void parent;
 		}
-		if (markdown !== null) applyMarkdownToFragment(to.doc.getXmlFragment(noteFragmentName(direction === "link" ? id : (block.origin ?? id))), markdown, "runner");
+		if (markdown !== null) {
+			if (direction === "link") {
+				applyMarkdownToFragment(to.doc.getXmlFragment(noteFragmentName(id)), markdown, "runner");
+				writeBlockBase(projectDir, id, markdown, chown);
+			} else applyMarkdownToFragment(to.doc.getXmlFragment(noteFragmentName(block.origin ?? id)), noteText.get(block.origin ?? id) ?? markdown, "runner");
+		}
 		copied++;
 	}
-	return copied;
+	return { copied, merged, conflicts };
+}
+
+/**
+ * Taking a project's version of a file back over the workspace's: `write` when the workspace still has what the
+ * project started from (or nothing), `same` when there is nothing to bring, `merged` for text both changed that
+ * merged, `conflict` when both changed it otherwise. Without a known base the project's version is not written
+ * over a different workspace file (as before: each side keeps its own).
+ */
+function syncFileBack(account: WorkspaceAccount, slug: string, blockId: string, path: string, chown: (abs: string) => void): "write" | "same" | "merged" | "conflict" {
+	const projectDir = containerDir(account, slug);
+	const theirs = safeRead(projectDir, path, MAX_FILE);
+	if (theirs === null) return "same";
+	const ours = safeRead(account.home, path, MAX_FILE);
+	const outcome = decide(path, readBlockBase(projectDir, blockId), ours, theirs);
+	if (outcome.action === "write") {
+		chown(safeWrite(account.home, path, outcome.data));
+		return outcome.merged ? "merged" : "write";
+	}
+	return outcome.action === "conflict" ? "conflict" : "same";
+}
+
+async function outcomeConflict(deps: Pick<ContainerDeps, "conflicts">, account: WorkspaceAccount, slug: string, blockId: string, path: string, project: ConflictActor, workspace: ConflictActor): Promise<ConflictRecord | null> {
+	if (!deps.conflicts) return null;
+	const projectDir = containerDir(account, slug);
+	const base = readBlockBase(projectDir, blockId);
+	const ours = safeRead(account.home, path, MAX_FILE);
+	const theirs = safeRead(projectDir, path, MAX_FILE);
+	if (!ours || !theirs) return null;
+	return deps.conflicts.create({
+		account,
+		container: null,
+		path,
+		kind: kindOf(path, base, ours, theirs),
+		source: "sync-back",
+		blockId,
+		ours: workspace,
+		theirs: project,
+		base,
+		oursData: ours,
+		theirsData: theirs,
+		key: `sync:${slug}:${blockId}`,
+		followUp: { blockBase: { container: slug, blockId } },
+	});
 }
 
 /** Creates a container: directory, history repo, linked blocks, worktrees and box. Safe to call again after a partial failure. */
@@ -147,11 +269,18 @@ export async function createContainer(
 		const { file: noteFile, ...rest } = block as Block & { file?: string };
 		const copy = Block.parse({ ...(block.type === "note" ? rest : block), x: spot.x, y: spot.y, origin: id });
 		safeWrite(dir, metaFile, `${JSON.stringify(copy, null, 2)}\n`);
+		// What the project starts from is kept as its base, so "Take into workspace" can merge instead of overwrite.
+		const chown = (abs: string) => deps.chown(abs, account);
 		if (block.type === "note") {
-			safeWrite(dir, noteFilePath(copy), fragmentToMarkdown(workspace.doc.getXmlFragment(noteFragmentName(id))));
+			const markdown = fragmentToMarkdown(workspace.doc.getXmlFragment(noteFragmentName(id)));
+			safeWrite(dir, noteFilePath(copy), markdown);
+			writeBlockBase(dir, id, markdown, chown);
 		} else if ((block.type === "image" || block.type === "file") && block.file) {
 			try {
-				safeCopy(account.home, block.file, dir, block.file);
+				if (safeCopy(account.home, block.file, dir, block.file)) {
+					const data = safeRead(dir, block.file, MAX_FILE);
+					if (data) writeBlockBase(dir, id, data, chown);
+				}
 			} catch (err) {
 				log.warn("block_file_copy_failed", { block: id, error: String(err) });
 			}

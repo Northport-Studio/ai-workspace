@@ -113,6 +113,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 
 	function begin(next: Gesture) {
 		gesture = next;
+		// Until the press ends, pages shown in link blocks stay covered: the pointer must keep reaching the canvas.
+		canvas.pressing = true;
 		window.addEventListener("pointermove", onMove);
 		window.addEventListener("pointerup", onUp);
 		window.addEventListener("pointercancel", onCancel);
@@ -121,6 +123,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	function end() {
 		if (gesture && gesture.kind !== "pinch") release(gesture.pointerId);
 		gesture = null;
+		canvas.pressing = false;
 		window.removeEventListener("pointermove", onMove);
 		window.removeEventListener("pointerup", onUp);
 		window.removeEventListener("pointercancel", onCancel);
@@ -153,6 +156,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		const [a, b] = [...touches.values()];
 		if (!a || !b) return;
 		abort();
+		canvas.pressing = true;
 		gesture = { kind: "pinch", distance: Math.hypot(a.x - b.x, a.y - b.y) || 1, middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, viewport: canvas.viewport };
 		window.addEventListener("pointermove", onMove);
 		window.addEventListener("pointerup", onUp);

@@ -1,0 +1,9 @@
+LoadState=not-found
+ActiveState=inactive
+SubState=dead
+MainPID=0
+ExecMainStartTimestamp=n/a
+UnitFileState=
+ExecMainStatus=0
+NRestarts=0
+Result=success

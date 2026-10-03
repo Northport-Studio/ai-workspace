@@ -15,8 +15,8 @@
 	const path = $derived(modules.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ""))).join(""));
 </script>
 
-<!-- Dark on paper whatever the theme: scanners expect it. The quiet zone is part of the padding. -->
-<div class="inline-flex flex-none rounded-[10px] bg-paper p-[10px] text-ink" style="width:{size}px;height:{size}px" data-qr>
+<!-- Dark on light paper whatever the theme (`paper-light`): scanners expect it. The quiet zone is part of the padding. -->
+<div class="paper-light inline-flex flex-none rounded-[10px] bg-paper p-[10px] text-ink" style="width:{size}px;height:{size}px" data-qr>
 	<svg viewBox="0 0 {count} {count}" width="100%" height="100%" role="img" aria-label={label} shape-rendering="crispEdges">
 		<path d={path} fill="currentColor" />
 	</svg>

@@ -59,7 +59,12 @@
 	}
 
 	.paper * {
-		scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+		scrollbar-color: var(--color-paper-scroll) transparent;
+	}
+
+	/* Selected text on a document, light or dark. */
+	.paper ::selection {
+		background: color-mix(in srgb, var(--color-accent) 32%, transparent);
 	}
 }
 
@@ -155,7 +160,7 @@
 	}
 
 	.paper-doc pre {
-		background: var(--color-ink);
+		background: var(--color-paper-panel);
 		color: var(--color-fg);
 		border-radius: 9px;
 		padding: 10px 12px;
@@ -176,7 +181,7 @@
 	}
 
 	.paper-doc a {
-		color: var(--color-accent-strong);
+		color: var(--color-paper-accent);
 		text-decoration: underline;
 	}
 
@@ -229,7 +234,7 @@
 
 	.paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked::after {
 		content: "✓";
-		color: #fff;
+		color: var(--color-paper);
 		font-size: 9px;
 		line-height: 1;
 	}

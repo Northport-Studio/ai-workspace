@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FileConflict } from "./conflict.ts";
 
 export const GithubInstallation = z
 	.object({ id: z.string(), installationId: z.number().int(), accountLogin: z.string(), accountType: z.string(), suspended: z.boolean() })
@@ -101,13 +102,27 @@ export const TransferBody = z
 		move: z.boolean().default(false),
 	})
 	.meta({ id: "TransferBody" });
-export const TransferResult = z.object({ path: z.string(), files: z.number().int() }).meta({ id: "TransferResult" });
+export const TransferResult = z
+	.object({
+		path: z.string(),
+		files: z.number().int(),
+		/** A file that came from the workspace went back to its own name: merged with the workspace's changes (1), or a conflict. */
+		merged: z.number().int().optional(),
+		conflicts: z.array(FileConflict).optional(),
+	})
+	.meta({ id: "TransferResult" });
 
 export const FileList = z.object({ files: z.array(z.string()), truncated: z.boolean() }).meta({ id: "FileList" });
 export const FileContent = z
 	.object({ path: z.string(), content: z.string(), binary: z.boolean(), size: z.number(), truncated: z.boolean() })
 	.meta({ id: "FileContent" });
-export const WriteFileBody = z.object({ content: z.string().max(2 * 1024 * 1024) }).meta({ id: "WriteFileBody" });
+export const WriteFileBody = z
+	.object({
+		content: z.string().max(2 * 1024 * 1024),
+		/** The text the editor loaded. When the file changed since, the two are merged instead of the file being overwritten. */
+		base: z.string().max(2 * 1024 * 1024).optional(),
+	})
+	.meta({ id: "WriteFileBody" });
 export const GrepResult = z
 	.object({ matches: z.array(z.object({ path: z.string(), line: z.number().int(), text: z.string() })), truncated: z.boolean() })
 	.meta({ id: "GrepResult" });

@@ -3,6 +3,7 @@ import type { orgInvite } from "./db/schema/index.ts";
 import type { Env } from "./env.ts";
 import { Agents } from "./lib/agents.ts";
 import { ChatEngine } from "./lib/chat/engine.ts";
+import { Conflicts } from "./lib/conflicts.ts";
 import { Containers } from "./lib/containers.ts";
 import { Mailer } from "./lib/email.ts";
 import { GithubApp } from "./lib/github/app.ts";
@@ -45,6 +46,8 @@ export interface AppDeps {
 	agents: Agents;
 	chats: ChatEngine;
 	containers: Containers;
+	/** Changes to one file by two writers that could not be merged. */
+	conflicts: Conflicts;
 	retention: Retention;
 	/** Compiled runner builds people download from the app. */
 	runnerDist: RunnerDist;
@@ -86,6 +89,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		agents: null as never,
 		chats: null as never,
 		containers: null as never,
+		conflicts: null as never,
 		retention: null as never,
 		runnerDist: new RunnerDist(env.RUNNER_DIST_DIR),
 		repoUnmountGuards: [],
@@ -100,9 +104,12 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.repos = new Repos(deps);
 	deps.repos.install();
 	deps.agents = new Agents(deps);
+	deps.agents.install();
 	deps.chats = new ChatEngine(deps);
 	deps.containers = new Containers(deps);
 	deps.containers.install();
+	deps.conflicts = new Conflicts(deps);
+	deps.conflicts.install();
 	deps.retention = new Retention(deps);
 	return deps;
 }

@@ -87,8 +87,18 @@ the visual contract: `docs/design/`.
 
 ## Tests
 
-- `bun run typecheck`, `bun run test`, `bun run e2e` and the `check:*`
+- `bun run typecheck`, `bun run test`, the browser tests and the `check:*`
   scripts must stay green.
+- **Browser tests: run `bun run e2e:changed`** for a normal change. It runs
+  only the `e2e/` files your changes can break (mapped in `e2e/coverage.ts`)
+  and prints why; `--dry-run` shows the choice first, `--base HEAD` limits it
+  to uncommitted work. Run the full `bun run e2e` only when asked, or after
+  changing shared infrastructure (the harness, the test stack, the API or
+  runner core, the contract, dependencies); CI runs it on `main`.
+- When `e2e:changed` lists a file as unmapped, add its area to
+  `e2e/coverage.ts` in the same change. A new e2e file gets an area there too.
+  Setup (Playwright's Chromium) and what a failure leaves in
+  `test-results/e2e-failures/`: `docs/development.md` → Browser tests.
 - Add a test only for a critical path (auth, tenant isolation, path
   containment, signing, runtime lifecycle, the turn state machine) where an
   integration test catches something a reviewer would miss. No rote unit
@@ -114,3 +124,30 @@ the visual contract: `docs/design/`.
 
 - Plain conventional commit messages, no attribution trailers.
 - Update `docs/todo.md` in the same change as the work it tracks.
+- `.context/` is local and not versioned (plans, scratch scripts, a
+  reference checkout of Eye of Horus). Never make code or docs depend on it;
+  what is worth keeping from Eye of Horus is written up in
+  `docs/eye-of-horus.md`.
+
+## Working alongside other agents
+
+Large changes are often split between several agents in one working tree.
+
+- **Stay in your area.** A brief or round file lists who owns which paths.
+  A file outside yours: re-read it right before editing, make the smallest
+  change, and never reformat, rewrite or revert someone else's work.
+- Shared append-only files (`apps/web/src/lib/catalog/targets.ts`, the
+  catalog covers, `docs/todo.md`): append, do not reorder.
+- Type errors or failing tests in files another agent is changing are
+  theirs: say so in your report instead of fixing them. A real bug you find
+  outside your area: write the smallest failing test or exact steps, and
+  report it.
+- Do not commit, stash, check out or reset unless told to; do not add
+  dependencies or leave servers running.
+- **Writing a brief** for another agent: the repo root; what already exists
+  and is tested; the paths it owns and the ones it must not touch; what to
+  read first; the rules that matter for the area; the commands that verify
+  the work; and the shape of the final report.
+- **The final report:** what was built, decisions made, files changed,
+  tests run with their results, what could not be done or verified, and
+  notes for the roadmap.

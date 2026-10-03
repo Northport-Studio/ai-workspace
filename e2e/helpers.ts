@@ -14,7 +14,13 @@ export const WIDE = { width: 1920, height: 1080 };
 
 export async function openCanvas(e2e: E2E, who: Who, viewport?: { width: number; height: number }): Promise<Page> {
 	const page = await e2e.open(who, "/:org/w/:workspace", viewport);
-	await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+	try {
+		await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+	} catch (err) {
+		// Often in a `beforeAll`, where no journey would keep what the page showed.
+		await snapshotFailure(`open-canvas-${who}`, [page]);
+		throw err;
+	}
 	return page;
 }
 

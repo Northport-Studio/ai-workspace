@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-	import { Banner, Composer, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatTabs, Composer, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
@@ -24,8 +24,22 @@
 
 	const workspace = $derived(session.workspace!);
 	const scope = $derived(session.chatScope);
-	/** The workspace chat, or the open container's. Each keeps its own messages and composer. */
+	/** Everyone's chats here (the workspace's, or the open container's), and the one shown. Each keeps its own messages and composer. */
+	const tabs = $derived(session.chatTabs);
 	const chat = $derived(session.chat);
+	$effect(() => {
+		const current = tabs;
+		untrack(() => {
+			if (!current.loaded) void current.load();
+		});
+	});
+	const tabList = $derived(
+		tabs.ordered.map((entry) => {
+			const owner = entry.owner?.name ?? "Someone";
+			const mine = entry.owner?.id === session.user.id;
+			return { id: entry.id, label: mine ? "You" : owner, owner: mine ? session.user.name : owner, ownerId: entry.owner?.id ?? entry.id, mine, running: entry.status === "running", from: entry.forkedFrom ? (entry.forkedFrom.owner?.name ?? "someone") : null };
+		}),
+	);
 	const me = $derived(session.user.id);
 	/** Pinned blocks are always in the context, whatever is selected. */
 	const pinnedText = $derived(session.pinned.length ? ` · ${session.pinned.length} pinned` : "");
@@ -60,22 +74,11 @@
 	/** The agent the refused message would go to is connected now: the card asks whether to send it. */
 	const agentReady = $derived(agent.accounts.loaded && !!agent.provider && agent.connected(agent.provider));
 	const readyName = $derived(agent.accounts.catalog.find((entry) => entry.provider === agent.provider)?.name ?? "The agent");
-	let sendingNow = $state(false);
-
-	async function sendNow() {
-		if (sendingNow) return;
-		sendingNow = true;
-		try {
-			await chat.submit(agent.choice);
-		} finally {
-			sendingNow = false;
-		}
-	}
 
 	$effect(() => {
 		const current = chat;
 		untrack(() => {
-			if (!current.loaded && !current.loading) void current.load();
+			if (current && !current.loaded && !current.loading) void current.load();
 		});
 	});
 
@@ -94,7 +97,7 @@
 		const blocks = session.contextBlocks;
 		const current = chat;
 		untrack(() => {
-			if (navigating || (blocks.length === 0 && keepOnEmpty)) return;
+			if (!current || navigating || (blocks.length === 0 && keepOnEmpty)) return;
 			keepOnEmpty = false;
 			current.setContext(blocks.map((block) => ({ id: block.id, label: session.titleOf(block).slice(0, 22) || "Untitled" })));
 		});
@@ -118,7 +121,7 @@
 	// A finished turn is when new files get mentioned: the lists are read again in case a change was not announced.
 	let wasRunning = false;
 	$effect(() => {
-		const running = chat.running;
+		const running = !!chat?.running;
 		const current = files;
 		untrack(() => {
 			if (wasRunning && !running) current?.refresh();
@@ -144,7 +147,9 @@
 
 	/** Why nothing can be sent, or null when it can. */
 	const blocked = $derived(
-		chat.deleted
+		!chat
+			? "Loading the chat…"
+			: chat.deleted
 			? "This project was deleted. Its chat is read-only."
 			: workspace.role === "viewer"
 				? "Viewers can read the chat but not send messages."
@@ -162,7 +167,7 @@
 	);
 
 	const queued = $derived(
-		chat.queue.map((item) => ({
+		(chat?.queue ?? []).map((item) => ({
 			id: item.id,
 			text: item.author.id === me ? item.text : `${item.author.name}: ${item.text}`,
 			// People take back their own; owners can clear anyone's.
@@ -176,17 +181,17 @@
 	const canExport = $derived(!!scopeContainer && session.canEdit);
 
 	function removeChip(id: string) {
-		chat.removeContext(id);
+		chat?.removeContext(id);
 		session.deselect(id);
 	}
 
 	function answer() {
-		const asking = chat.openQuestions;
-		if (asking) void chat.answer(asking.questions, chat.answers, agent.choice);
+		const asking = chat?.openQuestions;
+		if (chat && asking) void chat.answer(asking.questions, chat.answers, agent.choice);
 	}
 </script>
 
-<aside aria-label="Chat" class="flex min-h-0 flex-none flex-col bg-surface" style="width:{width}" data-sidebar="right" data-chat-status={chat.status} data-chat-id={chat.id}>
+<aside aria-label="Chat" class="flex min-h-0 flex-none flex-col bg-surface" style="width:{width}" data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
 	<div class="flex flex-none items-center gap-[8px] border-b border-line-faint py-[7px] pl-[12px] pr-[10px]" data-chat-header>
 		<span class="text-[12.5px] font-semibold">Chat</span>
 		<span class="min-w-0 truncate rounded-[5px] bg-hover px-[7px] py-[2px] font-mono text-[10.5px] text-fg-3" data-chat-scope>{scope ? `project agent · ${scope.title}` : `workspace agent · ${workspace.name}`}</span>
@@ -202,18 +207,33 @@
 		<SidebarToggle side="right" label="Hide chat" open onclick={onhide} />
 	</div>
 
+	{#if tabList.length > 1}
+		<ChatTabs tabs={tabList} selected={tabs.selectedId} onselect={(id) => tabs.select(id)} />
+	{/if}
+
+	{#if !chat}
+		<div class="flex flex-1 items-center justify-center text-fg-4" data-chat-loading>
+			{#if tabs.error}<span class="px-[16px] text-center text-[12px]">{tabs.error}</span>{:else}<Spinner size={12} />{/if}
+		</div>
+	{:else}
 	{#key chat}
 		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} onfileopen={fileOpened}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}
-					<ConnectAgentCard state={actionsState} ready={agentReady} agentName={readyName} draft={chat.draft} sending={sendingNow} onsend={() => void sendNow()} ondismiss={() => chat.dismissProblem()} />
+					<ConnectAgentCard state={actionsState} ready={agentReady} agentName={readyName} draft={chat.draft} sending={actionsState.sendingNow} error={actionsState.sendNowError} onsend={() => void actionsState.sendNow(chat, agent.choice)} ondismiss={() => actionsState.dismissNow(chat)} />
 				{/if}
 			{/snippet}
 		</ChatFeed>
 	{/key}
+	{/if}
 
+	{#if chat}
 	<div class="flex flex-none flex-col gap-[8px] border-t border-line-faint p-[12px]">
+		{#if chat.forkAsk}
+			{@const ask = chat.forkAsk}
+			<ChatForkConfirm owner={ask.owner} answering={ask.kind === "answer"} busy={chat.forking} oncancel={() => chat.cancelFork()} onconfirm={() => void chat.confirmFork()} />
+		{/if}
 		{#if chat.problem && chat.problem.code !== "agent_not_connected" && chat.problem.code !== "container_deleted"}
 			<Banner tone="red">
 				{chat.problem.message}
@@ -228,7 +248,7 @@
 		<ContextChips chips={chat.context} emptyText={scope ? `whole project${pinnedText} · select cards to focus` : `whole workspace${pinnedText} · select blocks to focus`} pinned={session.pinned.length} onremove={removeChip} />
 		<Composer
 			value={chat.draft}
-			placeholder={blocked ? "Chat is read-only" : "Ask about the workspace or the open project…"}
+			placeholder={blocked ? "Chat is read-only" : chat.mine ? "Ask about the workspace or the open project…" : `Reply to ${chat.owner?.name ?? "them"}: starts your own chat…`}
 			working={chat.running && blocked === null}
 			disabled={blocked !== null}
 			modelLabel={agent.label}
@@ -243,6 +263,7 @@
 			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
 		/>
 	</div>
+	{/if}
 </aside>
 
 <svelte:window onfocus={() => actionsState.refresh()} />

@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chat, container, githubInstallation, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { chat, container, fileConflict, githubInstallation, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
@@ -92,6 +92,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/agent-accounts/{id}/login/cancel": { policy: "mine" },
 
 	"POST /v1/admin/runners": { policy: "instance.admin", body: { name: "official-01" } },
+	"POST /v1/admin/runners/{id}/rotate-token": { policy: "instance.admin" },
 
 	"GET /v1/orgs/{org}": { policy: "org.member" },
 	"PATCH /v1/orgs/{org}": { policy: "org.admin", body: { retentionDays: 90 } },
@@ -105,6 +106,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/orgs/{org}/runners": { policy: "org.member" },
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
+	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
 	"GET /v1/orgs/{org}/storage": { policy: "org.admin" },
 	"PUT /v1/orgs/{org}/storage": { policy: "org.admin", body: { kind: "managed" } },
 	"POST /v1/orgs/{org}/storage/test": { policy: "org.admin", body: { kind: "managed" } },
@@ -159,6 +161,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/git/pr": { policy: "ws.edit", query: wt, body: { title: "Bulk select" } },
 	"POST /v1/workspaces/{ws}/git/pr/merge": { policy: "ws.edit", query: wt, body: {} },
 	"GET /v1/workspaces/{ws}/chat": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/chats": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/containers": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/containers": { policy: "ws.edit", body: { instructions: "Add bulk select." } },
 	"GET /v1/workspaces/{ws}/containers/by-slug/{slug}": { policy: "ws.view" },
@@ -168,6 +171,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/chats/{id}": { policy: "ws.view" },
 	"GET /v1/chats/{id}/messages": { policy: "ws.view", query: "before=10" },
 	"POST /v1/chats/{id}/messages": { policy: "ws.edit", body: { text: "hello" } },
+	"POST /v1/chats/{id}/fork": { policy: "ws.edit", body: { text: "hello" } },
 	"DELETE /v1/chats/{id}/queue/{item}": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/cancel": { policy: "ws.edit" },
 
@@ -210,10 +214,15 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/containers/{id}/links/{block}": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/sync-back": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"POST /v1/containers/{id}/discard-edits": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
+	"GET /v1/workspaces/{ws}/conflicts": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/conflicts/{id}": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/conflicts/{id}/resolve": { policy: "ws.edit", body: { pick: "ours" } },
+	"POST /v1/workspaces/{ws}/conflicts/{id}/ask-agent": { policy: "ws.edit" },
 
 	// Routes that answer with something other than JSON are not in the OpenAPI document; they are listed here by hand.
 	"GET /v1/workspaces/{ws}/file": { policy: "ws.view", query: "path=uploads/a.png" },
 	"PUT /v1/workspaces/{ws}/uploads/{id}/content": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/conflicts/{id}/file": { policy: "ws.view", query: "side=ours" },
 };
 
 /** Not in the document and not behind a session: each authenticates its caller another way. */
@@ -258,6 +267,7 @@ beforeAll(async () => {
 	const [ctr] = await db.insert(container).values({ workspaceId: ws!.id, slug: "bulk-select", title: "Bulk select", instructions: "Add bulk select.", status: "draft" }).returning();
 	const [ch] = await db.insert(chat).values({ workspaceId: ws!.id, containerId: ctr!.id }).returning();
 	const [ghi] = await db.insert(githubInstallation).values({ orgId: org.id, installationId: 7, accountLogin: "northport" }).returning();
+	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws!.id, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
 	const [ntf] = await db.insert(notification).values({ userId: people.member.id, workspaceId: ws!.id, kind: "done", title: "Done", body: "", href: "/" }).returning();
 	const runner = (await (await owner.post(`/v1/orgs/${org.id}/runners`, { name: "northport-01" })).json()) as { runner: { id: string } };
 	const invite = (await (await owner.post(`/v1/orgs/${org.id}/invites`, { role: "member" })).json()) as { invite: { id: string }; url: string };
@@ -274,6 +284,7 @@ beforeAll(async () => {
 		"slug@workspaces": "asset-library",
 		"slug@by-slug": "bulk-select",
 		"id@containers": ctr!.id,
+		"id@conflicts": "cfl_0000000000000000000000000a",
 		"id@chats": ch!.id,
 		"id@agent-accounts": account.id,
 		"id@notifications": ntf!.id,

@@ -56,18 +56,28 @@ export class SecretStore {
 	}
 
 	async get(scope: SecretScope, ownerId: string, name: string): Promise<string | null> {
+		const found = await this.read(scope, ownerId, name);
+		// Sealed with another master key reads as missing to everything that asks: the person signs in or connects
+		// again, which stores it under the current key.
+		return found.state === "ok" ? found.value : null;
+	}
+
+	/**
+	 * Like `get`, but says why there is no value: `missing` (never stored, or deleted) or `unreadable` (sealed with
+	 * another master key: it may become readable again once the right key is back).
+	 */
+	async read(scope: SecretScope, ownerId: string, name: string): Promise<{ state: "ok"; value: string } | { state: "missing" } | { state: "unreadable" }> {
 		const [row] = await this.db
 			.select()
 			.from(secret)
 			.where(and(eq(secret.scope, scope), eq(secret.ownerId, ownerId), eq(secret.name, name)));
-		if (!row) return null;
+		if (!row) return { state: "missing" };
 		try {
-			return this.box.open(row, aadFor(scope, ownerId, name));
+			return { state: "ok", value: this.box.open(row, aadFor(scope, ownerId, name)) };
 		} catch {
-			// Sealed with another master key (it was replaced or lost in a deploy). To everything that asks, that is the
-			// same as not having the secret: the person signs in or connects again, which stores it under the current key.
+			// Sealed with another master key (it was replaced or lost in a deploy).
 			console.error(JSON.stringify({ tag: "secret_unreadable", scope, name, note: "This secret was sealed with a different master key. Check MASTER_KEY / MASTER_KEY_PATH." }));
-			return null;
+			return { state: "unreadable" };
 		}
 	}
 

@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { Container, ContainerBlocksBody, ContainerMergeBody, ContainerPrsBody, CreateContainerBody, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
+import { Container, ContainerBlocksBody, ContainerMergeBody, ContainerPrsBody, CreateContainerBody, FileConflict, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -32,7 +32,15 @@ const prs = withBody("post", "/containers/{id}/prs", "Open pull requests as the 
 const merge = withBody("post", "/containers/{id}/merge", "Merge the open pull requests as the caller", ContainerMergeBody);
 const link = createRoute({ method: "post", path: "/containers/{id}/links", tags, summary: "Link workspace blocks into the container", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
 const unlink = createRoute({ method: "delete", path: "/containers/{id}/links/{block}", tags, summary: "Unlink a block from the container", request: { params: IdParam.extend({ block: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
-const syncBack = createRoute({ method: "post", path: "/containers/{id}/sync-back", tags, summary: "Write container-canvas edits over the workspace originals", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
+const SyncBackResult = z.object({ copied: z.number().int(), merged: z.number().int(), conflicts: z.array(FileConflict) }).meta({ id: "SyncBackResult" });
+const syncBack = createRoute({
+	method: "post",
+	path: "/containers/{id}/sync-back",
+	tags,
+	summary: "Bring container-canvas edits to the workspace originals, merged with the workspace's own changes; what cannot be merged is a conflict",
+	request: { params: IdParam, body: jsonBody(ContainerBlocksBody) },
+	responses: { 200: jsonRes(SyncBackResult), ...errorResponses },
+});
 const discard = createRoute({ method: "post", path: "/containers/{id}/discard-edits", tags, summary: "Throw away container-canvas edits", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
 const close = createRoute({ method: "post", path: "/containers/{id}/close", tags, summary: "Close a container: it is archived and can be reopened", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional() }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const purgeClosed = createRoute({ method: "post", path: "/workspaces/{ws}/containers/purge-closed", tags, summary: "Delete every closed container of the workspace for good", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ deleted: z.number().int() })), ...errorResponses } });
@@ -164,13 +172,13 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(syncBack, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit");
-		return c.json({ copied: await containers.copy(row, "syncBack", c.req.valid("json").blockIds) }, 200);
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		return c.json(await containers.copy(row, "syncBack", c.req.valid("json").blockIds, scope.auth.user), 200);
 	});
 
 	v1.openapi(discard, async (c) => {
 		const { row } = await open(c, c.req.valid("param").id, "edit");
-		return c.json({ copied: await containers.copy(row, "discard", c.req.valid("json").blockIds) }, 200);
+		return c.json({ copied: (await containers.copy(row, "discard", c.req.valid("json").blockIds)).copied }, 200);
 	});
 
 	v1.openapi(remove, async (c) => {

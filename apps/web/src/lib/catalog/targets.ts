@@ -63,10 +63,14 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-primitives", path: "/design-system?section=primitives", waitFor: "[data-component='Button']" },
 	{ id: "design-system-controls", path: "/design-system?section=controls", waitFor: "main" },
 	{ id: "design-system-app", path: "/design-system?section=app", waitFor: "main" },
+	{ id: "design-system-chat-tabs", path: "/design-system?section=app#ChatTabs", waitFor: "[data-component='ChatForkConfirm'] [data-chat-fork]" },
+	// The connect card when "Send it now" was refused: it says why, rather than nothing happening.
+	{ id: "design-system-chat-action-error", path: "/design-system?section=app", waitFor: "[data-chat-action-error]", steps: [{ hover: "[data-chat-action-error]" }] },
 	{ id: "design-system-canvas", path: "/design-system?section=canvas", waitFor: "main" },
 	{ id: "design-system-container", path: "/design-system?section=container", waitFor: "main" },
 	{ id: "design-system-files", path: "/design-system?section=files", waitFor: "[data-component='FileTree']" },
 	{ id: "design-system-settings", path: "/design-system?section=settings", waitFor: "[data-component='StackedBar']" },
+	{ id: "design-system-conflicts", path: "/design-system?section=conflicts", waitFor: "[data-component='ConflictHunk'] [data-conflict-hunk]" },
 
 	// Marketing and auth: static pages that need no API.
 	{ id: "home", path: "/", waitFor: "[data-bid='scene-container']" },
@@ -87,6 +91,59 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		steps: [{ click: "text=+ Register runner" }, { fill: ["[role='dialog'] input", "my-pc-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }],
+	},
+	{
+		id: "org-runners-register-name",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ click: "text=+ Register runner" }, { fill: ["[role='dialog'] input", "My PC_01"] }, { waitFor: "text=It will be registered as my-pc-01" }],
+	},
+	{
+		id: "org-runners-settings",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-settings]" }],
+	},
+	{
+		id: "org-runners-rotate-confirm",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-settings]" }, { click: "[data-runner-settings] button:has-text('Rotate token')" }, { waitFor: "text=Rotate the token of" }],
+	},
+	{
+		id: "org-runners-rotated",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ click: "[data-runner='yard-server-01'] >> text=Settings" },
+			{ waitFor: "[data-runner-settings]" },
+			{ click: "[data-runner-settings] button:has-text('Rotate token')" },
+			{ click: "[role='dialog']:has-text('Rotate the token of') button:has-text('Rotate token')" },
+			{ waitFor: "[data-runner-rotated='command']" },
+		],
+	},
+	{
+		// The live runner takes the new token over its link and stays connected.
+		id: "org-runners-rotated-live",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ click: "[data-runner='northport-gpu-01'] >> text=Settings" },
+			{ waitFor: "[data-runner-settings]" },
+			{ click: "[data-runner-settings] button:has-text('Rotate token')" },
+			{ click: "[role='dialog']:has-text('Rotate the token of') button:has-text('Rotate token')" },
+			{ waitFor: "[data-runner-rotated='delivered']" },
+		],
 	},
 	{
 		id: "org-runners-compose",
@@ -269,6 +326,58 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ click: "button:text-is('Add link')" },
 		],
 	},
+	// "Show page" on a link block: the page itself, live in the block, under a bar with its address. Selected, it takes the pointer.
+	{
+		id: "workspace-link-page",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-link-view='web'] iframe >> internal:control=enter-frame >> [data-fixture-title]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
+			{ click: "[aria-label='Canvas tools'] >> text=Link" },
+			{ fill: ["input[name='link-url']", "{fixture}/article?page={viewport}"] },
+			{ click: "button:text-is('Add link')" },
+			{ waitFor: "[data-canvas-layer] > [data-bid].shadow-selected [data-link-description]" },
+			{ click: "[aria-label='Block actions'] >> text=Show page" },
+		],
+	},
+	// A site that refuses frames (`X-Frame-Options: DENY`): the block says so and offers to open it.
+	{
+		id: "workspace-link-page-refused",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-link-view='web'] [data-web-notice]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
+			{ click: "[aria-label='Canvas tools'] >> text=Link" },
+			{ fill: ["input[name='link-url']", "{fixture}/private?from={viewport}"] },
+			{ click: "button:text-is('Add link')" },
+			{ waitFor: "[data-canvas-layer] > [data-bid].shadow-selected [data-link-site]" },
+			{ click: "[aria-label='Block actions'] >> text=Show page" },
+		],
+	},
+	// The page expanded beside the canvas: larger, under its address with Reload and Open. On a phone the new block's
+	// action bar lands under the top controls of the shared capture canvas, so only the desktop shot is taken.
+	{
+		id: "workspace-link-page-expanded",
+		only: "desktop",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-expand-pane] iframe >> internal:control=enter-frame >> [data-fixture-title]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
+			{ click: "[aria-label='Canvas tools'] >> text=Link" },
+			{ fill: ["input[name='link-url']", "{fixture}/article?expanded={viewport}"] },
+			{ click: "button:text-is('Add link')" },
+			{ waitFor: "[data-canvas-layer] > [data-bid].shadow-selected [data-link-description]" },
+			{ click: "[aria-label='Block actions'] >> text=Show page" },
+			{ click: "[aria-label='Block actions'] >> text=Expand" },
+			{ waitFor: "[data-web-urlbar]" },
+		],
+	},
 	// The wizard creates a throwaway org to get past step 1; `{viewport}` keeps its URL unique per shot.
 	{
 		id: "setup-github",
@@ -391,7 +500,46 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[aria-label='Show sidebar']" }, { click: "[data-files-worktree]" }, { waitFor: "[data-files-tree='worktree'] [role='treeitem']" }],
 	},
+	// The "…" of the sidebar's Files section: hidden files (dotfiles, dot-folders) are left out until asked for.
+	{
+		id: "workspace-files-view-menu",
+		only: "desktop",
+		path: "/:org/w/:workspace",
+		waitFor: "[role='menu'] >> text=Show hidden files",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { waitFor: "[data-files-panel='workspace'] [role='treeitem']" }, { click: "[data-files-panel='workspace'] [data-files-view-menu]" }],
+	},
+	// The Files view with hidden files shown, from its own "…".
+	{
+		id: "workspace-files-hidden-shown",
+		only: "desktop",
+		path: "/:org/w/:workspace/files",
+		waitFor: "[data-file-workbench] [data-file-row^='.']",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line" },
+			{ click: "[data-file-workbench] [data-files-view-menu]" },
+			{ click: "[role='menu'] >> text=Show hidden files" },
+		],
+	},
+	{
+		id: "workspace-files-hidden-shown-mobile",
+		only: "mobile",
+		path: "/:org/w/:workspace/files",
+		waitFor: "[data-file-workbench] [data-file-row^='.']",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line" },
+			{ click: "[data-file-workbench] [data-files-view-menu]" },
+			{ click: "[role='menu'] >> text=Show hidden files" },
+			{ click: "[data-file-workbench] button:text-is('Files')" },
+		],
+	},
 	{ id: "workspace-files", path: "/:org/w/:workspace/files", waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line", needsStack: true, as: "alex" },
+	{ id: "workspace-conflicts-empty", path: "/:org/w/:workspace/conflicts", waitFor: "[data-view='conflicts'] [data-conflicts-empty]", needsStack: true, as: "alex" },
 	{ id: "workspace-git", path: "/:org/w/:workspace/git", waitFor: "[data-git-view] [data-worktree] [role='listbox']", needsStack: true, as: "alex" },
 
 	// The sidebars hide from their own top rows; "Show sidebar" / "Show chat" then sit at the top corners of the view, in room
@@ -720,6 +868,29 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "text=Create spec →" }],
 	},
 	{ id: "container-draft", path: "/:org/w/:workspace/c/:container", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex" },
+	// Someone else's project: its chat is Alex's, shown live; Hannah's own is the "You" tab beside it.
+	{
+		id: "container-chat-tabs",
+		path: "/:org/w/:workspace/c/:container",
+		waitFor: "[data-sidebar='right'] [data-chat-tabs] [aria-selected='true']:not([data-chat-tab-mine])",
+		needsStack: true,
+		as: "hannah",
+		steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] [data-chat-tabs]" }],
+	},
+	// Writing into it asks first: the message starts a chat of Hannah's own that quotes Alex's.
+	{
+		id: "container-chat-fork",
+		path: "/:org/w/:workspace/c/:container",
+		waitFor: "[data-sidebar='right'] [data-chat-fork]",
+		needsStack: true,
+		as: "hannah",
+		steps: [
+			{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" },
+			{ click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] [data-chat-tabs]" },
+			{ fill: ["[data-sidebar='right'] textarea >> nth=-1", "Can tags be added in bulk too?"] },
+			{ click: "[data-sidebar='right'] button:text-is('Send') >> nth=-1" },
+		],
+	},
 	{
 		// The spec pointing at the canvas beside it: a note and a link as cards, the repository as a mention in a line of text.
 		id: "container-spec-references",

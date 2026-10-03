@@ -6,7 +6,8 @@ import { toast } from "./helpers.ts";
 /**
  * Organization settings and pages around them: a workspace's own history remote, who may join (email domains),
  * retention, the Usage tab, archived workspaces viewed read-only and recovered, the runners page following a runner
- * live, and the account pages in the settings layout. The runner test goes last: it takes the runner away.
+ * live, and the account pages in the settings layout. The runner tests go last: they take the runner away and give it a
+ * new token.
  */
 let e2e: E2E;
 let org: string;
@@ -247,6 +248,49 @@ describe("organization", () => {
 			throw err;
 		} finally {
 			await e2e.stack.runner.start().catch(() => {});
+		}
+	}, 90_000);
+
+	test("runner names become dashes as you type, and a runner's settings rotate its token: offline it shows the command, online the runner takes it", async () => {
+		const page = await open("alex", "/:org/runners");
+		try {
+			await page.waitForSelector("[data-runner-list]", T);
+			// A name with spaces is turned into one the API accepts, and the dialog says which.
+			await page.click("text=+ Register runner");
+			await page.fill("[role='dialog'] input", "Build Box_02");
+			await page.waitForSelector("[role='dialog'] >> text=It will be registered as build-box-02", T);
+			await page.click("text=Create runner");
+			await page.waitForSelector("[data-runner-command]", T);
+			await page.waitForSelector("[role='dialog'] >> text=Start build-box-02", T);
+			await page.click("[role='dialog'] button:has-text('Done')");
+			await page.waitForSelector("[data-runner='build-box-02']", T);
+
+			const rotate = async (runner: string) => {
+				await page.click(`[data-runner='${runner}'] >> text=Settings`);
+				await page.click("[data-runner-settings] button:has-text('Rotate token')");
+				const confirm = page.locator("[role='dialog']:has-text('Rotate the token of')");
+				await confirm.waitFor(T);
+				const text = await confirm.innerText();
+				await confirm.locator("button:has-text('Rotate token')").click();
+				return text;
+			};
+
+			// Offline: the old token stops working, and the dialog gives the command that reconnects the machine.
+			expect(await rotate("yard-server-01")).toContain("is offline");
+			const command = await page.locator("[data-runner-rotated='command'] code").first().innerText();
+			expect(command).toMatch(/^yard runner up --api \S+ --token yrn_\S+$/);
+			await page.click("[role='dialog'] button:has-text('Done')");
+
+			// Online: the runner saves the new token over its link and stays connected.
+			expect(await rotate("northport-gpu-01")).toContain("is online");
+			await page.waitForSelector("[data-runner-rotated='delivered'] >> text=northport-gpu-01 saved the new token", T);
+			await page.click("[role='dialog'] button:has-text('Done')");
+			await page.waitForSelector("[data-runner='northport-gpu-01'][data-online='true']", T);
+			const info = await e2e.api<{ runners: { name: string; online: boolean }[] }>("alex", "/v1/orgs/:org/runners");
+			expect(info.runners.find((r) => r.name === "northport-gpu-01")?.online).toBe(true);
+		} catch (err) {
+			await snapshotFailure("org-runners-rotate", [page]);
+			throw err;
 		}
 	}, 90_000);
 });

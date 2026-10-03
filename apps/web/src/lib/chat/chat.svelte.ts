@@ -9,6 +9,7 @@ import { uploadFile } from "#lib/uploads.ts";
 import { mergeLiveText } from "./feed.ts";
 
 export type ChatDto = components["schemas"]["Chat"];
+export type ChatSummaryDto = components["schemas"]["ChatSummary"];
 export type ChatMessageDto = components["schemas"]["ChatMessage"];
 export type ChatQueueItemDto = components["schemas"]["ChatQueueItem"];
 export type ChatActivityDto = components["schemas"]["ChatActivity"];
@@ -16,11 +17,22 @@ export type ChatStatus = ChatDto["status"];
 export type AgentProvider = NonNullable<components["schemas"]["SendChatBody"]["provider"]>;
 type Todo = NonNullable<ChatDto["live"]>["todos"][number];
 
-/** A container's chat. Without one the sidebar shows the workspace chat. */
+/** A container's chats. Without one the sidebar shows the workspace's. `chatId` is the container's first chat. */
 export interface ChatScope {
 	containerId: string;
-	chatId: string;
+	chatId?: string;
 	title: string;
+}
+
+/** Writing into someone else's chat waits for this to be confirmed: it starts a chat of the writer's own. */
+export interface ForkAsk {
+	/** Whose chat it is. */
+	owner: string;
+	/** What would be sent: the composer's draft, or the answers to the agent's questions. */
+	kind: "draft" | "answer";
+	choice: AgentChoice;
+	/** The answers, formatted, when `kind` is `answer`. */
+	text?: string;
 }
 
 /** Which agent a message is sent to. Empty fields mean "the default". */
@@ -83,6 +95,8 @@ export type QuestionAnswers = Record<string, string | string[]>;
 export interface ChatHost {
 	workspaceId(): string;
 	user(): { id: string; name: string };
+	/** A chat of this person's own was started from another one: it is shown, with the message on its way. */
+	forked?(chat: ChatDto): void;
 }
 
 interface Buffered {
@@ -91,7 +105,6 @@ interface Buffered {
 	payload: unknown;
 }
 
-const WORKSPACE_KEY = "workspace";
 const emptyLive = (turnId = ""): LiveTurn => ({ turnId, text: "", activity: [], todos: [], queuedPosition: null });
 let counter = 0;
 
@@ -101,6 +114,7 @@ function problemOf(err: unknown): SendProblem {
 		if (err.code === "runner_offline") return { code: err.code, message: "The runner is offline, so the agent cannot run. Your message was not sent." };
 		if (err.code === "container_deleted") return { code: err.code, message: "This project was deleted. Its chat is read-only." };
 		if (err.code === "container_closed") return { code: err.code, message: "This project is closed. Its chat is read-only until it is reopened." };
+		if (err.code === "not_your_chat") return { code: err.code, message: "This is someone else's chat. Start your own from it to write here." };
 		if (err.status === 403) return { code: "forbidden", message: "You can read this chat but not send messages." };
 		if (err.status === 429) return { code: "rate_limited", message: "You are sending messages too quickly. Wait a moment and try again." };
 		return { code: err.code || "error", message: errorText(err) };
@@ -114,8 +128,15 @@ function problemOf(err: unknown): SendProblem {
  * events the registry hands it. Actions report success as a boolean.
  */
 export class ChatController {
-	/** The chat's id. A container's is known from the start; the workspace's once loaded. */
+	/** The chat's id. */
 	id = $state<string | null>(null);
+	/** Whose chat it is: only they write in it. */
+	owner = $state.raw<{ id: string; name: string } | null>(null);
+	/** The chat this one was started from, quoted to its agent as text. */
+	forkedFrom = $state.raw<ChatDto["forkedFrom"]>(null);
+	/** Sending was asked for in someone else's chat: waiting for "Start my chat". */
+	forkAsk = $state.raw<ForkAsk | null>(null);
+	forking = $state(false);
 	messages = $state.raw<ChatMessageDto[]>([]);
 	/** Older messages exist on the server. */
 	hasMore = $state(false);
@@ -158,10 +179,16 @@ export class ChatController {
 
 	constructor(
 		private readonly host: ChatHost,
-		/** Null for the workspace chat. */
-		readonly scope: ChatScope | null,
+		chatId: string,
+		/** The container the chat is in; null for the workspace's. */
+		readonly containerId: string | null = null,
 	) {
-		this.id = scope?.chatId ?? null;
+		this.id = chatId;
+	}
+
+	/** This person's own chat: what they write goes to their agent here. Unknown until loaded. */
+	get mine(): boolean {
+		return !this.owner || this.owner.id === this.host.user().id;
 	}
 
 	/** Waiting messages, oldest first: the server's, then the ones on their way there. */
@@ -196,9 +223,7 @@ export class ChatController {
 		if (!this.loaded) this.loading = true;
 		this.#buffer = [];
 		try {
-			const chat = this.scope
-				? await unwrap(api.GET("/v1/chats/{id}", { params: { path: { id: this.scope.chatId } } }))
-				: await unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws: this.host.workspaceId() } } }));
+			const chat = await unwrap(api.GET("/v1/chats/{id}", { params: { path: { id: this.id! } } }));
 			if (this.#disposed) return false;
 			const during = (this.#buffer ?? []).filter((event) => event.chatId === chat.id);
 			this.#buffer = null;
@@ -217,8 +242,17 @@ export class ChatController {
 		}
 	}
 
+	/** Takes a copy of the chat that was read elsewhere (the tabs read this person's own). */
+	adopt(chat: ChatDto): void {
+		if (this.loaded || this.#disposed) return;
+		this.#apply(chat, []);
+		this.loaded = true;
+	}
+
 	#apply(chat: ChatDto, during: Buffered[]): void {
 		this.id = chat.id;
+		this.owner = chat.owner;
+		this.forkedFrom = chat.forkedFrom;
 		// Pages loaded with "Load earlier" stay, unless so much was missed that there is a gap.
 		const first = chat.messages[0]?.seq ?? Number.POSITIVE_INFINITY;
 		const older = this.messages.filter((message) => message.seq < first);
@@ -363,6 +397,12 @@ export class ChatController {
 			toasts.show("Wait for the upload to finish.");
 			return false;
 		}
+		if (!this.mine) {
+			if (!this.draft.trim() && !this.attachments.length) return false;
+			// Someone else's chat: asked first, because it starts a chat of this person's own.
+			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "draft", choice };
+			return false;
+		}
 		const draft = this.draft;
 		const files = this.attachments;
 		const text = draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
@@ -426,6 +466,10 @@ export class ChatController {
 	/** Sends the filled-in form back to the agent as an ordinary message. */
 	async answer(questions: ChatQuestion[], answers: QuestionAnswers = this.answers, options: SendOptions = {}): Promise<boolean> {
 		if (this.answering) return false;
+		if (!this.mine) {
+			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "answer", choice: options, text: formatAnswers(questions, answers) };
+			return false;
+		}
 		const asked = this.openQuestions?.id ?? null;
 		this.answering = true;
 		this.answeredFor = asked;
@@ -479,6 +523,56 @@ export class ChatController {
 		this.problem = null;
 	}
 
+	cancelFork(): void {
+		this.forkAsk = null;
+	}
+
+	/**
+	 * "Start my chat": a new chat of this person's own, quoting this one, with
+	 * the message sent there. This chat is left as it was; the composer here
+	 * empties, and the host shows the new chat.
+	 */
+	async confirmFork(): Promise<boolean> {
+		const ask = this.forkAsk;
+		if (!ask || !this.id || this.forking) return false;
+		const files = this.attachments;
+		const text = ask.kind === "answer" ? (ask.text ?? "") : this.draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
+		if (!text) {
+			this.forkAsk = null;
+			return false;
+		}
+		this.forking = true;
+		this.problem = null;
+		try {
+			const { chat } = await unwrap(
+				api.POST("/v1/chats/{id}/fork", {
+					params: { path: { id: this.id } },
+					body: {
+						text,
+						contextBlockIds: this.context.map((block) => block.id),
+						attachments: ask.kind === "draft" ? files.flatMap((file) => (file.path ? [file.path] : [])) : [],
+						provider: ask.choice.provider,
+						model: ask.choice.model || undefined,
+						effort: ask.choice.effort || undefined,
+					},
+				}),
+			);
+			this.forkAsk = null;
+			if (ask.kind === "draft") {
+				this.draft = "";
+				this.attachments = [];
+			} else this.answers = {};
+			this.host.forked?.(chat);
+			return true;
+		} catch (err) {
+			this.forkAsk = null;
+			this.problem = problemOf(err);
+			return false;
+		} finally {
+			this.forking = false;
+		}
+	}
+
 	dispose(): void {
 		this.#disposed = true;
 		this.#buffer = null;
@@ -486,42 +580,217 @@ export class ChatController {
 }
 
 /**
+ * Everyone's chats in the workspace, or in one container: the tabs above the
+ * chat. One is this person's own ("You"); the others are read, and writing
+ * into one starts a chat of their own. Kept live by the workspace channel.
+ */
+export class ChatTabs {
+	chats = $state.raw<ChatSummaryDto[]>([]);
+	/** The chat shown. Null until the first load decides. */
+	selectedId = $state<string | null>(null);
+	/** This person's newest chat here. */
+	mineId = $state<string | null>(null);
+	loaded = $state(false);
+	error = $state<string | null>(null);
+	#load: Promise<boolean> | null = null;
+	#disposed = false;
+
+	constructor(
+		private readonly host: ChatHost,
+		private readonly registry: ChatRegistry,
+		/** Null for the workspace's chats. */
+		readonly containerId: string | null,
+	) {}
+
+	/** Own chats first (newest first), then everyone else's by who was active last. */
+	get ordered(): ChatSummaryDto[] {
+		const me = this.host.user().id;
+		const mine = this.chats.filter((chat) => chat.owner?.id === me).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+		const others = this.chats.filter((chat) => chat.owner?.id !== me).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+		return [...mine, ...others];
+	}
+
+	load(): Promise<boolean> {
+		this.#load ??= this.#fetch().finally(() => (this.#load = null));
+		return this.#load;
+	}
+
+	async #fetch(): Promise<boolean> {
+		const ws = this.host.workspaceId();
+		const query = this.containerId ? { container: this.containerId } : {};
+		try {
+			const [list, mine] = await Promise.all([
+				unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query } })),
+				unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query } })),
+			]);
+			if (this.#disposed) return false;
+			this.registry.controller(mine.id, this.containerId).adopt(mine);
+			this.mineId = mine.id;
+			const known = new Map(list.chats.map((chat) => [chat.id, chat]));
+			if (!known.has(mine.id)) known.set(mine.id, summaryOf(mine));
+			this.chats = [...known.values()];
+			if (!this.selectedId || !known.has(this.selectedId)) this.selectedId = this.#preferred();
+			this.error = null;
+			return true;
+		} catch (err) {
+			if (!this.#disposed) this.error = errorText(err);
+			return false;
+		} finally {
+			this.loaded = true;
+		}
+	}
+
+	/**
+	 * What opens first: this person's own chat, in the workspace always, and
+	 * in a project when it has something in it. Otherwise the project chat
+	 * that was active last (so a project someone else set up shows its spec
+	 * being drafted), and their own empty one when there is none.
+	 */
+	#preferred(): string | null {
+		const me = this.host.user().id;
+		const mine = this.chats.find((chat) => chat.id === this.mineId);
+		if (!this.containerId || (mine && (mine.messages > 0 || mine.status === "running"))) return this.mineId;
+		const active = this.chats.filter((chat) => chat.owner?.id !== me && (chat.messages > 0 || chat.status === "running")).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))[0];
+		return active?.id ?? this.mineId;
+	}
+
+	select(chatId: string): void {
+		if (this.chats.some((chat) => chat.id === chatId)) this.selectedId = chatId;
+	}
+
+	/** A chat of this person's own was started from another: it joins the tabs and is shown. */
+	add(chat: ChatDto): void {
+		this.registry.controller(chat.id, this.containerId).adopt(chat);
+		this.#upsert(summaryOf(chat));
+		this.mineId = chat.id;
+		this.selectedId = chat.id;
+	}
+
+	#upsert(summary: ChatSummaryDto): void {
+		const at = this.chats.findIndex((chat) => chat.id === summary.id);
+		this.chats = at < 0 ? [...this.chats, summary] : this.chats.map((chat, i) => (i === at ? summary : chat));
+	}
+
+	#patch(chatId: string, change: Partial<ChatSummaryDto>): boolean {
+		const at = this.chats.findIndex((chat) => chat.id === chatId);
+		if (at < 0) return false;
+		this.chats = this.chats.map((chat, i) => (i === at ? { ...chat, ...change } : chat));
+		return true;
+	}
+
+	/** Takes a `chat.*` event from the workspace channel. */
+	event(name: string, payload: unknown): void {
+		if (this.#disposed || !this.loaded) return;
+		const p = payload as { chatId?: string; id?: string; containerId?: string | null; status?: ChatStatus; createdAt?: string };
+		if (name === "chat.created") {
+			const summary = payload as ChatSummaryDto;
+			if ((summary.containerId ?? null) !== this.containerId) return;
+			// An empty chat of someone else's is not a tab until they write in it.
+			if (summary.owner?.id === this.host.user().id || summary.messages > 0) this.#upsert(summary);
+			return;
+		}
+		if (!p.chatId) return;
+		if (name === "chat.status" && p.status) {
+			if (!this.#patch(p.chatId, { status: p.status }) && (p.containerId ?? null) === this.containerId && p.status === "running") void this.load();
+			// This person's own agent started (they pressed Start working, or created the project): show it.
+			else if (p.status === "running" && p.chatId === this.mineId && this.selectedId !== this.mineId && this.#startedHere) {
+				this.#startedHere = false;
+				this.selectedId = this.mineId;
+			}
+		} else if (name === "chat.message") {
+			const message = payload as ChatMessageDto;
+			const known = this.chats.find((chat) => chat.id === message.chatId);
+			// A chat that is not a tab yet becomes one when its turn starts (`chat.status` says where it is).
+			if (known) this.#patch(message.chatId, { messages: Math.max(known.messages, message.seq), lastActivityAt: message.createdAt });
+		}
+	}
+
+	#startedHere = false;
+
+	/** This person is about to set their own agent to work here: when it starts, their chat is shown. */
+	expectOwnStart(): void {
+		this.#startedHere = true;
+		if (this.mineId && this.selectedId !== this.mineId) this.selectedId = this.mineId;
+	}
+
+	dispose(): void {
+		this.#disposed = true;
+	}
+}
+
+function summaryOf(chat: ChatDto): ChatSummaryDto {
+	const last = chat.messages[chat.messages.length - 1];
+	return {
+		id: chat.id,
+		workspaceId: chat.workspaceId,
+		containerId: chat.containerId,
+		owner: chat.owner,
+		forkedFrom: chat.forkedFrom,
+		status: chat.status,
+		messages: last?.seq ?? 0,
+		lastActivityAt: last?.createdAt ?? new Date().toISOString(),
+		createdAt: last?.createdAt ?? new Date().toISOString(),
+	};
+}
+
+/**
  * The chats of one open workspace, one controller per chat, so each keeps its
- * composer while another is shown. Owns the subscription that feeds them.
+ * composer while another is shown, and one set of tabs per place (the
+ * workspace, each container). Owns the subscription that feeds them.
  */
 export class ChatRegistry {
 	#chats = new Map<string, ChatController>();
+	#tabs = new Map<string, ChatTabs>();
 	#off: (() => void) | null = null;
 	/** The subscription has been confirmed once; later confirmations are reconnects. */
 	#joined = false;
 	#disposed = false;
+	readonly #host: ChatHost;
 
-	constructor(private readonly host: ChatHost) {}
+	constructor(host: ChatHost) {
+		this.#host = { ...host, forked: (chat) => this.tabs(chat.containerId).add(chat) };
+	}
 
-	/** The controller for a container's chat, or for the workspace chat with `null`. */
-	for(scope: ChatScope | null): ChatController {
-		const key = scope?.chatId ?? WORKSPACE_KEY;
-		let chat = this.#chats.get(key);
+	/** The tabs of the workspace's chats (`null`) or a container's. */
+	tabs(containerId: string | null): ChatTabs {
+		const key = containerId ?? "";
+		let tabs = this.#tabs.get(key);
+		if (!tabs) {
+			tabs = new ChatTabs(this.#host, this, containerId);
+			this.#tabs.set(key, tabs);
+		}
+		this.#listen();
+		return tabs;
+	}
+
+	/** The controller of one chat. */
+	controller(chatId: string, containerId: string | null): ChatController {
+		let chat = this.#chats.get(chatId);
 		if (!chat) {
-			chat = new ChatController(this.host, scope);
-			this.#chats.set(key, chat);
+			chat = new ChatController(this.#host, chatId, containerId);
+			this.#chats.set(chatId, chat);
 		}
 		this.#listen();
 		return chat;
 	}
 
 	#listen(): void {
-		const workspaceId = this.host.workspaceId();
+		const workspaceId = this.#host.workspaceId();
 		if (this.#off || this.#disposed || !workspaceId) return;
 		this.#off = hub.subscribe(
 			`ws:${workspaceId}`,
 			(event) => {
-				if (event.name.startsWith("chat.")) for (const chat of this.#chats.values()) chat.event(event.name, event.payload);
+				if (!event.name.startsWith("chat.")) return;
+				for (const chat of this.#chats.values()) chat.event(event.name, event.payload);
+				for (const tabs of this.#tabs.values()) tabs.event(event.name, event.payload);
 			},
 			{
 				onReady: () => {
 					// After a reconnect: whatever was missed is in a fresh copy (the reply so far included).
-					if (this.#joined) for (const chat of this.#chats.values()) if (chat.loaded) void chat.load();
+					if (this.#joined) {
+						for (const chat of this.#chats.values()) if (chat.loaded) void chat.load();
+						for (const tabs of this.#tabs.values()) if (tabs.loaded) void tabs.load();
+					}
 					this.#joined = true;
 				},
 			},
@@ -533,6 +802,8 @@ export class ChatRegistry {
 		this.#off?.();
 		this.#off = null;
 		for (const chat of this.#chats.values()) chat.dispose();
+		for (const tabs of this.#tabs.values()) tabs.dispose();
 		this.#chats.clear();
+		this.#tabs.clear();
 	}
 }

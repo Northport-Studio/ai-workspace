@@ -22,8 +22,8 @@
 		"accent-light": "bg-accent-text text-on-light",
 		muted: "bg-hover-2 text-fg-3",
 		amber: "bg-amber-solid text-on-light",
-		"paper-green": "bg-paper-green text-white",
-		"paper-amber": "bg-paper-amber text-white",
+		"paper-green": "bg-paper-green text-paper",
+		"paper-amber": "bg-paper-amber text-paper",
 	};
 </script>
 

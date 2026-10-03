@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { existsSync } from "node:fs";
-import { loadPersistedConfig, RunnerMode } from "./persist.ts";
+import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
 
 /** Root on a Unix host: real accounts and /var/lib are available. */
 export const isRoot = () => process.platform !== "win32" && process.getuid?.() === 0;
@@ -49,6 +49,8 @@ export interface RunnerConfig {
 	agentConcurrency: number;
 	apiUrl: string | null;
 	token: string | null;
+	/** The token came from RUNNER_TOKEN (a container), not from the saved config. */
+	tokenFromEnv?: boolean;
 	/** Lets the process driver start. It runs commands with no isolation. */
 	unsafeNoIsolation: boolean;
 	enableFakeAgent: boolean;
@@ -83,7 +85,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		boxIdleMinutes: Number(env.RUNNER_BOX_IDLE_MINUTES ?? 30),
 		agentConcurrency: Number(env.RUNNER_AGENT_CONCURRENCY ?? 4),
 		apiUrl: env.RUNNER_API_URL?.replace(/\/$/, "") ?? persisted?.apiUrl ?? null,
-		token: env.RUNNER_TOKEN ?? persisted?.token ?? null,
+		token: resolveToken(env.RUNNER_TOKEN, persisted),
+		tokenFromEnv: !!env.RUNNER_TOKEN,
 		// Direct mode is the same driver, switched on by a person who was told what it means.
 		unsafeNoIsolation: flag(env.RUNNER_UNSAFE_NO_ISOLATION) || direct,
 		enableFakeAgent: flag(env.RUNNER_ENABLE_FAKE_AGENT),
@@ -99,6 +102,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		);
 	}
 	return config;
+}
+
+/** The environment's token, unless the runner has since been given a new one for it over the link. */
+function resolveToken(fromEnv: string | undefined, persisted: ReturnType<typeof loadPersistedConfig>): string | null {
+	if (!fromEnv) return persisted?.token ?? null;
+	if (persisted?.token && persisted.replacedTokens?.includes(tokenHash(fromEnv))) return persisted.token;
+	return fromEnv;
 }
 
 /** Where a direct-mode runner keeps the helper scripts boxes otherwise get from their image. */

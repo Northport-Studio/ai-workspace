@@ -13,7 +13,10 @@
 		Button,
 		ChatActionCard,
 		ChatActivity,
+		ChatForkConfirm,
 		ChatMessage,
+		ChatTabs,
+		type ChatTab,
 		Composer,
 		ContextChips,
 		FeatureCard,
@@ -176,6 +179,15 @@
 	let suggestState = $state<"form" | "sent">("form");
 	let suggestSending = $state(false);
 	let actionEvent = $state("—");
+	// ChatTabs / ChatForkConfirm
+	const chatTabs: ChatTab[] = [
+		{ id: "c1", label: "You", owner: "Hannah Lee", ownerId: "u1", mine: true },
+		{ id: "c2", label: "Alex Kim", owner: "Alex Kim", ownerId: "u3", mine: false, running: true },
+		{ id: "c3", label: "Sam Ortiz", owner: "Sam Ortiz", ownerId: "u2", mine: false },
+		{ id: "c4", label: "You", owner: "Hannah Lee", ownerId: "u1", mine: true, from: "Alex Kim" },
+	];
+	let chatTab = $state("c2");
+	let forkEvent = $state("—");
 
 	// Footer
 	let histOpen = $state(false);
@@ -566,6 +578,19 @@
 	</div>
 </Demo>
 
+<Demo name="ChatTabs" note="above the chat: your own chats (“You”) first, then everyone else's; a dot while the agent works; ↳ started from someone else's. Selected: {chatTab}">
+	<div class="w-[340px] self-start overflow-hidden rounded-[10px] border border-line bg-surface">
+		<ChatTabs tabs={chatTabs} selected={chatTab} onselect={(id) => (chatTab = id)} />
+	</div>
+</Demo>
+
+<Demo name="ChatForkConfirm" note="writing into someone else's chat: it starts a chat of your own that quotes theirs as text. Last: {forkEvent}">
+	<div class="flex w-[340px] flex-col gap-[12px] self-start">
+		<ChatForkConfirm owner="Alex Kim" oncancel={() => (forkEvent = "cancel")} onconfirm={() => (forkEvent = "start")} />
+		<ChatForkConfirm owner="Alex Kim" answering busy oncancel={() => {}} onconfirm={() => {}} />
+	</div>
+</Demo>
+
 <Demo name="ChatActionCard" note="under an agent reply: the suggestion form, then sent; a connect offer, and connected; an integration Yard does not have yet; the refused-send card. Last action: {actionEvent}">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard
@@ -615,6 +640,19 @@
 			title="Send your message now?"
 			text="“Make a teaser video of the canvas” is still in the composer."
 			connectedText="Claude Code is connected ✓"
+			actions={[
+				{ id: "dismiss", label: "Not now" },
+				{ id: "send", label: "Send it now", primary: true },
+			]}
+			onaction={(id) => (actionEvent = id)}
+		/>
+		<ChatActionCard
+			state="connected"
+			eyebrow="AGENT CONNECTED"
+			title="Send your message now?"
+			text="“Make a teaser video of the canvas” is still in the composer."
+			connectedText="Claude Code is connected ✓"
+			error="Sign in to that agent first (Account → Agents)."
 			actions={[
 				{ id: "dismiss", label: "Not now" },
 				{ id: "send", label: "Send it now", primary: true },

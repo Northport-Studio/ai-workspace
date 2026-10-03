@@ -48,7 +48,7 @@
 		{#if ondiscard}<Button size="xs" variant="outline" onclick={() => ondiscard()}>Discard</Button>{/if}
 	</div>
 	{#if open}
-		<div class="overflow-hidden rounded-b-[10px] border-x border-b border-line bg-ink">
+		<div class="overflow-hidden rounded-b-[10px] border-x border-b border-line bg-paper-panel">
 			{#if children}{@render children()}{/if}
 			{#if loading && !truncated}
 				<div class="flex items-center gap-[8px] px-[12px] py-[10px] text-[12px] text-fg-4"><Spinner />Loading diff…</div>

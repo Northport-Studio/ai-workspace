@@ -5,13 +5,21 @@ import { log, redact } from "../log.ts";
 import { newParseState } from "./adapter.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { TurnCredentials } from "./creds.ts";
+import type { ReturnResult } from "./returns.ts";
 
 export interface TurnDeps {
 	driver: BoxDriver;
 	chown(path: string): void;
 	concurrency: number;
 	enableFake: boolean;
+	/** Hands refreshed credentials to the API for an account, acknowledged (see `CredentialReturns`). */
+	returnCredentials?(accountId: string, from: string, bundle: string, turnId: string): Promise<ReturnResult>;
+	/** How often a running turn looks for refreshed credentials. */
+	credentialsCheckMs?: number;
 }
+
+/** CLIs refresh their tokens as they start; a look every couple of seconds catches that long before the turn ends. */
+const CREDENTIALS_CHECK_MS = 2_000;
 
 interface Waiting {
 	start(): void;
@@ -66,9 +74,40 @@ export class TurnRunner {
 				return done(130);
 			}
 			const creds = new TurnCredentials(this.deps.driver, spec, params.turnId, this.deps.chown);
+			let watch: ReturnType<typeof setInterval> | null = null;
+			// Refreshed tokens go back as soon as they appear, not only when the turn ends: a turn cut short (the
+			// runner restarted, the box was stopped) must not take the only copy of a new refresh token with it.
+			let returning: Promise<void> = Promise.resolve();
+			let stale = false;
+			let sentPrint: string | null = null;
+			const returnCredentials = () => {
+				returning = returning.then(async () => {
+					if (!params.credentials || stale) return;
+					const collected = await creds.collect();
+					if (!collected?.changed || (collected.print !== null && collected.print === sentPrint)) return;
+					sentPrint = collected.print;
+					const result = params.accountId && this.deps.returnCredentials ? await this.deps.returnCredentials(params.accountId, creds.base, collected.bundle, params.turnId) : "unavailable";
+					// The API holds something newer (another turn refreshed first): this turn's copy is not the one to keep.
+					if (result === "stale") stale = true;
+					else if (result === "saved") creds.accept(collected);
+					// Not delivered yet (it waits for the link): the turn's own stream carries it too, and the API keeps
+					// whichever arrives first. Later bundles still follow the one the API was handed.
+					else emit({ type: "credentials", bundle: collected.bundle });
+				}).catch((err) => log.warn("credentials_return_failed", { turn: params.turnId, error: String(err) }));
+				return returning;
+			};
 			try {
 				emit({ type: "started" });
 				await creds.materialize(params.credentials);
+				if (params.credentials) {
+					let stamp = creds.stamp();
+					watch = setInterval(() => {
+						const now = creds.stamp();
+						if (now === stamp) return;
+						stamp = now;
+						void returnCredentials();
+					}, this.deps.credentialsCheckMs ?? CREDENTIALS_CHECK_MS);
+				}
 				// A key never reaches a log line, and its turn gets an empty config directory of its own rather than
 				// whatever a CLI left in the workspace home.
 				if (params.apiKey) redact(params.apiKey);
@@ -122,9 +161,11 @@ export class TurnRunner {
 					handle.exited,
 				]);
 
-				// Tokens the CLI refreshed during the turn go back to the API so the next turn (on any runner) has them.
-				const collected = params.credentials ? await creds.collect() : null;
-				if (collected?.changed) emit({ type: "credentials", bundle: collected.bundle });
+				// Tokens the CLI refreshed during the turn go back to the API before the turn is reported done, so the next
+				// turn (on any runner) starts from them.
+				if (watch) clearInterval(watch);
+				watch = null;
+				await returnCredentials();
 
 				if (code !== 0 && !cancelled && !reportedError) {
 					const message = stderrTail.trim().split("\n").slice(-3).join(" ").slice(0, 400) || `The agent exited with code ${code}.`;
@@ -136,6 +177,8 @@ export class TurnRunner {
 				emit({ type: "error", message: err instanceof Error ? err.message : String(err) });
 				done(1);
 			} finally {
+				if (watch) clearInterval(watch);
+				await returning;
 				creds.dispose();
 				this.release();
 			}

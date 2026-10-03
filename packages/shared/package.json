@@ -19,7 +19,8 @@
     "./doc": "./src/doc/index.ts",
     "./canvas": "./src/canvas/index.ts",
     "./realtime": "./src/realtime/index.ts",
-    "./chat": "./src/chat/index.ts"
+    "./chat": "./src/chat/index.ts",
+    "./merge": "./src/merge/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

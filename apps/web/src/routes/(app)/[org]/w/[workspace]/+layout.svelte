@@ -84,6 +84,7 @@
 		toast: (text, tone) => void toasts.show(text, tone),
 		openTerminal: (container) => session?.openTerminal(container),
 		openGit: () => session?.openGit(),
+		openConflict: (id) => session?.openConflict(id),
 		setView: (view) => session?.setView(view),
 		setSelection: (blocks) => session?.setSelection(blocks),
 		setChatScope: (scope) => session?.setChatScope(scope),
@@ -116,7 +117,7 @@
 		const open = session.openContainerDto;
 		const state = open ? open.agentState : null;
 		if (state === "awaiting_input") return "waiting" as const;
-		return state === "running" || session.chat.running ? ("running" as const) : null;
+		return state === "running" || session.chat?.running ? ("running" as const) : null;
 	});
 
 	// The header's switchers: the person's organizations, and this organization's workspaces (kept live while a workspace is open).

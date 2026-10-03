@@ -36,6 +36,13 @@ export interface CanvasHost {
 	 */
 	readonly projects?: readonly CanvasProject[];
 	/**
+	 * Blocks whose file has an open conflict (two changes that could not be merged), by block id. They carry a
+	 * `CONFLICT` badge; pressing it opens the conflict (`openConflict`). Absent means none.
+	 */
+	readonly conflicts?: ReadonlyMap<string, { id: string; path: string }>;
+	/** Opens the review of one conflict. */
+	openConflict?(id: string): void;
+	/**
 	 * The workspace's runner is offline: nothing can be saved. The canvas stops what is in progress, says so when an
 	 * edit is tried, and reads its document again so nothing unsaved stays on screen. Absent means "not known": the
 	 * canvas then only follows `readOnly`.
@@ -130,6 +137,8 @@ export interface LinkPreviewInfo {
 	image: string | null;
 	/** The site's name, or its host. */
 	site: string | null;
+	/** Whether the page lets other sites show it in a frame; unknown when missing. */
+	frameable?: boolean;
 }
 
 export interface RepoOption {

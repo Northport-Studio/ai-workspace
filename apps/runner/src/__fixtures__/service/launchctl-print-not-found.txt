@@ -1,0 +1,2 @@
+Bad request.
+Could not find service "app.useyard.runner" in domain for user gui: 501

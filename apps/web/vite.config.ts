@@ -19,6 +19,9 @@ export default defineConfig({
 				directives: {
 					"script-src": ["self"],
 					"worker-src": ["self", "blob:"],
+					// Frames: the app's own pages, PDF previews (blob:) and the web pages link blocks show ("Show page").
+					// Plain http is listed for local development; deploy/Caddyfile.web allows https pages only.
+					"frame-src": ["self", "blob:", "https:", "http:"],
 					"object-src": ["none"],
 					"base-uri": ["self"],
 				},

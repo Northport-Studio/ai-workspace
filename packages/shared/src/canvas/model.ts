@@ -83,6 +83,17 @@ export const LinkBlock = z.object({
 	/** Preview image: an absolute http(s) URL on the page's own site. */
 	image: z.string().max(2000).regex(/^https?:\/\//).optional().catch(undefined),
 	site: z.string().max(80).optional(),
+	/**
+	 * How the block shows its page: as a card (the default) or as the page itself, live in a frame ("Show page").
+	 * Either way the address is what the block stands for in a chat or a spec.
+	 */
+	view: z.enum(["card", "web"]).optional().catch(undefined),
+	/**
+	 * Whether the page lets other sites show it in a frame, as its headers said when the preview was read
+	 * (`X-Frame-Options`, `Content-Security-Policy: frame-ancestors`). False: the page view shows a notice instead.
+	 * Unset: not known yet.
+	 */
+	frameable: z.boolean().optional().catch(undefined),
 });
 export const RepoBlock = z.object({
 	...base,
@@ -146,6 +157,11 @@ export const DEFAULT_WIDTH: Record<BlockType, number> = {
 	setup: 300,
 };
 export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270 };
+
+/** A link block showing its page: the size it opens at, and the height it is held at when none was set. */
+export const WEB_VIEW_SIZE = { w: 420, h: 300 };
+/** A link block showing its page ("Show page") rather than its card. */
+export const isWebView = (block: Block): block is BlockOf<"link"> => block.type === "link" && block.view === "web";
 
 /** Smallest size a block can be resized to: its label row and a line or two of content stay readable. */
 export const MIN_SIZE: Record<BlockType, { w: number; h: number }> = {

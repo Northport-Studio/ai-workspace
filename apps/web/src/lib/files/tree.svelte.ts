@@ -8,6 +8,7 @@ import { SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { eventTouches, rootQuery, treeRows, type CodeRoot } from "#lib/code/roots.ts";
 import { hub } from "#lib/realtime/hub.ts";
+import { fileView } from "./view-options.svelte.ts";
 
 type Badge = NonNullable<FileTreeNode["badge"]>;
 
@@ -33,6 +34,8 @@ export class FileTreeState {
 	constructor(
 		readonly workspaceId: string,
 		readonly root: CodeRoot,
+		/** Whether a file of this root has an open conflict: its row is marked `C` whatever git says. */
+		private readonly conflicted: (path: string) => boolean = () => false,
 	) {}
 
 	get #params() {
@@ -94,16 +97,21 @@ export class FileTreeState {
 		if (!this.openDirs.delete(path)) this.openDirs.add(path);
 	}
 
+	/** The files the tree shows: hidden ones only when the person asked for them (see `fileView`). */
+	get shown(): string[] {
+		return fileView.visible(this.files);
+	}
+
 	/** Rows in display order. `onCanvas` says which files have a block on the canvas beside the tree. */
 	nodes(onCanvas: (path: string) => boolean = () => false): FileTreeNode[] {
 		const badges = this.#badges;
-		return treeRows(this.files, (dir) => this.openDirs.has(dir)).rows.map((row) => ({
+		return treeRows(this.shown, (dir) => this.openDirs.has(dir)).rows.map((row) => ({
 			path: row.path,
 			name: row.dir ? `${row.name}/` : row.name,
 			depth: row.depth,
 			dir: row.dir,
 			open: row.dir ? row.open : undefined,
-			badge: row.dir ? undefined : badges.get(row.path),
+			badge: row.dir ? undefined : this.conflicted(row.path) ? "C" : badges.get(row.path),
 			onCanvas: !row.dir && onCanvas(row.path),
 		}));
 	}

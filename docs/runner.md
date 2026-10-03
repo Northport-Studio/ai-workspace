@@ -92,13 +92,51 @@ yard runner setup [--rebuild]      # check Docker, build or pull the box image
 yard runner enroll --api <url> --token <token>
 yard runner start                  # run in the foreground
 yard runner service install        # launchd (macOS) or systemd (Linux); `service uninstall` removes it
+yard runner service status [--json]  # installed? running (pid, since)? link up? last log lines
+yard runner service start | stop | restart
+yard runner service logs [-f] [-n <lines>]
 yard runner doctor                 # what this machine offers: docker, GPU, posix mode, box image
-yard runner status                 # where it is enrolled, and whether a newer build exists
+yard runner status                 # where it is enrolled, what runs, and whether a newer build exists
 yard update [--check]       # install the newest build and restart the service
 ```
 
-Logs: `tail -f ~/.yard/logs/runner.log` on macOS, `journalctl --user -u
-yard-runner -f` on Linux (`journalctl -u yard-runner -f` as root).
+The older `yard-runner <command>` (without `runner`) still works.
+
+### The background service
+
+`yard runner up --service` (what the installer runs) and `yard runner
+service install` install the runner as a service: a launchd job on macOS
+(a user LaunchAgent in `~/Library/LaunchAgents`, or a LaunchDaemon in
+`/Library/LaunchDaemons` as root) or a systemd unit on Linux (a user unit in
+`~/.config/systemd/user`, or a system unit as root). It starts now and at
+every login (LaunchAgent, user unit with lingering on) or boot.
+
+`yard runner service status` puts together what the service manager says
+(`launchctl print`, `systemctl show`: loaded, running, pid, since when,
+restarts, last exit code), what the running runner says about itself (it
+writes `<dataDir>/runner.status.json`: whether its link to the API is up,
+as which runner, since when) and the last log lines. It exits 0 when the
+service runs and 3 when it does not, like `systemctl status`; `--json`
+prints the same as JSON.
+
+`start`, `stop` and `restart` do what they say and wait until it happened.
+On macOS `stop` unloads the job (`launchctl bootout`), because launchd
+would otherwise start a kept-alive job again; the plist stays, so the next
+login or boot (or `service start`) brings it back. On Linux `stop` is
+`systemctl stop`: the unit stays enabled and starts at the next boot.
+`uninstall` removes the service for good.
+
+Logs: `yard runner service logs -f`. That is `tail -f
+<dataDir>/logs/runner.log` on macOS and `journalctl [--user] -u yard-runner
+-f` on Linux.
+
+The service is restarted after a crash and after an update (exit 75), but
+not when restarting cannot help: when the API refused the token or the
+runner is not enrolled it exits 78 (systemd has `RestartPreventExitStatus=78`)
+or, under launchd, 0 (the job's `KeepAlive` is `SuccessfulExit = false`).
+Its log says why; fix it with `yard runner up --api … --token … --service`.
+A service installed by an earlier build restarts on every exit until it is
+installed again (`yard runner service install`).
 
 **macOS notes.** Docker Desktop shares `/Users` with containers by default,
 which is where the runner keeps workspaces (`~/.yard/home`). While it runs,
@@ -171,7 +209,9 @@ What to know about it:
   between workspaces is the same as `host` mode; `ls -l` on the host shows
   numbers instead of names.
 - The token is only ever in the environment: nothing is written to the
-  compose file.
+  compose file. After a token rotation the runner keeps the new token in
+  `/var/lib/yard/config.json` and uses it even though `RUNNER_TOKEN` still
+  holds the old one; set the new value in the environment when convenient.
 
 Building the runner image from a checkout instead (`docker-compose.runner.yml`
 and `apps/runner/Dockerfile` in this repository) still works the same way.
@@ -275,6 +315,8 @@ the POSIX account and the container id.
 <dataDir>/box/                  the box image's build context, written by `setup`
 <dataDir>/tools/                direct mode only: the helper scripts boxes get from their image
 <dataDir>/logs/runner.log       output when installed as a service on macOS
+<dataDir>/runner.pid            the running runner's pid: one runner per data directory
+<dataDir>/runner.status.json    what the running runner says about itself (pid, service or terminal, link up), no secrets
 <dataDir>/home/yws-<id>/        a workspace (see docs/architecture.md)
 <dataDir>/run/<boxId>/          per-box runtime directory, mounted at /run/yard
 <dataDir>/state/                uid/gid allocations, sync manifests
@@ -427,6 +469,26 @@ its POSIX user where there is one (root on Linux), and by nothing at all
 elsewhere. The same driver is what the test suite uses to run without
 Docker.
 
+## Rotating a runner's token
+
+Runners → a runner's **Settings** → **Rotate token** gives the runner a new
+token and revokes the old one (org admins; `POST
+/v1/orgs/{org}/runners/{id}/rotate-token`, and `POST
+/v1/admin/runners/{id}/rotate-token` for official runners).
+
+- **Online:** the API sends the new token over the live link
+  (`runner.rotateToken`). The runner saves it to `<dataDir>/config.json`,
+  answers, and from then on connects with it; only then is the old token's
+  hash replaced. The link stays up and nothing is needed on the machine. A
+  runner configured with `RUNNER_TOKEN` (compose) also remembers the sha256
+  of the token it replaced, so the old value still in its environment
+  resolves to the new token after a restart.
+- **Offline, or older than this feature:** the old token is revoked all the
+  same (and a connection that did not take the new one is closed). The dialog
+  shows the commands to reconnect the machine: `yard runner up --api …
+  --token … --service` on a machine that has the CLI, the installer one-liner,
+  or the compose variables. The new token is shown only once.
+
 ## Staying connected
 
 The link is one WebSocket the runner opens. Both ends send a ping every
@@ -447,9 +509,17 @@ background service and a `yard runner start` typed in a terminal, or a copy
 of `~/.yard` on a second machine) would each replace the other's link and
 neither would stay reachable: the old symptom was `link_closed` with
 `4009 superseded by a newer connection` about every 30 seconds. Since 0.5.0
-a second runner on the same data directory refuses to start and says which
-process holds it (`yard runner status` shows `runningPid` and the service
-file). A second machine on the same token is refused by the API while the
+a second runner on the same data directory does not start: `yard runner
+start` and `yard runner up` say a runner is already running (its pid, whether
+it is the background service or one in a terminal, and how to see its status
+and logs or stop it) and exit 0. `yard runner up --service` while the
+service runs moves the service to the new settings instead (it stops it when
+the API URL or token changed, enrols, and installs it again, which restarts
+it; if the new token does not work the service is started again on the old
+one). When launchd or systemd start the service while a runner in a terminal
+holds the machine, the service does not exit (which would have it started
+again every few seconds): it logs `runner_waiting` once and takes over when
+that runner stops. A second machine on the same token is refused by the API while the
 first one answers (`link_duplicate` in its log, close code 4011); it asks
 again every minute and takes over once the first is gone. Give each machine
 its own runner from Runners → Register runner.

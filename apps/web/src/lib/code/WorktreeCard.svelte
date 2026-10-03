@@ -65,7 +65,7 @@
 		pr={git.pr ? { number: git.pr.number, state: git.pr.state, url: git.pr.url } : (repo.pr ?? undefined)}
 		onaction={act}
 	>
-		<div bind:this={body} class={cx("bg-ink text-fg", width >= NARROW && "grid grid-cols-[240px_minmax(0,1fr)]")}>
+		<div bind:this={body} class={cx("bg-paper-panel text-fg", width >= NARROW && "grid grid-cols-[240px_minmax(0,1fr)]")}>
 			<div class={cx("max-h-[320px] overflow-auto border-line p-[8px]", width >= NARROW ? "border-r" : "border-b")}>
 				{#if !git.loaded}
 					<div class="flex items-center gap-[8px] px-[10px] py-[7px] text-[12px] text-fg-4"><Spinner />Reading the worktree…</div>

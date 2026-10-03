@@ -22,11 +22,11 @@
 .hljs-host.hljs-paper,
 .hljs-paper .hljs-host {
 	--hl-comment: var(--color-ink-5);
-	--hl-keyword: var(--color-accent-strong);
+	--hl-keyword: var(--color-paper-accent);
 	--hl-string: var(--color-paper-green);
 	--hl-number: var(--color-paper-amber);
 	--hl-title: var(--color-ink);
-	--hl-type: var(--color-accent-strong);
+	--hl-type: var(--color-paper-accent);
 	--hl-tag: var(--color-paper-red);
 	--hl-attr: var(--color-paper-amber);
 	--hl-meta: var(--color-ink-4);

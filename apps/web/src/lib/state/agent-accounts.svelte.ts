@@ -123,10 +123,14 @@ export class AgentAccountsState {
 		}
 	}
 
-	/** Creates an account for `provider` (or reuses one that was never signed in) and starts its sign-in. */
-	async add(provider: AgentProvider): Promise<boolean> {
+	/**
+	 * Creates an account for `provider` (or reuses one that was never signed in) and starts its sign-in. With
+	 * `reuseSignedOut`, an account of that agent that is signed out (the one in use first) is signed in again instead.
+	 */
+	async add(provider: AgentProvider, options: { reuseSignedOut?: boolean } = {}): Promise<boolean> {
 		if (this.busy) return false;
-		let account = this.accounts.find((a) => a.provider === provider && a.status === "pending");
+		const signedOut = options.reuseSignedOut ? this.accounts.filter((a) => a.provider === provider && a.status === "expired" && a.auth === "login").sort((a, b) => Number(b.isActive) - Number(a.isActive))[0] : undefined;
+		let account = signedOut ?? this.accounts.find((a) => a.provider === provider && a.status === "pending");
 		if (!account) {
 			this.busy = true;
 			this.error = null;

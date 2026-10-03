@@ -85,6 +85,8 @@
 		</div>
 	{:else if tree.files.length === 0}
 		<div class="px-[8px] py-[5px] text-[12px] text-fg-5">No files here yet.</div>
+	{:else if nodes.length === 0}
+		<div class="px-[8px] py-[5px] text-[12px] text-fg-5" data-files-only-hidden>Only hidden files here. Show them from the “…” menu.</div>
 	{:else}
 		<FileTree
 			tone="dark"

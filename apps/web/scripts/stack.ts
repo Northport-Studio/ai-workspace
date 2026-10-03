@@ -5,7 +5,7 @@
  * workspace. Used by the screenshot capture and by `bun run demo`.
  */
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFakeGithub } from "@yard/shared/testing";
@@ -67,7 +67,9 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 	const runnerSrc = join(import.meta.dir, "..", "..", "runner", "src");
 	const { Runner } = await import(join(runnerSrc, "runner.ts"));
 	const { loadConfig } = await import(join(runnerSrc, "config.ts"));
-	const dataDir = mkdtempSync(join(tmpdir(), "yard-demo-"));
+	// The real path: on macOS the temporary directory is behind a symlink (/var → /private/var), and paths the runner
+	// hands out (resolved through its jail) must start with the same directory tests look under.
+	const dataDir = realpathSync(mkdtempSync(join(tmpdir(), "yard-demo-")));
 	const boot = async () => {
 		const next = new Runner(
 			loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", RUNNER_BOX_IDLE_MINUTES: "0", RUNNER_ENABLE_FAKE_AGENT: "1" }),

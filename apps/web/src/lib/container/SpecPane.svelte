@@ -140,7 +140,7 @@
 		{/if}
 		{#if !canEdit}
 			{#if running}
-				<div class="flex items-center gap-[10px] rounded-[12px] bg-ink px-[14px] py-[12px] text-[12.5px] text-fg-2"><Spinner /><span><b class="font-bold text-white">Agent working</b> · {stepText}</span></div>
+				<div class="flex items-center gap-[10px] rounded-[12px] bg-paper-panel px-[14px] py-[12px] text-[12.5px] text-fg-2"><Spinner /><span><b class="font-bold text-white">Agent working</b> · {stepText}</span></div>
 			{/if}
 		{:else if container.status === "draft"}
 			<SpecActionBar state="draft" {worktreeCount} {busy} onstart={() => void act(() => containers.start(container.id))} ondiscard={() => session.deleteContainer(container.id, container.slug)} />
@@ -151,7 +151,7 @@
 			<div class="flex justify-end px-[4px]"><button type="button" class={LINK} onclick={openChat}>Open the chat</button></div>
 		{:else if container.status === "ready"}
 			<!-- The agent is not running although the work is not marked done: it failed, or stopped short of its plan. -->
-			<div class="flex flex-wrap items-center gap-[10px] rounded-[12px] border border-red-tint/30 bg-ink px-[14px] py-[12px] text-white" data-spec-stopped>
+			<div class="flex flex-wrap items-center gap-[10px] rounded-[12px] border border-red-tint/30 bg-paper-panel px-[14px] py-[12px] text-white" data-spec-stopped>
 				<span class="min-w-[160px] flex-1 break-words text-[12.5px] text-fg-2">
 					<b class="font-bold text-white">{container.agentState === "error" ? "The agent stopped with an error" : "The agent stopped"}</b>
 					{#if container.error} · {container.error}{:else} · before every step was finished{/if}

@@ -16,11 +16,13 @@
 	# and read the offline copy of a canvas from it, and those endpoints are not known here.
 	# img-src allows any https origin too: a link block on a canvas shows the preview picture of the page it points
 	# at, from that page's own server (requested without a referrer). Plain http pictures stay blocked.
+	# frame-src allows any https page: a link block can show its page live ("Show page"), sandboxed and without a
+	# referrer. blob: is for PDF previews. Plain http pages stay blocked (the app is served over https).
 	header {
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$PUBLIC_API_URL} https:; font-src 'self' data:; connect-src 'self' {$PUBLIC_API_URL} {$PUBLIC_API_WS_URL} https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$PUBLIC_API_URL} https:; font-src 'self' data:; connect-src 'self' {$PUBLIC_API_URL} {$PUBLIC_API_WS_URL} https:; worker-src 'self' blob:; frame-src 'self' blob: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 	}
 	@immutable path /_app/immutable/*
 	header @immutable Cache-Control "public, max-age=31536000, immutable"

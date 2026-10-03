@@ -30,7 +30,9 @@ import {
 	usageCounts,
 	DEFAULT_HEIGHT,
 	DEFAULT_WIDTH,
+	isWebView,
 	MIN_SIZE,
+	WEB_VIEW_SIZE,
 	type BlockOf,
 	type CanvasSnapshot,
 	type NewBlock,
@@ -42,6 +44,8 @@ import { applyMarkdownToFragment, fragmentToMarkdown, referencesAsText, titleFro
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
 import { avatarColor, sourceEdgePath, type NotePreviewLine, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type ResizeGrip } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
+import { API_URL } from "#lib/env.ts";
+import { FRAME_NOTICE, frameTarget } from "./frame.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
 import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
@@ -217,10 +221,12 @@ export function previewPatch(block: BlockOf<"link">, preview: LinkPreviewInfo): 
 	const description = text(preview.description, 400);
 	const site = text(preview.site, 80);
 	const image = preview.image && preview.image.length <= 2000 && /^https?:\/\//.test(preview.image) ? preview.image : undefined;
-	if (!title && !description && !site && !image) return null;
+	// What the page's headers say about frames is kept even from a page with nothing else to show; an older runner says nothing.
+	const frameable = typeof preview.frameable === "boolean" ? preview.frameable : block.frameable;
+	if (!title && !description && !site && !image) return frameable === block.frameable ? null : { frameable };
 	const untitled = !block.title.trim() || block.title === displayUrl(block.url);
-	const next = { title: untitled && title ? title : block.title, description, image, site };
-	if (next.title === block.title && description === block.description && image === block.image && site === block.site) return null;
+	const next = { title: untitled && title ? title : block.title, description, image, site, frameable };
+	if (next.title === block.title && description === block.description && image === block.image && site === block.site && frameable === block.frameable) return null;
 	return next;
 }
 
@@ -335,6 +341,11 @@ export class CanvasState {
 	filesOver = $state(false);
 	/** Space is held: dragging pans. */
 	spaceHeld = $state(false);
+	/**
+	 * A press on the canvas is under way (a drag, a pan, a lasso, a pinch): pages shown in link blocks stay covered
+	 * until it ends, so the pointer keeps reaching the canvas even when the press selected one of them.
+	 */
+	pressing = $state(false);
 	linkDialogOpen = $state(false);
 
 	/** Upload progress (0–1) by block id, for uploads started here. */
@@ -891,7 +902,7 @@ export class CanvasState {
 			x: block.x + (moved?.dx ?? 0),
 			y: block.y + (moved?.dy ?? 0),
 			w: block.w,
-			h: block.h ?? this.heights.get(block.id) ?? ESTIMATED_HEIGHT[block.type],
+			h: block.h ?? (isWebView(block) ? WEB_VIEW_SIZE.h : (this.heights.get(block.id) ?? ESTIMATED_HEIGHT[block.type])),
 		};
 	}
 
@@ -899,8 +910,8 @@ export class CanvasState {
 	fixedHeight(block: Block): number | undefined {
 		const resizing = this.resizing;
 		if (resizing?.id === block.id) return resizing.auto ? undefined : resizing.h;
-		// A frame always has a height: it has no content to take one from.
-		return block.h ?? DEFAULT_HEIGHT[block.type];
+		// A frame always has a height: it has no content to take one from. Nor has a page shown in a link block.
+		return block.h ?? (isWebView(block) ? WEB_VIEW_SIZE.h : DEFAULT_HEIGHT[block.type]);
 	}
 
 	/** The part of the canvas that is on screen, in canvas coordinates. */
@@ -931,6 +942,7 @@ export class CanvasState {
 
 	/** `IN N PROJECT(S)` for a block that projects link to; `LOCAL EDIT` on a project's canvas for one changed only there. */
 	badgeFor(block: Block): string | undefined {
+		if (this.conflictOf(block)) return "CONFLICT";
 		if (block.localEdit) return "LOCAL EDIT";
 		const count = this.usage.get(block.id) ?? 0;
 		return count > 0 ? `IN ${count} PROJECT${count > 1 ? "S" : ""}` : undefined;
@@ -942,7 +954,14 @@ export class CanvasState {
 	}
 
 	/** The names behind a block's `IN N PROJECTS` badge. */
+	/** The open conflict about this block's file, if there is one. */
+	conflictOf(block: Block): { id: string; path: string } | undefined {
+		return this.host.conflicts?.get(block.id);
+	}
+
 	badgeTitle(block: Block): string | undefined {
+		const conflict = this.conflictOf(block);
+		if (conflict) return `Two versions of ${conflict.path} wait for a decision. Review the conflict`;
 		if (block.localEdit) return undefined;
 		const projects = this.projectsOf(block.id);
 		return projects.length ? `Linked into ${projects.map((project) => `"${project.title}"`).join(", ")}` : undefined;
@@ -1095,7 +1114,14 @@ export class CanvasState {
 				return [{ id: "expand", label: "Expand" }, { id: "ask", label: "Ask AI" }, ...(edit ? [{ id: "rename", label: "Rename" } satisfies BlockAction, { id: "ungroup", label: "Ungroup" } satisfies BlockAction] : []), ...remove];
 			case "link":
 				// Reading the page again takes the runner: not offered to a viewer or while it is away.
-				return [{ id: "expand", label: "Expand" }, ...(edit && this.host.linkPreview ? [{ id: "refresh-preview", label: "Refresh preview" } satisfies BlockAction] : []), { id: "ask", label: "Ask AI" }, ...remove];
+				return [
+					{ id: "expand", label: "Expand" },
+					// The page itself, live in the block, or its card again. Stored on the block: everyone sees the same.
+					...(edit ? [block.view === "web" ? ({ id: "show-card", label: "Show card" } satisfies BlockAction) : ({ id: "show-page", label: "Show page" } satisfies BlockAction)] : []),
+					...(edit && this.host.linkPreview ? [{ id: "refresh-preview", label: "Refresh preview" } satisfies BlockAction] : []),
+					{ id: "ask", label: "Ask AI" },
+					...remove,
+				];
 			case "image":
 			case "file":
 				// A block for a file can show that file where it lives, when the page has a Files view to show it in.
@@ -1125,6 +1151,9 @@ export class CanvasState {
 			case "open-file":
 				if ((block.type === "image" || block.type === "file") && block.file) this.host.openFile?.(block.file);
 				return;
+			case "show-page":
+			case "show-card":
+				return this.setLinkView(blockId, action === "show-page" ? "web" : "card");
 			case "refresh-preview":
 				// Asked for by hand, so a page with nothing to show is said; a preview that arrives on its own never is.
 				if (this.previewing.has(blockId)) return;
@@ -1167,7 +1196,8 @@ export class CanvasState {
 			case "note":
 				return this.expand(blockId);
 			case "link":
-				return this.openLink(block.url);
+				// A page shown in the block opens larger beside the canvas; a card opens its address in a new tab.
+				return block.view === "web" ? this.expand(blockId) : this.openLink(block.url);
 			case "repo":
 			case "code":
 				return this.openRepo(blockId);
@@ -1179,6 +1209,41 @@ export class CanvasState {
 			case "chatlog":
 				return this.#openContainerOf(block);
 		}
+	}
+
+	/**
+	 * "Show page" / "Show card" on a link block: the page itself, live in a frame the size of the block, or its card.
+	 * A page opens at a size that shows something of it, brought into view; its card goes back to being as tall as
+	 * its text. One undo step. Whether the site allows frames is asked of its preview, when no preview said so yet.
+	 */
+	setLinkView(blockId: string, view: "card" | "web"): void {
+		const block = this.byId.get(blockId);
+		if (this.readOnly || block?.type !== "link" || (block.view ?? "card") === view) return;
+		const patch: Partial<BlockOf<"link">> =
+			view === "web" ? { view, w: Math.max(block.w, WEB_VIEW_SIZE.w), h: Math.max(block.h ?? 0, WEB_VIEW_SIZE.h) } : { view: undefined, h: undefined };
+		if (!this.#edit((doc) => void updateBlock(doc, blockId, patch as Partial<Block>, this.#origin), view === "web" ? "show page" : "show card")) return;
+		if (view !== "web") return;
+		// The page takes more room than its card did: what it took is brought into view.
+		if (!block.parent) this.#reveal({ x: block.x, y: block.y, w: patch.w ?? block.w, h: patch.h ?? WEB_VIEW_SIZE.h });
+		if (block.frameable === undefined) void this.previewLink(blockId);
+	}
+
+	/** Where a link block's page view points, or the notice it shows instead (see `frameTarget`). */
+	frameOf(block: BlockOf<"link">): { src?: string; notice?: string } {
+		const target = frameTarget(block, { app: typeof location === "undefined" ? "" : location.origin, api: API_URL });
+		return "src" in target ? { src: target.src } : { notice: FRAME_NOTICE[target.reason] };
+	}
+
+	/** Bumped by "Reload" in the expanded page view: its frame loads the page again. */
+	frameReload = $state(0);
+
+	/**
+	 * Whether the page in a link block takes the pointer. Only the one block selected on its own, in Select mode,
+	 * once no press on the canvas is under way (nothing dragged, resized, panned or lassoed); otherwise a cover over
+	 * the frame keeps every press for the canvas, as embeds on whiteboards do.
+	 */
+	webInteractive(block: Block): boolean {
+		return this.selection.size === 1 && this.selection.has(block.id) && this.mode === "select" && !this.spaceHeld && !this.pressing && !this.drag && !this.resizing && !this.marquee;
 	}
 
 	/** Opens a link block's address in a new tab. Only web addresses are followed. */
@@ -2129,7 +2194,7 @@ export class CanvasState {
 		const origin = this.rectOf(block);
 		const vertical = handle.includes("n") || handle.includes("s");
 		this.#resize = { origin, handle, moved: false };
-		this.resizing = { id: blockId, ...origin, auto: block.h === undefined && !vertical };
+		this.resizing = { id: blockId, ...origin, auto: block.h === undefined && !vertical && !isWebView(block) };
 		return true;
 	}
 

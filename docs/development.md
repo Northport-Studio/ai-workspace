@@ -35,7 +35,8 @@ Postgres.
 | `bun run capture -- --all [--split]` | screenshots at 1440×900 and 390×844 into `test-results/screenshots/` |
 | `bun run check` | typecheck, tests, codegen, docs and catalog checks |
 | `bun run demo` | the whole product on this machine with seeded data, a stand-in GitHub and a scripted agent (needs `bun run build:web` first) |
-| `bun run e2e` | browser tests of whole journeys against the built app (`e2e/`); set `CHROMIUM_PATH` to use a system Chromium |
+| `bun run e2e:changed` | the browser journeys (`e2e/`) the changes on this branch can break; see [Browser tests](#browser-tests-e2e) |
+| `bun run e2e` | every browser journey against the built app (CI on `main`, before a release, infrastructure changes) |
 
 ## Running a runner locally
 
@@ -84,7 +85,63 @@ image, and sign in under Account → Agents.
   GitHub and an in-memory S3.
 - `apps/api/src/v1/authz.test.ts` lists every route with who may call it. A
   new route must be added there.
-- `e2e/` drives a browser through whole journeys.
+- `e2e/` drives a browser through whole journeys (below).
+
+## Browser tests (e2e)
+
+Each `e2e/*.test.ts` file boots the whole product in the test process (API on
+an in-memory Postgres, a stand-in GitHub, one runner with the process driver
+and the scripted agent; `apps/web/scripts/stack.ts`), serves the built web
+app and drives Chromium with Playwright. Nothing else to start: no database,
+Docker or network.
+
+Set up once:
+
+```sh
+bun install
+bunx playwright install chromium            # macOS, or Linux with the libraries already there
+bunx playwright install --with-deps chromium  # Linux (Ubuntu/Debian): also installs the system libraries (sudo)
+```
+
+The machine also needs `git`, `bash`, `python3` and `tar` (the terminal and
+the runner's file transfers use them); macOS and Ubuntu have them. To use a
+browser of your own instead of Playwright's, set `CHROMIUM_PATH` to its
+binary (for example in an Alpine container, where Playwright's build does
+not run).
+
+Run:
+
+```sh
+bun run build:web                  # the tests run the built app, not the dev server
+bun run e2e:changed                # what this branch can break (rebuilds the web app if it is older than its sources)
+bun run e2e:changed --dry-run      # only print what would run and why
+bun run e2e:changed --base HEAD    # only uncommitted and new files
+bun test ./e2e/notes.test.ts --timeout 180000   # one file
+bun run e2e                        # every file (10 to 20 minutes)
+```
+
+`e2e:changed` compares with the merge-base of `HEAD` and `origin/main` (or
+`main`; `--base <ref>` for another), adding uncommitted and untracked
+files, and maps each changed file to journeys with `e2e/coverage.ts`: an
+ordered list of path globs, first match wins. A changed e2e file runs
+itself, and a file an e2e file imports runs that file. Docs and unit tests
+run nothing; shared infrastructure (the harness, the test stack, the API
+and runner core, the contract and protocol, dependencies, design tokens and
+primitives) runs everything; a file the map does not know runs everything
+and is printed, so add it to the map. `--list` shows which areas run each
+file and any tracked file that is not mapped. The selection is unit-tested
+in `scripts/lib/e2e-select.test.ts`.
+
+CI runs `e2e:changed` against the base branch on a pull request and every
+file on a push to `main`.
+
+When a test fails, `test-results/e2e-failures/` gets, per failure,
+`<file>-<test>-<n>.png` (each page), `<file>-<test>-<n>.console.txt` (its
+address, console lines, uncaught errors and failed requests) and
+`<file>-<test>.stack.log` (the latest API and runner log lines); a stack that
+does not come up leaves `<file>-startup.log`. CI uploads the folder as the
+`e2e-failures` artifact. The tests wait on conditions, not on time; a test
+that only fails on a slow machine is a bug in the test.
 
 ## Changing the API
 

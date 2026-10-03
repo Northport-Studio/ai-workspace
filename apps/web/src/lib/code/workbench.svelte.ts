@@ -6,6 +6,7 @@
 import type { PaperFileNode } from "@yard/shared/ui";
 import { SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
+import { fileView } from "#lib/files/view-options.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { ancestors, eventTouches, isImagePath, rootQuery, treeRows, type CodeRoot } from "./roots.ts";
@@ -24,6 +25,10 @@ export interface WorkbenchOptions {
 	toast?: (text: string, tone?: "default" | "error") => void;
 	/** Path to open first; otherwise the first file that looks like a document. */
 	initialPath?: string | null;
+	/** A save clashed with changes made since the file was loaded, and both versions were kept: open the review. */
+	onconflict?: (id: string) => void;
+	/** Whether a file has an open conflict: its row is marked `C`. */
+	conflicted?: (path: string) => boolean;
 }
 
 type Badge = NonNullable<PaperFileNode["badge"]>;
@@ -135,7 +140,9 @@ export class WorkbenchState {
 
 	readonly nodes = $derived.by((): PaperFileNode[] => {
 		const badges = this.#badges;
-		return treeRows(this.files, (dir) => this.openDirs.has(dir)).rows.map((row) => ({ path: row.path, name: row.dir ? `${row.name}/` : row.name, depth: row.depth, dir: row.dir, open: row.dir ? row.open : undefined, badge: row.dir ? undefined : badges.get(row.path) }));
+		const conflicted = this.options.conflicted ?? (() => false);
+		// Hidden files are left out of the tree unless asked for; one opened from a link still opens.
+		return treeRows(fileView.visible(this.files), (dir) => this.openDirs.has(dir)).rows.map((row) => ({ path: row.path, name: row.dir ? `${row.name}/` : row.name, depth: row.depth, dir: row.dir, open: row.dir ? row.open : undefined, badge: row.dir ? undefined : conflicted(row.path) ? "C" : badges.get(row.path) }));
 	});
 
 	toggleDir(path: string): void {
@@ -218,16 +225,37 @@ export class WorkbenchState {
 		if (!open || open.kind !== "text" || this.saving || !this.dirty) return false;
 		const text = this.draft;
 		this.saving = true;
+		const toast = this.options.toast ?? ((text, tone) => void toasts.show(text, tone));
 		try {
-			await unwrap(api.PUT("/v1/workspaces/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path: open.path } }, body: { content: text } }));
-			// Typing may have continued while the request was out: only what was sent is saved.
-			if (this.file === open) this.file = { ...open, saved: text, size: new TextEncoder().encode(text).length };
+			// Sent with what was loaded: when someone (an agent) changed the file since, the runner merges the two instead of writing over theirs.
+			const result = await unwrap(api.PUT("/v1/workspaces/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path: open.path } }, body: { content: text, base: open.saved } }));
+			const conflict = result.conflict;
+			if (conflict) {
+				// Nothing was written: the file keeps the other version, and this one is kept with the conflict. The editor keeps it too.
+				this.stale = true;
+				const name = open.path.split("/").pop() ?? open.path;
+				if (this.options.onconflict) toasts.show(`${name} changed while you edited it, on the same lines. Both versions are kept.`, "error", { label: "Review", run: () => this.options.onconflict?.(conflict.id) });
+				else toast(`${name} changed while you edited it, on the same lines. Both versions are kept: see Conflicts.`, "error");
+				return false;
+			}
+			if (result.merged) {
+				// Written merged with the other change: the editor shows the file as it is now, unless typing went on.
+				const fresh = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path: open.path } } })).catch(() => null);
+				if (fresh && this.file === open) {
+					this.file = { ...open, saved: fresh.content, size: fresh.size };
+					if (this.draft === text) this.draft = fresh.content;
+				}
+				toast("Saved, merged with changes made while you edited.");
+			} else if (this.file === open) {
+				// Typing may have continued while the request was out: only what was sent is saved.
+				this.file = { ...open, saved: text, size: new TextEncoder().encode(text).length };
+			}
 			this.stale = false;
 			void this.loadFiles();
 			return true;
 		} catch (err) {
 			const code = (err as { code?: string }).code;
-			(this.options.toast ?? ((text, tone) => void toasts.show(text, tone)))(code === "read_only" ? "Reference clones are read-only. Make changes in a project." : code === "runner_offline" ? "The runner is offline. Your changes are still in the editor." : `Could not save. ${(err as Error)?.message ?? ""}`.trim(), "error");
+			toast(code === "read_only" ? "Reference clones are read-only. Make changes in a project." : code === "runner_offline" ? "The runner is offline. Your changes are still in the editor." : `Could not save. ${(err as Error)?.message ?? ""}`.trim(), "error");
 			return false;
 		} finally {
 			this.saving = false;

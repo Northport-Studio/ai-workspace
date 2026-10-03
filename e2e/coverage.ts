@@ -1,0 +1,338 @@
+/**
+ * Which browser journeys a changed file can break, for `bun run e2e:changed`
+ * (scripts/e2e-changed.ts, logic in scripts/lib/e2e-select.ts).
+ *
+ * The journeys drive a browser, so their real dependencies cannot be read off
+ * their imports. Instead each changed file is matched against RULES, top to
+ * bottom; the first rule that matches decides:
+ *
+ *   run: ["canvas", "notes"]   those e2e files (names without `.test.ts`)
+ *   run: "all"                 every e2e file (shared infrastructure)
+ *   run: "none"                no e2e file (docs, unit tests, build tooling)
+ *
+ * Before the rules, two things are automatic: a changed e2e file runs itself,
+ * and a changed file that an e2e file imports (directly or through other
+ * files, e.g. `e2e/harness.ts` → `apps/web/scripts/stack.ts`) runs that e2e
+ * file. A changed file no rule matches runs everything and is printed as
+ * "unmapped": add it here. Put specific paths above the folder they sit in.
+ *
+ * Globs are Bun globs, relative to the repository root. `[` and `]` are
+ * character classes in a glob: match route folders like `[org]` with `*`.
+ */
+export type Run = "all" | "none" | readonly string[];
+
+export interface Rule {
+	paths: readonly string[];
+	run: Run;
+	/** Why these files map there, printed next to the selection. */
+	why: string;
+}
+
+/** Everything that happens inside a workspace: the canvas page and what hangs off it. */
+const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "smoke", "spec-flow", "webview", "workspace"] as const;
+/** Everything that draws or edits blocks on a canvas. */
+const CANVAS = ["canvas", "canvas-tools", "notes", "groups", "offline-edits", "files", "workspace", "spec-flow", "code", "webview"] as const;
+/** A project (a "container" in code) and its page. */
+const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace"] as const;
+/** The agent answering, in a chat or a project. */
+const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups"] as const;
+
+export const RULES: readonly Rule[] = [
+	// --- no browser journey depends on these -------------------------------------------------------------------
+	{
+		why: "documentation",
+		paths: ["**/*.md", "docs/**", "LICENSE*", ".editorconfig", ".gitignore", ".dockerignore", "**/.env.example"],
+		run: "none",
+	},
+	{
+		why: "unit and integration tests and their fixtures (`bun run test` runs them)",
+		paths: ["apps/**/*.test.ts", "packages/**/*.test.ts", "scripts/**/*.test.ts", "**/__fixtures__/**", "apps/api/src/testing/**", "apps/runner/src/testing/**"],
+		run: "none",
+	},
+	{ why: "the CI job that runs the browser tests", paths: [".github/workflows/checks.yml"], run: "all" },
+	{ why: "choosing which browser tests to run (its unit test covers it)", paths: ["e2e/coverage.ts", "scripts/e2e-changed.ts", "scripts/lib/e2e-select.ts"], run: "none" },
+	{
+		why: "deployment, images and build tooling the test stack does not use",
+		paths: [
+			".github/**",
+			"deploy/**",
+			"docker-compose*.yml",
+			"**/Dockerfile*",
+			"apps/api/drizzle.config.ts",
+			"apps/api/src/db/migrate-cli.ts",
+			"scripts/build-runner.ts",
+			"scripts/check-docs.ts",
+			"scripts/check-catalog.ts",
+			"scripts/dev.ts",
+			"scripts/lib/archive.ts",
+			"packages/shared/scripts/**",
+			"apps/web/scripts/capture.ts",
+			"apps/web/scripts/demo.ts",
+			"apps/web/scripts/brand.ts",
+		],
+		run: "none",
+	},
+	{
+		why: "the runner's command line, service and self-update (the test stack starts the runner in-process)",
+		paths: ["apps/runner/src/cli.ts", "apps/runner/src/service.ts", "apps/runner/src/update.ts", "apps/runner/src/instance-lock.ts", "apps/runner/src/version.ts"],
+		run: "none",
+	},
+	{ why: "the design-system catalog (checked by `bun run check:catalog` and `bun run capture`)", paths: ["apps/web/src/lib/catalog/**", "apps/web/src/routes/design-system/**"], run: "none" },
+
+	// --- shared infrastructure: every journey goes through it ------------------------------------------------------
+	{
+		why: "dependencies, build and TypeScript setup",
+		paths: ["package.json", "**/package.json", "bun.lock", "bunfig.toml", "tsconfig.base.json", "**/tsconfig.json", "apps/web/vite.config.ts", "apps/web/svelte.config.*"],
+		run: "all",
+	},
+	{ why: "the e2e harness and the test stack", paths: ["e2e/harness.ts", "e2e/helpers.ts", "e2e/tsconfig.json", "apps/web/scripts/stack.ts", "apps/web/scripts/seed.ts", "apps/web/scripts/serve.ts"], run: "all" },
+	{
+		why: "the wire contract, protocol and client every page uses",
+		paths: ["packages/shared/src/contract/**", "packages/shared/src/protocol/**", "packages/shared/src/generated/**", "packages/shared/src/client/**", "packages/shared/src/realtime/**", "packages/shared/src/*.ts"],
+		run: "all",
+	},
+	{
+		why: "the API's core: app, auth, middleware, database, sockets, the runner link",
+		paths: [
+			"apps/api/src/*.ts",
+			"apps/api/src/auth/password.ts",
+			"apps/api/src/auth/session.ts",
+			"apps/api/src/middleware/**",
+			"apps/api/src/db/**",
+			"apps/api/drizzle/**",
+			"apps/api/src/ws/**",
+			"apps/api/src/v1/index.ts",
+			"apps/api/src/v1/auth.ts",
+			"apps/api/src/v1/health.ts",
+			"apps/api/src/v1/test-support.ts",
+			"apps/api/src/v1/workspaces.ts",
+			"apps/api/src/v1/workspace-content.ts",
+			"apps/api/src/lib/link-registry.ts",
+			"apps/api/src/lib/dto.ts",
+			"apps/api/src/lib/scope.ts",
+			"apps/api/src/lib/workspace-scope.ts",
+			"apps/api/src/lib/workspaces.ts",
+			"apps/api/src/lib/one-time.ts",
+			"apps/api/src/lib/rate-limit.ts",
+			"apps/api/src/lib/redact.ts",
+			"apps/api/src/lib/secretbox.ts",
+			"apps/api/src/lib/master-key.ts",
+			"apps/api/src/lib/openapi.ts",
+		],
+		run: "all",
+	},
+	{
+		why: "the runner's core: link, calls, config, state, boxes and the file jail",
+		paths: [
+			"apps/runner/src/runner.ts",
+			"apps/runner/src/link.ts",
+			"apps/runner/src/rpc.ts",
+			"apps/runner/src/config.ts",
+			"apps/runner/src/state.ts",
+			"apps/runner/src/persist.ts",
+			"apps/runner/src/exec.ts",
+			"apps/runner/src/log.ts",
+			"apps/runner/src/capabilities.ts",
+			"apps/runner/src/box/**",
+			"apps/runner/src/fs/**",
+			"apps/runner/src/posix/**",
+		],
+		run: "all",
+	},
+	{
+		why: "the web app's shell: root layouts, API client, sign-in state, navigation, realtime",
+		paths: [
+			"apps/web/src/*",
+			"apps/web/src/routes/+layout.*",
+			"apps/web/src/routes/(app)/+layout.*",
+			"apps/web/src/routes/(app)/*/w/*/+layout.svelte",
+			"apps/web/src/lib/api.ts",
+			"apps/web/src/lib/env.ts",
+			"apps/web/src/lib/realtime/**",
+			"apps/web/src/lib/state/auth.svelte.ts",
+			"apps/web/src/lib/state/nav.ts",
+			"apps/web/src/lib/state/layout.svelte.ts",
+			"apps/web/src/lib/state/toasts.svelte.ts",
+			"apps/web/src/lib/state/orgs.svelte.ts",
+			"apps/web/src/lib/state/workspace.svelte.ts",
+			"apps/web/src/lib/state/workspaces.svelte.ts",
+		],
+		run: "all",
+	},
+	{
+		why: "design tokens, base styles and the components every page is made of",
+		paths: ["packages/shared/ui/*.css", "packages/shared/ui/*.svelte", "packages/shared/ui/*.ts", "packages/shared/ui/controls/**"],
+		run: "all",
+	},
+
+	// --- the marketing site and signing in ---------------------------------------------------------------------
+	{ why: "the public pages", paths: ["apps/web/src/routes/+page.*", "apps/web/src/routes/(legal)/**", "apps/web/src/lib/marketing/**", "apps/web/static/**", "packages/shared/ui/app/MarketingNav.svelte", "packages/shared/ui/app/FeatureCard.svelte"], run: ["smoke"] },
+	{ why: "app redirect", paths: ["apps/web/src/routes/app/**"], run: ["smoke", "auth"] },
+	{
+		why: "two-step sign-in",
+		paths: ["apps/web/src/routes/(app)/account/security/**", "apps/web/src/lib/state/security.svelte.ts", "apps/web/src/lib/state/webauthn.ts", "apps/api/src/v1/two-factor.ts", "apps/api/src/auth/totp.ts", "packages/shared/ui/settings/QrCode.svelte", "packages/shared/ui/settings/RecoveryCodes.svelte"],
+		run: ["security"],
+	},
+	{ why: "sign-up, sign-in and invites", paths: ["apps/web/src/routes/(auth)/**", "apps/web/src/lib/state/invite.svelte.ts", "packages/shared/ui/app/AuthShell.svelte", "apps/api/src/v1/invites.ts", "apps/api/src/lib/email.ts"], run: ["auth", "security", "smoke", "org"] },
+
+	// --- account, organization, runners ----------------------------------------------------------------------------
+	{
+		why: "agent sign-in and credentials",
+		paths: [
+			"apps/web/src/routes/(app)/account/agents/**",
+			"apps/web/src/lib/state/agent-accounts.svelte.ts",
+			"apps/web/src/lib/state/agent-defaults.ts",
+			"apps/web/src/lib/chat/AgentConnectDialogs.svelte",
+			"apps/web/src/lib/chat/ConnectAgentCard.svelte",
+			"apps/web/src/lib/chat/agent-choice.svelte.ts",
+			"packages/shared/ui/app/Agent*.svelte",
+			"packages/shared/ui/app/ConnectionCard.svelte",
+			"apps/api/src/v1/agent-accounts.ts",
+			"apps/api/src/lib/agents.ts",
+			"apps/runner/src/agent/login/**",
+			"apps/runner/src/agent/creds.ts",
+			"docker/box/fake-login.ts",
+		],
+		run: ["connections", "chat", "chat-people", "spec-flow"],
+	},
+	{
+		why: "GitHub, repositories and pull requests",
+		paths: [
+			"apps/web/src/routes/(app)/account/github/**",
+			"apps/web/src/routes/(app)/GithubAccount.svelte",
+			"apps/web/src/routes/(app)/setup/**",
+			"apps/web/src/routes/(app)/*/settings/repositories/**",
+			"apps/web/src/lib/state/github.svelte.ts",
+			"apps/web/src/lib/state/setup.svelte.ts",
+			"apps/web/src/lib/state/repos.svelte.ts",
+			"packages/shared/ui/app/RepoRow.svelte",
+			"apps/api/src/v1/github.ts",
+			"apps/api/src/v1/repos.ts",
+			"apps/api/src/lib/github/**",
+			"apps/api/src/lib/repos.ts",
+		],
+		run: ["connections", "spec-flow", "groups", "code"],
+	},
+	{ why: "account pages", paths: ["apps/web/src/routes/(app)/account/*", "apps/web/src/routes/(app)/OneTimeLink.svelte"], run: ["org", "security", "connections"] },
+	{
+		why: "runners",
+		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
+		run: ["org", "settings"],
+	},
+	{ why: "archived workspaces and recovering them", paths: ["apps/web/src/lib/archived/**", "apps/web/src/lib/workspace/RecoverDialog.svelte", "apps/web/src/lib/workspace/recover.svelte.ts"], run: ["org", "workspace"] },
+	{ why: "history (the workspace's own remote)", paths: ["apps/web/src/lib/state/history.svelte.ts", "packages/shared/ui/app/HistoryList.svelte", "apps/api/src/lib/history-remote.ts"], run: ["org", "workspace"] },
+	{
+		why: "organization settings",
+		paths: [
+			"apps/web/src/routes/(app)/*/settings/**",
+			"apps/web/src/routes/(app)/*/+layout.svelte",
+			"apps/web/src/routes/(app)/*/+page.svelte",
+			"apps/web/src/lib/settings/org-usage.svelte.ts",
+			"apps/web/src/lib/state/storage.svelte.ts",
+			"apps/web/src/lib/state/retention.ts",
+			"apps/web/src/lib/state/settings-sections.ts",
+			"packages/shared/ui/app/MemberRow.svelte",
+			"packages/shared/ui/app/PageHeader.svelte",
+			"apps/api/src/v1/orgs.ts",
+			"apps/api/src/v1/storage.ts",
+			"apps/api/src/lib/storage.ts",
+			"apps/api/src/lib/retention.ts",
+			"apps/api/src/lib/s3-presign.ts",
+		],
+		run: ["org", "auth", "frame", "workspace"],
+	},
+
+	// --- inside a workspace ------------------------------------------------------------------------------------
+	{
+		why: "two people changing the same file: merging and the conflict review",
+		paths: ["apps/web/src/routes/(app)/*/w/*/conflicts/**", "apps/web/src/lib/conflicts/**", "packages/shared/ui/conflicts/**", "packages/shared/ui/conflicts.ts", "packages/shared/src/merge/**", "apps/api/src/v1/conflicts.ts", "apps/api/src/lib/conflicts.ts", "apps/runner/src/conflicts/**"],
+		run: ["conflicts", "files", "notes", "offline-edits"],
+	},
+	{
+		why: "link blocks and the pages they show",
+		paths: ["apps/web/src/lib/canvas/blocks/Link.svelte", "apps/web/src/lib/canvas/LinkDialog.svelte", "packages/shared/ui/canvas/LinkBlock.svelte", "apps/web/scripts/preview-fixture.ts"],
+		run: ["webview", "canvas"],
+	},
+	{
+		why: "screenshots in a project",
+		paths: ["apps/web/src/lib/container/ScreenshotButton.svelte", "apps/web/src/lib/container/screenshot.svelte.ts", "apps/api/src/v1/screens.ts", "docker/box/yard-shot.ts", "docker/box/yard-display.sh"],
+		run: ["screenshot"],
+	},
+	{ why: "taking files into a project", paths: ["apps/web/src/lib/container/TakeFilesDialog.svelte", "apps/web/src/lib/container/take-files.svelte.ts", "apps/web/src/lib/files/take-blocks.ts"], run: ["files", "spec-flow", "groups"] },
+	{ why: "the spec", paths: ["apps/web/src/lib/container/SpecPane.svelte", "apps/web/src/lib/container/CreateSpecDialog.svelte", "apps/web/src/lib/container/spec-refs.svelte.ts", "packages/shared/ui/container/Spec*.svelte", "packages/shared/ui/container/PlanCard.svelte", "packages/shared/ui/container/CriteriaProgress.svelte"], run: ["spec-flow", "frame"] },
+	{
+		why: "terminals",
+		paths: ["apps/web/src/lib/terminal/**", "packages/shared/ui/container/TerminalFrame.svelte", "apps/api/src/lib/terminals.ts", "apps/runner/src/pty/**", "docker/box/yard-pty.py"],
+		run: ["frame", "workspace", "code", "connections"],
+	},
+	{
+		why: "code views and git",
+		paths: ["apps/web/src/routes/(app)/*/w/*/git/**", "apps/web/src/lib/code/**", "apps/web/src/lib/canvas/blocks/Code.svelte", "packages/shared/ui/canvas/CodeLines.svelte", "packages/shared/ui/container/{CodeView,CommitBox,CommitList,Diff*,GitCard,FilePathBar,PaperFileTree,PaperPane,WorktreeChecklist}.svelte", "packages/shared/ui/app/GitPanelRow.svelte", "apps/runner/src/git/**", "docker/box/askpass.sh"],
+		run: ["code", "files", "spec-flow", "groups", "workspace"],
+	},
+	{
+		why: "projects",
+		paths: [
+			"apps/web/src/routes/(app)/*/w/*/c/**",
+			"apps/web/src/lib/container/**",
+			"apps/web/src/lib/state/containers.svelte.ts",
+			"packages/shared/ui/container/**",
+			"packages/shared/ui/container.ts",
+			"packages/shared/ui/app/SidebarContainerRow.svelte",
+			"packages/shared/ui/app/SidebarClosedRow.svelte",
+			"apps/api/src/v1/containers.ts",
+			"apps/api/src/lib/containers.ts",
+			"apps/runner/src/container/**",
+		],
+		run: PROJECT,
+	},
+	{
+		why: "files beside the canvas and their previews",
+		paths: ["apps/web/src/routes/(app)/*/w/*/files/**", "apps/web/src/lib/files/**", "apps/web/src/lib/uploads.ts", "packages/shared/ui/files/**", "packages/shared/ui/files.ts", "packages/shared/ui/canvas/File*.svelte", "apps/api/src/v1/fs.ts", "apps/api/src/lib/files.ts", "apps/runner/src/trash.ts", "apps/runner/src/preview.ts"],
+		run: ["files", "notes", "canvas", "code", "webview"],
+	},
+	{
+		why: "notifications",
+		paths: ["apps/web/src/lib/workspace/NotificationsMenu.svelte", "apps/web/src/lib/state/notifications.svelte.ts", "packages/shared/ui/app/NotificationItem.svelte", "apps/api/src/v1/notifications.ts", "apps/api/src/lib/notify.ts"],
+		run: ["chat", "chat-people", "frame"],
+	},
+	{
+		why: "the chat and the agent",
+		paths: [
+			"apps/web/src/lib/chat/**",
+			"apps/web/src/lib/workspace/ChatSidebar.svelte",
+			"apps/web/src/lib/canvas/blocks/ChatLog.svelte",
+			"packages/shared/ui/canvas/ChatLogBlock.svelte",
+			"packages/shared/ui/app/{Chat*,Composer,ContextChips,QuestionsCard,ModelPicker}.svelte",
+			"packages/shared/src/chat/**",
+			"apps/api/src/lib/chat/**",
+			"apps/api/src/v1/chats.ts",
+			"apps/api/src/v1/feedback.ts",
+			"apps/runner/src/agent/**",
+			"apps/runner/src/agents.ts",
+			"docker/box/fake-agent.ts",
+		],
+		run: AGENT,
+	},
+	{ why: "sharing a workspace", paths: ["apps/web/src/lib/workspace/ShareDialog.svelte", "apps/web/src/lib/state/share.svelte.ts", "packages/shared/ui/container/ShareAccessRow.svelte"], run: ["workspace"] },
+	{
+		why: "workspace settings",
+		paths: ["apps/web/src/lib/workspace/SettingsDialog.svelte", "apps/web/src/lib/settings/**", "packages/shared/ui/settings/**", "packages/shared/ui/settings.ts", "apps/runner/src/usage.ts"],
+		run: ["settings", "org", "security"],
+	},
+	{ why: "the runner's workspace homes, sync and transfer", paths: ["apps/runner/src/workspace/**", "apps/runner/src/sync/**", "apps/runner/src/doc/**"], run: ["workspace", "org", "files", "settings", "groups", "offline-edits", "canvas", "notes"] },
+	{ why: "the canvas going read-only and local edits", paths: ["apps/web/src/lib/state/offline-edits.ts", "packages/shared/ui/canvas/LocalEditsBar.svelte", "packages/shared/ui/canvas/CanvasOfflinePill.svelte", "packages/shared/ui/app/OfflineBanner.svelte"], run: ["offline-edits", "groups", "frame", "workspace"] },
+	{ why: "organizing the canvas", paths: ["packages/shared/ui/canvas/OrganizeDialog.svelte"], run: ["canvas-tools"] },
+	{ why: "repositories and groups on the canvas", paths: ["apps/web/src/lib/canvas/repo-*.svelte.ts", "apps/web/src/lib/canvas/blocks/{Repo,Context,Setup}.svelte", "apps/web/src/lib/canvas/setup.svelte.ts", "packages/shared/ui/canvas/{BranchPicker,ContextBox}.svelte"], run: ["groups", "code", "canvas", "connections"] },
+	{
+		why: "notes and the block editor",
+		paths: ["apps/web/src/lib/editor/**", "apps/web/src/lib/canvas/blocks/Note.svelte", "apps/web/src/lib/canvas/note-dnd.ts", "packages/shared/ui/canvas/{Note*,Reference*,Highlight*}.svelte"],
+		run: ["notes", "canvas-tools", "spec-flow", "canvas"],
+	},
+	{ why: "the canvas", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts"], run: CANVAS },
+	{
+		why: "the workspace frame: header, sidebars, footer",
+		paths: ["apps/web/src/routes/(app)/*/w/*/+page.svelte", "apps/web/src/lib/workspace/**", "packages/shared/ui/app/**", "packages/shared/ui/app.ts"],
+		run: WORKSPACE,
+	},
+];

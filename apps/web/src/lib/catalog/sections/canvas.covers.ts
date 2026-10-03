@@ -36,5 +36,6 @@ export const covers = [
 	"SelectionBar",
 	"SetupBlock",
 	"UploadDropzone",
+	"WebFrame",
 	"ZoomControl",
 ];

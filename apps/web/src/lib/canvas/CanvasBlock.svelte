@@ -25,6 +25,7 @@
 
 	const rect = $derived(canvas.rectOf(block));
 	const selected = $derived(canvas.selection.has(block.id));
+	const conflict = $derived(canvas.conflictOf(block));
 	const dragging = $derived(canvas.drag?.ids.has(block.id) ?? false);
 	// The action bar belongs to a single selection, in Select mode, while nothing is being dragged.
 	const actions = $derived(selected && canvas.selection.size === 1 && canvas.mode === "select" && !canvas.drag && !canvas.resizing ? canvas.actionsFor(block) : []);
@@ -49,9 +50,9 @@
 	z={zIndexOf(block.type) + (selected ? 1 : 0) + (actions.length ? ACTION_BAR_LIFT : 0)}
 	{selected}
 	badge={canvas.badgeFor(block)}
-	badgeTone={block.localEdit ? "amber" : "accent"}
+	badgeTone={conflict ? "red" : block.localEdit ? "amber" : "accent"}
 	badgeLabel={canvas.badgeTitle(block)}
-	onbadge={!block.localEdit && canvas.canLink ? (anchor) => canvas.openProjectMenu([block.id], anchor, "badge") : undefined}
+	onbadge={conflict && canvas.host.openConflict ? () => canvas.host.openConflict?.(conflict.id) : !block.localEdit && canvas.canLink ? (anchor) => canvas.openProjectMenu([block.id], anchor, "badge") : undefined}
 	pinned={!!block.pinned && !canvas.host.container}
 	{dragging}
 	resizable={canvas.canResize(block)}

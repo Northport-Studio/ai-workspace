@@ -9,7 +9,9 @@
 	import { rootLabel, type CodeRoot } from "#lib/code/roots.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { filesPanel } from "./panel.svelte.ts";
+	import FilesViewMenu from "./FilesViewMenu.svelte";
 	import PanelTree from "./PanelTree.svelte";
+	import { fileView } from "./view-options.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -38,6 +40,7 @@
 			<span class="min-w-0 truncate normal-case tracking-normal text-fg-5" title={rootLabel(root)}>{rootLabel(root)}</span>
 		</button>
 		{#if open}
+			<FilesViewMenu showHidden={fileView.showHidden} onshowhiddenchange={(value) => fileView.setShowHidden(value)} />
 			<button type="button" class="flex-none border-none bg-transparent p-0 font-sans text-[11px] tracking-normal text-fg-4 hover:text-fg-2" title="Open the Files view" onclick={() => session.files.showFile(root)}>Open ↗</button>
 		{/if}
 	</div>

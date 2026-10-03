@@ -134,7 +134,11 @@
 	async function syncEdits() {
 		if (!container || localEdits.length === 0) return;
 		const count = localEdits.length;
-		if (await containers.syncBack(container.id, localEdits.map((block) => block.id))) session.toast(`Synced ${count} block(s) to the workspace canvas`);
+		let clashed: { id: string; path: string }[] = [];
+		if (await containers.syncBack(container.id, localEdits.map((block) => block.id), (conflicts) => (clashed = conflicts))) {
+			if (clashed.length) session.conflictsArrived(clashed);
+			else session.toast(`Synced ${count} block(s) to the workspace canvas`);
+		}
 		else session.toast(containers.error ?? "The edits could not be synced.", "error");
 	}
 
@@ -334,7 +338,7 @@
 			{:else if tab === "files"}
 				{#if root}
 					{#key rootKey(root.root)}
-						<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit} {readOnlyReason} {toast} ondirtychange={(value) => (dirty = value)} />
+						<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit} {readOnlyReason} {toast} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
 					{/key}
 				{/if}
 			{:else}

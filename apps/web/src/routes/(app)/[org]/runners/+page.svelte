@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerRow, Segmented, TextField } from "@yard/shared/ui";
+	import { RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
+	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerRow, Segmented, SettingRow, TextField } from "@yard/shared/ui";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { type CreatedRunner, fileSize, releaseLabel, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
+	import { type CreatedRunner, fileSize, releaseLabel, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -30,6 +31,17 @@
 	let created = $state<CreatedRunner | null>(null);
 	let removing = $state<Runner | null>(null);
 	let removeBusy = $state(false);
+	/** What the name field will register: spaces and other characters become dashes. */
+	const slug = $derived(runnerName(name));
+	const nameHint = $derived(name.trim() ? (slug ? `It will be registered as ${slug}` : "Use letters or numbers") : "Lowercase letters, numbers and dashes. Spaces become dashes.");
+
+	/** The runner whose settings dialog is open; read from the live list so its status follows. */
+	let settingsId = $state<string | null>(null);
+	const settingsRunner = $derived(settingsId ? (runners.runners.find((r) => r.id === settingsId) ?? null) : null);
+	let confirmRotate = $state(false);
+	let rotating = $state(false);
+	/** Set once the token is rotated: the new one is shown this one time. */
+	let rotated = $state<RotatedRunnerToken | null>(null);
 
 	type Platform = "unix" | "windows" | "compose" | "installed";
 	const PLATFORMS = [
@@ -42,9 +54,7 @@
 	let platform = $state<Platform>(typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix");
 
 	const createdOnline = $derived(created ? (runners.runners.find((r) => r.id === created!.runner.id)?.online ?? false) : false);
-	const command = $derived(
-		created ? (platform === "unix" ? created.installCommand : platform === "windows" ? created.installCommandWindows : platform === "compose" ? created.compose.env : created.command) : "",
-	);
+	const commandFor = (result: CreatedRunner) => (platform === "unix" ? result.installCommand : platform === "windows" ? result.installCommandWindows : platform === "compose" ? result.compose.env : result.command);
 	const commandHint = $derived(
 		platform === "unix"
 			? "Paste into a terminal on the machine. It downloads the runner and asks how to run workspaces: in Docker containers (recommended, one per workspace) or directly on the machine (not containerized). Then it connects and keeps running as a service."
@@ -64,9 +74,9 @@
 	}
 
 	async function register() {
-		const value = name.trim().toLowerCase();
-		if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(value)) {
-			nameError = "Use 3–40 lowercase letters, numbers and dashes.";
+		const value = runnerName(name);
+		if (!RUNNER_NAME_PATTERN.test(value)) {
+			nameError = "Use 3–40 letters, numbers and dashes.";
 			return;
 		}
 		registering = true;
@@ -75,15 +85,40 @@
 		if (!created) nameError = runners.error;
 	}
 
-	async function copyCommand() {
-		if (created && (await copyText(command))) toasts.show(platform === "compose" ? "Variables copied" : "Command copied");
+	async function copyCommand(result: CreatedRunner) {
+		if (await copyText(commandFor(result))) toasts.show(platform === "compose" ? "Variables copied" : "Command copied");
 		else toasts.show("Copy failed. Select the command and copy it by hand.", "error");
 	}
 
-	async function copyCompose() {
-		if (created && (await copyText(created.compose.file))) toasts.show("Compose file copied");
+	async function copyCompose(result: CreatedRunner) {
+		if (await copyText(result.compose.file)) toasts.show("Compose file copied");
 		else toasts.show("Copy failed. Select the file and copy it by hand.", "error");
 	}
+
+	function openSettings(runner: Runner) {
+		settingsId = runner.id;
+		rotated = null;
+		confirmRotate = false;
+	}
+
+	async function rotate() {
+		if (!settingsRunner) return;
+		rotating = true;
+		const result = await runners.rotateToken(settingsRunner.id);
+		rotating = false;
+		confirmRotate = false;
+		if (result) {
+			rotated = result;
+			// The machine already has the CLI: the enrol command is what reconnects it.
+			platform = "installed";
+		}
+		else toasts.show(runners.error ?? "Could not rotate the token", "error");
+	}
+
+	const rotateBody = (runner: Runner) =>
+		runner.online
+			? `${runner.name} is online. It gets the new token over its connection, saves it and stays connected: there is nothing to do on the machine.\n\nThe old token stops working right away.`
+			: `${runner.name} is offline. The old token stops working right away, so the machine cannot connect again until you run the command shown next on it (or set the new RUNNER_TOKEN in its compose file).`;
 
 	async function confirmRemove() {
 		if (!removing) return;
@@ -131,7 +166,7 @@
 				>
 					{#snippet trailing()}
 						{#if org.isAdmin && runner.kind === "org"}
-							<Button variant="ghost" size="xs" onclick={() => (removing = runner)}>Remove</Button>
+							<Button variant="ghost" size="xs" onclick={() => openSettings(runner)}>Settings</Button>
 						{/if}
 					{/snippet}
 				</RunnerRow>
@@ -173,12 +208,30 @@
 	{/if}
 </div>
 
+{#snippet commandBlock(result: CreatedRunner)}
+	<div class="flex flex-col gap-[10px]" data-runner-command>
+		<div class="max-w-full overflow-x-auto"><Segmented items={PLATFORMS} value={platform} onchange={(v) => (platform = v as Platform)} label="How to run it" /></div>
+		<code class="select-all whitespace-pre-wrap break-all rounded-[9px] border border-line bg-input p-[12px] font-mono text-[12px] leading-[1.6] text-fg">{commandFor(result)}</code>
+		<div class="flex items-start gap-[10px]">
+			<Button variant="soft" size="sm" class="flex-none" onclick={() => copyCommand(result)}>{platform === "compose" ? "Copy variables" : "Copy command"}</Button>
+			<span class="text-[12px] leading-[1.5] text-fg-4">{commandHint}</span>
+		</div>
+		{#if platform === "compose"}
+			<code class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-[9px] border border-line bg-input p-[12px] font-mono text-[11.5px] leading-[1.55] text-fg-3" data-runner-compose>{result.compose.file}</code>
+			<div class="flex items-center gap-[10px]">
+				<Button variant="soft" size="sm" class="flex-none" onclick={() => copyCompose(result)}>Copy compose file</Button>
+				<a class="truncate font-mono text-[11.5px] text-accent-text underline-offset-2 hover:underline" href={result.compose.url} target="_blank" rel="noreferrer">{result.compose.url}</a>
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
 {#if registerOpen}
 	<Modal label="Register runner" width={600} onclose={() => (registerOpen = false)}>
 		{#if !created}
 			<DialogHeader title="Register runner" description="A runner is a machine with Docker that hosts workspaces: a server, a cloud VM or your own PC (macOS, Linux or Windows). It connects out to Yard; no inbound port is needed." />
 			<DialogBody>
-				<TextField label="Name" mono placeholder="northport-gpu-01" value={name} error={nameError} autofocus oninput={(v) => ((name = v), (nameError = null))} onenter={register} />
+				<TextField label="Name" mono placeholder="northport-gpu-01" value={name} hint={nameHint} error={nameError} autofocus oninput={(v) => ((name = v), (nameError = null))} onenter={register} />
 			</DialogBody>
 			<DialogFooter>
 				<Button variant="ghost" size="sm" onclick={() => (registerOpen = false)}>Cancel</Button>
@@ -187,21 +240,7 @@
 		{:else}
 			<DialogHeader title="Start {created.runner.name}" description="Run this on the machine. The token is shown only now." />
 			<DialogBody>
-				<div class="flex flex-col gap-[10px]" data-runner-command>
-					<div class="max-w-full overflow-x-auto"><Segmented items={PLATFORMS} value={platform} onchange={(v) => (platform = v as Platform)} label="How to run it" /></div>
-					<code class="select-all whitespace-pre-wrap break-all rounded-[9px] border border-line bg-input p-[12px] font-mono text-[12px] leading-[1.6] text-fg">{command}</code>
-					<div class="flex items-start gap-[10px]">
-						<Button variant="soft" size="sm" class="flex-none" onclick={copyCommand}>{platform === "compose" ? "Copy variables" : "Copy command"}</Button>
-						<span class="text-[12px] leading-[1.5] text-fg-4">{commandHint}</span>
-					</div>
-					{#if platform === "compose"}
-						<code class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-[9px] border border-line bg-input p-[12px] font-mono text-[11.5px] leading-[1.55] text-fg-3" data-runner-compose>{created.compose.file}</code>
-						<div class="flex items-center gap-[10px]">
-							<Button variant="soft" size="sm" class="flex-none" onclick={copyCompose}>Copy compose file</Button>
-							<a class="truncate font-mono text-[11.5px] text-accent-text underline-offset-2 hover:underline" href={created.compose.url} target="_blank" rel="noreferrer">{created.compose.url}</a>
-						</div>
-					{/if}
-				</div>
+				{@render commandBlock(created)}
 				<div class="flex items-center gap-[9px] rounded-[9px] bg-input px-[12px] py-[10px] text-[12.5px]" data-runner-wait>
 					<span class="h-[8px] w-[8px] flex-none rounded-full {createdOnline ? 'bg-green' : 'bg-amber'}"></span>
 					<span class={createdOnline ? "text-fg" : "text-fg-3"}>{createdOnline ? "Connected. This runner can host workspaces now." : "Waiting for the runner to connect…"}</span>
@@ -223,5 +262,68 @@
 		busy={removeBusy}
 		onconfirm={confirmRemove}
 		oncancel={() => (removing = null)}
+	/>
+{/if}
+
+{#if settingsRunner}
+	<Modal label="Runner settings" width={600} onclose={() => !rotating && (settingsId = null)}>
+		{#if !rotated}
+			<DialogHeader title={settingsRunner.name} description="An organization runner. Its token connects the machine to Yard." />
+			<DialogBody>
+				<div class="flex flex-col gap-[10px]" data-runner-settings>
+					<SettingRow label="Status" description={runnerSpec(settingsRunner)} value={settingsRunner.online ? "online" : "offline"} />
+					<SettingRow label="Token" description="Rotate it when it may have leaked, or when someone who had it leaves. The old token stops working.">
+						<Button variant="soft" size="sm" onclick={() => (confirmRotate = true)}>Rotate token</Button>
+					</SettingRow>
+					<SettingRow label="Remove runner" description="Disconnects the machine and revokes its token. Files on the machine are not deleted." tone="danger">
+						<Button variant="ghost" size="sm" class="text-red-text" onclick={() => ((removing = settingsRunner), (settingsId = null))}>Remove</Button>
+					</SettingRow>
+				</div>
+			</DialogBody>
+			<DialogFooter>
+				<Button variant="light" size="sm" onclick={() => (settingsId = null)}>Done</Button>
+			</DialogFooter>
+		{:else if rotated.delivered}
+			<DialogHeader title="Token rotated" description="The old token no longer works." />
+			<DialogBody>
+				<div class="flex flex-col gap-[10px]" data-runner-rotated="delivered">
+					<Banner>{settingsRunner.name} saved the new token and stays connected. Nothing to do on the machine.</Banner>
+					{#if rotated.fromEnv}
+						<p class="text-[12.5px] leading-[1.5] text-fg-3">
+							This runner reads its token from RUNNER_TOKEN. It keeps working, also after a restart, but set the new value in its compose file or environment when convenient. It is shown only now.
+						</p>
+						<code class="select-all whitespace-pre-wrap break-all rounded-[9px] border border-line bg-input p-[12px] font-mono text-[12px] leading-[1.6] text-fg">{rotated.compose.env}</code>
+					{/if}
+				</div>
+			</DialogBody>
+			<DialogFooter>
+				<Button variant="light" size="sm" onclick={() => (settingsId = null)}>Done</Button>
+			</DialogFooter>
+		{:else}
+			<DialogHeader title="Reconnect {settingsRunner.name}" description="The old token no longer works. Run this on the machine to connect it with the new one. The token is shown only now." />
+			<DialogBody>
+				<div class="flex flex-col gap-[10px]" data-runner-rotated="command">
+					{@render commandBlock(rotated)}
+				</div>
+				<div class="flex items-center gap-[9px] rounded-[9px] bg-input px-[12px] py-[10px] text-[12.5px]" data-runner-wait>
+					<span class="h-[8px] w-[8px] flex-none rounded-full {settingsRunner.online ? 'bg-green' : 'bg-amber'}"></span>
+					<span class={settingsRunner.online ? "text-fg" : "text-fg-3"}>{settingsRunner.online ? "Connected with the new token." : "Waiting for the runner to connect…"}</span>
+				</div>
+			</DialogBody>
+			<DialogFooter>
+				<Button variant="light" size="sm" onclick={() => (settingsId = null)}>Done</Button>
+			</DialogFooter>
+		{/if}
+	</Modal>
+{/if}
+
+{#if confirmRotate && settingsRunner}
+	<ConfirmDialog
+		title={`Rotate the token of "${settingsRunner.name}"?`}
+		body={rotateBody(settingsRunner)}
+		confirmLabel="Rotate token"
+		busy={rotating}
+		onconfirm={rotate}
+		oncancel={() => (confirmRotate = false)}
 	/>
 {/if}

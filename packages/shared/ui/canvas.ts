@@ -19,6 +19,7 @@ export { default as HighlightCard, type HighlightKind } from "./canvas/Highlight
 export { default as HighlightComposer } from "./canvas/HighlightComposer.svelte";
 export { default as ImageBlock } from "./canvas/ImageBlock.svelte";
 export { default as LinkBlock } from "./canvas/LinkBlock.svelte";
+export { default as WebFrame } from "./canvas/WebFrame.svelte";
 export { default as LinkedCard } from "./canvas/LinkedCard.svelte";
 export { default as LocalEditsBar } from "./canvas/LocalEditsBar.svelte";
 export { default as Marquee } from "./canvas/Marquee.svelte";

@@ -4,7 +4,8 @@ import { getContext, setContext } from "svelte";
 import { goto } from "$app/navigation";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption } from "#lib/canvas/host.ts";
-import { ChatRegistry, type ChatController, type ChatScope } from "#lib/chat/chat.svelte.ts";
+import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
+import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
 import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
 import { API_URL } from "#lib/env.ts";
 import { FILE_DRAG_TYPE } from "#lib/files/drag.ts";
@@ -120,6 +121,8 @@ export class WorkspaceSession {
 	retrying = $state(false);
 
 	history = $state.raw<HistoryState | null>(null);
+	/** Files two writers changed in ways that could not be merged: what waits for a decision. */
+	conflicts = $state.raw<ConflictsState | null>(null);
 	readonly layout = new WorkspaceLayout();
 	/** What the file trees do with a file: put it on a canvas, copy or move it between a project and the workspace. */
 	readonly files = new WorkspaceFiles(this);
@@ -146,7 +149,11 @@ export class WorkspaceSession {
 		readonly orgSlug: string,
 		readonly slug: string,
 		readonly user: SessionUser,
-	) {}
+	) {
+		// Made here rather than the first time a template reads them: state made while a `$derived` runs is not
+		// tracked by it, so the chat would never notice the tabs deciding which chat to show.
+		this.chats.tabs(null);
+	}
 
 	// ── Extension points ────────────────────────────────────────────────
 	// Each is a plain function with a default. The phases that build
@@ -171,6 +178,22 @@ export class WorkspaceSession {
 		};
 	};
 	/** A container block (or its sidebar row) was opened. `tab` is "files" or "git"; the canvas and spec otherwise. */
+	/** Where the conflicts of this workspace are reviewed; with `id`, that one is open. */
+	conflictsHref(id?: string): string {
+		return `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/conflicts${id ? `?id=${encodeURIComponent(id)}` : ""}`;
+	}
+
+	openConflict: (id?: string) => void = (id) => void goto(this.conflictsHref(id));
+
+	/** Says that some of what was just brought into the workspace could not be merged, with the way to the review. */
+	conflictsArrived(conflicts: { id: string; path: string }[]): void {
+		if (conflicts.length === 0) return;
+		const first = conflicts[0]!;
+		const name = first.path.split("/").pop() ?? first.path;
+		const text = conflicts.length === 1 ? `${name} was changed on both sides and could not be merged. Both versions are kept.` : `${conflicts.length} files were changed on both sides and could not be merged. Both versions of each are kept.`;
+		this.toast(text, "error", { label: "Review", run: () => this.openConflict(conflicts.length === 1 ? first.id : undefined) });
+	}
+
 	openContainer: (containerId: string, slug: string, tab?: string) => void = (_containerId, slug, tab) => void goto(`${this.containerHref(slug)}${tab ? `?tab=${tab}` : ""}`);
 	/** "Delete…" on a container: asks first (the frame shows the confirm). */
 	deleteContainer: (containerId: string, slug: string) => void = (containerId, slug) => {
@@ -322,7 +345,13 @@ export class WorkspaceSession {
 		this.#id = ws.id;
 		this.history = new HistoryState(ws.id);
 		this.containerState = new ContainersState(ws.id);
-		this.containerState.onagentstart = () => this.showAgentWork();
+		this.conflicts = new ConflictsState(ws.id);
+		this.#disposers.push(this.conflicts.start());
+		this.containerState.onagentstart = (container) => {
+			// Their own chat in the project is where their agent works: the tabs show it.
+			this.chats.tabs(container.id).expectOwnStart();
+			this.showAgentWork();
+		};
 		hub.start();
 		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: () => this.#announce() }));
 		// Subscribed first, so the pongs say how this workspace's runner is doing.
@@ -591,7 +620,14 @@ export class WorkspaceSession {
 	askAbout(blockIds: string[]): void {
 		const titles = blockIds.map((id) => this.selection.find((block) => block.id === id)).filter((block): block is Block => !!block).map((block) => this.titleOf(block));
 		this.layout.setRightOpen(true);
-		this.chat.draft = titles.length ? `About "${titles.join('", "')}": ` : "About this: ";
+		const draft = titles.length ? `About "${titles.join('", "')}": ` : "About this: ";
+		// The question goes to this person's own chat.
+		const tabs = this.chatTabs;
+		void (tabs.loaded ? Promise.resolve(true) : tabs.load()).then(() => {
+			if (!tabs.mineId) return;
+			tabs.select(tabs.mineId);
+			this.chats.controller(tabs.mineId, tabs.containerId).draft = draft;
+		});
 	}
 
 	/**
@@ -605,14 +641,22 @@ export class WorkspaceSession {
 		this.layout.setRightOpen(true);
 	}
 
-	/** The chat the sidebar shows. Its composer (draft, context, attachments) lives on the controller. */
-	get chat(): ChatController {
-		return this.chats.for(this.chatScope);
+	/** Everyone's chats where the sidebar is: the workspace's, or the open container's. */
+	get chatTabs(): ChatTabs {
+		return this.chats.tabs(this.chatScope?.containerId ?? null);
 	}
 
-	/** The container page says which chat goes with it; `null` brings the workspace chat back. */
+	/** The chat the sidebar shows, once the tabs know which. Its composer (draft, context, attachments) lives on the controller. */
+	get chat(): ChatController | null {
+		const tabs = this.chatTabs;
+		return tabs.selectedId ? this.chats.controller(tabs.selectedId, tabs.containerId) : null;
+	}
+
+	/** The container page says which chats go with it; `null` brings the workspace's back. */
 	setChatScope(scope: ChatScope | null): void {
-		if ((scope?.chatId ?? null) === (this.chatScope?.chatId ?? null) && scope?.title === this.chatScope?.title) return;
+		if ((scope?.containerId ?? null) === (this.chatScope?.containerId ?? null) && scope?.title === this.chatScope?.title) return;
+		// See the constructor: the tabs exist before anything derives from them.
+		this.chats.tabs(scope?.containerId ?? null);
 		this.chatScope = scope;
 	}
 
@@ -663,6 +707,11 @@ export class WorkspaceSession {
 		createSpec: (blocks, whole) => session.createSpec(blocks, whole, container),
 		openContainer: (id, slug) => session.openContainer(id, slug),
 		askAbout: (ids) => session.askAbout(ids),
+		// Blocks whose file waits for a decision between two versions get a CONFLICT badge.
+		get conflicts() {
+			return new Map([...(session.conflicts?.blocksOf(container) ?? new Map()).entries()].map(([blockId, conflict]) => [blockId, { id: conflict.id, path: conflict.path }]));
+		},
+		openConflict: (id) => session.openConflict(id),
 		// The open projects and what each links: the workspace canvas counts its "IN N PROJECTS" badges from these.
 		get projects() {
 			return session.containers.map((item) => ({ id: item.id, slug: item.slug, title: item.title, links: item.links ?? [] }));
@@ -706,7 +755,8 @@ export class WorkspaceSession {
 					const target = session.containerState?.bySlug(container);
 					if (!target) throw new Error("The project is not open.");
 					// The files of blocks made here move into the workspace with them (linked blocks' files are there already).
-					await session.files.takeBlocks(container, target.id, blockIds);
+					const taken = await session.files.takeBlocks(container, target.id, blockIds);
+					session.conflictsArrived(taken.conflicts);
 				}
 			: undefined,
 		unlinkBlock: container

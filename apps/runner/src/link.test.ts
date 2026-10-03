@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { loadConfig } from "./config.ts";
 import { Link } from "./link.ts";
+import { loadPersistedConfig } from "./persist.ts";
 import { RpcRegistry } from "./rpc.ts";
 import { createTestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
@@ -102,6 +104,52 @@ describe("runner link", () => {
 		expect((await alex.request(`/v1/orgs/${orgId}/runners/${runnerId}`, { method: "DELETE" })).status).toBe(200);
 	});
 
+	test("rotating the token of an online runner: it saves the new one, stays connected, the old one is refused and it reconnects with the new one", async () => {
+		const { runnerId, token: old, test: r } = await stack.startRunner(alex, orgId, "rotating-01");
+		const links = stack.api.deps.links;
+		const rotated = await alex.json<{ token: string; delivered: boolean; fromEnv: boolean; command: string; runner: { online: boolean } }>(`/v1/orgs/${orgId}/runners/${runnerId}/rotate-token`, { method: "POST" });
+		expect(rotated.delivered).toBe(true);
+		expect(rotated.fromEnv).toBe(false);
+		expect(rotated.token).not.toBe(old);
+		expect(rotated.command).toContain(`--token ${rotated.token}`);
+		// Still connected on the link it had, and the new token is on disk for the next start.
+		expect(links.isOnline(runnerId)).toBe(true);
+		expect((await links.call(runnerId, "runner.info", {})).cpus).toBeGreaterThan(0);
+		const saved = loadPersistedConfig(r.dataDir)!;
+		expect(saved.token).toBe(rotated.token);
+		// Only hashes of the old one are kept, so an old RUNNER_TOKEN in the environment resolves to the new one.
+		expect(JSON.stringify(saved)).not.toContain(old);
+		expect(loadConfig({ RUNNER_DATA_DIR: r.dataDir, RUNNER_TOKEN: old, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1" }).token).toBe(rotated.token);
+		expect(loadConfig({ RUNNER_DATA_DIR: r.dataDir, RUNNER_TOKEN: "yrn_some_other_token", RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1" }).token).toBe("yrn_some_other_token");
+
+		// The old token no longer gets in.
+		let fatal = "";
+		const stale = new Link({ apiUrl: stack.url, token: old, registry: new RpcRegistry(), capabilities: () => r.runner.registry.dispatch("runner.info", {}) as never, instance: "stale", backoffMinMs: 40, onFatal: (reason) => (fatal = reason) });
+		stale.start();
+		await until(() => fatal !== "", 5000, "the old token to be refused");
+		expect(fatal).toContain("rejected");
+		stale.stop();
+
+		// Dropped, the runner dials again with the new token and is back.
+		links.drop(runnerId, "test");
+		await until(() => !links.isOnline(runnerId), 5000, "drop");
+		await until(() => links.isOnline(runnerId), 8000, "reconnect with the new token");
+		expect(r.runner.link!.token).toBe(rotated.token);
+
+		// Offline: the token is replaced all the same, and the answer says how to reconnect the machine.
+		await r.runner.stop();
+		await until(() => !links.isOnline(runnerId), 5000, "offline");
+		const offline = await alex.json<{ token: string; delivered: boolean; command: string; installCommand: string; compose: { env: string } }>(`/v1/orgs/${orgId}/runners/${runnerId}/rotate-token`, { method: "POST" });
+		expect(offline.delivered).toBe(false);
+		expect(offline.installCommand).toContain(offline.token);
+		expect(offline.compose.env).toContain(`RUNNER_TOKEN=${offline.token}`);
+		let refused = "";
+		const restarted = r.runner.connect(stack.url, rotated.token, { backoffMinMs: 40, onFatal: (reason) => (refused = reason) });
+		await until(() => refused !== "", 5000, "the previous token to be refused");
+		restarted.stop();
+		expect((await alex.request(`/v1/orgs/${orgId}/runners/${runnerId}`, { method: "DELETE" })).status).toBe(200);
+	});
+
 	test("the runner reconnects after the API restarts", async () => {
 		const [runner] = await listRunners(alex);
 		await stack.restartApi();
@@ -142,9 +190,16 @@ describe("official runners", () => {
 		expect((await listRunners(someone, org)).map((r) => r.name)).toEqual(["yard-gpu"]);
 		// It is not theirs to remove.
 		expect((await someone.request(`/v1/orgs/${org}/runners/${created.runner.id}`, { method: "DELETE" })).status).toBe(404);
+		// Nor to rotate; the instance admin can, and gets the commands for a runner that is not connected.
+		expect((await someone.request(`/v1/orgs/${org}/runners/${created.runner.id}/rotate-token`, { method: "POST" })).status).toBe(404);
+		expect((await someone.request(`/v1/admin/runners/${created.runner.id}/rotate-token`, { method: "POST" })).status).toBe(403);
+		const rotated = await root.json<{ token: string; delivered: boolean; command: string }>(`/v1/admin/runners/${created.runner.id}/rotate-token`, { method: "POST" });
+		expect(rotated.delivered).toBe(false);
+		expect(rotated.token).not.toBe(created.token);
 		// The token is stored only as a hash.
 		const rows = await strict.api.deps.db.query.runner.findMany();
 		expect(JSON.stringify(rows)).not.toContain(created.token);
+		expect(JSON.stringify(rows)).not.toContain(rotated.token);
 		await strict.stop();
 	});
 });

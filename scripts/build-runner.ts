@@ -7,7 +7,7 @@
  *   bun run build:runner --targets darwin-arm64,linux-x64
  *   bun run build:runner --out dist/runner
  *
- * Output: <out>/<version>/yard-runner-<os>-<arch>.{tar.gz,zip}, a .sha256
+ * Output: <out>/<version>/yard-<os>-<arch>.{tar.gz,zip} (the `yard` executable, a `yard-runner` link to it, a README), a .sha256
  * next to each, and manifest.json describing them. The box build context
  * (docker/box) is embedded in the executable, so nothing else is needed on
  * the machine that runs it.

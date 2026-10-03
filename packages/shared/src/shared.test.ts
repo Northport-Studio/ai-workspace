@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { newId, randomToken, sha256Hex } from "./ids.ts";
 import { BinaryKind, decodeBinaryFrame, encodeBinaryFrame, LinkMessage } from "./protocol/index.ts";
 import { effectiveWorkspaceRole } from "./roles.ts";
-import { containerBranch, isValidContainerSlug, slugify, titleFromInstructions } from "./slug.ts";
+import { containerBranch, isValidContainerSlug, RUNNER_NAME_PATTERN, runnerName, slugify, titleFromInstructions } from "./slug.ts";
 
 describe("ids", () => {
 	test("ids are prefixed and unique", () => {
@@ -23,6 +23,18 @@ describe("slugs", () => {
 		expect(titleFromInstructions("Rewrite the banner. Keep it calm.")).toBe("Rewrite the banner");
 		expect(titleFromInstructions("   ")).toBe("New task");
 	});
+	test("a typed runner name becomes one the API accepts", () => {
+		expect(runnerName("My PC")).toBe("my-pc");
+		expect(runnerName("  build__box  01 ")).toBe("build-box-01");
+		expect(runnerName("--Northport GPU--01--")).toBe("northport-gpu-01");
+		expect(runnerName("Müller's Mac mini")).toBe("mullers-mac-mini");
+		expect(runnerName("a".repeat(39) + " b")).toBe("a".repeat(39));
+		expect(runnerName("x".repeat(60))).toHaveLength(40);
+		for (const typed of ["My PC", "build__box  01", "Müller's Mac mini", `${"a".repeat(39)} b`]) expect(RUNNER_NAME_PATTERN.test(runnerName(typed))).toBe(true);
+		// Too short or nothing usable: the dialog says so instead of sending it.
+		expect(RUNNER_NAME_PATTERN.test(runnerName("ü!"))).toBe(false);
+	});
+
 	test("reserved and malformed container slugs are rejected", () => {
 		for (const bad of ["canvas", "repos", "uploads", "contexts", "workspace", ".yard", "-x", "", "a/b", "A"]) {
 			expect(isValidContainerSlug(bad)).toBe(false);

@@ -18,9 +18,11 @@
 		numbers?: boolean;
 		/** Pixel height after which the block scrolls. */
 		maxHeight?: number;
+		/** Long lines wrap instead of scrolling sideways (prose, such as a note). */
+		wrap?: boolean;
 	}
 
-	let { lines, numbers = false, maxHeight }: Props = $props();
+	let { lines, numbers = false, maxHeight, wrap = false }: Props = $props();
 
 	const ROWS = {
 		add: "bg-green-tint/10 text-fg",
@@ -32,8 +34,8 @@
 	const GUTTER = "w-[32px] flex-none select-none text-right text-fg-7";
 </script>
 
-<div class="hljs-host overflow-auto bg-ink py-[8px] font-mono text-[12px] leading-[1.75]" style={maxHeight ? `max-height:${maxHeight}px` : undefined}>
-	<div class="min-w-max">
+<div class="hljs-host overflow-auto bg-paper-panel py-[8px] font-mono text-[12px] leading-[1.75]" style={maxHeight ? `max-height:${maxHeight}px` : undefined}>
+	<div class={wrap ? "min-w-0" : "min-w-max"}>
 		{#each lines as line, i (i)}
 			<div class={cx("flex gap-[10px] px-[12px]", ROWS[line.type])}>
 				{#if numbers}
@@ -41,7 +43,7 @@
 					<span class={GUTTER}>{line.newNo ?? ""}</span>
 				{/if}
 				<span class="w-[10px] flex-none select-none">{SIGNS[line.type]}</span>
-				<span class="whitespace-pre">{#if line.html !== undefined}{@html line.html}{:else}{line.text ?? ""}{/if}</span>
+				<span class={wrap ? "min-w-0 whitespace-pre-wrap break-words" : "whitespace-pre"}>{#if line.html !== undefined}{@html line.html}{:else}{line.text ?? ""}{/if}</span>
 			</div>
 		{/each}
 	</div>

@@ -1,9 +1,9 @@
 import { newId, RequestError } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
-import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatLive, ChatMessage, ChatQueueItem, ChatStatus } from "@yard/shared/contract";
+import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatLive, ChatMessage, ChatQueueItem, ChatStatus, ChatSummary } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
@@ -69,6 +69,8 @@ export interface SendInput extends AgentChoice {
 export class ChatEngine {
 	private readonly live = new Map<string, LiveTurn>();
 	private readonly starting = new Set<string>();
+	/** The container of each chat in `starting`. */
+	private readonly startingIn = new Map<string, string | null>();
 	/** Called after a turn's result is stored (container stages hang off this). */
 	readonly turnEnded: ((end: TurnEnd) => Promise<void>)[] = [];
 	readonly planChanged: ((chat: ChatRow, todos: AgentTodo[]) => Promise<void>)[] = [];
@@ -76,18 +78,139 @@ export class ChatEngine {
 
 	constructor(private readonly deps: AppDeps) {}
 
-	/** After a restart nothing is running, whatever the rows say. */
+	/**
+	 * After a restart nothing is running, whatever the rows say. Chats from
+	 * before chats had owners get one: a project's chat is its creator's, the
+	 * workspace chat the workspace creator's. What is still queued runs once
+	 * the workspace's runner is back (see `resume`).
+	 */
 	async recover(): Promise<void> {
-		await this.deps.db.update(chat).set({ status: "idle" }).where(eq(chat.status, "running"));
+		const { db } = this.deps;
+		await db.update(chat).set({ status: "idle" }).where(eq(chat.status, "running"));
+		await db.execute(sql`
+			UPDATE ${chat} SET user_id = COALESCE(
+				(SELECT ${container.createdBy} FROM ${container} WHERE ${container.id} = ${chat.containerId}),
+				(SELECT ${workspace.createdBy} FROM ${workspace} WHERE ${workspace.id} = ${chat.workspaceId})
+			) WHERE ${chat.userId} IS NULL AND ${chat.forkedFromId} IS NULL`);
 	}
 
-	async ensure(workspaceId: string, containerId: string | null): Promise<ChatRow> {
+	/** Runs what was left waiting in the chats of these workspaces (their runner just came back, or the API restarted). */
+	async resume(workspaceIds: string[]): Promise<void> {
+		if (!workspaceIds.length) return;
+		const rows = await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(inArray(chat.workspaceId, workspaceIds));
+		for (const r of rows) void this.drain(r.id);
+	}
+
+	private scopeWhere(workspaceId: string, containerId: string | null) {
+		return and(eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId));
+	}
+
+	private readonly ensuring = new Map<string, Promise<ChatRow>>();
+
+	/** This person's chat in the workspace (`containerId` null) or a container: their newest, made when they have none. */
+	ensure(workspaceId: string, containerId: string | null, userId: string | null): Promise<ChatRow> {
+		const key = `${workspaceId}/${containerId ?? ""}/${userId ?? ""}`;
+		let pending = this.ensuring.get(key);
+		if (!pending) {
+			pending = (async () => {
+				const { db } = this.deps;
+				const where = and(this.scopeWhere(workspaceId, containerId), userId ? eq(chat.userId, userId) : isNull(chat.userId));
+				const [existing] = await db.select().from(chat).where(where).orderBy(desc(chat.createdAt), desc(chat.id)).limit(1);
+				if (existing) return existing;
+				const [made] = await db.insert(chat).values({ workspaceId, containerId, userId }).returning();
+				this.announceChat(made!);
+				return made!;
+			})().finally(() => this.ensuring.delete(key));
+			this.ensuring.set(key, pending);
+		}
+		return pending;
+	}
+
+	/** A container's first chat: the one the spec was drafted in. Made for the container's creator when there is none. */
+	async primary(workspaceId: string, containerId: string, creatorId: string | null): Promise<ChatRow> {
+		const [first] = await this.deps.db.select().from(chat).where(this.scopeWhere(workspaceId, containerId)).orderBy(asc(chat.createdAt), asc(chat.id)).limit(1);
+		return first ?? this.ensure(workspaceId, containerId, creatorId);
+	}
+
+	/** Every chat of a container. */
+	async ofContainer(containerId: string): Promise<ChatRow[]> {
+		return this.deps.db.select().from(chat).where(eq(chat.containerId, containerId)).orderBy(asc(chat.createdAt), asc(chat.id));
+	}
+
+	/** A turn of one of these kinds is running in one of the container's chats. Without `modes`, any turn. */
+	busy(containerId: string, modes?: TurnMode[]): boolean {
+		for (const turn of this.live.values()) if (turn.chat.containerId === containerId && !turn.finished && (!modes || modes.includes(turn.mode))) return true;
+		for (const id of this.starting) if (this.startingIn.get(id) === containerId && !modes) return true;
+		return false;
+	}
+
+	/** What a chat's turn would be running, if one runs. */
+	runningMode(chatId: string): TurnMode | null {
+		return this.live.get(chatId)?.mode ?? null;
+	}
+
+	/** Who a chat belongs to, where it was started from, and how far along it is. */
+	private async summary(row: ChatRow): Promise<ChatSummary> {
 		const { db } = this.deps;
-		const where = and(eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId));
-		const [existing] = await db.select().from(chat).where(where);
-		if (existing) return existing;
-		await db.insert(chat).values({ workspaceId, containerId }).onConflictDoNothing();
-		return (await db.select().from(chat).where(where))[0]!;
+		const source = row.forkedFromId ? await this.byId(row.forkedFromId) : null;
+		const known = await this.names([row.userId, source?.userId ?? null]);
+		const [last] = await db.select({ at: chatMessage.createdAt }).from(chatMessage).where(eq(chatMessage.chatId, row.id)).orderBy(desc(chatMessage.seq)).limit(1);
+		return {
+			id: row.id,
+			workspaceId: row.workspaceId,
+			containerId: row.containerId,
+			owner: row.userId ? { id: row.userId, name: known.get(row.userId) ?? "Someone" } : null,
+			forkedFrom: row.forkedFromId ? { chatId: row.forkedFromId, owner: source?.userId ? { id: source.userId, name: known.get(source.userId) ?? "Someone" } : null, seq: row.forkedSeq ?? 0 } : null,
+			status: row.status,
+			messages: row.nextSeq - 1,
+			lastActivityAt: (last?.at ?? row.createdAt).toISOString(),
+			createdAt: row.createdAt.toISOString(),
+		};
+	}
+
+	/**
+	 * The chats of the workspace (`containerId` null) or of a container that
+	 * anyone has written in, and the caller's own even when empty. Oldest first.
+	 */
+	async list(workspaceId: string, containerId: string | null, callerId: string): Promise<ChatSummary[]> {
+		const rows = await this.deps.db.select().from(chat).where(this.scopeWhere(workspaceId, containerId)).orderBy(asc(chat.createdAt), asc(chat.id));
+		const waiting = new Set((await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(this.scopeWhere(workspaceId, containerId))).map((r) => r.id));
+		const shown = rows.filter((r) => r.nextSeq > 1 || r.userId === callerId || waiting.has(r.id) || this.isRunning(r.id));
+		return Promise.all(shown.map((r) => this.summary(r)));
+	}
+
+	/** Tells everyone in the workspace a chat exists or changed hands, so their tabs follow. */
+	private announceChat(row: ChatRow): void {
+		void this.summary(row)
+			.then((summary) => this.deps.broker.publish(`ws:${row.workspaceId}`, "chat.created", summary))
+			.catch(() => {});
+	}
+
+	/**
+	 * Writing into someone else's chat: a new chat of the caller's own in the
+	 * same place, which quotes that chat's messages so far to the agent as
+	 * text. No agent session is shared: the new chat runs on the caller's
+	 * account and starts fresh.
+	 */
+	async fork(source: ChatRow, sender: UserRow): Promise<ChatRow> {
+		const { db } = this.deps;
+		const [made] = await db.insert(chat).values({ workspaceId: source.workspaceId, containerId: source.containerId, userId: sender.id, forkedFromId: source.id, forkedSeq: source.nextSeq - 1 }).returning();
+		const owner = source.userId ? ((await this.names([source.userId])).get(source.userId) ?? "someone") : "someone";
+		await this.post(made!, { role: "system", text: `Started from ${owner}'s chat. Its messages are given to the agent as text, not as a shared session.` });
+		const fresh = (await this.byId(made!.id))!;
+		this.announceChat(fresh);
+		return fresh;
+	}
+
+	/** The kind of turn the last agent reply in this chat came from, looking into the chat it was started from when it has none of its own. */
+	async lastAgentMode(row: ChatRow): Promise<TurnMode | null> {
+		const { db } = this.deps;
+		const last = async (chatId: string, upTo?: number) =>
+			(await db.select({ meta: chatMessage.meta }).from(chatMessage).where(and(eq(chatMessage.chatId, chatId), eq(chatMessage.role, "agent"), upTo !== undefined ? lte(chatMessage.seq, upTo) : undefined)).orderBy(desc(chatMessage.seq)).limit(1))[0];
+		const own = await last(row.id);
+		if (own) return own.meta.mode ?? "chat";
+		if (row.forkedFromId) return (await last(row.forkedFromId, row.forkedSeq ?? 0))?.meta.mode ?? null;
+		return null;
 	}
 
 	async byId(chatId: string): Promise<ChatRow | null> {
@@ -98,7 +221,7 @@ export class ChatEngine {
 		return this.live.has(chatId) || this.starting.has(chatId);
 	}
 
-	private publish(row: ChatRow, name: "chat.delta" | "chat.message" | "chat.status" | "chat.queue", payload: unknown): void {
+	private publish(row: ChatRow, name: "chat.delta" | "chat.message" | "chat.status" | "chat.queue" | "chat.created", payload: unknown): void {
 		this.deps.broker.publish(`ws:${row.workspaceId}`, name, payload);
 	}
 
@@ -157,7 +280,8 @@ export class ChatEngine {
 	async state(row: ChatRow): Promise<Chat> {
 		const fresh = (await this.byId(row.id)) ?? row;
 		const turn = this.live.get(row.id);
-		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, status: fresh.status, ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null };
+		const { owner, forkedFrom } = await this.summary(fresh);
+		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, forkedFrom, status: fresh.status, ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null };
 	}
 
 	/** Appends a message and tells everyone watching. */
@@ -179,7 +303,7 @@ export class ChatEngine {
 
 	private async setStatus(row: ChatRow, status: ChatStatus): Promise<void> {
 		await this.deps.db.update(chat).set({ status }).where(eq(chat.id, row.id));
-		this.publish(row, "chat.status", { chatId: row.id, containerId: row.containerId, status });
+		this.publish(row, "chat.status", { chatId: row.id, containerId: row.containerId, status, ...(status === "running" ? { mode: this.live.get(row.id)?.mode ?? null } : {}) });
 		for (const hook of this.statusChanged) await hook(row, status).catch((err) => console.error(JSON.stringify({ tag: "chat_status_hook_failed", error: String(err) })));
 	}
 
@@ -221,10 +345,15 @@ export class ChatEngine {
 	private async drain(chatId: string): Promise<void> {
 		if (this.isRunning(chatId)) return;
 		this.starting.add(chatId);
+		this.startingIn.set(chatId, null);
 		try {
-			const { db } = this.deps;
+			const { db, links } = this.deps;
 			const row = await this.byId(chatId);
 			if (!row) return;
+			this.startingIn.set(chatId, row.containerId);
+			// Messages wait for an offline runner rather than failing: `resume` runs them when it is back.
+			const [ws] = await db.select({ runnerId: workspace.runnerId, status: workspace.status }).from(workspace).where(eq(workspace.id, row.workspaceId));
+			if (!ws?.runnerId || ws.status !== "ready" || !links.isOnline(ws.runnerId)) return;
 			const [item] = await db.select().from(chatQueue).where(eq(chatQueue.chatId, chatId)).orderBy(asc(chatQueue.createdAt), asc(chatQueue.id)).limit(1);
 			if (!item) return;
 			await db.delete(chatQueue).where(eq(chatQueue.id, item.id));
@@ -234,6 +363,7 @@ export class ChatEngine {
 			console.error(JSON.stringify({ tag: "chat_drain_failed", chatId, error: String(err) }));
 		} finally {
 			this.starting.delete(chatId);
+			this.startingIn.delete(chatId);
 		}
 	}
 
@@ -273,7 +403,17 @@ export class ChatEngine {
 				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? slug : `repos/${slug}`)),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
 			}));
-			const earlier = (await db.select().from(chatMessage).where(and(eq(chatMessage.chatId, row.id), inArray(chatMessage.role, ["user", "agent"]))).orderBy(desc(chatMessage.seq)).limit(HISTORY_MESSAGES)).reverse();
+			let earlier = (await db.select().from(chatMessage).where(and(eq(chatMessage.chatId, row.id), inArray(chatMessage.role, ["user", "agent"]))).orderBy(desc(chatMessage.seq)).limit(HISTORY_MESSAGES)).reverse();
+			// A chat started from someone else's carries theirs as quoted text, before its own.
+			if (row.forkedFromId && earlier.length < HISTORY_MESSAGES) {
+				const quoted = await db
+					.select()
+					.from(chatMessage)
+					.where(and(eq(chatMessage.chatId, row.forkedFromId), inArray(chatMessage.role, ["user", "agent"]), lte(chatMessage.seq, row.forkedSeq ?? 0)))
+					.orderBy(desc(chatMessage.seq))
+					.limit(HISTORY_MESSAGES - earlier.length);
+				earlier = [...quoted.reverse(), ...earlier];
+			}
 			const names = await this.names(earlier.map((m) => m.userId));
 			const history = earlier.filter((m) => m.text.trim()).map((m) => ({ who: m.role === "agent" ? "Agent" : (names.get(m.userId ?? "") ?? "Someone"), text: m.text.length > HISTORY_CHARS ? `${m.text.slice(0, HISTORY_CHARS)}…` : m.text }));
 
@@ -294,10 +434,12 @@ export class ChatEngine {
 			await this.setStatus(row, "running");
 
 			const author = await githubUsers.author(sender);
+			// Another turn of the same account that just started may be refreshing its tokens: this one starts from those.
+			turn.agent = await agents.beginTurn(turn.turnId, sender.id, turn.agent);
 			const stream = await links.openStream(
 				ws.runnerId,
 				"agent.turn",
-				{ workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, author },
+				{ workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author },
 				{ timeoutMs: 60_000 },
 			);
 			turn.stream = stream;
@@ -368,7 +510,7 @@ export class ChatEngine {
 				return;
 			case "credentials":
 				// Tokens the CLI refreshed mid-turn: the next turn must start from these.
-				if (turn.agent?.accountId) await this.deps.agents.saveCredentials(turn.userId, turn.agent.accountId, event.bundle);
+				if (turn.agent) await this.deps.agents.takeTurnCredentials(turn.turnId, turn.agent, turn.userId, event.bundle);
 				return;
 			case "done":
 				return this.finish(turn, event.code, event.cancelled);
@@ -392,7 +534,8 @@ export class ChatEngine {
 			const error = cancelled ? null : (turn.error ?? (code !== 0 ? { message: `The agent exited with code ${code}.`, auth: false } : null));
 			if (turn.agent?.accountId) {
 				await agents.touch(turn.agent.accountId);
-				if (error?.auth) await agents.markExpired(turn.agent.accountId);
+				// Signed out, unless another turn refreshed the tokens while this one ran with the old ones.
+				if (error?.auth) await agents.rejected(turn.turnId, turn.agent, turn.userId);
 			}
 			for (const a of turn.activity) if (!a.done) Object.assign(a, { done: true, ok: false });
 
@@ -410,8 +553,14 @@ export class ChatEngine {
 			console.error(JSON.stringify({ tag: "turn_finish_failed", chatId: row.id, error: String(err) }));
 			this.live.delete(row.id);
 		}
+		agents.endTurn(turn.turnId);
 		// Whatever was sent in the meantime runs next.
 		setTimeout(() => void this.drain(row.id), 0);
+	}
+
+	/** Stops every chat of a workspace that is being archived. */
+	async closeWorkspace(workspaceId: string): Promise<void> {
+		for (const r of await this.deps.db.select({ id: chat.id }).from(chat).where(eq(chat.workspaceId, workspaceId))) await this.close(r.id);
 	}
 
 	/** Stops everything for a workspace or container that is going away. */

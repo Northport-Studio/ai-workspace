@@ -42,7 +42,7 @@
 		formBody?: string;
 		/** Form state: the suggestion is on its way. */
 		sending?: boolean;
-		/** Form state: why it was not sent. */
+		/** Why it did not work: the suggestion was not sent (form state), or an action failed (offer and connected states). */
 		error?: string | null;
 		onformtitle?: (value: string) => void;
 		onformbody?: (value: string) => void;
@@ -108,6 +108,7 @@
 		{#if state === "connected"}
 			<span class="flex items-center gap-[7px] text-[12px] font-medium text-green" role="status">{connectedText}</span>
 		{/if}
+		{#if error}<span class="text-[11.5px] leading-[1.45] text-red-text" role="alert" data-chat-action-error>{error}</span>{/if}
 		{#if actions.length > 0}
 			<div class="flex flex-wrap items-center justify-end gap-[8px]">
 				{#each actions as action (action.id)}

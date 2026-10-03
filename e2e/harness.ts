@@ -3,12 +3,14 @@
  * `apps/web/scripts/stack.ts`) plus a real browser. Tests are plain
  * `bun test` files; there is no database, Docker, GitHub or bucket to set up.
  *
- *   bun run build:web && bun run e2e
+ *   bun run build:web && bun run e2e:changed     (or `bun run e2e` for every file)
  *
- * `CHROMIUM_PATH` picks the browser binary when Playwright's own is not
- * installed. Screenshots of failures go to `test-results/e2e-failures/` (not tracked).
+ * The browser is Playwright's own Chromium (`bunx playwright install chromium`);
+ * `CHROMIUM_PATH` picks another binary instead. When a test fails, what each of its
+ * pages showed and logged, and what the API and runner logged, go to
+ * `test-results/e2e-failures/` (not tracked; CI keeps it as an artifact).
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, type BrowserContext, chromium, type Page } from "@playwright/test";
@@ -16,8 +18,97 @@ import type { Seeded } from "../apps/web/scripts/seed.ts";
 import { serveBuild } from "../apps/web/scripts/serve.ts";
 import { bootDemoStack, type DemoStack } from "../apps/web/scripts/stack.ts";
 
+// The stack runs in this process: its times are UTC like the browser's (below), on any machine.
+process.env.TZ = "UTC";
+
 const root = join(import.meta.dir, "..");
 const failures = join(root, "test-results", "e2e-failures");
+
+/**
+ * The browser binary to use: `CHROMIUM_PATH` (or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`) when set, else
+ * Playwright's own Chromium when it is installed, else nothing (and `launchBrowser` says how to get one).
+ * A runner box that opens a browser itself (the screenshot tool) needs this as a path.
+ */
+export function browserPath(): string | undefined {
+	const named = process.env.CHROMIUM_PATH || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+	if (named) return named;
+	try {
+		const own = chromium.executablePath();
+		return own && existsSync(own) ? own : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+async function launchBrowser(apiUrl: string): Promise<Browser> {
+	const named = process.env.CHROMIUM_PATH || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined;
+	if (named && !existsSync(named)) throw new Error(`CHROMIUM_PATH is ${named}, and there is no such file. Unset it to use Playwright's Chromium.`);
+	try {
+		// Without a path Playwright starts its own headless Chromium.
+		const browser = await chromium.launch({ executablePath: named, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars"] });
+		// Pages show dates and numbers in the browser's language and time zone: the same on every machine, whatever it is set to.
+		// Every page of every context (also those a test makes itself) has its console kept for a failure.
+		const newContext = browser.newContext.bind(browser);
+		browser.newContext = async (options = {}) => {
+			const context = await newContext({ locale: "en-US", timezoneId: "UTC", ...options });
+			context.on("page", (page) => recordPage(page, apiUrl));
+			return context;
+		};
+		return browser;
+	} catch (err) {
+		const first = String((err as Error).message ?? err).split("\n")[0];
+		throw new Error(`The browser did not start (${first}). Install Playwright's Chromium with \`bunx playwright install chromium\` (on Linux add \`--with-deps\` once for its system libraries), or set CHROMIUM_PATH to a Chromium binary.`);
+	}
+}
+
+// --- what the stack logged ---------------------------------------------------
+// The API and the runner run in this process and log JSON lines to the console. The latest lines are kept so a
+// failure can be written out with what the server side was doing at the time; they are still printed as before.
+const LOG_LINES = 4000;
+const stackLog: string[] = [];
+let consoleWrapped = false;
+function keepStackLog(): void {
+	if (consoleWrapped) return;
+	consoleWrapped = true;
+	for (const level of ["log", "info", "warn", "error", "debug"] as const) {
+		const original = console[level].bind(console);
+		console[level] = (...args: unknown[]) => {
+			stackLog.push(`${level === "log" ? "" : `[${level}] `}${args.map((a) => (typeof a === "string" ? a : Bun.inspect(a))).join(" ")}`);
+			if (stackLog.length > LOG_LINES) stackLog.splice(0, stackLog.length - LOG_LINES);
+			original(...args);
+		};
+	}
+}
+
+/** Every console line, uncaught error, failed request and failed API answer of a page, with its time, oldest first. */
+const pageLogs = new WeakMap<Page, string[]>();
+function recordPage(page: Page, apiUrl: string): void {
+	const lines: string[] = [];
+	pageLogs.set(page, lines);
+	const keep = (line: string) => {
+		lines.push(`${new Date().toISOString()} ${line}`);
+		if (lines.length > LOG_LINES) lines.splice(0, lines.length - LOG_LINES);
+	};
+	page.on("console", (msg) => {
+		const where = msg.location();
+		keep(`[${msg.type()}] ${msg.text()}${where?.url ? `  (${where.url.split("/").pop()}:${where.lineNumber})` : ""}`);
+	});
+	page.on("pageerror", (err) => keep(`[pageerror] ${err.stack ?? String(err)}`));
+	page.on("requestfailed", (req) => keep(`[requestfailed] ${req.method()} ${req.url()} ${req.failure()?.errorText ?? ""}`));
+	// An API call that failed, with the `{ error, code }` it answered: the console only says the status.
+	page.on("response", (res) => {
+		if (res.status() < 400 || !res.url().startsWith(apiUrl)) return;
+		const line = `[response] ${res.status()} ${res.request().method()} ${res.url().slice(apiUrl.length)}`;
+		void res
+			.text()
+			.then((body) => keep(`${line} ${body.slice(0, 500)}`))
+			.catch(() => keep(line));
+	});
+	page.on("crash", () => keep("[crash] the page crashed"));
+}
+
+/** The name of the test file that is running, for file names of what a failure leaves behind. */
+const testFile = () => (Bun.main.split("/").pop() ?? "e2e").replace(/\.test\.ts$/, "");
 
 export type Who = "alex" | "hannah" | "sam";
 
@@ -41,6 +132,20 @@ export interface E2E {
 }
 
 export async function startE2E(): Promise<E2E> {
+	keepStackLog();
+	stackLog.push(`--- ${testFile()}: the stack starts ---`);
+	try {
+		return await boot();
+	} catch (err) {
+		// Nothing ran yet, so no test writes this out: the server side's log says why the stack did not come up.
+		mkdirSync(failures, { recursive: true });
+		const file = join(failures, `${testFile()}-startup.log`);
+		await Bun.write(file, `${String((err as Error).stack ?? err)}\n\n--- stack log ---\n${stackLog.join("\n")}\n`);
+		throw err;
+	}
+}
+
+async function boot(): Promise<E2E> {
 	const built = join(root, "apps", "web", "build");
 	await buildFinished();
 	if (!existsSync(join(built, "200.html"))) throw new Error("No web build. Run `bun run build:web` first.");
@@ -55,7 +160,7 @@ export async function startE2E(): Promise<E2E> {
 	config.apiUrl = stack.apiUrl;
 	const { seeded } = stack;
 
-	const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars"] });
+	const browser = await launchBrowser(stack.apiUrl);
 	const errors: string[] = [];
 	const contexts: BrowserContext[] = [];
 
@@ -144,12 +249,20 @@ export async function until<T>(what: string, read: () => Promise<T> | T, good: (
 
 /**
  * Saves what each page looks like when a test fails. Use in `afterEach` or a catch.
+ * For every page: `<name>-<n>.png` (the picture), `<name>-<n>.console.txt` (its address, console lines,
+ * uncaught errors and failed requests); once per failure `<name>.stack.log` (the latest API and runner log lines).
  * A page that no longer answers (its script is stuck) cannot be pictured: for those the
  * JavaScript stack it is stuck in is written next to the pictures instead, as `<name>-<n>.hung.txt`.
  */
 export async function snapshotFailure(name: string, pages: Page[]): Promise<void> {
 	mkdirSync(failures, { recursive: true });
-	const base = join(failures, name.replace(/[^a-z0-9]+/gi, "-"));
+	const base = join(failures, `${testFile()}-${name}`.replace(/[^a-z0-9]+/gi, "-"));
+	await Bun.write(`${base}.stack.log`, `${stackLog.join("\n")}\n`);
+	for (const [i, page] of pages.entries()) {
+		const lines = pageLogs.get(page) ?? ["(this page was not opened through the harness: no console was recorded)"];
+		appendFileSync(`${base}-${i}.console.txt`, `${page.url()}\n\n${lines.join("\n")}\n`);
+	}
+	console.error(`e2e: what the failure left is in ${base}*`);
 	const within = <T>(ms: number, work: Promise<T>): Promise<T | "late"> => Promise.race([work, new Promise<"late">((r) => setTimeout(() => r("late"), ms))]);
 	await Promise.all(
 		pages.map(async (page, i) => {

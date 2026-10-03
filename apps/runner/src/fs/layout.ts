@@ -25,7 +25,7 @@ export const CONTAINER_DIRS = ["canvas", ".yard"] as const;
 export const USER_HOME_DIR = ".yard/userhome";
 
 /** What the workspace history repo tracks: an allowlist, so dotfiles and caches in `~` never get committed. */
-export const WORKSPACE_EXCLUDE = ["/*", "!/canvas", "!/uploads", "!/contexts", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", `/${USER_HOME_DIR}/`].join("\n");
+export const WORKSPACE_EXCLUDE = ["/*", "!/canvas", "!/uploads", "!/contexts", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/conflicts/", `/${USER_HOME_DIR}/`].join("\n");
 
 const REPO_SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 

@@ -1,0 +1,9 @@
+LoadState=loaded
+ActiveState=active
+SubState=running
+MainPID=91234
+ExecMainStartTimestamp=Sat 2026-10-03 09:58:12 UTC
+UnitFileState=enabled
+ExecMainStatus=0
+NRestarts=1
+Result=success

@@ -2,12 +2,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
-import type { AgentAccount, AgentLoginState, Chat, ChatMessage, Container, Notification } from "@yard/shared/contract";
+import type { AgentAccount, AgentLoginState, Chat, ChatMessage, ChatSummary, Container, Notification } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
 import { git, type TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
+
+const { bundleDigest } = (await import(join(import.meta.dir, "..", "..", "api", "src", "lib", "agents.ts"))) as typeof import("../../api/src/lib/agents.ts");
 
 let gh: FakeGithub;
 let stack: TestStack;
@@ -202,14 +204,17 @@ describe("the workspace chat", () => {
 	test("messages sent while the agent is busy wait in a queue; Stop ends the turn", async () => {
 		await say(alex, chatId, "@@say working\n@@sleep 20000\n@@say never");
 		await until(async () => !!(await chatOf(alex, chatId)).live?.text.includes("working"), 10_000, "streaming");
-		const queuedA = (await (await say(hannah, chatId, "@@say from hannah")).json()) as { id: string };
+		const queuedA = (await (await say(alex, chatId, "@@say first")).json()) as { id: string };
 		const queuedB = (await (await say(alex, chatId, "@@say second")).json()) as { id: string };
 		const busy = await chatOf(hannah, chatId);
 		expect(busy.status).toBe("running");
-		expect(busy.queue.map((q) => q.author.name)).toEqual(["Hannah Lee", "Alex K"]);
+		expect(busy.queue.map((q) => q.author.name)).toEqual(["Alex K", "Alex K"]);
+		// Someone else's chat is read, not written: that would share the owner's agent session.
+		const theirs = await say(hannah, chatId, "@@say from hannah");
+		expect([theirs.status, ((await theirs.json()) as { code: string }).code]).toEqual([409, "not_your_chat"]);
 		// People take back their own messages, not each other's.
 		expect((await hannah.request(`/v1/chats/${chatId}/queue/${queuedB.id}`, { method: "DELETE" })).status).toBe(404);
-		expect((await hannah.request(`/v1/chats/${chatId}/queue/${queuedA.id}`, { method: "DELETE" })).status).toBe(200);
+		expect((await alex.request(`/v1/chats/${chatId}/queue/${queuedA.id}`, { method: "DELETE" })).status).toBe(200);
 
 		const startedAt = Date.now();
 		expect(await alex.json<unknown>(`/v1/chats/${chatId}/cancel`, { method: "POST" })).toEqual({ stopped: true });
@@ -218,7 +223,7 @@ describe("the workspace chat", () => {
 		const agentReplies = after.messages.filter((m) => m.role === "agent").slice(-2);
 		expect(agentReplies[0]).toMatchObject({ text: "working", cancelled: true, error: null });
 		expect(agentReplies[1]!.text).toBe("second");
-		expect(after.messages.some((m) => m.text.includes("from hannah"))).toBe(false);
+		expect(after.messages.some((m) => m.text.includes("from hannah") || m.text === "@@say first")).toBe(false);
 	}, 90_000);
 
 	test("a question from the agent puts the chat in 'awaiting input'", async () => {
@@ -322,7 +327,7 @@ describe("containers", () => {
 		});
 		const workspaceNote = () => workspaceDoc<string>((doc) => fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(noteId))));
 		expect(await workspaceNote()).not.toContain("with Undo");
-		expect(await alex.json<unknown>(`/v1/containers/${first.id}/sync-back`, { json: { blockIds: [noteId] } })).toEqual({ copied: 1 });
+		expect(await alex.json<unknown>(`/v1/containers/${first.id}/sync-back`, { json: { blockIds: [noteId] } })).toEqual({ copied: 1, merged: 0, conflicts: [] });
 		await until(async () => (await workspaceNote()).includes("with Undo"), 5000, "the synced note");
 
 		await alex.json(`/v1/containers/${first.id}/links/${extra}`, { method: "DELETE" });
@@ -536,5 +541,214 @@ describe("containers", () => {
 		expect(after.status).toBe("error");
 		expect(lastAgent(after).error).toMatchObject({ auth: true });
 		expect((await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts[0]!.status).toBe("expired");
+	});
+});
+
+describe("one chat per person", () => {
+	test("each person has their own chat; others' are read, and writing into one starts your own that quotes it", async () => {
+		await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } });
+		const alexChat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const hannahChat = await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		expect(alexChat.owner).toEqual({ id: alex.id, name: "Alex K" });
+		expect(hannahChat).toMatchObject({ owner: { id: hannah.id, name: "Hannah Lee" }, forkedFrom: null, messages: [] });
+		expect(hannahChat.id).not.toBe(alexChat.id);
+		// Everyone's chats are listed for everyone; an empty one only for its owner.
+		const listed = (who: Person) => who.json<{ chats: ChatSummary[] }>(`/v1/workspaces/${wsId}/chats`).then((r) => r.chats);
+		expect((await listed(hannah)).map((c) => c.owner?.name)).toEqual(["Alex K", "Hannah Lee"]);
+		expect((await listed(alex)).map((c) => c.owner?.name)).toEqual(["Alex K"]);
+		expect((await chatOf(hannah, alexChat.id)).messages.length).toBeGreaterThan(0);
+
+		// Writing into Alex's chat: Hannah gets a chat of her own, run on her agent account, with his conversation as quoted text.
+		const prompts: string[] = [];
+		const links = stack.api.deps.links;
+		const open = links.openStream.bind(links);
+		links.openStream = ((runnerId, method, params, options) => {
+			if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
+			return open(runnerId, method, params, options);
+		}) as typeof links.openStream;
+		events.length = 0;
+		try {
+			const forked = await hannah.json<{ chat: Chat; item: { chatId: string } }>(`/v1/chats/${alexChat.id}/fork`, { json: { text: "@@say Picked up where Alex left off." } });
+			expect(forked.chat).toMatchObject({ owner: { id: hannah.id }, forkedFrom: { chatId: alexChat.id, owner: { id: alex.id, name: "Alex K" } } });
+			expect(forked.item.chatId).toBe(forked.chat.id);
+			const after = await settled(hannah, forked.chat.id);
+			expect(after.messages.map((m) => m.role)).toEqual(["system", "user", "agent"]);
+			expect(after.messages[0]!.text).toStartWith("Started from Alex K's chat.");
+			expect(lastAgent(after).text).toBe("Picked up where Alex left off.");
+			expect(prompts.at(-1)).toContain("Thanks.");
+			// Alex's chat is as it was, and the new chat is announced to everyone in the workspace.
+			expect((await chatOf(alex, alexChat.id)).messages.length).toBe(alexChat.messages.length);
+			expect(events.some((e) => e.name === "chat.created" && (e.payload as ChatSummary).id === forked.chat.id)).toBe(true);
+			// Her chat is now hers in the workspace; Alex sees it listed and cannot write in it either.
+			expect((await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id).toBe(forked.chat.id);
+			expect((await listed(alex)).map((c) => c.id)).toContain(forked.chat.id);
+			expect((await say(alex, forked.chat.id, "hi")).status).toBe(409);
+		} finally {
+			links.openStream = open;
+		}
+	}, 60_000);
+
+	test("in a project, the spec is drafted in its creator's chat and Start working runs in the chat of whoever presses it", async () => {
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Tag assets\n@@write spec.md\n# Tag assets\n\n- [ ] Tags show on cards\n@@end\n@@say Drafted." } });
+		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		const scoped = (who: Person) => who.json<Chat>(`/v1/workspaces/${wsId}/chat?container=${made.id}`);
+		expect((await scoped(alex)).id).toBe(made.chatId);
+		const hers = await scoped(hannah);
+		expect(hers.id).not.toBe(made.chatId);
+		await hannah.json(`/v1/containers/${made.id}/start`, { json: {} });
+		await until(async () => (await container(made.id)).status === "done", 30_000, "the work");
+		expect((await chatOf(hannah, hers.id)).messages.some((m) => m.role === "system" && m.text === "Hannah Lee started work on the spec.")).toBe(true);
+		expect((await chatOf(alex, made.chatId)).messages.some((m) => m.text.includes("started work"))).toBe(false);
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 90_000);
+});
+
+describe("work goes on with nobody watching", () => {
+	test("a turn runs to the end after the browser that started it goes away", async () => {
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const seen: HubEvent[] = [];
+		const socket = new HubSocket({ url: `${stack.url.replace("http", "ws")}/ws`, headers: { cookie: alex.cookie, origin: ORIGIN }, backoffMinMs: 50, pingEveryMs: 60_000 });
+		socket.start();
+		let ready = false;
+		socket.subscribe(`ws:${wsId}`, (e) => seen.push(e), { onReady: () => (ready = true) });
+		await until(() => ready, 5000, "subscribed");
+		await say(alex, chat.id, "@@say begin\n@@sleep 1500\n@@say end");
+		await until(() => seen.some((e) => e.name === "chat.delta"), 10_000, "the reply to start");
+		socket.stop();
+		const after = await settled(alex, chat.id);
+		expect(lastAgent(after)).toMatchObject({ text: "begin\n\nend", error: null, cancelled: false });
+	}, 30_000);
+
+	test("what was waiting when the API restarted runs once the runner is back, and a project cut off mid-setup carries on", async () => {
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		await say(alex, chat.id, "@@say long one\n@@sleep 20000");
+		await until(async () => !!(await chatOf(alex, chat.id)).live, 10_000, "the turn to start");
+		await say(alex, chat.id, "@@say ran after the restart");
+		const setup = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Slow setup\n@@sleep 3000\n@@write spec.md\n# Slow setup\n\n- [ ] Done\n@@end\n@@say Drafted." } });
+		await until(async () => (await container(setup.id)).agentState === "running", 20_000, "the spec draft to start");
+		// A real restart takes the old process with it. This one keeps running in the test, so its turn-end hooks are cut:
+		// it must not finish the turns it lost.
+		stack.api.deps.chats.turnEnded.length = 0;
+		await stack.restartApi();
+		await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner to reconnect");
+
+		await until(async () => (await chatOf(alex, chat.id)).messages.some((m) => m.role === "agent" && m.text === "ran after the restart"), 30_000, "the queued message to run");
+		await until(async () => (await container(setup.id)).status === "draft", 40_000, "the setup to carry on");
+		expect(await container(setup.id)).toMatchObject({ status: "draft", agentState: "idle", error: null });
+		await alex.json(`/v1/containers/${setup.id}?force=true`, { method: "DELETE" });
+	}, 120_000);
+});
+
+describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", () => {
+	let accountId: string;
+	const accounts = async () => (await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts;
+	const loginPhase = async (id: string) => (await alex.json<AgentLoginState>(`/v1/agent-accounts/${id}/login`)).phase;
+	const stored = async (id: string) => {
+		const found = await stack.api.deps.secrets.read("user", alex.id, `agent:${id}`);
+		return found.state === "ok" ? found.value : null;
+	};
+	const unpack = (bundle: string) => {
+		const tar = Bun.spawnSync(["tar", "-xzOf", "-", "./credentials.json"], { stdin: Buffer.from(bundle, "base64") });
+		return JSON.parse(tar.stdout.toString()) as { token: string; refreshedAt?: number };
+	};
+	const linkBack = () => until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner to reconnect");
+
+	test("signing in again after the account was signed out: the new sign-in is the one in use, and a message runs with it", async () => {
+		// From the test before: the account in use was refused by the provider.
+		const old = (await accounts()).find((a) => a.provider === "fake" && a.isActive)!;
+		expect(old.status).toBe("expired");
+		// The chat card signs in a new account beside it (as an older web app did).
+		const fresh = await alex.json<AgentAccount>("/v1/agent-accounts", { json: { provider: "fake" } });
+		await alex.json(`/v1/agent-accounts/${fresh.id}/login`, { json: {} });
+		await until(async () => (await loginPhase(fresh.id)) === "awaiting_code", 10_000, "the sign-in URL");
+		await alex.json(`/v1/agent-accounts/${fresh.id}/login/code`, { json: { code: "letmein" } });
+		await until(async () => (await loginPhase(fresh.id)) === "authorized", 10_000, "authorized");
+		const now = await accounts();
+		expect(now.find((a) => a.id === fresh.id)).toMatchObject({ status: "active", isActive: true });
+		expect(now.find((a) => a.id === old.id)).toMatchObject({ status: "expired", isActive: false });
+		// "Send it now" right after: the turn runs with the account just connected.
+		expect((await stack.api.deps.agents.resolve(alex.id, { provider: "fake" })).accountId).toBe(fresh.id);
+		accountId = fresh.id;
+	}, 60_000);
+
+	test("a sign-in survives the runner's link dropping before the code is pasted", async () => {
+		const mark = alexEvents.length;
+		await alex.json(`/v1/agent-accounts/${accountId}/login`, { json: {} });
+		await until(async () => (await loginPhase(accountId)) === "awaiting_code", 10_000, "the sign-in URL");
+		// The laptop sleeps, or the network blinks: the API loses the runner for a moment.
+		stack.api.deps.links.drop(runner.runnerId, "test: link blip");
+		// The code is pasted while the runner is still away.
+		expect((await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login/code`, { json: { code: "letmein" } })).phase).toBe("verifying");
+		await linkBack();
+		await until(async () => (await loginPhase(accountId)) === "authorized", 15_000, "authorized after the reconnect");
+		const phases = alexEvents.slice(mark).filter((e) => e.name === "agent.login").map((e) => (e.payload as AgentLoginState).phase);
+		expect(phases).not.toContain("error");
+		expect((await accounts()).find((a) => a.id === accountId)).toMatchObject({ status: "active", isActive: true });
+		expect(runner.test.runner.logins.size).toBe(0);
+	}, 60_000);
+
+	test("tokens a turn refreshes are stored even when the link drops before the turn ends", async () => {
+		const before = (await stored(accountId))!;
+		expect(unpack(before).refreshedAt).toBeUndefined();
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		await say(alex, chat.id, "@@signedin\n@@sleep 6000\n@@say done", { provider: "fake" });
+		// The CLI refreshes as it starts; the link drops while it is still working.
+		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");
+		await Bun.sleep(3500);
+		stack.api.deps.links.drop(runner.runnerId, "test: link blip mid-turn");
+		await linkBack();
+		await settled(alex, chat.id);
+		await until(async () => unpack((await stored(accountId))!).refreshedAt !== undefined, 10_000, "the refreshed tokens to be stored");
+		// The turn was cut off by the link, not refused: the account is still signed in.
+		expect((await accounts()).find((a) => a.id === accountId)!.status).toBe("active");
+	}, 60_000);
+
+	test("an older turn cannot overwrite a newer refresh, and its refusal does not sign the account out", async () => {
+		const { agents } = stack.api.deps;
+		const current = (await stored(accountId))!;
+		// Two turns started from the same bundle; the first one's refresh is stored.
+		const a = await agents.beginTurn("turn_a", alex.id, await agents.resolve(alex.id, { provider: "fake" }));
+		const refreshedByA = `${current}A`;
+		expect(await agents.returnCredentials(accountId, bundleDigest(current), refreshedByA, { userId: alex.id, turnId: "turn_a" })).toBe(true);
+		// The second was handed the bundle before A's refresh was stored (it raced A); its stale copy comes back later.
+		const b = { ...a, credentials: current };
+		expect(await agents.returnCredentials(accountId, bundleDigest(current), `${current}B`, { userId: alex.id })).toBe(false);
+		expect(await stored(accountId)).toBe(refreshedByA);
+		// Its CLI was refused with the spent refresh token: that is the race, not a signed-out account.
+		await agents.rejected("turn_b", b, alex.id);
+		expect((await accounts()).find((x) => x.id === accountId)!.status).toBe("active");
+		agents.endTurn("turn_a");
+		// Someone else's runner cannot hand credentials back for this account.
+		const malloryOrg = (await mallory.json<{ orgs: { id: string }[] }>("/v1/orgs")).orgs[0]!.id;
+		const theirs = await mallory.json<{ runner: { id: string } }>(`/v1/orgs/${malloryOrg}/runners`, { json: { name: "elsewhere" } });
+		await expect(agents.returnCredentials(accountId, bundleDigest(refreshedByA), "x", { runnerId: theirs.runner.id })).rejects.toThrow();
+		await stack.api.deps.secrets.put("user", alex.id, `agent:${accountId}`, current);
+	});
+
+	test("a second turn of the same account waits for the first one's refresh and starts from it", async () => {
+		const { agents } = stack.api.deps;
+		const current = (await stored(accountId))!;
+		const first = await agents.beginTurn("turn_1", alex.id, await agents.resolve(alex.id, { provider: "fake" }));
+		expect(first.credentials).toBe(current);
+		const second = agents.beginTurn("turn_2", alex.id, await agents.resolve(alex.id, { provider: "fake" }));
+		await Bun.sleep(100);
+		expect(await agents.returnCredentials(accountId, bundleDigest(current), `${current}1`, { userId: alex.id, turnId: "turn_1" })).toBe(true);
+		expect((await second).credentials).toBe(`${current}1`);
+		agents.endTurn("turn_1");
+		agents.endTurn("turn_2");
+		await stack.api.deps.secrets.put("user", alex.id, `agent:${accountId}`, current);
+	});
+
+	test("a sign-in this server cannot read (its master key changed) is refused but not marked signed out", async () => {
+		const secrets = stack.api.deps.secrets;
+		const read = secrets.read.bind(secrets);
+		secrets.read = async () => ({ state: "unreadable" as const });
+		try {
+			await expect(stack.api.deps.agents.resolve(alex.id, { provider: "fake" })).rejects.toThrow(/master key/);
+		} finally {
+			secrets.read = read;
+		}
+		expect((await accounts()).find((a) => a.id === accountId)!.status).toBe("active");
+		expect((await stack.api.deps.agents.resolve(alex.id, { provider: "fake" })).accountId).toBe(accountId);
 	});
 });

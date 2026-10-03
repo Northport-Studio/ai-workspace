@@ -1,7 +1,7 @@
 import type { ChatAction } from "@yard/shared/contract";
 import type { AgentTodo, ChatActivity, ChatContextRef } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
-import { boolean, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
@@ -107,7 +107,13 @@ export const containerRepo = pgTable(
 	(t) => [primaryKey({ columns: [t.containerId, t.repoId] })],
 );
 
-/** One conversation with an agent: the workspace's, or a container's. */
+/**
+ * One person's conversation with an agent, in the workspace or in a container.
+ * Every chat belongs to one person and runs on their agent account: providers
+ * do not allow one chat session to be shared. Anyone with access reads every
+ * chat; writing into someone else's starts a new chat of your own that quotes
+ * theirs (`forkedFromId`, up to and including message `forkedSeq`).
+ */
 export const chat = pgTable(
 	"chat",
 	{
@@ -116,11 +122,15 @@ export const chat = pgTable(
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
 		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		/** Whose chat this is. Null only for chats from before chats had owners, until boot assigns them one, or when the person was deleted. */
+		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+		forkedFromId: text("forked_from_id").references((): AnyPgColumn => chat.id, { onDelete: "set null" }),
+		forkedSeq: integer("forked_seq"),
 		status: text("status", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
 		nextSeq: integer("next_seq").notNull().default(1),
 		createdAt: createdAt(),
 	},
-	(t) => [unique("chat_scope").on(t.workspaceId, t.containerId).nullsNotDistinct()],
+	(t) => [index("chat_scope_idx").on(t.workspaceId, t.containerId, t.userId)],
 );
 
 export interface ChatMessageMeta {

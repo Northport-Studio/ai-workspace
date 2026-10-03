@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { RunnerCapabilities } from "../protocol/link.ts";
+import { RUNNER_NAME_PATTERN } from "../slug.ts";
 
 export const RunnerKind = z.enum(["official", "official-pro", "org"]);
 export type RunnerKind = z.infer<typeof RunnerKind>;
@@ -25,7 +26,7 @@ export const CreateRunnerBody = z
 			.string()
 			.trim()
 			.toLowerCase()
-			.regex(/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/, "Use lowercase letters, numbers and dashes"),
+			.regex(RUNNER_NAME_PATTERN, "Use lowercase letters, numbers and dashes"),
 	})
 	.meta({ id: "CreateRunnerBody" });
 
@@ -43,6 +44,14 @@ export const CreatedRunner = z
 		compose: z.object({ url: z.string(), file: z.string(), env: z.string() }),
 	})
 	.meta({ id: "CreatedRunner" });
+
+/** A new token for an existing runner. Like a new runner's, it is shown once; the old one stops working. */
+export const RotatedRunnerToken = CreatedRunner.extend({
+	/** The runner was online, saved the new token and stays connected: nothing to do on the machine. */
+	delivered: z.boolean(),
+	/** The runner reads its token from RUNNER_TOKEN (a compose deployment): it keeps working, but the variable should be updated when convenient. */
+	fromEnv: z.boolean(),
+}).meta({ id: "RotatedRunnerToken" });
 
 export const RunnerReleaseFile = z
 	.object({

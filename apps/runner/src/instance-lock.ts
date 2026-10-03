@@ -63,3 +63,50 @@ function readLock(file: string): string {
 		return "";
 	}
 }
+
+/**
+ * What the running runner says about itself, for `yard runner service status` and `yard runner start` in another
+ * terminal: how it was started and whether its link to the API is up. Written by the process that holds the lock;
+ * holds no secret.
+ */
+export interface RuntimeStatus {
+	pid: number;
+	startedAt: string;
+	version: string;
+	/** `launchd` / `systemd` when the background service started it; null in a terminal. */
+	service: "launchd" | "systemd" | null;
+	apiUrl: string | null;
+	connected: boolean;
+	runnerId: string | null;
+	/** When `connected` last changed. */
+	changedAt: string;
+}
+
+export const runtimeStatusPath = (dataDir: string) => join(dataDir, "runner.status.json");
+
+export function writeRuntimeStatus(dataDir: string, status: RuntimeStatus): void {
+	try {
+		writeFileAtomic(runtimeStatusPath(dataDir), `${JSON.stringify(status)}\n`, 0o644);
+	} catch {
+		// Only informational.
+	}
+}
+
+/** The running runner's own status; null when none runs, or it is an older runner that writes none. */
+export function readRuntimeStatus(dataDir: string): RuntimeStatus | null {
+	try {
+		const status = JSON.parse(readFileSync(runtimeStatusPath(dataDir), "utf8")) as RuntimeStatus;
+		return typeof status.pid === "number" && status.pid === runningInstance(dataDir) ? status : null;
+	} catch {
+		return null;
+	}
+}
+
+export function clearRuntimeStatus(dataDir: string): void {
+	try {
+		const status = JSON.parse(readFileSync(runtimeStatusPath(dataDir), "utf8")) as RuntimeStatus;
+		if (status.pid === process.pid) rmSync(runtimeStatusPath(dataDir), { force: true });
+	} catch {
+		// Nothing there.
+	}
+}

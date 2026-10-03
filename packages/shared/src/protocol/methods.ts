@@ -85,8 +85,54 @@ export type DocRef = z.infer<typeof DocRef>;
 export const BoxRef = z.object({ workspaceId: z.string(), container: z.string().optional() });
 export type BoxRef = z.infer<typeof BoxRef>;
 
+/** Who made one side of a conflict: a person, an agent, a project (its canvas or files), or something that changed the file on disk. */
+export const ConflictActor = z.object({
+	kind: z.enum(["person", "agent", "project", "disk"]),
+	name: z.string().max(200),
+	userId: z.string().optional(),
+	/** Project slug, for `project` (and an agent working in one). */
+	container: z.string().optional(),
+	containerId: z.string().optional(),
+});
+export type ConflictActor = z.infer<typeof ConflictActor>;
+
+/**
+ * Two writers changed one file from the same starting point and their
+ * changes could not be merged. `ours` is what is in the file now (it stays
+ * there until someone decides), `theirs` the version that arrived and is
+ * kept aside; `base` the version both started from, when it is known.
+ */
+export const ConflictRecord = z.object({
+	id: z.string(),
+	workspaceId: z.string(),
+	/** Where the file is: a project's slug, or null for the workspace. */
+	container: z.string().nullable(),
+	path: z.string(),
+	/** What people call it: a note's title. Null for files, which go by their name. */
+	title: z.string().max(200).nullable().optional(),
+	kind: z.enum(["text", "image", "binary"]),
+	/** What brought the other version: saving a file, "Take into workspace", copying files back, or the canvas and a file on disk. */
+	source: z.enum(["save", "sync-back", "transfer", "canvas"]),
+	/** The canvas block that shows the file (a note, an image), when there is one. */
+	blockId: z.string().nullable(),
+	ours: ConflictActor,
+	theirs: ConflictActor,
+	hasBase: z.boolean(),
+	createdAt: z.string(),
+});
+export type ConflictRecord = z.infer<typeof ConflictRecord>;
+
+/** How a conflict is settled: keep one side, keep both (the other one under a second name), or the merged text. */
+export const ConflictResolution = z.union([z.object({ pick: z.enum(["ours", "theirs", "both"]) }), z.object({ content: z.string().max(4 * 1024 * 1024) })]);
+export type ConflictResolution = z.infer<typeof ConflictResolution>;
+
+/** What a write that could have collided did: merged with the other writer's changes, or left a conflict. */
+const Reconciled = { merged: z.number().int().optional(), conflicts: z.array(ConflictRecord).optional() };
+
 export const runnerMethods = {
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
+	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
+	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
 
 	/** `gpu` records whether this workspace's boxes get the machine's GPU; changing it restarts them. */
 	"workspace.provision": defineMethod(
@@ -134,7 +180,14 @@ export const runnerMethods = {
 		z.object({ root: RootRef, path: z.string(), maxBytes: z.number().int().optional(), encoding: z.enum(["auto", "base64"]).default("auto") }),
 		z.object({ content: z.string(), encoding: z.enum(["utf8", "base64"]), size: z.number(), truncated: z.boolean() }),
 	),
-	"fs.write": defineMethod(z.object({ root: RootRef, path: z.string(), content: z.string(), encoding: z.enum(["utf8", "base64"]).default("utf8") }), z.object({ size: z.number() })),
+	/**
+	 * `base` is the text the writer started from. When the file changed since, the two edits are merged; when they
+	 * cannot be, the file is left as it is and the content is kept in a conflict (`conflicts`), so nothing is lost.
+	 */
+	"fs.write": defineMethod(
+		z.object({ root: RootRef, path: z.string(), content: z.string(), encoding: z.enum(["utf8", "base64"]).default("utf8"), base: z.string().optional(), actor: ConflictActor.optional() }),
+		z.object({ size: z.number(), ...Reconciled }),
+	),
 	"fs.mkdir": defineMethod(z.object({ root: RootRef, path: z.string() }), OkResult),
 	"fs.move": defineMethod(z.object({ root: RootRef, from: z.string(), to: z.string() }), OkResult),
 	"fs.remove": defineMethod(z.object({ root: RootRef, path: z.string() }), OkResult),
@@ -189,7 +242,15 @@ export const runnerMethods = {
 	/** What a web page says about itself (title, description, image), fetched inside the workspace's box. */
 	"link.preview": defineMethod(
 		z.object({ workspaceId: z.string(), url: z.string().max(2000) }),
-		z.object({ url: z.string(), title: z.string().nullable(), description: z.string().nullable(), image: z.string().nullable(), site: z.string().nullable() }),
+		z.object({
+			url: z.string(),
+			title: z.string().nullable(),
+			description: z.string().nullable(),
+			image: z.string().nullable(),
+			site: z.string().nullable(),
+			/** The page's headers let other sites show it in a frame. Missing from older runners. */
+			frameable: z.boolean().optional(),
+		}),
 	),
 
 	/** Creates a container: its directory, history repo, worktrees and box. */
@@ -230,7 +291,10 @@ export const runnerMethods = {
 		OkResult,
 	),
 	/** Copies (or moves) a file or directory between two roots of one workspace. `toPath` is where it lands; an existing name gets a suffix. */
-	"fs.transfer": defineMethod(z.object({ from: RootRef, fromPath: z.string(), to: RootRef, toDir: z.string(), move: z.boolean() }), z.object({ path: z.string(), files: z.number().int() })),
+	"fs.transfer": defineMethod(
+		z.object({ from: RootRef, fromPath: z.string(), to: RootRef, toDir: z.string(), move: z.boolean(), actor: ConflictActor.optional() }),
+		z.object({ path: z.string(), files: z.number().int(), ...Reconciled }),
+	),
 	"container.dropWorktrees": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), branch: z.string(), deleteBranch: z.boolean() })) }),
 		OkResult,
@@ -241,8 +305,23 @@ export const runnerMethods = {
 	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
 	"container.copyBlocks": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()) }),
-		z.object({ copied: z.number().int() }),
+		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional() }),
+		z.object({ copied: z.number().int(), ...Reconciled }),
+	),
+
+	/** Conflicts of a workspace that are still open, from the runner's own records. */
+	"conflict.list": defineMethod(z.object({ workspaceId: z.string() }), z.object({ conflicts: z.array(ConflictRecord) })),
+	/** A text conflict's three versions (`base` is null when it is not known), and the merge an agent proposed, if one did. */
+	"conflict.read": defineMethod(
+		z.object({ workspaceId: z.string(), id: z.string() }),
+		z.object({ conflict: ConflictRecord, base: z.string().nullable(), ours: z.string().nullable(), theirs: z.string().nullable(), proposal: z.string().nullable().optional() }),
+	),
+	/** One version of a conflict as bytes (base64), for pictures and other files. */
+	"conflict.blob": defineMethod(z.object({ workspaceId: z.string(), id: z.string(), side: z.enum(["base", "ours", "theirs"]) }), z.object({ content: z.string(), size: z.number() })),
+	/** Settles a conflict: writes the result, commits it to the history and forgets the kept versions. */
+	"conflict.resolve": defineMethod(
+		z.object({ workspaceId: z.string(), id: z.string(), resolution: ConflictResolution, author: GitAuthor }),
+		z.object({ path: z.string(), keptAs: z.string().nullable(), sha: z.string().nullable() }),
 	),
 	/**
 	 * Takes a screenshot inside a box: of a URL (headless Chromium), or of the
@@ -298,6 +377,8 @@ export const AgentTurnParams = z.object({
 	credentials: z.string().optional(),
 	/** Instead of `credentials`: the acting person's API key for this provider, handed to the CLI through its environment for this turn only. */
 	apiKey: z.string().optional(),
+	/** The agent account `credentials` belong to: tokens the CLI refreshes go back to it (`agent.credentials`), even if this stream is gone by then. */
+	accountId: z.string().optional(),
 	/** Who the agent's commits are attributed to. */
 	author: GitAuthor.optional(),
 });
@@ -306,8 +387,12 @@ export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 export const runnerStreams = {
 	/** Runs one agent turn inside the workspace's or container's box. Chunks out are `AgentEvent`s. */
 	"agent.turn": AgentTurnParams,
-	/** Signs an agent CLI in, inside a throwaway sandbox. Chunks out are `AgentLoginEvent`s. */
-	"agent.login": z.object({ loginId: z.string(), provider: z.enum(["claude", "codex", "cursor", "fake"]) }),
+	/**
+	 * Signs an agent CLI in, inside a throwaway sandbox. Chunks out are `AgentLoginEvent`s. The attempt outlives a
+	 * dropped link for a while: `resume` attaches a new stream to the attempt `loginId` (what it said so far is
+	 * repeated), and fails with an `error` event when the runner no longer has it.
+	 */
+	"agent.login": z.object({ loginId: z.string(), provider: z.enum(["claude", "codex", "cursor", "fake"]), resume: z.boolean().optional() }),
 	"pty.open": z.object({
 		workspaceId: z.string(),
 		container: z.string().optional(),
@@ -352,6 +437,15 @@ export const apiMethods = {
 		z.object({ workspaceId: z.string(), items: z.array(SignItem).max(500) }),
 		z.object({ urls: z.array(z.object({ path: z.string(), url: z.string() })), configured: z.boolean() }),
 	),
+	/**
+	 * Tokens an agent CLI refreshed during a turn, for the account the turn ran with. `from` is the SHA-256 (hex) of the
+	 * bundle the runner was handed (or last delivered): the API stores `bundle` only while that is still what it holds,
+	 * so an older turn can never overwrite a newer refresh. `saved` is false when it was not stored for that reason.
+	 */
+	"agent.credentials": defineMethod(
+		z.object({ accountId: z.string(), turnId: z.string().optional(), from: z.string().regex(/^[0-9a-f]{64}$/), bundle: z.string().min(1).max(8 * 1024 * 1024) }),
+		z.object({ saved: z.boolean() }),
+	),
 } as const;
 
 export type ApiMethod = keyof typeof apiMethods;
@@ -366,6 +460,9 @@ export const runnerEvents = {
 	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), update: z.string() }),
 	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), head: z.string() }),
 	"sync.done": z.object({ workspaceId: z.string(), at: z.string(), uploaded: z.number().int() }),
+	"conflict.opened": z.object({ workspaceId: z.string(), conflict: ConflictRecord }),
+	/** `resolution` is how it was settled, or `superseded` when a newer version of the same change replaced it. */
+	"conflict.resolved": z.object({ workspaceId: z.string(), id: z.string(), resolution: z.enum(["ours", "theirs", "both", "merged", "superseded"]), by: z.string().nullable() }),
 } as const;
 
 export type RunnerEvent = keyof typeof runnerEvents;

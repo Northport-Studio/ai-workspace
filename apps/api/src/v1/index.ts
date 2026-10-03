@@ -4,6 +4,7 @@ import { registerAgentAccountRoutes } from "./agent-accounts.ts";
 import { registerAuthRoutes } from "./auth.ts";
 import { registerChatRoutes } from "./chats.ts";
 import { registerContainerRoutes } from "./containers.ts";
+import { registerConflictRoutes } from "./conflicts.ts";
 import { registerNotificationRoutes } from "./notifications.ts";
 import { registerFeedbackRoutes } from "./feedback.ts";
 import { registerTwoFactorRoutes } from "./two-factor.ts";
@@ -38,6 +39,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerAgentAccountRoutes(v1, deps);
 	registerChatRoutes(v1, deps);
 	registerContainerRoutes(v1, deps);
+	registerConflictRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
 	registerFeedbackRoutes(v1, deps);
 	registerTwoFactorRoutes(v1, deps);

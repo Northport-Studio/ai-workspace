@@ -6,6 +6,7 @@ import { errorText } from "./nav.ts";
 
 export type Runner = components["schemas"]["Runner"];
 export type CreatedRunner = components["schemas"]["CreatedRunner"];
+export type RotatedRunnerToken = components["schemas"]["RotatedRunnerToken"];
 export type RunnerReleases = components["schemas"]["RunnerReleases"];
 export type RunnerReleaseFile = components["schemas"]["RunnerReleaseFile"];
 
@@ -133,6 +134,21 @@ export class RunnersState {
 			const created = await unwrap(api.POST("/v1/orgs/{org}/runners", { params: { path: { org } }, body: { name } }));
 			this.runners = [...this.runners, created.runner];
 			return created;
+		} catch (err) {
+			this.error = errorText(err);
+			return null;
+		}
+	}
+
+	/** A new token for one of the organization's runners; the old one stops working. The result is shown once. */
+	async rotateToken(id: string): Promise<RotatedRunnerToken | null> {
+		const org = this.orgId();
+		if (!org) return null;
+		this.error = null;
+		try {
+			const rotated = await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/rotate-token", { params: { path: { org, id } } }));
+			this.runners = this.runners.map((r) => (r.id === id ? rotated.runner : r));
+			return rotated;
 		} catch (err) {
 			this.error = errorText(err);
 			return null;

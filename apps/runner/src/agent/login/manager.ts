@@ -15,6 +15,34 @@ export interface LoginDeps {
 	chown(path: string): void;
 	enableFake: boolean;
 	timeScale?: number;
+	/** How long an attempt waits for the API to come back after its stream went away. */
+	detachedGraceMs?: number;
+}
+
+/** Where an attempt's events go: the stream the API has open on it. */
+export interface LoginSink {
+	emit(event: AgentLoginEvent): void;
+	end(): void;
+}
+
+/** A link blip (laptop sleep, reconnect) is far shorter than this; the API gives up sooner. */
+const DETACHED_GRACE_MS = 5 * 60_000;
+
+interface Attempt {
+	driver: LoginDriver | null;
+	sink: LoginSink | null;
+	/** What the attempt said while no stream was attached, repeated to the next one. */
+	missed: AgentLoginEvent[];
+	/** The last thing the page should show (the URL, or the device code), repeated to a stream that attaches later. */
+	shown: AgentLoginEvent | null;
+	/** The CLI is done: no more events from it. */
+	finished: boolean;
+	/** Its last event (authorized or error) is out or waiting in `missed`: only handing it over is left. */
+	done: boolean;
+	ended: boolean;
+	lastCode: string | null;
+	grace: ReturnType<typeof setTimeout> | null;
+	creds: TurnCredentials;
 }
 
 /**
@@ -22,51 +50,80 @@ export interface LoginDeps {
  * inside a sandbox box; on success the directory is packed up and handed to
  * the API, and removed here. Nothing about a person's agent account stays on
  * the runner.
+ *
+ * An attempt is not tied to the stream that started it: when the link drops
+ * (the laptop slept, the network blinked) the CLI keeps waiting for its code,
+ * and the API attaches again once the runner is back (`attach`). Only a
+ * `cancel`, the CLI ending, or a long silence ends it.
  */
 export class LoginManager {
-	private readonly active = new Map<string, { driver: LoginDriver; abandon(): void }>();
+	private readonly attempts = new Map<string, Attempt>();
 
 	constructor(private readonly deps: LoginDeps) {}
 
-	async start(loginId: string, provider: AgentProvider, emit: (event: AgentLoginEvent) => void, onEnd: () => void): Promise<void> {
+	private send(attempt: Attempt, event: AgentLoginEvent): void {
+		if (event.type === "url" || event.type === "device") attempt.shown = event;
+		if (attempt.sink) attempt.sink.emit(event);
+		else attempt.missed.push(event);
+	}
+
+	/** The attempt is over and its stream (if any) has everything: forget it. */
+	private close(loginId: string, attempt: Attempt): void {
+		if (attempt.ended) return;
+		attempt.ended = true;
+		if (attempt.grace) clearTimeout(attempt.grace);
+		attempt.creds.dispose();
+		if (this.attempts.get(loginId) === attempt) this.attempts.delete(loginId);
+		const sink = attempt.sink;
+		attempt.sink = null;
+		sink?.end();
+	}
+
+	async start(loginId: string, provider: AgentProvider, sink: LoginSink): Promise<void> {
 		if (provider === "fake" && !this.deps.enableFake) {
-			emit({ type: "error", message: "The fake agent is not enabled on this runner." });
-			return onEnd();
+			sink.emit({ type: "error", message: "The fake agent is not enabled on this runner." });
+			return sink.end();
 		}
+		// The same id again is the API starting over: the old attempt goes.
+		this.cancel(loginId);
 		const spec = await this.deps.sandbox();
 		const creds = new TurnCredentials(this.deps.driver, spec, `login-${loginId}`, this.deps.chown);
 		await creds.materialize();
-		let ended = false;
+		const attempt: Attempt = { driver: null, sink, missed: [], shown: null, finished: false, done: false, ended: false, lastCode: null, grace: null, creds };
+		this.attempts.set(loginId, attempt);
 
 		const ctx: LoginContext = {
 			driver: this.deps.driver,
 			spec,
 			credsBoxDir: creds.boxDir,
 			credsHostDir: join(spec.runDir, "creds", `login-${loginId}`),
-			emit,
+			emit: (event) => {
+				if (!attempt.finished) this.send(attempt, event);
+			},
 			timeScale: this.deps.timeScale ?? 1,
 			finish: (result) => {
-				if (ended) return;
-				ended = true;
-				this.active.delete(loginId);
+				if (attempt.finished) return;
+				attempt.finished = true;
 				void (async () => {
 					try {
-						if (!result.ok) return emit({ type: "error", message: result.message });
+						if (!result.ok) return this.send(attempt, { type: "error", message: result.message });
 						const collected = await creds.collect();
-						if (!collected) return emit({ type: "error", message: "Signed in, but the credentials could not be read back." });
-						emit({ type: "authorized", bundle: collected.bundle });
+						if (!collected) return this.send(attempt, { type: "error", message: "Signed in, but the credentials could not be read back." });
+						this.send(attempt, { type: "authorized", bundle: collected.bundle });
 					} catch (err) {
 						log.error("login_finish_failed", { loginId, error: String(err) });
-						emit({ type: "error", message: "The sign-in could not be completed." });
+						this.send(attempt, { type: "error", message: "The sign-in could not be completed." });
 					} finally {
 						creds.dispose();
-						onEnd();
+						attempt.done = true;
+						// Nobody is listening: the result waits (bounded by the grace) for the API to attach again.
+						if (attempt.sink) this.close(loginId, attempt);
 					}
 				})();
 			},
 		};
 
-		const driver =
+		attempt.driver =
 			provider === "claude"
 				? startClaudeLogin(ctx, { command: ["claude"], env: { CLAUDE_CONFIG_DIR: creds.boxDir }, credentialFile: ".credentials.json" })
 				: provider === "codex"
@@ -75,29 +132,64 @@ export class LoginManager {
 						? startCursorLogin(ctx)
 						: // The fake goes through the Claude driver on purpose: tests then exercise the real state machine.
 							startClaudeLogin(ctx, { command: ["bun", join(this.deps.driver.toolsDir, "fake-login.ts")], env: { FAKE_AGENT_CREDS: creds.boxDir }, credentialFile: "credentials.json" });
-		this.active.set(loginId, {
-			driver,
-			abandon: () => {
-				if (ended) return;
-				ended = true;
-				driver.kill();
-				creds.dispose();
-				onEnd();
-			},
-		});
 	}
 
+	/**
+	 * A new stream for an attempt whose old one went away. It is told what it missed (or, when nothing was missed,
+	 * what is on the page), then follows the attempt. False when this runner does not have the attempt (it restarted,
+	 * or the attempt ended and nobody came for its result in time).
+	 */
+	attach(loginId: string, sink: LoginSink): boolean {
+		const attempt = this.attempts.get(loginId);
+		if (!attempt || attempt.ended) return false;
+		if (attempt.grace) clearTimeout(attempt.grace);
+		attempt.grace = null;
+		const previous = attempt.sink;
+		attempt.sink = sink;
+		previous?.end();
+		const missed = attempt.missed.splice(0);
+		if (!missed.some((e) => e.type === "url" || e.type === "device") && attempt.shown) sink.emit(attempt.shown);
+		for (const event of missed) sink.emit(event);
+		if (attempt.done) this.close(loginId, attempt);
+		return true;
+	}
+
+	/** The stream went away without a cancel (the link dropped): the attempt keeps going and waits to be attached again. */
+	detach(loginId: string, sink: LoginSink): void {
+		const attempt = this.attempts.get(loginId);
+		if (!attempt || attempt.sink !== sink) return;
+		attempt.sink = null;
+		if (attempt.grace) clearTimeout(attempt.grace);
+		attempt.grace = setTimeout(() => {
+			log.info("login_abandoned", { loginId, note: "the API did not come back for this sign-in" });
+			this.cancel(loginId);
+		}, this.deps.detachedGraceMs ?? DETACHED_GRACE_MS);
+		attempt.grace.unref?.();
+	}
+
+	/** Types the code in. The same code again is ignored: the API repeats it on a new stream in case it was lost. */
 	submitCode(loginId: string, code: string): void {
-		this.active.get(loginId)?.driver.submitCode(code);
+		const attempt = this.attempts.get(loginId);
+		if (!attempt || attempt.lastCode === code) return;
+		attempt.lastCode = code;
+		attempt.driver?.submitCode(code);
 	}
 
 	/** Stops an attempt and removes whatever it had written. */
 	cancel(loginId: string): void {
-		this.active.get(loginId)?.abandon();
-		this.active.delete(loginId);
+		const attempt = this.attempts.get(loginId);
+		if (!attempt) return;
+		attempt.finished = true;
+		attempt.driver?.kill();
+		this.close(loginId, attempt);
+	}
+
+	/** Attempts this runner has, for tests and diagnostics. */
+	get size(): number {
+		return this.attempts.size;
 	}
 
 	stop(): void {
-		for (const [id] of this.active) this.cancel(id);
+		for (const id of [...this.attempts.keys()]) this.cancel(id);
 	}
 }

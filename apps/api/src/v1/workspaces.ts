@@ -204,6 +204,8 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
 		const ws = scope.workspace;
 		if (ws.status === "archived") return c.json(await workspaces.toDto(ws, scope.role), 200);
+		// Agents at work stop first, so their turns end cleanly rather than by losing their box.
+		await deps.chats.closeWorkspace(ws.id);
 		// With the runner online it uploads a final copy and frees the machine; offline, the runtime is cleaned up when it reconnects.
 		if (ws.runnerId && links.isOnline(ws.runnerId)) {
 			await links.call(ws.runnerId, "workspace.archive", { workspaceId: ws.id }, { timeoutMs: 10 * 60_000 }).catch((err) => {

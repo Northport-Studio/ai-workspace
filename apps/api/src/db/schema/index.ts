@@ -7,3 +7,4 @@ export * from "./storage.ts";
 export * from "./workspace.ts";
 export * from "./github.ts";
 export * from "./agent.ts";
+export * from "./conflict.ts";

@@ -138,11 +138,36 @@ export const ChatLive = z
 	.meta({ id: "ChatLive" });
 export type ChatLive = z.infer<typeof ChatLive>;
 
+const ChatPerson = z.object({ id: z.string(), name: z.string() });
+
+/** Where a chat was started from: someone else's chat, quoted up to and including message `seq`. */
+export const ChatFork = z.object({ chatId: z.string(), owner: ChatPerson.nullable(), seq: z.number().int() }).meta({ id: "ChatFork" });
+
+/** One person's chat, as the tabs above the chat list it. */
+export const ChatSummary = z
+	.object({
+		id: z.string(),
+		workspaceId: z.string(),
+		containerId: z.string().nullable(),
+		/** Whose chat it is: only they write in it. Null when that person's account is gone. */
+		owner: ChatPerson.nullable(),
+		forkedFrom: ChatFork.nullable(),
+		status: ChatStatus,
+		/** How many messages it has. */
+		messages: z.number().int(),
+		lastActivityAt: z.string(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "ChatSummary" });
+export type ChatSummary = z.infer<typeof ChatSummary>;
+
 export const Chat = z
 	.object({
 		id: z.string(),
 		workspaceId: z.string(),
 		containerId: z.string().nullable(),
+		owner: ChatPerson.nullable(),
+		forkedFrom: ChatFork.nullable(),
 		status: ChatStatus,
 		messages: z.array(ChatMessage),
 		/** True when older messages exist. */

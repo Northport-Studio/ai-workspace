@@ -1,7 +1,8 @@
 import { isValidContainerSlug } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { RootRef, WorkspaceAccount } from "@yard/shared/protocol";
+import type { AgentLoginEvent } from "@yard/shared/contract";
+import type { ConflictActor, ConflictRecord, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
@@ -9,18 +10,24 @@ import { BoxManager } from "./box/manager.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { LoginManager } from "./agent/login/manager.ts";
+import { CredentialReturns } from "./agent/returns.ts";
 import { TurnRunner } from "./agent/turn.ts";
 import { closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, restoreWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
+import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
+import { decide, digest } from "./conflicts/reconcile.ts";
+import { ConflictStore } from "./conflicts/store.ts";
 import { DocStore } from "./doc/store.ts";
 import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot } from "./fs/jail.ts";
+import { safeRead } from "./fs/safe.ts";
 import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot, USER_HOME_DIR } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { Link, nullChannel } from "./link.ts";
-import { log } from "./log.ts";
+import { log, redact } from "./log.ts";
+import { saveRotatedToken } from "./persist.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
@@ -56,8 +63,11 @@ export class Runner {
 	readonly ptys = new PtyRegistry();
 	readonly sync: SyncEngine;
 	readonly docs: DocStore;
+	readonly conflicts: ConflictStore;
 	readonly turns: TurnRunner;
 	readonly logins: LoginManager;
+	/** Refreshed agent credentials on their way back to the API (they wait here while the link is down). */
+	readonly credentialReturns = new CredentialReturns(() => this.api);
 	link: Link | null = null;
 	/** How handlers reach the API. A no-op until the link is up. */
 	api: ApiChannel = nullChannel;
@@ -123,13 +133,43 @@ export class Runner {
 			emitDirty: (ref, changes, blocks) => this.api.emit("canvas.dirty", { ...ref, changes, blocks }),
 			emitHistory: (ref, head) => this.api.emit("history.changed", { ...ref, head }),
 			touched: (account) => this.sync.schedule(account),
+			conflict: (ref, account, input) =>
+				void this.conflicts
+					.create({
+						account,
+						container: ref.container,
+						path: input.path,
+						kind: "text",
+						source: "canvas",
+						blockId: input.blockId,
+						ours: { kind: "person", name: input.author.name === YARD_AUTHOR.name ? "The canvas" : input.author.name },
+						theirs: this.diskActor(ref.workspaceId, ref.container),
+						base: input.base,
+						oursData: input.ours,
+						theirsData: input.theirs,
+						key: `canvas:${ref.container ?? ""}:${input.path}`,
+					})
+					.catch((err) => log.warn("conflict_record_failed", { path: input.path, error: String(err) })),
 			timings: options.docTimings,
+		});
+		this.conflicts = new ConflictStore({
+			emitOpened: (conflict) => this.api.emit("conflict.opened", { workspaceId: conflict.workspaceId, conflict }),
+			emitResolved: (workspaceId, id, resolution, by) => this.api.emit("conflict.resolved", { workspaceId, id, resolution, by }),
+			chown: (path, account) => this.accounts.chownTree(path, account),
+			flush: (ref) => this.docs.rescan(ref),
+			// The canvas takes in what was written (a note) before the change is committed with everything else unsaved.
+			commit: async (ref, message, author) => {
+				await this.docs.rescan(ref);
+				return this.docs.save(ref, message, author);
+			},
+			changed: (account, container, paths) => this.changed(account, container ? { workspaceId: account.workspaceId, scope: "container", container } : { workspaceId: account.workspaceId, scope: "workspace" }, paths),
 		});
 		this.turns = new TurnRunner({
 			driver: this.driver,
 			chown: (path) => this.chownAsRoot(path),
 			concurrency: config.agentConcurrency,
 			enableFake: config.enableFakeAgent,
+			returnCredentials: (accountId, from, bundle, turnId) => this.credentialReturns.deliver(accountId, from, bundle, turnId),
 		});
 		this.logins = new LoginManager({
 			driver: this.driver,
@@ -181,7 +221,20 @@ export class Runner {
 			owner: (a) => this.owner(a),
 			chown: (path, a) => this.accounts.chownTree(path, a),
 			trashDir: paths(this.config).trash,
+			conflicts: this.conflicts,
 		};
+	}
+
+	/** Who last saved a file through the API, and what they saved: the other side of a later conflict, while it is still theirs. Forgotten on restart. */
+	private readonly lastWriters = new Map<string, { actor: ConflictActor; digest: string }>();
+
+	/** Agent turns running now, by `<workspace>:<container slug>`: who else changed a file on disk. */
+	private readonly turnsIn = new Map<string, number>();
+
+	/** Who changed a file on disk in this workspace or project, as well as can be told: its agent when a turn is running. */
+	diskActor(workspaceId: string, container: string | null): ConflictActor {
+		const busy = (this.turnsIn.get(`${workspaceId}:${container ?? ""}`) ?? 0) > 0;
+		return busy ? { kind: "agent", name: "Agent", ...(container ? { container } : {}) } : { kind: "disk", name: "A change on disk", ...(container ? { container } : {}) };
 	}
 
 	/** The running box a canvas document's git commands execute in. */
@@ -206,6 +259,15 @@ export class Runner {
 		const r = this.registry;
 
 		r.method("runner.info", () => this.capabilities());
+		// Saved before answering: the API revokes the old token as soon as this returns.
+		r.method("runner.rotateToken", (p) => {
+			redact(p.token);
+			saveRotatedToken(this.config.dataDir, this.link?.token ?? this.config.token, p.token);
+			this.config.token = p.token;
+			this.link?.setToken(p.token);
+			log.info("token_rotated", { note: "saved the new runner token; the old one stops working now" });
+			return { ok: true as const, fromEnv: this.config.tokenFromEnv === true };
+		});
 
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
 		// The sign-in sandbox has an account too, but it is not a workspace.
@@ -234,9 +296,50 @@ export class Runner {
 			return { exists: !!entry, entry };
 		});
 		r.method("fs.read", (p) => readFile(this.located(p.root).root, p.path, p.maxBytes, p.encoding === "base64"));
-		r.method("fs.write", (p) => {
+		r.method("fs.write", async (p) => {
 			const { account, root } = this.located(p.root);
+			const writerKey = `${p.root.workspaceId}:${p.root.scope}:${p.root.container ?? ""}:${p.root.repo ?? ""}:${p.path}`;
+			// Only recent saves matter; the oldest are let go.
+			if (this.lastWriters.size > 5000) for (const key of [...this.lastWriters.keys()].slice(0, 1000)) this.lastWriters.delete(key);
+			// Written from a known starting point (an editor that loaded the file): merged with whatever changed it since.
+			if (p.base !== undefined && p.encoding === "utf8") {
+				const incoming = Buffer.from(p.content, "utf8");
+				const current = safeRead(root, p.path, 64 * 1024 * 1024);
+				const outcome = decide(p.path, Buffer.from(p.base, "utf8"), current, incoming);
+				if (outcome.action === "keep") return { size: current?.length ?? 0, merged: 0 };
+				if (outcome.action === "conflict" && current) {
+					const written = this.lastWriters.get(writerKey);
+					const container = p.root.scope === "container" ? (p.root.container ?? null) : null;
+					const at = p.root.scope === "workspace" || p.root.scope === "container" ? container : null;
+					// Conflicts are kept for a workspace's or a project's own files; a worktree's file has git for that.
+					if (at !== null || p.root.scope === "workspace") {
+						const record = await this.conflicts.create({
+							account,
+							container: at,
+							path: p.path,
+							kind: outcome.kind,
+							source: "save",
+							blockId: this.docs.blockAt({ workspaceId: account.workspaceId, container: at }, p.path),
+							// Whoever saved what is there now, if it is still exactly what they saved; else whatever changed it on disk.
+							ours: written && written.digest === digest(current) ? written.actor : this.diskActor(account.workspaceId, at),
+							theirs: p.actor ?? { kind: "person", name: "Someone" },
+							base: p.base,
+							oursData: current,
+							theirsData: incoming,
+							key: `save:${at ?? ""}:${p.path}:${p.actor?.userId ?? ""}`,
+						});
+						return { size: 0, merged: 0, conflicts: [record] };
+					}
+				}
+				if (outcome.action === "write") {
+					const result = writeFile(root, p.path, outcome.data.toString("utf8"), "utf8", this.owner(account));
+					if (p.actor) this.lastWriters.set(writerKey, { actor: p.actor, digest: digest(outcome.data) });
+					this.changed(account, p.root, [p.path]);
+					return { ...result, merged: outcome.merged ? 1 : 0 };
+				}
+			}
 			const result = writeFile(root, p.path, p.content, p.encoding, this.owner(account));
+			if (p.actor) this.lastWriters.set(writerKey, { actor: p.actor, digest: digest(Buffer.from(p.content, p.encoding)) });
 			this.changed(account, p.root, [p.path]);
 			return result;
 		});
@@ -251,15 +354,27 @@ export class Runner {
 			this.changed(account, p.root, [p.from, p.to]);
 			return { ok: true as const };
 		});
-		r.method("fs.transfer", (p) => {
+		r.method("fs.transfer", async (p) => {
 			if (p.from.workspaceId !== p.to.workspaceId) throw new RpcError("invalid_params", "both ends must be in one workspace");
 			const from = this.located(p.from);
 			const to = this.located(p.to);
+			const back = await this.transferBack(p.from, p.fromPath, p.to, p.toDir, p.move, p.actor);
+			if (back) return back;
 			const result = transferPath(from.root, p.fromPath, to.root, p.toDir, { move: p.move, owner: this.owner(to.account) });
 			this.changed(to.account, p.to, [result.path]);
 			if (p.move) this.changed(from.account, p.from, [p.fromPath]);
+			// A workspace file copied into a project: where it came from and what it was, so bringing it back can merge.
+			if (p.from.scope === "workspace" && p.to.scope === "container" && p.to.container && result.files === 1) {
+				const data = safeRead(to.root, result.path, 64 * 1024 * 1024);
+				if (data) recordOrigin(to.root, result.path, p.fromPath, data, (abs) => this.accounts.chownTree(abs, to.account));
+			}
 			return result;
 		});
+		r.method("conflict.list", (p) => ({ conflicts: this.conflicts.list(this.account(p.workspaceId)) }));
+		r.method("conflict.read", (p) => this.conflicts.read(this.account(p.workspaceId), p.id));
+		r.method("conflict.blob", (p) => this.conflicts.readBlob(this.account(p.workspaceId), p.id, p.side));
+		r.method("conflict.resolve", (p) => this.conflicts.resolve(this.account(p.workspaceId), p.id, p.resolution, p.author));
+
 		r.method("fs.remove", (p) => {
 			const { account, root } = this.located(p.root);
 			removePath(root, p.path);
@@ -304,7 +419,7 @@ export class Runner {
 			// for that either. Clones and worktrees are listed by git, which knows what they ignore.
 			if (p.root.scope === "workspace" || p.root.scope === "container") {
 				const root = resolveRoot(this.account(p.root.workspaceId), p.root);
-				return listFiles(root, { skip: [".yard/docs", ".yard/run", ".yard/snapshot.json", USER_HOME_DIR, ...(p.root.scope === "workspace" ? ["repos", ARCHIVED_DIR] : [])] });
+				return listFiles(root, { skip: [".yard/docs", ".yard/run", ".yard/snapshot.json", ".yard/conflicts", ".yard/bases", USER_HOME_DIR, ...(p.root.scope === "workspace" ? ["repos", ARCHIVED_DIR] : [])] });
 			}
 			const { root, spec } = await this.rooted(p.root);
 			return this.gitOps.files(spec, root);
@@ -543,7 +658,10 @@ export class Runner {
 			await removeContainer(this.containerDeps(), account, p);
 			return { ok: true as const };
 		});
-		r.method("container.copyBlocks", async (p) => ({ copied: await copyBlocks(this.containerDeps(), this.account(p.workspaceId), p.slug, p.direction, p.blockIds) }));
+		r.method("container.copyBlocks", async (p) => {
+			const result = await copyBlocks(this.containerDeps(), this.account(p.workspaceId), p.slug, p.direction, p.blockIds, p.actor);
+			return { copied: result.copied, merged: result.merged, conflicts: result.conflicts };
+		});
 		r.method("container.status", (p) => containerStatus(this.containerDeps(), this.account(p.workspaceId), p.slug, p.repos));
 
 		r.method("screen.capture", async (p) => {
@@ -579,6 +697,14 @@ export class Runner {
 			this.runOwners.set(spec.runDir, account);
 			const release = this.boxes.hold(spec.id);
 			const ref = { workspaceId: p.workspaceId, container };
+			const turnKey = `${p.workspaceId}:${container ?? ""}`;
+			this.turnsIn.set(turnKey, (this.turnsIn.get(turnKey) ?? 0) + 1);
+			let counted = true;
+			const uncount = () => {
+				if (!counted) return;
+				counted = false;
+				this.turnsIn.set(turnKey, Math.max(0, (this.turnsIn.get(turnKey) ?? 1) - 1));
+			};
 			const cancel = this.turns.run(spec, spec.workdir, p, (event) => {
 				stream.write(event);
 				if (event.type !== "done") return;
@@ -588,6 +714,7 @@ export class Runner {
 					.rescan(ref)
 					.catch(() => {})
 					.then(() => {
+						uncount();
 						this.api.emit("git.changed", { workspaceId: p.workspaceId, container, repo: null });
 						this.sync.schedule(account);
 						stream.end(event.code);
@@ -597,24 +724,33 @@ export class Runner {
 				if ((chunk as { type?: string }).type === "cancel") cancel();
 			});
 			// The API went away mid-turn: stop the agent rather than let it run unobserved.
-			stream.onEnd(cancel);
+			stream.onEnd(() => {
+				uncount();
+				cancel();
+			});
 		});
 
 		r.stream("agent.login", async (p, stream) => {
-			const sandbox = await this.boxes.ensure(this.boxes.spec(await this.accounts.ensureWorkspace({ workspaceId: "ws_agentlogin", orgId: "org_agentlogin" }), null));
-			this.runOwners.set(sandbox.runDir, this.account("ws_agentlogin"));
-			await this.logins.start(
-				p.loginId,
-				p.provider,
-				(event) => stream.write(event),
-				() => stream.end(0),
-			);
+			const sink = { emit: (event: AgentLoginEvent) => stream.write(event), end: () => stream.end(0) };
+			if (p.resume) {
+				// The API is back after a dropped link: the attempt it started is still waiting here, unless this runner restarted.
+				if (!this.logins.attach(p.loginId, sink)) {
+					stream.write({ type: "error", message: "The runner restarted during the sign-in. Start again." } satisfies AgentLoginEvent);
+					stream.end(0);
+					return;
+				}
+			} else {
+				const sandbox = await this.boxes.ensure(this.boxes.spec(await this.accounts.ensureWorkspace({ workspaceId: "ws_agentlogin", orgId: "org_agentlogin" }), null));
+				this.runOwners.set(sandbox.runDir, this.account("ws_agentlogin"));
+				await this.logins.start(p.loginId, p.provider, sink);
+			}
 			stream.onData((chunk) => {
 				const c = chunk as { type?: string; code?: unknown };
 				if (c.type === "code" && typeof c.code === "string") this.logins.submitCode(p.loginId, c.code);
 				else if (c.type === "cancel") this.logins.cancel(p.loginId);
 			});
-			stream.onEnd(() => this.logins.cancel(p.loginId));
+			// Not a cancel: the link dropped. The CLI keeps waiting for its code until the API attaches again.
+			stream.onEnd(() => this.logins.detach(p.loginId, sink));
 		});
 
 		r.stream("workspace.export", async (p, stream) => {
@@ -658,6 +794,64 @@ export class Runner {
 		});
 	}
 
+	/**
+	 * A project's file that was copied in from the workspace, copied (or moved) back into the folder it came from:
+	 * it goes back to its own name, merged with what the workspace did to it meanwhile, instead of landing beside
+	 * it as a numbered copy. What cannot be merged is kept as a conflict. Null when this is not such a transfer.
+	 */
+	private async transferBack(fromRef: RootRef, fromPath: string, toRef: RootRef, toDir: string, move: boolean, actor?: ConflictActor): Promise<{ path: string; files: number; merged: number; conflicts: ConflictRecord[] } | null> {
+		if (fromRef.scope !== "container" || !fromRef.container || toRef.scope !== "workspace") return null;
+		const slug = fromRef.container;
+		const from = this.located(fromRef);
+		const to = this.located(toRef);
+		const source = fromPath.replace(/^\/+|\/+$/g, "");
+		const origin = originOf(from.root, source);
+		if (!origin) return null;
+		const dir = toDir.replace(/^\/+|\/+$/g, "");
+		if (dir !== (origin.path.includes("/") ? origin.path.slice(0, origin.path.lastIndexOf("/")) : "")) return null;
+		const incoming = safeRead(from.root, source, 64 * 1024 * 1024);
+		if (!incoming) return null;
+		const current = safeRead(to.root, origin.path, 64 * 1024 * 1024);
+		const outcome = decide(origin.path, origin.base, current, incoming);
+		if (outcome.action === "unknown") return null;
+		const chown = (abs: string) => this.accounts.chownTree(abs, to.account);
+		const conflicts: ConflictRecord[] = [];
+		let merged = 0;
+		if (outcome.action === "conflict" && current) {
+			conflicts.push(
+				await this.conflicts.create({
+					account: to.account,
+					container: null,
+					path: origin.path,
+					kind: outcome.kind,
+					source: "transfer",
+					blockId: this.docs.blockAt({ workspaceId: to.account.workspaceId, container: null }, origin.path),
+					ours: { kind: "person", name: "The workspace" },
+					theirs: actor ?? { kind: "project", name: slug, container: slug },
+					base: origin.base,
+					oursData: current,
+					theirsData: incoming,
+					key: `transfer:${slug}:${origin.path}`,
+					followUp: { originBase: { container: slug, path: source } },
+				}),
+			);
+		} else {
+			if (outcome.action === "write") {
+				writeFile(to.root, origin.path, outcome.data.toString("base64"), "base64", this.owner(to.account));
+				if (outcome.merged) merged++;
+			}
+			// The two agree now: what the project changes next is measured from here.
+			updateOriginBase(from.root, source, incoming, chown);
+		}
+		if (move) {
+			removePath(from.root, source);
+			if (conflicts.length === 0) forgetOrigin(from.root, source, chown);
+			this.changed(from.account, fromRef, [source]);
+		}
+		this.changed(to.account, toRef, [origin.path]);
+		return { path: origin.path, files: 1, merged, conflicts };
+	}
+
 	/** Files changed: tell the API and schedule a bucket sync. */
 	changed(account: WorkspaceAccount, ref: RootRef, relPaths: string[]): void {
 		this.api.emit("fs.changed", { workspaceId: account.workspaceId, container: ref.container ?? null, paths: relPaths });
@@ -692,19 +886,23 @@ export class Runner {
 	}
 
 	/** Connects to the API and serves until stopped. */
-	connect(apiUrl: string, token: string, options: { onFatal?: (reason: string) => void; backoffMinMs?: number } = {}): Link {
+	connect(apiUrl: string, token: string, options: { onFatal?: (reason: string) => void; backoffMinMs?: number; onLink?: (connected: boolean, runnerId: string | null) => void } = {}): Link {
+		const { onLink, ...rest } = options;
 		const link = new Link({
 			apiUrl,
 			token,
 			registry: this.registry,
 			capabilities: () => this.capabilities(),
-			onConnected: () => {
+			onConnected: (runnerId) => {
 				this.api = link;
+				this.credentialReturns.flush();
+				onLink?.(true, runnerId);
 			},
 			onDisconnected: () => {
 				this.api = nullChannel;
+				onLink?.(false, null);
 			},
-			...options,
+			...rest,
 		});
 		this.link = link;
 		link.start();

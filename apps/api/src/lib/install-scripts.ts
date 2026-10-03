@@ -24,6 +24,9 @@ export function installSh(apiUrl: string): string {
 #   --yes             with --mode direct: skip the confirmation
 #   --no-service      run in the foreground instead of installing a launchd/systemd service
 #   --insecure        allow a plain-http API URL
+#
+# Run again where the service already runs, it updates the executable and moves the service to the given token;
+# it never starts a second runner. Afterwards: yard runner service status | logs -f | stop | start | restart
 set -eu
 
 API="\${YARD_API:-${api}}"

@@ -7,6 +7,8 @@
 	import { Button, ConfirmDialog, cx, FilePathBar, FileTree, ImageViewer, PaperPane, Skeleton, Spinner, type FileTreeNode } from "@yard/shared/ui";
 	import { useFiles } from "#lib/files/context.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
+	import FilesViewMenu from "#lib/files/FilesViewMenu.svelte";
+	import { fileView } from "#lib/files/view-options.svelte.ts";
 	import CodeEditor from "./CodeEditor.svelte";
 	import { rawFileUrl, rootLabel, type CodeRoot } from "./roots.ts";
 	import { formatSize, WorkbenchState } from "./workbench.svelte.ts";
@@ -28,11 +30,13 @@
 		toast?: (text: string, tone?: "default" | "error") => void;
 		/** The open file gained or lost unsaved changes: whoever can take the workbench away should ask first. */
 		ondirtychange?: (dirty: boolean) => void;
+		/** A save clashed with someone else's change and both versions were kept: open that conflict's review. */
+		onconflict?: (id: string) => void;
 	}
 
-	let { workspaceId, root, readOnly, readOnlyReason, title, initialPath = null, target = null, toast, ondirtychange }: Props = $props();
+	let { workspaceId, root, readOnly, readOnlyReason, title, initialPath = null, target = null, toast, ondirtychange, onconflict }: Props = $props();
 
-	const bench = untrack(() => new WorkbenchState({ workspaceId, root, toast, initialPath }));
+	const bench = untrack(() => new WorkbenchState({ workspaceId, root, toast, initialPath, onconflict, conflicted: (path) => files?.conflicted(root, path) ?? false }));
 	// Before `start`, so the file that was asked for is the first one opened.
 	$effect(() => {
 		const wanted = target;
@@ -102,6 +106,8 @@
 						</div>
 					{:else if bench.files.length === 0}
 						<div class="w-[210px] flex-none border-r border-paper-line p-[14px] text-[12px] text-ink-5">No files here yet.</div>
+					{:else if nodes.length === 0}
+						<div class="w-[210px] flex-none border-r border-paper-line p-[14px] text-[12px] leading-[1.45] text-ink-5" data-files-only-hidden>Only hidden files here. Show them from the “…” menu.</div>
 					{:else}
 						<div class="box-content w-[210px] flex-none overflow-auto border-r border-paper-line p-[8px]">
 							<FileTree
@@ -125,6 +131,7 @@
 							<button type="button" class="flex-none rounded-[6px] border border-paper-line-3 bg-paper-white px-[10px] py-[3px] font-sans text-[11px] font-semibold text-ink-3 hover:bg-paper" aria-expanded={treeOpen} onclick={() => (treeOpen = !treeOpen)}>Files</button>
 						{/if}
 						{#if bench.loading}<Spinner size={10} />{/if}
+						<FilesViewMenu tone="paper" showHidden={fileView.showHidden} onshowhiddenchange={(value) => fileView.setShowHidden(value)} />
 						{#if !locked && file?.kind === "text"}
 							<Button variant="ink" size="xs" class="font-sans" loading={bench.saving} disabled={!bench.dirty} title="Save (⌘/Ctrl+S)" onclick={() => void bench.save()}>Save</Button>
 						{/if}

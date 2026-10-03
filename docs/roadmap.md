@@ -39,7 +39,277 @@ environment. Those checks are written out under "Needs a manual check" in
   inside the workspace's box (`link.preview`), so the request has the box's
   network position and no more.
 
-### Next
+### Next: delivery, keys, admin and the fleet
+
+Asked for by the product owner on 2026-10-03. Each entry says what it is,
+why, a design sketch, what it needs first, and what is still open. Ideas
+taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
+
+#### Email through Postmark
+
+- **What:** a fourth transport, `EMAIL_TRANSPORT=postmark`, behind the same
+  `Mailer` (`apps/api/src/lib/email.ts`).
+- **Why:** Postmark is the provider the product owner wants for transactional
+  mail; its delivery and bounce handling are better than a plain SMTP relay.
+  (Eye of Horus has no Postmark sender to copy: its main app sends no email
+  and its license server uses Resend. Postmark only appears there as an
+  option in a blueprint, with the advice "use a transactional stream, never
+  a broadcast one".)
+- **Design:** `POST https://api.postmarkapp.com/email` with headers
+  `X-Postmark-Server-Token` and `Accept: application/json`, body `From`
+  (`EMAIL_FROM`, a verified sender signature or domain), `To`, `Subject`,
+  `TextBody`, `MessageStream` (`POSTMARK_MESSAGE_STREAM`, default
+  `outbound`, a transactional stream), `Tag` (the message kind),
+  `TrackOpens: false`, `TrackLinks: "None"`. Tracking stays off because the
+  mail holds codes and invite links that link tracking would rewrite. A
+  refusal (`ErrorCode` 300 invalid address, 406 inactive recipient, …) is
+  recorded on the outbox entry and logged as `email_failed`, as for Resend;
+  one retry on a 5xx or a timeout. Boot fails without
+  `POSTMARK_SERVER_TOKEN` and `EMAIL_FROM`. A test with a stand-in `fetch`
+  next to the Resend one; a row in the Email table of deploy.md.
+- **Later:** HTML bodies for all transports (one template per kind, text
+  stays the fallback); a bounce webhook (`POST /webhooks/postmark`, basic
+  auth) that marks an address so invites to it say "this address bounced".
+- **Open:** whether to switch the default production transport to Postmark
+  in the compose file.
+
+#### API keys
+
+- **What:** keys a person or an organization creates to call the API without
+  a browser session: scripts, CI, and the `yard` CLI.
+- **Why:** `yard login` and `yard workspace` need a credential; today only a
+  session cookie exists.
+- **Data:** `api_key` (id prefix `key`): `ownerKind` `user | org`, `userId`,
+  `orgId`, `name`, `prefix` (the first characters, shown in lists),
+  `tokenHash` (sha256; the key is 32 random bytes, so a fast hash is
+  enough, as for sessions), `scopes`, `role` (org keys: the org role it acts
+  with, at most the creator's), `expiresAt`, `lastUsedAt`, `lastUsedIp`,
+  `createdBy`, `revokedAt`. Format `yard_pk_…` (personal) and `yard_ok_…`
+  (org), with a checksum suffix so secret scanners can recognise them.
+  Shown once.
+- **Scopes:** coarse to start: `read`, `write`, `runners` (register and
+  manage runners), `admin` (instance admin routes, only for an admin's
+  personal key). A call needs the scope *and* the role the owner has now; a
+  key never gains what its owner lost.
+- **Never with a key:** creating or listing keys, sessions, password,
+  passkeys and two-step settings, agent account sign-in, and the admin claim.
+  One deny-list in the auth middleware, tested like the authz table.
+- **Routes:** `GET/POST /v1/me/api-keys`, `DELETE /v1/me/api-keys/{id}`,
+  `POST /v1/me/api-keys/{id}/rotate`; the same under
+  `/v1/orgs/{org}/api-keys` for org admins. Every one in `authz.test.ts`.
+- **Auth:** `Authorization: Bearer yard_…` in `middleware/auth.ts`, next to
+  the cookie. A bearer request carries no cookie, so the origin guard does
+  not apply to it; CORS stays as it is (keys are for non-browser clients).
+  Rate limit per key. `lastUsedAt` is written at most once a minute.
+- **Rotation:** rotate issues a new secret; the old one keeps working for a
+  grace period (24 h by default, 0 allowed), then stops.
+- **CLI:** `yard login [--api <url>]` opens the browser on
+  `/cli/login?code=XXXX-XXXX`; the person confirms the code and the
+  scopes; the API mints a personal key named "yard CLI on <hostname>" and
+  the CLI, polling `POST /v1/cli/login/poll`, receives it once.
+  `yard login --with-key` reads a key from stdin or `YARD_API_KEY`.
+  `yard logout` revokes it. Account → API keys lists keys with their last
+  use.
+- **Open:** where the CLI keeps the key. The OS keychain where there is one
+  (macOS Keychain, libsecret), else a 0600 file like the runner's saved
+  token. AGENTS.md says never to write a token to a file; the runner
+  already does for its own token, so this needs a written decision.
+  Also: a short-lived token injected into terminals so agents and skills
+  can call the API (Eye of Horus does this with a session of kind `cli`,
+  with a fixed deny-list).
+
+#### Direct runner domains
+
+- **What:** a runner can be given its own name, such as
+  `runner-1.domain.com`. Browsers then open terminals and other heavy
+  streams straight to the runner instead of through the API relay.
+- **Why:** every byte of a terminal, a file download or the live view
+  crosses the API twice today; a runner on a LAN or near its users is
+  faster direct, and the API carries less.
+- **What goes direct:** terminals, file reads and writes, downloads and
+  uploads of large files, the live view, screenshots. Documents (Yjs),
+  presence and chat stay on the API, because the API is their authority.
+- **No API credential on the runner.** The browser asks the API for a
+  ticket: `POST /v1/workspaces/{ws}/direct` `{ purpose }` →
+  `{ url, ticket, expiresAt }`. The ticket is signed by the API (Ed25519)
+  with audience = that runner, and names the user, the workspace, the
+  container, the role and the purpose; it is valid for 60 s to *open* a
+  connection. The runner checks the signature with the API's public key
+  (sent in `welcome`, rotatable) and then asks the API over the link
+  (`direct.authorize`, the ticket id) once per connection, so a revoked
+  session or a removed member is refused at once and a ticket cannot be
+  replayed. The session cookie and API keys never reach the runner; the
+  runner never holds anything it could use against the API.
+- **Runner credential for the domain:** registering a domain mints a
+  runner-scoped key pair on the runner; the API stores the public half and
+  verifies the domain by fetching `https://<domain>/.well-known/yard-runner`
+  and checking a signed challenge it sent over the link. Re-checked every
+  hour and on reconnect; status `unverified | ok | unreachable` on the
+  Runners page.
+- **TLS:** required (the web app is on https). Version one: behind your own
+  reverse proxy or tunnel (`--listen 127.0.0.1:7443`), or certificate files
+  (`--cert`, `--key`). Built-in ACME later.
+- **Browser side:** the ticket goes in the `Authorization` header for HTTP
+  and in the WebSocket subprotocol for sockets (never in a query string, so
+  it is not logged). The runner allows only the web origins the API lists
+  in `welcome`. The web app uses direct when the runner's status is `ok`
+  and a probe (`/.well-known/yard-runner`, 1.5 s timeout) answers from this
+  browser; otherwise it uses the relay and probes again after five minutes.
+  A dropped direct socket falls back to the relay and reattaches the same
+  terminal session. The footer shows "direct" or "relayed".
+  `deploy/Caddyfile.web` needs `wss:` (or the runner domains) in
+  `connect-src`.
+- **CLI:** `yard runner direct set <url> [--listen …] [--cert … --key …]`,
+  `yard runner direct off`; `yard runner doctor` checks the name resolves
+  and the certificate is valid.
+- **Routes:** `PUT/DELETE /v1/orgs/{org}/runners/{id}/direct`,
+  `POST /v1/orgs/{org}/runners/{id}/direct/verify`,
+  `POST /v1/workspaces/{ws}/direct`. **Data:** `runner.directUrl`,
+  `directStatus`, `directCheckedAt`, `directPublicKey`.
+- **Trust change:** a runner with a domain has an inbound port. It is opt-in,
+  serves nothing without a ticket except the well-known check, and is
+  rate-limited. runner.md's trust model gets a paragraph.
+- **Needs:** device pinning (below), so a direct domain belongs to a known
+  machine.
+- **Open:** whether hosted dev servers on a runner (before hosters exist)
+  should use the same domain; how a runner behind NAT with a dynamic IP
+  keeps its record current (out of scope: the operator's DNS).
+
+#### Runner device pinning
+
+- **What:** the API remembers which machine a runner first connected from.
+  When a runner later connects from a different machine, it is held until an
+  admin confirms the change on the Runners page.
+- **Why:** a runner token alone lets anyone run a runner and receive
+  workspace files and agent turns. Pinning makes a leaked token useless
+  without an admin's click.
+- **Fingerprint:** at enrolment the runner makes an Ed25519 **device key**
+  (in its data directory, 0600) and sends the public half. Each hello also
+  carries `machineIdHash` (sha256 of the OS machine id — `/etc/machine-id`,
+  macOS `IOPlatformUUID`, Windows `MachineGuid` — salted with the runner id,
+  so the raw id never leaves the machine), `hostname`, `os`, `arch`. The API
+  answers the hello with a nonce; the runner signs it; only then `welcome`.
+  The key proves possession; the machine id catches a copied data
+  directory (same key, different machine). Hostname, OS and the source IP
+  are shown to the admin but do not decide anything.
+- **Mismatch:** the API keeps the connection but in a `pending` state: no
+  RPCs, no workspaces placed, nothing sent. It records a
+  `runner_device_change` row (old and new fingerprint, IP, first seen),
+  notifies org admins (instance admins for official runners), and the
+  Runners page shows "This runner connected from another machine" with
+  **Approve** and **Reject**. Approve pins the new device and the runner
+  goes live without reconnecting. Reject closes the link (new close code)
+  and offers to rotate the token. The runner logs
+  `link_pending_approval` and waits.
+- **Token rotation (step 111):** the pin belongs to the runner, not to the
+  token. A rotation over the link happens on a device-verified connection,
+  so the pin stays. A runner started with a fresh token from
+  `yard runner up` on a new machine is a new runner with its own first pin.
+  An admin can **Reset device** from the runner's menu: the next connection
+  is pinned on trust, like the first.
+- **One runner per token:** today a second machine with the same token waits
+  (close code 4011) and takes over when the first is gone. With pinning the
+  second machine is a device change: it waits for approval instead of
+  taking over silently.
+- **Existing runners** are pinned on their next connection.
+- **Protocol:** `LinkHello` gains `device`; a `challenge`/`proof` pair before
+  `welcome`; the link protocol version goes up, with older runners accepted
+  unpinned for one release and shown as "update to pin this runner".
+- **Open:** compose installs see the container's machine id, which changes
+  with the container: mount the host's `/etc/machine-id` read-only in the
+  compose file, or rely on the device key alone there.
+
+#### Admin panel and claiming the first admin
+
+- **Today:** `user.isAdmin`, set at sign-up when the email is in
+  `ADMIN_EMAILS`; `requireInstanceAdmin` accepts either the flag or the
+  list. Admin routes: `POST /v1/admin/runners` (official runners) and
+  `GET /v1/admin/feedback`. The feedback list checks only the flag, so an
+  `ADMIN_EMAILS` account that signed up before being listed passes one and
+  not the other: both should use `requireInstanceAdmin`. There is no admin
+  page; the org slug `admin` is already reserved.
+- **Claim:** `/admin` for a signed-in person when no admin exists (no user
+  with the flag and no signed-up user in `ADMIN_EMAILS`) shows **Request
+  admin access**. The API prints a one-time code to its console —
+  `admin claim code for alex@northport.dev: 4821-0937 (expires in 10 minutes)`
+  — and the person types it in. Only someone who can read the server's
+  console can finish, as with a runner's setup PIN. The code is bound to
+  that user, single use, kept hashed in memory, five tries. This is the one
+  deliberate exception to "never log a token": it is how console access is
+  proven. Claiming sets `isAdmin` in a statement that only succeeds while no
+  admin exists, so two people racing cannot both win.
+- **`IGNORE_INITIAL_ADMIN=1`:** skip the code; the first signed-in person to
+  press the button becomes admin. The API prints a warning at boot while it
+  is set and no admin exists. Meant for development and trusted networks.
+- **After the claim:** the claim is closed. Admins promote and demote others
+  in /admin → Users (the last admin cannot be demoted). `ADMIN_EMAILS` keeps
+  working as an override for operators.
+- **Routes:** `GET /v1/admin/claim` (open or not, which method),
+  `POST /v1/admin/claim/request`, `POST /v1/admin/claim`; then
+  `GET /v1/admin/overview`, `/orgs`, `/users`, `PATCH /users/{id}`,
+  `GET /runners`, `/hosters`, `/usage/ai`, `/feedback` (exists),
+  `PATCH /feedback/{id}`, `GET /email`, `POST /email/test`. All but the
+  claim routes use the `instance.admin` policy in `authz.test.ts`.
+- **Panels:**
+  - **Overview** — users, orgs, workspaces, runners online / total,
+    hosters, agent turns in the last day, open feedback, failed emails.
+  - **Orgs** — members, workspaces, runners, storage, created; metadata only.
+  - **Users** — search, admin flag, sessions (revoke), disable.
+  - **Runner fleet** — every official and org runner: version, online, last
+    seen, capabilities, load, device pin state and pending changes, update
+    available; register an official runner (moves here from the API-only
+    route).
+  - **Hoster fleet** — the same for hosters, once they exist.
+  - **AI usage** — needs recording first: the agent adapters already emit
+    `usage` events (input and output tokens, cost) that the API drops
+    today. An `agent_usage` row per turn (org, workspace, user, provider,
+    model, sign-in or key, tokens, cost, duration) gives totals by org,
+    person, provider, model and day.
+  - **Feedback** — the existing list, with a status (new, seen, done), the
+    page it came from, and a link into the workspace when the admin is a
+    member.
+  - **Email** — transport, recent sends and failures from the outbox, a
+    "send a test email" button.
+  - **System** — version, migrations, which settings are configured
+    (email, storage, GitHub App, master key source), the one-API-process
+    reminder.
+- **Privacy:** admins see counts and metadata, never workspace content.
+  Admin actions go to an `audit_event` table (new; Eye of Horus has one with
+  redacted payloads), shown in the panel.
+- **Open:** whether to refuse `IGNORE_INITIAL_ADMIN` when
+  `PUBLIC_WEB_URL` is not localhost; whether an admin may open any org's
+  workspaces (current answer: no).
+
+#### A feedback button in the top bar
+
+- **What:** a **Feedback** button in the org header and the workspace
+  header. It opens the feedback form from anywhere: kind (idea, problem,
+  other), title, details.
+- **Why:** today feedback can only be sent from an agent's "suggest this"
+  card in chat.
+- **Design:** the existing `POST /v1/feedback` (rate limit, workspace check,
+  `FEEDBACK_WEBHOOK_URL` forwarding) gains a `context` object: the page path
+  without its query string, the org, workspace and project ids, the app
+  version, the viewport. A stateless `FeedbackDialog` in
+  `packages/shared/ui` (on /design-system), its state in a `*.svelte.ts`
+  module. Admins read it in /admin → Feedback.
+- **Open:** the request was cut off after "allows me to". The obvious
+  version is above. Likely extras to ask about: attach a screenshot of the
+  page, see my earlier feedback and its status, or talk to the team.
+
+#### Hosters, separate from runners
+
+Runners are the workspace environment; hosters run builds and preview
+environments, under a wildcard domain (`yard.domain.com` points at the
+hoster, `*.domain.com` at `yard.domain.com`). Apps cover web, sockets, raw
+TCP/UDP and dev servers such as Expo, started with `yard hoster up`, with
+settings drafted by an agent for several repositories at once from a
+canvas selection and a prompt template. The full plan, with data model,
+CLI, routing, TLS, environments, databases and the order of work, is in
+[hoster.md](hoster.md). Needs a machine with a public IP and a wildcard
+domain to prove.
+
+### Next: in the product
 
 - **Organization-wide agent keys** — the same key account, owned by the
   organization and used by members who have none of their own (needs a
@@ -59,12 +329,23 @@ environment. Those checks are written out under "Needs a manual check" in
 - **`yard login` and `yard workspace`** — the runner is now one part of the
   `yard` CLI. Next comes signing the CLI in to an instance and working with a
   workspace from a terminal (list, open a shell in its box, pull and push
-  files); both commands say "not available yet" today.
+  files); both commands say "not available yet" today. `yard login` uses
+  the API keys planned above.
 - **Conflict review for edits made while the runner was away** — they are
   held, applied after a history commit, and can be undone as a whole; a view
   of what they changed, block by block, would let a person keep some.
 - **Integrations** (Luma and the like) — agents can say one is missing and
   offer to suggest it; there is no integration settings page yet.
+
+### Later: worth taking from Eye of Horus
+
+Smaller things Eye of Horus has that Yard lacks, each described in
+[eye-of-horus.md](eye-of-horus.md): an audit log with redacted payloads;
+sessions a person can list and revoke; org webhooks signed with HMAC and
+retried with backoff; Web Push notifications with a push-only service
+worker; AI spending budgets per org with a soft warning and a hard stop; a
+password breach check (k-anonymity, fails open); in-app changelog; and
+skill packs installed per user, org or instance.
 
 ### Needs another environment to build or prove
 
@@ -79,10 +360,10 @@ service; they are listed so they are picked up where those exist.
   member with a terminal in the same project. Needs root and Docker.
 - **Live view** — stream a project's display (noVNC) into the app. Needs the
   Docker box image with its virtual display.
-- **Hosted apps ("hoster")** — preview environments for project worktrees.
-  A separate enrolled instance with its own domain and TLS, not part of the
-  runner. Contract stubs live in `packages/shared/src/protocol/hoster.ts`;
-  design in `docs/hoster.md`. Needs a host with a wildcard domain.
+- **Hosted apps ("hoster")** — builds and preview environments, separate
+  from runners. Planned under "Next" above; the design is in
+  [hoster.md](hoster.md). Proving it needs a host with a public IP and a
+  wildcard domain.
 - **Integrations** — Luma (image/video generation), Figma frames as context,
   Linear issues. Each needs an account with the service.
 - **Billing** — plans, metered official GPU runners. Needs a payment

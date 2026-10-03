@@ -1,0 +1,39 @@
+<script lang="ts">
+	/* The "…" of a file tree's header: how the tree is shown. A setting, remembered on this browser. */
+	import { Icon, Menu, MenuItem } from "@yard/shared/ui";
+
+	interface Props {
+		showHidden: boolean;
+		onshowhiddenchange: (value: boolean) => void;
+		/** `paper` for the Files view, `dark` for the sidebar. */
+		tone?: "dark" | "paper";
+	}
+
+	let { showHidden, onshowhiddenchange, tone = "dark" }: Props = $props();
+
+	let anchor = $state<HTMLButtonElement>();
+	let open = $state(false);
+</script>
+
+<button
+	bind:this={anchor}
+	type="button"
+	title="View options"
+	aria-label="View options"
+	aria-haspopup="menu"
+	aria-expanded={open}
+	data-files-view-menu
+	class={[
+		"grid size-[20px] flex-none place-items-center rounded-[5px] border-none bg-transparent p-0",
+		tone === "paper" ? "text-ink-4 hover:bg-paper-fill hover:text-ink-2" : "text-fg-4 hover:bg-white/6 hover:text-fg-2",
+	]}
+	onclick={() => (open = !open)}
+>
+	<Icon name="dots" size={12} />
+</button>
+
+{#if open && anchor}
+	<Menu {anchor} placement="bottom-end" label="View options" onclose={() => (open = false)}>
+		<MenuItem checked={showHidden} onselect={() => onshowhiddenchange(!showHidden)}>Show hidden files</MenuItem>
+	</Menu>
+{/if}

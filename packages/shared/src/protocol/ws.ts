@@ -29,6 +29,7 @@ export const ServerEventName = z.enum([
 	"chat.message",
 	"chat.status",
 	"chat.queue",
+	"chat.created",
 	"presence",
 	"fs.changed",
 	"git.changed",
@@ -38,6 +39,10 @@ export const ServerEventName = z.enum([
 	"agent.login",
 	/** Edits made while the runner was away reached it: `{ docId, applied, restoreSha }`. */
 	"doc.offline",
+	/** Two writers changed one file and it could not be merged: a `FileConflict`. */
+	"conflict.opened",
+	/** A conflict was settled (or replaced by a newer one): the `FileConflict` as it is now. */
+	"conflict.resolved",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 

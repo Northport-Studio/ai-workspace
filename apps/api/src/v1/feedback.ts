@@ -1,12 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { RequestError } from "@yard/shared";
 import { Feedback, FeedbackBody } from "@yard/shared/contract";
 import { desc, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { chat, chatMessage, feedback, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireAuth } from "../middleware/auth.ts";
+import { requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
 import { workspaceAccess } from "../lib/workspace-scope.ts";
 
 const tags = ["feedback"];
@@ -56,8 +55,7 @@ export function registerFeedbackRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(list, async (c) => {
-		const auth = requireAuth(c);
-		if (!auth.user.isAdmin) throw new RequestError(403, "forbidden", "Only instance admins can read feedback.");
+		requireInstanceAdmin(c);
 		const rows = await db.select({ f: feedback, author: { id: user.id, name: user.name, email: user.email } }).from(feedback).leftJoin(user, eq(user.id, feedback.userId)).orderBy(desc(feedback.createdAt)).limit(500);
 		return c.json(
 			{

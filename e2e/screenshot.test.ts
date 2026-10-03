@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
-import { type E2E, startE2E, until } from "./harness.ts";
+import { browserPath, type E2E, startE2E, until } from "./harness.ts";
 import { journey, toast } from "./helpers.ts";
 
 /**
@@ -10,9 +10,9 @@ import { journey, toast } from "./helpers.ts";
  * captures a page and the picture lands on the container's canvas.
  */
 
-// The capture needs a browser the box can start, decided the way `apps/runner/src/screen.test.ts` does:
-// a Chromium binary named by the environment, and playwright-core where the box's script can load it.
-const browser = process.env.CHROMIUM_PATH || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+// The capture needs a browser the box can start: a Chromium binary (named by the environment, or Playwright's own
+// when it is installed), and playwright-core where the box's script can load it.
+const browser = browserPath();
 const modules = join(import.meta.dir, "..", "node_modules", ".bun");
 const playwright = existsSync(modules) ? readdirSync(modules).find((d) => d.startsWith("playwright-core@")) : undefined;
 const canCapture = !!browser && !!playwright;
@@ -22,6 +22,8 @@ let page: Page;
 
 beforeAll(async () => {
 	if (playwright) process.env.NODE_PATH = join(modules, playwright, "node_modules");
+	// The box's script finds the browser by this variable (the process driver passes it through).
+	if (browser && !process.env.CHROMIUM_PATH && !process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH = browser;
 	e2e = await startE2E();
 	page = await e2e.open("alex", "/:org/w/:workspace/c/:container");
 	await page.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });

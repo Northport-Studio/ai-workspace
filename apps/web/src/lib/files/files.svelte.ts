@@ -16,6 +16,7 @@ import { hub } from "#lib/realtime/hub.ts";
 import type { ContainerDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { readFileDrag, type FileRef } from "./drag.ts";
 import { planTakeFiles, repointFiles, takeDir } from "./take-blocks.ts";
+import { fileKey } from "#lib/conflicts/conflicts.svelte.ts";
 import { FileTreeState } from "./tree.svelte.ts";
 
 export type { FileRef } from "./drag.ts";
@@ -116,10 +117,16 @@ export class WorkspaceFiles {
 		const key = rootKey(root);
 		let found = this.#trees.get(key);
 		if (!found) {
-			found = new FileTreeState(this.#ws, root);
+			found = new FileTreeState(this.#ws, root, (path) => this.conflicted(root, path));
 			this.#trees.set(key, found);
 		}
 		return found;
+	}
+
+	/** Whether a file has an open conflict. Only the workspace's and a project's own files have them (worktrees have git for that). */
+	conflicted(root: CodeRoot, path: string): boolean {
+		const where = root.scope === "workspace" ? null : root.scope === "container" ? (root.container ?? null) : undefined;
+		return where !== undefined && !!this.session.conflicts?.byFile.has(fileKey(where, path));
 	}
 
 	busyKey(root: CodeRoot, path: string): string {
@@ -420,7 +427,7 @@ export class WorkspaceFiles {
 	 * files left are linked back from the workspace, so the project still shows them. `blockIds` are the chosen
 	 * blocks and everything inside them. Throws with a readable message.
 	 */
-	async takeBlocks(container: string, containerId: string, blockIds: string[]): Promise<{ moved: number; skipped: number }> {
+	async takeBlocks(container: string, containerId: string, blockIds: string[]): Promise<{ moved: number; skipped: number; conflicts: { id: string; path: string }[] }> {
 		const ws = this.#ws;
 		const live = this.#live(container);
 		const members = live ? blockIds.flatMap((id) => live.byId.get(id) ?? []) : [];
@@ -450,7 +457,8 @@ export class WorkspaceFiles {
 		}
 		// A name that was taken in the workspace got a number: the blocks follow their file there.
 		if (live && repointFiles(live.doc, members, moved)) await new Promise((resolve) => setTimeout(resolve, 250));
-		await unwrap(api.POST("/v1/containers/{id}/sync-back", { params: { path: { id: containerId } }, body: { blockIds } }));
+		// What the workspace changed meanwhile is merged with it; what cannot be merged comes back as conflicts.
+		const { conflicts } = await unwrap(api.POST("/v1/containers/{id}/sync-back", { params: { path: { id: containerId } }, body: { blockIds } }));
 		if (moved.size > 0 && live) {
 			// The project's own copies lost their files to the workspace: they become links to the workspace's blocks
 			// (the top of each taken tree, so a group keeps its place and its contents).
@@ -461,7 +469,7 @@ export class WorkspaceFiles {
 		}
 		this.#trees.get(rootKey({ scope: "workspace" }))?.refresh();
 		this.#trees.get(rootKey({ scope: "container", container }))?.refresh();
-		return { moved: moved.size, skipped: plan.skip.length };
+		return { moved: moved.size, skipped: plan.skip.length, conflicts: conflicts.flatMap((conflict) => (conflict ? [conflict] : [])) };
 	}
 
 	/** Whether `block` lies inside the group `groupId`, however deep. */

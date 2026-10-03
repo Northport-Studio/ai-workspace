@@ -16,6 +16,7 @@
 	const history = $derived(session.history);
 	const layout = $derived(session.layout);
 	const dirty = $derived(session.dirty);
+	const conflictCount = $derived(session.conflicts?.count ?? 0);
 	/**
 	 * The runner is known to be away: what was changed waits for it (the server keeps it and applies it when the runner
 	 * is back). Saving needs the runner, so Save says why it cannot rather than trying and failing.
@@ -110,6 +111,10 @@
 					<FooterButton label={unsavedLabel} tone="amber" active={saveAnchor !== null} onclick={toggleSave} />
 				{/if}
 			</span>
+		{/if}
+		{#if conflictCount > 0}
+			<!-- Two changes to one file that could not be merged wait for someone to decide. -->
+			<span class="contents" data-footer-conflicts><FooterButton label={`${conflictCount} conflict${conflictCount === 1 ? "" : "s"}`} dot="red" active={session.view === "conflicts"} onclick={() => session.openConflict()} /></span>
 		{/if}
 		<FooterButton label="Git" active={layout.panel === "git"} onclick={() => layout.togglePanel("git")} />
 		{#if terminal}

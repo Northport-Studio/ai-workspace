@@ -23,7 +23,7 @@
 	const doneCount = $derived(steps.filter((s) => s.state === "done").length);
 </script>
 
-<div class="mb-[6px] flex flex-col gap-[8px] rounded-[12px] bg-ink px-[14px] py-[12px] text-fg">
+<div class="mb-[6px] flex flex-col gap-[8px] rounded-[12px] bg-paper-panel px-[14px] py-[12px] text-fg">
 	<div class="flex items-center gap-[8px]">
 		<span class="min-w-0 flex-1 truncate font-mono text-[10.5px] font-medium tracking-[.05em] text-accent-text">AGENT PLAN · {meta}</span>
 		<span class="flex-none font-mono text-[10.5px] text-fg-4">{doneCount}/{steps.length} steps</span>

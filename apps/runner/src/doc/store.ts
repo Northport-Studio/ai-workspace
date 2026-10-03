@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { Block, type CanvasSnapshot, blocksMap, docIds, emptySpot, NoteFile, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { newId } from "@yard/shared";
+import { merge3 } from "@yard/shared/merge";
 import type { DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol";
 import * as Y from "yjs";
 import { safeList, safeMkdir, safeRead, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
@@ -27,6 +28,11 @@ export interface DocStoreDeps {
 	emitUpdate(ref: DocRef, update: string): void;
 	emitDirty(ref: DocRef, changes: string[], blocks: number): void;
 	emitHistory(ref: DocRef, head: string): void;
+	/**
+	 * A note file (or spec.md) was changed on disk while the document had edits of its own that were not written
+	 * yet, and the two could not be merged. The document's text is written; the file's is handed over here to be kept.
+	 */
+	conflict?(ref: DocRef, account: WorkspaceAccount, input: { path: string; blockId: string | null; base: string; ours: string; theirs: string; author: GitAuthor }): void;
 	/** Files changed on disk: schedule a bucket sync. */
 	touched(account: WorkspaceAccount): void;
 	timings?: { materializeMs?: number; autosaveMs?: number; pollMs?: number };
@@ -45,6 +51,8 @@ export class CanvasDoc {
 	readonly doc = new Y.Doc();
 	/** Content hashes of files as last written or read, so the watcher can tell our writes from someone else's. */
 	readonly files = new Map<string, string>();
+	/** Text of each note file (and spec.md) as last written or read: what a change on disk is merged against. */
+	readonly texts = new Map<string, string>();
 	/** Serialized block metadata as last written. */
 	readonly metas = new Map<string, string>();
 	/** What changed since the last commit, in words. */
@@ -102,6 +110,7 @@ export class DocStore {
 		if (entry.files.get(relPath) === digest && safeRead(entry.dir, relPath) !== null) return false;
 		if (!this.put(entry, relPath, content)) return false;
 		entry.files.set(relPath, digest);
+		entry.texts.set(relPath, content);
 		return true;
 	}
 
@@ -210,12 +219,14 @@ export class DocStore {
 			const rel = noteFilePath(block);
 			const text = safeReadText(dir, rel) ?? "";
 			entry.files.set(rel, hash(text));
+			entry.texts.set(rel, text);
 			const fragment = doc.getXmlFragment(noteFragmentName(block.id));
 			if (fragmentToMarkdown(fragment) !== text) applyMarkdownToFragment(fragment, text, origin);
 		}
 		if (entry.ref.container) {
 			const text = safeReadText(dir, "spec.md") ?? "";
 			entry.files.set("spec.md", hash(text));
+			entry.texts.set("spec.md", text);
 			const fragment = doc.getXmlFragment(SPEC_FRAGMENT);
 			if (fragmentToMarkdown(fragment) !== text) applyMarkdownToFragment(fragment, text, origin);
 		}
@@ -235,7 +246,7 @@ export class DocStore {
 			seen.add(block.id);
 			let current = block;
 			if (block.type === "note") {
-				const markdown = fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id)));
+				const markdown = this.mergeFromDisk(entry, noteFilePath(block), noteFragmentName(block.id), block.id);
 				if (this.write(entry, noteFilePath(block), markdown) && entry.metas.has(block.id)) changes.push(`Edited ${titleFromMarkdown(markdown, "") || "note"}`);
 				// The first line is kept as the note's title in its metadata file and in the offline copy, but never
 				// written back into the live block: a block is one value in the document, so a write from here
@@ -275,7 +286,7 @@ export class DocStore {
 
 		let spec: string | null = null;
 		if (entry.ref.container) {
-			spec = fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT));
+			spec = this.mergeFromDisk(entry, "spec.md", SPEC_FRAGMENT, null);
 			if (this.write(entry, "spec.md", spec)) changes.push("Edited spec.md");
 		}
 
@@ -306,6 +317,49 @@ export class DocStore {
 		}
 	}
 
+	/**
+	 * The text to write for a note (or the spec), when its file may have been changed on disk since it was last
+	 * written or read, while the document has edits that are not written yet (the poll waits for a pending write,
+	 * so both happened in the same moment: an agent writing the file while someone types). The two are merged
+	 * against the text both started from; the merge goes into the document too, so editors follow. When they
+	 * cannot be merged, the document's text is written and the file's is kept in a conflict.
+	 */
+	private mergeFromDisk(entry: CanvasDoc, rel: string, fragmentName: string, blockId: string | null): string {
+		const fragment = entry.doc.getXmlFragment(fragmentName);
+		const ours = fragmentToMarkdown(fragment);
+		const known = entry.files.get(rel);
+		const base = entry.texts.get(rel);
+		if (known === undefined || base === undefined) return ours;
+		const disk = safeReadText(entry.dir, rel);
+		if (disk === null || hash(disk) === known || disk === ours) return ours;
+		// Nobody typed since the last write: the file simply changed, which the poll takes in as it is.
+		if (ours === base) {
+			entry.files.set(rel, hash(disk));
+			entry.texts.set(rel, disk);
+			applyMarkdownToFragment(fragment, disk, "file");
+			return disk;
+		}
+		const result = merge3(base, ours, disk);
+		if (result.clean) {
+			applyMarkdownToFragment(fragment, result.text, "file");
+			// The document's markdown form of the merge is what gets written.
+			return fragmentToMarkdown(fragment);
+		}
+		log.info("doc_disk_conflict", { doc: entry.id, path: rel });
+		this.deps.conflict?.(entry.ref, entry.account, { path: rel, blockId, base, ours, theirs: disk, author: entry.lastAuthor });
+		return ours;
+	}
+
+	/** The block of an open canvas that shows this file (a note's text, an image or a file), if any. The document is not loaded for this. */
+	blockAt(ref: DocRef, path: string): string | null {
+		const entry = this.docs.get(this.key(this.ref(ref)));
+		if (!entry) return null;
+		for (const block of readBlocks(entry.doc)) {
+			if (block.type === "note" ? noteFilePath(block) === path : (block.type === "image" || block.type === "file") && block.file === path) return block.id;
+		}
+		return null;
+	}
+
 	/** Picks up edits made to note files and spec.md on disk, and note files that appeared or vanished. */
 	private async pollFiles(entry: CanvasDoc): Promise<void> {
 		if (entry.materializeTimer) return; // our own write is pending; look again next tick
@@ -326,6 +380,7 @@ export class DocStore {
 			}
 			if (entry.files.get(rel) === hash(text)) continue;
 			entry.files.set(rel, hash(text));
+			entry.texts.set(rel, text);
 			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(block.id)), text, "file");
 			// In a container, a linked note changed on disk (by the agent) now differs from the workspace original.
 			if (entry.ref.container && block.origin && !block.localEdit) doc.transact(() => blocksMap(doc).set(block.id, { ...block, localEdit: true }), "file");
@@ -345,6 +400,7 @@ export class DocStore {
 					blocksMap(doc).set(id, Block.parse({ id, type: "note", x: spot.x, y: spot.y, w: 280, title: titleFromMarkdown(text, ""), file: rel, by: "Agent", createdAt: new Date().toISOString() }));
 				}, "file");
 				entry.files.set(rel, hash(text));
+				entry.texts.set(rel, text);
 				applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(id)), text, "file");
 			}
 		}
@@ -354,6 +410,7 @@ export class DocStore {
 			const text = specText;
 			if (entry.files.get("spec.md") !== hash(text)) {
 				entry.files.set("spec.md", hash(text));
+				entry.texts.set("spec.md", text);
 				applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), text, "file");
 			}
 		}
@@ -389,6 +446,7 @@ export class DocStore {
 		Y.applyUpdate(entry.doc, Buffer.from(state, "base64"), "load");
 		for (const [k, v] of old.metas) entry.metas.set(k, v);
 		for (const [k, v] of old.files) entry.files.set(k, v);
+		for (const [k, v] of old.texts) entry.texts.set(k, v);
 		entry.dirty = old.dirty;
 		this.attach(entry);
 		this.docs.set(this.key(ref), entry);

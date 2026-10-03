@@ -1,18 +1,22 @@
 import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
-import type { AgentChoice, Container, ContainerStatus, ContainerStatusEvent } from "@yard/shared/contract";
+import type { AgentChoice, Container, ContainerStatus, ContainerStatusEvent, FileConflict } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import { and, count, eq, isNull, isNotNull, desc } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
 import type { CreateContainerBody } from "@yard/shared/contract";
 import { chat, chatMessage, container, containerRepo, org, repo, user, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
+import type { TurnMode } from "../db/schema/index.ts";
 import { findPull, mergePull, openPull } from "./github/pulls.ts";
 import { notify } from "./notify.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 export type ContainerRow = typeof container.$inferSelect;
+
+/** What a project cut off mid-setup by a restart says. It is set up again by itself once its runner is back. */
+const INTERRUPTED = "Yard restarted while this project was being set up. It continues when the runner is back; Retry if it does not.";
 type UserRef = { id: string; name: string; email: string };
 
 /** The only stage changes that exist. Anything else is refused. */
@@ -40,6 +44,7 @@ export function countCriteria(spec: string): { done: number; total: number } {
  */
 export class Containers {
 	private readonly refreshing = new Map<string, ReturnType<typeof setTimeout>>();
+	private prSweep: ReturnType<typeof setInterval> | null = null;
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -80,7 +85,7 @@ export class Containers {
 			error: row.error,
 			plan: row.plan,
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal },
-			chatId: (await chats.ensure(row.workspaceId, row.id)).id,
+			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
 			blockId: row.blockId,
 			links: row.links,
 			chatLogBlockId: row.chatLogBlockId,
@@ -181,7 +186,7 @@ export class Containers {
 				})),
 			);
 		}
-		await chats.ensure(ws.id, row!.id);
+		await chats.ensure(ws.id, row!.id, creator.id);
 
 		// Which of the selected blocks can be linked. The project itself is not a block on the canvas: it is listed
 		// in the sidebar, and what it links is kept on its row.
@@ -215,7 +220,8 @@ export class Containers {
 				{ timeoutMs: 15 * 60_000 },
 			);
 			await this.set(row.id, { error: null });
-			const chatRow = await chats.ensure(ws.id, row.id);
+			// The spec is drafted in the creator's own chat, on their agent account.
+			const chatRow = await chats.ensure(ws.id, row.id, creator.id);
 			await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "spec-draft");
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
@@ -265,19 +271,25 @@ export class Containers {
 
 	// ---- stages ------------------------------------------------------------------------
 
-	/** Which kind of turn a chat message in this container becomes. */
-	modeFor(row: ContainerRow): "chat" | "spec-draft" | "implement" {
-		// While the spec is being written, or the agent is waiting on an answer mid-work, a message continues that job.
+	/**
+	 * Which kind of turn a chat message in this container becomes. `last` is
+	 * the kind of the chat's last agent reply (or of the chat it was started
+	 * from): an answer to a question asked mid-work continues that work, in
+	 * whichever person's chat it is written.
+	 */
+	modeFor(row: ContainerRow, last: TurnMode | null = null): "chat" | "spec-draft" | "implement" {
+		// While the spec is being written a message continues that job.
 		if (row.status === "creating") return "spec-draft";
-		if (row.status === "ready" && row.agentState === "awaiting_input") return "implement";
+		if (row.status === "ready" && row.agentState === "awaiting_input" && last === "implement") return "implement";
 		return "chat";
 	}
 
 	async start(row: ContainerRow, actor: UserRef, choice: AgentChoice): Promise<ContainerRow> {
 		const { chats, agents } = this.deps;
 		if (row.status === "creating") throw new RequestError(409, "invalid_transition", "The spec is still being written.");
-		const chatRow = await chats.ensure(row.workspaceId, row.id);
-		if (chats.isRunning(chatRow.id)) throw new RequestError(409, "agent_busy", "The agent is already working. Stop it first.");
+		// Whoever presses Start runs the work in their own chat, on their own agent account.
+		const chatRow = await chats.ensure(row.workspaceId, row.id, actor.id);
+		if (chats.isRunning(chatRow.id) || chats.busy(row.id, ["implement", "spec-draft"])) throw new RequestError(409, "agent_busy", "The agent is already working. Stop it first.");
 		const ws = await this.workspaceOf(row);
 		this.runnerOf(ws);
 		await agents.resolve(actor.id, choice, await agents.defaultsFor(ws, row));
@@ -289,12 +301,17 @@ export class Containers {
 		return next;
 	}
 
-	/** Stops the agent. A container that was being worked on goes back to draft. */
+	/** Stops the agent's spec or implementation run, in whoever's chat it is. A container that was being worked on goes back to draft. */
 	async stop(row: ContainerRow): Promise<ContainerRow> {
 		const { chats } = this.deps;
-		const chatRow = await chats.ensure(row.workspaceId, row.id);
-		await this.deps.chats.close(chatRow.id);
-		if (chats.isRunning(chatRow.id)) return row;
+		let stopping = false;
+		for (const chatRow of await chats.ofContainer(row.id)) {
+			const mode = chats.runningMode(chatRow.id);
+			if (mode !== "implement" && mode !== "spec-draft") continue;
+			await chats.close(chatRow.id);
+			stopping = true;
+		}
+		if (stopping) return row;
 		// Nothing was running: only the stage needs putting back.
 		if (row.status === "ready") return this.set(row.id, { status: "draft", agentState: "idle" });
 		return this.set(row.id, { agentState: "idle" });
@@ -302,7 +319,7 @@ export class Containers {
 
 	async markDone(row: ContainerRow): Promise<ContainerRow> {
 		assertTransition(row.status, "done");
-		if (this.deps.chats.isRunning((await this.deps.chats.ensure(row.workspaceId, row.id)).id)) throw new RequestError(409, "agent_busy", "The agent is still working.");
+		if (this.deps.chats.busy(row.id, ["implement", "spec-draft"])) throw new RequestError(409, "agent_busy", "The agent is still working.");
 		const next = await this.set(row.id, { status: "done", agentState: "idle" });
 		// Someone said it is finished: that, and a merged pull request, are the two moments checkouts are cleaned up.
 		await this.cleanupWorktrees(next, "clean");
@@ -321,7 +338,7 @@ export class Containers {
 		try {
 			const ws = await this.workspaceOf(row);
 			if (!ws.deleteWorktreesWhenDone || !ws.runnerId || !links.isOnline(ws.runnerId)) return;
-			if (chats.isRunning((await chats.ensure(row.workspaceId, row.id)).id)) return;
+			if (chats.busy(row.id)) return;
 			await this.refresh(row);
 			const gone = (await this.repoRows(row.id)).filter(
 				({ link }) => link.mode === "worktree" && link.stats && !link.stats.removed && link.stats.dirty === 0 && link.stats.unpushed === 0 && (which === "clean" || link.prState === "merged"),
@@ -358,6 +375,8 @@ export class Containers {
 		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href });
 
 		let next: Partial<ContainerRow> = { agentState: end.error ? "error" : end.questions.length ? "awaiting_input" : "idle", error: end.error?.message ?? null };
+		// Someone's side conversation ended while the agent is still at work in another chat: the project is still busy.
+		if (end.mode === "chat" && this.deps.chats.busy(row.id)) next = {};
 		if (end.questions.length) await tell("needs_input", `“${row.title}” needs your input`, end.questions.map((q) => q.question).join("\n"));
 		else if (end.error && end.mode !== "chat") await tell("error", `“${row.title}” stopped with an error`, end.error.message);
 
@@ -445,6 +464,8 @@ export class Containers {
 	shutdown(): void {
 		for (const timer of this.refreshing.values()) clearTimeout(timer);
 		this.refreshing.clear();
+		if (this.prSweep) clearInterval(this.prSweep);
+		this.prSweep = null;
 	}
 
 	// ---- linked blocks -----------------------------------------------------------------
@@ -497,12 +518,24 @@ export class Containers {
 		await this.set(row.id, { links: current.links.filter((id) => id !== blockId) });
 	}
 
-	/** Writes container-canvas edits over the workspace originals, or throws them away. */
-	async copy(row: ContainerRow, direction: "syncBack" | "discard", blockIds: string[]): Promise<number> {
+	/**
+	 * Brings container-canvas edits to the workspace originals (merged with what the workspace changed meanwhile;
+	 * what cannot be merged comes back as conflicts), or throws them away.
+	 */
+	async copy(row: ContainerRow, direction: "syncBack" | "discard", blockIds: string[], actor?: UserRef): Promise<{ copied: number; merged: number; conflicts: FileConflict[] }> {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		// Discarding is linking again: the workspace copy replaces the edited one.
-		return (await this.deps.links.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: direction === "syncBack" ? "syncBack" : "link", blockIds })).copied;
+		const result = await this.deps.links.call(runnerId, "container.copyBlocks", {
+			workspaceId: ws.id,
+			slug: row.slug,
+			direction: direction === "syncBack" ? "syncBack" : "link",
+			blockIds,
+			...(direction === "syncBack" ? { actor: { kind: "project" as const, name: row.title, container: row.slug, containerId: row.id, ...(actor ? { userId: actor.id } : {}) } } : {}),
+		});
+		const conflicts: FileConflict[] = [];
+		for (const conflict of result.conflicts ?? []) conflicts.push(await this.deps.conflicts.record(conflict, { notifyUserId: actor?.id }));
+		return { copied: result.copied, merged: result.merged ?? 0, conflicts };
 	}
 
 	// ---- finishing ---------------------------------------------------------------------
@@ -628,14 +661,14 @@ export class Containers {
 		if (row.closedAt) return row;
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
-		const chatRow = await chats.ensure(ws.id, row.id);
-		// Closing stops whatever the agent was doing; what it had written so far stays in the project's files.
-		await chats.close(chatRow.id);
+		const chatRows = await chats.ofContainer(row.id);
+		// Closing stops whatever the agents were doing; what they had written so far stays in the project's files.
+		for (const chatRow of chatRows) await chats.close(chatRow.id);
 		if (row.status !== "creating" && !options.force) {
 			const losing = await this.unsavedWork(row);
 			if (losing.length) throw new RequestError(409, "unpushed_changes", `${losing.join(", ")} ${losing.length === 1 ? "has" : "have"} changes that are not on GitHub. Push them, or close anyway (they are discarded with the worktree).`);
 		}
-		await chats.close(chatRow.id);
+		for (const chatRow of chatRows) await chats.close(chatRow.id);
 		const rows = await this.repoRows(row.id);
 		await links.call(runnerId, "container.close", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, branch: link.branch, deleteBranch: link.mode === "worktree" && !!link.stats?.pushed })) }, { timeoutMs: 5 * 60_000 });
 		row = await this.withoutFrame(row);
@@ -678,7 +711,7 @@ export class Containers {
 		const { db, links, rooms, chats } = this.deps;
 		const ws = await this.workspaceOf(row);
 		const online = !!ws.runnerId && links.isOnline(ws.runnerId);
-		const chatRow = await chats.ensure(ws.id, row.id);
+		const chatRows = await chats.ofContainer(row.id);
 		const rows = await this.repoRows(row.id);
 
 		// A closed project has no worktrees left to lose anything from.
@@ -690,7 +723,7 @@ export class Containers {
 		}
 		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The runner is offline, so the project's files cannot be removed. Delete anyway to remove it from Yard.");
 
-		await chats.close(chatRow.id);
+		for (const chatRow of chatRows) await chats.close(chatRow.id);
 		if (online) {
 			const runnerId = ws.runnerId!;
 			await links
@@ -706,7 +739,10 @@ export class Containers {
 	/** What the chat-log blocks on a workspace canvas show, including for containers that were deleted. */
 	async chatLogs(workspaceId: string): Promise<{ containerId: string; chatId: string; title: string; deleted: boolean; messages: number; last: { role: string; text: string }[] }[]> {
 		const { db } = this.deps;
-		const rows = await db.select({ c: container, chatId: chat.id }).from(container).innerJoin(chat, eq(chat.containerId, container.id)).where(eq(container.workspaceId, workspaceId));
+		const all = await db.select({ c: container, chatId: chat.id }).from(container).innerJoin(chat, eq(chat.containerId, container.id)).where(eq(container.workspaceId, workspaceId)).orderBy(asc(chat.createdAt), asc(chat.id));
+		// A chat-log block shows the project's first chat: the one its spec was written in.
+		const seen = new Set<string>();
+		const rows = all.filter(({ c }) => !seen.has(c.id) && !!seen.add(c.id));
 		const out = [];
 		for (const { c, chatId } of rows) {
 			const [n] = await db.select({ n: count() }).from(chatMessage).where(eq(chatMessage.chatId, chatId));
@@ -774,14 +810,78 @@ export class Containers {
 			if (used) throw new RequestError(409, "repo_in_use", `“${used.title}” still uses this repository. Close or delete that project first.`);
 		});
 
+		// A runner coming back picks up what was left waiting without anyone having the page open: queued chat
+		// messages, and projects whose setup a restart cut off.
+		links.onStatus(async (runnerId, online) => {
+			if (!online) return;
+			try {
+				const hosted = await db.select({ id: workspace.id }).from(workspace).where(and(eq(workspace.runnerId, runnerId), eq(workspace.status, "ready")));
+				const ids = hosted.map((w) => w.id);
+				if (!ids.length) return;
+				const stuck = await db.select().from(container).where(and(inArray(container.workspaceId, ids), eq(container.status, "creating"), eq(container.agentState, "error"), eq(container.error, INTERRUPTED), isNull(container.deletedAt), isNull(container.closedAt)));
+				for (const row of stuck) {
+					const [creator] = row.createdBy ? await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, row.createdBy)) : [];
+					if (creator) await this.retry(row, creator).catch((err) => console.error(JSON.stringify({ tag: "container_resume_failed", containerId: row.id, error: String(err) })));
+				}
+				await chats.resume(ids);
+			} catch (err) {
+				console.error(JSON.stringify({ tag: "runner_resume_failed", runnerId, error: String(err) }));
+			}
+		});
+
+		// A pull request merged or closed on GitHub is noticed without anyone opening the project: from GitHub's
+		// webhook where the app is installed, and by looking now and then otherwise.
+		this.deps.githubWebhook.push(async (event, payload) => {
+			if (event !== "pull_request") return;
+			const p = payload as { pull_request?: { number: number; html_url: string; state: string; merged?: boolean; head?: { ref?: string } }; repository?: { full_name?: string } };
+			const pr = p.pull_request;
+			if (!pr?.head?.ref || !p.repository?.full_name) return;
+			const matches = await db
+				.select({ c: container, repoId: repo.id })
+				.from(containerRepo)
+				.innerJoin(repo, eq(repo.id, containerRepo.repoId))
+				.innerJoin(container, eq(container.id, containerRepo.containerId))
+				.where(and(eq(repo.fullName, p.repository.full_name), eq(containerRepo.branch, pr.head.ref), eq(containerRepo.mode, "worktree"), isNull(container.deletedAt)));
+			const state = pr.merged ? "merged" : pr.state === "open" ? "open" : "closed";
+			for (const { c, repoId } of matches) await this.recordPr(c.workspaceId, c.slug, repoId, { number: pr.number, url: pr.html_url, state }).catch(() => {});
+		});
+		if (this.deps.env.NODE_ENV !== "test") {
+			this.prSweep = setInterval(() => void this.sweepPrs().catch(() => {}), 10 * 60_000);
+			this.prSweep.unref?.();
+		}
+
 		workspaces.counters.push(async (workspaceId) => {
 			const rows = await db.select({ agentState: container.agentState }).from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt)));
 			return { containerCount: rows.length, agentWorking: rows.some((r) => r.agentState === "running") };
 		});
 	}
 
-	/** After a restart no agent is running, whatever the rows say. */
+	/** Looks up every open pull request of open projects again, as the person who started or made the project. */
+	async sweepPrs(): Promise<void> {
+		const rows = await this.deps.db
+			.selectDistinct({ c: container })
+			.from(container)
+			.innerJoin(containerRepo, eq(containerRepo.containerId, container.id))
+			.where(and(eq(containerRepo.prState, "open"), isNull(container.deletedAt)));
+		for (const { c } of rows) {
+			const actor = c.startedBy ?? c.createdBy;
+			if (!actor) continue;
+			await this.syncPrs(c, actor).catch(() => {});
+			this.announce((await this.byId(c.id)) ?? c);
+		}
+	}
+
+	/**
+	 * After a restart no agent is running, whatever the rows say. A project
+	 * cut off while it was being built or its spec drafted says so, so Retry
+	 * (or a chat message) takes it on from there without anyone having watched.
+	 */
 	async recover(): Promise<void> {
-		await this.deps.db.update(container).set({ agentState: "idle" }).where(eq(container.agentState, "running"));
+		const { db } = this.deps;
+		await db
+			.update(container)
+			.set({ agentState: "error", error: INTERRUPTED })
+			.where(and(eq(container.status, "creating"), isNull(container.deletedAt), isNull(container.closedAt), inArray(container.agentState, ["idle", "running"])));
+		await db.update(container).set({ agentState: "idle" }).where(eq(container.agentState, "running"));
 	}
 }

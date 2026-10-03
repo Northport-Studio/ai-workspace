@@ -38,6 +38,7 @@
 		SelectionBar,
 		SetupBlock,
 		UploadDropzone,
+		WebFrame,
 		ZoomControl,
 		sourceEdgePath,
 		REPO_PICKER_CREATE,
@@ -468,7 +469,7 @@
 	<div class="w-[180px] self-start"><ImageBlock name="a-very-long-file-name-for-a-screenshot-2026-10-02.png" height={80} /></div>
 </Demo>
 
-<Demo name="LinkBlock" note="plain, with favicon, long text; with a page preview: compact at the default width, a cover when wide or tall, a picture that does not load, reading the page" surface="canvas">
+<Demo name="LinkBlock" note="plain, with favicon, long text; with a page preview: compact at the default width, a cover when wide or tall, a picture that does not load, reading the page; Show page: the page live in the block under a bar with its address and Open, and a site that refuses frames" surface="canvas">
 	<div class="w-[230px] self-start"><LinkBlock title="Support thread #4471" url="support.northport.dev/t/4471" /></div>
 	<div class="w-[240px] self-start">
 		<LinkBlock
@@ -493,7 +494,20 @@
 		<LinkBlock title="A picture that does not load is left out" url="support.northport.dev/t/4471" site="support.northport.dev" image={brokenImage} />
 	</div>
 	<div class="w-[240px] self-start"><LinkBlock title="example.com/reading" url="example.com/reading" loading /></div>
+	<div class="h-[240px] w-[360px] self-start"><LinkBlock view="web" title="Northport" site="northport.dev" url="northport.dev" src="/favicon.svg" onopen={() => {}} /></div>
+	<div class="h-[240px] w-[360px] self-start">
+		<LinkBlock view="web" title="GitHub" site="GitHub" url="github.com/northport/assets" notice="This site does not allow being shown inside other pages." onopen={() => {}} />
+	</div>
 </Demo>
+
+<Demo name="WebFrame" note="a web page framed in a block (sandboxed, no referrer, lazy): covered until the block is selected on its own, then it takes the pointer; a site that refuses frames shows a notice with Open" surface="canvas">
+	<div class="h-[180px] w-[260px] self-start overflow-hidden rounded-[10px] border border-line-soft"><WebFrame src="/favicon.svg" title="Covered: the canvas keeps the pointer" /></div>
+	<div class="h-[180px] w-[260px] self-start overflow-hidden rounded-[10px] border border-line-soft"><WebFrame src="/favicon.svg" title="Interactive" interactive /></div>
+	<div class="h-[180px] w-[260px] self-start overflow-hidden rounded-[10px] border border-line-soft">
+		<WebFrame title="Refused" notice="This site does not allow being shown inside other pages." onopen={() => {}} />
+	</div>
+</Demo>
+
 
 <Demo name="FilePreviewBlock" note="a file on the canvas with its preview: Markdown rendered, code highlighted (HTML too, as code), plain text, an image, audio; reading; offline without a copy; binary or unknown kinds are the plain card" surface="canvas">
 	<div class="w-[240px] self-start"><FilePreviewBlock name="brief.md" size="2.1 KB" type="MD" kind="markdown" text={mdPreview} /></div>

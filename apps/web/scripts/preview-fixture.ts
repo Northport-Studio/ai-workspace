@@ -13,7 +13,9 @@ export const PREVIEW_FIXTURE = {
 };
 
 /**
- * Serves `/article` (the page), `/cover.png` (its picture) and `/plain` (a page that says nothing about itself).
+ * Serves `/article` (the page; any site may frame it), `/cover.png` (its picture), `/plain` (a page that says
+ * nothing about itself) and `/private` (a page that refuses frames: `X-Frame-Options: DENY` and
+ * `frame-ancestors 'none'`, for a link block's "Show page").
  * `page` is what the article says right now: change it and the next read of the page sees the change.
  */
 export function servePreviewFixture(): { url: string; page: typeof PREVIEW_FIXTURE; stop(): Promise<void> } {
@@ -25,6 +27,10 @@ export function servePreviewFixture(): { url: string; page: typeof PREVIEW_FIXTU
 		fetch(req) {
 			const path = new URL(req.url).pathname;
 			if (path === "/cover.png") return new Response(cover, { headers: { "content-type": "image/png" } });
+			if (path === "/private") {
+				const html = `<!doctype html><html><head><title>Northport admin</title><meta property="og:site_name" content="Northport Admin"><meta property="og:title" content="Northport admin"></head><body>Private.</body></html>`;
+				return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY", "content-security-policy": "frame-ancestors 'none'" } });
+			}
 			if (path === "/plain") return new Response("<!doctype html><html><head></head><body>Nothing to see.</body></html>", { headers: { "content-type": "text/html; charset=utf-8" } });
 			if (path !== "/article") return new Response("not found", { status: 404 });
 			const html = `<!doctype html><html><head>
@@ -33,7 +39,11 @@ export function servePreviewFixture(): { url: string; page: typeof PREVIEW_FIXTU
 <meta property="og:title" content="${page.title}">
 <meta property="og:description" content="${page.description}">
 <meta property="og:image" content="/cover.png">
-</head><body><h1>${page.title}</h1></body></html>`;
+</head><body style="margin:0;font:15px/1.6 system-ui,sans-serif;background:#f6f4ef;color:#22212a">
+<header style="padding:14px 22px;background:#22212a;color:#f6f4ef;font-weight:600">${page.site}</header>
+<main style="padding:18px 22px"><h1 style="margin:0 0 8px;font-size:22px" data-fixture-title>${page.title}</h1><p style="margin:0 0 12px">${page.description}</p>
+<p style="margin:0"><button type="button" data-fixture-button onclick="this.textContent='Clicked'">Try it</button> <a href="/plain">Another page</a></p></main>
+</body></html>`;
 			return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
 		},
 	});

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -5,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
 import type { AgentEvent, AgentLoginEvent } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
-import type { StreamContext } from "../rpc.ts";
+import { type ApiChannel, RpcError, type StreamContext } from "../rpc.ts";
 import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
 import { until } from "../testing/stack.ts";
 
@@ -140,6 +141,50 @@ describe("agent turns", () => {
 			expect(signedOut.chunks.find((e) => e.type === "error")).toMatchObject({ auth: true });
 		}
 	});
+
+	test("refreshed tokens go back over an acknowledged call while the turn still runs; with the link down they wait for it", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
+		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
+		const sha = (b: string) => createHash("sha256").update(b).digest("hex");
+		const calls: { accountId: string; turnId?: string; from: string; bundle: string }[] = [];
+		const up: ApiChannel = {
+			call: (async (method: string, params: (typeof calls)[number]) => {
+				if (method !== "agent.credentials") throw new RpcError("unknown_method");
+				calls.push(params);
+				return { saved: true };
+			}) as ApiChannel["call"],
+			emit: () => {},
+		};
+		const down: ApiChannel = { call: () => Promise.reject(new RpcError("link_closed", "not connected")), emit: () => {} };
+		const before = t.runner.api;
+		try {
+			t.runner.api = up;
+			// The fake CLI refreshes as it starts, then works on: the refresh is back long before the turn ends.
+			const s = turn({ prompt: "@@signedin\n@@sleep 4000\n@@say ok", credentials: bundle, accountId: "agt_1", turnId: "tback" });
+			await until(() => calls.length > 0, 8000, "the refresh to come back mid-turn");
+			expect(s.ended).toBeNull();
+			expect(calls[0]).toMatchObject({ accountId: "agt_1", turnId: "tback", from: sha(bundle) });
+			await until(() => s.ended !== null, 10_000);
+			// Delivered and acknowledged: the stream does not carry it as well, and nothing changed since.
+			expect(s.chunks.some((e) => e.type === "credentials")).toBe(false);
+			expect(calls.every((c) => c.from === sha(bundle) || calls.some((d) => sha(d.bundle) === c.from))).toBe(true);
+
+			// The link is down when the CLI refreshes: the bundle waits (in memory) and goes out once it is back.
+			t.runner.api = down;
+			calls.length = 0;
+			const offline = turn({ prompt: "@@signedin\n@@say ok", credentials: bundle, accountId: "agt_1", turnId: "toffline" });
+			await until(() => offline.ended !== null, 10_000);
+			expect(t.runner.credentialReturns.pending).toBe(1);
+			t.runner.api = up;
+			t.runner.credentialReturns.flush();
+			await until(() => calls.length === 1, 3000, "the waiting bundle to go out");
+			expect(calls[0]).toMatchObject({ accountId: "agt_1", turnId: "toffline", from: sha(bundle) });
+			expect(t.runner.credentialReturns.pending).toBe(0);
+		} finally {
+			t.runner.api = before;
+		}
+	}, 30_000);
 });
 
 describe("agent sign-in", () => {
@@ -162,6 +207,47 @@ describe("agent sign-in", () => {
 		Bun.spawnSync(["tar", "-xzf", join(out, "b.tgz"), "-C", out]);
 		expect(JSON.parse(readFileSync(join(out, "credentials.json"), "utf8")).token).toBe("fake-oauth-token");
 
+		const sandboxCreds = join(t.dataDir, "run", "ws-ws_agentlogin", "creds");
+		expect(existsSync(sandboxCreds) ? readdirSync(sandboxCreds) : []).toEqual([]);
+	});
+
+	test("an attempt outlives a dropped link: a new stream picks it up, is told the URL again, and finishes it", async () => {
+		const first = openStream<AgentLoginEvent>("agent.login", { loginId: "login3", provider: "fake" });
+		await first.opened;
+		await until(() => first.chunks.some((e) => e.type === "url"), 8000, "url");
+		// The link drops (no cancel): the CLI keeps waiting for its code.
+		first.drop();
+		await Bun.sleep(300);
+		expect(t.runner.logins.size).toBe(1);
+
+		const again = openStream<AgentLoginEvent>("agent.login", { loginId: "login3", provider: "fake", resume: true });
+		await again.opened;
+		expect(again.chunks[0]).toEqual({ type: "url", url: "https://claude.ai/oauth/authorize?code=true&client_id=fake&state=xyz" });
+		again.send({ type: "code", code: "letmein" });
+		await until(() => again.ended !== null, 8000, "login end");
+		expect(again.chunks.some((e) => e.type === "authorized")).toBe(true);
+		expect(first.chunks.some((e) => e.type === "authorized")).toBe(false);
+		expect(t.runner.logins.size).toBe(0);
+
+		// A runner that does not have the attempt (it restarted) says so instead of hanging.
+		const unknown = openStream<AgentLoginEvent>("agent.login", { loginId: "login-gone", provider: "fake", resume: true });
+		await unknown.opened;
+		expect(unknown.chunks).toEqual([{ type: "error", message: "The runner restarted during the sign-in. Start again." }]);
+		expect(unknown.ended).toBe(0);
+	});
+
+	test("a sign-in that finishes while no stream is attached hands its result to the next one", async () => {
+		const first = openStream<AgentLoginEvent>("agent.login", { loginId: "login4", provider: "fake" });
+		await first.opened;
+		await until(() => first.chunks.some((e) => e.type === "url"), 8000, "url");
+		first.send({ type: "code", code: "letmein" });
+		// The link drops right after the code went in: the CLI finishes on its own.
+		first.drop();
+		await Bun.sleep(1500);
+		const again = openStream<AgentLoginEvent>("agent.login", { loginId: "login4", provider: "fake", resume: true });
+		await again.opened;
+		await until(() => again.ended !== null, 8000, "login end");
+		expect(again.chunks.some((e) => e.type === "authorized")).toBe(true);
 		const sandboxCreds = join(t.dataDir, "run", "ws-ws_agentlogin", "creds");
 		expect(existsSync(sandboxCreds) ? readdirSync(sandboxCreds) : []).toEqual([]);
 	});

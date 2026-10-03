@@ -92,22 +92,30 @@ Hero glow: `radial-gradient(1200px 600px at 70% -10%, rgba(124,92,240,.22), tran
 
 Avatar colours: `oklch(0.74 0.13 H)` with H = 30, 150, 250, 330; text `#111`.
 
-## Paper (light documents)
+## Paper (documents)
 
-| Variable | Value | Use |
-| --- | --- | --- |
-| `--paper` | `#fbfaf8` | notes, spec, files/git pane |
-| `--paper-white` | `#ffffff` | git card, file editor |
-| `--ink` | `#1b1a20` | headings |
-| `--ink-2` | `#3a3842` | body |
-| `--ink-3` | `#55525e` / `#6a6774` | secondary |
-| `--ink-4` | `#9a97a3` | labels, muted |
-| `--paper-line` | `#ebe8e3` | dividers (`#e6e3dd`, `#efece7`, `#e1ded8`) |
-| `--paper-fill` | `#ece9e4` | skeleton bars, progress track |
-| `--paper-check` | `#c9c5be` | unchecked criterion border |
-| `--paper-selected` | `#efedf7` | selected file row |
-| paper status | `#15803d` green, `#b42318` red, `#b45309` amber | diff counts, A/M badges |
-| inverse card | `#1b1a20` | agent plan card and action bar on paper |
+Notes, the spec, the files and git panes are sheets of paper. Yard is dark, so
+the paper is too: a dark sheet with light ink, one step lighter than the
+canvas. The design's light paper (right column) is kept as the `.paper-light`
+scope, used where something must stay light in every theme (a QR code) and
+ready for a light theme. Components only ever name the tokens.
+
+| Variable | Dark (default) | Light (`.paper-light`) | Use |
+| --- | --- | --- | --- |
+| `--paper` | `#18171e` | `#fbfaf8` | notes, spec, files/git pane |
+| `--paper-white` | `#1d1c24` | `#ffffff` | git card, file editor, cards on paper |
+| `--ink` | `#ecebf2` | `#1b1a20` | headings |
+| `--ink-2` | `#c4c2cd` | `#3a3842` | body |
+| `--ink-3` / `--ink-4` | `#a3a1ae` / `#8e8c99` | `#55525e` / `#6a6774` | secondary |
+| `--ink-5` | `#76747f` | `#9a97a3` | labels, muted, placeholders |
+| `--paper-line` (`-2`, `-3`) | white at 8 / 10 / 13% | `#ebe8e3` / `#e6e3dd` / `#e1ded8` | dividers |
+| `--paper-fill` | white at 7% | `#ece9e4` | inline code, skeleton bars, progress track |
+| `--paper-check` | white at 28% | `#c9c5be` | unchecked criterion border |
+| `--paper-selected` | `#26223a` | `#efedf7` | selected file row, active block |
+| paper status | `oklch(.78 .15 150)` green, `oklch(.75 .16 25)` red, `oklch(.82 .13 75)` amber | `#15803d`, `#b42318`, `#b45309` | diff counts, A/M badges (text on them is `--paper`) |
+| `--paper-panel` | `#0f0e13` | `#1b1a20` | code blocks, agent plan card and action bar, diff lines |
+| `--paper-accent` | `#b49cff` | `#7c5cf0` | links and the primary colour on paper |
+| `--paper-scroll` | white at 14% | black at 18% | scrollbars on paper |
 
 ## Radii
 

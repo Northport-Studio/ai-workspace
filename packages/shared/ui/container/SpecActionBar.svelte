@@ -50,19 +50,19 @@
 </script>
 
 {#if state === "draft"}
-	<div class={cx(BAR, "bg-ink")}>
+	<div class={cx(BAR, "bg-paper-panel")}>
 		<span class={cx(TEXT, "text-fg-2")}><b class="font-bold text-white">Start working</b> · the project agent plans and implements spec.md {worktreeCount === 0 ? "in this project's files · no repository attached" : `in ${worktreeCount} worktree${worktreeCount === 1 ? "" : "s"}`}</span>
 		<button type="button" disabled={busy} class={cx(BTN, "border border-white/18 px-[11px] py-[8px] text-fg-2 hover:bg-white/8")} onclick={() => ondiscard?.()}>Discard</button>
 		<button type="button" disabled={busy} class={cx(BTN, "bg-accent-strong px-[13px] py-[8px] font-semibold text-white hover:brightness-110")} onclick={() => onstart?.()}>Start working →</button>
 	</div>
 {:else if state === "working"}
-	<div class={cx(BAR, "bg-ink")}>
+	<div class={cx(BAR, "bg-paper-panel")}>
 		<Spinner />
 		<span class={cx(TEXT, "text-fg-2")}><b class="font-bold text-white">Agent working</b>{stepText ? ` · ${stepText}` : ""}</span>
 		<button type="button" disabled={busy} class={STOP} onclick={() => onstop?.()}>Stop</button>
 	</div>
 {:else if state === "needs-input"}
-	<div class={cx(BAR, "border border-amber-tint/35 bg-ink")}>
+	<div class={cx(BAR, "border border-amber-tint/35 bg-paper-panel")}>
 		<StatusDot tone="amber" size={8} />
 		<span class={cx(TEXT, "text-fg-2")}><b class="font-bold text-amber">Needs your input</b> · answer the agent's questions in the chat</span>
 		<button type="button" disabled={busy} class={STOP} onclick={() => onstop?.()}>Stop</button>

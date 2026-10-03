@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isValidContainerSlug, RequestError } from "@yard/shared";
 import { BlockPath } from "@yard/shared/canvas";
-import { CommitBody, DiscardBody, FileContent, FileList, FsQuery, GitCommitDto, GitDiff, GitFileChangeDto, GitStatusDto, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, TransferBody, TransferResult, WriteFileBody } from "@yard/shared/contract";
+import { CommitBody, DiscardBody, FileContent, FileList, FsQuery, GitCommitDto, GitDiff, GitFileChangeDto, GitStatusDto, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, TransferBody, TransferResult, WriteFileBody, WriteFileResult } from "@yard/shared/contract";
 import type { RootRef } from "@yard/shared/protocol";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -15,7 +15,7 @@ const PathQuery = FsQuery.extend({ path: z.string().min(1).max(1000) });
 
 const files = createRoute({ method: "get", path: "/workspaces/{ws}/fs/files", tags, summary: "Files under a root (tracked and untracked, ignoring .gitignore'd ones)", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(FileList), ...errorResponses } });
 const readFile = createRoute({ method: "get", path: "/workspaces/{ws}/fs/file", tags, summary: "Read a text file", request: { params: WsParam, query: PathQuery }, responses: { 200: jsonRes(FileContent), ...errorResponses } });
-const writeFile = createRoute({ method: "put", path: "/workspaces/{ws}/fs/file", tags, summary: "Write a text file", request: { params: WsParam, query: PathQuery, body: jsonBody(WriteFileBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const writeFile = createRoute({ method: "put", path: "/workspaces/{ws}/fs/file", tags, summary: "Write a text file (merged with changes made since `base`, when given)", request: { params: WsParam, query: PathQuery, body: jsonBody(WriteFileBody) }, responses: { 200: jsonRes(WriteFileResult), ...errorResponses } });
 const transfer = createRoute({ method: "post", path: "/workspaces/{ws}/fs/transfer", tags, summary: "Copy or move a file or directory between roots (a task and the workspace)", request: { params: WsParam, body: jsonBody(TransferBody) }, responses: { 200: jsonRes(TransferResult), ...errorResponses } });
 const grep = createRoute({ method: "get", path: "/workspaces/{ws}/fs/grep", tags, summary: "Search file contents", request: { params: WsParam, query: FsQuery.extend({ q: z.string().min(1).max(200) }) }, responses: { 200: jsonRes(GrepResult), ...errorResponses } });
 const status = createRoute({ method: "get", path: "/workspaces/{ws}/git/status", tags, summary: "Branch, head and uncommitted changes", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitStatusDto), ...errorResponses } });
@@ -66,9 +66,14 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(writeFile, async (c) => {
 		const { path, ...query } = c.req.valid("query");
-		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
-		await links.call(runnerId, "fs.write", { root, path, content: c.req.valid("json").content, encoding: "utf8" });
-		return c.json({ ok: true as const }, 200);
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
+		const { content, base } = c.req.valid("json");
+		const user = scope.auth.user;
+		// Who wrote it is passed along: when someone later saves over it from an older copy, the conflict can name them.
+		const written = await links.call(runnerId, "fs.write", { root, path, content, encoding: "utf8", actor: { kind: "person", name: user.name, userId: user.id }, ...(base !== undefined ? { base } : {}) });
+		const found = written.conflicts?.[0];
+		const conflict = found ? await deps.conflicts.record(found, { notifyUserId: user.id }) : null;
+		return c.json({ ok: true as const, merged: (written.merged ?? 0) > 0, conflict }, 200);
 	});
 
 	v1.openapi(transfer, async (c) => {
@@ -81,7 +86,12 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		if (body.to.scope === "repo") throw new RequestError(403, "read_only", "Reference clones are read-only. Put files in the workspace or in a project.");
 		const dir = body.dir ?? "uploads";
 		if (!BlockPath.safeParse(dir).success) throw new RequestError(400, "invalid_path", "Invalid destination.");
-		return c.json(await links.call(runnerId, "fs.transfer", { from: root, fromPath: path, to: rootOf(scope.workspace.id, body.to), toDir: dir, move: body.move }, { timeoutMs: 5 * 60_000 }), 200);
+		const project = from.scope === "container" && from.container ? await deps.containers.bySlug(scope.workspace.id, from.container).catch(() => null) : null;
+		const actor = { kind: "project" as const, name: project?.title ?? from.container ?? scope.auth.user.name, ...(from.container ? { container: from.container } : {}), ...(project ? { containerId: project.id } : {}), userId: scope.auth.user.id };
+		const result = await links.call(runnerId, "fs.transfer", { from: root, fromPath: path, to: rootOf(scope.workspace.id, body.to), toDir: dir, move: body.move, actor }, { timeoutMs: 5 * 60_000 });
+		const conflicts = [];
+		for (const conflict of result.conflicts ?? []) conflicts.push(await deps.conflicts.record(conflict, { notifyUserId: scope.auth.user.id }));
+		return c.json({ path: result.path, files: result.files, ...(result.merged !== undefined ? { merged: result.merged } : {}), ...(conflicts.length ? { conflicts } : {}) }, 200);
 	});
 
 	v1.openapi(grep, async (c) => {

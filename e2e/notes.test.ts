@@ -406,7 +406,20 @@ describe("a note is a list of blocks", () => {
 			// The keyboard moves the block the caret is in: the numbered item goes above the paragraph.
 			await page.locator("ol > li").click();
 			// The shortcut acts on the block holding the caret, so the click has to have landed first.
-			await until("the caret is in the item", () => alex.evaluate(() => !!document.getSelection()?.anchorNode?.parentElement?.closest("ol > li")), (inside) => inside);
+			// The editor reads where the caret is from the page a moment after the page has it (on `selectionchange`),
+			// and the shortcut uses the editor's idea of it: wait for that one, or a busy machine moves the line before.
+			await until(
+				"the editor has the caret in the item",
+				() =>
+					alex.evaluate(() => {
+						const editor = (document.getSelection()?.anchorNode?.parentElement?.closest(".ProseMirror") as (Element & { editor?: { state: { selection: { $head: { depth: number; node(d: number): { type: { name: string } } } } } } }) | null)?.editor;
+						const head = editor?.state.selection.$head;
+						if (!head) return false;
+						for (let d = head.depth; d > 0; d--) if (head.node(d).type.name === "orderedList") return true;
+						return false;
+					}),
+				(inside) => inside,
+			);
 			await alex.keyboard.press("Control+Shift+ArrowUp");
 			await until("the item moved up", () => outline(alex, page), (o) => o.indexOf("ol:SLASHED") === o.indexOf("p:ADDEDBELOW") - 1);
 			await alex.keyboard.press("Escape");

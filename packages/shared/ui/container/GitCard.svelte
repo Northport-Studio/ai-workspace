@@ -40,7 +40,7 @@
 
 	let { repo, branch, additions, deletions, readonly = false, actionLabel, actionDisabled = false, secondaryLabel, commits, pr, onaction, onsecondary, oncommit, children }: Props = $props();
 
-	const PR_TONES = { open: "text-paper-green", merged: "text-accent-strong", closed: "text-paper-red" };
+	const PR_TONES = { open: "text-paper-green", merged: "text-paper-accent", closed: "text-paper-red" };
 	const inert = $derived(readonly || actionDisabled);
 </script>
 
@@ -71,11 +71,11 @@
 			{#each commits as commit (commit.sha)}
 				{#if oncommit}
 					<button type="button" class="flex gap-[8px] border-none bg-transparent p-0 text-left text-[12px] text-ink-2 hover:text-ink" onclick={() => oncommit(commit.sha)}>
-						<span class="flex-none font-mono text-accent-strong">{commit.short}</span><span class="min-w-0 truncate">{commit.message}</span>
+						<span class="flex-none font-mono text-paper-accent">{commit.short}</span><span class="min-w-0 truncate">{commit.message}</span>
 					</button>
 				{:else}
 					<div class="flex gap-[8px] text-[12px] text-ink-2">
-						<span class="flex-none font-mono text-accent-strong">{commit.short}</span><span class="min-w-0 truncate">{commit.message}</span>
+						<span class="flex-none font-mono text-paper-accent">{commit.short}</span><span class="min-w-0 truncate">{commit.message}</span>
 					</div>
 				{/if}
 			{:else}

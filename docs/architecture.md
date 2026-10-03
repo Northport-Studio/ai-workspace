@@ -108,6 +108,15 @@ picker is linked into the project first, so what the spec names is always
 in the project directory. Project prompts explain the form and where
 each kind lives (`apps/api/src/lib/chat/prompt.ts`).
 
+When two writers change one file from the same starting point (a project
+taking a note back, a save over an agent's edit, an agent writing a note
+someone is typing in), the runner merges the two line by line against that
+base (`packages/shared/src/merge/`, `apps/runner/src/conflicts/`). What
+cannot be merged is a conflict: the file keeps its current version, the
+other one and the base are kept in `~/.yard/conflicts/<id>/`, and people
+settle it on the Conflicts page. Bases of a project's linked blocks and of
+files copied into it live in `<slug>/.yard/bases/`.
+
 ## Agents and projects
 
 An agent is a CLI that runs inside a box. The API queues chat messages,
@@ -116,6 +125,26 @@ workspace's runner; the runner starts the CLI in the workspace's or the
 project's box, converts its output to common events, and streams them
 back. Credentials for the sender's own agent account travel with the turn
 and are removed from the box when it ends.
+
+Every chat belongs to one person (`chat.user_id`) and runs on their agent
+account: providers do not allow one chat session to be shared. Everyone in
+the workspace reads everyone's chats live (all `chat.*` events go to the
+workspace channel, `chat.created` included); only the owner writes in one.
+Writing into someone else's chat (`POST /v1/chats/{id}/fork`) makes a new
+chat of the writer's own in the same place, with `forked_from_id` and
+`forked_seq`: its turns quote that chat's messages up to `forked_seq` as
+text history, never a shared session. A project's spec is drafted in its
+creator's chat and "Start working" runs in the chat of whoever pressed it.
+
+Nothing waits for a browser. Turns run between the API and the runner;
+closing the page changes nothing. Queued messages are kept in `chat_queue`
+and wait while the runner is offline; when it connects (also after an API
+restart) they run (`ChatEngine.resume`), and a project whose setup a restart
+cut off is set up again by itself. Pull requests merged or closed on GitHub
+are noticed by the `pull_request` webhook and a sweep every 10 minutes, not
+only when someone opens the project. Chats from before chats had owners
+were given one at boot: a project's to its creator, the workspace's to the
+workspace's creator.
 
 A project is one task: a directory in the workspace home with its own box
 and one worktree per repository on `ctr/<slug>`; its status moves

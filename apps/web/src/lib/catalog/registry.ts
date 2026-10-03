@@ -3,6 +3,8 @@ import App from "./sections/App.svelte";
 import { covers as appCovers } from "./sections/app.covers.ts";
 import Canvas from "./sections/Canvas.svelte";
 import { covers as canvasCovers } from "./sections/canvas.covers.ts";
+import Conflicts from "./sections/Conflicts.svelte";
+import { covers as conflictsCovers } from "./sections/conflicts.covers.ts";
 import Container from "./sections/Container.svelte";
 import { covers as containerCovers } from "./sections/container.covers.ts";
 import Controls from "./sections/Controls.svelte";
@@ -32,5 +34,6 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "canvas", title: "Canvas", blurb: "Blocks, frames, connectors and canvas tools.", component: Canvas, covers: canvasCovers },
 	{ id: "container", title: "Project", blurb: "Spec pane, agent plan, files, git and code.", component: Container, covers: containerCovers },
 	{ id: "files", title: "Files", blurb: "The file tree of the sidebar and the Files views, with what a row can do.", component: Files, covers: filesCovers },
+	{ id: "conflicts", title: "Conflicts", blurb: "Two changes to one file that could not be merged: the list, a clash shown against where both started, and pictures side by side.", component: Conflicts, covers: conflictsCovers },
 	{ id: "settings", title: "Settings", blurb: "The workspace settings dialog: its tab rail, live usage (tiles, meters, sparklines, the storage bar), limits, the process table and project rows.", component: Settings, covers: settingsCovers },
 ];

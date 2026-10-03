@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
 import { journey, setRole, TOP } from "./helpers.ts";
 
@@ -176,6 +176,9 @@ describe("the workspace chat", () => {
 		"two people on the same chat both see the reply stream; the other's message carries their name",
 		journey("chat-two-people", pages, async () => {
 			const hannah = (other = await open("hannah"));
+			// Hannah's own chat opens first; Alex's is the tab beside it.
+			await hannah.click(`${SIDEBAR} [data-chat-tab]:has-text('Alex Kim')`);
+			await hannah.waitForSelector(`${SIDEBAR}:not([data-chat-mine]) [data-chat-message='agent']`, T);
 			const text = `Shared ${words(60, "both")}.`;
 			const [a, h] = await Promise.all([
 				alex.waitForSelector("[data-chat-streaming]", T).then(() => sample(alex, 15_000)),
@@ -276,6 +279,17 @@ describe("the workspace chat", () => {
 			expect(await card.innerText()).toContain("“hello from sam” is still in the composer.");
 			await until("the pill names the agent just connected", async () => (await pill.innerText()).trim(), (t) => t === "Scripted agent");
 			expect(await sam.locator("[data-chat-message='user'] >> text=hello from sam").count()).toBe(0);
+			// When the API still refuses the message, the card says why instead of nothing happening.
+			const refuse = async (route: Route) => {
+				if (route.request().method() !== "POST") return route.fallback();
+				await route.fulfill({ status: 412, contentType: "application/json", body: JSON.stringify({ error: "Sign in to that agent first (Account → Agents).", code: "agent_not_connected" }) });
+			};
+			await sam.route("**/v1/chats/*/messages", refuse);
+			await card.getByRole("button", { name: "Send it now" }).click();
+			await until("the card says why it did not send", () => card.locator("[data-chat-action-error]").innerText(), (t) => t.includes("Sign in to that agent first"));
+			expect(await sam.inputValue(`${SIDEBAR} textarea`)).toBe("hello from sam");
+			await sam.unroute("**/v1/chats/*/messages", refuse);
+			await sam.locator("[data-chat-connect='ready']").waitFor(T);
 			await card.getByRole("button", { name: "Send it now" }).click();
 			await sam.waitForSelector("[data-chat-message='user'] >> text=hello from sam", T);
 			await card.waitFor({ state: "detached", ...T });
@@ -580,6 +594,8 @@ describe("the workspace chat", () => {
 			await hannah.waitForSelector("[data-chat-blocked]", T);
 			expect(await hannah.locator("[data-chat-blocked]").innerText()).toContain("Viewers");
 			expect(await hannah.locator(`${SIDEBAR} textarea`).isDisabled()).toBe(true);
+			// Everyone's chats are readable: Alex's is a tab.
+			await hannah.click(`${SIDEBAR} [data-chat-tab]:has-text('Alex Kim')`);
 			await until("the conversation is readable", () => hannah.locator("[data-chat-message]").count(), (n) => n > 5);
 			// The API agrees.
 			const chat = await chatState();

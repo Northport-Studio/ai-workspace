@@ -78,6 +78,15 @@ export class Link implements ApiChannel {
 		this.backoff = options.backoffMinMs ?? BACKOFF_MIN_MS;
 	}
 
+	/** Uses `token` from the next connection on (a rotated token); the open connection stays as it is. */
+	setToken(token: string): void {
+		this.options.token = token;
+	}
+
+	get token(): string {
+		return this.options.token;
+	}
+
 	get connected(): boolean {
 		return this.runnerId !== null && this.ws?.readyState === WebSocket.OPEN;
 	}

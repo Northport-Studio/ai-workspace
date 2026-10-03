@@ -7,7 +7,7 @@
 		dir: boolean;
 		/** Directories only: expanded or collapsed. Leave undefined for a plain heading row. */
 		open?: boolean;
-		badge?: "A" | "M" | "D";
+		badge?: "A" | "M" | "D" | "C";
 	}
 </script>
 
@@ -27,8 +27,8 @@
 
 	let { nodes, selected, onselect, ontoggle }: Props = $props();
 
-	const BADGES = { A: "bg-paper-green", M: "bg-paper-amber", D: "bg-paper-red" };
-	const BADGE_LABELS = { A: "added", M: "modified", D: "deleted" };
+	const BADGES = { A: "bg-paper-green", M: "bg-paper-amber", D: "bg-paper-red", C: "bg-red-solid" };
+	const BADGE_LABELS = { A: "added", M: "modified", D: "deleted", C: "conflict: two versions wait for a decision" };
 
 	/** The one row in the tab order: the selected file, or the first row. */
 	const tabStop = $derived(nodes.some((n) => n.path === selected) ? selected : nodes[0]?.path);

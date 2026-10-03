@@ -429,9 +429,13 @@ export class ContainersState {
 		return this.#run(`unlink:${id}`, () => unwrap(api.DELETE("/v1/containers/{id}/links/{block}", { params: { path: { id, block: blockId } } })));
 	}
 
-	/** Writes blocks edited in the container over their workspace originals. */
-	syncBack(id: string, blockIds: string[]): Promise<boolean> {
-		return this.#run(`sync:${id}`, () => unwrap(api.POST("/v1/containers/{id}/sync-back", { params: { path: { id } }, body: { blockIds } })));
+	/** Brings blocks edited in the container to their workspace originals, merged with the workspace's own changes. What cannot be merged goes to `onconflicts`. */
+	syncBack(id: string, blockIds: string[], onconflicts?: (conflicts: { id: string; path: string }[]) => void): Promise<boolean> {
+		return this.#run(
+			`sync:${id}`,
+			() => unwrap(api.POST("/v1/containers/{id}/sync-back", { params: { path: { id } }, body: { blockIds } })),
+			(result) => onconflicts?.(result.conflicts.flatMap((conflict) => (conflict ? [conflict] : []))),
+		);
 	}
 
 	/** Throws away edits made in the container: the workspace copies come back. */

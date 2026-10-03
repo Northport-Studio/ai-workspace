@@ -21,12 +21,14 @@ export interface WorkspaceShell {
 	openTerminal(container: string | null): void;
 	/** Opens the bottom panel on Git. */
 	openGit(): void;
+	/** Opens the review of a conflict (two changes to one file that could not be merged). */
+	openConflict(id: string): void;
 	/** Tells presence which view this tab is on: "canvas", "files", "git", or a container slug. */
 	setView(view: string): void;
 	/** The canvas selection, shown as context chips in the chat. */
 	setSelection(blocks: Block[]): void;
 	/** Which chat the right sidebar shows: a container's while its page is open, the workspace's with `null`. */
-	setChatScope(scope: { containerId: string; chatId: string; title: string } | null): void;
+	setChatScope(scope: { containerId: string; chatId?: string; title: string } | null): void;
 }
 
 const KEY = Symbol("yard.workspace-shell");

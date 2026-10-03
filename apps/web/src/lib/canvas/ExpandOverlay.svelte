@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Block } from "@yard/shared/canvas";
-	import { Badge, Button, cx, ExpandShell, ImageViewer, ZoomButtons } from "@yard/shared/ui";
+	import { Badge, Button, cx, ExpandShell, ImageViewer, WebFrame, ZoomButtons } from "@yard/shared/ui";
 	import RepoExplorer from "#lib/code/RepoExplorer.svelte";
 	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
 	import { displayUrl, type CanvasState } from "./canvas.svelte.ts";
@@ -83,6 +83,19 @@
 			</div>
 		{:else if block.type === "image"}
 			<ImageViewer src={block.file && !block.uploading ? canvas.host.fileUrl(block.file) : undefined} name={block.title} zoom={canvas.expandZoom} />
+		{:else if block.type === "link" && block.view === "web"}
+			{@const frame = canvas.frameOf(block)}
+			<!-- The page, larger: its address in a bar above it, to open in a tab of its own or load again. -->
+			<div class="flex flex-none items-center gap-[8px] border-b border-line bg-surface-2 px-[12px] py-[8px]" data-web-urlbar>
+				<span class="min-w-0 flex-1 truncate rounded-[7px] border border-line-2 bg-input px-[10px] py-[5px] font-mono text-[12px] text-fg-3" title={block.url}>{block.url}</span>
+				{#if frame.src}
+					<Button variant="outline" size="xs" onclick={() => canvas.frameReload++}>Reload</Button>
+				{/if}
+				<Button variant="soft" size="xs" onclick={() => canvas.openLink(block.url)}>Open ↗</Button>
+			</div>
+			<div class="min-h-0 flex-1">
+				<WebFrame src={frame.src} notice={frame.notice} title={block.title} interactive reload={canvas.frameReload} onopen={() => canvas.openLink(block.url)} />
+			</div>
 		{:else if block.type === "link"}
 			<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[12px] overflow-auto bg-input p-[24px] text-center">
 				{#if block.site}<span class="max-w-[560px] truncate text-[12.5px] text-fg-3">{block.site}</span>{/if}

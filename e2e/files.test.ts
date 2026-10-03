@@ -69,6 +69,10 @@ beforeAll(async () => {
 	mkdirSync(join(project, "out"), { recursive: true });
 	writeFileSync(join(project, "out", "result.md"), "# Result\n\nMade in the project.\n");
 	writeFileSync(join(project, "out", "draft.md"), "A draft made in the project.\n");
+	// Tools leave dotfiles in the workspace: hidden from the trees until asked for.
+	mkdirSync(join(home, ".claude"), { recursive: true });
+	writeFileSync(join(home, ".claude", "settings.json"), '{ "hidden": "settings of a tool" }\n');
+	writeFileSync(join(home, ".gitignore"), "node_modules/\n");
 	page = await openCanvas(e2e, "alex");
 }, 120_000);
 afterAll(() => e2e?.stop());
@@ -97,6 +101,54 @@ describe("the Files section beside the workspace canvas", () => {
 			await row("later.txt").waitFor(T);
 		}),
 		60_000,
+	);
+
+	test(
+		"hidden files stay out of both trees until “Show hidden files”, which this browser remembers; a link to one still opens it",
+		journey("files-hidden", pages, async () => {
+			const viewMenu = (scope: string) => page.locator(`${scope} [data-files-view-menu]`);
+			const showHidden = () => page.locator("[role='menu'] [role^='menuitem']").filter({ hasText: "Show hidden files" }).first();
+			await row("notes-from-agent.md").waitFor(T);
+			expect((await rowPaths()).filter((path) => path.startsWith("."))).toEqual([]);
+
+			await viewMenu("[data-files-panel='workspace']").click();
+			expect(await showHidden().getAttribute("aria-checked")).toBe("false");
+			await showHidden().click();
+			await row(".claude").waitFor(T);
+			await row(".gitignore").waitFor(T);
+			// The runner's own bookkeeping stays out, shown or not.
+			expect((await rowPaths()).some((path) => path.startsWith(".yard"))).toBe(false);
+			// Shown, a hidden folder unfolds like any other.
+			await row(".claude").locator("[role='treeitem']").click();
+			await row(".claude/settings.json").waitFor(T);
+
+			// Remembered on this browser, and the Files view follows the same choice.
+			await page.reload({ waitUntil: "domcontentloaded" });
+			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await row(".gitignore").waitFor(T);
+			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
+			const bench = page.locator("[data-file-workbench='workspace']");
+			await bench.locator("[data-file-row='.claude']").waitFor(T);
+
+			// Hidden again from the Files view's own menu: gone from its tree.
+			await viewMenu("[data-file-workbench='workspace']").click();
+			expect(await showHidden().getAttribute("aria-checked")).toBe("true");
+			await showHidden().click();
+			await until("the hidden rows are gone", () => bench.locator("[data-file-row^='.']").count(), (n) => n === 0);
+			await bench.locator("[data-file-row='notes-from-agent.md']").waitFor(T);
+
+			// Only a view filter: a link to a hidden file still opens it.
+			await page.goto(`${wsUrl}/files?path=${encodeURIComponent(".claude/settings.json")}`, { waitUntil: "domcontentloaded" });
+			await page.waitForSelector("[data-file-workbench='workspace'] [data-code-editor][data-ready='true'] .view-line", T);
+			await until("the editor shows the hidden file", editorText, (text) => text.includes("settings of a tool"), 15_000);
+			expect(await bench.locator("[data-file-row^='.']").count()).toBe(0);
+
+			await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
+			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await row("notes-from-agent.md").waitFor(T);
+			expect((await rowPaths()).filter((path) => path.startsWith("."))).toEqual([]);
+		}),
+		90_000,
 	);
 
 	test(
