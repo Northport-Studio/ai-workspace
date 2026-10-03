@@ -12,6 +12,8 @@ COPY packages/shared/package.json packages/shared/
 RUN bun install --frozen-lockfile
 COPY packages/shared packages/shared
 COPY apps/web apps/web
+# The legal pages are rendered from these at build time.
+COPY docs/legal docs/legal
 COPY tsconfig.base.json ./
 RUN bun --filter @yard/web build
 

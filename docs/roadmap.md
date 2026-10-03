@@ -35,6 +35,12 @@ environment. Those checks are written out under "Needs a manual check" in
   Cursor key instead of signing a CLI in; it is sealed like a sign-in and
   reaches the CLI through its environment for one turn. Per person for now.
   *Verify elsewhere: one turn with a real key for each provider.*
+- **Legal pages from Markdown** — the Terms of Service and the Privacy
+  Policy live in `docs/legal/` with front matter (title, effective date,
+  version, summary) and are rendered into the same static pages at build
+  time; any further document there gets `/legal/<slug>`. *Verify elsewhere:
+  screenshots and the web image (no browser or Docker in the development
+  environment).*
 - **Link previews** — title, description and image for link blocks, fetched
   inside the workspace's box (`link.preview`), so the request has the box's
   network position and no more.

@@ -261,6 +261,43 @@ Planned from the product owner's list of 2026-10-03; see "Next: the workspace, r
 
 - [ ] 132. Storage buckets the host and orgs configure, with workspaces pinned to one and moved between them. Instance admins add any number of buckets (R2, S3, GCS, S3-compatible, each with a location) in /admin → Storage, replacing the single `S3_*` env bucket. Org admins add their own and choose a default in Settings → Storage. A workspace picks its bucket when it is created and stays on it: changing an org's buckets never moves existing workspaces. An org admin migrates a workspace to another bucket from its settings: the files are copied, uploads are paused for a final catch-up copy, the workspace switches over and the runner syncs again. Existing env and org buckets are imported at boot, and every workspace stays on the bucket that holds its files. Design and open questions: roadmap → "Storage buckets: a registry, pinned workspaces, and migration".
 
+## Phase 42 — Planned: email, keys and the fleet
+
+Planned from the product owner's list of 2026-10-03; see "Next: delivery, keys, admin and the fleet" in [roadmap.md](roadmap.md).
+
+- [ ] 133. Email through Postmark. `EMAIL_TRANSPORT=postmark` behind the one `Mailer`: a transactional message stream, open and link tracking off, a refusal recorded on the outbox entry, one retry on a 5xx or a timeout, boot fails without `POSTMARK_SERVER_TOKEN` and `EMAIL_FROM`
+- [ ] 134. API keys. Personal (`yard_pk_…`) and organization (`yard_ok_…`) keys with scopes (`read`, `write`, `runners`, `admin`), shown once, hashed at rest, rotated with a grace period, never able to manage keys, sessions or sign-ins; `Authorization: Bearer` next to the cookie; Account and org settings → API keys; the CLI's device login (`/cli/login?code=…`)
+- [ ] 135. Runner device pinning. A runner proves its device key and machine at every connection; a different machine is held until an admin approves it on the Runners page, Reject closes the link, Reset device pins the next one on trust; older runners connect unpinned for one release
+- [ ] 136. Direct runner domains. A pinned runner can be given its own https name; browsers then open terminals, file transfers and screenshots straight to it with a 60-second ticket the API signs and the runner checks with the API once per connection, and fall back to the relay when it does not answer
+
+## Phase 43 — Planned: the admin panel
+
+- [ ] 137. Admin panel. `/admin` with the first-admin claim (a one-time code printed to the API's console, or `IGNORE_INITIAL_ADMIN=1`), then Overview, Orgs, Users, Runner fleet, AI usage (recorded per turn), Feedback with a status, Email (recent sends, a test mail), Audit log and System; counts and metadata only, never workspace content
+
+## Phase 44 — Planned: feedback from anywhere
+
+- [ ] 138. A Feedback button in the org and workspace headers opening one dialog (Idea, Problem, Other; title; details) that sends the page, org, workspace, project, app version and viewport with it
+
+## Phase 45 — Planned: the `yard` CLI beyond runners
+
+- [ ] 139. `yard login` (device code in the browser, or `--with-key`), `logout`, `whoami`, `yard org list|use`, `yard workspace list|status|shell|pull|push`; the key kept in the OS keychain where there is one
+
+## Phase 46 — Planned: hosters, first slice
+
+- [ ] 140. Hosters beside runners: enrolment and link (`/ws/hoster`, pinned like runners), `yard hoster up|start|doctor|status|service`, a Hosters page and an admin fleet panel, and one built-in static app to prove the wildcard domain, TLS and the proxy (see [hoster.md](hoster.md) → Order of work, item 1)
+
+## Phase 47 — Planned: comments
+
+- [ ] 141. Comments on canvas blocks, spec lines and note blocks: threads with replies, mentions, resolve and reopen, live for everyone in the workspace; text comments follow the lines they were made on as the document changes
+
+## Phase 48 — Planned: more than one API process
+
+- [ ] 142. Scale-out API. A Postgres-backed bus and instance registry: each runner's link belongs to one API process, calls and streams from the others are forwarded to it, hub events reach every process, and periodic jobs run on one process at a time
+
+## Phase 49 — Planned: legal pages from Markdown
+
+- [~] 143. Legal pages from Markdown. The Terms of Service and the Privacy Policy are `docs/legal/terms.md` and `privacy.md` with front matter (`title`, `slug`, `description`, `effective`, `version`, `summary`; format in `docs/legal/README.md`); `apps/web/src/lib/marketing/legal-docs.ts` reads every file there at build time (`import.meta.glob` as raw text), fills `{{operator}}`, `{{site}}` and the contact addresses from `LEGAL` (an unknown one fails the build), keeps the old heading ids through `{#id}` anchors and renders with markdown-it without raw HTML; `LegalArticle` draws the same heading, effective date, "In short." box and text as before. `/terms` and `/privacy` keep their addresses and anchors, and every other file gets `/legal/<slug>` (prerendered). The web image copies `docs/legal`; a change to a legal text runs the smoke journey (`e2e/coverage.ts`). Verified: the prerendered article markup of both pages is identical to the hand-written pages' after normalising whitespace and Svelte's class hashes
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |
@@ -301,6 +338,15 @@ Planned from the product owner's list of 2026-10-03; see "Next: the workspace, r
 | Luma integration | — | out of scope |
 
 ## Needs a manual check
+
+### Round of 2026-10-03
+
+Work from the product owner's list of 2026-10-03 that could not be proven in the development environment. Each entry says what to run and where.
+
+- **This development environment (Alpine, musl).** Playwright's Chromium does not start here (`Error relocating … chrome-headless-shell: snd_mixer_…: symbol not found`), so `bun run capture`, `bun run e2e` and `bun run e2e:changed` cannot run in it. Every step below that names a visual review or a browser journey has to be run on a glibc Linux or macOS machine: `bun run capture --target <ids>` at 1440×900 and 390×844, and `bun run e2e:changed --base main`.
+- **Legal pages in a browser and in the web image (143).** `bun run build:web && bun run capture --target terms,privacy` and compare with `main` (the markup is identical, so the pictures should be too); open `/terms#agents` and `/legal/privacy`. `docker build -f apps/web/Dockerfile -t yard-web .` and check `/terms` in the container (no Docker here).
+
+### Earlier rounds
 
 - **Per-person chats with real agents (114).** Two people with real Claude accounts in one project: one drafts the spec, the other answers the agent's question from the first one's chat ("Start my chat"); check the new chat's agent picks the work up from the quoted messages, and that a GitHub App webhook for a merged pull request marks the project's PR merged without anyone opening it. Not covered: a canvas upload whose tab closes between the bucket upload and its completion still leaves an "uploading" block, and a link block's preview is still written by the browser that asked for it (both need canvas-side changes).
 

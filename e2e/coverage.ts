@@ -38,6 +38,8 @@ const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screensho
 const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups"] as const;
 
 export const RULES: readonly Rule[] = [
+	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
+	{ why: "the legal pages' text (rendered from docs/legal at build time)", paths: ["docs/legal/*.md"], run: ["smoke"] },
 	// --- no browser journey depends on these -------------------------------------------------------------------
 	{
 		why: "documentation",

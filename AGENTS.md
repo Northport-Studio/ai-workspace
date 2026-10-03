@@ -14,6 +14,7 @@ the visual contract: `docs/design/`.
 | `packages/shared` | Contract schemas, generated OpenAPI types + client, wire protocols, UI components (`ui/`). |
 | `docker/box` | Image every workspace/container box runs. |
 | `docs/` | Architecture, development, design, roadmap, `todo.md` tracker, decisions. |
+| `docs/legal/` | Terms of Service and Privacy Policy as Markdown with front matter; the web app renders them at build time (`docs/legal/README.md`). |
 
 ## Hard rules
 

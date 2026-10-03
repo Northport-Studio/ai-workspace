@@ -28,6 +28,7 @@ export default defineConfig({
 			},
 		}),
 	],
-	server: { port: 5173, strictPort: true },
+	// The legal pages are built from docs/legal at the repository root.
+	server: { port: 5173, strictPort: true, fs: { allow: ["../.."] } },
 	preview: { port: 4173, strictPort: true },
 });
