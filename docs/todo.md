@@ -317,6 +317,10 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 
 - [x] 151. Official hosters (hoster.md, Domains). Instance admins register them with a reserved domain (`POST /v1/admin/hosters` `{ name, domain }`, `…/{id}/rotate-token`, `…/{id}/reset-device`, `DELETE …/{id}`; audited, never with an API key) on **Admin → Hosters**; every organization lists them on its Hosters page (`kind: "official"`, read-only there: org routes find only `scope = "org"` rows). The hoster must connect with the declared domain, and a domain belongs to one hoster at a time (`hoster_domain_uniq`, migration `0013`; a clash is `domain_taken` on register and a refused hello otherwise); domain validation is shared in `apps/api/src/lib/hoster-domain.ts`. Tests: `apps/runner/src/hoster.test.ts` (declared domain, another domain refused, an org hoster cannot take it, visible to another org, org admins cannot manage it), `authz.test.ts`
 
+## Phase 53 — File previews in the chat
+
+- [x] 152. A file named in a reply or an activity step shows a preview while the pointer rests on it (500 ms; a keyboard focus shows it at once, touch never): where it is, its language, lines and size, a few highlighted lines around the line the link points at, or a thumbnail for an image. Read through `GET /fs/file`, kept per chat and dropped on `fs.changed`/`git.changed` (`apps/web/src/lib/chat/file-peek.svelte.ts`, `packages/shared/ui/app/FilePeek.svelte`).
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |
