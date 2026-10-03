@@ -110,6 +110,10 @@
 
 	const workspace = $derived(session?.workspace ?? null);
 	const layout = $derived(session?.layout ?? null);
+	// While the workspace is being set up there is nothing to list or chat with: the setup message stands alone.
+	const settingUp = $derived(workspace?.status === "provisioning");
+	const leftOpen = $derived(!settingUp && !!layout?.leftOpen);
+	const rightOpen = $derived(!settingUp && !!layout?.rightOpen);
 	// A terminal is a shell in the workspace: viewers do not get one.
 	const canTerminal = $derived(!!workspace && workspace.role !== "viewer" && workspace.status === "ready");
 	const panel = $derived(!layout || !workspace || workspace.status !== "ready" ? null : layout.panel === "terminal" && !canTerminal ? null : layout.panel);
@@ -273,7 +277,7 @@
 			{/if}
 
 			<div class="relative flex min-h-0 flex-1">
-				{#if layout.leftOpen}
+				{#if leftOpen}
 					<div class={["flex min-h-0 flex-none", overlay.current && "absolute inset-y-0 left-0 z-30 shadow-popover"]}>
 						<ContainersSidebar {session} width={sideWidth(layout.leftWidth)} onworkspace={() => goto(`/${orgSlug}/w/${workspace.slug}`)} onhide={() => layout.toggleLeft()} />
 						<ResizeHandle direction="horizontal" side="right" label="Resize sidebar" ondragstart={() => layout.startResize("left")} ondrag={(delta) => layout.resize("left", delta)} ondragend={() => layout.endResize()} />
@@ -281,12 +285,12 @@
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
-					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--edge-left:{layout.leftOpen ? 0 : EDGE}px;--edge-right:{layout.rightOpen ? 0 : EDGE}px" data-content>
+					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--edge-left:{leftOpen || settingUp ? 0 : EDGE}px;--edge-right:{rightOpen || settingUp ? 0 : EDGE}px" data-content>
 						<!-- Before the view in the document, so the keyboard reaches them first; drawn above its top row. -->
-						{#if !layout.leftOpen}
+						{#if !settingUp && !leftOpen}
 							<div class="absolute left-[10px] z-20" style="top:{edgeTop}px"><SidebarToggle side="left" label="Show sidebar" open={false} floating count={projectCount} countLabel={`${projectCount} open ${projectCount === 1 ? "project" : "projects"}`} activity={projectActivity} onclick={() => layout.toggleLeft()} /></div>
 						{/if}
-						{#if !layout.rightOpen}
+						{#if !settingUp && !rightOpen}
 							<div class="absolute right-[10px] z-20" style="top:{edgeTop}px"><SidebarToggle side="right" label="Show chat" open={false} floating activity={chatActivity} onclick={() => layout.setRightOpen(true)} /></div>
 						{/if}
 						{#if workspace.status === "provisioning"}
@@ -316,7 +320,7 @@
 					<WorkspaceFooter {session} terminal={canTerminal} />
 				</div>
 
-				{#if layout.rightOpen}
+				{#if rightOpen}
 					<div class={["flex min-h-0 flex-none", overlay.current && "absolute inset-y-0 right-0 z-30 shadow-popover"]}>
 						<ResizeHandle direction="horizontal" side="left" label="Resize chat" ondragstart={() => layout.startResize("right")} ondrag={(delta) => layout.resize("right", delta)} ondragend={() => layout.endResize()} />
 						<ChatSidebar {session} width={sideWidth(layout.rightWidth)} onhide={() => layout.setRightOpen(false)} />
