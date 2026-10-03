@@ -11,6 +11,7 @@
 	import { clickOutside } from "../anchor.ts";
 	import Avatar from "../Avatar.svelte";
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 
 	interface Props {
 		orgs: OrgOption[];
@@ -68,7 +69,7 @@
 	>
 		<Avatar name={current?.name ?? "?"} seed={currentId} accent square letters={1} size={26} class={cx("!text-[12px]", !current?.accent && tile(currentId))} />
 		<span class="min-w-0 flex-1 truncate text-[14px] font-semibold">{current?.name ?? "Select organization"}</span>
-		<span class="flex-none text-[11px] text-fg-4" aria-hidden="true">▾</span>
+		<Icon name="chevron-down" size={11} class={cx("flex-none text-fg-4 transition-transform duration-100", open && "rotate-180")} />
 	</button>
 	{#if open}
 		<div
@@ -85,11 +86,11 @@
 					role="menuitemradio"
 					aria-checked={org.id === currentId}
 					onclick={() => onselect(org.id)}
-					class="flex items-center gap-[9px] rounded-[7px] border-none bg-transparent p-[8px] text-left text-[13px] text-fg transition-colors duration-100 hover:bg-hover-3 focus-visible:bg-hover-3"
+					class="flex items-center gap-[9px] rounded-[7px] border-none bg-transparent px-[8px] py-[7px] text-left text-[13px] text-fg transition-colors duration-100 hover:bg-hover-3 focus-visible:bg-hover-3"
 				>
 					<Avatar name={org.name} seed={org.id} accent square letters={1} size={20} class={cx("!text-[10px]", !org.accent && tile(org.id))} />
 					<span class="min-w-0 flex-1 truncate">{org.name}</span>
-					<span class="w-[12px] flex-none text-accent-text" aria-hidden="true">{org.id === currentId ? "✓" : ""}</span>
+					<span class="w-[12px] flex-none text-accent-text" aria-hidden="true">{#if org.id === currentId}<Icon name="check" size={12} />{/if}</span>
 				</button>
 			{/each}
 			<div class="my-[4px] h-px bg-line"></div>
@@ -97,7 +98,7 @@
 				type="button"
 				role="menuitem"
 				onclick={oncreate}
-				class="rounded-[7px] border-none bg-transparent p-[8px] text-left text-[13px] text-fg-2 transition-colors duration-100 hover:bg-hover-3 hover:text-fg focus-visible:bg-hover-3"
+				class="rounded-[7px] border-none bg-transparent px-[8px] py-[7px] text-left text-[13px] text-fg-2 transition-colors duration-100 hover:bg-hover-3 hover:text-fg focus-visible:bg-hover-3"
 			>
 				+ New organization
 			</button>

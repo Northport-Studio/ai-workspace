@@ -11,6 +11,7 @@
 		AvatarStack,
 		BottomPanel,
 		Button,
+		CardRow,
 		ChatActionCard,
 		ChatActivity,
 		ChatForkConfirm,
@@ -846,6 +847,25 @@
 		/>
 		<WorkspaceCard href="#WorkspaceCard" title="Billing portal" runner="northport-gpu-01" runnerOnline blocks={0} repos={0} containers={0} agentWorking={false} state="provisioning" updated="Setting up on northport-gpu-01…" />
 		<WorkspaceCard href="#WorkspaceCard" title="Mobile app" runner="yard-server-01" runnerOnline={false} blocks={0} repos={0} containers={0} agentWorking={false} state="error" updated="Setup failed: the runner could not create the workspace user" />
+	</div>
+</Demo>
+
+<Demo name="CardRow" note="archived workspace with actions; agent card with model chips" column>
+	<div class="flex w-full max-w-[680px] flex-col gap-[10px]">
+		<CardRow title="Asset library" description="Archived 3 days ago · a read-only copy is kept for the retention period">
+			{#snippet trailing()}
+				<Button variant="outline" size="xs">View</Button>
+				<Button variant="soft" size="xs">Recover</Button>
+				<Button variant="danger-outline" size="xs">Delete</Button>
+			{/snippet}
+		</CardRow>
+		<CardRow title="Claude Code" description="Sign in with your Claude account">
+			<span class="flex flex-wrap gap-[5px]">
+				<span class="rounded-[6px] bg-input px-[8px] py-[4px] font-mono text-[11.5px] text-fg-2">Opus</span>
+				<span class="rounded-[6px] bg-input px-[8px] py-[4px] font-mono text-[11.5px] text-fg-2">Sonnet</span>
+			</span>
+			{#snippet trailing()}<Button variant="soft" size="xs">Connect</Button>{/snippet}
+		</CardRow>
 	</div>
 </Demo>
 

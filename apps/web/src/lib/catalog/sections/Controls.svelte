@@ -434,7 +434,7 @@
 	</div>
 </Demo>
 
-<Demo name="EmptyState" note="dashed hint; optional title and action" surface="deep">
+<Demo name="EmptyState" note="dashed hint; optional title and action; page size on organization pages" surface="deep">
 	<div class="w-[238px]">
 		<EmptyState>Select blocks on the canvas, then "Create spec" to start a project for a task.</EmptyState>
 	</div>
@@ -443,6 +443,9 @@
 			Register a runner to host workspace files, containers and terminals.
 			{#snippet action()}<Button variant="outline" size="xs">+ Register runner</Button>{/snippet}
 		</EmptyState>
+	</div>
+	<div class="w-[340px]">
+		<EmptyState size="page" title="No workspaces yet">Create one for your first project; it needs a runner that is online.</EmptyState>
 	</div>
 </Demo>
 

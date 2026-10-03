@@ -13,6 +13,7 @@
 		SettingsHeading,
 		SettingsLayout,
 		SettingsListRow,
+		SettingsPanel,
 		SettingsSection,
 		Sparkline,
 		StackedBar,
@@ -198,6 +199,19 @@
 			{#snippet actions()}<Button variant="outline" size="xs" disabled>Reopen</Button>{/snippet}
 		</SettingsListRow>
 		<SettingsListRow title="Pricing survey" />
+	</div>
+</Demo>
+
+<Demo name="SettingsPanel" note="padded (a form); list (rows divided by lines)" column>
+	<div class="flex w-full max-w-[620px] flex-col gap-[12px]">
+		<SettingsPanel>
+			<span class="text-[14px] font-medium">Allowed email domains</span>
+			<span class="text-[12px] text-fg-4">Anyone you invite can join, whatever their address.</span>
+		</SettingsPanel>
+		<SettingsPanel variant="list" as="ul">
+			<li class="py-[10px] text-[13px]">ada@northport.dev</li>
+			<li class="border-t border-line-dim py-[10px] text-[13px]">grace@northport.dev</li>
+		</SettingsPanel>
 	</div>
 </Demo>
 
