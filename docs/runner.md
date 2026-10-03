@@ -462,6 +462,9 @@ machine where you are the only person with workspaces.
 - **Paths:** every path the API sends is resolved component by component
   with symlinks checked, so a symlink committed to a repository cannot be
   used to read or write outside the workspace.
+- **Inbound:** none, unless the runner is given its own address (see "A
+  runner's own address"): then it answers browsers that bring an API-signed
+  ticket, and nothing else.
 - **Which machine:** a runner is pinned to the machine it first connects
   from (see "The runner's machine" below), so a leaked token alone does not
   let another machine receive workspace files or agent turns.
@@ -520,6 +523,40 @@ a fresh challenge from the API with the key before the API says `welcome`.
 - **Compose installs** mount the host's `/etc/machine-id` read-only, so a
   recreated container is still the same machine. Without it the device key
   in the data volume alone identifies the machine.
+
+## A runner's own address (direct)
+
+By default every byte of a terminal or a download crosses the API twice. A
+runner can also answer browsers on an https address of its own; terminals
+and file downloads then go straight to it, and everything else (documents,
+presence, chat) stays on the API, which remains their authority.
+
+1. On the machine: `yard runner direct set --listen 127.0.0.1:7443` behind
+   your own reverse proxy or tunnel that terminates https, or
+   `--listen 0.0.0.0:443 --cert cert.pem --key key.pem`; then restart the
+   runner (`yard runner service restart`). `yard runner doctor` shows the
+   listener; `yard runner direct off` stops it.
+2. On the Runners page → the runner's **Settings** → **Own address**:
+   `https://runner-1.example.com`. The API fetches
+   `/.well-known/yard-runner?nonce=…` there and checks the answer is signed
+   with the device key the runner is pinned to; only a pinned runner can
+   have an address. It checks again every hour.
+
+The browser asks the API for a ticket (`POST /v1/workspaces/{ws}/direct`):
+signed by the API for that runner, naming one person, one workspace and one
+purpose, good for opening one connection within a minute. It goes in the
+WebSocket subprotocol or the `Authorization: Yard-Ticket` header, never in
+a URL. The runner checks the signature with the API's key (sent in
+`welcome`) and then asks the API once (`direct.authorize`), which marks the
+ticket used and checks the person still has access, so a removed member or a
+replayed ticket is refused. Only the web app's origins are answered. When
+the address does not answer from a browser, that browser uses the relay for
+five minutes; the terminal shows "direct" while it is attached directly.
+
+The runner has an inbound port while this is on. It serves nothing without
+a ticket except the well-known check, and limits each address to 120
+requests a minute. Uploads, screenshots and the live view still go through
+the API.
 
 ## Staying connected
 

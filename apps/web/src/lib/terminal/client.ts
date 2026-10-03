@@ -5,7 +5,9 @@ export interface TerminalClientOptions {
 	 * Resolves the socket URL for one connection attempt, e.g. by asking the
 	 * API for the terminal. Throwing `{ fatal: true }` stops the retries.
 	 */
-	resolveUrl: (size: { cols: number; rows: number }) => Promise<string>;
+	resolveUrl: (size: { cols: number; rows: number }) => Promise<string | { url: string; protocols?: string[]; direct?: boolean }>;
+	/** A direct connection (the runner's own address) did not open: the next attempt, made at once, uses the relay. */
+	onDirectFailed?: () => void;
 	/** Bytes the shell printed. */
 	onOutput: (bytes: Uint8Array) => void;
 	/** A line from the server about the terminal itself (not from the shell). */
@@ -66,9 +68,10 @@ export class TerminalClient {
 		if (this.#disposed || this.#ended) return;
 		const attempt = ++this.#attempt;
 		this.options.onState?.("connecting");
-		let url: string;
+		let target: { url: string; protocols?: string[]; direct?: boolean };
 		try {
-			url = await this.options.resolveUrl(this.#size);
+			const resolved = await this.options.resolveUrl(this.#size);
+			target = typeof resolved === "string" ? { url: resolved } : resolved;
 		} catch (err) {
 			if (this.#disposed || attempt !== this.#attempt) return;
 			const failure = err as { fatal?: boolean; message?: string };
@@ -80,10 +83,12 @@ export class TerminalClient {
 		}
 		if (this.#disposed || attempt !== this.#attempt) return;
 
-		const ws = new WebSocket(url);
+		const ws = target.protocols ? new WebSocket(target.url, target.protocols) : new WebSocket(target.url);
 		this.#ws = ws;
+		let opened = false;
 		ws.addEventListener("open", () => {
 			if (this.#ws !== ws) return;
+			opened = true;
 			this.#backoff = this.options.backoffMinMs ?? 500;
 			this.options.onState?.("open");
 			// The size may have changed while the socket was opening.
@@ -104,6 +109,12 @@ export class TerminalClient {
 			if (this.#ws !== ws) return;
 			this.#ws = null;
 			if (this.#disposed) return;
+			if (target.direct && !opened) {
+				// The runner's own address did not answer from this browser: go through the API, now.
+				this.options.onDirectFailed?.();
+				void this.#open();
+				return;
+			}
 			if (FINAL_REASONS.has(event.reason) || event.code === 1000) {
 				this.#ended = true;
 				this.options.onState?.("ended");

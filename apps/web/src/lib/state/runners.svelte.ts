@@ -176,6 +176,27 @@ export class RunnersState {
 		}
 	}
 
+	/** The runner's own https address (null clears it), or a fresh check of it. */
+	async setDirect(id: string, url: string | null | "verify"): Promise<boolean> {
+		const org = this.orgId();
+		if (!org) return false;
+		this.error = null;
+		try {
+			const path = { org, id };
+			const updated =
+				url === "verify"
+					? await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/direct/verify", { params: { path } }))
+					: url === null
+						? await unwrap(api.DELETE("/v1/orgs/{org}/runners/{id}/direct", { params: { path } }))
+						: await unwrap(api.PUT("/v1/orgs/{org}/runners/{id}/direct", { params: { path }, body: { url } }));
+			this.runners = this.runners.map((r) => (r.id === id ? updated : r));
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		}
+	}
+
 	async remove(id: string): Promise<boolean> {
 		const org = this.orgId();
 		if (!org) return false;

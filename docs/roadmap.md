@@ -50,6 +50,13 @@ environment. Those checks are written out under "Needs a manual check" in
   approves or rejects it on the Runners page; Reset device pins the next one
   on trust. See runner.md → "The runner's machine". *Verify elsewhere:
   machine ids on macOS and Windows, and a compose runner recreated.*
+- **Direct runner domains (first part)** — a pinned runner can answer
+  browsers on its own https address; terminals and file downloads go
+  straight to it with API-signed one-use tickets, and fall back to the relay
+  when it does not answer. See runner.md → "A runner's own address".
+  *Verify elsewhere: a real domain, certificate and proxy, in real
+  browsers.* Next: uploads, screenshots and the live view direct; built-in
+  ACME.
 - **Agent accounts by API key** — a person can add an Anthropic, OpenAI or
   Cursor key instead of signing a CLI in; it is sealed like a sign-in and
   reaches the CLI through its environment for one turn. Per person for now.
@@ -69,63 +76,6 @@ environment. Those checks are written out under "Needs a manual check" in
 Asked for by the product owner on 2026-10-03. Each entry says what it is,
 why, a design sketch, what it needs first, and what is still open. Ideas
 taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
-
-#### Direct runner domains
-
-- **What:** a runner can be given its own name, such as
-  `runner-1.domain.com`. Browsers then open terminals and other heavy
-  streams straight to the runner instead of through the API relay.
-- **Why:** every byte of a terminal, a file download or the live view
-  crosses the API twice today; a runner on a LAN or near its users is
-  faster direct, and the API carries less.
-- **What goes direct:** terminals, file reads and writes, downloads and
-  uploads of large files, the live view, screenshots. Documents (Yjs),
-  presence and chat stay on the API, because the API is their authority.
-- **No API credential on the runner.** The browser asks the API for a
-  ticket: `POST /v1/workspaces/{ws}/direct` `{ purpose }` →
-  `{ url, ticket, expiresAt }`. The ticket is signed by the API (Ed25519)
-  with audience = that runner, and names the user, the workspace, the
-  container, the role and the purpose; it is valid for 60 s to *open* a
-  connection. The runner checks the signature with the API's public key
-  (sent in `welcome`, rotatable) and then asks the API over the link
-  (`direct.authorize`, the ticket id) once per connection, so a revoked
-  session or a removed member is refused at once and a ticket cannot be
-  replayed. The session cookie and API keys never reach the runner; the
-  runner never holds anything it could use against the API.
-- **Runner credential for the domain:** registering a domain mints a
-  runner-scoped key pair on the runner; the API stores the public half and
-  verifies the domain by fetching `https://<domain>/.well-known/yard-runner`
-  and checking a signed challenge it sent over the link. Re-checked every
-  hour and on reconnect; status `unverified | ok | unreachable` on the
-  Runners page.
-- **TLS:** required (the web app is on https). Version one: behind your own
-  reverse proxy or tunnel (`--listen 127.0.0.1:7443`), or certificate files
-  (`--cert`, `--key`). Built-in ACME later.
-- **Browser side:** the ticket goes in the `Authorization` header for HTTP
-  and in the WebSocket subprotocol for sockets (never in a query string, so
-  it is not logged). The runner allows only the web origins the API lists
-  in `welcome`. The web app uses direct when the runner's status is `ok`
-  and a probe (`/.well-known/yard-runner`, 1.5 s timeout) answers from this
-  browser; otherwise it uses the relay and probes again after five minutes.
-  A dropped direct socket falls back to the relay and reattaches the same
-  terminal session. The footer shows "direct" or "relayed".
-  `deploy/Caddyfile.web` needs `wss:` (or the runner domains) in
-  `connect-src`.
-- **CLI:** `yard runner direct set <url> [--listen …] [--cert … --key …]`,
-  `yard runner direct off`; `yard runner doctor` checks the name resolves
-  and the certificate is valid.
-- **Routes:** `PUT/DELETE /v1/orgs/{org}/runners/{id}/direct`,
-  `POST /v1/orgs/{org}/runners/{id}/direct/verify`,
-  `POST /v1/workspaces/{ws}/direct`. **Data:** `runner.directUrl`,
-  `directStatus`, `directCheckedAt`, `directPublicKey`.
-- **Trust change:** a runner with a domain has an inbound port. It is opt-in,
-  serves nothing without a ticket except the well-known check, and is
-  rate-limited. runner.md's trust model gets a paragraph.
-- **Needs:** device pinning (done), so a direct domain belongs to a known
-  machine.
-- **Open:** whether hosted dev servers on a runner (before hosters exist)
-  should use the same domain; how a runner behind NAT with a dynamic IP
-  keeps its record current (out of scope: the operator's DNS).
 
 #### Admin panel and claiming the first admin
 

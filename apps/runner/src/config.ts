@@ -63,6 +63,10 @@ export interface RunnerConfig {
 	keepAwake: boolean;
 	/** Install a newer runner build by itself when the API offers one and nothing is running. */
 	autoUpdate: boolean;
+	/** Direct runner domain: `host:port` to serve browsers on, and TLS files (or a proxy in front). Null: off. */
+	directListen: string | null;
+	directCert: string | null;
+	directKey: string | null;
 }
 
 const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true";
@@ -95,6 +99,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		archiveDays: Number(env.RUNNER_ARCHIVE_DAYS ?? 30),
 		keepAwake: env.RUNNER_KEEP_AWAKE === undefined ? true : flag(env.RUNNER_KEEP_AWAKE),
 		autoUpdate: flag(env.RUNNER_AUTO_UPDATE),
+		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,
+		directCert: env.RUNNER_DIRECT_CERT ?? persisted?.direct?.cert ?? null,
+		directKey: env.RUNNER_DIRECT_KEY ?? persisted?.direct?.key ?? null,
 	};
 	if (config.driver === "process" && !config.unsafeNoIsolation) {
 		throw new Error(

@@ -29,6 +29,11 @@ export const runner = pgTable(
 		deviceHostname: text("device_hostname"),
 		deviceOs: text("device_os"),
 		devicePinnedAt: ts("device_pinned_at"),
+		/** Direct runner domains: the https origin browsers may reach this runner at, and whether it answered as this runner. */
+		directUrl: text("direct_url"),
+		directStatus: text("direct_status", { enum: ["unverified", "ok", "unreachable"] }),
+		directCheckedAt: ts("direct_checked_at"),
+		directError: text("direct_error"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
@@ -56,4 +61,24 @@ export const runnerDeviceChange = pgTable(
 		decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
 	},
 	(t) => [index("runner_device_change_runner_idx").on(t.runnerId)],
+);
+
+/** A ticket a browser takes to a runner's own domain: one use, one connection, checked with the API when used. */
+export const directTicket = pgTable(
+	"direct_ticket",
+	{
+		id: id("dtk"),
+		runnerId: text("runner_id")
+			.notNull()
+			.references(() => runner.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		workspaceId: text("workspace_id").notNull(),
+		purpose: text("purpose", { enum: ["terminal", "file"] }).notNull(),
+		expiresAt: ts("expires_at").notNull(),
+		usedAt: ts("used_at"),
+		createdAt: createdAt(),
+	},
+	(t) => [index("direct_ticket_expires_idx").on(t.expiresAt)],
 );

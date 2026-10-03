@@ -97,6 +97,7 @@
 
 	function openSettings(runner: Runner) {
 		settingsId = runner.id;
+		directUrl = runner.direct?.url ?? "";
 		rotated = null;
 		confirmRotate = false;
 	}
@@ -119,6 +120,22 @@
 		runner.online
 			? `${runner.name} is online. It gets the new token over its connection, saves it and stays connected: there is nothing to do on the machine.\n\nThe old token stops working right away.`
 			: `${runner.name} is offline. The old token stops working right away, so the machine cannot connect again until you run the command shown next on it (or set the new RUNNER_TOKEN in its compose file).`;
+
+	/** The runner's own address being typed in its Settings, and whether a change to it is in flight. */
+	let directUrl = $state("");
+	let directBusy = $state(false);
+	const DIRECT_STATUS = { ok: "answers as this runner", unverified: "not checked yet", unreachable: "does not answer as this runner" } as const;
+
+	async function saveDirect(runner: Runner, value: string | null | "verify") {
+		directBusy = true;
+		const ok = await runners.setDirect(runner.id, value);
+		directBusy = false;
+		if (!ok) return toasts.show(runners.error ?? "Could not change the runner's address", "error");
+		const now = runners.runners.find((r) => r.id === runner.id)?.direct;
+		if (value === null) toasts.show(`${runner.name} is reached through the API again`);
+		else if (now?.status === "ok") toasts.show(`Terminals and downloads now go straight to ${runner.name}`);
+		else toasts.show(`${runner.name}'s address ${now?.error ? `did not answer: ${now.error}` : "did not answer"}`, "error");
+	}
 
 	/** Which device decision is in flight, as `<runner id>:<action>`. */
 	let deviceBusy = $state<string | null>(null);
@@ -310,6 +327,21 @@
 						{#if settingsRunner.device?.state === "pinned"}
 							<Button variant="soft" size="sm" onclick={() => (confirmReset = true)}>Reset device</Button>
 						{/if}
+					</SettingRow>
+					<SettingRow
+						label="Own address"
+						description={settingsRunner.direct
+							? `${settingsRunner.direct.url} ${DIRECT_STATUS[settingsRunner.direct.status]}${settingsRunner.direct.error ? ` (${settingsRunner.direct.error})` : ""}. Terminals and downloads go straight there from browsers that can reach it.`
+							: "Optional. An https address this runner answers on (yard runner direct set on the machine, behind your proxy or with a certificate), so terminals and downloads do not pass through the API."}
+					>
+						<div class="flex flex-wrap items-center gap-[6px]" data-runner-direct>
+							<TextField size="sm" mono placeholder="https://runner-1.example.com" value={directUrl} oninput={(v) => (directUrl = v)} />
+							<Button variant="soft" size="sm" loading={directBusy} disabled={!directUrl.trim() || directUrl.trim() === settingsRunner.direct?.url} onclick={() => settingsRunner && saveDirect(settingsRunner, directUrl.trim())}>Save</Button>
+							{#if settingsRunner.direct}
+								<Button variant="ghost" size="sm" disabled={directBusy} onclick={() => settingsRunner && saveDirect(settingsRunner, "verify")}>Check</Button>
+								<Button variant="ghost" size="sm" disabled={directBusy} onclick={() => settingsRunner && saveDirect(settingsRunner, null)}>Remove</Button>
+							{/if}
+						</div>
 					</SettingRow>
 					<SettingRow label="Token" description="Rotate it when it may have leaked, or when someone who had it leaves. The old token stops working.">
 						<Button variant="soft" size="sm" onclick={() => (confirmRotate = true)}>Rotate token</Button>

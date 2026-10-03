@@ -131,6 +131,10 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/runners/{id}/device/approve": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/runners/{id}/device/reject": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/runners/{id}/device/reset": { policy: "org.admin" },
+	// The sample runner never connected, so it is not pinned: an admin gets past the gate and is told so (409).
+	"PUT /v1/orgs/{org}/runners/{id}/direct": { policy: "org.admin", body: { url: "https://runner-1.northport.dev" } },
+	"DELETE /v1/orgs/{org}/runners/{id}/direct": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/runners/{id}/direct/verify": { policy: "org.admin" },
 	"GET /v1/orgs/{org}/storage": { policy: "org.admin" },
 	"PUT /v1/orgs/{org}/storage": { policy: "org.admin", body: { kind: "managed" } },
 	"POST /v1/orgs/{org}/storage/test": { policy: "org.admin", body: { kind: "managed" } },
@@ -162,6 +166,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/uploads/{id}/complete": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/snapshot": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/terminals": { policy: "ws.edit" },
+	// Without a runner of its own address the answer is 409 past the gate; a terminal ticket also needs edit (checked in direct.test.ts).
+	"POST /v1/workspaces/{ws}/direct": { policy: "ws.view", body: { purpose: "file" } },
 	"POST /v1/workspaces/{ws}/terminals": { policy: "ws.edit", body: {} },
 	"DELETE /v1/workspaces/{ws}/terminals/{id}": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/repos": { policy: "ws.view" },

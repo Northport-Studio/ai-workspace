@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { chmodSync, closeSync, existsSync, openSync, readSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
 import { ensureBoxImage } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
@@ -46,6 +46,9 @@ Usage:
   yard runner service status [--json]             Is the service installed and running, is its link up, its last log lines
   yard runner service start | stop | restart      Control the background service
   yard runner service logs [-f] [-n <lines>]      Show (or follow) the service's log
+  yard runner direct set --listen <host:port> [--cert <file> --key <file>]
+                                                  Serve browsers on this runner's own address (an org admin sets the URL on the Runners page)
+  yard runner direct off                          Stop serving browsers directly
   yard runner doctor                              Check this machine can host workspaces
   yard runner status                              Show the saved configuration
   yard update [--check]                           Install the newest build from the API this machine is enrolled with
@@ -623,8 +626,47 @@ async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	return proc.exited;
 }
 
+/**
+ * `yard runner direct set|off`: where this runner listens for browsers that reach it on its own address. Saved in
+ * the data directory; the running runner picks it up when restarted. The address itself (https://…) is set by an org
+ * admin on the Runners page, and checked by the API against this machine's device key.
+ */
+function directCommand(config: RunnerConfig): number {
+	const action = process.argv[3];
+	if (action === "off") {
+		updatePersistedConfig(config.dataDir, { direct: undefined });
+		say("direct serving is off. Restart the runner (yard runner service restart) to stop listening.");
+		return 0;
+	}
+	if (action !== "set") {
+		fail("usage: yard runner direct set --listen <host:port> [--cert <file> --key <file>] | yard runner direct off");
+		return 1;
+	}
+	const listen = arg("listen");
+	const cert = arg("cert");
+	const key = arg("key");
+	if (!listen || !/^([\w.-]+|\[[0-9a-f:]+\]):\d{1,5}$/i.test(listen)) {
+		fail("--listen <host:port> is required, e.g. 127.0.0.1:7443 behind a reverse proxy, or 0.0.0.0:443 with --cert and --key");
+		return 1;
+	}
+	if (!!cert !== !!key) {
+		fail("--cert and --key go together");
+		return 1;
+	}
+	for (const file of [cert, key]) {
+		if (file && !existsSync(file)) {
+			fail(`no such file: ${file}`);
+			return 1;
+		}
+	}
+	updatePersistedConfig(config.dataDir, { direct: { listen, ...(cert && key ? { cert: resolve(cert), key: resolve(key) } : {}) } });
+	say(`saved: listen on ${listen}${cert ? " with your certificate" : " (put an https proxy or tunnel in front)"}.`);
+	say("Restart the runner (yard runner service restart), then an org admin sets the https address on the Runners page → Settings.");
+	return 0;
+}
+
 /** Commands that belong to `yard runner`. Given on their own they still work: that is how `yard-runner` was used. */
-const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status"]);
+const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status", "direct"]);
 
 async function main(): Promise<number> {
 	const top = process.argv[2];
@@ -669,6 +711,7 @@ async function main(): Promise<number> {
 						boxImagePresent: image ? image.code === 0 : null,
 						enrolled: !!(config.apiUrl && config.token),
 						service: serviceFile(),
+						direct: config.directListen ? { listen: config.directListen, tls: !!(config.directCert && config.directKey) ? "certificate files" : "none here (a proxy or tunnel in front must terminate https)" } : null,
 						capabilities: await detectCapabilities(config),
 					},
 					null,
@@ -705,6 +748,8 @@ async function main(): Promise<number> {
 		}
 		case "setup":
 			return (await setup(loadConfig(), has("rebuild"))) ? 0 : 1;
+		case "direct":
+			return directCommand(loadConfig());
 		case "enroll": {
 			const apiUrl = arg("api")?.replace(/\/$/, "");
 			const token = arg("token");

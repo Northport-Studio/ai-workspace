@@ -80,10 +80,18 @@ export class Link implements ApiChannel {
 	runnerId: string | null = null;
 	/** Connected, but held by the API until an admin approves this machine. */
 	pendingApproval = false;
+	/** From `welcome`: the keys browsers' direct tickets are signed with, and the web app's origins. */
+	directKeys: { kid: string; publicKey: string }[] = [];
+	webOrigins: string[] = [];
 	private device: DeviceIdentity | null = null;
 
 	constructor(private readonly options: LinkOptions) {
 		this.backoff = options.backoffMinMs ?? BACKOFF_MIN_MS;
+	}
+
+	/** This machine's device identity, once the first connection loaded it. */
+	get deviceIdentity(): DeviceIdentity | null {
+		return this.device;
 	}
 
 	/** Uses `token` from the next connection on (a rotated token); the open connection stays as it is. */
@@ -285,6 +293,8 @@ export class Link implements ApiChannel {
 				return;
 			case "welcome":
 				this.pendingApproval = false;
+				this.directKeys = message.directKeys ?? [];
+				this.webOrigins = message.webOrigins ?? [];
 				this.runnerId = message.runnerId;
 				this.backoff = this.options.backoffMinMs ?? BACKOFF_MIN_MS;
 				log.info("link_connected", { runnerId: message.runnerId });

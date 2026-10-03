@@ -32,6 +32,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	await deps.chats.recover();
 	await deps.containers.recover();
 	if (env.NODE_ENV !== "test") deps.retention.start();
+	if (env.NODE_ENV !== "test") deps.direct.startChecks();
 	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));
 	deps.wsRoutes.push(runnerLinkRoute(deps), terminalRoute(deps), hubRoute(deps));
 	const app = createApp(deps);

@@ -2,6 +2,7 @@ import type { FitAddon } from "@xterm/addon-fit";
 import type { Terminal as Xterm } from "@xterm/xterm";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { WS_URL } from "#lib/env.ts";
+import { directFailed, directTicket } from "#lib/realtime/direct.ts";
 import { errorText } from "#lib/state/nav.ts";
 import { TerminalClient } from "./client.ts";
 
@@ -50,6 +51,9 @@ export class TerminalSession {
 	notice = $state<string | null>(null);
 	/** Text is selected in the terminal (Copy has something to copy). */
 	hasSelection = $state(false);
+	/** Attached straight to the runner's own address rather than through the API. */
+	direct = $state(false);
+	#directNow = false;
 
 	#term: Xterm | null = null;
 	#fit: FitAddon | null = null;
@@ -100,6 +104,7 @@ export class TerminalSession {
 				onOutput: (bytes) => term.write(bytes),
 				onSystem: (message) => term.writeln(`\r\n\x1b[2m${message}\x1b[0m`),
 				onState: (state, detail) => this.#state(state, detail),
+				onDirectFailed: () => directFailed(this.workspaceId),
 			});
 			this.#client = client;
 			term.onData((data) => client.write(data));
@@ -119,9 +124,13 @@ export class TerminalSession {
 	}
 
 	/** Asks the API for this workspace's (or container's) terminal; it answers with the open one when there is one. */
-	async #resolve(size: { cols: number; rows: number }): Promise<string> {
+	async #resolve(size: { cols: number; rows: number }): Promise<string | { url: string; protocols: string[]; direct: true }> {
 		try {
 			const terminal = await unwrap(api.POST("/v1/workspaces/{ws}/terminals", { params: { path: { ws: this.workspaceId } }, body: this.container ? { container: this.container } : {} }));
+			// Straight to the runner when it has an address of its own; the ticket rides in the subprotocol, never in the URL.
+			const direct = await directTicket(this.workspaceId, { purpose: "terminal", terminalId: terminal.id, ...(this.container ? { container: this.container } : {}) });
+			this.#directNow = !!direct;
+			if (direct) return { url: `${direct.url.replace(/^http/, "ws")}/terminals/${terminal.id}`, protocols: [`yard-ticket.${direct.ticket}`], direct: true };
 			return `${WS_URL}/ws/terminals/${terminal.id}?cols=${size.cols}&rows=${size.rows}`;
 		} catch (err) {
 			const failure = err as ApiRequestError;
@@ -134,6 +143,7 @@ export class TerminalSession {
 	#state(state: "connecting" | "open" | "waiting" | "ended", detail?: string): void {
 		if (this.#disposed) return;
 		if (state === "open") {
+			this.direct = this.#directNow;
 			this.message = null;
 			this.canReconnect = false;
 		} else if (state === "connecting") {

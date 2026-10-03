@@ -22,6 +22,8 @@ export interface DeviceIdentity {
 	info: LinkDevice;
 	/** Signs the API's challenge: base64 Ed25519 over `deviceProofMessage(nonce)`. */
 	sign(nonce: string): Promise<string>;
+	/** Signs any other message with the device key (the direct domain's proof). */
+	signMessage?(message: string): Promise<string>;
 }
 
 const ALG = { name: "Ed25519" } as const;
@@ -83,11 +85,10 @@ async function loadOrCreateKey(dataDir: string): Promise<{ privateKey: CryptoKey
 export async function loadDevice(dataDir: string, exec: HostExec, override?: { machineId?: string | null; hostname?: string }): Promise<DeviceIdentity> {
 	const key = await loadOrCreateKey(dataDir);
 	const id = override && "machineId" in override ? (override.machineId ?? null) : await machineId(exec);
+	const signMessage = async (message: string): Promise<string> => Buffer.from(await crypto.subtle.sign(ALG, key.privateKey, new TextEncoder().encode(message))).toString("base64");
 	return {
 		info: { publicKey: key.publicKey, machineIdHash: machineIdHash(key.publicKey, id), hostname: (override?.hostname ?? hostname()).slice(0, 255), os: platform(), arch: arch() },
-		async sign(nonce) {
-			const signature = await crypto.subtle.sign(ALG, key.privateKey, new TextEncoder().encode(deviceProofMessage(nonce)));
-			return Buffer.from(signature).toString("base64");
-		},
+		sign: (nonce) => signMessage(deviceProofMessage(nonce)),
+		signMessage,
 	};
 }

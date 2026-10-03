@@ -73,6 +73,20 @@ viewer, a member and an admin. A new route without an entry fails the test.
   sealed until it is picked up, and the row is marked before the key is read,
   so two polls cannot both receive it.
 
+## Direct runner domains
+
+- A runner with an address of its own accepts browsers only with a ticket the
+  API signed (Ed25519) for that runner, one person, one workspace, one
+  purpose, valid for a minute. It verifies the signature itself and then
+  asks the API once (`direct.authorize`), which refuses a used or expired
+  ticket and a person who lost access since. Session cookies and API keys
+  never reach a runner.
+- Tickets travel in a WebSocket subprotocol or an `Authorization` header,
+  never in a URL, and are not logged. Only the web app's origins are
+  answered; each address is limited to 120 requests a minute.
+- The address is checked against the device key the runner is pinned to, so
+  another machine (or another runner) cannot pose as it.
+
 ## Rate limits
 
 Sign-in (per account and per address), sign-up, verification codes, invites,

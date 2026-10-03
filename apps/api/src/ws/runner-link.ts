@@ -60,7 +60,7 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 		}
 		data.greeted = true;
 		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
-		data.socket!.send({ type: "welcome", runnerId: data.runnerId, serverTime: new Date().toISOString() });
+		data.socket!.send({ type: "welcome", runnerId: data.runnerId, serverTime: new Date().toISOString(), directKeys: await deps.direct.publicKeys(), webOrigins: deps.env.WEB_ORIGINS });
 		startPings(ws, data);
 	};
 

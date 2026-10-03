@@ -22,6 +22,17 @@ export const RunnerDevice = z
 	.meta({ id: "RunnerDevice" });
 export type RunnerDevice = z.infer<typeof RunnerDevice>;
 
+export const RunnerDirect = z
+	.object({ url: z.string(), status: z.enum(["unverified", "ok", "unreachable"]), checkedAt: z.string().nullable(), error: z.string().nullable() })
+	.meta({ id: "RunnerDirect" });
+
+export const SetRunnerDirectBody = z.object({ url: z.string().trim().min(8).max(300) }).meta({ id: "SetRunnerDirectBody" });
+
+export const DirectTicketBody = z
+	.object({ purpose: z.enum(["terminal", "file"]), terminalId: z.string().optional(), container: z.string().optional() })
+	.meta({ id: "DirectTicketBody" });
+export const DirectTicket = z.object({ url: z.string(), ticket: z.string(), expiresAt: z.string() }).meta({ id: "DirectTicket" });
+
 export const Runner = z
 	.object({
 		id: z.string(),
@@ -35,6 +46,8 @@ export const Runner = z
 		createdAt: z.string(),
 		/** Device pinning; null for runners the caller does not manage (official runners in an org's list). */
 		device: RunnerDevice.nullable(),
+		/** Direct runner domain: where browsers can reach this runner without the relay; null when it has none (or the caller does not manage it). */
+		direct: RunnerDirect.nullable(),
 	})
 	.meta({ id: "Runner" });
 export type Runner = z.infer<typeof Runner>;

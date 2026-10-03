@@ -85,7 +85,35 @@ export const LinkWelcome = z.object({
 	type: z.literal("welcome"),
 	runnerId: z.string(),
 	serverTime: z.string(),
+	/** Direct runner domains: the API's public keys for the tickets browsers bring (`kid` → raw Ed25519, base64). */
+	directKeys: z.array(z.object({ kid: z.string(), publicKey: z.string() })).optional(),
+	/** The web app's origins: the only pages a runner's direct endpoint answers. */
+	webOrigins: z.array(z.string()).optional(),
 });
+
+/**
+ * A ticket's signed part. The browser gets it from the API and brings it to
+ * the runner's own domain; the runner checks the signature with a key from
+ * `welcome.directKeys`, then asks the API (`direct.authorize`) once.
+ */
+export const DirectTicketPayload = z.object({
+	tid: z.string(),
+	kid: z.string(),
+	/** The runner the ticket is for. */
+	aud: z.string(),
+	/** The person. */
+	sub: z.string(),
+	ws: z.string(),
+	ctr: z.string().nullable(),
+	purpose: z.enum(["terminal", "file"]),
+	terminalId: z.string().optional(),
+	/** Seconds since the epoch; a ticket opens a connection only before this. */
+	exp: z.number().int(),
+});
+export type DirectTicketPayload = z.infer<typeof DirectTicketPayload>;
+
+/** What a runner signs with its device key to prove a direct URL answers as it. */
+export const directProofMessage = (nonce: string): string => `yard-runner-direct:v1:${nonce}`;
 
 export const LinkRpcRequest = z.object({
 	type: z.literal("rpc.req"),
