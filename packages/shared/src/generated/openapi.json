@@ -4559,6 +4559,57 @@
 										"target",
 										"label"
 									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"kind": {
+											"type": "string",
+											"enum": [
+												"spec"
+											]
+										},
+										"title": {
+											"type": "string",
+											"maxLength": 140
+										},
+										"instructions": {
+											"type": "string",
+											"maxLength": 4000
+										},
+										"blocks": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"maxLength": 64
+											},
+											"maxItems": 30,
+											"default": []
+										},
+										"repos": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"maxLength": 100
+											},
+											"maxItems": 10,
+											"default": []
+										},
+										"files": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"maxLength": 500
+											},
+											"maxItems": 20,
+											"default": []
+										}
+									},
+									"required": [
+										"kind",
+										"title",
+										"instructions"
+									]
 								}
 							]
 						}

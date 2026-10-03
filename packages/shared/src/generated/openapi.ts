@@ -22808,6 +22808,17 @@ export interface components {
                 target: "agent" | "github" | "storage" | "runner" | "integration";
                 label: string;
                 integration?: string;
+            } | {
+                /** @enum {string} */
+                kind: "spec";
+                title: string;
+                instructions: string;
+                /** @default [] */
+                blocks: string[];
+                /** @default [] */
+                repos: string[];
+                /** @default [] */
+                files: string[];
             })[];
             feedbackSent: string[];
             error: {

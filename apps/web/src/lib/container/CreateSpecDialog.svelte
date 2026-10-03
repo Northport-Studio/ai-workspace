@@ -40,20 +40,24 @@
 		from?: SpecRequest["from"];
 		/** The blocks are the ones `from` linked from the workspace ("Start a new project…" on a finished project). */
 		linked?: boolean;
+		/** What an agent's spec action proposed: the instructions, the repositories to tick (by slug) and the files to attach. */
+		initialInstructions?: string;
+		initialRepos?: string[];
+		initialAttachments?: string[];
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
 	}
 
-	let { session, blocks, whole = false, from = null, linked = false, oncreated, onclose }: Props = $props();
+	let { session, blocks, whole = false, from = null, linked = false, initialInstructions, initialRepos, initialAttachments, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
 
-	let instructions = $state("");
+	let instructions = $state(untrack(() => initialInstructions ?? ""));
 	let chips = $state.raw(untrack(() => blocks));
 	/** Repositories ticked, with the mode chosen for each. */
 	let picked = $state.raw<Record<string, WorktreeMode>>({});
-	let attachments = $state.raw<(InstructionsAttachment & { path?: string })[]>([]);
+	let attachments = $state.raw<(InstructionsAttachment & { path?: string })[]>(untrack(() => (initialAttachments ?? []).map((path, i) => ({ id: `p${i}`, name: path.split("/").pop() || path, path }))));
 	let fileInput = $state<HTMLInputElement>();
 	let creating = $state(false);
 	let error = $state<{ text: string; code: string | null } | null>(null);
@@ -73,6 +77,16 @@
 		})),
 	);
 	const ready = $derived(new Set(sources.repos.filter((mounted) => mounted.status === "ready").map((mounted) => mounted.repo.id)));
+
+	// The repositories a spec action named are ticked once, when the mounted list is first known.
+	let seeded = false;
+	$effect(() => {
+		if (seeded || !sources.loaded) return;
+		seeded = true;
+		const wanted = untrack(() => initialRepos ?? []);
+		const found = sources.repos.filter((mounted) => wanted.includes(mounted.repo.slug));
+		if (found.length) untrack(() => (picked = { ...picked, ...Object.fromEntries(found.map((mounted) => [mounted.repo.id, "worktree" as const])) }));
+	});
 
 	function toggleRepo(id: string) {
 		if (id in picked) {

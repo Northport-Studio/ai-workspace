@@ -42,6 +42,19 @@ const ACTIONS = `If you are asked for something you cannot do here — a capabil
 - "connect" offers to connect what is missing: { "kind": "connect", "target": "agent" | "github" | "storage" | "runner" | "integration", "label": "Connect GitHub", "integration": "luma" (only for "integration") }. Use it when the missing piece is a connection the person can make, e.g. GitHub for a private repository, storage for backups.
 Offer at most two actions, and only when they help.`;
 
+/** Workspace turns only: work for a project is offered as a filled-in "Create spec" (a `spec` chat action). */
+const SPEC_ACTION = `# Handing work to a project
+
+When something needs a change to a repository (or any work that belongs in a project), do not tell people which blocks to select and which button to press. Say in a sentence why it needs a project, then offer it in a chat-actions block (one block per reply: put any other action in the same list):
+
+\`\`\`json chat-actions
+[{ "kind": "spec", "title": "Add the Yard logo to assets/", "instructions": "…", "blocks": ["<block id>"], "repos": ["<slug under repos/>"], "files": ["uploads/<file>"] }]
+\`\`\`
+
+- "instructions" is what the project should do, concrete: target paths, names, constraints. It becomes the project's first request.
+- "blocks" are the ids shown as [block …] in the context list (or the file names in .yard/canvas/); "repos" the directory names under repos/ to work in; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
+- People see a card with "Select on canvas" and "Create spec…", which opens the dialog filled in; they review it and create the project.`;
+
 const RULES = `- Do not add Co-Authored-By trailers or any tool attribution to commits, pull requests or files.
 - Do not push, and do not open pull requests: people do that from Yard once they have reviewed the work.
 - Never print tokens, keys or the contents of credential files.
@@ -112,7 +125,7 @@ ${repos}
 
 # Rules
 
-- Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec”.
+- Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec”: offer it as a spec action (below).
 - Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
 - In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
 ${RULES}`;
@@ -148,7 +161,7 @@ export function buildPrompt(input: PromptInput): string {
 	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
 	const context = contextSection(input.context, input.attachments, whole);
 	const history = historySection(input.history);
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS, SPEC_ACTION];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now

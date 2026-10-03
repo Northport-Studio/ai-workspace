@@ -41,6 +41,8 @@ export interface SessionUser {
 export interface CanvasBinding {
 	select(ids: string[]): void;
 	titleOf(block: Block): string;
+	/** The block with this id on that canvas, if it has one. */
+	block(id: string): Block | undefined;
 }
 
 type MountedRepo = { repoId: string; slug: string; title: string; branch: string };
@@ -55,6 +57,12 @@ export interface SpecRequest {
 	from?: { id: string; slug: string; title: string } | null;
 	/** "Start a new project…" on a finished project: the blocks are the ones `from` linked from the workspace. */
 	linked?: boolean;
+	/** Filled in from an agent's spec action: the dialog starts with these instructions. */
+	instructions?: string;
+	/** Repository slugs to tick (as worktrees) once the mounted list is known. */
+	repos?: string[];
+	/** Files under the workspace home to attach (`uploads/…`). */
+	attachments?: string[];
 }
 
 const CANVAS_VIEW = "canvas";
@@ -525,6 +533,39 @@ export class WorkspaceSession {
 	showOnCanvas(blockId: string): void {
 		this.focusRequest = blockId;
 		if (this.view !== CANVAS_VIEW) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+	}
+
+	/** The workspace canvas, while it is the page shown (a project's page binds its own canvas). */
+	get #workspaceCanvas(): CanvasBinding | null {
+		return this.view === CANVAS_VIEW ? this.#canvas : null;
+	}
+
+	/**
+	 * "Select on canvas" on an agent's spec card: these blocks become the selection of the workspace canvas. Ids it no
+	 * longer has are skipped. From another page this goes to the canvas and shows the first one; pressing again selects them all.
+	 */
+	selectOnCanvas(ids: string[]): void {
+		const canvas = this.#workspaceCanvas;
+		if (!canvas) return this.showOnCanvas(ids[0] ?? "");
+		canvas.select(ids.filter((id) => canvas.block(id)));
+	}
+
+	/**
+	 * "Create spec…" on an agent's spec card: the dialog, filled in with what the agent proposed. Blocks are looked up on the
+	 * workspace canvas; returns how many it does not have (gone, or the canvas is not the page shown).
+	 */
+	proposeSpec(proposal: { instructions: string; blocks: string[]; repos: string[]; files: string[] }): number {
+		const canvas = this.#workspaceCanvas;
+		const found = proposal.blocks.map((id) => canvas?.block(id)).filter((block): block is Block => !!block && isContextual(block));
+		this.specRequest = {
+			blocks: found.map((block) => ({ id: block.id, label: this.titleOf(block) || "Untitled" })),
+			whole: false,
+			from: null,
+			instructions: proposal.instructions,
+			repos: proposal.repos,
+			attachments: proposal.files,
+		};
+		return proposal.blocks.length - found.length;
 	}
 
 	/**
