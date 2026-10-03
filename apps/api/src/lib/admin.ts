@@ -30,7 +30,8 @@ export function claimMethod(env: AppDeps["env"]): "code" | "button" {
  * Claiming the first admin. With no admin yet, a signed-in person asks for a
  * code, which the API prints to its console; typing it in proves access to the
  * server, as a runner's setup PIN does. The code is bound to that person,
- * single use, kept hashed, and has five tries.
+ * single use, kept hashed, and has five tries. Whoever claims it is the
+ * owner: the one person who makes and removes the other admins.
  */
 export class AdminClaims {
 	constructor(private readonly deps: AppDeps) {}
@@ -70,7 +71,7 @@ export class AdminClaims {
 		// Only while there is still no admin: two people racing cannot both win.
 		const won = await db
 			.update(user)
-			.set({ isAdmin: true })
+			.set({ isAdmin: true, isOwner: true })
 			.where(and(eq(user.id, userId), sql`NOT EXISTS (SELECT 1 FROM ${user} u WHERE u.is_admin)`))
 			.returning({ id: user.id });
 		if (!won.length) throw new RequestError(409, "claim_closed", "Someone else became admin first.");

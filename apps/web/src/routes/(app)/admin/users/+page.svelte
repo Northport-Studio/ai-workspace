@@ -3,6 +3,7 @@
 	import { Button, EmptyState, Pill, SettingsHeading, SettingsListRow, Skeleton, TextField } from "@yard/shared/ui";
 	import { admin, type AdminUser } from "#lib/admin/admin.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { auth } from "#lib/state/auth.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	onMount(() => void admin.loadUsers());
@@ -13,13 +14,17 @@
 		timer = setTimeout(() => void admin.loadUsers(), 250);
 	};
 
+	const isOwner = $derived(admin.claim?.isOwner ?? false);
+	/** Other admins are the owner's to manage. */
+	const canManage = (u: AdminUser) => isOwner || !u.isAdmin || u.id === auth.user?.id;
+
 	async function toggle(u: AdminUser, body: { isAdmin?: boolean; disabled?: boolean }, done: string) {
 		if (await admin.updateUser(u.id, body)) toasts.show(done);
 		else toasts.show(admin.error ?? "Could not change that", "error");
 	}
 </script>
 
-<SettingsHeading first title="People" description="Everyone with an account. Disabling someone signs them out and stops them signing in." />
+<SettingsHeading first title="People" description="Everyone with an account. Only the owner makes and removes admins. Disabling someone signs them out and stops them signing in." />
 <TextField size="sm" label="Search" placeholder="Search by name or email" value={admin.query} oninput={search} />
 {#if !admin.users}
 	<Skeleton width={240} />
@@ -31,15 +36,19 @@
 			<div data-admin-user={u.email}>
 				<SettingsListRow title="{u.name} · {u.email}" meta="{u.orgs} {u.orgs === 1 ? 'organization' : 'organizations'} · {u.sessions} signed-in {u.sessions === 1 ? 'device' : 'devices'} · joined {relativeTime(u.createdAt)}" busy={admin.busy?.endsWith(u.id) ?? false}>
 					{#snippet leading()}
-						{#if u.isAdmin}<Pill tone="accent">admin</Pill>{/if}
+						{#if u.isOwner}<Pill tone="accent">owner</Pill>{:else if u.isAdmin}<Pill tone="accent">admin</Pill>{/if}
 						{#if u.disabled}<Pill tone="red">disabled</Pill>{/if}
 					{/snippet}
 					{#snippet actions()}
-						<Button variant="ghost" size="xs" disabled={admin.busy !== null} onclick={() => toggle(u, { isAdmin: !u.isAdmin }, u.isAdmin ? `${u.name} is no longer an admin` : `${u.name} is an admin`)}>{u.isAdmin ? "Remove admin" : "Make admin"}</Button>
-						{#if u.sessions > 0}
+						{#if isOwner && !u.isOwner}
+							<Button variant="ghost" size="xs" disabled={admin.busy !== null} onclick={() => toggle(u, { isAdmin: !u.isAdmin }, u.isAdmin ? `${u.name} is no longer an admin` : `${u.name} is an admin`)}>{u.isAdmin ? "Remove admin" : "Make admin"}</Button>
+						{/if}
+						{#if u.sessions > 0 && canManage(u)}
 							<Button variant="ghost" size="xs" disabled={admin.busy !== null} onclick={async () => (await admin.signOut(u.id)) && toasts.show(`${u.name} was signed out everywhere`)}>Sign out</Button>
 						{/if}
-						<Button variant="ghost" size="xs" class={u.disabled ? "" : "text-red-text"} disabled={admin.busy !== null} onclick={() => toggle(u, { disabled: !u.disabled }, u.disabled ? `${u.name} can sign in again` : `${u.name} is disabled`)}>{u.disabled ? "Enable" : "Disable"}</Button>
+						{#if !u.isOwner && u.id !== auth.user?.id && canManage(u)}
+							<Button variant="ghost" size="xs" class={u.disabled ? "" : "text-red-text"} disabled={admin.busy !== null} onclick={() => toggle(u, { disabled: !u.disabled }, u.disabled ? `${u.name} can sign in again` : `${u.name} is disabled`)}>{u.disabled ? "Enable" : "Disable"}</Button>
+						{/if}
 					{/snippet}
 				</SettingsListRow>
 			</div>

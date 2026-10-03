@@ -9,6 +9,8 @@ export const AdminClaimState = z
 		method: z.enum(["code", "button"]),
 		/** The caller is an instance admin. */
 		isAdmin: z.boolean(),
+		/** The caller is the instance owner. */
+		isOwner: z.boolean(),
 	})
 	.meta({ id: "AdminClaimState" });
 
@@ -34,6 +36,8 @@ export const AdminUser = z
 		name: z.string(),
 		email: z.string(),
 		isAdmin: z.boolean(),
+		/** The instance owner: always an admin, manages the other admins. */
+		isOwner: z.boolean(),
 		disabled: z.boolean(),
 		sessions: z.number().int(),
 		orgs: z.number().int(),

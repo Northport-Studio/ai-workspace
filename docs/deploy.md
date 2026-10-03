@@ -122,8 +122,9 @@ feedback, email and the audit log. The first one claims it:
 2. The API prints `admin claim code for you@example.com: 1234-5678 (expires
    in 10 minutes)` to its console (`docker compose logs api`). Only someone
    who can read the server's output can finish: type the code in.
-3. From then on the claim is closed; admins make others admins on
-   `/admin/users`. The last admin cannot be removed.
+3. From then on the claim is closed. Whoever claimed it is the **owner**:
+   only the owner makes others admins (and removes them) on `/admin/users`,
+   and the owner cannot be demoted or disabled.
 
 `IGNORE_INITIAL_ADMIN=1` skips the code on a local instance
 (`PUBLIC_WEB_URL` on localhost): the first person to press **Become admin**
