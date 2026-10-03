@@ -1,0 +1,116 @@
+---
+title: Agents
+slug: features/agents
+description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
+section: Features
+order: 7
+updated: 2026-10-03
+covers:
+  - apps/web/src/routes/(app)/account/agents/**
+  - apps/web/src/routes/(app)/*/settings/models/**
+  - apps/web/src/lib/state/agent-accounts.svelte.ts
+  - packages/shared/ui/app/AgentAddPanel.svelte
+  - packages/shared/ui/app/AgentLoginPanel.svelte
+  - packages/shared/ui/app/AgentAccountRow.svelte
+  - packages/shared/ui/app/ModelPicker.svelte
+  - packages/shared/src/contract/agent.ts
+  - apps/api/src/lib/chat/prompt.ts
+---
+
+Yard works with three coding agents: **Claude Code**, **Codex** and
+**Cursor**. They do the writing in [chats](chat.md) and the building in
+[projects](projects-and-specs.md).
+
+## Your own account
+
+There is no shared organization key. Each person signs in to the agents
+they use, and every message runs with the account of the person who sent
+it. If you send a message without a connected agent, the chat shows
+**Connect an agent to chat** with the same sign-in options, and keeps your
+message until you are connected.
+
+## Connect an agent
+
+Go to **Account → Agents** and choose **Add agent**. For each agent you can
+**Sign in** with your account or **Use an API key**.
+
+Signing in runs the agent's own sign-in on one of your organization's
+runners, so a runner must be online:
+
+1. Choose **Open the sign-in page** and approve Yard there.
+2. **Claude Code** and **Cursor** show a code: paste it into Yard and choose
+   **Submit**.
+3. **Codex** uses a device code instead: copy the code Yard shows, enter
+   it on the sign-in page, and Yard notices once you approve it.
+
+If your connection drops for a moment, the sign-in waits for you. If it
+takes too long, choose **Start again**.
+
+An API key is stored encrypted and never shown again. A key account is
+marked "API key" and has **Replace key** instead of **Sign in again**.
+
+You can connect more than one account of the same agent; **Use this**
+picks the one that runs your work. Its status reads "Not signed in",
+"Sign-in expired" or, for a key, "Key rejected" when it needs your
+attention. **Remove** forgets it.
+
+## Models and effort
+
+Pick the agent and model from the model button in the chat's composer or
+in the Create spec dialog:
+
+| Agent | Models | Effort |
+| --- | --- | --- |
+| Claude Code | Default, Opus, Sonnet, Haiku | low, medium, high |
+| Codex | Default, GPT-5 Codex, GPT-5 | low, medium, high |
+| Cursor | Auto | none |
+
+When a person has not picked one, the workspace's default applies
+(**Workspace settings → General → Agents**), then the organization's
+(**Settings → Models**, set by admins).
+
+## Agents run only in containers
+
+An agent never runs on Yard's servers or directly on the runner machine. It
+runs inside a container on the workspace's runner. Your sign-in is handed
+to the container for one turn and removed when the turn ends.
+
+There are two kinds of agent:
+
+- The **workspace agent** answers the workspace chat. It works in the
+  workspace's own container, in the workspace's files: it can write notes
+  that appear on the canvas, look at uploads, and read the repositories,
+  which are read-only reference copies there. It does not change code;
+  code changes happen in a project.
+- A **project agent** belongs to one project and works in that project's
+  container. It writes the spec, then changes code in the project's
+  worktrees and commits it. It never pushes or opens pull requests: people
+  do that from Yard after reviewing the work.
+
+Agents can take screenshots of what they build with a headless browser;
+pictures they save land on the canvas.
+
+## What an agent is told
+
+With every message, the agent gets:
+
+- where it is, which repositories are there and which of them it may
+  change;
+- the blocks you selected (with the text of notes) or, with nothing
+  selected, a list of the whole canvas;
+- [pinned blocks](chat.md#context) and the lines you highlighted in a
+  repository ([repositories and git](repositories-and-git.md));
+- files you attached;
+- the recent conversation and your message.
+
+A project agent also gets the instructions and `spec.md`. Highlights set
+priority, but the agent can still read the whole repository.
+
+Because each message carries its own context, a conversation can continue
+with another person's account, another agent, or on another runner.
+
+## When an agent needs you
+
+An agent can end its reply with questions, shown as a form in the chat, or
+with an offer to connect something that is missing. See
+[chat](chat.md#questions-and-action-cards).

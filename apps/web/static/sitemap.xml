@@ -3,6 +3,33 @@
 	<url><loc>https://useyard.app/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
 	<url><loc>https://useyard.app/docs</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
 	<url><loc>https://useyard.app/docs/getting-started</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/api</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/install/cli</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/install/runner</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/canvas</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/notes</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/files</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/link-blocks</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/repositories-and-git</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/projects-and-specs</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/agents</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/chat</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/terminals</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/groups-and-contexts</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/history</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/sharing-and-roles</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/comments</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/api-keys</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/storage</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/admin</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/features/feedback</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/tutorials/canvas-basics</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/tutorials/first-project</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/tutorials/pointing-agents</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/reference/cli</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/reference/hotkeys</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/examples</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+	<url><loc>https://useyard.app/docs/tips</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
 	<url><loc>https://useyard.app/signup</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
 	<url><loc>https://useyard.app/signin</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
 	<url><loc>https://useyard.app/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>

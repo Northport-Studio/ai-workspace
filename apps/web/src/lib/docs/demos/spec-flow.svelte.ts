@@ -11,11 +11,11 @@ const PLAN = [
 
 export const CRITERIA = ["Shift-click selects a range", "The floating bar moves and deletes the selection", "Delete can be undone for 8 seconds"];
 
-type Road = "draft" | "working" | "done" | "pushed" | "prs" | "closed";
+type Road = "draft" | "working" | "done" | "pushed" | "prs" | "merged" | "closed";
 
 /**
  * The life of a project on sample data: a drafted spec, Start working, the agent's plan ticking through, then the
- * road from Done to closed (push, pull requests, close). The real project page is `apps/web/src/lib/container`.
+ * road from Done to closed (push, pull requests, merge, close), worded as `apps/web/src/lib/container/done-bar.ts` words it. The real project page is `apps/web/src/lib/container`.
  */
 export class SpecFlowDemo {
 	road = $state<Road>("draft");
@@ -31,9 +31,16 @@ export class SpecFlowDemo {
 	stepText = $derived(`step ${Math.min(this.progress + 1, PLAN.length)}/${PLAN.length} · ${PLAN[Math.min(this.progress, PLAN.length - 1)]!.text}`);
 
 	done = $derived.by((): { head: string; text: string; actions: SpecDoneAction[] } => {
-		if (this.road === "pushed") return { head: "Pushed", text: "the branch is on GitHub as you. Open a pull request to have it reviewed.", actions: [{ id: "prs", label: "Open pull request", primary: true }] };
-		if (this.road === "prs") return { head: "PR open", text: "review and merge it on GitHub or here, then close the project.", actions: [{ id: "close", label: "Close project", primary: true }] };
-		return { head: "Done", text: "every criterion is met. Push the branch to GitHub next.", actions: [{ id: "push", label: "Push ctr/bulk-select", primary: true }] };
+		const close: SpecDoneAction = { id: "close", label: "Close project" };
+		const pushed: SpecDoneAction = { id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." };
+		if (this.road === "pushed") return { head: "Done", text: "The branches are on GitHub. Open pull requests to get them reviewed.", actions: [pushed, { id: "prs", label: "Open PRs →", primary: true }, close] };
+		if (this.road === "prs") return { head: "PRs open", text: "northport/atlas #128 · waiting for review. Merge when it is approved.", actions: [pushed, { id: "merge", label: "Merge PRs", primary: true }, close] };
+		if (this.road === "merged") return { head: "Merged", text: "The branches are merged. Close the project to archive it; it can be reopened later.", actions: [{ ...close, primary: true }] };
+		return {
+			head: "Done",
+			text: "northport/atlas has commits that are not on GitHub yet. Push them, then open pull requests.",
+			actions: [{ id: "push", label: "Push changes", primary: true }, { id: "prs", label: "Open PRs →", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." }, close],
+		};
 	});
 
 	start() {
@@ -61,7 +68,8 @@ export class SpecFlowDemo {
 
 	act(id: string) {
 		if (id === "push") (this.road = "pushed"), (this.said = "Pushed as you: agents never push.");
-		else if (id === "prs") (this.road = "prs"), (this.said = "The pull request is open, made as you.");
+		else if (id === "prs") (this.road = "prs"), (this.said = "The pull request is open, made as you. Review it on GitHub or in the Git tab.");
+		else if (id === "merge") (this.road = "merged"), (this.said = "Merged on GitHub, as you.");
 		else if (id === "close") (this.road = "closed"), (this.said = "Closed: the project is archived and can be reopened. Reset to go again.");
 	}
 

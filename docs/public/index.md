@@ -51,5 +51,25 @@ and ends with pull requests for someone to review.
 
 ## Where to go next
 
-- [Getting started](getting-started.md): sign up, set up an organization and
-  open your first workspace.
+- **Start:** [getting started](getting-started.md) sets up an organization
+  and your first workspace.
+- **Install:** [the `yard` CLI](install/cli.md) and [connecting a
+  runner](install/runner.md).
+- **Features:** [the canvas](features/canvas.md), [notes](features/notes.md),
+  [files](features/files.md), [link blocks](features/link-blocks.md),
+  [repositories and git](features/repositories-and-git.md), [projects and
+  specs](features/projects-and-specs.md), [agents](features/agents.md),
+  [chat](features/chat.md), [terminals](features/terminals.md), [groups and
+  contexts](features/groups-and-contexts.md), [history](features/history.md),
+  [sharing and roles](features/sharing-and-roles.md),
+  [comments](features/comments.md), [API keys](features/api-keys.md),
+  [storage](features/storage.md), [the admin panel](features/admin.md) and
+  [feedback](features/feedback.md).
+- **Tutorials:** [canvas basics](tutorials/canvas-basics.md), [your first
+  project](tutorials/first-project.md) and [pointing an agent at
+  blocks](tutorials/pointing-agents.md), each with a demo you can try on the
+  page.
+- **Reference:** the [API](api.md), the [CLI](reference/cli.md) and the
+  [hotkeys](reference/hotkeys.md).
+- **Examples and tips:** [example uses and prompts](examples.md) and
+  [tips](tips.md).

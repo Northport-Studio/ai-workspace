@@ -33,7 +33,7 @@ them can be changed later in **Settings**.
 3. **Storage**: where workspace files are backed up (Cloudflare R2, Amazon
    S3 or storage Yard manages) and how long deleted projects and archived
    workspaces are kept. Bucket credentials are entered later in **Settings →
-   Storage**.
+   Storage & git**.
 4. **Models**: connect an agent. Agents run with each person's own account,
    inside containers: sign in to the one you use (Claude Code, Codex or
    Cursor); teammates connect theirs from their account page.
@@ -45,7 +45,7 @@ A workspace needs a runner: the machine where its files, containers and
 agents live. An organization admin registers one under **Runners** in the
 organization's sidebar. Yard shows a one-line command with a token to run on
 the machine; once it connects, the runner shows as online and new workspaces
-can use it.
+can use it. [Connect a runner](install/runner.md) has the details.
 
 ## Open a workspace
 
@@ -59,3 +59,6 @@ opens on its canvas. From there:
 - invite people to the workspace from **Share**;
 - select the blocks that describe a task and choose **Create spec →** to
   start a project.
+
+[Canvas basics](tutorials/canvas-basics.md) and [your first
+project](tutorials/first-project.md) walk through both.
