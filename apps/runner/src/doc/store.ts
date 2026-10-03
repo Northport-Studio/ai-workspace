@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { Block, type CanvasSnapshot, blocksMap, docIds, emptySpot, NoteFile, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
+import { addBlock, Block, type CanvasSnapshot, blocksMap, DEFAULT_WIDTH, docIds, emptySpot, NoteFile, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT, spotBeside } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { newId } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
@@ -10,6 +10,7 @@ import * as Y from "yjs";
 import { safeList, safeMkdir, safeRead, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
 import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
+import { CANVAS_REQUEST_DIR, CanvasRequest, type CanvasResult, RequestName } from "./canvas-requests.ts";
 
 const MATERIALIZE_MS = 1_500;
 const AUTOSAVE_MS = 20_000;
@@ -422,6 +423,8 @@ export class DocStore {
 			}
 		}
 
+		if (!entry.ref.container) this.applyCanvasRequests(entry);
+
 		const specText = entry.ref.container ? safeReadText(dir, "spec.md") : null;
 		if (specText !== null) {
 			const text = specText;
@@ -431,6 +434,47 @@ export class DocStore {
 				applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), text, "file");
 			}
 		}
+	}
+
+	/** `yard-canvas extract …` from inside the box: a read-only code block beside its repo block, as "Extract to canvas" makes. */
+	private applyCanvasRequests(entry: CanvasDoc): void {
+		const { doc, dir } = entry;
+		for (const name of safeList(dir, CANVAS_REQUEST_DIR)) {
+			if (!RequestName.test(name) || name.endsWith(".result.json")) continue;
+			const rel = `${CANVAS_REQUEST_DIR}/${name}`;
+			const raw = safeReadText(dir, rel);
+			safeRemove(dir, rel);
+			const result = this.extract(doc, dir, raw);
+			try {
+				this.deps.chown(safeWrite(dir, rel.replace(/\.json$/, ".result.json"), JSON.stringify(result)), entry.account);
+			} catch (err) {
+				log.warn("canvas_request_result_failed", { doc: entry.id, error: String(err) });
+			}
+			if (!result.ok) log.info("canvas_request_refused", { doc: entry.id, error: result.error });
+		}
+	}
+
+	private extract(doc: Y.Doc, dir: string, raw: string | null): CanvasResult {
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(raw ?? "");
+		} catch {
+			return { ok: false, error: "not a valid request" };
+		}
+		const req = CanvasRequest.safeParse(parsed);
+		if (!req.success) return { ok: false, error: "not a valid request" };
+		const { repo: slug, path } = req.data;
+		const from = req.data.from;
+		const to = from === undefined ? undefined : (req.data.to ?? from);
+		const blocks = readBlocks(doc);
+		const repo = blocks.find((b) => b.type === "repo" && b.slug === slug);
+		if (repo?.type !== "repo") return { ok: false, error: `no repository block for ${slug} on the canvas` };
+		if (safeRead(dir, `repos/${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
+		const existing = blocks.find((b) => b.type === "code" && b.repoBlockId === repo.id && b.path === path && b.from === from && b.to === to);
+		if (existing) return { ok: true, blockId: existing.id, existing: true };
+		const spot = spotBeside(blocks, repo, DEFAULT_WIDTH.code, 220);
+		const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: repo.id, repoId: repo.repoId, path, from, to, by: "Agent" }, "file");
+		return { ok: true, blockId: block.id, existing: false };
 	}
 
 	/** Checks the files right now instead of waiting for the next poll (after an agent turn, say). */

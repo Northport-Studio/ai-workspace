@@ -40,6 +40,7 @@ const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups"] as const;
 export const RULES: readonly Rule[] = [
 	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
 	{ why: "the legal pages' text (rendered from docs/legal at build time)", paths: ["docs/legal/*.md"], run: ["smoke"] },
+	{ why: "the docs pages' text (rendered from docs/public at build time)", paths: ["docs/public/**"], run: ["smoke"] },
 	// --- no browser journey depends on these -------------------------------------------------------------------
 	{
 		why: "documentation",
@@ -168,7 +169,7 @@ export const RULES: readonly Rule[] = [
 	},
 
 	// --- the marketing site and signing in ---------------------------------------------------------------------
-	{ why: "the public pages", paths: ["apps/web/src/routes/+page.*", "apps/web/src/routes/(legal)/**", "apps/web/src/lib/marketing/**", "apps/web/static/**", "packages/shared/ui/app/MarketingNav.svelte", "packages/shared/ui/app/FeatureCard.svelte"], run: ["smoke"] },
+	{ why: "the public pages", paths: ["apps/web/src/routes/+page.*", "apps/web/src/routes/(legal)/**", "apps/web/src/routes/(docs)/**", "apps/web/src/lib/docs/**", "apps/web/src/lib/marketing/**", "apps/web/static/**", "packages/shared/ui/app/MarketingNav.svelte", "packages/shared/ui/app/FeatureCard.svelte"], run: ["smoke"] },
 	{ why: "app redirect", paths: ["apps/web/src/routes/app/**"], run: ["smoke", "auth"] },
 	{
 		why: "two-step sign-in",

@@ -39,6 +39,13 @@ A hoster owns one domain, say `domain.com`:
 | `yard.domain.com` `A`/`AAAA` | the hoster machine | the hoster's own name; health and wake pages |
 | `*.domain.com` `CNAME` | `yard.domain.com` | every app gets `<subdomain>.domain.com` without a DNS change |
 
+An **official** hoster's domain is declared by the instance admin when they
+register it (`POST /v1/admin/hosters`, **Admin → Hosters**), and the hoster
+must connect with exactly that domain. A domain belongs to one hoster at a
+time, official or an organization's (`hoster_domain_uniq`): a second hoster
+that says the same domain is refused in its hello. Every organization sees the
+official hosters on its Hosters page; only instance admins manage them.
+
 The Yard web app and API keep their own domain. The hoster domain should be
 a different registrable domain (or at least not a parent of the Yard cookie
 domain), so app code served from it can never read or set Yard's session
@@ -85,7 +92,7 @@ Same `yard` binary, its own command group. It differs from `yard runner` in
 that it needs a domain, inbound ports and a proxy:
 
 ```
-yard hoster up --api <url> --token <token> --domain domain.com \
+yard hoster up --token <token> --domain domain.com [--api <url>] \
                [--tls dns01 --dns cloudflare | --tls http01 | --tls manual --cert <f> --key <f>] \
                [--email <acme email>] [--service]
 yard hoster setup                Pull the proxy and base images, write the proxy config
@@ -262,7 +269,7 @@ sense (this, Create spec, review). The same mechanism serves both.
 | | `hosted_db_credential` | sealed, per environment and database app |
 | | `prompt_template` | org, name, body, version |
 | WebSocket | `/ws/hoster` | same framing as `/ws/runner` |
-| Routes | `/v1/orgs/{org}/hosters`, `/v1/admin/hosters`, `/v1/containers/{id}/apps`, `/v1/containers/{id}/apps/{name}/{start,stop,restart,logs}`, `/v1/repos/{id}/apps` (overrides), `/v1/hosted/auth/ticket` | |
+| Routes | `/v1/orgs/{org}/hosters`, `/v1/admin/hosters` (list, register, `{id}/rotate-token`, `{id}/reset-device`, delete), `/v1/containers/{id}/apps`, `/v1/containers/{id}/apps/{name}/{start,stop,restart,logs}`, `/v1/repos/{id}/apps` (overrides), `/v1/hosted/auth/ticket` | |
 | Methods | `app.create`, `app.start`, `app.stop`, `app.delete`, `app.logs`, `app.status`, `app.sync`, `volumes.delete`, `hoster.disk` | the first six are in `HOSTER_METHODS` |
 | Events | `app.status`, `app.log`, `app.slept`, `app.wake` | |
 | UI | an **Apps** tab on the project view, after Git; **Hosters** beside Runners in the org nav; a hoster fleet panel in `/admin` | |

@@ -80,6 +80,18 @@ an agent that is signed out gives way to one of the same agent that is
 signed in, and a fresh sign-in becomes the one in use unless another
 signed-in account already is. The chat then shows a "sign in again" prompt.
 
+### Pinning an account to a workspace
+
+Accounts belong to a person, never to an organization; the organization and
+the workspace only choose a default model. A person can pin one of their
+accounts to a workspace ("Your account here" in workspace settings, stored in
+`agent_account_workspace`, at most one per agent per workspace). A pinned
+account runs only in the workspaces it is pinned to and is never the one in
+use elsewhere. In its workspace it is what that agent's turns run with; when
+it is signed out the turn is refused with a "sign in again" message instead
+of falling back to another account, so usage never lands on the wrong one.
+Everywhere else the unpinned account in use runs, as before.
+
 ## A turn
 
 ```
@@ -111,6 +123,8 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
 - rules: never touch `~/repos`, no attribution trailers, do not push or
   open pull requests, never print secrets;
 - how to take screenshots of its own work (`yard-shot`);
+- in a workspace, how to put a repository file on the canvas as a linked
+  code block (`yard-canvas extract`) instead of copying it into a note;
 - the selected blocks (with note text inlined) or, with nothing selected,
   a listing of the whole canvas; repository highlights as "pay particular
   attention to";

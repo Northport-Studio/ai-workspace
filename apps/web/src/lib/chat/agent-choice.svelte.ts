@@ -46,7 +46,7 @@ export class AgentChoiceState {
 
 	/** The scripted agent needs no account; every other agent needs one that is signed in. */
 	connected(provider: string): boolean {
-		return provider === "fake" || !!this.accounts.activeFor(provider);
+		return provider === "fake" || !!this.accounts.activeFor(provider, this.workspaceId);
 	}
 
 	/** The agent a message goes to: the pick, else what the server will fall back to. */
@@ -54,7 +54,11 @@ export class AgentChoiceState {
 		if (this.choice.provider) return this.choice.provider;
 		const fallback = this.defaults().provider;
 		if (fallback && this.connected(fallback)) return fallback;
-		const used = this.accounts.accounts.filter((account) => account.status === "active" && account.isActive).sort((a, b) => (b.lastUsedAt ?? "").localeCompare(a.lastUsedAt ?? ""))[0];
+		// What each agent runs with here (an account pinned to this workspace counts), the one used last first.
+		const used = this.accounts.catalog
+			.map((agent) => this.accounts.activeFor(agent.provider, this.workspaceId))
+			.filter((account) => !!account)
+			.sort((a, b) => (b.lastUsedAt ?? "").localeCompare(a.lastUsedAt ?? ""))[0];
 		if (used) return used.provider;
 		return this.accounts.catalog.some((agent) => agent.provider === "fake") ? "fake" : fallback;
 	}

@@ -112,6 +112,7 @@ const NEVER: Rule[] = [
 	{ path: "/v1/auth/2fa" },
 	{ path: "/v1/auth/password" },
 	{ path: "/v1/agent-accounts/*/login" },
+	{ path: "/v1/agent-accounts/*/workspaces" },
 	{ path: "/v1/github/connect-url" },
 	{ path: "/v1/github/pat" },
 	{ path: "/v1/cli/login" },
@@ -123,6 +124,7 @@ const NEVER: Rule[] = [
 	{ writes: true, path: "/v1/orgs/*/storage" },
 	{ writes: true, path: "/v1/admin/storage" },
 	{ writes: true, path: "/v1/orgs/*/hosters" },
+	{ writes: true, path: "/v1/admin/hosters" },
 	{ writes: true, path: "/v1/admin/users" },
 	{ method: "DELETE", path: "/v1/orgs/*", exact: true },
 ];

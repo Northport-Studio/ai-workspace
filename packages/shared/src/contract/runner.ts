@@ -85,6 +85,9 @@ export const RotatedRunnerToken = CreatedRunner.extend({
 	fromEnv: z.boolean(),
 }).meta({ id: "RotatedRunnerToken" });
 
+/** The runner installed `to` and is restarting into it; it is offline for a moment. */
+export const RunnerUpdateStarted = z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) }).meta({ id: "RunnerUpdateStarted" });
+
 export const RunnerReleaseFile = z
 	.object({
 		name: z.string(),
@@ -169,3 +172,5 @@ export type Hoster = z.infer<typeof Hoster>;
 export const CreatedHoster = z
 	.object({ hoster: Hoster, token: z.string(), command: z.string() })
 	.meta({ id: "CreatedHoster" });
+
+export const CreateOfficialHosterBody = CreateRunnerBody.extend({ domain: z.string().trim().toLowerCase().min(3).max(253) }).meta({ id: "CreateOfficialHosterBody" });

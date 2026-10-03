@@ -1,4 +1,8 @@
 /** Small helpers the `yard` CLI's commands share. */
+
+/** The hosted Yard. `--api` / `YARD_API_URL` point the CLI at another instance. */
+export const DEFAULT_API_URL = "https://api.useyard.app";
+
 export const say = (line: string) => console.log(line);
 export const fail = (line: string) => console.error(`yard: ${line}`);
 

@@ -14,6 +14,8 @@ COPY packages/shared packages/shared
 COPY apps/web apps/web
 # The legal pages are rendered from these at build time.
 COPY docs/legal docs/legal
+# The docs pages are rendered from these at build time.
+COPY docs/public docs/public
 COPY tsconfig.base.json ./
 RUN bun --filter @yard/web build
 

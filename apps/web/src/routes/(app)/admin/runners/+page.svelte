@@ -3,11 +3,14 @@
 	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, RunnerDeviceChange, RunnerRow, Segmented, SettingsHeading, Skeleton, TextField } from "@yard/shared/ui";
 	import { admin, type AdminRunner } from "#lib/admin/admin.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
-	import { runnerSpec } from "#lib/state/runners.svelte.ts";
+	import { runnerSpec, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
-	onMount(() => void admin.loadRunners());
+	onMount(() => {
+		void admin.loadRunners();
+		void admin.loadRunnerRelease();
+	});
 
 	let registering = $state(false);
 	let name = $state("");
@@ -22,6 +25,12 @@
 	async function decide(runner: AdminRunner, action: "approve" | "reject") {
 		if (await admin.decideDevice(runner, action)) toasts.show(action === "approve" ? `${runner.name} is pinned to its new machine` : `Refused the other machine for ${runner.name}`);
 		else toasts.show(admin.error ?? "Could not decide", "error");
+	}
+
+	async function update(runner: AdminRunner) {
+		const started = await admin.updateRunner(runner);
+		if (started) toasts.show(`${runner.name} is updating to ${started.to}. It goes offline for a moment.`);
+		else toasts.show(admin.error ?? "Could not update the runner", "error");
 	}
 </script>
 
@@ -42,7 +51,14 @@
 				workspaces={runner.workspaceCount}
 				online={runner.online}
 				lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt) || undefined}
-			/>
+				notice={runnerUpdateNotice(runner, admin.latestRunner) ?? undefined}
+			>
+				{#snippet trailing()}
+					{#if runner.online && runnerUpdateNotice(runner, admin.latestRunner)}
+						<Button size="xs" loading={admin.busy === `update:${runner.id}`} onclick={() => update(runner)}>Update</Button>
+					{/if}
+				{/snippet}
+			</RunnerRow>
 			{#if runner.device?.change}
 				{@const change = runner.device.change}
 				<RunnerDeviceChange

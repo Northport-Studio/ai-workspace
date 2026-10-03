@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
-	import { Banner, Button, ChatActivity, ChatMessage, QuestionsCard, Spinner } from "@yard/shared/ui";
+	import { Banner, Button, ChatActivity, ChatMessage, FilePeek, QuestionsCard, Spinner } from "@yard/shared/ui";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 	import { activitySummary, clockTime, fileName } from "./feed.ts";
+	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
 
 	interface Props {
 		chat: ChatController;
@@ -16,15 +17,19 @@
 		onanswer: () => void;
 		/** Where a file named in a reply or a tool step leads, or null when it is not a file that exists. */
 		fileHref?: (text: string) => string | null;
+		/** Where a workspace path in a reply loads from, for its images, video and audio. */
+		fileSrc?: (path: string) => string | null;
 		/** A link to a file was followed (the router opens it). */
 		onfileopen?: () => void;
+		/** Shows a short preview of a file link while the pointer rests on it. */
+		peek?: FilePeeks;
 		/** The cards under an agent message that offers something (`actions`): suggest it, connect what is missing. */
 		actions?: Snippet<[ChatMessageDto]>;
 		/** At the end of the feed, after the last message: e.g. the card that connects an agent after a refused send. */
 		notice?: Snippet;
 	}
 
-	let { chat, me, intro, onanswer, fileHref, onfileopen, actions, notice }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, actions, notice }: Props = $props();
 
 	/** How close to the end still counts as "at the bottom". */
 	const NEAR = 40;
@@ -60,6 +65,12 @@
 		else if (top < lastTop - 1) pinned = false;
 		lastTop = top;
 		if (pinned) unseen = false;
+		// A preview whose link scrolled out of the feed has nothing left to point at.
+		if (peek?.anchor) {
+			const link = peek.anchor.getBoundingClientRect();
+			const view = scroller.getBoundingClientRect();
+			if (link.bottom < view.top || link.top > view.bottom) peek.hide();
+		}
 	}
 
 	// Whatever makes the feed taller (a message, streamed text, highlighted code, an opened step list) or its
@@ -90,6 +101,10 @@
 		onscroll();
 		if (pinned || first) toBottom();
 		else unseen = true;
+		// A streamed reply is drawn again as it grows: a preview of a link that was replaced closes.
+		void tick().then(() => {
+			if (peek?.anchor && !peek.anchor.isConnected) peek.hide();
+		});
 	});
 
 	function jump() {
@@ -113,15 +128,37 @@
 	/** Steps that read or changed a file carry its path: those open the file. */
 	const linked = (steps: ChatActivityDto[]) => (fileHref ? steps.map((step) => ((step.kind === "read" || step.kind === "edit") && step.detail ? { ...step, href: fileHref(step.detail) ?? undefined } : step)) : steps);
 
+	const fileLink = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-file-link]") : null);
+
 	function clicked(event: MouseEvent) {
-		if (event.target instanceof Element && event.target.closest("a[data-file-link]")) onfileopen?.();
+		peek?.hide();
+		if (fileLink(event)) onfileopen?.();
+	}
+
+	/** Only a mouse or a pen rests on a link; a tap opens it. */
+	function over(event: PointerEvent) {
+		if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
+		const link = fileLink(event);
+		if (link) peek?.hover(link);
+	}
+
+	function out(event: PointerEvent) {
+		const link = fileLink(event);
+		if (link && !link.contains(event.relatedTarget as Node | null)) peek?.leave();
+	}
+
+	function focused(event: FocusEvent) {
+		const link = fileLink(event);
+		if (link?.matches(":focus-visible")) peek?.focus(link);
 	}
 </script>
+
+<svelte:window onkeydown={(event) => event.key === "Escape" && peek?.anchor && peek.hide()} />
 
 <div class="relative flex min-h-0 flex-1 flex-col">
 	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-auto [overflow-anchor:none]" data-chat-feed>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the links inside are what is pressed; this only hears about it) -->
-		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" onclick={clicked}>
+		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" onclick={clicked} onpointerover={over} onpointerout={out} onfocusin={focused} onfocusout={() => peek?.hide()}>
 			{#if chat.hasMore}
 				<button
 					type="button"
@@ -160,7 +197,7 @@
 					<div data-chat-message="system"><ChatMessage role="log" time={clockTime(message.createdAt)} text={message.text} /></div>
 				{:else}
 					{#if stripChatActions(stripChatQuestions(message.text))}
-						<div data-chat-message="agent"><AgentReply text={message.text} {fileHref} /></div>
+						<div data-chat-message="agent"><AgentReply text={message.text} {fileHref} {fileSrc} /></div>
 					{/if}
 					{#if message.activity.length > 0}
 						<div data-chat-activity>
@@ -205,7 +242,7 @@
 						<div data-chat-waiting><ChatMessage role="log" tone="accent" text="Queued · position {live.queuedPosition} on the runner" /></div>
 					{/if}
 					{#if live.text}
-						<div data-chat-streaming><AgentReply text={live.text} streaming {fileHref} /></div>
+						<div data-chat-streaming><AgentReply text={live.text} streaming {fileHref} {fileSrc} /></div>
 					{/if}
 					{#if live.todos.length > 0}
 						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 font-mono text-[11px]" aria-label="The agent's plan">
@@ -240,5 +277,9 @@
 		>
 			New messages ↓
 		</button>
+	{/if}
+
+	{#if peek?.anchor && peek.view}
+		<FilePeek anchor={peek.anchor} {...peek.view} onenter={() => peek.keep()} onleave={() => peek.leave()} />
 	{/if}
 </div>

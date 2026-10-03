@@ -10,11 +10,12 @@ import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, readRun
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { hosterCommand } from "./cli/hoster.ts";
+import { DEFAULT_API_URL } from "./cli/util.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { configPath, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
-import { RpcRegistry } from "./rpc.ts";
+import { RpcError, RpcRegistry } from "./rpc.ts";
 import { Runner } from "./runner.ts";
 import {
 	controlService,
@@ -40,10 +41,11 @@ import { RUNNER_VERSION } from "./version.ts";
 const USAGE = `yard ${RUNNER_VERSION}
 
 Usage:
-  yard runner up --api <url> --token <token> [--mode docker|direct] [--service]
+  yard runner up --token <token> [--api <url>] [--mode docker|direct] [--service]
                                                   Prepare this machine, enrol and run
   yard runner setup [--rebuild]                   Check Docker and build or pull the box image
-  yard runner enroll --api <url> --token <token>  Register this machine with an API
+  yard runner enroll --token <token> [--api <url>]
+                                                  Register this machine with an API
   yard runner start                               Connect and serve workspaces (in this terminal)
   yard runner service install | uninstall         Keep the runner running in the background (launchd on macOS, systemd on Linux)
   yard runner service status [--json]             Is the service installed and running, is its link up, its last log lines
@@ -54,7 +56,7 @@ Usage:
   yard runner direct off                          Stop serving browsers directly
   yard runner doctor                              Check this machine can host workspaces
   yard runner status                              Show the saved configuration
-  yard update [--check]                           Install the newest build from the API this machine is enrolled with
+  yard update [--check]                           Install the newest build (from the API this machine is enrolled with, else api.useyard.app)
   yard version
 
 Working with Yard:
@@ -79,6 +81,7 @@ Runner modes:
 
 One runner runs per machine (per data directory): start and up say so, and do nothing, when one already runs.
 
+--api defaults to ${DEFAULT_API_URL}; give it only for a self-hosted Yard.
 Settings come from the environment (RUNNER_API_URL, RUNNER_TOKEN, RUNNER_DATA_DIR, …; see docs/runner.md).
 `;
 
@@ -333,11 +336,19 @@ function alreadyRunning(holder: number, service: ServiceManager | null, status: 
 	}
 }
 
+/** A runner nothing supervises starts its new executable itself, in the same terminal, and passes on how that one ends. */
+async function restartSelf(): Promise<number> {
+	log.info("restarting", { note: "starting the updated runner in place" });
+	const child = Bun.spawn([...selfArgv(), "start"], { stdio: ["inherit", "inherit", "inherit"], env: process.env });
+	for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => child.kill(sig));
+	return await child.exited;
+}
+
 /** Runs the daemon until SIGINT/SIGTERM or a fatal link error. */
 async function start(config: RunnerConfig): Promise<number> {
 	const by = startedBy();
 	if (!config.apiUrl || !config.token) {
-		fail("this runner is not enrolled. Run: yard runner up --api <url> --token <token>");
+		fail("this runner is not enrolled. Run: yard runner up --token <token> [--api <url>]");
 		return configExit();
 	}
 	redact(config.token);
@@ -379,6 +390,9 @@ async function start(config: RunnerConfig): Promise<number> {
 	}
 
 	const state: { outcome: "stopped" | "fatal" | "updated" } = { outcome: "stopped" };
+	/** Who starts the new executable once this one stops. */
+	const restartBy: "service" | "container" | "self" = by ? "service" : existsSync("/.dockerenv") ? "container" : "self";
+	let installing = false;
 	// One handler failing must not take the daemon, or its link, down with it.
 	process.on("uncaughtException", (err) => log.error("uncaught", { error: String(err), stack: err instanceof Error ? err.stack?.split("\n").slice(0, 6).join(" | ") : undefined }));
 	process.on("unhandledRejection", (err) => log.error("unhandled_rejection", { error: String(err) }));
@@ -401,6 +415,31 @@ async function start(config: RunnerConfig): Promise<number> {
 			},
 		});
 
+		const apply = async (update: AvailableUpdate) => {
+			installing = true;
+			try {
+				await installUpdate(update, process.execPath, hostExec);
+			} finally {
+				installing = false;
+			}
+			log.info("updated", { from: update.current, to: update.latest, restart: restartBy });
+			state.outcome = "updated";
+		};
+		// Asked for by an admin in the app.
+		runner.selfUpdate = async () => {
+			if (!compiled) throw new RpcError("update_unavailable", "This runner runs from a checkout. Update the checkout: git pull && bun install.");
+			if (installing || state.outcome === "updated") throw new RpcError("update_in_progress", "An update is already being installed.");
+			if (runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
+			const update = await checkForUpdate(config.apiUrl!);
+			if (!update) throw new RpcError("up_to_date", `yard ${RUNNER_VERSION} is already the newest build.`);
+			log.info("update_requested", { from: update.current, to: update.latest });
+			// A failed download or check throws with installUpdate's message; nothing was changed.
+			await apply(update);
+			// Let the answer reach the API before the link closes.
+			setTimeout(resolve, 500);
+			return { from: update.current, to: update.latest, restart: restartBy };
+		};
+
 		const check = async () => {
 			try {
 				const update = await checkForUpdate(config.apiUrl!);
@@ -410,10 +449,8 @@ async function start(config: RunnerConfig): Promise<number> {
 					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: "yard update" });
 				}
 				// Only between jobs: a terminal or an agent turn is never cut off for an update.
-				if (!config.autoUpdate || !compiled || runner.boxes.anyBusy()) return;
-				await installUpdate(update, process.execPath, hostExec);
-				log.info("updated", { from: update.current, to: update.latest });
-				state.outcome = "updated";
+				if (!config.autoUpdate || !compiled || installing || state.outcome === "updated" || runner.boxes.anyBusy()) return;
+				await apply(update);
 				resolve();
 			} catch (err) {
 				log.warn("update_check_failed", { error: String(err instanceof Error ? err.message : err) });
@@ -426,21 +463,21 @@ async function start(config: RunnerConfig): Promise<number> {
 	await runner.stop();
 	clearRuntimeStatus(config.dataDir);
 	releaseInstanceLock(config.dataDir);
+	// A runner nothing supervises starts the new executable itself.
+	if (state.outcome === "updated" && restartBy === "self") return restartSelf();
 	// After an update the service manager starts the new executable; a non-zero exit makes every one of them do so.
 	return state.outcome === "fatal" ? configExit() : state.outcome === "updated" ? 75 : 0;
 }
 
 /** `yard update`: swap the executable for the newest build and restart the service. */
 async function update(config: RunnerConfig): Promise<number> {
-	if (!config.apiUrl) {
-		fail("this runner is not enrolled, so there is no API to ask for builds. Run: yard runner up --api <url> --token <token>");
-		return 1;
-	}
+	// Builds are public: a machine that was never enrolled asks the hosted Yard.
+	const api = config.apiUrl ?? DEFAULT_API_URL;
 	let available: AvailableUpdate | null;
 	try {
-		available = await checkForUpdate(config.apiUrl);
+		available = await checkForUpdate(api);
 	} catch (err) {
-		fail(`could not ask ${config.apiUrl} for the newest build: ${err instanceof Error ? err.message : err}`);
+		fail(`could not ask ${api} for the newest build: ${err instanceof Error ? err.message : err}`);
 		return 1;
 	}
 	if (!available) {
@@ -744,7 +781,7 @@ async function main(): Promise<number> {
 		}
 		case "status": {
 			const config = loadConfig();
-			const available = config.apiUrl ? await checkForUpdate(config.apiUrl, { timeoutMs: 4_000 }).catch(() => null) : null;
+			const available = await checkForUpdate(config.apiUrl ?? DEFAULT_API_URL, { timeoutMs: 4_000 }).catch(() => null);
 			const runtime = readRuntimeStatus(config.dataDir);
 			say(
 				JSON.stringify(
@@ -773,10 +810,10 @@ async function main(): Promise<number> {
 		case "direct":
 			return directCommand(loadConfig());
 		case "enroll": {
-			const apiUrl = arg("api")?.replace(/\/$/, "");
 			const token = arg("token");
-			if (!apiUrl || !token) {
-				fail("usage: yard runner enroll --api <url> --token <token>");
+			const apiUrl = (arg("api") ?? DEFAULT_API_URL).replace(/\/$/, "");
+			if (!token) {
+				fail("usage: yard runner enroll --token <token> [--api <url>]");
 				return 1;
 			}
 			const current = loadConfig();
@@ -784,7 +821,7 @@ async function main(): Promise<number> {
 			if (running !== null) {
 				// Its handshake would be refused while the running one holds the link on this token, and a new token would not reach it.
 				if (token === current.token && apiUrl === current.apiUrl) say(`already enrolled with this token, and running (pid ${running}).`);
-				else fail(`a runner is running on this data directory (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --api <url> --token <token> --service`);
+				else fail(`a runner is running on this data directory (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --token <token> [--api <url>] --service`);
 				return token === current.token && apiUrl === current.apiUrl ? 0 : 1;
 			}
 			if (!(await enroll(current, apiUrl, token))) return 1;
@@ -792,10 +829,11 @@ async function main(): Promise<number> {
 			return 0;
 		}
 		case "up": {
-			const apiUrl = arg("api")?.replace(/\/$/, "");
 			const token = arg("token");
-			if ((apiUrl && !token) || (!apiUrl && token)) {
-				fail("usage: yard runner up --api <url> --token <token> [--mode docker|direct] [--service]");
+			// A token enrols; without --api it is a token of the hosted Yard. An address alone enrols nothing.
+			const apiUrl = token ? (arg("api") ?? DEFAULT_API_URL).replace(/\/$/, "") : undefined;
+			if (arg("api") && !token) {
+				fail("usage: yard runner up --token <token> [--api <url>] [--mode docker|direct] [--service]");
 				return 1;
 			}
 			const before = loadConfig();
@@ -807,7 +845,7 @@ async function main(): Promise<number> {
 				const kind = await holderKind(before.dataDir, holder);
 				if (!has("service") || !kind) {
 					alreadyRunning(holder, kind, readRuntimeStatus(before.dataDir));
-					if (changes) say(kind ? "The --api/--token given were not used. To move the service to them: yard runner up --api <url> --token <token> --service" : "The --api/--token given were not used: stop that runner first, then run this again.");
+					if (changes) say(kind ? "The --api/--token given were not used. To move the service to them: yard runner up --token <token> [--api <url>] --service" : "The --api/--token given were not used: stop that runner first, then run this again.");
 					else if (has("service")) say("To run it as the background service instead, stop it first, then run this again.");
 					return 0;
 				}
@@ -846,7 +884,7 @@ async function main(): Promise<number> {
 				if (!(await enroll(config, apiUrl, token))) return giveBack();
 			} else if (!config.apiUrl || !config.token) {
 				// RUNNER_API_URL and RUNNER_TOKEN count as enrolled: that is how a container is configured.
-				fail("not enrolled yet. Run: yard runner up --api <url> --token <token>   (or set RUNNER_API_URL and RUNNER_TOKEN)");
+				fail("not enrolled yet. Run: yard runner up --token <token> [--api <url>]   (or set RUNNER_API_URL and RUNNER_TOKEN)");
 				return giveBack();
 			}
 			const available = await checkForUpdate(loadConfig().apiUrl!, { timeoutMs: 4_000 }).catch(() => null);

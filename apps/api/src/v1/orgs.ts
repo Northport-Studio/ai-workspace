@@ -16,7 +16,7 @@ const OrgParam = z.object({ org: z.string().openapi({ description: "Organization
 const MemberParam = OrgParam.extend({ userId: z.string() });
 
 /** Names that would collide with app routes. */
-const RESERVED_SLUGS = new Set(["signin", "signup", "verify", "invite", "setup", "account", "design-system", "api", "admin", "new", "settings", "share"]);
+const RESERVED_SLUGS = new Set(["signin", "signup", "verify", "invite", "setup", "account", "design-system", "docs", "api", "admin", "new", "settings", "share"]);
 
 const list = createRoute({ method: "get", path: "/orgs", tags, summary: "Organizations the caller belongs to", responses: { 200: jsonRes(z.object({ orgs: z.array(Org) })), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/orgs", tags, summary: "Create an organization", request: { body: jsonBody(CreateOrgBody) }, responses: { 200: jsonRes(Org), ...errorResponses } });

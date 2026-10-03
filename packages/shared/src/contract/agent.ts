@@ -19,11 +19,15 @@ export const AgentAccount = z
 		auth: z.enum(["login", "api_key"]),
 		/** The account used for this provider's turns. One per provider. */
 		isActive: z.boolean(),
+		/** Workspaces this account is pinned to. Non-empty: it runs only there, and is never the provider's default. */
+		workspaces: z.array(z.object({ id: z.string(), name: z.string(), orgName: z.string() })),
 		lastUsedAt: z.string().nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "AgentAccount" });
 export type AgentAccount = z.infer<typeof AgentAccount>;
+
+export const AgentAccountWorkspaceParam = z.object({ id: z.string(), ws: z.string() });
 
 export const CreateAgentAccountBody = z
 	.object({

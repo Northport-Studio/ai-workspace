@@ -68,9 +68,9 @@
 			{#if storage.draft.kind === "managed"}
 				<span class="text-[12.5px] leading-[1.5] text-fg-3">
 					{#if storage.saved?.kind === "managed" && storage.saved.usable}
-						Files are stored in the bucket this Yard instance provides.
+						Files are stored in this Yard instance's default bucket (set by its admins).
 					{:else}
-						This Yard instance has no managed bucket configured, so uploads and backups are off until you connect your own bucket.
+						This Yard instance has no default bucket configured, so uploads and backups are off until an instance admin adds one or you connect your own bucket.
 					{/if}
 				</span>
 			{:else}

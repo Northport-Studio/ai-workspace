@@ -108,6 +108,8 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/agent-accounts/{id}/login": { policy: "mine" },
 	"POST /v1/agent-accounts/{id}/login/code": { policy: "mine", body: { code: "abc" } },
 	"POST /v1/agent-accounts/{id}/login/cancel": { policy: "mine" },
+	"PUT /v1/agent-accounts/{id}/workspaces/{ws}": { policy: "mine" },
+	"DELETE /v1/agent-accounts/{id}/workspaces/{ws}": { policy: "mine" },
 
 	// Claiming the first admin: any signed-in person may ask (there is no admin in this test). A wrong code is refused past the gate.
 	"GET /v1/admin/claim": { policy: "user" },
@@ -127,6 +129,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/admin/system": { policy: "instance.admin" },
 	"POST /v1/admin/runners": { policy: "instance.admin", body: { name: "official-01" } },
 	"POST /v1/admin/runners/{id}/rotate-token": { policy: "instance.admin" },
+	"POST /v1/admin/runners/{id}/update": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/device/approve": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/device/reject": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/device/reset": { policy: "instance.admin" },
@@ -151,10 +154,16 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/hosters/{id}/rotate-token": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/hosters/{id}/reset-device": { policy: "org.admin" },
 	"GET /v1/admin/hosters": { policy: "instance.admin" },
+	"POST /v1/admin/hosters": { policy: "instance.admin", body: { name: "official-01", domain: "preview.example.net" } },
+	"POST /v1/admin/hosters/{id}/rotate-token": { policy: "instance.admin" },
+	"POST /v1/admin/hosters/{id}/reset-device": { policy: "instance.admin" },
+	"DELETE /v1/admin/hosters/{id}": { policy: "instance.admin" },
 	"GET /v1/orgs/{org}/runners": { policy: "org.member" },
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
 	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
+	// The runner is offline: an admin gets past the gate and is told so (409).
+	"POST /v1/orgs/{org}/runners/{id}/update": { policy: "org.admin" },
 	// No machine waits for a decision: an admin gets past the gate and is told so (409).
 	"POST /v1/orgs/{org}/runners/{id}/device/approve": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/runners/{id}/device/reject": { policy: "org.admin" },
