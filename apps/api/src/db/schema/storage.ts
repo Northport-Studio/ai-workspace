@@ -19,8 +19,8 @@ export const orgStorage = pgTable("org_storage", {
  * A bucket workspace files can live in: the host's (instance) or an
  * organization's own. A workspace is pinned to one (`workspace.storage_bucket_id`)
  * and stays there until someone moves it. The secret key is sealed as
- * `bucket:<id>`; a bucket from the environment (`source: env`) keeps reading
- * its keys from `S3_*`.
+ * `bucket:<id>`. `source: env` is legacy (S3_* imported before it became the
+ * account-content bucket); such rows are dropped at boot.
  */
 export const storageBucket = pgTable(
 	"storage_bucket",

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { startFakeS3, type FakeS3 } from "@yard/shared/testing";
 import { eq } from "drizzle-orm";
-import { chat, chatMessage, container, org, workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, container, org, storageBucket, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 import { presign } from "./s3-presign.ts";
 import { keys } from "./storage.ts";
@@ -12,7 +12,9 @@ const DAY = 24 * 3600_000;
 
 beforeAll(async () => {
 	s3 = startFakeS3("yard-test");
-	t = await createTestApp({ S3_ENDPOINT: s3.url, S3_BUCKET: "yard-test", S3_ACCESS_KEY_ID: "AKIATEST", S3_SECRET_ACCESS_KEY: "secret" });
+	t = await createTestApp();
+	const [row] = await t.deps.db.insert(storageBucket).values({ scope: "instance", name: "Test", provider: "s3c", endpoint: s3.url, region: "auto", bucket: "yard-test", accessKeyId: "AKIATEST", isDefault: true, source: "added" }).returning();
+	await t.deps.secrets.put("instance", "storage", `bucket:${row!.id}`, "secret");
 });
 afterAll(async () => {
 	s3.stop();
