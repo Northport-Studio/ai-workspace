@@ -5,7 +5,7 @@
 	import { Banner, Button, SettingsHeading } from "@yard/shared/ui";
 	import { githubResultText, GithubState } from "#lib/state/github.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
-	import GithubAccount from "../../GithubAccount.svelte";
+	import GithubAccount from "#lib/repos/GithubAccount.svelte";
 
 	const github = new GithubState();
 

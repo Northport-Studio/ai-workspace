@@ -19705,7 +19705,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Make someone an admin or not, disable or enable them (instance admins) */
+        /** Make someone an admin or not (the owner), disable or enable them (instance admins) */
         patch: {
             parameters: {
                 query?: never;
@@ -20496,7 +20496,6 @@ export interface components {
         Me: {
             user: components["schemas"]["User"];
             orgs: components["schemas"]["OrgSummary"][];
-            verificationRequired: boolean;
         };
         OrgSummary: {
             id: string;
@@ -21872,6 +21871,7 @@ export interface components {
             /** @enum {string} */
             method: "code" | "button";
             isAdmin: boolean;
+            isOwner: boolean;
         };
         AdminOverview: {
             users: number;
@@ -21900,7 +21900,7 @@ export interface components {
             name: string;
             email: string;
             isAdmin: boolean;
-            adminByEnv: boolean;
+            isOwner: boolean;
             disabled: boolean;
             sessions: number;
             orgs: number;
@@ -21991,8 +21991,6 @@ export interface components {
             githubApp: boolean;
             /** @enum {string} */
             masterKey: "env" | "file";
-            requireEmailVerification: boolean;
-            adminEmails: number;
             directTickets: boolean;
         };
     };

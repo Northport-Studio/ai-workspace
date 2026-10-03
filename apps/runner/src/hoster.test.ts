@@ -28,9 +28,10 @@ type Listed = { id: string; name: string; online: boolean; domain: string | null
 const hosters = async () => (await alex.json<{ hosters: Listed[] }>(`/v1/orgs/${orgId}/hosters`)).hosters;
 
 beforeAll(async () => {
-	stack = await bootStack({ ADMIN_EMAILS: "root@northport.dev" });
+	stack = await bootStack({ IGNORE_INITIAL_ADMIN: "force" });
 	alex = await stack.signUp("alex@northport.dev", "Alex Kim");
 	root = await stack.signUp("root@northport.dev", "Root Admin");
+	expect((await root.request("/v1/admin/claim", { method: "POST", json: {} })).status).toBe(200);
 	orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
 });
 afterAll(async () => {

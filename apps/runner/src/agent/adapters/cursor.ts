@@ -31,7 +31,7 @@ export const cursor: AgentAdapter = {
 		const events: AgentEvent[] = [];
 
 		if (msg.type === "system" && typeof msg.session_id === "string") {
-			events.push({ type: "session", id: msg.session_id });
+			events.push({ type: "session", id: msg.session_id, ...(typeof msg.model === "string" && msg.model ? { model: msg.model } : {}) });
 		} else if (msg.type === "assistant") {
 			const content = ((msg.message as { content?: unknown })?.content ?? []) as { type: string; text?: string }[];
 			for (const block of Array.isArray(content) ? content : []) if (block.type === "text" && block.text) events.push({ type: "message", text: block.text });

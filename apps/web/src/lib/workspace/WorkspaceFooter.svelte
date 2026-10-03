@@ -2,7 +2,9 @@
 	import { ConfirmDialog, FooterBar, FooterButton, HistoryList, Popover, SavePanel, StatusDot, type HistoryCommit } from "@yard/shared/ui";
 	import { agoText, LAG_AFTER_MS, rttText, rttTone } from "#lib/realtime/health.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
+	import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import CommitDiffOverlay from "./CommitDiffOverlay.svelte";
 	import { relativeTime } from "./time.ts";
 
 	interface Props {
@@ -32,8 +34,10 @@
 	let saveShift = $state(0);
 	/** The commit a Revert was pressed on, waiting to be confirmed. */
 	let reverting = $state<HistoryCommit | null>(null);
+	/** The commit whose changes are shown large over the page. */
+	let viewing = $state.raw<{ commit: HistoryCommit & { author?: string }; diff: CommitDiff } | null>(null);
 
-	const commits = $derived<HistoryCommit[]>((history?.commits ?? []).map((commit) => ({ sha: commit.sha, short: commit.short, message: commit.message, isHead: commit.isHead, when: relativeTime(commit.date) })));
+	const commits = $derived<(HistoryCommit & { author: string })[]>((history?.commits ?? []).map((commit) => ({ sha: commit.sha, short: commit.short, message: commit.message, author: commit.author, isHead: commit.isHead, when: relativeTime(commit.date) })));
 	const headLabel = $derived(`${history?.shortHead ?? session.head?.slice(0, 7) ?? "no history"} · main ▾`);
 	const synced = $derived(relativeTime(session.lastSyncedAt));
 
@@ -78,10 +82,20 @@
 		}
 	}
 
+	function openCommit(sha: string) {
+		const commit = commits.find((candidate) => candidate.sha === sha);
+		if (!commit || !session.workspace) return;
+		const diff = new CommitDiff(session.workspace.id, null, sha);
+		viewing = { commit, diff };
+		historyAnchor = null;
+		void diff.load();
+	}
+
 	function askRevert(sha: string) {
 		if (!session.canEdit) return session.toast(session.runnerOnline ? "Viewers cannot revert the canvas." : "The runner is offline, so the canvas cannot be reverted.");
 		reverting = commits.find((commit) => commit.sha === sha) ?? null;
 		historyAnchor = null;
+		viewing = null;
 	}
 
 	async function revert() {
@@ -167,7 +181,7 @@
 {#if historyAnchor}
 	<!-- 5px above the footer and 8px in from its left end, as in the design. -->
 	<Popover anchor={historyAnchor} placement="top-start" gap={11} shift={-2} width={380} padding={8} maxHeight={320} label="Workspace history" onclose={() => (historyAnchor = null)}>
-		<HistoryList {commits} canRevert={session.workspace?.role !== "viewer"} loading={history?.loading ?? false} empty={session.runnerOnline ? "No history yet." : "History is not available while the runner is offline."} onrevert={askRevert} />
+		<HistoryList {commits} canRevert={session.workspace?.role !== "viewer"} loading={history?.loading ?? false} empty={session.runnerOnline ? "No history yet." : "History is not available while the runner is offline."} onrevert={askRevert} onopen={session.runnerOnline ? openCommit : undefined} />
 	</Popover>
 {/if}
 
@@ -175,6 +189,16 @@
 	<Popover anchor={saveAnchor} placement="top-start" gap={11} shift={saveShift} width={340} padding={12} label="Save to history" onclose={() => (saveAnchor = null)}>
 		<SavePanel changes={dirty} {message} busy={history?.saving ?? false} blocked={away ? AWAY_TEXT : undefined} oninput={(value) => (message = value)} onsave={save} />
 	</Popover>
+{/if}
+
+{#if viewing}
+	{@const shown = viewing}
+	<CommitDiffOverlay
+		commit={shown.commit}
+		diff={shown.diff}
+		onrevert={!shown.commit.isHead && session.workspace?.role !== "viewer" ? () => askRevert(shown.commit.sha) : undefined}
+		onclose={() => (viewing = null)}
+	/>
 {/if}
 
 {#if reverting}

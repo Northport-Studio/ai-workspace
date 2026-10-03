@@ -105,7 +105,7 @@ export function registerApiKeyRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(createMine, async (c) => {
 		const auth = requireAuth(c);
 		const body = c.req.valid("json");
-		if (body.scopes.includes("admin") && !isInstanceAdmin(auth, deps.env)) throw new RequestError(403, "forbidden", "Only instance admins can create keys with the admin scope.");
+		if (body.scopes.includes("admin") && !isInstanceAdmin(auth)) throw new RequestError(403, "forbidden", "Only instance admins can create keys with the admin scope.");
 		const { row, secret } = await mint({ kind: "user", userId: auth.user.id, orgId: null, name: body.name, scopes: body.scopes, role: null, expiresAt: expiry(body.expiresInDays) });
 		await audit(deps, c, { actorId: auth.user.id, action: "api_key.created", targetKind: "api_key", targetId: row.id, payload: { name: row.name, scopes: row.scopes } });
 		return c.json({ key: toDto(row, self(auth.user)), secret }, 200);

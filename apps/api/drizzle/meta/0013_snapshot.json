@@ -1,5 +1,5 @@
 {
-  "id": "8997ca89-792f-4093-923a-8eb5570d67bc",
+  "id": "5f90057e-f3c6-4dc9-8cdf-1f2302c4969f",
   "prevId": "6e8e35dd-8a91-4963-84ed-a1737b44b055",
   "version": "7",
   "dialect": "postgresql",
@@ -406,6 +406,13 @@
         },
         "is_admin": {
           "name": "is_admin",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "is_owner": {
+          "name": "is_owner",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -4370,22 +4377,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "hoster_domain_uniq": {
-          "name": "hoster_domain_uniq",
-          "columns": [
-            {
-              "expression": "lower(\"domain\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"hoster\".\"domain\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}

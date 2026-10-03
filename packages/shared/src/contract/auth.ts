@@ -62,8 +62,6 @@ export const Me = z
 	.object({
 		user: User,
 		orgs: z.array(OrgSummary),
-		/** True when the instance refuses unverified accounts. */
-		verificationRequired: z.boolean(),
 	})
 	.meta({ id: "Me" });
 export type Me = z.infer<typeof Me>;

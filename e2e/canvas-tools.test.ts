@@ -283,6 +283,7 @@ describe("canvas tools", () => {
 			const added = (await selectionOf(alex))[0]!;
 			expect(await titleOf(alex, "undo")).toStartWith("Undo add note");
 			await alex.keyboard.press("Delete");
+			await alex.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
 			await until("deleted", () => topCount(hannah), (n) => n === count);
 			expect(await titleOf(alex, "undo")).toStartWith("Undo delete");
 			await tool(alex, "undo").click();

@@ -15,7 +15,7 @@ const parseFixture = (provider: "claude" | "codex" | "cursor"): AgentEvent[] => 
 describe("agent adapters", () => {
 	test("claude: session, streamed text, tools with results, the plan, usage", () => {
 		const events = parseFixture("claude");
-		expect(events[0]).toEqual({ type: "session", id: "3f1c2a6e-0f0e-4d39-9a51-2f5a7b0e9c11" });
+		expect(events[0]).toEqual({ type: "session", id: "3f1c2a6e-0f0e-4d39-9a51-2f5a7b0e9c11", model: "claude-opus-4" });
 		expect(events.filter((e) => e.type === "text.delta").map((e) => (e as { text: string }).text).join("")).toBe("I'll start by reading the spec.");
 		expect(events).toContainEqual({ type: "tool", id: "toolu_01", phase: "start", kind: "read", label: "Read spec.md", detail: "/home/yws-1/bulk-select/spec.md", input: `{\n  "file_path": "/home/yws-1/bulk-select/spec.md"\n}` });
 		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_01", phase: "end", ok: true, output: "# Bulk select" }));
@@ -45,7 +45,7 @@ describe("agent adapters", () => {
 
 	test("cursor: session, tool calls and the reply", () => {
 		const events = parseFixture("cursor");
-		expect(events[0]).toEqual({ type: "session", id: "c6b62c6f-7ead-4fd6-9922-e952131177ff" });
+		expect(events[0]).toEqual({ type: "session", id: "c6b62c6f-7ead-4fd6-9922-e952131177ff", model: "auto" });
 		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_vrtx_01", phase: "start", kind: "read", label: "Read spec.md" }));
 		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_vrtx_01", phase: "end", output: "# Bulk select" }));
 		expect(events).toContainEqual({ type: "message", text: "Selection state is in place." });

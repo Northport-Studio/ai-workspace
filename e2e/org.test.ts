@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
-import { type E2E, snapshotFailure, startE2E, until } from "./harness.ts";
+import { type E2E, snapshotFailure, startE2E, until, verifyEmail } from "./harness.ts";
 import { toast } from "./helpers.ts";
 
 /**
@@ -46,7 +46,9 @@ async function archivedWorkspace(name: string): Promise<Ws> {
 async function signUp(email: string, name: string): Promise<string> {
 	const res = await fetch(`${e2e.apiUrl}/v1/auth/signup`, { method: "POST", headers: { origin: e2e.baseUrl, "content-type": "application/json" }, body: JSON.stringify({ email, name, password: PASSWORD }) });
 	if (!res.ok) throw new Error(`signup ${res.status} ${await res.text()}`);
-	return res.headers.get("set-cookie")!.split(";")[0]!;
+	const cookie = res.headers.get("set-cookie")!.split(";")[0]!;
+	await verifyEmail(e2e, email, cookie);
+	return cookie;
 }
 
 describe("organization", () => {

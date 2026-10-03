@@ -98,7 +98,7 @@ export function registerCliLoginRoutes(v1: App, deps: AppDeps): void {
 		await limiter.hit(`cli-approve:${auth.user.id}`, { max: 30, windowMs: 3600_000 });
 		const row = await byCode(c.req.valid("param").code);
 		if (statusOf(row) !== "pending") throw new RequestError(409, "cli_login_closed", "This sign-in was already answered or has expired. Run `yard login` again.");
-		const scopes = row.scopes.filter((s) => s !== "admin" || isInstanceAdmin(auth, env));
+		const scopes = row.scopes.filter((s) => s !== "admin" || isInstanceAdmin(auth));
 		const minted = await deps.mintApiKey({ userId: auth.user.id, name: `yard CLI on ${row.hostname}`, scopes });
 		await secrets.put("instance", row.id, SECRET_NAME, minted.secret);
 		await audit(deps, c, { actorId: auth.user.id, action: "cli_login.approved", targetKind: "api_key", targetId: minted.id, payload: { hostname: row.hostname, scopes } });

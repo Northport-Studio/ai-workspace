@@ -67,6 +67,11 @@ export async function bootStack(extraEnv: Record<string, string> = {}): Promise<
 					headers: { origin: ORIGIN, cookie, ...(init.json !== undefined ? { "content-type": "application/json" } : {}) },
 					body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
 				});
+			// Every account confirms its email before it can use the app; the code is in the test outbox.
+			const outbox = (await (await request(`/v1/test/outbox?to=${encodeURIComponent(email)}`)).json()) as { messages: { text: string }[] };
+			const code = outbox.messages.at(-1)?.text.match(/\b(\d{6})\b/)?.[1];
+			const verified = code ? await request("/v1/auth/verify", { method: "POST", json: { code } }) : undefined;
+			if (verified?.status !== 200) throw new Error(`verification failed for ${email}`);
 			return {
 				id: user.id,
 				email,

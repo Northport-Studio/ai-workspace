@@ -26,7 +26,7 @@ type Policy =
 	| "ws.own"
 	/** A personal resource (here: the member's). Everyone else gets 404. */
 	| "mine"
-	/** Instance administrators only (ADMIN_EMAILS). */
+	/** Instance administrators only. */
 	| "instance.admin";
 
 type Outcome = "ok" | 401 | 403 | 404;

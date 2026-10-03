@@ -247,6 +247,15 @@ export async function until<T>(what: string, read: () => Promise<T> | T, good: (
 	return last;
 }
 
+/** Confirms the email of an account signed up through the API, with the code from the test outbox. */
+export async function verifyEmail(e2e: E2E, email: string, cookie: string): Promise<void> {
+	const outbox = await fetch(`${e2e.apiUrl}/v1/test/outbox?to=${encodeURIComponent(email)}`, { headers: { origin: e2e.baseUrl } });
+	const { messages } = (await outbox.json()) as { messages: { text: string }[] };
+	const code = messages.at(-1)?.text.match(/\b(\d{6})\b/)?.[1];
+	const res = await fetch(`${e2e.apiUrl}/v1/auth/verify`, { method: "POST", headers: { origin: e2e.baseUrl, cookie, "content-type": "application/json" }, body: JSON.stringify({ code }) });
+	if (!res.ok) throw new Error(`verify ${email}: ${res.status} ${await res.text()}`);
+}
+
 /**
  * Saves what each page looks like when a test fails. Use in `afterEach` or a catch.
  * For every page: `<name>-<n>.png` (the picture), `<name>-<n>.console.txt` (its address, console lines,
