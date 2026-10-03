@@ -77,8 +77,8 @@ describe("storage buckets", () => {
 		expect(oldS3.text(`${prefix()}uploads/plan.txt`)).toBe("the plan");
 		// From now on the runner's uploads go to the new bucket.
 		await write("uploads/after.txt", "after");
-		await sync();
-		expect(newS3.text(`${prefix()}uploads/after.txt`)).toBe("after");
+		// A sync the move started may still be running: the next one carries the new file.
+		await until(async () => (await sync(), newS3.text(`${prefix()}uploads/after.txt`) === "after"), 10_000, "the new file in the new bucket");
 		expect(oldS3.text(`${prefix()}uploads/after.txt`)).toBeUndefined();
 	});
 

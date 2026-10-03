@@ -1,10 +1,10 @@
 ---
 state: implementing
-last_updated: 2026-10-03T22:00:00Z
-last_action: Finished phase 8 (feedback button); starting phase 9 (the yard CLI beyond runners).
-progress: 42/71
+last_updated: 2026-10-03T23:30:00Z
+last_action: Finished phase 9 (yard login, org, workspace; cli.ts kept as the entry and new commands in src/cli/ instead of a full split); starting phase 10 (hosters).
+progress: 47/71
 phases: 13
-current_phase: 9
+current_phase: 10
 auto_continue: true
 ---
 

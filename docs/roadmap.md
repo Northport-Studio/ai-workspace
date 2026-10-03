@@ -79,6 +79,11 @@ environment. Those checks are written out under "Needs a manual check" in
   `/admin/feedback` and mark it seen or done. Open: the request was cut off
   after "allows me to" — attaching a screenshot and seeing one's own
   feedback and its status are the likely next asks.
+- **`yard login`, `yard org`, `yard workspace`** — the CLI signs in with a
+  device code confirmed in the browser and keeps a personal API key in the
+  system keychain (or a 0600 file); then list workspaces, open a shell in
+  one, and pull and push files. See runner.md → Working with workspaces from
+  a terminal. *Verify elsewhere: real keychains and a real terminal.*
 - **Agent accounts by API key** — a person can add an Anthropic, OpenAI or
   Cursor key instead of signing a CLI in; it is sealed like a sign-in and
   reaches the CLI through its environment for one turn. Per person for now.
@@ -205,11 +210,6 @@ what is still open.
 - **File blocks that follow their file** — a block keeps pointing at a path
   after the file is moved or copied elsewhere; a `source` on file blocks
   would let moves carry the blocks with them and stop repeat copies.
-- **`yard login` and `yard workspace`** — the runner is now one part of the
-  `yard` CLI. Next comes signing the CLI in to an instance and working with a
-  workspace from a terminal (list, open a shell in its box, pull and push
-  files); both commands say "not available yet" today. `yard login` uses
-  the API keys planned above.
 - **Conflict review for edits made while the runner was away** — they are
   held, applied after a history commit, and can be undone as a whole; a view
   of what they changed, block by block, would let a person keep some.

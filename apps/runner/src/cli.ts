@@ -7,6 +7,8 @@ import { detectCapabilities } from "./capabilities.ts";
 import { directToolsDir, isRoot, loadConfig, type RunnerConfig } from "./config.ts";
 import { hostExec } from "./exec.ts";
 import { acquireInstanceLock, clearRuntimeStatus, readRuntimeStatus, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
+import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
+import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, redact } from "./log.ts";
@@ -54,7 +56,17 @@ Usage:
   yard update [--check]                           Install the newest build from the API this machine is enrolled with
   yard version
 
-Coming later: yard login, yard workspace.
+Working with Yard:
+  yard login [--api <url>] [--scopes read,write] [--no-browser]
+                                                  Sign this CLI in (a code to confirm in the browser)
+  yard login --with-key                           Sign in with an API key from stdin or YARD_API_KEY
+  yard logout | yard whoami [--json]
+  yard org list | yard org use <slug>
+  yard workspace list [--json]                    Workspaces in the current organization
+  yard workspace status <ws> [--json]
+  yard workspace shell <ws> [--project <slug>]    A shell in the workspace's box, here
+  yard workspace pull <ws> [path] [--to dir]      Copy files from the workspace
+  yard workspace push <ws> <local> [path]         Copy text files into the workspace (changes there are merged)
 
 Runner modes:
   docker   (default, recommended) every workspace runs in its own container.
@@ -670,10 +682,12 @@ const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "d
 
 async function main(): Promise<number> {
 	const top = process.argv[2];
-	if (top === "login" || top === "workspace") {
-		say(`\`yard ${top}\` is not available yet. For now the CLI runs runners: yard runner --help`);
-		return 1;
-	}
+	// Working with an instance from a terminal: src/cli/.
+	if (top === "login") return loginCommand();
+	if (top === "logout") return logoutCommand();
+	if (top === "whoami") return whoamiCommand();
+	if (top === "org") return orgCommand();
+	if (top === "workspace" || top === "ws") return workspaceCommand();
 	if (top === "runner" && (!process.argv[3] || process.argv[3] === "--help" || process.argv[3] === "help")) {
 		say(USAGE);
 		return 0;

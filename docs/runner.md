@@ -12,10 +12,33 @@ port, no public IP and no TLS certificate.
 
 The runner is part of one command-line tool, `yard`. Everything about this
 machine hosting workspaces is under `yard runner …`; `yard update` updates
-the tool itself. Later versions add `yard login` and `yard workspace …` for
-working with workspaces from a terminal. Runners installed as `yard-runner`
+the tool itself. Runners installed as `yard-runner`
 keep working: the installer leaves a `yard-runner` link to `yard`, and the
 old commands (`yard-runner start`, …) mean the same as `yard runner start`.
+
+### Working with workspaces from a terminal
+
+```sh
+yard login --api https://api.example.com   # shows a code; confirm it in the browser
+yard whoami
+yard org list && yard org use northport
+yard workspace list
+yard workspace shell asset-library          # a shell in the workspace's box, here
+yard workspace pull asset-library notes --to ./notes
+yard workspace push asset-library ./brief.md
+yard logout                                 # also revokes the key
+```
+
+`yard login` asks the API for a code, opens the browser on
+`/cli/login?code=…` and waits; once the person confirms, the API gives the
+CLI a personal API key named "yard CLI on <hostname>" (Account → API keys
+lists and revokes it). `--scopes read,write,runners` chooses what the key may
+do; `--with-key` reads an existing key from stdin or `YARD_API_KEY` instead
+(CI). The key is kept in the macOS Keychain or libsecret where there is one,
+else in `~/.config/yard/credentials.json` (0600); `YARD_CREDENTIAL_STORE=file`
+forces the file, `YARD_CONFIG_DIR` moves it. `--api` or `YARD_API_URL` picks
+another instance. Pushing sends text files and merges with changes made in
+the workspace meanwhile; binary files are uploaded on the canvas for now.
 
 ## What a runner does
 

@@ -70,7 +70,8 @@ describe("claiming the first admin", () => {
 		t = await createTestApp({ IGNORE_INITIAL_ADMIN: "1", PUBLIC_WEB_URL: "http://localhost:5173" });
 		const sam = await t.signUp("sam@northport.dev");
 		expect((await sam.post("/v1/admin/claim", {})).status).toBe(200);
-	});
+		// Two in-memory databases are migrated in this test.
+	}, 30_000);
 });
 
 describe("the admin panel", () => {

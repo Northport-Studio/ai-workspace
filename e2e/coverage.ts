@@ -76,7 +76,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "the runner's command line, service and self-update (the test stack starts the runner in-process)",
-		paths: ["apps/runner/src/cli.ts", "apps/runner/src/service.ts", "apps/runner/src/update.ts", "apps/runner/src/instance-lock.ts", "apps/runner/src/version.ts"],
+		paths: ["apps/runner/src/cli.ts", "apps/runner/src/cli/**", "apps/runner/src/service.ts", "apps/runner/src/update.ts", "apps/runner/src/instance-lock.ts", "apps/runner/src/version.ts"],
 		run: "none",
 	},
 	{ why: "the design-system catalog (checked by `bun run check:catalog` and `bun run capture`)", paths: ["apps/web/src/lib/catalog/**", "apps/web/src/routes/design-system/**"], run: "none" },
