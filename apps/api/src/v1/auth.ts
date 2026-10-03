@@ -60,7 +60,7 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		if (existing) throw new RequestError(409, "email_taken", "An account with this email already exists.");
 		const [created] = await db
 			.insert(user)
-			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), isAdmin: env.ADMIN_EMAILS.includes(body.email) })
+			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password) })
 			.returning();
 		await issueVerificationCode(deps, created!);
 		await startSession(c, db, env, created!.id);

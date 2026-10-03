@@ -31,13 +31,11 @@
 			<div data-admin-user={u.email}>
 				<SettingsListRow title="{u.name} · {u.email}" meta="{u.orgs} {u.orgs === 1 ? 'organization' : 'organizations'} · {u.sessions} signed-in {u.sessions === 1 ? 'device' : 'devices'} · joined {relativeTime(u.createdAt)}" busy={admin.busy?.endsWith(u.id) ?? false}>
 					{#snippet leading()}
-						{#if u.isAdmin || u.adminByEnv}<Pill tone="accent">admin</Pill>{/if}
+						{#if u.isAdmin}<Pill tone="accent">admin</Pill>{/if}
 						{#if u.disabled}<Pill tone="red">disabled</Pill>{/if}
 					{/snippet}
 					{#snippet actions()}
-						{#if !u.adminByEnv}
-							<Button variant="ghost" size="xs" disabled={admin.busy !== null} onclick={() => toggle(u, { isAdmin: !u.isAdmin }, u.isAdmin ? `${u.name} is no longer an admin` : `${u.name} is an admin`)}>{u.isAdmin ? "Remove admin" : "Make admin"}</Button>
-						{/if}
+						<Button variant="ghost" size="xs" disabled={admin.busy !== null} onclick={() => toggle(u, { isAdmin: !u.isAdmin }, u.isAdmin ? `${u.name} is no longer an admin` : `${u.name} is an admin`)}>{u.isAdmin ? "Remove admin" : "Make admin"}</Button>
 						{#if u.sessions > 0}
 							<Button variant="ghost" size="xs" disabled={admin.busy !== null} onclick={async () => (await admin.signOut(u.id)) && toasts.show(`${u.name} was signed out everywhere`)}>Sign out</Button>
 						{/if}

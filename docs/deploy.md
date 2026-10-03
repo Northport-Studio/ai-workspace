@@ -106,7 +106,6 @@ a secret environment variable. It wins over the file.
 | `COOKIE_DOMAIN` | usually | the shared parent domain, e.g. `.example.com` |
 | `TRUST_PROXY` | behind a proxy | use `X-Forwarded-For` for rate limits |
 | `REQUIRE_EMAIL_VERIFICATION` | no | refuse unverified accounts (only useful once email is delivered) |
-| `ADMIN_EMAILS` | no | accounts that may register official runners |
 | `S3_*` | no | the platform bucket; organizations can configure their own |
 | `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |
 | `RUNNER_DIST_DIR` | no | compiled runner archives to serve; `dist/runner` in a checkout, `/app/dist/runner` in the image |
@@ -126,8 +125,7 @@ feedback, email and the audit log. The first one claims it:
 3. From then on the claim is closed; admins make others admins on
    `/admin/users`. The last admin cannot be removed.
 
-`ADMIN_EMAILS` still makes the listed accounts admins (an override for
-operators). `IGNORE_INITIAL_ADMIN=1` skips the code on a local instance
+`IGNORE_INITIAL_ADMIN=1` skips the code on a local instance
 (`PUBLIC_WEB_URL` on localhost): the first person to press **Become admin**
 is the admin, and the API warns at boot while that is possible.
 `IGNORE_INITIAL_ADMIN=force` allows it anywhere; use it only on a trusted
@@ -203,7 +201,7 @@ installer it shows on the machine, or deploy the compose file it shows
 (`GET /runner-compose.yml`, for Coolify and other compose hosts) with
 `RUNNER_TOKEN` and `RUNNER_API_URL` set; details and the manual routes are in
 [runner.md](runner.md). Official runners, shared by every organization, are
-registered by an account listed in `ADMIN_EMAILS`.
+registered by an instance admin.
 
 The API hands out the runner builds itself, so the repository can stay
 private: `GET /install.sh`, `GET /install.ps1`, `GET /runner-compose.yml` and

@@ -1,5 +1,5 @@
 import { RequestError, sha256Hex } from "@yard/shared";
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
 import { adminClaim, auditEvent, user } from "../db/schema/index.ts";
@@ -10,14 +10,10 @@ import { redactValue } from "./redact.ts";
 const CLAIM_TTL_MS = 10 * 60_000;
 const CLAIM_TRIES = 5;
 
-/** Whether this instance has an admin: someone with the flag, or a signed-up account listed in ADMIN_EMAILS. */
+/** Whether this instance has an admin: someone with the flag. */
 export async function hasAdmin(deps: AppDeps): Promise<boolean> {
-	const { db, env } = deps;
-	const [flagged] = await db.select({ id: user.id }).from(user).where(eq(user.isAdmin, true)).limit(1);
-	if (flagged) return true;
-	if (!env.ADMIN_EMAILS.length) return false;
-	const [listed] = await db.select({ id: user.id }).from(user).where(inArray(user.email, env.ADMIN_EMAILS)).limit(1);
-	return !!listed;
+	const [flagged] = await deps.db.select({ id: user.id }).from(user).where(eq(user.isAdmin, true)).limit(1);
+	return !!flagged;
 }
 
 const isLocal = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(url);

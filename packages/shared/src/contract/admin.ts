@@ -34,8 +34,6 @@ export const AdminUser = z
 		name: z.string(),
 		email: z.string(),
 		isAdmin: z.boolean(),
-		/** Admin because the email is in ADMIN_EMAILS (cannot be changed here). */
-		adminByEnv: z.boolean(),
 		disabled: z.boolean(),
 		sessions: z.number().int(),
 		orgs: z.number().int(),
@@ -69,7 +67,6 @@ export const AdminSystem = z
 		githubApp: z.boolean(),
 		masterKey: z.enum(["env", "file"]),
 		requireEmailVerification: z.boolean(),
-		adminEmails: z.number().int(),
 		directTickets: z.boolean(),
 	})
 	.meta({ id: "AdminSystem" });

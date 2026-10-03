@@ -21542,7 +21542,6 @@ export interface components {
             name: string;
             email: string;
             isAdmin: boolean;
-            adminByEnv: boolean;
             disabled: boolean;
             sessions: number;
             orgs: number;
@@ -21634,7 +21633,6 @@ export interface components {
             /** @enum {string} */
             masterKey: "env" | "file";
             requireEmailVerification: boolean;
-            adminEmails: number;
             directTickets: boolean;
         };
     };

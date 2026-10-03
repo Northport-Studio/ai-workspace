@@ -42,12 +42,12 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 	const toAdminUser = async (row: typeof user.$inferSelect): Promise<z.infer<typeof AdminUser>> => {
 		const [s] = await db.select({ n: count() }).from(session).where(and(eq(session.userId, row.id), gt(session.expiresAt, new Date())));
 		const [o] = await db.select({ n: count() }).from(orgMember).where(eq(orgMember.userId, row.id));
-		return { id: row.id, name: row.name, email: row.email, isAdmin: row.isAdmin, adminByEnv: env.ADMIN_EMAILS.includes(row.email), disabled: !!row.disabledAt, sessions: s?.n ?? 0, orgs: o?.n ?? 0, createdAt: row.createdAt.toISOString() };
+		return { id: row.id, name: row.name, email: row.email, isAdmin: row.isAdmin, disabled: !!row.disabledAt, sessions: s?.n ?? 0, orgs: o?.n ?? 0, createdAt: row.createdAt.toISOString() };
 	};
 
 	v1.openapi(claimState, async (c) => {
 		const auth = requireAuth(c);
-		return c.json({ open: !(await hasAdmin(deps)), method: claimMethod(env), isAdmin: isInstanceAdmin(auth, env) }, 200);
+		return c.json({ open: !(await hasAdmin(deps)), method: claimMethod(env), isAdmin: isInstanceAdmin(auth) }, 200);
 	});
 
 	v1.openapi(claimRequest, async (c) => {
@@ -119,7 +119,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 		if (body.isAdmin === false || body.disabled === true) {
 			// The last admin cannot take themselves (or be taken) out: the instance would have nobody to run it.
 			const admins = await db.select({ id: user.id }).from(user).where(and(eq(user.isAdmin, true), isNull(user.disabledAt)));
-			const remaining = admins.filter((a) => a.id !== id).length + env.ADMIN_EMAILS.filter((e) => e !== row.email).length;
+			const remaining = admins.filter((a) => a.id !== id).length;
 			if (row.isAdmin && remaining === 0) throw new RequestError(409, "last_admin", "This is the only admin. Make someone else admin first.");
 		}
 		if (body.disabled === true && id === auth.user.id) throw new RequestError(409, "cannot_disable_self", "You cannot disable your own account.");
@@ -247,7 +247,6 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 				githubApp: !!env.GITHUB_APP_ID,
 				masterKey: env.MASTER_KEY ? ("env" as const) : ("file" as const),
 				requireEmailVerification: env.REQUIRE_EMAIL_VERIFICATION,
-				adminEmails: env.ADMIN_EMAILS.length,
 				directTickets: (await db.select({ n: count() }).from(runner).where(isNotNull(runner.directUrl)))[0]!.n > 0,
 			},
 			200,
