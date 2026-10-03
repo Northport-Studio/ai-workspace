@@ -339,7 +339,7 @@ describe("the connection", () => {
 				expect(Number(await ping.getAttribute("data-api-ms"))).toBeLessThan(2000);
 				expect(await page.locator("[data-footer-stale]").count()).toBe(0);
 				expect(await page.locator("[data-footer-status]").getAttribute("data-lagging")).toBeNull();
-				expect(await tools(page).getByRole("button", { name: "+ Block" }).isDisabled()).toBe(false);
+				expect(await tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled()).toBe(false);
 
 				dropPongs = true;
 				// Over five seconds without a reply: the footer says how long ago the last one was.
@@ -349,12 +349,12 @@ describe("the connection", () => {
 				// Over twelve: lagging, and the canvas is read-only.
 				await page.waitForSelector("[data-footer-status][data-lagging]", { timeout: 20_000 });
 				expect(await page.locator("[data-footer-status]").innerText()).toMatch(/(Connection lagging|Reconnecting) · read-only/);
-				await until("the canvas is read-only", () => tools(page).getByRole("button", { name: "+ Block" }).isDisabled(), Boolean, 10_000);
+				await until("the canvas is read-only", () => tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled(), Boolean, 10_000);
 
 				dropPongs = false;
 				// The next answered ping clears it.
 				await page.waitForSelector("[data-footer-status]:not([data-lagging])", { timeout: 20_000 });
-				await until("the canvas is editable again", () => tools(page).getByRole("button", { name: "+ Block" }).isDisabled(), (disabled) => !disabled, 20_000);
+				await until("the canvas is editable again", () => tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled(), (disabled) => !disabled, 20_000);
 				await until("the stale note is gone", () => page.locator("[data-footer-stale]").count(), (n) => n === 0);
 				expect(await ping.innerText()).toMatch(/API\s+\d+ ms/);
 			} finally {

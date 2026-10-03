@@ -1,10 +1,10 @@
 ---
 state: implementing
-last_updated: 2026-10-04T01:00:00Z
-last_action: Finished phase 10 (hosters first slice; items 2–7 tracked as todo 144–149); starting phase 11 (the workspace, reworked).
-progress: 54/71
+last_updated: 2026-10-04T03:00:00Z
+last_action: Finished phase 11 as far as it can be checked without a browser (116, 117, 119, 120 built; 118 part; 121–126 left planned — see subplan 11-workspace.md); starting phase 12 (comments).
+progress: 60/71
 phases: 13
-current_phase: 11
+current_phase: 12
 auto_continue: true
 ---
 

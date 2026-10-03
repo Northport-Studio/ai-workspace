@@ -179,7 +179,7 @@ describe("organization", () => {
 			await page.reload();
 			await page.waitForSelector("[data-archived-view='canvas'] [data-bid='kept-link']", T);
 			await page.waitForSelector("[data-archived-banner] >> text=Archived · read-only", T);
-			expect(await page.locator("[data-tool='block']").isDisabled()).toBe(true);
+			expect(await page.locator("[data-tool='add']").isDisabled()).toBe(true);
 			await page.unroute(`**/v1/workspaces/${ws.id}/snapshot**`);
 
 			// One runner is online, so Recover goes straight to it; the page follows the workspace to ready.

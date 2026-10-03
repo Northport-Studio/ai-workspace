@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { organize, organizeSummary, type OrganizeItem } from "../packages/shared/src/canvas/index.ts";
-import { type E2E, startE2E, until } from "./harness.ts";
+import { type E2E, startE2E, until, addOnCanvas, blockAction } from "./harness.ts";
 import { boxOf, byId, caretToEnd, drag, grip, journey, layout, openCanvas, posOf, selectionOf, TOP, topCount, WIDE } from "./helpers.ts";
 
 /**
@@ -278,7 +278,7 @@ describe("canvas tools", () => {
 
 			// An add, then a delete.
 			const count = await topCount(alex);
-			await tools(alex).getByRole("button", { name: "+ Block" }).click();
+			await addOnCanvas(tools(alex), "Note");
 			await until("a new note", () => topCount(hannah), (n) => n === count + 1);
 			const added = (await selectionOf(alex))[0]!;
 			expect(await titleOf(alex, "undo")).toStartWith("Undo add note");
@@ -321,7 +321,7 @@ describe("canvas tools", () => {
 			await alex.keyboard.press("Escape");
 			await byId(alex, thread).click({ position: { x: 100, y: 12 } });
 			const bar = byId(alex, thread).getByRole("toolbar", { name: "Block actions" });
-			await bar.getByRole("button", { name: "Pin" }).click();
+			await blockAction(bar, "Pin");
 			for (const page of both()) await until("the pin shows", () => byId(page, thread).locator("[data-pin-marker]").count(), (n) => n === 1);
 			expect(await titleOf(alex, "undo")).toStartWith("Undo pin");
 			// The selection bar offers the opposite now.
@@ -353,7 +353,7 @@ describe("canvas tools", () => {
 			await spec.waitFor({ state: "detached", timeout: 5000 });
 
 			await byId(alex, thread).click({ position: { x: 100, y: 12 } });
-			await byId(alex, thread).getByRole("toolbar", { name: "Block actions" }).getByRole("button", { name: "Unpin" }).click();
+			await blockAction(byId(alex, thread).getByRole("toolbar", { name: "Block actions" }), "Unpin");
 			for (const page of both()) await until("unpinned", () => byId(page, thread).locator("[data-pin-marker]").count(), (n) => n === 0);
 			await tool(alex, "undo").click();
 			for (const page of both()) await until("undo pinned it again", () => byId(page, thread).locator("[data-pin-marker]").count(), (n) => n === 1);

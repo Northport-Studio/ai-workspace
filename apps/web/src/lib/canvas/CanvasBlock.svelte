@@ -37,7 +37,7 @@
 </script>
 
 {#snippet toolbar()}
-	<BlockActionBar {actions} onaction={(id, anchor) => canvas.runAction(block.id, id, anchor)} />
+	<BlockActionBar {actions} moreOpen={canvas.blockMenu?.blockId === block.id} onaction={(id, anchor) => canvas.runAction(block.id, id, anchor)} />
 {/snippet}
 
 <BlockFrame

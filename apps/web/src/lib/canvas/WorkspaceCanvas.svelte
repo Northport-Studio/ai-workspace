@@ -90,19 +90,35 @@
 
 	const undoTitle = $derived(canvas.history.undo ? `Undo ${canvas.history.undo} (${UNDO_KEYS})` : "Nothing to undo");
 	const redoTitle = $derived(canvas.history.redo ? `Redo ${canvas.history.redo} (${REDO_KEYS})` : "Nothing to redo");
+	/** The toolbar's "Add" menu: a note, a link, a repository or a group. */
+	let addOpen = $state(false);
+	let addAnchor = $state<HTMLElement | null>(null);
 	const tools = $derived<CanvasTool[]>([
-		{ id: "block", label: "+ Block", disabled: canvas.readOnly },
-		{ id: "upload", label: "Upload", disabled: canvas.readOnly },
-		{ id: "link", label: "Link", disabled: canvas.readOnly },
-		{ id: "repo", label: "Repo", disabled: canvas.readOnly, expanded: repoMenu.open },
-		// The id is the block type the tool makes; the product calls it a group.
-		{ id: "context", label: "Group", disabled: canvas.readOnly },
+		{ id: "add", label: "Add", icon: "plus", disabled: canvas.readOnly, expanded: addOpen || repoMenu.open, title: "Add a note, a link, a repository or a group" },
+		{ id: "upload", label: "Upload", icon: "upload", primary: false, disabled: canvas.readOnly },
 		{ id: "organize", label: "Organize…", icon: "grid", title: "Tidy the canvas by type or into islands", divider: true, disabled: canvas.readOnly || canvas.topLevel.length === 0 },
 		{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, title: undoTitle, divider: true, disabled: canvas.readOnly || !canvas.history.undo },
 		{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: redoTitle, disabled: canvas.readOnly || !canvas.history.redo },
 	]);
 
+	/** What the "Add" menu adds. Its keyboard shortcuts stay as they were. */
+	function add(kind: "note" | "link" | "repo" | "group") {
+		addOpen = false;
+		if (kind === "note") canvas.addNote();
+		else if (kind === "link") canvas.linkDialogOpen = true;
+		else if (kind === "group") canvas.addGroup();
+		else {
+			repoAnchor = root?.querySelector<HTMLElement>("[data-tool='add']") ?? null;
+			repoMenu.toggle();
+		}
+	}
+
 	function tool(id: string) {
+		if (id === "add") {
+			addAnchor = root?.querySelector<HTMLElement>("[data-tool='add']") ?? null;
+			addOpen = !addOpen;
+			return;
+		}
 		if (id === "undo") canvas.undo();
 		else if (id === "redo") canvas.redo();
 		else if (id === "organize") canvas.openOrganize();
@@ -398,6 +414,26 @@
 
 	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Upload files to the canvas" data-canvas-upload onchange={filesChosen} />
 </div>
+
+{#if addOpen && addAnchor}
+	<Menu anchor={addAnchor} placement="top-start" width={200} label="Add" onclose={() => (addOpen = false)}>
+		<MenuItem onselect={() => add("note")}><span data-add="note">Note</span></MenuItem>
+		<MenuItem onselect={() => add("link")}><span data-add="link">Link</span></MenuItem>
+		<MenuItem onselect={() => add("repo")}><span data-add="repo">Repository</span></MenuItem>
+		<MenuItem onselect={() => add("group")}><span data-add="group">Group</span></MenuItem>
+	</Menu>
+{/if}
+
+{#if canvas.blockMenu}
+	{@const menuBlock = canvas.byId.get(canvas.blockMenu.blockId)}
+	{#if menuBlock}
+		<Menu anchor={canvas.blockMenu.anchor} placement="bottom-end" width={220} label="More block actions" onclose={() => (canvas.blockMenu = null)}>
+			{#each canvas.actionsFor(menuBlock).filter((a) => a.overflow) as action (action.id)}
+				<MenuItem onselect={() => canvas.runAction(menuBlock.id, action.id)}><span data-block-menu={action.id} class={action.tone === "danger" ? "text-red-text" : ""}>{action.label}</span></MenuItem>
+			{/each}
+		</Menu>
+	{/if}
+{/if}
 
 {#if canvas.canvasMenu && menuPoint}
 	<Menu anchor={menuPoint} placement="bottom-start" width={236} label="Canvas" onclose={() => (canvas.canvasMenu = null)}>

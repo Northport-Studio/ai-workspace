@@ -41,6 +41,10 @@ export const ICONS = {
 	// Four tiles in a grid: "Organize…" on the canvas.
 	grid: "M2.500 2.500h4.500v4.500H2.500zM9 2.500h4.500v4.500H9zM2.500 9h4.500v4.500H2.500zM9 9h4.500v4.500H9z",
 	grip: "M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01",
+	/** The arrow the Select mode shows. */
+	pointer: "M4 2.5l8 6-3.6.6 2.1 4.1-1.6.8-2.1-4.1L4 12.5z",
+	/** The open hand the Hand mode shows. */
+	hand: "M5.5 8V3.8a1 1 0 012 0V7.5M7.5 7V2.8a1 1 0 012 0V7.5M9.5 7.2V3.8a1 1 0 012 0V9c0 3-1.8 4.5-4 4.5-1.6 0-2.6-.7-3.6-2.2L2.6 9a1 1 0 011.6-1.2L5.5 9.5",
 	// A window with one side pane drawn solid: the sidebar a button hides or brings back.
 	"panel-left": "M4.5 3h7a2 2 0 012 2v6a2 2 0 01-2 2h-7a2 2 0 01-2-2V5a2 2 0 012-2zM5.5 3v10M4 4.5v7",
 	"panel-right": "M4.5 3h7a2 2 0 012 2v6a2 2 0 01-2 2h-7a2 2 0 01-2-2V5a2 2 0 012-2zM10.5 3v10M12 4.5v7",

@@ -22,22 +22,26 @@
 		uploading?: boolean;
 		/** Upload progress, 0–1. */
 		progress?: number;
+		/** Where it is in the workspace: shown under the preview, and in full on hover. */
+		path?: string;
+		/** Only the name, path, size and type (the block's preview is turned off). */
+		compact?: boolean;
 		onretry?: () => void;
 	}
 
-	let { name, size, type, kind, src, text, fill = false, offline = false, uploading = false, progress = 0, onretry }: Props = $props();
+	let { name, size, type, kind, src, text, fill = false, offline = false, uploading = false, progress = 0, path, compact = false, onretry }: Props = $props();
 
 	// A file of unknown kind that turned out to be text when it was read is shown as text.
 	const shown = $derived<FilePreviewKind>(kind === "other" && text?.status === "ready" ? "text" : kind);
 </script>
 
-{#if uploading || shown === "other"}
-	<FileAttachmentBlock {name} size={size || "—"} {type} {uploading} {progress} />
+{#if uploading || compact || shown === "other"}
+	<FileAttachmentBlock {name} size={size || "—"} {type} {path} {uploading} {progress} />
 {:else}
 	<div class="flex h-full flex-col gap-[7px] overflow-hidden rounded-[12px] border border-line-soft bg-surface-3 p-[8px] leading-[normal]" data-file-block={shown}>
 		<FilePreview kind={shown} {name} {src} {text} {fill} {offline} {onretry} />
 		<span class="flex flex-none items-baseline gap-[8px] px-[2px] font-mono text-[11px] text-fg-3">
-			<span class="min-w-0 flex-1 truncate" title={name}>{name}</span>
+			<span class="min-w-0 flex-1 truncate" title={path ?? name}>{name}</span>
 			<span class="flex-none text-[10px] text-fg-5">{size ? `${size} · ` : ""}{type}</span>
 		</span>
 	</div>

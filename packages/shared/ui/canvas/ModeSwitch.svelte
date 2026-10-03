@@ -1,14 +1,15 @@
 <script lang="ts" module>
 	export type CanvasMode = "select" | "hand";
 
-	const MODES: { id: CanvasMode; label: string; key: string }[] = [
-		{ id: "select", label: "Select", key: "V" },
-		{ id: "hand", label: "Hand", key: "H" },
+	const MODES: { id: CanvasMode; label: string; key: string; icon: "pointer" | "hand" }[] = [
+		{ id: "select", label: "Select", key: "V", icon: "pointer" },
+		{ id: "hand", label: "Hand", key: "H", icon: "hand" },
 	];
 </script>
 
 <script lang="ts">
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 
 	interface Props {
 		mode: CanvasMode;
@@ -45,13 +46,14 @@
 			aria-checked={mode === item.id}
 			tabindex={mode === item.id ? 0 : -1}
 			data-mode={item.id}
+			title="{item.label} ({item.key})"
 			class={cx(
 				"flex items-center gap-[7px] rounded-[7px] border-none px-[10px] py-[6px] text-[12px]",
 				mode === item.id ? "bg-hover-3 text-fg" : "bg-transparent text-fg-3 hover:text-fg",
 			)}
 			onclick={() => onchange(item.id)}
 		>
-			{item.label}<span class="font-mono text-[10px] text-fg-6">{item.key}</span>
+			<Icon name={item.icon} size={14} class="flex-none" />{item.label}<span class="font-mono text-[10px] text-fg-6">{item.key}</span>
 		</button>
 	{/each}
 </div>

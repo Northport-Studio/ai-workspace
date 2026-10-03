@@ -121,7 +121,11 @@ From the product owner's list of 2026-10-03. Each entry is a planned step in
 [todo.md](todo.md) (Phases 36–40), which says what to build; here is why and
 what is still open.
 
-- **Block handling (116–120)** — the block action bar gets icons for the
+- **Block handling (116–120)** — *built: icons and the "…" menu, the
+  preview switch, copy and paste (same workspace fully, notes, links and
+  groups across workspaces), the Add menu and the mode icons; still to do:
+  the extracted-file block from a repository drag, and copying files
+  between workspaces.* The block action bar gets icons for the
   quick actions (Expand, Open in Files, Ask AI, Delete) and a "…" menu for
   the rest; any block's preview can be turned off so it shows only name,
   path and size; blocks are copied and pasted (also between workspaces); a

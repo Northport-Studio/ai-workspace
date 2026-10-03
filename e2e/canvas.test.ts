@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { PREVIEW_FIXTURE, servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
-import { type E2E, startE2E, until } from "./harness.ts";
+import { type E2E, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
 import { blockWith, boxOf, byId, CANVAS_READY, caretToEnd, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
@@ -228,7 +228,7 @@ describe("the workspace canvas, shared by two people", () => {
 		journey("canvas-add-delete-undo", both, async () => {
 			const before = await topCount(alex);
 			const known = new Set((await layout(alex)).map((entry) => entry.split("@")[0]!));
-			await tools(alex).getByRole("button", { name: "+ Block" }).click();
+			await addOnCanvas(tools(alex), "Note");
 			await until("alex has a new block", () => topCount(alex), (n) => n === before + 1);
 			await until("hannah has a new block", () => topCount(hannah), (n) => n === before + 1);
 			const added = (await layout(alex)).map((entry) => entry.split("@")[0]!).find((id) => !known.has(id))!;
@@ -406,7 +406,7 @@ describe("the workspace canvas, shared by two people", () => {
 
 			// The Group tool makes a plain group, named in place: no placeholder, nothing to pick from, nothing from other workspaces.
 			const groupsBefore = await alex.locator(`${TOP}:has([data-group-title], input[aria-label='Group name'])`).count();
-			await tools(alex).getByRole("button", { name: "Group" }).click();
+			await addOnCanvas(tools(alex), "Group");
 			const naming = alex.locator(`${TOP} input[aria-label='Group name']`);
 			await naming.waitFor({ timeout: 5000 });
 			const groupId = (await alex.locator(`${TOP}:has(input[aria-label='Group name'])`).getAttribute("data-bid"))!;
@@ -544,7 +544,7 @@ describe("the workspace canvas, shared by two people", () => {
 		"the Repo tool opens a searchable menu; picking or creating a repository puts its block straight on the canvas",
 		journey("canvas-repo-menu", both, async () => {
 			const before = await topCount(alex);
-			await tools(alex).getByRole("button", { name: "Repo" }).click();
+			await addOnCanvas(tools(alex), "Repository");
 			const menu = repoMenu(alex);
 			await menu.waitFor({ timeout: 5000 });
 			const search = menu.getByRole("combobox", { name: "Search repositories" });
@@ -580,7 +580,7 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(others.filter((o) => o.x < mine.x + mine.width && o.x + o.width > mine.x && o.y < mine.y + mine.height && o.y + o.height > mine.y)).toEqual([]);
 
 			// A repository that is on the canvas already is shown, not added twice.
-			await tools(alex).getByRole("button", { name: "Repo" }).click();
+			await addOnCanvas(tools(alex), "Repository");
 			await menu.waitFor({ timeout: 5000 });
 			await until("both are marked as on the canvas", options, (o) => o.length === 2 && o.every((text) => text.includes("On canvas")));
 			await menu.getByRole("option", { name: /northport\/atlas/ }).click();
@@ -589,7 +589,7 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(await topCount(alex)).toBe(before + 1);
 
 			// A search that finds nothing offers to create it; the name field starts from what was typed.
-			await tools(alex).getByRole("button", { name: "Repo" }).click();
+			await addOnCanvas(tools(alex), "Repository");
 			await menu.waitFor({ timeout: 5000 });
 			await menu.getByRole("combobox", { name: "Search repositories" }).fill("canvas made");
 			await until("nothing matches", options, (o) => o.length === 0);
@@ -677,7 +677,7 @@ describe("the workspace canvas, shared by two people", () => {
 	test(
 		"the link tool, pasted markdown and a pasted address become blocks for both",
 		journey("canvas-adding", both, async () => {
-			await tools(alex).getByRole("button", { name: "Link" }).click();
+			await addOnCanvas(tools(alex), "Link");
 			await alex.locator("input[name='link-url']").fill(`${site.url}/article?design`);
 			await alex.locator("input[name='link-title']").fill("Design doc");
 			await alex.getByRole("button", { name: "Add link" }).click();
@@ -767,7 +767,7 @@ describe("the workspace canvas, shared by two people", () => {
 			try {
 				const design = await idOf(alex, "Design doc");
 				await byId(alex, design).click({ position: { x: 100, y: 12 } });
-				await byId(alex, design).getByRole("toolbar", { name: "Block actions" }).getByRole("button", { name: "Refresh preview" }).click();
+				await blockAction(byId(alex, design).getByRole("toolbar", { name: "Block actions" }), "Refresh preview");
 				for (const page of both()) await until("the refreshed link", () => card(page, shown("/article?design")), (v) => JSON.stringify(v) === JSON.stringify([PREVIEW_FIXTURE.site, "Design doc", "Rewritten after launch: what changed and why."]));
 			} finally {
 				site.page.description = PREVIEW_FIXTURE.description;
@@ -994,7 +994,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
 			await until("the read-only pill", () => hannah.locator("[data-canvas-status]").innerText().catch(() => ""), (t) => t.includes("Read-only"));
-			for (const name of ["+ Block", "Upload", "Link", "Repo", "Group"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
+			for (const name of ["Add", "Upload"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
 			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
 
 			// She can select and look, not move, delete, edit or resize.
@@ -1003,7 +1003,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await drag(hannah, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 200, y: box.y + 100 });
 			expect(await posOf(hannah, ids.thread)).toEqual(start);
 			expect(await selectionOf(hannah)).toEqual([ids.thread]);
-			expect(await byId(hannah, ids.thread).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI"]);
+			expect(await blockActionNames(byId(hannah, ids.thread).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI"]);
 			const count = await topCount(hannah);
 			await hannah.keyboard.press("Delete");
 			// The two clicks that would start editing a note.
@@ -1024,7 +1024,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await setRole(e2e, "hannah", "editor");
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
-			await until("tools enabled again", () => tools(hannah).getByRole("button", { name: "+ Block" }).isDisabled(), (disabled) => !disabled);
+			await until("tools enabled again", () => tools(hannah).getByRole("button", { name: "Add", exact: true }).isDisabled(), (disabled) => !disabled);
 			expect(await hannah.locator("[data-canvas-status]").count()).toBe(0);
 		}),
 		90_000,

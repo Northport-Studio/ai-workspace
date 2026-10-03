@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
-import { type E2E, startE2E, until } from "./harness.ts";
+import { type E2E, startE2E, until, addOnCanvas, blockAction } from "./harness.ts";
 import { blockWith, boxOf, byId, drag, idOf, journey, openCanvas, posOf, selectionOf, WIDE } from "./helpers.ts";
 
 /**
@@ -19,7 +19,8 @@ const both = () => [alex, hannah];
 const T = { timeout: 15_000 };
 
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
-const action = (page: Page, id: string, name: string) => byId(page, id).getByRole("toolbar", { name: "Block actions" }).getByRole("button", { name });
+/** A block action by name: an icon in the bar, or an entry in its "…" menu. */
+const action = (page: Page, id: string, name: string) => ({ click: () => blockAction(byId(page, id).getByRole("toolbar", { name: "Block actions" }), name) });
 const frameIn = (page: Page, id: string) => byId(page, id).locator("[data-link-view='web'] iframe");
 const covered = (page: Page, id: string) => byId(page, id).locator("[data-web-cover]").count();
 const pane = (page: Page) => page.locator("[data-canvas] [data-expand-pane] [role='dialog']");
@@ -36,7 +37,7 @@ async function stored(id: string): Promise<Record<string, unknown> | null> {
 }
 
 async function addLink(url: string, title: string): Promise<string> {
-	await tools(alex).getByRole("button", { name: "Link" }).click();
+	await addOnCanvas(tools(alex), "Link");
 	await alex.locator("input[name='link-url']").fill(url);
 	await alex.locator("input[name='link-title']").fill(title);
 	await alex.getByRole("button", { name: "Add link" }).click();

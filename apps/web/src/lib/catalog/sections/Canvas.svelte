@@ -167,14 +167,14 @@
 		"}",
 	];
 	const blockActions: BlockAction[] = [
-		{ id: "expand", label: "Expand" },
-		{ id: "ask", label: "Ask AI" },
-		{ id: "delete", label: "Delete", tone: "danger" },
+		{ id: "expand", label: "Expand", icon: "expand" },
+		{ id: "ask", label: "Ask AI", icon: "sparkle" },
+		{ id: "delete", label: "Delete", tone: "danger", icon: "trash" },
 	];
-	/** A workspace block: it goes into a project from its action bar. */
-	const linkActions = (expanded: boolean): BlockAction[] => [blockActions[0]!, blockActions[1]!, { id: "link", label: "Link to project", menu: true, expanded }, blockActions[2]!];
-	/** A block made on a project's canvas: it can be taken into the workspace. */
-	const projectActions: BlockAction[] = [blockActions[0]!, blockActions[1]!, { id: "take", label: "Take into workspace" }, blockActions[2]!];
+	/** A workspace block: "Link to project" and the rest are in its "…" menu. */
+	const linkActions = (expanded: boolean): BlockAction[] => [blockActions[0]!, blockActions[1]!, blockActions[2]!, { id: "link", label: "Link to project", menu: true, expanded, overflow: true }, { id: "pin", label: "Pin", overflow: true }];
+	/** A file block made on a project's canvas: Open in Files among the icons; taking it into the workspace in the menu. */
+	const projectActions: BlockAction[] = [blockActions[0]!, { id: "open-file", label: "Open in Files", icon: "folder" }, blockActions[1]!, blockActions[2]!, { id: "take", label: "Take into workspace", overflow: true }, { id: "preview-off", label: "Hide preview", overflow: true }];
 
 	// ── BranchPicker ─────────────────────────────────────────────────────────
 	const allBranches = ["main", "develop", "release/2.4", "release/2.5", "feat/bulk-select", "feat/asset-folders", "feat/audit-trail", "fix/shift-range", "fix/undo-toast", "chore/deps", "spike/webgl-thumbnails"];
@@ -377,13 +377,13 @@
 	</div>
 </Demo>
 
-<Demo name="BlockActionBar" note="block actions; a workspace block with “Link to project ▾” (closed, menu open); a block made on a project's canvas; a chat log; a repo" surface="canvas">
+<Demo name="BlockActionBar" note="quick actions as icons (tooltips) and the rest in “…” (closed, open); a file block on a project's canvas; a chat log; a repo" surface="canvas">
 	<BlockActionBar actions={blockActions} onaction={(id) => (lastAction = id)} />
 	<BlockActionBar actions={linkActions(false)} onaction={(id) => (lastAction = id)} />
-	<BlockActionBar actions={linkActions(true)} onaction={(id) => (lastAction = id)} />
+	<BlockActionBar actions={linkActions(true)} moreOpen onaction={(id) => (lastAction = id)} />
 	<BlockActionBar actions={projectActions} onaction={(id) => (lastAction = id)} />
 	<BlockActionBar actions={[{ id: "chat", label: "Open chat" }]} onaction={(id) => (lastAction = id)} />
-	<BlockActionBar actions={[{ id: "explore", label: "Explore files" }, ...blockActions.slice(1)]} onaction={(id) => (lastAction = id)} />
+	<BlockActionBar actions={[{ id: "explore", label: "Explore files", icon: "folder" }, ...blockActions.slice(1)]} onaction={(id) => (lastAction = id)} />
 </Demo>
 
 <Demo name="NoteBlock" note="static preview, clamped preview, rich-text children" surface="canvas">
@@ -527,8 +527,8 @@
 	<div class="flex h-[260px] w-[300px] flex-col self-start overflow-hidden rounded-[10px] border border-line-soft"><FilePreview kind="pdf" name="brief.pdf" mode="full" /></div>
 </Demo>
 
-<Demo name="FileAttachmentBlock" note="uploaded file, uploading, long name" surface="canvas">
-	<div class="w-[230px] self-start"><FileAttachmentBlock name="asset-library-brief.pdf" size="2.4 MB" type="PDF" /></div>
+<Demo name="FileAttachmentBlock" note="uploaded file with its path (also a block whose preview is turned off), uploading, long name" surface="canvas">
+	<div class="w-[230px] self-start"><FileAttachmentBlock name="asset-library-brief.pdf" size="2.4 MB" type="PDF" path="uploads/asset-library-brief.pdf" /></div>
 	<div class="w-[230px] self-start"><FileAttachmentBlock name="usage-export.csv" size="18.2 MB" type="CSV" uploading progress={0.35} /></div>
 	<div class="w-[230px] self-start"><FileAttachmentBlock name="northport-asset-library-research-interviews-round-2.docx" size="412 KB" type="DOCX" /></div>
 </Demo>
