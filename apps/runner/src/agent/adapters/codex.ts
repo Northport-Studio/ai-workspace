@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentTodo } from "@yard/shared/contract";
-import { type AgentAdapter, describeTool, safeJson } from "../adapter.ts";
+import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput } from "../adapter.ts";
 
 /**
  * `codex exec --json`: one JSON event per line (`thread.started`,
@@ -39,7 +39,7 @@ export const codex: AgentAdapter = {
 		if (type === "thread.started" && typeof msg.thread_id === "string") {
 			events.push({ type: "session", id: msg.thread_id });
 		} else if (type === "item.started" || type === "item.completed" || type === "item.updated") {
-			const item = (msg.item ?? {}) as { id?: string; type?: string; text?: string; command?: string; status?: string; exit_code?: number | null; changes?: { path: string }[]; items?: { text: string; completed: boolean }[] };
+			const item = (msg.item ?? {}) as { id?: string; type?: string; text?: string; command?: string; aggregated_output?: string; status?: string; exit_code?: number | null; changes?: { path: string }[]; items?: { text: string; completed: boolean }[] };
 			const id = item.id ?? "";
 			if (item.type === "agent_message" && type === "item.completed" && item.text) {
 				events.push({ type: "message", text: item.text });
@@ -47,9 +47,9 @@ export const codex: AgentAdapter = {
 				const described = describeTool("command_execution", { command: item.command });
 				if (type === "item.started") {
 					state.tools.set(id, described);
-					events.push({ type: "tool", id, phase: "start", ...described });
+					events.push({ type: "tool", id, phase: "start", ...described, input: toolInput(item.command) });
 				} else if (type === "item.completed") {
-					events.push({ type: "tool", id, phase: "end", ...(state.tools.get(id) ?? described), ok: item.exit_code === 0 || item.status === "completed" });
+					events.push({ type: "tool", id, phase: "end", ...(state.tools.get(id) ?? described), ok: item.exit_code === 0 || item.status === "completed", output: toolOutput(item.aggregated_output) });
 				}
 			} else if (item.type === "file_change" && type === "item.completed") {
 				for (const change of item.changes ?? []) {

@@ -1,4 +1,4 @@
-import type { AgentEvent, ToolKind } from "@yard/shared/contract";
+import { type AgentEvent, TOOL_TEXT_MAX, type ToolKind } from "@yard/shared/contract";
 
 export interface TurnRequest {
 	model?: string;
@@ -46,6 +46,30 @@ export function safeJson(line: string): Record<string, unknown> | null {
 	} catch {
 		return null;
 	}
+}
+
+const clip = (text: string): string | undefined => (!text ? undefined : text.length > TOOL_TEXT_MAX ? `${text.slice(0, TOOL_TEXT_MAX - 1)}…` : text);
+
+/** A tool call's input as the agent sent it, for the chat to show when a step is opened. */
+export function toolInput(input: unknown): string | undefined {
+	if (input === undefined || input === null) return undefined;
+	try {
+		return clip(typeof input === "string" ? input : JSON.stringify(input, null, 2));
+	} catch {
+		return undefined;
+	}
+}
+
+/** What a tool call gave back: text as it is, text blocks joined, anything else as JSON. */
+export function toolOutput(result: unknown): string | undefined {
+	if (result === undefined || result === null) return undefined;
+	if (typeof result === "string") return clip(result);
+	if (Array.isArray(result)) {
+		const parts = result.map((block: { type?: string; text?: unknown }) => (block?.type === "text" && typeof block.text === "string" ? block.text : block?.type === "image" ? "[image]" : ""));
+		if (parts.some(Boolean)) return clip(parts.filter(Boolean).join("\n"));
+	}
+	const content = (result as { content?: unknown }).content;
+	return typeof content === "string" ? clip(content) : toolInput(result);
 }
 
 const short = (text: string, max = 80) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);

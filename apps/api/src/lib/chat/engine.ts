@@ -21,6 +21,8 @@ const PAGE = 60;
 const HISTORY_MESSAGES = 12;
 const HISTORY_CHARS = 1500;
 const MAX_ACTIVITY = 300;
+/** Characters of tool input and output one turn keeps, in all; past it, steps are kept without them. */
+const MAX_TOOL_TEXT = 200_000;
 
 interface LiveTurn {
 	turnId: string;
@@ -35,6 +37,8 @@ interface LiveTurn {
 	/** Everything published so far, exactly as a browser accumulating deltas has it. */
 	text: string;
 	activity: ChatActivity[];
+	/** Characters of tool input and output kept so far, against `MAX_TOOL_TEXT`. */
+	toolText: number;
 	todos: AgentTodo[];
 	queuedPosition: number | null;
 	error: { message: string; auth: boolean } | null;
@@ -369,7 +373,7 @@ export class ChatEngine {
 
 	private async startTurn(row: ChatRow, item: QueueRow): Promise<void> {
 		const { db, links, rooms, agents, githubUsers } = this.deps;
-		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, blocks: [], partial: "", text: "", activity: [], todos: [], queuedPosition: null, error: null, cancelled: false, finished: false };
+		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, blocks: [], partial: "", text: "", activity: [], toolText: 0, todos: [], queuedPosition: null, error: null, cancelled: false, finished: false };
 		const [sender] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.userId));
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
@@ -491,13 +495,25 @@ export class ChatEngine {
 				turn.partial = "";
 				return;
 			case "tool": {
+				// What the step is opened to show, while the turn has room for it.
+				const kept = (text: string | undefined) => {
+					if (!text || turn.toolText + text.length > MAX_TOOL_TEXT) return undefined;
+					turn.toolText += text.length;
+					return text;
+				};
 				let entry = turn.activity.find((a) => a.id === event.id);
 				if (!entry) {
 					if (turn.activity.length >= MAX_ACTIVITY) return;
 					entry = { id: event.id, kind: event.kind, label: event.label, detail: event.detail, done: false };
+					const input = kept(event.input);
+					if (input) entry.input = input;
 					turn.activity.push(entry);
 				}
-				if (event.phase === "end") Object.assign(entry, { done: true, ok: event.ok ?? true, label: event.label || entry.label });
+				if (event.phase === "end") {
+					Object.assign(entry, { done: true, ok: event.ok ?? true, label: event.label || entry.label });
+					const output = kept(event.output);
+					if (output) entry.output = output;
+				}
 				return this.delta(turn, { ...ids, kind: "tool", activity: entry });
 			}
 			case "todos":

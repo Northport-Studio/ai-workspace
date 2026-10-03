@@ -59,7 +59,8 @@ export type AgentChoice = z.infer<typeof AgentChoice>;
 export const ChatStatus = z.enum(["idle", "running", "awaiting_input", "error"]);
 export type ChatStatus = z.infer<typeof ChatStatus>;
 
-export const ChatActivity = z.object({ id: z.string(), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), done: z.boolean() }).meta({ id: "ChatActivity" });
+/** `input` and `output`: the tool call as the agent sent it and what came back, clipped; absent on older messages. */
+export const ChatActivity = z.object({ id: z.string(), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), done: z.boolean(), input: z.string().optional(), output: z.string().optional() }).meta({ id: "ChatActivity" });
 export type ChatActivity = z.infer<typeof ChatActivity>;
 
 export const ChatQuestionDto = z.object({ id: z.string(), question: z.string(), type: z.enum(["choice", "multi", "text"]), options: z.array(z.string()).optional() });
