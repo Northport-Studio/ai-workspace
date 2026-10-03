@@ -6,7 +6,7 @@ import { ensureBoxImage } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { directToolsDir, isRoot, loadConfig, type RunnerConfig } from "./config.ts";
 import { hostExec } from "./exec.ts";
-import { acquireInstanceLock, clearRuntimeStatus, readRuntimeStatus, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
+import { acquireInstanceLock, clearRuntimeStatus, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { hosterCommand } from "./cli/hoster.ts";
@@ -14,7 +14,7 @@ import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { configPath, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
-import { RpcRegistry } from "./rpc.ts";
+import { RpcError, RpcRegistry } from "./rpc.ts";
 import { Runner } from "./runner.ts";
 import {
 	controlService,
@@ -321,7 +321,7 @@ const linkLine = (status: RuntimeStatus) => (status.connected ? `connected to ${
 
 /** What `start` and `up` say instead of starting a second runner. */
 function alreadyRunning(holder: number, service: ServiceManager | null, status: RuntimeStatus | null): void {
-	say(`A runner is already running on this machine (pid ${holder}, ${service ? `the background service, ${service}` : "started in a terminal"}). Not starting a second one.`);
+	say(`A runner is already running on this data directory (pid ${holder}, ${service ? `the background service, ${service}` : "started in a terminal"}). Not starting a second one.`);
 	if (status) say(`  link:    ${linkLine(status)}`);
 	if (service) {
 		say("  status:  yard runner service status");
@@ -331,6 +331,14 @@ function alreadyRunning(holder: number, service: ServiceManager | null, status: 
 		say("  status:  yard runner status");
 		say(`  stop:    Ctrl-C in its terminal, or: kill ${holder}`);
 	}
+}
+
+/** A runner nothing supervises starts its new executable itself, in the same terminal, and passes on how that one ends. */
+async function restartSelf(): Promise<number> {
+	log.info("restarting", { note: "starting the updated runner in place" });
+	const child = Bun.spawn([...selfArgv(), "start"], { stdio: ["inherit", "inherit", "inherit"], env: process.env });
+	for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => child.kill(sig));
+	return await child.exited;
 }
 
 /** Runs the daemon until SIGINT/SIGTERM or a fatal link error. */
@@ -376,6 +384,9 @@ async function start(config: RunnerConfig): Promise<number> {
 	}
 
 	const state: { outcome: "stopped" | "fatal" | "updated" } = { outcome: "stopped" };
+	/** Who starts the new executable once this one stops. */
+	const restartBy: "service" | "container" | "self" = by ? "service" : existsSync("/.dockerenv") ? "container" : "self";
+	let installing = false;
 	// One handler failing must not take the daemon, or its link, down with it.
 	process.on("uncaughtException", (err) => log.error("uncaught", { error: String(err), stack: err instanceof Error ? err.stack?.split("\n").slice(0, 6).join(" | ") : undefined }));
 	process.on("unhandledRejection", (err) => log.error("unhandled_rejection", { error: String(err) }));
@@ -398,6 +409,31 @@ async function start(config: RunnerConfig): Promise<number> {
 			},
 		});
 
+		const apply = async (update: AvailableUpdate) => {
+			installing = true;
+			try {
+				await installUpdate(update, process.execPath, hostExec);
+			} finally {
+				installing = false;
+			}
+			log.info("updated", { from: update.current, to: update.latest, restart: restartBy });
+			state.outcome = "updated";
+		};
+		// Asked for by an admin in the app.
+		runner.selfUpdate = async () => {
+			if (!compiled) throw new RpcError("update_unavailable", "This runner runs from a checkout. Update the checkout: git pull && bun install.");
+			if (installing || state.outcome === "updated") throw new RpcError("update_in_progress", "An update is already being installed.");
+			if (runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
+			const update = await checkForUpdate(config.apiUrl!);
+			if (!update) throw new RpcError("up_to_date", `yard ${RUNNER_VERSION} is already the newest build.`);
+			log.info("update_requested", { from: update.current, to: update.latest });
+			// A failed download or check throws with installUpdate's message; nothing was changed.
+			await apply(update);
+			// Let the answer reach the API before the link closes.
+			setTimeout(resolve, 500);
+			return { from: update.current, to: update.latest, restart: restartBy };
+		};
+
 		const check = async () => {
 			try {
 				const update = await checkForUpdate(config.apiUrl!);
@@ -407,10 +443,8 @@ async function start(config: RunnerConfig): Promise<number> {
 					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: "yard update" });
 				}
 				// Only between jobs: a terminal or an agent turn is never cut off for an update.
-				if (!config.autoUpdate || !compiled || runner.boxes.anyBusy()) return;
-				await installUpdate(update, process.execPath, hostExec);
-				log.info("updated", { from: update.current, to: update.latest });
-				state.outcome = "updated";
+				if (!config.autoUpdate || !compiled || installing || state.outcome === "updated" || runner.boxes.anyBusy()) return;
+				await apply(update);
 				resolve();
 			} catch (err) {
 				log.warn("update_check_failed", { error: String(err instanceof Error ? err.message : err) });
@@ -423,6 +457,8 @@ async function start(config: RunnerConfig): Promise<number> {
 	await runner.stop();
 	clearRuntimeStatus(config.dataDir);
 	releaseInstanceLock(config.dataDir);
+	// A runner nothing supervises starts the new executable itself.
+	if (state.outcome === "updated" && restartBy === "self") return restartSelf();
 	// After an update the service manager starts the new executable; a non-zero exit makes every one of them do so.
 	return state.outcome === "fatal" ? configExit() : state.outcome === "updated" ? 75 : 0;
 }
@@ -581,7 +617,7 @@ async function serviceControlCommand(config: RunnerConfig, action: ServiceAction
 		return 1;
 	}
 	const before = await serviceState(hostExec, t);
-	const holder = runningInstance(config.dataDir);
+	const holder = otherInstance(config.dataDir);
 	if (action === "start" && before.running) {
 		say(`the background service is already running (pid ${before.pid}). Restart it with: yard runner service restart`);
 		return 0;
@@ -777,11 +813,11 @@ async function main(): Promise<number> {
 				return 1;
 			}
 			const current = loadConfig();
-			const running = runningInstance(current.dataDir);
+			const running = otherInstance(current.dataDir);
 			if (running !== null) {
 				// Its handshake would be refused while the running one holds the link on this token, and a new token would not reach it.
 				if (token === current.token && apiUrl === current.apiUrl) say(`already enrolled with this token, and running (pid ${running}).`);
-				else fail(`a runner is running on this machine (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --api <url> --token <token> --service`);
+				else fail(`a runner is running on this data directory (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --api <url> --token <token> --service`);
 				return token === current.token && apiUrl === current.apiUrl ? 0 : 1;
 			}
 			if (!(await enroll(current, apiUrl, token))) return 1;
@@ -796,7 +832,7 @@ async function main(): Promise<number> {
 				return 1;
 			}
 			const before = loadConfig();
-			const holder = runningInstance(before.dataDir);
+			const holder = otherInstance(before.dataDir);
 			/** Set when the background service was stopped here to move it to new settings; it is started again if those fail. */
 			let stoppedService = false;
 			const changes = (!!apiUrl && apiUrl !== before.apiUrl) || (!!token && token !== before.token);
@@ -817,7 +853,7 @@ async function main(): Promise<number> {
 						fail(err instanceof Error ? err.message : String(err));
 						return 1;
 					}
-					if (!(await waitFor(() => runningInstance(before.dataDir) === null, 20_000))) {
+					if (!(await waitFor(() => otherInstance(before.dataDir) === null, 20_000))) {
 						fail(`the service did not stop (pid ${holder}). Look at: yard runner service status`);
 						return 1;
 					}

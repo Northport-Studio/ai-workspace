@@ -48,6 +48,8 @@
 	/** The runner whose settings dialog is open; read from the live list so its status follows. */
 	let settingsId = $state<string | null>(null);
 	const settingsRunner = $derived(settingsId ? (runners.runners.find((r) => r.id === settingsId) ?? null) : null);
+	/** The runner whose update request is on its way. */
+	let updateBusy = $state<string | null>(null);
 	let confirmRotate = $state(false);
 	let rotating = $state(false);
 	/** Set once the token is rotated: the new one is shown this one time. */
@@ -112,6 +114,20 @@
 		rotated = null;
 		confirmRotate = false;
 	}
+
+	async function update(runner: Runner) {
+		updateBusy = runner.id;
+		const started = await runners.update(runner.id);
+		updateBusy = null;
+		if (started) toasts.show(`${runner.name} is updating to ${started.to}. It goes offline for a moment.`);
+		else toasts.show(runners.error ?? "Could not update the runner", "error");
+	}
+
+	$effect(() => {
+		if (!runners.stuck) return;
+		toasts.show(runners.stuck, "error");
+		runners.stuck = null;
+	});
 
 	async function rotate() {
 		if (!settingsRunner) return;
@@ -245,7 +261,7 @@
 				Unpack, then: ./yard runner up --api &lt;api&gt; --token &lt;token&gt; --service
 			</p>
 			<p class="text-[12.5px] text-fg-4">
-				An installed runner updates itself with <span class="font-mono text-[11.5px] text-fg-3">yard update</span>.
+				Update an online runner with its <strong class="font-medium text-fg-3">Update</strong> button, or run <span class="font-mono text-[11.5px] text-fg-3">yard update</span> on its machine.
 				{#if runners.releases?.composeFile}
 					To host one as a container (Coolify, docker compose), use
 					<a class="text-accent-text underline-offset-2 hover:underline" href={runners.releases.composeFile} target="_blank" rel="noreferrer">runner-compose.yml</a>.
@@ -257,7 +273,7 @@
 </div>
 
 {#snippet runnerList(list: Runner[], attr: string)}
-			<div class="flex flex-col gap-[10px]" {...{ [attr]: "" }}>
+	<div class="flex flex-col gap-[10px]" {...{ [attr]: "" }}>
 			{#each list as runner (runner.id)}
 				<RunnerRow
 					name={runner.name}
@@ -267,10 +283,14 @@
 					workspaces={runner.workspaceCount}
 					online={runner.online}
 					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
-					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version) ?? undefined) : undefined}
+					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? undefined) : undefined}
 				>
 					{#snippet trailing()}
 						{#if manages(runner)}
+							<!-- The app updates organization runners; a personal runner is updated on its machine with yard update. -->
+							{#if runner.kind === "org" && runner.online && !runners.updating[runner.id] && runnerUpdateNotice(runner, latest?.version)}
+								<Button size="xs" loading={updateBusy === runner.id} onclick={() => update(runner)}>Update</Button>
+							{/if}
 							<Button variant="ghost" size="xs" onclick={() => openSettings(runner)}>Settings</Button>
 						{/if}
 					{/snippet}

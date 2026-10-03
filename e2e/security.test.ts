@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
-import { type E2E, snapshotFailure, startE2E } from "./harness.ts";
+import { type E2E, snapshotFailure, startE2E, verifyEmail } from "./harness.ts";
 
 /**
  * Two-step sign-in: the authenticator app (set up with the QR code's key, a code computed here as an app would),
@@ -21,6 +21,7 @@ beforeAll(async () => {
 	e2e = await startE2E();
 	const res = await fetch(`${e2e.apiUrl}/v1/auth/signup`, { method: "POST", headers: { origin: e2e.baseUrl, "content-type": "application/json" }, body: JSON.stringify({ email: EMAIL, name: "Rin Sato", password: PASSWORD }) });
 	if (!res.ok) throw new Error(`signup ${res.status}`);
+	await verifyEmail(e2e, EMAIL, res.headers.get("set-cookie")!.split(";")[0]!);
 	context = await e2e.browser.newContext({ viewport: { width: 1440, height: 900 } });
 	page = await context.newPage();
 	page.on("console", (msg) => msg.type() === "error" && e2e.errors.push(`rin: ${msg.text()}`));

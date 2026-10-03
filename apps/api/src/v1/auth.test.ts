@@ -11,7 +11,7 @@ const codeFor = (email: string) => t.lastEmail(email).match(/\b(\d{6})\b/)![1]!;
 
 describe("auth", () => {
 	test("sign up, read the session, sign out, sign in", async () => {
-		const alice = await t.signUp("alice@example.com", "Alice");
+		const alice = await t.signUp("alice@example.com", "Alice", { verified: false });
 		expect(alice.cookie).toStartWith("yard_session=");
 
 		const me = await body(await alice.get("/v1/auth/me"));
@@ -65,7 +65,7 @@ describe("auth", () => {
 	});
 
 	test("email verification: wrong code, right code, resend replaces the code", async () => {
-		const carol = await t.signUp("carol@example.com");
+		const carol = await t.signUp("carol@example.com", undefined, { verified: false });
 		const first = codeFor("carol@example.com");
 		const wrong = first === "000000" ? "000001" : "000000";
 		expect((await carol.post("/v1/auth/verify", { code: wrong })).status).toBe(400);
@@ -91,17 +91,14 @@ describe("auth", () => {
 	});
 });
 
-describe("required email verification", () => {
+describe("email verification is required", () => {
 	test("unverified accounts can only verify", async () => {
-		const strict = await createTestApp({ REQUIRE_EMAIL_VERIFICATION: "true" });
-		const erin = await strict.signUp("erin@example.com");
+		const erin = await t.signUp("erin@example.com", undefined, { verified: false });
 		expect((await erin.get("/v1/auth/me")).status).toBe(200);
 		const blocked = await erin.post("/v1/orgs", { name: "Erin Co" });
 		expect(blocked.status).toBe(403);
 		expect((await body(blocked)).code).toBe("email_unverified");
-		const code = strict.lastEmail("erin@example.com").match(/\b(\d{6})\b/)![1]!;
-		expect((await erin.post("/v1/auth/verify", { code })).status).toBe(200);
+		expect((await erin.post("/v1/auth/verify", { code: codeFor("erin@example.com") })).status).toBe(200);
 		expect((await erin.post("/v1/orgs", { name: "Erin Co" })).status).toBe(200);
-		await strict.close();
 	});
 });

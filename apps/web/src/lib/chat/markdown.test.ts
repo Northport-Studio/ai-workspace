@@ -96,7 +96,7 @@ describe("renderMarkdown", () => {
 });
 
 describe("images", () => {
-	const workspaceUrl = (src: string) => (src === "uploads/a.png" ? 'https://api.test/file?path=uploads%2Fa.png&x="><script>' : null);
+	const workspaceUrl = (src: string) => (src === "uploads/a.png" ? 'https://api.test/file?path=uploads%2Fa.png&x="><script>' : src === "uploads/a.mp4" || src === "uploads/a.svg" ? `https://api.test/file?path=${encodeURIComponent(src)}` : null);
 
 	test("a reply never draws an image; it stays the text it was written as", () => {
 		const html = renderMarkdown("![Mockup](uploads/a.png)");
@@ -104,8 +104,10 @@ describe("images", () => {
 	});
 
 	test("with a source for it, an image inside the workspace is drawn, escaped; anything else stays text", () => {
-		const html = renderMarkdown('![A "mock"](uploads/a.png)\n\n![x](https://evil.test/x.png) ![y](javascript:alert(1))', { workspaceUrl });
-		expect(html).toContain('<img src="https://api.test/file?path=uploads%2Fa.png&amp;x=&quot;&gt;&lt;script&gt;" alt="A &quot;mock&quot;" loading="lazy">');
+		const html = renderMarkdown('![A "mock"](uploads/a.png)\n\n![x](https://evil.test/x.png) ![y](javascript:alert(1)) ![clip](uploads/a.mp4) ![logo](uploads/a.svg)', { workspaceUrl });
+		expect(html).toContain('<a href="https://api.test/file?path=uploads%2Fa.png&amp;x=&quot;&gt;&lt;script&gt;" target="_blank" rel="noopener noreferrer" data-workspace-file class="chat-media"><img src="https://api.test/file?path=uploads%2Fa.png&amp;x=&quot;&gt;&lt;script&gt;" alt="A &quot;mock&quot;" loading="lazy"></a>');
+		expect(html).toContain('<video src="https://api.test/file?path=uploads%2Fa.mp4" controls preload="metadata" aria-label="clip"></video>');
+		expect(html).toContain("![logo](uploads/a.svg)");
 		expect(html).not.toContain("evil.test/x.png\"");
 		expect(html.match(/<img/g)?.length).toBe(1);
 		expect(html).not.toContain("<script");

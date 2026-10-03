@@ -7,9 +7,12 @@
 	import { AppHeader, AvatarStack, Button, NavSwitcher, OfflineBanner, ResizeHandle, SidebarToggle, Spinner, StageTracker } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
+	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
+	import ConnectReposDialog from "#lib/repos/ConnectReposDialog.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { STAGE_OF } from "#lib/state/containers.svelte.ts";
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
+	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { closeSettings, openSettings, parseSettingsTab, SETTINGS_PARAM } from "#lib/settings/tabs.ts";
@@ -43,6 +46,19 @@
 	let shareOpen = $state(false);
 	// The settings dialog is open when the address says so (`?settings=resources`), on the tab it names.
 	const settingsTab = $derived(parseSettingsTab(page.url.searchParams.get(SETTINGS_PARAM)));
+	// So is "Connect a repository" (`?connect-repos=1`): GitHub sends the browser back into it after installing or connecting.
+	const connectReposOpen = $derived(page.url.searchParams.has(CONNECT_REPOS_PARAM));
+
+	// GitHub came back with `?github=…`: say what happened once, then drop it from the address.
+	$effect(() => {
+		const result = connectReposOpen ? page.url.searchParams.get("github") : null;
+		if (!result) return;
+		untrack(() => {
+			const message = githubResultText(result);
+			if (message) toasts.show(message.text, message.tone);
+			void openConnectRepos();
+		});
+	});
 
 	// Small windows: the sidebars lie over the canvas instead of squeezing it.
 	const overlay = new MediaQuery(`max-width: ${OVERLAY_BELOW - 1}px`);
@@ -94,6 +110,10 @@
 
 	const workspace = $derived(session?.workspace ?? null);
 	const layout = $derived(session?.layout ?? null);
+	// While the workspace is being set up there is nothing to list or chat with: the setup message stands alone.
+	const settingUp = $derived(workspace?.status === "provisioning");
+	const leftOpen = $derived(!settingUp && !!layout?.leftOpen);
+	const rightOpen = $derived(!settingUp && !!layout?.rightOpen);
 	// A terminal is a shell in the workspace: viewers do not get one.
 	const canTerminal = $derived(!!workspace && workspace.role !== "viewer" && workspace.status === "ready");
 	const panel = $derived(!layout || !workspace || workspace.status !== "ready" ? null : layout.panel === "terminal" && !canTerminal ? null : layout.panel);
@@ -257,7 +277,7 @@
 			{/if}
 
 			<div class="relative flex min-h-0 flex-1">
-				{#if layout.leftOpen}
+				{#if leftOpen}
 					<div class={["flex min-h-0 flex-none", overlay.current && "absolute inset-y-0 left-0 z-30 shadow-popover"]}>
 						<ContainersSidebar {session} width={sideWidth(layout.leftWidth)} onworkspace={() => goto(`/${orgSlug}/w/${workspace.slug}`)} onhide={() => layout.toggleLeft()} />
 						<ResizeHandle direction="horizontal" side="right" label="Resize sidebar" ondragstart={() => layout.startResize("left")} ondrag={(delta) => layout.resize("left", delta)} ondragend={() => layout.endResize()} />
@@ -265,12 +285,12 @@
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
-					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--edge-left:{layout.leftOpen ? 0 : EDGE}px;--edge-right:{layout.rightOpen ? 0 : EDGE}px" data-content>
+					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--edge-left:{leftOpen || settingUp ? 0 : EDGE}px;--edge-right:{rightOpen || settingUp ? 0 : EDGE}px" data-content>
 						<!-- Before the view in the document, so the keyboard reaches them first; drawn above its top row. -->
-						{#if !layout.leftOpen}
+						{#if !settingUp && !leftOpen}
 							<div class="absolute left-[10px] z-20" style="top:{edgeTop}px"><SidebarToggle side="left" label="Show sidebar" open={false} floating count={projectCount} countLabel={`${projectCount} open ${projectCount === 1 ? "project" : "projects"}`} activity={projectActivity} onclick={() => layout.toggleLeft()} /></div>
 						{/if}
-						{#if !layout.rightOpen}
+						{#if !settingUp && !rightOpen}
 							<div class="absolute right-[10px] z-20" style="top:{edgeTop}px"><SidebarToggle side="right" label="Show chat" open={false} floating activity={chatActivity} onclick={() => layout.setRightOpen(true)} /></div>
 						{/if}
 						{#if workspace.status === "provisioning"}
@@ -300,7 +320,7 @@
 					<WorkspaceFooter {session} terminal={canTerminal} />
 				</div>
 
-				{#if layout.rightOpen}
+				{#if rightOpen}
 					<div class={["flex min-h-0 flex-none", overlay.current && "absolute inset-y-0 right-0 z-30 shadow-popover"]}>
 						<ResizeHandle direction="horizontal" side="left" label="Resize chat" ondragstart={() => layout.startResize("right")} ondrag={(delta) => layout.resize("right", delta)} ondragend={() => layout.endResize()} />
 						<ChatSidebar {session} width={sideWidth(layout.rightWidth)} onhide={() => layout.setRightOpen(false)} />
@@ -326,6 +346,18 @@
 				/>
 			{/if}
 			<ContainerDialogs {session} />
+			{#if connectReposOpen && org.org}
+				<ConnectReposDialog
+					orgId={org.org.id}
+					orgName={org.org.name}
+					isAdmin={org.isAdmin}
+					next={connectReposReturn()}
+					onclose={async () => {
+						await closeConnectRepos();
+						session?.connectReposClosed();
+					}}
+				/>
+			{/if}
 			{#if nav.newOpen}
 				<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} runnersHref="/{orgSlug}/runners" buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
 			{/if}

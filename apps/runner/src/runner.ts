@@ -78,6 +78,8 @@ export class Runner {
 	deviceOverride: { machineId?: string | null; hostname?: string } | undefined;
 	/** How handlers reach the API. A no-op until the link is up. */
 	api: ApiChannel = nullChannel;
+	/** Set by the daemon (`yard runner start`): installs the newest build and schedules the restart. Null in tests and checkouts. */
+	selfUpdate: (() => Promise<{ from: string; to: string; restart: "service" | "container" | "self" }>) | null = null;
 
 	constructor(
 		readonly config: RunnerConfig,
@@ -274,6 +276,10 @@ export class Runner {
 			this.link?.setToken(p.token);
 			log.info("token_rotated", { note: "saved the new runner token; the old one stops working now" });
 			return { ok: true as const, fromEnv: this.config.tokenFromEnv === true };
+		});
+		r.method("runner.update", () => {
+			if (!this.selfUpdate) throw new RpcError("update_unavailable", "This runner cannot update itself (it runs from a checkout). Update the checkout: git pull && bun install.");
+			return this.selfUpdate();
 		});
 
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));

@@ -9,6 +9,8 @@ export const user = pgTable("user", {
 	passwordHash: text("password_hash").notNull(),
 	emailVerifiedAt: ts("email_verified_at"),
 	isAdmin: boolean("is_admin").notNull().default(false),
+	/** The instance owner: the person who claimed the first admin. Only they make and remove admins. */
+	isOwner: boolean("is_owner").notNull().default(false),
 	/** An authenticator app is required at sign-in. Its secret and the recovery codes are sealed secrets. */
 	totpEnabled: boolean("totp_enabled").notNull().default(false),
 	/** Set by an instance admin: sign-in is refused and the person's sessions are ended. */

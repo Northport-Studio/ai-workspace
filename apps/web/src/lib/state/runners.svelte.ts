@@ -9,6 +9,10 @@ export type CreatedRunner = components["schemas"]["CreatedRunner"];
 export type RotatedRunnerToken = components["schemas"]["RotatedRunnerToken"];
 export type RunnerReleases = components["schemas"]["RunnerReleases"];
 export type RunnerReleaseFile = components["schemas"]["RunnerReleaseFile"];
+export type RunnerUpdateStarted = components["schemas"]["RunnerUpdateStarted"];
+
+/** How long a runner gets to come back on the new build before the update counts as stuck. */
+const UPDATE_GRACE_MS = 5 * 60_000;
 
 /** `macOS (Apple silicon)`, `Linux (x64)`, `Windows (x64)`. */
 export function releaseLabel(file: RunnerReleaseFile): string {
@@ -34,11 +38,15 @@ export function runnerSpec(runner: Runner): string {
 	return parts.join(" · ");
 }
 
-/** What to tell an admin when a runner is behind the newest build this API serves; null when it is current or never connected. */
-export function runnerUpdateNotice(runner: Runner, latest: string | null | undefined): string | null {
+/**
+ * What to tell an admin when a runner is behind the newest build this API serves; null when it is current or never
+ * connected. An online runner has an Update button beside it, so the command is only spelled out for an offline one.
+ */
+export function runnerUpdateNotice(runner: Runner, latest: string | null | undefined, updatingTo?: string | null): string | null {
+	if (updatingTo && runner.version !== updatingTo) return `Updating to ${updatingTo}… it reconnects in a moment`;
 	const kind = updateKind(runner.version, latest);
 	if (!kind) return null;
-	return `${kind === "major" ? "New major version" : "Update available"}: ${runner.version} → ${latest} · run: yard update`;
+	return `${kind === "major" ? "New major version" : "Update available"}: ${runner.version} → ${latest}${runner.online ? "" : " · run: yard update"}`;
 }
 
 /** The runners an organization can use: its own, the official ones, and the signed-in person's personal ones. */
@@ -48,6 +56,10 @@ export class RunnersState {
 	/** Downloadable runner builds served by this API; null until loaded, `latest` null when it serves none. */
 	releases = $state<RunnerReleases | null>(null);
 	error = $state<string | null>(null);
+	/** Updates asked for and not yet seen through, by runner id: the build it is installing and when it was asked. */
+	updating = $state<Record<string, { to: string; since: number }>>({});
+	/** Set when a runner did not come back on its new build in time; the page shows it once and clears it. */
+	stuck = $state<string | null>(null);
 	#timer: ReturnType<typeof setInterval> | null = null;
 	#reload: ReturnType<typeof setTimeout> | null = null;
 	#seq = 0;
@@ -73,11 +85,30 @@ export class RunnersState {
 			if (seq !== this.#seq) return;
 			this.runners = runners;
 			this.error = null;
+			this.#settleUpdates();
 		} catch (err) {
 			if (seq === this.#seq) this.error = errorText(err);
 		} finally {
 			this.loaded = true;
 		}
+	}
+
+	/** Forgets updates that landed (the runner reports the new version) or ran out of time. */
+	#settleUpdates(): void {
+		const ids = Object.keys(this.updating);
+		if (!ids.length) return;
+		const next: typeof this.updating = {};
+		for (const id of ids) {
+			const pending = this.updating[id]!;
+			const runner = this.runners.find((r) => r.id === id);
+			if (!runner || runner.version === pending.to) continue;
+			if (Date.now() - pending.since > UPDATE_GRACE_MS) {
+				this.stuck = `${runner.name} did not come back on ${pending.to}. Check its logs: yard runner service logs`;
+				continue;
+			}
+			next[id] = pending;
+		}
+		this.updating = next;
 	}
 
 	async loadReleases(): Promise<void> {
@@ -154,6 +185,21 @@ export class RunnersState {
 			const rotated = this.#personal(id) ? await unwrap(api.POST("/v1/me/runners/{id}/rotate-token", { params: { path: { id } } })) : await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/rotate-token", { params: { path: { org, id } } }));
 			this.runners = this.runners.map((r) => (r.id === id ? rotated.runner : r));
 			return rotated;
+		} catch (err) {
+			this.error = errorText(err);
+			return null;
+		}
+	}
+
+	/** Asks an online runner to install the newest build; it drops off for a moment and comes back on it. */
+	async update(id: string): Promise<RunnerUpdateStarted | null> {
+		const org = this.orgId();
+		if (!org) return null;
+		this.error = null;
+		try {
+			const started = await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/update", { params: { path: { org, id } } }));
+			this.updating = { ...this.updating, [id]: { to: started.to, since: Date.now() } };
+			return started;
 		} catch (err) {
 			this.error = errorText(err);
 			return null;

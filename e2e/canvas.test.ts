@@ -235,6 +235,7 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(await selectionOf(alex)).toEqual([added]);
 
 			await alex.keyboard.press("Delete");
+			await alex.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
 			await until("alex: block deleted", () => topCount(alex), (n) => n === before);
 			await until("hannah: block deleted", () => topCount(hannah), (n) => n === before);
 			await alex.keyboard.press("Control+z");
@@ -916,7 +917,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await byId(alex, ids.brief).locator("h2").click();
 			const bar = byId(alex, ids.brief).getByRole("toolbar", { name: "Block actions" });
 			await bar.waitFor({ timeout: 5000 });
-			expect(await bar.getByRole("button").allInnerTexts()).toEqual(["Edit", "Ask AI", "Pin", "Link to project", "Delete"]);
+			expect(await bar.getByRole("button").allInnerTexts()).toEqual(["Edit", "Ask AI", "Pin", "Link to project"]);
 			await bar.getByRole("button", { name: "Edit" }).click();
 			const overlay = alex.locator("[data-canvas] [role='dialog']");
 			await overlay.waitFor({ timeout: 5000 });

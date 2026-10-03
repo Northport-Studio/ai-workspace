@@ -116,13 +116,23 @@
 
 	// Chat
 	const markdown = `<p>I added bulk select to <a href="#ChatMessage" data-file-link><code>AssetGrid.tsx</code></a> and wired it to <code>BulkActionBar</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
+	const media = `<p>The first mockups are on the canvas:</p><p><a href="#ChatMessage" data-file-link class="chat-media"><img src="/og.png" alt="Three weather moods" loading="lazy"></a></p><p>Each screen is also saved on its own in <a href="#ChatMessage" data-file-link><code>uploads/</code></a>.</p>`;
 	const steps: ActivityStep[] = [
 		{ id: "s1", kind: "read", label: "Read spec.md", href: "#ChatActivity" },
 		{ id: "s2", kind: "search", label: "Searched", detail: "useSelection in northport/atlas" },
 		{ id: "s3", kind: "edit", label: "Edited AssetGrid.tsx", detail: "+48 −6" },
 		{ id: "s4", kind: "edit", label: "Edited BulkActionBar.tsx", detail: "apps/web/src/components/assets/BulkActionBar.tsx", href: "#ChatActivity" },
 		{ id: "s5", kind: "run", label: "Ran", detail: "pnpm test --filter atlas", input: '{\n  "command": "pnpm test --filter atlas",\n  "description": "Run the tests"\n}', output: "✓ 42 passed (1.8s)" },
-		{ id: "s6", kind: "other", label: "Updated the plan" },
+		{
+			id: "s6",
+			kind: "run",
+			label: "Ran",
+			detail: "cd apps/web && bunx vitest run src/lib/components/assets/BulkActionBar.test.ts src/lib/components/assets/AssetGrid.test.ts --reporter=verbose",
+			input: '{"command":"cd apps/web && bunx vitest run src/lib/components/assets/BulkActionBar.test.ts src/lib/components/assets/AssetGrid.test.ts --reporter=verbose","description":"Run the asset tests"}',
+			output: "FAIL src/lib/components/assets/AssetGrid.test.ts > selects a range on shift-click\nAssertionError: expected [ 'a1', 'a2' ] to deeply equal [ 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10', 'a11', 'a12' ]",
+			ok: false,
+		},
+		{ id: "s7", kind: "other", label: "Updated the plan" },
 	];
 	let activityOpen = $state(true);
 	let activityDoneOpen = $state(false);
@@ -454,13 +464,14 @@
 	</div>
 </Demo>
 
-<Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), streaming, log tones">
+<Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), an image from the workspace, streaming, log tones">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
 		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat." />
 		<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
 		<ChatMessage role="user" author="Hannah Lee" text="And make sure shift-click selects a range." />
 		<ChatMessage role="log" time="09:10" text="spec.md locked · 2 worktrees created" tone="accent" />
 		<ChatMessage role="assistant" html={markdown} />
+		<ChatMessage role="assistant" html={media} />
 		<ChatMessage role="log" time="09:12" text="✓ Billing banner copy done" tone="green" />
 		<ChatMessage role="log" time="09:14" text="pnpm test failed in northport/atlas" tone="red" />
 		<ChatMessage role="log" time="09:15" text="agent stopped" />
@@ -720,9 +731,9 @@
 	<FooterButton label="syncing" dot="amber" onclick={() => {}} />
 </Demo>
 
-<Demo name="HistoryList" note="head row tinted; Revert on older commits; a viewer (no Revert); loading; empty">
+<Demo name="HistoryList" note="head row tinted; a row opens its diff; Revert on older commits; a viewer (no Revert); loading; empty">
 	<div class="w-[380px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[8px] shadow-popover">
-		<HistoryList {commits} onrevert={(sha) => (reverted = sha)} />
+		<HistoryList {commits} onrevert={(sha) => (reverted = sha)} onopen={(sha) => (reverted = `open ${sha}`)} />
 	</div>
 	<div class="flex w-[300px] flex-col gap-[10px] self-start">
 		<div class="rounded-[12px] border border-line-2 bg-surface-3 p-[8px]">
@@ -878,7 +889,9 @@
 <Demo name="RunnerRow" note="official, pro, org, personal; offline; trailing actions" column>
 	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU · 16 GB · included in plan" workspaces={1} online />
 	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU · 64 GB · A10G GPU · metered" workspaces={1} online />
-	<RunnerRow name="northport-mac-02" kind="org" spec="macOS · 10 CPU · 32 GB · v0.1.0" workspaces={3} online notice="Update available: 0.1.0 → 0.2.0 · run: yard update" />
+	<RunnerRow name="northport-mac-02" kind="org" spec="macOS · 10 CPU · 32 GB · v0.1.0" workspaces={3} online notice="Update available: 0.1.0 → 0.2.0">
+		{#snippet trailing()}<Button size="xs">Update</Button><Button variant="ghost" size="xs">Settings</Button>{/snippet}
+	</RunnerRow>
 	<RunnerRow name="alex-desktop" kind="personal" owner="Alex" spec="Windows · 16 CPU · 64 GB · RTX 4080" workspaces={1} online />
 	<RunnerRow name="northport-gpu-01" kind="org" spec="Linux · 32 CPU · 128 GB · RTX 4090" workspaces={2} online>
 		{#snippet trailing()}<IconButton label="Runner actions" variant="bare"><Icon name="dots" size={15} /></IconButton>{/snippet}

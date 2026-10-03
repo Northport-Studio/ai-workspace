@@ -21,6 +21,7 @@ export const keys = {
 	workspace: (orgId: string, workspaceId: string, path: string) => `orgs/${orgId}/workspaces/${workspaceId}/${path}`,
 	upload: (orgId: string, uploadId: string, name: string) => `orgs/${orgId}/uploads/${uploadId}/${name}`,
 	workspacePrefix: (orgId: string, workspaceId: string) => `orgs/${orgId}/workspaces/${workspaceId}/`,
+	account: (kind: "users" | "orgs", ownerId: string, name: string) => `account/${kind}/${ownerId}/${name}`,
 };
 
 export type BucketRow = typeof storageBucket.$inferSelect;
@@ -50,8 +51,8 @@ export class Storage {
 		private readonly secrets: SecretStore,
 	) {}
 
-	/** The platform bucket from the environment, if one is configured. */
-	private platform(): BucketConfig | null {
+	/** The bucket for API/account content (avatars, org images) from S3_*; never holds workspace files. */
+	accountBucket(): BucketConfig | null {
 		const { S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_REGION } = this.env;
 		if (!S3_ENDPOINT || !S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY) return null;
 		return { endpoint: S3_ENDPOINT, region: S3_REGION, bucket: S3_BUCKET, accessKeyId: S3_ACCESS_KEY_ID, secretAccessKey: S3_SECRET_ACCESS_KEY };
@@ -59,7 +60,6 @@ export class Storage {
 
 	/** A registry bucket's connection details, or null when its secret is missing (or unreadable). */
 	async configOf(row: BucketRow): Promise<BucketConfig | null> {
-		if (row.source === "env") return this.platform();
 		const where = bucketSecret(row);
 		const secretAccessKey = await this.secrets.get(where.scope, where.owner, where.name);
 		const endpoint = row.endpoint || (row.provider === "s3" || row.provider === "gcs" ? defaultEndpoint(row.provider, row.region) : null);
@@ -100,7 +100,7 @@ export class Storage {
 
 	/**
 	 * The bucket an org's new workspaces go to: a registry default when there is one, else (an instance that has
-	 * not imported its buckets yet) the org's own bucket, else the platform's. Null means storage is off.
+	 * not imported its buckets yet) the org's own bucket. Null means storage is off.
 	 */
 	async bucketFor(orgId: string): Promise<BucketConfig | null> {
 		const registered = await this.defaultBucketRow(orgId);
@@ -108,7 +108,7 @@ export class Storage {
 		return this.legacyBucketFor(orgId);
 	}
 
-	/** Before the registry: an org's own bucket from `org_storage`, else the platform's. */
+	/** Before the registry: an org's own bucket from `org_storage`. Workspace files never fall back to S3_*. */
 	private async legacyBucketFor(orgId: string): Promise<BucketConfig | null> {
 		const [row] = await this.db.select().from(orgStorage).where(eq(orgStorage.orgId, orgId));
 		if (row && row.kind !== "managed") {
@@ -119,7 +119,7 @@ export class Storage {
 			}
 			return null;
 		}
-		return this.platform();
+		return null;
 	}
 
 	async describe(orgId: string): Promise<OrgStorage> {
@@ -138,15 +138,23 @@ export class Storage {
 
 	/**
 	 * Brings the registry up to date with what the instance used before it (idempotent; at boot, and after the old
-	 * single-bucket settings change): the env bucket becomes the host's default, each org's own bucket its default,
+	 * single-bucket settings change): an env bucket from before S3_* became account-only is dropped, each org's own bucket its default,
 	 * and every workspace not pinned yet is pinned to the bucket that holds its files today.
 	 */
 	async importLegacy(onlyOrg?: string): Promise<void> {
 		const { db } = this;
-		if (!onlyOrg && this.platform()) {
-			const [env] = await db.select().from(storageBucket).where(eq(storageBucket.source, "env"));
-			const { S3_BUCKET, S3_ENDPOINT, S3_REGION } = this.env;
-			if (!env) await db.insert(storageBucket).values({ scope: "instance", name: "Default", provider: "s3c", endpoint: S3_ENDPOINT ?? null, region: S3_REGION, bucket: S3_BUCKET!, accessKeyId: null, isDefault: true, source: "env" });
+		if (!onlyOrg) {
+			// S3_* is for account content only. A bucket imported from it earlier is dropped; its workspaces are re-pinned below.
+			for (const env of await db.select().from(storageBucket).where(eq(storageBucket.source, "env"))) {
+				await db.transaction(async (tx) => {
+					await tx
+						.update(storageMigration)
+						.set({ state: "failed", error: "The S3_* bucket no longer holds workspace files.", finishedAt: new Date() })
+						.where(and(inArray(storageMigration.state, ["copying", "catchup"]), or(eq(storageMigration.fromBucketId, env.id), eq(storageMigration.toBucketId, env.id))));
+					await tx.update(workspace).set({ storageBucketId: null }).where(eq(workspace.storageBucketId, env.id));
+					await tx.delete(storageBucket).where(eq(storageBucket.id, env.id));
+				});
+			}
 		}
 		const legacy = await db.select().from(orgStorage).where(onlyOrg ? eq(orgStorage.orgId, onlyOrg) : undefined);
 		for (const row of legacy) {
@@ -211,6 +219,12 @@ export class Storage {
 		if (!bucketId) return this.sign(where, method, key, expiresIn);
 		const [row] = await this.db.select().from(storageBucket).where(eq(storageBucket.id, bucketId));
 		const bucket = row ? await this.configOf(row) : null;
+		return bucket ? presign(bucket, { method, key, expiresIn }) : null;
+	}
+
+	/** Signs account content (avatars, org images) in the S3_* bucket; null when none is set. */
+	signAccount(method: "GET" | "PUT" | "DELETE", key: string, expiresIn = 900): string | null {
+		const bucket = this.accountBucket();
 		return bucket ? presign(bucket, { method, key, expiresIn }) : null;
 	}
 

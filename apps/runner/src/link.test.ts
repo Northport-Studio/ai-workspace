@@ -302,8 +302,9 @@ describe("runner device pinning", () => {
 
 describe("official runners", () => {
 	test("an instance admin registers one and every org sees it", async () => {
-		const strict = await bootStack({ ADMIN_EMAILS: "root@useyard.app" });
+		const strict = await bootStack({ IGNORE_INITIAL_ADMIN: "force" });
 		const root = await strict.signUp("root@useyard.app");
+		expect((await root.request("/v1/admin/claim", { method: "POST", json: {} })).status).toBe(200);
 		const created = await root.json<{ runner: { id: string; kind: string }; command: string; token: string }>("/v1/admin/runners", { json: { name: "yard-gpu", tier: "pro" } });
 		expect(created.runner.kind).toBe("official-pro");
 		expect(created.command).toContain(`--token ${created.token}`);

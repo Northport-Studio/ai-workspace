@@ -17,15 +17,16 @@ afterAll(() => t.close());
 
 const hashOf = async (id: string) => (await t.deps.db.query.runner.findFirst({ where: (r, { eq }) => eq(r.id, id) }))!.tokenHash;
 
-/** A connected runner that answers `runner.rotateToken` the way it is told to. */
-function fakeRunner(runnerId: string, answer: (token: string) => { ok: true; fromEnv: boolean } | { code: string }) {
+/** A connected runner that answers `method` (`runner.rotateToken` unless told otherwise) the way it is told to. */
+function fakeRunner(runnerId: string, answer: (token: string) => { code: string } | { [key: string]: unknown; code?: never }, method = "runner.rotateToken") {
 	const closed: { code: number; reason: string }[] = [];
 	const socket = {
 		send(message: LinkMessage) {
-			if (message.type !== "rpc.req" || message.method !== "runner.rotateToken") return;
+			if (message.type !== "rpc.req" || message.method !== method) return;
 			const result = answer((message.params as { token: string }).token);
+			const code = typeof result.code === "string" ? result.code : null;
 			queueMicrotask(() =>
-				void t.deps.links.receive(runnerId, "code" in result ? { type: "rpc.res", id: message.id, ok: false, error: { code: result.code, message: result.code } } : { type: "rpc.res", id: message.id, ok: true, result }),
+				void t.deps.links.receive(runnerId, code ? { type: "rpc.res", id: message.id, ok: false, error: { code, message: code } } : { type: "rpc.res", id: message.id, ok: true, result }),
 			);
 		},
 		close(code: number, reason: string) {
@@ -113,5 +114,25 @@ describe("personal runners", () => {
 		expect((await owner.delete(`/v1/orgs/${orgId}/members/${sam.id}`)).status).toBe(200);
 		const after = await t.deps.db.query.workspace.findFirst({ where: (w, { eq }) => eq(w.id, ws!.id) });
 		expect(after?.status).toBe("archived");
+	});
+});
+
+describe("runner update", () => {
+	test("an online runner installs the newest build when an admin asks, and says how it restarts", async () => {
+		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "update-01" }));
+		fakeRunner(created.runner.id, () => ({ from: "0.6.0", to: "0.7.1", restart: "service" }), "runner.update");
+		const res = await owner.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/update`, {});
+		expect(res.status).toBe(200);
+		expect(await body<unknown>(res)).toEqual({ from: "0.6.0", to: "0.7.1", restart: "service" });
+	});
+
+	test("a runner from before the call is told to run yard update once, not handed a 502", async () => {
+		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "update-02" }));
+		fakeRunner(created.runner.id, () => ({ code: "unknown_method" }), "runner.update");
+		const res = await owner.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/update`, {});
+		expect(res.status).toBe(409);
+		const error = await body(res);
+		expect(error.code).toBe("runner_update_unsupported");
+		expect(error.error).toContain("yard update");
 	});
 });
