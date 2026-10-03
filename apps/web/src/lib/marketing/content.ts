@@ -5,49 +5,72 @@ import type { NavLink } from "@yard/shared/ui";
 export const SITE = {
 	name: "Yard",
 	url: "https://useyard.app",
-	title: "Yard · AI workspace for planning software and shipping it with agents",
+	title: "Yard · A shared canvas for your team, with coding agents built in",
 	description:
-		"Yard is a shared canvas where teams collect context, turn it into a spec, and have AI coding agents implement it in isolated containers across git worktrees, ending in pull requests you review.",
+		"Yard is a shared workspace where engineers, designers and the rest of the team keep notes, images, files, links and repositories on one canvas, plan together in real time, and hand work to coding agents that run in their own containers.",
 	/** 1200 × 630, shown when a link to the site is shared. */
 	image: "https://useyard.app/og.png",
 };
 
 export const NAV_LINKS: NavLink[] = [
 	{ label: "Product", href: "/#product" },
-	{ label: "How it works", href: "/#how" },
+	{ label: "Workspace", href: "/#canvas" },
+	{ label: "Teams", href: "/#teams" },
 	{ label: "FAQ", href: "/#faq" },
 	{ label: "Docs", href: "https://useyard.app/docs" },
 ];
 
 export const HERO = {
-	pill: "AI WORKSPACES FOR SHIPPING SOFTWARE",
-	headline: "Plan on a canvas. Agree on a spec. Agents ship it.",
-	lead: "Collect notes, sketches, links and repos on a shared canvas. Select what matters and Yard starts a project in its own container: an agent writes a spec, works across your repos in fresh worktrees and ends with pull requests you review.",
+	headline: "A shared canvas for everyone working on the product",
+	lead: "Paste a screenshot, drop in a PDF, write up a decision, link the doc you keep pointing people to, add the repository. Engineers, designers and whoever decides what gets built work on the same board at the same time. When a piece of it is ready to build, a coding agent can pick it up from there, with the same context everyone else is looking at.",
 };
 
-export const HOW = {
-	eyebrow: "HOW IT WORKS",
-	heading: "One workspace, one spec, from idea to merged PR.",
-	steps: [
+export const CANVAS = {
+	eyebrow: "THE WORKSPACE",
+	heading: "Put everything about the work in one place",
+	items: [
 		{
-			eyebrow: "01 · CANVAS",
-			title: "Collect context",
-			body: "Notes, images, links and repos you can highlight down to the line, side by side on one shared canvas.",
+			eyebrow: "NOTES",
+			title: "Notes and specs",
+			body: "Write in blocks with headings, lists and checklists. Several people can edit the same note at once.",
 		},
 		{
-			eyebrow: "02 · SPEC",
-			title: "Agree on the work",
-			body: "Select the blocks that matter and choose Create spec. Edit spec.md together until it says what you mean.",
+			eyebrow: "FILES",
+			title: "Images and files",
+			body: "Paste a screenshot or drag in a PDF, a mockup or a spreadsheet. It sits on the canvas next to everything it relates to.",
 		},
 		{
-			eyebrow: "03 · WORK",
-			title: "A project per task",
-			body: "Each task gets its own worktrees, agent, chat and terminal. Watch the plan as it runs and stop it any time.",
+			eyebrow: "LINKS",
+			title: "Links with previews",
+			body: "Paste a URL and it shows the page's title, description and image, so people can tell what it is without opening it.",
 		},
 		{
-			eyebrow: "04 · REVIEW",
-			title: "Pull requests",
-			body: "Review the diffs, push the branches, open and merge the pull requests, then delete the project.",
+			eyebrow: "CODE",
+			title: "Repositories",
+			body: "Bring in a GitHub repository, browse it, and pin the files or lines a conversation is about.",
+		},
+		{
+			eyebrow: "AGENTS",
+			title: "Work handed to agents",
+			body: "Select the blocks that describe a task and start a project. A coding agent gets that context, works in its own container and leaves pull requests to review.",
+		},
+	],
+};
+
+export const TEAMS = {
+	heading: "Who works on it",
+	groups: [
+		{
+			title: "Engineering",
+			body: "Keep the repository next to the discussion about it, pin the lines in question, and hand well-described tasks to an agent. You review and push the result as you.",
+		},
+		{
+			title: "Design and content",
+			body: "Drop in mockups, references and copy drafts where engineers will actually see them, and comment on the work as it takes shape.",
+		},
+		{
+			title: "Leads and management",
+			body: "See what is being planned and what is in progress without asking for a status update. The canvas and its history show how a decision was reached.",
 		},
 	],
 };
@@ -70,7 +93,11 @@ export const FEATURES = [
 export const FAQ = [
 	{
 		q: "What is Yard?",
-		a: "Yard is an AI workspace for software teams. You collect notes, sketches, links and repositories on a shared canvas, select what matters, and Yard opens a project in an isolated container, where an AI coding agent drafts a spec, implements it across git worktrees, and leaves pull requests for you to review.",
+		a: "A shared workspace for a product team. Each workspace is a canvas where people put notes, images, files, links and repositories, and edit them together in real time. Coding agents are part of it: select what describes a task and an agent works on it in its own container, ending with pull requests for someone to review.",
+	},
+	{
+		q: "Do I need to be an engineer to use it?",
+		a: "No. Most of what happens on a canvas is notes, images, files and links. Repositories and agents are there for the people who need them, and everyone else can work on the same board without touching them.",
 	},
 	{
 		q: "Which AI coding agents does Yard work with?",
