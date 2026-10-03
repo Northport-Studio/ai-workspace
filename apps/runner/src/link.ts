@@ -22,6 +22,10 @@ import { RUNNER_VERSION } from "./version.ts";
 
 const BACKOFF_MIN_MS = 1_000;
 const BACKOFF_MAX_MS = 30_000;
+/** How often a runner refused because another one holds the link asks again (it takes over once that one is gone). */
+const DUPLICATE_RETRY_MS = 60_000;
+/** This process, told apart from another one with the same token. */
+const INSTANCE = crypto.randomUUID();
 /** The runner pings on its own too: an idle link then carries traffic in both directions, which keeps proxies and NATs from dropping it. */
 const PING_EVERY_MS = 10_000;
 /** Three missed pings. Short, so a dead link is noticed (and the workspace shown read-only) quickly. */
@@ -40,6 +44,8 @@ export interface LinkOptions {
 	capabilities: () => RunnerCapabilities | Promise<RunnerCapabilities>;
 	/** The API rejected the token or the protocol version; reconnecting will not help. */
 	onFatal?: (reason: string) => void;
+	/** Tells this process apart from another with the same token; one random id per process unless a test sets it. */
+	instance?: string;
 	onConnected?: (runnerId: string) => void;
 	onDisconnected?: () => void;
 	/** Overrides for tests. */
@@ -134,10 +140,16 @@ export class Link implements ApiChannel {
 				this.options.onFatal?.(this.fatal);
 				return;
 			}
-			// Another process is connected with the same token: back off for longer.
+			if (code === LinkCloseCode.duplicate) {
+				// Another process with this token holds the link and answers: wait for it to go, never push it off.
+				log.error("link_duplicate", { reason, retryInMs: DUPLICATE_RETRY_MS, note: "another runner uses this token; stop one of them (yard runner status shows this machine's)" });
+				this.reconnectTimer = setTimeout(() => this.connect(), DUPLICATE_RETRY_MS);
+				return;
+			}
+			// Another process is connected with the same token (an API older than this runner): back off for longer.
 			const delay = code === LinkCloseCode.superseded ? BACKOFF_MAX_MS : this.backoff;
 			this.backoff = Math.min(BACKOFF_MAX_MS, this.backoff * 2);
-			log.warn("link_closed", { code, reason, retryInMs: delay });
+			log.warn("link_closed", { code, reason, retryInMs: delay, ...(code === LinkCloseCode.superseded ? { note: "another runner with this token connected; two of them take turns and neither stays reachable" } : {}) });
 			this.reconnectTimer = setTimeout(() => this.connect(), delay);
 		};
 		/** Gives up on this socket: closes it, and does not wait for a closing handshake the other side may never send. */
@@ -156,7 +168,7 @@ export class Link implements ApiChannel {
 
 		ws.addEventListener("open", async () => {
 			this.lastFrameAt = Date.now();
-			this.send({ type: "hello", protocol: LINK_PROTOCOL_VERSION, version: RUNNER_VERSION, capabilities: await this.options.capabilities() });
+			this.send({ type: "hello", protocol: LINK_PROTOCOL_VERSION, version: RUNNER_VERSION, capabilities: await this.options.capabilities(), instance: this.options.instance ?? INSTANCE });
 			let lastTick = Date.now();
 			let lastPing = Date.now();
 			this.watchdog = setInterval(() => {

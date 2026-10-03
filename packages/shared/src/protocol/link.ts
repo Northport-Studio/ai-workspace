@@ -13,6 +13,8 @@ export const LinkCloseCode = {
 	tokenRejected: 4003,
 	superseded: 4009,
 	versionMismatch: 4010,
+	/** Another process is connected with this runner's token and is still answering: this one waits, it does not take over. */
+	duplicate: 4011,
 } as const;
 
 export const RunnerCapabilities = z.object({
@@ -34,6 +36,8 @@ export const LinkHello = z.object({
 	protocol: z.number().int(),
 	version: z.string(),
 	capabilities: RunnerCapabilities,
+	/** Random per runner process: a reconnect of the same process replaces its old connection, another process does not. */
+	instance: z.string().max(64).optional(),
 });
 
 export const LinkWelcome = z.object({

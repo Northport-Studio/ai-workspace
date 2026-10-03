@@ -1,11 +1,12 @@
 #!/usr/bin/env bun
-import { chmodSync, closeSync, openSync, readSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
 import { ensureBoxImage } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { directToolsDir, isRoot, loadConfig, type RunnerConfig } from "./config.ts";
 import { hostExec } from "./exec.ts";
+import { acquireInstanceLock, releaseInstanceLock, runningInstance } from "./instance-lock.ts";
 import { Link } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { configPath, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
@@ -245,6 +246,17 @@ async function start(config: RunnerConfig): Promise<number> {
 		return 1;
 	}
 	redact(config.token);
+	const holder = acquireInstanceLock(config.dataDir);
+	if (holder !== null) {
+		// Two runners on one token take turns on the link, and neither stays reachable.
+		const service = existsSync(serviceFile());
+		fail(
+			`a runner is already running from ${config.dataDir} (pid ${holder})${service ? ", most likely the background service" : ""}. Only one may run at a time.` +
+				(service ? ` Its log: ${logFile(config.dataDir)}. To run it in this terminal instead: yard runner service uninstall, then yard runner start.` : ` Stop it first (kill ${holder}).`),
+		);
+		return 1;
+	}
+	process.on("exit", () => releaseInstanceLock(config.dataDir));
 	const runner = new Runner(config);
 	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
 	if (config.mode === "direct") log.warn("not_containerized", { note: "direct mode: workspaces run as processes on this machine" });
@@ -300,6 +312,7 @@ async function start(config: RunnerConfig): Promise<number> {
 	});
 	await stopped;
 	await runner.stop();
+	releaseInstanceLock(config.dataDir);
 	// After an update the service manager starts the new executable; a non-zero exit makes every one of them do so.
 	return state.outcome === "fatal" ? 1 : state.outcome === "updated" ? 75 : 0;
 }
@@ -417,7 +430,7 @@ async function main(): Promise<number> {
 			const available = config.apiUrl ? await checkForUpdate(config.apiUrl, { timeoutMs: 4_000 }).catch(() => null) : null;
 			say(
 				JSON.stringify(
-					{ version: RUNNER_VERSION, configFile: configPath(config.dataDir), apiUrl: config.apiUrl, enrolled: !!config.token, mode: config.mode, boxImage: config.mode === "docker" ? config.boxImage : null, logFile: logFile(config.dataDir), latest: available?.latest ?? RUNNER_VERSION },
+					{ version: RUNNER_VERSION, configFile: configPath(config.dataDir), apiUrl: config.apiUrl, enrolled: !!config.token, mode: config.mode, boxImage: config.mode === "docker" ? config.boxImage : null, logFile: logFile(config.dataDir), runningPid: runningInstance(config.dataDir), service: existsSync(serviceFile()) ? serviceFile() : null, latest: available?.latest ?? RUNNER_VERSION },
 					null,
 					2,
 				),

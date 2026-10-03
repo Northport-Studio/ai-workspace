@@ -78,6 +78,30 @@ describe("runner link", () => {
 		await r.stop();
 	});
 
+	test("a second process on the same token waits instead of taking the link; the same process reconnecting does take it", async () => {
+		const { runnerId, token } = await stack.startRunner(alex, orgId, "shared-token");
+		const caps = () => ({ os: "darwin", arch: "arm64", hostname: "second-mac", cpus: 1, memBytes: 1, docker: null, gpu: [], display: false, driver: "process" as const, posixMode: "off" as const });
+		const links = stack.api.deps.links;
+		const before = links.capabilities(runnerId)!.hostname;
+
+		// Another process (the background service beside a terminal's `yard runner start`): refused, and the first keeps the link.
+		const second = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps, instance: "another-process", backoffMinMs: 40 });
+		second.start();
+		await new Promise((resolve) => setTimeout(resolve, 1500));
+		expect(second.connected).toBe(false);
+		expect(links.capabilities(runnerId)!.hostname).toBe(before);
+		expect((await links.call(runnerId, "runner.info", {})).cpus).toBeGreaterThan(0);
+		second.stop();
+
+		// A runner older than 0.5.0 sends no instance: it still replaces the connection, as before.
+		const legacy = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps, instance: "", backoffMinMs: 40 });
+		legacy.start();
+		await legacy.waitUntilConnected(5000);
+		expect(links.capabilities(runnerId)!.hostname).toBe("second-mac");
+		legacy.stop();
+		expect((await alex.request(`/v1/orgs/${orgId}/runners/${runnerId}`, { method: "DELETE" })).status).toBe(200);
+	});
+
 	test("the runner reconnects after the API restarts", async () => {
 		const [runner] = await listRunners(alex);
 		await stack.restartApi();

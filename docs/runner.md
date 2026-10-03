@@ -441,3 +441,15 @@ canvas meanwhile are merged when it reconnects. What can still be seen (and
 whether the workspace can be moved elsewhere) while it is away depends on
 the organization having a storage bucket: see "Storage" in
 [deploy.md](deploy.md).
+
+**One runner per token.** Two processes with the same runner token (the
+background service and a `yard runner start` typed in a terminal, or a copy
+of `~/.yard` on a second machine) would each replace the other's link and
+neither would stay reachable: the old symptom was `link_closed` with
+`4009 superseded by a newer connection` about every 30 seconds. Since 0.5.0
+a second runner on the same data directory refuses to start and says which
+process holds it (`yard runner status` shows `runningPid` and the service
+file). A second machine on the same token is refused by the API while the
+first one answers (`link_duplicate` in its log, close code 4011); it asks
+again every minute and takes over once the first is gone. Give each machine
+its own runner from Runners → Register runner.

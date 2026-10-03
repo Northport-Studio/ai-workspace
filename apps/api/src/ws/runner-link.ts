@@ -76,10 +76,14 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 			if (!data.greeted) {
 				if (message.type !== "hello") return ws.close(LinkCloseCode.helloInvalid, "expected hello");
 				if (message.protocol !== LINK_PROTOCOL_VERSION) return ws.close(LinkCloseCode.versionMismatch, `protocol ${LINK_PROTOCOL_VERSION} required`);
-				data.greeted = true;
 				if (data.helloTimer) clearTimeout(data.helloTimer);
+				const attached = deps.links.attach(data.runnerId, data.socket!, { capabilities: message.capabilities, version: message.version, instance: message.instance });
+				if (!attached.ok) {
+					// Not greeted: closing it must not detach the connection that holds the link.
+					return ws.close(LinkCloseCode.duplicate, `another runner with this token is connected (${attached.heldBy})`.slice(0, 120));
+				}
+				data.greeted = true;
 				await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
-				deps.links.attach(data.runnerId, data.socket!, { capabilities: message.capabilities, version: message.version });
 				data.socket!.send({ type: "welcome", runnerId: data.runnerId, serverTime: new Date().toISOString() });
 				data.pingTimer = setInterval(() => {
 					if (Date.now() - data.lastFrameAt > SILENCE_MS) return ws.close(LinkCloseCode.helloTimeout, "silent");

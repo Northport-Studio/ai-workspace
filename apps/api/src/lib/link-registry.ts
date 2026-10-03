@@ -16,6 +16,8 @@ import { RequestError } from "@yard/shared";
 import type { z } from "zod";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+/** A connection that sent something this recently is live: both ends ping every 10 s. */
+const ANSWERING_MS = 25_000;
 
 /** The transport half of a connected runner. Implemented by the WebSocket route. */
 export interface RunnerSocket {
@@ -28,6 +30,8 @@ interface Connection {
 	socket: RunnerSocket;
 	capabilities: RunnerCapabilities;
 	version: string;
+	/** The runner process (`hello.instance`); absent from runners older than 0.5.0. */
+	instance?: string;
 	connectedAt: number;
 	/** When the runner last sent anything, and how long its last ping took to come back. */
 	lastFrameAt: number;
@@ -107,15 +111,24 @@ export class LinkRegistry {
 		this.statusListeners.push(listener);
 	}
 
-	/** Registers a runner's socket. A newer connection for the same runner replaces the old one. */
-	attach(runnerId: string, socket: RunnerSocket, info: { capabilities: RunnerCapabilities; version: string }): void {
+	/**
+	 * Registers a runner's socket. A newer connection for the same runner replaces the old one: the same process
+	 * reconnecting (the old socket may not have noticed it is dead yet), or one whose old connection went quiet.
+	 * Another process on the same token while the current one still answers is refused instead, with the host that
+	 * holds the link; otherwise the two would take turns replacing each other and neither would stay reachable.
+	 */
+	attach(runnerId: string, socket: RunnerSocket, info: { capabilities: RunnerCapabilities; version: string; instance?: string }): { ok: true } | { ok: false; heldBy: string } {
 		const previous = this.connections.get(runnerId);
+		if (previous && previous.socket !== socket && previous.instance && info.instance && previous.instance !== info.instance && Date.now() - previous.lastFrameAt < ANSWERING_MS) {
+			return { ok: false, heldBy: previous.capabilities.hostname };
+		}
 		if (previous && previous.socket !== socket) {
 			this.failRunner(runnerId, "superseded");
 			previous.socket.close(4009, "superseded by a newer connection");
 		}
 		this.connections.set(runnerId, { runnerId, socket, ...info, connectedAt: Date.now(), lastFrameAt: Date.now(), rttMs: null });
 		if (!previous) for (const l of this.statusListeners) void l(runnerId, true);
+		return { ok: true };
 	}
 
 	/** The runner said something; `rttMs` when it was the answer to a ping. */
