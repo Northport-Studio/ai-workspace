@@ -235,6 +235,9 @@ export const ContainerStatus = z.enum(["creating", "draft", "ready", "done"]);
 export type ContainerStatus = z.infer<typeof ContainerStatus>;
 export const AgentState = z.enum(["idle", "running", "awaiting_input", "error"]);
 export type AgentState = z.infer<typeof AgentState>;
+/** How a project starts: with a spec to review first, or straight to work. */
+export const ContainerFlow = z.enum(["spec", "direct"]);
+export type ContainerFlow = z.infer<typeof ContainerFlow>;
 
 export const ContainerPr = z.object({ number: z.number().int(), url: z.string(), state: z.enum(["open", "closed", "merged"]) });
 
@@ -268,6 +271,7 @@ export const Container = z
 		slug: z.string(),
 		title: z.string(),
 		instructions: z.string(),
+		flow: ContainerFlow,
 		status: ContainerStatus,
 		agentState: AgentState,
 		error: z.string().nullable(),
@@ -299,6 +303,8 @@ export const CreateContainerBody = z
 	.object({
 		/** What to build. The title is its first sentence unless one is given. */
 		instructions: z.string().trim().min(1).max(20_000),
+		/** `direct` skips the spec: the agent starts working as soon as the project is set up. */
+		flow: ContainerFlow.default("spec"),
 		title: z.string().trim().min(1).max(80).optional(),
 		blockIds: z.array(z.string()).max(100).default([]),
 		repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).max(20).default([]),

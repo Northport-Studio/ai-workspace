@@ -170,6 +170,7 @@
 		}
 		const container = await containers.create({
 			instructions: instructions.trim(),
+			flow: "spec",
 			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
 			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
 			repos: Object.entries(picked)

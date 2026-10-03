@@ -69,6 +69,8 @@ export const container = pgTable(
 		slug: text("slug").notNull(),
 		title: text("title").notNull(),
 		instructions: text("instructions").notNull(),
+		/** `spec`: the agent writes spec.md and waits for Start working. `direct`: it starts working as soon as the project is set up. */
+		flow: text("flow", { enum: ["spec", "direct"] }).notNull().default("spec"),
 		status: text("status", { enum: ["creating", "draft", "ready", "done"] }).notNull().default("creating"),
 		agentState: text("agent_state", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
 		error: text("error"),
