@@ -54,7 +54,7 @@ export function registerBucketRoutes(v1: App, deps: AppDeps): void {
 			region: manage ? row.region : null,
 			bucket: manage ? row.bucket : null,
 			accessKeyId: manage ? row.accessKeyId : null,
-			hasSecret: row.source === "env" ? true : manage ? !!(await secrets.get(where.scope, where.owner, where.name)) : false,
+			hasSecret: manage ? !!(await secrets.get(where.scope, where.owner, where.name)) : false,
 			workspaces: manage ? await workspacesOn(deps, row.id) : null,
 		};
 	};
@@ -81,7 +81,6 @@ export function registerBucketRoutes(v1: App, deps: AppDeps): void {
 	};
 
 	const update = async (row: BucketRow, body: z.infer<typeof UpdateStorageBucketBody>) => {
-		if (row.source === "env" && (body.accessKeyId || body.secretAccessKey)) throw new RequestError(400, "invalid_request", "This bucket's keys come from S3_* in the environment.");
 		if (body.isDefault) await clearDefault(row.scope, row.orgId);
 		const [next] = await db
 			.update(storageBucket)
@@ -96,7 +95,6 @@ export function registerBucketRoutes(v1: App, deps: AppDeps): void {
 	};
 
 	const remove = async (row: BucketRow) => {
-		if (row.source === "env") throw new RequestError(409, "bucket_from_env", "This bucket comes from S3_* in the environment; remove it there.");
 		if ((await workspacesOn(deps, row.id)) > 0) throw new RequestError(409, "bucket_in_use", "Workspaces still keep their files here. Move them to another bucket first.");
 		await db.delete(storageBucket).where(eq(storageBucket.id, row.id));
 		const where = bucketSecret(row);

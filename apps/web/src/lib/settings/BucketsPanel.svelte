@@ -18,7 +18,7 @@
 	const ENDPOINT: Record<string, string> = { r2: "https://<account-id>.r2.cloudflarestorage.com", s3: "Leave empty for AWS", gcs: "Leave empty for https://storage.googleapis.com (HMAC keys)", s3c: "https://s3.example.com" };
 
 	const meta = (b: StorageBucket) =>
-		[PROVIDER_LABEL[b.provider], b.bucket, b.scope === "instance" && kind === "org" ? "provided by this instance" : null, b.source === "env" ? "from S3_* in the environment" : null, b.workspaces !== null ? `${b.workspaces} ${b.workspaces === 1 ? "workspace" : "workspaces"}` : null, !b.acceptsNew ? "takes no new workspaces" : null]
+		[PROVIDER_LABEL[b.provider], b.bucket, b.scope === "instance" && kind === "org" ? "provided by this instance" : null, b.workspaces !== null ? `${b.workspaces} ${b.workspaces === 1 ? "workspace" : "workspaces"}` : null, !b.acceptsNew ? "takes no new workspaces" : null]
 			.filter(Boolean)
 			.join(" · ");
 
@@ -41,7 +41,7 @@
 	{#if !buckets.loaded}
 		<Skeleton width={240} />
 	{:else if buckets.buckets.length === 0}
-		<EmptyState title="No buckets in the registry yet">{kind === "instance" ? "Set S3_* in the environment, or add one here." : "Add one, or use the instance's bucket."}</EmptyState>
+		<EmptyState title="No buckets in the registry yet">{kind === "instance" ? "Add a bucket for workspace files. S3_* in the environment is only for account content (avatars, org images)." : "Add one, or use the instance's bucket."}</EmptyState>
 	{:else}
 		<div class="flex flex-col gap-[6px]">
 			{#each buckets.buckets as b (b.id)}
@@ -54,7 +54,7 @@
 								{#if !b.isDefault && b.acceptsNew}<Button variant="ghost" size="xs" disabled={buckets.busy !== null} onclick={() => act(buckets.update(b, { isDefault: true }), `New workspaces go to ${b.name}`)}>Make default</Button>{/if}
 								<Button variant="ghost" size="xs" disabled={buckets.busy !== null} onclick={() => act(buckets.update(b, { acceptsNew: !b.acceptsNew }), b.acceptsNew ? `${b.name} takes no new workspaces` : `${b.name} takes new workspaces`)}>{b.acceptsNew ? "Stop new workspaces" : "Take new workspaces"}</Button>
 								<Button variant="ghost" size="xs" disabled={buckets.busy !== null} onclick={() => void buckets.test(b)}>Test</Button>
-								{#if b.source !== "env"}<Button variant="ghost" size="xs" class="text-red-text" disabled={buckets.busy !== null || (b.workspaces ?? 0) > 0} onclick={() => (removing = b)}>Remove</Button>{/if}
+								<Button variant="ghost" size="xs" class="text-red-text" disabled={buckets.busy !== null || (b.workspaces ?? 0) > 0} onclick={() => (removing = b)}>Remove</Button>
 							{/if}
 						{/snippet}
 					</SettingsListRow>

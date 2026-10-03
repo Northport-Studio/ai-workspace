@@ -125,7 +125,7 @@ export const StorageBucket = z
 		provider: StorageProvider,
 		isDefault: z.boolean(),
 		acceptsNew: z.boolean(),
-		/** `env`: the host's bucket from S3_* (managed in the environment, not here). */
+		/** `env`: legacy, never returned after boot (S3_* is account content only). */
 		source: z.enum(["env", "legacy", "added"]),
 		endpoint: z.string().nullable(),
 		region: z.string().nullable(),

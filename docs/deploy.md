@@ -107,7 +107,7 @@ a secret environment variable. It wins over the file.
 | `TRUST_PROXY` | behind a proxy | use `X-Forwarded-For` for rate limits |
 | `REQUIRE_EMAIL_VERIFICATION` | no | refuse unverified accounts (only useful once email is delivered) |
 | `ADMIN_EMAILS` | no | accounts that may register official runners |
-| `S3_*` | no | the platform bucket; organizations can configure their own |
+| `S3_*` | no | the bucket for account content (avatars, org images); not used for workspace files |
 | `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |
 | `RUNNER_DIST_DIR` | no | compiled runner archives to serve; `dist/runner` in a checkout, `/app/dist/runner` in the image |
 
@@ -154,8 +154,10 @@ created).
 
 ## Storage
 
-Set the `S3_*` variables for a platform bucket, or let each organization
-enter its own under Settings → Storage & git (R2, S3 or GCS). With no bucket
+Workspace files go to buckets that instance admins add on `/admin/storage`, or
+that each organization enters under Settings → Storage & git (R2, S3 or GCS).
+The `S3_*` variables configure a separate bucket for account content only
+(avatars, org images). With no bucket
 at all Yard still works, but a workspace then lives only on its runner:
 nothing is backed up, and while that runner is offline nothing of it can be
 shown or moved.
@@ -171,13 +173,18 @@ What a bucket changes when a runner goes offline:
 ### Several buckets, and moving a workspace between them
 
 Buckets are a registry. Instance admins add the host's buckets on
-`/admin/storage` (the `S3_*` bucket is imported there at boot as the
-default); org admins add their own under Settings → Storage & git and pick
+`/admin/storage`; org admins add their own under Settings → Storage & git and pick
 the default for new workspaces. A workspace is pinned to the bucket it was
 made in (the New workspace dialog offers a choice when there are several)
 and stays there: adding or changing buckets never moves existing
 workspaces. At the first boot after this change every existing workspace is
 pinned to the bucket that holds its files.
+
+**Upgrading.** A bucket that an earlier version imported from `S3_*` is removed
+from the registry at boot. Its workspaces are re-pinned to the admin default
+bucket and re-synced from their runner; the old objects stay in the `S3_*`
+bucket and are not migrated. To keep using that bucket for workspaces, add it
+on `/admin/storage` before upgrading and move the workspaces to it.
 
 To move one, an org admin opens Workspace settings → General → Storage and
 picks another bucket. The API copies the files through signed URLs, pauses
