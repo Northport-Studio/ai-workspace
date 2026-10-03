@@ -103,6 +103,8 @@ export const FeedbackBody = z
 		chatId: z.string().optional(),
 		/** The agent message whose action this answers. */
 		messageId: z.string().optional(),
+		/** Where it was sent from (the Feedback button). */
+		context: FeedbackContext.optional(),
 	})
 	.meta({ id: "FeedbackBody" });
 export const Feedback = z

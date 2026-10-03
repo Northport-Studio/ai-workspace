@@ -72,6 +72,13 @@ environment. Those checks are written out under "Needs a manual check" in
   buckets.* Open: deleting the old copy after a move (kept for now),
   choosing the bucket nearest the runner, and whether objects should be
   copied by the runner instead of through the API.
+- **A feedback button** — in the organization's header (and sidebar) and
+  the workspace header: Idea, Problem or Other, a title and details, sent
+  with the page (no query string), the org and workspace when the sender
+  belongs to them, the app version and the window size; admins read it on
+  `/admin/feedback` and mark it seen or done. Open: the request was cut off
+  after "allows me to" — attaching a screenshot and seeing one's own
+  feedback and its status are the likely next asks.
 - **Agent accounts by API key** — a person can add an Anthropic, OpenAI or
   Cursor key instead of signing a CLI in; it is sealed like a sign-in and
   reaches the CLI through its environment for one turn. Per person for now.
@@ -91,23 +98,6 @@ environment. Those checks are written out under "Needs a manual check" in
 Asked for by the product owner on 2026-10-03. Each entry says what it is,
 why, a design sketch, what it needs first, and what is still open. Ideas
 taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
-
-#### A feedback button in the top bar
-
-- **What:** a **Feedback** button in the org header and the workspace
-  header. It opens the feedback form from anywhere: kind (idea, problem,
-  other), title, details.
-- **Why:** today feedback can only be sent from an agent's "suggest this"
-  card in chat.
-- **Design:** the existing `POST /v1/feedback` (rate limit, workspace check,
-  `FEEDBACK_WEBHOOK_URL` forwarding) gains a `context` object: the page path
-  without its query string, the org, workspace and project ids, the app
-  version, the viewport. A stateless `FeedbackDialog` in
-  `packages/shared/ui` (on /design-system), its state in a `*.svelte.ts`
-  module. Admins read it in /admin → Feedback.
-- **Open:** the request was cut off after "allows me to". The obvious
-  version is above. Likely extras to ask about: attach a screenshot of the
-  page, see my earlier feedback and its status, or talk to the team.
 
 #### Hosters, separate from runners
 

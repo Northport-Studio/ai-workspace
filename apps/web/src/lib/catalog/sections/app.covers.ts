@@ -13,7 +13,7 @@ export const covers = [
 	"Composer",
 	"ConnectionCard",
 	"ContextChips",
-	"FeatureCard",
+	"FeatureCard", "FeedbackDialog",
 	"FooterBar",
 	"FooterButton",
 	"GitPanelRow",

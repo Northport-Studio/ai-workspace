@@ -1,6 +1,8 @@
 <script lang="ts">
 	import {
 		AgentAccountRow,
+		FeedbackDialog,
+		type FeedbackKind,
 		AgentAddPanel,
 		AgentLoginPanel,
 		ConnectionCard,
@@ -66,6 +68,8 @@
 
 	// SidebarToggle
 	let leftOpen = $state(true);
+	let feedbackOpen = $state(false);
+	let feedbackDraft = $state<{ kind: FeedbackKind; title: string; body: string }>({ kind: "bug", title: "The canvas jumps when I paste", body: "" });
 	let rightOpen = $state(true);
 	// AppHeader
 	let headerEvent = $state("—");
@@ -906,6 +910,13 @@
 		homeHref="#MarketingNav"
 	/>
 	<MarketingNav links={[{ label: "Product", href: "#product" }, { label: "Docs", href: "#docs" }]} signInHref="#MarketingNav" startHref="#MarketingNav" homeHref="#MarketingNav" signedIn />
+</Demo>
+
+<Demo name="FeedbackDialog" note="the header's Feedback button: kind, title, details, the page it is sent from">
+	<Button variant="outline" onclick={() => (feedbackOpen = true)}>Open feedback</Button>
+	{#if feedbackOpen}
+		<FeedbackDialog {...feedbackDraft} page="/northport/w/asset-library" onchange={(v) => (feedbackDraft = { ...feedbackDraft, ...v })} onsubmit={() => (feedbackOpen = false)} onclose={() => (feedbackOpen = false)} />
+	{/if}
 </Demo>
 
 <Demo name="FeatureCard" note="numbered “how it works” card" surface="deep" column>

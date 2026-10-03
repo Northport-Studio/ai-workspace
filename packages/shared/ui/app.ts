@@ -12,6 +12,7 @@ export { default as ChatTabs, type ChatTab } from "./app/ChatTabs.svelte";
 export { default as Composer, type ComposerAttachment, type QueuedMessage } from "./app/Composer.svelte";
 export { default as ConnectionCard } from "./app/ConnectionCard.svelte";
 export { default as ContextChips, type ContextChip } from "./app/ContextChips.svelte";
+export { default as FeedbackDialog, type FeedbackKind } from "./app/FeedbackDialog.svelte";
 export { default as FeatureCard } from "./app/FeatureCard.svelte";
 export { default as FooterBar } from "./app/FooterBar.svelte";
 export { default as FooterButton } from "./app/FooterButton.svelte";

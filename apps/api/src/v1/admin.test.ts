@@ -124,4 +124,24 @@ describe("the admin panel", () => {
 		const events = (await (await alex.get("/v1/admin/audit")).json()) as { events: { action: string }[] };
 		expect(events.events.map((e) => e.action)).toEqual(["email.test", "admin.claimed"]);
 	});
+
+	test("feedback keeps the page and only the ids its sender may see; admins mark it seen and done", async () => {
+		t = await createTestApp();
+		const alex = await t.signUp("alex@northport.dev");
+		const mallory = await t.signUp("mallory@elsewhere.dev");
+		await alex.post("/v1/admin/claim", { code: await codeFor(alex) });
+		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
+		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "w", name: "W", status: "ready", createdBy: alex.id }).returning();
+		const sent = await mallory.post("/v1/feedback", { kind: "bug", title: "It broke", context: { path: "/northport/w/w?settings=1", orgId, workspaceId: ws!.id, viewport: { w: 390, h: 844 }, appVersion: "1.2.3" } });
+		expect(sent.status).toBe(200);
+		await alex.post("/v1/feedback", { kind: "feature", title: "Dark mode", context: { path: "/northport", orgId, workspaceId: ws!.id } });
+		const list = (await (await alex.get("/v1/admin/feedback")).json()) as { feedback: { id: string; title: string; status: string; workspaceId: string | null; context: Record<string, unknown> | null }[] };
+		const fromMallory = list.feedback.find((f) => f.title === "It broke")!;
+		expect(fromMallory.context).toEqual({ path: "/northport/w/w", viewport: { w: 390, h: 844 }, appVersion: "1.2.3" });
+		expect(fromMallory.workspaceId).toBeNull();
+		const fromAlex = list.feedback.find((f) => f.title === "Dark mode")!;
+		expect(fromAlex.context).toMatchObject({ orgId, workspaceId: ws!.id });
+		expect(fromAlex.status).toBe("new");
+		expect((await (await alex.patch(`/v1/admin/feedback/${fromAlex.id}`, { status: "done" })).json()) as object).toEqual({ id: fromAlex.id, status: "done" });
+	});
 });

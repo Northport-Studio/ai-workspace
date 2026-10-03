@@ -1,8 +1,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { Feedback, FeedbackBody } from "@yard/shared/contract";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { chat, chatMessage, feedback, user } from "../db/schema/index.ts";
+import { chat, chatMessage, feedback, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
@@ -13,7 +13,8 @@ const send = createRoute({ method: "post", path: "/feedback", tags, summary: "Se
 const list = createRoute({ method: "get", path: "/admin/feedback", tags, summary: "Everything people sent (instance admins)", responses: { 200: jsonRes(z.object({ feedback: z.array(Feedback) })), ...errorResponses } });
 
 /**
- * Feedback from inside the app, mostly from an agent's "suggest this" card.
+ * Feedback from inside the app: the Feedback button in the headers, and an
+ * agent's "suggest this" card.
  * Stored here for instance admins, and forwarded to FEEDBACK_WEBHOOK_URL
  * when that is set (a Slack or Discord incoming webhook, or anything that
  * takes a JSON POST).
@@ -38,7 +39,17 @@ export function registerFeedbackRoutes(v1: App, deps: AppDeps): void {
 			const [row] = await db.select({ id: chatMessage.id, chatId: chatMessage.chatId, meta: chatMessage.meta }).from(chatMessage).where(eq(chatMessage.id, body.messageId));
 			if (row?.chatId === chatId) messageId = row.id;
 		}
-		const [row] = await db.insert(feedback).values({ userId: auth.user.id, kind: body.kind, title: body.title, body: body.body, workspaceId, chatId, messageId }).returning();
+		// The page and the screen size are kept as sent; ids only when the sender belongs where they point.
+		let context: typeof feedback.$inferInsert.context = null;
+		if (body.context) {
+			const { orgId, workspaceId: ctxWs, containerId, ...rest } = body.context;
+			const path = rest.path?.split(/[?#]/)[0];
+			const ws = ctxWs && (await workspaceAccess(db, auth.user.id, ctxWs)) ? ctxWs : undefined;
+			const inOrg = orgId ? (await db.select({ id: orgMember.orgId }).from(orgMember).where(and(eq(orgMember.orgId, orgId), eq(orgMember.userId, auth.user.id))))[0] : undefined;
+			context = { ...rest, ...(path ? { path } : {}), ...(inOrg ? { orgId } : {}), ...(ws ? { workspaceId: ws, ...(containerId ? { containerId } : {}) } : {}) };
+			if (!workspaceId && ws) workspaceId = ws;
+		}
+		const [row] = await db.insert(feedback).values({ userId: auth.user.id, kind: body.kind, title: body.title, body: body.body, workspaceId, chatId, messageId, context }).returning();
 		if (messageId) {
 			// The card then shows "sent" for everyone looking at that message, after a reload too.
 			const [message] = await db.select({ meta: chatMessage.meta }).from(chatMessage).where(eq(chatMessage.id, messageId));

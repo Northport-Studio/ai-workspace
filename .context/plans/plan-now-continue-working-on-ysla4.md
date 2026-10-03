@@ -1,10 +1,10 @@
 ---
 state: implementing
-last_updated: 2026-10-03T21:30:00Z
-last_action: Finished phase 7 (storage bucket registry, pinned workspaces, moves); starting phase 8 (feedback button).
-progress: 39/71
+last_updated: 2026-10-03T22:00:00Z
+last_action: Finished phase 8 (feedback button); starting phase 9 (the yard CLI beyond runners).
+progress: 42/71
 phases: 13
-current_phase: 8
+current_phase: 9
 auto_continue: true
 ---
 

@@ -19709,6 +19709,18 @@ export interface components {
             workspaceId?: string;
             chatId?: string;
             messageId?: string;
+            context?: components["schemas"]["FeedbackContext"];
+        };
+        FeedbackContext: {
+            path?: string;
+            orgId?: string;
+            workspaceId?: string;
+            containerId?: string;
+            appVersion?: string;
+            viewport?: {
+                w: number;
+                h: number;
+            };
         };
         Feedback: {
             id: string;
@@ -19725,20 +19737,9 @@ export interface components {
             messageId: string | null;
             /** @enum {string} */
             status: "new" | "seen" | "done";
-            context: components["schemas"]["FeedbackContext"];
+            context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
             createdAt: string;
         };
-        FeedbackContext: {
-            path?: string;
-            orgId?: string;
-            workspaceId?: string;
-            containerId?: string;
-            appVersion?: string;
-            viewport?: {
-                w: number;
-                h: number;
-            };
-        } | null;
         TotpSetup: {
             secret: string;
             otpauthUrl: string;

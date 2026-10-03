@@ -21,6 +21,7 @@
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
 	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
 	import NotificationsMenu from "#lib/workspace/NotificationsMenu.svelte";
+	import FeedbackButton from "#lib/feedback/FeedbackButton.svelte";
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
@@ -213,7 +214,7 @@
 			>
 				{#snippet center()}<div class="hidden items-center gap-[6px] min-[560px]:flex"><StageTracker stages={STAGES} current={stage} /></div>{/snippet}
 				{#snippet presence()}<span data-presence><AvatarStack people={session!.everyone} /></span>{/snippet}
-				{#snippet actions()}<NotificationsMenu />{/snippet}
+				{#snippet actions()}<FeedbackButton where={{ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id }} /><NotificationsMenu />{/snippet}
 				{#snippet orgSwitcher()}
 					<span class="flex min-w-0 flex-[0_1_auto]" data-nav-switcher="org">
 						<NavSwitcher

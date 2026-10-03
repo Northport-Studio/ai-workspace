@@ -74,7 +74,7 @@ export class AdminState {
 	loadUsers = () => this.#try(async () => void (this.users = (await unwrap(api.GET("/v1/admin/users", { params: { query: this.query.trim() ? { q: this.query.trim() } : {} } }))).users));
 	loadRunners = () => this.#try(async () => void (this.runners = (await unwrap(api.GET("/v1/admin/runners"))).runners));
 	loadUsage = () => this.#try(async () => void (this.usage = (await unwrap(api.GET("/v1/admin/usage/ai", { params: { query: { groupBy: this.usageGroup, days: this.usageDays } } }))).rows));
-	loadFeedback = () => this.#try(async () => void (this.feedback = (await unwrap(api.GET("/v1/admin/feedback"))).feedback));
+	loadFeedback = () => this.#try(async () => void (this.feedback = (await unwrap(api.GET("/v1/admin/feedback"))).feedback as FeedbackItem[]));
 	loadEmail = () => this.#try(async () => void (this.email = await unwrap(api.GET("/v1/admin/email"))));
 	loadAudit = () => this.#try(async () => void (this.audit = (await unwrap(api.GET("/v1/admin/audit"))).events));
 	loadSystem = () => this.#try(async () => void (this.system = await unwrap(api.GET("/v1/admin/system"))));

@@ -3,6 +3,7 @@
 	import { MediaQuery } from "svelte/reactivity";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
+	import FeedbackButton from "#lib/feedback/FeedbackButton.svelte";
 	import { Avatar, Banner, Button, Logo, Menu, MenuDivider, MenuItem, NavRow, OrgSwitcher, Spinner, UserBadge } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
@@ -112,6 +113,7 @@
 				<div class="flex items-center gap-[8px]">
 					<div class="min-w-0 max-w-[240px] flex-1">{@render switcher()}</div>
 					<div class="flex-1"></div>
+					<FeedbackButton where={{ orgId: org.org?.id }} />
 					{#if auth.user}
 						<button
 							bind:this={userAnchor}
@@ -143,6 +145,7 @@
 					{/each}
 				</nav>
 				<div class="flex-1"></div>
+				<FeedbackButton variant="row" where={{ orgId: org.org?.id }} />
 				{#if auth.user}
 					<div bind:this={userAnchor}>
 						<UserBadge name={auth.user.name} role={roleLabel} seed={auth.user.id} onclick={() => (userMenuOpen = !userMenuOpen)} />
