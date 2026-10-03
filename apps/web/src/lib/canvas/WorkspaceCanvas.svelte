@@ -8,6 +8,7 @@
 		DropGhost,
 		EdgeLayer,
 		Marquee,
+		CommentThread,
 		Menu,
 		MenuDivider,
 		MenuItem,
@@ -27,6 +28,7 @@
 	} from "@yard/shared/ui";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
 	import CanvasBlock from "./CanvasBlock.svelte";
+	import { relativeTime } from "#lib/workspace/time.ts";
 	import { EXPAND_MIN, type CanvasState } from "./canvas.svelte.ts";
 	import ExpandOverlay from "./ExpandOverlay.svelte";
 	import { canvasGestures, GROUP_KEYS, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
@@ -422,6 +424,43 @@
 		<MenuItem onselect={() => add("repo")}><span data-add="repo">Repository</span></MenuItem>
 		<MenuItem onselect={() => add("group")}><span data-add="group">Group</span></MenuItem>
 	</Menu>
+{/if}
+
+{#if canvas.comments.open}
+	{@const open = canvas.comments.open}
+	{@const threads = canvas.comments.threadsOfBlock(open.blockId)}
+	{@const mine = canvas.host.user.id}
+	<Popover anchor={open.anchor} placement="bottom-end" width={340} label="Comments" onclose={() => (canvas.comments.open = null)}>
+		<div class="flex max-h-[60vh] flex-col gap-[16px] overflow-y-auto p-[12px]" data-comments-for={open.blockId}>
+			{#each threads as thread (thread.id)}
+				<CommentThread
+					comments={thread.comments.filter((c) => !c.deleted).map((c) => ({ id: c.id, author: c.author?.name ?? "Someone who left", when: relativeTime(c.createdAt), body: c.body, edited: !!c.editedAt, removable: c.author?.id === mine }))}
+					resolved={thread.resolved}
+					resolvedBy={thread.resolvedBy?.name}
+					canWrite={!canvas.readOnly}
+					draft={canvas.comments.drafts[thread.id] ?? ""}
+					busy={canvas.comments.busy?.endsWith(thread.id) ?? false}
+					ondraft={(text) => (canvas.comments.drafts = { ...canvas.comments.drafts, [thread.id]: text })}
+					onreply={() => void canvas.comments.reply(thread.id)}
+					onresolve={(resolved) => void canvas.comments.setResolved(thread.id, resolved)}
+					ondelete={(id) => void canvas.comments.remove(id)}
+				/>
+			{/each}
+			{#if !canvas.readOnly}
+				<CommentThread
+					comments={[]}
+					canWrite
+					draft={canvas.comments.drafts[`new:${open.blockId}`] ?? ""}
+					busy={canvas.comments.busy === `start:new:${open.blockId}`}
+					ondraft={(text) => (canvas.comments.drafts = { ...canvas.comments.drafts, [`new:${open.blockId}`]: text })}
+					onreply={() => void canvas.comments.startThread({ kind: "block", blockId: open.blockId }, `new:${open.blockId}`)}
+				/>
+			{:else if threads.length === 0}
+				<span class="text-[12.5px] text-fg-4">No comments on this block.</span>
+			{/if}
+			{#if canvas.comments.error}<span class="text-[12px] text-red-text" role="alert">{canvas.comments.error}</span>{/if}
+		</div>
+	</Popover>
 {/if}
 
 {#if canvas.blockMenu}

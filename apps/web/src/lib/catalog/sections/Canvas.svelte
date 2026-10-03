@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CommentBadge, CommentThread } from "@yard/shared/ui";
 	import {
 		BlockActionBar,
 		BlockFrame,
@@ -183,6 +184,7 @@
 	const branchMatches = $derived(allBranches.filter((branch) => branch.includes(branchQuery.trim().toLowerCase())).sort((a, b) => Number(b === branchCurrent) - Number(a === branchCurrent)));
 
 	let lastAction = $state("—");
+	let commentDraft = $state("");
 
 	// ── BlockFrame ───────────────────────────────────────────────────────────
 	let frameSelected = $state("fr2");
@@ -374,6 +376,32 @@
 			<LinkBlock title="Pinned: always in the agent's context" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<span class="absolute bottom-0 left-[10px] font-mono text-[11px] text-fg-4">last action: {lastAction} · last resize grip: {lastResize ?? "—"}</span>
+	</div>
+</Demo>
+
+<Demo name="CommentBadge" note="open threads on a block" surface="canvas">
+	<CommentBadge count={1} onclick={() => (lastAction = "comments")} />
+	<CommentBadge count={3} onclick={() => (lastAction = "comments")} />
+</Demo>
+
+<Demo name="CommentThread" note="a thread with an answer box; a resolved one on a passage; a viewer reading" surface="canvas" column>
+	<div class="flex max-w-[360px] flex-col gap-[16px] rounded-[10px] border border-line bg-surface-3 p-[12px]">
+		<CommentThread
+			comments={[
+				{ id: "c1", author: "Alex Kim", when: "12m ago", body: "@hannah can you check the numbers in this table?", removable: true },
+				{ id: "c2", author: "Hannah Lee", when: "3m ago", body: "Checked: the March row was double counted. Fixed in the note.", edited: true },
+			]}
+			canWrite
+			draft={commentDraft}
+			ondraft={(v) => (commentDraft = v)}
+			onreply={() => (commentDraft = "")}
+			onresolve={() => (lastAction = "resolve")}
+			ondelete={() => (lastAction = "delete")}
+		/>
+	</div>
+	<div class="flex max-w-[360px] flex-col gap-[16px] rounded-[10px] border border-line bg-surface-3 p-[12px]">
+		<CommentThread quote="Ship the bulk select on Friday" resolved resolvedBy="Alex Kim" comments={[{ id: "c3", author: "Sam Ortiz", when: "2d ago", body: "Is Friday still right after the review?" }]} canWrite draft="" ondraft={() => {}} onreply={() => {}} onresolve={() => {}} />
+		<CommentThread comments={[{ id: "c4", author: "Hannah Lee", when: "1h ago", body: "Viewers read threads but do not answer." }]} draft="" ondraft={() => {}} onreply={() => {}} />
 	</div>
 </Demo>
 

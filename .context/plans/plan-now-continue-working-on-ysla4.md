@@ -1,10 +1,10 @@
 ---
 state: implementing
-last_updated: 2026-10-04T03:00:00Z
-last_action: Finished phase 11 as far as it can be checked without a browser (116, 117, 119, 120 built; 118 part; 121–126 left planned — see subplan 11-workspace.md); starting phase 12 (comments).
-progress: 60/71
+last_updated: 2026-10-04T05:00:00Z
+last_action: Finished phase 12 (comments on blocks and spec passages; note passages and margin markers left for later); starting phase 13 (scale-out API).
+progress: 66/71
 phases: 13
-current_phase: 12
+current_phase: 13
 auto_continue: true
 ---
 

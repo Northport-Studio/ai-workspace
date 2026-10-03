@@ -43,6 +43,8 @@ export const ServerEventName = z.enum([
 	"conflict.opened",
 	/** A conflict was settled (or replaced by a newer one): the `FileConflict` as it is now. */
 	"conflict.resolved",
+	/** A comment thread was started, answered, edited, resolved or reopened: the `CommentThread` as it is now. */
+	"comment.thread",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 

@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chat, container, fileConflict, githubInstallation, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { chat, comment, commentThread, container, fileConflict, githubInstallation, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
@@ -280,6 +280,14 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/containers/{id}/links/{block}": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/sync-back": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"POST /v1/containers/{id}/discard-edits": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
+	"GET /v1/workspaces/{ws}/comments": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/comments": { policy: "ws.edit", body: { anchor: { kind: "block", blockId: "blk_none" }, body: "Looks good" } },
+	"POST /v1/comment-threads/{id}/comments": { policy: "ws.edit", body: { body: "Agreed" } },
+	"POST /v1/comment-threads/{id}/resolve": { policy: "ws.edit" },
+	"POST /v1/comment-threads/{id}/reopen": { policy: "ws.edit" },
+	// Only the author changes a comment and only the author or a workspace owner deletes it (comments.test.ts): here only strangers are checked.
+	"PATCH /v1/comments/{id}": { policy: "ws.view", body: { body: "Edited" }, skipAllowed: true },
+	"DELETE /v1/comments/{id}": { policy: "ws.view", skipAllowed: true },
 	"GET /v1/workspaces/{ws}/conflicts": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/conflicts/{id}": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/conflicts/{id}/resolve": { policy: "ws.edit", body: { pick: "ours" } },
@@ -339,6 +347,8 @@ beforeAll(async () => {
 	const invite = (await (await owner.post(`/v1/orgs/${org.id}/invites`, { role: "member" })).json()) as { invite: { id: string }; url: string };
 	const account = (await (await people.member.post("/v1/agent-accounts", { provider: "codex" })).json()) as { id: string };
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
+	const [thread] = await db.insert(commentThread).values({ workspaceId: ws!.id, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id }).returning();
+	const [note] = await db.insert(comment).values({ threadId: thread!.id, userId: owner.id, body: "First" }).returning();
 
 	Object.assign(ids, {
 		org: org.id,
@@ -358,6 +368,8 @@ beforeAll(async () => {
 		"id@users": spare.id,
 		"id@buckets": "bkt_none",
 		"id@hosters": "hst_none",
+		"id@comment-threads": thread!.id,
+		"id@comments": note!.id,
 		"id@feedback": "fbk_none",
 		code: "ABCD-EFGH",
 		"id@notifications": ntf!.id,
@@ -443,6 +455,8 @@ describe("authorization matrix", () => {
 	}, 120_000);
 
 	test("marking someone else's notification as read changes nothing", async () => {
+		// The calls above may have notified the member (a reply in a comment thread they are in).
+		await people.member.post("/v1/notifications/read-all");
 		const [fresh] = await t.deps.db.insert(notification).values({ userId: people.member.id, kind: "done", title: "Fresh", body: "", href: "/" }).returning();
 		expect((await people.admin.post(`/v1/notifications/${fresh!.id}/read`)).status).toBe(200);
 		const mine = (await (await people.member.get("/v1/notifications")).json()) as { unread: number };

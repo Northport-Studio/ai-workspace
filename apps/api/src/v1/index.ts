@@ -3,6 +3,7 @@ import type { AppDeps } from "../deps.ts";
 import { registerAdminRoutes } from "./admin.ts";
 import { registerAgentAccountRoutes } from "./agent-accounts.ts";
 import { registerBucketRoutes } from "./buckets.ts";
+import { registerCommentRoutes } from "./comments.ts";
 import { registerHosterRoutes } from "./hosters.ts";
 import { registerApiKeyRoutes } from "./api-keys.ts";
 import { registerCliLoginRoutes } from "./cli-login.ts";
@@ -50,6 +51,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerChatRoutes(v1, deps);
 	registerContainerRoutes(v1, deps);
 	registerConflictRoutes(v1, deps);
+	registerCommentRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
 	registerFeedbackRoutes(v1, deps);
 	registerTwoFactorRoutes(v1, deps);

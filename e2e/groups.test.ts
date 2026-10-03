@@ -205,7 +205,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// Ungroup: the group goes, its blocks are on the canvas from where the group was, and selected.
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.research);
-			expect(await blockActionNames(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI", "Delete", "Rename", "Ungroup", "Pin", "Link to project"]);
+			expect(await blockActionNames(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI", "Delete", "Rename", "Ungroup", "Comment", "Pin", "Link to project"]);
 			const group = await posOf(alex, ids.research);
 			await alex.keyboard.press("Control+Shift+G");
 			for (const page of both()) {
@@ -507,7 +507,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				// The note made here: it asks, and Cancel leaves the workspace alone.
 				const before = await topCount(alex);
 				await pickOn(found);
-				expect(await blockActionNames(actions(found))).toEqual(["Edit", "Ask AI", "Delete", "Take into workspace"]);
+				expect(await blockActionNames(actions(found))).toEqual(["Edit", "Ask AI", "Delete", "Comment", "Take into workspace"]);
 				await blockAction(actions(found), "Take into workspace");
 				const take = dialog(project, 'Take "Agent findings" into the workspace?');
 				await take.waitFor({ timeout: 5000 });
@@ -634,7 +634,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// And it is one: it has a group's actions, takes a name, and the runner stores it as a group from then on.
 			await alex.keyboard.press("Escape");
 			await pick(alex, old);
-			expect(await blockActionNames(byId(alex, old).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI", "Delete", "Rename", "Ungroup", "Pin", "Link to project"]);
+			expect(await blockActionNames(byId(alex, old).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI", "Delete", "Rename", "Ungroup", "Comment", "Pin", "Link to project"]);
 			await blockAction(byId(alex, old).getByRole("toolbar", { name: "Block actions" }), "Rename");
 			await name.waitFor({ timeout: 5000 });
 			await alex.keyboard.type("From an older canvas");

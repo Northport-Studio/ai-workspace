@@ -8,3 +8,4 @@ export * from "./container.ts";
 export * from "./files.ts";
 export * from "./settings.ts";
 export * from "./conflicts.ts";
+export * from "./comments.ts";

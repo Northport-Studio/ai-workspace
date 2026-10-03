@@ -45,6 +45,7 @@ import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
 import { avatarColor, sourceEdgePath, type NotePreviewLine, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type ResizeGrip } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
 import { API_URL } from "#lib/env.ts";
+import { CommentsState } from "#lib/comments/comments.svelte.ts";
 import { FRAME_NOTICE, frameTarget } from "./frame.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
@@ -389,8 +390,14 @@ export class CanvasState {
 	/** Ends what `host.attach` started. */
 	#detach: (() => void) | null = null;
 
+	/** Comment threads on this canvas's blocks. */
+	readonly comments: CommentsState;
+	#stopComments: () => void;
+
 	constructor(host: CanvasHost) {
 		this.host = host;
+		this.comments = new CommentsState(host.workspaceId, host.container);
+		this.#stopComments = this.comments.start();
 		this.#detach = host.attach?.(this) ?? null;
 		this.#stopEffects = $effect.root(() => {
 			this.#wasOffline = host.runnerOffline === true;
@@ -1113,7 +1120,10 @@ export class CanvasState {
 			...(this.canLink && this.#linkable(block) ? [{ id: "link", label: "Link to project", menu: true, overflow: true, expanded: this.projectMenu?.from === "block" && this.projectMenu.ids.includes(block.id) } satisfies BlockAction] : []),
 			...(edit && this.#takeable(block) ? [{ id: "take", label: "Take into workspace", overflow: true } satisfies BlockAction] : []),
 		];
-		const more: BlockAction[] = this.readOnly ? [] : [...this.#pinAction([block]).map((a) => ({ ...a, overflow: true })), ...project, ...unlink];
+		// Viewers read comments; people who can edit write them.
+		const comments = this.comments.threadsOfBlock(block.id).length;
+		const comment: BlockAction[] = !this.readOnly || comments ? [{ id: "comment", label: comments ? `Comments (${comments})` : "Comment", overflow: true }] : [];
+		const more: BlockAction[] = [...comment, ...(this.readOnly ? [] : [...this.#pinAction([block]).map((a) => ({ ...a, overflow: true })), ...project, ...unlink])];
 		switch (block.type) {
 			case "chatlog":
 				return [{ id: "chat", label: "Open chat" }];
@@ -1168,6 +1178,12 @@ export class CanvasState {
 			case "more":
 				this.blockMenu = this.blockMenu?.blockId === blockId || !anchor ? null : { blockId, anchor };
 				return;
+			case "comment": {
+				const at = anchor ?? this.blockMenu?.anchor;
+				this.blockMenu = null;
+				if (at) this.comments.show(blockId, at);
+				return;
+			}
 			case "preview-on":
 			case "preview-off":
 				return this.setPreview(blockId, action === "preview-on");
@@ -2504,6 +2520,7 @@ export class CanvasState {
 	);
 
 	destroy(): void {
+		this.#stopComments();
 		this.#detach?.();
 		this.#detach = null;
 		if (this.#presenceTimer) clearTimeout(this.#presenceTimer);

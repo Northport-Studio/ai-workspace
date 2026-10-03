@@ -9,3 +9,4 @@ export * from "./agent.ts";
 export * from "./conflict.ts";
 export * from "./api-key.ts";
 export * from "./admin.ts";
+export * from "./comment.ts";

@@ -84,6 +84,10 @@ environment. Those checks are written out under "Needs a manual check" in
   system keychain (or a 0600 file); then list workspaces, open a shell in
   one, and pull and push files. See runner.md → Working with workspaces from
   a terminal. *Verify elsewhere: real keychains and a real terminal.*
+- **Comments** — threads on canvas blocks and on passages of a project's
+  spec, live for everyone in the workspace, with `@` mentions and answers
+  notified. Next: passages of notes, and margin markers that follow the
+  text.
 - **Agent accounts by API key** — a person can add an Anthropic, OpenAI or
   Cursor key instead of signing a CLI in; it is sealed like a sign-in and
   reaches the CLI through its environment for one turn. Per person for now.
@@ -206,7 +210,6 @@ what is still open.
   chat and account would give agents their full tool history back.
 - **Spec review** — approve or reject each AI change to the spec.
 - **Chat** — dictation, and renaming and closing chats (one chat per person, with tabs, is step 114).
-- **Comments** on blocks and spec lines.
 - **A closed project's own chat and files, read-only** — today a closed
   project shows a closed state with Reopen; its chat and files are reachable
   again only after reopening.
