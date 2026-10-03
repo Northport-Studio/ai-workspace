@@ -1,20 +1,24 @@
 import { chownSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HostExec } from "../exec.ts";
+import { USER_HOME_DIR } from "../fs/layout.ts";
+import { ensureDir } from "../fs/ops.ts";
 import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
 
 export const containerName = (id: string) => `yard-${id}`;
 
 /** Bumped when the mounts or settings of a box change: a box made with another layout is replaced, not reused. */
-export const BOX_LAYOUT = "3";
+export const BOX_LAYOUT = "4";
 
-/** Where a box sees its workspace home. Never the host's path: nothing inside should look like the machine it runs on. */
+/** The box user's `$HOME`. Never the host's path: nothing inside should look like the machine it runs on. */
 export const boxHome = (spec: Pick<BoxSpec, "user">) => `/home/${spec.user}`;
+/** Where the workspace itself is inside the box: `~/workspace`, apart from the dotfiles tools leave in `$HOME`. */
+export const boxWorkspace = (spec: Pick<BoxSpec, "user">) => `${boxHome(spec)}/workspace`;
 
 /** A host path under the workspace home, as people and agents see it inside the box. Anything else is returned unchanged. */
 export function toBoxPath(spec: Pick<BoxSpec, "user" | "home">, hostPath: string): string {
-	if (hostPath === spec.home) return boxHome(spec);
-	return hostPath.startsWith(`${spec.home}/`) ? boxHome(spec) + hostPath.slice(spec.home.length) : hostPath;
+	if (hostPath === spec.home) return boxWorkspace(spec);
+	return hostPath.startsWith(`${spec.home}/`) ? boxWorkspace(spec) + hostPath.slice(spec.home.length) : hostPath;
 }
 
 /**
@@ -22,10 +26,12 @@ export function toBoxPath(spec: Pick<BoxSpec, "user" | "home">, hostPath: string
  * every capability dropped, cannot gain privileges, and sees only the
  * workspace home and its run directory. The Docker socket is never mounted.
  *
- * The home is mounted twice: at `/home/<user>`, which is `$HOME` and where
- * terminals and agents work, and at the path it has on the host, which the
- * runner uses for its own commands and which keeps the absolute pointers
- * git writes into worktrees valid whichever way they were created.
+ * The workspace home is mounted at `~/workspace` (`/home/<user>/workspace`),
+ * where terminals and agents work, with the user's own `$HOME` around it
+ * (`.yard/userhome` on the host) so tool caches and dotfiles stay out of the
+ * workspace. It is also mounted at the path it has on the host, which the
+ * runner uses for its own commands and which keeps the absolute pointers git
+ * writes into worktrees valid whichever way they were created.
  */
 /** The settings a box is created with and keeps for life: when they change, a stopped box is replaced instead of started again. */
 export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay">) => [spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? ""].join("/");
@@ -62,7 +68,9 @@ export function buildRunArgs(spec: BoxSpec, image: string): string[] {
 		"-w",
 		toBoxPath(spec, spec.workdir),
 		"-v",
-		`${spec.home}:${boxHome(spec)}`,
+		`${join(spec.home, USER_HOME_DIR)}:${boxHome(spec)}`,
+		"-v",
+		`${spec.home}:${boxWorkspace(spec)}`,
 		"-v",
 		`${spec.home}:${spec.home}`,
 		"-v",
@@ -133,6 +141,9 @@ export class DockerDriver implements BoxDriver {
 
 	async ensure(spec: BoxSpec): Promise<void> {
 		this.prepareRunDir(spec);
+		// `$HOME` inside the box. Made through the jail (the home belongs to the workspace user, who could have put a
+		// link where it goes) and given to that user, or Docker would create it as root.
+		ensureDir(spec.home, USER_HOME_DIR, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
 		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}', containerName(spec.id)]);
 		if (state.code === 0) {
 			const [running, layout, shape] = state.stdout.trim().split("|");

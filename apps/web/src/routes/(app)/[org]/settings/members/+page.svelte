@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import type { OrgRole } from "@yard/shared";
-	import { Button, ConfirmDialog, Pill, Select, SettingRow, TextField, type SelectOption } from "@yard/shared/ui";
+	import { Button, ChipListField, ConfirmDialog, Pill, Select, SettingRow, SettingsHeading, TextField, type SelectOption } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { copyText, LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
-	import { getOrgState, type InviteRole, type Member } from "#lib/state/orgs.svelte.ts";
+	import { emailDomain, getOrgState, MAX_EMAIL_DOMAINS, type InviteRole, type Member } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import OneTimeLink from "../../../OneTimeLink.svelte";
 
@@ -41,6 +41,49 @@
 	const canRemove = (m: Member) => orgState.isAdmin && m.userId !== me && m.role !== "owner" && (isOwner || m.role !== "admin");
 
 	const expiry = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
+
+	const domains = $derived(org?.allowedEmailDomains ?? []);
+	let domainDraft = $state("");
+	let domainError = $state<string | null>(null);
+	let domainBusy = $state(false);
+	/** An address that would be refused by the restriction, said before the invite is sent. */
+	const inviteOutside = $derived.by(() => {
+		const at = inviteEmail.trim().toLowerCase().split("@")[1];
+		return at && domains.length > 0 && !domains.includes(at) ? at : null;
+	});
+
+	async function saveDomains(next: string[], message: string): Promise<boolean> {
+		domainBusy = true;
+		const ok = await orgState.setAllowedDomains(next);
+		domainBusy = false;
+		if (ok) toasts.show(message);
+		else domainError = orgState.error ?? "Could not save the domains";
+		return ok;
+	}
+
+	async function addDomain(value: string) {
+		const domain = emailDomain(value);
+		if (!domain) {
+			domainError = "Enter a domain like example.com, without the name in front of the @.";
+			return;
+		}
+		if (domains.includes(domain)) {
+			domainError = `@${domain} is already on the list.`;
+			return;
+		}
+		if (domains.length >= MAX_EMAIL_DOMAINS) {
+			domainError = `At most ${MAX_EMAIL_DOMAINS} domains.`;
+			return;
+		}
+		domainError = null;
+		if (await saveDomains([...domains, domain], domains.length ? `@${domain} can join too` : `Only @${domain} addresses can join now`)) domainDraft = "";
+	}
+
+	async function removeDomain(domain: string) {
+		domainError = null;
+		const rest = domains.filter((d) => d !== domain);
+		await saveDomains(rest, rest.length ? `Removed @${domain}` : "Anyone you invite can join again");
+	}
 
 	async function setRole(member: Member, role: OrgRole) {
 		if (await orgState.setRole(member.userId, role)) toasts.show(`${member.name} is now ${role === "member" ? "a" : "an"} ${ROLE_LABEL[role]}`);
@@ -146,7 +189,17 @@
 
 			<div class="flex flex-col gap-[12px] rounded-[12px] border border-line bg-surface-2 p-[14px]">
 				<form class="flex items-start gap-[8px]" onsubmit={invite}>
-					<TextField class="min-w-0 flex-1" type="email" name="invite-email" autocomplete="off" placeholder="name@company.com" error={inviteError} value={inviteEmail} oninput={(v) => (inviteEmail = v)} />
+					<TextField
+						class="min-w-0 flex-1"
+						type="email"
+						name="invite-email"
+						autocomplete="off"
+						placeholder={domains[0] ? `name@${domains[0]}` : "name@company.com"}
+						error={inviteError}
+						hint={inviteOutside ? `@${inviteOutside} is not an allowed domain, so this invite will be refused.` : undefined}
+						value={inviteEmail}
+						oninput={(v) => ((inviteEmail = v), (inviteError = null))}
+					/>
 					<Select class="flex-none [&>button]:h-[45px]" placeholder="Role" value={inviteRole} options={INVITE_ROLES} onchange={(v) => (inviteRole = v as InviteRole)} />
 					<Button type="submit" class="h-[45px] flex-none" loading={inviting === "email"} disabled={!inviteEmail.trim() || inviting !== null}>Invite</Button>
 				</form>
@@ -157,6 +210,35 @@
 				{#if createdUrl}
 					<OneTimeLink url={createdUrl} ondismiss={() => (createdUrl = null)} />
 				{/if}
+			</div>
+
+			<SettingsHeading
+				title="Who can join"
+				description="Limit invites and invite links to addresses at your own domains. People already in {org.name} stay members either way; the list only decides who can join from now on."
+			/>
+			<div class="flex flex-col gap-[12px] rounded-[12px] border border-line bg-surface-2 p-[14px]" data-allowed-domains>
+				<div class="flex flex-col gap-[3px]">
+					<span class="text-[14px] font-medium">Allowed email domains</span>
+					<span class="text-[12px] leading-[1.5] text-fg-4">
+						{domains.length === 0
+							? "Anyone you invite can join, whatever their address."
+							: `Only addresses at ${domains.map((d) => `@${d}`).join(", ")} can accept an invite or use an invite link.`}
+					</span>
+				</div>
+				<ChipListField
+					name="allowed-domains"
+					label="Allowed email domains"
+					items={domains}
+					prefix="@"
+					placeholder="northport.dev"
+					addLabel="Add domain"
+					value={domainDraft}
+					error={domainError}
+					busy={domainBusy}
+					oninput={(v) => ((domainDraft = v), (domainError = null))}
+					onadd={addDomain}
+					onremove={removeDomain}
+				/>
 			</div>
 
 			<h2 class="m-0 mt-[14px] text-[18px] font-semibold leading-[normal]">Pending invites</h2>

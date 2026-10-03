@@ -34,7 +34,9 @@ describe("docker run arguments", () => {
 	test("only the workspace home and the run dir are mounted, never the Docker socket", () => {
 		const mounts = args.flatMap((a, i) => (a === "-v" ? [args[i + 1]!] : []));
 		expect(mounts).toEqual([
-			"/var/lib/yard/home/yws-1:/home/yws-1",
+			// The user's own $HOME (dotfiles, caches), the workspace inside it, and the workspace at its host path.
+			"/var/lib/yard/home/yws-1/.yard/userhome:/home/yws-1",
+			"/var/lib/yard/home/yws-1:/home/yws-1/workspace",
 			"/var/lib/yard/home/yws-1:/var/lib/yard/home/yws-1",
 			"/var/lib/yard/run/ws-ws_1:/run/yard",
 			"/var/lib/yard/run/ws-ws_1/etc/passwd:/etc/passwd:ro",
@@ -43,10 +45,10 @@ describe("docker run arguments", () => {
 		expect(joined).not.toContain("docker.sock");
 	});
 
-	test("HOME and the working directory are /home/<user>, not the host's path, and the image idles", () => {
-		expect(joined).toContain("-e HOME=/home/yws-1");
-		expect(joined).toContain("-w /home/yws-1 ");
-		expect(toBoxPath(spec, "/var/lib/yard/home/yws-1/repos/app")).toBe("/home/yws-1/repos/app");
+	test("HOME is /home/<user> and the work happens in ~/workspace, not at the host's path; the image idles", () => {
+		expect(joined).toContain("-e HOME=/home/yws-1 ");
+		expect(joined).toContain("-w /home/yws-1/workspace ");
+		expect(toBoxPath(spec, "/var/lib/yard/home/yws-1/repos/app")).toBe("/home/yws-1/workspace/repos/app");
 		// Only the home is translated: a sibling whose name merely starts the same is not inside it.
 		expect(toBoxPath(spec, "/var/lib/yard/home/yws-12/x")).toBe("/var/lib/yard/home/yws-12/x");
 		expect(args.slice(-3)).toEqual(["yard-box:latest", "sleep", "infinity"]);

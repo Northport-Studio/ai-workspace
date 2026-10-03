@@ -1,6 +1,6 @@
-import { createRoute } from "@hono/zod-openapi";
+import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError, sha256Hex } from "@yard/shared";
-import { ChangePasswordBody, Me, Ok, SignInBody, SignUpBody, UpdateProfileBody, UserResponse, VerifyBody } from "@yard/shared/contract";
+import { ChangePasswordBody, Me, Ok, SignInBody, SignUpBody, TwoFactorChallenge, UpdateProfileBody, UserResponse, VerifyBody } from "@yard/shared/contract";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { dummyVerify, hashPassword, verifyPassword } from "../auth/password.ts";
@@ -12,6 +12,7 @@ import { toUser } from "../lib/dto.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { clientIp, requireAuth } from "../middleware/auth.ts";
+import { factorCounts, pendingSignIns, secondFactors } from "./two-factor.ts";
 
 const CODE_TTL_MS = 15 * 60_000;
 const MAX_CODE_ATTEMPTS = 5;
@@ -19,7 +20,7 @@ const MAX_CODE_ATTEMPTS = 5;
 const tags = ["auth"];
 
 const signUp = createRoute({ method: "post", path: "/auth/signup", tags, summary: "Create an account", request: { body: jsonBody(SignUpBody) }, responses: { 200: jsonRes(UserResponse), ...errorResponses } });
-const signIn = createRoute({ method: "post", path: "/auth/signin", tags, summary: "Sign in with email and password", request: { body: jsonBody(SignInBody) }, responses: { 200: jsonRes(UserResponse), ...errorResponses } });
+const signIn = createRoute({ method: "post", path: "/auth/signin", tags, summary: "Sign in with email and password (may ask for a second step)", request: { body: jsonBody(SignInBody) }, responses: { 200: jsonRes(z.union([UserResponse, TwoFactorChallenge])), ...errorResponses } });
 const signOut = createRoute({ method: "post", path: "/auth/signout", tags, summary: "End the current session", responses: { 200: jsonRes(Ok) } });
 const me = createRoute({ method: "get", path: "/auth/me", tags, summary: "The signed-in user and their organizations", responses: { 200: jsonRes(Me), ...errorResponses } });
 const updateMe = createRoute({ method: "patch", path: "/auth/me", tags, summary: "Update the profile", request: { body: jsonBody(UpdateProfileBody) }, responses: { 200: jsonRes(UserResponse), ...errorResponses } });
@@ -81,6 +82,9 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 			throw new RequestError(401, "invalid_credentials", "Email or password is incorrect.");
 		}
 		await limiter.clear(emailKey);
+		// With an authenticator app or a passkey on the account, the password is only the first step.
+		const methods = await secondFactors(deps, row);
+		if (methods) return c.json({ twoFactor: { challengeId: pendingSignIns.issue({ userId: row.id, methods, attempts: 0 }), methods } }, 200);
 		await startSession(c, db, env, row.id);
 		return c.json({ user: toUser(row) }, 200);
 	});
@@ -92,7 +96,7 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(me, async (c) => {
 		const auth = requireAuth(c, { allowUnverified: true });
-		return c.json({ user: toUser(auth.user), orgs: await listUserOrgs(db, auth.user.id), verificationRequired: env.REQUIRE_EMAIL_VERIFICATION }, 200);
+		return c.json({ user: toUser(auth.user, await factorCounts(deps, auth.user.id)), orgs: await listUserOrgs(db, auth.user.id), verificationRequired: env.REQUIRE_EMAIL_VERIFICATION }, 200);
 	});
 
 	v1.openapi(updateMe, async (c) => {

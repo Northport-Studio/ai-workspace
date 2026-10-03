@@ -8,6 +8,15 @@ under your desk.
 A runner **dials out** to the API over one WebSocket. It needs no inbound
 port, no public IP and no TLS certificate.
 
+## The `yard` CLI
+
+The runner is part of one command-line tool, `yard`. Everything about this
+machine hosting workspaces is under `yard runner …`; `yard update` updates
+the tool itself. Later versions add `yard login` and `yard workspace …` for
+working with workspaces from a terminal. Runners installed as `yard-runner`
+keep working: the installer leaves a `yard-runner` link to `yard`, and the
+old commands (`yard-runner start`, …) mean the same as `yard runner start`.
+
 ## What a runner does
 
 - Creates one **POSIX user per workspace** (in one POSIX group per
@@ -51,8 +60,8 @@ to be on the machine.
    ```
 
    The script downloads the newest build from the API, checks its SHA-256,
-   puts `yard-runner` in `~/.yard/bin` (`/usr/local/bin` as root) and runs
-   `yard-runner up`. That asks once how workspaces should run:
+   puts `yard` in `~/.yard/bin` (`/usr/local/bin` as root) and runs
+   `yard runner up`. That asks once how workspaces should run:
 
    ```
    How should this runner run workspaces?
@@ -71,21 +80,21 @@ By hand: download the archive for the platform from the Runners page (or
 from `https://api.example.com/v1/runner/releases`), unpack it and run
 
 ```sh
-./yard-runner up --api https://api.example.com --token <token> --service
+./yard runner up --api https://api.example.com --token <token> --service
 ```
 
 Everything the installer does is a subcommand, so each step can be repeated
 on its own:
 
 ```sh
-yard-runner up --api <url> --token <token> [--mode docker|direct] [--service]   # setup + enroll + start (or install the service)
-yard-runner setup [--rebuild]      # check Docker, build or pull the box image
-yard-runner enroll --api <url> --token <token>
-yard-runner start                  # run in the foreground
-yard-runner service install        # launchd (macOS) or systemd (Linux); `service uninstall` removes it
-yard-runner doctor                 # what this machine offers: docker, GPU, posix mode, box image
-yard-runner status                 # where it is enrolled, and whether a newer build exists
-yard-runner update [--check]       # install the newest build and restart the service
+yard runner up --api <url> --token <token> [--mode docker|direct] [--service]   # setup + enroll + start (or install the service)
+yard runner setup [--rebuild]      # check Docker, build or pull the box image
+yard runner enroll --api <url> --token <token>
+yard runner start                  # run in the foreground
+yard runner service install        # launchd (macOS) or systemd (Linux); `service uninstall` removes it
+yard runner doctor                 # what this machine offers: docker, GPU, posix mode, box image
+yard runner status                 # where it is enrolled, and whether a newer build exists
+yard update [--check]       # install the newest build and restart the service
 ```
 
 Logs: `tail -f ~/.yard/logs/runner.log` on macOS, `journalctl --user -u
@@ -101,11 +110,11 @@ the archive with a browser instead of the script, macOS quarantines it:
 `xattr -d com.apple.quarantine yard-runner` before running it.
 
 **Windows notes.** Boxes are Linux containers under Docker Desktop (WSL 2).
-The build exists and `yard-runner up` runs, but workspaces have not been
+The build exists and `yard runner up` runs, but workspaces have not been
 exercised on Windows yet; running Windows programs for screenshots needs
 Windows containers, which is future work.
 
-**Linux servers.** As root, `yard-runner up` creates one POSIX user per
+**Linux servers.** As root, `yard runner up` creates one POSIX user per
 workspace (`host` mode) and installs a system-wide systemd unit. As an
 ordinary user it behaves like the desktop install. The older checkout-based
 installer (`deploy/install-runner.sh`) and the container install below still
@@ -141,7 +150,7 @@ services:
       - |
         set -e
         # …fetches the Docker CLI and the newest runner build from your API, then:
-        exec yard-runner up
+        exec yard runner up
 ```
 
 What to know about it:
@@ -169,7 +178,7 @@ and `apps/runner/Dockerfile` in this repository) still works the same way.
 
 ### Direct mode (no containers)
 
-`yard-runner up --mode direct` (or answering `2` at the question) runs
+`yard runner up --mode direct` (or answering `2` at the question) runs
 workspaces as ordinary processes on the machine. It is there for machines
 that cannot run Docker, and it is discouraged: the runner prints what it
 gives up and asks you to type `direct` before it continues (`--yes` skips
@@ -188,19 +197,19 @@ the question in scripts).
   signed in there (the macOS keychain, for example) — one more reason to
   prefer Docker, where every sign-in starts from an empty directory.
 
-The choice is saved in `config.json`; `yard-runner up --mode docker`
+The choice is saved in `config.json`; `yard runner up --mode docker`
 switches back.
 
 ### Updating
 
 A runner checks the API it is enrolled with for a newer build when it starts
 and every few hours. When there is one it logs `update_available`,
-`yard-runner status` says so, and the Runners page shows it next to the
+`yard runner status` says so, and the Runners page shows it next to the
 runner. Then:
 
 ```sh
-yard-runner update          # download, verify the SHA-256, swap the executable, restart the service
-yard-runner update --check  # only say whether there is one
+yard update          # download, verify the SHA-256, swap the executable, restart the service
+yard update --check  # only say whether there is one
 ```
 
 Nothing has to be downloaded or unpacked by hand. With
@@ -248,7 +257,11 @@ Ids start at gid 61000 and uid 62000, are recorded in
 
 Inside a box the workspace account always exists (the runner mounts a small
 read-only `passwd` and `group`), so `whoami` prints `yws-…` and `~` is
-`/home/yws-…`: the workspace home, whatever its path on the host. (The home
+`/home/yws-…`, with the workspace itself at `~/workspace`: tools that
+write to `$HOME` (`.bun`, `.npm`, `.config`, shell history) do so next to it,
+not into the workspace. On the host that home is `.yard/userhome` inside the
+workspace directory; it is not part of the canvas history or the storage
+backup. (The home
 is also mounted at its host path, which the runner uses for its own
 commands and which keeps git's absolute worktree pointers valid.) The
 container's hostname is the workspace's slug, and a terminal opened from the
@@ -330,7 +343,7 @@ display name.
 ## GPU and desktop machines
 
 If the machine has an NVIDIA GPU and Docker's `nvidia` runtime
-(`nvidia-container-toolkit`), the runner reports it: `yard-runner doctor`
+(`nvidia-container-toolkit`), the runner reports it: `yard runner doctor`
 lists it under `gpu`. A workspace can then switch **Use GPU** on, and its
 boxes start with `--gpus all`. Changing the setting restarts the workspace's
 boxes.

@@ -13,6 +13,8 @@ export { default as EdgeLayer, sourceEdgePath, type CanvasEdge, type CanvasRect 
 export { default as ExpandShell } from "./canvas/ExpandShell.svelte";
 export { default as FileAttachmentBlock } from "./canvas/FileAttachmentBlock.svelte";
 export { default as FileBlock } from "./canvas/FileBlock.svelte";
+export { default as FilePreview, type FilePreviewKind, type FilePreviewText } from "./canvas/FilePreview.svelte";
+export { default as FilePreviewBlock } from "./canvas/FilePreviewBlock.svelte";
 export { default as HighlightCard, type HighlightKind } from "./canvas/HighlightCard.svelte";
 export { default as HighlightComposer } from "./canvas/HighlightComposer.svelte";
 export { default as ImageBlock } from "./canvas/ImageBlock.svelte";
@@ -23,6 +25,7 @@ export { default as Marquee } from "./canvas/Marquee.svelte";
 export { default as ModeSwitch, type CanvasMode } from "./canvas/ModeSwitch.svelte";
 export { default as NoteAttachment } from "./canvas/NoteAttachment.svelte";
 export { default as NoteBlock, type NotePreviewLine } from "./canvas/NoteBlock.svelte";
+export { default as OrganizeDialog, type OrganizeDistanceChoice, type OrganizePreviewRect } from "./canvas/OrganizeDialog.svelte";
 export { default as PresenceCursor } from "./canvas/PresenceCursor.svelte";
 export { default as ReferenceCard, type ReferenceCardKind } from "./canvas/ReferenceCard.svelte";
 export { default as ReferencePicker, type ReferencePickerItem } from "./canvas/ReferencePicker.svelte";

@@ -4,6 +4,7 @@
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { type CreatedRunner, fileSize, releaseLabel, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
 
 	const org = getOrgState();
 	const runners = new RunnersState(() => org.org?.id);
@@ -12,6 +13,13 @@
 		if (!org.org?.id) return;
 		void runners.loadReleases();
 		return runners.watch();
+	});
+
+	// "seen 2m ago" moves on by itself.
+	let now = $state(Date.now());
+	$effect(() => {
+		const timer = setInterval(() => (now = Date.now()), 30_000);
+		return () => clearInterval(timer);
 	});
 
 	let registerOpen = $state(false);
@@ -44,7 +52,7 @@
 				? "Paste into PowerShell on the machine, with Docker Desktop running. Windows support is experimental."
 				: platform === "compose"
 					? "For Coolify, Portainer or plain docker compose on a Linux host: deploy the compose file below and set these two variables. Workspaces still get one container each."
-					: "On a machine that already has yard-runner. Add --service to keep it running in the background.",
+					: "On a machine that already has the yard CLI. Add --service to keep it running in the background.",
 	);
 	const latest = $derived(runners.releases?.latest ?? null);
 
@@ -118,6 +126,7 @@
 					spec={runnerSpec(runner)}
 					workspaces={runner.workspaceCount}
 					online={runner.online}
+					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
 					notice={org.isAdmin && runner.kind === "org" ? (runnerUpdateNotice(runner, latest?.version) ?? undefined) : undefined}
 				>
 					{#snippet trailing()}
@@ -151,10 +160,10 @@
 				{/each}
 			</div>
 			<p class="font-mono text-[11.5px] text-fg-4">
-				Unpack, then: ./yard-runner up --api &lt;api&gt; --token &lt;token&gt; --service
+				Unpack, then: ./yard runner up --api &lt;api&gt; --token &lt;token&gt; --service
 			</p>
 			<p class="text-[12.5px] text-fg-4">
-				An installed runner updates itself with <span class="font-mono text-[11.5px] text-fg-3">yard-runner update</span>.
+				An installed runner updates itself with <span class="font-mono text-[11.5px] text-fg-3">yard update</span>.
 				{#if runners.releases?.composeFile}
 					To host one as a container (Coolify, docker compose), use
 					<a class="text-accent-text underline-offset-2 hover:underline" href={runners.releases.composeFile} target="_blank" rel="noreferrer">runner-compose.yml</a>.

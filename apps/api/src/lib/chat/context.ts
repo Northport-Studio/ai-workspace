@@ -4,7 +4,7 @@ import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
 
 const NOTE_LIMIT = 6000;
-const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "CONTEXT", container: "CONTAINER", chatlog: "CHAT LOG", setup: "SETUP" };
+const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP" };
 
 export const titleOf = (block: Block): string => {
 	if (block.type === "code") return `${block.path}${block.from ? `:${block.from}-${block.to ?? block.from}` : ""}`;
@@ -30,6 +30,8 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 	const byId = new Map(all.map((b) => [b.id, b]));
 	const whole = selected.length === 0;
 	const wanted = new Set(whole ? all.filter((b) => !b.parent).map((b) => b.id) : selected);
+	// Pinned blocks are part of every request in the workspace, whatever is selected.
+	for (const b of all) if (b.pinned) wanted.add(b.id);
 	// A context brings the blocks inside it.
 	for (const b of all) if (b.parent && wanted.has(b.parent)) wanted.add(b.id);
 
@@ -42,12 +44,12 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 		const noteText = block.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(id))) : null;
 		const title = noteText !== null ? titleFromMarkdown(noteText, "") || titleOf(block) : titleOf(block);
 		if (!whole && !block.parent) out.refs.push({ id, type: block.type, title });
-		const inside = block.parent ? ` (in context “${titleOf(byId.get(block.parent) ?? block)}”)` : "";
+		const inside = (block.parent ? ` (in group “${titleOf(byId.get(block.parent) ?? block)}”)` : "") + (block.pinned ? " (pinned: always relevant)" : "");
 		switch (block.type) {
 			case "note": {
 				const path = noteFilePath(block);
 				out.lines.push(`- ${KIND.note} “${title}” — ${path}${inside}`);
-				if (!whole) {
+				if (!whole || block.pinned) {
 					const text = noteText ?? "";
 					if (text.trim()) out.notes.push({ title, path, text: text.length > NOTE_LIMIT ? `${text.slice(0, NOTE_LIMIT)}\n…(truncated; read the file for the rest)` : text });
 				}

@@ -88,22 +88,8 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 		if (body.slug && body.slug !== scope.org.slug && (RESERVED_SLUGS.has(body.slug) || (await slugTaken(db, body.slug, scope.org.id)))) {
 			throw new RequestError(409, "slug_taken", "That URL is already in use.");
 		}
-		if (body.historyRemote !== undefined && body.historyRemote !== null) {
-			if (body.historyRemote === "") body.historyRemote = null;
-			else {
-				// People paste `github.com/acme/history`; that means https.
-				if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(body.historyRemote)) body.historyRemote = `https://${body.historyRemote}`;
-				let url: URL | null = null;
-				try {
-					url = new URL(body.historyRemote);
-				} catch {
-					// handled below
-				}
-				// Tokens in a URL would be stored in plain text and shown to every admin.
-				const allowed = url && (url.protocol === "https:" || (url.protocol === "file:" && deps.env.NODE_ENV === "test")) && !url.username && !url.password;
-				if (!allowed) throw new RequestError(400, "invalid_remote", "Enter an https:// git URL without credentials in it.");
-			}
-		}
+		// Nothing that can be changed here (an old client sending a field that moved elsewhere): nothing to do.
+		if (Object.keys(body).length === 0) return c.json(toOrg(scope.org, scope.role, await memberCount(db, scope.org.id)), 200);
 		const [row] = await db.update(org).set(body).where(eq(org.id, scope.org.id)).returning();
 		return c.json(toOrg(row ?? scope.org, scope.role, await memberCount(db, scope.org.id)), 200);
 	});

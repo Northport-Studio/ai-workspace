@@ -11,6 +11,10 @@ export class SettingsForm {
 	name = $state("");
 	deleteWorktrees = $state(false);
 	useGpu = $state(false);
+	/** Where every commit of this workspace's history is pushed: an https git remote, or empty for none. */
+	historyRemote = $state("");
+	/** The field was left (or Save pressed): from then on what is wrong with it is said under it. */
+	historyRemoteTouched = $state(false);
 	/** The agent that project agents and chats start with when a person has not picked one. */
 	agentDefaults = $state.raw<AgentDefaults>({ defaultAgent: null, defaultModel: null, defaultEffort: null });
 	catalog = $state.raw<CatalogAgent[]>([]);
@@ -25,6 +29,7 @@ export class SettingsForm {
 		this.name = workspace.name;
 		this.deleteWorktrees = workspace.deleteWorktreesWhenDone;
 		this.useGpu = workspace.useGpu;
+		this.historyRemote = workspace.historyRemote ?? "";
 		this.agentDefaults = { defaultAgent: workspace.defaultAgent, defaultModel: workspace.defaultModel, defaultEffort: workspace.defaultEffort };
 		void loadAgentCatalog().then(
 			(agents) => (this.catalog = agents),
@@ -52,6 +57,30 @@ export class SettingsForm {
 		this.agentDefaults = { ...this.agentDefaults, defaultEffort: value || null };
 	}
 
+	/** The history remote as it is sent: `github.com/acme/history` means https, as people paste it. Null for none. */
+	get historyRemoteValue(): string | null {
+		const value = this.historyRemote.trim();
+		if (!value) return null;
+		return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+	}
+
+	/** Why the history remote cannot be saved as typed; null when it can. The API checks the same and has the last word. */
+	get historyRemoteError(): string | null {
+		const value = this.historyRemoteValue;
+		if (!value) return null;
+		let url: URL;
+		try {
+			url = new URL(value);
+		} catch {
+			return "That is not a web address. Use one like https://github.com/northport/yard-history.git";
+		}
+		if (url.protocol !== "https:") return "Use an https:// address; other ways to reach a git remote are not supported.";
+		if (url.username || url.password) return "Leave the credentials out of the address: everyone who can open these settings would see them.";
+		if (!url.hostname.includes(".") || url.pathname.length < 2) return "Use the address of a git repository, like https://github.com/northport/yard-history.git";
+		if (value.length > 300) return "That address is too long.";
+		return null;
+	}
+
 	/** What differs from the workspace as it is. */
 	get patch(): WorkspacePatch {
 		const workspace = this.session.workspace;
@@ -61,6 +90,8 @@ export class SettingsForm {
 		if (trimmed && trimmed !== workspace.name) patch.name = trimmed;
 		if (this.deleteWorktrees !== workspace.deleteWorktreesWhenDone) patch.deleteWorktreesWhenDone = this.deleteWorktrees;
 		if (this.useGpu !== workspace.useGpu) patch.useGpu = this.useGpu;
+		const remote = this.historyRemoteValue;
+		if (remote !== (workspace.historyRemote ?? null)) patch.historyRemote = remote;
 		const defaults = this.agentDefaults;
 		if (defaults.defaultAgent !== workspace.defaultAgent || defaults.defaultModel !== workspace.defaultModel || defaults.defaultEffort !== workspace.defaultEffort) Object.assign(patch, defaults);
 		return patch;
@@ -73,6 +104,11 @@ export class SettingsForm {
 	/** Saves what changed. Resolves to the workspace as it is afterwards, or null with `error` set. */
 	async save(): Promise<WorkspaceDto | null> {
 		const patch = this.patch;
+		if (patch.historyRemote !== undefined && this.historyRemoteError) {
+			this.historyRemoteTouched = true;
+			this.error = `The history remote cannot be saved: ${this.historyRemoteError}`;
+			return null;
+		}
 		this.saving = true;
 		this.error = null;
 		try {

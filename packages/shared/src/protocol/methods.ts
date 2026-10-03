@@ -115,6 +115,8 @@ export const runnerMethods = {
 	"workspace.stopBoxes": defineMethod(z.object({ workspaceId: z.string(), force: z.boolean().default(false) }), z.object({ stopped: z.number().int(), skipped: z.number().int() })),
 	"box.processes": defineMethod(BoxRef, z.object({ supported: z.boolean(), processes: z.array(z.object({ pid: z.number().int(), user: z.string(), elapsed: z.string(), rssBytes: z.number(), command: z.string() })) })),
 	"box.kill": defineMethod(BoxRef.extend({ pid: z.number().int().min(2) }), OkResult),
+	/** Puts an archived workspace back: provisions it and, when this runner still has its archived home, moves that back in. */
+	"workspace.unarchive": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), z.object({ restored: z.boolean() })),
 	/** Every workspace that has a home on this runner, so the API can tell it which ones have since moved away. */
 	"workspace.list": defineMethod(Empty, z.object({ workspaceIds: z.array(z.string()) })),
 	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable() })),

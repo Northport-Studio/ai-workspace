@@ -8,7 +8,9 @@ import { boxOf, byId, caretToEnd, journey, openCanvas, setRole, TOP, topCount, W
  * A note as a list of blocks: each has a handle to move it by and a menu to
  * change it with, a note holds images and files next to its text, and blocks
  * travel between a note and the canvas. Two people watch the same canvas;
- * the tests are one journey on the seeded brief.
+ * the tests are one journey on the seeded brief. A note is written in the pane
+ * a double-click opens beside the canvas (on the canvas it is only shown):
+ * Alex works there, Hannah watches the note on her canvas.
  */
 let e2e: E2E;
 let alex: Page;
@@ -27,7 +29,20 @@ const both = () => [alex, hannah];
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFUlEQVR4nGP8z8Dwn4EIwESMolGFAGzbAhHVVrBXAAAAAElFTkSuQmCC";
 
 const note = (page: Page) => byId(page, brief);
-const doc = (page: Page) => note(page).locator(".ProseMirror");
+/** The expanded block's pane beside the canvas. */
+const pane = (page: Page) => page.locator("[data-canvas] [data-expand-pane] [role='dialog']");
+/** Where each person's copy of the brief is: Alex's in the pane he writes in, Hannah's on her canvas. */
+const host = (page: Page) => (page === alex ? pane(alex) : note(page));
+const doc = (page: Page) => host(page).locator(".ProseMirror");
+/** The brief as it is drawn on a canvas. */
+const shownDoc = (page: Page) => note(page).locator(".ProseMirror");
+/** Alex opens the brief in the pane beside the canvas (a double-click on it), unless it is open already. */
+async function openPane() {
+	if (await pane(alex).count()) return;
+	await shownDoc(alex).locator("h2").dblclick();
+	await pane(alex).waitFor({ timeout: 5000 });
+	await until("the pane's note is editable", () => doc(alex).getAttribute("contenteditable"), (v) => v === "true");
+}
 /** The blocks of the brief, top to bottom, as short strings: `h2:Bulk select…`, `ul:Delete|Move to folder`, `image:pasted.png`. */
 const outline = (page: Page, root: Locator = doc(page)) =>
 	root.evaluate((el) =>
@@ -52,7 +67,7 @@ const menu = (page: Page) => page.getByRole("menu", { name: "Block options" });
 const loaded = (image: Locator) => image.evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0);
 
 /** The handle of the block `target` is (or is in): it shows beside the block the pointer is over. */
-async function handleOf(page: Page, target: Locator, root: Locator = note(page)): Promise<{ x: number; y: number }> {
+async function handleOf(page: Page, target: Locator, root: Locator = host(page)): Promise<{ x: number; y: number }> {
 	const box = await boxOf(target);
 	const handle = root.locator("[data-block-handle]");
 	const at = { x: box.x + Math.min(box.width / 2, 60), y: box.y + Math.min(box.height / 2, 9) };
@@ -112,6 +127,9 @@ describe("a note is a list of blocks", () => {
 		"a block is dragged above another by its handle, for both people, as one step that undo takes back",
 		journey("notes-reorder", both, async () => {
 			const start = ["h2:Bulk select in the asset", "p:Teams with big libraries", "ul:Delete|Move to folder"];
+			// On the canvas the note has no handles: it is shown there, and written in the pane.
+			expect(await note(alex).locator("[data-block-handle]").count()).toBe(0);
+			await openPane();
 			for (const page of both()) await until("the seeded brief", () => outline(page), same(start));
 
 			// The paragraph goes above the heading.
@@ -119,17 +137,17 @@ describe("a note is a list of blocks", () => {
 			const heading = await boxOf(doc(alex).locator("h2"));
 			await dragTo(alex, grip, { x: heading.x + 80, y: heading.y + 2 }, async () => {
 				// While it is held: a line where it would go, a label under the pointer, the block faded in its old place.
-				expect(await note(alex).locator("[data-drop-line]").count()).toBe(1);
+				expect(await pane(alex).locator("[data-drop-line]").count()).toBe(1);
 				expect(await alex.locator("[data-block-ghost]").innerText()).toContain("Teams with big libraries");
 				expect(await doc(alex).locator("p.block-dragging").count()).toBe(1);
 			});
 			const moved = [start[1]!, start[0]!, start[2]!];
 			for (const page of both()) await until("the paragraph is first", () => outline(page), same(moved));
-			expect(await note(alex).locator("[data-drop-line]").count()).toBe(0);
+			expect(await pane(alex).locator("[data-drop-line]").count()).toBe(0);
 			expect(await alex.locator("[data-block-ghost]").count()).toBe(0);
 
-			// Moving a block puts the note into editing, so its own undo is at hand: one step back, one forward.
-			await until("the note is being edited", () => doc(alex).getAttribute("contenteditable"), (v) => v === "true");
+			// The caret is in the note, so its own undo is at hand: one step back, one forward.
+			await until("the note's editor has focus", () => doc(alex).evaluate((el) => document.activeElement === el), Boolean);
 			await alex.keyboard.press("Control+z");
 			for (const page of both()) await until("undo put it back", () => outline(page), same(start));
 			await alex.keyboard.press("Control+Shift+z");
@@ -153,7 +171,8 @@ describe("a note is a list of blocks", () => {
 			expect(await alex.locator("[data-block-ghost]").count()).toBe(0);
 			await alex.mouse.up();
 			expect(await outline(alex)).toEqual(swapped);
-			await alex.keyboard.press("Escape");
+			// The pane stayed open through it all: Escape gave up the drag only.
+			expect(await pane(alex).count()).toBe(1);
 		}),
 		90_000,
 	);
@@ -161,6 +180,7 @@ describe("a note is a list of blocks", () => {
 	test(
 		"the handle's menu turns a paragraph into a heading and into a list item, and a list item into a to-do",
 		journey("notes-turn-into", both, async () => {
+			await openPane();
 			const paragraph = () => doc(alex).locator("> *", { hasText: "Teams with big libraries" });
 			await openMenu(alex, paragraph());
 			// The block the menu is for is picked out, and the menu says what it is.
@@ -196,14 +216,13 @@ describe("a note is a list of blocks", () => {
 			for (const page of both()) await until("the heading leads", () => outline(page), (o) => o[0]!.startsWith("h2:Bulk select") && o[1]!.startsWith("ul:Teams with"));
 
 			// Markdown shortcuts still work in the same note: "## " at the start of a line makes a heading.
-			await until("the note is being edited", () => doc(alex).getAttribute("contenteditable"), (v) => v === "true");
 			await caretToEnd(alex, doc(alex).locator("h2"));
 			await alex.keyboard.press("Enter");
 			await alex.keyboard.type("### Typed heading");
 			for (const page of both()) await until("the typed heading", () => doc(page).locator("h3").allInnerTexts(), (t) => t.length === 1 && t[0]!.includes("Typed heading"));
 			await alex.keyboard.press("Escape");
-			await until("editing ended", () => doc(alex).getAttribute("contenteditable"), (v) => v === "false");
-			await alex.keyboard.press("Escape");
+			await until("Escape closed the pane", () => pane(alex).count(), (n) => n === 0);
+			expect(await shownDoc(alex).getAttribute("contenteditable")).toBe("false");
 
 			await until("the runner's file has the note as markdown", runnerNotes, (all) => all.some((text) => text.includes("## Bulk select in the asset library\n\n### Typed heading\n\n- Teams with big libraries") && text.includes("- Move to folder\n\n* [ ] Delete")), 15_000);
 		}),
@@ -214,6 +233,7 @@ describe("a note is a list of blocks", () => {
 		"an image attached from the menu and a file dropped on the note are blocks of it, and are still there after a reload",
 		journey("notes-attach", both, async () => {
 			const before = await topCount(alex);
+			await openPane();
 			// From the menu of the first heading: the picture goes right below it.
 			await openMenu(alex, doc(alex).locator("h2"));
 			const chooser = alex.waitForEvent("filechooser");
@@ -240,7 +260,7 @@ describe("a note is a list of blocks", () => {
 					if (document.querySelector("[data-canvas] [role='status']")?.textContent?.includes("Drop to add")) throw new Error("the canvas dropzone shows although the note takes the files");
 					target.dispatchEvent(new DragEvent("drop", init));
 				},
-				{ x: last.x + 40, y: last.y + last.height - 2, selector: `[data-bid="${brief}"]` },
+				{ x: last.x + 40, y: last.y + last.height - 2, selector: "[data-expand-pane]" },
 			);
 			for (const page of both()) await until("the file is the last block", () => outline(page), (o) => o[o.length - 1]!.startsWith("file:export.csv"), 20_000);
 			expect(await doc(hannah).locator("[data-attachment='noteFile']").innerText()).toContain("CSV");
@@ -257,8 +277,8 @@ describe("a note is a list of blocks", () => {
 			const kept = await outline(alex);
 			await alex.reload({ waitUntil: "domcontentloaded" });
 			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
-			await until("the same blocks after a reload", () => outline(alex), same(kept), 20_000);
-			await until("the image still loads", () => loaded(doc(alex).locator("img[alt='attached.png']")), (w) => w > 0, 20_000);
+			await until("the same blocks after a reload", () => outline(alex, shownDoc(alex)), same(kept), 20_000);
+			await until("the image still loads", () => loaded(shownDoc(alex).locator("img[alt='attached.png']")), (w) => w > 0, 20_000);
 		}),
 		120_000,
 	);
@@ -267,6 +287,8 @@ describe("a note is a list of blocks", () => {
 		"an image dragged out of a note becomes a canvas block where it is let go, and dragged back onto the note goes in again",
 		journey("notes-canvas-dnd", both, async () => {
 			const before = await topCount(alex);
+			// Out of the pane, onto the canvas beside it.
+			await openPane();
 			const withImage = await outline(alex);
 			const without = withImage.filter((line) => line !== "image:attached.png");
 			const onCanvas = (page: Page) => page.locator(TOP, { has: page.locator("img[alt='attached.png']") }).filter({ hasNot: page.locator(".ProseMirror") });
@@ -285,6 +307,7 @@ describe("a note is a list of blocks", () => {
 			expect(Math.abs(placed.y - (spot.y - 16))).toBeLessThan(40);
 
 			// One step: undo on the canvas takes the block away and puts the image back where it was in the note.
+			// It was a canvas step, so the keys are the canvas's again (not the note editor's).
 			await alex.keyboard.press("Control+z");
 			for (const page of both()) {
 				await until("undo removed the canvas block", () => onCanvas(page).count(), (n) => n === 0);
@@ -300,7 +323,7 @@ describe("a note is a list of blocks", () => {
 			const block = await boxOf(onCanvas(alex));
 			const todo = await boxOf(doc(alex).locator("ul[data-type='taskList']"));
 			await dragTo(alex, { x: block.x + block.width / 2, y: block.y + 30 }, { x: todo.x + 50, y: todo.y - 3 }, async () => {
-				await until("the drop line in the note", () => note(alex).locator("[data-drop-line]").count(), (n) => n === 1);
+				await until("the drop line in the note", () => pane(alex).locator("[data-drop-line]").count(), (n) => n === 1);
 			});
 			const index = without.findIndex((line) => line.startsWith("todo:"));
 			const inside = [...without.slice(0, index), "image:attached.png", ...without.slice(index)];
@@ -310,7 +333,7 @@ describe("a note is a list of blocks", () => {
 				await until("and shows", () => loaded(doc(page).locator("img[alt='attached.png']")), (w) => w > 0, 20_000);
 			}
 			expect(await topCount(alex)).toBe(before);
-			expect(await note(alex).locator("[data-drop-line]").count()).toBe(0);
+			expect(await pane(alex).locator("[data-drop-line]").count()).toBe(0);
 
 			// Text goes out too: a heading let go on the canvas is a note of its own with that heading in it.
 			const heading = await handleOf(alex, doc(alex).locator("h3"));
@@ -329,24 +352,25 @@ describe("a note is a list of blocks", () => {
 				await until("the heading is back in the brief, under its first heading", () => outline(page), (o) => o[1] === "h3:Typed heading");
 				await until("and its note is gone", () => topCount(page), (n) => n === before);
 			}
-			await alex.keyboard.press("Escape");
 			await until("the runner's file has the image between the lists", runnerNotes, (all) => all.some((text) => /- Move to folder\n\n!\[attached\.png\]\(uploads\/[^)]+\)\n\n- \[ \] Delete/.test(text) && text.includes("## Bulk select in the asset library\n\n### Typed heading")), 15_000);
 		}),
 		120_000,
 	);
 
 	test(
-		"double-clicking a note opens it full size, with the same handles; in a note that is being edited it selects a word",
+		"double-clicking a note opens it in the pane beside the canvas, with the same handles; a second click on the canvas only selects it",
 		journey("notes-expand", both, async () => {
-			const overlay = alex.locator("[data-canvas] [role='dialog']");
+			const overlay = pane(alex);
 			await alex.keyboard.press("Escape");
-			// On the text of a note that is not being edited.
-			await doc(alex).locator("h2").dblclick();
+			if (await overlay.count()) await alex.keyboard.press("Escape");
+			// On the text of a note.
+			await shownDoc(alex).locator("h2").dblclick();
 			await overlay.waitFor({ timeout: 5000 });
 			expect(await overlay.getAttribute("aria-label")).toStartWith("NOTE · Bulk select");
-			expect(await doc(alex).getAttribute("contenteditable")).toBe("false");
+			// Alex's canvas shows it as lines while it is open beside it (one editor per note); Hannah's has the same blocks.
+			expect(await note(alex).locator("[contenteditable='true']").count()).toBe(0);
 			const page = overlay.locator(".ProseMirror");
-			expect(await outline(alex, page)).toEqual(await outline(alex));
+			expect(await outline(alex, page)).toEqual(await outline(hannah));
 
 			// The expanded note has the handles and the menu, and a "+" that adds a block below.
 			await turnInto(alex, page.locator("h3"), "Quote", overlay);
@@ -388,23 +412,25 @@ describe("a note is a list of blocks", () => {
 			await alex.keyboard.press("Escape");
 			await until("Esc closed the note", () => overlay.count(), (n) => n === 0);
 
-			// Click a selected note to edit it in place; from then on a double-click is the text's own.
-			await doc(alex).locator("h2").click();
-			await doc(alex).locator("h2").click();
-			await until("the note is being edited", () => doc(alex).getAttribute("contenteditable"), (v) => v === "true");
-			// The second of those clicks counts as the start of a double-click for a moment; that moment has to pass.
+			// On the canvas a click selects the note and a second click leaves it as it is: no caret, no editing there.
+			await shownDoc(alex).locator("h2").click();
 			await alex.waitForTimeout(700);
-			await doc(alex).locator("p", { hasText: "ADDEDBELOW" }).dblclick({ position: { x: 24, y: 9 } });
-			await until("the word is selected", () => alex.evaluate(() => getSelection()?.toString() ?? ""), (text) => text.trim() === "ADDEDBELOW");
+			await shownDoc(alex).locator("h2").click();
+			await alex.waitForTimeout(300);
+			expect(await shownDoc(alex).getAttribute("contenteditable")).toBe("false");
+			expect(await alex.evaluate(() => document.activeElement?.classList.contains("ProseMirror") ?? false)).toBe(false);
 			expect(await overlay.count()).toBe(0);
-			expect(await doc(alex).getAttribute("contenteditable")).toBe("true");
-			// The label row above the text still expands.
+			// The label row above the text opens it too, and so does Enter.
 			await note(alex).getByText(/^NOTE · /).dblclick();
 			await overlay.waitFor({ timeout: 5000 });
 			await alex.keyboard.press("Escape");
 			await until("closed again", () => overlay.count(), (n) => n === 0);
+			await note(alex).click({ position: { x: 30, y: 12 } });
+			await alex.keyboard.press("Enter");
+			await overlay.waitFor({ timeout: 5000 });
 			await alex.keyboard.press("Escape");
-
+			await until("and closed", () => overlay.count(), (n) => n === 0);
+			await alex.keyboard.press("Escape");
 		}),
 		90_000,
 	);
@@ -427,6 +453,7 @@ describe("a note is a list of blocks", () => {
 			await hannah.mouse.move(title.x + 40, title.y + 8);
 			await hannah.mouse.move(title.x + 44, title.y + 9);
 			// What Alex does next arrives after her hovering had its chance to show a handle.
+			await openPane();
 			await turnInto(alex, doc(alex).locator("blockquote"), "Text");
 			await until("the viewer follows", () => overlay.locator(".ProseMirror blockquote").count(), (n) => n === 0);
 			expect(await hannah.locator("[data-block-handle], [data-block-add], [data-note-attach]").count()).toBe(0);

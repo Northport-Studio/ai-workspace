@@ -45,7 +45,8 @@ const both = () => [alex, hannah];
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
 const selectionBar = (page: Page) => page.locator("[data-canvas]").innerText();
 const editable = (page: Page, id: string) => byId(page, id).locator(".ProseMirror").getAttribute("contenteditable");
-const editorFocused = (page: Page) => page.evaluate(() => document.activeElement?.classList.contains("ProseMirror") ?? false);
+/** The expanded block's pane beside the canvas: where a note is written. */
+const pane = (page: Page) => page.locator("[data-canvas] [data-expand-pane] [role='dialog']");
 const tiles = (page: Page, id: string) => byId(page, id).locator("[data-context-item]").allInnerTexts();
 /** The size a block's frame is held at, as written on it: `auto` while its content decides the height. */
 const frameOf = (page: Page, id: string) => byId(page, id).evaluate((el) => ({ w: (el as HTMLElement).style.width, h: (el as HTMLElement).style.height }));
@@ -184,21 +185,22 @@ describe("the workspace canvas, shared by two people", () => {
 	test(
 		"typing in a note shows for the other person, both ways, with the other's caret",
 		journey("canvas-typing", both, async () => {
-			// One click selects a note; a click on the selected note puts the caret in it. (A double-click opens it full size.)
-			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).click();
-			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).click();
-			await until("alex's note is editable", () => editable(alex, ids.brief), (v) => v === "true");
-			await until("alex's editor has focus", () => editorFocused(alex), Boolean);
-			await caretToEnd(alex, byId(alex, ids.brief).locator(".ProseMirror"));
+			// A note is written in the pane a double-click opens beside the canvas; on the canvas it is only shown.
+			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).dblclick();
+			await pane(alex).waitFor({ timeout: 5000 });
+			expect(await byId(alex, ids.brief).locator("[contenteditable='true']").count()).toBe(0);
+			await caretToEnd(alex, pane(alex).locator(".ProseMirror"));
 			await alex.keyboard.type(" ALEX-WAS-HERE");
 			await until("hannah sees alex's text", () => byId(hannah, ids.brief).innerText(), (t) => t.includes("ALEX-WAS-HERE"));
 			await until("hannah sees alex's caret", () => byId(hannah, ids.brief).locator(".collab-caret-label").allInnerTexts(), (l) => l.includes("Alex"));
+			// Alex's own canvas shows the note as it is being written beside it.
+			await until("alex's canvas copy follows the pane", () => byId(alex, ids.brief).innerText(), (t) => t.includes("ALEX-WAS-HERE"));
+			await alex.keyboard.press("Escape");
+			await until("alex closed the pane", () => pane(alex).count(), (n) => n === 0);
 
-			await byId(hannah, ids.brief).locator("h2").click();
-			await byId(hannah, ids.brief).locator("h2").click();
-			await until("hannah's note is editable", () => editable(hannah, ids.brief), (v) => v === "true");
-			await until("hannah's editor has focus", () => editorFocused(hannah), Boolean);
-			await caretToEnd(hannah, byId(hannah, ids.brief).locator("h2"));
+			await byId(hannah, ids.brief).locator("h2").dblclick();
+			await pane(hannah).waitFor({ timeout: 5000 });
+			await caretToEnd(hannah, pane(hannah).locator("h2"));
 			await hannah.keyboard.type(" HANNAH-TOO");
 			await until("alex sees hannah's text", () => byId(alex, ids.brief).locator("h2").innerText(), (t) => t.includes("HANNAH-TOO"));
 			await until("alex sees hannah's caret", () => byId(alex, ids.brief).locator(".collab-caret-label").allInnerTexts(), (l) => l.includes("Hannah"));
@@ -206,10 +208,8 @@ describe("the workspace canvas, shared by two people", () => {
 
 			// Keys typed into a note never reach the canvas: the "H" above did not switch to the hand.
 			expect(await hannah.locator("[data-canvas]").getAttribute("data-mode")).toBe("select");
-			await alex.keyboard.press("Escape");
 			await hannah.keyboard.press("Escape");
-			await until("alex stopped editing", () => editable(alex, ids.brief), (v) => v === "false");
-			await until("hannah stopped editing", () => editable(hannah, ids.brief), (v) => v === "false");
+			await until("hannah closed the pane", () => pane(hannah).count(), (n) => n === 0);
 			await until("hannah's caret is gone from alex's copy", () => byId(alex, ids.brief).locator(".collab-caret").count(), (n) => n === 0);
 			expect((await byId(alex, ids.brief).locator("h2").innerText()).trim()).toBe("Bulk select in the asset library HANNAH-TOO");
 			await alex.keyboard.press("Escape");
@@ -265,7 +265,7 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(await selectionOf(alex)).toEqual([ids.thread]);
 			expect(await byId(alex, ids.thread).getByRole("toolbar", { name: "Block actions" }).count()).toBe(1);
 			// The other person sees an outline around it.
-			await until("hannah sees what alex selected", () => hannah.locator("[data-canvas] > span.border-2").count(), (n) => n === 1);
+			await until("hannah sees what alex selected", () => hannah.locator("[data-canvas-area] > span.border-2").count(), (n) => n === 1);
 
 			expect(await selectionBar(alex)).toContain("SELECTION · 1 BLOCK");
 			expect(await selectionBar(alex)).not.toContain("SELECTION · 1 BLOCKS");
@@ -292,11 +292,11 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.mouse.move(start.x, start.y);
 			await alex.mouse.down();
 			await alex.mouse.move(start.x + 150, start.y + 200, { steps: 6 });
-			expect(await alex.locator("[data-canvas] > .pointer-events-none.border-accent").count()).toBe(1);
+			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-accent").count()).toBe(1);
 			await alex.mouse.move(end.x, end.y, { steps: 6 });
 			await alex.mouse.up();
 			await until("the marquee's selection", () => selectionOf(alex), (s) => JSON.stringify(s) === JSON.stringify([ids.brief, ids.rules].sort()));
-			expect(await alex.locator("[data-canvas] > .pointer-events-none.border-accent").count()).toBe(0);
+			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-accent").count()).toBe(0);
 			const bar = await selectionBar(alex);
 			expect(bar).toContain("SELECTION · 2 BLOCKS");
 			expect(bar).toContain("UI rules");
@@ -380,7 +380,7 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
-		"a block is grabbed by its text, its buttons and its placeholder state, in one gesture; a note being edited moves by its frame and keeps its text selectable",
+		"a block is grabbed by its text, its buttons and its placeholder state, in one gesture; a selected note is never edited on the canvas and still moves by its text",
 		journey("canvas-grab-anywhere", both, async () => {
 			await alex.keyboard.press("Escape");
 			// By the text of a note that is not selected and not being edited.
@@ -442,23 +442,20 @@ describe("the workspace canvas, shared by two people", () => {
 			// Nothing ever asked for the groups of other workspaces.
 			expect(libraryRequests).toEqual([]);
 
-			// A note that is being edited: its frame still moves it, and a drag across its text selects the text.
-			// One click selects it, a second one on the selected note puts the caret in it.
+			// A selected note clicked again stays as it is: it is written in the pane beside the canvas, never on it.
+			// Its text is still a handle: dragged by it, the note moves and no text is selected.
 			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).click();
 			expect(await editable(alex, ids.brief)).toBe("false");
+			await alex.waitForTimeout(700);
 			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).click();
-			await until("the note is being edited", () => editable(alex, ids.brief), (v) => v === "true");
-			const editing = await posOf(alex, ids.brief);
-			const frame = await grip(byId(alex, ids.brief));
-			await drag(alex, frame, { x: frame.x, y: frame.y - 40 });
-			expect(await posOf(alex, ids.brief)).toEqual({ x: editing.x, y: editing.y - 40 });
-			expect(await editable(alex, ids.brief)).toBe("true");
+			expect(await editable(alex, ids.brief)).toBe("false");
+			expect(await pane(alex).count()).toBe(0);
+			const resting = await posOf(alex, ids.brief);
 			const line = await boxOf(byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }));
-			await drag(alex, { x: line.x + 4, y: line.y + 10 }, { x: line.x + 120, y: line.y + 10 });
-			expect(await posOf(alex, ids.brief)).toEqual({ x: editing.x, y: editing.y - 40 });
-			expect((await alex.evaluate(() => getSelection()?.toString() ?? "")).length).toBeGreaterThan(3);
-			await alex.keyboard.press("Escape");
-			await until("alex stopped editing", () => editable(alex, ids.brief), (v) => v === "false");
+			await drag(alex, { x: line.x + 4, y: line.y + 10 }, { x: line.x + 4, y: line.y - 30 });
+			expect(await posOf(alex, ids.brief)).toEqual({ x: resting.x, y: resting.y - 40 });
+			expect(await editable(alex, ids.brief)).toBe("false");
+			expect(await alex.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
 			await until("hannah sees the note back where it started", () => posOf(hannah, ids.brief), (p) => p.x === brief.x && p.y === brief.y);
 			await alex.keyboard.press("Escape");
 		}),
@@ -909,13 +906,13 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
-		"Expand opens the same live note; Esc closes it, Esc again clears the selection",
+		"Edit opens the same live note in the pane beside the canvas; Esc closes it, Esc again clears the selection",
 		journey("canvas-expand", both, async () => {
 			await byId(alex, ids.brief).locator("h2").click();
 			const bar = byId(alex, ids.brief).getByRole("toolbar", { name: "Block actions" });
 			await bar.waitFor({ timeout: 5000 });
-			expect(await bar.getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Link to project", "Delete"]);
-			await bar.getByRole("button", { name: "Expand" }).click();
+			expect(await bar.getByRole("button").allInnerTexts()).toEqual(["Edit", "Ask AI", "Pin", "Link to project", "Delete"]);
+			await bar.getByRole("button", { name: "Edit" }).click();
 			const overlay = alex.locator("[data-canvas] [role='dialog']");
 			await overlay.waitFor({ timeout: 5000 });
 			expect(await overlay.getAttribute("aria-label")).toStartWith("NOTE · Bulk select");

@@ -46,6 +46,32 @@
 	/>
 </SettingsSection>
 
+<SettingsSection
+	title="History remote"
+	description={canManage
+		? "Push every commit of this workspace's history to a git remote of your own, as a backup or to read it elsewhere. Optional."
+		: "Where this workspace's history is pushed. Only the workspace's owner can change it."}
+>
+	<div data-history-remote>
+		<TextField
+			label="Push history to"
+			name="history-remote"
+			type="url"
+			mono
+			autocomplete="off"
+			placeholder="https://github.com/northport/yard-history.git"
+			value={form.historyRemote}
+			disabled={!canManage}
+			error={form.historyRemoteTouched ? form.historyRemoteError : null}
+			hint={form.historyRemote.trim() ? `Commits go to the branch yard/${workspace.slug}. Leave the field empty to stop pushing.` : "Empty: history stays in Yard only."}
+			class="!gap-[6px] [&_input]:!px-[11px] [&_input]:!py-[9px] [&>span]:!rounded-[8px]"
+			oninput={(value) => (form.historyRemote = value)}
+			onblur={() => (form.historyRemoteTouched = true)}
+			onenter={onsave}
+		/>
+	</div>
+</SettingsSection>
+
 {#if canManage}
 	<SettingsSection title="Danger zone">
 		<DangerRow title="Archive workspace" description="Stops the runtime; files are kept for the retention period" actionLabel="Archive" onaction={() => (form.confirmingArchive = true)} />

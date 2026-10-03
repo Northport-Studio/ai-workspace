@@ -13,8 +13,12 @@
 		DropGhost,
 		EdgeLayer,
 		ExpandShell,
+		OrganizeDialog,
+		ResizeHandle,
 		FileAttachmentBlock,
 		FileBlock,
+		FilePreview,
+		FilePreviewBlock,
 		HighlightCard,
 		HighlightComposer,
 		ImageBlock,
@@ -39,10 +43,12 @@
 		REPO_PICKER_CREATE,
 		type BlockAction,
 		type CanvasEdge,
+		type CanvasTool,
 		type CanvasMode,
 		type CanvasRect,
 		type CodeLinesRange,
 		type ContextBoxItem,
+		type FilePreviewText,
 		type HighlightKind,
 		type LinkedBlock,
 		type NotePreviewLine,
@@ -51,6 +57,7 @@
 		type RepoPickerItem,
 		type ResizeGrip,
 	} from "@yard/shared/ui";
+	import { organize, organizeSummary, type OrganizeItem } from "@yard/shared/canvas";
 	import Demo from "../Demo.svelte";
 
 	// ── Shared demo data (from the prototype's initial canvas) ───────────────
@@ -76,6 +83,34 @@
 		{ id: "ci2", kind: "note", title: "Undo", text: "Destructive actions offer Undo." },
 		{ id: "ci3", kind: "image", title: "component-sheet.png", src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='120'%3E%3Crect width='230' height='120' fill='%23fbfaf8'/%3E%3Crect x='16' y='18' width='90' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='16' y='42' width='198' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='58' width='160' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='84' width='64' height='20' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E" },
 	];
+	// File previews: the app renders and sanitises Markdown and highlights code; these are what it hands over.
+	const mdPreview: FilePreviewText = {
+		status: "ready",
+		truncated: false,
+		text: "",
+		html: "<h1>Asset library brief</h1><p>Teams with big libraries delete assets <strong>one at a time</strong>.</p><ul><li>Select a batch</li><li>Move, tag or delete it</li></ul><pre><code>bulk.select(ids)</code></pre>",
+	};
+	const codePreview: FilePreviewText = {
+		status: "ready",
+		truncated: true,
+		text: "",
+		lines: [
+			'<span class="hljs-keyword">fn</span> <span class="hljs-title function_">main</span>() {',
+			'    <span class="hljs-keyword">let</span> <span class="hljs-variable">assets</span> = <span class="hljs-title function_ invoke__">load</span>(<span class="hljs-string">&quot;library.json&quot;</span>);',
+			'    <span class="hljs-built_in">println!</span>(<span class="hljs-string">&quot;{} assets&quot;</span>, assets.<span class="hljs-title function_ invoke__">len</span>());',
+			"}",
+		],
+	};
+	const htmlPreview: FilePreviewText = {
+		status: "ready",
+		truncated: false,
+		text: "",
+		lines: ['<span class="hljs-tag">&lt;<span class="hljs-name">button</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;bulk&quot;</span>&gt;</span>Delete 12<span class="hljs-tag">&lt;/<span class="hljs-name">button</span>&gt;</span>'],
+	};
+	const textPreview: FilePreviewText = { status: "ready", truncated: false, text: "Interview 4, Hannah\n- deletes 40 assets every Friday\n- wants an undo, not a confirm" };
+	const sketch =
+		"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='120'%3E%3Crect width='230' height='120' fill='%23fbfaf8'/%3E%3Crect x='16' y='18' width='90' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='16' y='42' width='198' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='84' width='64' height='20' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E";
+
 	/** One tile of every kind a group can hold: a group inside it is one tile. */
 	const contextKinds: ContextBoxItem[] = [
 		...contextItems,
@@ -159,13 +194,34 @@
 	let newRepo = $state("");
 
 	// ── Tools ────────────────────────────────────────────────────────────────
-	const tools = [
+	const tools: CanvasTool[] = [
 		{ id: "block", label: "+ Block" },
 		{ id: "upload", label: "Upload" },
 		{ id: "link", label: "Link" },
 		{ id: "repo", label: "Repo" },
 		{ id: "context", label: "Group" },
+		{ id: "organize", label: "Organize…", icon: "grid", title: "Tidy the canvas by type or into islands", divider: true },
+		{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, title: "Undo move (Ctrl Z)", divider: true },
+		{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: "Nothing to redo", disabled: true },
 	];
+
+	// ── OrganizeDialog ───────────────────────────────────────────────────────
+	let organizeMode = $state<"type" | "proximity">("type");
+	let organizeDistance = $state(120);
+	/** Opened from the demo's buttons: a dialog covers the page. */
+	let organizeOpen = $state(false);
+	const organizeItems: OrganizeItem[] = [
+		{ id: "o1", type: "note", x: 40, y: 40, w: 280, h: 160 },
+		{ id: "o2", type: "note", x: 300, y: 120, w: 280, h: 90 },
+		{ id: "o3", type: "image", x: 120, y: 260, w: 230, h: 180 },
+		{ id: "o4", type: "link", x: 1300, y: 80, w: 240, h: 110 },
+		{ id: "o5", type: "repo", x: 1200, y: 600, w: 280, h: 140 },
+		{ id: "o6", type: "code", x: 1500, y: 640, w: 290, h: 200, repoBlockId: "o5" },
+		{ id: "o7", type: "note", x: 700, y: 900, w: 280, h: 120 },
+		{ id: "o8", type: "file", x: 1900, y: 300, w: 240, h: 90 },
+		{ id: "o9", type: "context", x: 600, y: 420, w: 300, h: 220 },
+	];
+	const organized = $derived(organize(organizeItems, { mode: organizeMode, distance: organizeDistance }));
 	let mode = $state<CanvasMode>("select");
 	let zoom = $state(1);
 
@@ -274,7 +330,7 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged" surface="canvas">
+<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned" surface="canvas">
 	<div class="relative h-[250px] w-full">
 		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")}>
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
@@ -312,6 +368,9 @@
 		</BlockFrame>
 		<BlockFrame id="fr7" x={1190} y={56} width={200} selected dragging>
 			<LinkBlock title="Being dragged" url="figma.com/file/AL3" />
+		</BlockFrame>
+		<BlockFrame id="fr8" x={10} y={150} width={200} selected={false} pinned>
+			<LinkBlock title="Pinned: always in the agent's context" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<span class="absolute bottom-0 left-[10px] font-mono text-[11px] text-fg-4">last action: {lastAction} · last resize grip: {lastResize ?? "—"}</span>
 	</div>
@@ -434,6 +493,24 @@
 		<LinkBlock title="A picture that does not load is left out" url="support.northport.dev/t/4471" site="support.northport.dev" image={brokenImage} />
 	</div>
 	<div class="w-[240px] self-start"><LinkBlock title="example.com/reading" url="example.com/reading" loading /></div>
+</Demo>
+
+<Demo name="FilePreviewBlock" note="a file on the canvas with its preview: Markdown rendered, code highlighted (HTML too, as code), plain text, an image, audio; reading; offline without a copy; binary or unknown kinds are the plain card" surface="canvas">
+	<div class="w-[240px] self-start"><FilePreviewBlock name="brief.md" size="2.1 KB" type="MD" kind="markdown" text={mdPreview} /></div>
+	<div class="w-[240px] self-start"><FilePreviewBlock name="main.rs" size="80 KB" type="RS" kind="code" text={codePreview} /></div>
+	<div class="w-[240px] self-start"><FilePreviewBlock name="index.html" size="310 B" type="HTML" kind="code" text={htmlPreview} /></div>
+	<div class="w-[240px] self-start"><FilePreviewBlock name="interview-4.txt" size="96 B" type="TXT" kind="text" text={textPreview} /></div>
+	<div class="w-[240px] self-start"><FilePreviewBlock name="sketch.webp" size="18 KB" type="WEBP" kind="image" src={sketch} /></div>
+	<div class="w-[240px] self-start"><FilePreviewBlock name="standup.mp3" size="1.2 MB" type="MP3" kind="audio" /></div>
+	<div class="w-[240px] self-start"><FilePreviewBlock name="notes.md" size="4 KB" type="MD" kind="markdown" text={{ status: "loading", text: "", truncated: false }} /></div>
+	<div class="w-[240px] self-start"><FilePreviewBlock name="plan.md" size="4 KB" type="MD" kind="markdown" offline text={{ status: "error", text: "", truncated: false, error: "runner_offline" }} /></div>
+	<div class="w-[240px] self-start"><FilePreviewBlock name="export.zip" size="12 MB" type="ZIP" kind="other" /></div>
+</Demo>
+
+<Demo name="FilePreview" note="the expanded view of a file: as much as was read, scrolling; a truncated file says so; a PDF in the browser's viewer (here without a file: its placeholder)" surface="canvas">
+	<div class="flex h-[260px] w-[420px] flex-col self-start overflow-hidden rounded-[10px] border border-line-soft"><FilePreview kind="markdown" name="brief.md" mode="full" text={mdPreview} /></div>
+	<div class="flex h-[260px] w-[420px] flex-col self-start overflow-hidden rounded-[10px] border border-line-soft"><FilePreview kind="code" name="main.rs" mode="full" text={codePreview} /></div>
+	<div class="flex h-[260px] w-[300px] flex-col self-start overflow-hidden rounded-[10px] border border-line-soft"><FilePreview kind="pdf" name="brief.pdf" mode="full" /></div>
 </Demo>
 
 <Demo name="FileAttachmentBlock" note="uploaded file, uploading, long name" surface="canvas">
@@ -724,12 +801,36 @@
 	<div class="relative h-[120px] w-full"><Marquee x={30} y={16} width={260} height={84} /></div>
 </Demo>
 
-<Demo name="CanvasToolbar" note="first tool emphasised; a tool that opens a menu (closed, open); disabled tools while read-only" surface="canvas">
+<Demo name="CanvasToolbar" note="first tool emphasised; Organize… and Undo / Redo in groups of their own (tooltips name the step; Redo disabled with nothing to redo); a tool that opens a menu (closed, open); disabled tools while read-only" surface="canvas">
 	<CanvasToolbar {tools} ontool={(id) => (lastAction = `tool ${id}`)} />
 	<CanvasToolbar tools={tools.map((t) => (t.id === "repo" ? { ...t, expanded: false } : t))} ontool={(id) => (lastAction = `tool ${id}`)} />
 	<CanvasToolbar tools={tools.map((t) => (t.id === "repo" ? { ...t, expanded: true } : t))} ontool={(id) => (lastAction = `tool ${id}`)} />
 	<CanvasToolbar tools={tools.map((t) => ({ ...t, disabled: t.id !== "block" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
 	<CanvasToolbar tools={tools.map((t) => ({ ...t, primary: t.id === "upload" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
+</Demo>
+
+<Demo name="OrganizeDialog" note="“Organize…” on the canvas: by type (default) or by proximity with an island distance; before and after drawn at the same scale, coloured by kind; the summary; Apply names how many blocks move">
+	<button type="button" class="rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg" data-demo-organize="type" onclick={() => ((organizeMode = "type"), (organizeOpen = true))}>Open by type</button>
+	<button type="button" class="rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg" data-demo-organize="proximity" onclick={() => ((organizeMode = "proximity"), (organizeOpen = true))}>Open by proximity</button>
+	{#if organizeOpen}
+		<OrganizeDialog
+			mode={organizeMode}
+			distance={organizeDistance}
+			distances={[
+				{ value: 60, label: "Close" },
+				{ value: 120, label: "Near" },
+				{ value: 240, label: "Far" },
+			]}
+			summary={organizeSummary(organized, organizeMode)}
+			before={organized.before}
+			after={organized.after}
+			moves={organized.moves.length}
+			onmode={(next) => (organizeMode = next)}
+			ondistance={(next) => (organizeDistance = next)}
+			onapply={() => ((organizeOpen = false), (lastAction = `organize ${organizeMode}`))}
+			oncancel={() => (organizeOpen = false)}
+		/>
+	{/if}
 </Demo>
 
 <Demo name="SelectionBar" note="nothing selected (whole canvas), empty canvas, one block with “Link to project ▾”, many blocks (truncated, with Link and Group), its menu open, disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
@@ -890,9 +991,12 @@
 	</div>
 </Demo>
 
-<Demo name="ExpandShell" note="overlay frame with header tools; here around the repo explorer" surface="canvas" column>
-	<div class="relative h-[460px] w-full">
+<Demo name="ExpandShell" note="the pane beside the canvas (wide screens; resizable by the handle on its left), around the repo explorer; below, the full-screen variant a narrow screen gets, with its large Close" surface="canvas" column>
+	<div class="relative flex h-[460px] w-full">
+		<div class="canvas-dots min-w-0 flex-1"></div>
+		<ResizeHandle direction="horizontal" side="left" size={6} strong label="Resize the expanded block" ondrag={() => {}} />
 		{#if expandOpen}
+			<div class="h-full w-[min(900px,70%)] flex-none">
 			<ExpandShell kind="REPO" title="northport/atlas" oncollapse={() => (expandOpen = false)}>
 				{#snippet tools()}
 					<span class="hidden text-[12px] text-fg-4 lg:inline">Highlight files or lines with notes · Extract any file as its own read-only block</span>
@@ -948,12 +1052,13 @@
 					</div>
 				</div>
 			</ExpandShell>
+			</div>
 		{:else}
-			<button type="button" class="rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg" onclick={() => (expandOpen = true)}>Expand again</button>
+			<button type="button" class="m-auto rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg" onclick={() => (expandOpen = true)}>Expand again</button>
 		{/if}
 	</div>
-	<div class="relative h-[300px] w-full">
-		<ExpandShell kind="IMAGE" title="hannah-sketch.png" oncollapse={() => (expandZoom = 1)}>
+	<div class="relative h-[300px] w-full max-w-[420px]">
+		<ExpandShell kind="IMAGE" title="hannah-sketch.png" variant="full" oncollapse={() => (expandZoom = 1)}>
 			{#snippet tools()}
 				<ZoomControl zoom={expandZoom} onzoomin={() => (expandZoom = Math.min(3, expandZoom + 0.25))} onzoomout={() => (expandZoom = Math.max(0.5, expandZoom - 0.25))} onreset={() => (expandZoom = 1)} onfit={() => (expandZoom = 0.5)} />
 			{/snippet}

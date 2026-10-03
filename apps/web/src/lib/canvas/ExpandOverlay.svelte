@@ -3,14 +3,17 @@
 	import { Badge, Button, cx, ExpandShell, ImageViewer, ZoomButtons } from "@yard/shared/ui";
 	import RepoExplorer from "#lib/code/RepoExplorer.svelte";
 	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
-	import { displayUrl, formatBytes, type CanvasState } from "./canvas.svelte.ts";
+	import { displayUrl, type CanvasState } from "./canvas.svelte.ts";
+	import FileExpanded from "./blocks/FileExpanded.svelte";
 	import { noteDnd, noteFiles } from "./note-dnd.ts";
 
 	interface Props {
 		canvas: CanvasState;
+		/** `pane` beside the canvas on a wide screen, `full` over the whole canvas on a narrow one. */
+		variant?: "pane" | "full";
 	}
 
-	let { canvas }: Props = $props();
+	let { canvas, variant = "pane" }: Props = $props();
 
 	const block = $derived(canvas.expanded);
 	const children = $derived(block?.type === "context" ? canvas.childrenOf(block.id) : []);
@@ -40,12 +43,12 @@
 </script>
 
 {#if block}
-	<ExpandShell kind={KIND[block.type] ?? block.type.toUpperCase()} title={canvas.titleOf(block)} oncollapse={() => canvas.collapse()}>
+	<ExpandShell kind={KIND[block.type] ?? block.type.toUpperCase()} title={canvas.titleOf(block)} {variant} oncollapse={() => canvas.collapse()}>
 		{#snippet tools()}
 			{#if block.type === "image"}
 				<ZoomButtons zoom={canvas.expandZoom} onzoomin={() => canvas.zoomExpanded(0.25)} onzoomout={() => canvas.zoomExpanded(-0.25)} />
 			{:else if block.type === "repo"}
-				<span class="hidden text-[12px] text-fg-4 lg:inline">Highlight files or lines with notes · Extract any file as its own read-only block</span>
+				<span class={["hidden text-[12px] text-fg-4", variant === "full" ? "" : "2xl:inline"]}>Highlight files or lines with notes · Extract any file as its own read-only block</span>
 			{/if}
 		{/snippet}
 
@@ -89,11 +92,8 @@
 				<Button variant="soft" size="sm" onclick={() => canvas.openLink(block.url)}>Open link ↗</Button>
 			</div>
 		{:else if block.type === "file"}
-			<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[12px] overflow-auto bg-input p-[24px] text-center">
-				<span class="max-w-[560px] break-words text-[20px] font-semibold">{block.title}</span>
-				<span class="font-mono text-[12.5px] text-fg-4">{formatBytes(block.size)}{block.mime ? ` · ${block.mime}` : ""}</span>
-				<Button variant="soft" size="sm" disabled={!block.file || block.uploading} onclick={() => canvas.download(block)}>Download</Button>
-			</div>
+			<!-- Keyed by the block: its object is replaced on every document change, the preview must stay. -->
+			{#key block.id}<FileExpanded {canvas} {block} />{/key}
 		{:else if block.type === "repo"}
 			<!-- Keyed by the block: its object is replaced on every document change, the explorer must stay. -->
 			{#key block.id}

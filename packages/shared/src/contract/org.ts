@@ -8,7 +8,15 @@ export const OrgSlug = z
 	.toLowerCase()
 	.regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/, "Use lowercase letters, numbers and dashes");
 
-export const RetentionDays = z.union([z.literal(0), z.literal(30), z.literal(90), z.literal(365)]);
+export const RetentionDays = z.union([z.literal(0), z.literal(3), z.literal(7), z.literal(14), z.literal(30), z.literal(90), z.literal(365)]);
+
+/** `example.com`: an email domain, lowercased, without the `@`. */
+export const EmailDomain = z
+	.string()
+	.trim()
+	.toLowerCase()
+	.transform((v) => v.replace(/^@/, ""))
+	.pipe(z.string().regex(/^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, "Enter a domain like example.com"));
 
 export const Org = z
 	.object({
@@ -21,7 +29,8 @@ export const Org = z
 		defaultAgent: z.string().nullable(),
 		defaultModel: z.string().nullable(),
 		defaultEffort: z.string().nullable(),
-		historyRemote: z.string().nullable(),
+		/** Only addresses at these domains may join through invites and invite links. Empty: anyone invited. */
+		allowedEmailDomains: z.array(z.string()),
 		role: OrgRole,
 		memberCount: z.number().int(),
 		createdAt: z.string(),
@@ -39,7 +48,7 @@ export const UpdateOrgBody = z
 		defaultAgent: z.string().max(40).nullable(),
 		defaultModel: z.string().max(80).nullable(),
 		defaultEffort: z.string().max(20).nullable(),
-		historyRemote: z.string().trim().max(300).nullable(),
+		allowedEmailDomains: z.array(EmailDomain).max(20),
 	})
 	.partial()
 	.meta({ id: "UpdateOrgBody" });

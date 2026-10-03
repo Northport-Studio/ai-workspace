@@ -25,6 +25,9 @@
 	import { provideShell } from "#lib/workspace/shell.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
+	import ArchivedWorkspace from "#lib/archived/ArchivedWorkspace.svelte";
+	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
+	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
 
 	let { children } = $props();
 
@@ -148,6 +151,16 @@
 		else void closeSettings();
 	}
 
+	// An archived workspace opens read-only; "Recover" sets it up again and the page follows it to ready.
+	const recover = new RecoverFlow(
+		() => org.org?.id,
+		(recovered) => {
+			toasts.show(`Recovering ${recovered.name}${recovered.runner ? ` on ${recovered.runner.name}` : ""}…`);
+			void session?.refresh();
+		},
+	);
+	onDestroy(() => recover.dispose());
+
 	function archived() {
 		toasts.show("Archived · runtime stopped, files kept in storage");
 		void goto(`/${orgSlug}`);
@@ -169,6 +182,21 @@
 					<Button variant="outline" size="sm" href="/{orgSlug}">Back to workspaces</Button>
 				</div>
 			</div>
+		{:else if workspace.status === "archived"}
+			<ArchivedWorkspace {session} backHref="/{orgSlug}" canRecover={workspace.role === "owner"} recovering={recover.busyId === workspace.id} onrecover={() => recover.start(workspace)} />
+			{#if recover.target}
+				<RecoverDialog
+					workspaceName={recover.target.name}
+					previousRunnerId={recover.target.runner?.id ?? null}
+					runners={recover.runners.runners}
+					loaded={recover.runners.loaded}
+					runnersHref="/{orgSlug}/runners"
+					busy={recover.busyId !== null}
+					error={recover.error}
+					onrecover={(runnerId) => recover.target && recover.recover(recover.target, runnerId)}
+					onclose={() => recover.close()}
+				/>
+			{/if}
 		{:else}
 			<AppHeader
 				homeHref="/{orgSlug}"
@@ -256,14 +284,6 @@
 									<h1 class="m-0 text-[20px] font-semibold">This workspace could not be set up</h1>
 									<p class="m-0 break-words text-[13.5px] leading-[1.5] text-fg-3">{workspace.error ?? "The runner reported a failure while creating it."}</p>
 									{#if session.isOwner}<Button size="sm" loading={session.retrying} onclick={() => session!.retry()}>Retry</Button>{/if}
-								</div>
-							</div>
-						{:else if workspace.status === "archived"}
-							<div class="grid h-full place-items-center p-[24px]">
-								<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center" data-workspace-state="archived">
-									<h1 class="m-0 text-[20px] font-semibold">This workspace is archived</h1>
-									<p class="m-0 text-[13.5px] leading-[1.5] text-fg-3">Its files stay in storage for the organization's retention period.</p>
-									<Button variant="outline" size="sm" href="/{orgSlug}">Back to workspaces</Button>
 								</div>
 							</div>
 						{:else}

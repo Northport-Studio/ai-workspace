@@ -64,6 +64,38 @@ export type ChatActivity = z.infer<typeof ChatActivity>;
 
 export const ChatQuestionDto = z.object({ id: z.string(), question: z.string(), type: z.enum(["choice", "multi", "text"]), options: z.array(z.string()).optional() });
 
+/**
+ * Something an agent offers the person instead of doing it: send the
+ * request to the people who build Yard, or connect what is missing. Written
+ * by the agent as a fenced ```json chat-actions block at the end of a reply.
+ */
+export const ChatAction = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("feedback"), title: z.string().max(140), summary: z.string().max(2000) }),
+	z.object({
+		kind: z.literal("connect"),
+		target: z.enum(["agent", "github", "storage", "runner", "integration"]),
+		label: z.string().max(140),
+		/** For `integration`: which one, e.g. `luma`. */
+		integration: z.string().max(40).optional(),
+	}),
+]);
+export type ChatAction = z.infer<typeof ChatAction>;
+
+export const FeedbackBody = z
+	.object({
+		kind: z.enum(["feature", "bug", "other"]),
+		title: z.string().trim().min(1).max(140),
+		body: z.string().trim().max(5000).default(""),
+		workspaceId: z.string().optional(),
+		chatId: z.string().optional(),
+		/** The agent message whose action this answers. */
+		messageId: z.string().optional(),
+	})
+	.meta({ id: "FeedbackBody" });
+export const Feedback = z
+	.object({ id: z.string(), kind: z.string(), title: z.string(), body: z.string(), author: z.object({ id: z.string(), name: z.string(), email: z.string() }).nullable(), workspaceId: z.string().nullable(), chatId: z.string().nullable(), messageId: z.string().nullable(), createdAt: z.string() })
+	.meta({ id: "Feedback" });
+
 export const ChatContextRef = z.object({ id: z.string(), type: z.string(), title: z.string() });
 export type ChatContextRef = z.infer<typeof ChatContextRef>;
 
@@ -82,6 +114,10 @@ export const ChatMessage = z
 		/** Agent messages: what it did while writing this. */
 		activity: z.array(ChatActivity),
 		questions: z.array(ChatQuestionDto),
+		/** Offers the agent made instead of doing something itself. */
+		actions: z.array(ChatAction),
+		/** Ids of feedback already sent from this message's actions. */
+		feedbackSent: z.array(z.string()),
 		/** Set on a failed turn. `auth` means the sender's agent account needs signing in again. */
 		error: z.object({ message: z.string(), auth: z.boolean() }).nullable(),
 		cancelled: z.boolean(),

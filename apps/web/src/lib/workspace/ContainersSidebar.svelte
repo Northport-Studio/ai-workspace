@@ -57,6 +57,12 @@
 		return container.status === "draft" ? "Start working" : container.status === "ready" ? "Resume" : null;
 	}
 
+	/** "+ New project": the Create spec dialog, with the blocks selected on the canvas on screen (if any) as context. */
+	function newProject() {
+		const blocks = session.contextBlocks;
+		session.createSpec(blocks, false, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
+	}
+
 	async function reopen(container: ContainerDto) {
 		if (!projects) return;
 		if (await projects.reopen(container.id)) {
@@ -73,7 +79,14 @@
 		<span class="truncate font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">WORKSPACE</span>
 	</div>
 	<SidebarWorkspaceRow name={workspace.name} blockCount={session.blockCount} active={session.view === "canvas"} onselect={onworkspace} />
-	<SidebarSectionLabel label={`PROJECTS · ${containers.length}`} />
+	<SidebarSectionLabel label={`PROJECTS · ${containers.length}`}>
+		{#snippet trailing()}
+			{#if canEdit}
+				<!-- Whatever stage the open project is at: a new one can always be started here. -->
+				<button type="button" aria-label="New project" title="New project: Create spec from the selected blocks, or from instructions alone" class="-mr-[4px] rounded-[4px] border-none bg-transparent px-[4px] py-[2px] font-mono text-[10px] font-medium tracking-[.06em] text-accent-text transition-colors duration-100 hover:bg-hover hover:text-fg" data-new-project onclick={newProject}>+ NEW</button>
+			{/if}
+		{/snippet}
+	</SidebarSectionLabel>
 	{#each containers as container (container.id)}
 		{@const progress = containerProgress(container)}
 		{@const starts = canEdit ? startLabel(container) : null}

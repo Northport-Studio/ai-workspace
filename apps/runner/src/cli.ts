@@ -15,21 +15,23 @@ import { installService, logFile, restartService, serviceFile, uninstallService 
 import { type AvailableUpdate, checkForUpdate, installUpdate, updateNotice } from "./update.ts";
 import { RUNNER_VERSION } from "./version.ts";
 
-const USAGE = `yard-runner ${RUNNER_VERSION}
+const USAGE = `yard ${RUNNER_VERSION}
 
 Usage:
-  yard-runner up --api <url> --token <token> [--mode docker|direct] [--service]
-                                                 Prepare this machine, enrol and run
-  yard-runner setup [--rebuild]                  Check Docker and build or pull the box image
-  yard-runner enroll --api <url> --token <token> Register this machine with an API
-  yard-runner start                              Connect and serve workspaces
-  yard-runner service install | uninstall        Keep the runner running (launchd on macOS, systemd on Linux)
-  yard-runner update [--check]                   Install the newest build from the API this runner is enrolled with
-  yard-runner doctor                             Check this machine can host workspaces
-  yard-runner status                             Show the saved configuration
-  yard-runner version
+  yard runner up --api <url> --token <token> [--mode docker|direct] [--service]
+                                                  Prepare this machine, enrol and run
+  yard runner setup [--rebuild]                   Check Docker and build or pull the box image
+  yard runner enroll --api <url> --token <token>  Register this machine with an API
+  yard runner start                               Connect and serve workspaces
+  yard runner service install | uninstall         Keep the runner running (launchd on macOS, systemd on Linux)
+  yard runner doctor                              Check this machine can host workspaces
+  yard runner status                              Show the saved configuration
+  yard update [--check]                           Install the newest build from the API this machine is enrolled with
+  yard version
 
-Modes:
+Coming later: yard login, yard workspace.
+
+Runner modes:
   docker   (default, recommended) every workspace runs in its own container.
   direct   (discouraged) no containers: agents, terminals and repository code
            run as processes on this machine. Asks for confirmation; --yes skips it.
@@ -46,7 +48,7 @@ const has = (name: string) => process.argv.includes(`--${name}`);
 /** True inside a `bun build --compile` binary: the sources live in the embedded filesystem. */
 const compiled = import.meta.url.includes("/$bunfs/");
 /** What a service should run to get this same program. */
-const selfArgv = () => (compiled ? [process.execPath] : [process.execPath, import.meta.path]);
+const selfArgv = () => [...(compiled ? [process.execPath] : [process.execPath, import.meta.path]), "runner"];
 
 const say = (line: string) => console.log(line);
 const fail = (line: string) => console.error(line);
@@ -206,7 +208,7 @@ async function checkDocker(): Promise<boolean> {
 	}
 	fail("Docker is not available. Install Docker Desktop (macOS, Windows) or Docker Engine (Linux) and make sure it is running:");
 	fail("  https://docs.docker.com/get-docker/");
-	fail("  (A machine that cannot run Docker can host workspaces without containers: yard-runner up --mode direct. Read what that gives up first.)");
+	fail("  (A machine that cannot run Docker can host workspaces without containers: yard runner up --mode direct. Read what that gives up first.)");
 	if (res.stderr.trim()) fail(`  (${res.stderr.trim().split("\n")[0]})`);
 	return false;
 }
@@ -239,7 +241,7 @@ const UPDATE_CHECK_EVERY_MS = 6 * 3600_000;
 /** Runs the daemon until SIGINT/SIGTERM or a fatal link error. */
 async function start(config: RunnerConfig): Promise<number> {
 	if (!config.apiUrl || !config.token) {
-		fail("this runner is not enrolled. Run: yard-runner up --api <url> --token <token>");
+		fail("this runner is not enrolled. Run: yard runner up --api <url> --token <token>");
 		return 1;
 	}
 	redact(config.token);
@@ -270,7 +272,7 @@ async function start(config: RunnerConfig): Promise<number> {
 		runner.connect(config.apiUrl!, config.token!, {
 			onFatal: (reason) => {
 				state.outcome = "fatal";
-				if (/protocol/.test(reason)) fail("this runner is too old for the API. Run: yard-runner update");
+				if (/protocol/.test(reason)) fail("this runner is too old for the API. Run: yard update");
 				resolve();
 			},
 		});
@@ -281,7 +283,7 @@ async function start(config: RunnerConfig): Promise<number> {
 				if (!update) return;
 				if (noticed !== update.latest) {
 					noticed = update.latest;
-					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: "yard-runner update" });
+					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: "yard update" });
 				}
 				// Only between jobs: a terminal or an agent turn is never cut off for an update.
 				if (!config.autoUpdate || !compiled || runner.boxes.anyBusy()) return;
@@ -302,10 +304,10 @@ async function start(config: RunnerConfig): Promise<number> {
 	return state.outcome === "fatal" ? 1 : state.outcome === "updated" ? 75 : 0;
 }
 
-/** `yard-runner update`: swap the executable for the newest build and restart the service. */
+/** `yard update`: swap the executable for the newest build and restart the service. */
 async function update(config: RunnerConfig): Promise<number> {
 	if (!config.apiUrl) {
-		fail("this runner is not enrolled, so there is no API to ask for builds. Run: yard-runner up --api <url> --token <token>");
+		fail("this runner is not enrolled, so there is no API to ask for builds. Run: yard runner up --api <url> --token <token>");
 		return 1;
 	}
 	let available: AvailableUpdate | null;
@@ -316,7 +318,7 @@ async function update(config: RunnerConfig): Promise<number> {
 		return 1;
 	}
 	if (!available) {
-		say(`yard-runner ${RUNNER_VERSION} is up to date`);
+		say(`yard ${RUNNER_VERSION} is up to date`);
 		return 0;
 	}
 	if (has("check")) {
@@ -336,7 +338,7 @@ async function update(config: RunnerConfig): Promise<number> {
 	}
 	say(`installed ${available.latest} at ${process.execPath}`);
 	if (await restartService(hostExec)) say("service restarted ✓");
-	else say("restart the runner to use it (stop the running one, then: yard-runner start)");
+	else say("restart the runner to use it (stop the running one, then: yard runner start)");
 	return 0;
 }
 
@@ -356,7 +358,26 @@ async function service(config: RunnerConfig): Promise<number> {
 	}
 }
 
+/** Commands that belong to `yard runner`. Given on their own they still work: that is how `yard-runner` was used. */
+const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status"]);
+
 async function main(): Promise<number> {
+	const top = process.argv[2];
+	if (top === "login" || top === "workspace") {
+		say(`\`yard ${top}\` is not available yet. For now the CLI runs runners: yard runner --help`);
+		return 1;
+	}
+	if (top === "runner" && (!process.argv[3] || process.argv[3] === "--help" || process.argv[3] === "help")) {
+		say(USAGE);
+		return 0;
+	}
+	// `yard runner <command> …` and the older `yard-runner <command> …` are the same thing.
+	if (top === "runner") process.argv.splice(2, 1);
+	else if (top && !RUNNER_COMMANDS.has(top) && !["version", "--version", "-v", "update", "help", "--help", "-h"].includes(top)) {
+		fail(`unknown command: ${top}`);
+		say(USAGE);
+		return 1;
+	}
 	const command = process.argv[2];
 	switch (command) {
 		case "version":
@@ -410,31 +431,31 @@ async function main(): Promise<number> {
 			const apiUrl = arg("api")?.replace(/\/$/, "");
 			const token = arg("token");
 			if (!apiUrl || !token) {
-				fail("usage: yard-runner enroll --api <url> --token <token>");
+				fail("usage: yard runner enroll --api <url> --token <token>");
 				return 1;
 			}
 			if (!(await enroll(loadConfig(), apiUrl, token))) return 1;
-			say("start it with: yard-runner start");
+			say("start it with: yard runner start");
 			return 0;
 		}
 		case "up": {
 			const apiUrl = arg("api")?.replace(/\/$/, "");
 			const token = arg("token");
 			if ((apiUrl && !token) || (!apiUrl && token)) {
-				fail("usage: yard-runner up --api <url> --token <token> [--mode docker|direct] [--service]");
+				fail("usage: yard runner up --api <url> --token <token> [--mode docker|direct] [--service]");
 				return 1;
 			}
 			if (!(await chooseMode(loadConfig()))) return 1;
 			const config = loadConfig();
 			const how = config.mode === "direct" ? "direct (no containers)" : "one container per workspace";
-			say(`yard-runner ${RUNNER_VERSION} · data in ${config.dataDir} · ${how} · ${config.posixMode === "host" ? "one POSIX user per workspace" : "files owned by this account"}`);
+			say(`yard ${RUNNER_VERSION} · data in ${config.dataDir} · ${how} · ${config.posixMode === "host" ? "one POSIX user per workspace" : "files owned by this account"}`);
 			if (process.platform === "win32") say("Windows support is experimental: Linux boxes run through Docker Desktop.");
 			if (!(await setup(config, has("rebuild")))) return 1;
 			if (apiUrl && token) {
 				if (!(await enroll(config, apiUrl, token))) return 1;
 			} else if (!config.apiUrl || !config.token) {
 				// RUNNER_API_URL and RUNNER_TOKEN count as enrolled: that is how a container is configured.
-				fail("not enrolled yet. Run: yard-runner up --api <url> --token <token>   (or set RUNNER_API_URL and RUNNER_TOKEN)");
+				fail("not enrolled yet. Run: yard runner up --api <url> --token <token>   (or set RUNNER_API_URL and RUNNER_TOKEN)");
 				return 1;
 			}
 			const available = await checkForUpdate(loadConfig().apiUrl!, { timeoutMs: 4_000 }).catch(() => null);
@@ -453,14 +474,14 @@ async function main(): Promise<number> {
 				say(file ? `removed ${file}` : "no service was installed");
 				return 0;
 			}
-			fail("usage: yard-runner service install | uninstall");
+			fail("usage: yard runner service install | uninstall");
 			return 1;
 		}
 		case "start":
 			return start(loadConfig());
 		default:
 			say(USAGE);
-			return command ? 1 : 0;
+			return command && !["help", "--help", "-h"].includes(command) ? 1 : 0;
 	}
 }
 

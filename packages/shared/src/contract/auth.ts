@@ -16,9 +16,25 @@ export const User = z
 		name: z.string(),
 		emailVerified: z.boolean(),
 		isAdmin: z.boolean(),
+		/** What protects sign-in beyond the password. */
+		twoFactor: z.object({ totp: z.boolean(), passkeys: z.number().int(), recoveryCodesLeft: z.number().int() }),
 		createdAt: z.string(),
 	})
 	.meta({ id: "User" });
+
+/** The password was right; one more step is needed before there is a session. */
+export const TwoFactorChallenge = z
+	.object({ twoFactor: z.object({ challengeId: z.string(), methods: z.array(z.enum(["totp", "passkey", "recovery"])) }) })
+	.meta({ id: "TwoFactorChallenge" });
+export const TotpSetup = z.object({ secret: z.string(), otpauthUrl: z.string() }).meta({ id: "TotpSetup" });
+export const TotpCodeBody = z.object({ code: z.string().trim().min(6).max(32) }).meta({ id: "TotpCodeBody" });
+export const RecoveryCodes = z.object({ recoveryCodes: z.array(z.string()) }).meta({ id: "RecoveryCodes" });
+export const TwoFactorVerifyBody = z.object({ challengeId: z.string(), code: z.string().trim().min(6).max(32) }).meta({ id: "TwoFactorVerifyBody" });
+export const Passkey = z.object({ id: z.string(), name: z.string(), createdAt: z.string(), lastUsedAt: z.string().nullable() }).meta({ id: "Passkey" });
+export const PasskeyRegisterBody = z.object({ name: z.string().trim().min(1).max(60), response: z.record(z.string(), z.unknown()) }).meta({ id: "PasskeyRegisterBody" });
+export const PasskeyLoginOptionsBody = z.object({ challengeId: z.string().optional() }).meta({ id: "PasskeyLoginOptionsBody" });
+/** `ticket` comes with the options from `…/login/options` and goes back with the response. */
+export const PasskeyLoginBody = z.object({ ticket: z.string(), challengeId: z.string().optional(), response: z.record(z.string(), z.unknown()) }).meta({ id: "PasskeyLoginBody" });
 export type User = z.infer<typeof User>;
 
 export const OrgSummary = z

@@ -3,7 +3,11 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { Banner, Composer, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
+	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
+	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import ConnectAgentCard from "#lib/chat/ConnectAgentCard.svelte";
+	import MessageActions from "#lib/chat/MessageActions.svelte";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -23,12 +27,50 @@
 	/** The workspace chat, or the open container's. Each keeps its own messages and composer. */
 	const chat = $derived(session.chat);
 	const me = $derived(session.user.id);
+	/** Pinned blocks are always in the context, whatever is selected. */
+	const pinnedText = $derived(session.pinned.length ? ` · ${session.pinned.length} pinned` : "");
 
 	// Which agent messages go to. The sidebar is recreated with the session, so the workspace is fixed for its lifetime.
 	const agent = untrack(() => new AgentChoiceState(session.workspace!.id, () => ({ provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null })));
 	let pickerAnchor = $state<HTMLElement | null>(null);
 
 	onMount(() => void agent.load());
+
+	// The cards under agent replies (suggest it, connect what is missing), and connecting an agent right here.
+	const actionsState = untrack(
+		() =>
+			new ChatActionsState({
+				workspaceId: () => session.workspace?.id ?? "",
+				orgId: () => session.workspace?.orgId ?? null,
+				orgSlug: () => session.orgSlug,
+				runnerOnline: () => session.runnerOnline,
+				accounts: agent.accounts,
+			}),
+	);
+	const canAct = $derived(workspace.role !== "viewer");
+	// An agent connected from a card is the one the chat uses, unless the one picked is connected already.
+	$effect(() => {
+		const wanted = actionsState.connecting;
+		if (!wanted || !agent.accounts.activeFor(wanted)) return;
+		untrack(() => {
+			if (!agent.connected(agent.provider ?? "")) agent.select(wanted, "");
+			actionsState.connecting = null;
+		});
+	});
+	/** The agent the refused message would go to is connected now: the card asks whether to send it. */
+	const agentReady = $derived(agent.accounts.loaded && !!agent.provider && agent.connected(agent.provider));
+	const readyName = $derived(agent.accounts.catalog.find((entry) => entry.provider === agent.provider)?.name ?? "The agent");
+	let sendingNow = $state(false);
+
+	async function sendNow() {
+		if (sendingNow) return;
+		sendingNow = true;
+		try {
+			await chat.submit(agent.choice);
+		} finally {
+			sendingNow = false;
+		}
+	}
 
 	$effect(() => {
 		const current = chat;
@@ -161,7 +203,14 @@
 	</div>
 
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} onfileopen={fileOpened} />
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} onfileopen={fileOpened}>
+			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
+			{#snippet notice()}
+				{#if chat.problem?.code === "agent_not_connected"}
+					<ConnectAgentCard state={actionsState} ready={agentReady} agentName={readyName} draft={chat.draft} sending={sendingNow} onsend={() => void sendNow()} ondismiss={() => chat.dismissProblem()} />
+				{/if}
+			{/snippet}
+		</ChatFeed>
 	{/key}
 
 	<div class="flex flex-none flex-col gap-[8px] border-t border-line-faint p-[12px]">
@@ -176,7 +225,7 @@
 		{#if blocked}
 			<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" role="note" data-chat-blocked>{blocked}</p>
 		{/if}
-		<ContextChips chips={chat.context} emptyText={scope ? "whole project · select cards to focus" : "whole workspace · select blocks to focus"} onremove={removeChip} />
+		<ContextChips chips={chat.context} emptyText={scope ? `whole project${pinnedText} · select cards to focus` : `whole workspace${pinnedText} · select blocks to focus`} pinned={session.pinned.length} onremove={removeChip} />
 		<Composer
 			value={chat.draft}
 			placeholder={blocked ? "Chat is read-only" : "Ask about the workspace or the open project…"}
@@ -195,6 +244,10 @@
 		/>
 	</div>
 </aside>
+
+<svelte:window onfocus={() => actionsState.refresh()} />
+
+<AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />
 
 {#if pickerAnchor}
 	<Popover anchor={pickerAnchor} placement="top-start" width={280} padding={0} label="Agent and model" onclose={() => (pickerAnchor = null)}>

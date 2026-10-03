@@ -1,11 +1,17 @@
 import type { components } from "@yard/shared/client";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { errorText } from "./nav.ts";
+import { passkeyErrorText, usePasskey } from "./webauthn.ts";
 
 export type User = components["schemas"]["User"];
 export type OrgSummary = components["schemas"]["OrgSummary"];
+/** The password was right and one more step is needed: a code from the authenticator app, a recovery code or a passkey. */
+export type TwoFactorChallenge = components["schemas"]["TwoFactorChallenge"]["twoFactor"];
 
 const MIN_PASSWORD = 10;
+
+/** Thrown when the person closed a passkey prompt: the action ends without an error to show. */
+const CANCELLED = new Error("cancelled");
 
 /**
  * Set while this browser has (or recently had) a session. The cookie itself
@@ -34,6 +40,8 @@ class AuthState {
 	verificationRequired = $state(false);
 	error = $state<string | null>(null);
 	busy = $state(false);
+	/** Set after a sign-in whose password was right, while the second step is asked for. */
+	challenge = $state.raw<TwoFactorChallenge | null>(null);
 
 	#pending: Promise<void> | null = null;
 
@@ -76,12 +84,84 @@ class AuthState {
 		this.error = null;
 	}
 
-	signIn(email: string, password: string): Promise<boolean> {
+	/**
+	 * Signs in with the password. False either because it failed (`error`) or because a second step is needed
+	 * (`challenge` is set and `error` is null): then `verifyTwoFactor` or `signInWithPasskey` finishes it.
+	 */
+	async signIn(email: string, password: string): Promise<boolean> {
 		if (!email.trim() || !password) return this.#invalid("Enter your email and password.");
-		return this.#run(async () => {
-			await unwrap(api.POST("/v1/auth/signin", { body: { email, password } }));
+		this.challenge = null;
+		let pending = false;
+		const ok = await this.#run(async () => {
+			const answer = await unwrap(api.POST("/v1/auth/signin", { body: { email, password } }));
+			if ("twoFactor" in answer) {
+				this.challenge = answer.twoFactor;
+				pending = true;
+				return;
+			}
 			await this.#reload();
 		});
+		return ok && !pending;
+	}
+
+	/** The second step with a code from the authenticator app, or a recovery code. */
+	verifyTwoFactor(code: string): Promise<boolean> {
+		const challenge = this.challenge;
+		if (!challenge) return this.#invalid("Sign in with your password first.");
+		const value = code.replace(/\s+/g, "");
+		if (value.length < 6) return this.#invalid("Enter the 6-digit code from your authenticator app.");
+		return this.#run(async () => {
+			try {
+				await unwrap(api.POST("/v1/auth/2fa/verify", { body: { challengeId: challenge.challengeId, code: value } }));
+			} catch (err) {
+				throw this.#challengeError(err);
+			}
+			this.challenge = null;
+			await this.#reload();
+		});
+	}
+
+	/**
+	 * Signs in with a passkey: as the second step after the password (with `challenge` set), or on its own instead of
+	 * the password. False with `error` null when the person closed the browser's prompt.
+	 */
+	signInWithPasskey(): Promise<boolean> {
+		const challengeId = this.challenge?.challengeId;
+		return this.#run(async () => {
+			const { ticket, ...options } = (await unwrap(api.POST("/v1/auth/passkeys/login/options", { body: challengeId ? { challengeId } : {} }))) as { ticket: string } & Record<string, unknown>;
+			let response: Record<string, unknown>;
+			try {
+				response = await usePasskey(options);
+			} catch (err) {
+				const text = passkeyErrorText(err, "use");
+				throw text ? new Error(text) : CANCELLED;
+			}
+			try {
+				await unwrap(api.POST("/v1/auth/passkeys/login/verify", { body: { ticket, response, ...(challengeId ? { challengeId } : {}) } }));
+			} catch (err) {
+				if (err instanceof ApiRequestError && err.status === 401 && !challengeId) throw new ApiRequestError(401, err.code, "That passkey is not known here. Sign in with your password, then add it under Account → Security.");
+				throw this.#challengeError(err);
+			}
+			this.challenge = null;
+			await this.#reload();
+		});
+	}
+
+	/** Back to the password: the second step is abandoned. */
+	cancelChallenge(): void {
+		this.challenge = null;
+		this.error = null;
+	}
+
+	/** A refused second step in plain words; an expired challenge sends the person back to the password. */
+	#challengeError(err: unknown): unknown {
+		if (!(err instanceof ApiRequestError)) return err;
+		if (err.code === "code_invalid") return new ApiRequestError(err.status, err.code, "That code is not right. Check the app and try again, or use a recovery code.");
+		if (err.code === "challenge_expired") {
+			this.challenge = null;
+			return new ApiRequestError(err.status, err.code, "Too many tries, or the sign-in took too long. Enter your password again.");
+		}
+		return err;
 	}
 
 	signUp(name: string, email: string, password: string): Promise<boolean> {
@@ -138,6 +218,7 @@ class AuthState {
 	}
 
 	#signedOut(): void {
+		this.challenge = null;
 		this.user = null;
 		this.orgs = [];
 		this.status = "anon";
@@ -157,7 +238,7 @@ class AuthState {
 			await action();
 			return true;
 		} catch (err) {
-			this.error = errorText(err);
+			this.error = err === CANCELLED ? null : errorText(err);
 			return false;
 		} finally {
 			this.busy = false;

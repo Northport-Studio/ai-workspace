@@ -48,6 +48,11 @@
 		onclose();
 	}
 
+	function toggleToCanvas() {
+		handing = true;
+		files.setCopiesToCanvas(!files.copiesToCanvas);
+	}
+
 	function toProject(slug: string) {
 		const mode = pick;
 		if (mode === "canvas") void files.addToCanvas(source, { canvas: slug });
@@ -91,6 +96,10 @@
 					{#if movable}
 						<MenuItem onselect={() => void files.transfer(source, { scope: "workspace" }, true)}>Move to workspace</MenuItem>
 					{/if}
+					<!-- A choice for the two rows above, not an action: the menu stays open. Remembered on this browser. -->
+					<span class="contents" data-menu-to-canvas>
+						<MenuItem checked={files.copiesToCanvas} onselect={toggleToCanvas}><span class="text-[12px] text-fg-3">Add to the workspace canvas</span></MenuItem>
+					</span>
 				{/if}
 				{#if !inProject}
 					{#if projects.length === 1}

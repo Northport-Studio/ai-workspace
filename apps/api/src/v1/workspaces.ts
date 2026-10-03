@@ -1,8 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { effectiveWorkspaceRole, isOrgAdmin, RequestError } from "@yard/shared";
-import { CreateWorkspaceBody, Ok, SetShareRoleBody, Share, ShareInviteBody, ShareInviteResult, UpdateWorkspaceBody, Workspace } from "@yard/shared/contract";
+import { CreateWorkspaceBody, Ok, SetShareRoleBody, Share, ShareInviteBody, ShareInviteResult, UpdateWorkspaceBody, Workspace, UnarchiveBody } from "@yard/shared/contract";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { App } from "../app.ts";
+import { normaliseHistoryRemote } from "../lib/history-remote.ts";
 import { provisionParams } from "../lib/workspaces.ts";
 import { orgMember, runner, user, workspace, workspaceMember } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -21,6 +22,7 @@ const bySlug = createRoute({ method: "get", path: "/orgs/{org}/workspaces/{slug}
 const get = createRoute({ method: "get", path: "/workspaces/{ws}", tags, summary: "One workspace", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const update = createRoute({ method: "patch", path: "/workspaces/{ws}", tags, summary: "Update workspace settings, or move it to another runner", request: { params: WsParam, body: jsonBody(UpdateWorkspaceBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const retry = createRoute({ method: "post", path: "/workspaces/{ws}/retry", tags, summary: "Retry provisioning after a failure", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
+const unarchive = createRoute({ method: "post", path: "/workspaces/{ws}/unarchive", tags, summary: "Bring an archived workspace back onto a runner", request: { params: WsParam, body: jsonBody(UnarchiveBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const archive = createRoute({ method: "post", path: "/workspaces/{ws}/archive", tags, summary: "Stop the runtime; files stay in storage for the retention period", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/workspaces/{ws}", tags, summary: "Delete an archived workspace", request: { params: WsParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const share = createRoute({ method: "get", path: "/workspaces/{ws}/share", tags, summary: "Who can open this workspace", request: { params: WsParam }, responses: { 200: jsonRes(Share), ...errorResponses } });
@@ -103,11 +105,12 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(update, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
-		const { runnerId, name, limits, ...rest } = c.req.valid("json");
+		const { runnerId, name, limits, historyRemote, ...rest } = c.req.valid("json");
 		const ws = scope.workspace;
 		const values: Partial<typeof workspace.$inferInsert> = { ...rest };
 		const limitsChanged = limits !== undefined && (limits.cpus !== ws.limitCpus || limits.memoryMb !== ws.limitMemoryMb);
 		if (limitsChanged) Object.assign(values, { limitCpus: limits!.cpus, limitMemoryMb: limits!.memoryMb });
+		if (historyRemote !== undefined) values.historyRemote = normaliseHistoryRemote(historyRemote, deps.env);
 		if (name && name !== ws.name) {
 			values.name = name;
 			values.slug = await workspaces.freeSlug(ws.orgId, name, ws.id);
@@ -181,6 +184,20 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const row = await workspaces.set(scope.workspace.id, { status: "provisioning", error: null });
 		void workspaces.provision(row!);
 		return c.json(await workspaces.toDto(row!, scope.role), 200);
+	});
+
+	v1.openapi(unarchive, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
+		const ws = scope.workspace;
+		if (ws.status !== "archived") return c.json(await workspaces.toDto(ws, scope.role), 200);
+		const wanted = c.req.valid("json").runnerId ?? ws.runnerId;
+		if (!wanted) throw new RequestError(409, "runner_required", "Pick a runner to put this workspace back on.");
+		const target = await workspaces.usableRunner(ws.orgId, wanted);
+		if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "That runner is offline. Pick another one, or try again when it is back.");
+		const row = await workspaces.set(ws.id, { runnerId: target.id, status: "provisioning", error: null });
+		deps.broker.publish(`org:${ws.orgId}`, "workspace.status", { workspaceId: ws.id, status: "provisioning" });
+		void workspaces.unarchive(row!, scope.auth.user.id);
+		return c.json(await workspaces.toDto(row!, scope.role, target), 200);
 	});
 
 	v1.openapi(archive, async (c) => {

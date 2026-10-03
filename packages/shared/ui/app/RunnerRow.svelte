@@ -15,18 +15,20 @@
 		/** Number of workspaces hosted on this runner. */
 		workspaces: number;
 		online: boolean;
+		/** When it was last heard from, in words (`2m ago`). Shown beside "offline". */
+		lastSeen?: string;
 		/** Something to act on, shown under the hardware line: `Update available: 0.1.0 → 0.2.0 · yard-runner update`. */
 		notice?: string;
 		/** Menu or actions at the end of the row. */
 		trailing?: Snippet;
 	}
 
-	let { name, kind, spec, workspaces, online, notice, trailing }: Props = $props();
+	let { name, kind, spec, workspaces, online, lastSeen, notice, trailing }: Props = $props();
 
 	const KINDS: Record<RunnerKind, string> = { official: "OFFICIAL", "official-pro": "OFFICIAL · PRO", org: "ORG" };
 </script>
 
-<div class="flex flex-wrap items-center gap-[16px] rounded-[12px] border border-line bg-surface-2 px-[17px] py-[15px]">
+<div class="flex flex-wrap items-center gap-[16px] rounded-[12px] border border-line bg-surface-2 px-[17px] py-[15px]" data-runner={name} data-online={online}>
 	<StatusDot tone={online ? "green" : "red"} size={9} />
 	<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
 		<div class="flex items-center gap-[8px]">
@@ -37,6 +39,9 @@
 		{#if notice}<span class="font-mono text-[11px] text-amber" data-runner-notice>{notice}</span>{/if}
 	</div>
 	<span class="text-[12.5px] text-fg-3">{workspaces} {workspaces === 1 ? "workspace" : "workspaces"}</span>
-	<span class={cx("font-mono text-[11.5px]", online ? "text-green" : "text-red")}>{online ? "online" : "offline"}</span>
+	<span class="flex flex-col items-end gap-[1px]" data-runner-state>
+		<span class={cx("font-mono text-[11.5px] transition-colors duration-300", online ? "text-green" : "text-red")}>{online ? "online" : "offline"}</span>
+		{#if !online && lastSeen}<span class="whitespace-nowrap text-[11px] text-fg-5" data-runner-seen>seen {lastSeen}</span>{/if}
+	</span>
 	{@render trailing?.()}
 </div>

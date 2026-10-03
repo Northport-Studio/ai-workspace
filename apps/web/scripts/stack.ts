@@ -16,8 +16,12 @@ export interface DemoStack {
 	seeded: Seeded;
 	/** Where the live runner keeps its files (workspace homes, documents, state). */
 	dataDir: string;
-	/** The live runner: tests take it offline and bring it back on the same data. */
-	runner: { stop(): Promise<void>; start(): Promise<void> };
+	/**
+	 * The live runner: tests take it offline and bring it back on the same data. `freeze` makes it stop answering
+	 * without closing its connection, as a laptop that goes to sleep does: the API keeps thinking it is online until
+	 * a call to it times out. `stop` then ends the frozen one, and `start` boots a new one.
+	 */
+	runner: { stop(): Promise<void>; start(): Promise<void>; freeze(): void };
 	stop(): Promise<void>;
 }
 
@@ -69,10 +73,11 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 			loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", RUNNER_BOX_IDLE_MINUTES: "0", RUNNER_ENABLE_FAKE_AGENT: "1" }),
 			{ docTimings: { materializeMs: 100 }, loginTimeScale: 0.05 },
 		);
-		await next.connect(api.url, seeded.runners.online.token).waitUntilConnected(10_000);
-		return next;
+		const link = next.connect(api.url, seeded.runners.online.token);
+		await link.waitUntilConnected(10_000);
+		return { stop: () => next.stop(), link };
 	};
-	let runner: { stop(): Promise<void> } | null = await boot();
+	let runner: { stop(): Promise<void>; link: unknown } | null = await boot();
 	await seedWorkspace(seeded, options.webUrl);
 	await seedAgents(seeded, options.webUrl);
 
@@ -87,6 +92,15 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 			},
 			async start() {
 				runner ??= await boot();
+			},
+			freeze() {
+				// The process is still there and so is its socket, but nothing it receives is handled and nothing is sent.
+				const link = runner?.link as { handle?: unknown; send?: unknown; watchdog?: ReturnType<typeof setInterval> | null } | undefined;
+				if (!link) return;
+				if (link.watchdog) clearInterval(link.watchdog);
+				link.watchdog = null;
+				link.handle = async () => {};
+				link.send = () => {};
 			},
 		},
 		async stop() {

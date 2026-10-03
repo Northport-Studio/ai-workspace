@@ -5,8 +5,8 @@
 	import type { CodeRoot } from "#lib/code/roots.ts";
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { setFileDrag } from "./drag.ts";
 	import FileMenu from "./FileMenu.svelte";
+	import { rowDrag } from "./row-drag.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -53,12 +53,21 @@
 		files.showFile(root, path);
 	}
 
+	/** Back to the canvas: Delete and undo act on the block that was just added. */
+	function focusCanvas() {
+		document.querySelector<HTMLElement>("[data-canvas]")?.focus({ preventScroll: true });
+	}
+
+	/** A row was pressed: it may become a drag onto the canvas beside the tree. */
+	function press(node: FileTreeNode, event: PointerEvent) {
+		rowDrag.press(event, { root, path: node.path }, { canvas, live: () => (files.canvasVisible(canvas) ? files.liveCanvas(canvas) : null), onbegin: reveal, ondropped: focusCanvas, blockedReason: () => files.readOnlyReason });
+	}
+
 	async function add(path: string) {
 		const added = await files.addToCanvas({ root, path }, { canvas });
 		if (!added || !files.canvasVisible(canvas)) return;
 		reveal();
-		// The keys belong to the canvas again: Delete and undo act on the block that was just added.
-		document.querySelector<HTMLElement>("[data-canvas]")?.focus({ preventScroll: true });
+		focusCanvas();
 	}
 </script>
 
@@ -86,7 +95,7 @@
 			ontoggle={(path) => tree.toggleDir(path)}
 			onadd={files.canEdit ? (path) => void add(path) : undefined}
 			onmenu={(node, anchor) => (menu = { node, anchor })}
-			ondragstart={files.canEdit ? (node, event) => setFileDrag(event, { root, path: node.path }) : undefined}
+			onrowpointerdown={files.canEdit ? press : undefined}
 		/>
 		{#if tree.truncated}
 			<span class="px-[8px] pt-[4px] text-[11px] leading-[1.45] text-fg-5">Only the first files are listed.</span>

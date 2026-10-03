@@ -8,6 +8,8 @@ export interface ArchiveEntry {
 	data: Uint8Array;
 	/** POSIX mode; executables need 0o755 in a tar. Ignored by zip readers on Windows. */
 	mode?: number;
+	/** tar only: this entry is a hard link to the named earlier entry (no data of its own). */
+	linkTo?: string;
 }
 
 // --- tar (ustar) + gzip ----------------------------------------------------
@@ -24,10 +26,11 @@ function tarHeader(entry: ArchiveEntry, mtime: number): Uint8Array {
 	write(100, octal(entry.mode ?? 0o644, 8), 8);
 	write(108, octal(0, 8), 8);
 	write(116, octal(0, 8), 8);
-	write(124, octal(entry.data.length, 12), 12);
+	write(124, octal(entry.linkTo ? 0 : entry.data.length, 12), 12);
 	write(136, octal(mtime, 12), 12);
 	write(148, "        ", 8);
-	write(156, "0", 1);
+	write(156, entry.linkTo ? "1" : "0", 1);
+	if (entry.linkTo) write(157, entry.linkTo, 100);
 	write(257, "ustar\0", 6);
 	write(263, "00", 2);
 	write(265, "root", 32);
@@ -41,7 +44,9 @@ function tarHeader(entry: ArchiveEntry, mtime: number): Uint8Array {
 export function tarGz(entries: ArchiveEntry[], mtime = Math.floor(Date.now() / 1000)): Uint8Array {
 	const parts: Uint8Array[] = [];
 	for (const entry of entries) {
-		parts.push(tarHeader(entry, mtime), entry.data);
+		parts.push(tarHeader(entry, mtime));
+		if (entry.linkTo) continue;
+		parts.push(entry.data);
 		const pad = (512 - (entry.data.length % 512)) % 512;
 		if (pad) parts.push(new Uint8Array(pad));
 	}

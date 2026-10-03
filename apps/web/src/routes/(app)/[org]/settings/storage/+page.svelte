@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { Banner, Button, Select, SettingRow, TextField } from "@yard/shared/ui";
+	import { Banner, Button, Select, TextField } from "@yard/shared/ui";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
+	import { RETENTION_OPTIONS, retentionDays } from "#lib/state/retention.ts";
 	import { type StorageKind, StorageState } from "#lib/state/storage.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
@@ -18,12 +19,6 @@
 		{ kind: "s3", label: "Amazon S3" },
 		{ kind: "gcs", label: "Google Cloud Storage" },
 	];
-	const RETENTION = [
-		{ value: "30", label: "30 days" },
-		{ value: "90", label: "90 days" },
-		{ value: "365", label: "1 year" },
-		{ value: "0", label: "Forever" },
-	];
 	const ENDPOINT_HINT: Record<StorageKind, string> = {
 		managed: "",
 		r2: "https://<account-id>.r2.cloudflarestorage.com",
@@ -31,25 +26,13 @@
 		gcs: "Leave empty for https://storage.googleapis.com (HMAC keys)",
 	};
 
-	let remote = $state<string | null>(null);
-	const remoteValue = $derived(remote ?? org?.historyRemote ?? "");
-
 	async function save() {
 		if (await storage.save()) toasts.show("Storage settings saved");
 	}
 
 	async function setRetention(value: string) {
-		if (await orgState.update({ retentionDays: Number(value) as 0 | 30 | 90 | 365 })) toasts.show("Retention updated");
+		if (await orgState.update({ retentionDays: retentionDays(value) })) toasts.show("Retention updated");
 		else toasts.show(orgState.error ?? "Could not update retention", "error");
-	}
-
-	async function saveRemote() {
-		const value = remoteValue.trim();
-		if (value === (org?.historyRemote ?? "")) return;
-		if (await orgState.update({ historyRemote: value || null })) {
-			remote = null;
-			toasts.show("History remote updated");
-		} else toasts.show(orgState.error ?? "Could not update the remote", "error");
 	}
 </script>
 
@@ -121,15 +104,10 @@
 					<span class="text-[14px] font-medium">Keep deleted projects and archived workspaces for</span>
 					<span class="text-[12px] text-fg-4">Runtime is removed right away; files stay in the bucket until this runs out.</span>
 				</div>
-				<Select class="[&>button]:py-[8px]" value={String(org?.retentionDays ?? 90)} options={RETENTION} onchange={setRetention} label="Retention" hideLabel />
+				<Select class="[&>button]:py-[8px]" value={String(org?.retentionDays ?? 90)} options={RETENTION_OPTIONS} onchange={setRetention} label="Retention" hideLabel />
 			</div>
 		</div>
 
-		<SettingRow label="Workspace history remote" description="Push every workspace commit to this git remote (optional)">
-			<div class="flex items-center gap-[8px]">
-				<TextField size="sm" mono placeholder="github.com/northport/yard-history" value={remoteValue} oninput={(v) => (remote = v)} onenter={saveRemote} class="w-[260px] max-w-full" />
-				<Button variant="soft" size="xs" disabled={remoteValue.trim() === (org?.historyRemote ?? "")} onclick={saveRemote}>Save</Button>
-			</div>
-		</SettingRow>
+		<p class="m-0 text-[12px] leading-[1.5] text-fg-5" data-history-remote-note>Pushing workspace history to a git remote is set per workspace, under Workspace settings → General.</p>
 	{/if}
 </div>

@@ -11,6 +11,15 @@ export type CreatedInvite = components["schemas"]["CreatedInvite"];
 export type OrgPatch = components["schemas"]["UpdateOrgBody"];
 export type InviteRole = "admin" | "member";
 
+/** `example.com`, as the API stores an allowed email domain: lowercase, no `@`. Null when it is not one. */
+export function emailDomain(value: string): string | null {
+	const domain = value.trim().toLowerCase().replace(/^@/, "");
+	return /^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) ? domain : null;
+}
+
+/** The most domains an organization may restrict joining to. */
+export const MAX_EMAIL_DOMAINS = 20;
+
 /**
  * One organization with its members and pending invites. Created per org
  * layout (and by the setup wizard); methods return success and leave the
@@ -86,6 +95,11 @@ export class OrgState {
 				throw err;
 			}
 		});
+	}
+
+	/** Only addresses at these domains may join through invites and links from now on; empty lets anyone invited join. */
+	setAllowedDomains(domains: string[]): Promise<boolean> {
+		return this.update({ allowedEmailDomains: domains });
 	}
 
 	/** Deletes the organization. The caller navigates away afterwards. */

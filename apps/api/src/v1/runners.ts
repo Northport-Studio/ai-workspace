@@ -49,7 +49,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			.values({ ...values, tokenHash: await sha256Hex(token) })
 			.returning();
 		const install = installCommands(env.PUBLIC_API_URL, token);
-		return { runner: await toRunner(row!), token, command: `yard-runner up --api ${env.PUBLIC_API_URL} --token ${token}`, installCommand: install.sh, installCommandWindows: install.ps1, compose: { url: install.composeUrl, file: runnerCompose(env.PUBLIC_API_URL), env: install.composeEnv } };
+		return { runner: await toRunner(row!), token, command: `yard runner up --api ${env.PUBLIC_API_URL} --token ${token}`, installCommand: install.sh, installCommandWindows: install.ps1, compose: { url: install.composeUrl, file: runnerCompose(env.PUBLIC_API_URL), env: install.composeEnv } };
 	}
 
 	v1.openapi(list, async (c) => {

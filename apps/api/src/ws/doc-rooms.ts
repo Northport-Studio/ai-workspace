@@ -46,9 +46,17 @@ interface Room {
  * runner, which holds the authoritative copy and writes the files. Nothing
  * here is stored; a room is dropped a minute after the last person leaves.
  */
+/** Where edits the runner could not take wait for it. Set by the workspace service, which owns the database. */
+export interface PendingEdits {
+	add(docId: string, workspaceId: string, update: string, author: GitAuthor | undefined): Promise<void>;
+}
+
 export class DocRooms {
 	private readonly rooms = new Map<string, Room>();
 	private readonly opening = new Map<string, Promise<Room>>();
+	pending: PendingEdits | null = null;
+	/** Called after any change to an open document, from anyone. */
+	readonly changed: ((docId: string, runnerId: string) => void)[] = [];
 
 	constructor(private readonly links: LinkRegistry) {}
 
@@ -77,15 +85,24 @@ export class DocRooms {
 			syncProtocol.writeUpdate(encoder, update);
 			const frame = encodeBinaryFrame(BinaryKind.sync, docId, encoding.toUint8Array(encoder));
 			for (const peer of room.members.keys()) if (peer !== origin) peer.sendBinary(frame);
+			for (const listener of this.changed) listener(docId, room.runnerId);
 			if (origin === "runner") return;
 			const author = origin instanceof ApiEdit ? origin.author : room.members.get(origin as DocPeer)?.author;
 			const payload = Buffer.from(update).toString("base64");
+			// The runner is away: the edit is kept (in the database, so a restart of this process does not lose it)
+			// and handed over when the runner is back.
+			const hold = () => this.pending?.add(docId, room.ref.workspaceId, payload, author).catch((err) => console.error(JSON.stringify({ tag: "doc_hold_failed", docId, error: String(err) })));
+			if (!this.links.isOnline(room.runnerId)) {
+				void hold();
+				return;
+			}
 			room.toRunner = room.toRunner
 				.then(() => this.links.call(room.runnerId, "doc.apply", { ...room.ref, update: payload, author }, { timeoutMs: APPLY_TIMEOUT_MS }))
 				.then(
 					() => {},
 					(err) => {
 						console.error(JSON.stringify({ tag: "doc_apply_failed", docId, error: String(err) }));
+						void hold();
 						// A runner that takes this long over a small write is not there any more, whatever its socket says.
 						// Dropping it makes the workspace read-only for everyone at once; what was typed stays in this
 						// replica and reaches the runner when it reconnects (`resync`).
@@ -191,7 +208,9 @@ export class DocRooms {
 		// Step 1 is a read (answered with what the peer is missing). Step 2 and plain updates are writes.
 		const type = decoding.readVarUint(decoding.createDecoder(payload));
 		const isWrite = type !== syncProtocol.messageYjsSyncStep1;
-		if (isWrite && (!member.canEdit || !this.links.isOnline(room.runnerId))) return;
+		// Edits from an editor are taken even while the runner is away: they wait for it (see `pending`). This is
+		// what keeps the changes a tab made in the moments before anyone noticed the runner had gone.
+		if (isWrite && !member.canEdit) return;
 
 		const decoder = decoding.createDecoder(payload);
 		const encoder = encoding.createEncoder();

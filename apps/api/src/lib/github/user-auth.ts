@@ -95,7 +95,10 @@ export class GithubUsers {
 
 	async identity(userId: string): Promise<GithubIdentity> {
 		const [row] = await this.db.select().from(githubIdentity).where(eq(githubIdentity.userId, userId));
-		return row ? { connected: true, login: row.login, name: row.name, email: row.email, kind: row.kind } : { connected: false, login: null, name: null, email: null, kind: null };
+		if (!row) return { connected: false, login: null, name: null, email: null, kind: null, usable: false };
+		// Connected, but is the stored token still something we can use? (It may have expired, or have been sealed with another server key.)
+		const usable = !!(await this.token(userId).catch(() => null));
+		return { connected: true, login: row.login, name: row.name, email: row.email, kind: row.kind, usable };
 	}
 
 	/** A working token for the user, refreshed if it is about to expire. Null when they have not connected. */
@@ -130,7 +133,8 @@ export class GithubUsers {
 	async actor(user: { id: string; name: string; email: string }): Promise<GitActor> {
 		const token = await this.token(user.id);
 		const [row] = await this.db.select().from(githubIdentity).where(eq(githubIdentity.userId, user.id));
-		if (!token || !row) throw new RequestError(412, "github_not_connected", "Connect your GitHub account first (Account → GitHub).");
+		if (!row) throw new RequestError(412, "github_not_connected", "Connect your GitHub account first (Account → GitHub).");
+		if (!token) throw new RequestError(412, "github_reconnect", "Your GitHub connection needs to be renewed: connect GitHub again (Account → GitHub).");
 		return { token, login: row.login, author: { name: row.name || row.login, email: row.email } };
 	}
 

@@ -204,7 +204,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// Ungroup: the group goes, its blocks are on the canvas from where the group was, and selected.
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.research);
-			expect(await byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Rename", "Ungroup", "Link to project", "Delete"]);
+			expect(await byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Rename", "Ungroup", "Pin", "Link to project", "Delete"]);
 			const group = await posOf(alex, ids.research);
 			await alex.keyboard.press("Control+Shift+G");
 			for (const page of both()) {
@@ -507,7 +507,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				// The note made here: it asks, and Cancel leaves the workspace alone.
 				const before = await topCount(alex);
 				await pickOn(found);
-				expect(await actions(found).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Take into workspace", "Delete"]);
+				expect(await actions(found).getByRole("button").allInnerTexts()).toEqual(["Edit", "Ask AI", "Take into workspace", "Delete"]);
 				await actions(found).getByRole("button", { name: "Take into workspace" }).click();
 				const take = dialog(project, 'Take "Agent findings" into the workspace?');
 				await take.waitFor({ timeout: 5000 });
@@ -634,7 +634,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// And it is one: it has a group's actions, takes a name, and the runner stores it as a group from then on.
 			await alex.keyboard.press("Escape");
 			await pick(alex, old);
-			expect(await byId(alex, old).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Rename", "Ungroup", "Link to project", "Delete"]);
+			expect(await byId(alex, old).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Rename", "Ungroup", "Pin", "Link to project", "Delete"]);
 			await byId(alex, old).getByRole("toolbar", { name: "Block actions" }).getByRole("button", { name: "Rename" }).click();
 			await name.waitFor({ timeout: 5000 });
 			await alex.keyboard.type("From an older canvas");
@@ -948,7 +948,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 	);
 
 	test(
-		"an edit the server never took does not stay on screen: once the canvas learns the runner is offline it shows what the server has",
+		"an edit made before the tab learns the runner is gone is kept: the server holds it, the canvas keeps it on screen, and it reaches the runner when it is back",
 		journey("groups-offline-converge", both, async () => {
 			// A third tab that learns late that the runner went: the server's word about it is held back on its way in.
 			let holding = false;
@@ -977,7 +977,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await e2e.stack.runner.stop();
 			await until("the server knows the runner is gone", () => e2e.api<{ runner: { online: boolean } | null }>("alex", `/v1/workspaces/${workspaceId}`), (ws) => ws.runner?.online === false, 20_000);
 			await until("alex's canvas knows", () => chip(alex).getAttribute("data-canvas-status").catch(() => null), (s) => s === "offline", 20_000);
-			// This tab does not know yet, so it still lets the block move. The server drops the write.
+			// This tab does not know yet, so it still lets the block move. The server keeps the write for the runner.
 			expect(await chip(late).count()).toBe(0);
 			await late.keyboard.press("Shift+ArrowRight");
 			await late.keyboard.press("Shift+ArrowDown");
@@ -985,24 +985,28 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("the block moved on this tab only", () => posOf(late, ids.thread), (p) => p.x === moved.x && p.y === moved.y);
 			console.log(`[offline-converge] unsaved edit on the late tab: ${JSON.stringify(start)} -> ${JSON.stringify(await posOf(late, ids.thread))}`);
 
-			// Now it learns. The canvas reads the document again: the move the server never took is gone.
+			// The others see it at once: the server took it.
+			await until("the others see the move", () => posOf(alex, ids.thread), (p) => p.x === moved.x && p.y === moved.y, 15_000);
+
+			// Now it learns. The canvas goes read-only, and the move stays on screen: nothing is read again over it.
 			holding = false;
 			for (const release of held.splice(0)) release();
 			await until("the late tab's chip", () => chip(late).getAttribute("data-canvas-status").catch(() => null), (s) => s === "offline", 20_000);
-			await until("the unsaved move is not left on screen", () => posOf(late, ids.thread), (p) => p.x === start.x && p.y === start.y, 15_000);
+			await until("the late tab is read-only", () => tools(late).getByRole("button", { name: "+ Block" }).isDisabled(), Boolean, 15_000);
+			expect(await posOf(late, ids.thread)).toEqual(moved);
 			console.log(`[offline-converge] after learning the runner is offline: ${JSON.stringify(await posOf(late, ids.thread))} (pill: ${(await pill(late).innerText()).trim()})`);
-			// Nobody else ever saw it.
-			expect(await posOf(alex, ids.thread)).toEqual(start);
 
+			// The runner is back: the held move is applied, and the page says so with a way back.
 			await e2e.stack.runner.start();
 			for (const page of [alex, hannah, late]) await until("editable again", () => tools(page).getByRole("button", { name: "+ Block" }).isDisabled(), (disabled) => !disabled, 30_000);
-			for (const page of [alex, hannah, late]) expect(await posOf(page, ids.thread)).toEqual(start);
-			expect((await runnerBlocks()).filter((b) => b.id === ids.thread && b.x === moved.x).length).toBe(0);
+			await toast(late, /Applied \d+ changes? made while the runner was away/).waitFor({ timeout: 30_000 });
+			for (const page of [alex, hannah, late]) expect(await posOf(page, ids.thread)).toEqual(moved);
+			await until("the runner has the held move", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.thread && b.x === moved.x && b.y === moved.y), 15_000);
 			// The late tab's document is whole again: what it does now reaches the others and the runner.
 			await pick(late, ids.thread);
 			await late.keyboard.press("Shift+ArrowRight");
-			for (const page of [alex, hannah]) await until("the others see the late tab's edit", () => posOf(page, ids.thread), (p) => p.x === start.x + 10 && p.y === start.y, 15_000);
-			await until("and the runner has it", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.thread && b.x === start.x + 10 && !b.parent && b.type === "link"), 15_000);
+			for (const page of [alex, hannah]) await until("the others see the late tab's edit", () => posOf(page, ids.thread), (p) => p.x === moved.x + 10 && p.y === moved.y, 15_000);
+			await until("and the runner has it", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.thread && b.x === moved.x + 10 && !b.parent && b.type === "link"), 15_000);
 			console.log(`[offline-converge] after the runner came back, an edit from the late tab reached everyone: ${JSON.stringify(await posOf(hannah, ids.thread))}`);
 			await context.close();
 		}),

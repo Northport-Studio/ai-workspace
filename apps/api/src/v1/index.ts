@@ -5,6 +5,8 @@ import { registerAuthRoutes } from "./auth.ts";
 import { registerChatRoutes } from "./chats.ts";
 import { registerContainerRoutes } from "./containers.ts";
 import { registerNotificationRoutes } from "./notifications.ts";
+import { registerFeedbackRoutes } from "./feedback.ts";
+import { registerTwoFactorRoutes } from "./two-factor.ts";
 import { registerFsRoutes } from "./fs.ts";
 import { registerGithubRoutes } from "./github.ts";
 import { registerRepoRoutes } from "./repos.ts";
@@ -37,6 +39,8 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerChatRoutes(v1, deps);
 	registerContainerRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
+	registerFeedbackRoutes(v1, deps);
+	registerTwoFactorRoutes(v1, deps);
 	registerScreenRoutes(v1, deps);
 	registerTestSupportRoutes(v1, deps);
 }

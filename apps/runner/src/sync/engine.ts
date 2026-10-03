@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node
 import { join } from "node:path";
 import { isValidContainerSlug } from "@yard/shared";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
-import { ARCHIVED_DIR, WORKSPACE_DIRS } from "../fs/layout.ts";
+import { ARCHIVED_DIR, USER_HOME_DIR, WORKSPACE_DIRS } from "../fs/layout.ts";
 import { log } from "../log.ts";
 import { writeFileAtomic } from "../persist.ts";
 import { diffManifest, type Manifest } from "./manifest.ts";
@@ -75,7 +75,8 @@ export class SyncEngine {
 	 * branches.
 	 */
 	private trackedDirs(account: WorkspaceAccount): string[] {
-		const dirs: string[] = [...WORKSPACE_DIRS];
+		// `.yard` is backed up, except the box user's own `$HOME` inside it (caches, tool settings).
+		const dirs: string[] = WORKSPACE_DIRS.flatMap((dir) => (dir === ".yard" && existsSync(join(account.home, ".yard")) ? readdirSync(join(account.home, ".yard")).filter((name) => `.yard/${name}` !== USER_HOME_DIR).map((name) => `.yard/${name}`) : [dir]));
 		// Live containers sit directly in the home; closed ones wait under `.archived/`.
 		const parents = ["", ARCHIVED_DIR].filter((parent) => parent === "" || existsSync(join(account.home, parent)));
 		for (const parent of parents) {

@@ -27,6 +27,17 @@
 		};
 	});
 
+	// What is pinned on this canvas, for the chat's context line and "Create spec" (pins are the workspace canvas's own).
+	$effect(() => {
+		const state = canvas;
+		if (!state || state.sync !== "synced") return;
+		const pinned = state.pinned.map((block) => ({ id: block.id, label: state.titleOf(block) || "Untitled" }));
+		untrack(() => {
+			const now = session.pinned;
+			if (now.length !== pinned.length || now.some((entry, i) => entry.id !== pinned[i]!.id || entry.label !== pinned[i]!.label)) session.pinned = pinned;
+		});
+	});
+
 	// Something asked for a block to be shown here (a chat log that was just put on the canvas): select it and bring it into view once the document has it.
 	$effect(() => {
 		const wanted = session.focusRequest;

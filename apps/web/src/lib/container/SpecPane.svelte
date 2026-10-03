@@ -6,6 +6,7 @@
 	 * Once the work is done the bar always names the next step: see `doneBar`.
 	 */
 	import { untrack } from "svelte";
+	import { isContextual } from "@yard/shared/canvas";
 	import { Banner, Button, ConfirmDialog, CriteriaProgress, Menu, MenuDivider, MenuItem, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
@@ -112,6 +113,14 @@
 		else if (action === "close") session.closeContainer(container.id, container.slug);
 	}
 
+	/** "Start a new project…": the Create spec dialog, from this project, with the blocks it linked from the workspace. */
+	function newProject() {
+		const current = canvas;
+		const linked = current ? current.topLevel.filter((block) => isContextual(block) && !!block.origin) : [];
+		session.createSpec(linked, false, container.slug);
+		if (session.specRequest) session.specRequest = { ...session.specRequest, linked: true };
+	}
+
 	// Viewers only watch; while the spec is being written there is nothing to press.
 	const hasBar = $derived(failure !== null || (canEdit ? container.status !== "creating" : running));
 
@@ -160,6 +169,8 @@
 					<a href={item.url} target="_blank" rel="noopener noreferrer" class="font-mono text-[11.5px] text-ink-3 underline decoration-paper-line-3 underline-offset-2 hover:text-ink" data-pr-link={item.state}>{item.slug} #{item.number} · {item.state} ↗</a>
 				{/each}
 				<span class="flex-1"></span>
+				<!-- Done is not the end of the workspace: another project starts from what this one linked. -->
+				<button type="button" class={LINK} data-done-new-project onclick={newProject}>Start a new project…</button>
 				<button type="button" class={LINK} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Continue working</button>
 			</div>
 		{/if}

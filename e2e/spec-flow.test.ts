@@ -254,12 +254,14 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await fit(alex, "[data-container-canvas]");
 			expect(await alex.locator("[data-local-edits]").count()).toBe(0);
 			const edit = async (text: string) => {
-				// A click selects the note, a second one edits it in place (a double-click would open it full size).
-				await card.locator("h2").click();
-				await card.locator("h2").click();
-				await until("the card is being edited", () => card.locator(".ProseMirror").getAttribute("contenteditable"), (v) => v === "true");
-				await caretToEnd(alex, card.locator("h2"));
+				// A note is written in the pane a double-click opens beside the canvas (over it, where the canvas is narrow).
+				await card.locator("h2").dblclick();
+				const pane = alex.locator("[data-container-canvas] [data-expand-pane] [role='dialog']");
+				await pane.waitFor(T);
+				await caretToEnd(alex, pane.locator(".ProseMirror h2"));
 				await alex.keyboard.type(` ${text}`);
+				await alex.keyboard.press("Escape");
+				await pane.waitFor({ state: "detached", ...T });
 			};
 			await edit(MARK);
 			await card.filter({ hasText: "LOCAL EDIT" }).waitFor(T);
@@ -459,7 +461,9 @@ describe("a project from selection to merged pull request, then closed, reopened
 			const confirm = alex.locator("[role='dialog']").filter({ hasText: `Close project "${TITLE_A}"?` });
 			await confirm.waitFor(T);
 			const says = await confirm.innerText();
-			for (const part of ["archived, not deleted", "can be reopened from Closed in the sidebar", "its worktrees are removed"]) expect(says).toContain(part);
+			for (const part of ["It is archived and can be reopened from Closed in the sidebar.", "Until then its files, canvas and chat are not available in the workspace."]) expect(says).toContain(part);
+			// Two sentences, and a line about GitHub or the agent only when it applies: no essay.
+			expect(says).not.toContain("archived, not deleted");
 			await confirm.getByRole("button", { name: "Close project" }).click();
 			// Whoever closed it is back on the workspace canvas.
 			await alex.waitForURL(new RegExp(`/w/${e2e.seeded.workspace!.slug}$`), T);
@@ -680,6 +684,9 @@ describe("the other ways a project can go", () => {
 			await row(alex, seeded.slug).getByRole("button", { name: "Actions for Bulk select for assets" }).click();
 			await alex.getByRole("menu", { name: "Actions for Bulk select for assets" }).getByRole("menuitem", { name: "Close project" }).click();
 			const closing = alex.locator("[role='dialog']").filter({ hasText: 'Close project "Bulk select for assets"?' });
+			await closing.waitFor(T);
+			// The confirm says so up front, in one line under the two sentences.
+			expect(await closing.innerText()).toContain("has work that is not on GitHub yet");
 			await closing.getByRole("button", { name: "Close project" }).click();
 			await closing.getByRole("button", { name: "Close anyway" }).waitFor(T);
 			expect(await closing.innerText()).toContain("not on GitHub");
@@ -1042,7 +1049,7 @@ describe("the spec is a block editor that points at the canvas", () => {
 			expect(await noteBlock.count()).toBe(1);
 			await until("spec.md has the block reference", () => specOf(slug), (text) => text.includes(`[[block:${briefId}]](Bulk select in the asset library)`), 15_000);
 			await noteCard.locator("[data-reference-card]").click();
-			await alex.locator("[data-container-canvas]").getByRole("button", { name: /Collapse/ }).first().waitFor(T);
+			await alex.locator("[data-container-canvas] [data-expand-pane] [data-expand-close]").first().waitFor(T);
 			await alex.keyboard.press("Escape");
 
 			// After a reload both are still references, and the picture still shows.
@@ -1174,23 +1181,21 @@ describe("a project without a repository, and a project started from another pro
 			await dialog.locator("[data-take-list]").waitFor(T);
 			const entries = await dialog.locator("[data-take-entry]").evaluateAll((els) => els.map((el) => el.getAttribute("data-take-entry")));
 			expect(entries).toEqual(["data", "findings.md"]);
-			expect(await dialog.getByRole("checkbox", { checked: true }).count()).toBe(2);
+			expect(await dialog.locator("[data-take-list]").getByRole("checkbox", { checked: true }).count()).toBe(2);
+			// What is taken goes on the workspace canvas too, unless that is turned off.
+			expect(await dialog.locator("[data-take-to-canvas]").getByRole("checkbox").isChecked()).toBe(true);
 			expect(await dialog.getByRole("tab", { name: "Copy" }).getAttribute("aria-selected")).toBe("true");
 			await dialog.getByRole("button", { name: "Copy 2 items" }).click();
-			await toast(alex, `Copied 2 files to ~/uploads/${plain.slug}`).waitFor(T);
+			await toast(alex, `Copied 2 files to ~/uploads/${plain.slug} and added them to the workspace canvas`).waitFor(T);
+			await dialog.waitFor({ state: "detached", ...T });
 			// In the workspace now, and still in the project: it was a copy.
 			await until("the files are in the workspace", () => filesOf(`**/uploads/${plain.slug}/findings.md`).length + filesOf(`**/uploads/${plain.slug}/data/rows.csv`).length, (n) => n === 2, 15_000);
 			expect(await Bun.file(filesOf(`**/uploads/${plain.slug}/findings.md`)[0]!).text()).toContain("The grid is fine.");
 			expect(filesOf(`**/${plain.slug}/findings.md`).filter((file) => !file.includes("/uploads/")).length).toBe(1);
-			// The dialog says where they went, and offers to put the single file on the workspace canvas: the other person, there, gets a file block.
-			const result = dialog.locator("[data-take-result]");
-			await result.waitFor(T);
-			expect(await result.innerText()).toContain(`2 files copied to ~/uploads/${plain.slug}`);
-			await dialog.getByRole("button", { name: "Add it to the workspace canvas" }).click();
-			await toast(alex, "1 file added to the workspace canvas").waitFor(T);
-			await dialog.waitFor({ state: "detached", ...T });
+			// The other person, on the workspace canvas, gets a file block for each: the file and the one in the folder.
 			await fit(hannah);
 			await top(hannah).filter({ hasText: "findings.md" }).first().waitFor(T);
+			await top(hannah).filter({ hasText: "rows.csv" }).first().waitFor(T);
 
 			// Close: back on the canvas, gone for the other person, listed as closed, the workspace keeps the copies.
 			await specAction(alex, "Close project").click();
@@ -1280,6 +1285,60 @@ describe("a project without a repository, and a project started from another pro
 		}),
 		120_000,
 	);
+	test(
+		"a finished project still starts new ones: from its done bar (with its linked blocks), its canvas and the sidebar's + New",
+		journey("spec-new-from-done", pages, async () => {
+			const brief = e2e.seeded.blocks!.brief;
+			const script = ["@@write spec.md", "# Finished source", "", "## Goal", "", "Collect the findings.", "", "## Acceptance criteria", "", "- [x] The findings are collected", "@@end"];
+			const source = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Finished source", instructions: `Finished source. Collect the findings.\n${script.join("\n")}`, blockIds: [brief], repos: [] } });
+			await until("the source's draft", () => containerOf(source.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			await e2e.api("alex", `/v1/containers/${source.id}/start`, { json: {} });
+			await until("the source is done", () => containerOf(source.id), (c) => c.status === "done" && c.agentState !== "running", 60_000);
+			await alex.goto(`${wsUrl}/c/${source.slug}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector("[data-view='container'][data-container-status='done']", T);
+			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
+			expect(await stage(alex)).toBe("Done");
+			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
+
+			// The project page's canvas bar can still start one.
+			const bar = alex.locator("[data-project-selection-bar]");
+			await until("the bar counts the canvas", () => bar.innerText(), (t) => t.includes("WHOLE CANVAS · 1 BLOCK"));
+			expect(await bar.getByRole("button", { name: "Create spec →" }).isEnabled()).toBe(true);
+			await bar.getByRole("button", { name: "Create spec →" }).click();
+			await dialog.locator(`[data-spec-from='${source.slug}']`).waitFor(T);
+			await dialog.getByRole("button", { name: "Cancel" }).click();
+			await dialog.waitFor({ state: "detached", ...T });
+
+			// The done bar's "Start a new project…" opens the dialog with the blocks this project linked from the workspace.
+			await alex.locator("[data-spec-actions]").getByRole("button", { name: "Start a new project…" }).click();
+			await dialog.locator(`[data-spec-from='${source.slug}']`).waitFor(T);
+			expect(await dialog.innerText()).toContain("LINKED FROM THE WORKSPACE");
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(1);
+			await dialog.locator("textarea").fill("Next step project. Build on the findings.");
+			await dialog.getByRole("button", { name: "Create project" }).click();
+			await alex.waitForURL(/\/c\/next-step-project[^/?]*$/, T);
+			const next = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
+			expect(next.links).toEqual([brief]);
+			await until("its draft", () => containerOf(next.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+
+			// Back on the finished project: the sidebar's + New starts one too, from instructions alone.
+			await alex.goto(`${wsUrl}/c/${source.slug}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector("[data-view='container'][data-container-status='done']", T);
+			expect(await stage(alex)).toBe("Done");
+			await alex.locator("[data-sidebar='left']").getByRole("button", { name: "New project" }).click();
+			await dialog.waitFor(T);
+			await dialog.locator("textarea").fill("Sidebar project. Start fresh.");
+			await dialog.getByRole("button", { name: "Create project" }).click();
+			await alex.waitForURL(/\/c\/sidebar-project[^/?]*$/, T);
+			const fresh = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
+			await until("its draft", () => containerOf(fresh.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			// The finished project is untouched.
+			expect((await containerOf(source.id)).status).toBe("done");
+			for (const id of [source.id, next.id, fresh.id]) await e2e.api("alex", `/v1/containers/${id}?force=true`, { method: "DELETE" });
+		}),
+		150_000,
+	);
+
 	test(
 		"Delete forever under Closed deletes a closed project for good, after the confirm",
 		journey("spec-delete-forever", pages, async () => {

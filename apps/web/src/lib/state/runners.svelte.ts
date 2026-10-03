@@ -1,4 +1,5 @@
 import { api, unwrap } from "#lib/api.ts";
+import { hub } from "#lib/realtime/hub.ts";
 import { updateKind } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import { errorText } from "./nav.ts";
@@ -36,7 +37,7 @@ export function runnerSpec(runner: Runner): string {
 export function runnerUpdateNotice(runner: Runner, latest: string | null | undefined): string | null {
 	const kind = updateKind(runner.version, latest);
 	if (!kind) return null;
-	return `${kind === "major" ? "New major version" : "Update available"}: ${runner.version} → ${latest} · run: yard-runner update`;
+	return `${kind === "major" ? "New major version" : "Update available"}: ${runner.version} → ${latest} · run: yard update`;
 }
 
 /** The runners an organization can use: its own and the official ones. */
@@ -47,6 +48,8 @@ export class RunnersState {
 	releases = $state<RunnerReleases | null>(null);
 	error = $state<string | null>(null);
 	#timer: ReturnType<typeof setInterval> | null = null;
+	#reload: ReturnType<typeof setTimeout> | null = null;
+	#seq = 0;
 
 	constructor(private readonly orgId: () => string | undefined) {}
 
@@ -57,11 +60,15 @@ export class RunnersState {
 	async load(): Promise<void> {
 		const org = this.orgId();
 		if (!org) return;
+		const seq = ++this.#seq;
 		try {
-			this.runners = (await unwrap(api.GET("/v1/orgs/{org}/runners", { params: { path: { org } } }))).runners;
+			const { runners } = await unwrap(api.GET("/v1/orgs/{org}/runners", { params: { path: { org } } }));
+			// A reading that left before a newer one must not put an old online state back.
+			if (seq !== this.#seq) return;
+			this.runners = runners;
 			this.error = null;
 		} catch (err) {
-			this.error = errorText(err);
+			if (seq === this.#seq) this.error = errorText(err);
 		} finally {
 			this.loaded = true;
 		}
@@ -75,14 +82,46 @@ export class RunnersState {
 		}
 	}
 
-	/** Keeps online state fresh while a page is open. Returns the stop function. */
+	/**
+	 * Keeps the list fresh while a page is open: a runner that connects or drops flips at once (the org channel's
+	 * `runner.status`), and a reading follows for what came with it (version, last seen, hardware). The poll stays
+	 * as the fallback for a socket that is down. Returns the stop function.
+	 */
 	watch(everyMs = 5000): () => void {
+		const org = this.orgId();
 		void this.load();
 		this.#timer = setInterval(() => void this.load(), everyMs);
+		let off = () => {};
+		if (org) {
+			hub.start();
+			off = hub.subscribe(`org:${org}`, (event) => {
+				if (event.name !== "runner.status") return;
+				this.apply(event.payload as { runnerId?: string; online?: boolean });
+			});
+		}
 		return () => {
+			off();
 			if (this.#timer) clearInterval(this.#timer);
 			this.#timer = null;
+			if (this.#reload) clearTimeout(this.#reload);
+			this.#reload = null;
 		};
+	}
+
+	/** A `runner.status` event: the row flips right away, then the list is read again for the rest. */
+	apply(payload: { runnerId?: string; online?: boolean }): void {
+		const { runnerId, online } = payload;
+		if (runnerId && typeof online === "boolean") {
+			// Whatever reading is on its way was taken before this: it must not undo the flip.
+			this.#seq++;
+			const now = new Date().toISOString();
+			this.runners = this.runners.map((r) => (r.id === runnerId ? { ...r, online, lastSeenAt: online || r.online ? now : r.lastSeenAt } : r));
+		}
+		if (this.#reload) return;
+		this.#reload = setTimeout(() => {
+			this.#reload = null;
+			void this.load();
+		}, 250);
 	}
 
 	/** Registers a runner. The token in the result is shown once. */

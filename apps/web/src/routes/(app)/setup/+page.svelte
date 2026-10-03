@@ -39,7 +39,7 @@
 	$effect(() => {
 		const me = github.me;
 		if (!me) return;
-		untrack(() => (me.connected ? void repos.loadAvailable() : repos.markUnconnected()));
+		untrack(() => (me.connected && me.usable !== false ? void repos.loadAvailable() : repos.markUnconnected()));
 	});
 
 	async function copyUserCode(text: string) {
@@ -129,7 +129,7 @@
 					<p class="m-0 text-[12px] leading-[1.5] text-fg-5">Commits, pushes and pull requests are made as you. Each person connects their own account.</p>
 				</div>
 
-				{#if github.me?.connected}
+				{#if github.usable}
 					<div class="flex flex-col gap-[2px]" data-setup-repos>
 						{#if !repos.loaded || !repos.availableLoaded}
 							<div class="flex flex-col gap-[14px] px-[8px] py-[9px]" aria-busy="true" aria-label="Loading"><Skeleton width={190} /><Skeleton width={230} /></div>
@@ -144,7 +144,7 @@
 								</div>
 							{:else}
 								<p class="m-0 px-[8px] text-[12.5px] leading-[1.5] text-fg-4">
-									{github.me.kind === "pat" ? "Your token cannot see any repository." : "No repositories to pick yet. Install the GitHub App on the account that owns them."} You can add repositories later in Settings → Repositories.
+									{github.me?.kind === "pat" ? "Your token cannot see any repository." : "No repositories to pick yet. Install the GitHub App on the account that owns them."} You can add repositories later in Settings → Repositories.
 								</p>
 							{/each}
 						{/if}
@@ -152,7 +152,7 @@
 				{/if}
 			{/if}
 		{:else if wizard.step === 2}
-			{@render heading("Storage & history", "Workspaces are files under git. Choose where backups stream and where workspace history is pushed.")}
+			{@render heading("Storage", "Workspaces are files under git. Choose where backups stream and how long deleted work is kept. Each workspace can push its history to a git remote of its own, in its settings.")}
 			<div role="radiogroup" aria-label="Storage provider" class="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-[10px]">
 				{#each STORAGE_OPTIONS as option (option.id)}
 					<OptionCard title={option.title} description={option.description} selected={wizard.storage === option.id} onselect={() => (wizard.storage = option.id)} />
@@ -162,7 +162,6 @@
 			<Field label="Keep deleted projects and archived workspaces for">
 				<Select full value={wizard.retention} options={RETENTION_OPTIONS} onchange={(v) => (wizard.retention = v)} />
 			</Field>
-			<TextField label="Push workspace history to (optional)" name="history-remote" autocomplete="off" mono placeholder="github.com/northport/yard-history" value={wizard.historyRemote} oninput={(v) => (wizard.historyRemote = v)} />
 		{:else if wizard.step === 3}
 			{@render heading("Connect an agent", "Agents run with each person's own account, inside containers. Sign in to the one you use; teammates connect theirs from their account page.")}
 			{#if agents.error && !agents.loaded}

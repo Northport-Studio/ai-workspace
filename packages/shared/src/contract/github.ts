@@ -13,6 +13,8 @@ export const GithubIdentity = z
 		email: z.string().nullable(),
 		/** `app`: connected through the GitHub App. `pat`: a personal access token. */
 		kind: z.enum(["app", "pat"]).nullable(),
+		/** Connected, but the stored token cannot be used (expired, or sealed with another server key): connect again. */
+		usable: z.boolean(),
 	})
 	.meta({ id: "GithubIdentity" });
 export type GithubIdentity = z.infer<typeof GithubIdentity>;

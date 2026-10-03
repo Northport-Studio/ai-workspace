@@ -33,6 +33,11 @@ export const ICONS = {
 	sparkle: "M8 2l1.300 3.700L13 7l-3.700 1.300L8 12l-1.300-3.700L3 7l3.700-1.300z",
 	lock: "M4.500 7.500h7v6h-7zM6 7.500V5.500a2 2 0 014 0v2",
 	dots: "M4 8h.01M8 8h.01M12 8h.01",
+	undo: "M5.500 3.500l-3 3 3 3M2.500 6.500H10a3.500 3.500 0 010 7H7.500",
+	redo: "M10.500 3.500l3 3-3 3M13.500 6.500H6a3.500 3.500 0 000 7h2.500",
+	pin: "M5.500 2.500h5M6.500 2.500v3.700L4.500 9.500h7l-2-3.300V2.500M8 9.500v4",
+	// Four tiles in a grid: "Organize…" on the canvas.
+	grid: "M2.500 2.500h4.500v4.500H2.500zM9 2.500h4.500v4.500H9zM2.500 9h4.500v4.500H2.500zM9 9h4.500v4.500H9z",
 	grip: "M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01",
 	// A window with one side pane drawn solid: the sidebar a button hides or brings back.
 	"panel-left": "M4.5 3h7a2 2 0 012 2v6a2 2 0 01-2 2h-7a2 2 0 01-2-2V5a2 2 0 012-2zM5.5 3v10M4 4.5v7",

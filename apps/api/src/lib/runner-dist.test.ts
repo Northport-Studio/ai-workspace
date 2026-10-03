@@ -63,7 +63,7 @@ describe("runner downloads", () => {
 		expect(await sh.text()).toContain('API="${YARD_API:-https://api.example.com}"');
 		const ps1 = await (await t.request("/install.ps1")).text();
 		expect(ps1).toContain('"https://api.example.com"');
-		expect(ps1).toContain("yard-runner-windows-$Arch.zip");
+		expect(ps1).toContain("yard-windows-$Arch.zip");
 	});
 
 	test("the compose file runs the same installer in a container, configured by two variables", async () => {
@@ -77,7 +77,7 @@ describe("runner downloads", () => {
 		// Workspace containers mount the data directory by host path, so it is the same on both sides.
 		expect(service.volumes).toContain("/var/lib/yard:/var/lib/yard");
 		expect(service.command[0]).toContain('curl -fsSL "$$RUNNER_API_URL/install.sh"');
-		expect(service.command[0]).toContain("exec yard-runner up");
+		expect(service.command[0]).toContain("exec yard runner up");
 		// No token is ever written into the file.
 		expect(text).not.toMatch(/yrn_/);
 		// The copy in the repository (what docs/runner.md points at) is this file, for the example API.

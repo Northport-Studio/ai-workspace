@@ -1,3 +1,4 @@
+import type { ChatAction } from "@yard/shared/contract";
 import type { AgentTodo, ChatActivity, ChatContextRef } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
@@ -127,6 +128,9 @@ export interface ChatMessageMeta {
 	attachments?: string[];
 	activity?: ChatActivity[];
 	questions?: ChatQuestion[];
+	actions?: ChatAction[];
+	/** Feedback ids sent from this message's actions. */
+	feedbackSent?: string[];
 	error?: { message: string; auth: boolean };
 	cancelled?: boolean;
 	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };
@@ -192,4 +196,43 @@ export const notification = pgTable(
 		createdAt: createdAt(),
 	},
 	(t) => [index("notification_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** What people asked the Yard team for, mostly from an agent's "suggest this" card. */
+export const feedback = pgTable(
+	"feedback",
+	{
+		id: id("fbk"),
+		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+		kind: text("kind", { enum: ["feature", "bug", "other"] }).notNull(),
+		title: text("title").notNull(),
+		body: text("body").notNull(),
+		workspaceId: text("workspace_id").references(() => workspace.id, { onDelete: "set null" }),
+		chatId: text("chat_id"),
+		messageId: text("message_id"),
+		createdAt: createdAt(),
+	},
+	(t) => [index("feedback_created_idx").on(t.createdAt)],
+);
+
+/**
+ * Canvas edits that reached the API while the workspace's runner could not
+ * take them. Kept here, so an API restart does not lose them, until the
+ * runner is back and has them.
+ */
+export const docPending = pgTable(
+	"doc_pending",
+	{
+		id: id("dpd"),
+		docId: text("doc_id").notNull(),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		/** A Yjs update, base64. */
+		update: text("update").notNull(),
+		authorName: text("author_name"),
+		authorEmail: text("author_email"),
+		createdAt: createdAt(),
+	},
+	(t) => [index("doc_pending_doc_idx").on(t.docId, t.createdAt)],
 );

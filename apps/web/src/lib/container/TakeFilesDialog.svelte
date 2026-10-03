@@ -21,38 +21,39 @@
 	const take = untrack(() => new TakeFilesState(session.workspace!.id, project.slug));
 	void take.load();
 
-	/** The files helper of the session puts a file on a canvas (`session.files.addToCanvas`): a taken file can go straight onto the workspace canvas. */
-	const adder = $derived(session.canEdit ? session.files : null);
-	const single = $derived((take.taken ?? []).filter((item) => !item.dir));
+	/** Taken files can go straight onto the workspace canvas (`session.addFileToCanvas`); a viewer cannot change it. */
+	const canPlace = $derived(session.canEdit);
 	let adding = $state(false);
 
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 	const takenFiles = $derived((take.taken ?? []).reduce((sum, item) => sum + item.files, 0));
 
+	/** Copies or moves the ticked files and, unless that was turned off, puts them on the workspace canvas. */
 	async function run() {
 		const moved = take.move;
+		const place = take.toCanvas && canPlace;
 		if (!(await take.run())) return;
-		session.toast(`${moved ? "Moved" : "Copied"} ${plural(takenFiles, "file")} to ~/${take.dir}`);
-		// Nothing more to offer: the toast said where they went.
-		if (!adder || single.length === 0) onclose();
-	}
-
-	async function addToCanvas() {
-		if (!adder) return;
+		const what = `${moved ? "Moved" : "Copied"} ${plural(takenFiles, "file")} to ~/${take.dir}`;
+		if (!place) {
+			session.toast(what);
+			return onclose();
+		}
 		adding = true;
-		let last: string | null = null;
+		const { paths, left } = await take.takenFiles();
 		let added = 0;
-		for (const item of single) {
-			const block = await adder.addToCanvas({ root: { scope: "workspace" }, path: item.path }, { canvas: null, quiet: true });
+		let last: string | null = null;
+		for (const path of paths) {
+			const block = await session.addFileToCanvas({ root: { scope: "workspace" }, path }, { canvas: null, quiet: true });
 			if (block) {
 				added++;
 				last = block.blockId;
 			}
 		}
 		adding = false;
-		if (added === 0) return;
-		const blockId = last!;
-		session.toast(`${plural(added, "file")} added to the workspace canvas`, "default", { label: "Show", run: () => session.showOnCanvas(blockId) });
+		const blockId = last;
+		const rest = left > 0 ? ` (the first ${added}; ${left} more are in Files)` : "";
+		if (added > 0 && blockId) session.toast(`${what} and added ${added === 1 ? "it" : "them"} to the workspace canvas${rest}`, "default", { label: "Show", run: () => session.showOnCanvas(blockId) });
+		else session.toast(paths.length ? `${what}. They could not be put on the workspace canvas.` : what, paths.length ? "error" : "default");
 		onclose();
 	}
 </script>
@@ -103,19 +104,22 @@
 					/>
 					<span class="min-w-[180px] flex-1 text-[12px] leading-[1.45] text-fg-4">{take.move ? "The files leave the project and live in the workspace." : "The project keeps its files; the workspace gets a copy."}</span>
 				</div>
+				{#if canPlace}
+					<label class="flex cursor-pointer items-center gap-[10px] text-[12.5px] text-fg-2" data-take-to-canvas>
+						<Checkbox checked={take.toCanvas} label="Add to the workspace canvas" size={14} disabled={take.busy || adding} onchange={() => (take.toCanvas = !take.toCanvas)} />
+						<span>Add to the workspace canvas</span>
+					</label>
+				{/if}
 				{#if take.error}<Banner tone="red">{take.error}</Banner>{/if}
 			{/if}
 		</DialogBody>
 		<DialogFooter>
 			{#if take.taken}
 				<Button variant="ghost" size="sm" disabled={adding} onclick={() => onclose()}>Done</Button>
-				{#if adder && single.length > 0}
-					<Button size="sm" class="!px-[15px]" loading={adding} onclick={() => void addToCanvas()}>Add {single.length === 1 ? "it" : `${single.length} files`} to the workspace canvas</Button>
-				{/if}
 			{:else}
-				<Button variant="ghost" size="sm" disabled={take.busy} onclick={() => onclose()}>{take.entries.length === 0 && !take.loading ? "Close" : "Cancel"}</Button>
+				<Button variant="ghost" size="sm" disabled={take.busy || adding} onclick={() => onclose()}>{take.entries.length === 0 && !take.loading ? "Close" : "Cancel"}</Button>
 				{#if take.loading || take.entries.length > 0}
-					<Button size="sm" class="!px-[15px]" loading={take.busy} disabled={take.loading || take.count === 0} onclick={() => void run()}>{take.move ? "Move" : "Copy"} {take.count > 0 ? plural(take.count, "item") : ""}</Button>
+					<Button size="sm" class="!px-[15px]" loading={take.busy || adding} disabled={take.loading || take.count === 0} onclick={() => void run()}>{take.move ? "Move" : "Copy"} {take.count > 0 ? plural(take.count, "item") : ""}</Button>
 				{/if}
 			{/if}
 		</DialogFooter>

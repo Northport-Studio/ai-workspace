@@ -5,7 +5,7 @@ import type { HostExec } from "./exec.ts";
 
 /**
  * Keeps the runner running across logins and reboots: a launchd job on
- * macOS, a systemd unit on Linux. Both start `yard-runner start` with the
+ * macOS, a systemd unit on Linux. Both start `yard runner start` with the
  * same data directory and settings the installing shell had.
  */
 export interface ServiceEnv {
@@ -14,7 +14,7 @@ export interface ServiceEnv {
 	mode: string;
 	posixMode: string;
 	boxImage: string;
-	/** The program to run, without the trailing `start`: the compiled binary, or `bun …/cli.ts` in development. */
+	/** The program to run, without the trailing `start`: `yard runner` (the compiled binary), or `bun …/cli.ts runner` in development. */
 	argv: string[];
 	/** Extra `RUNNER_*` settings to carry over, e.g. RUNNER_SHARE_HOST_DISPLAY. */
 	extra: Record<string, string>;
@@ -143,7 +143,7 @@ export async function installService(env: ServiceEnv, exec: HostExec): Promise<S
 		if (!isRoot()) await exec(["loginctl", "enable-linger", process.env.USER ?? ""]);
 		return { file, logs: `journalctl ${isRoot() ? "" : "--user "}-u yard-runner -f`.replace("  ", " ") };
 	}
-	throw new Error(`installing a service is not supported on ${process.platform} yet; run "yard-runner start" in a terminal`);
+	throw new Error(`installing a service is not supported on ${process.platform} yet; run "yard runner start" in a terminal`);
 }
 
 export async function uninstallService(exec: HostExec): Promise<string | null> {

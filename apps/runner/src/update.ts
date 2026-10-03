@@ -44,7 +44,7 @@ export async function checkForUpdate(apiUrl: string, options: { fetch?: typeof f
 /** One line for a person: what is available and how to get it. */
 export function updateNotice(update: AvailableUpdate): string {
 	const what = update.kind === "major" ? "A new major version" : update.kind === "minor" ? "A new version" : "An update";
-	return `${what} of yard-runner is available: ${update.current} → ${update.latest}. Run: yard-runner update`;
+	return `${what} of yard is available: ${update.current} → ${update.latest}. Run: yard update`;
 }
 
 const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");
@@ -69,11 +69,13 @@ export async function installUpdate(update: AvailableUpdate, target: string, exe
 		// bsdtar (macOS, Windows 10+) and GNU tar both unpack these; bsdtar reads zip as well.
 		const unpack = await exec(["tar", "-xf", archivePath, "-C", work]);
 		if (unpack.code !== 0) throw new Error(`could not unpack the download: ${unpack.stderr.trim()}`);
-		const fresh = join(work, process.platform === "win32" ? "yard-runner.exe" : "yard-runner");
-		if (!existsSync(fresh)) throw new Error("the download does not contain yard-runner");
+		// Builds since the rename carry `yard`; older ones `yard-runner`.
+		const exe = (name: string) => join(work, process.platform === "win32" ? `${name}.exe` : name);
+		const fresh = [exe("yard"), exe("yard-runner")].find((path) => existsSync(path));
+		if (!fresh) throw new Error("the download does not contain the yard executable");
 
 		// Stage next to the target so the final rename stays on one filesystem.
-		const staged = join(dirname(target), `.yard-runner-${update.latest}.new`);
+		const staged = join(dirname(target), `.yard-${update.latest}.new`);
 		const aside = `${target}.old`;
 		await Bun.write(staged, Bun.file(fresh));
 		chmodSync(staged, 0o755);

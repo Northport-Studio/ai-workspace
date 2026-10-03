@@ -119,13 +119,13 @@ function create(canvas: CanvasState): BlockDnd {
 			applyNodeToFragment(from.fragment, taken.tr.doc, origin);
 			applyNodeToFragment(to.fragment, put.tr.doc, origin);
 			done = true;
-		});
+		}, "move between notes");
 		return done;
 	};
 
 	/** A block let go outside every note: on this canvas's open surface it becomes a canvas block. */
 	const outside = (from: BlockSource, point: ScreenPoint): boolean => {
-		if (from.fragment.doc !== canvas.doc || canvas.expandedId) return false;
+		if (from.fragment.doc !== canvas.doc) return false;
 		const under = document.elementFromPoint(point.x, point.y);
 		const surface = under?.closest<HTMLElement>("[data-canvas-surface]");
 		// Open canvas: not on another block (or the note's own card), and the canvas the note is on, not another one on the page.
@@ -159,9 +159,13 @@ function create(canvas: CanvasState): BlockDnd {
 				made = id;
 			}
 			applyNodeToFragment(from.fragment, taken.tr.doc, origin);
-		});
+		}, "take out of note");
 		if (invalid) canvas.host.toast("That attachment does not point at a file in this workspace, so it cannot become a block.", "error");
-		if (made) canvas.select([made]);
+		if (made) {
+			canvas.select([made]);
+			// A canvas step: the keys (Ctrl/Cmd+Z above all) are the canvas's now, not the note editor's it came from.
+			surface.closest<HTMLElement>("[data-canvas]")?.focus({ preventScroll: true });
+		}
 		// A link card that became a link block picks up its page's preview, as one made on the canvas does.
 		if (made && link) void canvas.previewLink(made, true);
 		return made !== null;
@@ -228,7 +232,7 @@ function create(canvas: CanvasState): BlockDnd {
 				}
 				deleteBlocks(doc, [id], origin);
 				done = true;
-			});
+			}, "move into note");
 			if (!done) return false;
 			const into = canvas.blocks.find((block) => block.type === "note" && canvas.noteFragment(block.id) === fragment);
 			canvas.select(into ? [into.id] : []);

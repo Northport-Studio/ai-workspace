@@ -16,6 +16,13 @@
 	const history = $derived(session.history);
 	const layout = $derived(session.layout);
 	const dirty = $derived(session.dirty);
+	/**
+	 * The runner is known to be away: what was changed waits for it (the server keeps it and applies it when the runner
+	 * is back). Saving needs the runner, so Save says why it cannot rather than trying and failing.
+	 */
+	const away = $derived(session.ready && !session.runnerOnline && session.workspace?.role !== "viewer");
+	const AWAY_TEXT = "The runner is offline. These changes are kept and can be saved to history once it is back.";
+	const unsavedLabel = $derived(away ? `● ${dirty.length} ${dirty.length === 1 ? "change" : "changes"} waiting for the runner` : `● ${dirty.length} unsaved`);
 
 	let historyAnchor = $state<HTMLElement | null>(null);
 	let saveAnchor = $state<HTMLElement | null>(null);
@@ -56,14 +63,17 @@
 	}
 
 	async function save() {
-		if (!history) return;
+		if (!history || away) return;
 		try {
 			await history.save(message);
 			message = "";
 			saveAnchor = null;
 			session.toast("Saved to history");
 		} catch (err) {
-			session.toast(errorText(err), "error");
+			// The runner went just now, and the server has not noticed yet: nothing is lost, it waits.
+			const code = (err as { code?: string }).code;
+			if (code === "runner_offline" || code === "timeout" || code === "runner_timeout") session.toast("The runner did not answer. Your changes are kept and can be saved once it is back.", "error");
+			else session.toast(errorText(err), "error");
 		}
 	}
 
@@ -90,8 +100,16 @@
 <FooterBar>
 	{#snippet left()}
 		<span class="contents" data-footer-history><FooterButton label={headLabel} dot="accent" active={historyAnchor !== null} onclick={toggleHistory} /></span>
-		{#if dirty.length > 0 && session.canEdit}
-			<span class="contents" data-footer-unsaved><FooterButton label={`● ${dirty.length} unsaved`} tone="amber" active={saveAnchor !== null} onclick={toggleSave} /></span>
+		{#if dirty.length > 0 && (session.canEdit || away)}
+			<span class="contents" data-footer-unsaved data-waiting={away ? "" : undefined} title={away ? AWAY_TEXT : undefined}>
+				{#if away}
+					<!-- A phone has room for the count and a word. -->
+					<span class="contents max-[639px]:hidden"><FooterButton label={unsavedLabel} tone="amber" active={saveAnchor !== null} onclick={toggleSave} /></span>
+					<span class="hidden max-[639px]:contents"><FooterButton label={`● ${dirty.length} waiting`} tone="amber" active={saveAnchor !== null} onclick={toggleSave} /></span>
+				{:else}
+					<FooterButton label={unsavedLabel} tone="amber" active={saveAnchor !== null} onclick={toggleSave} />
+				{/if}
+			</span>
 		{/if}
 		<FooterButton label="Git" active={layout.panel === "git"} onclick={() => layout.togglePanel("git")} />
 		{#if terminal}
@@ -150,7 +168,7 @@
 
 {#if saveAnchor}
 	<Popover anchor={saveAnchor} placement="top-start" gap={11} shift={saveShift} width={340} padding={12} label="Save to history" onclose={() => (saveAnchor = null)}>
-		<SavePanel changes={dirty} {message} busy={history?.saving ?? false} oninput={(value) => (message = value)} onsave={save} />
+		<SavePanel changes={dirty} {message} busy={history?.saving ?? false} blocked={away ? AWAY_TEXT : undefined} oninput={(value) => (message = value)} onsave={save} />
 	</Popover>
 {/if}
 

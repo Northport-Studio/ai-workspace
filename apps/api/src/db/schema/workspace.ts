@@ -27,6 +27,8 @@ export const workspace = pgTable(
 		/** What each of this workspace's containers may use at most. Null: no limit. */
 		limitCpus: real("limit_cpus"),
 		limitMemoryMb: integer("limit_memory_mb"),
+		/** Every canvas commit is pushed here (an https git remote). */
+		historyRemote: text("history_remote"),
 		/** Reported by the runner, for workspace cards. */
 		blockCount: integer("block_count").notNull().default(0),
 		head: text("head"),

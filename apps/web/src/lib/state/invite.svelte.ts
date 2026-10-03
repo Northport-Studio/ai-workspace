@@ -9,6 +9,8 @@ export class InviteState {
 	status = $state<"loading" | "ready" | "invalid" | "failed">("loading");
 	preview = $state<InvitePreview | null>(null);
 	error = $state<string | null>(null);
+	/** The organization only takes addresses at some domains, and the signed-in one is not among them (`error` names them). */
+	domainRefused = $state(false);
 	busy = $state(false);
 
 	async load(token: string): Promise<void> {
@@ -30,12 +32,16 @@ export class InviteState {
 	async accept(token: string): Promise<string | null> {
 		this.busy = true;
 		this.error = null;
+		this.domainRefused = false;
 		try {
 			const accepted = await unwrap(api.POST("/v1/invites/{token}/accept", { params: { path: { token } } }));
 			return accepted.org.slug;
 		} catch (err) {
 			if (err instanceof ApiRequestError && err.status === 404) this.status = "invalid";
-			else this.error = errorText(err);
+			else {
+				this.domainRefused = err instanceof ApiRequestError && err.code === "domain_not_allowed";
+				this.error = errorText(err);
+			}
 			return null;
 		} finally {
 			this.busy = false;

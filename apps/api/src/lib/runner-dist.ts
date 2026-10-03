@@ -9,7 +9,8 @@ const Manifest = z.object({
 	builtAt: z.string(),
 	files: z.array(
 		z.object({
-			name: z.string().regex(/^yard-runner-(linux|darwin|windows)-(x64|arm64)\.(tar\.gz|zip)$/),
+			// `yard-…` since the CLI was renamed; `yard-runner-…` for builds made before.
+			name: z.string().regex(/^yard(-runner)?-(linux|darwin|windows)-(x64|arm64)\.(tar\.gz|zip)$/),
 			os: z.enum(["linux", "darwin", "windows"]),
 			arch: z.enum(["x64", "arm64"]),
 			size: z.number().int().nonnegative(),

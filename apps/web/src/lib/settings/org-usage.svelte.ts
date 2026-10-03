@@ -1,0 +1,117 @@
+import type { components } from "@yard/shared/client";
+import type { ContainerUsageRow } from "@yard/shared/ui";
+import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import { errorText } from "#lib/state/nav.ts";
+import { bytes, cores, percent } from "./format.ts";
+
+export type OrgUsage = components["schemas"]["OrgUsage"];
+type WorkspaceEntry = OrgUsage["workspaces"][number];
+
+/** How often the numbers are read while the page is open and the window visible. */
+const POLL_MS = 10_000;
+
+/** A figure for a tile. */
+export interface UsageTotal {
+	label: string;
+	value: string;
+	detail: string;
+}
+
+/** The tiles at the top: what the organization's runners report altogether. */
+export function usageTotals(usage: OrgUsage): UsageTotal[] {
+	const t = usage.totals;
+	const measured = usage.workspaces.filter((w) => w.usage?.supported).length;
+	const workspaces = usage.workspaces.length;
+	return [
+		{ label: "Runners online", value: String(t.runnersOnline), detail: `${workspaces} ${workspaces === 1 ? "workspace" : "workspaces"}` },
+		{ label: "Containers running", value: String(t.containersRunning), detail: measured ? `in ${measured} measured ${measured === 1 ? "workspace" : "workspaces"}` : "CPU and memory not measured" },
+		{ label: "CPU", value: measured ? cores(t.cpuPercent / 100) : "—", detail: measured ? `${percent(t.cpuPercent)} of one core` : "not measured" },
+		{ label: "Memory", value: measured ? bytes(t.memBytes) : "—", detail: measured ? "in use right now" : "not measured" },
+		{ label: "Storage", value: bytes(t.diskBytes), detail: "on the runners' disks" },
+	];
+}
+
+/** One workspace's rows: its own container and each project's, or one row that says why there are no numbers. */
+export function usageRows(entry: WorkspaceEntry, href: string): ContainerUsageRow[] {
+	const base = { workspace: entry.name, href, runner: entry.runner?.name ?? null, runnerOnline: entry.runner?.online ?? false, cpu: null, memory: null, cpuText: "—", memoryText: "—" };
+	const usage = entry.usage;
+	const one = (state: ContainerUsageRow["state"], note: string, diskText = ""): ContainerUsageRow[] => [{ ...base, key: `${entry.id}:`, project: null, state, note, diskText }];
+	if (!entry.runner) return one("no-runner", "This workspace has no runner.");
+	if (!entry.runner.online) return one("offline", "Its runner is offline, so nothing can be measured.");
+	if (entry.error || !usage) return one("error", entry.error ?? "The runner did not report anything.");
+
+	const disk = usage.disk;
+	const diskOf = (slug: string | null) => (slug === null ? disk.workspaceBytes + disk.reposBytes : (disk.projects.find((p) => p.slug === slug)?.bytes ?? null));
+	if (!usage.supported) {
+		// Direct mode: no containers around the workspace, so only the disk is known.
+		const projects = disk.projects.map((p) => ({ ...base, key: `${entry.id}:${p.slug}`, project: p.slug, state: "unmeasured" as const, note: "CPU and memory are not measured on this runner", diskText: bytes(p.bytes) }));
+		return [...one("unmeasured", "CPU and memory are not measured on this runner (direct mode)", bytes(diskOf(null))), ...projects];
+	}
+	const boxes = [...usage.boxes].sort((a, b) => (a.container === null ? -1 : b.container === null ? 1 : a.container.localeCompare(b.container)));
+	const cpus = usage.limits.cpus;
+	return boxes.map((box) => {
+		const used = box.cpuPercent === null ? null : box.cpuPercent / 100;
+		return {
+			...base,
+			key: `${entry.id}:${box.container ?? ""}`,
+			project: box.container,
+			state: box.running ? "running" : "stopped",
+			cpu: used === null || !cpus ? null : used / cpus,
+			cpuText: used === null ? "—" : cpus ? `${Number(used.toFixed(1))} of ${cpus}` : percent(box.cpuPercent),
+			memory: box.memBytes === null || !box.memLimitBytes ? null : box.memBytes / box.memLimitBytes,
+			memoryText: box.memLimitBytes ? `${bytes(box.memBytes)} of ${bytes(box.memLimitBytes)}` : bytes(box.memBytes),
+			diskText: bytes(diskOf(box.container)),
+		} satisfies ContainerUsageRow;
+	});
+}
+
+/**
+ * Org settings → Usage: what every workspace of the organization uses, read from the runners that are online.
+ * Read every ten seconds while the page is open and the window visible.
+ */
+export class OrgUsageState {
+	usage = $state.raw<OrgUsage | null>(null);
+	loading = $state(false);
+	error = $state<string | null>(null);
+	/** Only admins may read it. */
+	forbidden = $state(false);
+	#reading = false;
+
+	constructor(private readonly orgId: () => string | undefined) {}
+
+	/** The last reading failed, so what is on screen is older than it looks. */
+	get stale(): boolean {
+		return this.usage !== null && this.error !== null;
+	}
+
+	async load(): Promise<void> {
+		const org = this.orgId();
+		if (!org || this.#reading) return;
+		this.#reading = true;
+		this.loading = this.usage === null;
+		try {
+			this.usage = (await unwrap(api.GET("/v1/orgs/{org}/usage", { params: { path: { org } } }))) as OrgUsage;
+			this.error = null;
+		} catch (err) {
+			if (err instanceof ApiRequestError && (err.status === 403 || err.status === 404)) this.forbidden = true;
+			this.error = errorText(err);
+		} finally {
+			this.#reading = false;
+			this.loading = false;
+		}
+	}
+
+	/** Reads now and then every ten seconds while the window is visible. Returns the stop function. */
+	watch(): () => void {
+		void this.load();
+		const tick = () => {
+			if (document.visibilityState === "visible" && !this.forbidden) void this.load();
+		};
+		const timer = setInterval(tick, POLL_MS);
+		document.addEventListener("visibilitychange", tick);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener("visibilitychange", tick);
+		};
+	}
+}

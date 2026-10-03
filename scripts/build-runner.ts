@@ -55,7 +55,7 @@ rmSync(dir, { recursive: true, force: true });
 rmSync(work, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 
-const readme = (t: Target) => `Yard runner ${version} (${t.os}-${t.arch})
+const readme = (t: Target) => `Yard ${version} (${t.os}-${t.arch})
 
 A runner hosts Yard workspaces on this machine: files, containers, terminals
 and agents. It needs Docker (Docker Desktop on macOS and Windows, Docker
@@ -63,7 +63,7 @@ Engine on Linux) and connects out to the Yard API; no inbound port is needed.
 
 Start it with the token from Yard → Runners → Register runner:
 
-  ${t.os === "windows" ? "yard-runner.exe" : "./yard-runner"} up --api https://api.example.com --token <token>${t.os === "windows" ? "" : " --service"}
+  ${t.os === "windows" ? "yard.exe" : "./yard"} runner up --api https://api.example.com --token <token>${t.os === "windows" ? "" : " --service"}
 
 That checks Docker, builds the box image the first time (a few minutes),
 enrols the runner and keeps it running${t.os === "windows" ? "" : " as a service (launchd on macOS, systemd on Linux)"}.
@@ -72,10 +72,10 @@ The first run asks how workspaces should run: in Docker containers
 (recommended, the default) or directly on this machine (--mode direct: no
 containers, discouraged).
 
-  yard-runner doctor          what this machine offers
-  yard-runner status          where it is enrolled, and whether a newer build exists
-  yard-runner update          install the newest build and restart the service
-  yard-runner service uninstall
+  yard runner doctor          what this machine offers
+  yard runner status          where it is enrolled, and whether a newer build exists
+  yard update          install the newest build and restart the service
+  yard runner service uninstall
 
 Settings and details: https://github.com/northport/yard (docs/runner.md).
 `;
@@ -84,7 +84,7 @@ const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data)
 
 const files: { name: string; os: string; arch: string; size: number; sha256: string }[] = [];
 for (const t of wanted) {
-	const exe = t.os === "windows" ? "yard-runner.exe" : "yard-runner";
+	const exe = t.os === "windows" ? "yard.exe" : "yard";
 	const buildDir = join(work, `${t.os}-${t.arch}`);
 	mkdirSync(buildDir, { recursive: true });
 	console.log(`compiling ${t.os}-${t.arch}…`);
@@ -100,9 +100,12 @@ for (const t of wanted) {
 	const binary = new Uint8Array(readFileSync(join(buildDir, exe)));
 	const entries = [
 		{ name: exe, data: binary, mode: 0o755 },
+		// Runners installed before the CLI was called `yard` update themselves by looking for `yard-runner` in the
+		// archive: a hard link to the same file costs nothing and keeps them updatable.
+		...(t.os === "windows" ? [] : [{ name: "yard-runner", data: new Uint8Array(), mode: 0o755, linkTo: exe }]),
 		{ name: "README.txt", data: new TextEncoder().encode(readme(t)), mode: 0o644 },
 	];
-	const name = `yard-runner-${t.os}-${t.arch}.${t.os === "windows" ? "zip" : "tar.gz"}`;
+	const name = `yard-${t.os}-${t.arch}.${t.os === "windows" ? "zip" : "tar.gz"}`;
 	const archive = t.os === "windows" ? zip(entries) : tarGz(entries);
 	writeFileSync(join(dir, name), archive);
 	const digest = sha256(archive);

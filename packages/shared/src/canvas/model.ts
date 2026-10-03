@@ -58,6 +58,8 @@ const base = {
 	origin: BlockId.optional(),
 	/** Container canvases: changed here and not yet synced back to the workspace. */
 	localEdit: z.boolean().optional(),
+	/** Always part of the agent's context in this workspace, whatever is selected. */
+	pinned: z.boolean().optional(),
 };
 
 export const NoteBlock = z.object({

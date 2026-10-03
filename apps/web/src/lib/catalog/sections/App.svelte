@@ -11,6 +11,7 @@
 		AvatarStack,
 		BottomPanel,
 		Button,
+		ChatActionCard,
 		ChatActivity,
 		ChatMessage,
 		Composer,
@@ -169,6 +170,12 @@
 	let answers = $state<Record<string, QuestionAnswer>>({ scope: "Grid and list", actions: ["Move", "Delete"] });
 	let submitting = $state(false);
 	let submitted = $state(false);
+	// Chat action cards: a suggestion for the Yard team, and connecting what is missing.
+	let suggestTitle = $state("Generate videos with Luma");
+	let suggestBody = $state("I wanted a 10-second product teaser from the canvas sketches, rendered by Luma.");
+	let suggestState = $state<"form" | "sent">("form");
+	let suggestSending = $state(false);
+	let actionEvent = $state("—");
 
 	// Footer
 	let histOpen = $state(false);
@@ -451,10 +458,12 @@
 	</div>
 </Demo>
 
-<Demo name="ContextChips" note="selected blocks, or the empty pill">
+<Demo name="ContextChips" note="selected blocks, or the empty pill; with pinned blocks (always in the context) counted">
 	<div class="flex w-[340px] flex-col gap-[12px] rounded-[9px] bg-surface p-[12px]">
 		<ContextChips {chips} emptyText="whole workspace · select blocks to focus" onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
 		<ContextChips chips={[]} emptyText="whole project · select cards to focus" onremove={() => {}} />
+		<ContextChips chips={[]} emptyText="whole workspace · 2 pinned · select blocks to focus" pinned={2} onremove={() => {}} />
+		<ContextChips chips={chips.slice(0, 1)} emptyText="whole workspace · select blocks to focus" pinned={2} onremove={() => {}} />
 	</div>
 </Demo>
 
@@ -557,6 +566,64 @@
 	</div>
 </Demo>
 
+<Demo name="ChatActionCard" note="under an agent reply: the suggestion form, then sent; a connect offer, and connected; an integration Yard does not have yet; the refused-send card. Last action: {actionEvent}">
+	<div class="flex w-[340px] flex-col gap-[8px] self-start">
+		<ChatActionCard
+			state={suggestState}
+			eyebrow={suggestState === "sent" ? "SUGGESTED TO THE YARD TEAM" : "FEEDBACK"}
+			title={suggestState === "sent" ? suggestTitle : "Suggest this to the Yard team"}
+			text="It goes to the people who build Yard, with your name and email. Add anything that helps."
+			formTitle={suggestTitle}
+			formBody={suggestBody}
+			sending={suggestSending}
+			onformtitle={(value) => (suggestTitle = value)}
+			onformbody={(value) => (suggestBody = value)}
+			onsend={() => {
+				suggestSending = true;
+				setTimeout(() => {
+					suggestSending = false;
+					suggestState = "sent";
+				}, 800);
+			}}
+		/>
+		<ChatActionCard state="form" eyebrow="FEEDBACK" title="Suggest this to the Yard team" formTitle="Connect Luma to Yard" formBody="" error="You are sending too much feedback. Try again in a while." oncancel={() => (actionEvent = "back")} />
+		<ChatActionCard state="sent" eyebrow="SUGGESTED TO THE YARD TEAM" title="Generate videos with Luma" />
+	</div>
+	<div class="flex w-[340px] flex-col gap-[8px] self-start">
+		<ChatActionCard state="offer" eyebrow="CONNECT" title="Set up storage" text="The organization's bucket keeps workspaces backed up, and readable while a runner is offline." actions={[{ id: "go", label: "Set up storage →", primary: true }]} onaction={(id) => (actionEvent = id)} />
+		<ChatActionCard state="connected" eyebrow="CONNECT" title="Connect GitHub" />
+		<ChatActionCard state="offer" eyebrow="NOT AVAILABLE YET" title="Luma cannot be connected yet" text="Yard has no Luma integration so far. Suggest it, and the Yard team hears that you need it." actions={[{ id: "suggest", label: "Suggest it", primary: true }]} onaction={(id) => (actionEvent = id)} />
+	</div>
+	<div class="flex w-[340px] flex-col gap-[8px] self-start">
+		<ChatActionCard
+			state="offer"
+			eyebrow="NO AGENT CONNECTED"
+			title="Connect an agent to chat"
+			text="Messages are answered by your own agent account. Sign in to one, or use an API key. Your message stays in the composer."
+			actions={[
+				{ id: "claude", label: "Claude Code", primary: true },
+				{ id: "codex", label: "Codex" },
+				{ id: "cursor", label: "Cursor" },
+				{ id: "key", label: "Use an API key", menu: true },
+			]}
+			busy={actionEvent === "codex" ? "codex" : null}
+			onaction={(id) => (actionEvent = id)}
+		/>
+		<ChatActionCard
+			state="connected"
+			eyebrow="AGENT CONNECTED"
+			title="Send your message now?"
+			text="“Make a teaser video of the canvas” is still in the composer."
+			connectedText="Claude Code is connected ✓"
+			actions={[
+				{ id: "dismiss", label: "Not now" },
+				{ id: "send", label: "Send it now", primary: true },
+			]}
+			onaction={(id) => (actionEvent = id)}
+		/>
+	</div>
+</Demo>
+
 <Demo name="FooterBar" note="32px mono footer; popovers anchor to it" column>
 	<div class="pt-[150px]">
 		<FooterBar>
@@ -626,12 +693,15 @@
 	</div>
 </Demo>
 
-<Demo name="SavePanel" note="save popover content; busy">
+<Demo name="SavePanel" note="save popover content; busy; the runner is offline (Save disabled, the reason said)">
 	<div class="w-[340px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[12px] shadow-popover">
 		<SavePanel {changes} message={saveMessage} oninput={(v) => (saveMessage = v)} onsave={() => (saveMessage = "")} />
 	</div>
 	<div class="w-[340px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[12px] shadow-popover">
 		<SavePanel changes={["Edited note “Bulk select”"]} message="Tighten the bulk select note" busy oninput={() => {}} onsave={() => {}} />
+	</div>
+	<div class="w-[340px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[12px] shadow-popover">
+		<SavePanel changes={["Moved 2 blocks", "Edited note “Bulk select”"]} message="" blocked="The runner is offline. These changes are kept and can be saved once it is back." oninput={() => {}} onsave={() => {}} />
 	</div>
 </Demo>
 
@@ -744,11 +814,11 @@
 <Demo name="RunnerRow" note="official, pro, org; offline; trailing actions" column>
 	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU · 16 GB · included in plan" workspaces={1} online />
 	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU · 64 GB · A10G GPU · metered" workspaces={1} online />
-	<RunnerRow name="northport-mac-02" kind="org" spec="macOS · 10 CPU · 32 GB · v0.1.0" workspaces={3} online notice="Update available: 0.1.0 → 0.2.0 · run: yard-runner update" />
+	<RunnerRow name="northport-mac-02" kind="org" spec="macOS · 10 CPU · 32 GB · v0.1.0" workspaces={3} online notice="Update available: 0.1.0 → 0.2.0 · run: yard update" />
 	<RunnerRow name="northport-gpu-01" kind="org" spec="Linux · 32 CPU · 128 GB · RTX 4090" workspaces={2} online>
 		{#snippet trailing()}<IconButton label="Runner actions" variant="bare"><Icon name="dots" size={15} /></IconButton>{/snippet}
 	</RunnerRow>
-	<RunnerRow name="yard-server-01" kind="org" spec="Linux · 16 CPU · 64 GB" workspaces={0} online={false}>
+	<RunnerRow name="yard-server-01" kind="org" spec="Linux · 16 CPU · 64 GB" workspaces={0} online={false} lastSeen="3h ago">
 		{#snippet trailing()}<Button size="xs" variant="outline">Remove</Button>{/snippet}
 	</RunnerRow>
 </Demo>
@@ -833,6 +903,9 @@
 	<div class="flex max-w-[640px] flex-col gap-[10px]">
 		<ConnectionCard service="GitHub" connected name="Alex Kim" login="alexkim" kind="GitHub App">
 			{#snippet actions()}<Button variant="ghost" size="sm" onclick={() => (connectionEvent = "disconnect")}>Disconnect</Button>{/snippet}
+		</ConnectionCard>
+		<ConnectionCard service="GitHub" connected name="Alex Kim" login="alexkim" kind="GitHub App" warning="Your GitHub connection needs to be renewed. Yard can no longer use it: connect again to keep pushing and opening pull requests as you.">
+			{#snippet actions()}<Button size="sm" onclick={() => (connectionEvent = "reconnect")}>Reconnect</Button><Button variant="ghost" size="sm" onclick={() => (connectionEvent = "disconnect")}>Disconnect</Button>{/snippet}
 		</ConnectionCard>
 		<ConnectionCard service="GitHub" connected login="hannah-lee-with-a-long-github-handle" kind="Token">
 			{#snippet actions()}<Button variant="ghost" size="sm" onclick={() => (connectionEvent = "disconnect")}>Disconnect</Button>{/snippet}

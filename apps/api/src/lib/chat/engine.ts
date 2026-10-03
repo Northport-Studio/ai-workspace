@@ -1,6 +1,6 @@
 import { newId, RequestError } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
-import { type ChatQuestion, parseChatQuestions } from "@yard/shared/chat";
+import { type ChatQuestion, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
 import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatLive, ChatMessage, ChatQueueItem, ChatStatus } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
@@ -122,6 +122,8 @@ export class ChatEngine {
 			attachments: meta.attachments ?? [],
 			activity: meta.activity ?? [],
 			questions: meta.questions ?? [],
+			actions: meta.actions ?? [],
+			feedbackSent: meta.feedbackSent ?? [],
 			error: meta.error ?? null,
 			cancelled: !!meta.cancelled,
 			agent: meta.agent ?? null,
@@ -386,6 +388,7 @@ export class ChatEngine {
 			if (turn.partial) turn.blocks.push(turn.partial);
 			const text = redact(turn.blocks.join("\n\n")).trim();
 			const questions = cancelled ? [] : parseChatQuestions(text);
+			const actions = cancelled ? [] : parseChatActions(text);
 			const error = cancelled ? null : (turn.error ?? (code !== 0 ? { message: `The agent exited with code ${code}.`, auth: false } : null));
 			if (turn.agent?.accountId) {
 				await agents.touch(turn.agent.accountId);
@@ -396,7 +399,7 @@ export class ChatEngine {
 			await this.post(row, {
 				role: "agent",
 				text,
-				meta: { activity: turn.activity, questions, ...(error ? { error } : {}), ...(cancelled ? { cancelled: true } : {}), ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {}), mode: turn.mode },
+				meta: { activity: turn.activity, questions, ...(actions.length ? { actions } : {}), ...(error ? { error } : {}), ...(cancelled ? { cancelled: true } : {}), ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {}), mode: turn.mode },
 			});
 			this.live.delete(row.id);
 			await this.setStatus(row, error ? "error" : questions.length ? "awaiting_input" : "idle");

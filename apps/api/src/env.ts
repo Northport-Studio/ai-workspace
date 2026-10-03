@@ -39,6 +39,8 @@ const EnvSchema = z.object({
 	/** `smtp://user:pass@host:587` or `smtps://user:pass@host:465`. */
 	SMTP_URL: optional,
 	RESEND_API_KEY: optional,
+	/** Where in-app feedback is also sent, as a JSON POST (`text`/`content` fit Slack and Discord webhooks). */
+	FEEDBACK_WEBHOOK_URL: optional,
 	S3_ENDPOINT: optional,
 	S3_REGION: z.string().default("auto"),
 	S3_BUCKET: optional,

@@ -17,7 +17,7 @@ const releases = createRoute({
 
 /** `v1.2.3` or `latest`; file names are matched against the manifest, never used as paths. */
 const VERSION = /^(latest|\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$/;
-const FILE = /^yard-runner-[a-z0-9-]+\.(tar\.gz|zip)(\.sha256)?$/;
+const FILE = /^yard(-runner)?-[a-z0-9-]+\.(tar\.gz|zip)(\.sha256)?$/;
 
 /**
  * Runner downloads. Public: the archives are the product's own installer,

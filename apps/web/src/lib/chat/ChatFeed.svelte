@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { tick } from "svelte";
-	import { stripChatQuestions } from "@yard/shared/chat";
+	import { tick, type Snippet } from "svelte";
+	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
 	import { Banner, Button, ChatActivity, ChatMessage, QuestionsCard, Spinner } from "@yard/shared/ui";
 	import AgentReply from "./AgentReply.svelte";
-	import type { ChatActivityDto, ChatController } from "./chat.svelte.ts";
+	import type { ChatActivityDto, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 	import { activitySummary, clockTime, fileName } from "./feed.ts";
 
 	interface Props {
@@ -18,9 +18,13 @@
 		fileHref?: (text: string) => string | null;
 		/** A link to a file was followed (the router opens it). */
 		onfileopen?: () => void;
+		/** The cards under an agent message that offers something (`actions`): suggest it, connect what is missing. */
+		actions?: Snippet<[ChatMessageDto]>;
+		/** At the end of the feed, after the last message: e.g. the card that connects an agent after a refused send. */
+		notice?: Snippet;
 	}
 
-	let { chat, me, intro, onanswer, fileHref, onfileopen }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, onfileopen, actions, notice }: Props = $props();
 
 	/** How close to the end still counts as "at the bottom". */
 	const NEAR = 40;
@@ -155,13 +159,16 @@
 				{:else if message.role === "system"}
 					<div data-chat-message="system"><ChatMessage role="log" time={clockTime(message.createdAt)} text={message.text} /></div>
 				{:else}
-					{#if stripChatQuestions(message.text)}
+					{#if stripChatActions(stripChatQuestions(message.text))}
 						<div data-chat-message="agent"><AgentReply text={message.text} {fileHref} /></div>
 					{/if}
 					{#if message.activity.length > 0}
 						<div data-chat-activity>
 							<ChatActivity steps={linked(message.activity)} running={false} summary={activitySummary(message.activity)} open={!!expanded[message.id]} ontoggle={() => toggle(message.id)} />
 						</div>
+					{/if}
+					{#if actions && (message.actions?.length ?? 0) > 0}
+						{@render actions(message)}
 					{/if}
 					{#if message.cancelled}
 						<div data-chat-stopped><ChatMessage role="log" time={clockTime(message.createdAt)} text="Stopped" /></div>
@@ -220,13 +227,7 @@
 				</div>
 			{/if}
 
-			{#if chat.problem?.code === "agent_not_connected"}
-				<div class="flex flex-col gap-[8px] rounded-[12px] border border-accent/35 bg-surface-3 p-[12px]" data-chat-connect>
-					<span class="text-[12.5px] font-semibold text-fg">Connect an agent to chat</span>
-					<span class="text-[12px] leading-[1.5] text-fg-3">Messages are answered by your own agent account (Claude Code, Codex or Cursor). {chat.problem.message}</span>
-					<div class="flex justify-end"><Button size="sm" href="/account#agents">Connect an agent</Button></div>
-				</div>
-			{/if}
+			{@render notice?.()}
 		</div>
 	</div>
 

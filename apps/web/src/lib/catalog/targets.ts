@@ -108,6 +108,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	{ id: "org-settings-members", path: "/:org/settings/members", waitFor: "[data-page='settings-members'] ul li", needsStack: true, as: "alex" },
 	{ id: "account", path: "/account", waitFor: "[data-page='account'] input[name='name']", needsStack: true, as: "alex" },
+	{ id: "account-security", path: "/account/security", waitFor: "[data-page='account'] [data-totp]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='account'] [data-passkey-list]" }] },
+	{ id: "account-totp-setup", path: "/account/security", waitFor: "[data-page='account'] [data-totp-setup] [data-qr]", needsStack: true, as: "sam", steps: [{ waitFor: "[data-page='account'] [data-totp='off']" }, { click: "[data-totp] >> text=Set up" }] },
+	{ id: "org-settings-usage", path: "/:org/settings/usage", waitFor: "[data-page='settings-usage'] [data-usage-table]", needsStack: true, as: "alex" },
+	{ id: "org-settings-members-domains", path: "/:org/settings/members", waitFor: "[data-page='settings-members'] [data-allowed-domains]", needsStack: true, as: "alex" },
 	{ id: "invite", path: "/invite/:inviteToken", waitFor: "[data-page='invite'] h1", needsStack: true },
 
 	// The workspace canvas: needs the seeded "Asset library" workspace on a live runner.
@@ -123,10 +127,45 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{
 		id: "workspace-canvas-expand",
 		path: "/:org/w/:workspace",
-		waitFor: "[role='dialog'] .paper-doc",
+		waitFor: "[data-expand-pane] [role='dialog'] .paper-doc",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "[aria-label='Block actions'] >> text=Expand" }],
+		// A note is written in the pane beside the canvas (full screen on a phone): "Edit" opens it there.
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "[aria-label='Block actions'] >> text=Edit" }],
+	},
+	{
+		id: "workspace-canvas-organize",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-dialog='organize'] [data-organize-preview='after'] rect",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] [data-tool='organize']" }],
+	},
+	{
+		id: "workspace-canvas-organize-proximity",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-dialog='organize'] [data-organize-distance]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] [data-tool='organize']" }, { click: "[data-dialog='organize'] [role='radio'] >> text=By proximity" }],
+	},
+	{
+		id: "workspace-canvas-menu",
+		path: "/:org/w/:workspace",
+		waitFor: "[role='menu'][aria-label='Canvas']",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { rightClick: "[data-canvas-surface]" }],
+	},
+	{
+		id: "workspace-canvas-pinned",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-canvas-layer] > [data-bid] [data-pin-marker]",
+		needsStack: true,
+		as: "alex",
+		// Pinned (a note not pinned yet: desktop and mobile share the stack), then selected again: the marker, "Unpin" on the action bar and on the selection bar, and the undo step it made.
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc):not(:has([data-pin-marker]))" }, { click: "[aria-label='Block actions'] [data-action='pin']" }],
 	},
 
 	// A note as blocks: the handle beside the block under the pointer, and its options.
@@ -136,7 +175,14 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[role='menu'][aria-label='Block options']",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { hover: "[data-canvas-layer] > [data-bid] .ProseMirror > p" }, { click: "[data-canvas-layer] > [data-bid] [data-block-handle]" }],
+		// The handles are the expanded note's: on the canvas a note is shown, not edited.
+		steps: [
+			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
+			{ click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" },
+			{ click: "[aria-label='Block actions'] >> text=Edit" },
+			{ hover: "[data-expand-pane] [role='dialog'] .ProseMirror > p" },
+			{ click: "[data-expand-pane] [role='dialog'] [data-block-handle]" },
+		],
 	},
 	{
 		id: "workspace-note-expand-turn-into",
@@ -147,7 +193,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [
 			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
 			{ click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" },
-			{ click: "[aria-label='Block actions'] >> text=Expand" },
+			{ click: "[aria-label='Block actions'] >> text=Edit" },
 			{ hover: "[role='dialog'] .ProseMirror > p" },
 			{ click: "[role='dialog'] [data-block-handle]" },
 			{ click: "[role='menu'] >> text=Turn into" },
@@ -172,10 +218,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-page='settings-repositories'] [data-installations]" }, { waitFor: "[data-page='settings-repositories'] [data-repo-list] li" }],
 	},
 	{ id: "settings-models", path: "/:org/settings/models", waitFor: "[data-page='settings-models'] [data-agent-catalog] li", needsStack: true, as: "alex" },
-	{ id: "account-connections", path: "/account", waitFor: "[data-page='account'] [data-agent-list] li", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='account'] #github" }] },
+	{ id: "account-connections", path: "/account/agents", waitFor: "[data-page='account'] [data-agent-list] li", needsStack: true, as: "alex" },
+	{ id: "account-github", path: "/account/github", waitFor: "[data-account-section='github'] >> text=@alexkim", needsStack: true, as: "alex" },
 	{
 		id: "account-agent-login",
-		path: "/account",
+		path: "/account/agents",
 		waitFor: "[role='dialog'] [data-login-phase='awaiting_code']",
 		needsStack: true,
 		as: "sam",
@@ -184,7 +231,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// "Add agent" → an agent that can run on a key: sign in, or paste an API key.
 	{
 		id: "account-agent-add",
-		path: "/account",
+		path: "/account/agents",
 		waitFor: "[role='dialog'] [data-agent-add] input[name='agent-api-key']",
 		needsStack: true,
 		as: "sam",
@@ -193,7 +240,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// An account that runs on an API key, in the list: its chip, and "Replace key" where a sign-in has "Sign in again".
 	{
 		id: "account-agent-key",
-		path: "/account",
+		path: "/account/agents",
 		waitFor: "[data-page='account'] [data-agent-list] [data-agent-auth='api_key']",
 		needsStack: true,
 		as: "hannah",
@@ -733,8 +780,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ click: "[aria-label='Canvas or spec'] [role='tab']:has-text('Canvas'), [data-container-canvas] [data-canvas-surface]" },
 			{ waitFor: "[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
 			{ click: "[data-container-canvas] [data-canvas-layer] > [data-bid]:has(.paper-doc)" },
+			{ click: "[data-container-canvas] [aria-label='Block actions'] >> text=Edit" },
+			{ fill: ["[data-container-canvas] [data-expand-pane] .paper-doc[contenteditable='true']", "Bulk select in the asset library, v2"] },
+			{ press: "Escape" },
 			{ click: "[data-container-canvas] [data-canvas-layer] > [data-bid]:has(.paper-doc)" },
-			{ fill: ["[data-container-canvas] [data-canvas-layer] > [data-bid] .paper-doc[contenteditable='true']", "Bulk select in the asset library, v2"] },
 		],
 	},
 	// The end of a project's flow. Each of these starts its own project without a repository from the whole canvas, lets the
@@ -755,6 +804,36 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		steps: [...finishedWithoutRepo("Pricing survey"), { click: "[data-done-action='close']" }],
+	},
+	{
+		// A finished project starts the next one: "Start a new project…" under its done bar, with what it linked.
+		id: "project-done-new-project",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-dialog='create-spec'] [data-spec-from]",
+		needsStack: true,
+		as: "alex",
+		steps: [...finishedWithoutRepo("Churn study"), { click: "[data-done-new-project]" }],
+	},
+	{
+		// An agent reply that offers to send the request to the Yard team, to set up storage, and an integration Yard lacks.
+		id: "workspace-chat-actions",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-sidebar='right'][data-chat-status='idle'] [data-chat-action-kind='feedback'] input",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-bid]" },
+			{ click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{
+				fill: [
+					"[data-sidebar='right'] textarea >> nth=-1",
+					'@@say Yard cannot make videos yet, and backups need storage.\n@@say ```json chat-actions\n@@say [{"kind":"feedback","title":"Generate videos with Luma","summary":"A teaser video made from the canvas sketches."},{"kind":"connect","target":"storage","label":"Set up storage"},{"kind":"connect","target":"integration","integration":"luma","label":"Connect Luma"}]\n@@say ```',
+				],
+			},
+			// The composer's field and Send are the last ones: a reply's suggestion form has its own (the mobile capture finds the desktop's).
+			{ click: "[data-sidebar='right'] button:text-is('Send') >> nth=-1", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
+			{ waitFor: "[data-sidebar='right'] [data-chat-action-kind='feedback']" },
+		],
 	},
 	// Closed: back on the canvas, the project is under "Closed" in the sidebar (which a small window opens over the canvas).
 	{

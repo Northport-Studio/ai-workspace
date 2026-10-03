@@ -1,6 +1,8 @@
 import { chownSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { USER_HOME_DIR } from "../fs/layout.ts";
+import { ensureDir } from "../fs/ops.ts";
 import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
 
 /**
@@ -57,6 +59,7 @@ export class ProcessDriver implements BoxDriver {
 
 	async ensure(spec: BoxSpec): Promise<void> {
 		mkdirSync(spec.runDir, { recursive: true });
+		ensureDir(spec.home, USER_HOME_DIR, { uid: spec.uid, gid: spec.gid, chown: this.asWorkspaceUser });
 		if (this.asWorkspaceUser) {
 			try {
 				chownSync(spec.runDir, spec.uid, spec.gid);
@@ -71,7 +74,7 @@ export class ProcessDriver implements BoxDriver {
 		const interactive = !!options.interactive;
 		const proc = Bun.spawn(this.asWorkspaceUser ? [...dropPrivileges(spec.uid, spec.gid), ...argv] : argv, {
 			cwd: options.cwd ?? spec.workdir,
-			env: { PATH: process.env.PATH ?? "", LANG: "C.UTF-8", ...browserEnv(), ...spec.env, HOME: spec.home, USER: spec.user, ...options.env },
+			env: { PATH: process.env.PATH ?? "", LANG: "C.UTF-8", ...browserEnv(), ...spec.env, HOME: join(spec.home, USER_HOME_DIR), USER: spec.user, ...options.env },
 			stdout: "pipe",
 			stderr: "pipe",
 			stdin: interactive || options.stdin !== undefined ? "pipe" : "ignore",

@@ -49,6 +49,19 @@ export class GithubState {
 		return this.status?.configured ?? true;
 	}
 
+	/**
+	 * Connected, but the stored token cannot be used any more (it expired, or the server's key changed since it was
+	 * sealed): nothing works as this person until they connect again.
+	 */
+	get needsRenewal(): boolean {
+		return !!this.me?.connected && this.me.usable === false;
+	}
+
+	/** Connected and the connection works. */
+	get usable(): boolean {
+		return !!this.me?.connected && this.me.usable !== false;
+	}
+
 	get installations(): GithubInstallation[] {
 		return this.status?.installations ?? [];
 	}
@@ -125,7 +138,7 @@ export class GithubState {
 	disconnect(): Promise<boolean> {
 		return this.#run("disconnect", async () => {
 			await unwrap(api.DELETE("/v1/github/me"));
-			this.#setMe({ connected: false, login: null, name: null, email: null, kind: null });
+			this.#setMe({ connected: false, login: null, name: null, email: null, kind: null, usable: false });
 		});
 	}
 

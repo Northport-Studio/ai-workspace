@@ -7,6 +7,7 @@
 	import { ConfirmDialog } from "@yard/shared/ui";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { closeBody } from "./close-dialog.ts";
 	import CreateSpecDialog from "./CreateSpecDialog.svelte";
 	import TakeFilesDialog from "./TakeFilesDialog.svelte";
 
@@ -24,12 +25,8 @@
 	/** Closing was refused because worktree changes are not on GitHub: the API's sentence, and the next press closes anyway. */
 	let closeRefusal = $state<string | null>(null);
 
-	/** The agent of the project being closed is at work (or waiting for an answer): closing stops it, and the confirm says so. */
-	const closingBusy = $derived.by(() => {
-		const state = closing ? containers?.byId(closing.id)?.agentState : null;
-		return state === "running" || state === "awaiting_input";
-	});
-	const CLOSE_BODY = "It is archived, not deleted: its spec, canvas, chat and files are kept, and it can be reopened from Closed in the sidebar.\nIt leaves the canvas and the sidebar, and its worktrees are removed. Branches that were pushed and open pull requests stay on GitHub.";
+	/** What the confirm says: two sentences, and a line about the agent or GitHub only when it applies. */
+	const closeText = $derived(closing ? closeBody(containers?.byId(closing.id) ?? null) : "");
 
 	const workspaceHref = () => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`;
 
@@ -86,7 +83,7 @@
 </script>
 
 {#if session.specRequest && containers}
-	<CreateSpecDialog {session} blocks={session.specRequest.blocks} whole={session.specRequest.whole} from={session.specRequest.from} oncreated={created} onclose={() => (session.specRequest = null)} />
+	<CreateSpecDialog {session} blocks={session.specRequest.blocks} whole={session.specRequest.whole} from={session.specRequest.from} linked={session.specRequest.linked} oncreated={created} onclose={() => (session.specRequest = null)} />
 {/if}
 
 {#if session.takeFilesRequest && containers}
@@ -98,7 +95,7 @@
 {#if closing && containers}
 	<ConfirmDialog
 		title={`Close project "${closing.title}"?`}
-		body={closeRefusal ?? (closingBusy ? `The agent is still working on it: closing stops the agent.\n${CLOSE_BODY}` : CLOSE_BODY)}
+		body={closeRefusal ?? closeText}
 		confirmLabel={closeRefusal ? "Close anyway" : "Close project"}
 		tone={closeRefusal ? "danger" : "accent"}
 		busy={containers.isBusy(closing.id, "close")}

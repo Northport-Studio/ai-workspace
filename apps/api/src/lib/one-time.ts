@@ -14,6 +14,20 @@ export class OneTimeStates<T> {
 		return token;
 	}
 
+	/** The value without using it up; null when unknown or expired. */
+	peek(token: string | undefined): T | null {
+		if (!token) return null;
+		const entry = this.values.get(token);
+		if (!entry || entry.expiresAt < Date.now()) return null;
+		return entry.value;
+	}
+
+	/** Replaces the value of a live token, keeping its expiry. */
+	update(token: string, value: T): void {
+		const entry = this.values.get(token);
+		if (entry) entry.value = value;
+	}
+
 	/** Returns the value once; a second use, an unknown token or an expired one gives null. */
 	consume(token: string | undefined): T | null {
 		if (!token) return null;

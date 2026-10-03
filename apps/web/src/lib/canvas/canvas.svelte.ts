@@ -22,6 +22,8 @@ import {
 	moveIntoContext,
 	moveOutOfContext,
 	noteFragmentName,
+	organize,
+	ORGANIZE_DISTANCE,
 	readBlocks,
 	ungroupBlocks,
 	updateBlock,
@@ -32,12 +34,16 @@ import {
 	type BlockOf,
 	type CanvasSnapshot,
 	type NewBlock,
+	type OrganizeItem,
+	type OrganizeMode,
+	type OrganizePlan,
 } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
-import { avatarColor, sourceEdgePath, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type ResizeGrip } from "@yard/shared/ui";
+import { avatarColor, sourceEdgePath, type NotePreviewLine, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type ResizeGrip } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
 import { personColor } from "#lib/editor/caret.ts";
+import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
 import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
 import type { CanvasHost, CanvasPerson, CanvasProject, LinkPreviewInfo, MountOptions, MountedRepoInfo, RepoOption } from "./host.ts";
 import type { NoteDropHook } from "./note-dnd.ts";
@@ -98,6 +104,10 @@ export interface PendingTake {
 	title: string;
 	/** How many of the chosen blocks are groups. */
 	groups: number;
+	/** The files they point at: those of blocks made here move into the workspace, those of linked blocks are left alone. */
+	files?: TakeFilesPlan;
+	/** Selected blocks that are linked from the workspace: not taken, their files are there already. */
+	linked?: number;
 }
 
 /** The projects menu of the workspace canvas ("Link to project ▾", or a block's `IN N PROJECTS` badge). */
@@ -108,6 +118,38 @@ export interface ProjectMenu {
 	anchor: HTMLElement;
 	/** Where it was opened: the action stays lit while it is. */
 	from: "block" | "selection" | "badge";
+}
+
+/** "Organize…" is open: how it would lay the canvas out, before it is applied. */
+export interface PendingOrganize {
+	mode: OrganizeMode;
+	/** By proximity: how far apart (canvas px) blocks may be and still be one island. */
+	distance: number;
+}
+
+/** What Undo and Redo would take back or do again, named for their tooltips ("Undo move"); null when there is nothing. */
+export interface CanvasHistory {
+	undo: string | null;
+	redo: string | null;
+}
+
+/**
+ * The expanded block's pane beside the canvas: how wide it may be, and where its width is remembered. The repository
+ * explorer has a width of its own: it needs room for its tree, the file and the highlights side by side.
+ */
+export const EXPAND_MIN = 340;
+export const EXPAND_MAX = 1400;
+const EXPAND_DEFAULT = { block: 560, repo: 960 };
+const EXPAND_KEY = { block: "yard.canvas.expandWidth", repo: "yard.canvas.explorerWidth" };
+export type ExpandKind = keyof typeof EXPAND_KEY;
+
+function storedExpandWidth(kind: ExpandKind): number {
+	try {
+		const value = Number(localStorage.getItem(EXPAND_KEY[kind]));
+		return value >= EXPAND_MIN && value <= EXPAND_MAX ? value : EXPAND_DEFAULT[kind];
+	} catch {
+		return EXPAND_DEFAULT[kind];
+	}
 }
 
 /** What `CanvasHost.toast` says when an edit is refused because nothing would save it. */
@@ -225,6 +267,8 @@ interface Opened {
 	provider: DocProvider | null;
 	docId: string;
 	snapshot: boolean;
+	/** The live document arrived at least once: it holds the canvas, and maybe edits the server has not taken yet. */
+	synced: boolean;
 	stop: (() => void)[];
 }
 
@@ -254,10 +298,14 @@ export class CanvasState {
 	expandZoom = $state(1);
 	/** Where the repository explorer starts when it was opened from a code block. */
 	expandedFocus = $state.raw<{ path: string; from?: number; to?: number } | null>(null);
-	/** The note whose text is being edited on the canvas. */
-	editingId = $state<string | null>(null);
-	/** Where the click that started editing landed (client px), so the caret can go there. */
-	editingPoint: Point | null = null;
+	/** Width (px) of the expanded block's pane beside the canvas, for a repository's explorer and for everything else; remembered between visits. */
+	expandWidths = $state<Record<ExpandKind, number>>({ block: storedExpandWidth("block"), repo: storedExpandWidth("repo") });
+	/** What Undo and Redo would do, for the toolbar's buttons. */
+	history = $state.raw<CanvasHistory>({ undo: null, redo: null });
+	/** "Organize…" is open with these settings. */
+	pendingOrganize = $state.raw<PendingOrganize | null>(null);
+	/** The canvas menu (a right-click on the canvas), where it was opened: screen px relative to the canvas area. */
+	canvasMenu = $state.raw<Point | null>(null);
 
 	/** Selection rectangle being drawn, in screen px relative to the canvas area. */
 	marquee = $state.raw<Rect | null>(null);
@@ -304,14 +352,16 @@ export class CanvasState {
 	#stalls = 0;
 	readonly #origin = { canvas: true };
 	#undo: Y.UndoManager | null = null;
+	/** What the change being made is called, for the undo step it becomes ("move", "organize"). */
+	#label: string | null = null;
+	/** Uploads that finished (or failed) while their block was undone: settled when the block comes back. */
+	readonly #uploaded = new Map<string, { path: string; size: number } | "failed">();
 	#scoped = new Set<string>();
 	#blocksDirty = false;
 	#frame = 0;
 	/** The document on screen and the one being read to replace it. */
 	#shown: Opened | null = null;
 	#next: Opened | null = null;
-	/** The document on screen may hold changes the server never took: a stored copy is better than it. */
-	#unsure = false;
 	#wasOffline = false;
 	#refusedAt = -Infinity;
 	readonly #stopEffects: () => void;
@@ -335,17 +385,17 @@ export class CanvasState {
 				void this.#attempt;
 				untrack(() => this.#open(snapshot, docId));
 			});
-			// The runner went away or came back. Whatever was typed in between may never have reached the server
-			// (it drops writes while the runner is offline): the document is read again, so what is on screen is
-			// what the server has, and not something that only looks saved.
+			// The runner went away or came back. Nothing on screen is thrown away: the document and whatever was typed
+			// into it just before stay (the server keeps edits that arrive while the runner is away and applies them when
+			// it is back). The canvas is read-only meanwhile; when the runner is back, everything this tab has is offered
+			// to the server again, in case some of it did not get through.
 			$effect(() => {
 				const offline = host.runnerOffline === true;
 				untrack(() => {
 					if (offline === this.#wasOffline) return;
 					this.#wasOffline = offline;
-					if (offline && (this.drag || this.resizing || this.extract || this.editingId)) this.refused();
-					if (!this.showingSnapshot) this.#unsure = true;
-					this.#attempt++;
+					if (offline && (this.drag || this.resizing || this.extract)) this.refused();
+					if (!offline && this.#shown && !this.#shown.snapshot) this.#shown.provider?.resync();
 				});
 			});
 			// The moment the canvas is read-only, whatever was in progress stops: a drag or a resize would not be saved.
@@ -401,7 +451,7 @@ export class CanvasState {
 		} else {
 			provider = new DocProvider(this.host.socket, docId, doc);
 		}
-		return { doc, provider, docId, snapshot: snapshot !== null, stop: [] };
+		return { doc, provider, docId, snapshot: snapshot !== null, synced: false, stop: [] };
 	}
 
 	#dispose(opened: Opened | null): void {
@@ -422,15 +472,19 @@ export class CanvasState {
 		this.refreshing = false;
 		const shown = this.#shown;
 		const sameCanvas = shown !== null && shown.docId === docId && this.sync === "synced";
+		// The live document of this canvas, which has arrived before: it may hold edits the server has not taken yet.
+		const live = shown !== null && shown.docId === docId && !shown.snapshot && shown.synced;
 
 		if (snapshot) {
-			// The live document, read again after the runner went: the server's own copy, and newer than the stored one.
-			// Staying subscribed also keeps that copy alive on the server until the runner is back to take it.
-			if (sameCanvas && !shown.snapshot && !this.#unsure) return;
+			// The live document stays when the runner goes: it is newer than the stored copy, and what was typed into it
+			// just before is kept. Staying subscribed also keeps the server's copy alive until the runner is back.
+			if (live) return;
 			return this.#show(this.#build(snapshot, docId));
 		}
+		// Still in step with the server: the provider keeps it so, nothing has to be read again.
+		if (live && this.sync === "synced") return;
 		const next = this.#build(null, docId);
-		if (!sameCanvas) return this.#show(next);
+		if (!sameCanvas && !live) return this.#show(next);
 
 		// Behind what is on screen. Nothing can be edited meanwhile: an edit would go into a document about to be replaced.
 		this.#next = next;
@@ -444,8 +498,8 @@ export class CanvasState {
 				return this.#show(next);
 			}
 			// The server cannot hand it out (the runner is offline and the server holds no copy): what is on screen
-			// stays, marked as unsure so the stored copy replaces it when that arrives. Anything else is shown as it is.
-			if (this.host.runnerOffline) this.#dispose(next);
+			// stays, and so does a live document with edits in it (it is tried again). Anything else is shown as it is.
+			if (this.host.runnerOffline || live) this.#dispose(next);
 			else this.#show(next);
 		};
 		const provider = next.provider!;
@@ -466,13 +520,36 @@ export class CanvasState {
 		const { doc, provider } = opened;
 		cancelAnimationFrame(this.#frame);
 		this.#frame = 0;
+		this.#carryOver(this.#shown, opened);
 		this.#dispose(this.#shown);
 		this.#scoped = new Set();
 
 		this.sync = provider ? provider.state : "synced";
-		if (provider) opened.stop.push(provider.onState((state) => (this.sync = state)));
+		opened.synced ||= provider?.state === "synced";
+		if (provider)
+			opened.stop.push(
+				provider.onState((state) => {
+					this.sync = state;
+					if (state === "synced") opened.synced = true;
+				}),
+			);
 
 		const undo = new Y.UndoManager([blocksMap(doc)], { trackedOrigins: new Set([this.#origin]), captureTimeout: 400 });
+		// Every step is named for the toolbar ("Undo move"). A step that is undone keeps its name on the redo stack, and back.
+		const named = ({ stackItem }: { stackItem: Y.UndoManager["undoStack"][number] }) => {
+			if (!undo.undoing && !undo.redoing && !stackItem.meta.has("label")) stackItem.meta.set("label", this.#label ?? "change");
+			this.#syncHistory();
+		};
+		const moved = ({ stackItem, type }: { stackItem: Y.UndoManager["undoStack"][number]; type: "undo" | "redo" }) => {
+			const into = (type === "undo" ? undo.redoStack : undo.undoStack).at(-1);
+			if (into && into !== stackItem) for (const [key, value] of stackItem.meta) into.meta.set(key, value);
+			this.#syncHistory();
+		};
+		const cleared = () => this.#syncHistory();
+		undo.on("stack-item-added", named);
+		undo.on("stack-item-updated", named);
+		undo.on("stack-item-popped", moved);
+		undo.on("stack-cleared", cleared);
 		const onBlocks = () => {
 			this.#blocksDirty = true;
 		};
@@ -482,17 +559,38 @@ export class CanvasState {
 		opened.stop.push(() => {
 			blocksMap(doc).unobserve(onBlocks);
 			doc.off("update", onUpdate);
+			undo.off("stack-item-added", named);
+			undo.off("stack-item-updated", named);
+			undo.off("stack-item-popped", moved);
+			undo.off("stack-cleared", cleared);
 			undo.destroy();
 		});
 
 		this.#shown = opened;
 		this.#undo = undo;
+		this.#syncHistory();
 		this.doc = doc;
 		this.provider = provider;
 		this.showingSnapshot = opened.snapshot;
-		this.#unsure = false;
 		this.#blocksDirty = true;
 		this.#flush();
+	}
+
+	/**
+	 * The live document is being replaced by a fresh copy of the same one (the connection to it was lost and it was
+	 * read again). Edits made in the old one that the server never took are moved into the new one, which sends them,
+	 * so nothing typed or moved is lost. Only when the two share their history: a document the runner rebuilt from
+	 * files is a different one, and merging it would duplicate everything.
+	 */
+	#carryOver(from: Opened | null, to: Opened): void {
+		if (!from || from.snapshot || !from.synced || to.snapshot || from.docId !== to.docId) return;
+		const theirs = Y.decodeStateVector(Y.encodeStateVector(to.doc));
+		for (const [client, clock] of Y.decodeStateVector(Y.encodeStateVector(from.doc))) {
+			if (client !== from.doc.clientID && (theirs.get(client) ?? 0) < clock) return;
+		}
+		const missing = Y.encodeStateAsUpdate(from.doc, Y.encodeStateVector(to.doc));
+		// An update with nothing in it is two bytes (no structs, no deletions).
+		if (missing.length > 2) Y.applyUpdate(to.doc, missing, "carried");
 	}
 
 	#close(): void {
@@ -503,6 +601,7 @@ export class CanvasState {
 		this.#dispose(this.#shown);
 		this.#shown = null;
 		this.#undo = null;
+		this.#syncHistory();
 		this.provider = null;
 	}
 
@@ -532,8 +631,60 @@ export class CanvasState {
 		const selectable = (id: string) => ids.has(id) && !this.byId.get(id)?.parent;
 		if ([...this.selection].some((id) => !selectable(id))) this.select([...this.selection].filter(selectable));
 		if (this.expandedId && !ids.has(this.expandedId)) this.collapse();
-		if (this.editingId && !ids.has(this.editingId)) this.editingId = null;
 		for (const id of this.heights.keys()) if (!ids.has(id)) this.heights.delete(id);
+		if (this.#uploaded.size) this.#settleUploads(blocks);
+	}
+
+	/**
+	 * A block of an upload made here that is back to waiting for its file (it was undone before the upload finished
+	 * and then redone, or an undo put an older copy of it back): it gets the file it ended with, or goes when that failed.
+	 */
+	#settleUploads(blocks: Block[]): void {
+		if (this.readOnly) return;
+		for (const block of blocks) {
+			if ((block.type !== "image" && block.type !== "file") || !block.uploading || this.uploads.has(block.id)) continue;
+			const result = this.#uploaded.get(block.id);
+			if (result) queueMicrotask(() => this.#finishUpload(this.doc, block.id, result));
+		}
+	}
+
+	/**
+	 * Writes what an upload ended with onto its block. It becomes part of the step that added the block, so Undo of
+	 * the add still takes the block away (Yjs would not delete a value that a change of another origin replaced), and
+	 * Redo brings it back with its file. The result is remembered for as long as the canvas is open, see `#settleUploads`.
+	 */
+	#finishUpload(doc: Y.Doc, blockId: string, result: { path: string; size: number } | "failed"): void {
+		if (doc !== this.doc) return;
+		this.#uploaded.set(blockId, result);
+		const block = getBlock(doc, blockId);
+		// Undone meanwhile (the file stays where it was uploaded), or already settled.
+		if ((block?.type !== "image" && block?.type !== "file") || !block.uploading) return;
+		const change = () => (result === "failed" ? void deleteBlocks(doc, [blockId], this.#origin) : void updateBlock(doc, blockId, { file: result.path, size: result.size, uploading: undefined } as Partial<Block>, this.#origin));
+		const undo = this.#undo;
+		const into = undo?.undoStack.findLast((item) => (item.meta.get("uploads") as string[] | undefined)?.includes(blockId)) ?? null;
+		if (!undo || !into || this.readOnly) {
+			// Not among this person's steps (any more): an edit of its own, which Undo does not see.
+			doc.transact(change, "upload");
+		} else {
+			// Captured as if it were a redo (that neither merges with the last step nor empties the redo stack: a
+			// finished upload is not something the person did), then folded into the step that made the block.
+			const before = undo.undoStack.length;
+			undo.redoing = true;
+			try {
+				doc.transact(change, this.#origin);
+			} finally {
+				undo.redoing = false;
+			}
+			const extra = undo.undoStack.length > before ? undo.undoStack.pop()! : null;
+			if (extra) {
+				into.insertions = Y.mergeDeleteSets([into.insertions, extra.insertions]);
+				into.deletions = Y.mergeDeleteSets([into.deletions, extra.deletions]);
+			}
+			this.#syncHistory();
+		}
+		if (result === "failed") this.#uploaded.delete(blockId);
+		this.#blocksDirty = true;
+		this.#flush();
 	}
 
 	/** Puts a note's text under undo. Done before the note is first written so its creation is one step. */
@@ -584,7 +735,8 @@ export class CanvasState {
 		this.dropTargetId = null;
 		this.projectDropId = null;
 		this.projectMenu = null;
-		this.editingId = null;
+		this.pendingOrganize = null;
+		this.canvasMenu = null;
 		this.renamingId = null;
 		this.pendingMove = null;
 		this.pendingGroup = null;
@@ -594,29 +746,54 @@ export class CanvasState {
 		this.filesOver = false;
 	}
 
-	/** Runs one user action against the document as a single undo step. Returns false when the canvas is read-only. */
-	#edit(change: (doc: Y.Doc) => void): boolean {
+	/**
+	 * Runs one user action against the document as a single undo step, called `label` in the toolbar's tooltips
+	 * ("Undo move"). Returns false when the canvas is read-only.
+	 */
+	#edit(change: (doc: Y.Doc) => void, label = "change"): boolean {
 		if (this.readOnly) {
 			this.refused();
 			return false;
 		}
 		this.#undo?.stopCapturing();
-		this.doc.transact(() => change(this.doc), this.#origin);
+		this.#label = label;
+		try {
+			this.doc.transact(() => change(this.doc), this.#origin);
+		} finally {
+			this.#label = null;
+		}
 		this.#undo?.stopCapturing();
 		this.#flush();
 		return true;
 	}
 
+	#syncHistory(): void {
+		const undo = this.#undo;
+		const name = (item: Y.UndoManager["undoStack"][number] | undefined) => (item ? String(item.meta.get("label") ?? "change") : null);
+		const next = { undo: name(undo?.undoStack.at(-1)), redo: name(undo?.redoStack.at(-1)) };
+		if (next.undo !== this.history.undo || next.redo !== this.history.redo) this.history = next;
+	}
+
+	/**
+	 * Takes back this person's last canvas step: a move, a resize, an add (an upload too: the file stays where it was
+	 * uploaded), a delete, a group, an organize, a pin. Text typed in a note is the note editor's own (Ctrl/Cmd+Z while
+	 * the caret is in it). Someone else's later change to the same block is not overwritten. The runner commits the
+	 * result with its next batch, like any other edit.
+	 */
 	undo(): void {
 		if (this.readOnly) return this.refused();
 		this.#undo?.undo();
+		this.#blocksDirty = true;
 		this.#flush();
+		this.#syncHistory();
 	}
 
 	redo(): void {
 		if (this.readOnly) return this.refused();
 		this.#undo?.redo();
+		this.#blocksDirty = true;
 		this.#flush();
+		this.#syncHistory();
 	}
 
 	noteFragment(blockId: string): Y.XmlFragment {
@@ -631,8 +808,8 @@ export class CanvasState {
 	 * between a note and the canvas). `fragment` gives the text of a note that
 	 * is about to be created, already under undo. False when the canvas is read-only.
 	 */
-	editNotes(change: (edit: { doc: Y.Doc; origin: unknown; by: string; fragment: (noteId: string) => Y.XmlFragment }) => void): boolean {
-		return this.#edit((doc) => change({ doc, origin: this.#origin, by: firstName(this.host.user.name), fragment: (noteId) => this.#scope(noteId) }));
+	editNotes(change: (edit: { doc: Y.Doc; origin: unknown; by: string; fragment: (noteId: string) => Y.XmlFragment }) => void, label = "note change"): boolean {
+		return this.#edit((doc) => change({ doc, origin: this.#origin, by: firstName(this.host.user.name), fragment: (noteId) => this.#scope(noteId) }), label);
 	}
 
 	/** A note's first lines as plain text, for tiles and titles: `title` is the first, `text` the second, `lines` all of the first few. */
@@ -646,6 +823,26 @@ export class CanvasState {
 		}
 		const lines = markdown.split("\n").map(plainLine).filter(Boolean);
 		return { title: lines[0] ?? "", text: lines[1] ?? "", lines: lines.slice(0, 6) };
+	}
+
+	/** A note's text as lines of a static card (headings, paragraphs, list items, to-dos), for a canvas copy of a note that is being written in the pane. */
+	noteLines(blockId: string): NotePreviewLine[] {
+		void this.#textRevision;
+		let markdown = "";
+		try {
+			markdown = fragmentToMarkdown(this.noteFragment(blockId));
+		} catch {
+			// An empty or half-synced note has no text yet.
+		}
+		return markdown.split("\n").flatMap((raw): NotePreviewLine[] => {
+			const todo = /^\s*[-*]\s+\[([ xX])\]\s+/.exec(raw);
+			const text = plainLine(raw);
+			if (!text) return [];
+			if (todo) return [{ kind: "todo", text, done: todo[1] !== " " }];
+			if (/^\s*#{1,6}\s/.test(raw)) return [{ kind: "h", text }];
+			if (/^\s*([-*]|\d+[.)])\s/.test(raw)) return [{ kind: "li", text }];
+			return [{ kind: "p", text }];
+		});
 	}
 
 	// ── Derived views of the document ──────────────────────────────────────
@@ -718,7 +915,7 @@ export class CanvasState {
 	readonly visible = $derived.by(() => {
 		const view = this.view;
 		const area = { x: view.x - CULL_MARGIN, y: view.y - CULL_MARGIN, w: view.w + CULL_MARGIN * 2, h: view.h + CULL_MARGIN * 2 };
-		return this.topLevel.filter((block) => block.id === this.editingId || this.drag?.ids.has(block.id) || this.resizing?.id === block.id || intersects(this.rectOf(block), area));
+		return this.topLevel.filter((block) => this.drag?.ids.has(block.id) || this.resizing?.id === block.id || intersects(this.rectOf(block), area));
 	});
 
 	readonly edges = $derived.by((): CanvasEdge[] => {
@@ -886,7 +1083,7 @@ export class CanvasState {
 			...(this.canLink && this.#linkable(block) ? [{ id: "link", label: "Link to project", menu: true, expanded: this.projectMenu?.from === "block" && this.projectMenu.ids.includes(block.id) } satisfies BlockAction] : []),
 			...(edit && this.#takeable(block) ? [{ id: "take", label: "Take into workspace" } satisfies BlockAction] : []),
 		];
-		const remove: BlockAction[] = this.readOnly ? [] : [...project, ...unlink, { id: "delete", label: "Delete", tone: "danger" }];
+		const remove: BlockAction[] = this.readOnly ? [] : [...this.#pinAction([block]), ...project, ...unlink, { id: "delete", label: "Delete", tone: "danger" }];
 		switch (block.type) {
 			case "chatlog":
 				return [{ id: "chat", label: "Open chat" }];
@@ -903,6 +1100,9 @@ export class CanvasState {
 			case "file":
 				// A block for a file can show that file where it lives, when the page has a Files view to show it in.
 				return [{ id: "expand", label: "Expand" }, ...(block.file && !block.uploading && this.host.openFile ? [{ id: "open-file", label: "Open in Files" } satisfies BlockAction] : []), { id: "ask", label: "Ask AI" }, ...remove];
+			case "note":
+				// A note is written in the pane beside the canvas, never on the canvas itself.
+				return [{ id: "expand", label: edit ? "Edit" : "Expand" }, { id: "ask", label: "Ask AI" }, ...remove];
 			default:
 				return [{ id: "expand", label: "Expand" }, { id: "ask", label: "Ask AI" }, ...remove];
 		}
@@ -933,6 +1133,9 @@ export class CanvasState {
 				});
 			case "delete":
 				return void this.deleteBlocks([blockId]);
+			case "pin":
+			case "unpin":
+				return this.setPinned([blockId], action === "pin");
 			case "rename":
 				return this.startRenaming(blockId);
 			case "ungroup":
@@ -962,15 +1165,15 @@ export class CanvasState {
 		if (!block) return;
 		switch (block.type) {
 			case "note":
-				return this.startEditing(blockId);
+				return this.expand(blockId);
 			case "link":
 				return this.openLink(block.url);
-			case "file":
-				return this.download(block);
 			case "repo":
 			case "code":
 				return this.openRepo(blockId);
+			// A file shows its preview whole; the expanded view has its download.
 			case "image":
+			case "file":
 			case "context":
 				return this.expand(blockId);
 			case "chatlog":
@@ -1000,7 +1203,6 @@ export class CanvasState {
 		const next = new Set(ids);
 		if (next.size === this.selection.size && [...next].every((id) => this.selection.has(id))) return;
 		this.selection = next;
-		if (this.editingId && !(next.size === 1 && next.has(this.editingId))) this.editingId = null;
 		this.host.selectionChanged(this.selectedBlocks);
 		this.#presence();
 	}
@@ -1017,26 +1219,18 @@ export class CanvasState {
 
 	setMode(mode: CanvasMode): void {
 		this.mode = mode;
-		if (mode === "hand") this.stopEditing();
 	}
 
-	startEditing(noteId: string, at: Point | null = null): void {
-		if (this.readOnly || this.byId.get(noteId)?.type !== "note") return;
-		this.editingPoint = at;
-		this.select([noteId]);
-		this.editingId = noteId;
-	}
-
-	stopEditing(): void {
-		this.editingId = null;
-	}
-
+	/**
+	 * Opens a block in the pane beside the canvas (full screen on a narrow one): a note to be written in, a picture,
+	 * a file, a link, a group's blocks. The canvas stays usable beside it. A block on the canvas itself is selected.
+	 */
 	expand(blockId: string, childId: string | null = null): void {
 		const block = this.byId.get(blockId);
 		if (!block) return;
 		if (block.type === "repo" || block.type === "code") return this.openRepo(blockId);
 		if (block.type === "setup" || block.type === "chatlog" || block.type === "container") return;
-		this.stopEditing();
+		if (!block.parent) this.select([blockId]);
 		this.expandedId = blockId;
 		this.expandedChildId = childId;
 		this.expandedFocus = null;
@@ -1048,7 +1242,7 @@ export class CanvasState {
 		const block = this.byId.get(blockId);
 		const repo = block?.type === "code" ? this.byId.get(block.repoBlockId) : block;
 		if (repo?.type !== "repo") return;
-		this.stopEditing();
+		if (!repo.parent) this.select([repo.id]);
 		this.expandedId = repo.id;
 		this.expandedChildId = null;
 		this.expandedFocus = block?.type === "code" ? { path: block.path, from: block.from, to: block.to } : null;
@@ -1057,7 +1251,7 @@ export class CanvasState {
 	/** The explorer changed a repo block's highlights. */
 	setHighlights(repoBlockId: string, highlights: BlockOf<"repo">["highlights"]): void {
 		if (this.byId.get(repoBlockId)?.type !== "repo") return;
-		this.#edit((doc) => void updateBlock(doc, repoBlockId, { highlights } as Partial<Block>, this.#origin));
+		this.#edit((doc) => void updateBlock(doc, repoBlockId, { highlights } as Partial<Block>, this.#origin), "highlight");
 	}
 
 	/** "Extract to canvas": a read-only code block for a file (or some of its lines) beside its repo block. */
@@ -1069,12 +1263,18 @@ export class CanvasState {
 		let block: Block | null = null;
 		this.#edit((doc) => {
 			block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: repo.id, repoId: repo.repoId, path: excerpt.path, from: excerpt.from, to: excerpt.to, by: firstName(this.host.user.name) }, this.#origin);
-		});
+		}, "extract");
 		if (!block) return null;
 		this.select([(block as Block).id]);
 		this.#reveal({ x: spot.x, y: spot.y, w: DEFAULT_WIDTH.code, h: ESTIMATED_HEIGHT.code });
 		this.host.toast(`Extracted ${excerpt.path.split("/").pop()} · read-only`);
 		return block;
+	}
+
+	/** Pans just far enough for a block on the canvas itself to be on screen (the expanded one, once the pane beside it took its room). */
+	revealBlock(blockId: string): void {
+		const block = this.byId.get(blockId);
+		if (block && !block.parent && this.size.w > 0) this.#reveal(this.rectOf(block));
 	}
 
 	/** Pans just far enough for a box (canvas coordinates) to be on screen, clear of the controls along the edges. */
@@ -1091,6 +1291,22 @@ export class CanvasState {
 		if (rect.x + dx < left) dx = left - rect.x;
 		if (rect.y + dy < top) dy = top - rect.y;
 		if (dx || dy) this.viewport = { ...this.viewport, x: this.viewport.x + dx * zoom, y: this.viewport.y + dy * zoom };
+	}
+
+	/** Which width the expanded block's pane takes. */
+	get expandKind(): ExpandKind {
+		return this.expanded?.type === "repo" ? "repo" : "block";
+	}
+
+	/** The pane beside the canvas was resized; the width is remembered for the next block of the kind and the next visit. */
+	setExpandWidth(width: number, kind: ExpandKind = this.expandKind): void {
+		const next = Math.min(EXPAND_MAX, Math.max(EXPAND_MIN, Math.round(width)));
+		this.expandWidths = { ...this.expandWidths, [kind]: next };
+		try {
+			localStorage.setItem(EXPAND_KEY[kind], String(next));
+		} catch {
+			// Private mode: remembered for this visit only.
+		}
 	}
 
 	zoomExpanded(delta: number): void {
@@ -1222,13 +1438,13 @@ export class CanvasState {
 
 	// ── Adding blocks ──────────────────────────────────────────────────────
 
-	#add(input: NewBlock, at?: Point): Block | null {
+	#add(input: NewBlock, at?: Point, label = "add"): Block | null {
 		let block: Block | null = null;
 		const estimate = input.type === "link" && this.host.linkPreview ? LINK_PREVIEW_HEIGHT : ESTIMATED_HEIGHT[input.type];
 		const spot = this.#spot(input.w ?? DEFAULT_WIDTH[input.type], input.h ?? DEFAULT_HEIGHT[input.type] ?? estimate, at);
 		const ok = this.#edit((doc) => {
 			block = addBlock(doc, { ...input, x: spot.x, y: spot.y, by: firstName(this.host.user.name) } as NewBlock, this.#origin);
-		});
+		}, label);
 		if (!ok || !block) return null;
 		this.select([(block as Block).id]);
 		return block;
@@ -1246,7 +1462,7 @@ export class CanvasState {
 		this.#edit((doc) => {
 			block = addBlock(doc, { type: "note", id, x: spot.x, y: spot.y, title: titleFromMarkdown(markdown, ""), by: firstName(this.host.user.name) }, this.#origin);
 			if (markdown.trim()) applyMarkdownToFragment(fragment, markdown, this.#origin);
-		});
+		}, "add note");
 		if (block) this.select([id]);
 		return block;
 	}
@@ -1258,7 +1474,7 @@ export class CanvasState {
 			this.host.toast("Enter a web address, like figma.com/file/…", "error");
 			return false;
 		}
-		const block = this.#add({ type: "link", x: 0, y: 0, url: href, title: title?.trim() || displayUrl(href) }, at);
+		const block = this.#add({ type: "link", x: 0, y: 0, url: href, title: title?.trim() || displayUrl(href) }, at, "add link");
 		if (block) void this.previewLink(block.id, true);
 		return block !== null;
 	}
@@ -1301,7 +1517,12 @@ export class CanvasState {
 		undo?.stopCapturing();
 		// Still the latest thing this person did: the preview becomes part of making the block.
 		if (undo && step && undo.undoStack.at(-1) === step) undo.lastChange = Date.now();
-		updateBlock(doc, blockId, patch as Partial<Block>, this.#origin);
+		this.#label = "preview";
+		try {
+			updateBlock(doc, blockId, patch as Partial<Block>, this.#origin);
+		} finally {
+			this.#label = null;
+		}
 		undo?.stopCapturing();
 		this.#blocksDirty = true;
 		this.#flush();
@@ -1314,7 +1535,7 @@ export class CanvasState {
 	 * copied from other workspaces. One undo step.
 	 */
 	addGroup(): Block | null {
-		const group = this.#add({ type: "context", x: 0, y: 0, title: this.#groupName() });
+		const group = this.#add({ type: "context", x: 0, y: 0, title: this.#groupName() }, undefined, "add group");
 		if (!group) return null;
 		this.#reveal(this.rectOf(group));
 		// "Group 3" is a placeholder, not what anyone would call it.
@@ -1323,34 +1544,40 @@ export class CanvasState {
 	}
 
 	/**
-	 * Adds one block per file and uploads it. The block shows progress while
-	 * the bytes travel and gets its file path once the runner has the file.
-	 * Uploads are not undo steps: undoing half an upload would leave a block
-	 * that points nowhere.
+	 * Adds one block per file and uploads it. The block shows progress while the bytes travel and gets its file path
+	 * once the runner has the file. All the files of one drop (or one pick) are one undo step: Undo takes their blocks
+	 * away (the files that were uploaded stay where they are), Redo brings them back, with their file once it arrived.
 	 */
 	async addFiles(files: Iterable<File>, at?: Point): Promise<void> {
 		if (this.readOnly) return this.refused();
-		const jobs: Promise<void>[] = [];
+		const list = [...files];
+		if (list.length === 0) return;
+		const made: { id: string; file: File }[] = [];
 		let offset = 0;
-		for (const file of files) {
-			const image = file.type.startsWith("image/");
-			const width = image ? DEFAULT_WIDTH.image : DEFAULT_WIDTH.file;
-			const spot = this.#spot(width, ESTIMATED_HEIGHT[image ? "image" : "file"], at ? { x: at.x + offset, y: at.y + offset } : undefined);
-			offset += 28;
-			const title = file.name || (image ? "image.png" : "file");
-			const by = firstName(this.host.user.name);
-			const block = addBlock(
-				this.doc,
-				image ? { type: "image", x: spot.x, y: spot.y, title, file: "", uploading: true, by } : { type: "file", x: spot.x, y: spot.y, title, file: "", size: file.size, mime: file.type || undefined, uploading: true, by },
-				"upload",
-			);
-			this.uploads.set(block.id, 0);
-			this.#blocksDirty = true;
-			this.#flush();
-			this.select([block.id]);
-			jobs.push(this.#upload(block.id, file));
-		}
-		await Promise.all(jobs);
+		const by = firstName(this.host.user.name);
+		this.#edit((doc) => {
+			for (const file of list) {
+				const image = file.type.startsWith("image/");
+				const width = image ? DEFAULT_WIDTH.image : DEFAULT_WIDTH.file;
+				const spot = this.#spot(width, ESTIMATED_HEIGHT[image ? "image" : "file"], at ? { x: at.x + offset, y: at.y + offset } : undefined);
+				offset += 28;
+				const title = file.name || (image ? "image.png" : "file");
+				const block = addBlock(
+					doc,
+					image ? { type: "image", x: spot.x, y: spot.y, title, file: "", uploading: true, by } : { type: "file", x: spot.x, y: spot.y, title, file: "", size: file.size, mime: file.type || undefined, uploading: true, by },
+					this.#origin,
+				);
+				// Taken up by the next free place: several files do not land on each other.
+				this.blocks = [...this.blocks, block];
+				made.push({ id: block.id, file });
+			}
+		}, list.length === 1 ? "upload" : `upload of ${list.length} files`);
+		if (made.length === 0) return;
+		// The step knows its uploads, so a finished one can join it (see `#finishUpload`).
+		this.#undo?.undoStack.at(-1)?.meta.set("uploads", made.map((entry) => entry.id));
+		for (const entry of made) this.uploads.set(entry.id, 0);
+		this.select(made.map((entry) => entry.id).slice(-1));
+		await Promise.all(made.map((entry) => this.#upload(entry.id, entry.file)));
 	}
 
 	/** The image or file block that shows this file (a path under this canvas's directory), wherever on the canvas it is. */
@@ -1386,7 +1613,7 @@ export class CanvasState {
 		let block: Block | null = null;
 		this.#edit((doc) => {
 			block = addBlock(doc, file.image ? { type: "image", x: spot.x, y: spot.y, title, file: file.path, by } : { type: "file", x: spot.x, y: spot.y, title, file: file.path, size: file.size, by }, this.#origin);
-		});
+		}, "add file");
 		if (!block) return null;
 		this.select([(block as Block).id]);
 		// Not while the canvas is off screen (a project's Files tab): there is no view to pan.
@@ -1398,9 +1625,13 @@ export class CanvasState {
 		const doc = this.doc;
 		try {
 			const result = await this.host.upload(file, (fraction) => this.uploads.set(blockId, fraction));
-			updateBlock(doc, blockId, { file: result.path, size: result.size, uploading: undefined } as Partial<Block>, "upload");
+			this.uploads.delete(blockId);
+			if (doc === this.doc) this.#finishUpload(doc, blockId, { path: result.path, size: result.size });
+			else updateBlock(doc, blockId, { file: result.path, size: result.size, uploading: undefined } as Partial<Block>, "upload");
 		} catch (err) {
-			deleteBlocks(doc, [blockId], "upload");
+			this.uploads.delete(blockId);
+			if (doc === this.doc) this.#finishUpload(doc, blockId, "failed");
+			else deleteBlocks(doc, [blockId], "upload");
 			this.host.toast(`${file.name || "The file"} could not be uploaded. ${(err as Error)?.message ?? ""}`.trim(), "error");
 		} finally {
 			this.uploads.delete(blockId);
@@ -1423,7 +1654,7 @@ export class CanvasState {
 
 	deleteBlocks(ids: string[]): void {
 		if (ids.length === 0) return;
-		this.#edit((doc) => void deleteBlocks(doc, ids, this.#origin));
+		this.#edit((doc) => void deleteBlocks(doc, ids, this.#origin), "delete");
 	}
 
 	deleteSelection(): void {
@@ -1435,7 +1666,12 @@ export class CanvasState {
 		if (moves.length === 0) return;
 		if (this.readOnly) return this.refused();
 		// Not through #edit: a run of arrow presses is one undo step.
-		this.doc.transact(() => moveBlocks(this.doc, moves, this.#origin), this.#origin);
+		this.#label = "move";
+		try {
+			this.doc.transact(() => moveBlocks(this.doc, moves, this.#origin), this.#origin);
+		} finally {
+			this.#label = null;
+		}
 		this.#flush();
 	}
 
@@ -1495,7 +1731,7 @@ export class CanvasState {
 				const block = this.byId.get(id);
 				return block ? [{ id, x: block.x + drag.dx, y: block.y + drag.dy }] : [];
 			});
-			this.#edit((doc) => moveBlocks(doc, moves, this.#origin));
+			this.#edit((doc) => moveBlocks(doc, moves, this.#origin), "move");
 		}
 		this.drag = null;
 	}
@@ -1532,7 +1768,7 @@ export class CanvasState {
 		const move = this.pendingMove;
 		this.pendingMove = null;
 		if (!move) return;
-		this.#edit((doc) => void moveIntoContext(doc, move.ids, move.contextId, this.#origin));
+		this.#edit((doc) => void moveIntoContext(doc, move.ids, move.contextId, this.#origin), "move into group");
 		this.select([]);
 	}
 
@@ -1580,7 +1816,7 @@ export class CanvasState {
 		let group: Block | null = null;
 		const ok = this.#edit((doc) => {
 			group = groupBlocks(doc, ids, { title: this.#groupName(), by: firstName(this.host.user.name), ...spot }, this.#origin);
-		});
+		}, "group");
 		if (!ok || !group) return;
 		const made = group as Block;
 		this.select([made.id]);
@@ -1614,8 +1850,8 @@ export class CanvasState {
 		if (group?.type !== "context") return false;
 		let members: string[] = [];
 		const ok = this.#edit((doc) => {
-			members = ungroupBlocks(doc, groupId, this.#origin, (block) => block.h ?? ESTIMATED_HEIGHT[block.type]);
-		});
+			members = ungroupBlocks(doc, groupId, this.#origin, (block) => block.h ?? this.heights.get(block.id) ?? ESTIMATED_HEIGHT[block.type]);
+		}, "ungroup");
 		if (!ok) return false;
 		if (this.expandedId === groupId) this.collapse();
 		this.select(members.filter((id) => !this.byId.get(id)?.parent));
@@ -1635,7 +1871,7 @@ export class CanvasState {
 		const group = this.byId.get(groupId);
 		const next = title?.trim().slice(0, 80);
 		if (group?.type !== "context" || !next || next === group.title) return;
-		this.#edit((doc) => void updateBlock(doc, groupId, { title: next } as Partial<Block>, this.#origin));
+		this.#edit((doc) => void updateBlock(doc, groupId, { title: next } as Partial<Block>, this.#origin), "rename");
 	}
 
 	cancelMove(): void {
@@ -1650,7 +1886,7 @@ export class CanvasState {
 		if (!block || !context) return;
 		const rect = this.rectOf(context);
 		const spot = this.#spot(block.w, block.h ?? ESTIMATED_HEIGHT[block.type], undefined, { x: rect.x + rect.w + 40, y: rect.y });
-		this.#edit((doc) => moveOutOfContext(doc, blockId, spot.x, spot.y, this.#origin));
+		this.#edit((doc) => moveOutOfContext(doc, blockId, spot.x, spot.y, this.#origin), "move out of group");
 		if (this.expandedChildId === blockId) this.expandedChildId = null;
 	}
 
@@ -1733,10 +1969,10 @@ export class CanvasState {
 		if (!pending) return;
 		const target = pending.to;
 		if (target) {
-			this.#edit((doc) => void moveIntoContext(doc, [pending.id], target, this.#origin));
+			this.#edit((doc) => void moveIntoContext(doc, [pending.id], target, this.#origin), "move into group");
 			return;
 		}
-		if (!this.#edit((doc) => moveOutOfContext(doc, pending.id, pending.x, pending.y, this.#origin))) return;
+		if (!this.#edit((doc) => moveOutOfContext(doc, pending.id, pending.x, pending.y, this.#origin), "take out of group")) return;
 		if (this.expandedChildId === pending.id) this.expandedChildId = null;
 		this.select([pending.id]);
 	}
@@ -1745,19 +1981,105 @@ export class CanvasState {
 		this.pendingExtract = null;
 	}
 
+	// ── Pinning ────────────────────────────────────────────────────────────
+
+	/** Pins belong to the workspace: offered on its canvas, to someone who can edit it. */
+	get canPin(): boolean {
+		return !this.readOnly && !this.host.container;
+	}
+
+	/** The pinned blocks: always part of the context of whatever is asked in this workspace, whatever is selected. */
+	readonly pinned = $derived(this.blocks.filter((block) => block.pinned && isContextual(block)));
+
+	/** "Pin" for blocks that are not all pinned yet, "Unpin" for blocks that all are. */
+	#pinAction(blocks: Block[]): BlockAction[] {
+		const pinnable = blocks.filter(isContextual);
+		if (!this.canPin || pinnable.length === 0) return [];
+		return pinnable.every((block) => block.pinned) ? [{ id: "unpin", label: "Unpin" }] : [{ id: "pin", label: "Pin" }];
+	}
+
+	/** What the selection bar offers for the selection: Pin or Unpin. */
+	get selectionPinAction(): BlockAction | null {
+		return this.#pinAction(this.selectedBlocks.filter((block) => !block.parent))[0] ?? null;
+	}
+
+	/** Pins or unpins blocks, as one undo step. */
+	setPinned(ids: string[], pinned: boolean): void {
+		const blocks = ids.flatMap((id) => this.byId.get(id) ?? []).filter((block) => isContextual(block) && !!block.pinned !== pinned);
+		if (blocks.length === 0) return;
+		const ok = this.#edit((doc) => {
+			for (const block of blocks) updateBlock(doc, block.id, { pinned: pinned || undefined } as Partial<Block>, this.#origin);
+		}, pinned ? "pin" : "unpin");
+		if (!ok) return;
+		const what = blocks.length === 1 ? `"${this.titleOf(blocks[0]!)}"` : `${blocks.length} blocks`;
+		this.host.toast(pinned ? `Pinned ${what}: always part of the agent's context in this workspace, and of new projects.` : `Unpinned ${what}.`);
+	}
+
+	// ── Organize ───────────────────────────────────────────────────────────
+
+	/** The settings "Organize…" was last applied with: it opens with them again. */
+	#organizeLast: PendingOrganize = { mode: "type", distance: ORGANIZE_DISTANCE };
+
+	/** "Organize…": opens the dialog, which shows what would happen before anything moves. */
+	openOrganize(): void {
+		if (this.readOnly) return this.refused();
+		this.pendingOrganize = { ...this.#organizeLast };
+	}
+
+	setOrganize(patch: Partial<PendingOrganize>): void {
+		if (this.pendingOrganize) this.pendingOrganize = { ...this.pendingOrganize, ...patch };
+	}
+
+	cancelOrganize(): void {
+		this.pendingOrganize = null;
+	}
+
+	/** The blocks on the canvas itself, with the boxes they take up as drawn (measured heights included). Blocks in groups stay in them. */
+	#organizeItems(): OrganizeItem[] {
+		return this.topLevel.map((block) => {
+			const rect = this.rectOf(block);
+			return { id: block.id, type: block.type, x: rect.x, y: rect.y, w: rect.w, h: rect.h, repoBlockId: block.type === "code" ? block.repoBlockId : undefined };
+		});
+	}
+
+	/** Where "Organize…" would put every block, with the settings in the dialog. */
+	readonly organizePlan = $derived.by((): OrganizePlan | null => (this.pendingOrganize ? organize(this.#organizeItems(), this.pendingOrganize) : null));
+
+	/** Moves every block where the plan says, as one change: it reaches everyone at once and one Undo puts it all back. */
+	applyOrganize(): void {
+		const pending = this.pendingOrganize;
+		const plan = this.organizePlan;
+		this.pendingOrganize = null;
+		if (!pending || !plan) return;
+		this.#organizeLast = pending;
+		if (plan.moves.length === 0) return this.host.toast("Everything is already in place.");
+		if (!this.#edit((doc) => moveBlocks(doc, plan.moves, this.#origin), "organize")) return;
+		this.fit();
+		this.host.toast(`Organized ${plan.moves.length === 1 ? "1 block" : `${plan.moves.length} blocks`}. Undo puts ${plan.moves.length === 1 ? "it" : "them"} back.`);
+	}
+
 	// ── Taking a project's blocks into the workspace ───────────────────────
 
 	/**
 	 * "Take into workspace" on a project's own canvas, for one block or for the selection: asks first. A group
 	 * goes with everything inside it, however deep.
 	 */
-	askTake(ids: string[] = this.takeableSelection.map((block) => block.id)): void {
+	askTake(chosen?: string[]): void {
 		if (this.readOnly) return this.refused();
+		const ids = chosen ?? this.takeableSelection.map((block) => block.id);
 		const blocks = ids.flatMap((id) => this.byId.get(id) ?? []).filter((block) => this.#takeable(block));
 		if (blocks.length === 0) return;
 		const memberIds = blocks.map((block) => block.id);
 		for (let i = 0; i < memberIds.length; i++) for (const child of this.childrenOf(memberIds[i]!)) if (!memberIds.includes(child.id)) memberIds.push(child.id);
-		this.pendingTake = { ids: blocks.map((block) => block.id), memberIds, title: blocks.length === 1 ? this.titleOf(blocks[0]!) : "", groups: blocks.filter((block) => block.type === "context").length };
+		const fromSelection = chosen === undefined;
+		this.pendingTake = {
+			ids: blocks.map((block) => block.id),
+			memberIds,
+			title: blocks.length === 1 ? this.titleOf(blocks[0]!) : "",
+			groups: blocks.filter((block) => block.type === "context").length,
+			files: planTakeFiles(this.doc, memberIds.flatMap((id) => this.byId.get(id) ?? [])),
+			linked: fromSelection ? this.selectedBlocks.filter((block) => !!block.origin && !block.parent).length : 0,
+		};
 	}
 
 	cancelTake(): void {
@@ -1781,7 +2103,12 @@ export class CanvasState {
 		this.takeBusy = true;
 		try {
 			await send(take.memberIds);
-			this.host.toast(`${what} ${take.title ? "is" : "are"} on the workspace canvas now. This project keeps its own copy.`);
+			const moved = take.files?.move.length ?? 0;
+			this.host.toast(
+				moved > 0
+					? `${what} ${take.title ? "is" : "are"} on the workspace canvas now, and ${moved === 1 ? "its file" : `${moved} files`} moved into the workspace. This project links ${take.title ? "it" : "them"} from there.`
+					: `${what} ${take.title ? "is" : "are"} on the workspace canvas now. This project keeps its own copy.`,
+			);
 		} catch (err) {
 			this.host.toast(`${what} could not be taken into the workspace. ${(err as Error)?.message ?? ""}`.trim(), "error");
 		} finally {
@@ -1838,7 +2165,7 @@ export class CanvasState {
 		// A press that never travelled is not a resize: the block keeps the size (and the automatic height) it had.
 		if (commit && moved) {
 			const size = rect.auto ? { w: Math.round(rect.w) } : { w: Math.round(rect.w), h: Math.round(rect.h) };
-			this.#edit((doc) => void updateBlock(doc, rect.id, { x: Math.round(rect.x), y: Math.round(rect.y), ...size }, this.#origin));
+			this.#edit((doc) => void updateBlock(doc, rect.id, { x: Math.round(rect.x), y: Math.round(rect.y), ...size }, this.#origin), "resize");
 		}
 		this.resizing = null;
 	}
@@ -1849,7 +2176,7 @@ export class CanvasState {
 		if (!block || !this.canResize(block)) return;
 		const h = DEFAULT_HEIGHT[block.type];
 		if (block.h === h) return;
-		this.#edit((doc) => void updateBlock(doc, blockId, { h } as Partial<Block>, this.#origin));
+		this.#edit((doc) => void updateBlock(doc, blockId, { h } as Partial<Block>, this.#origin), "resize");
 	}
 
 	// ── Repositories ───────────────────────────────────────────────────────
@@ -1887,7 +2214,7 @@ export class CanvasState {
 		let block: Block | null = null;
 		this.#edit((doc) => {
 			block = addBlock(doc, { type: "repo", x: spot.x, y: spot.y, title: repo.title, repoId: repo.repoId, slug: repo.slug, branch: repo.branch, highlights: [], by: firstName(this.host.user.name) }, this.#origin);
-		});
+		}, "add repo");
 		if (!block) return null;
 		this.focusBlock((block as Block).id);
 		return block;
@@ -1914,7 +2241,7 @@ export class CanvasState {
 		return this.#edit((doc) => {
 			const next = Block.parse({ id: setup.id, x: setup.x, y: setup.y, by: setup.by, createdAt: setup.createdAt, ...build(setup) });
 			blocksMap(doc).set(setup.id, next);
-		});
+		}, "add repo");
 	}
 
 	cancelSetup(setupId: string): void {

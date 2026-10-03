@@ -1,20 +1,15 @@
 /** A file row being dragged out of a tree: which root it is under and its path there. */
 import type { CodeRoot } from "#lib/code/roots.ts";
 
-/** The drag type the canvas listens for. Lower case: browsers fold types. */
+/**
+ * The payload a file row hands the canvas's file-drop hook (`host.dropFile`), and the HTML5 drag type the canvas
+ * also accepts it under. The sidebar drags rows with pointer events (`row-drag.svelte.ts`). Lower case: browsers fold types.
+ */
 export const FILE_DRAG_TYPE = "application/x-yard-file";
 
 export interface FileRef {
 	root: CodeRoot;
 	path: string;
-}
-
-export function setFileDrag(event: DragEvent, ref: FileRef): void {
-	const data = event.dataTransfer;
-	if (!data) return;
-	data.setData(FILE_DRAG_TYPE, JSON.stringify(ref));
-	data.setData("text/plain", ref.path);
-	data.effectAllowed = "copy";
 }
 
 /** What a drop carried, or null when it is not a file row (or not one this app wrote). */

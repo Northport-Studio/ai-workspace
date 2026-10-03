@@ -1,1 +1,1 @@
-export const covers = ["FileTree"];
+export const covers = ["FileTree", "FileDragGhost"];

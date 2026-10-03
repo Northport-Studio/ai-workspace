@@ -35,13 +35,17 @@
 		onadd?: (path: string) => void;
 		/** Rows get a "More" button, a context menu and the menu key. `anchor` is the row. */
 		onmenu?: (node: FileTreeNode, anchor: HTMLElement) => void;
-		/** File rows can be dragged; the handler fills the event's `dataTransfer`. */
-		ondragstart?: (node: FileTreeNode, event: DragEvent) => void;
+		/**
+		 * A file row was pressed (mouse, pen or touch): the caller may turn the press into a drag of the row
+		 * (pointer events, not HTML5 drag and drop, so it works in every browser and on touch). A click that
+		 * was not a drag still opens the file.
+		 */
+		onrowpointerdown?: (node: FileTreeNode, event: PointerEvent) => void;
 		/** The path whose action is in flight: its button shows as busy. */
 		busy?: string | null;
 	}
 
-	let { nodes, selected = "", tone = "paper", label = "Files", onselect, ontoggle, onadd, onmenu, ondragstart, busy = null }: Props = $props();
+	let { nodes, selected = "", tone = "paper", label = "Files", onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null }: Props = $props();
 
 	const BADGES = { A: "bg-paper-green", M: "bg-paper-amber", D: "bg-paper-red" };
 	const BADGE_LABELS = { A: "added", M: "modified", D: "deleted" };
@@ -105,9 +109,11 @@
 				aria-expanded={node.dir ? (node.open ?? true) : undefined}
 				aria-level={node.depth + 1}
 				tabindex={node.path === tabStop ? 0 : -1}
-				draggable={ondragstart && !node.dir ? "true" : undefined}
+				data-row-draggable={onrowpointerdown && !node.dir ? "" : undefined}
 				class={cx(
 					"flex min-w-0 flex-1 items-center gap-[6px] rounded-[6px] border-none py-[5px] pr-[8px] text-left leading-[1.5] outline-none",
+					// A row that can be dragged: a long press on a phone starts the drag, not a text selection.
+					onrowpointerdown && !node.dir && "select-none [-webkit-touch-callout:none]",
 					// Room for the buttons that lie over the end of the row while it is pointed at.
 					onadd && !node.dir && onmenu ? ROOM[2] : (onadd && !node.dir) || onmenu ? ROOM[1] : "",
 					paper
@@ -119,7 +125,7 @@
 				onclick={() => activate(node)}
 				onkeydown={(event) => keydown(event, node)}
 				oncontextmenu={(event) => contextmenu(event, node)}
-				ondragstart={(event) => ondragstart?.(node, event)}
+				onpointerdown={(event) => !node.dir && onrowpointerdown?.(node, event)}
 			>
 				{#if node.dir}
 					<Icon name={node.open ? "chevron-down" : "chevron-right"} size={10} class="flex-none" />

@@ -1,7 +1,7 @@
 /**
  * The public install scripts (`GET /install.sh`, `GET /install.ps1`). They
  * download the newest runner build from this API, verify its checksum, put
- * it in place and hand over to `yard-runner up`, which does the rest
+ * it in place and hand over to `yard runner up`, which does the rest
  * (Docker check, box image, enrolment, service). The API URL is baked in,
  * so the one-liner needs nothing but the token.
  */
@@ -11,7 +11,7 @@ const safeUrl = (url: string) => url.replace(/[^A-Za-z0-9:/._-]/g, "");
 export function installSh(apiUrl: string): string {
 	const api = safeUrl(apiUrl.replace(/\/$/, ""));
 	return `#!/bin/sh
-# Yard runner installer for macOS and Linux.
+# Yard CLI installer for macOS and Linux. It installs "yard", which runs runners ("yard runner ...").
 #
 #   curl -fsSL ${api}/install.sh | sh -s -- --token <token>
 #
@@ -62,7 +62,7 @@ if [ -z "$DIR" ]; then
 	if [ "$(id -u)" -eq 0 ]; then DIR=/usr/local/bin; else DIR="$HOME/.yard/bin"; fi
 fi
 
-FILE="yard-runner-$OS-$ARCH.tar.gz"
+FILE="yard-$OS-$ARCH.tar.gz"
 URL="$API/v1/runner/releases/latest/$FILE"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -76,19 +76,21 @@ if [ -n "$EXPECTED" ]; then
 fi
 tar -xzf "$TMP/$FILE" -C "$TMP"
 mkdir -p "$DIR"
-cp "$TMP/yard-runner" "$DIR/yard-runner.new"
-chmod 755 "$DIR/yard-runner.new"
-mv -f "$DIR/yard-runner.new" "$DIR/yard-runner"
-echo "Installed $DIR/yard-runner ($("$DIR/yard-runner" version))"
+cp "$TMP/yard" "$DIR/yard.new"
+chmod 755 "$DIR/yard.new"
+mv -f "$DIR/yard.new" "$DIR/yard"
+# The old name keeps working for scripts and services made before the CLI was called yard.
+ln -sf yard "$DIR/yard-runner"
+echo "Installed $DIR/yard ($("$DIR/yard" version))"
 
 if [ -z "$TOKEN" ]; then
-	echo "Next: $DIR/yard-runner up --api $API --token <token>   (the token is in Yard -> Runners -> Register runner)"
+	echo "Next: $DIR/yard runner up --api $API --token <token>   (the token is in Yard -> Runners -> Register runner)"
 	exit 0
 fi
 if [ "$SERVICE" -eq 1 ]; then
-	exec "$DIR/yard-runner" up --api "$API" --token "$TOKEN" --service $EXTRA
+	exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" --service $EXTRA
 else
-	exec "$DIR/yard-runner" up --api "$API" --token "$TOKEN" $EXTRA
+	exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" $EXTRA
 fi
 `;
 }
@@ -107,7 +109,7 @@ $Dir = if ($env:YARD_DIR) { $env:YARD_DIR } else { Join-Path $env:LOCALAPPDATA "
 $Arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq "Arm64") { "arm64" } else { "x64" }
 if ($Arch -ne "x64") { throw "only x64 Windows builds exist today" }
 
-$File = "yard-runner-windows-$Arch.zip"
+$File = "yard-windows-$Arch.zip"
 $Url = "$Api/v1/runner/releases/latest/$File"
 $Tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("yard-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $Tmp | Out-Null
@@ -122,21 +124,21 @@ try {
 	}
 	Expand-Archive -Path (Join-Path $Tmp $File) -DestinationPath $Tmp -Force
 	New-Item -ItemType Directory -Path $Dir -Force | Out-Null
-	Copy-Item (Join-Path $Tmp "yard-runner.exe") (Join-Path $Dir "yard-runner.exe") -Force
+	Copy-Item (Join-Path $Tmp "yard.exe") (Join-Path $Dir "yard.exe") -Force
 } finally {
 	Remove-Item $Tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
-$Exe = Join-Path $Dir "yard-runner.exe"
+$Exe = Join-Path $Dir "yard.exe"
 $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if (-not ($UserPath -split ";" | Where-Object { $_ -eq $Dir })) {
 	[Environment]::SetEnvironmentVariable("Path", "$UserPath;$Dir", "User")
 }
 Write-Host "Installed $Exe ($(& $Exe version))"
 if (-not $Token) {
-	Write-Host "Next: & \\"$Exe\\" up --api $Api --token <token>   (the token is in Yard -> Runners -> Register runner)"
+	Write-Host "Next: & \\"$Exe\\" runner up --api $Api --token <token>   (the token is in Yard -> Runners -> Register runner)"
 	return
 }
-& $Exe up --api $Api --token $Token
+& $Exe runner up --api $Api --token $Token
 `;
 }
 
@@ -192,7 +194,7 @@ services:
           chmod 755 /usr/local/lib/docker/cli-plugins/docker-buildx
         fi
         curl -fsSL "$$RUNNER_API_URL/install.sh" | sh -s -- --dir /usr/local/bin
-        exec yard-runner up
+        exec yard runner up
 `;
 }
 

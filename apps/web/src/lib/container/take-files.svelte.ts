@@ -10,6 +10,9 @@ export interface TakeEntry {
 	files: number;
 }
 
+/** At most this many taken files are put on the workspace canvas in one go; the rest are left in the Files view. */
+export const MAX_ON_CANVAS = 24;
+
 /** What belongs to the project itself and stays with it: its spec, its canvas and Yard's own bookkeeping. */
 const OWN = new Set(["spec.md", "canvas", ".yard"]);
 
@@ -41,6 +44,8 @@ export class TakeFilesState {
 	picked = $state.raw<ReadonlySet<string>>(new Set());
 	/** Move instead of copy: the files leave the project. */
 	move = $state(false);
+	/** Put the taken files on the workspace canvas too. On unless it is turned off. */
+	toCanvas = $state(true);
 	busy = $state(false);
 	/** Set once the transfer has finished: where each entry went in the workspace, and whether it is a single file. */
 	taken = $state.raw<{ path: string; dir: boolean; files: number }[] | null>(null);
@@ -117,5 +122,24 @@ export class TakeFilesState {
 		} finally {
 			this.busy = false;
 		}
+	}
+
+	/**
+	 * The files that were taken, as paths in the workspace: single files as they are, and the files inside a
+	 * taken folder (read from the workspace's listing). At most `MAX_ON_CANVAS`; `left` says how many more there were.
+	 */
+	async takenFiles(): Promise<{ paths: string[]; left: number }> {
+		const taken = this.taken ?? [];
+		const paths = taken.filter((item) => !item.dir).map((item) => item.path);
+		const folders = taken.filter((item) => item.dir);
+		if (folders.length) {
+			try {
+				const { files } = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: this.workspaceId }, query: { scope: "workspace" } } }));
+				for (const folder of folders) paths.push(...files.filter((file) => file.startsWith(`${folder.path}/`)).sort());
+			} catch {
+				// The folders are where the toast says; their files just do not go on the canvas.
+			}
+		}
+		return { paths: paths.slice(0, MAX_ON_CANVAS), left: Math.max(0, paths.length - MAX_ON_CANVAS) };
 	}
 }

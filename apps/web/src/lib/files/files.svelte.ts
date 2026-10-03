@@ -15,6 +15,7 @@ import { isImagePath, rootKey, rootLabel, rootQuery, type CodeRoot } from "#lib/
 import { hub } from "#lib/realtime/hub.ts";
 import type { ContainerDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { readFileDrag, type FileRef } from "./drag.ts";
+import { planTakeFiles, repointFiles, takeDir } from "./take-blocks.ts";
 import { FileTreeState } from "./tree.svelte.ts";
 
 export type { FileRef } from "./drag.ts";
@@ -45,6 +46,18 @@ export interface AddedFile {
 	existing: boolean;
 }
 
+/** At most this many files of a copied folder go on the canvas. */
+const MAX_PLACED = 24;
+const COPIES_KEY = "yard:copies-to-canvas";
+
+function readCopiesToCanvas(): boolean {
+	try {
+		return localStorage.getItem(COPIES_KEY) !== "off";
+	} catch {
+		return true;
+	}
+}
+
 /** Where copies made for a canvas go, under that canvas's directory. */
 const COPY_DIR = "uploads";
 const FOCUS_POLL_MS = 100;
@@ -63,6 +76,8 @@ const blockFor = (blocks: readonly Block[], path: string): Block | null =>
 export class WorkspaceFiles {
 	/** `<root>|<path>` while something is being done to that file, for the row's busy state. */
 	busy = $state<string | null>(null);
+	/** Copies and moves into the workspace put the files on the workspace canvas too. Remembered on this browser. */
+	copiesToCanvas = $state(readCopiesToCanvas());
 
 	/** Canvases that are open in this tab, by project slug ("" for the workspace canvas). */
 	readonly #canvases = new SvelteMap<string, CanvasState>();
@@ -133,6 +148,11 @@ export class WorkspaceFiles {
 
 	#live(container: string | null): CanvasState | null {
 		return this.#canvases.get(container ?? "") ?? null;
+	}
+
+	/** The canvas (a project's slug, or null for the workspace's) when it is open in this tab. */
+	liveCanvas(container: string | null): CanvasState | null {
+		return this.#live(container);
 	}
 
 	/** The canvas a file of this root belongs beside: its project's, or the workspace's. A reference clone goes with the canvas on screen. */
@@ -323,9 +343,12 @@ export class WorkspaceFiles {
 	/**
 	 * Copies (or moves) a file or a directory into the workspace or a project.
 	 * It lands in the destination's `uploads/` and never overwrites: a taken
-	 * name gets a number. Resolves to the new path, or null after an error toast.
+	 * name gets a number. What goes into the workspace is also put on the
+	 * workspace canvas, unless `toCanvas` (or the menu's remembered choice,
+	 * `copiesToCanvas`) says not to; a folder puts its files there. Resolves to
+	 * the new path, or null after an error toast.
 	 */
-	async transfer(source: FileRef & { dir?: boolean }, to: CodeRoot, move = false): Promise<string | null> {
+	async transfer(source: FileRef & { dir?: boolean }, to: CodeRoot, move = false, options: { toCanvas?: boolean } = {}): Promise<string | null> {
 		const session = this.session;
 		const name = nameOf(source.path);
 		if (!session.canEdit) {
@@ -337,10 +360,17 @@ export class WorkspaceFiles {
 		try {
 			const result = await unwrap(api.POST("/v1/workspaces/{ws}/fs/transfer", { params: { path: { ws: this.#ws } }, body: { from: { ...rootQuery(source.root), path: source.path }, to: rootQuery(to), move } }));
 			const where = to.scope === "workspace" ? "the workspace" : this.projectTitle(to.container ?? "");
-			session.toast(`${move ? "Moved" : "Copied"} ${name} to ${where} · ${rootLabel(to)}/${result.path}${source.dir ? "/" : ""}`, "default", { label: "Show", run: () => this.showFile(to, result.path, source.dir) });
+			const said = `${move ? "Moved" : "Copied"} ${name} to ${where} · ${rootLabel(to)}/${result.path}${source.dir ? "/" : ""}`;
 			// The runner announces the change; the trees on screen do not wait for it.
 			this.#trees.get(rootKey(to))?.refresh();
 			if (move) this.#trees.get(rootKey(source.root))?.refresh();
+			const place = to.scope === "workspace" && (options.toCanvas ?? this.copiesToCanvas);
+			const placed = place ? await this.#placeInWorkspace(result.path, !!source.dir) : null;
+			if (placed && placed.added > 0) {
+				const blockId = placed.last!;
+				const count = placed.added === 1 ? (source.dir ? "its file" : "it") : `${placed.added} files`;
+				session.toast(`${said} · added ${count} to the workspace canvas${placed.left ? ` (${placed.left} more are in Files)` : ""}`, "default", { label: "Show on canvas", run: () => this.showOnCanvas(null, blockId) });
+			} else session.toast(said, "default", { label: "Show", run: () => this.showFile(to, result.path, source.dir) });
 			return result.path;
 		} catch (err) {
 			session.toast(this.#errorText(err, `${name} could not be ${move ? "moved" : "copied"}.`), "error");
@@ -348,6 +378,96 @@ export class WorkspaceFiles {
 		} finally {
 			if (this.busy === key) this.busy = null;
 		}
+	}
+
+	setCopiesToCanvas(on: boolean): void {
+		this.copiesToCanvas = on;
+		try {
+			localStorage.setItem(COPIES_KEY, on ? "on" : "off");
+		} catch {
+			// Not remembered, then.
+		}
+	}
+
+	/** Puts a file that just arrived in the workspace (or the files of a folder, the first few) on the workspace canvas. */
+	async #placeInWorkspace(path: string, dir: boolean): Promise<{ added: number; last: string | null; left: number }> {
+		let paths = [path];
+		if (dir) {
+			try {
+				const { files } = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: this.#ws }, query: { scope: "workspace" } } }));
+				paths = files.filter((file) => file.startsWith(`${path}/`)).sort();
+			} catch {
+				paths = [];
+			}
+		}
+		let added = 0;
+		let last: string | null = null;
+		for (const file of paths.slice(0, MAX_PLACED)) {
+			const block = await this.addToCanvas({ root: { scope: "workspace" }, path: file }, { canvas: null, quiet: true });
+			if (block) {
+				added++;
+				last = block.blockId;
+			}
+		}
+		return { added, last, left: Math.max(0, paths.length - MAX_PLACED) };
+	}
+
+	/**
+	 * "Take into workspace" on a project's canvas, with the files the blocks point at. The files of blocks made in
+	 * the project move into the workspace (`POST …/fs/transfer`, into the same folder, so a path stays the same
+	 * when it is free there); those of linked blocks are skipped, the workspace has them. Then the runner writes
+	 * the blocks into the workspace (`sync-back`), pointing at the moved files, and the project's blocks whose
+	 * files left are linked back from the workspace, so the project still shows them. `blockIds` are the chosen
+	 * blocks and everything inside them. Throws with a readable message.
+	 */
+	async takeBlocks(container: string, containerId: string, blockIds: string[]): Promise<{ moved: number; skipped: number }> {
+		const ws = this.#ws;
+		const live = this.#live(container);
+		const members = live ? blockIds.flatMap((id) => live.byId.get(id) ?? []) : [];
+		const plan = live ? planTakeFiles(live.doc, members) : { move: [], skip: [] };
+		/** Which files each block pointed at before anything moved. */
+		const filesBefore = new Map(live ? members.map((block) => [block.id, planTakeFiles(live.doc, [block]).move.map((file) => file.path)]) : []);
+		const moved = new Map<string, string>();
+		const move = (path: string, dir: string) =>
+			unwrap(api.POST("/v1/workspaces/{ws}/fs/transfer", { params: { path: { ws } }, body: { from: { scope: "container", container, path }, to: { scope: "workspace" }, dir, move: true } }));
+		for (const file of plan.move) {
+			try {
+				let result;
+				try {
+					result = await move(file.path, takeDir(file.path));
+				} catch (err) {
+					// A folder the workspace cannot have (Yard's own, say): the file goes to `uploads/` instead.
+					if ((err as { code?: string }).code !== "invalid_path") throw err;
+					result = await move(file.path, "uploads");
+				}
+				moved.set(file.path, result.path);
+			} catch (err) {
+				// Gone already (moved by an earlier take): the block keeps pointing where it did.
+				if ((err as { code?: string }).code === "not_found") continue;
+				const done = moved.size ? `${moved.size} of ${plan.move.length} files moved, then: ` : "";
+				throw new Error(`${done}${this.#errorText(err, `${file.title} could not be moved.`)}`);
+			}
+		}
+		// A name that was taken in the workspace got a number: the blocks follow their file there.
+		if (live && repointFiles(live.doc, members, moved)) await new Promise((resolve) => setTimeout(resolve, 250));
+		await unwrap(api.POST("/v1/containers/{id}/sync-back", { params: { path: { id: containerId } }, body: { blockIds } }));
+		if (moved.size > 0 && live) {
+			// The project's own copies lost their files to the workspace: they become links to the workspace's blocks
+			// (the top of each taken tree, so a group keeps its place and its contents).
+			const owns = new Set(members.filter((block) => !block.origin && filesBefore.get(block.id)?.some((path) => moved.has(path))).map((block) => block.id));
+			const taken = new Set(blockIds);
+			const relink = members.filter((block) => !(block.parent && taken.has(block.parent)) && (owns.has(block.id) || members.some((other) => owns.has(other.id) && this.#inside(live, other, block.id)))).map((block) => block.id);
+			if (relink.length) await unwrap(api.POST("/v1/containers/{id}/links", { params: { path: { id: containerId } }, body: { blockIds: relink } }));
+		}
+		this.#trees.get(rootKey({ scope: "workspace" }))?.refresh();
+		this.#trees.get(rootKey({ scope: "container", container }))?.refresh();
+		return { moved: moved.size, skipped: plan.skip.length };
+	}
+
+	/** Whether `block` lies inside the group `groupId`, however deep. */
+	#inside(live: CanvasState, block: Block, groupId: string): boolean {
+		for (let parent = block.parent; parent; parent = live.byId.get(parent)?.parent) if (parent === groupId) return true;
+		return false;
 	}
 
 	#errorText(err: unknown, fallback: string): string {

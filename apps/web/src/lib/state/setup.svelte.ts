@@ -5,8 +5,9 @@ import { GithubState } from "./github.svelte.ts";
 import { copyText } from "./nav.ts";
 import { OrgState, type Invite, type InviteRole } from "./orgs.svelte.ts";
 import { type GithubRepo, ReposState } from "./repos.svelte.ts";
+import { retentionDays as toRetention } from "./retention.ts";
 
-export const SETUP_STEPS = ["Organization", "GitHub", "Storage & history", "Models", "Invite team"];
+export const SETUP_STEPS = ["Organization", "GitHub", "Storage", "Models", "Invite team"];
 
 export const STORAGE_OPTIONS = [
 	{ id: "r2", title: "Cloudflare R2", description: "Continuous backup, no egress fees" },
@@ -15,13 +16,7 @@ export const STORAGE_OPTIONS = [
 ] as const;
 export type StorageChoice = (typeof STORAGE_OPTIONS)[number]["id"];
 
-export const RETENTION_OPTIONS = [
-	{ value: "30", label: "30 days" },
-	{ value: "90", label: "90 days" },
-	{ value: "365", label: "1 year" },
-	{ value: "0", label: "Forever" },
-];
-type RetentionDays = 0 | 30 | 90 | 365;
+export { RETENTION_OPTIONS } from "./retention.ts";
 
 const GITHUB_STEP = 1;
 const MODELS_STEP = 3;
@@ -55,7 +50,6 @@ export class SetupWizard {
 	// Step 3
 	storage = $state<StorageChoice>("managed");
 	retention = $state("90");
-	historyRemote = $state("");
 
 	// Step 5
 	inviteEmail = $state("");
@@ -163,7 +157,6 @@ export class SetupWizard {
 		this.name = org.name;
 		this.slug = org.slug;
 		this.retention = String(org.retentionDays);
-		this.historyRemote = org.historyRemote ?? "";
 		this.#enter(pending.step);
 		return true;
 	}
@@ -223,7 +216,6 @@ export class SetupWizard {
 		this.name = org.name;
 		this.slug = org.slug;
 		this.retention = String(org.retentionDays);
-		this.historyRemote = org.historyRemote ?? "";
 		// The new org must show up in the switcher and in `/app`.
 		await auth.refresh();
 		return true;
@@ -232,10 +224,9 @@ export class SetupWizard {
 	async #saveStorage(): Promise<boolean> {
 		const org = this.org;
 		if (!org) return false;
-		const retentionDays = Number(this.retention) as RetentionDays;
-		const historyRemote = this.historyRemote.trim() || null;
-		if (retentionDays === org.retentionDays && historyRemote === org.historyRemote) return true;
-		if (await this.orgState.update({ retentionDays, historyRemote })) return true;
+		const retentionDays = toRetention(this.retention);
+		if (retentionDays === org.retentionDays) return true;
+		if (await this.orgState.update({ retentionDays })) return true;
 		return this.#fail(this.orgState.error);
 	}
 

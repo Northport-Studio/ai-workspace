@@ -20,6 +20,9 @@
 
 	let { canvas, block }: Props = $props();
 
+	/** A block whose action bar is open is lifted above its neighbours: the bar reaches past its edges and must not go under them. */
+	const ACTION_BAR_LIFT = 10;
+
 	const rect = $derived(canvas.rectOf(block));
 	const selected = $derived(canvas.selection.has(block.id));
 	const dragging = $derived(canvas.drag?.ids.has(block.id) ?? false);
@@ -38,16 +41,18 @@
 
 <BlockFrame
 	id={block.id}
+	kind={block.type}
 	x={rect.x}
 	y={rect.y}
 	width={rect.w}
 	height={canvas.fixedHeight(block)}
-	z={zIndexOf(block.type) + (selected ? 1 : 0)}
+	z={zIndexOf(block.type) + (selected ? 1 : 0) + (actions.length ? ACTION_BAR_LIFT : 0)}
 	{selected}
 	badge={canvas.badgeFor(block)}
 	badgeTone={block.localEdit ? "amber" : "accent"}
 	badgeLabel={canvas.badgeTitle(block)}
 	onbadge={!block.localEdit && canvas.canLink ? (anchor) => canvas.openProjectMenu([block.id], anchor, "badge") : undefined}
+	pinned={!!block.pinned && !canvas.host.container}
 	{dragging}
 	resizable={canvas.canResize(block)}
 	ondblclick={dblclick}

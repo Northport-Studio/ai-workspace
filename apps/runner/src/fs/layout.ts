@@ -17,8 +17,15 @@ import { RpcError } from "../rpc.ts";
 export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", ".yard"] as const;
 export const CONTAINER_DIRS = ["canvas", ".yard"] as const;
 
+/**
+ * The box user's own `$HOME`: tool caches and settings (`.bun`, `.npm`,
+ * `.config`, shell history) go here, not into the workspace. Inside a box it
+ * is `/home/<user>`, and the workspace is `~/workspace`.
+ */
+export const USER_HOME_DIR = ".yard/userhome";
+
 /** What the workspace history repo tracks: an allowlist, so dotfiles and caches in `~` never get committed. */
-export const WORKSPACE_EXCLUDE = ["/*", "!/canvas", "!/uploads", "!/contexts", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json"].join("\n");
+export const WORKSPACE_EXCLUDE = ["/*", "!/canvas", "!/uploads", "!/contexts", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", `/${USER_HOME_DIR}/`].join("\n");
 
 const REPO_SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 

@@ -48,12 +48,20 @@
 	</div>
 
 	{#if auth.status === "authed"}
-		{#if invite.error}<p class="m-0 text-[12.5px] leading-[1.45] text-red-text" role="alert">{invite.error}</p>{/if}
-		<Button full loading={invite.busy} onclick={join} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Join {preview.orgName}</Button>
-		<span class="text-center text-[12px] leading-[1.5] text-fg-5">
-			Signed in as <span class="break-all text-fg-3">{auth.user?.email}</span>.
-			<button type="button" class="border-none bg-transparent p-0 text-[12px] text-accent-text hover:text-accent-link-hover" onclick={switchAccount}>Use another account</button>
-		</span>
+		{#if invite.domainRefused}
+			<div class="flex flex-col gap-[4px] rounded-[10px] border border-red-tint/30 bg-red-tint/12 px-[13px] py-[11px]" role="alert" data-invite-refused="domain">
+				<span class="text-[13px] font-medium text-red-text">{auth.user?.email ?? "This address"} cannot join {preview.orgName}</span>
+				<span class="text-[12.5px] leading-[1.5] text-fg-3">{invite.error} Sign in with an address at one of those domains, or ask an admin of {preview.orgName} to allow yours.</span>
+			</div>
+			<Button full variant="outline" onclick={switchAccount} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Use another account</Button>
+		{:else}
+			{#if invite.error}<p class="m-0 text-[12.5px] leading-[1.45] text-red-text" role="alert">{invite.error}</p>{/if}
+			<Button full loading={invite.busy} onclick={join} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Join {preview.orgName}</Button>
+			<span class="text-center text-[12px] leading-[1.5] text-fg-5">
+				Signed in as <span class="break-all text-fg-3">{auth.user?.email}</span>.
+				<button type="button" class="border-none bg-transparent p-0 text-[12px] text-accent-text hover:text-accent-link-hover" onclick={switchAccount}>Use another account</button>
+			</span>
+		{/if}
 	{:else}
 		<Button full href={withNext("/signup", here)} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Create an account</Button>
 		<Button full variant="outline" href={withNext("/signin", here)} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Sign in</Button>

@@ -1,4 +1,4 @@
-import { index, integer, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
 
@@ -13,7 +13,10 @@ export const org = pgTable("org", {
 	defaultModel: text("default_model"),
 	defaultEffort: text("default_effort"),
 	/** Optional git remote that receives every workspace history commit. */
+	/** Replaced by the per-workspace setting; kept only so old values could be copied over. */
 	historyRemote: text("history_remote"),
+	/** Email domains allowed to join; empty means any. */
+	allowedEmailDomains: jsonb("allowed_email_domains").$type<string[]>().notNull().default([]),
 	createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 	createdAt: createdAt(),
 });

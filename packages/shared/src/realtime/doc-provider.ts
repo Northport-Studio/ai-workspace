@@ -2,7 +2,7 @@ import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
-import type * as Y from "yjs";
+import * as Y from "yjs";
 import { BinaryKind } from "../protocol/ws.ts";
 import type { HubSocket } from "./socket.ts";
 
@@ -79,6 +79,23 @@ export class DocProvider {
 		if (this.awareness.getLocalState() !== null) {
 			this.socket.sendBinary(BinaryKind.awareness, this.docId, encodeAwarenessUpdate(this.awareness, [this.doc.clientID]));
 		}
+	}
+
+	/**
+	 * Brings the two sides in step again without waiting for a reconnect: asks
+	 * the server for what this copy is missing, and offers it everything this
+	 * copy has (the server keeps what is new to it and ignores the rest). Used
+	 * when the server may have turned edits away, e.g. while its runner was
+	 * offline. Does nothing before the first sync or after `destroy()`.
+	 */
+	resync(): void {
+		if (this.destroyed || this.state !== "synced") return;
+		const ask = encoding.createEncoder();
+		syncProtocol.writeSyncStep1(ask, this.doc);
+		this.socket.sendBinary(BinaryKind.sync, this.docId, encoding.toUint8Array(ask));
+		const offer = encoding.createEncoder();
+		syncProtocol.writeUpdate(offer, Y.encodeStateAsUpdate(this.doc));
+		this.socket.sendBinary(BinaryKind.sync, this.docId, encoding.toUint8Array(offer));
 	}
 
 	private receive(kind: number, payload: Uint8Array): void {

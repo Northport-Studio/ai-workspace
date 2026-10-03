@@ -1,7 +1,8 @@
 /**
  * Markdown for agent replies. Raw HTML in the source is escaped, links only
- * use safe schemes and open in a new tab, and the `chat-questions` fence (the
- * form is drawn from it separately) is removed. The result is safe for
+ * use safe schemes and open in a new tab, and the `chat-questions` and
+ * `chat-actions` fences (the form and the cards are drawn from them
+ * separately) are removed. The result is safe for
  * `{@html}`.
  *
  * File names can become links into the Files view: the caller passes
@@ -9,7 +10,7 @@
  * This module only asks; it knows nothing about which files exist.
  */
 import MarkdownIt from "markdown-it";
-import { stripChatQuestions } from "@yard/shared/chat";
+import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
 import { escapeHtml, highlightLines, languageFor } from "#lib/code/highlight.ts";
 
 /** Fence names people write that are not file extensions. */
@@ -97,12 +98,12 @@ md.renderer.rules.code_inline = (tokens, idx, options, env, self) => {
 	return file ? `<a href="${escapeHtml(file)}" ${FILE_LINK}>${code}</a>` : code;
 };
 
-const MARKER = "chat-questions";
+const MARKERS = ["chat-questions", "chat-actions"];
 
 /**
- * A reply that is still being written, without a question fence that has
- * been opened but not closed yet: the JSON would otherwise show as code until
- * its last line arrives.
+ * A reply that is still being written, without a question or action fence
+ * that has been opened but not closed yet: the JSON would otherwise show as
+ * code until its last line arrives.
  */
 export function hideOpenQuestions(text: string): string {
 	const at = text.lastIndexOf("```json");
@@ -111,13 +112,16 @@ export function hideOpenQuestions(text: string): string {
 	if (/\n```/.test(rest)) return text;
 	const newline = rest.indexOf("\n");
 	const info = (newline < 0 ? rest : rest.slice(0, newline)).trim().toLowerCase();
-	// While the first line is being typed, anything that can still become the marker is held back.
-	return (newline < 0 ? MARKER.startsWith(info) : info === MARKER) ? text.slice(0, at).trimEnd() : text;
+	// While the first line is being typed, anything that can still become a marker is held back.
+	return MARKERS.some((marker) => (newline < 0 ? marker.startsWith(info) : info === marker)) ? text.slice(0, at).trimEnd() : text;
 }
+
+/** The reply without the fences the chat draws as a form or as cards. */
+const prose = (text: string) => stripChatActions(stripChatQuestions(text));
 
 /** An agent reply as HTML. Synchronous: code that has not been highlighted yet is shown plain. */
 export function renderMarkdown(text: string, options: RenderOptions = {}): string {
-	return md.render(stripChatQuestions(text), options);
+	return md.render(prose(text), options);
 }
 
 /**
@@ -127,7 +131,7 @@ export function renderMarkdown(text: string, options: RenderOptions = {}): strin
 export async function highlightFences(text: string): Promise<boolean> {
 	if (!text.includes("```") && !text.includes("~~~")) return false;
 	let fresh = false;
-	for (const token of md.parse(stripChatQuestions(text), {})) {
+	for (const token of md.parse(prose(text), {})) {
 		if (token.type !== "fence") continue;
 		const code = token.content.replace(/\n$/, "");
 		const key = cacheKey(token.info, code);

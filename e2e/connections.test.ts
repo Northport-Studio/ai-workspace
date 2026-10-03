@@ -37,7 +37,7 @@ describe("agent accounts", () => {
 	}, 60_000);
 
 	test("a sign-in can be abandoned and picked up again; removing asks first", async () => {
-		const page = await e2e.open("hannah", "/account");
+		const page = await e2e.open("hannah", "/account/agents");
 		try {
 			await page.waitForSelector("[data-agent-list]", T);
 			await page.click("text=Add agent");

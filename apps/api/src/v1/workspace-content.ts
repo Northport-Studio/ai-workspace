@@ -12,6 +12,7 @@ import {
 	LinkPreview,
 	LinkPreviewBody,
 	WorkspaceUsage,
+	OrgUsage,
 	ProcessList,
 	KillProcessBody,
 	Terminal,
@@ -25,13 +26,13 @@ import type { RootRef } from "@yard/shared/protocol";
 import { and, eq, ne } from "drizzle-orm";
 import * as Y from "yjs";
 import type { App } from "../app.ts";
-import { workspace } from "../db/schema/index.ts";
+import { workspace, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { mimeFor, safeFileName } from "../lib/files.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { limitsOf } from "../lib/workspaces.ts";
-import { requireOrgMember } from "../lib/scope.ts";
+import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { keys } from "../lib/storage.ts";
 import type { TerminalRecord } from "../lib/terminals.ts";
 import { requireLive, requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
@@ -46,6 +47,7 @@ const revert = createRoute({ method: "post", path: "/workspaces/{ws}/history/{sh
 const createUpload = createRoute({ method: "post", path: "/workspaces/{ws}/uploads", tags, summary: "Start an upload", request: { params: WsParam, body: jsonBody(CreateUploadBody) }, responses: { 200: jsonRes(UploadTicket), ...errorResponses } });
 const completeUpload = createRoute({ method: "post", path: "/workspaces/{ws}/uploads/{id}/complete", tags, summary: "Bring an uploaded file into the workspace", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(UploadResult), ...errorResponses } });
 const usage = createRoute({ method: "get", path: "/workspaces/{ws}/usage", tags, summary: "What the workspace's containers use right now, and its disk", request: { params: WsParam }, responses: { 200: jsonRes(WorkspaceUsage), ...errorResponses } });
+const orgUsage = createRoute({ method: "get", path: "/orgs/{org}/usage", tags, summary: "What every workspace of the organization uses right now (admins)", request: { params: z.object({ org: z.string() }) }, responses: { 200: jsonRes(OrgUsage), ...errorResponses } });
 const processes = createRoute({ method: "get", path: "/workspaces/{ws}/processes", tags, summary: "Processes running in the workspace's container, or in a project's", request: { params: WsParam, query: ContainerQuery }, responses: { 200: jsonRes(ProcessList), ...errorResponses } });
 const stopBoxes = createRoute({ method: "post", path: "/workspaces/{ws}/containers/stop-runtime", tags, summary: "Stop every container of the workspace; each starts again when it is next used", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ stopped: z.number().int(), skipped: z.number().int() })), ...errorResponses } });
 const killProcess = createRoute({ method: "post", path: "/workspaces/{ws}/processes/kill", tags, summary: "Stop one process in a container", request: { params: WsParam, body: jsonBody(KillProcessBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -190,7 +192,9 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 			"content-type": type,
 			"cache-control": "private, max-age=60",
 			// Uploaded files are untrusted: never let the browser run them as a document from the API's origin.
-			"content-disposition": type.startsWith("image/") && type !== "image/svg+xml" ? "inline" : `attachment; filename="${safeFileName(path)}"`,
+			// Images, video, audio and PDF are shown in the page; anything else is a download. Under `sandbox` none of
+			// them can run script from this origin.
+			"content-disposition": (type.startsWith("image/") && type !== "image/svg+xml") || type.startsWith("video/") || type.startsWith("audio/") || type === "application/pdf" ? "inline" : `attachment; filename="${safeFileName(path)}"`,
 			"x-content-type-options": "nosniff",
 			"content-security-policy": "default-src 'none'; sandbox",
 		};
@@ -198,10 +202,11 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		// While the runner is away, images and files come from the last copy in the organization's bucket, when there
 		// is one. Relayed rather than redirected, so the headers above still apply. Without a bucket the only copy is
 		// on the runner, and nothing can be shown until it is back.
-		if (ws.status === "ready" && ws.runnerId && !links.isOnline(ws.runnerId)) {
+		// An archived workspace is viewed the same way: from storage, read-only.
+		if (ws.status === "archived" || (ws.status === "ready" && ws.runnerId && !links.isOnline(ws.runnerId))) {
 			if (!BlockPath.safeParse(path).success) throw new RequestError(400, "invalid_path", "Invalid path.");
 			const url = await storage.sign(scope.org.id, "GET", keys.workspace(scope.org.id, ws.id, `files/${container ? `${container}/` : ""}${path}`), 120);
-			if (!url) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline and the organization has no storage bucket, so its files are not available until it is back.");
+			if (!url) throw new RequestError(409, ws.status === "archived" ? "workspace_archived" : "runner_offline", ws.status === "archived" ? "This workspace is archived and the organization has no storage bucket, so its files cannot be shown. Recover it to see them." : "The runner for this workspace is offline and the organization has no storage bucket, so its files are not available until it is back.");
 			const stored = await fetch(url).catch(() => null);
 			if (!stored?.ok || !stored.body) throw new RequestError(404, "not_found", "This file had not been synced to storage when the runner went offline.");
 			return new Response(stored.body, { headers });
@@ -218,6 +223,35 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const projects = await deps.containers.list(scope.workspace.id);
 		const measured = await links.call(runnerId, "workspace.usage", { workspaceId: scope.workspace.id, containers: projects.map((p) => p.slug) }, { timeoutMs: 60_000 });
 		return c.json({ ...measured, measuredAt: new Date().toISOString(), limits: limitsOf(scope.workspace) }, 200);
+	});
+
+	v1.openapi(orgUsage, async (c) => {
+		const scope = await requireOrgAdmin(c, c.req.valid("param").org);
+		const rows = await db.select({ ws: workspace, runnerName: runner.name }).from(workspace).leftJoin(runner, eq(runner.id, workspace.runnerId)).where(and(eq(workspace.orgId, scope.org.id), ne(workspace.status, "archived")));
+		// Each workspace is measured on its own runner, all at once; one that is slow or away does not hold the rest up.
+		const measured = await Promise.all(
+			rows.map(async ({ ws, runnerName }) => {
+				const online = !!ws.runnerId && links.isOnline(ws.runnerId);
+				const base = { id: ws.id, name: ws.name, slug: ws.slug, runner: ws.runnerId ? { id: ws.runnerId, name: runnerName ?? "", online } : null };
+				if (!online || ws.status !== "ready") return { ...base, usage: null, error: online ? null : "The runner is offline." };
+				try {
+					const projects = await deps.containers.list(ws.id);
+					const got = await links.call(ws.runnerId!, "workspace.usage", { workspaceId: ws.id, containers: projects.map((p) => p.slug) }, { timeoutMs: 20_000 });
+					return { ...base, usage: { ...got, measuredAt: new Date().toISOString(), limits: limitsOf(ws) }, error: null };
+				} catch (err) {
+					return { ...base, usage: null, error: err instanceof Error ? err.message : String(err) };
+				}
+			}),
+		);
+		const boxes = measured.flatMap((m) => m.usage?.boxes ?? []);
+		const totals = {
+			runnersOnline: new Set(measured.filter((m) => m.runner?.online).map((m) => m.runner!.id)).size,
+			containersRunning: boxes.filter((b) => b.running).length,
+			cpuPercent: boxes.reduce((sum, b) => sum + (b.cpuPercent ?? 0), 0),
+			memBytes: boxes.reduce((sum, b) => sum + (b.memBytes ?? 0), 0),
+			diskBytes: measured.reduce((sum, m) => sum + (m.usage?.disk.totalBytes ?? 0), 0),
+		};
+		return c.json({ measuredAt: new Date().toISOString(), totals, workspaces: measured }, 200);
 	});
 
 	v1.openapi(processes, async (c) => {

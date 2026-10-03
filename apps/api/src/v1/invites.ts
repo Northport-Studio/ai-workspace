@@ -63,6 +63,13 @@ export async function createInvite(deps: AppDeps, input: NewInvite) {
 	return { row: row!, url };
 }
 
+/** Organizations can limit who joins to addresses at their own domains. */
+export function assertDomainAllowed(domains: string[], email: string): void {
+	if (!domains.length) return;
+	const domain = email.split("@").pop()!.toLowerCase();
+	if (!domains.includes(domain)) throw new RequestError(403, "domain_not_allowed", `This organization only accepts addresses at ${domains.map((d) => `@${d}`).join(", ")}.`);
+}
+
 export function registerInviteRoutes(v1: App, deps: AppDeps): void {
 	const { db, limiter } = deps;
 
@@ -84,6 +91,7 @@ export function registerInviteRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireOrgAdmin(c, c.req.valid("param").org);
 		const body = c.req.valid("json");
 		await limiter.hit(`invite:${scope.org.id}`, LIMITS.invite);
+		if (body.email) assertDomainAllowed(scope.org.allowedEmailDomains, body.email);
 		if (body.email) {
 			const [already] = await db
 				.select({ id: user.id })
@@ -150,6 +158,8 @@ export function registerInviteRoutes(v1: App, deps: AppDeps): void {
 			throw new RequestError(403, "invite_email_mismatch", `This invite was sent to ${found.invite.email}. Sign in with that address to accept it.`);
 		}
 		const [existing] = await db.select().from(orgMember).where(and(eq(orgMember.orgId, found.org.id), eq(orgMember.userId, auth.user.id)));
+		// A link anyone can open still only lets in addresses at the organization's domains.
+		if (!existing) assertDomainAllowed(found.org.allowedEmailDomains, auth.user.email);
 		if (!existing) {
 			// Claim a use first; the guard makes two concurrent accepts of a single-use invite race safely.
 			const [claimed] = await db

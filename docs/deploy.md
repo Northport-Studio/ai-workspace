@@ -51,6 +51,13 @@ window.__YARD_CONFIG__ = { apiUrl: "https://api.example.com" };
 `deploy/Caddyfile.web` shows the headers to send, including the content
 security policy.
 
+## Passkeys and two-factor sign-in
+
+Passkeys are bound to the web app's host name: the relying-party id is the
+host of `PUBLIC_WEB_URL`, and `WEB_ORIGINS` are the origins a passkey may be
+used from. Changing the web app's domain later means people add their
+passkeys again (authenticator apps and recovery codes are not affected).
+
 ## The master key
 
 `MASTER_KEY_PATH` points at 32 random bytes (raw or base64). It seals every
@@ -80,6 +87,7 @@ a secret environment variable. It wins over the file.
 | `DATABASE_URL` | yes | `postgres://…` |
 | `MASTER_KEY_PATH` | yes, unless `MASTER_KEY` | see above |
 | `MASTER_KEY` | no | the key itself, base64; for hosts without a persistent disk |
+| `FEEDBACK_WEBHOOK_URL` | no | where "Suggest this to the Yard team" messages are also sent, as a JSON POST (`text`/`content` fields suit Slack and Discord incoming webhooks); instance admins read them at `GET /v1/admin/feedback` either way |
 | `PUBLIC_API_URL`, `PUBLIC_WEB_URL` | yes | the two public origins |
 | `WEB_ORIGINS` | yes | origins allowed to call the API (comma-separated); normally the web URL |
 | `COOKIE_DOMAIN` | usually | the shared parent domain, e.g. `.example.com` |

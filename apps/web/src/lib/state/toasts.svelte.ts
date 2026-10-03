@@ -17,11 +17,12 @@ class Toasts {
 	#seq = 0;
 	#actions = new Map<string, () => void>();
 
-	show(text: string, tone: "default" | "error" = "default", action?: ToastAction): string {
+	/** `ms` keeps it up longer than usual, for a toast that asks for a decision. */
+	show(text: string, tone: "default" | "error" = "default", action?: ToastAction, ms?: number): string {
 		const id = `t${++this.#seq}`;
 		this.items = [...this.items, { id, text, tone, ...(action ? { action: { label: action.label } } : {}) }];
 		if (action) this.#actions.set(id, action.run);
-		setTimeout(() => this.dismiss(id), action ? ACTION_MS : tone === "error" ? ERROR_MS : DEFAULT_MS);
+		setTimeout(() => this.dismiss(id), ms ?? (action ? ACTION_MS : tone === "error" ? ERROR_MS : DEFAULT_MS));
 		return id;
 	}
 

@@ -1,6 +1,60 @@
 <script lang="ts">
-	import { Button, LimitField, Meter, Pill, ProcessTable, SettingsListRow, SettingsSection, Sparkline, StackedBar, StatTile, TabRail, UsageRow, type ProcessRow, type StackedSegment } from "@yard/shared/ui";
+	import { encode } from "uqr";
+	import {
+		Button,
+		ChipListField,
+		ContainerUsageTable,
+		LimitField,
+		Meter,
+		Pill,
+		ProcessTable,
+		QrCode,
+		RecoveryCodes,
+		SettingsHeading,
+		SettingsLayout,
+		SettingsListRow,
+		SettingsSection,
+		Sparkline,
+		StackedBar,
+		StatTile,
+		TabRail,
+		UsageRow,
+		type ContainerUsageRow,
+		type ProcessRow,
+		type StackedSegment,
+	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
+
+	let section = $state("security");
+	const ACCOUNT = $derived(
+		[
+			{ id: "profile", label: "Profile" },
+			{ id: "security", label: "Security" },
+			{ id: "agents", label: "Agents" },
+			{ id: "github", label: "GitHub" },
+		].map((item) => ({ ...item, href: `#SettingsLayout`, active: item.id === section })),
+	);
+
+	let domains = $state(["northport.dev", "northport.io"]);
+	let domainDraft = $state("");
+	let domainError = $state<string | null>(null);
+	function addDomain(value: string) {
+		const domain = value.toLowerCase().replace(/^@/, "");
+		if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) return void (domainError = "Enter a domain like example.com, without the name in front of the @.");
+		domains = [...domains, domain];
+		domainDraft = "";
+	}
+
+	const QR = encode("otpauth://totp/Yard:alex%40northport.dev?secret=JBSWY3DPEHPK3PXP&issuer=Yard", { ecc: "M", border: 0 }).data;
+	const CODES = ["7f3k-9qpa", "m2xd-4hrc", "b8ze-ltw6", "q5nj-e1vs", "c9ry-0dkp", "u4ga-h7mx", "w6tb-3nfe", "k1ps-z8qy"];
+
+	const USAGE: ContainerUsageRow[] = [
+		{ key: "a:", workspace: "Asset library", href: "#ContainerUsageTable", project: null, runner: "northport-gpu-01", runnerOnline: true, state: "running", cpu: 0.21, cpuText: "0.8 of 4", memory: 0.3, memoryText: "1.2 GB of 4 GB", diskText: "6.1 GB" },
+		{ key: "a:bulk", workspace: "Asset library", href: "#ContainerUsageTable", project: "bulk-select-for-assets", runner: "northport-gpu-01", runnerOnline: true, state: "running", cpu: 0.93, cpuText: "3.7 of 4", memory: 0.78, memoryText: "3.1 GB of 4 GB", diskText: "2.6 GB" },
+		{ key: "a:thumbs", workspace: "Asset library", href: "#ContainerUsageTable", project: "thumbnail-cache", runner: "northport-gpu-01", runnerOnline: true, state: "stopped", cpu: null, cpuText: "—", memory: null, memoryText: "—", diskText: "820 MB" },
+		{ key: "b:", workspace: "Marketing site", href: "#ContainerUsageTable", project: null, runner: "yard-server-01", runnerOnline: true, state: "unmeasured", note: "CPU and memory are not measured on this runner (direct mode)", cpu: null, cpuText: "—", memory: null, memoryText: "—", diskText: "940 MB" },
+		{ key: "c:", workspace: "Billing", href: "#ContainerUsageTable", project: null, runner: "northport-mac-02", runnerOnline: false, state: "offline", note: "Its runner is offline, so nothing can be measured.", cpu: null, cpuText: "—", memory: null, memoryText: "—", diskText: "" },
+	];
 
 	let tab = $state("resources");
 	const TABS = [
@@ -145,4 +199,60 @@
 		</SettingsListRow>
 		<SettingsListRow title="Pricing survey" />
 	</div>
+</Demo>
+
+<Demo name="SettingsLayout" note="organization settings and Account: the sections on the left, a row on a phone" column>
+	<div class="w-full max-w-[760px] rounded-[10px] border border-line p-[16px]">
+		<SettingsLayout items={ACCOUNT} label="Account (demo)">
+			<p class="m-0 text-[12.5px] text-fg-4">The "{section}" section.</p>
+			<div class="flex gap-[6px]">
+				{#each ACCOUNT as item (item.id)}<Button variant="ghost" size="xs" onclick={() => (section = item.id)}>{item.label}</Button>{/each}
+			</div>
+		</SettingsLayout>
+	</div>
+</Demo>
+
+<Demo name="SettingsHeading" note="a page's first heading; a later one with an aside" column>
+	<div class="flex max-w-[620px] flex-col gap-[12px]">
+		<SettingsHeading first title="Profile" description="How you appear to the people you work with." />
+		<SettingsHeading title="Agents" description="The coding agents that work for you.">
+			{#snippet aside()}<Button variant="outline" size="sm">Add agent</Button>{/snippet}
+		</SettingsHeading>
+	</div>
+</Demo>
+
+<Demo name="ChipListField" note="allowed email domains: a list, an error, empty, read-only" column>
+	<div class="flex max-w-[560px] flex-col gap-[16px]">
+		<ChipListField
+			name="demo-domains"
+			label="Allowed email domains"
+			items={domains}
+			prefix="@"
+			placeholder="northport.dev"
+			addLabel="Add domain"
+			value={domainDraft}
+			error={domainError}
+			oninput={(v) => ((domainDraft = v), (domainError = null))}
+			onadd={addDomain}
+			onremove={(d) => (domains = domains.filter((x) => x !== d))}
+		/>
+		<ChipListField label="Empty" items={[]} prefix="@" placeholder="example.com" empty="Anyone you invite can join." value="" oninput={() => {}} onadd={() => {}} onremove={() => {}} />
+		<ChipListField label="Read-only" items={["northport.dev"]} prefix="@" disabled value="" oninput={() => {}} onadd={() => {}} onremove={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="QrCode" note="an authenticator app setup; dark on paper in every theme">
+	<QrCode modules={QR} label="QR code to add Yard to an authenticator app" />
+	<QrCode modules={QR} label="Small QR code" size={120} />
+</Demo>
+
+<Demo name="RecoveryCodes" note="shown once, after the authenticator app is turned on" column>
+	<div class="max-w-[560px]">
+		<RecoveryCodes codes={CODES} oncopy={() => {}} ondownload={() => {}} ondone={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="ContainerUsageTable" note="running near a limit, stopped, direct mode (disk only), runner offline; stale" column>
+	<ContainerUsageTable rows={USAGE} label="Containers in Northport" />
+	<ContainerUsageTable rows={USAGE.slice(0, 2)} label="Containers (stale)" stale />
 </Demo>

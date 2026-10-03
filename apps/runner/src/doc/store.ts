@@ -198,7 +198,11 @@ export class DocStore {
 			const map = blocksMap(doc);
 			for (const id of [...map.keys()]) if (!onDisk.has(id)) map.delete(id);
 			for (const [id, block] of onDisk) {
-				if (JSON.stringify(map.get(id)) !== JSON.stringify(block)) map.set(id, block);
+				const live = map.get(id) as Block | undefined;
+				// A note's metadata file also carries the title cached from its text, which the live block never gets
+				// (see materialize); that alone is not a difference, or the rewrite would undo edits not yet written out.
+				const comparable = live && block.type === "note" && live.type === "note" ? { ...block, title: live.title } : block;
+				if (JSON.stringify(live) !== JSON.stringify(comparable)) map.set(id, block);
 			}
 		}, origin);
 		for (const block of onDisk.values()) {

@@ -162,7 +162,7 @@
 	const groupable = $derived(view?.canvas.groupableSelection.length ?? 0);
 	const selectionActions = $derived(takeable > 0 ? [{ id: "take", label: "Take into workspace", title: `Copy ${takeable === 1 ? "the selected block" : `the ${takeable} selected blocks`} onto the workspace canvas` }] : []);
 	/** The canvas is too narrow for the tools and the bar side by side: the bar sits above them. */
-	const BAR_BESIDE_FROM = 820;
+	const BAR_BESIDE_FROM = 1000;
 
 	function createFromCanvas() {
 		const canvas = view?.canvas;

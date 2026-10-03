@@ -14,6 +14,7 @@ import { hub } from "#lib/realtime/hub.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
 import { HistoryState } from "./history.svelte.ts";
+import { announceOfflineApplied } from "./offline-edits.ts";
 import { OVERLAY_BELOW, WorkspaceLayout } from "./layout.svelte.ts";
 import { errorText } from "./nav.ts";
 import { toasts, type ToastAction } from "./toasts.svelte.ts";
@@ -50,6 +51,8 @@ export interface SpecRequest {
 	whole: boolean;
 	/** The project whose canvas the selection was made on; null for the workspace canvas. */
 	from?: { id: string; slug: string; title: string } | null;
+	/** "Start a new project…" on a finished project: the blocks are the ones `from` linked from the workspace. */
+	linked?: boolean;
 }
 
 const CANVAS_VIEW = "canvas";
@@ -83,8 +86,15 @@ export class WorkspaceSession {
 	view = $state(CANVAS_VIEW);
 	/** The last synced copy of the canvas, shown while the runner is offline. */
 	snapshot = $state.raw<CanvasSnapshot | null>(null);
+	/** There is no stored copy of the canvas to show (no storage, or nothing was ever synced to it). */
+	snapshotMissing = $state(false);
 	/** The canvas selection, for the chat's context chips. */
 	selection = $state.raw<Block[]>([]);
+	/**
+	 * The pinned blocks of the workspace canvas, as it last showed them: always part of the agent's context and of new
+	 * projects (the API adds them), so the chat's context line and "Create spec" name them. Kept when the canvas page is left.
+	 */
+	pinned = $state.raw<{ id: string; label: string }[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */
 	blockCount = $state(0);
 	/** The workspace's containers, kept live. Set once the row is known. */
@@ -349,6 +359,7 @@ export class WorkspaceSession {
 
 		if (live) {
 			this.snapshot = null;
+			this.snapshotMissing = false;
 			this.#snapshotFor = null;
 			if (!wasLive) {
 				void this.history?.load();
@@ -357,6 +368,9 @@ export class WorkspaceSession {
 		} else if (ws.status === "ready") {
 			void this.#loadSnapshot(ws.id);
 			if (!before) void this.loadContainers();
+		} else if (ws.status === "archived") {
+			// Archived: no runner holds it any more. The read-only view shows the copy in storage.
+			void this.#loadSnapshot(ws.id);
 		}
 	}
 
@@ -410,6 +424,20 @@ export class WorkspaceSession {
 		} else if (name === "history.changed") {
 			const p = payload as { container: string | null; head: string | null };
 			if (!p.container) this.history?.setHead(p.head);
+		} else if (name === "doc.offline") {
+			// Edits held while the runner was away were applied: say so, with Undo (see `offline-edits.ts`).
+			announceOfflineApplied(
+				{
+					workspaceId: ws.id,
+					canEdit: this.canEdit,
+					projectTitle: (slug) => this.containerState?.bySlug(slug)?.title ?? slug,
+					toast: (text, tone, action, ms) => toasts.show(text, tone, action, ms),
+					reload: (container) => {
+						if (!container) void this.history?.load();
+					},
+				},
+				payload,
+			);
 		} else if (name === "container.status" || name === "container.plan" || name === "git.changed" || name === "chat.message") {
 			this.containerState?.handle(name, payload);
 		}
@@ -420,12 +448,21 @@ export class WorkspaceSession {
 		this.#snapshotFor = workspaceId;
 		try {
 			const link = await unwrap(api.GET("/v1/workspaces/{ws}/snapshot", { params: { path: { ws: workspaceId } } }));
-			if (!link.url) return;
+			if (!link.url) {
+				if (this.#snapshotFor === workspaceId) this.snapshotMissing = true;
+				return;
+			}
 			const response = await fetch(link.url);
 			// The runner may have come back while this was in flight.
-			if (response.ok && !this.#disposed && this.#snapshotFor === workspaceId) this.snapshot = (await response.json()) as CanvasSnapshot;
+			if (!this.#disposed && this.#snapshotFor === workspaceId) {
+				if (response.ok) {
+					this.snapshot = (await response.json()) as CanvasSnapshot;
+					this.snapshotMissing = false;
+				} else this.snapshotMissing = true;
+			}
 		} catch {
 			// No copy in storage: the canvas says it is unavailable.
+			if (this.#snapshotFor === workspaceId) this.snapshotMissing = true;
 		}
 	}
 
@@ -668,7 +705,8 @@ export class WorkspaceSession {
 			? async (blockIds) => {
 					const target = session.containerState?.bySlug(container);
 					if (!target) throw new Error("The project is not open.");
-					await unwrap(api.POST("/v1/containers/{id}/sync-back", { params: { path: { id: target.id } }, body: { blockIds } }));
+					// The files of blocks made here move into the workspace with them (linked blocks' files are there already).
+					await session.files.takeBlocks(container, target.id, blockIds);
 				}
 			: undefined,
 		unlinkBlock: container

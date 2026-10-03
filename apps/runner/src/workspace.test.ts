@@ -379,13 +379,16 @@ describe("history, files and terminals over HTTP", () => {
 });
 
 describe("history remote", () => {
-	test("with a remote set on the organization, each canvas commit is pushed to the workspace's branch there", async () => {
+	test("with a remote set on the workspace, each canvas commit is pushed to the workspace's branch there", async () => {
 		const remote = join(mkdtempSync(join(tmpdir(), "yard-history-")), "history.git");
 		mkdirSync(remote);
 		await git(remote, "init", "--bare", "-q");
-		expect((await alex.request(`/v1/orgs/${orgId}`, { method: "PATCH", json: { historyRemote: "https://token:secret@example.com/x.git" } })).status).toBe(400);
-		expect((await alex.request(`/v1/orgs/${orgId}`, { method: "PATCH", json: { historyRemote: "ssh://git@example.com/x.git" } })).status).toBe(400);
-		await alex.json(`/v1/orgs/${orgId}`, { method: "PATCH", json: { historyRemote: `file://${remote}` } });
+		expect((await alex.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { historyRemote: "https://token:secret@example.com/x.git" } })).status).toBe(400);
+		expect((await alex.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { historyRemote: "ssh://git@example.com/x.git" } })).status).toBe(400);
+		// People paste a bare host and path; that means https.
+		expect((await alex.json<{ historyRemote: string }>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { historyRemote: "github.com/acme/history" } })).historyRemote).toBe("https://github.com/acme/history");
+		expect((await hannah.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { historyRemote: null } })).status).toBe(403);
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { historyRemote: `file://${remote}` } });
 
 		const { doc, provider } = await openDoc(alex, docIds.workspace(wsId));
 		const added = addBlock(doc, { type: "link", x: 600, y: 400, title: "Mirrored", url: "https://example.com/mirrored" });
@@ -396,12 +399,64 @@ describe("history remote", () => {
 		expect(await git(remote, "log", "-1", "--format=%s", "yard/asset-library")).toBe("Add mirrored link");
 
 		// Leave the canvas as it was found.
-		await alex.json(`/v1/orgs/${orgId}`, { method: "PATCH", json: { historyRemote: null } });
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { historyRemote: null } });
 		deleteBlocks(doc, [added.id]);
 		await until(async () => ((await alex.json<{ dirty: string[] }>(`/v1/workspaces/${wsId}/history`)).dirty.length > 0), 12_000, "the removal to reach the runner");
 		await alex.json(`/v1/workspaces/${wsId}/history/save`, { json: { message: "Remove mirrored link" } });
 		provider.destroy();
 	});
+});
+
+describe("edits made while the runner is away", () => {
+	test("are kept, reach the runner when it is back, and can be undone in one step", async () => {
+		const { doc } = await openDoc(alex, docIds.workspace(wsId));
+		const events: { name: string; payload: unknown }[] = [];
+		const watcher = hub(alex);
+		let ready = false;
+		watcher.subscribe(`ws:${wsId}`, (e) => events.push(e), { onReady: () => (ready = true) });
+		await until(() => ready, 5000, "the subscription");
+
+		// The link drops the way a sleeping laptop drops it; the page has not been told yet when the edit is made.
+		const link = runner.test.runner.link!;
+		link.stop();
+		const away = addBlock(doc, { type: "link", x: 1400, y: 1400, title: "Typed while away", url: "https://example.com/away" });
+		await until(async () => (await stack.api.deps.db.query.docPending.findMany()).length > 0, 10_000, "the edit to be held");
+		expect(existsSync(join(home, ".yard", "canvas", `${away.id}.json`))).toBe(false);
+
+		link.start();
+		await until(async () => (await stack.api.deps.db.query.docPending.findMany()).length === 0, 20_000, "the held edit to be delivered");
+		await until(() => existsSync(join(home, ".yard", "canvas", `${away.id}.json`)), 10_000, "the runner to write it");
+		await until(() => events.some((e) => e.name === "doc.offline"), 10_000, "the page to be told");
+		const payload = events.find((e) => e.name === "doc.offline")!.payload as { docId: string; applied: number; restoreSha: string };
+		expect(payload).toMatchObject({ docId: docIds.workspace(wsId) });
+		expect(payload.applied).toBeGreaterThan(0);
+		expect(payload.restoreSha).toMatch(/^[0-9a-f]{40}$/);
+
+		// Undo: back to how the runner had it before.
+		await alex.json(`/v1/workspaces/${wsId}/history/${payload.restoreSha}/revert`, { json: {} });
+		await until(() => !existsSync(join(home, ".yard", "canvas", `${away.id}.json`)), 10_000, "the undo");
+		watcher.stop();
+	}, 90_000);
+});
+
+describe("recovering an archived workspace", () => {
+	test("puts it back on its runner with its files, from the runner's own archived copy", async () => {
+		const made = await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Come back", runnerId: runner.runnerId } });
+		await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${made.id}`)).status === "ready", 10_000, "provisioning");
+		const before = runner.test.runner.account(made.id).home;
+		writeFileSync(join(before, "uploads", "keep.txt"), "still here");
+		expect((await alex.json<{ status: string }>(`/v1/workspaces/${made.id}/archive`, { method: "POST", json: {} })).status).toBe("archived");
+		expect(runner.test.runner.accounts.lookup(made.id)).toBeNull();
+
+		expect((await hannah.request(`/v1/workspaces/${made.id}/unarchive`, { json: {} })).status).toBe(403);
+		expect((await alex.json<{ status: string }>(`/v1/workspaces/${made.id}/unarchive`, { json: {} })).status).toBe("provisioning");
+		await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${made.id}`)).status === "ready", 20_000, "the recovery");
+		const after = runner.test.runner.account(made.id).home;
+		expect(readFileSync(join(after, "uploads", "keep.txt"), "utf8")).toBe("still here");
+		expect((await alex.json<{ archivedAt: string | null; error: string | null }>(`/v1/workspaces/${made.id}`))).toMatchObject({ archivedAt: null, error: null });
+		await alex.json(`/v1/workspaces/${made.id}/archive`, { method: "POST", json: {} });
+		await alex.request(`/v1/workspaces/${made.id}`, { method: "DELETE" });
+	}, 60_000);
 });
 
 describe("moving to another runner", () => {
@@ -494,7 +549,9 @@ describe("runner offline and archive", () => {
 		const offlineFile = await alex.request(`/v1/workspaces/${wsId}/file?path=${encodeURIComponent(stored.slice(prefix.length))}`);
 		expect(offlineFile.status).toBe(200);
 		expect(await offlineFile.text()).toBe("hello");
-		expect(offlineFile.headers.get("content-disposition")).toStartWith("attachment");
+		// A PDF is shown in the page (the API sends it with a sandbox policy, so it cannot run anything).
+		expect(offlineFile.headers.get("content-disposition")).toBe("inline");
+		expect(offlineFile.headers.get("content-security-policy")).toContain("sandbox");
 		expect((await alex.request(`/v1/workspaces/${wsId}/file?path=uploads/never-synced.png`)).status).toBe(404);
 		expect((await alex.request(`/v1/workspaces/${wsId}/file?path=../../../etc/passwd`)).status).toBe(400);
 		expect((await mallory.request(`/v1/workspaces/${wsId}/file?path=${encodeURIComponent(stored.slice(prefix.length))}`)).status).toBe(404);

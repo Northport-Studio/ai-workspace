@@ -112,9 +112,34 @@ describe("invites and roles", () => {
 		expect((await t.request(`/v1/orgs/${orgId}`, { cookie: samCookie })).status).toBe(404);
 	});
 
+	test("an organization can limit who joins to addresses at its own domains", async () => {
+		const set = await body(await owner.patch(`/v1/orgs/${orgId}`, { allowedEmailDomains: ["@Northport.dev", "studio.northport.dev"] }));
+		expect(set.allowedEmailDomains).toEqual(["northport.dev", "studio.northport.dev"]);
+		expect((await owner.patch(`/v1/orgs/${orgId}`, { allowedEmailDomains: ["not a domain"] })).status).toBe(400);
+		// An invite to another domain is refused when it is made…
+		const refused = await owner.post(`/v1/orgs/${orgId}/invites`, { email: "someone@gmail.com", role: "member" });
+		expect([refused.status, (await body(refused)).code]).toEqual([403, "domain_not_allowed"]);
+		// …and an open link only lets in addresses at those domains.
+		const link = await body(await owner.post(`/v1/orgs/${orgId}/invites`, { role: "member" }));
+		const stranger = await t.signUp("stranger@gmail.com", "Stranger");
+		const denied = await stranger.post(`/v1/invites/${inviteToken(link.url)}/accept`);
+		expect([denied.status, (await body(denied)).code]).toEqual([403, "domain_not_allowed"]);
+		const colleague = await t.signUp("sam@studio.northport.dev", "Sam");
+		expect((await colleague.post(`/v1/invites/${inviteToken(link.url)}/accept`)).status).toBe(200);
+		await owner.patch(`/v1/orgs/${orgId}`, { allowedEmailDomains: [] });
+	});
+
+	test("feedback is kept for instance admins, and pointers into a workspace are only kept when the sender can see it", async () => {
+		const sent = await body(await outsider.post("/v1/feedback", { kind: "feature", title: "Video generation", body: "Short clips from a prompt", workspaceId: "ws_not_mine" }));
+		expect(sent.id).toStartWith("fbk_");
+		const [row] = await t.deps.db.query.feedback.findMany();
+		expect(row).toMatchObject({ title: "Video generation", workspaceId: null, userId: expect.any(String) });
+		expect((await owner.get("/v1/admin/feedback")).status).toBe(403);
+	});
+
 	test("org settings accept only the offered retention periods", async () => {
 		expect((await owner.patch(`/v1/orgs/${orgId}`, { retentionDays: 365, historyRemote: "github.com/northport/yard-history" })).status).toBe(200);
 		expect((await body(await owner.get(`/v1/orgs/${orgId}`))).retentionDays).toBe(365);
-		expect((await owner.patch(`/v1/orgs/${orgId}`, { retentionDays: 7 })).status).toBe(400);
+		expect((await owner.patch(`/v1/orgs/${orgId}`, { retentionDays: 5 })).status).toBe(400);
 	});
 });

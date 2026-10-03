@@ -16,13 +16,25 @@ function canvas() {
 }
 
 describe("chat context", () => {
+	test("a pinned block is part of the context whatever is selected, with its text", () => {
+		const { doc, repo } = canvas();
+		const pinned = addBlock(doc, { type: "note", x: 0, y: 0, title: "House rules", pinned: true });
+		applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pinned.id)), "# House rules\n\nTokens only.\n", "t");
+		const selected = buildContext(doc, [repo.id], (slug) => `repos/${slug}`);
+		expect(selected.refs.map((r) => r.id)).toEqual(expect.arrayContaining([repo.id, pinned.id]));
+		expect(selected.lines.some((l) => l.includes("House rules") && l.includes("pinned"))).toBe(true);
+		// The whole canvas lists everything without inlining notes, except the pinned ones.
+		const whole = buildContext(doc, [], (slug) => slug);
+		expect(whole.notes.map((n) => n.title)).toEqual(["House rules"]);
+	});
+
 	test("selected blocks are listed with paths; notes are inlined; highlights set priority", () => {
 		const { doc, note, repo, ctx } = canvas();
 		const built = buildContext(doc, [note.id, repo.id, ctx.id], (slug) => `repos/${slug}`);
 		expect(built.refs.map((r) => r.title)).toEqual(["Bulk select", "northport/atlas", "Billing rules"]);
 		expect(built.lines).toContain(`- NOTE “Bulk select” — canvas/${note.id}.md`);
 		expect(built.lines).toContain("  - pay particular attention to src/Bar.tsx:3-9 — the bar to extend");
-		expect(built.lines).toContain("- LINK “Pricing” — https://example.com/pricing (in context “Billing rules”)");
+		expect(built.lines).toContain("- LINK “Pricing” — https://example.com/pricing (in group “Billing rules”)");
 		expect(built.notes[0]!.text).toContain("Select many assets.");
 	});
 

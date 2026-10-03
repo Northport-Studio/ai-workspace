@@ -61,11 +61,22 @@ export class WorkspacesState {
 				if (this.archivedLoaded) void this.loadArchived();
 			}, 150);
 		});
+		// The status event can be published before this tab subscribed: while one is being set up, look now and then too.
+		const poll = setInterval(() => {
+			if (this.workspaces.some((w) => w.status === "provisioning") && document.visibilityState === "visible") void this.load();
+		}, 2000);
 		return () => {
 			off();
+			clearInterval(poll);
 			if (this.#reload) clearTimeout(this.#reload);
 			this.#reload = null;
 		};
+	}
+
+	/** An archived workspace was recovered: it leaves the archived list and shows among the others while it is set up again. */
+	recovered(workspace: WorkspaceDto): void {
+		this.archived = this.archived.filter((w) => w.id !== workspace.id);
+		this.workspaces = [workspace, ...this.workspaces.filter((w) => w.id !== workspace.id)];
 	}
 
 	/** Creates a workspace; the runner then sets it up in the background. Throws with a readable message. */

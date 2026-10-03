@@ -1,5 +1,5 @@
 import { isValidContainerSlug } from "@yard/shared";
-import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { RootRef, WorkspaceAccount } from "@yard/shared/protocol";
 import { DockerDriver } from "./box/docker.ts";
@@ -15,7 +15,7 @@ import { DocStore } from "./doc/store.ts";
 import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot } from "./fs/jail.ts";
-import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot } from "./fs/layout.ts";
+import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot, USER_HOME_DIR } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
@@ -304,7 +304,7 @@ export class Runner {
 			// for that either. Clones and worktrees are listed by git, which knows what they ignore.
 			if (p.root.scope === "workspace" || p.root.scope === "container") {
 				const root = resolveRoot(this.account(p.root.workspaceId), p.root);
-				return listFiles(root, { skip: [".yard/docs", ".yard/run", ".yard/snapshot.json", ...(p.root.scope === "workspace" ? ["repos", ARCHIVED_DIR] : [])] });
+				return listFiles(root, { skip: [".yard/docs", ".yard/run", ".yard/snapshot.json", USER_HOME_DIR, ...(p.root.scope === "workspace" ? ["repos", ARCHIVED_DIR] : [])] });
 			}
 			const { root, spec } = await this.rooted(p.root);
 			return this.gitOps.files(spec, root);
@@ -380,6 +380,19 @@ export class Runner {
 				account,
 				spec,
 			);
+		});
+		r.method("workspace.unarchive", async (p) => {
+			const account = await this.accounts.ensureWorkspace({ workspaceId: p.workspaceId, orgId: p.orgId });
+			const dir = paths(this.config).archive;
+			// Archived homes are `<user>-<when>`; the newest one is the copy to bring back.
+			const copies = existsSync(dir) ? readdirSync(dir).filter((name) => new RegExp(`^${account.user}-\\d+$`).test(name)).sort((a, b) => Number(b.split("-").pop()) - Number(a.split("-").pop())) : [];
+			if (!copies.length) return { restored: false };
+			await this.removeBoxes(p.workspaceId);
+			rmSync(account.home, { recursive: true, force: true });
+			renameSync(join(dir, copies[0]!), account.home);
+			// The account may have a new uid now; the files follow it.
+			this.accounts.chownTree(account.home, account);
+			return { restored: true };
 		});
 		r.method("workspace.archive", async (p) => {
 			const account = this.account(p.workspaceId);

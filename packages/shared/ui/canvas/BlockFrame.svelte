@@ -23,10 +23,13 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 
 	interface Props {
 		/** Block id; written to `data-bid` so the canvas engine can hit-test. */
 		id: string;
+		/** Block type, written to `data-kind`. */
+		kind?: string;
 		x: number;
 		y: number;
 		width: number;
@@ -43,6 +46,8 @@
 		onbadge?: (anchor: HTMLElement) => void;
 		/** What the badge button does, for its tooltip and for assistive tech. */
 		badgeLabel?: string;
+		/** Pinned: always part of the agent's context. A pin sits on the top-left corner. */
+		pinned?: boolean;
 		/** A drag is hovering this block and dropping would act on it. */
 		dropTarget?: boolean;
 		dimmed?: boolean;
@@ -62,6 +67,7 @@
 
 	let {
 		id,
+		kind,
 		x,
 		y,
 		width,
@@ -72,6 +78,7 @@
 		badgeTone = "accent",
 		onbadge,
 		badgeLabel,
+		pinned = false,
 		dropTarget = false,
 		dimmed = false,
 		dragging = false,
@@ -98,7 +105,9 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	data-bid={id}
+	data-kind={kind}
 	data-dragging={dragging ? "" : undefined}
+	data-pinned={pinned ? "" : undefined}
 	class={cx(
 		"absolute rounded-[12px] leading-[normal] transition-[opacity,box-shadow] duration-100",
 		dragging ? "cursor-grabbing" : "cursor-grab",
@@ -131,6 +140,17 @@
 	{:else if badge}
 		<span data-block-badge class={cx("pointer-events-none absolute right-[12px] -top-[9px] z-[2] whitespace-nowrap rounded-[5px] px-[6px] py-[2px] font-mono text-[9.5px] font-semibold text-on-light", badgeTone === "amber" ? "bg-amber-solid" : "bg-accent-text")}>
 			{badge}
+		</span>
+	{/if}
+
+	{#if pinned}
+		<!-- Over the top-left corner, clear of its grip; the action bar opens above it. -->
+		<span
+			data-pin-marker
+			title="Pinned: always part of the agent's context in this workspace"
+			class="pointer-events-auto absolute -top-[9px] left-[12px] z-[9] flex items-center gap-[3px] whitespace-nowrap rounded-[5px] bg-accent px-[5px] py-[2px] font-mono text-[9.5px] font-semibold text-white shadow-bar"
+		>
+			<Icon name="pin" size={10} />PINNED
 		</span>
 	{/if}
 

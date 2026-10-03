@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
+import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import type { AgentAccount, AgentLoginState, Chat, ChatMessage, Container, Notification } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
@@ -327,6 +327,13 @@ describe("containers", () => {
 
 		await alex.json(`/v1/containers/${first.id}/links/${extra}`, { method: "DELETE" });
 		await until(async () => !(await rooms().read(ctrDoc, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === extra))), 5000, "the card to go");
+		expect((await container(first.id)).links).toEqual([noteId]);
+
+		// Deleting the linked copy on the project's own canvas unlinks it: the workspace stops counting it.
+		await alex.json<unknown>(`/v1/containers/${first.id}/links`, { json: { blockIds: [extra] } });
+		await until(async () => (await rooms().read(ctrDoc, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === extra))), 5000, "the card again");
+		await rooms().edit(ctrDoc, runner.runnerId, (doc) => deleteBlocks(doc, [extra]));
+		await until(async () => !(await container(first.id)).links.includes(extra), 8000, "the link to go");
 		expect((await container(first.id)).links).toEqual([noteId]);
 
 		// A project made by an older version still has a frame on the canvas holding its links: reading it moves

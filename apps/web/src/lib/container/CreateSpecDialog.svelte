@@ -38,11 +38,13 @@
 		whole?: boolean;
 		/** The project whose canvas the selection was made on; null for the workspace canvas. */
 		from?: SpecRequest["from"];
+		/** The blocks are the ones `from` linked from the workspace ("Start a new project…" on a finished project). */
+		linked?: boolean;
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
 	}
 
-	let { session, blocks, whole = false, from = null, oncreated, onclose }: Props = $props();
+	let { session, blocks, whole = false, from = null, linked = false, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
@@ -152,7 +154,7 @@
 	// What the chips are, said above them: the selection, or the whole canvas when nothing was selected.
 	const total = untrack(() => blocks.length);
 	const count = (n: number) => `${n} BLOCK${n === 1 ? "" : "S"}`;
-	const chipsLabel = $derived(!whole ? "CONTEXT FROM SELECTION" : chips.length === total ? `CONTEXT · WHOLE CANVAS · ${count(total)}` : `CONTEXT · ${chips.length} OF ${count(total)} ON THE CANVAS`);
+	const chipsLabel = $derived(linked ? "CONTEXT · LINKED FROM THE WORKSPACE" : !whole ? (total === 0 ? "CONTEXT" : "CONTEXT FROM SELECTION") : chips.length === total ? `CONTEXT · WHOLE CANVAS · ${count(total)}` : `CONTEXT · ${chips.length} OF ${count(total)} ON THE CANVAS`);
 	/** Blocks that exist only on the other project's canvas: they are copied to the workspace canvas before the new project links them. */
 	const local = $derived(chips.filter((chip) => chip.local));
 
@@ -211,20 +213,29 @@
 					<SelectionChips
 						{chips}
 						label={chipsLabel}
-						emptyText={whole && total > 0 ? "Every block was removed. The instructions alone will be used." : whole ? "The canvas has no blocks yet. The instructions alone will be used." : undefined}
+						emptyText={linked ? "No blocks are linked into it. The instructions alone will be used." : !whole && total === 0 ? "No blocks selected. Select some on a canvas first, or use the instructions alone." : whole && total > 0 ? "Every block was removed. The instructions alone will be used." : whole ? "The canvas has no blocks yet. The instructions alone will be used." : undefined}
 						onremove={(id) => (chips = chips.filter((chip) => chip.id !== id))}
 					/>
 				</div>
 				{#if whole && total > 0}
 					<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4">Nothing was selected, so every block on the canvas is linked as context. Remove the ones this task does not need.</p>
 				{/if}
-				{#if from}
+				{#if from && !(linked && total === 0)}
 					<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" data-spec-from-note>
-						{whole ? "The canvas is" : "The selection is"} from the project "{from.title}".
+						{linked ? `These are the blocks "${from.title}" linked from the workspace.` : `${whole ? "The canvas is" : "The selection is"} from the project "${from.title}".`}
 						{#if local.length > 0}
 							{local.length === 1 ? "1 block was" : `${local.length} blocks were`} made there and {local.length === 1 ? "is" : "are"} copied to the workspace canvas first, so the new project can link {local.length === 1 ? "it" : "them"}.
 						{/if}
 					</p>
+				{/if}
+				{#if session.pinned.length > 0}
+					<!-- Pinned on the workspace canvas: every new project gets them, whatever was picked above (the API adds them). -->
+					<div class="flex flex-wrap items-center gap-[5px]" data-spec-pinned={session.pinned.length}>
+						<span class="font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">ALWAYS INCLUDED · PINNED</span>
+						{#each session.pinned as pin (pin.id)}
+							<span class="max-w-[200px] truncate rounded-[5px] bg-hover px-[7px] py-[3px] font-mono text-[10.5px] text-fg-3" title="Pinned on the workspace canvas">{pin.label}</span>
+						{/each}
+					</div>
 				{/if}
 			</div>
 			<WorktreeChecklist

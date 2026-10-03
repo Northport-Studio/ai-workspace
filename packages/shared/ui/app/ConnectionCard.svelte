@@ -21,13 +21,15 @@
 		hint?: string;
 		/** The connection is still being read: shows placeholders. */
 		loading?: boolean;
+		/** Connected, but the connection cannot be used any more: said in amber under the account, with a pill. */
+		warning?: string;
 		/** Buttons on the right: Connect / Use a token, or Disconnect. */
 		actions?: Snippet;
 		/** Extra content under the row, e.g. the token field. */
 		children?: Snippet;
 	}
 
-	let { service, icon = "github", connected, name, login, kind, hint, loading = false, actions, children }: Props = $props();
+	let { service, icon = "github", connected, name, login, kind, hint, warning, loading = false, actions, children }: Props = $props();
 
 	const title = $derived(name || login || service);
 </script>
@@ -46,8 +48,10 @@
 				<div class="flex min-w-0 items-center gap-[8px]">
 					<span class="min-w-0 truncate text-[14px] font-medium text-fg">{title}</span>
 					{#if kind}<Pill>{kind}</Pill>{/if}
+					{#if warning}<Pill tone="amber">needs renewal</Pill>{/if}
 				</div>
 				{#if login}<span class="truncate font-mono text-[12px] text-fg-4">@{login}</span>{/if}
+				{#if warning}<span class="text-[12px] leading-[1.45] text-amber" data-connection-warning>{warning}</span>{/if}
 			</div>
 		{:else}
 			<span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-full bg-hover-2 text-fg-4"><Icon name={icon} size={17} /></span>

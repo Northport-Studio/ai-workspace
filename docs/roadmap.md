@@ -56,6 +56,15 @@ environment. Those checks are written out under "Needs a manual check" in
 - **File blocks that follow their file** — a block keeps pointing at a path
   after the file is moved or copied elsewhere; a `source` on file blocks
   would let moves carry the blocks with them and stop repeat copies.
+- **`yard login` and `yard workspace`** — the runner is now one part of the
+  `yard` CLI. Next comes signing the CLI in to an instance and working with a
+  workspace from a terminal (list, open a shell in its box, pull and push
+  files); both commands say "not available yet" today.
+- **Conflict review for edits made while the runner was away** — they are
+  held, applied after a history commit, and can be undone as a whole; a view
+  of what they changed, block by block, would let a person keep some.
+- **Integrations** (Luma and the like) — agents can say one is missing and
+  offer to suggest it; there is no integration settings page yet.
 
 ### Needs another environment to build or prove
 

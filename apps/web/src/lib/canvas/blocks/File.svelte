@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { BlockOf } from "@yard/shared/canvas";
-	import { FileAttachmentBlock } from "@yard/shared/ui";
-	import { formatBytes, type CanvasState } from "../canvas.svelte.ts";
+	import { FilePreviewBlock } from "@yard/shared/ui";
+	import { useFilePreview } from "#lib/files/use-preview.svelte.ts";
+	import { fileKind, formatBytes, type CanvasState } from "../canvas.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -10,11 +11,24 @@
 
 	let { canvas, block }: Props = $props();
 
-	const type = $derived.by(() => {
-		const extension = block.title.includes(".") ? block.title.split(".").pop() : "";
-		return (extension || block.mime?.split("/").pop() || "file").toUpperCase().slice(0, 8);
-	});
+	const preview = useFilePreview(() => ({ canvas, file: block.file && !block.uploading ? block.file : null, name: block.title, mime: block.mime }));
 </script>
 
-<!-- Double-click downloads it (see `CanvasState.activate`). -->
-<FileAttachmentBlock name={block.title} size={formatBytes(block.size)} {type} uploading={!!block.uploading} progress={canvas.uploads.get(block.id) ?? 0} />
+<!-- The preview is read once the block comes near the screen. -->
+<div class="contents" data-file-kind={preview.kind}>
+	<div class="h-full" use:preview.observe>
+		<FilePreviewBlock
+			name={block.title}
+			size={block.size === undefined ? "" : formatBytes(block.size)}
+			type={fileKind(block.title, block.mime)}
+			kind={preview.kind}
+			src={preview.src}
+			text={preview.text}
+			fill={canvas.fixedHeight(block) !== undefined}
+			offline={canvas.offline}
+			uploading={!!block.uploading}
+			progress={canvas.uploads.get(block.id) ?? 0}
+			onretry={() => preview.retry()}
+		/>
+	</div>
+</div>

@@ -3,6 +3,8 @@ export interface SettingsSection {
 	/** Path segment under `/{org}/settings/`. */
 	id: string;
 	label: string;
+	/** Shown to admins only (the page itself still explains itself to anyone who opens its address). */
+	admin?: boolean;
 }
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
@@ -11,4 +13,22 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 	{ id: "repositories", label: "Repositories" },
 	{ id: "models", label: "Models" },
 	{ id: "storage", label: "Storage & git" },
+	{ id: "usage", label: "Usage", admin: true },
 ];
+
+/** Account sub-navigation, under `/account`. Profile is `/account` itself. */
+export const ACCOUNT_SECTIONS = [
+	{ id: "profile", label: "Profile", path: "/account" },
+	{ id: "security", label: "Security", path: "/account/security" },
+	{ id: "agents", label: "Agents", path: "/account/agents" },
+	{ id: "github", label: "GitHub", path: "/account/github" },
+] as const;
+
+export type AccountSection = (typeof ACCOUNT_SECTIONS)[number]["id"];
+
+/** `/account#agents` and `/account#github` (links from before the sections had pages of their own) go to the section's page. */
+export function accountSectionFromHash(hash: string): (typeof ACCOUNT_SECTIONS)[number] | null {
+	const id = hash.replace(/^#/, "");
+	if (!id || id === "profile") return null;
+	return ACCOUNT_SECTIONS.find((section) => section.id === id) ?? null;
+}

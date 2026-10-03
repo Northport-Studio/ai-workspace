@@ -1,5 +1,5 @@
 import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
-import { addBlock, deleteBlocks, docIds, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
+import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import type { AgentChoice, Container, ContainerStatus, ContainerStatusEvent } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, count, eq, isNull, isNotNull, desc } from "drizzle-orm";
@@ -187,7 +187,9 @@ export class Containers {
 		// in the sidebar, and what it links is kept on its row.
 		const linkable = await rooms.read(docIds.workspace(ws.id), runnerId, (doc) => {
 			const blocks = readBlocks(doc);
-			return body.blockIds.filter((id) => {
+			// Pinned blocks go into every new project, whatever was selected.
+			const wanted = [...new Set([...body.blockIds, ...blocks.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
+			return wanted.filter((id) => {
 				const b = blocks.find((x) => x.id === id);
 				return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog";
 			});
@@ -446,6 +448,16 @@ export class Containers {
 	}
 
 	// ---- linked blocks -----------------------------------------------------------------
+
+	/** Drops links whose copy is no longer on the project's canvas. */
+	private async pruneLinks(workspaceId: string, slug: string, runnerId: string): Promise<void> {
+		const row = await this.bySlug(workspaceId, slug);
+		// While it is being created the runner is still copying the linked blocks in.
+		if (!row || row.closedAt || row.status === "creating" || !row.links.length) return;
+		const present = await this.deps.rooms.read(docIds.container(workspaceId, slug), runnerId, (doc) => new Set(readBlocks(doc).map((b) => b.origin ?? b.id)));
+		const kept = row.links.filter((id) => present.has(id));
+		if (kept.length !== row.links.length) await this.set(row.id, { links: kept });
+	}
 
 	/**
 	 * Projects used to have a frame block on the workspace canvas that also held
@@ -713,6 +725,20 @@ export class Containers {
 
 	/** Wires the stage machine to chat turns and to what runners report. Called once at boot. */
 	install(): void {
+		// A block linked from the workspace and then deleted on the project's canvas is no longer linked: the
+		// workspace must stop saying it is "in 1 project".
+		const pruning = new Map<string, ReturnType<typeof setTimeout>>();
+		this.deps.rooms.changed.push((docId, runnerId) => {
+			const ref = parseDocId(docId);
+			if (!ref?.container || pruning.has(docId)) return;
+			pruning.set(
+				docId,
+				setTimeout(() => {
+					pruning.delete(docId);
+					void this.pruneLinks(ref.workspaceId, ref.container!, runnerId).catch(() => {});
+				}, 1_000),
+			);
+		});
 		const { db, chats, links, workspaces } = this.deps;
 
 		chats.turnEnded.push((end) => this.onTurnEnd(end));

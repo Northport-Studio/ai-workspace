@@ -787,7 +787,8 @@
 		get fragment() {
 			return fragment;
 		},
-		accepts: () => showBlocks && !!editor,
+		// Without handles (a note shown read-only on the canvas) blocks can still be dropped in, by whoever may write.
+		accepts: () => canWrite && !!editor,
 		aim(point) {
 			const frame = frameOf();
 			const gap = editor && frame ? nearestGap(editor.view, point.y) : null;

@@ -4,12 +4,14 @@ import type { UserRow } from "../auth/session.ts";
 import type { orgInvite } from "../db/schema/index.ts";
 import type { OrgRow } from "./scope.ts";
 
-export const toUser = (row: UserRow): User => ({
+/** `twoFactor` counts come from other tables; callers that show them (the account page) pass them in. */
+export const toUser = (row: UserRow, factors: { passkeys: number; recoveryCodesLeft: number } = { passkeys: 0, recoveryCodesLeft: 0 }): User => ({
 	id: row.id,
 	email: row.email,
 	name: row.name,
 	emailVerified: !!row.emailVerifiedAt,
 	isAdmin: row.isAdmin,
+	twoFactor: { totp: row.totpEnabled, ...factors },
 	createdAt: row.createdAt.toISOString(),
 });
 
@@ -22,7 +24,7 @@ export const toOrg = (row: OrgRow, role: OrgRole, memberCount: number): Org => (
 	defaultAgent: row.defaultAgent,
 	defaultModel: row.defaultModel,
 	defaultEffort: row.defaultEffort,
-	historyRemote: row.historyRemote,
+	allowedEmailDomains: row.allowedEmailDomains,
 	role,
 	memberCount,
 	createdAt: row.createdAt.toISOString(),

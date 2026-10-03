@@ -9,6 +9,8 @@
 	import { handOver, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
+	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
+	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	const org = getOrgState();
@@ -22,6 +24,15 @@
 	let showArchived = $state(false);
 	let deleting = $state<WorkspaceDto | null>(null);
 	let deleteBusy = $state(false);
+
+	const recover = new RecoverFlow(
+		() => org.org?.id,
+		(recovered) => {
+			list.recovered(recovered);
+			toasts.show(`Recovering ${recovered.name}${recovered.runner ? ` on ${recovered.runner.name}` : ""}…`);
+		},
+	);
+	$effect(() => () => recover.dispose());
 
 	$effect(() => {
 		if (!org.org?.id) return;
@@ -145,14 +156,18 @@
 				{:else}
 					<ul class="m-0 flex list-none flex-col gap-[8px] p-0" data-archived-list>
 						{#each list.archived as w (w.id)}
-							<li class="flex flex-wrap items-center gap-[14px] rounded-[11px] border border-line bg-surface-2 px-[15px] py-[13px]">
+							<li class="flex flex-wrap items-center gap-[14px] rounded-[11px] border border-line bg-surface-2 px-[15px] py-[13px]" data-archived={w.slug}>
 								<div class="flex min-w-[180px] flex-1 flex-col gap-[3px]">
 									<span class="truncate text-[14px] font-medium">{w.name}</span>
-									<span class="text-[12px] text-fg-4">Archived {relativeTime(w.archivedAt ?? w.updatedAt)} · files are kept for the retention period</span>
+									<span class="text-[12px] text-fg-4">Archived {relativeTime(w.archivedAt ?? w.updatedAt)} · {w.storageConnected && w.lastSyncedAt ? "a read-only copy is kept for the retention period" : "files are kept for the retention period"}</span>
 								</div>
-								{#if w.role === "owner"}
-									<Button variant="danger-outline" size="xs" onclick={() => (deleting = w)}>Delete</Button>
-								{/if}
+								<div class="flex flex-none flex-wrap items-center gap-[6px]">
+									<Button variant="outline" size="xs" href="{base}/w/{w.slug}" title="Open it read-only, from its stored copy">View</Button>
+									{#if w.role === "owner"}
+										<Button variant="soft" size="xs" loading={recover.busyId === w.id} disabled={recover.busyId !== null} onclick={() => recover.start(w)}>Recover</Button>
+										<Button variant="danger-outline" size="xs" onclick={() => (deleting = w)}>Delete</Button>
+									{/if}
+								</div>
 							</li>
 						{/each}
 					</ul>
@@ -164,6 +179,20 @@
 
 {#if newOpen}
 	<NewWorkspaceDialog runners={runners.runners} loaded={runners.loaded} runnersHref="{base}/runners" busy={creating} error={createError} oncreate={create} onclose={() => (newOpen = false)} />
+{/if}
+
+{#if recover.target}
+	<RecoverDialog
+		workspaceName={recover.target.name}
+		previousRunnerId={recover.target.runner?.id ?? null}
+		runners={recover.runners.runners}
+		loaded={recover.runners.loaded}
+		runnersHref="{base}/runners"
+		busy={recover.busyId !== null}
+		error={recover.error}
+		onrecover={(runnerId) => recover.target && recover.recover(recover.target, runnerId)}
+		onclose={() => recover.close()}
+	/>
 {/if}
 
 {#if deleting}

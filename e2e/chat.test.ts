@@ -241,23 +241,45 @@ describe("the workspace chat", () => {
 			await picker.waitFor({ state: "detached", ...T });
 
 			await send(sam, "hello from sam");
-			const card = sam.locator("[data-chat-connect]");
+			// In the feed, not a toast: a card that connects an agent right here.
+			const card = sam.locator("[data-chat-feed] [data-chat-connect]");
 			await card.waitFor(T);
+			expect(await card.getAttribute("data-chat-connect")).toBe("offer");
 			expect(await card.innerText()).toContain("Connect an agent to chat");
 			await until("the feed follows the card into view", () => fromEnd(sam), (px) => px < 4);
-			expect(await card.locator("a").getAttribute("href")).toBe("/account#agents");
+			expect(await card.locator("[data-chat-action]").allInnerTexts()).toEqual(["Claude Code", "Codex", "Cursor", "Scripted agent (tests)", "Use an API key"]);
 			// The refused message is back in the composer, not lost and not queued.
 			expect(await sam.inputValue(`${SIDEBAR} textarea`)).toBe("hello from sam");
 			expect(await sam.locator(`${SIDEBAR} [aria-label='Queued messages']`).count()).toBe(0);
 			expect(await sam.locator("[data-chat-message='user'] >> text=hello from sam").count()).toBe(0);
 
-			// Picking the scripted agent makes it work, and the pick is remembered.
-			await pill.click();
-			await scripted.click();
-			await until("the pill names the pick", async () => (await pill.innerText()).trim(), (t) => t === "Scripted agent");
-			await send(sam, "hello from sam");
+			// "Use an API key" offers the agents that take one; the add dialog asks for the key.
+			await card.locator("[data-chat-action='agent-key']").click();
+			const keyMenu = sam.getByRole("menu", { name: "Use an API key for" });
+			expect(await keyMenu.getByRole("menuitem").allInnerTexts()).toEqual(["Claude Code", "Codex", "Cursor"]);
+			await keyMenu.getByRole("menuitem", { name: "Claude Code" }).click();
+			await sam.waitForSelector("[role='dialog'] [data-agent-add-way='key'] >> text=Use an API key", T);
+			await sam.keyboard.press("Escape");
+			await sam.waitForSelector("[role='dialog']", { state: "detached", ...T });
+
+			// Signing in to the scripted agent from the card, in the same dialog as under Account → Agents.
+			await card.locator("[data-chat-action='agent:fake']").click();
+			await sam.waitForSelector("[role='dialog'] [data-login-phase='awaiting_code']", T);
+			await sam.fill("input[name='agent-login-code']", "letmein");
+			await sam.click("[role='dialog'] >> text=Submit");
+			await sam.waitForSelector("[role='dialog'] [data-login-phase='authorized']", T);
+			await sam.click("[role='dialog'] >> text=Done");
+			await sam.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			// Connected: the chat uses it, and asks before sending what is still in the composer.
+			await sam.locator("[data-chat-connect='ready']").waitFor(T);
+			expect(await card.innerText()).toContain("is connected ✓");
+			expect(await card.innerText()).toContain("“hello from sam” is still in the composer.");
+			await until("the pill names the agent just connected", async () => (await pill.innerText()).trim(), (t) => t === "Scripted agent");
+			expect(await sam.locator("[data-chat-message='user'] >> text=hello from sam").count()).toBe(0);
+			await card.getByRole("button", { name: "Send it now" }).click();
 			await sam.waitForSelector("[data-chat-message='user'] >> text=hello from sam", T);
 			await card.waitFor({ state: "detached", ...T });
+			expect(await sam.inputValue(`${SIDEBAR} textarea`)).toBe("");
 			await status(sam, "idle");
 			expect(await lastAgent(sam)).toContain("hello from sam");
 			expect(JSON.parse(await sam.evaluate((key) => localStorage.getItem(key) ?? "{}", `yard:chat-agent:${workspaceId}`)).provider).toBe("fake");
@@ -384,6 +406,74 @@ describe("the workspace chat", () => {
 			await send(alex, "@@say recovered");
 			await until("the reply after the failures", () => lastAgent(alex), (t) => t === "recovered");
 			await status(alex, "idle");
+		}),
+		60_000,
+	);
+
+	test(
+		"a reply that offers a suggestion is a form; sent, it says so, after a reload too",
+		journey("chat-feedback", pages, async () => {
+			const fence = JSON.stringify([{ kind: "feedback", title: "Generate videos with Luma", summary: "A teaser video made from the canvas sketches." }]);
+			await send(alex, ["@@say Yard cannot make videos yet.", "@@say ```json chat-actions", `@@say ${fence}`, "@@say ```"].join("\n"));
+			const card = alex.locator("[data-chat-action-kind='feedback']").last();
+			await card.waitFor(T);
+			await status(alex, "idle");
+			// The fence is drawn as the card, not as code.
+			expect(await lastAgent(alex)).toBe("Yard cannot make videos yet.");
+			expect(await card.innerText()).toContain("Suggest this to the Yard team");
+			const title = card.locator("input");
+			expect(await title.inputValue()).toBe("Generate videos with Luma");
+			const details = card.locator("textarea");
+			expect(await details.inputValue()).toBe("A teaser video made from the canvas sketches.");
+			await details.fill("A teaser video made from the canvas sketches. 10 seconds is enough.");
+			await card.getByRole("button", { name: "Send" }).click();
+			await card.locator("[data-chat-action-state='sent'] >> text=Sent — thank you").waitFor(T);
+			const message = (await chatState()).messages.filter((m) => m.role === "agent").pop() as unknown as { feedbackSent: string[] };
+			expect(message.feedbackSent.length).toBe(1);
+
+			// After a reload (and on a browser that never sent it) the message says it was sent.
+			await alex.evaluate(() => localStorage.removeItem("yard:feedback-sent"));
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+			await alex.locator("[data-chat-action-kind='feedback']").last().locator("[data-chat-action-state='sent']").waitFor(T);
+		}),
+		60_000,
+	);
+
+	test(
+		"a reply that offers to connect storage shows Connected or the way there; an integration Yard lacks turns into a suggestion",
+		journey("chat-connect", pages, async () => {
+			const fence = JSON.stringify([
+				{ kind: "connect", target: "storage", label: "Set up storage" },
+				{ kind: "connect", target: "integration", integration: "luma", label: "Connect Luma" },
+			]);
+			await send(alex, ["@@say Backups need storage, and video needs Luma.", "@@say ```json chat-actions", `@@say ${fence}`, "@@say ```"].join("\n"));
+			const storage = alex.locator("[data-chat-action-target='storage']").last();
+			await storage.waitFor(T);
+			await status(alex, "idle");
+			const { usable } = await e2e.api<{ usable: boolean }>("alex", `/v1/orgs/${e2e.seeded.org.id}/storage`);
+			if (usable) {
+				await storage.locator("[data-chat-action-state='connected'] >> text=Connected ✓").waitFor(T);
+				expect(await storage.getByRole("button").count()).toBe(0);
+			} else {
+				await storage.getByRole("button", { name: "Set up storage →" }).waitFor(T);
+				expect(await storage.innerText()).not.toContain("Connected");
+			}
+
+			// Luma cannot be connected: "Suggest it" opens the suggestion, prefilled, and Back goes back.
+			const luma = alex.locator("[data-chat-action-target='integration']").last();
+			expect(await luma.innerText()).toContain("Luma cannot be connected yet");
+			await luma.getByRole("button", { name: "Suggest it" }).click();
+			expect(await luma.locator("input").inputValue()).toBe("Connect Luma to Yard");
+			await luma.getByRole("button", { name: "Back" }).click();
+			await luma.getByRole("button", { name: "Suggest it" }).waitFor(T);
+
+			if (!usable) {
+				await storage.getByRole("button", { name: "Set up storage →" }).click();
+				await alex.waitForURL(new RegExp(`/${e2e.seeded.org.slug}/settings/storage$`), T);
+				await alex.goBack({ waitUntil: "domcontentloaded" });
+				await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+			}
 		}),
 		60_000,
 	);

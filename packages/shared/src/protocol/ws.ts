@@ -36,6 +36,8 @@ export const ServerEventName = z.enum([
 	"history.changed",
 	"notification",
 	"agent.login",
+	/** Edits made while the runner was away reached it: `{ docId, applied, restoreSha }`. */
+	"doc.offline",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 

@@ -180,6 +180,26 @@ manual check still open (listed at the bottom), `[ ]` not started.
 - [x] 103. A project is no longer a block on the workspace canvas: what it links is kept on the project, old frames are removed the first time a project is read, closing a project stops its agent, and closed projects can be cleared out at once
 - [x] 104. The connection is visible: each pong carries how the runner of the workspace is doing, and a terminal's prompt names the person and the workspace (`alex@asset-library`)
 
+## Phase 25 — Settings the product owner asked for: per-workspace history, who may join, two-step sign-in, usage
+
+- [x] 105. Settings round. A workspace's history remote is its own (Workspace settings → General, `PATCH /v1/workspaces/{ws}` `{ historyRemote }`, https only, checked before it is sent; gone from the org's Storage page and the setup wizard). Org → Members limits joining to email domains (`allowedEmailDomains`, `ChipListField`); an invite outside them is refused under the field and on the invite page (`domain_not_allowed`). Account → Security: an authenticator app (QR code drawn from `uqr`'s matrix by `QrCode`, the key shown beside it, recovery codes shown once with copy and download, turned off with a code) and passkeys through `@simplewebauthn/browser` (add, list, remove); sign-in asks for the code, a recovery code or a passkey after the password, and "Sign in with a passkey" needs no password. The runners page flips a runner online/offline from the org channel's `runner.status` (the poll stays as the fallback) and says when an offline one was last seen. Archived workspaces get View (read-only from the stored canvas, `ArchivedWorkspace`: banner, no terminal, chat or projects; "nothing to view" without storage) and Recover (`POST …/unarchive`, a runner picker when it is not obvious, the card follows the status to ready). Retention offers 3, 7, 14, 30, 90, 365 days and forever. Org → Usage: totals and every container of the organization, every 10 s (`ContainerUsageTable`). Account has the org settings' layout (`SettingsLayout`, `SettingsHeading`): Profile, Security, Agents, GitHub at `/account/*`; `/account#agents` and `#github` still land there. A GitHub connection the server can no longer read says "needs to be renewed" with Reconnect, in Account and in Repositories. Journeys: `e2e/org.test.ts`, `e2e/security.test.ts`
+
+## Phase 26 — The canvas's own tools: organize, undo for every step, pins, notes written beside the canvas
+
+- [x] 106. Canvas round. "Organize…" (toolbar, and the new canvas menu on a right-click) opens `OrganizeDialog`: by type (a grid section per kind, repos with their code excerpts beside them, from the top-left of the content) or by proximity (islands of blocks within 60/120/240 px of each other are tidied by type around their own centre and pushed apart if they would overlap; loose blocks are collected into one area beside them), with a before/after preview and a summary, applied as one undo step (`packages/shared/src/canvas/organize.ts`, unit-tested). Every canvas action is one named undo step on the canvas's `Y.UndoManager` (move, resize, add, upload — whose finished file is folded into the step that made the block —, delete, group, ungroup, rename, link preview, note drag-in/out, organize, pin); the toolbar has Undo / Redo with the step's name ("Undo move"), and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y; text typed in a note is the note editor's own Undo while the caret is in it. Blocks can be pinned (block and selection bar, `PINNED` marker; `pinned` on the block); the chat's Context line and Create spec name them. A note is no longer edited on the canvas: a click selects it, a double-click, Enter or "Edit" opens it in a resizable pane beside the live canvas (width remembered, the explorer has its own), full screen below 900 px. The selection bar is an overlay beside or above the tools and never moves them
+
+## Phase 27 — Files on the canvas show what is in them; nothing typed before the runner went is lost
+
+- [x] 107. Files round. A file block shows a preview sized to the block and whole in the expanded view (double-click or Enter opens it, Download is there): Markdown rendered by the chat's renderer (raw HTML escaped, no images fetched), plain text, code highlighted with line numbers (HTML, XML, SVG, Svelte and Vue are code, never rendered; more grammars in `highlight.ts`), images, `<video controls>`, `<audio controls>`, and PDFs in the browser's own viewer from a blob of the bytes (the API's `Content-Security-Policy: sandbox` keeps the viewer from running on the file URL itself), anything else the plain card (`FilePreviewBlock`, `FilePreview`; `apps/web/src/lib/files/preview*.ts`). Text is read when the block is near the screen, at most 64 KB ("… truncated"), binary bytes are told apart, a file is read again on `fs.changed`, and a preview that was read stays when the runner goes. "Take into workspace" on a project's canvas moves the files of blocks made there (image and file blocks, note attachments and references) into the same folder of the workspace with `fs/transfer`, skips those of linked blocks, points the blocks at where the files went and links the project's blocks back from the workspace; the dialog says what moves and what is skipped. Copying or moving into the workspace (the file menu, "Take files into the workspace…") also puts the files on the workspace canvas ("Add to the workspace canvas", on unless turned off). A sidebar row is dragged onto the canvas with pointer events (a chip follows the pointer, the canvas lights up, a long press starts it on touch, Escape cancels; the drop goes through `host.dropFile`). The canvas no longer throws its document away when the runner goes or comes back: edits it made stay and are offered to the server again (`DocProvider.resync`), a copy that is read again takes over unsent edits when the two share their history; Save says why it cannot while the runner is away and the footer counts "N changes waiting for the runner"; `doc.offline` shows "Applied N changes made while the runner was away" with Undo (the history revert to `restoreSha`). Journeys: `e2e/files.test.ts`, `e2e/offline-edits.test.ts`
+
+## Phase 28 — Agents that say what they cannot do, and a workspace that goes on after Done
+
+- [x] 108. Chat and project round. An agent reply can end with a ```` ```json chat-actions ```` block (`meta.actions`, `ChatMessage.actions`): a `feedback` action is a "Suggest this to the Yard team" form under the reply, title and details pre-filled and editable, sent to `POST /v1/feedback` with the message's id, then "Sent — thank you" (the message's `feedbackSent`, so after a reload too); a `connect` action leads to where it is set up (agents right in the chat, Account → GitHub, Org settings → Storage, Runners) and says "Connected ✓" once it is (an agent signed in, the GitHub connection usable, storage usable, the runner online); an `integration` Yard has no page for is "Not available yet" with "Suggest it". A message refused with `agent_not_connected` shows "Connect an agent to chat" in the feed: Claude Code, Codex, Cursor (the sign-in of Account → Agents in a dialog) and "Use an API key"; the message stays in the composer, the chat switches to the agent just connected and asks before sending it (`ChatActionCard`, `apps/web/src/lib/chat/chat-actions.svelte.ts`). A finished project still starts the next one: "Start a new project…" under its done bar (the Create spec dialog with the blocks it linked from the workspace), "Create spec →" on its canvas, and "+ New" beside Projects in the sidebar. The Close project confirm is two sentences (archived, reopenable from Closed; its files, canvas and chat are not in the workspace until then) and one line only when the agent is working, work is not on GitHub yet, or branches are there. Journeys: `e2e/chat.test.ts`, `e2e/spec-flow.test.ts`
+
+## Phase 29 — The server side of that round: held edits, `~/workspace`, the `yard` CLI
+
+- [x] 109. API and runner round. Canvas writes that reach the API while the runner is away, or that `doc.apply` refuses, are kept in `doc_pending` instead of dropped; when the runner is back the API saves a history commit ("Before changes made while the runner was away"), brings the replica up to date, applies what was held and sends `doc.offline { docId, applied, restoreSha }`. On load the runner no longer counts a note's cached title as a change to its metadata file, so a held move is not undone by a rewrite. Pinned blocks are in every chat's and every new project's context (`chat/context.ts`, `containers.ts`); a link to a block a project no longer has is pruned when its canvas changes. Two-step sign-in: `auth/totp.ts` (RFC 6238, tested against its vectors, hashed recovery codes), `v1/two-factor.ts` (authenticator, passkeys through `@simplewebauthn/server`, a challenge after the password). `POST /v1/feedback` records a suggestion, marks the message and forwards it to `FEEDBACK_WEBHOOK_URL`; `GET /v1/admin/feedback` lists them. `POST /v1/workspaces/{ws}/unarchive` moves the runner's newest local archive copy back, or restores from the bucket; `GET /v1/orgs/{org}/usage` adds up every workspace and container. A GitHub token the API can no longer decrypt is `usable: false` and a 412 `github_reconnect`. A box's `$HOME` is `~/.yard/userhome` on the host (dotfiles, caches; not synced, not listed) and the workspace is mounted at `~/workspace`, where shells and agents start (`BOX_LAYOUT` 4, so boxes are recreated). The runner executable is now the `yard` CLI: `yard runner up|setup|enroll|start|service|doctor|status`, `yard update`, `yard version`; `yard login` and `yard workspace` say they are not there yet; the archives are `yard-<os>-<arch>` with a `yard-runner` link, and the old top-level commands still work. Tests: `apps/api/src/v1/two-factor.test.ts`, `orgs.test.ts`, `apps/runner/src/workspace.test.ts` ("edits made while the runner is away", "recovering an archived workspace"), `agents.test.ts`, `box/docker.test.ts`
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |
@@ -220,6 +240,29 @@ manual check still open (listed at the bottom), `[ ]` not started.
 | Luma integration | — | out of scope |
 
 ## Needs a manual check
+
+- **The `~/workspace` box layout and the `yard` CLI on real machines (109).**
+  Update a Docker runner to 0.5.0 and check that its boxes are recreated, a
+  terminal opens in `~/workspace`, `ls ~` shows only `workspace` and the
+  dotfiles, and the workspace's files and history are untouched. Install a
+  runner with the one-line installer on Linux and macOS (`yard` on the PATH,
+  `yard-runner` linked to it, the service runs `yard runner start`) and with
+  the compose file. Verified instead: the `docker run` arguments in
+  `box/docker.test.ts`, the process driver in the runner's tests, and the
+  archive contents from `scripts/build-runner.ts`.
+
+- **Dragging files from the sidebar, and PDF previews, in real browsers (107).**
+  Drag a row of the sidebar's Files onto the canvas in Firefox, Safari and on
+  a phone (long press, then drag; the sidebar closes on a narrow screen), and
+  open a PDF block in Chrome, Firefox and Safari. Verified instead: the drag
+  with Playwright's mouse in headless Chromium, and that the PDF block's
+  viewer frame gets a `blob:` URL (headless Chromium has no PDF viewer).
+
+- **Passkeys and authenticator apps on real devices (105).** Add a passkey
+  with Touch ID / Windows Hello / a phone, and set up the authenticator app
+  by scanning the QR code with a real app (1Password, Google Authenticator).
+  Verified instead: both with Chromium's virtual authenticator and codes
+  computed by the test as an app would.
 
 These could not be exercised in the development environment (no Docker, no
 root, no real bucket). Each lists what was verified instead.
@@ -313,8 +356,8 @@ root, no real bucket). Each lists what was verified instead.
   Docker daemon to try them on. Run the commands at the top of
   `docs/deploy.md` on a host with Docker and check that sign-up works
   through your TLS proxy.
-- **History remote (71).** With a GitHub repository as the organization's
-  "workspace history remote" and the App installed on its owner, save a
+- **History remote (71, 105).** With a GitHub repository as a workspace's
+  history remote (Workspace settings → General) and the App installed on its owner, save a
   canvas and look for the `yard/<workspace>` branch. Verified instead:
   the push to a local bare repository, and the URL rules.
 - **Limits, usage and processes on a Docker runner (step above).** Set a

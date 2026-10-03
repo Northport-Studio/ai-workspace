@@ -47,7 +47,8 @@
 	$effect(() => {
 		const me = github.me;
 		if (!me) return;
-		untrack(() => (me.connected ? void repos.loadAvailable() : repos.markUnconnected()));
+		// A connection whose token cannot be read any more lists nothing either: it is renewed first.
+		untrack(() => (me.connected && me.usable !== false ? void repos.loadAvailable() : repos.markUnconnected()));
 	});
 
 	let removingInstallation = $state<GithubInstallation | null>(null);
@@ -68,8 +69,12 @@
 		if (await github.removeInstallation(installation.id)) {
 			removingInstallation = null;
 			toasts.show(`Removed the installation on ${installation.accountLogin}`);
-			if (github.me?.connected) void repos.loadAvailable();
+			if (github.usable) void repos.loadAvailable();
 		} else toasts.show(github.error ?? "Could not remove the installation", "error");
+	}
+
+	async function reconnect() {
+		if (!(await github.connect(`/${org?.slug ?? ""}/settings/repositories`))) toasts.show(github.error ?? "Could not reach GitHub", "error");
 	}
 
 	async function connect(fullName: string) {
@@ -195,6 +200,15 @@
 		<p class="m-0 -mt-[6px] text-[13px] leading-[1.5] text-fg-3">Connect a repository your GitHub account can see, or create a new one.</p>
 		{#if !repos.availableLoaded}
 			{@render skeletonRows(2)}
+		{:else if repos.needsGithub && github.needsRenewal}
+			<div data-github-renew>
+				<EmptyState class="rounded-[12px]! p-[16px]! text-[13px]!" title="Your GitHub connection needs to be renewed">
+					Yard can no longer use the GitHub connection{github.me?.login ? ` of @${github.me.login}` : ""}, so it cannot list your repositories. {github.configured && github.me?.kind !== "pat" ? "Reconnect, and they show up here again." : "Save a new token above, and they show up here again."}
+					{#snippet action()}
+						{#if github.configured && github.me?.kind !== "pat"}<Button size="sm" loading={github.busy === "connect"} onclick={reconnect}>Reconnect</Button>{/if}
+					{/snippet}
+				</EmptyState>
+			</div>
 		{:else if repos.needsGithub}
 			<EmptyState class="rounded-[12px]! p-[16px]! text-[13px]!" title="Connect your GitHub account">
 				Yard lists the repositories you can see on GitHub. Connect your account above, and they show up here.

@@ -22,8 +22,9 @@
 	let tokenError = $state<string | null>(null);
 	let confirming = $state(false);
 
-	// Without a GitHub App a token is the only way in, so the field is simply there.
-	const showToken = $derived(!me?.connected && (tokenOpen || !github.configured));
+	const renew = $derived(github.needsRenewal);
+	// Without a GitHub App a token is the only way in, so the field is simply there. A connection that needs renewing is renewed the same way.
+	const showToken = $derived(renew ? tokenOpen : !me?.connected && (tokenOpen || !github.configured));
 
 	async function connect() {
 		onleave?.();
@@ -59,11 +60,19 @@
 	name={me?.name}
 	login={me?.login}
 	kind={githubKindLabel(me)}
+	warning={renew ? "Your GitHub connection needs to be renewed. Yard can no longer use it: connect again to keep pushing and opening pull requests as you." : undefined}
 	loading={!me && !github.error}
 	hint={github.configured ? "Connect your account, or paste a personal access token." : "Paste a personal access token to connect."}
 >
 	{#snippet actions()}
-		{#if me?.connected}
+		{#if renew}
+			{#if github.configured && me?.kind !== "pat"}
+				<Button size="sm" loading={github.busy === "connect"} onclick={connect}>Reconnect</Button>
+			{:else if !tokenOpen}
+				<Button size="sm" onclick={() => (tokenOpen = true)}>Reconnect</Button>
+			{/if}
+			<Button variant="ghost" size="sm" onclick={() => (confirming = true)}>Disconnect</Button>
+		{:else if me?.connected}
 			<Button variant="ghost" size="sm" onclick={() => (confirming = true)}>Disconnect</Button>
 		{:else if github.configured}
 			<Button size="sm" loading={github.busy === "connect"} onclick={connect}>Connect GitHub</Button>
@@ -87,7 +96,7 @@
 					onenter={saveToken}
 				/>
 				<Button size="sm" class="h-[38px]" loading={github.busy === "token"} disabled={!token.trim()} onclick={saveToken}>Save token</Button>
-				{#if github.configured}<Button variant="ghost" size="sm" class="h-[38px]" onclick={() => ((tokenOpen = false), (token = ""), (tokenError = null))}>Cancel</Button>{/if}
+				{#if github.configured || renew}<Button variant="ghost" size="sm" class="h-[38px]" onclick={() => ((tokenOpen = false), (token = ""), (tokenError = null))}>Cancel</Button>{/if}
 			</div>
 			<span class="text-[12px] leading-[1.5] text-fg-5">A fine-grained or classic token that can read and write the repositories' contents and pull requests. It is stored encrypted and used only for your own actions.</span>
 		</div>

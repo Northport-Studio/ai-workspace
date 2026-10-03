@@ -8,7 +8,14 @@ import { normalizeUrl, type CanvasState } from "./canvas.svelte.ts";
 import { rectFromPoints, intersects, type Point, type Rect, type Viewport } from "./geometry.ts";
 
 /** The grouping key as this machine writes it. */
-export const GROUP_KEYS = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘G" : "Ctrl G";
+const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+export const GROUP_KEYS = MAC ? "⌘G" : "Ctrl G";
+/** Undo and Redo as this machine writes them, for the toolbar's tooltips. */
+export const UNDO_KEYS = MAC ? "⌘Z" : "Ctrl Z";
+export const REDO_KEYS = MAC ? "⇧⌘Z" : "Ctrl Shift Z";
+
+/** The expanded block's pane beside the canvas (inside the canvas root): it has its own keys and its own drops. */
+export const EXPAND_PANE = "[data-expand-pane]";
 
 /** Pointer travel before a press becomes a drag. */
 const DRAG_THRESHOLD = 4;
@@ -27,7 +34,7 @@ const PROJECT_DROP_OVER = "data-project-drop-over";
 type Gesture =
 	| { kind: "pan"; pointerId: number; start: Point; origin: Point; moved: boolean }
 	| { kind: "marquee"; pointerId: number; start: Point; base: ReadonlySet<string>; moved: boolean }
-	| { kind: "drag"; pointerId: number; start: Point; blockId: string; ids: string[]; wasSingle: boolean; shift: boolean; fromControl: boolean; moved: boolean }
+	| { kind: "drag"; pointerId: number; start: Point; blockId: string; ids: string[]; shift: boolean; fromControl: boolean; moved: boolean }
 	/** A tile is being pulled out of a group. */
 	| { kind: "extract"; pointerId: number; start: Point; childId: string; moved: boolean }
 	| { kind: "pinch"; distance: number; middle: Point; viewport: Viewport };
@@ -186,18 +193,15 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 
 		if (!blockId) {
 			focusCanvas();
-			canvas.stopEditing();
 			if (!event.shiftKey) canvas.select([]);
 			begin({ kind: "marquee", pointerId: event.pointerId, start, base: canvas.selection, moved: false });
 			return;
 		}
 
-		const wasSingle = canvas.selection.size === 1 && canvas.selection.has(blockId);
-		if (canvas.editingId && canvas.editingId !== blockId) canvas.stopEditing();
 		if (event.shiftKey) canvas.toggle(blockId);
 		else if (!canvas.selection.has(blockId)) canvas.select([blockId]);
-		// Fields, text that is being edited and floating bars keep the press for themselves. Everything else
-		// on a block is a handle: its label row, its body, its buttons, and the frame of a note being edited.
+		// Fields and floating bars keep the press for themselves. Everything else on a block is a handle: its
+		// label row, its body (a note's text included: it is written in the pane beside the canvas), its buttons.
 		if (noDrag) return;
 		const childId = target?.closest<HTMLElement>("[data-child]")?.dataset.child;
 		if (childId) {
@@ -208,10 +212,19 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		if (!control) {
 			// The press is ours: no text selection, no browser drag of an image or a link, no focus left in a field.
 			event.preventDefault();
-			if (canvas.editingId !== blockId) focusCanvas();
+			focusCanvas();
 		}
 		const ids = canvas.selection.has(blockId) ? [...canvas.selection].filter((id) => !canvas.byId.get(id)?.parent) : [blockId];
-		begin({ kind: "drag", pointerId: event.pointerId, start, blockId, ids, wasSingle, shift: event.shiftKey, fromControl: control, moved: false });
+		begin({ kind: "drag", pointerId: event.pointerId, start, blockId, ids, shift: event.shiftKey, fromControl: control, moved: false });
+	}
+
+	/** A right-click on the canvas opens its menu (Organize…, Undo, Redo, Select all, Fit). Fields and links keep the browser's. */
+	function onContextMenu(event: MouseEvent) {
+		const target = event.target instanceof Element ? event.target : null;
+		if (target?.closest("input, textarea, a[href], [contenteditable='true']")) return;
+		event.preventDefault();
+		abort();
+		canvas.canvasMenu = local(event);
 	}
 
 	/** The browser's own drag (of a link, an image, selected text) would cancel the pointer mid-gesture. */
@@ -299,12 +312,10 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			if (g.moved) {
 				canvas.endDrag(true);
 				swallowClick();
-			} else if (!g.shift && !g.fromControl) {
-				// A plain click on a note that was already the only selection starts editing it;
-				// a plain click inside a multi-selection narrows it to that block.
-				if (g.wasSingle && canvas.byId.get(g.blockId)?.type === "note") {
-					if (canvas.editingId !== g.blockId) canvas.startEditing(g.blockId, { x: event.clientX, y: event.clientY });
-				} else if (canvas.selection.size > 1) canvas.select([g.blockId]);
+			} else if (!g.shift && !g.fromControl && canvas.selection.size > 1) {
+				// A plain click inside a multi-selection narrows it to that block. A click on a selected note only
+				// selects it: it is written in the pane a double-click (or Enter) opens.
+				canvas.select([g.blockId]);
 			}
 		}
 		end();
@@ -327,7 +338,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		const target = event.target instanceof Element ? event.target : null;
 		const frame = target?.closest<HTMLElement>("[data-bid]");
 		const id = frame?.dataset.bid;
-		if (!frame || !id || !(canvas.selection.has(id) || canvas.editingId === id)) return false;
+		if (!frame || !id || !canvas.selection.has(id)) return false;
 		const vertical = Math.abs(event.deltaY) >= Math.abs(event.deltaX);
 		for (let el: Element | null = target; el && el !== frame; el = el.parentElement) {
 			if (!(el instanceof HTMLElement)) continue;
@@ -360,9 +371,13 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	}
 	const onPointerLeave = () => canvas.pointerAt(null);
 
-	/** The canvas takes keys when focus is inside it or nowhere in particular. */
+	/**
+	 * The canvas takes keys when focus is inside it or nowhere in particular. Not while it is in the expanded
+	 * block's pane: the keys there are the pane's (its note's own Undo, its buttons).
+	 */
 	const hasFocus = () => {
 		const active = document.activeElement;
+		if (active?.closest(EXPAND_PANE)) return false;
 		return !active || active === document.body || root.contains(active);
 	};
 
@@ -373,13 +388,11 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			if (canvas.expandedId) {
 				canvas.collapse();
 				focusCanvas();
-			} else if (canvas.editingId) {
-				canvas.stopEditing();
-				focusCanvas();
 			} else if (hasFocus()) canvas.select([]);
 			return;
 		}
-		if (event.defaultPrevented || canvas.expandedId || isTyping(event.target) || !hasFocus()) return;
+		// The expanded block's pane sits beside the canvas: the canvas keeps its keys while focus is on the canvas.
+		if (event.defaultPrevented || isTyping(event.target) || !hasFocus()) return;
 		const mod = event.metaKey || event.ctrlKey;
 		const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
 		const step = event.shiftKey ? 10 : 1;
@@ -405,6 +418,12 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 				if (event.target instanceof HTMLButtonElement) return;
 				canvas.spaceHeld = true;
 				return done();
+			case "Enter": {
+				// The one selected block opens: a note in the pane to write in, a group, a picture, a repository.
+				const block = canvas.singleSelection;
+				if (!block || block.parent || event.target instanceof HTMLButtonElement) return;
+				return done(), block.type === "link" || block.type === "file" ? canvas.expand(block.id) : canvas.activate(block.id);
+			}
 			case "Delete":
 			case "Backspace":
 				if (canvas.selection.size === 0) return;
@@ -428,7 +447,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	};
 
 	function onPaste(event: ClipboardEvent) {
-		if (modalOpen() || canvas.expandedId || isTyping(document.activeElement) || !hasFocus()) return;
+		if (modalOpen() || isTyping(document.activeElement) || !hasFocus()) return;
 		if (canvas.readOnly) return canvas.refused();
 		const data = event.clipboardData;
 		if (!data) return;
@@ -459,8 +478,19 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	const carriesUrl = (event: DragEvent) => !ownDrag && !carriesFiles(event) && !carriesFileRow(event) && [...(event.dataTransfer?.types ?? [])].includes("text/uri-list");
 	/** Text fields and note editors take what is dropped on them themselves. */
 	const overEditable = (event: DragEvent) => event.target instanceof Element && !!event.target.closest("input, textarea, [contenteditable='true']");
+	/** The expanded block's pane: its editors take what they take; nothing dropped there lands on the canvas. */
+	const overPane = (event: DragEvent) => event.target instanceof Element && !!event.target.closest(EXPAND_PANE);
 
 	function onDragOver(event: DragEvent) {
+		if (overPane(event)) {
+			canvas.filesOver = false;
+			// Not the browser's either (it would open a dropped file in place of the app).
+			if (!overEditable(event) && !event.defaultPrevented) {
+				event.preventDefault();
+				if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+			}
+			return;
+		}
 		if (carriesUrl(event)) {
 			if (overEditable(event)) return;
 			event.preventDefault();
@@ -479,6 +509,11 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	}
 
 	function onDrop(event: DragEvent) {
+		if (overPane(event)) {
+			canvas.filesOver = false;
+			if (!overEditable(event)) event.preventDefault();
+			return;
+		}
 		if (carriesFileRow(event)) {
 			event.preventDefault();
 			canvas.filesOver = false;
@@ -510,6 +545,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	surface.addEventListener("pointerleave", onPointerLeave);
 	surface.addEventListener("wheel", onWheel, { passive: false });
 	surface.addEventListener("dragstart", onNativeDrag);
+	surface.addEventListener("contextmenu", onContextMenu);
 	root.addEventListener("dragenter", onDragOver);
 	root.addEventListener("dragover", onDragOver);
 	root.addEventListener("dragleave", onDragLeave);
@@ -531,6 +567,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			surface.removeEventListener("pointerleave", onPointerLeave);
 			surface.removeEventListener("wheel", onWheel);
 			surface.removeEventListener("dragstart", onNativeDrag);
+			surface.removeEventListener("contextmenu", onContextMenu);
 			root.removeEventListener("dragenter", onDragOver);
 			root.removeEventListener("dragover", onDragOver);
 			root.removeEventListener("dragleave", onDragLeave);

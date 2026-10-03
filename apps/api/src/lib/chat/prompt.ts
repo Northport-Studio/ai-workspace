@@ -32,6 +32,16 @@ const QUESTIONS = `If you cannot continue without information only a person can 
 
 "type" is "choice" (pick one), "multi" (pick several) or "text" (free text; no options). Ask only what you need, at most a few questions.`;
 
+const ACTIONS = `If you are asked for something you cannot do here — a capability Yard or this workspace does not have (for example generating video, or a service that is not connected) — say so in one or two sentences, do not pretend, and end your reply with a fenced block the chat turns into buttons:
+
+\`\`\`json chat-actions
+[{ "kind": "feedback", "title": "…", "summary": "…" }]
+\`\`\`
+
+- "feedback" lets the person send the request to the people who build Yard: a short "title" naming the capability and a "summary" of what they wanted and why.
+- "connect" offers to connect what is missing: { "kind": "connect", "target": "agent" | "github" | "storage" | "runner" | "integration", "label": "Connect GitHub", "integration": "luma" (only for "integration") }. Use it when the missing piece is a connection the person can make, e.g. GitHub for a private repository, storage for backups.
+Offer at most two actions, and only when they help.`;
+
 const RULES = `- Do not add Co-Authored-By trailers or any tool attribution to commits, pull requests or files.
 - Do not push, and do not open pull requests: people do that from Yard once they have reviewed the work.
 - Never print tokens, keys or the contents of credential files.
@@ -122,7 +132,7 @@ export function buildPrompt(input: PromptInput): string {
 	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
 	const context = contextSection(input.context, input.attachments, whole);
 	const history = historySection(input.history);
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS] : [head, layout, TOOLS];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, ACTIONS] : [head, layout, TOOLS, ACTIONS];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now

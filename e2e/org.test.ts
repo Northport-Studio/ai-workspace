@@ -1,0 +1,257 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Page } from "@playwright/test";
+import { type E2E, snapshotFailure, startE2E, until } from "./harness.ts";
+import { toast } from "./helpers.ts";
+
+/**
+ * Organization settings and pages around them: a workspace's own history remote, who may join (email domains),
+ * retention, the Usage tab, archived workspaces viewed read-only and recovered, the runners page following a runner
+ * live, and the account pages in the settings layout. The runner test goes last: it takes the runner away.
+ */
+let e2e: E2E;
+let org: string;
+const pages: Page[] = [];
+beforeAll(async () => {
+	e2e = await startE2E();
+	org = e2e.seeded.org.slug;
+}, 120_000);
+afterAll(() => e2e?.stop());
+
+const T = { timeout: 15_000 };
+const PASSWORD = "a long enough password";
+
+async function open(who: "alex" | "hannah" | "sam" | null, path: string, viewport?: { width: number; height: number }): Promise<Page> {
+	const page = await e2e.open(who, path, viewport);
+	pages.push(page);
+	return page;
+}
+
+interface Ws {
+	id: string;
+	slug: string;
+	name: string;
+	status: string;
+	historyRemote: string | null;
+}
+
+/** A workspace on the live runner, set up, then archived. */
+async function archivedWorkspace(name: string): Promise<Ws> {
+	const created = await e2e.api<Ws>("alex", "/v1/orgs/:org/workspaces", { json: { name, runnerId: e2e.seeded.runners.online.id } });
+	await until(`${name} to be set up`, () => e2e.api<Ws>("alex", `/v1/workspaces/${created.id}`), (w) => w.status === "ready", 60_000);
+	return e2e.api<Ws>("alex", `/v1/workspaces/${created.id}/archive`, { method: "POST" });
+}
+
+/** A new person, signed up through the API; the cookie for a browser context. */
+async function signUp(email: string, name: string): Promise<string> {
+	const res = await fetch(`${e2e.apiUrl}/v1/auth/signup`, { method: "POST", headers: { origin: e2e.baseUrl, "content-type": "application/json" }, body: JSON.stringify({ email, name, password: PASSWORD }) });
+	if (!res.ok) throw new Error(`signup ${res.status} ${await res.text()}`);
+	return res.headers.get("set-cookie")!.split(";")[0]!;
+}
+
+describe("organization", () => {
+	test("a workspace pushes its history to a remote of its own, set in its General settings", async () => {
+		const ws = e2e.seeded.workspace!;
+		const page = await open("alex", `/:org/w/:workspace?settings=general`);
+		try {
+			const field = page.locator("[data-dialog='workspace-settings'] input[name='history-remote']");
+			await field.waitFor(T);
+			// Something that is not an https remote is refused before it is sent.
+			await field.fill("ssh://git@github.com/northport/history.git");
+			await field.blur();
+			await page.waitForSelector("[data-history-remote] >> text=Use an https:// address", T);
+			await field.fill("github.com/northport/asset-history.git");
+			await page.click("[data-dialog='workspace-settings'] button:has-text('Save')");
+			await until("the remote to be saved", () => e2e.api<Ws>("alex", `/v1/workspaces/${ws.id}`), (w) => w.historyRemote === "https://github.com/northport/asset-history.git");
+			// It belongs to this workspace only: the organization's storage settings no longer have one.
+			const storage = await open("alex", "/:org/settings/storage");
+			await storage.waitForSelector("[data-history-remote-note]", T);
+			expect(await storage.locator("input[placeholder*='yard-history']").count()).toBe(0);
+			await e2e.api("alex", `/v1/workspaces/${ws.id}`, { method: "PATCH", json: { historyRemote: null } });
+		} catch (err) {
+			await snapshotFailure("org-history-remote", [page]);
+			throw err;
+		}
+	}, 90_000);
+
+	test("allowed email domains: an invite outside them is refused inline, and so is accepting one", async () => {
+		const page = await open("alex", "/:org/settings/members");
+		try {
+			await page.waitForSelector("[data-allowed-domains]", T);
+			await page.fill("input[name='allowed-domains-input']", "@Northport.dev");
+			await page.click("[data-allowed-domains] button:has-text('Add domain')");
+			await page.waitForSelector("[data-allowed-domains] [data-chip='northport.dev']", T);
+			await until("the domain to be saved", () => e2e.api<{ allowedEmailDomains: string[] }>("alex", "/v1/orgs/:org"), (o) => o.allowedEmailDomains.join() === "northport.dev");
+
+			// Inviting someone else: said before sending, and the API's refusal under the field.
+			await page.fill("input[name='invite-email']", "jo@gmail.com");
+			await page.waitForSelector("text=@gmail.com is not an allowed domain", T);
+			await page.click("form:has(input[name='invite-email']) button[type='submit']");
+			await page.waitForSelector("form:has(input[name='invite-email']) >> text=only accepts addresses at @northport.dev", T);
+
+			// A link made before still opens, but someone at another domain cannot use it.
+			const link = await e2e.api<{ url: string }>("alex", "/v1/orgs/:org/invites", { json: { role: "member" } });
+			const cookie = await signUp("lee@elsewhere.dev", "Lee Park");
+			const context = await e2e.browser.newContext({ viewport: { width: 1440, height: 900 } });
+			const [name, value] = cookie.split("=");
+			await context.addCookies([{ name: name!, value: value!, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" }]);
+			// Public pages ask for the session only in a browser that has signed in before.
+			await context.addInitScript(() => localStorage.setItem("yard:session", "1"));
+			const lee = await context.newPage();
+			pages.push(lee);
+			await lee.goto(`${e2e.baseUrl}${new URL(link.url).pathname}`);
+			await lee.getByRole("button", { name: "Join Northport" }).click();
+			await lee.waitForSelector("[data-invite-refused='domain'] >> text=lee@elsewhere.dev cannot join Northport", T);
+
+			// Taking the domain off lets anyone invited join again.
+			await page.click("[data-chip='northport.dev'] button[aria-label='Remove @northport.dev']");
+			await page.waitForSelector("[data-allowed-domains] >> text=Anyone you invite can join", T);
+			expect((await e2e.api<{ allowedEmailDomains: string[] }>("alex", "/v1/orgs/:org")).allowedEmailDomains).toEqual([]);
+		} catch (err) {
+			await snapshotFailure("org-domains", pages.slice(-2));
+			throw err;
+		} finally {
+			await e2e.api("alex", "/v1/orgs/:org", { method: "PATCH", json: { allowedEmailDomains: [] } }).catch(() => {});
+		}
+	}, 90_000);
+
+	test("retention can be set to 7 days", async () => {
+		const page = await open("alex", "/:org/settings/storage");
+		try {
+			await page.getByRole("combobox", { name: "Retention" }).click();
+			const labels = await page.getByRole("option").allInnerTexts();
+			expect(labels.map((l) => l.replace("✓", "").trim())).toEqual(["3 days", "7 days", "14 days", "30 days", "90 days", "1 year", "Forever"]);
+			await page.getByRole("option", { name: "7 days" }).click();
+			await toast(page, "Retention updated").waitFor(T);
+			expect((await e2e.api<{ retentionDays: number }>("alex", "/v1/orgs/:org")).retentionDays).toBe(7);
+		} catch (err) {
+			await snapshotFailure("org-retention", [page]);
+			throw err;
+		}
+	}, 60_000);
+
+	test("the Usage tab lists every container, with what the test runner can measure", async () => {
+		const page = await open("alex", "/:org/settings/usage");
+		try {
+			await page.waitForSelector("[data-page='settings-usage'] [data-usage-totals] [data-stat='Runners online']", T);
+			await page.waitForSelector(`[data-usage-table] tr[data-usage-container^='${e2e.seeded.workspace!.id}:']`, T);
+			// The test stack's runner works without containers: disk only, and the page says why.
+			await page.waitForSelector("[data-usage-unsupported]", T);
+			const href = await page.locator("[data-usage-table] a", { hasText: "Asset library" }).first().getAttribute("href");
+			expect(href).toBe(`/${org}/w/${e2e.seeded.workspace!.slug}?settings=resources`);
+			// Members do not see it.
+			const hannah = await open("hannah", "/:org/settings/usage");
+			await hannah.waitForSelector("text=Only admins can see what the organization's workspaces use", T);
+			expect(await hannah.locator("[data-settings-nav='usage']").count()).toBe(1);
+			const members = await open("hannah", "/:org/settings/members");
+			await members.waitForSelector("[data-page='settings-members']", T);
+			expect(await members.locator("[data-settings-nav='usage']").count()).toBe(0);
+		} catch (err) {
+			await snapshotFailure("org-usage", pages.slice(-3));
+			throw err;
+		}
+	}, 60_000);
+
+	test("an archived workspace opens read-only from its stored copy, and Recover brings it back", async () => {
+		const ws = await archivedWorkspace("Old notes");
+		const page = await open("alex", `/:org`);
+		try {
+			await page.click("button:has-text('ARCHIVED')");
+			const row = page.locator(`[data-archived='${ws.slug}']`);
+			await row.waitFor(T);
+
+			// The test stack has no bucket: without a stored copy the page says so and offers Recover only.
+			await row.getByRole("link", { name: "View" }).click();
+			await page.waitForSelector("[data-archived-view='empty'] >> text=Nothing to view", T);
+			expect(await page.locator("[data-panel='terminal'], [aria-label='Show chat'], [aria-label='Workspace settings']").count()).toBe(0);
+
+			// With a stored copy (served here in place of the bucket), the canvas shows, read-only.
+			const snapshot = {
+				version: 1,
+				docId: `ws:${ws.id}`,
+				updatedAt: new Date().toISOString(),
+				blocks: [{ id: "kept-link", type: "link", x: 200, y: 160, w: 280, title: "Kept from before", url: "https://example.com/kept" }],
+				notes: {},
+				spec: null,
+			};
+			await page.route(`**/v1/workspaces/${ws.id}/snapshot**`, (route) => route.fulfill({ json: { url: `${e2e.baseUrl}/__archived-snapshot.json`, lastSyncedAt: snapshot.updatedAt } }));
+			await page.route("**/__archived-snapshot.json", (route) => route.fulfill({ json: snapshot }));
+			await page.reload();
+			await page.waitForSelector("[data-archived-view='canvas'] [data-bid='kept-link']", T);
+			await page.waitForSelector("[data-archived-banner] >> text=Archived · read-only", T);
+			expect(await page.locator("[data-tool='block']").isDisabled()).toBe(true);
+			await page.unroute(`**/v1/workspaces/${ws.id}/snapshot**`);
+
+			// One runner is online, so Recover goes straight to it; the page follows the workspace to ready.
+			await page.click("[data-archived-banner] button:has-text('Recover')");
+			await page.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 60_000 });
+			expect((await e2e.api<Ws>("alex", `/v1/workspaces/${ws.id}`)).status).toBe("ready");
+		} catch (err) {
+			await snapshotFailure("org-archived-view", [page]);
+			throw err;
+		}
+	}, 150_000);
+
+	test("Recover on the workspaces list: the card follows the workspace back to ready", async () => {
+		const ws = await archivedWorkspace("Launch plan");
+		const page = await open("alex", `/:org`);
+		try {
+			await page.click("button:has-text('ARCHIVED')");
+			await page.locator(`[data-archived='${ws.slug}']`).getByRole("button", { name: "Recover" }).click();
+			await page.waitForSelector(`[data-workspace='${ws.slug}']`, T);
+			await page.waitForSelector(`[data-workspace='${ws.slug}'][data-status='ready']`, { timeout: 60_000 });
+			expect(await page.locator(`[data-archived='${ws.slug}']`).count()).toBe(0);
+		} catch (err) {
+			await snapshotFailure("org-archived-recover", [page]);
+			throw err;
+		}
+	}, 150_000);
+
+	test("Account has the settings layout: sections on the left, old links land on their section", async () => {
+		const page = await open("alex", "/account");
+		try {
+			await page.waitForSelector("[data-page='account'] [data-account-section='profile'] input[name='name']", T);
+			for (const id of ["profile", "security", "agents", "github"]) expect(await page.locator(`nav[aria-label='Account'] [data-settings-nav='${id}']`).count()).toBe(1);
+			await page.click("nav[aria-label='Account'] >> text=Security");
+			await page.waitForURL(/\/account\/security$/, T);
+			await page.waitForSelector("[data-account-section='security'] [data-totp]", T);
+			await page.goto(`${e2e.baseUrl}/account#agents`);
+			await page.waitForURL(/\/account\/agents$/, T);
+			await page.waitForSelector("[data-account-section='agents'] [data-agent-list]", T);
+			await page.goto(`${e2e.baseUrl}/account#github`);
+			await page.waitForURL(/\/account\/github$/, T);
+			await page.waitForSelector("[data-account-section='github'] >> text=@alexkim", T);
+		} catch (err) {
+			await snapshotFailure("org-account-layout", [page]);
+			throw err;
+		}
+	}, 60_000);
+
+	test("the runners page follows a runner going offline and coming back, without a reload", async () => {
+		const page = await open("alex", "/:org/runners");
+		const row = page.locator("[data-runner='northport-gpu-01']");
+		const state = (online: boolean) => page.locator(`[data-runner='northport-gpu-01'][data-online='${online}']`);
+		try {
+			await state(true).waitFor(T);
+			await page.evaluate(() => ((window as unknown as { __kept: boolean }).__kept = true));
+			const started = Date.now();
+			await e2e.stack.runner.stop();
+			await state(false).waitFor(T);
+			// The event, not the five-second poll.
+			expect(Date.now() - started).toBeLessThan(4500);
+			await row.locator("[data-runner-seen]").waitFor(T);
+			await e2e.stack.runner.start();
+			await state(true).waitFor({ timeout: 30_000 });
+			expect(await page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept)).toBe(true);
+		} catch (err) {
+			await snapshotFailure("org-runners-live", [page]);
+			throw err;
+		} finally {
+			await e2e.stack.runner.start().catch(() => {});
+		}
+	}, 90_000);
+});
+
+test("none of these pages logged an error", () => {
+	// 4xx answers the pages handle on purpose (a refused invite) are logged by the browser as failed resources.
+	expect(e2e.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+});

@@ -33,6 +33,7 @@ export const Workspace = z
 		useGpu: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
 		limits: WorkspaceLimits,
+		historyRemote: z.string().nullable(),
 		blockCount: z.number().int(),
 		repoCount: z.number().int(),
 		containerCount: z.number().int(),
@@ -66,6 +67,8 @@ export const UpdateWorkspaceBody = z
 		useGpu: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
 		limits: WorkspaceLimits,
+		/** Push every canvas commit of this workspace to this https git remote; null turns it off. */
+		historyRemote: z.string().trim().max(300).nullable(),
 	})
 	.partial()
 	.meta({ id: "UpdateWorkspaceBody" });
@@ -149,6 +152,26 @@ export const WorkspaceUsage = z
 	})
 	.meta({ id: "WorkspaceUsage" });
 export type WorkspaceUsage = z.infer<typeof WorkspaceUsage>;
+
+export const UnarchiveBody = z.object({ runnerId: z.string().optional() }).meta({ id: "UnarchiveBody" });
+
+/** Everything an organization's workspaces use, from the runners that are online. */
+export const OrgUsage = z
+	.object({
+		measuredAt: z.string(),
+		totals: z.object({ runnersOnline: z.number().int(), containersRunning: z.number().int(), cpuPercent: z.number(), memBytes: z.number(), diskBytes: z.number() }),
+		workspaces: z.array(
+			z.object({
+				id: z.string(),
+				name: z.string(),
+				slug: z.string(),
+				runner: z.object({ id: z.string(), name: z.string(), online: z.boolean() }).nullable(),
+				usage: WorkspaceUsage.nullable(),
+				error: z.string().nullable(),
+			}),
+		),
+	})
+	.meta({ id: "OrgUsage" });
 
 export const ProcessList = z
 	.object({

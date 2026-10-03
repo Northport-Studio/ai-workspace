@@ -39,4 +39,4 @@ services:
           chmod 755 /usr/local/lib/docker/cli-plugins/docker-buildx
         fi
         curl -fsSL "$$RUNNER_API_URL/install.sh" | sh -s -- --dir /usr/local/bin
-        exec yard-runner up
+        exec yard runner up
