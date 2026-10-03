@@ -38,4 +38,5 @@ export const covers = [
 	"SidebarWorkspaceRow",
 	"UserBadge",
 	"WorkspaceCard",
+	"FilePeek",
 ];

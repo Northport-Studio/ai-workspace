@@ -5,7 +5,7 @@
  * of text means is decided in `file-refs.ts`.
  */
 import { api, unwrap } from "#lib/api.ts";
-import { eventTouches, rootKey, rootQuery, type CodeRoot } from "#lib/code/roots.ts";
+import { eventTouches, fileTarget, rootKey, rootQuery, type CodeRoot } from "#lib/code/roots.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { FileIndex, type FileTarget } from "./file-refs.ts";
 
@@ -157,4 +157,19 @@ export function fileHref(base: string, container: string | null, target: FileTar
 	query.set("path", target.path);
 	if (target.line) query.set("line", String(target.line));
 	return `${base}${container ? `/c/${container}` : "/files"}?${query}`;
+}
+
+/** The file a link made by `fileHref` opens, or null for any other address. */
+export function linkTarget(href: string): FileTarget | null {
+	let url: URL;
+	try {
+		url = new URL(href, location.origin);
+	} catch {
+		return null;
+	}
+	if (url.origin !== location.origin) return null;
+	const target = fileTarget(url.searchParams);
+	if (!target || target.dir) return null;
+	const root = url.searchParams.get("root") ?? "";
+	return target.line ? { root, path: target.path, line: target.line } : { root, path: target.path };
 }

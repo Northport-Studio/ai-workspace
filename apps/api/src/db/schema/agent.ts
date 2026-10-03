@@ -35,6 +35,29 @@ export const agentAccount = pgTable(
 	(t) => [index("agent_account_user_idx").on(t.userId)],
 );
 
+/**
+ * One person's agent account pinned to a workspace. A pinned account runs only
+ * in the workspaces it is pinned to, and there it is the one its provider's
+ * turns use. At most one per provider per workspace per person.
+ */
+export const agentAccountWorkspace = pgTable(
+	"agent_account_workspace",
+	{
+		accountId: text("account_id")
+			.notNull()
+			.references(() => agentAccount.id, { onDelete: "cascade" }),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		provider: text("provider", { enum: PROVIDERS }).notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [primaryKey({ columns: [t.accountId, t.workspaceId] }), unique("agent_account_workspace_provider").on(t.userId, t.workspaceId, t.provider)],
+);
+
 export const container = pgTable(
 	"container",
 	{

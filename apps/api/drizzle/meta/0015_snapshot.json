@@ -1,5 +1,5 @@
 {
-  "id": "d545c076-ef0d-4aaa-92a6-57a251db8f1a",
+  "id": "cd95229a-f984-412b-9847-cd37201eaa7e",
   "prevId": "4e3b0e97-1ea9-41fd-9bd3-87345c0d53cf",
   "version": "7",
   "dialect": "postgresql",
@@ -1091,19 +1091,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "owner_id": {
-          "name": "owner_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "others_can_edit": {
-          "name": "others_can_edit",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -1133,21 +1120,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "runner_owner_idx": {
-          "name": "runner_owner_idx",
-          "columns": [
-            {
-              "expression": "owner_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1157,19 +1129,6 @@
           "tableTo": "org",
           "columnsFrom": [
             "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "runner_owner_id_user_id_fk": {
-          "name": "runner_owner_id_user_id_fk",
-          "tableFrom": "runner",
-          "tableTo": "user",
-          "columnsFrom": [
-            "owner_id"
           ],
           "columnsTo": [
             "id"
@@ -2409,6 +2368,108 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.agent_account_workspace": {
+      "name": "agent_account_workspace",
+      "schema": "",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "agent_account_workspace_account_id_agent_account_id_fk": {
+          "name": "agent_account_workspace_account_id_agent_account_id_fk",
+          "tableFrom": "agent_account_workspace",
+          "tableTo": "agent_account",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "agent_account_workspace_workspace_id_workspace_id_fk": {
+          "name": "agent_account_workspace_workspace_id_workspace_id_fk",
+          "tableFrom": "agent_account_workspace",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "agent_account_workspace_user_id_user_id_fk": {
+          "name": "agent_account_workspace_user_id_user_id_fk",
+          "tableFrom": "agent_account_workspace",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "agent_account_workspace_account_id_workspace_id_pk": {
+          "name": "agent_account_workspace_account_id_workspace_id_pk",
+          "columns": [
+            "account_id",
+            "workspace_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "agent_account_workspace_provider": {
+          "name": "agent_account_workspace_provider",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "workspace_id",
+            "provider"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

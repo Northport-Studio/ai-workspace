@@ -1,7 +1,9 @@
+import type { SelectOption } from "@yard/shared/ui";
 import { WorkspaceStorageState } from "#lib/state/buckets.svelte.ts";
-import type { CatalogAgent } from "#lib/state/agent-accounts.svelte.ts";
+import { AgentAccountsState, type CatalogAgent } from "#lib/state/agent-accounts.svelte.ts";
 import { effortOptions, loadAgentCatalog, modelOptions, modelValue, pickModel, type AgentDefaults } from "#lib/state/agent-defaults.ts";
 import { errorText } from "#lib/state/nav.ts";
+import { toasts } from "#lib/state/toasts.svelte.ts";
 import type { WorkspaceDto, WorkspacePatch, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 /**
@@ -26,6 +28,9 @@ export class SettingsForm {
 	archiving = $state(false);
 	/** Which bucket the files are in, and moving them (org admins). */
 	readonly storage: WorkspaceStorageState;
+	/** The person's own agent accounts, for "Your account here". Pinning applies at once: it is not part of Save. */
+	readonly accounts = new AgentAccountsState();
+	pinning = $state(false);
 
 	constructor(private readonly session: WorkspaceSession) {
 		this.storage = new WorkspaceStorageState(() => session.workspace?.id ?? null);
@@ -36,6 +41,7 @@ export class SettingsForm {
 		this.useGpu = workspace.useGpu;
 		this.historyRemote = workspace.historyRemote ?? "";
 		this.agentDefaults = { defaultAgent: workspace.defaultAgent, defaultModel: workspace.defaultModel, defaultEffort: workspace.defaultEffort };
+		void this.accounts.load();
 		void loadAgentCatalog().then(
 			(agents) => (this.catalog = agents),
 			() => {},
@@ -60,6 +66,45 @@ export class SettingsForm {
 
 	pickEffort(value: string): void {
 		this.agentDefaults = { ...this.agentDefaults, defaultEffort: value || null };
+	}
+
+	/** Agents the person has an account of, so there is something to pin. */
+	get pinnableAgents(): CatalogAgent[] {
+		return this.accounts.catalog.filter((agent) => this.accounts.accounts.some((a) => a.provider === agent.provider && a.status !== "pending"));
+	}
+
+	/** "Default · <the account in use elsewhere>", then each of the person's accounts of that agent. */
+	accountChoices(provider: string): SelectOption[] {
+		const wsId = this.session.workspace!.id;
+		const fallback = this.accounts.activeFor(provider);
+		const options: SelectOption[] = [{ value: "", label: fallback ? `Default · ${fallback.label}` : "Default · none signed in" }];
+		for (const a of this.accounts.accounts) {
+			if (a.provider !== provider || a.status === "pending") continue;
+			const note = a.status === "expired" ? " (signed out)" : a.workspaces.some((w) => w.id !== wsId) ? " (pinned elsewhere too)" : "";
+			options.push({ value: a.id, label: `${a.label}${note}` });
+		}
+		return options;
+	}
+
+	pinnedValue(provider: string): string {
+		return this.accounts.pinnedIn(provider, this.session.workspace!.id)?.id ?? "";
+	}
+
+	/** Pins `accountId` here for its agent, or (empty) goes back to the default. Says how it went in a toast. */
+	async pinAccount(provider: string, accountId: string): Promise<void> {
+		const wsId = this.session.workspace!.id;
+		const current = this.accounts.pinnedIn(provider, wsId);
+		if (this.pinning || (current?.id ?? "") === accountId) return;
+		this.pinning = true;
+		const ok = accountId ? await this.accounts.pin(accountId, wsId) : await this.accounts.unpin(current!.id, wsId);
+		this.pinning = false;
+		const name = this.accounts.agentName(provider);
+		if (!ok) {
+			toasts.show(this.accounts.error ?? "Could not change the account", "error");
+			return;
+		}
+		const account = accountId ? this.accounts.accounts.find((a) => a.id === accountId) : null;
+		toasts.show(account ? `${name} runs as ${account.label} here` : `${name} uses your default account here`);
 	}
 
 	/** The history remote as it is sent: `github.com/acme/history` means https, as people paste it. Null for none. */

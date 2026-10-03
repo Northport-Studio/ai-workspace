@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
-import { newId, RequestError } from "@yard/shared";
+import { newId, notFound, RequestError } from "@yard/shared";
 import type { AgentAccount, AgentChoice, AgentLoginEvent, AgentLoginState, AgentProvider } from "@yard/shared/contract";
-import { and, desc, eq, inArray, or } from "drizzle-orm";
-import { agentAccount, org, orgMember, runner } from "../db/schema/index.ts";
+import { and, desc, eq, inArray, notExists, or } from "drizzle-orm";
+import { agentAccount, agentAccountWorkspace, org, orgMember, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import type { ApiKeyAuth } from "./api-keys.ts";
 import type { RunnerStreamHandle } from "./link-registry.ts";
+import { workspaceAccess } from "./workspace-scope.ts";
 
 export type AgentAccountRow = typeof agentAccount.$inferSelect;
 
@@ -28,13 +30,21 @@ const KEY_PREFIX = "key:";
 /** What a returned bundle says it follows (`agent.credentials`'s `from`). */
 export const bundleDigest = (bundle: string) => createHash("sha256").update(bundle).digest("hex");
 
-export const toAgentAccount = (row: AgentAccountRow): AgentAccount => ({
+/** A workspace an account is pinned to, as Account → Agents names it. */
+export interface AccountLink {
+	id: string;
+	name: string;
+	orgName: string;
+}
+
+export const toAgentAccount = (row: AgentAccountRow, links: AccountLink[] = []): AgentAccount => ({
 	id: row.id,
 	provider: row.provider,
 	label: row.label,
 	status: row.status,
 	auth: row.auth,
 	isActive: row.isActive,
+	workspaces: links,
 	lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
 	createdAt: row.createdAt.toISOString(),
 });
@@ -107,6 +117,41 @@ export class Agents {
 		return this.deps.db.select().from(agentAccount).where(eq(agentAccount.userId, userId)).orderBy(agentAccount.createdAt);
 	}
 
+	/** The workspaces each of this person's accounts is pinned to, by account id. */
+	async linksOf(userId: string): Promise<Map<string, AccountLink[]>> {
+		const rows = await this.deps.db
+			.select({ accountId: agentAccountWorkspace.accountId, id: workspace.id, name: workspace.name, orgName: org.name })
+			.from(agentAccountWorkspace)
+			.innerJoin(workspace, eq(workspace.id, agentAccountWorkspace.workspaceId))
+			.innerJoin(org, eq(org.id, workspace.orgId))
+			.where(eq(agentAccountWorkspace.userId, userId))
+			.orderBy(workspace.name);
+		const links = new Map<string, AccountLink[]>();
+		for (const { accountId, ...link } of rows) links.set(accountId, [...(links.get(accountId) ?? []), link]);
+		return links;
+	}
+
+	private async pinned(accountId: string): Promise<boolean> {
+		const [link] = await this.deps.db.select({ id: agentAccountWorkspace.accountId }).from(agentAccountWorkspace).where(eq(agentAccountWorkspace.accountId, accountId)).limit(1);
+		return !!link;
+	}
+
+	/**
+	 * When none of this person's unpinned, signed-in accounts of `provider` is the one in use, the one used last
+	 * becomes it. Pinned accounts never are: they run only in their workspaces.
+	 */
+	private async promoteNext(userId: string, provider: AgentProvider): Promise<void> {
+		const { db } = this.deps;
+		const unpinned = notExists(db.select({ id: agentAccountWorkspace.accountId }).from(agentAccountWorkspace).where(eq(agentAccountWorkspace.accountId, agentAccount.id)));
+		const candidates = await db
+			.select()
+			.from(agentAccount)
+			.where(and(eq(agentAccount.userId, userId), eq(agentAccount.provider, provider), eq(agentAccount.status, "active"), unpinned))
+			.orderBy(desc(agentAccount.lastUsedAt));
+		if (!candidates.length || candidates.some((a) => a.isActive)) return;
+		await db.update(agentAccount).set({ isActive: true }).where(eq(agentAccount.id, candidates[0]!.id));
+	}
+
 	/** An account, only if it belongs to this user. Someone else's id is a 404. */
 	async owned(userId: string, accountId: string): Promise<AgentAccountRow> {
 		const [row] = await this.deps.db.select().from(agentAccount).where(and(eq(agentAccount.id, accountId), eq(agentAccount.userId, userId)));
@@ -125,7 +170,8 @@ export class Agents {
 			.values({ userId, provider, label: label || (apiKey ? `${names[provider]} API key` : n ? `${names[provider]} ${n + 1}` : names[provider]), ...(apiKey ? { auth: "api_key" as const, status: "active" as const } : {}) })
 			.returning();
 		if (!apiKey) return row!;
-		// A key is ready at once: there is no sign-in. It becomes the one in use when the provider has none yet.
+		// A key is ready at once: there is no sign-in. It becomes the one in use when the provider has none yet
+		// (pinned accounts are never the one in use, so they do not count).
 		await this.deps.secrets.put("user", userId, secretName(row!.id), KEY_PREFIX + apiKey);
 		const inUse = existing.some((a) => a.provider === provider && a.isActive);
 		if (inUse) return row!;
@@ -136,6 +182,7 @@ export class Agents {
 	async setActive(userId: string, accountId: string): Promise<AgentAccountRow> {
 		const row = await this.owned(userId, accountId);
 		if (row.status !== "active") throw new RequestError(409, "agent_account_not_signed_in", "Sign this account in first.");
+		if (await this.pinned(row.id)) throw new RequestError(409, "agent_account_workspace_only", "This account is pinned to workspaces. Unpin it to use it everywhere.");
 		await this.deps.db.update(agentAccount).set({ isActive: false }).where(and(eq(agentAccount.userId, userId), eq(agentAccount.provider, row.provider)));
 		const [updated] = await this.deps.db.update(agentAccount).set({ isActive: true }).where(eq(agentAccount.id, row.id)).returning();
 		return updated!;
@@ -147,32 +194,55 @@ export class Agents {
 		await this.deps.secrets.delete("user", userId, secretName(row.id));
 		await this.deps.db.delete(agentAccount).where(eq(agentAccount.id, row.id));
 		// Another signed-in account of the same provider takes over.
-		if (row.isActive) {
-			const [next] = await this.deps.db
-				.select()
-				.from(agentAccount)
-				.where(and(eq(agentAccount.userId, userId), eq(agentAccount.provider, row.provider), eq(agentAccount.status, "active")));
-			if (next) await this.deps.db.update(agentAccount).set({ isActive: true }).where(eq(agentAccount.id, next.id));
-		}
+		if (row.isActive) await this.promoteNext(userId, row.provider);
+	}
+
+	/** Pins an account to a workspace the person can open. It replaces their other account of that provider there. */
+	async link(userId: string, accountId: string, workspaceId: string, key?: ApiKeyAuth): Promise<void> {
+		const { db } = this.deps;
+		const row = await this.owned(userId, accountId);
+		if (!(await workspaceAccess(db, userId, workspaceId, key))) throw notFound("workspace_not_found");
+		await db.transaction(async (tx) => {
+			await tx
+				.delete(agentAccountWorkspace)
+				.where(and(eq(agentAccountWorkspace.userId, userId), eq(agentAccountWorkspace.workspaceId, workspaceId), eq(agentAccountWorkspace.provider, row.provider)));
+			await tx.insert(agentAccountWorkspace).values({ accountId: row.id, workspaceId, userId, provider: row.provider });
+			if (row.isActive) await tx.update(agentAccount).set({ isActive: false }).where(eq(agentAccount.id, row.id));
+		});
+		if (row.isActive) await this.promoteNext(userId, row.provider);
+	}
+
+	/**
+	 * Unpins it. With no pins left it runs everywhere again, and becomes the one in use when its provider has none.
+	 * A workspace the person can no longer open can still be unpinned: the pin is theirs.
+	 */
+	async unlink(userId: string, accountId: string, workspaceId: string): Promise<void> {
+		const row = await this.owned(userId, accountId);
+		await this.deps.db.delete(agentAccountWorkspace).where(and(eq(agentAccountWorkspace.accountId, row.id), eq(agentAccountWorkspace.workspaceId, workspaceId)));
+		await this.promoteNext(userId, row.provider);
 	}
 
 	/**
 	 * Picks the agent for a turn: what was asked for, else the fallback (a
 	 * workspace or container default), else whichever account the person used
-	 * last. Throws 412 when they have nothing signed in.
+	 * last. In a workspace (`fallback.workspaceId`) an account pinned there is
+	 * the one its agent runs with; accounts pinned elsewhere are never used.
+	 * Throws 412 when they have nothing signed in.
 	 */
-	async resolve(userId: string, choice: AgentChoice, fallback: { provider?: string | null; model?: string | null; effort?: string | null } = {}): Promise<ResolvedAgent> {
+	async resolve(userId: string, choice: AgentChoice, fallback: { provider?: string | null; model?: string | null; effort?: string | null; workspaceId?: string | null } = {}): Promise<ResolvedAgent> {
 		const { db, env, secrets } = this.deps;
-		const signedIn = await db
-			.select()
-			.from(agentAccount)
-			.where(and(eq(agentAccount.userId, userId), eq(agentAccount.status, "active")))
-			.orderBy(desc(agentAccount.lastUsedAt));
-		// The account in use for each agent, or, when that one is not signed in (it expired, and another was signed in
-		// since), another of the same agent that is. The web shows the same one as connected.
-		const forProvider = (provider: string) => signedIn.find((a) => a.provider === provider && a.isActive) ?? signedIn.find((a) => a.provider === provider);
+		const all = await db.select().from(agentAccount).where(eq(agentAccount.userId, userId)).orderBy(desc(agentAccount.lastUsedAt));
+		const links = await db.select({ accountId: agentAccountWorkspace.accountId, workspaceId: agentAccountWorkspace.workspaceId }).from(agentAccountWorkspace).where(eq(agentAccountWorkspace.userId, userId));
+		const pinned = new Set(links.map((l) => l.accountId));
+		const here = new Set(links.filter((l) => !!fallback.workspaceId && l.workspaceId === fallback.workspaceId).map((l) => l.accountId));
+		const signedIn = all.filter((a) => a.status === "active" && !pinned.has(a.id));
+		// The account pinned to this workspace, whether or not it is signed in: falling back to another would bill
+		// someone else's account. Else the account in use for each agent, or, when that one is not signed in (it
+		// expired, and another was signed in since), another of the same agent that is. The web shows the same one as connected.
+		const forProvider = (provider: string) =>
+			all.find((a) => a.provider === provider && here.has(a.id)) ?? signedIn.find((a) => a.provider === provider && a.isActive) ?? signedIn.find((a) => a.provider === provider);
 		const wanted = choice.provider ?? ((fallback.provider as AgentProvider | null | undefined) || undefined);
-		const anyInUse = signedIn.find((a) => a.isActive) ?? signedIn[0];
+		const anyInUse = all.find((a) => here.has(a.id) && a.status === "active") ?? signedIn.find((a) => a.isActive) ?? signedIn[0];
 		const account = (wanted ? forProvider(wanted) : undefined) ?? (choice.provider ? undefined : anyInUse && forProvider(anyInUse.provider));
 		// The model and effort only carry over when they were chosen for the same CLI.
 		const sameAsFallback = !!account && account.provider === fallback.provider;
@@ -183,6 +253,8 @@ export class Agents {
 			if (env.YARD_ENABLE_FAKE_AGENT && (!wanted || wanted === "fake")) return { provider: "fake", model: null, effort: null, accountId: null, credentials: undefined };
 			throw new RequestError(412, "agent_not_connected", wanted ? "Sign in to that agent first (Account → Agents)." : "Connect an agent account first (Account → Agents).");
 		}
+		// Only a pinned account gets here signed out.
+		if (account.status !== "active") throw new RequestError(412, "agent_not_connected", `The ${account.label} account pinned to this workspace needs signing in again (Account → Agents).`);
 		const stored = await secrets.read("user", userId, secretName(account.id));
 		if (stored.state === "missing") {
 			// Shown as "needs signing in" in Account → Agents, rather than as an account that looks fine and never works.
@@ -196,20 +268,22 @@ export class Agents {
 		}
 		const credentials = stored.value;
 		// The one in use was not signed in: this one takes its place, so Account → Agents says what turns use.
-		if (!account.isActive) await this.setActive(userId, account.id).catch(() => {});
+		if (!account.isActive && !pinned.has(account.id)) await this.setActive(userId, account.id).catch(() => {});
 		const which = credentials.startsWith(KEY_PREFIX) ? { credentials: undefined, apiKey: credentials.slice(KEY_PREFIX.length) } : { credentials };
 		return { provider: account.provider, model: pick(choice.model, fallback.model), effort: pick(choice.effort, fallback.effort), accountId: account.id, ...which };
 	}
 
 	/** Which agent a turn uses when the sender does not say: the container's choice, else the workspace's, else the organization's. */
 	async defaultsFor(
-		ws: { orgId: string; defaultAgent: string | null; defaultModel: string | null; defaultEffort: string | null },
+		ws: { id: string; orgId: string; defaultAgent: string | null; defaultModel: string | null; defaultEffort: string | null },
 		ctr?: { provider: string | null; model: string | null; effort: string | null } | null,
-	): Promise<{ provider: string | null; model: string | null; effort: string | null }> {
-		if (ctr?.provider) return { provider: ctr.provider, model: ctr.model, effort: ctr.effort };
-		if (ws.defaultAgent) return { provider: ws.defaultAgent, model: ws.defaultModel, effort: ws.defaultEffort };
+	): Promise<{ provider: string | null; model: string | null; effort: string | null; workspaceId: string }> {
+		// The workspace goes along so `resolve` can pick the account pinned there.
+		const workspaceId = ws.id;
+		if (ctr?.provider) return { provider: ctr.provider, model: ctr.model, effort: ctr.effort, workspaceId };
+		if (ws.defaultAgent) return { provider: ws.defaultAgent, model: ws.defaultModel, effort: ws.defaultEffort, workspaceId };
 		const [o] = await this.deps.db.select({ provider: org.defaultAgent, model: org.defaultModel, effort: org.defaultEffort }).from(org).where(eq(org.id, ws.orgId));
-		return o ?? { provider: null, model: null, effort: null };
+		return { ...(o ?? { provider: null, model: null, effort: null }), workspaceId };
 	}
 
 	/** Runs `fn` after every earlier credential write of this account. */
@@ -469,7 +543,8 @@ export class Agents {
 				const { db } = this.deps;
 				await this.saveCredentials(session.userId, session.accountId, event.bundle);
 				const [row] = await db.update(agentAccount).set({ status: "active" }).where(eq(agentAccount.id, session.accountId)).returning();
-				if (row) {
+				// A pinned account runs only in its workspaces: it never becomes the one in use.
+				if (row && !(await this.pinned(row.id))) {
 					// It becomes the one in use unless another signed-in account of this agent already is. An account in use
 					// that is signed out does not keep that place: the one just signed in is what the person expects to run.
 					const [other] = await db

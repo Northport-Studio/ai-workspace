@@ -2,6 +2,7 @@
 	import {
 		AgentAccountRow,
 		FeedbackDialog,
+		FilePeek,
 		type FeedbackKind,
 		AgentAddPanel,
 		AgentLoginPanel,
@@ -60,6 +61,7 @@
 		type Question,
 		type QuestionAnswer,
 	} from "@yard/shared/ui";
+	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
 	const people = [
@@ -117,6 +119,14 @@
 	// Chat
 	const markdown = `<p>I added bulk select to <a href="#ChatMessage" data-file-link><code>AssetGrid.tsx</code></a> and wired it to <code>BulkActionBar</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
 	const media = `<p>The first mockups are on the canvas:</p><p><a href="#ChatMessage" data-file-link class="chat-media"><img src="/og.png" alt="Three weather moods" loading="lazy"></a></p><p>Each screen is also saved on its own in <a href="#ChatMessage" data-file-link><code>uploads/</code></a>.</p>`;
+	const peekLines = [
+		'<span class="hljs-keyword">export</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">BulkActionBar</span>(<span class="hljs-params">{ count, onclear }</span>) {',
+		'\t<span class="hljs-keyword">if</span> (count === <span class="hljs-number">0</span>) <span class="hljs-keyword">return</span> <span class="hljs-literal">null</span>;',
+		'\t<span class="hljs-keyword">return</span> (',
+		'\t\t&lt;<span class="hljs-title class_">Bar</span>&gt;{count} selected · &lt;<span class="hljs-title class_">Button</span> onClick={onclear}&gt;Clear&lt;/<span class="hljs-title class_">Button</span>&gt;&lt;/<span class="hljs-title class_">Bar</span>&gt;',
+		"\t);",
+		"}",
+	].map((html, i) => ({ n: 11 + i, html }));
 	const steps: ActivityStep[] = [
 		{ id: "s1", kind: "read", label: "Read spec.md", href: "#ChatActivity" },
 		{ id: "s2", kind: "search", label: "Searched", detail: "useSelection in northport/atlas" },
@@ -477,6 +487,15 @@
 		<ChatMessage role="log" time="09:15" text="agent stopped" />
 		<ChatMessage role="assistant" text="Looking at how AssetGrid.tsx tracks selection" streaming />
 		<ChatMessage role="assistant" html="<p>Range selection needs the last clicked index, so I am adding <code>anchorIndex</code></p>" streaming />
+	</div>
+</Demo>
+
+<Demo name="FilePeek" note="the preview a file link shows while the pointer rests on it: an excerpt around the linked line, loading, an image, an error">
+	<div class="flex flex-wrap items-start gap-[14px]">
+		<FilePeek inline anchor={null} name="BulkActionBar.tsx" location="~/atlas-bulk/atlas/apps/web/src/components/assets" meta="tsx · 48 lines · 1.6 KB" status="ready" lines={peekLines} mark={13} />
+		<FilePeek inline anchor={null} name="AssetGrid.tsx" location="~/atlas-bulk/atlas/apps/web/src/components/assets" status="loading" />
+		<FilePeek inline anchor={null} name="mood-board.png" location="~/uploads" meta="182 KB" status="binary" image="/og.png" />
+		<FilePeek inline anchor={null} name="release.md" location="~/notes" status="error" error="The runner is offline." />
 	</div>
 </Demo>
 
@@ -1054,11 +1073,14 @@
 	</div>
 </Demo>
 
-<Demo name="AgentAccountRow" note="signed in and active, signed in (second account), not signed in, expired; busy; on an API key, and a key the provider rejected" column>
+<Demo name="AgentAccountRow" note="signed in and active, signed in (second account), pinned to a workspace, not signed in, expired; busy; on an API key, and a key the provider rejected" column>
 	<div class="flex max-w-[640px] flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[2px]">
 		<AgentAccountRow agentName="Claude Code" label="Claude Code" status="active" active onsignin={() => (connectionEvent = "sign in again")} onremove={() => (connectionEvent = "remove")} />
 		<div class="border-t border-line-dim">
 			<AgentAccountRow agentName="Claude Code" label="Work account" status="active" onsignin={() => (connectionEvent = "sign in again")} onuse={() => (connectionEvent = "use this")} onremove={() => (connectionEvent = "remove")} />
+		</div>
+		<div class="border-t border-line-dim">
+			<AgentAccountRow agentName="Claude Code" label="Client account" status="active" pinnedTo={["Asset library · Northport"]} onsignin={() => (connectionEvent = "sign in again")} onremove={() => (connectionEvent = "remove")} />
 		</div>
 		<div class="border-t border-line-dim">
 			<AgentAccountRow agentName="Codex" status="pending" onsignin={() => (connectionEvent = "sign in")} onremove={() => (connectionEvent = "remove")} />
