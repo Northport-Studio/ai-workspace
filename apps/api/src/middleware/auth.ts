@@ -35,14 +35,11 @@ export function sessionLoader(deps: AppDeps): MiddlewareHandler<AppEnv> {
 	};
 }
 
-/** The signed-in user, or 401. Unverified accounts are refused when the instance requires verification. */
+/** The signed-in user, or 401. Unverified accounts are refused unless the route allows them. */
 export function requireAuth(c: Context<AppEnv>, options: { allowUnverified?: boolean } = {}): AuthContext {
 	const auth = c.get("auth");
 	if (!auth) throw new RequestError(401, "unauthorized", "Sign in to continue.");
-	const { env } = c.get("deps");
-	if (env.REQUIRE_EMAIL_VERIFICATION && !auth.user.emailVerifiedAt && !options.allowUnverified) {
-		throw new RequestError(403, "email_unverified", "Verify your email to continue.");
-	}
+	if (!auth.user.emailVerifiedAt && !options.allowUnverified) throw new RequestError(403, "email_unverified", "Verify your email to continue.");
 	return auth;
 }
 
