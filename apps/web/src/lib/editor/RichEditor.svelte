@@ -99,7 +99,7 @@
 	} from "@yard/shared/doc";
 	import type { DocProvider } from "@yard/shared/realtime";
 	import { cx, Icon, Popover, portal, ReferencePicker } from "@yard/shared/ui";
-	import { attachmentFor, attachmentViews, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
+	import { attachmentFor, attachmentViews, linkClicks, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
 	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
@@ -501,6 +501,7 @@
 						SlashKeys,
 						FilePaste,
 						attachmentViews(() => files, compact),
+						linkClicks(() => files),
 						referenceViews(
 							() => references,
 							() => files,
@@ -1492,6 +1493,20 @@
 		bottom: auto;
 		top: 100%;
 		border-radius: 0 4px 4px 4px;
+	}
+
+	/* A link that leaves Yard says so. Drawn in the link's own colour. */
+	:global(.paper-doc a[href^="http://"]::after),
+	:global(.paper-doc a[href^="https://"]::after) {
+		content: "";
+		display: inline-block;
+		width: 0.75em;
+		height: 0.75em;
+		margin-left: 0.2em;
+		vertical-align: -0.05em;
+		background-color: currentColor;
+		opacity: 0.7;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M10 14 21 3'/%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E") center / contain no-repeat;
 	}
 
 	/* The empty paragraph editing leaves after a list or code block is room to type, not content. */

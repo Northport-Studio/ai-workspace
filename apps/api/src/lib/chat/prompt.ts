@@ -53,6 +53,11 @@ const TOOLS = `# Seeing your work
 - \`yard-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(yard-display)\`.
 - Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.`;
 
+/** The first message in a workspace whose canvas is empty. */
+const FIRST = `# A new, empty workspace
+
+The canvas is empty and this is the first message. If the request is broad (an idea rather than a concrete task), do not produce anything yet: reply in two or three sentences on how you understood the idea, then ask what they want first with a chat-questions block. Always include a "multi" question on the output, with options such as "A concept note", "Visual mockups", "A clickable prototype", "A spec to build from" and "Research / references", plus the one or two open questions that most change the result (for example platform, audience or tone). Ask at most four questions. When the request is already concrete, just do it.`;
+
 const REFERENCES = `# References in spec.md
 
 spec.md points at things instead of copying them, with \`[[kind:target]](label)\`, alone on a line or inside a sentence. The label is only what the thing is called; the target is what to open:
@@ -99,6 +104,7 @@ ${repos}
 
 - Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec”.
 - Put new material in canvas/ as Markdown notes with a clear \`# Title\` first line.
+- In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
 ${RULES}`;
 }
 
@@ -188,6 +194,7 @@ ${QUESTIONS}`);
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
 	} else {
+		if (!input.context.lines.length && !input.history.length) parts.push(FIRST);
 		parts.push(`# What to do now\n\nAnswer the message below, using the listed context.\n\n${QUESTIONS}`);
 	}
 	if (context) parts.push(context);
