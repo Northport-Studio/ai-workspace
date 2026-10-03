@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
-	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, SettingRow, SettingsSection, TextField } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, SettingRow, SettingsSection, TextField, Toggle } from "@yard/shared/ui";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { type CreatedRunner, fileSize, releaseLabel, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
@@ -24,6 +24,16 @@
 	});
 
 	let registerOpen = $state(false);
+	/** What the dialog registers: a runner for the whole organization (admins), or a personal one only the person can use. */
+	let registerKind = $state<"org" | "personal">("personal");
+	const KIND_ITEMS = [
+		{ value: "personal", label: "Personal (only you)" },
+		{ value: "org", label: "Organization" },
+	];
+	const orgRunners = $derived(runners.runners.filter((r) => r.kind !== "personal"));
+	const personalRunners = $derived(runners.runners.filter((r) => r.kind === "personal"));
+	/** An organization's admins manage its runners; a person manages their own personal ones. */
+	const manages = (runner: Runner) => (runner.kind === "org" && org.isAdmin) || (runner.kind === "personal" && runner.mine);
 	let name = $state("");
 	let registering = $state(false);
 	let nameError = $state<string | null>(null);
@@ -69,6 +79,7 @@
 	const latest = $derived(runners.releases?.latest ?? null);
 
 	function openRegister() {
+		registerKind = org.isAdmin ? "org" : "personal";
 		name = "";
 		nameError = null;
 		created = null;
@@ -82,7 +93,7 @@
 			return;
 		}
 		registering = true;
-		created = await runners.register(value);
+		created = await runners.register(value, registerKind === "personal");
 		registering = false;
 		if (!created) nameError = runners.error;
 	}
@@ -153,6 +164,16 @@
 		else toasts.show(`${runner.name}'s address ${now?.error ? `did not answer: ${now.error}` : "did not answer"}`, "error");
 	}
 
+	let accessBusy = $state(false);
+
+	async function setOthersCanEdit(runner: Runner, value: boolean) {
+		accessBusy = true;
+		const ok = await runners.setOthersCanEdit(runner.id, value);
+		accessBusy = false;
+		if (!ok) return toasts.show(runners.error ?? "Could not change who can edit", "error");
+		toasts.show(value ? `Others can now edit workspaces on ${runner.name}` : `Others can only view workspaces on ${runner.name}`);
+	}
+
 	/** Which device decision is in flight, as `<runner id>:<action>`. */
 	let deviceBusy = $state<string | null>(null);
 	let confirmReset = $state(false);
@@ -197,51 +218,25 @@
 		description="Runners host workspace files, containers, worktrees and terminals. The API only brokers: auth, database, signed upload URLs. If a runner goes offline, its workspaces become read-only from persistent storage."
 	>
 		{#snippet action()}
-			{#if org.isAdmin}
-				<Button variant="outline" onclick={openRegister}>+ Register runner</Button>
-			{/if}
+			<Button variant="outline" onclick={openRegister}>+ Register runner</Button>
 		{/snippet}
 	</PageHeader>
 
 	{#if runners.loaded && runners.runners.length === 0}
 		<EmptyState size="page">
-			No runners yet. {org.isAdmin ? "Register one on a server or on your own PC to host this organization's workspaces." : "Ask an admin to register one."}
+			No runners yet. {org.isAdmin ? "Register one on a server or on your own PC to host this organization's workspaces." : "Register a personal runner on your own PC: only you can use it, in every organization you are in. For one the whole organization can use, ask an admin."}
 		</EmptyState>
 	{:else}
-		<div class="flex flex-col gap-[10px]" data-runner-list>
-			{#each runners.runners as runner (runner.id)}
-				<RunnerRow
-					name={runner.name}
-					kind={runner.kind}
-					spec={runnerSpec(runner)}
-					workspaces={runner.workspaceCount}
-					online={runner.online}
-					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
-					notice={org.isAdmin && runner.kind === "org" ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? undefined) : undefined}
-				>
-					{#snippet trailing()}
-						{#if org.isAdmin && runner.kind === "org"}
-							{#if runner.online && !runners.updating[runner.id] && runnerUpdateNotice(runner, latest?.version)}
-								<Button size="xs" loading={updateBusy === runner.id} onclick={() => update(runner)}>Update</Button>
-							{/if}
-							<Button variant="ghost" size="xs" onclick={() => openSettings(runner)}>Settings</Button>
-						{/if}
-					{/snippet}
-				</RunnerRow>
-				{#if org.isAdmin && runner.device?.change}
-					{@const change = runner.device.change}
-					<RunnerDeviceChange
-						runner={runner.name}
-						pinned={runner.device.hostname ? { hostname: runner.device.hostname, os: runner.device.os ?? "" } : null}
-						incoming={{ hostname: change.hostname, os: change.os, ip: change.ip, since: relativeTime(change.firstSeenAt, now) }}
-						waiting={change.waiting}
-						busy={deviceBusy?.startsWith(`${runner.id}:`) ? (deviceBusy.endsWith(":approve") ? "approve" : "reject") : null}
-						onapprove={() => decideDevice(runner, "approve")}
-						onreject={() => decideDevice(runner, "reject")}
-					/>
-				{/if}
-			{/each}
-		</div>
+		{#if orgRunners.length}{@render runnerList(orgRunners, "data-runner-list")}{/if}
+		{#if personalRunners.length}
+			<div class="mt-[8px] flex flex-col gap-[10px]" data-personal-runners>
+				<div class="flex flex-col gap-[2px]">
+					<h2 class="m-0 text-[13px] font-medium text-fg">Your personal runners</h2>
+					<p class="m-0 text-[12px] text-fg-4">Only you can put workspaces on these, in any organization you are in. Others can view what they host, and edit it only if you allow it in the runner's settings.</p>
+				</div>
+				{@render runnerList(personalRunners, "data-personal-list")}
+			</div>
+		{/if}
 	{/if}
 
 	{#if org.isAdmin && latest}
@@ -277,6 +272,45 @@
 	{/if}
 </div>
 
+{#snippet runnerList(list: Runner[], attr: string)}
+	<div class="flex flex-col gap-[10px]" {...{ [attr]: "" }}>
+			{#each list as runner (runner.id)}
+				<RunnerRow
+					name={runner.name}
+					kind={runner.kind}
+					owner={runner.kind === "personal" ? (runner.owner?.name ?? undefined) : undefined}
+					spec={runnerSpec(runner)}
+					workspaces={runner.workspaceCount}
+					online={runner.online}
+					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
+					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? undefined) : undefined}
+				>
+					{#snippet trailing()}
+						{#if manages(runner)}
+							<!-- The app updates organization runners; a personal runner is updated on its machine with yard update. -->
+							{#if runner.kind === "org" && runner.online && !runners.updating[runner.id] && runnerUpdateNotice(runner, latest?.version)}
+								<Button size="xs" loading={updateBusy === runner.id} onclick={() => update(runner)}>Update</Button>
+							{/if}
+							<Button variant="ghost" size="xs" onclick={() => openSettings(runner)}>Settings</Button>
+						{/if}
+					{/snippet}
+				</RunnerRow>
+				{#if manages(runner) && runner.device?.change}
+					{@const change = runner.device.change}
+					<RunnerDeviceChange
+						runner={runner.name}
+						pinned={runner.device.hostname ? { hostname: runner.device.hostname, os: runner.device.os ?? "" } : null}
+						incoming={{ hostname: change.hostname, os: change.os, ip: change.ip, since: relativeTime(change.firstSeenAt, now) }}
+						waiting={change.waiting}
+						busy={deviceBusy?.startsWith(`${runner.id}:`) ? (deviceBusy.endsWith(":approve") ? "approve" : "reject") : null}
+						onapprove={() => decideDevice(runner, "approve")}
+						onreject={() => decideDevice(runner, "reject")}
+					/>
+				{/if}
+			{/each}
+		</div>
+{/snippet}
+
 {#snippet commandBlock(result: CreatedRunner)}
 	<div class="flex flex-col gap-[10px]" data-runner-command>
 		<div class="max-w-full overflow-x-auto"><Segmented items={PLATFORMS} value={platform} onchange={(v) => (platform = v as Platform)} label="How to run it" /></div>
@@ -300,6 +334,14 @@
 		{#if !created}
 			<DialogHeader title="Register runner" description="A runner is a machine with Docker that hosts workspaces: a server, a cloud VM or your own PC (macOS, Linux or Windows). It connects out to Yard; no inbound port is needed." />
 			<DialogBody>
+				{#if org.isAdmin}
+					<Segmented items={KIND_ITEMS} value={registerKind} onchange={(v) => (registerKind = v as "org" | "personal")} label="Who can use it" />
+				{/if}
+				<p class="m-0 text-[12.5px] leading-[1.5] text-fg-4" data-register-kind={registerKind}>
+					{registerKind === "personal"
+						? "Only you can put workspaces on it, in any organization you are in. Teammates can still open those workspaces while it is online, but only to view them unless you allow editing in its settings."
+						: "Anyone in this organization can put workspaces on it."}
+				</p>
 				<TextField label="Name" mono placeholder="northport-gpu-01" value={name} hint={nameHint} error={nameError} autofocus oninput={(v) => ((name = v), (nameError = null))} onenter={register} />
 			</DialogBody>
 			<DialogFooter>
@@ -337,10 +379,15 @@
 {#if settingsRunner}
 	<Modal label="Runner settings" width={600} onclose={() => !rotating && (settingsId = null)}>
 		{#if !rotated}
-			<DialogHeader title={settingsRunner.name} description="An organization runner. Its token connects the machine to Yard." />
+			<DialogHeader title={settingsRunner.name} description={settingsRunner.kind === "personal" ? "Your personal runner. Only you can put workspaces on it." : "An organization runner. Its token connects the machine to Yard."} />
 			<DialogBody>
 				<div class="flex flex-col gap-[10px]" data-runner-settings>
 					<SettingRow label="Status" description={runnerSpec(settingsRunner)} value={settingsRunner.online ? "online" : "offline"} />
+					{#if settingsRunner.kind === "personal"}
+						<SettingRow label="Let others edit" description="Off: everyone else can only view the workspaces on this runner, even organization admins. On: they can edit them, but never manage them. Agents and terminals they start run on your machine.">
+							<Toggle checked={settingsRunner.othersCanEdit} label="Let others edit workspaces on this runner" disabled={accessBusy} onchange={(v) => settingsRunner && setOthersCanEdit(settingsRunner, v)} />
+						</SettingRow>
+					{/if}
 					<SettingRow label="Machine" description={deviceLine(settingsRunner)} value={settingsRunner.device?.state === "pending" ? "another machine waits" : (settingsRunner.device?.state ?? undefined)}>
 						{#if settingsRunner.device?.state === "pinned"}
 							<Button variant="soft" size="sm" onclick={() => (confirmReset = true)}>Reset device</Button>

@@ -1,15 +1,15 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { randomToken, RequestError, sha256Hex } from "@yard/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, RotatedRunnerToken, Runner, RunnerUpdateStarted, SetRunnerDirectBody } from "@yard/shared/contract";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { CreatedRunner, CreateRunnerBody, Ok, RotatedRunnerToken, Runner, RunnerUpdateStarted, SetRunnerDirectBody, UpdatePersonalRunnerBody } from "@yard/shared/contract";
+import { and, eq, or } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { runner } from "../db/schema/index.ts";
+import { runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
 import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
-import { requireInstanceAdmin } from "../middleware/auth.ts";
+import { requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
 
 const tags = ["runners"];
 const OrgParam = z.object({ org: z.string() });
@@ -67,6 +67,25 @@ const deviceRoute = (action: "approve" | "reject" | "reset", official: boolean) 
 const setDirect = createRoute({ method: "put", path: "/orgs/{org}/runners/{id}/direct", tags, summary: "Give a pinned runner its own https address for terminals and downloads (org admins); checked at once", request: { params: DeviceParams, body: jsonBody(SetRunnerDirectBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const clearDirect = createRoute({ method: "delete", path: "/orgs/{org}/runners/{id}/direct", tags, summary: "Stop using the runner's own address (org admins)", request: { params: DeviceParams }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const verifyDirect = createRoute({ method: "post", path: "/orgs/{org}/runners/{id}/direct/verify", tags, summary: "Check now that the runner's address answers as this runner (org admins)", request: { params: DeviceParams }, responses: { 200: jsonRes(Runner), ...errorResponses } });
+
+const MeParam = z.object({ id: z.string() });
+const meList = createRoute({ method: "get", path: "/me/runners", tags, summary: "The caller's personal runners", responses: { 200: jsonRes(z.object({ runners: z.array(Runner) })), ...errorResponses } });
+const meCreate = createRoute({ method: "post", path: "/me/runners", tags, summary: "Register a personal runner: only the caller can put workspaces on it", request: { body: jsonBody(CreateRunnerBody) }, responses: { 200: jsonRes(CreatedRunner), ...errorResponses } });
+const meUpdate = createRoute({ method: "patch", path: "/me/runners/{id}", tags, summary: "Change whether others may edit the workspaces on a personal runner (they can always view them)", request: { params: MeParam, body: jsonBody(UpdatePersonalRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
+const meRemove = createRoute({ method: "delete", path: "/me/runners/{id}", tags, summary: "Remove a personal runner", request: { params: MeParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const meRotate = createRoute({ method: "post", path: "/me/runners/{id}/rotate-token", tags, summary: "Give a personal runner a new token; the old one stops working", request: { params: MeParam }, responses: { 200: jsonRes(RotatedRunnerToken), ...errorResponses } });
+const meDevice = (action: "approve" | "reject" | "reset") =>
+	createRoute({
+		method: "post",
+		path: `/me/runners/{id}/device/${action}`,
+		tags,
+		summary: action === "approve" ? "Pin the personal runner to the machine it connected from instead" : action === "reject" ? "Refuse the other machine; its connection is closed" : "Forget the runner's machine; the next connection is pinned on trust",
+		request: { params: MeParam },
+		responses: { 200: jsonRes(Runner), ...errorResponses },
+	});
+const meSetDirect = createRoute({ method: "put", path: "/me/runners/{id}/direct", tags, summary: "Give a pinned personal runner its own https address; checked at once", request: { params: MeParam, body: jsonBody(SetRunnerDirectBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
+const meClearDirect = createRoute({ method: "delete", path: "/me/runners/{id}/direct", tags, summary: "Stop using the personal runner's own address", request: { params: MeParam }, responses: { 200: jsonRes(Runner), ...errorResponses } });
+const meVerifyDirect = createRoute({ method: "post", path: "/me/runners/{id}/direct/verify", tags, summary: "Check now that the personal runner's address answers as this runner", request: { params: MeParam }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const createOfficial = createRoute({
 	method: "post",
 	path: "/admin/runners",
@@ -112,10 +131,11 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		};
 	};
 
-	const toRunner = async (row: RunnerRow, withDevice = true): Promise<z.infer<typeof Runner>> => ({
+	/** `viewerId` marks which personal runners are the caller's; `withDevice` is false for runners the caller does not manage. */
+	const toRunner = async (row: RunnerRow, withDevice = true, viewerId: string | null = null): Promise<z.infer<typeof Runner>> => ({
 		id: row.id,
 		name: row.name,
-		kind: row.scope === "org" ? "org" : row.tier === "pro" ? "official-pro" : "official",
+		kind: row.scope === "personal" ? "personal" : row.scope === "org" ? "org" : row.tier === "pro" ? "official-pro" : "official",
 		online: links.isOnline(row.id),
 		capabilities: links.capabilities(row.id) ?? row.capabilities ?? null,
 		version: row.version,
@@ -124,23 +144,26 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		createdAt: row.createdAt.toISOString(),
 		device: withDevice ? await deviceOf(row) : null,
 		direct: withDevice && row.directUrl ? { url: row.directUrl, status: row.directStatus ?? "unverified", checkedAt: row.directCheckedAt?.toISOString() ?? null, error: row.directError } : null,
+		owner: row.scope === "personal" && row.ownerId ? { id: row.ownerId, name: (await db.select({ name: user.name }).from(user).where(eq(user.id, row.ownerId)))[0]?.name ?? "" } : null,
+		mine: row.scope === "personal" && !!viewerId && row.ownerId === viewerId,
+		othersCanEdit: row.scope === "personal" && row.othersCanEdit,
 	});
 
 	const newToken = () => `yrn_${randomToken(32)}`;
 
 	/** What a person runs on the machine to (re)connect it with `token`. */
-	const instructions = async (row: RunnerRow, token: string) => {
+	const instructions = async (row: RunnerRow, token: string, viewerId: string | null = null) => {
 		const install = installCommands(env.PUBLIC_API_URL, token);
-		return { runner: await toRunner(row), token, command: `yard runner up --api ${env.PUBLIC_API_URL} --token ${token}`, installCommand: install.sh, installCommandWindows: install.ps1, compose: { url: install.composeUrl, file: runnerCompose(env.PUBLIC_API_URL), env: install.composeEnv } };
+		return { runner: await toRunner(row, true, viewerId), token, command: `yard runner up --api ${env.PUBLIC_API_URL} --token ${token}`, installCommand: install.sh, installCommandWindows: install.ps1, compose: { url: install.composeUrl, file: runnerCompose(env.PUBLIC_API_URL), env: install.composeEnv } };
 	};
 
-	async function register(values: { scope: "official" | "org"; orgId: string | null; name: string; tier: "standard" | "pro"; createdBy: string }) {
+	async function register(values: { scope: "official" | "org" | "personal"; orgId: string | null; ownerId?: string; name: string; tier: "standard" | "pro"; createdBy: string }) {
 		const token = newToken();
 		const [row] = await db
 			.insert(runner)
 			.values({ ...values, tokenHash: await sha256Hex(token) })
 			.returning();
-		return instructions(row!, token);
+		return instructions(row!, token, values.ownerId ?? null);
 	}
 
 	/**
@@ -149,7 +172,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	 * offline, too old to know the method, or fails to save it is revoked all the same (the admin asked for the old
 	 * token to stop working) and dropped; the answer then carries the command to reconnect it.
 	 */
-	async function rotateToken(row: RunnerRow) {
+	async function rotateToken(row: RunnerRow, viewerId: string | null = null) {
 		const token = newToken();
 		let delivered = false;
 		let fromEnv = false;
@@ -168,7 +191,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			.returning();
 		// The connection was opened with the old token: one that did not take the new one must not outlive it.
 		if (!delivered) links.disconnect(row.id, "token rotated");
-		return { ...(await instructions(updated!, token)), delivered, fromEnv };
+		return { ...(await instructions(updated!, token, viewerId)), delivered, fromEnv };
 	}
 
 	/** Asks an online runner to install the newest build and restart. Runners built before this call existed do not know it. */
@@ -190,9 +213,9 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const rows = await db
 			.select()
 			.from(runner)
-			.where(or(eq(runner.orgId, scope.org.id), eq(runner.scope, "official")))
+			.where(or(eq(runner.orgId, scope.org.id), eq(runner.scope, "official"), and(eq(runner.scope, "personal"), eq(runner.ownerId, scope.auth.user.id))))
 			.orderBy(runner.scope, runner.createdAt);
-		return c.json({ runners: await Promise.all(rows.map((row) => toRunner(row, row.scope === "org"))) }, 200);
+		return c.json({ runners: await Promise.all(rows.map((row) => toRunner(row, row.scope !== "official", scope.auth.user.id))) }, 200);
 	});
 
 	v1.openapi(create, async (c) => {
@@ -233,7 +256,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	deps.runnerDto = (row) => toRunner(row);
 
 	/** Approve, reject or reset; the runner is found by the caller's scope first. */
-	const decideDevice = async (row: RunnerRow, action: "approve" | "reject" | "reset", by: string) => {
+	const decideDevice = async (row: RunnerRow, action: "approve" | "reject" | "reset", by: string, viewerId: string | null = null) => {
 		if (action === "reset") await deps.devices.reset(row, by);
 		else {
 			const change = await deps.devices.pendingChange(row.id);
@@ -242,7 +265,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			else await deps.devices.reject(row, change, by);
 		}
 		const [fresh] = await db.select().from(runner).where(eq(runner.id, row.id));
-		return toRunner(fresh!);
+		return toRunner(fresh!, true, viewerId);
 	};
 	for (const action of ["approve", "reject", "reset"] as const) {
 		v1.openapi(deviceRoute(action, false), async (c) => {
@@ -267,31 +290,118 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (!row) throw new RequestError(404, "runner_not_found");
 		return row;
 	};
-	const fresh = async (id: string) => toRunner((await db.select().from(runner).where(eq(runner.id, id)))[0]!);
+	const fresh = async (id: string, viewerId: string | null = null) => toRunner((await db.select().from(runner).where(eq(runner.id, id)))[0]!, true, viewerId);
+
+	// The direct-address and removal steps are the same for an organization's runner and a personal one; only who may reach the row differs.
+	const applyDirect = async (row: RunnerRow, rawUrl: string) => {
+		if (!row.devicePublicKey) throw new RequestError(409, "runner_not_pinned", "Only a runner pinned to its machine can have its own address. Update the runner (0.7.0 or later) and let it connect.");
+		const url = directOrigin(rawUrl, env);
+		await db.update(runner).set({ directUrl: url, directStatus: "unverified", directCheckedAt: null, directError: null }).where(eq(runner.id, row.id));
+		await deps.direct.verify({ ...row, directUrl: url });
+	};
+	const dropDirect = async (row: RunnerRow) => {
+		await db.update(runner).set({ directUrl: null, directStatus: null, directCheckedAt: null, directError: null }).where(eq(runner.id, row.id));
+	};
+	const checkDirect = async (row: RunnerRow) => {
+		if (!row.directUrl) throw new RequestError(409, "no_direct_url", "This runner has no address of its own.");
+		await deps.direct.verify(row);
+	};
+	const removeRow = async (row: RunnerRow) => {
+		if ((await deps.runnerWorkspaceCount(row.id)) > 0) throw new RequestError(409, "runner_in_use", "Move or archive this runner's workspaces first.");
+		await db.delete(runner).where(eq(runner.id, row.id));
+		links.disconnect(row.id, "runner removed");
+	};
 
 	v1.openapi(setDirect, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param");
 		const row = await orgRunner(c, orgRef, id);
-		if (!row.devicePublicKey) throw new RequestError(409, "runner_not_pinned", "Only a runner pinned to its machine can have its own address. Update the runner (0.7.0 or later) and let it connect.");
-		const url = directOrigin(c.req.valid("json").url, env);
-		await db.update(runner).set({ directUrl: url, directStatus: "unverified", directCheckedAt: null, directError: null }).where(eq(runner.id, row.id));
-		await deps.direct.verify({ ...row, directUrl: url });
+		await applyDirect(row, c.req.valid("json").url);
 		return c.json(await fresh(row.id), 200);
 	});
 
 	v1.openapi(clearDirect, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param");
 		const row = await orgRunner(c, orgRef, id);
-		await db.update(runner).set({ directUrl: null, directStatus: null, directCheckedAt: null, directError: null }).where(eq(runner.id, row.id));
+		await dropDirect(row);
 		return c.json(await fresh(row.id), 200);
 	});
 
 	v1.openapi(verifyDirect, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param");
 		const row = await orgRunner(c, orgRef, id);
-		if (!row.directUrl) throw new RequestError(409, "no_direct_url", "This runner has no address of its own.");
-		await deps.direct.verify(row);
+		await checkDirect(row);
 		return c.json(await fresh(row.id), 200);
+	});
+
+	// ---- personal runners: the caller's own, in every organization they are in ----
+
+	/** A personal runner of the caller's. Anyone else's reads as not found. */
+	const myRunner = async (c: Parameters<typeof requireAuth>[0], id: string) => {
+		const auth = requireAuth(c);
+		const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.scope, "personal"), eq(runner.ownerId, auth.user.id)));
+		if (!row) throw new RequestError(404, "runner_not_found");
+		return { row, me: auth.user.id };
+	};
+
+	v1.openapi(meList, async (c) => {
+		const auth = requireAuth(c);
+		const rows = await db.select().from(runner).where(and(eq(runner.scope, "personal"), eq(runner.ownerId, auth.user.id))).orderBy(runner.createdAt);
+		return c.json({ runners: await Promise.all(rows.map((row) => toRunner(row, true, auth.user.id))) }, 200);
+	});
+
+	v1.openapi(meCreate, async (c) => {
+		const auth = requireAuth(c);
+		const { name } = c.req.valid("json");
+		const [clash] = await db.select({ id: runner.id }).from(runner).where(and(eq(runner.scope, "personal"), eq(runner.ownerId, auth.user.id), eq(runner.name, name)));
+		if (clash) throw new RequestError(409, "name_taken", "You already have a runner with this name.");
+		return c.json(await register({ scope: "personal", orgId: null, ownerId: auth.user.id, name, tier: "standard", createdBy: auth.user.id }), 200);
+	});
+
+	v1.openapi(meUpdate, async (c) => {
+		const { row, me } = await myRunner(c, c.req.valid("param").id);
+		const { othersCanEdit } = c.req.valid("json");
+		await db.update(runner).set({ othersCanEdit }).where(eq(runner.id, row.id));
+		// Open editors follow: everyone's role on what this runner hosts just changed.
+		if (othersCanEdit !== row.othersCanEdit) {
+			for (const ws of await db.select({ id: workspace.id }).from(workspace).where(eq(workspace.runnerId, row.id))) deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, access: true });
+		}
+		return c.json(await fresh(row.id, me), 200);
+	});
+
+	v1.openapi(meRemove, async (c) => {
+		const { row } = await myRunner(c, c.req.valid("param").id);
+		await removeRow(row);
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(meRotate, async (c) => {
+		const { row, me } = await myRunner(c, c.req.valid("param").id);
+		return c.json(await rotateToken(row, me), 200);
+	});
+
+	for (const action of ["approve", "reject", "reset"] as const) {
+		v1.openapi(meDevice(action), async (c) => {
+			const { row, me } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
+			return c.json(await decideDevice(row, action, me, me), 200);
+		});
+	}
+
+	v1.openapi(meSetDirect, async (c) => {
+		const { row, me } = await myRunner(c, c.req.valid("param").id);
+		await applyDirect(row, c.req.valid("json").url);
+		return c.json(await fresh(row.id, me), 200);
+	});
+
+	v1.openapi(meClearDirect, async (c) => {
+		const { row, me } = await myRunner(c, c.req.valid("param").id);
+		await dropDirect(row);
+		return c.json(await fresh(row.id, me), 200);
+	});
+
+	v1.openapi(meVerifyDirect, async (c) => {
+		const { row, me } = await myRunner(c, c.req.valid("param").id);
+		await checkDirect(row);
+		return c.json(await fresh(row.id, me), 200);
 	});
 
 	v1.openapi(updateOrg, async (c) => {
@@ -311,7 +421,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(createOfficial, async (c) => {
 		const auth = requireInstanceAdmin(c);
 		const { name, tier } = c.req.valid("json");
-		const [clash] = await db.select({ id: runner.id }).from(runner).where(and(isNull(runner.orgId), eq(runner.name, name)));
+		const [clash] = await db.select({ id: runner.id }).from(runner).where(and(eq(runner.scope, "official"), eq(runner.name, name)));
 		if (clash) throw new RequestError(409, "name_taken", "An official runner with this name already exists.");
 		return c.json(await register({ scope: "official", orgId: null, name, tier, createdBy: auth.user.id }), 200);
 	});

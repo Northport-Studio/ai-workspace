@@ -13,6 +13,8 @@
 	let { session, orgName, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
+	/** On someone's personal runner everyone else is capped, whatever the organization says. */
+	const personal = $derived(workspace.runner?.personal ?? null);
 	// Only workspace owners (org owners and admins) change who has access; everyone else reads the list.
 	const canManage = $derived(session.isOwner);
 	// svelte-ignore state_referenced_locally
@@ -107,6 +109,14 @@
 				</div>
 			{/if}
 			{#if share.error}<Banner tone="red">{share.error}</Banner>{/if}
+			{#if personal}
+				<div data-share-personal-runner>
+					<Banner>
+						Runs on {personal.ownerName}'s personal runner:
+						{personal.othersCanEdit ? "others can edit, but only they can manage it." : "others can view it, not edit it."}
+					</Banner>
+				</div>
+			{/if}
 
 			{#if share.loading}
 				<div class="flex justify-center py-[18px]"><Spinner size={14} /></div>
@@ -117,7 +127,7 @@
 							<MemberRow name={member.name} email={member.email} seed={member.userId}>
 								{#snippet trailing()}
 									{#if isAdmin(member)}
-										<span role="group" aria-label={`Role of ${member.name}`}><Select size="sm" value="owner" options={OWNER_OPTIONS} disabled onchange={() => {}} /></span>
+										<span role="group" aria-label={`Role of ${member.name}`}><Select size="sm" value={member.role ?? "owner"} options={member.role === "viewer" || member.role === "editor" ? ROLE_OPTIONS : OWNER_OPTIONS} disabled onchange={() => {}} /></span>
 									{:else}
 										<span role="group" aria-label={`Role of ${member.name}`}><Select size="sm" value={member.role ?? "none"} options={ROLE_OPTIONS} disabled={!canManage} onchange={(value) => setRole(member, value)} /></span>
 									{/if}

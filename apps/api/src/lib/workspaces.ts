@@ -2,7 +2,7 @@ import { RequestError, slugify, type WorkspaceRole } from "@yard/shared";
 import { docIds, parseDocId } from "@yard/shared/canvas";
 import type { Workspace } from "@yard/shared/contract";
 import { and, count, eq, inArray, ne, or } from "drizzle-orm";
-import { docPending, githubInstallation, org, runner, workspace } from "../db/schema/index.ts";
+import { docPending, githubInstallation, org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
@@ -31,6 +31,7 @@ export class Workspaces {
 		const extra: Partial<Pick<Workspace, "repoCount" | "containerCount" | "agentWorking">> = {};
 		for (const counter of this.counters) Object.assign(extra, await counter(row.id));
 		const caps = r ? (links.capabilities(r.id) ?? r.capabilities) : null;
+		const owner = r?.scope === "personal" && r.ownerId ? ((await db.select({ name: user.name }).from(user).where(eq(user.id, r.ownerId)))[0] ?? null) : null;
 		return {
 			id: row.id,
 			orgId: row.orgId,
@@ -38,7 +39,16 @@ export class Workspaces {
 			name: row.name,
 			status: row.status,
 			error: row.error,
-			runner: r ? { id: r.id, name: r.name, kind: r.scope === "org" ? "org" : r.tier === "pro" ? "official-pro" : "official", online: links.isOnline(r.id), gpu: (caps?.gpu.length ?? 0) > 0 } : null,
+			runner: r
+				? {
+						id: r.id,
+						name: r.name,
+						kind: r.scope === "personal" ? "personal" : r.scope === "org" ? "org" : r.tier === "pro" ? "official-pro" : "official",
+						online: links.isOnline(r.id),
+						gpu: (caps?.gpu.length ?? 0) > 0,
+						personal: r.scope === "personal" ? { ownerName: owner?.name ?? "", othersCanEdit: r.othersCanEdit } : null,
+					}
+				: null,
 			role,
 			orgAccess: row.orgAccess,
 			defaultAgent: row.defaultAgent,
@@ -61,13 +71,13 @@ export class Workspaces {
 		};
 	}
 
-	/** A runner this org may place workspaces on: its own, or an official one its plan includes. */
-	async usableRunner(orgId: string, runnerId: string): Promise<RunnerRow> {
+	/** A runner this org may place workspaces on: its own, an official one its plan includes, or the caller's own personal runner. */
+	async usableRunner(orgId: string, runnerId: string, userId: string): Promise<RunnerRow> {
 		const { db } = this.deps;
 		const [row] = await db
 			.select()
 			.from(runner)
-			.where(and(eq(runner.id, runnerId), or(eq(runner.orgId, orgId), eq(runner.scope, "official"))));
+			.where(and(eq(runner.id, runnerId), or(eq(runner.orgId, orgId), eq(runner.scope, "official"), and(eq(runner.scope, "personal"), eq(runner.ownerId, userId)))));
 		if (!row) throw new RequestError(404, "runner_not_found", "That runner is not available to this organization.");
 		if (row.scope === "official" && row.tier === "pro") {
 			const [o] = await db.select({ plan: org.plan }).from(org).where(eq(org.id, orgId));
@@ -124,6 +134,25 @@ export class Workspaces {
 		return row ?? null;
 	}
 
+	/**
+	 * Archives a workspace: agents at work stop first, so their turns end cleanly rather than by losing their box; with the
+	 * runner online it uploads a final copy and frees the machine, offline the runtime is cleaned up when it reconnects.
+	 */
+	async archive(ws: WorkspaceRow): Promise<WorkspaceRow> {
+		const { links, rooms, broker } = this.deps;
+		await this.deps.chats.closeWorkspace(ws.id);
+		if (ws.runnerId && links.isOnline(ws.runnerId)) {
+			await links.call(ws.runnerId, "workspace.archive", { workspaceId: ws.id }, { timeoutMs: 10 * 60_000 }).catch((err) => {
+				if ((err as { code?: string }).code !== "workspace_not_provisioned") throw err;
+			});
+		}
+		rooms.closeWorkspace(ws.id);
+		const row = await this.set(ws.id, { status: "archived", archivedAt: new Date() });
+		broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
+		broker.publish(`org:${ws.orgId}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
+		return row ?? ws;
+	}
+
 	private announce(row: WorkspaceRow): void {
 		const payload = { workspaceId: row.id, status: row.status, error: row.error, runnerId: row.runnerId };
 		this.deps.broker.publish(`org:${row.orgId}`, "workspace.status", payload);
@@ -148,10 +177,53 @@ export class Workspaces {
 			if (updated) this.announce(updated);
 			void account;
 		} catch (err) {
+			// The runner still has the account but not its files: bring them back instead of reporting an error.
+			if ((err as { code?: string }).code === "home_missing") return this.recoverHome(row);
 			const message = err instanceof Error ? err.message : String(err);
 			const updated = await this.set(row.id, { status: "error", error: message.slice(0, 300) });
 			if (updated) this.announce(updated);
 			console.error(JSON.stringify({ tag: "workspace_provision_failed", workspaceId: row.id, error: message }));
+		}
+	}
+
+	private readonly recovering = new Map<string, Promise<void>>();
+
+	/** A workspace's home vanished on its runner. Brought back from the runner's archive, else from storage, else empty; the canvas returns from the live replica either way. */
+	async recoverHome(row: WorkspaceRow): Promise<void> {
+		const running = this.recovering.get(row.id);
+		if (running) return running;
+		const run = this.doRecoverHome(row).finally(() => this.recovering.delete(row.id));
+		this.recovering.set(row.id, run);
+		return run;
+	}
+
+	private async doRecoverHome(row: WorkspaceRow): Promise<void> {
+		const { links, storage, rooms } = this.deps;
+		const runnerId = row.runnerId;
+		if (!runnerId || !links.isOnline(runnerId)) return;
+		try {
+			const backupExpected = !!(await storage.resolve({ orgId: row.orgId, workspaceId: row.id })) && !!row.lastSyncedAt;
+			const { source } = await links.call(runnerId, "workspace.recover", { workspaceId: row.id, orgId: row.orgId, backupExpected }, { timeoutMs: 10 * 60_000 });
+			if (source === "present") return;
+			let notice: string;
+			if (source === "archive") {
+				notice = "Its files went missing on the runner and were brought back from the runner's archive.";
+			} else if (backupExpected) {
+				await links.call(runnerId, "workspace.restore", { workspaceId: row.id }, { timeoutMs: 15 * 60_000 });
+				notice = `Its files went missing on the runner and were restored from storage (last synced ${row.lastSyncedAt!.toISOString()}). Repositories need to be synced again.`;
+			} else {
+				notice = "Its files went missing on the runner and no copy was found, so it was started again empty. The canvas was kept.";
+			}
+			// The runner's canvas is rebuilt from files; the live replica replaces it where it came back empty.
+			await rooms.resync(runnerId);
+			const updated = await this.set(row.id, { status: "ready", error: notice.slice(0, 300) });
+			if (updated) this.announce(updated);
+		} catch (err) {
+			// An older runner has no `workspace.recover`: the workspace stays as it was, with the reason.
+			const message = (err as { code?: string }).code === "unknown_method" ? "The runner is too old to recover missing files; update it." : err instanceof Error ? err.message : String(err);
+			const updated = await this.set(row.id, { status: "error", error: `Recovering its files failed: ${message}`.slice(0, 300) });
+			if (updated) this.announce(updated);
+			console.error(JSON.stringify({ tag: "workspace_recover_failed", workspaceId: row.id, error: message }));
 		}
 	}
 
@@ -416,6 +488,11 @@ export class Workspaces {
 		links.on("git.changed", async (runnerId, p) => {
 			if (await this.hostedBy(runnerId, p.workspaceId)) broker.publish(`ws:${p.workspaceId}`, "git.changed", p);
 		});
+		links.on("workspace.homeMissing", async (runnerId, p) => {
+			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
+			const [row] = await db.select().from(workspace).where(eq(workspace.id, p.workspaceId));
+			if (row && row.status === "ready") void this.recoverHome(row);
+		});
 		links.on("sync.done", async (runnerId, p) => {
 			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
 			await db.update(workspace).set({ lastSyncedAt: new Date(p.at) }).where(eq(workspace.id, p.workspaceId));
@@ -423,10 +500,12 @@ export class Workspaces {
 		});
 
 		links.onStatus(async (runnerId, online) => {
-			const [r] = await db.select({ orgId: runner.orgId }).from(runner).where(eq(runner.id, runnerId));
+			const [r] = await db.select({ orgId: runner.orgId, scope: runner.scope, ownerId: runner.ownerId }).from(runner).where(eq(runner.id, runnerId));
 			const hosted = await db.select({ id: workspace.id, orgId: workspace.orgId, status: workspace.status }).from(workspace).where(eq(workspace.runnerId, runnerId));
 			const orgs = new Set(hosted.map((w) => w.orgId));
 			if (r?.orgId) orgs.add(r.orgId);
+			// A personal runner shows in every organization its owner is in.
+			if (r?.scope === "personal" && r.ownerId) for (const m of await db.select({ orgId: orgMember.orgId }).from(orgMember).where(eq(orgMember.userId, r.ownerId))) orgs.add(m.orgId);
 			for (const orgId of orgs) broker.publish(`org:${orgId}`, "runner.status", { runnerId, online });
 			for (const w of hosted) broker.publish(`ws:${w.id}`, "runner.status", { runnerId, online });
 			if (!online) return;
@@ -436,6 +515,13 @@ export class Workspaces {
 			const restorePoints = await this.snapshotBeforePending(runnerId, hosted.map((w) => w.id));
 			await rooms.resync(runnerId);
 			await this.deliverPending(runnerId, restorePoints);
+			// A home that vanished while the runner was away (or before it noticed) is brought back.
+			for (const w of hosted.filter((h) => h.status === "ready")) {
+				const status = await links.call(runnerId, "workspace.status", { workspaceId: w.id }).catch(() => null);
+				if (!status?.homeMissing) continue;
+				const [row] = await db.select().from(workspace).where(eq(workspace.id, w.id));
+				if (row) void this.recoverHome(row);
+			}
 			// Workspaces whose provisioning was cut short by a disconnect get another go.
 			for (const w of hosted.filter((h) => h.status === "provisioning")) {
 				const [row] = await db.select().from(workspace).where(eq(workspace.id, w.id));

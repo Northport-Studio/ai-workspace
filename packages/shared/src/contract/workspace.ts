@@ -12,7 +12,8 @@ export type WorkspaceLimits = z.infer<typeof WorkspaceLimits>;
 export const WorkspaceStatus = z.enum(["provisioning", "ready", "error", "archived"]);
 export type WorkspaceStatus = z.infer<typeof WorkspaceStatus>;
 
-export const WorkspaceRunner = z.object({ id: z.string(), name: z.string(), kind: RunnerKind, online: z.boolean(), gpu: z.boolean() }).meta({ id: "WorkspaceRunner" });
+export const WorkspaceRunner = z
+	.object({ id: z.string(), name: z.string(), kind: RunnerKind, online: z.boolean(), gpu: z.boolean(), personal: z.object({ ownerName: z.string(), othersCanEdit: z.boolean() }).nullable() }).meta({ id: "WorkspaceRunner" });
 
 export const Workspace = z
 	.object({

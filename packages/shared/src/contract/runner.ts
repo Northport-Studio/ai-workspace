@@ -2,7 +2,7 @@ import { z } from "zod";
 import { RunnerCapabilities } from "../protocol/link.ts";
 import { RUNNER_NAME_PATTERN } from "../slug.ts";
 
-export const RunnerKind = z.enum(["official", "official-pro", "org"]);
+export const RunnerKind = z.enum(["official", "official-pro", "org", "personal"]);
 export type RunnerKind = z.infer<typeof RunnerKind>;
 
 export const RunnerDeviceChange = z
@@ -48,6 +48,12 @@ export const Runner = z
 		device: RunnerDevice.nullable(),
 		/** Direct runner domain: where browsers can reach this runner without the relay; null when it has none (or the caller does not manage it). */
 		direct: RunnerDirect.nullable(),
+		/** A personal runner's owner; null for organization and official runners. */
+		owner: z.object({ id: z.string(), name: z.string() }).nullable(),
+		/** The caller owns this (personal) runner. */
+		mine: z.boolean(),
+		/** Personal runners: others may edit (never own) the workspaces it hosts. Otherwise they can only view them. */
+		othersCanEdit: z.boolean(),
 	})
 	.meta({ id: "Runner" });
 export type Runner = z.infer<typeof Runner>;
@@ -61,6 +67,8 @@ export const CreateRunnerBody = z
 			.regex(RUNNER_NAME_PATTERN, "Use lowercase letters, numbers and dashes"),
 	})
 	.meta({ id: "CreateRunnerBody" });
+
+export const UpdatePersonalRunnerBody = z.object({ othersCanEdit: z.boolean() }).meta({ id: "UpdatePersonalRunnerBody" });
 
 export const CreatedRunner = z
 	.object({

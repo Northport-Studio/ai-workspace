@@ -322,6 +322,30 @@ offers runners of its own version; `.github/workflows/release.yml` attaches
 the same files to a GitHub release on a `v*` tag. Bump
 `apps/runner/src/version.ts` for a new build.
 
+## Personal runners
+
+A **personal runner** is a runner that belongs to one person, for the PC under
+their desk. Anyone signed in registers one (Runners → Register runner →
+Personal, or `POST /v1/me/runners`) and starts it with the same command as
+any other runner. It belongs to the account, not to an organization: it shows
+up on the Runners page of every organization the person is in, and nowhere
+for anyone else.
+
+- **Only the owner uses it.** Only they can put a workspace on it (creating,
+  moving or restoring one) or sign an agent in on it. Anyone else gets "not
+  found".
+- **Others read by default.** People who open a workspace hosted on it can
+  view it, and that includes organization owners and admins. The owner can
+  turn on **Let others edit** in the runner's settings; then they can edit
+  (never manage or share) it. This is the one rule in
+  `effectiveWorkspaceRole`, so terminals, chats, the canvas and the API all
+  follow it, and a change reaches open workspaces at once.
+- **While it is online.** Like any runner, workspaces on it are read-only
+  from the bucket when it is offline.
+- **When the owner leaves an organization,** that organization's workspaces
+  on their runner are archived (a final copy goes to the bucket). An admin
+  can then restore them onto another runner.
+
 ## POSIX modes
 
 | Mode | What happens | Use it for |
@@ -357,7 +381,7 @@ the POSIX account and the container id.
 <dataDir>/box/                  the box image's build context, written by `setup`
 <dataDir>/tools/                direct mode only: the helper scripts boxes get from their image
 <dataDir>/logs/runner.log       output when installed as a service on macOS
-<dataDir>/runner.pid            the running runner's pid and start time: one runner per data directory
+<dataDir>/runner.pid            the running runner's pid, start time and host or container: one runner per data directory
 <dataDir>/runner.status.json    what the running runner says about itself (pid, service or terminal, link up), no secrets
 <dataDir>/home/yws-<id>/        a workspace (see docs/architecture.md)
 <dataDir>/run/<boxId>/          per-box runtime directory, mounted at /run/yard
@@ -655,7 +679,13 @@ it; if the new token does not work the service is started again on the old
 one). When launchd or systemd start the service while a runner in a terminal
 holds the machine, the service does not exit (which would have it started
 again every few seconds): it logs `runner_waiting` once and takes over when
-that runner stops. A second machine on the same token is refused by the API while the
+that runner stops. The same goes for a runner container (its own pid 1) while
+another container still runs on the same data directory, as when a redeploy
+starts the new container before the old one has stopped: the lock records the
+host or container name, the running runner refreshes the file every 10 seconds,
+and a lock written elsewhere counts as held until it has gone 30 seconds
+without a refresh. The new container logs `runner_waiting` and takes over then,
+rather than two runners rewriting each other's state files. A second machine on the same token is refused by the API while the
 first one answers (`link_duplicate` in its log, close code 4011); it asks
 again every minute and takes over once the first is gone. Give each machine
 its own runner from Runners → Register runner.

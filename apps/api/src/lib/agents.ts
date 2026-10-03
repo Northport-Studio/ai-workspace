@@ -10,6 +10,8 @@ import { workspaceAccess } from "./workspace-scope.ts";
 
 export type AgentAccountRow = typeof agentAccount.$inferSelect;
 
+/** Which runner a sign-in prefers: the person's own, then their organization's, then an official one. */
+const RUNNER_RANK: Record<"official" | "org" | "personal", number> = { personal: 0, org: 1, official: 2 };
 const LOGIN_TTL_MS = 10 * 60_000;
 /**
  * How long a sign-in waits for its runner to come back after the link dropped. The runner keeps the CLI waiting
@@ -398,14 +400,14 @@ export class Agents {
 
 	// ---- sign-in -----------------------------------------------------------------------
 
-	/** Runners this person may run a sign-in on: their orgs' own, and official ones. Online ones only. */
-	private async runnersOf(userId: string): Promise<{ id: string; scope: string }[]> {
+	/** Runners this person may run a sign-in on: their orgs' own, their personal ones, and official ones. Online ones only. */
+	private async runnersOf(userId: string): Promise<{ id: string; scope: "official" | "org" | "personal" }[]> {
 		const { db } = this.deps;
 		const orgIds = (await db.select({ orgId: orgMember.orgId }).from(orgMember).where(eq(orgMember.userId, userId))).map((r) => r.orgId);
 		return db
 			.select({ id: runner.id, scope: runner.scope })
 			.from(runner)
-			.where(or(eq(runner.scope, "official"), orgIds.length ? inArray(runner.orgId, orgIds) : undefined));
+			.where(or(eq(runner.scope, "official"), orgIds.length ? and(eq(runner.scope, "org"), inArray(runner.orgId, orgIds)) : undefined, and(eq(runner.scope, "personal"), eq(runner.ownerId, userId))));
 	}
 
 	private async loginRunner(userId: string, preferred?: string): Promise<string> {
@@ -416,7 +418,7 @@ export class Agents {
 			if (!links.isOnline(preferred)) throw new RequestError(409, "runner_offline", "That runner is offline.");
 			return preferred;
 		}
-		const online = rows.filter((r) => links.isOnline(r.id)).sort((a, b) => (a.scope === b.scope ? 0 : a.scope === "org" ? -1 : 1));
+		const online = rows.filter((r) => links.isOnline(r.id)).sort((a, b) => RUNNER_RANK[a.scope] - RUNNER_RANK[b.scope]);
 		if (!online[0]) throw new RequestError(409, "no_runner_online", "Signing in needs a runner, and none of yours is online.");
 		return online[0].id;
 	}

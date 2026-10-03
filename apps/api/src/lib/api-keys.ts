@@ -141,7 +141,7 @@ const PERSONAL: Rule[] = [
 	{ path: "/v1/orgs", exact: true },
 ];
 
-const RUNNER_PATHS = ["/v1/orgs/*/runners", "/v1/admin/runners"];
+const RUNNER_PATHS = ["/v1/orgs/*/runners", "/v1/admin/runners", "/v1/me/runners"];
 
 /** Null when the key may make this call, else the refusal. Role checks still follow in the route itself. */
 export function keyRefusal(key: ApiKeyAuth, isAdmin: boolean, method: string, path: string): RequestError | null {

@@ -9,7 +9,7 @@ import { orgMember, runner, user, workspace, workspaceMember } from "../db/schem
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgMember } from "../lib/scope.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import { personalPolicy, requireWorkspace } from "../lib/workspace-scope.ts";
 import { createInvite } from "./invites.ts";
 
 const tags = ["workspaces"];
@@ -46,12 +46,14 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 			.where(eq(orgMember.orgId, scope.org.id))
 			.orderBy(orgMember.createdAt);
 		const grants = new Map((await db.select().from(workspaceMember).where(eq(workspaceMember.workspaceId, scope.workspace.id))).map((g) => [g.userId, g.role]));
+		const [hostRunner] = scope.workspace.runnerId ? await db.select().from(runner).where(eq(runner.id, scope.workspace.runnerId)) : [];
+		const personalRunner = personalPolicy(hostRunner);
 		return {
 			orgName: scope.org.name,
 			orgAccess: scope.workspace.orgAccess,
 			members: members.map((m) => ({
 				...m,
-				role: effectiveWorkspaceRole({ orgRole: m.orgRole, memberRole: grants.get(m.userId) ?? null, orgAccess: scope.workspace.orgAccess }),
+				role: effectiveWorkspaceRole({ orgRole: m.orgRole, memberRole: grants.get(m.userId) ?? null, orgAccess: scope.workspace.orgAccess, personalRunner, userId: m.userId }),
 				explicit: grants.has(m.userId) && !isOrgAdmin(m.orgRole),
 			})),
 		};
@@ -68,7 +70,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const out = [];
 		for (const row of rows) {
 			if ((row.status === "archived") !== wantArchived) continue;
-			const role = effectiveWorkspaceRole({ orgRole: scope.role, memberRole: grants.get(row.id) ?? null, orgAccess: row.orgAccess });
+			const role = effectiveWorkspaceRole({ orgRole: scope.role, memberRole: grants.get(row.id) ?? null, orgAccess: row.orgAccess, personalRunner: personalPolicy(row.runnerId ? runners.get(row.runnerId) : null), userId: scope.auth.user.id });
 			if (role) out.push(await workspaces.toDto(row, role, row.runnerId ? (runners.get(row.runnerId) ?? null) : null));
 		}
 		return c.json({ workspaces: out }, 200);
@@ -77,7 +79,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(create, async (c) => {
 		const scope = await requireOrgMember(c, c.req.valid("param").org);
 		const body = c.req.valid("json");
-		const target = await workspaces.usableRunner(scope.org.id, body.runnerId);
+		const target = await workspaces.usableRunner(scope.org.id, body.runnerId, scope.auth.user.id);
 		if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "That runner is offline. Pick one that is online.");
 		const gpu = (links.capabilities(target.id)?.gpu.length ?? 0) > 0;
 		// The bucket is chosen once, here, and stays: changing the org's buckets later never moves this workspace.
@@ -125,7 +127,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 
 		if (runnerId && runnerId !== ws.runnerId) {
 			if (ws.status !== "ready") throw new RequestError(409, "workspace_not_ready", "Only a ready workspace can be moved.");
-			const target = await workspaces.usableRunner(ws.orgId, runnerId);
+			const target = await workspaces.usableRunner(ws.orgId, runnerId, scope.auth.user.id);
 			if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "The runner you picked is offline.");
 			const announceMoving = (row: typeof ws) => {
 				const payload = { workspaceId: row.id, status: row.status, error: row.error, runnerId: row.runnerId };
@@ -199,7 +201,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		if (ws.status !== "archived") return c.json(await workspaces.toDto(ws, scope.role), 200);
 		const wanted = c.req.valid("json").runnerId ?? ws.runnerId;
 		if (!wanted) throw new RequestError(409, "runner_required", "Pick a runner to put this workspace back on.");
-		const target = await workspaces.usableRunner(ws.orgId, wanted);
+		const target = await workspaces.usableRunner(ws.orgId, wanted, scope.auth.user.id);
 		if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "That runner is offline. Pick another one, or try again when it is back.");
 		const row = await workspaces.set(ws.id, { runnerId: target.id, status: "provisioning", error: null });
 		deps.broker.publish(`org:${ws.orgId}`, "workspace.status", { workspaceId: ws.id, status: "provisioning" });
@@ -211,19 +213,8 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
 		const ws = scope.workspace;
 		if (ws.status === "archived") return c.json(await workspaces.toDto(ws, scope.role), 200);
-		// Agents at work stop first, so their turns end cleanly rather than by losing their box.
-		await deps.chats.closeWorkspace(ws.id);
-		// With the runner online it uploads a final copy and frees the machine; offline, the runtime is cleaned up when it reconnects.
-		if (ws.runnerId && links.isOnline(ws.runnerId)) {
-			await links.call(ws.runnerId, "workspace.archive", { workspaceId: ws.id }, { timeoutMs: 10 * 60_000 }).catch((err) => {
-				if ((err as { code?: string }).code !== "workspace_not_provisioned") throw err;
-			});
-		}
-		rooms.closeWorkspace(ws.id);
-		const row = await workspaces.set(ws.id, { status: "archived", archivedAt: new Date() });
-		deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
-		deps.broker.publish(`org:${ws.orgId}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
-		return c.json(await workspaces.toDto(row!, scope.role), 200);
+		const row = await workspaces.archive(ws);
+		return c.json(await workspaces.toDto(row, scope.role), 200);
 	});
 
 	v1.openapi(remove, async (c) => {

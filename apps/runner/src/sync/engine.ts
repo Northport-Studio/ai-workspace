@@ -18,6 +18,10 @@ export interface SyncDeps {
 	sign(workspaceId: string, items: { op: "put"; path: string }[]): Promise<{ urls: SignedUrl[]; configured: boolean }>;
 	/** Git bundles to back up, for repositories whose head moved since the last successful sync. */
 	bundle?(account: WorkspaceAccount): Promise<Bundle[]>;
+	/** True while a recreated home waits to be refilled from the bucket: uploading its few files would hide the rest of the backup. */
+	held?(workspaceId: string): boolean;
+	/** The workspace's home is gone; called once per sync attempt that finds it so. */
+	homeMissing?(workspaceId: string): void;
 	onDone?(workspaceId: string, uploaded: number): void;
 	fetch?: typeof fetch;
 	debounceMs?: number;
@@ -111,6 +115,14 @@ export class SyncEngine {
 		);
 	}
 
+	/** Stops any pending sync for a workspace that left this runner or lost its home. */
+	forget(workspaceId: string): void {
+		const timer = this.timers.get(workspaceId);
+		if (timer) clearTimeout(timer);
+		this.timers.delete(workspaceId);
+		this.accounts.delete(workspaceId);
+	}
+
 	/** Syncs now. Concurrent calls for the same workspace share one run. */
 	sync(account: WorkspaceAccount): Promise<SyncResult> {
 		const inFlight = this.running.get(account.workspaceId);
@@ -127,8 +139,23 @@ export class SyncEngine {
 
 	private async syncOnce(account: WorkspaceAccount): Promise<SyncResult> {
 		const { workspaceId, home } = account;
+		// Nothing to diff against: a missing home must never look like "every file was deleted".
+		if (!existsSync(home)) {
+			this.forget(workspaceId);
+			this.deps.homeMissing?.(workspaceId);
+			throw new Error("home_missing");
+		}
+		if (this.deps.held?.(workspaceId)) {
+			log.warn("sync_held", { workspaceId, note: "home was recreated; waiting for workspace.restore before uploading" });
+			return { uploaded: 0, bytes: 0, configured: true, skipped: [] };
+		}
 		const previous = this.loadManifest(workspaceId);
 		const { manifest, changed, skipped } = await diffManifest(home, this.trackedDirs(account), previous, workspaceId);
+		// An emptied home (recreated, or wiped under us) must not replace a backup that had files in it.
+		if (previous && previous.files.length > 0 && manifest.files.length === 0) {
+			log.error("sync_refused_empty", { workspaceId, previousFiles: previous.files.length });
+			return { uploaded: 0, bytes: 0, configured: true, skipped };
+		}
 
 		const bundles = this.deps.bundle ? await this.deps.bundle(account).catch(() => [] as Bundle[]) : [];
 
