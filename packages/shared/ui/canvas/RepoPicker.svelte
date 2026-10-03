@@ -14,6 +14,8 @@
 
 	/** Id of the "Create repository" row, for `activeId`. */
 	export const REPO_PICKER_CREATE = "+create";
+	/** Id of the "Connect a repository" row, for `activeId`. */
+	export const REPO_PICKER_CONNECT = "+connect";
 
 	/** `name` cut at the first place it contains `query`, so the match can be marked. */
 	function marked(name: string, query: string): [string, string, string] {
@@ -44,7 +46,7 @@
 		query: string;
 		/** The list is still being fetched. */
 		loading?: boolean;
-		/** The highlighted row: a repository id, or `REPO_PICKER_CREATE`. */
+		/** The highlighted row: a repository id, `REPO_PICKER_CREATE` or `REPO_PICKER_CONNECT`. */
 		activeId: string | null;
 		/** The repository being added right now; its row shows a spinner and nothing else can be picked. */
 		busyId?: string | null;
@@ -57,6 +59,8 @@
 		newName?: string;
 		/** The new repository is being created. */
 		createBusy?: boolean;
+		/** Offer "Connect a repository": the page's flow for connecting one from GitHub. */
+		canConnect?: boolean;
 		onquery: (value: string) => void;
 		onactive: (id: string) => void;
 		onpick: (id: string) => void;
@@ -64,6 +68,7 @@
 		oncreateclose?: () => void;
 		onnewname?: (value: string) => void;
 		oncreate?: () => void;
+		onconnect?: () => void;
 	}
 
 	let {
@@ -77,6 +82,7 @@
 		creating = false,
 		newName = "",
 		createBusy = false,
+		canConnect = false,
 		onquery,
 		onactive,
 		onpick,
@@ -84,19 +90,21 @@
 		oncreateclose,
 		onnewname,
 		oncreate,
+		onconnect,
 	}: Props = $props();
 	const uid = $props.id();
 
 	const busy = $derived(busyId !== null || createBusy);
 	/** Everything the arrow keys stop at, top to bottom. */
-	const stops = $derived([...items.map((item) => item.id), ...(canCreate ? [REPO_PICKER_CREATE] : [])]);
-	const optionId = (id: string) => `${uid}-${id === REPO_PICKER_CREATE ? "create" : `o-${id}`}`;
+	const stops = $derived([...items.map((item) => item.id), ...(canCreate ? [REPO_PICKER_CREATE] : []), ...(canConnect ? [REPO_PICKER_CONNECT] : [])]);
+	const optionId = (id: string) => `${uid}-${id === REPO_PICKER_CREATE ? "create" : id === REPO_PICKER_CONNECT ? "connect" : `o-${id}`}`;
 
 	function searchKey(event: KeyboardEvent) {
 		if (event.key === "Enter") {
 			event.preventDefault();
 			if (busy || !activeId) return;
-			if (activeId === REPO_PICKER_CREATE) oncreateopen?.();
+			if (activeId === REPO_PICKER_CONNECT) onconnect?.();
+			else if (activeId === REPO_PICKER_CREATE) oncreateopen?.();
 			else onpick(activeId);
 			return;
 		}
@@ -173,9 +181,24 @@
 				</span>
 			</div>
 		{:else}
-			<span class="px-[9px] py-[12px] text-[12px] text-fg-4">
-				{#if loading}Loading repositories…{:else if query.trim()}No repository matches “{query.trim()}”.{:else}No repositories are connected to this organization yet.{/if}
-			</span>
+			{#if !loading && !query.trim() && canConnect}
+				<div class="flex flex-col items-start gap-[8px] px-[9px] py-[12px] text-[12px] leading-[1.45] text-fg-4">
+					<span>No repositories are connected to this organization yet. Connect one from GitHub to add it here.</span>
+					<button
+						type="button"
+						data-repo-connect-empty
+						disabled={busy}
+						class="flex items-center gap-[6px] whitespace-nowrap rounded-[7px] border-none bg-accent px-[11px] py-[7px] text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
+						onclick={() => onconnect?.()}
+					>
+						<Icon name="github" size={13} />Connect a repository
+					</button>
+				</div>
+			{:else}
+				<span class="px-[9px] py-[12px] text-[12px] text-fg-4">
+					{#if loading}Loading repositories…{:else if query.trim()}No repository matches “{query.trim()}”.{:else}No repositories are connected to this organization yet.{/if}
+				</span>
+			{/if}
 		{/each}
 	</div>
 
@@ -183,9 +206,9 @@
 		<span role="alert" class="border-t border-line px-[12px] py-[8px] text-[11.5px] leading-[1.4] text-red-text">{error}</span>
 	{/if}
 
-	{#if canCreate}
+	{#if canCreate || canConnect}
 		<div class="border-t border-line p-[5px]">
-			{#if creating}
+			{#if canCreate && creating}
 				<div class="flex flex-col gap-[6px] p-[6px]">
 					<div class="flex gap-[6px]">
 						<input
@@ -217,7 +240,7 @@
 					</div>
 					<span class="text-[11px] leading-[1.4] text-fg-5">A new private repository on GitHub, added to this canvas.</span>
 				</div>
-			{:else}
+			{:else if canCreate}
 				{@const active = activeId === REPO_PICKER_CREATE}
 				<button
 					type="button"
@@ -232,6 +255,23 @@
 				>
 					<Icon name="plus" size={13} class="flex-none text-accent-text" />
 					<span class="min-w-0 flex-1 truncate">Create repository{#if query.trim() && items.length === 0}{" "}<span class="font-mono text-fg-3">“{query.trim()}”</span>{/if}</span>
+				</button>
+			{/if}
+			{#if canConnect && !creating}
+				{@const active = activeId === REPO_PICKER_CONNECT}
+				<button
+					type="button"
+					id={optionId(REPO_PICKER_CONNECT)}
+					data-repo-connect
+					disabled={busy}
+					class={cx("flex w-full items-center gap-[8px] rounded-[8px] border-none px-[9px] py-[8px] text-left text-[12.5px] text-fg transition-colors duration-100 disabled:opacity-50", active ? "bg-hover-3" : "bg-transparent")}
+					onpointermove={() => {
+						if (!active) onactive(REPO_PICKER_CONNECT);
+					}}
+					onclick={() => onconnect?.()}
+				>
+					<Icon name="github" size={13} class="flex-none text-fg-4" />
+					<span class="min-w-0 flex-1 truncate">Connect a repository…</span>
 				</button>
 			{/if}
 		</div>

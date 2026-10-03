@@ -31,7 +31,7 @@ export { default as PresenceCursor } from "./canvas/PresenceCursor.svelte";
 export { default as ReferenceCard, type ReferenceCardKind } from "./canvas/ReferenceCard.svelte";
 export { default as ReferencePicker, type ReferencePickerItem } from "./canvas/ReferencePicker.svelte";
 export { default as RepoBlock, type RepoBlockRow } from "./canvas/RepoBlock.svelte";
-export { default as RepoPicker, REPO_PICKER_CREATE, type RepoPickerItem } from "./canvas/RepoPicker.svelte";
+export { default as RepoPicker, REPO_PICKER_CONNECT, REPO_PICKER_CREATE, type RepoPickerItem } from "./canvas/RepoPicker.svelte";
 export { default as RepoTree, type RepoTreeNode } from "./canvas/RepoTree.svelte";
 export { default as SelectionBar, type SelectionAction } from "./canvas/SelectionBar.svelte";
 export { default as SetupBlock, type SetupOption } from "./canvas/SetupBlock.svelte";

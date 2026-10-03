@@ -77,6 +77,12 @@ export interface CanvasHost {
 	/** Creates a new repository on GitHub and mounts it. Absent when that is not possible. */
 	createRepo?(name: string, options?: MountOptions): Promise<MountedRepoInfo>;
 	/**
+	 * Opens the page's "Connect a repository" dialog (GitHub App, account, connect or create), for an organization
+	 * with nothing (or not the right thing) connected yet. Resolves when the dialog closes; the repository menu then
+	 * lists again. Absent hides the option.
+	 */
+	connectRepos?(): Promise<void>;
+	/**
 	 * The branches of a mounted repository and the one that is checked out (`GET /v1/workspaces/{ws}/repos/{id}/branches`),
 	 * read when the repo block's branch dropdown opens. Absent: the branch is plain text.
 	 */
