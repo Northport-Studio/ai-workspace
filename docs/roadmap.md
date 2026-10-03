@@ -309,6 +309,83 @@ CLI, routing, TLS, environments, databases and the order of work, is in
 [hoster.md](hoster.md). Needs a machine with a public IP and a wildcard
 domain to prove.
 
+### Next: the workspace, reworked
+
+From the product owner's list of 2026-10-03. Each entry is a planned step in
+[todo.md](todo.md) (Phases 36–40), which says what to build; here is why and
+what is still open.
+
+- **Block handling (116–120)** — the block action bar gets icons for the
+  quick actions (Expand, Open in Files, Ask AI, Delete) and a "…" menu for
+  the rest; any block's preview can be turned off so it shows only name,
+  path and size; blocks are copied and pasted (also between workspaces); a
+  dropped file shows its path, and one dragged from a repository's clone or
+  a project's worktree becomes an extracted file linked to that repository;
+  the toolbar shrinks to "Add" (Note, Link, Repo, Group) and Upload; Select
+  and Hand get pointer-shaped icons. *Open:* how a paste into another
+  workspace on another runner moves the files (through the bucket, or
+  runner to runner as moving a workspace does).
+- **A list view beside the canvas (121)** — the same document as grouped,
+  filterable lists, for phones and for people who would rather pick than
+  arrange; a per-person setting with a per-workspace override, Lists by
+  default on small screens. Both views share the selection, so the chat and
+  Create spec work the same from either. *Open:* whether Organize's "by
+  type" sections and the list sections should be one definition.
+- **Nested canvases (122)** — a group is a small canvas that can be panned
+  inside its frame and opened full size (with a big centred header naming
+  it); blocks move in and out by dragging. The model already has `parent`;
+  what changes is the rendering and a second camera per group. *Open:* the
+  depth limit (groups in groups stay refused, as today).
+- **A hub at 0,0 (123)** — a fixed card at the centre with the workspace's
+  projects and stages, hosted apps, runner health, quick actions and
+  guides; not a block (not selectable, movable or deletable), and anything
+  list-like opens as a menu or dialog, never as blocks. *Open:* what a new,
+  empty workspace's guides say, and whether a person can hide it.
+- **Getting back to the canvas (124)** — full-screen views get their own
+  "← Canvas"; the project header's "← Workspace" stops being the way back,
+  because pressing it closed the project when people meant to leave a file.
+- **The project view (125)** — the canvas fills the page and a live status
+  card in the top right carries the project's state and "Open spec",
+  replacing today's split of canvas and spec.
+- **Footer: health and history (126)** — the separate API and runner
+  latencies become one health indicator with a popover of the details, and
+  a History button lists the canvas's undo and redo steps (yours and
+  others'), where any step can be undone or the canvas taken back to it as
+  a new step. *Open:* how far back the history reaches beyond the session
+  (the workspace's history commits are the natural limit).
+- **Switching agent accounts (127)** — falling back to another signed-in
+  account of the same agent is in step 110. Next: when the chat's account is
+  signed out or out of usage, offer to continue under the other account (a
+  new turn that re-reads the chat as text and loses the agent's own
+  context, the same notice as writing into someone else's chat), or for a
+  usage limit to wait and send when it resets. *Check first:* the dev API
+  ran a build from before step 110 when this was reported.
+- **Merging projects (128)** — two or more projects merged into a new one:
+  their branches merged per repository, their canvases and files combined,
+  and a chat seeded from theirs so its agent finishes the merge and writes
+  one spec; what does not merge goes to the conflict review (step 115).
+- **Agents that take turns (129)** — a per-file queue on the runner so
+  agents working in one workspace apply their changes in order against the
+  version they read, merge what does not overlap, and pause on a file with
+  a conflict until it is settled, instead of overwriting each other. Aimed
+  at 2–3 agents on one file; dozens on one file is out of scope. *Open:*
+  how an agent CLI is told to pause and re-read (a tool result, or ending
+  the turn with a "waiting" state that resumes), and whether the queue also
+  covers repository worktrees or only workspace files.
+- **Org contexts (130)** — the global, org-scoped contexts come back: a
+  canvas of blocks and files kept by the organization, added to any number
+  of workspaces as a nested canvas, kept in step everywhere (also across
+  runners) with a few seconds' delay. *Open:* where the source of truth
+  lives (the org's bucket, with each runner holding a copy, needs storage
+  set up; without a bucket, the runner of the first workspace that uses it),
+  and who may edit one.
+- **Docs in the app (131)** — `/docs` rendered from `docs/public/*.md`:
+  the product, the CLI and install, every feature, hotkeys, the API
+  reference from the OpenAPI document, tutorials with mock demos, example
+  uses and prompts, and tips. Pages carry `updated` and `covers` front
+  matter so the docs check can flag pages older than the code they describe,
+  and AGENTS.md asks agents to keep them current.
+
 ### Next: in the product
 
 - **Organization-wide agent keys** — the same key account, owned by the
@@ -318,7 +395,7 @@ domain to prove.
   prompt carries the conversation). Keeping the CLI's session files per
   chat and account would give agents their full tool history back.
 - **Spec review** — approve or reject each AI change to the spec.
-- **Chat** — multiple chat tabs, dictation.
+- **Chat** — dictation, and renaming and closing chats (one chat per person, with tabs, is step 114).
 - **Comments** on blocks and spec lines.
 - **A closed project's own chat and files, read-only** — today a closed
   project shows a closed state with Reopen; its chat and files are reachable
