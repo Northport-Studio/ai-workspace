@@ -1,1 +1,1 @@
-export const covers = ["ChipListField", "ContainerUsageTable", "LimitField", "Meter", "ProcessTable", "QrCode", "RecoveryCodes", "SettingsHeading", "SettingsLayout", "SettingsListRow", "SettingsSection", "Sparkline", "StackedBar", "StatTile", "TabRail", "UsageRow"];
+export const covers = ["ChipListField", "ContainerUsageTable", "LimitField", "Meter", "ProcessTable", "QrCode", "RecoveryCodes", "SettingsHeading", "SettingsLayout", "SettingsListRow", "SettingsPanel", "SettingsSection", "Sparkline", "StackedBar", "StatTile", "TabRail", "UsageRow"];

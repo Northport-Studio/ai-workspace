@@ -2,7 +2,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, Button, ConfirmDialog, EmptyState, Icon, Pill, RepoRow, Skeleton, Spinner, TextField, Toggle } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, EmptyState, Icon, Pill, RepoRow, SettingsHeading, SettingsPanel, Skeleton, Spinner, TextField, Toggle } from "@yard/shared/ui";
 	import { githubResultText, type GithubInstallation, GithubState } from "#lib/state/github.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { type Repo, ReposState } from "#lib/state/repos.svelte.ts";
@@ -113,20 +113,19 @@
 <svelte:head><title>Repositories · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#snippet skeletonRows(count: number)}
-	<div class="flex flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[4px]" aria-busy="true" aria-label="Loading">
+	<SettingsPanel variant="list" aria-busy="true" aria-label="Loading">
 		{#each { length: count }, i (i)}
 			<div class={["flex flex-col gap-[8px] px-[2px] py-[12px]", i > 0 && "border-t border-line-dim"]}>
 				<Skeleton width={i % 2 ? 150 : 190} />
 				<Skeleton width={i % 2 ? 230 : 170} />
 			</div>
 		{/each}
-	</div>
+	</SettingsPanel>
 {/snippet}
 
 {#if org}
 	<div class="contents" data-page="settings-repositories">
-		<h2 class="m-0 text-[18px] font-semibold leading-[normal]">GitHub App</h2>
-		<p class="m-0 -mt-[6px] text-[13px] leading-[1.5] text-fg-3">Repos workspaces can mount, via the GitHub App. Install it on the GitHub account that owns your repositories.</p>
+		<SettingsHeading first title="GitHub App" description="Repos workspaces can mount, via the GitHub App. Install it on the GitHub account that owns your repositories." />
 
 		{#if github.error && !github.status}
 			<Banner tone="red">
@@ -138,7 +137,7 @@
 		{:else if !github.status.configured}
 			<Banner tone="info">This Yard instance has no GitHub App set up. Each person connects with a personal access token instead, and can add any repository that token can see.</Banner>
 		{:else}
-			<div class="flex flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[4px]" data-installations>
+			<SettingsPanel variant="list" data-installations>
 				{#each github.installations as installation, i (installation.id)}
 					<div class={["flex flex-wrap items-center gap-x-[11px] gap-y-[6px] px-[2px] py-[10px]", i > 0 && "border-t border-line-dim"]}>
 						<span class="flex-none text-fg-3"><Icon name="github" size={16} /></span>
@@ -162,15 +161,13 @@
 						<span class="min-w-[180px] flex-1 text-[12px] text-fg-5">Opens GitHub, where you pick the account and its repositories.</span>
 					</div>
 				{/if}
-			</div>
+			</SettingsPanel>
 		{/if}
 
-		<h2 class="m-0 mt-[14px] text-[18px] font-semibold leading-[normal]">Your GitHub account</h2>
-		<p class="m-0 -mt-[6px] text-[13px] leading-[1.5] text-fg-3">Commits, pushes and pull requests are made as you.</p>
+		<SettingsHeading title="Your GitHub account" description="Commits, pushes and pull requests are made as you." />
 		<GithubAccount {github} next="/{org.slug}/settings/repositories" />
 
-		<h2 class="m-0 mt-[14px] text-[18px] font-semibold leading-[normal]">Connected repositories</h2>
-		<p class="m-0 -mt-[6px] text-[13px] leading-[1.5] text-fg-3">Any workspace in {org.name} can mount these. Workspaces read them; writable worktrees are only created inside a project.</p>
+		<SettingsHeading title="Connected repositories" description="Any workspace in {org.name} can mount these. Workspaces read them; writable worktrees are only created inside a project." />
 		{#if repos.error && !repos.loaded}
 			<Banner tone="red">
 				{repos.error}
@@ -179,9 +176,9 @@
 		{:else if !repos.loaded}
 			{@render skeletonRows(2)}
 		{:else if repos.repos.length === 0}
-			<EmptyState class="rounded-[12px]! p-[16px]! text-[13px]!" title="No repositories connected">Add one below so workspaces can mount it.</EmptyState>
+			<EmptyState size="page" title="No repositories connected">Add one below so workspaces can mount it.</EmptyState>
 		{:else}
-			<ul class="m-0 flex list-none flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[4px]" data-repo-list>
+			<SettingsPanel variant="list" as="ul" data-repo-list>
 				{#each repos.repos as repo, i (repo.id)}
 					<li class={i > 0 ? "border-t border-line-dim" : ""}>
 						<RepoRow fullName={repo.fullName} description={repo.description} private={repo.private} defaultBranch={repo.defaultBranch}>
@@ -193,16 +190,15 @@
 						</RepoRow>
 					</li>
 				{/each}
-			</ul>
+			</SettingsPanel>
 		{/if}
 
-		<h2 class="m-0 mt-[14px] text-[18px] font-semibold leading-[normal]">Add a repository</h2>
-		<p class="m-0 -mt-[6px] text-[13px] leading-[1.5] text-fg-3">Connect a repository your GitHub account can see, or create a new one.</p>
+		<SettingsHeading title="Add a repository" description="Connect a repository your GitHub account can see, or create a new one." />
 		{#if !repos.availableLoaded}
 			{@render skeletonRows(2)}
 		{:else if repos.needsGithub && github.needsRenewal}
 			<div data-github-renew>
-				<EmptyState class="rounded-[12px]! p-[16px]! text-[13px]!" title="Your GitHub connection needs to be renewed">
+				<EmptyState size="page" title="Your GitHub connection needs to be renewed">
 					Yard can no longer use the GitHub connection{github.me?.login ? ` of @${github.me.login}` : ""}, so it cannot list your repositories. {github.configured && github.me?.kind !== "pat" ? "Reconnect, and they show up here again." : "Save a new token above, and they show up here again."}
 					{#snippet action()}
 						{#if github.configured && github.me?.kind !== "pat"}<Button size="sm" loading={github.busy === "connect"} onclick={reconnect}>Reconnect</Button>{/if}
@@ -210,11 +206,11 @@
 				</EmptyState>
 			</div>
 		{:else if repos.needsGithub}
-			<EmptyState class="rounded-[12px]! p-[16px]! text-[13px]!" title="Connect your GitHub account">
+			<EmptyState size="page" title="Connect your GitHub account">
 				Yard lists the repositories you can see on GitHub. Connect your account above, and they show up here.
 			</EmptyState>
 		{:else}
-			<div class="flex flex-col gap-[12px] rounded-[12px] border border-line bg-surface-2 p-[14px]" data-repo-add>
+			<SettingsPanel data-repo-add>
 				<div class="relative">
 					<TextField size="sm" type="search" name="repo-search" autocomplete="off" placeholder="Search repositories" value={repos.query} oninput={(v) => repos.search(v)} />
 					{#if repos.searching}<span class="pointer-events-none absolute right-[11px] top-1/2 grid -translate-y-1/2 place-items-center"><Spinner size={11} /></span>{/if}
@@ -265,7 +261,7 @@
 						<Button type="submit" size="sm" class="h-[38px]" loading={repos.busy === "create"} disabled={!newName.trim() || repos.busy !== null}>Create</Button>
 					</div>
 				</form>
-			</div>
+			</SettingsPanel>
 		{/if}
 	</div>
 
