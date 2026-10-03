@@ -17,8 +17,8 @@ describe("agent adapters", () => {
 		const events = parseFixture("claude");
 		expect(events[0]).toEqual({ type: "session", id: "3f1c2a6e-0f0e-4d39-9a51-2f5a7b0e9c11" });
 		expect(events.filter((e) => e.type === "text.delta").map((e) => (e as { text: string }).text).join("")).toBe("I'll start by reading the spec.");
-		expect(events).toContainEqual({ type: "tool", id: "toolu_01", phase: "start", kind: "read", label: "Read spec.md", detail: "/home/yws-1/bulk-select/spec.md" });
-		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_01", phase: "end", ok: true }));
+		expect(events).toContainEqual({ type: "tool", id: "toolu_01", phase: "start", kind: "read", label: "Read spec.md", detail: "/home/yws-1/bulk-select/spec.md", input: `{\n  "file_path": "/home/yws-1/bulk-select/spec.md"\n}` });
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_01", phase: "end", ok: true, output: "# Bulk select" }));
 		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_03", phase: "end", kind: "run", ok: false }));
 		expect(events.find((e) => e.type === "todos")).toEqual({
 			type: "todos",
@@ -34,7 +34,8 @@ describe("agent adapters", () => {
 	test("codex: thread id, commands, file changes, plan and final message", () => {
 		const events = parseFixture("codex");
 		expect(events[0]).toEqual({ type: "session", id: "0199a213-81c0-7800-8aa1-bbab2a035a53" });
-		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "item_1", phase: "end", kind: "run", ok: true }));
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "item_1", phase: "start", input: "bash -lc 'cat spec.md'" }));
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "item_1", phase: "end", kind: "run", ok: true, output: "# Bulk select\n" }));
 		expect(events).toContainEqual(expect.objectContaining({ type: "tool", kind: "edit", label: "Edited useAssetSelection.ts", phase: "end" }));
 		expect((events.find((e) => e.type === "todos") as { items: { status: string }[] }).items.map((i) => i.status)).toEqual(["completed", "in_progress", "pending"]);
 		expect(events).toContainEqual({ type: "message", text: "Selection state is in place." });
@@ -44,6 +45,7 @@ describe("agent adapters", () => {
 		const events = parseFixture("cursor");
 		expect(events[0]).toEqual({ type: "session", id: "c6b62c6f-7ead-4fd6-9922-e952131177ff" });
 		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_vrtx_01", phase: "start", kind: "read", label: "Read spec.md" }));
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_vrtx_01", phase: "end", output: "# Bulk select" }));
 		expect(events).toContainEqual({ type: "message", text: "Selection state is in place." });
 	});
 

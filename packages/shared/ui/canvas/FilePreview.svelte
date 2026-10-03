@@ -119,7 +119,7 @@
 			<div class={cx("min-h-0 flex-1", full ? "overflow-auto overscroll-contain" : "overflow-hidden")} data-file-preview-body>
 				{#if kind === "markdown"}
 					<div class={cx("file-md break-words text-fg-2", full ? "mx-auto max-w-[760px] px-[28px] py-[24px] text-[14px] leading-[1.6]" : "px-[11px] py-[9px] text-[11.5px] leading-[1.5]")}>
-						<!-- eslint-disable-next-line svelte/no-at-html-tags -- rendered and sanitised by the caller: raw HTML escaped, no images -->
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -- rendered and sanitised by the caller: raw HTML escaped, only workspace images -->
 						{@html text.html ?? ""}
 					</div>
 				{:else if kind === "code" && text.lines}
@@ -248,6 +248,27 @@
 	.file-md :global(a) {
 		color: var(--color-accent-link);
 		text-decoration: underline;
+	}
+
+	/* A link that leaves Yard says so. Drawn in the link's own colour. */
+	.file-md :global(a[href^="http://"]:not([data-workspace-file])::after),
+	.file-md :global(a[href^="https://"]:not([data-workspace-file])::after) {
+		content: "";
+		display: inline-block;
+		width: 0.75em;
+		height: 0.75em;
+		margin-left: 0.2em;
+		vertical-align: -0.05em;
+		background-color: currentColor;
+		opacity: 0.7;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M10 14 21 3'/%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E") center / contain no-repeat;
+	}
+
+	.file-md :global(img) {
+		display: block;
+		max-width: 100%;
+		height: auto;
+		border-radius: 8px;
 	}
 
 	.file-md :global(table) {

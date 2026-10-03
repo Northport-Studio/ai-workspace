@@ -15132,6 +15132,8 @@ export interface components {
             detail?: string;
             ok?: boolean;
             done: boolean;
+            input?: string;
+            output?: string;
         };
         ChatQueueItem: {
             id: string;

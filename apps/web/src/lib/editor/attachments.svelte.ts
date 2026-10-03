@@ -8,7 +8,7 @@ import type { Node as PmNode } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import type { NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
-import { baseName, isWebUrl, isWorkspacePath } from "@yard/shared/doc";
+import { baseName, isWebUrl, isWorkspacePath, notePath } from "@yard/shared/doc";
 import { NoteAttachment } from "@yard/shared/ui";
 
 /** What the editor needs from its host to show and add workspace files. */
@@ -98,6 +98,40 @@ export const attachmentViews = (files: () => EditorFiles | null, compact: boolea
 		addProseMirrorPlugins() {
 			const view = (node: PmNode) => new AttachmentView(node, files, compact);
 			return [new Plugin({ props: { nodeViews: { noteImage: view, noteFile: view, noteLink: view } } })];
+		},
+	});
+
+/**
+ * Links inside text. The browser would resolve a path like `uploads/a.png`
+ * against the app's own address, so it is never followed as written: a web
+ * address opens in a new tab, a workspace path opens the file, anything else
+ * does nothing. While text is being written a plain click places the caret;
+ * Ctrl or Cmd opens.
+ */
+export const linkClicks = (files: () => EditorFiles | null) =>
+	Extension.create({
+		name: "linkClicks",
+		addProseMirrorPlugins() {
+			return [
+				new Plugin({
+					props: {
+						handleDOMEvents: {
+							click: (view, event) => {
+								const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+								if (!link || !view.dom.contains(link)) return false;
+								event.preventDefault();
+								if (view.editable && !event.metaKey && !event.ctrlKey) return false;
+								// The attribute as written: `link.href` is already resolved against the page.
+								const href = link.getAttribute("href") ?? "";
+								const path = notePath(href);
+								if (isWebUrl(href)) window.open(href, "_blank", "noopener,noreferrer");
+								else if (isWorkspacePath(path) && files()) window.open(files()!.url(path), "_blank", "noopener,noreferrer");
+								return true;
+							},
+						},
+					},
+				}),
+			];
 		},
 	});
 

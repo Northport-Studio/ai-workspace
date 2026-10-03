@@ -15,6 +15,9 @@ import { BlockId, BlockPath } from "../canvas/model.ts";
  *               [report.pdf](uploads/report.pdf "20480 bytes")
  *               A link, with nothing else on the line, to a path inside the
  *               workspace. The size is optional.
+ *               Notes live in canvas/, so an image or file may also be
+ *               written "../uploads/sketch.png"; it reads as the workspace
+ *               path and is written back that way.
  *   noteLink    [Design doc](https://example.com/design "card")
  *               A link to a web address with the title `card`.
  *

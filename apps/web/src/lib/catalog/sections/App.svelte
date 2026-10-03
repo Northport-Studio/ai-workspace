@@ -115,7 +115,7 @@
 		{ id: "s2", kind: "search", label: "Searched", detail: "useSelection in northport/atlas" },
 		{ id: "s3", kind: "edit", label: "Edited AssetGrid.tsx", detail: "+48 −6" },
 		{ id: "s4", kind: "edit", label: "Edited BulkActionBar.tsx", detail: "apps/web/src/components/assets/BulkActionBar.tsx", href: "#ChatActivity" },
-		{ id: "s5", kind: "run", label: "Ran", detail: "pnpm test --filter atlas" },
+		{ id: "s5", kind: "run", label: "Ran", detail: "pnpm test --filter atlas", input: '{\n  "command": "pnpm test --filter atlas",\n  "description": "Run the tests"\n}', output: "✓ 42 passed (1.8s)" },
 		{ id: "s6", kind: "other", label: "Updated the plan" },
 	];
 	let activityOpen = $state(true);

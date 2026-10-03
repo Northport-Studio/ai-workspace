@@ -51,7 +51,13 @@ const TOOLS = `# Seeing your work
 
 - \`yard-shot url <url> -o <file.png>\` renders a page in a headless browser (\`--viewport 390x844\` for a phone, \`--full-page\` for the whole page). It prints warnings for a blank page, content wider than the viewport, and console errors: fix those before you call something done.
 - \`yard-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(yard-display)\`.
-- Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.`;
+- Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.
+- Keep what you make a picture or file from (the HTML behind a mockup, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.`;
+
+/** The first message in a workspace whose canvas is empty. */
+const FIRST = `# A new, empty workspace
+
+The canvas is empty and this is the first message. If the request is broad (an idea rather than a concrete task), do not produce anything yet: reply in two or three sentences on how you understood the idea, then ask what they want first with a chat-questions block. Always include a "multi" question on the output, with options such as "A concept note", "Visual mockups", "A clickable prototype", "A spec to build from" and "Research / references", plus the one or two open questions that most change the result (for example platform, audience or tone). Ask at most four questions. When the request is already concrete, just do it.`;
 
 const REFERENCES = `# References in spec.md
 
@@ -87,18 +93,19 @@ function workspaceLayout(input: PromptInput): string {
 	const repos = input.repos.length ? input.repos.map((r) => `  - repos/${r.slug}/ — ${r.fullName} (${r.branch})`).join("\n") : "  (none yet)";
 	return `# Where you are
 
-You are the agent for the Yard workspace “${input.workspaceName}”, running inside its isolated container as the workspace's own user. Your working directory is the workspace home, \`~\`.
+You are the agent for the Yard workspace “${input.workspaceName}”, running inside its isolated container as the workspace's own user. Your working directory is the workspace, \`~/workspace\`; all paths below are relative to it. \`$HOME\` around it only holds tool settings and caches.
 
 - canvas/ — the notes on the workspace canvas, one Markdown file each. A new \`.md\` file you create here appears on the canvas as a note; editing a file edits the note live.
 - uploads/ — images and files people attached.
 - repos/ — read-only reference clones of the workspace's repositories:
 ${repos}
-- Every other directory in \`~\` is a project with its own agent. Leave those alone.
+- Every other directory in the workspace is a project with its own agent. Leave those alone.
 
 # Rules
 
 - Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec”.
 - Put new material in canvas/ as Markdown notes with a clear \`# Title\` first line.
+- In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
 ${RULES}`;
 }
 
@@ -112,7 +119,7 @@ function containerLayout(input: PromptInput): string {
 	];
 	return `# Where you are
 
-You are the agent for the project “${c.title}” in the Yard workspace “${input.workspaceName}”, running inside the project's own isolated container. Your working directory is the task directory, \`~/${c.slug}\`.
+You are the agent for the project “${c.title}” in the Yard workspace “${input.workspaceName}”, running inside the project's own isolated container. Your working directory is the task directory, \`~/workspace/${c.slug}\`; all paths below are relative to it.
 
 - spec.md — the specification for this task. People edit it live while you work; re-read it rather than relying on memory.
 - canvas/ — notes and cards linked to this task, one Markdown file each.
@@ -121,7 +128,7 @@ ${lines.length ? lines.join("\n") : "- (no repositories are attached to this tas
 
 # Rules
 
-- Stay inside \`~/${c.slug}\`. Never touch \`~/repos\` or other task directories.
+- Stay inside \`~/workspace/${c.slug}\`. Never touch \`~/workspace/repos\` or other task directories.
 ${RULES}`;
 }
 
@@ -188,6 +195,7 @@ ${QUESTIONS}`);
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
 	} else {
+		if (!input.context.lines.length && !input.history.length) parts.push(FIRST);
 		parts.push(`# What to do now\n\nAnswer the message below, using the listed context.\n\n${QUESTIONS}`);
 	}
 	if (context) parts.push(context);
