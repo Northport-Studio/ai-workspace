@@ -98,6 +98,15 @@ environment. Those checks are written out under "Needs a manual check" in
   time; any further document there gets `/legal/<slug>`. *Verify elsewhere:
   screenshots and the web image (no browser or Docker in the development
   environment).*
+- **Docs in the app** — `/docs` rendered at build time from
+  `docs/public/**.md`: what Yard is, getting started, installing the CLI and
+  a runner, a page per feature, hotkeys, the CLI reference, the API
+  reference generated from the OpenAPI document (`/docs/api`), tutorials
+  with live demos on sample data, example uses and prompts, and tips. Pages
+  carry `updated` and `covers` front matter; `bun run check:docs` warns when
+  a page is older than the code it covers, and AGENTS.md asks agents to keep
+  them current. *Verify elsewhere: screenshots, the demos in a browser and
+  the web image (no browser or Docker in the development environment).*
 - **Link previews** — title, description and image for link blocks, fetched
   inside the workspace's box (`link.preview`), so the request has the box's
   network position and no more.
@@ -193,12 +202,6 @@ what is still open.
   lives (the org's bucket, with each runner holding a copy, needs storage
   set up; without a bucket, the runner of the first workspace that uses it),
   and who may edit one.
-- **Docs in the app (131)** — `/docs` rendered from `docs/public/*.md`:
-  the product, the CLI and install, every feature, hotkeys, the API
-  reference from the OpenAPI document, tutorials with mock demos, example
-  uses and prompts, and tips. Pages carry `updated` and `covers` front
-  matter so the docs check can flag pages older than the code they describe,
-  and AGENTS.md asks agents to keep them current.
 
 ### Next: in the product
 

@@ -1,0 +1,118 @@
+---
+title: The canvas
+slug: features/canvas
+description: Add, select, move and arrange blocks on a workspace's canvas, and what happens when the runner goes offline.
+section: Features
+order: 1
+updated: 2026-10-03
+covers:
+  - apps/web/src/lib/canvas/**
+  - packages/shared/ui/canvas/**
+  - packages/shared/src/canvas/**
+  - apps/web/src/lib/state/offline-edits.ts
+---
+
+Every workspace opens on its canvas: an open surface where you collect what a
+task is about. Everything on it is a **block**: a note, an image, a file, a
+link, a repository, a code excerpt or a group. Everyone in the workspace sees
+the same canvas, live, with each other's pointers and selections.
+
+## Adding blocks
+
+The toolbar sits at the bottom left of the canvas.
+
+- **Add** opens a menu: **Note**, **Link**, **Repository** or **Group**.
+- **Upload** picks files from your computer. Images become image blocks,
+  everything else becomes a file block. A file can be at most 200 MB.
+- **Organize…** tidies the canvas by type or into islands of nearby blocks,
+  with a preview before anything moves.
+- **Undo** and **Redo** name the step they take back, for example "Undo move".
+
+You can also skip the toolbar:
+
+- **Paste** an image, a web address (it becomes a [link block](link-blocks.md))
+  or text (it becomes a [note](notes.md)).
+- **Drop** files from your computer onto the canvas, or drag a row from the
+  sidebar's Files section (see [Files](files.md)).
+- **Right-click** the canvas for Organize…, Undo, Redo, Select all and Fit to
+  screen.
+
+## Select and Hand
+
+The switch at the top right sets what dragging does:
+
+- **Select** (`V`): drag a block to move it; drag on empty canvas to draw a
+  box and select every block it touches.
+- **Hand** (`H`): drag anywhere to pan.
+
+In Select mode you can still pan by holding `Space`, dragging with the middle
+mouse button, or scrolling.
+
+## Selecting, moving and resizing
+
+- Click a block to select it. `Shift`+click adds or removes a block.
+  `⌘/Ctrl+A` selects everything; `Esc` clears the selection.
+- Drag a block from anywhere on it to move it, with the rest of the
+  selection.
+- Arrow keys nudge the selection by 1 pixel, or 10 with `Shift`.
+- Resize a block from any corner or edge. Each kind of block has a minimum
+  size.
+
+Every change is one step for **Undo** (`⌘/Ctrl+Z`) and **Redo**
+(`⌘/Ctrl+Shift+Z`, or `Ctrl+Y`).
+
+## Zoom and pan
+
+The zoom control has **−**, the current percentage (click it to go back to
+100%), **+** and **Fit**, which shows every block. `⌘/Ctrl`+scroll or a
+trackpad pinch zooms around the pointer; `Shift`+scroll pans sideways. Zoom
+goes from 25% to 200%.
+
+## The block's actions
+
+Select one block and a bar of icons appears above it, such as **Expand** (or
+**Edit** on a note) and **Ask AI**, with a **…** menu for the rest.
+
+**Expand** opens the block larger in a pane beside the canvas: a note to
+write in, a file's full preview, a link's page, a group's contents or a
+repository's explorer. Double-click or `Enter` does the same; **Close** or
+`Esc` puts it away.
+
+## The selection bar
+
+The bar at the bottom right says what is selected (`SELECTION · 3 BLOCKS`),
+or that the whole canvas will be used when nothing is.
+
+- **Pin** / **Unpin** keeps blocks in the agent's context for this workspace
+  and for new projects.
+- **Link to project ▾** puts the selection into an existing project.
+- **Group** (from two blocks up, `⌘/Ctrl+G`) puts them in a
+  [group](groups-and-contexts.md).
+- **Create spec →** starts a project from the selection. See
+  [projects and specs](projects-and-specs.md).
+
+## Copying and deleting
+
+`⌘/Ctrl+C`, `⌘/Ctrl+X` and `⌘/Ctrl+V` copy, cut and paste selected blocks.
+Into another workspace only notes, links and groups come along; a message
+says what was left out.
+
+To delete, press `Delete` or `Backspace`, or choose **Delete…** from the
+block's **…** menu. Yard asks first and names what goes, including what is
+inside a group. Undo brings it back, and the [history](history.md) keeps every
+saved version.
+
+## When the runner is offline
+
+The canvas lives on the workspace's runner. When the runner goes offline, or
+the connection lags, a red **Runner offline · read-only** pill shows at the
+top of the canvas. You can still look around, pan and zoom, but changes are
+refused with a message until the runner is back.
+
+Edits that were already on their way when the runner went are not lost. The
+footer counts them as changes waiting for the runner. When it is back, Yard
+applies them, says "Applied N changes made while the runner was away", and
+offers **Undo** if you would rather not keep them.
+
+Viewers always see the canvas read-only. See
+[sharing and roles](sharing-and-roles.md).

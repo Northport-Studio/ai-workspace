@@ -15,6 +15,7 @@ the visual contract: `docs/design/`.
 | `docker/box` | Image every workspace/container box runs. |
 | `docs/` | Architecture, development, design, roadmap, `todo.md` tracker, decisions. |
 | `docs/legal/` | Terms of Service and Privacy Policy as Markdown with front matter; the web app renders them at build time (`docs/legal/README.md`). |
+| `docs/public/` | The product docs at `/docs`, Markdown with front matter (`docs/public/README.md`); `/docs/api` is generated from the OpenAPI document. |
 
 ## Hard rules
 
@@ -56,6 +57,10 @@ the visual contract: `docs/design/`.
 - **Verify CLI output before writing a parser.** Run the real tool
   (`claude`, `codex`, `cursor-agent`, `git`, `gh`, `docker`), look at its
   stdout/stderr, and commit a fixture of it next to the parser.
+- **Docs pages.** When a change alters behaviour that a `docs/public` page
+  describes (its `covers` lists the code), update the page and its `updated`
+  date in the same change. `bun run check:docs` warns about pages older than
+  the code they cover.
 - **Never** mount `docker.sock` into a box, run a box privileged, or disable
   the origin guard.
 
