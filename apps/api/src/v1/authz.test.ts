@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chat, container, fileConflict, githubInstallation, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { chat, comment, commentThread, container, fileConflict, githubInstallation, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
@@ -89,6 +89,19 @@ const ROUTES: Record<string, Route> = {
 	// Scoped to the caller in the query itself: someone else's id changes nothing (asserted separately below).
 	"POST /v1/notifications/{id}/read": { policy: "user" },
 
+	"POST /v1/cli/login/start": { policy: "public" },
+	"POST /v1/cli/login/poll": { policy: "public" },
+	"GET /v1/me/api-keys": { policy: "user" },
+	"POST /v1/me/api-keys": { policy: "user", body: { name: "ci", scopes: ["read"] } },
+	// No pending sign-in has this code: a signed-in caller gets past the gate and finds nothing.
+	"GET /v1/cli/login/{code}": { policy: "user" },
+	"POST /v1/cli/login/{code}/approve": { policy: "user" },
+	"POST /v1/cli/login/{code}/deny": { policy: "user" },
+	// Revokes the calling API key; a session is told to sign out in the app instead (asserted in api-keys.test.ts).
+	"POST /v1/cli/logout": { policy: "user", skipAllowed: true },
+
+	"POST /v1/me/api-keys/{id}/rotate": { policy: "mine", body: { graceHours: 0 } },
+	"DELETE /v1/me/api-keys/{id}": { policy: "mine", skipAllowed: true },
 	"DELETE /v1/agent-accounts/{id}": { policy: "mine", skipAllowed: true },
 	"PUT /v1/agent-accounts/{id}/active": { policy: "mine" },
 	"POST /v1/agent-accounts/{id}/login": { policy: "mine", body: {} },
@@ -96,8 +109,27 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/agent-accounts/{id}/login/code": { policy: "mine", body: { code: "abc" } },
 	"POST /v1/agent-accounts/{id}/login/cancel": { policy: "mine" },
 
+	// Claiming the first admin: any signed-in person may ask (there is no admin in this test). A wrong code is refused past the gate.
+	"GET /v1/admin/claim": { policy: "user" },
+	"POST /v1/admin/claim/request": { policy: "user" },
+	"POST /v1/admin/claim": { policy: "user", body: { code: "0000-0000" }, skipAllowed: true },
+	"GET /v1/admin/overview": { policy: "instance.admin" },
+	"GET /v1/admin/orgs": { policy: "instance.admin" },
+	"GET /v1/admin/users": { policy: "instance.admin" },
+	"PATCH /v1/admin/users/{id}": { policy: "instance.admin", body: { isAdmin: false } },
+	"DELETE /v1/admin/users/{id}/sessions": { policy: "instance.admin" },
+	"GET /v1/admin/runners": { policy: "instance.admin" },
+	"GET /v1/admin/usage/ai": { policy: "instance.admin" },
+	"PATCH /v1/admin/feedback/{id}": { policy: "instance.admin", body: { status: "seen" } },
+	"GET /v1/admin/email": { policy: "instance.admin" },
+	"POST /v1/admin/email/test": { policy: "instance.admin" },
+	"GET /v1/admin/audit": { policy: "instance.admin" },
+	"GET /v1/admin/system": { policy: "instance.admin" },
 	"POST /v1/admin/runners": { policy: "instance.admin", body: { name: "official-01" } },
 	"POST /v1/admin/runners/{id}/rotate-token": { policy: "instance.admin" },
+	"POST /v1/admin/runners/{id}/device/approve": { policy: "instance.admin" },
+	"POST /v1/admin/runners/{id}/device/reject": { policy: "instance.admin" },
+	"POST /v1/admin/runners/{id}/device/reset": { policy: "instance.admin" },
 
 	"GET /v1/orgs/{org}": { policy: "org.member" },
 	"PATCH /v1/orgs/{org}": { policy: "org.admin", body: { retentionDays: 90 } },
@@ -108,10 +140,42 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/invites": { policy: "org.admin", body: { role: "member" } },
 	"GET /v1/orgs/{org}/invites": { policy: "org.admin" },
 	"DELETE /v1/orgs/{org}/invites/{id}": { policy: "org.admin" },
+	"GET /v1/orgs/{org}/api-keys": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/api-keys": { policy: "org.admin", body: { name: "deploy", scopes: ["read"] } },
+	"POST /v1/orgs/{org}/api-keys/{id}/rotate": { policy: "org.admin", body: { graceHours: 0 } },
+	"DELETE /v1/orgs/{org}/api-keys/{id}": { policy: "org.admin", skipAllowed: true },
+	"GET /v1/orgs/{org}/hosters": { policy: "org.member" },
+	"POST /v1/orgs/{org}/hosters": { policy: "org.admin", body: { name: "preview-01" } },
+	// No such hoster in this org: an admin gets past the gate and finds nothing.
+	"DELETE /v1/orgs/{org}/hosters/{id}": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/hosters/{id}/rotate-token": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/hosters/{id}/reset-device": { policy: "org.admin" },
+	"GET /v1/admin/hosters": { policy: "instance.admin" },
 	"GET /v1/orgs/{org}/runners": { policy: "org.member" },
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
 	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
+	// No machine waits for a decision: an admin gets past the gate and is told so (409).
+	"POST /v1/orgs/{org}/runners/{id}/device/approve": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/runners/{id}/device/reject": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/runners/{id}/device/reset": { policy: "org.admin" },
+	// The sample runner never connected, so it is not pinned: an admin gets past the gate and is told so (409).
+	"PUT /v1/orgs/{org}/runners/{id}/direct": { policy: "org.admin", body: { url: "https://runner-1.northport.dev" } },
+	"DELETE /v1/orgs/{org}/runners/{id}/direct": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/runners/{id}/direct/verify": { policy: "org.admin" },
+	"GET /v1/admin/storage/buckets": { policy: "instance.admin" },
+	"POST /v1/admin/storage/buckets": { policy: "instance.admin", body: { name: "EU", provider: "r2", endpoint: "https://acc.r2.cloudflarestorage.com", bucket: "yard-eu", accessKeyId: "AK", secretAccessKey: "SK" } },
+	"PATCH /v1/admin/storage/buckets/{id}": { policy: "instance.admin", body: { name: "EU" } },
+	"DELETE /v1/admin/storage/buckets/{id}": { policy: "instance.admin" },
+	"POST /v1/admin/storage/buckets/{id}/test": { policy: "instance.admin" },
+	"GET /v1/orgs/{org}/storage/buckets": { policy: "org.member" },
+	"POST /v1/orgs/{org}/storage/buckets": { policy: "org.admin", body: { name: "Ours", provider: "r2", endpoint: "https://acc.r2.cloudflarestorage.com", bucket: "northport-files", accessKeyId: "AK", secretAccessKey: "SK" } },
+	// No such bucket in this org: an admin gets past the gate and finds nothing.
+	"PATCH /v1/orgs/{org}/storage/buckets/{id}": { policy: "org.admin", body: { name: "Renamed" } },
+	"DELETE /v1/orgs/{org}/storage/buckets/{id}": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/storage/buckets/{id}/test": { policy: "org.admin" },
+	"GET /v1/workspaces/{ws}/storage": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/storage/migrate": { policy: "ws.own", body: { bucketId: "bkt_none" } },
 	"GET /v1/orgs/{org}/storage": { policy: "org.admin" },
 	"PUT /v1/orgs/{org}/storage": { policy: "org.admin", body: { kind: "managed" } },
 	"POST /v1/orgs/{org}/storage/test": { policy: "org.admin", body: { kind: "managed" } },
@@ -143,6 +207,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/uploads/{id}/complete": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/snapshot": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/terminals": { policy: "ws.edit" },
+	// Without a runner of its own address the answer is 409 past the gate; a terminal ticket also needs edit (checked in direct.test.ts).
+	"POST /v1/workspaces/{ws}/direct": { policy: "ws.view", body: { purpose: "file" } },
 	"POST /v1/workspaces/{ws}/terminals": { policy: "ws.edit", body: {} },
 	"DELETE /v1/workspaces/{ws}/terminals/{id}": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/repos": { policy: "ws.view" },
@@ -219,6 +285,14 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/containers/{id}/links/{block}": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/sync-back": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"POST /v1/containers/{id}/discard-edits": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
+	"GET /v1/workspaces/{ws}/comments": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/comments": { policy: "ws.edit", body: { anchor: { kind: "block", blockId: "blk_none" }, body: "Looks good" } },
+	"POST /v1/comment-threads/{id}/comments": { policy: "ws.edit", body: { body: "Agreed" } },
+	"POST /v1/comment-threads/{id}/resolve": { policy: "ws.edit" },
+	"POST /v1/comment-threads/{id}/reopen": { policy: "ws.edit" },
+	// Only the author changes a comment and only the author or a workspace owner deletes it (comments.test.ts): here only strangers are checked.
+	"PATCH /v1/comments/{id}": { policy: "ws.view", body: { body: "Edited" }, skipAllowed: true },
+	"DELETE /v1/comments/{id}": { policy: "ws.view", skipAllowed: true },
 	"GET /v1/workspaces/{ws}/conflicts": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/conflicts/{id}": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/conflicts/{id}/resolve": { policy: "ws.edit", body: { pick: "ours" } },
@@ -277,6 +351,9 @@ beforeAll(async () => {
 	const runner = (await (await owner.post(`/v1/orgs/${org.id}/runners`, { name: "northport-01" })).json()) as { runner: { id: string } };
 	const invite = (await (await owner.post(`/v1/orgs/${org.id}/invites`, { role: "member" })).json()) as { invite: { id: string }; url: string };
 	const account = (await (await people.member.post("/v1/agent-accounts", { provider: "codex" })).json()) as { id: string };
+	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
+	const [thread] = await db.insert(commentThread).values({ workspaceId: ws!.id, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id }).returning();
+	const [note] = await db.insert(comment).values({ threadId: thread!.id, userId: owner.id, body: "First" }).returning();
 
 	Object.assign(ids, {
 		org: org.id,
@@ -292,6 +369,14 @@ beforeAll(async () => {
 		"id@conflicts": "cfl_0000000000000000000000000a",
 		"id@chats": ch!.id,
 		"id@agent-accounts": account.id,
+		"id@api-keys": key.key.id,
+		"id@users": spare.id,
+		"id@buckets": "bkt_none",
+		"id@hosters": "hst_none",
+		"id@comment-threads": thread!.id,
+		"id@comments": note!.id,
+		"id@feedback": "fbk_none",
+		code: "ABCD-EFGH",
 		"id@notifications": ntf!.id,
 		"id@passkeys": "pky_not_a_real_one",
 		"id@runners": runner.runner.id,
@@ -375,6 +460,8 @@ describe("authorization matrix", () => {
 	}, 120_000);
 
 	test("marking someone else's notification as read changes nothing", async () => {
+		// The calls above may have notified the member (a reply in a comment thread they are in).
+		await people.member.post("/v1/notifications/read-all");
 		const [fresh] = await t.deps.db.insert(notification).values({ userId: people.member.id, kind: "done", title: "Fresh", body: "", href: "/" }).returning();
 		expect((await people.admin.post(`/v1/notifications/${fresh!.id}/read`)).status).toBe(200);
 		const mine = (await (await people.member.get("/v1/notifications")).json()) as { unread: number };

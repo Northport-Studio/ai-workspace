@@ -18,6 +18,8 @@ export function originGuard(env: Env): MiddlewareHandler {
 		if (SAFE.has(c.req.method)) return next();
 		const path = new URL(c.req.url).pathname;
 		if (EXEMPT_PREFIXES.some((p) => path.startsWith(p))) return next();
+		// An API key with no cookie is not a browser session: nothing here can be forged across sites.
+		if (/^Bearer\s+yard_/i.test(c.req.header("authorization") ?? "") && !/(^|;\s*)yard_session=/.test(c.req.header("cookie") ?? "")) return next();
 		const origin = c.req.header("origin");
 		if (origin && !allowed.has(origin)) throw new RequestError(403, "bad_origin");
 		return next();

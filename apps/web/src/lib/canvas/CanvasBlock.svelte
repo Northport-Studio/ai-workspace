@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { zIndexOf, type Block } from "@yard/shared/canvas";
-	import { BlockActionBar, BlockFrame } from "@yard/shared/ui";
+	import { BlockActionBar, BlockFrame, CommentBadge } from "@yard/shared/ui";
 	import ChatLog from "./blocks/ChatLog.svelte";
 	import Code from "./blocks/Code.svelte";
 	import Context from "./blocks/Context.svelte";
@@ -37,7 +37,7 @@
 </script>
 
 {#snippet toolbar()}
-	<BlockActionBar {actions} onaction={(id, anchor) => canvas.runAction(block.id, id, anchor)} />
+	<BlockActionBar {actions} moreOpen={canvas.blockMenu?.blockId === block.id} onaction={(id, anchor) => canvas.runAction(block.id, id, anchor)} />
 {/snippet}
 
 <BlockFrame
@@ -61,6 +61,11 @@
 	onresizereset={() => canvas.resetSize(block.id)}
 	toolbar={actions.length ? toolbar : undefined}
 >
+	{#if (canvas.comments.openByBlock.get(block.id) ?? 0) > 0}
+		<div class="absolute right-[6px] top-[6px] z-10">
+			<CommentBadge count={canvas.comments.openByBlock.get(block.id) ?? 0} onclick={(anchor) => canvas.comments.show(block.id, anchor)} />
+		</div>
+	{/if}
 	{#if block.type === "note"}
 		<Note {canvas} {block} />
 	{:else if block.type === "image"}

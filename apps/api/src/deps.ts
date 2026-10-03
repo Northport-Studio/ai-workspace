@@ -1,5 +1,7 @@
 import type { Db } from "./db/client.ts";
-import type { orgInvite } from "./db/schema/index.ts";
+import type { Runner } from "@yard/shared/contract";
+import type { z } from "zod";
+import { emailEvent, type orgInvite, type runner } from "./db/schema/index.ts";
 import type { Env } from "./env.ts";
 import { Agents } from "./lib/agents.ts";
 import { ChatEngine } from "./lib/chat/engine.ts";
@@ -9,6 +11,11 @@ import { Mailer } from "./lib/email.ts";
 import { GithubApp } from "./lib/github/app.ts";
 import { GithubUsers } from "./lib/github/user-auth.ts";
 import { LinkRegistry } from "./lib/link-registry.ts";
+import { RunnerDevices } from "./lib/runner-devices.ts";
+import { DirectTickets } from "./lib/direct-tickets.ts";
+import { StorageMigrations } from "./lib/storage-migration.ts";
+import { HosterLinks } from "./ws/hoster-link.ts";
+import { Cluster } from "./lib/cluster/cluster.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
@@ -33,6 +40,16 @@ export interface AppDeps {
 	storage: Storage;
 	/** Connected runners and the RPC plumbing to them. */
 	links: LinkRegistry;
+	/** Which machine each runner is pinned to, and connections held for an admin's decision. */
+	devices: RunnerDevices;
+	/** Tickets for browsers that reach a runner on its own domain. */
+	direct: DirectTickets;
+	/** Workspaces moving from one storage bucket to another. */
+	storageMoves: StorageMigrations;
+	/** Connected hosters. */
+	hosters: HosterLinks;
+	/** Several API processes: the bus, the process registry, forwarding and job locks. Inert with CLUSTER=off. */
+	cluster: Cluster;
 	/** Realtime fan-out to browsers. */
 	broker: Broker;
 	presence: Presence;
@@ -65,10 +82,16 @@ export interface AppDeps {
 	/** WebSocket endpoints, matched in order before Hono sees the request. */
 	// biome-ignore lint/suspicious/noExplicitAny: routes carry their own data type
 	wsRoutes: WsRoute<any>[];
+	/** A runner row as the API shows it (set by the runner routes; used by the admin panel). */
+	runnerDto: (row: typeof runner.$inferSelect) => Promise<z.infer<typeof Runner>>;
+	/** Mints a personal API key (set by the API key routes; used by the CLI sign-in). */
+	mintApiKey: (input: { userId: string; name: string; scopes: string[] }) => Promise<{ id: string; secret: string }>;
 }
 
 export function createDeps(env: Env, db: Db): AppDeps {
-	const secrets = new SecretStore(db, new SecretBox(loadMasterKey(env)));
+	const masterKey = loadMasterKey(env);
+	const secrets = new SecretStore(db, new SecretBox(masterKey));
+	const cluster = new Cluster(env, db, masterKey);
 	const links = new LinkRegistry();
 	const deps: AppDeps = {
 		env,
@@ -82,6 +105,11 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		presence: new Presence(),
 		rooms: new DocRooms(links),
 		workspaces: null as never,
+		devices: null as never,
+		direct: null as never,
+		storageMoves: null as never,
+		hosters: new HosterLinks(),
+		cluster,
 		github: new GithubApp(env),
 		githubUsers: new GithubUsers(db, env, secrets),
 		githubWebhook: [],
@@ -98,7 +126,41 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		runnerWorkspaceCount: async () => 0,
 		inviteAccepted: [],
 		wsRoutes: [],
+		runnerDto: async () => {
+			throw new Error("runner routes are not installed");
+		},
+		mintApiKey: async () => {
+			throw new Error("API key routes are not installed");
+		},
 	};
+	if (cluster.enabled) {
+		links.elsewhere = { holder: (runnerId) => cluster.remoteRunners.get(runnerId), call: (instanceId, runnerId, method, params, timeoutMs) => cluster.forward(instanceId, runnerId, method, params, timeoutMs) };
+		links.onStatus((runnerId, online) => cluster.runnerLinked(runnerId, online));
+		// Removing a runner or rotating its token on one process closes its link on whichever process holds it.
+		const disconnectHere = links.disconnect.bind(links);
+		links.disconnect = (runnerId, reason) => {
+			disconnectHere(runnerId, reason);
+			void cluster.publish("runner.disconnect", { runnerId, reason });
+		};
+		cluster.on("runner.disconnect", (body, from) => from !== cluster.instanceId && disconnectHere((body as { runnerId: string }).runnerId, (body as { reason: string }).reason));
+		const hosterHere = deps.hosters.disconnect.bind(deps.hosters);
+		deps.hosters.disconnect = (hosterId, reason) => {
+			hosterHere(hosterId, reason);
+			void cluster.publish("hoster.disconnect", { hosterId, reason });
+		};
+		cluster.on("hoster.disconnect", (body, from) => from !== cluster.instanceId && hosterHere((body as { hosterId: string }).hosterId, (body as { reason: string }).reason));
+		deps.broker.relay = (channel, name, payload) => void cluster.publish("hub", { channel, name, payload });
+		cluster.on("hub", (body, from) => {
+			if (from === cluster.instanceId) return;
+			const { channel, name, payload } = body as { channel: string; name: Parameters<typeof deps.broker.deliver>[1]; payload: unknown };
+			deps.broker.deliver(channel, name, payload);
+		});
+	}
+	deps.mailer.record = async (entry) => void (await db.insert(emailEvent).values(entry));
+	deps.devices = new RunnerDevices(deps);
+	deps.direct = new DirectTickets(deps);
+	deps.storageMoves = new StorageMigrations(deps);
+	deps.direct.install();
 	deps.workspaces = new Workspaces(deps);
 	deps.workspaces.install();
 	deps.repos = new Repos(deps);

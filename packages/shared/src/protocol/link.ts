@@ -5,7 +5,14 @@
  */
 import { z } from "zod";
 
-export const LINK_PROTOCOL_VERSION = 1;
+/**
+ * 2: the hello names the runner's device, and the API checks it with a
+ * challenge before `welcome` (runner device pinning). The API still accepts
+ * 1 for one release, unpinned.
+ */
+export const LINK_PROTOCOL_VERSION = 2;
+/** The oldest protocol the API still accepts. */
+export const LINK_PROTOCOL_MIN = 1;
 
 export const LinkCloseCode = {
 	helloTimeout: 4000,
@@ -15,7 +22,32 @@ export const LinkCloseCode = {
 	versionMismatch: 4010,
 	/** Another process is connected with this runner's token and is still answering: this one waits, it does not take over. */
 	duplicate: 4011,
+	/** An admin refused this machine for this runner (device pinning). Reconnecting will not help. */
+	deviceRejected: 4013,
+	/** The device proof did not verify. */
+	deviceProofInvalid: 4014,
 } as const;
+
+/**
+ * The machine a runner runs on. `publicKey` is the runner's device key
+ * (Ed25519, raw, base64), made once in its data directory: holding it is
+ * proven with a signature on every connection. `machineIdHash` is the sha256
+ * of the device key and the OS machine id, so the raw id never leaves the
+ * machine and a data directory copied to another machine shows up as a
+ * different machine with the same key. Hostname, OS and arch are shown to
+ * admins and decide nothing.
+ */
+export const LinkDevice = z.object({
+	publicKey: z.string().min(40).max(64),
+	machineIdHash: z.string().regex(/^[0-9a-f]{64}$/),
+	hostname: z.string().max(255),
+	os: z.string().max(40),
+	arch: z.string().max(40),
+});
+export type LinkDevice = z.infer<typeof LinkDevice>;
+
+/** What the runner signs with its device key to answer a challenge. */
+export const deviceProofMessage = (nonce: string): string => `yard-runner-device:v1:${nonce}`;
 
 export const RunnerCapabilities = z.object({
 	os: z.string(),
@@ -38,13 +70,50 @@ export const LinkHello = z.object({
 	capabilities: RunnerCapabilities,
 	/** Random per runner process: a reconnect of the same process replaces its old connection, another process does not. */
 	instance: z.string().max(64).optional(),
+	/** Protocol 2: the machine, proven by the `challenge` / `proof` exchange that follows. */
+	device: LinkDevice.optional(),
 });
+
+/** API → runner after a protocol-2 hello: sign this nonce with the device key. */
+export const LinkChallenge = z.object({ type: z.literal("challenge"), nonce: z.string().min(16).max(128) });
+/** Runner → API: base64 Ed25519 signature of `deviceProofMessage(nonce)`. */
+export const LinkProof = z.object({ type: z.literal("proof"), signature: z.string().min(40).max(200) });
+/** API → runner: this runner connected from another machine; it is held, without work, until an admin decides. */
+export const LinkPending = z.object({ type: z.literal("pending"), reason: z.literal("device_change") });
 
 export const LinkWelcome = z.object({
 	type: z.literal("welcome"),
 	runnerId: z.string(),
 	serverTime: z.string(),
+	/** Direct runner domains: the API's public keys for the tickets browsers bring (`kid` → raw Ed25519, base64). */
+	directKeys: z.array(z.object({ kid: z.string(), publicKey: z.string() })).optional(),
+	/** The web app's origins: the only pages a runner's direct endpoint answers. */
+	webOrigins: z.array(z.string()).optional(),
 });
+
+/**
+ * A ticket's signed part. The browser gets it from the API and brings it to
+ * the runner's own domain; the runner checks the signature with a key from
+ * `welcome.directKeys`, then asks the API (`direct.authorize`) once.
+ */
+export const DirectTicketPayload = z.object({
+	tid: z.string(),
+	kid: z.string(),
+	/** The runner the ticket is for. */
+	aud: z.string(),
+	/** The person. */
+	sub: z.string(),
+	ws: z.string(),
+	ctr: z.string().nullable(),
+	purpose: z.enum(["terminal", "file"]),
+	terminalId: z.string().optional(),
+	/** Seconds since the epoch; a ticket opens a connection only before this. */
+	exp: z.number().int(),
+});
+export type DirectTicketPayload = z.infer<typeof DirectTicketPayload>;
+
+/** What a runner signs with its device key to prove a direct URL answers as it. */
+export const directProofMessage = (nonce: string): string => `yard-runner-direct:v1:${nonce}`;
 
 export const LinkRpcRequest = z.object({
 	type: z.literal("rpc.req"),
@@ -88,6 +157,9 @@ export const LinkPong = z.object({ type: z.literal("pong"), t: z.number() });
 export const LinkMessage = z.discriminatedUnion("type", [
 	LinkHello,
 	LinkWelcome,
+	LinkChallenge,
+	LinkProof,
+	LinkPending,
 	LinkRpcRequest,
 	LinkRpcResponse,
 	LinkStreamData,

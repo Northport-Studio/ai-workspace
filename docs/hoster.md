@@ -1,8 +1,8 @@
 # Hosters ("apps") — plan
 
-**Status: planned, not built.** The only code is a types-only contract,
-`packages/shared/src/protocol/hoster.ts`. This page is the design to build
-from. It draws on the "apps runtime" of Eye of Horus, the product Yard grew
+**Status: the first slice is built** (enrolment, the link, `yard hoster`,
+the Hosters page, a built-in static app; see "Order of work"). The rest of
+this page is the design to build from. It draws on the "apps runtime" of Eye of Horus, the product Yard grew
 out of, which runs per-worktree previews behind a wildcard domain and works
 well in practice. What is described here stands on its own; nothing depends
 on that codebase.
@@ -49,19 +49,35 @@ cookie.
 - `dns01` (recommended): one wildcard certificate for `domain.com` and
   `*.domain.com` from Let's Encrypt by DNS-01. Needs a DNS API token
   (Cloudflare first; the token is checked when it is entered and kept on the
-  hoster only, mode 0600).
-- `http01`: a certificate per host, issued on its first request. The proxy
-  asks the hoster "is this a host you serve?" before issuing, so nobody can
-  make it request certificates for random names. The wake page of a sleeping
-  app has no valid certificate until its first issue.
+  hoster only, mode 0600). The wildcard is pinned on the entrypoint
+  (`tls.domains`); without that Traefik asks for a certificate per router and
+  runs into Let's Encrypt's 50-per-week limit (Eye of Horus learned this).
+- `http01`: with Traefik, a certificate per router, requested when the
+  router appears (its container's labels), not on a host's first request:
+  Traefik has no "is this a host you serve?" hook (that is Caddy's on-demand
+  TLS). Names come only from the hoster's own routers, so nobody can make it
+  request certificates for random names; the catch-all wake route serves
+  Traefik's default certificate, so a sleeping app's wake page shows a
+  certificate warning until the app has run once.
 - `manual`: certificate and key files the operator renews.
 
 **Reverse proxy.** The hoster runs Traefik v3 in a container next to it
 (Eye of Horus uses the same and it has held up). Routes come from labels on
 app containers; a small file the hoster generates holds the catch-all wake
-route and the auth middleware. WebSocket routes have no read/idle timeout
-and pass `Connection: upgrade`. A new third-party runtime dependency needs a
-row in `docs/decisions/README.md` when it lands.
+route and the auth middleware. Traefik cannot set timeouts per route: the
+read and idle timeouts are switched off for the whole entrypoint (as Eye of
+Horus does), so long-lived WebSockets and dev servers are not cut, and every
+app shares that. Lessons from Eye of Horus to keep: Traefik v3's catch-all is
+`HostRegexp(`^.+$`)` (the v2 form silently matches nothing); Traefik's own
+config files do not expand environment variables, and `env_file` changes
+need the container recreated, not restarted; the wake gateway is reachable
+only on the Docker network, never published on the host; forward-auth does
+not forward bodies (`forwardBody` off) and strips the credential header
+before the app sees it; a share cookie is host-only and checked against the
+app on the server, so a sibling preview's cookie grants nothing, every
+refusal looks the same and checks are rate-limited; databases never sleep,
+because the wake path cannot revive them. A new third-party runtime
+dependency needs a row in `docs/decisions/README.md` when it lands.
 
 ## Starting a hoster from the CLI
 
@@ -254,6 +270,16 @@ sense (this, Create spec, review). The same mechanism serves both.
 | Env (hoster) | `HOSTER_DATA_DIR`, `HOSTER_DOMAIN`, `HOSTER_TLS`, `HOSTER_IDLE_MINUTES`, `HOSTER_PORT_POOL`, `HOSTER_DISK_MIN_FREE_GIB` | |
 
 ## Order of work
+
+Item 1 is built (todo step 140): enrolment and the `/ws/hoster` link with
+device pinning, `yard hoster up | start | status | doctor`, the Hosters page
+and `/admin/hosters`, and the hoster serving its own domain by `Host`
+(`yard.<domain>`, a built-in `hello.<domain>`, "no app here" for the rest)
+with `--tls off` (behind an https proxy) or `--tls manual`. Not yet:
+`dns01` / `http01`, the Traefik proxy (it comes with app containers),
+`yard hoster service`, and an approval queue for a hoster on a new machine
+(today it is refused until an admin presses Reset device). Items 2–7 are
+steps 144–149 in [todo.md](todo.md).
 
 1. Hoster enrolment, link, `yard hoster up/doctor/start`, Hosters page,
    wildcard routing with one hard-coded static app (proves DNS, TLS and the

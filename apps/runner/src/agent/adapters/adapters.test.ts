@@ -33,6 +33,8 @@ describe("agent adapters", () => {
 
 	test("codex: thread id, commands, file changes, plan and final message", () => {
 		const events = parseFixture("codex");
+		// Codex counts cached tokens inside its input: they are taken out and counted apart.
+		expect(events.find((e) => e.type === "usage")).toEqual({ type: "usage", inputTokens: 315, outputTokens: 122, cacheReadTokens: 24448 });
 		expect(events[0]).toEqual({ type: "session", id: "0199a213-81c0-7800-8aa1-bbab2a035a53" });
 		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "item_1", phase: "start", input: "bash -lc 'cat spec.md'" }));
 		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "item_1", phase: "end", kind: "run", ok: true, output: "# Bulk select\n" }));

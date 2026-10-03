@@ -4,7 +4,7 @@ import { type ChatQuestion, parseChatActions, parseChatQuestions } from "@yard/s
 import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatLive, ChatMessage, ChatQueueItem, ChatStatus, ChatSummary } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, asc, desc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
-import { chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentUsage, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import type { RunnerStreamHandle } from "../link-registry.ts";
@@ -41,6 +41,9 @@ interface LiveTurn {
 	toolText: number;
 	todos: AgentTodo[];
 	queuedPosition: number | null;
+	/** What the agent CLI reported it used, summed over the turn. */
+	usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; costUsd: number | null };
+	startedAt: number;
 	error: { message: string; auth: boolean } | null;
 	cancelled: boolean;
 	finished: boolean;
@@ -373,7 +376,7 @@ export class ChatEngine {
 
 	private async startTurn(row: ChatRow, item: QueueRow): Promise<void> {
 		const { db, links, rooms, agents, githubUsers } = this.deps;
-		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, blocks: [], partial: "", text: "", activity: [], toolText: 0, todos: [], queuedPosition: null, error: null, cancelled: false, finished: false };
+		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, blocks: [], partial: "", text: "", activity: [], toolText: 0, todos: [], queuedPosition: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, startedAt: Date.now(), error: null, cancelled: false, finished: false };
 		const [sender] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.userId));
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
@@ -528,6 +531,13 @@ export class ChatEngine {
 				// Tokens the CLI refreshed mid-turn: the next turn must start from these.
 				if (turn.agent) await this.deps.agents.takeTurnCredentials(turn.turnId, turn.agent, turn.userId, event.bundle);
 				return;
+			case "usage":
+				turn.usage.inputTokens += event.inputTokens ?? 0;
+				turn.usage.outputTokens += event.outputTokens ?? 0;
+				turn.usage.cacheReadTokens += event.cacheReadTokens ?? 0;
+				turn.usage.cacheWriteTokens += event.cacheWriteTokens ?? 0;
+				if (event.costUsd !== undefined) turn.usage.costUsd = (turn.usage.costUsd ?? 0) + event.costUsd;
+				return;
 			case "done":
 				return this.finish(turn, event.code, event.cancelled);
 			default:
@@ -563,6 +573,7 @@ export class ChatEngine {
 			this.live.delete(row.id);
 			await this.setStatus(row, error ? "error" : questions.length ? "awaiting_input" : "idle");
 
+			if (turn.agent) await this.recordUsage(turn, error ? "error" : cancelled ? "cancelled" : "ok").catch((err) => console.error(JSON.stringify({ tag: "usage_record_failed", chatId: row.id, error: String(err) })));
 			const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: !error && !cancelled, cancelled, questions, error, todos: turn.todos };
 			for (const hook of this.turnEnded) await hook(end).catch((err) => console.error(JSON.stringify({ tag: "turn_end_hook_failed", chatId: row.id, error: String(err) })));
 		} catch (err) {
@@ -572,6 +583,29 @@ export class ChatEngine {
 		agents.endTurn(turn.turnId);
 		// Whatever was sent in the meantime runs next.
 		setTimeout(() => void this.drain(row.id), 0);
+	}
+
+	/** One row per turn that ran an agent, for the admin panel's AI usage. */
+	private async recordUsage(turn: LiveTurn, ok: "ok" | "error" | "cancelled"): Promise<void> {
+		const { db } = this.deps;
+		const [ws] = await db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, turn.chat.workspaceId));
+		if (!ws || !turn.agent) return;
+		await db.insert(agentUsage).values({
+			orgId: ws.orgId,
+			workspaceId: turn.chat.workspaceId,
+			userId: turn.userId,
+			chatId: turn.chat.id,
+			provider: turn.agent.provider,
+			model: turn.agent.model ?? null,
+			accountKind: turn.agent.apiKey ? "key" : "signin",
+			inputTokens: Math.round(turn.usage.inputTokens),
+			outputTokens: Math.round(turn.usage.outputTokens),
+			cacheReadTokens: Math.round(turn.usage.cacheReadTokens),
+			cacheWriteTokens: Math.round(turn.usage.cacheWriteTokens),
+			costUsd: turn.usage.costUsd,
+			durationMs: Date.now() - turn.startedAt,
+			ok,
+		});
 	}
 
 	/** Stops every chat of a workspace that is being archived. */

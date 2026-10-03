@@ -2,6 +2,7 @@ import type { NavSwitcherAction, NavSwitcherItem } from "@yard/shared/ui";
 import type { OrgSummary } from "#lib/state/auth.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
 import { RunnersState } from "#lib/state/runners.svelte.ts";
+import { BucketsState } from "#lib/state/buckets.svelte.ts";
 import { handOver, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
 
@@ -24,6 +25,8 @@ export class WorkspaceNav {
 
 	readonly workspaces: WorkspacesState;
 	readonly runners: RunnersState;
+	/** Buckets a new workspace can be made in. */
+	readonly buckets: BucketsState;
 
 	constructor(
 		orgId: () => string | undefined,
@@ -31,6 +34,10 @@ export class WorkspaceNav {
 	) {
 		this.workspaces = new WorkspacesState(orgId);
 		this.runners = new RunnersState(orgId);
+		this.buckets = new BucketsState(() => {
+			const id = orgId();
+			return id ? { kind: "org", orgId: id } : null;
+		});
 	}
 
 	toggle(menu: MenuName, open: boolean): void {
@@ -66,14 +73,15 @@ export class WorkspaceNav {
 		this.menu = null;
 		this.createError = null;
 		this.newOpen = true;
+		void this.buckets.load();
 	}
 
 	/** Creates a workspace from the dialog. Resolves to where it opens, or null with `createError` set. */
-	async create(name: string, runnerId: string, useGpu: boolean): Promise<string | null> {
+	async create(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null = null): Promise<string | null> {
 		this.creating = true;
 		this.createError = null;
 		try {
-			const created = await this.workspaces.create(name, runnerId, useGpu);
+			const created = await this.workspaces.create(name, runnerId, useGpu, storageBucketId);
 			this.newOpen = false;
 			handOver(this.orgSlug(), created);
 			return `/${this.orgSlug()}/w/${created.slug}`;

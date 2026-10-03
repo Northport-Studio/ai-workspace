@@ -58,7 +58,7 @@
 	<span class="flex items-center justify-between gap-[18px]"><span>{label}</span>{#if keys}<span class="font-mono text-[10.5px] text-fg-5">{keys}</span>{/if}</span>
 {/snippet}
 
-<TerminalFrame message={session ? (session.message ?? undefined) : "Starting shell…"} notice={session?.notice ?? undefined} onreconnect={session?.canReconnect ? () => session?.reconnect() : undefined}>
+<TerminalFrame message={session ? (session.message ?? undefined) : "Starting shell…"} notice={session?.notice ?? undefined} direct={session?.direct ?? false} onreconnect={session?.canReconnect ? () => session?.reconnect() : undefined}>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div bind:this={host} class="min-h-0 w-full flex-1 overflow-hidden" data-terminal={container ?? "workspace"} oncontextmenu={contextMenu}></div>
 </TerminalFrame>

@@ -22,6 +22,8 @@ const PersistedConfig = z.object({
 	 * the saved `token` is the one to use. Hashes only, never the tokens.
 	 */
 	replacedTokens: z.array(z.string()).optional(),
+	/** Direct runner domain: where this runner listens for browsers (`yard runner direct set`). */
+	direct: z.object({ listen: z.string(), cert: z.string().optional(), key: z.string().optional() }).optional(),
 });
 export type PersistedConfig = z.infer<typeof PersistedConfig>;
 

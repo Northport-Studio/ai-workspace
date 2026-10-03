@@ -2,6 +2,7 @@
 	import { encode } from "uqr";
 	import {
 		Button,
+		ApiKeySecret,
 		ChipListField,
 		ContainerUsageTable,
 		LimitField,
@@ -258,6 +259,13 @@
 <Demo name="QrCode" note="an authenticator app setup; dark on paper in every theme">
 	<QrCode modules={QR} label="QR code to add Yard to an authenticator app" />
 	<QrCode modules={QR} label="Small QR code" size={120} />
+</Demo>
+
+<Demo name="ApiKeySecret" note="a new key's secret, shown once; after a rotation it says how long the old one works" column>
+	<div class="flex max-w-[560px] flex-col gap-[12px]">
+		<ApiKeySecret name="GitHub Actions deploy" secret="yard_pk_3f9a1c0be17d5e6a8f2c4b90d1e3a7c5f6b8d9e0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4" oncopy={() => {}} ondone={() => {}} />
+		<ApiKeySecret name="Nightly report" secret="yard_ok_a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f607" graceUntil="Oct 4, 14:20" oncopy={() => {}} ondone={() => {}} />
+	</div>
 </Demo>
 
 <Demo name="RecoveryCodes" note="shown once, after the authenticator app is turned on" column>

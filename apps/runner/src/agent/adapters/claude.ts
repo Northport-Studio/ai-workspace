@@ -69,9 +69,17 @@ export const claude: AgentAdapter = {
 			}
 		} else if (msg.type === "result") {
 			state.sawResult = true;
-			const usage = msg.usage as { input_tokens?: number; output_tokens?: number } | undefined;
+			const usage = msg.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | undefined;
 			if (usage || typeof msg.total_cost_usd === "number") {
-				events.push({ type: "usage", inputTokens: usage?.input_tokens, outputTokens: usage?.output_tokens, costUsd: typeof msg.total_cost_usd === "number" ? msg.total_cost_usd : undefined });
+				// `input_tokens` leaves out what came from (or went into) the prompt cache, which is most of a long turn.
+				events.push({
+					type: "usage",
+					inputTokens: usage?.input_tokens,
+					outputTokens: usage?.output_tokens,
+					cacheReadTokens: usage?.cache_read_input_tokens,
+					cacheWriteTokens: usage?.cache_creation_input_tokens,
+					costUsd: typeof msg.total_cost_usd === "number" ? msg.total_cost_usd : undefined,
+				});
 			}
 			if (msg.is_error) {
 				const text = typeof msg.result === "string" ? msg.result : "The agent reported an error.";

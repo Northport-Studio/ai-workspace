@@ -25,6 +25,9 @@ import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot, USER_HOME_DIR } fr
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
+import { loadDevice } from "./device.ts";
+import { RUNNER_VERSION } from "./version.ts";
+import { startDirectServer } from "./direct/server.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { saveRotatedToken } from "./persist.ts";
@@ -69,6 +72,10 @@ export class Runner {
 	/** Refreshed agent credentials on their way back to the API (they wait here while the link is down). */
 	readonly credentialReturns = new CredentialReturns(() => this.api);
 	link: Link | null = null;
+	/** The direct endpoint, when this runner has its own address. */
+	direct: ReturnType<typeof startDirectServer> | null = null;
+	/** Tests: pretend to be another machine. */
+	deviceOverride: { machineId?: string | null; hostname?: string } | undefined;
 	/** How handlers reach the API. A no-op until the link is up. */
 	api: ApiChannel = nullChannel;
 
@@ -893,6 +900,7 @@ export class Runner {
 			token,
 			registry: this.registry,
 			capabilities: () => this.capabilities(),
+			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			onConnected: (runnerId) => {
 				this.api = link;
 				this.credentialReturns.flush();
@@ -906,6 +914,12 @@ export class Runner {
 		});
 		this.link = link;
 		link.start();
+		if (this.config.directListen && !this.direct) {
+			this.direct = startDirectServer(
+				{ runnerId: () => link.runnerId, keys: () => link.directKeys, webOrigins: () => link.webOrigins, device: () => link.deviceIdentity, api: () => this.api, registry: this.registry, version: RUNNER_VERSION },
+				{ listen: this.config.directListen, cert: this.config.directCert, key: this.config.directKey },
+			);
+		}
 		this.boxes.startIdleSweeper();
 		this.startHousekeeping();
 		return link;
@@ -913,6 +927,8 @@ export class Runner {
 
 	async stop(): Promise<void> {
 		this.link?.stop();
+		this.direct?.stop(true);
+		this.direct = null;
 		this.boxes.stopSweeper();
 		if (this.housekeeping) clearInterval(this.housekeeping);
 		this.housekeeping = null;

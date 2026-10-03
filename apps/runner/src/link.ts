@@ -16,6 +16,7 @@ import {
 	type RunnerEvent,
 } from "@yard/shared/protocol";
 import type { z } from "zod";
+import type { DeviceIdentity } from "./device.ts";
 import { log } from "./log.ts";
 import { type ApiChannel, RpcError, type RpcRegistry, type StreamContext } from "./rpc.ts";
 import { RUNNER_VERSION } from "./version.ts";
@@ -48,6 +49,10 @@ export interface LinkOptions {
 	instance?: string;
 	onConnected?: (runnerId: string) => void;
 	onDisconnected?: () => void;
+	/** This machine's device key and id (device pinning). Without it the runner connects unpinned. */
+	device?: () => Promise<DeviceIdentity>;
+	/** The API holds this runner until an admin approves its new machine. */
+	onPending?: () => void;
 	/** Overrides for tests. */
 	backoffMinMs?: number;
 	pingEveryMs?: number;
@@ -73,9 +78,20 @@ export class Link implements ApiChannel {
 	private readonly pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 	private readonly streams = new Map<string, OpenStream>();
 	runnerId: string | null = null;
+	/** Connected, but held by the API until an admin approves this machine. */
+	pendingApproval = false;
+	/** From `welcome`: the keys browsers' direct tickets are signed with, and the web app's origins. */
+	directKeys: { kid: string; publicKey: string }[] = [];
+	webOrigins: string[] = [];
+	private device: DeviceIdentity | null = null;
 
 	constructor(private readonly options: LinkOptions) {
 		this.backoff = options.backoffMinMs ?? BACKOFF_MIN_MS;
+	}
+
+	/** This machine's device identity, once the first connection loaded it. */
+	get deviceIdentity(): DeviceIdentity | null {
+		return this.device;
 	}
 
 	/** Uses `token` from the next connection on (a rotated token); the open connection stays as it is. */
@@ -143,8 +159,13 @@ export class Link implements ApiChannel {
 			this.teardown();
 			this.options.onDisconnected?.();
 			if (this.stopped) return;
-			if (code === LinkCloseCode.tokenRejected || code === LinkCloseCode.helloInvalid || code === LinkCloseCode.versionMismatch) {
-				this.fatal = code === LinkCloseCode.tokenRejected ? "the API rejected this runner's token" : `the API refused the connection (${code} ${reason})`;
+			if (code === LinkCloseCode.tokenRejected || code === LinkCloseCode.helloInvalid || code === LinkCloseCode.versionMismatch || code === LinkCloseCode.deviceRejected) {
+				this.fatal =
+					code === LinkCloseCode.tokenRejected
+						? "the API rejected this runner's token"
+						: code === LinkCloseCode.deviceRejected
+							? "an admin refused this machine for this runner; register a new runner here, or ask an admin to reset its device"
+							: `the API refused the connection (${code} ${reason})`;
 				log.error("link_fatal", { code, reason });
 				this.options.onFatal?.(this.fatal);
 				return;
@@ -177,7 +198,21 @@ export class Link implements ApiChannel {
 
 		ws.addEventListener("open", async () => {
 			this.lastFrameAt = Date.now();
-			this.send({ type: "hello", protocol: LINK_PROTOCOL_VERSION, version: RUNNER_VERSION, capabilities: await this.options.capabilities(), instance: this.options.instance ?? INSTANCE });
+			if (this.options.device && !this.device) {
+				try {
+					this.device = await this.options.device();
+				} catch (err) {
+					log.warn("device_unavailable", { error: err instanceof Error ? err.message : String(err), note: "connecting unpinned" });
+				}
+			}
+			this.send({
+				type: "hello",
+				protocol: LINK_PROTOCOL_VERSION,
+				version: RUNNER_VERSION,
+				capabilities: await this.options.capabilities(),
+				instance: this.options.instance ?? INSTANCE,
+				...(this.device ? { device: this.device.info } : {}),
+			});
 			let lastTick = Date.now();
 			let lastPing = Date.now();
 			this.watchdog = setInterval(() => {
@@ -228,6 +263,7 @@ export class Link implements ApiChannel {
 		if (this.watchdog) clearInterval(this.watchdog);
 		this.watchdog = null;
 		this.runnerId = null;
+		this.pendingApproval = false;
 		for (const [, p] of this.pending) {
 			clearTimeout(p.timer);
 			p.reject(new RpcError("link_closed", "the link to the API closed"));
@@ -246,7 +282,19 @@ export class Link implements ApiChannel {
 
 	private async handle(message: LinkMessage): Promise<void> {
 		switch (message.type) {
+			case "challenge":
+				if (!this.device) return;
+				this.send({ type: "proof", signature: await this.device.sign(message.nonce) });
+				return;
+			case "pending":
+				if (!this.pendingApproval) log.warn("link_pending_approval", { note: "this runner connected from another machine; an admin has to approve it on the Runners page" });
+				this.pendingApproval = true;
+				this.options.onPending?.();
+				return;
 			case "welcome":
+				this.pendingApproval = false;
+				this.directKeys = message.directKeys ?? [];
+				this.webOrigins = message.webOrigins ?? [];
 				this.runnerId = message.runnerId;
 				this.backoff = this.options.backoffMinMs ?? BACKOFF_MIN_MS;
 				log.info("link_connected", { runnerId: message.runnerId });

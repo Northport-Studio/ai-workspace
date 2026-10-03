@@ -1,0 +1,166 @@
+import type { components } from "@yard/shared/client";
+import { api, unwrap } from "#lib/api.ts";
+import { errorText } from "#lib/state/nav.ts";
+
+type S = components["schemas"];
+export type AdminClaimState = S["AdminClaimState"];
+export type AdminUser = S["AdminUser"];
+export type AdminRunner = S["AdminRunner"];
+export type AiUsageRow = S["AiUsageRow"];
+export type AiUsageGroup = "org" | "user" | "provider" | "model" | "day";
+export type FeedbackItem = S["Feedback"];
+
+export const ADMIN_SECTIONS = [
+	{ id: "", label: "Overview" },
+	{ id: "orgs", label: "Organizations" },
+	{ id: "users", label: "People" },
+	{ id: "runners", label: "Runners" },
+	{ id: "hosters", label: "Hosters" },
+	{ id: "storage", label: "Storage" },
+	{ id: "usage", label: "AI usage" },
+	{ id: "feedback", label: "Feedback" },
+	{ id: "email", label: "Email" },
+	{ id: "audit", label: "Audit log" },
+	{ id: "system", label: "System" },
+] as const;
+
+/**
+ * The instance admin panel, one instance per page: whether the caller may see
+ * it (or claim it), and the lists each section shows. Counts and metadata
+ * only; the API never sends workspace content here.
+ */
+export class AdminState {
+	claim = $state.raw<AdminClaimState | null>(null);
+	error = $state<string | null>(null);
+	busy = $state<string | null>(null);
+	/** A claim code was asked for: the person reads it from the server's console. */
+	codeRequested = $state(false);
+	code = $state("");
+
+	overview = $state.raw<S["AdminOverview"] | null>(null);
+	orgs = $state.raw<S["AdminOrg"][] | null>(null);
+	users = $state.raw<AdminUser[] | null>(null);
+	query = $state("");
+	runners = $state.raw<AdminRunner[] | null>(null);
+	usage = $state.raw<AiUsageRow[] | null>(null);
+	usageGroup = $state<AiUsageGroup>("org");
+	usageDays = $state(30);
+	feedback = $state.raw<FeedbackItem[] | null>(null);
+	email = $state.raw<{ transport: string; delivers: boolean; emails: S["EmailEvent"][] } | null>(null);
+	audit = $state.raw<S["AuditEvent"][] | null>(null);
+	system = $state.raw<S["AdminSystem"] | null>(null);
+
+	async loadClaim(): Promise<void> {
+		await this.#try(async () => {
+			this.claim = await unwrap(api.GET("/v1/admin/claim"));
+		});
+	}
+
+	async requestCode(): Promise<void> {
+		await this.#run("request", async () => {
+			await unwrap(api.POST("/v1/admin/claim/request"));
+			this.codeRequested = true;
+		});
+	}
+
+	async submitClaim(): Promise<boolean> {
+		return this.#run("claim", async () => {
+			await unwrap(api.POST("/v1/admin/claim", { body: this.claim?.method === "code" ? { code: this.code.trim() } : {} }));
+			await this.loadClaim();
+		});
+	}
+
+	loadOverview = () => this.#try(async () => void (this.overview = await unwrap(api.GET("/v1/admin/overview"))));
+	loadOrgs = () => this.#try(async () => void (this.orgs = (await unwrap(api.GET("/v1/admin/orgs"))).orgs));
+	loadUsers = () => this.#try(async () => void (this.users = (await unwrap(api.GET("/v1/admin/users", { params: { query: this.query.trim() ? { q: this.query.trim() } : {} } }))).users));
+	loadRunners = () => this.#try(async () => void (this.runners = (await unwrap(api.GET("/v1/admin/runners"))).runners));
+	loadUsage = () => this.#try(async () => void (this.usage = (await unwrap(api.GET("/v1/admin/usage/ai", { params: { query: { groupBy: this.usageGroup, days: this.usageDays } } }))).rows));
+	loadFeedback = () => this.#try(async () => void (this.feedback = (await unwrap(api.GET("/v1/admin/feedback"))).feedback as FeedbackItem[]));
+	loadEmail = () => this.#try(async () => void (this.email = await unwrap(api.GET("/v1/admin/email"))));
+	loadAudit = () => this.#try(async () => void (this.audit = (await unwrap(api.GET("/v1/admin/audit"))).events));
+	loadSystem = () => this.#try(async () => void (this.system = await unwrap(api.GET("/v1/admin/system"))));
+
+	async updateUser(id: string, body: { isAdmin?: boolean; disabled?: boolean }): Promise<boolean> {
+		return this.#run(`user:${id}`, async () => {
+			const updated = await unwrap(api.PATCH("/v1/admin/users/{id}", { params: { path: { id } }, body }));
+			this.users = this.users?.map((u) => (u.id === id ? updated : u)) ?? null;
+		});
+	}
+
+	async signOut(id: string): Promise<boolean> {
+		return this.#run(`signout:${id}`, async () => {
+			await unwrap(api.DELETE("/v1/admin/users/{id}/sessions", { params: { path: { id } } }));
+			this.users = this.users?.map((u) => (u.id === id ? { ...u, sessions: 0 } : u)) ?? null;
+		});
+	}
+
+	async setFeedbackStatus(id: string, status: "new" | "seen" | "done"): Promise<boolean> {
+		return this.#run(`feedback:${id}`, async () => {
+			await unwrap(api.PATCH("/v1/admin/feedback/{id}", { params: { path: { id } }, body: { status } }));
+			this.feedback = this.feedback?.map((f) => (f.id === id ? { ...f, status } : f)) ?? null;
+		});
+	}
+
+	async sendTestEmail(): Promise<S["EmailEvent"] | null> {
+		let result: S["EmailEvent"] | null = null;
+		await this.#run("test-email", async () => {
+			result = await unwrap(api.POST("/v1/admin/email/test"));
+			await this.loadEmail();
+		});
+		return result;
+	}
+
+	async decideDevice(runner: AdminRunner, action: "approve" | "reject" | "reset"): Promise<boolean> {
+		return this.#run(`device:${runner.id}`, async () => {
+			const path = runner.org ? { org: runner.org.id, id: runner.id } : { id: runner.id };
+			if (runner.org) {
+				const p = path as { org: string; id: string };
+				if (action === "approve") await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/device/approve", { params: { path: p } }));
+				else if (action === "reject") await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/device/reject", { params: { path: p } }));
+				else await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/device/reset", { params: { path: p } }));
+			} else {
+				const p = path as { id: string };
+				if (action === "approve") await unwrap(api.POST("/v1/admin/runners/{id}/device/approve", { params: { path: p } }));
+				else if (action === "reject") await unwrap(api.POST("/v1/admin/runners/{id}/device/reject", { params: { path: p } }));
+				else await unwrap(api.POST("/v1/admin/runners/{id}/device/reset", { params: { path: p } }));
+			}
+			await this.loadRunners();
+		});
+	}
+
+	async registerOfficial(name: string, tier: "standard" | "pro"): Promise<S["CreatedRunner"] | null> {
+		let created: S["CreatedRunner"] | null = null;
+		await this.#run("register", async () => {
+			created = await unwrap(api.POST("/v1/admin/runners", { body: { name, tier } }));
+			await this.loadRunners();
+		});
+		return created;
+	}
+
+	async #try(work: () => Promise<void>): Promise<void> {
+		try {
+			await work();
+			this.error = null;
+		} catch (err) {
+			this.error = errorText(err);
+		}
+	}
+
+	async #run(action: string, work: () => Promise<void>): Promise<boolean> {
+		if (this.busy) return false;
+		this.busy = action;
+		this.error = null;
+		try {
+			await work();
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		} finally {
+			this.busy = null;
+		}
+	}
+}
+
+/** One admin state for the whole /admin area, so moving between sections keeps what was loaded. */
+export const admin = new AdminState();

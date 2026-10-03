@@ -7,6 +7,9 @@ import type { ResizeGrip } from "@yard/shared/ui";
 import { normalizeUrl, type CanvasState } from "./canvas.svelte.ts";
 import { rectFromPoints, intersects, type Point, type Rect, type Viewport } from "./geometry.ts";
 
+/** Blocks on the clipboard: what one canvas copies and another (or the same) pastes. */
+export const BLOCKS_TYPE = "application/x-yard-blocks";
+
 /** The grouping key as this machine writes it. */
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 export const GROUP_KEYS = MAC ? "⌘G" : "Ctrl G";
@@ -450,11 +453,30 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		canvas.spaceHeld = false;
 	};
 
+	/** Ctrl/Cmd+C and X on the canvas: the selected blocks go on the clipboard as blocks and as text. */
+	function onCopy(event: ClipboardEvent, cut = false) {
+		if (modalOpen() || isTyping(document.activeElement) || !hasFocus() || !event.clipboardData) return;
+		// Text selected on the page (a note's preview, a title) is copied as the browser does it.
+		if (!document.getSelection()?.isCollapsed) return;
+		const payload = canvas.copyPayload();
+		if (!payload) return;
+		event.preventDefault();
+		event.clipboardData.setData(BLOCKS_TYPE, payload.json);
+		event.clipboardData.setData("text/plain", payload.text);
+		if (cut) {
+			if (canvas.readOnly) return canvas.refused();
+			canvas.deleteSelection();
+		}
+	}
+	const onCut = (event: ClipboardEvent) => onCopy(event, true);
+
 	function onPaste(event: ClipboardEvent) {
 		if (modalOpen() || isTyping(document.activeElement) || !hasFocus()) return;
 		if (canvas.readOnly) return canvas.refused();
 		const data = event.clipboardData;
 		if (!data) return;
+		const blocks = data.getData(BLOCKS_TYPE);
+		if (blocks && canvas.pasteBlocks(blocks)) return event.preventDefault();
 		const files = [...data.files];
 		const text = data.getData("text/plain");
 		if (files.length === 0 && !text.trim()) return;
@@ -560,6 +582,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	window.addEventListener("keyup", onKeyUp);
 	window.addEventListener("blur", onBlur);
 	window.addEventListener("paste", onPaste);
+	window.addEventListener("copy", onCopy);
+	window.addEventListener("cut", onCut);
 
 	return {
 		destroy() {
@@ -582,6 +606,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			window.removeEventListener("keyup", onKeyUp);
 			window.removeEventListener("blur", onBlur);
 			window.removeEventListener("paste", onPaste);
+			window.removeEventListener("copy", onCopy);
+			window.removeEventListener("cut", onCut);
 		},
 	};
 }

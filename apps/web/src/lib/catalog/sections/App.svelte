@@ -1,6 +1,8 @@
 <script lang="ts">
 	import {
 		AgentAccountRow,
+		FeedbackDialog,
+		type FeedbackKind,
 		AgentAddPanel,
 		AgentLoginPanel,
 		ConnectionCard,
@@ -37,6 +39,8 @@
 		PageHeader,
 		Pill,
 		QuestionsCard,
+		RunnerDeviceChange,
+		HosterRow,
 		RunnerRow,
 		SavePanel,
 		SidebarClosedRow,
@@ -66,6 +70,8 @@
 
 	// SidebarToggle
 	let leftOpen = $state(true);
+	let feedbackOpen = $state(false);
+	let feedbackDraft = $state<{ kind: FeedbackKind; title: string; body: string }>({ kind: "bug", title: "The canvas jumps when I paste", body: "" });
 	let rightOpen = $state(true);
 	// AppHeader
 	let headerEvent = $state("—");
@@ -881,6 +887,21 @@
 	</RunnerRow>
 </Demo>
 
+<Demo name="HosterRow" note="online with its domain; offline; registered but never connected" column>
+	<HosterRow name="preview-01" domain="preview.northport.dev" detail="tls manual · v0.7.0 · box-a" online device="pinned" />
+	<HosterRow name="preview-02" domain="apps.northport.dev" detail="tls off · v0.7.0 · edge-02" online={false} lastSeen="2h ago" device="pinned" />
+	<HosterRow name="preview-03" domain={null} detail="registered" online={false} device="unpinned">
+		{#snippet trailing()}<Button size="xs" variant="outline">Settings</Button>{/snippet}
+	</HosterRow>
+</Demo>
+
+<Demo name="RunnerDeviceChange" note="a runner's token used from another machine: waiting now, and one not connected" column>
+	<div class="flex max-w-[620px] flex-col gap-[12px]">
+		<RunnerDeviceChange runner="northport-gpu-01" pinned={{ hostname: "gpu-box", os: "linux" }} incoming={{ hostname: "unknown-laptop", os: "darwin", ip: "203.0.113.7", since: "4m ago" }} waiting onapprove={() => {}} onreject={() => {}} />
+		<RunnerDeviceChange runner="northport-mac-02" pinned={null} incoming={{ hostname: "mac-mini-2", os: "darwin", ip: null, since: "2d ago" }} waiting={false} busy="approve" onapprove={() => {}} onreject={() => {}} />
+	</div>
+</Demo>
+
 <Demo name="MemberRow" note="Share dialog rows; trailing role control" column>
 	<div class="max-w-[480px]">
 		{#each [{ id: "u3", name: "Alex Kim", email: "alex@northport.dev" }, { id: "u1", name: "Hannah Lee", email: "hannah@northport.dev" }, { id: "u2", name: "Sam Ortiz", email: "sam@northport.dev" }] as m (m.id)}
@@ -918,6 +939,13 @@
 		homeHref="#MarketingNav"
 	/>
 	<MarketingNav links={[{ label: "Product", href: "#product" }, { label: "Docs", href: "#docs" }]} signInHref="#MarketingNav" startHref="#MarketingNav" homeHref="#MarketingNav" signedIn />
+</Demo>
+
+<Demo name="FeedbackDialog" note="the header's Feedback button: kind, title, details, the page it is sent from">
+	<Button variant="outline" onclick={() => (feedbackOpen = true)}>Open feedback</Button>
+	{#if feedbackOpen}
+		<FeedbackDialog {...feedbackDraft} page="/northport/w/asset-library" onchange={(v) => (feedbackDraft = { ...feedbackDraft, ...v })} onsubmit={() => (feedbackOpen = false)} onclose={() => (feedbackOpen = false)} />
+	{/if}
 </Demo>
 
 <Demo name="FeatureCard" note="numbered “how it works” card" surface="deep" column>

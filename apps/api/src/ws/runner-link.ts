@@ -1,10 +1,12 @@
-import { sha256Hex } from "@yard/shared";
-import { LINK_PROTOCOL_VERSION, LinkCloseCode, LinkMessage } from "@yard/shared/protocol";
+import { randomToken, sha256Hex } from "@yard/shared";
+import { LINK_PROTOCOL_MIN, LINK_PROTOCOL_VERSION, LinkCloseCode, type LinkHello, LinkMessage } from "@yard/shared/protocol";
+import type { z } from "zod";
 import type { ServerWebSocket } from "bun";
 import { eq } from "drizzle-orm";
 import { runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { RunnerSocket } from "../lib/link-registry.ts";
+import { verifyDeviceProof } from "../lib/runner-devices.ts";
 import { pathMatcher, type WsData, type WsRoute } from "./router.ts";
 
 const HELLO_TIMEOUT_MS = 5_000;
@@ -20,6 +22,13 @@ interface LinkData {
 	lastFrameAt: number;
 	helloTimer: ReturnType<typeof setTimeout> | null;
 	pingTimer: ReturnType<typeof setInterval> | null;
+	/** Device pinning: the hello waiting for its proof, and the nonce it must sign. */
+	hello: z.infer<typeof LinkHello> | null;
+	nonce: string | null;
+	/** Held until an admin decides about this machine (the change's id). */
+	heldFor: string | null;
+	/** Where the connection came from, for the admin's view of a device change. */
+	ip: string | null;
 }
 
 /**
@@ -33,6 +42,28 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 		if (data.pingTimer) clearInterval(data.pingTimer);
 	};
 
+	const startPings = (ws: ServerWebSocket<WsData>, data: LinkData) => {
+		if (data.pingTimer) return;
+		data.pingTimer = setInterval(() => {
+			if (Date.now() - data.lastFrameAt > SILENCE_MS) return ws.close(LinkCloseCode.helloTimeout, "silent");
+			data.socket!.send({ type: "ping", t: Date.now() });
+		}, PING_EVERY_MS);
+	};
+
+	/** The runner is who it says (and on a machine it may use): attach it and say welcome. */
+	const greet = async (ws: ServerWebSocket<WsData>, data: LinkData, message: z.infer<typeof LinkHello>) => {
+		if (data.helloTimer) clearTimeout(data.helloTimer);
+		const attached = deps.links.attach(data.runnerId, data.socket!, { capabilities: message.capabilities, version: message.version, instance: message.instance });
+		if (!attached.ok) {
+			// Not greeted: closing it must not detach the connection that holds the link.
+			return ws.close(LinkCloseCode.duplicate, `another runner with this token is connected (${attached.heldBy})`.slice(0, 120));
+		}
+		data.greeted = true;
+		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
+		data.socket!.send({ type: "welcome", runnerId: data.runnerId, serverTime: new Date().toISOString(), directKeys: await deps.direct.publicKeys(), webOrigins: deps.env.WEB_ORIGINS });
+		startPings(ws, data);
+	};
+
 	return {
 		name: "runner-link",
 		match: pathMatcher("/ws/runner"),
@@ -44,7 +75,8 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 			const [row] = await deps.db.select({ id: runner.id }).from(runner).where(eq(runner.tokenHash, await sha256Hex(token)));
 			// An unknown token is still upgraded and then closed with 4003: a plain HTTP 401 would look
 			// like a network problem to the runner, and it would retry forever.
-			return { runnerId: row?.id ?? "", socket: null, greeted: false, lastFrameAt: Date.now(), helloTimer: null, pingTimer: null };
+			const ip = deps.env.TRUST_PROXY ? (req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null) : null;
+			return { runnerId: row?.id ?? "", socket: null, greeted: false, lastFrameAt: Date.now(), helloTimer: null, pingTimer: null, hello: null, nonce: null, heldFor: null, ip };
 		},
 
 		open(ws, data) {
@@ -54,7 +86,7 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 				close: (code, reason) => ws.close(code, reason),
 			};
 			data.helloTimer = setTimeout(() => {
-				if (!data.greeted) ws.close(LinkCloseCode.helloTimeout, "no hello");
+				if (!data.greeted && !data.heldFor) ws.close(LinkCloseCode.helloTimeout, "no hello");
 			}, HELLO_TIMEOUT_MS);
 		},
 
@@ -74,22 +106,50 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 			const message = parsed.data;
 
 			if (!data.greeted) {
-				if (message.type !== "hello") return ws.close(LinkCloseCode.helloInvalid, "expected hello");
-				if (message.protocol !== LINK_PROTOCOL_VERSION) return ws.close(LinkCloseCode.versionMismatch, `protocol ${LINK_PROTOCOL_VERSION} required`);
-				if (data.helloTimer) clearTimeout(data.helloTimer);
-				const attached = deps.links.attach(data.runnerId, data.socket!, { capabilities: message.capabilities, version: message.version, instance: message.instance });
-				if (!attached.ok) {
-					// Not greeted: closing it must not detach the connection that holds the link.
-					return ws.close(LinkCloseCode.duplicate, `another runner with this token is connected (${attached.heldBy})`.slice(0, 120));
+				if (data.heldFor) {
+					// Held for an admin's decision: kept alive, given nothing.
+					if (message.type === "ping") data.socket!.send({ type: "pong", t: message.t });
+					return;
 				}
-				data.greeted = true;
-				await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
-				data.socket!.send({ type: "welcome", runnerId: data.runnerId, serverTime: new Date().toISOString() });
-				data.pingTimer = setInterval(() => {
-					if (Date.now() - data.lastFrameAt > SILENCE_MS) return ws.close(LinkCloseCode.helloTimeout, "silent");
-					data.socket!.send({ type: "ping", t: Date.now() });
-				}, PING_EVERY_MS);
-				return;
+				if (data.hello && data.nonce) {
+					if (message.type !== "proof") return ws.close(LinkCloseCode.helloInvalid, "expected proof");
+					const hello = data.hello;
+					if (!hello.device || !(await verifyDeviceProof(hello.device, data.nonce, message.signature))) return ws.close(LinkCloseCode.deviceProofInvalid, "device proof did not verify");
+					data.nonce = null;
+					const [row] = await deps.db.select().from(runner).where(eq(runner.id, data.runnerId));
+					if (!row) return ws.close(LinkCloseCode.tokenRejected, "token rejected");
+					const decision = await deps.devices.decide(row, hello.device, data.ip);
+					if (decision.action === "reject") return ws.close(LinkCloseCode.deviceRejected, "an admin refused this machine for this runner");
+					if (decision.action === "hold") {
+						data.heldFor = decision.change.id;
+						data.socket!.send({ type: "pending", reason: "device_change" });
+						deps.devices.hold(data.runnerId, {
+							changeId: decision.change.id,
+							admit: async () => {
+								data.heldFor = null;
+								await greet(ws, data, hello);
+							},
+							reject: () => ws.close(LinkCloseCode.deviceRejected, "an admin refused this machine for this runner"),
+						});
+						startPings(ws, data);
+						return;
+					}
+					return greet(ws, data, hello);
+				}
+				if (message.type !== "hello") return ws.close(LinkCloseCode.helloInvalid, "expected hello");
+				if (message.protocol < LINK_PROTOCOL_MIN || message.protocol > LINK_PROTOCOL_VERSION) return ws.close(LinkCloseCode.versionMismatch, `protocol ${LINK_PROTOCOL_MIN}–${LINK_PROTOCOL_VERSION} required`);
+				if (message.device && message.protocol >= 2) {
+					// Prove the device before anything else: the nonce is signed with the device key.
+					data.hello = message;
+					data.nonce = randomToken(24);
+					data.socket!.send({ type: "challenge", nonce: data.nonce });
+					return;
+				}
+				// A runner too old to prove a device connects unpinned (for one release), but never as a runner that is
+				// already pinned: that would make the pin pointless.
+				const [row] = await deps.db.select({ pinned: runner.devicePublicKey }).from(runner).where(eq(runner.id, data.runnerId));
+				if (row?.pinned) return ws.close(LinkCloseCode.deviceRejected, "this runner is pinned to a machine; update the runner so it can prove it is that machine");
+				return greet(ws, data, message);
 			}
 
 			if (message.type === "ping") return data.socket!.send({ type: "pong", t: message.t });
@@ -99,6 +159,7 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 
 		async close(_ws, data) {
 			stop(data);
+			if (data.heldFor) deps.devices.release(data.runnerId, data.heldFor);
 			if (data.socket && data.greeted) {
 				deps.links.detach(data.runnerId, data.socket);
 				await deps.db.update(runner).set({ lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId)).catch(() => {});

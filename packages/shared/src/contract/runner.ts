@@ -5,6 +5,34 @@ import { RUNNER_NAME_PATTERN } from "../slug.ts";
 export const RunnerKind = z.enum(["official", "official-pro", "org"]);
 export type RunnerKind = z.infer<typeof RunnerKind>;
 
+export const RunnerDeviceChange = z
+	.object({ id: z.string(), hostname: z.string(), os: z.string(), arch: z.string(), ip: z.string().nullable(), firstSeenAt: z.string(), lastSeenAt: z.string(), waiting: z.boolean() })
+	.meta({ id: "RunnerDeviceChange" });
+
+export const RunnerDevice = z
+	.object({
+		/** `unpinned`: not pinned yet, or a runner too old to prove its machine. `pending`: another machine waits for an admin. */
+		state: z.enum(["pinned", "unpinned", "pending"]),
+		hostname: z.string().nullable(),
+		os: z.string().nullable(),
+		pinnedAt: z.string().nullable(),
+		/** The machine waiting for a decision; `waiting` when it is connected right now. */
+		change: RunnerDeviceChange.nullable(),
+	})
+	.meta({ id: "RunnerDevice" });
+export type RunnerDevice = z.infer<typeof RunnerDevice>;
+
+export const RunnerDirect = z
+	.object({ url: z.string(), status: z.enum(["unverified", "ok", "unreachable"]), checkedAt: z.string().nullable(), error: z.string().nullable() })
+	.meta({ id: "RunnerDirect" });
+
+export const SetRunnerDirectBody = z.object({ url: z.string().trim().min(8).max(300) }).meta({ id: "SetRunnerDirectBody" });
+
+export const DirectTicketBody = z
+	.object({ purpose: z.enum(["terminal", "file"]), terminalId: z.string().optional(), container: z.string().optional() })
+	.meta({ id: "DirectTicketBody" });
+export const DirectTicket = z.object({ url: z.string(), ticket: z.string(), expiresAt: z.string() }).meta({ id: "DirectTicket" });
+
 export const Runner = z
 	.object({
 		id: z.string(),
@@ -16,6 +44,10 @@ export const Runner = z
 		lastSeenAt: z.string().nullable(),
 		workspaceCount: z.number().int(),
 		createdAt: z.string(),
+		/** Device pinning; null for runners the caller does not manage (official runners in an org's list). */
+		device: RunnerDevice.nullable(),
+		/** Direct runner domain: where browsers can reach this runner without the relay; null when it has none (or the caller does not manage it). */
+		direct: RunnerDirect.nullable(),
 	})
 	.meta({ id: "Runner" });
 export type Runner = z.infer<typeof Runner>;
@@ -114,3 +146,26 @@ export const UpdateOrgStorageBody = z
 	.meta({ id: "UpdateOrgStorageBody" });
 
 export const StorageTestResult = z.object({ ok: z.boolean(), step: z.string().nullable(), detail: z.string().nullable() }).meta({ id: "StorageTestResult" });
+
+/** A hoster: serves builds and preview environments under its own domain (docs/hoster.md). */
+export const Hoster = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		kind: z.enum(["official", "org"]),
+		online: z.boolean(),
+		domain: z.string().nullable(),
+		tls: z.string().nullable(),
+		version: z.string().nullable(),
+		hostname: z.string().nullable(),
+		lastSeenAt: z.string().nullable(),
+		/** `pinned` to a machine, or `unpinned` until its first connection (and after Reset device). */
+		device: z.enum(["pinned", "unpinned"]),
+		createdAt: z.string(),
+	})
+	.meta({ id: "Hoster" });
+export type Hoster = z.infer<typeof Hoster>;
+
+export const CreatedHoster = z
+	.object({ hoster: Hoster, token: z.string(), command: z.string() })
+	.meta({ id: "CreatedHoster" });

@@ -8,6 +8,7 @@
 		DropGhost,
 		EdgeLayer,
 		Marquee,
+		CommentThread,
 		Menu,
 		MenuDivider,
 		MenuItem,
@@ -27,6 +28,7 @@
 	} from "@yard/shared/ui";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
 	import CanvasBlock from "./CanvasBlock.svelte";
+	import { relativeTime } from "#lib/workspace/time.ts";
 	import { EXPAND_MIN, type CanvasState } from "./canvas.svelte.ts";
 	import ExpandOverlay from "./ExpandOverlay.svelte";
 	import { canvasGestures, GROUP_KEYS, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
@@ -90,19 +92,35 @@
 
 	const undoTitle = $derived(canvas.history.undo ? `Undo ${canvas.history.undo} (${UNDO_KEYS})` : "Nothing to undo");
 	const redoTitle = $derived(canvas.history.redo ? `Redo ${canvas.history.redo} (${REDO_KEYS})` : "Nothing to redo");
+	/** The toolbar's "Add" menu: a note, a link, a repository or a group. */
+	let addOpen = $state(false);
+	let addAnchor = $state<HTMLElement | null>(null);
 	const tools = $derived<CanvasTool[]>([
-		{ id: "block", label: "+ Block", disabled: canvas.readOnly },
-		{ id: "upload", label: "Upload", disabled: canvas.readOnly },
-		{ id: "link", label: "Link", disabled: canvas.readOnly },
-		{ id: "repo", label: "Repo", disabled: canvas.readOnly, expanded: repoMenu.open },
-		// The id is the block type the tool makes; the product calls it a group.
-		{ id: "context", label: "Group", disabled: canvas.readOnly },
+		{ id: "add", label: "Add", icon: "plus", disabled: canvas.readOnly, expanded: addOpen || repoMenu.open, title: "Add a note, a link, a repository or a group" },
+		{ id: "upload", label: "Upload", icon: "upload", primary: false, disabled: canvas.readOnly },
 		{ id: "organize", label: "Organize…", icon: "grid", title: "Tidy the canvas by type or into islands", divider: true, disabled: canvas.readOnly || canvas.topLevel.length === 0 },
 		{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, title: undoTitle, divider: true, disabled: canvas.readOnly || !canvas.history.undo },
 		{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: redoTitle, disabled: canvas.readOnly || !canvas.history.redo },
 	]);
 
+	/** What the "Add" menu adds. Its keyboard shortcuts stay as they were. */
+	function add(kind: "note" | "link" | "repo" | "group") {
+		addOpen = false;
+		if (kind === "note") canvas.addNote();
+		else if (kind === "link") canvas.linkDialogOpen = true;
+		else if (kind === "group") canvas.addGroup();
+		else {
+			repoAnchor = root?.querySelector<HTMLElement>("[data-tool='add']") ?? null;
+			repoMenu.toggle();
+		}
+	}
+
 	function tool(id: string) {
+		if (id === "add") {
+			addAnchor = root?.querySelector<HTMLElement>("[data-tool='add']") ?? null;
+			addOpen = !addOpen;
+			return;
+		}
 		if (id === "undo") canvas.undo();
 		else if (id === "redo") canvas.redo();
 		else if (id === "organize") canvas.openOrganize();
@@ -398,6 +416,63 @@
 
 	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Upload files to the canvas" data-canvas-upload onchange={filesChosen} />
 </div>
+
+{#if addOpen && addAnchor}
+	<Menu anchor={addAnchor} placement="top-start" width={200} label="Add" onclose={() => (addOpen = false)}>
+		<MenuItem onselect={() => add("note")}><span data-add="note">Note</span></MenuItem>
+		<MenuItem onselect={() => add("link")}><span data-add="link">Link</span></MenuItem>
+		<MenuItem onselect={() => add("repo")}><span data-add="repo">Repository</span></MenuItem>
+		<MenuItem onselect={() => add("group")}><span data-add="group">Group</span></MenuItem>
+	</Menu>
+{/if}
+
+{#if canvas.comments.open}
+	{@const open = canvas.comments.open}
+	{@const threads = canvas.comments.threadsOfBlock(open.blockId)}
+	{@const mine = canvas.host.user.id}
+	<Popover anchor={open.anchor} placement="bottom-end" width={340} label="Comments" onclose={() => (canvas.comments.open = null)}>
+		<div class="flex max-h-[60vh] flex-col gap-[16px] overflow-y-auto p-[12px]" data-comments-for={open.blockId}>
+			{#each threads as thread (thread.id)}
+				<CommentThread
+					comments={thread.comments.filter((c) => !c.deleted).map((c) => ({ id: c.id, author: c.author?.name ?? "Someone who left", when: relativeTime(c.createdAt), body: c.body, edited: !!c.editedAt, removable: c.author?.id === mine }))}
+					resolved={thread.resolved}
+					resolvedBy={thread.resolvedBy?.name}
+					canWrite={!canvas.readOnly}
+					draft={canvas.comments.drafts[thread.id] ?? ""}
+					busy={canvas.comments.busy?.endsWith(thread.id) ?? false}
+					ondraft={(text) => (canvas.comments.drafts = { ...canvas.comments.drafts, [thread.id]: text })}
+					onreply={() => void canvas.comments.reply(thread.id)}
+					onresolve={(resolved) => void canvas.comments.setResolved(thread.id, resolved)}
+					ondelete={(id) => void canvas.comments.remove(id)}
+				/>
+			{/each}
+			{#if !canvas.readOnly}
+				<CommentThread
+					comments={[]}
+					canWrite
+					draft={canvas.comments.drafts[`new:${open.blockId}`] ?? ""}
+					busy={canvas.comments.busy === `start:new:${open.blockId}`}
+					ondraft={(text) => (canvas.comments.drafts = { ...canvas.comments.drafts, [`new:${open.blockId}`]: text })}
+					onreply={() => void canvas.comments.startThread({ kind: "block", blockId: open.blockId }, `new:${open.blockId}`)}
+				/>
+			{:else if threads.length === 0}
+				<span class="text-[12.5px] text-fg-4">No comments on this block.</span>
+			{/if}
+			{#if canvas.comments.error}<span class="text-[12px] text-red-text" role="alert">{canvas.comments.error}</span>{/if}
+		</div>
+	</Popover>
+{/if}
+
+{#if canvas.blockMenu}
+	{@const menuBlock = canvas.byId.get(canvas.blockMenu.blockId)}
+	{#if menuBlock}
+		<Menu anchor={canvas.blockMenu.anchor} placement="bottom-end" width={220} label="More block actions" onclose={() => (canvas.blockMenu = null)}>
+			{#each canvas.actionsFor(menuBlock).filter((a) => a.overflow) as action (action.id)}
+				<MenuItem onselect={() => canvas.runAction(menuBlock.id, action.id)}><span data-block-menu={action.id} class={action.tone === "danger" ? "text-red-text" : ""}>{action.label}</span></MenuItem>
+			{/each}
+		</Menu>
+	{/if}
+{/if}
 
 {#if canvas.canvasMenu && menuPoint}
 	<Menu anchor={menuPoint} placement="bottom-start" width={236} label="Canvas" onclose={() => (canvas.canvasMenu = null)}>

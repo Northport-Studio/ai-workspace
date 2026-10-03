@@ -42,6 +42,60 @@ viewer, a member and an admin. A new route without an entry fails the test.
 - Sessions, invite tokens, runner tokens and verification codes are stored
   as hashes. Passwords are Argon2id.
 
+## API keys
+
+- `yard_pk_…` (personal) and `yard_ok_…` (organization): 32 random bytes and
+  a CRC32 checksum, so secret scanners can recognise them and a mistyped key
+  is refused before the database is asked. Only the sha256 is stored; the
+  secret is shown once.
+- Sent as `Authorization: Bearer`. A request that carries a session cookie is
+  a browser and is authenticated by the cookie alone. A bearer request with
+  no cookie skips the origin guard (it cannot be forged across sites) but not
+  CORS, which still only allows the web app's origins.
+- What a key may call is decided before any route runs (`keyRefusal`):
+  scopes (`read` for GET, `write` otherwise, `runners` for runner routes,
+  `admin` for `/v1/admin`, only on an instance admin's personal key), and a
+  deny-list no key passes: managing keys, the session and password, passkeys
+  and two-step settings, agent sign-ins, connecting GitHub, approving a CLI
+  sign-in, claiming the instance, accepting invites; and no writes to who
+  belongs to an org or a workspace (members, invites, sharing), to storage
+  credentials and buckets, to hosters, to people on `/v1/admin/users`, or
+  deleting an org. A leaked key cannot make itself permanent, keep access
+  through someone it invited, move files elsewhere, or take the account over.
+- Keys the CLI signs in with expire after 90 days. A CLI sign-in nobody
+  finished is swept: its row goes and a key that was approved but never
+  picked up is revoked. An admin's "sign out everywhere" and disabling a
+  person revoke their keys too. Creating, rotating and revoking keys, and
+  approving a CLI sign-in, are in the audit log; audit payloads drop fields
+  named like secrets and anything shaped like a token (Yard's own included).
+- A key acts as its owner (an org key as the admin who made it) with the
+  role that person has now, so it never keeps what its owner lost. An org
+  key reaches only its organization (404 elsewhere) and none of the person's
+  own settings, and acts with at most its own role.
+- Rotation makes a new secret; the old one keeps working for the grace
+  period chosen (0 to 30 days). Revoked and expired keys answer 401. Each key
+  is rate-limited (600 requests a minute) and records when and from where it
+  was last used.
+- `yard login` is a device-code sign-in: the terminal shows a code, the
+  person confirms it in a browser where they are signed in, and the CLI,
+  polling with a device token, receives a personal key once. The key waits
+  sealed until it is picked up, and the row is marked before the key is read,
+  so two polls cannot both receive it.
+
+## Direct runner domains
+
+- A runner with an address of its own accepts browsers only with a ticket the
+  API signed (Ed25519) for that runner, one person, one workspace, one
+  purpose, valid for a minute. It verifies the signature itself and then
+  asks the API once (`direct.authorize`), which refuses a used or expired
+  ticket and a person who lost access since. Session cookies and API keys
+  never reach a runner.
+- Tickets travel in a WebSocket subprotocol or an `Authorization` header,
+  never in a URL, and are not logged. Only the web app's origins are
+  answered; each address is limited to 120 requests a minute.
+- The address is checked against the device key the runner is pinned to, so
+  another machine (or another runner) cannot pose as it.
+
 ## Rate limits
 
 Sign-in (per account and per address), sign-up, verification codes, invites,
@@ -98,8 +152,11 @@ origin.
   refuses to start without `RUNNER_UNSAFE_NO_ISOLATION=1`.
 - **Email is not delivered yet.** Verification codes and invite links are
   logged by the API (`EMAIL_TRANSPORT=console`); do not expose those logs.
-- **Single API instance.** Runner links, live documents and sign-in sessions
-  are held in memory; run one API process.
+- **Several API processes** (`CLUSTER=postgres`) forward runner calls to the
+  process that holds the runner over `/internal/runner-call`, authenticated
+  with an HMAC key derived from the master key. That endpoint must not be
+  reachable from outside: keep `INTERNAL_URL` on a private network. Streams
+  (terminals, agent turns, live documents) are not forwarded yet.
 
 ## Reporting
 

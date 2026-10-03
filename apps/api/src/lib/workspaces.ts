@@ -4,7 +4,7 @@ import type { Workspace } from "@yard/shared/contract";
 import { and, count, eq, inArray, ne, or } from "drizzle-orm";
 import { docPending, githubInstallation, org, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { keys } from "./storage.ts";
+import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 type RunnerRow = typeof runner.$inferSelect;
@@ -54,7 +54,7 @@ export class Workspaces {
 			agentWorking: extra.agentWorking ?? false,
 			head: row.head,
 			lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
-			storageConnected: !!(await this.deps.storage.bucketFor(row.orgId)),
+			storageConnected: !!(await this.deps.storage.resolve({ orgId: row.orgId, workspaceId: row.id })),
 			archivedAt: row.archivedAt?.toISOString() ?? null,
 			updatedAt: row.updatedAt.toISOString(),
 			createdAt: row.createdAt.toISOString(),
@@ -312,7 +312,7 @@ export class Workspaces {
 			if (local.restored) {
 				await links.call(row.runnerId!, "workspace.provision", provisionParams(row), { timeoutMs: 180_000 });
 				await this.deps.containers.rehydrate(row, actorId);
-			} else if ((await storage.bucketFor(row.orgId)) && row.lastSyncedAt) {
+			} else if ((await storage.resolve({ orgId: row.orgId, workspaceId: row.id })) && row.lastSyncedAt) {
 				await this.provision(row, { restore: true, restoredBy: actorId });
 				return;
 			} else {
@@ -385,7 +385,7 @@ export class Workspaces {
 			const urls: { path: string; url: string }[] = [];
 			for (const item of params.items) {
 				if (item.path.includes("..") || item.path.startsWith("/")) throw new RequestError(400, "invalid_path");
-				const url = await storage.sign(place.orgId, item.op === "put" ? "PUT" : "GET", keys.workspace(place.orgId, params.workspaceId, item.path), 3600);
+				const url = await storage.sign({ orgId: place.orgId, workspaceId: params.workspaceId }, item.op === "put" ? "PUT" : "GET", keys.workspace(place.orgId, params.workspaceId, item.path), RUNNER_URL_SECONDS);
 				if (!url) return { urls: [], configured: false };
 				urls.push({ path: item.path, url });
 			}

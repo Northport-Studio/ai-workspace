@@ -82,6 +82,7 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 			throw new RequestError(401, "invalid_credentials", "Email or password is incorrect.");
 		}
 		await limiter.clear(emailKey);
+		if (row.disabledAt) throw new RequestError(403, "account_disabled", "This account was disabled by an administrator of this instance.");
 		// With an authenticator app or a passkey on the account, the password is only the first step.
 		const methods = await secondFactors(deps, row);
 		if (methods) return c.json({ twoFactor: { challengeId: pendingSignIns.issue({ userId: row.id, methods, attempts: 0 }), methods } }, 200);

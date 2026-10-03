@@ -1,8 +1,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { Feedback, FeedbackBody } from "@yard/shared/contract";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { chat, chatMessage, feedback, user } from "../db/schema/index.ts";
+import { chat, chatMessage, container, feedback, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
@@ -13,7 +13,8 @@ const send = createRoute({ method: "post", path: "/feedback", tags, summary: "Se
 const list = createRoute({ method: "get", path: "/admin/feedback", tags, summary: "Everything people sent (instance admins)", responses: { 200: jsonRes(z.object({ feedback: z.array(Feedback) })), ...errorResponses } });
 
 /**
- * Feedback from inside the app, mostly from an agent's "suggest this" card.
+ * Feedback from inside the app: the Feedback button in the headers, and an
+ * agent's "suggest this" card.
  * Stored here for instance admins, and forwarded to FEEDBACK_WEBHOOK_URL
  * when that is set (a Slack or Discord incoming webhook, or anything that
  * takes a JSON POST).
@@ -38,16 +39,33 @@ export function registerFeedbackRoutes(v1: App, deps: AppDeps): void {
 			const [row] = await db.select({ id: chatMessage.id, chatId: chatMessage.chatId, meta: chatMessage.meta }).from(chatMessage).where(eq(chatMessage.id, body.messageId));
 			if (row?.chatId === chatId) messageId = row.id;
 		}
-		const [row] = await db.insert(feedback).values({ userId: auth.user.id, kind: body.kind, title: body.title, body: body.body, workspaceId, chatId, messageId }).returning();
+		// The page and the screen size are kept as sent; ids only when the sender belongs where they point.
+		let context: typeof feedback.$inferInsert.context = null;
+		if (body.context) {
+			const { orgId, workspaceId: ctxWs, containerId, ...rest } = body.context;
+			const path = rest.path?.split(/[?#]/)[0];
+			const ws = ctxWs && (await workspaceAccess(db, auth.user.id, ctxWs)) ? ctxWs : undefined;
+			// A project id is kept only when it is a project of that workspace.
+			const ctr = ws && containerId ? (await db.select({ id: container.id }).from(container).where(and(eq(container.id, containerId), eq(container.workspaceId, ws))))[0] : undefined;
+			const inOrg = orgId ? (await db.select({ id: orgMember.orgId }).from(orgMember).where(and(eq(orgMember.orgId, orgId), eq(orgMember.userId, auth.user.id))))[0] : undefined;
+			context = { ...rest, ...(path ? { path } : {}), ...(inOrg ? { orgId } : {}), ...(ws ? { workspaceId: ws, ...(ctr ? { containerId: ctr.id } : {}) } : {}) };
+			if (!workspaceId && ws) workspaceId = ws;
+		}
+		const [row] = await db.insert(feedback).values({ userId: auth.user.id, kind: body.kind, title: body.title, body: body.body, workspaceId, chatId, messageId, context }).returning();
 		if (messageId) {
-			// The card then shows "sent" for everyone looking at that message, after a reload too.
-			const [message] = await db.select({ meta: chatMessage.meta }).from(chatMessage).where(eq(chatMessage.id, messageId));
-			const meta = message?.meta ?? {};
-			await db.update(chatMessage).set({ meta: { ...meta, feedbackSent: [...(meta.feedbackSent ?? []), row!.id] } }).where(eq(chatMessage.id, messageId));
+			// The card then shows "sent" for everyone looking at that message, after a reload too. Appended in one statement,
+			// so two people sending at once both stay on the list.
+			await db
+				.update(chatMessage)
+				.set({ meta: sql`jsonb_set(coalesce(${chatMessage.meta}, '{}'::jsonb), '{feedbackSent}', coalesce(${chatMessage.meta}->'feedbackSent', '[]'::jsonb) || to_jsonb(${row!.id}::text))` })
+				.where(eq(chatMessage.id, messageId));
 		}
 		if (env.FEEDBACK_WEBHOOK_URL) {
-			const text = `${body.kind === "feature" ? "Feature request" : body.kind === "bug" ? "Problem" : "Feedback"} from ${auth.user.name} <${auth.user.email}>: ${body.title}${body.body ? `\n\n${body.body}` : ""}`;
-			void fetch(env.FEEDBACK_WEBHOOK_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, content: text, feedback: { id: row!.id, kind: body.kind, title: body.title, body: body.body, from: auth.user.email } }), signal: AbortSignal.timeout(10_000) }).catch((err) =>
+			// What a person typed must not ping a channel: Slack's <!channel>/<@U…> and @everyone/@here lose their meaning,
+			// and Discord is told to resolve no mentions at all.
+			const quiet = (t: string) => t.replace(/<([!@#])/g, "‹$1").replace(/@(everyone|here|channel)\b/gi, "@\u200b$1");
+			const text = quiet(`${body.kind === "feature" ? "Feature request" : body.kind === "bug" ? "Problem" : "Feedback"} from ${auth.user.name} <${auth.user.email}>: ${body.title}${body.body ? `\n\n${body.body}` : ""}`);
+			void fetch(env.FEEDBACK_WEBHOOK_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, content: text, allowed_mentions: { parse: [] }, feedback: { id: row!.id, kind: body.kind, title: body.title, body: body.body, from: auth.user.email } }), signal: AbortSignal.timeout(10_000) }).catch((err) =>
 				console.error(JSON.stringify({ tag: "feedback_forward_failed", error: String(err) })),
 			);
 		}
@@ -59,7 +77,7 @@ export function registerFeedbackRoutes(v1: App, deps: AppDeps): void {
 		const rows = await db.select({ f: feedback, author: { id: user.id, name: user.name, email: user.email } }).from(feedback).leftJoin(user, eq(user.id, feedback.userId)).orderBy(desc(feedback.createdAt)).limit(500);
 		return c.json(
 			{
-				feedback: rows.map(({ f, author }) => ({ id: f.id, kind: f.kind, title: f.title, body: f.body, author: author?.id ? author : null, workspaceId: f.workspaceId, chatId: f.chatId, messageId: f.messageId, createdAt: f.createdAt.toISOString() })),
+				feedback: rows.map(({ f, author }) => ({ id: f.id, kind: f.kind, title: f.title, body: f.body, author: author?.id ? author : null, workspaceId: f.workspaceId, chatId: f.chatId, messageId: f.messageId, status: f.status, context: f.context ?? null, createdAt: f.createdAt.toISOString() })),
 			},
 			200,
 		);

@@ -21,3 +21,5 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       # Same path inside and outside: box mounts are resolved by the host daemon.
       - ${RUNNER_DATA_DIR:-/var/lib/yard}:${RUNNER_DATA_DIR:-/var/lib/yard}
+      # The host's machine id, so the runner stays pinned to this machine when its container is recreated.
+      - /etc/machine-id:/etc/machine-id:ro

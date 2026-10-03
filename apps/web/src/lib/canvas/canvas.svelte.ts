@@ -45,6 +45,7 @@ import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
 import { avatarColor, sourceEdgePath, type NotePreviewLine, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type ResizeGrip } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
 import { API_URL } from "#lib/env.ts";
+import { CommentsState } from "#lib/comments/comments.svelte.ts";
 import { FRAME_NOTICE, frameTarget } from "./frame.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
@@ -188,6 +189,10 @@ const NARROW_PX = 640;
 const EMPTY_NOTE_HEIGHT = 62;
 /** Room kept for a new link block: its page's preview adds a line for the site and two of description once it has been read. */
 const LINK_PREVIEW_HEIGHT = 128;
+/** Block kinds that can be copied and pasted. Setup cards, chat logs and project frames belong to their place. */
+const COPYABLE = new Set<Block["type"]>(["note", "image", "file", "link", "repo", "code", "context"]);
+/** How far pasted blocks land from the ones they were copied from. */
+const PASTE_OFFSET = 24;
 const URL_ONLY = /^https?:\/\/\S+$/i;
 
 const byCreation = (a: Block, b: Block) => (a.createdAt ?? "").localeCompare(b.createdAt ?? "") || a.id.localeCompare(b.id);
@@ -385,8 +390,14 @@ export class CanvasState {
 	/** Ends what `host.attach` started. */
 	#detach: (() => void) | null = null;
 
+	/** Comment threads on this canvas's blocks. */
+	readonly comments: CommentsState;
+	#stopComments: () => void;
+
 	constructor(host: CanvasHost) {
 		this.host = host;
+		this.comments = new CommentsState(host.workspaceId, host.container);
+		this.#stopComments = this.comments.start();
 		this.#detach = host.attach?.(this) ?? null;
 		this.#stopEffects = $effect.root(() => {
 			this.#wasOffline = host.runnerOffline === true;
@@ -1093,53 +1104,93 @@ export class CanvasState {
 	/** The selected blocks "Take into workspace" would take. */
 	readonly takeableSelection = $derived(this.selectedBlocks.filter((block) => this.#takeable(block)));
 
-		actionsFor(block: Block): BlockAction[] {
+	/** The "…" menu of a block's action bar: the actions that are not icons in the bar. */
+	blockMenu = $state.raw<{ blockId: string; anchor: HTMLElement } | null>(null);
+
+	/** Everything a block offers, quick ones first (icons in its bar), the rest in its "…" menu. */
+	actionsFor(block: Block): BlockAction[] {
 		// On a container canvas a block linked from the workspace can be let go without deleting the original.
-		const unlink: BlockAction[] = !this.readOnly && this.host.container && block.origin && this.host.unlinkBlock ? [{ id: "unlink", label: "Unlink" }] : [];
+		const unlink: BlockAction[] = !this.readOnly && this.host.container && block.origin && this.host.unlinkBlock ? [{ id: "unlink", label: "Unlink", overflow: true }] : [];
 		const edit = !this.readOnly;
+		const expand = (label = "Expand"): BlockAction => ({ id: "expand", label, icon: "expand" });
+		const ask: BlockAction = { id: "ask", label: "Ask AI", icon: "sparkle" };
+		const del: BlockAction[] = this.readOnly ? [] : [{ id: "delete", label: "Delete", tone: "danger", icon: "trash" }];
 		// On the workspace canvas a block goes into a project from here (there is no frame to drop it on); on a project's canvas a block made there goes back.
 		const project: BlockAction[] = [
-			...(this.canLink && this.#linkable(block) ? [{ id: "link", label: "Link to project", menu: true, expanded: this.projectMenu?.from === "block" && this.projectMenu.ids.includes(block.id) } satisfies BlockAction] : []),
-			...(edit && this.#takeable(block) ? [{ id: "take", label: "Take into workspace" } satisfies BlockAction] : []),
+			...(this.canLink && this.#linkable(block) ? [{ id: "link", label: "Link to project", menu: true, overflow: true, expanded: this.projectMenu?.from === "block" && this.projectMenu.ids.includes(block.id) } satisfies BlockAction] : []),
+			...(edit && this.#takeable(block) ? [{ id: "take", label: "Take into workspace", overflow: true } satisfies BlockAction] : []),
 		];
-		const remove: BlockAction[] = this.readOnly ? [] : [...this.#pinAction([block]), ...project, ...unlink, { id: "delete", label: "Delete", tone: "danger" }];
+		// Viewers read comments; people who can edit write them.
+		const comments = this.comments.threadsOfBlock(block.id).length;
+		const comment: BlockAction[] = !this.readOnly || comments ? [{ id: "comment", label: comments ? `Comments (${comments})` : "Comment", overflow: true }] : [];
+		const more: BlockAction[] = [...comment, ...(this.readOnly ? [] : [...this.#pinAction([block]).map((a) => ({ ...a, overflow: true })), ...project, ...unlink])];
 		switch (block.type) {
 			case "chatlog":
 				return [{ id: "chat", label: "Open chat" }];
 			case "setup":
 				return [];
 			case "repo":
-				return [{ id: "explore", label: "Explore files" }, { id: "ask", label: "Ask AI" }, ...remove];
+				return [{ id: "explore", label: "Explore files", icon: "folder" }, ask, ...del, ...more];
 			case "context":
-				return [{ id: "expand", label: "Expand" }, { id: "ask", label: "Ask AI" }, ...(edit ? [{ id: "rename", label: "Rename" } satisfies BlockAction, { id: "ungroup", label: "Ungroup" } satisfies BlockAction] : []), ...remove];
+				return [expand(), ask, ...del, ...(edit ? [{ id: "rename", label: "Rename", overflow: true } satisfies BlockAction, { id: "ungroup", label: "Ungroup", overflow: true } satisfies BlockAction] : []), ...more];
 			case "link":
 				// Reading the page again takes the runner: not offered to a viewer or while it is away.
 				return [
-					{ id: "expand", label: "Expand" },
+					expand(),
+					ask,
+					...del,
 					// The page itself, live in the block, or its card again. Stored on the block: everyone sees the same.
-					...(edit ? [block.view === "web" ? ({ id: "show-card", label: "Show card" } satisfies BlockAction) : ({ id: "show-page", label: "Show page" } satisfies BlockAction)] : []),
-					...(edit && this.host.linkPreview ? [{ id: "refresh-preview", label: "Refresh preview" } satisfies BlockAction] : []),
-					{ id: "ask", label: "Ask AI" },
-					...remove,
+					...(edit ? [block.view === "web" ? ({ id: "show-card", label: "Show card", overflow: true } satisfies BlockAction) : ({ id: "show-page", label: "Show page", overflow: true } satisfies BlockAction)] : []),
+					...(edit && this.host.linkPreview ? [{ id: "refresh-preview", label: "Refresh preview", overflow: true } satisfies BlockAction] : []),
+					...more,
 				];
 			case "image":
 			case "file":
 				// A block for a file can show that file where it lives, when the page has a Files view to show it in.
-				return [{ id: "expand", label: "Expand" }, ...(block.file && !block.uploading && this.host.openFile ? [{ id: "open-file", label: "Open in Files" } satisfies BlockAction] : []), { id: "ask", label: "Ask AI" }, ...remove];
+				return [
+					expand(),
+					...(block.file && !block.uploading && this.host.openFile ? [{ id: "open-file", label: "Open in Files", icon: "folder" } satisfies BlockAction] : []),
+					ask,
+					...del,
+					...(edit ? [block.preview === false ? ({ id: "preview-on", label: "Show preview", overflow: true } satisfies BlockAction) : ({ id: "preview-off", label: "Hide preview", overflow: true } satisfies BlockAction)] : []),
+					...more,
+				];
 			case "note":
 				// A note is written in the pane beside the canvas, never on the canvas itself.
-				return [{ id: "expand", label: edit ? "Edit" : "Expand" }, { id: "ask", label: "Ask AI" }, ...remove];
+				return [expand(edit ? "Edit" : "Expand"), ask, ...del, ...more];
 			default:
-				return [{ id: "expand", label: "Expand" }, { id: "ask", label: "Ask AI" }, ...remove];
+				return [expand(), ask, ...del, ...more];
 		}
+	}
+
+	/** Turns a file or image block's preview off (name, path, size and type only) or on again. One undo step. */
+	setPreview(blockId: string, on: boolean): void {
+		const block = this.byId.get(blockId);
+		if (!block || (block.type !== "file" && block.type !== "image") || (block.preview !== false) === on) return;
+		this.#edit((doc) => void updateBlock(doc, blockId, { preview: on ? undefined : false } as Partial<Block>, this.#origin), on ? "show preview" : "hide preview");
 	}
 
 	runAction(blockId: string, action: string, anchor?: HTMLElement): void {
 		const block = this.byId.get(blockId);
 		if (!block) return;
+		if (action !== "more" && action !== "link") this.blockMenu = null;
 		switch (action) {
+			case "more":
+				this.blockMenu = this.blockMenu?.blockId === blockId || !anchor ? null : { blockId, anchor };
+				return;
+			case "comment": {
+				const at = anchor ?? this.blockMenu?.anchor;
+				this.blockMenu = null;
+				if (at) this.comments.show(blockId, at);
+				return;
+			}
+			case "preview-on":
+			case "preview-off":
+				return this.setPreview(blockId, action === "preview-on");
 			case "link":
-				if (anchor) this.openProjectMenu([blockId], anchor, "block");
+				// From the "…" menu the project menu hangs where that menu was.
+				if (anchor ?? this.blockMenu?.anchor) this.openProjectMenu([blockId], (anchor ?? this.blockMenu?.anchor)!, "block");
+				this.blockMenu = null;
 				return;
 			case "take":
 				return this.askTake([blockId]);
@@ -1705,6 +1756,72 @@ export class CanvasState {
 				this.#flush();
 			}
 		}
+	}
+
+	/**
+	 * The selection as clipboard data: blocks (a group with what is in it, a note with its text) for pasting on
+	 * a canvas, and plain text (addresses, note text, titles) for any other app.
+	 */
+	copyPayload(): { json: string; text: string } | null {
+		const roots = this.selectedBlocks.filter((block) => !block.parent && COPYABLE.has(block.type));
+		if (roots.length === 0) return null;
+		const blocks: Block[] = [];
+		const walk = (block: Block) => {
+			blocks.push(block);
+			if (block.type === "context") for (const child of this.blocks.filter((b) => b.parent === block.id)) walk(child);
+		};
+		for (const root of roots) walk(root);
+		const notes: Record<string, string> = {};
+		for (const block of blocks) if (block.type === "note") notes[block.id] = fragmentToMarkdown(this.noteFragment(block.id));
+		const text = blocks
+			.map((block) => (block.type === "link" ? block.url : block.type === "note" ? notes[block.id] : "title" in block ? block.title : ""))
+			.filter(Boolean)
+			.join("\n\n");
+		return { json: JSON.stringify({ v: 1, docId: this.host.docId, workspaceId: this.host.workspaceId, blocks, notes }), text };
+	}
+
+	/**
+	 * Pastes blocks copied from a canvas, offset from where they were, as one undo step. On the same canvas
+	 * every kind comes along (a file block points at the same file); from another canvas only notes and links do,
+	 * since the files of other kinds are not here. Returns false when the data is not blocks.
+	 */
+	pasteBlocks(raw: string): boolean {
+		let payload: { v?: number; docId?: string; blocks?: unknown[]; notes?: Record<string, string> };
+		try {
+			payload = JSON.parse(raw);
+		} catch {
+			return false;
+		}
+		if (payload.v !== 1 || !Array.isArray(payload.blocks)) return false;
+		if (this.readOnly) {
+			this.refused();
+			return true;
+		}
+		const same = payload.docId === this.host.docId;
+		const parsed = payload.blocks.map((b) => Block.safeParse(b)).filter((r) => r.success).map((r) => r.data);
+		const kept = parsed.filter((block) => COPYABLE.has(block.type) && (same || block.type === "note" || block.type === "link" || block.type === "context"));
+		// A block whose group did not come along is pasted onto the canvas itself.
+		const ids = new Map(kept.map((block) => [block.id, newId("blk")]));
+		const skipped = parsed.length - kept.length;
+		if (kept.length === 0) {
+			if (skipped) this.host.toast("Only notes, links and groups can be pasted into another workspace for now: the other blocks point at files that are not here.");
+			return true;
+		}
+		const roots: string[] = [];
+		this.#edit((doc) => {
+			for (const block of kept) {
+				const id = ids.get(block.id)!;
+				const parent = block.parent ? ids.get(block.parent) : undefined;
+				const { id: _old, parent: _parent, origin: _origin, localEdit: _local, pinned: _pinned, ...rest } = block as Block & { origin?: string; localEdit?: boolean; pinned?: boolean };
+				addBlock(doc, { ...rest, id, ...(parent ? { parent } : { x: block.x + PASTE_OFFSET, y: block.y + PASTE_OFFSET }), by: firstName(this.host.user.name), createdAt: new Date().toISOString() } as NewBlock, this.#origin);
+				if (!parent) roots.push(id);
+				const markdown = payload.notes?.[block.id];
+				if (block.type === "note" && markdown?.trim()) applyMarkdownToFragment(this.#scope(id), markdown, this.#origin);
+			}
+		}, kept.length === 1 ? "paste block" : `paste ${kept.length} blocks`);
+		this.select(roots);
+		if (skipped) this.host.toast(`${skipped} ${skipped === 1 ? "block points" : "blocks point"} at files of another workspace and ${skipped === 1 ? "was" : "were"} left out.`);
+		return true;
 	}
 
 	/** A bare web address becomes a link block; anything else becomes a note, read as markdown. */
@@ -2403,6 +2520,7 @@ export class CanvasState {
 	);
 
 	destroy(): void {
+		this.#stopComments();
 		this.#detach?.();
 		this.#detach = null;
 		if (this.#presenceTimer) clearTimeout(this.#presenceTimer);

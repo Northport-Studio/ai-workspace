@@ -1,0 +1,145 @@
+/**
+ * The comment threads of one canvas (the workspace's, or a project's canvas and spec). Loaded once and kept
+ * current from the workspace channel (`comment.thread`), so a block's badge and an open thread change as
+ * people write.
+ */
+import type { components } from "@yard/shared/client";
+import { api, unwrap } from "#lib/api.ts";
+import { hub } from "#lib/realtime/hub.ts";
+import { errorText } from "#lib/state/nav.ts";
+
+export type CommentThread = components["schemas"]["CommentThread"];
+export type CommentAnchor = CommentThread["anchor"];
+
+export class CommentsState {
+	threads = $state.raw<CommentThread[]>([]);
+	loaded = $state(false);
+	error = $state<string | null>(null);
+	busy = $state<string | null>(null);
+	/** The block whose threads are open beside it, and where to hang them. */
+	open = $state.raw<{ blockId: string; anchor: HTMLElement } | null>(null);
+	/** What is being typed: a new thread on the open block, or an answer in a thread (by its id). */
+	drafts = $state<Record<string, string>>({});
+	#off: (() => void) | null = null;
+
+	constructor(
+		readonly workspaceId: string,
+		/** A project's slug; null for the workspace canvas. */
+		readonly container: string | null,
+	) {}
+
+	start(): () => void {
+		this.#off ??= hub.subscribe(`ws:${this.workspaceId}`, (event) => {
+			if (event.name !== "comment.thread") return;
+			const payload = event.payload as CommentThread | { id: string; deleted: true };
+			if ("deleted" in payload) this.threads = this.threads.filter((t) => t.id !== payload.id);
+			else if (this.#mine(payload)) this.#put(payload);
+		});
+		void this.load();
+		return () => this.dispose();
+	}
+
+	dispose(): void {
+		this.#off?.();
+		this.#off = null;
+	}
+
+	async load(): Promise<void> {
+		try {
+			this.threads = (await unwrap(api.GET("/v1/workspaces/{ws}/comments", { params: { path: { ws: this.workspaceId }, query: this.container ? { container: this.container } : {} } }))).threads as CommentThread[];
+			this.error = null;
+		} catch (err) {
+			this.error = errorText(err);
+		} finally {
+			this.loaded = true;
+		}
+	}
+
+	/** A thread belongs here when it is on this canvas: the workspace's (no project) or this project's. */
+	#mine(thread: CommentThread): boolean {
+		return thread.workspaceId === this.workspaceId && (this.container ? thread.containerId !== null : thread.containerId === null);
+	}
+
+	#put(thread: CommentThread): void {
+		this.threads = this.threads.some((t) => t.id === thread.id) ? this.threads.map((t) => (t.id === thread.id ? thread : t)) : [thread, ...this.threads];
+	}
+
+	/** Open threads by block, for the badges. */
+	readonly openByBlock = $derived(
+		this.threads.reduce((map, t) => {
+			if (!t.resolved && t.anchor.kind === "block") map.set(t.anchor.blockId, (map.get(t.anchor.blockId) ?? 0) + 1);
+			return map;
+		}, new Map<string, number>()),
+	);
+
+	/** Threads on passages of the spec (`doc: "spec"`), open ones first. */
+	readonly specThreads = $derived(this.threads.filter((t) => t.anchor.kind === "text" && t.anchor.doc === "spec").sort((a, b) => Number(a.resolved) - Number(b.resolved) || a.createdAt.localeCompare(b.createdAt)));
+
+	/** The passage a new spec comment is about: the text selected in the spec when "Comment" was pressed. */
+	specQuote = $state<string | null>(null);
+
+	/** Takes the text selected inside `root` as the passage to comment on. False when nothing there is selected. */
+	quoteSelection(root: HTMLElement | null): boolean {
+		const selection = typeof window === "undefined" ? null : window.getSelection();
+		const text = selection && !selection.isCollapsed && root && selection.anchorNode && root.contains(selection.anchorNode) ? selection.toString().trim() : "";
+		if (!text) return false;
+		this.specQuote = text.slice(0, 300);
+		return true;
+	}
+
+	threadsOfBlock(blockId: string): CommentThread[] {
+		return this.threads.filter((t) => t.anchor.kind === "block" && t.anchor.blockId === blockId).sort((a, b) => Number(a.resolved) - Number(b.resolved) || a.createdAt.localeCompare(b.createdAt));
+	}
+
+	show(blockId: string, anchor: HTMLElement): void {
+		this.open = this.open?.blockId === blockId ? null : { blockId, anchor };
+	}
+
+	async startThread(anchor: CommentAnchor, key: string): Promise<boolean> {
+		const body = (this.drafts[key] ?? "").trim();
+		if (!body) return false;
+		return this.#run(`start:${key}`, async () => {
+			const thread = (await unwrap(api.POST("/v1/workspaces/{ws}/comments", { params: { path: { ws: this.workspaceId } }, body: { anchor, body, ...(this.container ? { container: this.container } : {}) } }))) as CommentThread;
+			this.#put(thread);
+			this.drafts = { ...this.drafts, [key]: "" };
+		});
+	}
+
+	async reply(threadId: string): Promise<boolean> {
+		const body = (this.drafts[threadId] ?? "").trim();
+		if (!body) return false;
+		return this.#run(`reply:${threadId}`, async () => {
+			this.#put((await unwrap(api.POST("/v1/comment-threads/{id}/comments", { params: { path: { id: threadId } }, body: { body } }))) as CommentThread);
+			this.drafts = { ...this.drafts, [threadId]: "" };
+		});
+	}
+
+	setResolved(threadId: string, resolved: boolean): Promise<boolean> {
+		return this.#run(`resolve:${threadId}`, async () => {
+			const path = { params: { path: { id: threadId } } };
+			this.#put((resolved ? await unwrap(api.POST("/v1/comment-threads/{id}/resolve", path)) : await unwrap(api.POST("/v1/comment-threads/{id}/reopen", path))) as CommentThread);
+		});
+	}
+
+	remove(commentId: string): Promise<boolean> {
+		return this.#run(`remove:${commentId}`, async () => {
+			await unwrap(api.DELETE("/v1/comments/{id}", { params: { path: { id: commentId } } }));
+			await this.load();
+		});
+	}
+
+	async #run(action: string, work: () => Promise<void>): Promise<boolean> {
+		if (this.busy) return false;
+		this.busy = action;
+		this.error = null;
+		try {
+			await work();
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		} finally {
+			this.busy = null;
+		}
+	}
+}

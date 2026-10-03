@@ -402,7 +402,7 @@
 	</div>
 </Demo>
 
-<Demo name="TerminalFrame" note="body; starting; offline with Reconnect; a short notice after copying" surface="deep">
+<Demo name="TerminalFrame" note="body; starting; offline with Reconnect; a short notice after copying; attached straight to the runner (direct)" surface="deep">
 	<div class="grid w-full grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[12px]">
 		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim">
 			<TerminalFrame>
@@ -415,5 +415,6 @@
 		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim"><TerminalFrame message="Starting shell…" /></div>
 		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim"><TerminalFrame notice="Copied"><span class="text-fg-4">$ bun test</span></TerminalFrame></div>
 		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim"><TerminalFrame message="Runner offline" onreconnect={() => (lastAction = "reconnect")} /></div>
+		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim"><TerminalFrame direct><span class="text-fg-4">~ $ tail -f build.log</span></TerminalFrame></div>
 	</div>
 </Demo>

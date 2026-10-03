@@ -11,7 +11,8 @@
 
 	let { canvas, block }: Props = $props();
 
-	const preview = useFilePreview(() => ({ canvas, file: block.file && !block.uploading ? block.file : null, name: block.title, mime: block.mime }));
+	// With its preview turned off the file is not even read.
+	const preview = useFilePreview(() => ({ canvas, file: block.file && !block.uploading && block.preview !== false ? block.file : null, name: block.title, mime: block.mime }));
 </script>
 
 <!-- The preview is read once the block comes near the screen. -->
@@ -27,6 +28,8 @@
 			fill={canvas.fixedHeight(block) !== undefined}
 			offline={canvas.offline}
 			uploading={!!block.uploading}
+			path={block.file}
+			compact={block.preview === false}
 			progress={canvas.uploads.get(block.id) ?? 0}
 			onretry={() => preview.retry()}
 		/>

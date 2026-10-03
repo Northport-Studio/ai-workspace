@@ -82,6 +82,19 @@ export const ChatAction = z.discriminatedUnion("kind", [
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;
 
+/** Where feedback was sent from. Ids are kept only when the sender can see what they name. */
+export const FeedbackContext = z
+	.object({
+		/** The page, without its query string. */
+		path: z.string().max(300).optional(),
+		orgId: z.string().max(64).optional(),
+		workspaceId: z.string().max(64).optional(),
+		containerId: z.string().max(64).optional(),
+		appVersion: z.string().max(40).optional(),
+		viewport: z.object({ w: z.number().int().min(0).max(20000), h: z.number().int().min(0).max(20000) }).optional(),
+	})
+	.meta({ id: "FeedbackContext" });
+
 export const FeedbackBody = z
 	.object({
 		kind: z.enum(["feature", "bug", "other"]),
@@ -91,10 +104,24 @@ export const FeedbackBody = z
 		chatId: z.string().optional(),
 		/** The agent message whose action this answers. */
 		messageId: z.string().optional(),
+		/** Where it was sent from (the Feedback button). */
+		context: FeedbackContext.optional(),
 	})
 	.meta({ id: "FeedbackBody" });
 export const Feedback = z
-	.object({ id: z.string(), kind: z.string(), title: z.string(), body: z.string(), author: z.object({ id: z.string(), name: z.string(), email: z.string() }).nullable(), workspaceId: z.string().nullable(), chatId: z.string().nullable(), messageId: z.string().nullable(), createdAt: z.string() })
+	.object({
+		id: z.string(),
+		kind: z.string(),
+		title: z.string(),
+		body: z.string(),
+		author: z.object({ id: z.string(), name: z.string(), email: z.string() }).nullable(),
+		workspaceId: z.string().nullable(),
+		chatId: z.string().nullable(),
+		messageId: z.string().nullable(),
+		status: z.enum(["new", "seen", "done"]),
+		context: FeedbackContext.nullable(),
+		createdAt: z.string(),
+	})
 	.meta({ id: "Feedback" });
 
 export const ChatContextRef = z.object({ id: z.string(), type: z.string(), title: z.string() });

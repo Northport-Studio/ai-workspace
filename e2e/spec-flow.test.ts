@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { type E2E, startE2E, until } from "./harness.ts";
+import { type E2E, startE2E, until, addOnCanvas, blockActionNames } from "./harness.ts";
 import { boxOf, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } from "./helpers.ts";
 
 /**
@@ -744,7 +744,7 @@ describe("the other ways a project can go", () => {
 			await note(hannah, "Open questions").first().click({ position: { x: 120, y: 10 } });
 			const actions = hannah.locator("[aria-label='Block actions']");
 			await actions.waitFor(T);
-			expect(await actions.getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI"]);
+			expect(await blockActionNames(actions)).toEqual(["Expand", "Ask AI"]);
 			expect(await hannah.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
 			expect(await hannah.locator("[data-canvas-layer] button[data-block-badge]").count()).toBe(0);
 			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
@@ -1246,7 +1246,7 @@ describe("a project without a repository, and a project started from another pro
 			await until("the bar counts the canvas", () => bar.innerText(), (t) => t.includes("WHOLE CANVAS · 1 BLOCK"));
 
 			// A note made here exists only on this project's canvas.
-			await alex.locator("[data-container-canvas] [aria-label='Canvas tools']").getByRole("button", { name: "+ Block" }).click();
+			await addOnCanvas(alex.locator("[data-container-canvas] [aria-label='Canvas tools']"), "Note");
 			await until("the new note", () => top(alex, CTR_CANVAS).count(), (n) => n === 2);
 			const madeHere = (await top(alex, CTR_CANVAS).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!))).find((id) => id !== brief)!;
 			const onWorkspace = (id: string) => hannah.locator(`[data-view='canvas'] [data-canvas-layer] > [data-bid="${id}"]`);

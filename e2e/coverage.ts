@@ -38,6 +38,8 @@ const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screensho
 const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups"] as const;
 
 export const RULES: readonly Rule[] = [
+	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
+	{ why: "the legal pages' text (rendered from docs/legal at build time)", paths: ["docs/legal/*.md"], run: ["smoke"] },
 	// --- no browser journey depends on these -------------------------------------------------------------------
 	{
 		why: "documentation",
@@ -74,7 +76,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "the runner's command line, service and self-update (the test stack starts the runner in-process)",
-		paths: ["apps/runner/src/cli.ts", "apps/runner/src/service.ts", "apps/runner/src/update.ts", "apps/runner/src/instance-lock.ts", "apps/runner/src/version.ts"],
+		paths: ["apps/runner/src/cli.ts", "apps/runner/src/cli/**", "apps/runner/src/service.ts", "apps/runner/src/update.ts", "apps/runner/src/instance-lock.ts", "apps/runner/src/version.ts"],
 		run: "none",
 	},
 	{ why: "the design-system catalog (checked by `bun run check:catalog` and `bun run capture`)", paths: ["apps/web/src/lib/catalog/**", "apps/web/src/routes/design-system/**"], run: "none" },
@@ -213,6 +215,26 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/lib/repos.ts",
 		],
 		run: ["connections", "spec-flow", "groups", "code"],
+	},
+	{
+		why: "API keys and the CLI sign-in page (their settings frames are what the org and security journeys open)",
+		paths: ["apps/web/src/routes/(app)/account/api-keys/**", "apps/web/src/routes/(app)/*/settings/api-keys/**", "apps/web/src/routes/(app)/cli/**", "apps/web/src/lib/state/api-keys.svelte.ts", "apps/web/src/lib/state/cli-login.svelte.ts", "apps/web/src/lib/settings/ApiKeysPanel.svelte", "packages/shared/ui/settings/ApiKeySecret.svelte", "apps/api/src/v1/api-keys.ts", "apps/api/src/v1/cli-login.ts", "apps/api/src/lib/api-keys.ts"],
+		run: ["org", "security"],
+	},
+	{ why: "hosters: the org page and the admin list", paths: ["apps/web/src/routes/(app)/*/hosters/**", "apps/web/src/routes/(app)/admin/hosters/**", "apps/web/src/lib/state/hosters.svelte.ts", "packages/shared/ui/app/HosterRow.svelte", "apps/api/src/v1/hosters.ts", "apps/api/src/ws/hoster-link.ts"], run: ["org"] },
+	{ why: "the hoster daemon and its CLI (full-stack tests cover them)", paths: ["apps/runner/src/hoster/**"], run: "none" },
+	{ why: "several API processes (full-stack tests cover them; CLUSTER is off in the browser stack)", paths: ["apps/api/src/lib/cluster/**"], run: "none" },
+	{ why: "comments on blocks and in the spec pane", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow"] },
+	{ why: "the Feedback button in the headers", paths: ["apps/web/src/lib/feedback/**", "packages/shared/ui/app/FeedbackDialog.svelte"], run: ["smoke", "workspace"] },
+	{
+		why: "storage buckets: the settings page and the bucket choice when a workspace is made",
+		paths: ["apps/web/src/lib/state/buckets.svelte.ts", "apps/web/src/lib/settings/BucketsPanel.svelte", "apps/api/src/v1/buckets.ts", "apps/api/src/lib/storage-migration.ts"],
+		run: ["settings", "org"],
+	},
+	{
+		why: "the instance admin panel (no journey of its own yet: the smoke journey proves the app still loads)",
+		paths: ["apps/web/src/routes/(app)/admin/**", "apps/web/src/lib/admin/**", "apps/api/src/v1/admin.ts", "apps/api/src/lib/admin.ts"],
+		run: ["smoke"],
 	},
 	{ why: "account pages", paths: ["apps/web/src/routes/(app)/account/*", "apps/web/src/routes/(app)/OneTimeLink.svelte"], run: ["org", "security", "connections"] },
 	{

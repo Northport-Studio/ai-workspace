@@ -10,11 +10,15 @@
 		runnersHref: string;
 		busy: boolean;
 		error: string | null;
-		oncreate: (name: string, runnerId: string, useGpu: boolean) => void;
+		/** Buckets a new workspace can keep its files in, the default first. A choice is offered only when there are several. */
+		buckets?: { id: string; name: string; provider: string; scope: "instance" | "org" }[];
+		oncreate: (name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null) => void;
 		onclose: () => void;
 	}
 
-	let { runners, loaded, runnersHref, busy, error, oncreate, onclose }: Props = $props();
+	let { runners, loaded, runnersHref, busy, error, buckets = [], oncreate, onclose }: Props = $props();
+	let bucketPicked = $state<string | null>(null);
+	const bucketId = $derived(buckets.find((b) => b.id === bucketPicked)?.id ?? buckets[0]?.id ?? null);
 
 	const KIND: Record<Runner["kind"], string> = { official: "OFFICIAL", "official-pro": "OFFICIAL · PRO", org: "ORG" };
 
@@ -30,7 +34,7 @@
 
 	function submit() {
 		if (busy || !runnerId) return;
-		oncreate(name.trim() || "Untitled", runnerId, useGpu && hasGpu);
+		oncreate(name.trim() || "Untitled", runnerId, useGpu && hasGpu, buckets.length > 1 ? bucketId : null);
 	}
 </script>
 
@@ -68,6 +72,15 @@
 					<a href={runnersHref} class="whitespace-nowrap">Go to Runners →</a>
 				</p>
 			{/if}
+		{/if}
+
+		{#if buckets.length > 1}
+			<span class="font-mono text-[10.5px] font-medium tracking-[.05em] text-fg-4">WHERE ITS FILES ARE KEPT</span>
+			<div role="radiogroup" aria-label="Storage bucket" class="flex flex-col gap-[6px]" data-bucket-choice>
+				{#each buckets as option (option.id)}
+					<OptionRow title={option.name} description="{option.provider}{option.scope === 'org' ? ' · this organization' : ' · provided by this instance'}" selected={option.id === bucketId} onselect={() => (bucketPicked = option.id)} />
+				{/each}
+			</div>
 		{/if}
 
 		{#if hasGpu}

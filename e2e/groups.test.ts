@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { $, Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc, type OpenCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
-import { type E2E, snapshotFailure, startE2E, until } from "./harness.ts";
+import { type E2E, snapshotFailure, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
 import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, toast, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
@@ -156,9 +156,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			ids.rules = await idOf(alex, "UI rules");
 			ids.repo = await idOf(alex, "Explore & extract files");
 			seededProject = e2e.seeded.container!;
-			// The toolbar and the badge call it a group.
-			expect(await tools(alex).getByRole("button", { name: "Group" }).count()).toBe(1);
-			expect(await tools(alex).getByRole("button", { name: "Context" }).count()).toBe(0);
+			// The Add menu and the badge call it a group.
+			await tools(alex).getByRole("button", { name: "Add", exact: true }).click();
+			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").allInnerTexts()).toEqual(["Note", "Link", "Repository", "Group"]);
+			await alex.keyboard.press("Escape");
 			expect(await byId(alex, ids.rules).innerText()).toContain("GROUP");
 			expect(await byId(alex, ids.rules).innerText()).not.toContain("CONTEXT");
 
@@ -204,7 +205,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// Ungroup: the group goes, its blocks are on the canvas from where the group was, and selected.
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.research);
-			expect(await byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Rename", "Ungroup", "Pin", "Link to project", "Delete"]);
+			expect(await blockActionNames(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI", "Delete", "Rename", "Ungroup", "Comment", "Pin", "Link to project"]);
 			const group = await posOf(alex, ids.research);
 			await alex.keyboard.press("Control+Shift+G");
 			for (const page of both()) {
@@ -394,11 +395,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// Into a project from the block's action bar. The block stays where it is; the project gets a copy, with what is inside the group.
 			await pick(alex, ids.rules);
 			const bar = byId(alex, ids.rules).getByRole("toolbar", { name: "Block actions" });
-			await bar.getByRole("button", { name: "Link to project" }).click();
+			await blockAction(bar, "Link to project");
 			await projectsMenu(alex).waitFor({ timeout: 5000 });
 			expect(await projectsMenu(alex).innerText()).toContain("LINK THIS BLOCK INTO");
 			expect(await projectsMenu(alex).getByRole("menuitem").allInnerTexts()).toEqual([SEEDED_TITLE, "Shift range"]);
-			expect(await bar.getByRole("button", { name: "Link to project" }).getAttribute("aria-expanded")).toBe("true");
 			await projectsMenu(alex).getByRole("menuitem", { name: SEEDED_TITLE, exact: true }).click();
 			await toast(alex, `Linked to ${SEEDED_TITLE}. Still on the workspace canvas.`).waitFor({ timeout: 15_000 });
 			expect(await projectsMenu(alex).count()).toBe(0);
@@ -411,7 +411,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("the project's canvas has the group and its two blocks", async () => projectDoc.blocks(), (blocks) => blocks.some((b) => b.id === ids.rules && b.type === "context") && blocks.filter((b) => b.parent === ids.rules).length === 2, 15_000);
 
 			// The menu now lists where it is linked, to unlink from; the badge opens the same menu.
-			await bar.getByRole("button", { name: "Link to project" }).click();
+			await blockAction(bar, "Link to project");
 			await projectsMenu(alex).waitFor({ timeout: 5000 });
 			expect(await projectsMenu(alex).getByRole("menuitem").allInnerTexts()).toEqual(["Shift range", `Unlink from ${SEEDED_TITLE}`]);
 			await alex.keyboard.press("Escape");
@@ -499,7 +499,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 
 				// A block linked from the workspace is there already: it can be unlinked, not taken.
 				await pickOn(ids.thread);
-				const linked = await actions(ids.thread).getByRole("button").allInnerTexts();
+				const linked = await blockActionNames(actions(ids.thread));
 				expect(linked).toContain("Unlink");
 				expect(linked).not.toContain("Take into workspace");
 				expect(await takeAll.count()).toBe(0);
@@ -507,8 +507,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				// The note made here: it asks, and Cancel leaves the workspace alone.
 				const before = await topCount(alex);
 				await pickOn(found);
-				expect(await actions(found).getByRole("button").allInnerTexts()).toEqual(["Edit", "Ask AI", "Take into workspace", "Delete"]);
-				await actions(found).getByRole("button", { name: "Take into workspace" }).click();
+				expect(await blockActionNames(actions(found))).toEqual(["Edit", "Ask AI", "Delete", "Comment", "Take into workspace"]);
+				await blockAction(actions(found), "Take into workspace");
 				const take = dialog(project, 'Take "Agent findings" into the workspace?');
 				await take.waitFor({ timeout: 5000 });
 				expect(await take.innerText()).toContain("It is copied onto the workspace canvas, files included, into a free place. This project keeps its own copy.");
@@ -517,7 +517,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				expect(await topCount(alex)).toBe(before);
 				expect(await byId(alex, found).count()).toBe(0);
 
-				await actions(found).getByRole("button", { name: "Take into workspace" }).click();
+				await blockAction(actions(found), "Take into workspace");
 				await take.waitFor({ timeout: 5000 });
 				await take.getByRole("button", { name: "Take into workspace" }).click();
 				await take.waitFor({ state: "detached", timeout: 15_000 });
@@ -555,7 +555,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				await until("the project shows the new name", () => onProject(reviewed).innerText(), (t) => t.includes("Review notes · round 2"));
 				await project.keyboard.press("Escape");
 				await pickOn(reviewed);
-				await actions(reviewed).getByRole("button", { name: "Take into workspace" }).click();
+				await blockAction(actions(reviewed), "Take into workspace");
 				const again = dialog(project, 'Take "Review notes · round 2" into the workspace?');
 				await again.waitFor({ timeout: 5000 });
 				await again.getByRole("button", { name: "Take into workspace" }).click();
@@ -608,7 +608,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 
 			// The tool: the same, in another free place. Escape keeps the name it was given.
 			await alex.keyboard.press("Escape");
-			await tools(alex).getByRole("button", { name: "Group" }).click();
+			await addOnCanvas(tools(alex), "Group");
 			await name.waitFor({ timeout: 5000 });
 			expect(await name.inputValue()).toBe("Group");
 			await name.press("Escape");
@@ -634,8 +634,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// And it is one: it has a group's actions, takes a name, and the runner stores it as a group from then on.
 			await alex.keyboard.press("Escape");
 			await pick(alex, old);
-			expect(await byId(alex, old).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI", "Rename", "Ungroup", "Pin", "Link to project", "Delete"]);
-			await byId(alex, old).getByRole("toolbar", { name: "Block actions" }).getByRole("button", { name: "Rename" }).click();
+			expect(await blockActionNames(byId(alex, old).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI", "Delete", "Rename", "Ungroup", "Comment", "Pin", "Link to project"]);
+			await blockAction(byId(alex, old).getByRole("toolbar", { name: "Block actions" }), "Rename");
 			await name.waitFor({ timeout: 5000 });
 			await alex.keyboard.type("From an older canvas");
 			await alex.keyboard.press("Enter");
@@ -886,11 +886,11 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await alex.locator("[role='status'], [role='alert']").filter({ hasText: OFFLINE }).count()).toBe(1);
 			expect(await posOf(alex, ids.thread)).toEqual(start);
 			expect(await byId(alex, ids.thread).count()).toBe(1);
-			for (const name of ["+ Block", "Upload", "Link", "Repo", "Group"]) expect(await tools(alex).getByRole("button", { name }).isDisabled()).toBe(true);
+			for (const name of ["Add", "Upload"]) expect(await tools(alex).getByRole("button", { name }).isDisabled()).toBe(true);
 			expect(await alex.getByRole("button", { name: /^Resize from/ }).count()).toBe(0);
 			// Nothing that changes a project is on offer: no "Link to project", the badge is not a button, the branch cannot be chosen.
 			await pick(alex, ids.thread);
-			expect(await byId(alex, ids.thread).getByRole("toolbar", { name: "Block actions" }).getByRole("button").allInnerTexts()).toEqual(["Expand", "Ask AI"]);
+			expect(await blockActionNames(byId(alex, ids.thread).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI"]);
 			expect(await alex.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
 			expect(await badge(alex, ids.thread)).toBe("IN 2 PROJECTS");
 			expect(await byId(alex, ids.thread).locator("button[data-block-badge]").count()).toBe(0);
@@ -932,7 +932,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				await until("and no chip is left in its place", () => chip(page).count(), (n) => n === 0, 30_000);
 				expect(await cursorOf(page.locator("[data-canvas-surface]"))).not.toBe("not-allowed");
 				expect(await cursorOf(byId(page, ids.thread))).not.toBe("not-allowed");
-				await until("the tools are back", () => tools(page).getByRole("button", { name: "+ Block" }).isDisabled(), (disabled) => !disabled, 30_000);
+				await until("the tools are back", () => tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled(), (disabled) => !disabled, 30_000);
 			}
 			expect(await posOf(alex, ids.thread)).toEqual(start);
 			await until("the branch can be chosen again", () => byId(alex, ids.repo).locator("[data-repo-branch]").isDisabled(), (disabled) => !disabled, 30_000);
@@ -992,13 +992,13 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			holding = false;
 			for (const release of held.splice(0)) release();
 			await until("the late tab's chip", () => chip(late).getAttribute("data-canvas-status").catch(() => null), (s) => s === "offline", 20_000);
-			await until("the late tab is read-only", () => tools(late).getByRole("button", { name: "+ Block" }).isDisabled(), Boolean, 15_000);
+			await until("the late tab is read-only", () => tools(late).getByRole("button", { name: "Add", exact: true }).isDisabled(), Boolean, 15_000);
 			expect(await posOf(late, ids.thread)).toEqual(moved);
 			console.log(`[offline-converge] after learning the runner is offline: ${JSON.stringify(await posOf(late, ids.thread))} (pill: ${(await pill(late).innerText()).trim()})`);
 
 			// The runner is back: the held move is applied, and the page says so with a way back.
 			await e2e.stack.runner.start();
-			for (const page of [alex, hannah, late]) await until("editable again", () => tools(page).getByRole("button", { name: "+ Block" }).isDisabled(), (disabled) => !disabled, 30_000);
+			for (const page of [alex, hannah, late]) await until("editable again", () => tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled(), (disabled) => !disabled, 30_000);
 			await toast(late, /Applied \d+ changes? made while the runner was away/).waitFor({ timeout: 30_000 });
 			for (const page of [alex, hannah, late]) expect(await posOf(page, ids.thread)).toEqual(moved);
 			await until("the runner has the held move", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.thread && b.x === moved.x && b.y === moved.y), 15_000);

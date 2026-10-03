@@ -71,8 +71,10 @@ export const NoteBlock = z.object({
 	// Anything that is not a plain `canvas/<name>.md` is dropped, which puts the note back at its default file.
 	file: NoteFile.optional().catch(undefined),
 });
-export const ImageBlock = z.object({ ...base, type: z.literal("image"), title: z.string(), /** Path under the workspace home, e.g. `uploads/sketch.png`. */ file: BlockPath, uploading: z.boolean().optional() });
-export const FileBlock = z.object({ ...base, type: z.literal("file"), title: z.string(), file: BlockPath, size: z.number().optional(), mime: z.string().optional(), uploading: z.boolean().optional() });
+/** `false`: the block shows only the file's name, path, size and type, not its contents. */
+const preview = z.boolean().optional().catch(undefined);
+export const ImageBlock = z.object({ ...base, type: z.literal("image"), title: z.string(), /** Path under the workspace home, e.g. `uploads/sketch.png`. */ file: BlockPath, uploading: z.boolean().optional(), preview });
+export const FileBlock = z.object({ ...base, type: z.literal("file"), title: z.string(), file: BlockPath, size: z.number().optional(), mime: z.string().optional(), uploading: z.boolean().optional(), preview });
 export const LinkBlock = z.object({
 	...base,
 	type: z.literal("link"),

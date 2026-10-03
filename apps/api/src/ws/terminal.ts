@@ -4,6 +4,8 @@ import { resolveSessionToken, sessionTokenFromCookieHeader } from "../auth/sessi
 import type { AppDeps } from "../deps.ts";
 import type { RunnerStreamHandle } from "../lib/link-registry.ts";
 import { workspaceAccess } from "../lib/workspace-scope.ts";
+import { type ApiKeyAuth, keyAuth, keyRefusal, resolveApiKey } from "../lib/api-keys.ts";
+import { bearerKey } from "../middleware/auth.ts";
 import { isAllowedOrigin } from "../middleware/origin-guard.ts";
 import { pathMatcher, type WsRoute } from "./router.ts";
 
@@ -47,13 +49,25 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 		match: pathMatcher("/ws/terminals/:id"),
 
 		async upgrade(req, params) {
-			if (!isAllowedOrigin(deps.env, req.headers.get("origin"))) return new Response("bad origin", { status: 403 });
-			const auth = await resolveSessionToken(deps.db, sessionTokenFromCookieHeader(req.headers.get("cookie")));
+			// The yard CLI (`yard workspace shell`) brings an API key instead of a cookie: it is no browser, so there
+			// is no origin to check, and the key must be allowed to write (a shell changes things).
+			const key = sessionTokenFromCookieHeader(req.headers.get("cookie")) ? undefined : bearerKey(req.headers.get("authorization"));
+			let auth: { user: { id: string }; apiKey?: ApiKeyAuth } | null = null;
+			if (key) {
+				const found = await resolveApiKey(deps.db, key);
+				if (!found) return new Response("unauthorized", { status: 401 });
+				const apiKey = keyAuth(found.key);
+				if (keyRefusal(apiKey, false, "POST", "/ws/terminals") || !apiKey.scopes.includes("write")) return new Response("this key may not open a shell", { status: 403 });
+				auth = { user: found.user, apiKey };
+			} else {
+				if (!isAllowedOrigin(deps.env, req.headers.get("origin"))) return new Response("bad origin", { status: 403 });
+				auth = await resolveSessionToken(deps.db, sessionTokenFromCookieHeader(req.headers.get("cookie")));
+			}
 			if (!auth) return new Response("unauthorized", { status: 401 });
 			const record = deps.terminals.get(params.id!);
 			if (!record) return new Response("not found", { status: 404 });
 			// A terminal is a shell in the workspace: viewers do not get one.
-			const access = await workspaceAccess(deps.db, auth.user.id, record.workspaceId);
+			const access = await workspaceAccess(deps.db, auth.user.id, record.workspaceId, auth.apiKey);
 			if (!access || !canEditWorkspace(access.role)) return new Response("not found", { status: 404 });
 			const url = new URL(req.url);
 			return {

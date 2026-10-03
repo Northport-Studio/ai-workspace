@@ -1,6 +1,13 @@
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
+import { registerAdminRoutes } from "./admin.ts";
 import { registerAgentAccountRoutes } from "./agent-accounts.ts";
+import { registerBucketRoutes } from "./buckets.ts";
+import { registerCommentRoutes } from "./comments.ts";
+import { registerHosterRoutes } from "./hosters.ts";
+import { registerApiKeyRoutes } from "./api-keys.ts";
+import { registerCliLoginRoutes } from "./cli-login.ts";
+import { registerDirectRoutes } from "./direct.ts";
 import { registerAuthRoutes } from "./auth.ts";
 import { registerChatRoutes } from "./chats.ts";
 import { registerContainerRoutes } from "./containers.ts";
@@ -28,10 +35,14 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerHealthRoutes(v1);
 	registerAuthRoutes(v1, deps);
 	registerOrgRoutes(v1, deps);
+	registerApiKeyRoutes(v1, deps);
+	registerCliLoginRoutes(v1, deps);
 	registerInviteRoutes(v1, deps);
 	registerRunnerRoutes(v1, deps);
 	registerRunnerReleaseRoutes(v1, deps);
+	registerHosterRoutes(v1, deps);
 	registerStorageRoutes(v1, deps);
+	registerBucketRoutes(v1, deps);
 	registerWorkspaceRoutes(v1, deps);
 	registerWorkspaceContentRoutes(v1, deps);
 	registerGithubRoutes(v1, deps);
@@ -42,9 +53,12 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerChatRoutes(v1, deps);
 	registerContainerRoutes(v1, deps);
 	registerConflictRoutes(v1, deps);
+	registerCommentRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
 	registerFeedbackRoutes(v1, deps);
 	registerTwoFactorRoutes(v1, deps);
 	registerScreenRoutes(v1, deps);
+	registerDirectRoutes(v1, deps);
+	registerAdminRoutes(v1, deps);
 	registerTestSupportRoutes(v1, deps);
 }

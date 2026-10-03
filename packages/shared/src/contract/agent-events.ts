@@ -27,7 +27,12 @@ export const AgentEvent = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("tool"), id: z.string(), phase: z.enum(["start", "end"]), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), input: z.string().optional(), output: z.string().optional() }),
 	/** The agent's current plan: the whole list each time it changes. */
 	z.object({ type: z.literal("todos"), items: z.array(AgentTodo) }),
-	z.object({ type: z.literal("usage"), inputTokens: z.number().optional(), outputTokens: z.number().optional(), costUsd: z.number().optional() }),
+	/**
+	 * Tokens of one turn. `inputTokens` are the uncached ones; tokens read from and written to the provider's prompt
+	 * cache are counted apart (Claude reports them apart; Codex counts cached ones inside its input, so they are
+	 * taken out).
+	 */
+	z.object({ type: z.literal("usage"), inputTokens: z.number().optional(), outputTokens: z.number().optional(), cacheReadTokens: z.number().optional(), cacheWriteTokens: z.number().optional(), costUsd: z.number().optional() }),
 	/** The turn is waiting for a free slot on the runner. */
 	z.object({ type: z.literal("queued"), position: z.number().int() }),
 	z.object({ type: z.literal("started") }),

@@ -8,3 +8,8 @@ export * from "./workspace.ts";
 export * from "./github.ts";
 export * from "./agent.ts";
 export * from "./conflict.ts";
+export * from "./api-key.ts";
+export * from "./admin.ts";
+export * from "./hoster.ts";
+export * from "./comment.ts";
+export * from "./cluster.ts";

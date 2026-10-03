@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { randomToken, RequestError, sha256Hex } from "@yard/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, RotatedRunnerToken, Runner } from "@yard/shared/contract";
+import { CreatedRunner, CreateRunnerBody, Ok, RotatedRunnerToken, Runner, SetRunnerDirectBody } from "@yard/shared/contract";
 import { and, eq, isNull, or } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { runner } from "../db/schema/index.ts";
@@ -32,6 +32,24 @@ const rotateOfficial = createRoute({
 	request: { params: z.object({ id: z.string() }) },
 	responses: { 200: jsonRes(RotatedRunnerToken), ...errorResponses },
 });
+const DeviceParams = OrgParam.extend({ id: z.string() });
+const deviceRoute = (action: "approve" | "reject" | "reset", official: boolean) =>
+	createRoute({
+		method: "post",
+		path: official ? `/admin/runners/{id}/device/${action}` : `/orgs/{org}/runners/{id}/device/${action}`,
+		tags,
+		summary:
+			action === "approve"
+				? `Pin the runner to the machine it connected from instead (${official ? "instance admins" : "org admins"}); a waiting connection goes live`
+				: action === "reject"
+					? `Refuse the other machine (${official ? "instance admins" : "org admins"}); its connection is closed`
+					: `Forget the runner's machine (${official ? "instance admins" : "org admins"}); the next connection is pinned on trust`,
+		request: { params: official ? z.object({ id: z.string() }) : DeviceParams },
+		responses: { 200: jsonRes(Runner), ...errorResponses },
+	});
+const setDirect = createRoute({ method: "put", path: "/orgs/{org}/runners/{id}/direct", tags, summary: "Give a pinned runner its own https address for terminals and downloads (org admins); checked at once", request: { params: DeviceParams, body: jsonBody(SetRunnerDirectBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
+const clearDirect = createRoute({ method: "delete", path: "/orgs/{org}/runners/{id}/direct", tags, summary: "Stop using the runner's own address (org admins)", request: { params: DeviceParams }, responses: { 200: jsonRes(Runner), ...errorResponses } });
+const verifyDirect = createRoute({ method: "post", path: "/orgs/{org}/runners/{id}/direct/verify", tags, summary: "Check now that the runner's address answers as this runner (org admins)", request: { params: DeviceParams }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const createOfficial = createRoute({
 	method: "post",
 	path: "/admin/runners",
@@ -43,10 +61,41 @@ const createOfficial = createRoute({
 
 type RunnerRow = typeof runner.$inferSelect;
 
+/**
+ * A runner's own address: an https origin (plain http only for localhost, for development), never the web app's or
+ * the API's own.
+ */
+function directOrigin(raw: string, env: AppDeps["env"]): string {
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		throw new RequestError(400, "invalid_request", "Not a URL. Use https://runner-1.example.com");
+	}
+	const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+	if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) throw new RequestError(400, "invalid_request", "A runner's address must be https (browsers refuse plain http from the app).");
+	if (url.pathname !== "/" || url.search || url.hash || url.username) throw new RequestError(400, "invalid_request", "Only the origin: https://runner-1.example.com, without a path.");
+	if ([env.PUBLIC_API_URL, env.PUBLIC_WEB_URL, ...env.WEB_ORIGINS].some((o) => o.replace(/\/$/, "") === url.origin)) throw new RequestError(400, "invalid_request", "That is the app's own address.");
+	return url.origin;
+}
+
 export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	const { db, links, env } = deps;
 
-	const toRunner = async (row: RunnerRow): Promise<z.infer<typeof Runner>> => ({
+	const deviceOf = async (row: RunnerRow): Promise<z.infer<typeof Runner>["device"]> => {
+		const change = await deps.devices.pendingChange(row.id);
+		return {
+			state: change ? "pending" : row.devicePublicKey ? "pinned" : "unpinned",
+			hostname: row.deviceHostname,
+			os: row.deviceOs,
+			pinnedAt: row.devicePinnedAt?.toISOString() ?? null,
+			change: change
+				? { id: change.id, hostname: change.hostname, os: change.os, arch: change.arch, ip: change.ip, firstSeenAt: change.firstSeenAt.toISOString(), lastSeenAt: change.lastSeenAt.toISOString(), waiting: deps.devices.isHeld(row.id) }
+				: null,
+		};
+	};
+
+	const toRunner = async (row: RunnerRow, withDevice = true): Promise<z.infer<typeof Runner>> => ({
 		id: row.id,
 		name: row.name,
 		kind: row.scope === "org" ? "org" : row.tier === "pro" ? "official-pro" : "official",
@@ -56,6 +105,8 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
 		workspaceCount: await deps.runnerWorkspaceCount(row.id),
 		createdAt: row.createdAt.toISOString(),
+		device: withDevice ? await deviceOf(row) : null,
+		direct: withDevice && row.directUrl ? { url: row.directUrl, status: row.directStatus ?? "unverified", checkedAt: row.directCheckedAt?.toISOString() ?? null, error: row.directError } : null,
 	});
 
 	const newToken = () => `yrn_${randomToken(32)}`;
@@ -110,7 +161,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			.from(runner)
 			.where(or(eq(runner.orgId, scope.org.id), eq(runner.scope, "official")))
 			.orderBy(runner.scope, runner.createdAt);
-		return c.json({ runners: await Promise.all(rows.map(toRunner)) }, 200);
+		return c.json({ runners: await Promise.all(rows.map((row) => toRunner(row, row.scope === "org"))) }, 200);
 	});
 
 	v1.openapi(create, async (c) => {
@@ -146,6 +197,70 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const [row] = await db.select().from(runner).where(and(eq(runner.id, c.req.valid("param").id), eq(runner.scope, "official")));
 		if (!row) throw new RequestError(404, "runner_not_found");
 		return c.json(await rotateToken(row), 200);
+	});
+
+	deps.runnerDto = (row) => toRunner(row);
+
+	/** Approve, reject or reset; the runner is found by the caller's scope first. */
+	const decideDevice = async (row: RunnerRow, action: "approve" | "reject" | "reset", by: string) => {
+		if (action === "reset") await deps.devices.reset(row, by);
+		else {
+			const change = await deps.devices.pendingChange(row.id);
+			if (!change) throw new RequestError(409, "no_device_change", "This runner has no machine waiting for a decision.");
+			if (action === "approve") await deps.devices.approve(row, change, by);
+			else await deps.devices.reject(row, change, by);
+		}
+		const [fresh] = await db.select().from(runner).where(eq(runner.id, row.id));
+		return toRunner(fresh!);
+	};
+	for (const action of ["approve", "reject", "reset"] as const) {
+		v1.openapi(deviceRoute(action, false), async (c) => {
+			const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
+			const scope = await requireOrgAdmin(c, orgRef);
+			const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.orgId, scope.org.id), eq(runner.scope, "org")));
+			if (!row) throw new RequestError(404, "runner_not_found");
+			return c.json(await decideDevice(row, action, scope.auth.user.id), 200);
+		});
+		v1.openapi(deviceRoute(action, true), async (c) => {
+			const auth = requireInstanceAdmin(c);
+			const [row] = await db.select().from(runner).where(and(eq(runner.id, (c.req.valid("param") as { id: string }).id), eq(runner.scope, "official")));
+			if (!row) throw new RequestError(404, "runner_not_found");
+			return c.json(await decideDevice(row, action, auth.user.id), 200);
+		});
+	}
+
+	/** An org runner of the caller's org, for an admin. */
+	const orgRunner = async (c: Parameters<typeof requireOrgAdmin>[0], orgRef: string, id: string) => {
+		const scope = await requireOrgAdmin(c, orgRef);
+		const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.orgId, scope.org.id), eq(runner.scope, "org")));
+		if (!row) throw new RequestError(404, "runner_not_found");
+		return row;
+	};
+	const fresh = async (id: string) => toRunner((await db.select().from(runner).where(eq(runner.id, id)))[0]!);
+
+	v1.openapi(setDirect, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const row = await orgRunner(c, orgRef, id);
+		if (!row.devicePublicKey) throw new RequestError(409, "runner_not_pinned", "Only a runner pinned to its machine can have its own address. Update the runner (0.7.0 or later) and let it connect.");
+		const url = directOrigin(c.req.valid("json").url, env);
+		await db.update(runner).set({ directUrl: url, directStatus: "unverified", directCheckedAt: null, directError: null }).where(eq(runner.id, row.id));
+		await deps.direct.verify({ ...row, directUrl: url });
+		return c.json(await fresh(row.id), 200);
+	});
+
+	v1.openapi(clearDirect, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const row = await orgRunner(c, orgRef, id);
+		await db.update(runner).set({ directUrl: null, directStatus: null, directCheckedAt: null, directError: null }).where(eq(runner.id, row.id));
+		return c.json(await fresh(row.id), 200);
+	});
+
+	v1.openapi(verifyDirect, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const row = await orgRunner(c, orgRef, id);
+		if (!row.directUrl) throw new RequestError(409, "no_direct_url", "This runner has no address of its own.");
+		await deps.direct.verify(row);
+		return c.json(await fresh(row.id), 200);
 	});
 
 	v1.openapi(createOfficial, async (c) => {

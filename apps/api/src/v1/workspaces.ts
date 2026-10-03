@@ -80,9 +80,16 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const target = await workspaces.usableRunner(scope.org.id, body.runnerId);
 		if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "That runner is offline. Pick one that is online.");
 		const gpu = (links.capabilities(target.id)?.gpu.length ?? 0) > 0;
+		// The bucket is chosen once, here, and stays: changing the org's buckets later never moves this workspace.
+		let storageBucketId: string | null = null;
+		if (body.storageBucketId) {
+			const choice = (await deps.storage.choices(scope.org.id)).find((b) => b.id === body.storageBucketId);
+			if (!choice || !choice.acceptsNew) throw new RequestError(400, "invalid_request", "That bucket does not take new workspaces.");
+			storageBucketId = choice.id;
+		} else storageBucketId = (await deps.storage.defaultBucketRow(scope.org.id))?.id ?? null;
 		const [row] = await db
 			.insert(workspace)
-			.values({ orgId: scope.org.id, runnerId: target.id, name: body.name, slug: await workspaces.freeSlug(scope.org.id, body.name), useGpu: !!body.useGpu && gpu, createdBy: scope.auth.user.id })
+			.values({ orgId: scope.org.id, runnerId: target.id, name: body.name, slug: await workspaces.freeSlug(scope.org.id, body.name), useGpu: !!body.useGpu && gpu, createdBy: scope.auth.user.id, storageBucketId })
 			.returning();
 		void workspaces.provision(row!);
 		return c.json(await workspaces.toDto(row!, "owner", target), 200);
@@ -138,7 +145,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 
 			// The current runner is not reachable. The only other copy is the one in the organization's bucket, so
 			// without a bucket (or before anything was synced) there is nothing to move, and the workspace waits.
-			if (!(await deps.storage.bucketFor(ws.orgId))) {
+			if (!(await deps.storage.resolve({ orgId: ws.orgId, workspaceId: ws.id }))) {
 				throw new RequestError(
 					409,
 					ws.runnerId ? "runner_offline" : "storage_required",

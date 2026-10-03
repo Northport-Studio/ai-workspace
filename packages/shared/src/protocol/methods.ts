@@ -432,6 +432,11 @@ export const SignItem = z.object({ op: z.enum(["put", "get"]), path: z.string(),
 
 export const apiMethods = {
 	"api.time": defineMethod(Empty, z.object({ time: z.string() })),
+	/**
+	 * A browser opened a direct connection to this runner with a ticket: may it? Once per ticket. The API checks the
+	 * ticket is for this runner, unused and unexpired, and that its person still has the access it needs.
+	 */
+	"direct.authorize": defineMethod(z.object({ ticketId: z.string() }), z.object({ ok: z.literal(true) })),
 	/** A runner asks for signed bucket URLs for files of a workspace it hosts. The API builds the keys. */
 	"storage.sign": defineMethod(
 		z.object({ workspaceId: z.string(), items: z.array(SignItem).max(500) }),

@@ -3,6 +3,7 @@
 	import { MediaQuery } from "svelte/reactivity";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
+	import FeedbackButton from "#lib/feedback/FeedbackButton.svelte";
 	import { Avatar, Banner, Button, Logo, Menu, MenuDivider, MenuItem, NavRow, OrgSwitcher, Spinner, UserBadge } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
@@ -55,6 +56,7 @@
 	const nav = $derived([
 		{ label: "Workspaces", href: base, active: path === base, count: workspaces.loaded && !workspaces.error ? workspaces.workspaces.length : undefined },
 		{ label: "Runners", href: `${base}/runners`, active: path.startsWith(`${base}/runners`), count: runners.loaded && !runners.error ? runners.runners.length : undefined },
+		{ label: "Hosters", href: `${base}/hosters`, active: path.startsWith(`${base}/hosters`), count: undefined },
 		{ label: "Settings", href: `${base}/settings`, active: path.startsWith(`${base}/settings`), count: undefined },
 	]);
 
@@ -113,6 +115,7 @@
 					<Logo href={base} markOnly size={20} label="Yard home" />
 					<div class="min-w-0 max-w-[240px] flex-1">{@render switcher()}</div>
 					<div class="flex-1"></div>
+					<FeedbackButton where={{ orgId: org.org?.id }} />
 					{#if auth.user}
 						<button
 							bind:this={userAnchor}
@@ -147,6 +150,7 @@
 					{/each}
 				</nav>
 				<div class="flex-1"></div>
+				<FeedbackButton variant="row" where={{ orgId: org.org?.id }} />
 				{#if auth.user}
 					<div bind:this={userAnchor}>
 						<UserBadge name={auth.user.name} role={roleLabel} seed={auth.user.id} onclick={() => (userMenuOpen = !userMenuOpen)} />

@@ -80,10 +80,10 @@ export class WorkspacesState {
 	}
 
 	/** Creates a workspace; the runner then sets it up in the background. Throws with a readable message. */
-	async create(name: string, runnerId: string, useGpu: boolean): Promise<WorkspaceDto> {
+	async create(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null = null): Promise<WorkspaceDto> {
 		const org = this.orgId();
 		if (!org) throw new Error("The organization is not loaded yet.");
-		const created = await unwrap(api.POST("/v1/orgs/{org}/workspaces", { params: { path: { org } }, body: { name, runnerId, ...(useGpu ? { useGpu: true } : {}) } }));
+		const created = await unwrap(api.POST("/v1/orgs/{org}/workspaces", { params: { path: { org } }, body: { name, runnerId, ...(useGpu ? { useGpu: true } : {}), ...(storageBucketId ? { storageBucketId } : {}) } }));
 		this.workspaces = [created, ...this.workspaces.filter((w) => w.id !== created.id)];
 		return created;
 	}

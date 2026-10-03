@@ -7,13 +7,16 @@
 	 */
 	import { untrack } from "svelte";
 	import { isContextual } from "@yard/shared/canvas";
-	import { Banner, Button, ConfirmDialog, CriteriaProgress, Menu, MenuDivider, MenuItem, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
+	import { Banner, Button, CommentThread, ConfirmDialog, CriteriaProgress, Menu, MenuDivider, MenuItem, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { doneBar, prStage, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
+
+	let specRoot = $state<HTMLElement | null>(null);
 
 	interface Props {
 		session: WorkspaceSession;
@@ -207,7 +210,7 @@
 			{#if view && canvas?.sync === "synced"}
 				<!-- Keyed: the document is opened again after the runner comes back, and the editor is bound to one document. -->
 				{#key canvas.doc}
-					<div data-spec-editor>
+					<div data-spec-editor bind:this={specRoot}>
 						<RichEditor
 							fragment={view.specFragment}
 							provider={canvas.provider}
@@ -220,6 +223,48 @@
 						/>
 					</div>
 				{/key}
+				{@const comments = canvas.comments}
+				{#if comments.specThreads.length || !canvas.readOnly}
+					<!-- Comments on passages of the spec: select text, then Comment. Each thread quotes what it is about. -->
+					<section class="mt-[22px] flex flex-col gap-[14px] border-t border-paper-line pt-[14px]" data-spec-comments>
+						<div class="flex items-center justify-between gap-[10px]">
+							<span class="text-[12px] font-semibold text-ink-3">Comments{comments.specThreads.length ? ` · ${comments.specThreads.filter((t) => !t.resolved).length} open` : ""}</span>
+							{#if !canvas.readOnly}
+								<Button variant="ghost" size="xs" onclick={() => comments.quoteSelection(specRoot) || (comments.specQuote = "")}>Comment on the selected text</Button>
+							{/if}
+						</div>
+						{#each comments.specThreads as thread (thread.id)}
+							<CommentThread
+								quote={thread.anchor.kind === "text" ? thread.anchor.quote : undefined}
+								comments={thread.comments.filter((c) => !c.deleted).map((c) => ({ id: c.id, author: c.author?.name ?? "Someone who left", when: relativeTime(c.createdAt), body: c.body, edited: !!c.editedAt, removable: c.author?.id === canvas.host.user.id }))}
+								resolved={thread.resolved}
+								resolvedBy={thread.resolvedBy?.name}
+								canWrite={!canvas.readOnly}
+								draft={comments.drafts[thread.id] ?? ""}
+								busy={comments.busy?.endsWith(thread.id) ?? false}
+								ondraft={(text) => (comments.drafts = { ...comments.drafts, [thread.id]: text })}
+								onreply={() => void comments.reply(thread.id)}
+								onresolve={(resolved) => void comments.setResolved(thread.id, resolved)}
+								ondelete={(id) => void comments.remove(id)}
+							/>
+						{/each}
+						{#if comments.specQuote !== null && !canvas.readOnly}
+							<CommentThread
+								quote={comments.specQuote || undefined}
+								comments={[]}
+								canWrite
+								draft={comments.drafts["new:spec"] ?? ""}
+								busy={comments.busy === "start:new:spec"}
+								ondraft={(text) => (comments.drafts = { ...comments.drafts, "new:spec": text })}
+								onreply={() =>
+									void comments.startThread({ kind: "text", doc: "spec", quote: comments.specQuote ?? "" }, "new:spec").then((ok) => {
+										if (ok) comments.specQuote = null;
+									})}
+							/>
+						{/if}
+						{#if comments.error}<span class="text-[12px] text-red-text" role="alert">{comments.error}</span>{/if}
+					</section>
+				{/if}
 			{:else if canvas?.sync === "unavailable"}
 				<p class="m-0 text-[13.5px] leading-[1.55] text-ink-4">spec.md cannot be opened right now{session.runnerOnline ? "." : ": the runner is offline."}</p>
 			{:else}

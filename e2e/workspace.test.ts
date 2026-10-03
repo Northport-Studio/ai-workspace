@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { type E2E, startE2E, until } from "./harness.ts";
+import { type E2E, startE2E, until, addOnCanvas } from "./harness.ts";
 import { blockWith, boxOf, byId, CANVAS_READY, drag, idOf, journey, openCanvas, posOf, toast, topCount } from "./helpers.ts";
 
 /**
@@ -96,7 +96,7 @@ describe("the workspace frame", () => {
 			expect(await alex.locator("header").innerText()).toContain("Billing portal");
 			expect(await alex.locator("header").innerText()).toContain("runner · northport-gpu-01");
 			expect(await topCount(alex)).toBe(0);
-			expect(await tools(alex).getByRole("button", { name: "+ Block" }).isEnabled()).toBe(true);
+			expect(await tools(alex).getByRole("button", { name: "Add", exact: true }).isEnabled()).toBe(true);
 
 			// Back on the list it is there, next to the seeded one.
 			await alex.locator("header").getByRole("link", { name: "Yard home" }).click();
@@ -338,7 +338,7 @@ describe("the workspace frame", () => {
 			await until("the organization's access", () => dialog.locator("[data-share-org-access]").getByRole("combobox").innerText(), (t) => t.includes("Can view"));
 
 			await until("hannah's canvas is read-only", () => canvasStatus(hannah), (t) => t.includes("Read-only"));
-			for (const name of ["+ Block", "Upload", "Link", "Repo", "Group"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
+			for (const name of ["Add", "Upload"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
 			await until("hannah has no Terminal", () => footer(hannah, "Terminal").count(), (n) => n === 0);
 			const fixed = await posOf(hannah, thread);
 			await move(hannah);
@@ -346,7 +346,7 @@ describe("the workspace frame", () => {
 
 			// Her own grant counts for more than the organization's.
 			await choose(alex, "[data-member='hannah@northport.dev']", "Editor");
-			await until("hannah can edit again", () => tools(hannah).getByRole("button", { name: "+ Block" }).isDisabled(), (disabled) => !disabled);
+			await until("hannah can edit again", () => tools(hannah).getByRole("button", { name: "Add", exact: true }).isDisabled(), (disabled) => !disabled);
 			expect(await hannah.locator("[data-canvas-status]").count()).toBe(0);
 			await footer(hannah, "Terminal").waitFor(T);
 			await move(hannah);
@@ -404,7 +404,7 @@ describe("the workspace frame", () => {
 			expect(await banner.innerText()).toContain("northport-gpu-01");
 			// The canvas says so itself, top centre (the banner above stays as it is).
 			await until("the canvas is read-only", () => canvasStatus(alex), (t) => t.includes("Runner offline · read-only"));
-			expect(await tools(alex).getByRole("button", { name: "+ Block" }).isDisabled()).toBe(true);
+			expect(await tools(alex).getByRole("button", { name: "Add", exact: true }).isDisabled()).toBe(true);
 			expect(await alex.locator("[data-footer-status]").innerText()).toContain("Runner offline · read-only");
 			expect(await alex.locator("header").getByLabel("offline").count()).toBe(1);
 			// What was on the canvas stays on screen, and cannot be moved.
@@ -416,10 +416,10 @@ describe("the workspace frame", () => {
 
 			await e2e.stack.runner.start();
 			await banner.waitFor({ state: "detached", timeout: 30_000 });
-			await until("the canvas is editable again", () => tools(alex).getByRole("button", { name: "+ Block" }).isDisabled(), (disabled) => !disabled, 30_000);
+			await until("the canvas is editable again", () => tools(alex).getByRole("button", { name: "Add", exact: true }).isDisabled(), (disabled) => !disabled, 30_000);
 			await until("no read-only pill", () => alex.locator("[data-canvas-status]").count(), (n) => n === 0, 30_000);
 			expect(await alex.locator("[data-footer-status]").innerText()).not.toContain("offline");
-			await tools(alex).getByRole("button", { name: "+ Block" }).click();
+			await addOnCanvas(tools(alex), "Note");
 			await until("a block can be added again", () => topCount(alex), (n) => n === count + 1);
 			await until("and reaches the other person", () => topCount(hannah), (n) => n === count + 1, 30_000);
 		}),

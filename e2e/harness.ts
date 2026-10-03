@@ -13,7 +13,7 @@
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Browser, type BrowserContext, chromium, type Page } from "@playwright/test";
+import { type Browser, type BrowserContext, chromium, type Locator, type Page } from "@playwright/test";
 import type { Seeded } from "../apps/web/scripts/seed.ts";
 import { serveBuild } from "../apps/web/scripts/serve.ts";
 import { bootDemoStack, type DemoStack } from "../apps/web/scripts/stack.ts";
@@ -284,4 +284,41 @@ export async function snapshotFailure(name: string, pages: Page[]): Promise<void
 			await Bun.write(`${base}-${i}.hung.txt`, `${lines.join("\n")}\n`);
 		}),
 	);
+}
+
+/**
+ * A block's action by name: an icon button in its action bar (named by its
+ * tooltip), or an entry in the bar's "…" menu.
+ */
+export async function blockAction(bar: Locator, name: string): Promise<void> {
+	const direct = bar.getByRole("button", { name, exact: true });
+	if (await direct.count()) return direct.click();
+	await bar.getByRole("button", { name: "More actions" }).click();
+	await bar.page().getByRole("menu", { name: "More block actions" }).getByRole("menuitem", { name, exact: true }).click();
+}
+
+/** Everything a block's action bar offers: its buttons (by name), then the entries of its "…" menu. */
+export async function blockActionNames(bar: Locator): Promise<string[]> {
+	const buttons = bar.getByRole("button");
+	const names: string[] = [];
+	for (let i = 0; i < (await buttons.count()); i++) {
+		const button = buttons.nth(i);
+		if ((await button.getAttribute("data-action")) === "more") continue;
+		names.push((await button.getAttribute("aria-label")) ?? (await button.innerText()).trim());
+	}
+	const more = bar.getByRole("button", { name: "More actions" });
+	if (await more.count()) {
+		await more.click();
+		const menu = bar.page().getByRole("menu", { name: "More block actions" });
+		names.push(...(await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()));
+		await bar.page().keyboard.press("Escape");
+		await menu.waitFor({ state: "detached", timeout: 5000 });
+	}
+	return names;
+}
+
+/** "Add ▾" in a canvas toolbar, then what to add: Note, Link, Repository or Group. */
+export async function addOnCanvas(tools: Locator, what: "Note" | "Link" | "Repository" | "Group"): Promise<void> {
+	await tools.getByRole("button", { name: "Add", exact: true }).click();
+	await tools.page().getByRole("menu", { name: "Add" }).getByRole("menuitem", { name: what, exact: true }).click();
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
-	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerRow, Segmented, SettingRow, SettingsSection, TextField } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, SettingRow, SettingsSection, TextField } from "@yard/shared/ui";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { type CreatedRunner, fileSize, releaseLabel, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
@@ -97,6 +97,7 @@
 
 	function openSettings(runner: Runner) {
 		settingsId = runner.id;
+		directUrl = runner.direct?.url ?? "";
 		rotated = null;
 		confirmRotate = false;
 	}
@@ -119,6 +120,44 @@
 		runner.online
 			? `${runner.name} is online. It gets the new token over its connection, saves it and stays connected: there is nothing to do on the machine.\n\nThe old token stops working right away.`
 			: `${runner.name} is offline. The old token stops working right away, so the machine cannot connect again until you run the command shown next on it (or set the new RUNNER_TOKEN in its compose file).`;
+
+	/** The runner's own address being typed in its Settings, and whether a change to it is in flight. */
+	let directUrl = $state("");
+	let directBusy = $state(false);
+	const DIRECT_STATUS = { ok: "answers as this runner", unverified: "not checked yet", unreachable: "does not answer as this runner" } as const;
+
+	async function saveDirect(runner: Runner, value: string | null | "verify") {
+		directBusy = true;
+		const ok = await runners.setDirect(runner.id, value);
+		directBusy = false;
+		if (!ok) return toasts.show(runners.error ?? "Could not change the runner's address", "error");
+		const now = runners.runners.find((r) => r.id === runner.id)?.direct;
+		if (value === null) toasts.show(`${runner.name} is reached through the API again`);
+		else if (now?.status === "ok") toasts.show(`Terminals and downloads now go straight to ${runner.name}`);
+		else toasts.show(`${runner.name}'s address ${now?.error ? `did not answer: ${now.error}` : "did not answer"}`, "error");
+	}
+
+	/** Which device decision is in flight, as `<runner id>:<action>`. */
+	let deviceBusy = $state<string | null>(null);
+	let confirmReset = $state(false);
+
+	async function decideDevice(runner: Runner, action: "approve" | "reject" | "reset") {
+		deviceBusy = `${runner.id}:${action}`;
+		const ok = await runners.decideDevice(runner.id, action);
+		deviceBusy = null;
+		confirmReset = false;
+		if (!ok) return toasts.show(runners.error ?? "Could not change the runner's machine", "error");
+		toasts.show(action === "approve" ? `${runner.name} is pinned to its new machine` : action === "reject" ? `Refused the other machine. Rotate ${runner.name}'s token if it may have leaked.` : `${runner.name} will be pinned to the next machine it connects from`);
+	}
+
+	const deviceLine = (runner: Runner) =>
+		!runner.device
+			? "—"
+			: runner.device.state === "unpinned"
+				? runner.version && runner.online
+					? "Not pinned yet. Runners from 0.7 on pin themselves to their machine when they connect; update this one to pin it."
+					: "Not pinned: the next machine that connects with its token is pinned."
+				: `${runner.device.hostname ?? "unknown"} · ${runner.device.os ?? ""}`;
 
 	async function confirmRemove() {
 		if (!removing) return;
@@ -170,6 +209,18 @@
 						{/if}
 					{/snippet}
 				</RunnerRow>
+				{#if org.isAdmin && runner.device?.change}
+					{@const change = runner.device.change}
+					<RunnerDeviceChange
+						runner={runner.name}
+						pinned={runner.device.hostname ? { hostname: runner.device.hostname, os: runner.device.os ?? "" } : null}
+						incoming={{ hostname: change.hostname, os: change.os, ip: change.ip, since: relativeTime(change.firstSeenAt, now) }}
+						waiting={change.waiting}
+						busy={deviceBusy?.startsWith(`${runner.id}:`) ? (deviceBusy.endsWith(":approve") ? "approve" : "reject") : null}
+						onapprove={() => decideDevice(runner, "approve")}
+						onreject={() => decideDevice(runner, "reject")}
+					/>
+				{/if}
 			{/each}
 		</div>
 	{/if}
@@ -271,6 +322,26 @@
 			<DialogBody>
 				<div class="flex flex-col gap-[10px]" data-runner-settings>
 					<SettingRow label="Status" description={runnerSpec(settingsRunner)} value={settingsRunner.online ? "online" : "offline"} />
+					<SettingRow label="Machine" description={deviceLine(settingsRunner)} value={settingsRunner.device?.state === "pending" ? "another machine waits" : (settingsRunner.device?.state ?? undefined)}>
+						{#if settingsRunner.device?.state === "pinned"}
+							<Button variant="soft" size="sm" onclick={() => (confirmReset = true)}>Reset device</Button>
+						{/if}
+					</SettingRow>
+					<SettingRow
+						label="Own address"
+						description={settingsRunner.direct
+							? `${settingsRunner.direct.url} ${DIRECT_STATUS[settingsRunner.direct.status]}${settingsRunner.direct.error ? ` (${settingsRunner.direct.error})` : ""}. Terminals and downloads go straight there from browsers that can reach it.`
+							: "Optional. An https address this runner answers on (yard runner direct set on the machine, behind your proxy or with a certificate), so terminals and downloads do not pass through the API."}
+					>
+						<div class="flex flex-wrap items-center gap-[6px]" data-runner-direct>
+							<TextField size="sm" mono placeholder="https://runner-1.example.com" value={directUrl} oninput={(v) => (directUrl = v)} />
+							<Button variant="soft" size="sm" loading={directBusy} disabled={!directUrl.trim() || directUrl.trim() === settingsRunner.direct?.url} onclick={() => settingsRunner && saveDirect(settingsRunner, directUrl.trim())}>Save</Button>
+							{#if settingsRunner.direct}
+								<Button variant="ghost" size="sm" disabled={directBusy} onclick={() => settingsRunner && saveDirect(settingsRunner, "verify")}>Check</Button>
+								<Button variant="ghost" size="sm" disabled={directBusy} onclick={() => settingsRunner && saveDirect(settingsRunner, null)}>Remove</Button>
+							{/if}
+						</div>
+					</SettingRow>
 					<SettingRow label="Token" description="Rotate it when it may have leaked, or when someone who had it leaves. The old token stops working.">
 						<Button variant="soft" size="sm" onclick={() => (confirmRotate = true)}>Rotate token</Button>
 					</SettingRow>
@@ -314,6 +385,17 @@
 			</DialogFooter>
 		{/if}
 	</Modal>
+{/if}
+
+{#if confirmReset && settingsRunner}
+	<ConfirmDialog
+		title={`Reset the machine of "${settingsRunner.name}"?`}
+		body="The runner forgets which machine it belongs to. The next machine that connects with its token is pinned without asking, as when it was new. Use it when you move the runner and cannot approve the move from here."
+		confirmLabel="Reset device"
+		busy={deviceBusy === `${settingsRunner.id}:reset`}
+		onconfirm={() => settingsRunner && decideDevice(settingsRunner, "reset")}
+		oncancel={() => (confirmReset = false)}
+	/>
 {/if}
 
 {#if confirmRotate && settingsRunner}

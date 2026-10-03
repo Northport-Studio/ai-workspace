@@ -1,12 +1,16 @@
 #!/usr/bin/env bun
 import { chmodSync, closeSync, existsSync, openSync, readSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
 import { ensureBoxImage } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { directToolsDir, isRoot, loadConfig, type RunnerConfig } from "./config.ts";
 import { hostExec } from "./exec.ts";
 import { acquireInstanceLock, clearRuntimeStatus, readRuntimeStatus, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
+import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
+import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
+import { hosterCommand } from "./cli/hoster.ts";
+import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { configPath, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
@@ -45,12 +49,28 @@ Usage:
   yard runner service status [--json]             Is the service installed and running, is its link up, its last log lines
   yard runner service start | stop | restart      Control the background service
   yard runner service logs [-f] [-n <lines>]      Show (or follow) the service's log
+  yard runner direct set --listen <host:port> [--cert <file> --key <file>]
+                                                  Serve browsers on this runner's own address (an org admin sets the URL on the Runners page)
+  yard runner direct off                          Stop serving browsers directly
   yard runner doctor                              Check this machine can host workspaces
   yard runner status                              Show the saved configuration
   yard update [--check]                           Install the newest build from the API this machine is enrolled with
   yard version
 
-Coming later: yard login, yard workspace.
+Working with Yard:
+  yard login [--api <url>] [--scopes read,write] [--no-browser]
+                                                  Sign this CLI in (a code to confirm in the browser)
+  yard login --with-key                           Sign in with an API key from stdin or YARD_API_KEY
+  yard logout | yard whoami [--json]
+  yard org list | yard org use <slug>
+  yard workspace list [--json]                    Workspaces in the current organization
+  yard workspace status <ws> [--json]
+  yard workspace shell <ws> [--project <slug>]    A shell in the workspace's box, here
+  yard workspace pull <ws> [path] [--to dir]      Copy files from the workspace
+  yard workspace push <ws> <local> [path]         Copy text files into the workspace (changes there are merged)
+
+Hosting previews (a separate machine with a domain):
+  yard hoster up | start | status | doctor        See: yard hoster --help
 
 Runner modes:
   docker   (default, recommended) every workspace runs in its own container.
@@ -92,7 +112,8 @@ async function enroll(config: RunnerConfig, apiUrl: string, token: string): Prom
 	}
 	redact(token);
 	// Only the handshake: nothing is served until `start`.
-	const link = new Link({ apiUrl, token, registry: new RpcRegistry(), capabilities: () => detectCapabilities(config) });
+	// The device goes with the first hello, so the runner is pinned to this machine from the start.
+	const link = new Link({ apiUrl, token, registry: new RpcRegistry(), capabilities: () => detectCapabilities(config), device: () => loadDevice(config.dataDir, hostExec) });
 	link.start();
 	try {
 		const runnerId = await link.waitUntilConnected(15_000);
@@ -621,15 +642,57 @@ async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	return proc.exited;
 }
 
+/**
+ * `yard runner direct set|off`: where this runner listens for browsers that reach it on its own address. Saved in
+ * the data directory; the running runner picks it up when restarted. The address itself (https://…) is set by an org
+ * admin on the Runners page, and checked by the API against this machine's device key.
+ */
+function directCommand(config: RunnerConfig): number {
+	const action = process.argv[3];
+	if (action === "off") {
+		updatePersistedConfig(config.dataDir, { direct: undefined });
+		say("direct serving is off. Restart the runner (yard runner service restart) to stop listening.");
+		return 0;
+	}
+	if (action !== "set") {
+		fail("usage: yard runner direct set --listen <host:port> [--cert <file> --key <file>] | yard runner direct off");
+		return 1;
+	}
+	const listen = arg("listen");
+	const cert = arg("cert");
+	const key = arg("key");
+	if (!listen || !/^([\w.-]+|\[[0-9a-f:]+\]):\d{1,5}$/i.test(listen)) {
+		fail("--listen <host:port> is required, e.g. 127.0.0.1:7443 behind a reverse proxy, or 0.0.0.0:443 with --cert and --key");
+		return 1;
+	}
+	if (!!cert !== !!key) {
+		fail("--cert and --key go together");
+		return 1;
+	}
+	for (const file of [cert, key]) {
+		if (file && !existsSync(file)) {
+			fail(`no such file: ${file}`);
+			return 1;
+		}
+	}
+	updatePersistedConfig(config.dataDir, { direct: { listen, ...(cert && key ? { cert: resolve(cert), key: resolve(key) } : {}) } });
+	say(`saved: listen on ${listen}${cert ? " with your certificate" : " (put an https proxy or tunnel in front)"}.`);
+	say("Restart the runner (yard runner service restart), then an org admin sets the https address on the Runners page → Settings.");
+	return 0;
+}
+
 /** Commands that belong to `yard runner`. Given on their own they still work: that is how `yard-runner` was used. */
-const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status"]);
+const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status", "direct"]);
 
 async function main(): Promise<number> {
 	const top = process.argv[2];
-	if (top === "login" || top === "workspace") {
-		say(`\`yard ${top}\` is not available yet. For now the CLI runs runners: yard runner --help`);
-		return 1;
-	}
+	// Working with an instance from a terminal: src/cli/.
+	if (top === "login") return loginCommand();
+	if (top === "logout") return logoutCommand();
+	if (top === "whoami") return whoamiCommand();
+	if (top === "org") return orgCommand();
+	if (top === "workspace" || top === "ws") return workspaceCommand();
+	if (top === "hoster") return hosterCommand();
 	if (top === "runner" && (!process.argv[3] || process.argv[3] === "--help" || process.argv[3] === "help")) {
 		say(USAGE);
 		return 0;
@@ -667,6 +730,7 @@ async function main(): Promise<number> {
 						boxImagePresent: image ? image.code === 0 : null,
 						enrolled: !!(config.apiUrl && config.token),
 						service: serviceFile(),
+						direct: config.directListen ? { listen: config.directListen, tls: !!(config.directCert && config.directKey) ? "certificate files" : "none here (a proxy or tunnel in front must terminate https)" } : null,
 						capabilities: await detectCapabilities(config),
 					},
 					null,
@@ -703,6 +767,8 @@ async function main(): Promise<number> {
 		}
 		case "setup":
 			return (await setup(loadConfig(), has("rebuild"))) ? 0 : 1;
+		case "direct":
+			return directCommand(loadConfig());
 		case "enroll": {
 			const apiUrl = arg("api")?.replace(/\/$/, "");
 			const token = arg("token");

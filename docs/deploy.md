@@ -114,9 +114,28 @@ a secret environment variable. It wins over the file.
 `YARD_ENABLE_FAKE_AGENT` and `YARD_TEST_ENDPOINTS` are test switches; the
 API refuses to start with them in production.
 
+## The first admin
+
+An instance admin runs `/admin`: people, organizations, runners, AI usage,
+feedback, email and the audit log. The first one claims it:
+
+1. Sign up, open `/admin` and press **Request admin access**.
+2. The API prints `admin claim code for you@example.com: 1234-5678 (expires
+   in 10 minutes)` to its console (`docker compose logs api`). Only someone
+   who can read the server's output can finish: type the code in.
+3. From then on the claim is closed; admins make others admins on
+   `/admin/users`. The last admin cannot be removed.
+
+`ADMIN_EMAILS` still makes the listed accounts admins (an override for
+operators). `IGNORE_INITIAL_ADMIN=1` skips the code on a local instance
+(`PUBLIC_WEB_URL` on localhost): the first person to press **Become admin**
+is the admin, and the API warns at boot while that is possible.
+`IGNORE_INITIAL_ADMIN=force` allows it anywhere; use it only on a trusted
+network.
+
 ## Email
 
-Verification codes, invite links and notifications go through one of three
+Verification codes, invite links and notifications go through one of four
 transports, chosen with `EMAIL_TRANSPORT`:
 
 | Value | What it needs | What it does |
@@ -124,6 +143,7 @@ transports, chosen with `EMAIL_TRANSPORT`:
 | `console` (default) | nothing | writes each message to the API log as a `{"tag":"email",…}` line; nothing is delivered |
 | `smtp` | `EMAIL_FROM`, `SMTP_URL` (`smtp://user:pass@host:587` or `smtps://…:465`) | sends through your mail server |
 | `resend` | `EMAIL_FROM`, `RESEND_API_KEY` | sends through Resend's HTTP API |
+| `postmark` | `EMAIL_FROM` (a verified sender signature or domain), `POSTMARK_SERVER_TOKEN`; optional `POSTMARK_MESSAGE_STREAM` (default `outbound`) | sends through Postmark's email API on a transactional stream, with open and link tracking off (the mail holds codes and invite links); a 5xx or a timeout is retried once |
 
 A transport that is missing a setting stops the API at boot. A message the
 transport refuses does not fail the sign-up or invite that caused it: it is
@@ -147,6 +167,24 @@ What a bucket changes when a runner goes offline:
 | Canvas | read-only, the last synced copy | read-only, only what the page already had loaded |
 | Images and files | served from the last synced copy | unavailable until the runner is back |
 | Moving the workspace to another runner | allowed: restored from the last synced copy; clones and worktrees are made again from GitHub | refused: the runner holds the only copy |
+
+### Several buckets, and moving a workspace between them
+
+Buckets are a registry. Instance admins add the host's buckets on
+`/admin/storage` (the `S3_*` bucket is imported there at boot as the
+default); org admins add their own under Settings → Storage & git and pick
+the default for new workspaces. A workspace is pinned to the bucket it was
+made in (the New workspace dialog offers a choice when there are several)
+and stays there: adding or changing buckets never moves existing
+workspaces. At the first boot after this change every existing workspace is
+pinned to the bucket that holds its files.
+
+To move one, an org admin opens Workspace settings → General → Storage and
+picks another bucket. The API copies the files through signed URLs, pauses
+new uploads for the final catch-up copy (about two minutes, after waiting
+up to fifteen for upload links handed out before the move), switches the
+workspace over and has the runner sync. A failure leaves it where it was;
+the old copy is kept. A bucket that workspaces still use cannot be removed.
 
 A move between two runners that are both online never needs the bucket; the
 files go straight across. When the old runner of an offline move comes back,
@@ -174,11 +212,31 @@ output). The API image builds them for every platform, which adds about
 150 MB and a few minutes to `docker build`; pass
 `--build-arg RUNNER_TARGETS=linux-x64,darwin-arm64` to build fewer.
 
-## One API process
+## One API process, or several
 
-Runner connections, live documents and agent sign-ins are held in memory.
-Run a single API instance; restarting it is safe (runners and browsers
-reconnect, and a turn that was running is reported as stopped).
+By default (`CLUSTER=off`) run a single API instance; restarting it is safe
+(runners and browsers reconnect, and a turn that was running is reported as
+stopped).
+
+`CLUSTER=postgres` lets several API processes share the work, coordinated
+through the database (no other service): each sets `INTERNAL_URL` (how the
+others reach it, e.g. `http://10.0.0.5:8787`), all share the same
+`MASTER_KEY` and `DATABASE_URL` (a real Postgres). What works across
+processes today:
+
+- a runner's link lives on one process (`runner_connection`); every other
+  process sees it online and forwards its calls there over
+  `/internal/runner-call`, signed with a key derived from the master key;
+- hub events (chat, status, comments, notifications…) reach browsers on
+  every process (Postgres `LISTEN/NOTIFY`, large payloads through a table);
+- periodic jobs (retention, direct-domain checks) run on one process at a
+  time under an advisory lock.
+
+Not yet: **streams** (terminals, agent turns, agent sign-ins, live
+documents) must be opened on the process that holds the runner; elsewhere
+they answer `409 runner_elsewhere`. Until they are forwarded too, give the
+load balancer sticky sessions (by cookie) and accept that a workspace whose
+runner is on another process needs a reload; or keep one process.
 
 ## Upgrading
 

@@ -53,7 +53,15 @@ export const Workspace = z
 	.meta({ id: "Workspace" });
 export type Workspace = z.infer<typeof Workspace>;
 
-export const CreateWorkspaceBody = z.object({ name: z.string().trim().min(1).max(60), runnerId: z.string(), useGpu: z.boolean().optional() }).meta({ id: "CreateWorkspaceBody" });
+export const CreateWorkspaceBody = z
+	.object({
+		name: z.string().trim().min(1).max(60),
+		runnerId: z.string(),
+		useGpu: z.boolean().optional(),
+		/** The bucket its files sync to; the organization's default (then the host's) when not given. */
+		storageBucketId: z.string().optional(),
+	})
+	.meta({ id: "CreateWorkspaceBody" });
 
 export const UpdateWorkspaceBody = z
 	.object({

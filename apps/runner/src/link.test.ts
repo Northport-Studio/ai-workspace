@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { copyFileSync } from "node:fs";
+import { join } from "node:path";
 import { loadConfig } from "./config.ts";
+import { loadDevice } from "./device.ts";
+import { hostExec } from "./exec.ts";
 import { Link } from "./link.ts";
 import { loadPersistedConfig } from "./persist.ts";
 import { RpcRegistry } from "./rpc.ts";
@@ -81,13 +85,15 @@ describe("runner link", () => {
 	});
 
 	test("a second process on the same token waits instead of taking the link; the same process reconnecting does take it", async () => {
-		const { runnerId, token } = await stack.startRunner(alex, orgId, "shared-token");
+		const { runnerId, token, test: first } = await stack.startRunner(alex, orgId, "shared-token");
+		// Both processes run on the first one's machine (the runner is pinned to it).
+		const device = () => loadDevice(first.dataDir, hostExec);
 		const caps = () => ({ os: "darwin", arch: "arm64", hostname: "second-mac", cpus: 1, memBytes: 1, docker: null, gpu: [], display: false, driver: "process" as const, posixMode: "off" as const });
 		const links = stack.api.deps.links;
 		const before = links.capabilities(runnerId)!.hostname;
 
 		// Another process (the background service beside a terminal's `yard runner start`): refused, and the first keeps the link.
-		const second = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps, instance: "another-process", backoffMinMs: 40 });
+		const second = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps, instance: "another-process", backoffMinMs: 40, device });
 		second.start();
 		await new Promise((resolve) => setTimeout(resolve, 1500));
 		expect(second.connected).toBe(false);
@@ -96,7 +102,7 @@ describe("runner link", () => {
 		second.stop();
 
 		// A runner older than 0.5.0 sends no instance: it still replaces the connection, as before.
-		const legacy = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps, instance: "", backoffMinMs: 40 });
+		const legacy = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps, instance: "", backoffMinMs: 40, device });
 		legacy.start();
 		await legacy.waitUntilConnected(5000);
 		expect(links.capabilities(runnerId)!.hostname).toBe("second-mac");
@@ -175,6 +181,122 @@ describe("runner link", () => {
 		expect(removed.status).toBe(200);
 		await until(() => !stack.api.deps.links.isOnline(runner!.id), 5000, "disconnect");
 		expect(await listRunners(alex)).toEqual([]);
+	});
+});
+
+describe("runner device pinning", () => {
+	type Listed = { id: string; online: boolean; device: { state: string; hostname: string | null; change: { hostname: string; waiting: boolean } | null } | null };
+	const runnerOf = async (id: string) => (await alex.json<{ runners: Listed[] }>(`/v1/orgs/${orgId}/runners`)).runners.find((r) => r.id === id)!;
+	/** A runner process on another machine, with the given token. `copyFrom` copies a data directory (and its device key) first. */
+	const elsewhere = (token: string, machine: string, copyFrom?: string) => {
+		const r = createTestRunner();
+		if (copyFrom) copyFileSync(join(copyFrom, "device.key"), join(r.dataDir, "device.key"));
+		r.runner.deviceOverride = { machineId: machine, hostname: machine };
+		let fatal = "";
+		const link = r.runner.connect(stack.url, token, { backoffMinMs: 40, onFatal: (reason) => (fatal = reason) });
+		return { r, link, fatal: () => fatal };
+	};
+
+	test("the first connection pins the runner to its machine", async () => {
+		const { runnerId } = await stack.startRunner(alex, orgId, "pinned-01");
+		const listed = await runnerOf(runnerId);
+		expect(listed.device).toMatchObject({ state: "pinned", change: null });
+		expect(listed.device!.hostname).toBeTruthy();
+	});
+
+	test("a copied data directory on another machine is held until an admin approves it, then goes live without reconnecting", async () => {
+		const { runnerId, token, test: original } = await stack.startRunner(alex, orgId, "moving-01");
+		const links = stack.api.deps.links;
+		// The machine is replaced: the runner's data directory is copied to a new one and started there.
+		await original.stop();
+		await until(() => !links.isOnline(runnerId), 5000, "the old machine to go");
+		const moved = elsewhere(token, "new-machine", original.dataDir);
+		await until(() => moved.link.pendingApproval, 5000, "the new machine to be held");
+		expect(links.isOnline(runnerId)).toBe(false);
+		expect(links.call(runnerId, "runner.info", {})).rejects.toMatchObject({ code: "runner_offline" });
+		const held = await runnerOf(runnerId);
+		expect(held.device).toMatchObject({ state: "pending", change: { hostname: "new-machine", waiting: true } });
+		const notes = await alex.json<{ notifications: { title: string }[] }>("/v1/notifications");
+		expect(notes.notifications.some((n) => n.title.includes("moving-01 connected from another machine"))).toBe(true);
+		// Still held after a while: it is kept alive, and given nothing.
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		expect(moved.link.pendingApproval).toBe(true);
+
+		const approved = await alex.json<Listed>(`/v1/orgs/${orgId}/runners/${runnerId}/device/approve`, { method: "POST" });
+		expect(approved.device).toMatchObject({ state: "pinned", hostname: "new-machine", change: null });
+		await until(() => links.isOnline(runnerId), 5000, "the approved machine to go live");
+		expect(moved.link.connected).toBe(true);
+		expect((await links.call(runnerId, "runner.info", {})).cpus).toBeGreaterThan(0);
+		await moved.r.stop();
+	});
+
+	test("a rejected machine is closed and refused from then on; the pinned one keeps working", async () => {
+		const { runnerId, token } = await stack.startRunner(alex, orgId, "guarded-01");
+		const links = stack.api.deps.links;
+		const intruder = elsewhere(token, "stranger");
+		await until(() => intruder.link.pendingApproval, 5000, "the stranger to be held");
+		expect(links.isOnline(runnerId)).toBe(true);
+		await alex.json(`/v1/orgs/${orgId}/runners/${runnerId}/device/reject`, { method: "POST" });
+		await until(() => intruder.fatal() !== "", 5000, "the stranger to be refused");
+		expect(intruder.fatal()).toContain("refused this machine");
+		await intruder.r.stop();
+		// The same machine again (same device key, same machine id): refused at once, with nothing to decide.
+		const again = elsewhere(token, "stranger", intruder.r.dataDir);
+		await until(() => again.fatal() !== "", 5000, "the stranger to be refused again");
+		await again.r.stop();
+		expect((await runnerOf(runnerId)).device!.state).toBe("pinned");
+		expect((await links.call(runnerId, "runner.info", {})).cpus).toBeGreaterThan(0);
+		// Nothing waits any more.
+		expect((await alex.request(`/v1/orgs/${orgId}/runners/${runnerId}/device/approve`, { method: "POST" })).status).toBe(409);
+	});
+
+	test("after Reset device the next machine is pinned on trust", async () => {
+		const { runnerId, token, test: original } = await stack.startRunner(alex, orgId, "reset-01");
+		await original.stop();
+		const reset = await alex.json<Listed>(`/v1/orgs/${orgId}/runners/${runnerId}/device/reset`, { method: "POST" });
+		expect(reset.device!.state).toBe("unpinned");
+		const next = elsewhere(token, "fresh-machine");
+		await next.link.waitUntilConnected(5000);
+		expect((await runnerOf(runnerId)).device).toMatchObject({ state: "pinned", hostname: "fresh-machine" });
+		await next.r.stop();
+	});
+
+	test("a runner that cannot prove a device connects unpinned, but never to a runner that is pinned", async () => {
+		const caps = () => ({ os: "linux", arch: "x64", hostname: "old-runner", cpus: 1, memBytes: 1, docker: null, gpu: [], display: false, driver: "process" as const, posixMode: "off" as const });
+		const fresh = await alex.json<{ runner: { id: string }; token: string }>(`/v1/orgs/${orgId}/runners`, { json: { name: "legacy-01" } });
+		const legacy = new Link({ apiUrl: stack.url, token: fresh.token, registry: new RpcRegistry(), capabilities: caps, backoffMinMs: 40 });
+		legacy.start();
+		await legacy.waitUntilConnected(5000);
+		expect((await runnerOf(fresh.runner.id)).device!.state).toBe("unpinned");
+		legacy.stop();
+
+		const { token } = await stack.startRunner(alex, orgId, "pinned-02");
+		let fatal = "";
+		const sneaky = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps, backoffMinMs: 40, onFatal: (reason) => (fatal = reason) });
+		sneaky.start();
+		await until(() => fatal !== "", 5000, "an unproven connection to a pinned runner to be refused");
+		sneaky.stop();
+	});
+
+	test("a forged proof is refused", async () => {
+		const { token, test: original } = await stack.startRunner(alex, orgId, "forged-01");
+		const real = await loadDevice(original.dataDir, hostExec);
+		let closed = 0;
+		const forger = new Link({
+			apiUrl: stack.url,
+			token,
+			registry: new RpcRegistry(),
+			capabilities: () => original.runner.registry.dispatch("runner.info", {}) as never,
+			instance: "forger",
+			backoffMinMs: 40,
+			// Claims the pinned machine's key without holding it.
+			device: async () => ({ info: real.info, sign: async () => Buffer.alloc(64, 7).toString("base64") }),
+			onDisconnected: () => closed++,
+		});
+		forger.start();
+		await until(() => closed > 0, 5000, "the forged proof to be refused");
+		expect(forger.connected).toBe(false);
+		forger.stop();
 	});
 });
 
