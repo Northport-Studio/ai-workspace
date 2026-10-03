@@ -41,10 +41,12 @@
 		rows?: RepoBlockRow[];
 		/** Shown in place of the rows while there are none: `Loading files…`, or why they could not be listed. */
 		rowsNote?: string;
+		/** After the branch: how the repository can be used here. */
+		note?: string;
 		onexplore: () => void;
 	}
 
-	let { name, branch, highlights, worktrees, syncing = false, error = null, onbranch, branchDisabled = false, branchOpen = false, switching = null, rows, rowsNote, onexplore }: Props = $props();
+	let { name, branch, highlights, worktrees, syncing = false, error = null, onbranch, branchDisabled = false, branchOpen = false, switching = null, rows, rowsNote, note = "read-only here; edit it in a project", onexplore }: Props = $props();
 </script>
 
 <div class="relative flex h-full flex-col overflow-hidden rounded-[12px] border border-line-soft bg-surface-3 leading-[normal]">
@@ -84,7 +86,7 @@
 				{:else}
 					<span class="min-w-0 truncate">{branch}</span>
 				{/if}
-				<span class="font-sans">· read-only here; edit it in a project</span>
+				{#if note}<span class="font-sans" data-repo-note>· {note}</span>{/if}
 			</span>
 		{/if}
 		<span>{highlights} highlight(s) · {worktrees} project worktree(s)</span>

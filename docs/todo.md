@@ -334,6 +334,10 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 
 - [x] 156. Personal runners. A person registers a runner on their own PC (`POST /v1/me/runners`, `runner.scope = "personal"`, `owner_id`, `others_can_edit`, migration `0016`); it belongs to the account and shows on the Runners page of every organization they are in. Only the owner can place workspaces (`usableRunner`) or agent sign-ins (`runnersOf`) on it. Everyone else, org admins included, is capped to `viewer` (or `editor` when the owner turns on "Let others edit") in `effectiveWorkspaceRole`, so the hub, terminals, direct tickets, share list and API all follow; the toggle (`PATCH /v1/me/runners/{id}`) tells open workspaces to re-read their access. A member who leaves an organization has that organization's workspaces on their runner archived. Web: "Your personal runners" group, a Personal/Organization choice when registering, the toggle in the runner's settings, a banner in the share dialog; `RunnerRow` shows `PERSONAL · owner`. Docs: runner.md → Personal runners, security.md. Tests: `runners.test.ts` (owner only, the cap, the toggle, leaving archives), `authz.test.ts`.
 
+## Phase 57 — Composer, explorer selection, project repositories, feedback archive
+
+- [x] 157. Every repository a new project's context names is checked out in it. Create spec lists the repositories of the selected repo and code blocks first, ticked and locked ("from context"), as a new worktree unless switched to read-only (`WorktreeRepo.locked`). `Containers.create` adds any such repository the request left out as `readonly`, so an API caller or an older tab cannot link a repository the task directory lacks. For projects made before, the prompt says a context repository is "not checked out in this task" instead of naming a directory that is not there (`buildContext`'s `repoPath` returns null), and a repo block on a project's canvas says whether it is a worktree, read-only or not checked out in that project (`RepoBlock.note`). Tests: the existing Create spec full-stack journey.
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |

@@ -31,8 +31,11 @@ The **Create spec** dialog has:
   attach files and point at blocks;
 - the blocks it starts from, as chips you can remove, plus any
   [pinned blocks](chat.md#context), which are always included;
-- a **Worktrees** list: for each repository, choose **new worktree** (the
-  agent may change it) or **read-only** (it may only read it);
+- a **Repositories** list: for each repository, choose **new worktree** (the
+  agent may change it) or **read-only** (it may only read it). Repositories
+  that a selected repo or code block points at come first, marked **from
+  context**: they are always checked out, as a worktree unless you switch
+  them to read-only;
 - the agent and model to use.
 
 Choose **Create project**. You need a connected agent; see
@@ -41,7 +44,10 @@ Choose **Create project**. You need a connected agent; see
 ## What a project is
 
 Each project gets its own directory, its own container on the runner and,
-for every repository you chose, a worktree on the branch `ctr/<slug>`. The
+for every repository you chose as a worktree, a worktree on the branch
+`ctr/<slug>`; read-only ones are checked out without a branch. A repository
+the context points at is always checked out, read-only if nobody chose it. On
+the project's canvas a repo block says how that project has it. The
 blocks you selected are copied onto the project's own canvas and stay on
 the workspace canvas as well.
 

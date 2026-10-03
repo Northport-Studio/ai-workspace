@@ -8,8 +8,10 @@
 		mode: WorktreeMode;
 		/** Cannot be chosen yet (still cloning, failed to clone). */
 		disabled?: boolean;
-		/** Short reason shown on the right of a disabled row, e.g. "cloning…". */
+		/** Short reason shown on the right of a disabled row, e.g. "cloning…", or why a locked row is there. */
 		note?: string;
+		/** Required by the context: always checked, only the mode can change. */
+		locked?: boolean;
 	}
 </script>
 
@@ -25,7 +27,7 @@
 		onmode: (id: string, mode: WorktreeMode) => void;
 	}
 
-	let { repos, label = "WORKTREES", emptyText = "No repositories on this workspace yet.", ontoggle, onmode }: Props = $props();
+	let { repos, label = "REPOSITORIES", emptyText = "No repositories on this workspace yet.", ontoggle, onmode }: Props = $props();
 
 	const MODES: { value: WorktreeMode; label: string }[] = [
 		{ value: "worktree", label: "new worktree" },
@@ -46,13 +48,14 @@
 	<span class="font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">{label}</span>
 	{#each repos as repo (repo.id)}
 		<div class={cx("flex items-center gap-[10px] rounded-[7px] px-[8px] py-[7px]", repo.disabled ? "opacity-55" : "hover:bg-white/3")}>
-			<label class={cx("flex min-w-0 flex-1 items-center gap-[10px]", !repo.disabled && "cursor-pointer")}>
-				<Checkbox checked={repo.checked && !repo.disabled} size={15} disabled={repo.disabled} onchange={() => ontoggle(repo.id)} />
+			<label class={cx("flex min-w-0 flex-1 items-center gap-[10px]", !repo.disabled && !repo.locked && "cursor-pointer")}>
+				<Checkbox checked={(repo.checked || !!repo.locked) && !repo.disabled} size={15} disabled={repo.disabled || repo.locked} onchange={() => ontoggle(repo.id)} />
 				<span class="min-w-0 truncate font-mono text-[12.5px] text-fg">{repo.name}</span>
 			</label>
 			{#if repo.disabled}
 				{#if repo.note}<span class="flex-none font-mono text-[11px] text-fg-6">{repo.note}</span>{/if}
-			{:else if repo.checked}
+			{:else if repo.checked || repo.locked}
+				{#if repo.locked && repo.note}<span class="flex-none font-mono text-[11px] text-fg-6" data-repo-locked>{repo.note}</span>{/if}
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 				<div class="flex flex-none items-center gap-[2px] rounded-[6px] bg-input p-[2px]" role="radiogroup" aria-label="Mode for {repo.name}" tabindex="-1" onkeydown={(e) => modeKeydown(e, repo)}>
 					{#each MODES as mode (mode.value)}

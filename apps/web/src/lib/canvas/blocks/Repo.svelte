@@ -42,6 +42,17 @@
 		return () => clearInterval(timer);
 	});
 
+	/** On a project's canvas: how that project has the repository checked out, if at all. */
+	const projectNote = $derived.by(() => {
+		const slug = canvas.host.container;
+		if (!slug) return undefined;
+		const project = sources.containers.find((c) => c.slug === slug);
+		// Not loaded yet: nothing rather than a guess.
+		if (!project) return "";
+		const own = project.repos.find((r) => r.repoId === block.repoId && !r.worktreeRemoved);
+		return !own ? "not checked out in this project" : own.mode === "worktree" ? "worktree in this project" : "read-only in this project";
+	});
+
 	// ── Branch ──────────────────────────────────────────────────────────
 	// svelte-ignore state_referenced_locally
 	const branches = new RepoBranchState(canvas, () => block);
@@ -88,6 +99,7 @@
 	switching={branches.switching}
 	{rows}
 	{rowsNote}
+	note={projectNote}
 	onexplore={() => canvas.openRepo(block.id)}
 />
 

@@ -48,7 +48,7 @@ type MountedRepo = { repoId: string; slug: string; title: string; branch: string
 /** What the "Create spec" dialog starts from. */
 export interface SpecRequest {
 	/** The blocks that become the new project's context, by their id on the workspace canvas. `local`: made in the project `from` and not on the workspace canvas yet (`children`: the blocks inside it, when it is a group). */
-	blocks: { id: string; label: string; local?: boolean; children?: string[] }[];
+	blocks: { id: string; label: string; local?: boolean; children?: string[]; /** The repository a repo or code block stands for: the project checks it out. */ repoId?: string }[];
 	/** Nothing was selected: they are the whole canvas. */
 	whole: boolean;
 	/** The project whose canvas the selection was made on; null for the workspace canvas. */
@@ -170,9 +170,10 @@ export class WorkspaceSession {
 		const source = from ? (this.containerState?.bySlug(from) ?? null) : null;
 		this.specRequest = {
 			blocks: blocks.filter(isContextual).map((block) => {
-				if (!source) return { id: block.id, label: this.titleOf(block) || "Untitled" };
+				const repo = block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {};
+				if (!source) return { id: block.id, label: this.titleOf(block) || "Untitled", ...repo };
 				const children = block.origin ? [] : (childrenOf?.(block) ?? []);
-				return { id: block.origin ?? block.id, label: this.titleOf(block) || "Untitled", ...(block.origin ? {} : { local: true }), ...(children.length ? { children } : {}) };
+				return { id: block.origin ?? block.id, label: this.titleOf(block) || "Untitled", ...repo, ...(block.origin ? {} : { local: true }), ...(children.length ? { children } : {}) };
 			}),
 			whole,
 			from: source ? { id: source.id, slug: source.slug, title: source.title } : null,
