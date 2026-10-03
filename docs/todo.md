@@ -313,6 +313,10 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 
 - [x] 150. Sign in with GitHub. The sign-in page offers Continue with GitHub when the instance has a GitHub App (`GET /v1/auth/providers`, `POST /v1/auth/github/url`); it goes through the same OAuth callback as Connect, whose single-use state now says whether it connects or signs in (`lib/github/oauth-state.ts`). A linked GitHub account signs its person in, still asking for the authenticator app or passkey (`/signin?challenge=…`). An unknown one lands on `/signup/github` (`GET`/`POST /v1/auth/github/signup`, a 15-minute ticket held in memory): name and email from GitHub, a password, then the email code, so the account keeps working after GitHub is disconnected; an email that already has an account is refused, never joined. `github_identity.github_id` is unique (migration `0011_github_signin`), and connecting a GitHub account already linked to someone else answers `github_account_taken` (`?github=account_taken`, a 409 for a token). Tests: `apps/runner/src/github.test.ts` ("signing in with GitHub"), `apps/api/src/v1/authz.test.ts`
 
+## Phase 52 — Runner updates from the app
+
+- [x] 151. Update a runner from the app. Runners and Admin → Runners show an Update button on an online runner that is behind the newest build; it calls the `runner.update` link method through `POST /v1/orgs/{org}/runners/{id}/update` (org admins) or `POST /v1/admin/runners/{id}/update` (instance admins, audited as `runner.updated`). The runner installs the build the way `yard update` does, answers, and restarts: through its service manager or container, or, started from a terminal, by starting the new executable in place. It refuses while a command or agent turn runs. A runner from before the call gets a 409 `runner_update_unsupported` telling the admin to run `yard update` once. Test: `apps/api/src/v1/runners.test.ts` (runner update)
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |

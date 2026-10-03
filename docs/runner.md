@@ -281,6 +281,12 @@ while no terminal or agent turn is running, and exits so its service manager
 (launchd, systemd, Docker's restart policy) starts the new one. A runner
 started from a checkout is updated with `git pull` instead.
 
+An online runner can also be updated from the app: **Update** next to it on
+the Runners page (org admins) or under Admin → Runners. It installs the build
+the same way and restarts; a runner started from a terminal starts the new
+executable in that terminal. Runners from before this button need one
+`yard update` on the machine first.
+
 A runner that goes quiet while its terminal shows nothing is worth a look at
 its version: 0.2.0 and earlier could freeze on macOS when a terminal in the
 app was resized (the runner waited on a named pipe that Docker Desktop never
