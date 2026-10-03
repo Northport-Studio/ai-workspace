@@ -171,6 +171,30 @@ export class Containers {
 			return { ...r, row: found.repo, from: found.branch ?? found.repo.defaultBranch };
 		});
 
+		// Which of the selected blocks can be linked. The project itself is not a block on the canvas: it is listed
+		// in the sidebar, and what it links is kept on its row. The repositories those blocks name (repo and code
+		// blocks, also inside a linked group) must be checked out in the project, or the agent is told about a
+		// directory that is not there.
+		const { linkable, repoIds } = await rooms.read(docIds.workspace(ws.id), runnerId, (doc) => {
+			const blocks = readBlocks(doc);
+			// Pinned blocks go into every new project, whatever was selected.
+			const wanted = [...new Set([...body.blockIds, ...blocks.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
+			const linkable = wanted.filter((id) => {
+				const b = blocks.find((x) => x.id === id);
+				return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog";
+			});
+			const linked = new Set(linkable);
+			const repoIds = new Set(blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent))).flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
+			return { linkable, repoIds };
+		});
+		// Named by the context but not chosen: read-only, so the code is there without a branch. One still cloning is left out.
+		for (const repoId of repoIds) {
+			if (chosen.some((r) => r.row.id === repoId)) continue;
+			const found = mounted.find((m) => m.repo.id === repoId);
+			if (found?.status !== "ready") continue;
+			chosen.push({ repoId, mode: "readonly", row: found.repo, from: found.branch ?? found.repo.defaultBranch });
+		}
+
 		const title = body.title ?? titleFromInstructions(body.instructions);
 		const slug = await this.freeSlug(ws.id, title);
 		const [row] = await db
@@ -190,17 +214,6 @@ export class Containers {
 		}
 		await chats.ensure(ws.id, row!.id, creator.id);
 
-		// Which of the selected blocks can be linked. The project itself is not a block on the canvas: it is listed
-		// in the sidebar, and what it links is kept on its row.
-		const linkable = await rooms.read(docIds.workspace(ws.id), runnerId, (doc) => {
-			const blocks = readBlocks(doc);
-			// Pinned blocks go into every new project, whatever was selected.
-			const wanted = [...new Set([...body.blockIds, ...blocks.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
-			return wanted.filter((id) => {
-				const b = blocks.find((x) => x.id === id);
-				return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog";
-			});
-		});
 		const placed = { linkable };
 		const saved = await this.set(row!.id, { links: linkable });
 		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body });

@@ -63,6 +63,8 @@ const EnvSchema = z.object({
 	RUNNER_DIST_DIR: optional,
 	GITHUB_API_URL: z.string().default("https://api.github.com"),
 	GITHUB_WEB_URL: z.string().default("https://github.com"),
+	/** Where Mistral's API is (integrations: speech to text). Tests point it at a stand-in. */
+	MISTRAL_API_URL: z.string().default("https://api.mistral.ai"),
 	/**
 	 * Several API processes: `postgres` coordinates them through the database (LISTEN/NOTIFY, a process registry,
 	 * advisory locks); `memory` does so inside one process (tests); `off` (default) is one process, as before.

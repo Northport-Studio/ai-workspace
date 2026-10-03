@@ -55,6 +55,9 @@
 <script lang="ts">
 	import { tick } from "svelte";
 	import { cx } from "../cx.ts";
+	import ComposerSuggest from "../app/ComposerSuggest.svelte";
+	import DictationButton from "../app/DictationButton.svelte";
+	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerSuggestion } from "../app/composer-assist.ts";
 
 	interface Props {
 		value: string;
@@ -68,9 +71,58 @@
 		/** Files pasted into or dropped on the field. */
 		onfiles: (files: File[]) => void;
 		onremoveattachment: (id: string) => void;
+		/** Offered when the text starts with `/`. */
+		commands?: ComposerCommand[];
+		/** Paths offered after `@`. */
+		files?: string[];
+		/** An `@file` was picked from the list. */
+		onmention?: (path: string) => void;
+		/** The mic button; left out, there is none. */
+		dictation?: { listening: boolean; supported: boolean; busy?: boolean; ontoggle: () => void };
 	}
 
-	let { value, placeholder = "What should this project do?", attachments, oninput, onformat, onattach, onfiles, onremoveattachment }: Props = $props();
+	let { value, placeholder = "What should this project do?", attachments, oninput, onformat, onattach, onfiles, onremoveattachment, commands = [], files = [], onmention, dictation }: Props = $props();
+
+	// ── /commands and @files ────────────────────────────────────────────
+	const uid = $props.id();
+	const listId = `instructions-suggest-${uid}`;
+	let caret = $state(0);
+	let active = $state(0);
+	/** Escape closed the list; typing opens it again. */
+	let dismissed = $state(false);
+	const items = $derived(dismissed ? [] : suggestionsFor(value, caret, commands, files));
+	$effect(() => {
+		void items.length;
+		active = 0;
+	});
+
+	async function pick(item: ComposerSuggestion) {
+		const next = applySuggestion(value, caret, item);
+		oninput(next.value);
+		if (item.kind === "file") onmention?.(item.path);
+		next.run?.();
+		await tick();
+		field?.focus();
+		field?.setSelectionRange(next.caret, next.caret);
+		caret = next.caret;
+	}
+
+	function keydown(event: KeyboardEvent) {
+		if (items.length === 0 || event.isComposing) return;
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			active = (active + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+		} else if ((event.key === "Enter" && !event.metaKey && !event.ctrlKey) || event.key === "Tab") {
+			event.preventDefault();
+			event.stopPropagation();
+			void pick(items[active]!);
+		} else if (event.key === "Escape") {
+			// Only the list closes, not the dialog around the field.
+			event.preventDefault();
+			event.stopPropagation();
+			dismissed = true;
+		}
+	}
 
 	let field = $state<HTMLTextAreaElement>();
 	let dragging = $state(false);
@@ -80,6 +132,8 @@
 	async function format(kind: FormatKind) {
 		if (!field) return;
 		const result = applyFormat(value, field.selectionStart, field.selectionEnd, kind);
+		// "@ Block" names a block: the file list is not wanted for it.
+		dismissed = true;
 		oninput(result.value);
 		onformat?.(kind);
 		await tick();
@@ -109,7 +163,7 @@
 </script>
 
 <div
-	class={cx("flex flex-col rounded-[11px] border bg-input transition-colors duration-100 focus-within:border-accent/70", dragging ? "border-accent/45" : "border-line-3")}
+	class={cx("relative flex flex-col rounded-[11px] border bg-input transition-colors duration-100 focus-within:border-accent/70", dragging ? "border-accent/45" : "border-line-3")}
 	role="group"
 	aria-label="Instructions"
 	ondragover={dragover}
@@ -122,15 +176,37 @@
 		<button type="button" class={TOOL} onclick={() => format("list")}>• List</button>
 		<button type="button" class={TOOL} onclick={() => format("mention")}>@ Block</button>
 		<button type="button" class={TOOL} onclick={() => onattach()}>📎 Attach</button>
+		{#if dictation}
+			<span class="flex-1"></span>
+			<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} onclick={dictation.ontoggle} />
+		{/if}
 	</div>
+	{#if items.length > 0}
+		<ComposerSuggest {items} {active} id={listId} placement="below" onpick={(item) => void pick(item)} onhover={(i) => (active = i)} />
+	{/if}
 	<textarea
 		bind:this={field}
 		rows="6"
 		{placeholder}
 		{value}
 		aria-label="Instructions"
+		aria-autocomplete={commands.length || files.length ? "list" : undefined}
+		aria-controls={items.length > 0 ? listId : undefined}
+		aria-activedescendant={items.length > 0 ? `${listId}-${active}` : undefined}
 		class="box-border w-full resize-none border-none bg-transparent p-[11px] text-[13.5px] leading-[1.6] text-fg outline-none placeholder:text-fg-4"
-		oninput={(e) => oninput(e.currentTarget.value)}
+		oninput={(e) => {
+			dismissed = false;
+			caret = e.currentTarget.selectionStart;
+			oninput(e.currentTarget.value);
+		}}
+		onkeydown={keydown}
+		onkeyup={(e) => !["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key) && (caret = e.currentTarget.selectionStart)}
+		onclick={(e) => (caret = e.currentTarget.selectionStart)}
+		onblur={() => (dismissed = true)}
+		onfocus={(e) => {
+			dismissed = false;
+			caret = e.currentTarget.selectionStart;
+		}}
 		onpaste={paste}
 	></textarea>
 	{#if attachments.length}

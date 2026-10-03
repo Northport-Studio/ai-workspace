@@ -64,6 +64,12 @@ worktrees to unfold. It follows changes on the runner as they happen.
 - Each row has a menu: **Add to canvas**, **Open in Files**, and copying or
   moving the file between a project and the workspace.
 - **Open ↗** opens the full Files view.
+- Pick several rows with `⌘`/`Ctrl`-click, or a range with `Shift`-click.
+  A bar above the tree then offers **Add to chat**, which attaches them to
+  your next chat message, **Delete**, which asks first and deletes folders
+  with everything in them, and **Clear**. `Delete` and `Esc` on a row do the
+  same. Reference clones cannot be deleted from, nor Yard's own folders,
+  `repos/` or a project's directory.
 
 ## The Files view
 

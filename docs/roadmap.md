@@ -212,7 +212,7 @@ what is still open.
   prompt carries the conversation). Keeping the CLI's session files per
   chat and account would give agents their full tool history back.
 - **Spec review** — approve or reject each AI change to the spec.
-- **Chat** — dictation, and renaming and closing chats (one chat per person, with tabs, is step 114).
+- **Chat** — renaming and closing chats (one chat per person, with tabs, is step 114; dictation, `/` commands and `@` files are step 168).
 - **A closed project's own chat and files, read-only** — today a closed
   project shows a closed state with Reopen; its chat and files are reachable
   again only after reopening.
@@ -222,9 +222,27 @@ what is still open.
 - **Conflict review for edits made while the runner was away** — they are
   held, applied after a history commit, and can be undone as a whole; a view
   of what they changed, block by block, would let a person keep some.
-- **Integrations** (Luma and the like) — agents can say one is missing and
-  offer to suggest it; there is no integration settings page yet.
-  See "Ideas: the canvas for the whole team" for Jira, Drive and Figma.
+- **Integrations** — Account → Integrations and Settings → Integrations
+  exist (step 169): a service connected with a person's or an
+  organization's own key, sealed and checked with the service first, a
+  person's key before the organization's. Mistral (dictation) is the first.
+  Next on the same pages:
+  - *More keyed services* — OpenAI, Deepgram or ElevenLabs as other
+    speech-to-text engines; Luma for image and video generation; an
+    instance-wide default key set by the instance admin.
+  - *OAuth connections* — Linear, Jira, Slack, Google Drive, Figma, Notion,
+    Sentry: a sign-in instead of a pasted key, per person or per
+    organization, with the tokens refreshed and sealed like GitHub's.
+  - *Agent tools* — MCP servers (a URL or a command run in the box, with
+    secrets passed per turn), plugins and skills that an organization
+    enables for its agents, and a person or a workspace narrows.
+  - *Per workspace* — which of the organization's integrations a workspace
+    may use, and who may spend a shared key (a monthly cap, usage on
+    Settings → Usage).
+  - *Webhooks out* — tell Slack or a URL when a project finishes or asks a
+    question.
+  Agents can already say an integration is missing and offer to suggest
+  it. See "Ideas: the canvas for the whole team" for Jira, Drive and Figma.
 
 ### Ideas: the canvas for the whole team
 

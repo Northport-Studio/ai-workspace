@@ -127,6 +127,13 @@
       "when": 1791061204401,
       "tag": "0017_free_magik",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1791064892972,
+      "tag": "0018_ordinary_goblin_queen",
+      "breakpoints": true
     }
   ]
 }

@@ -23,7 +23,10 @@ const updateUser = createRoute({ method: "patch", path: "/admin/users/{id}", tag
 const endSessions = createRoute({ method: "delete", path: "/admin/users/{id}/sessions", tags, summary: "Sign someone out everywhere and revoke their API keys (instance admins)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const runners = createRoute({ method: "get", path: "/admin/runners", tags, summary: "Every runner, official and organizations' (instance admins)", responses: { 200: jsonRes(z.object({ runners: z.array(AdminRunner) })), ...errorResponses } });
 const usage = createRoute({ method: "get", path: "/admin/usage/ai", tags, summary: "Agent turns, tokens and cost (instance admins)", request: { query: z.object({ groupBy: AiUsageGroup.default("org"), days: z.coerce.number().int().min(1).max(365).default(30) }) }, responses: { 200: jsonRes(z.object({ rows: z.array(AiUsageRow) })), ...errorResponses } });
-const updateFeedback = createRoute({ method: "patch", path: "/admin/feedback/{id}", tags, summary: "Mark feedback seen or done (instance admins)", request: { params: IdParam, body: jsonBody(z.object({ status: z.enum(["new", "seen", "done"]) })) }, responses: { 200: jsonRes(Feedback.pick({ id: true, status: true })), ...errorResponses } });
+const UpdateFeedbackBody = z
+	.object({ status: z.enum(["new", "seen", "done"]).optional(), archived: z.boolean().optional() })
+	.refine((body) => body.status !== undefined || body.archived !== undefined, { message: "Give a status, archived, or both." });
+const updateFeedback = createRoute({ method: "patch", path: "/admin/feedback/{id}", tags, summary: "Mark feedback seen or done, or archive it (instance admins)", request: { params: IdParam, body: jsonBody(UpdateFeedbackBody) }, responses: { 200: jsonRes(Feedback.pick({ id: true, status: true, archivedAt: true })), ...errorResponses } });
 const emails = createRoute({ method: "get", path: "/admin/email", tags, summary: "Recent emails and failures (instance admins)", responses: { 200: jsonRes(z.object({ transport: z.string(), delivers: z.boolean(), emails: z.array(EmailEventDto) })), ...errorResponses } });
 const testEmail = createRoute({ method: "post", path: "/admin/email/test", tags, summary: "Send a test email to yourself (instance admins)", responses: { 200: jsonRes(EmailEventDto.nullable()), ...errorResponses } });
 const auditLog = createRoute({ method: "get", path: "/admin/audit", tags, summary: "What instance admins did (instance admins)", responses: { 200: jsonRes(z.object({ events: z.array(AuditEventDto) })), ...errorResponses } });
@@ -74,7 +77,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 				workspaces: await n(db.select({ n: count() }).from(workspace).where(sql`${workspace.status} <> 'archived'`)),
 				runners: { online: allRunners.filter((r) => links.isOnline(r.id)).length, total: allRunners.length, pendingDevices: await n(db.select({ n: count() }).from(runnerDeviceChange).where(isNull(runnerDeviceChange.decision))) },
 				turnsLastDay: await n(db.select({ n: count() }).from(agentUsage).where(gt(agentUsage.at, day()))),
-				openFeedback: await n(db.select({ n: count() }).from(feedback).where(eq(feedback.status, "new"))),
+				openFeedback: await n(db.select({ n: count() }).from(feedback).where(and(eq(feedback.status, "new"), isNull(feedback.archivedAt)))),
 				failedEmailsLastDay: await n(db.select({ n: count() }).from(emailEvent).where(and(eq(emailEvent.status, "failed"), gt(emailEvent.at, day())))),
 			},
 			200,
@@ -200,11 +203,16 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(updateFeedback, async (c) => {
 		const auth = requireInstanceAdmin(c);
 		const { id } = c.req.valid("param");
-		const { status } = c.req.valid("json");
-		const [row] = await db.update(feedback).set({ status }).where(eq(feedback.id, id)).returning({ id: feedback.id, status: feedback.status });
+		const { status, archived } = c.req.valid("json");
+		const [row] = await db
+			.update(feedback)
+			.set({ ...(status ? { status } : {}), ...(archived !== undefined ? { archivedAt: archived ? new Date() : null } : {}) })
+			.where(eq(feedback.id, id))
+			.returning({ id: feedback.id, status: feedback.status, archivedAt: feedback.archivedAt });
 		if (!row) throw notFound("not_found");
-		await audit(deps, c, { actorId: auth.user.id, action: "feedback.status", targetKind: "feedback", targetId: id, payload: { status } });
-		return c.json(row, 200);
+		if (status) await audit(deps, c, { actorId: auth.user.id, action: "feedback.status", targetKind: "feedback", targetId: id, payload: { status } });
+		if (archived !== undefined) await audit(deps, c, { actorId: auth.user.id, action: archived ? "feedback.archive" : "feedback.unarchive", targetKind: "feedback", targetId: id });
+		return c.json({ ...row, archivedAt: row.archivedAt?.toISOString() ?? null }, 200);
 	});
 
 	const toEmail = (e: typeof emailEvent.$inferSelect) => ({ id: e.id, to: e.to, kind: e.kind, subject: e.subject, transport: e.transport, status: e.status, error: e.error, at: e.at.toISOString() });

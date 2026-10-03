@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-	import { Banner, ChatForkConfirm, ChatTabs, Composer, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatTabs, Composer, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
@@ -10,6 +10,8 @@
 	import MessageActions from "#lib/chat/MessageActions.svelte";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { FilePeek } from "#lib/chat/file-peek.svelte.ts";
+	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
+	import { homePath } from "#lib/code/roots.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -215,6 +217,50 @@
 		session.deselect(id);
 	}
 
+	// ── Composer extras: /commands, @files, dictation ───────────────────
+	const dictation = new Dictation(() => session.workspace?.orgId ?? null);
+	$effect(() => () => dictation.stop());
+	/** The composer's own buttons, for the commands that stand for them. */
+	const composerButton = (name: string) => document.querySelector<HTMLElement>(`[data-sidebar='right'] [data-composer-${name}]`);
+	const commands = $derived.by((): ComposerCommand[] => {
+		if (!chat) return [];
+		const current = chat;
+		return [
+			...(current.running ? [{ name: "stop", summary: "Stop the agent's turn", run: () => void current.stop() }] : []),
+			{ name: "model", summary: "Choose the agent and model", run: () => (pickerAnchor = composerButton("model")) },
+			{ name: "attach", summary: "Attach files from this device", run: () => composerButton("attach")?.click() },
+			...(session.canEdit ? [{ name: "spec", args: "<what it should do>", summary: "Start a project from this, with the selection as context", run: () => specFromDraft() }] : []),
+			{ name: "clear", summary: "Empty the message, its attachments and context", run: () => clearComposer() },
+		];
+	});
+
+	/** `/spec …`: what follows the command becomes the new project's instructions. */
+	function specFromDraft() {
+		if (!chat) return;
+		const text = chat.draft.trim();
+		const blocks = session.contextBlocks;
+		session.createSpec(blocks, false, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
+		if (session.specRequest && text) session.specRequest = { ...session.specRequest, instructions: text };
+		chat.draft = "";
+	}
+
+	function clearComposer() {
+		if (!chat) return;
+		chat.draft = "";
+		for (const entry of chat.attachments) chat.removeAttachment(entry.id);
+		for (const block of chat.context) removeChip(block.id);
+	}
+
+	function mention(path: string) {
+		const root = scopeContainer ? ({ scope: "container", container: scopeContainer.slug } as const) : ({ scope: "workspace" } as const);
+		chat?.addPaths([{ name: path.split("/").pop() || path, path: homePath(root, path) }]);
+	}
+
+	function dictate() {
+		const current = chat;
+		if (current) dictation.toggle((phrase) => (current.draft = appendDictated(current.draft, phrase)));
+	}
+
 	function answer() {
 		const asking = chat?.openQuestions;
 		if (chat && asking) void chat.answer(asking.questions, chat.answers, agent.choice);
@@ -291,6 +337,10 @@
 			onremoveattachment={(id) => chat.removeAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
 			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
+			{commands}
+			files={files?.paths ?? []}
+			onmention={mention}
+			dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: dictate }}
 		/>
 	</div>
 	{/if}

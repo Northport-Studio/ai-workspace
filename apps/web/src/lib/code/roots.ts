@@ -5,6 +5,12 @@ import { API_URL } from "#lib/env.ts";
  * A directory the files and git routes can address: the workspace home, a
  * container's own files, one of its worktrees, or a repo's reference clone.
  */
+/** Where a path under `root` is in the box, as the agent sees it (`~/workspace` is the workspace home). */
+export function homePath(root: CodeRoot, path: string): string {
+	const base = root.scope === "workspace" ? "" : root.scope === "container" ? `${root.container}/` : root.scope === "worktree" ? `${root.container}/${root.repo}/` : `repos/${root.repo}/`;
+	return `~/workspace/${base}${path}`;
+}
+
 export interface CodeRoot {
 	scope: "workspace" | "container" | "worktree" | "repo";
 	/** Container slug, for `container` and `worktree`. */

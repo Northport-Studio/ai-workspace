@@ -39,6 +39,9 @@ viewer, a member and an admin. A new route without an entry fails the test.
 - GitHub tokens reach a runner for one git command, through that command's
   environment. Agent credentials reach a runner for one turn and are removed
   after it. Neither is written to the workspace.
+- Integration keys (Mistral, …) never leave the API: it calls the service
+  itself. A person's key serves only them; an organization's serves only
+  its members, and only when the request names that organization.
 - Agent output is scrubbed of token-shaped strings before it is stored.
 - Sessions, invite tokens, runner tokens and verification codes are stored
   as hashes. Passwords are Argon2id.

@@ -154,6 +154,18 @@ describe("the admin panel", () => {
 		const fromAlex = list.feedback.find((f) => f.title === "Dark mode")!;
 		expect(fromAlex.context).toMatchObject({ orgId, workspaceId: ws!.id });
 		expect(fromAlex.status).toBe("new");
-		expect((await (await alex.patch(`/v1/admin/feedback/${fromAlex.id}`, { status: "done" })).json()) as object).toEqual({ id: fromAlex.id, status: "done" });
+		expect((await (await alex.patch(`/v1/admin/feedback/${fromAlex.id}`, { status: "done" })).json()) as object).toEqual({ id: fromAlex.id, status: "done", archivedAt: null });
+
+		// Archived feedback leaves the inbox and the overview count, and comes back when unarchived.
+		expect((await alex.patch(`/v1/admin/feedback/${fromAlex.id}`, {})).status).toBe(400);
+		const archived = (await (await alex.patch(`/v1/admin/feedback/${fromMallory.id}`, { archived: true })).json()) as { status: string; archivedAt: string | null };
+		expect(archived).toMatchObject({ status: "new", archivedAt: expect.any(String) });
+		const titles = async (query: string) => ((await (await alex.get(`/v1/admin/feedback${query}`)).json()) as { feedback: { title: string }[] }).feedback.map((f) => f.title);
+		expect(await titles("")).toEqual(["Dark mode"]);
+		expect(await titles("?archived=true")).toEqual(["It broke"]);
+		expect(((await (await alex.get("/v1/admin/overview")).json()) as { openFeedback: number }).openFeedback).toBe(0);
+		expect((await mallory.patch(`/v1/admin/feedback/${fromMallory.id}`, { archived: false })).status).toBe(403);
+		await alex.patch(`/v1/admin/feedback/${fromMallory.id}`, { archived: false });
+		expect(await titles("")).toEqual(["Dark mode", "It broke"]);
 	});
 });

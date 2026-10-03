@@ -409,7 +409,7 @@ export class ChatEngine {
 			}
 			const docId = ctr ? docIds.container(ws.id, ctr.slug) : docIds.workspace(ws.id);
 			const { context, spec } = await rooms.read(docId, ws.runnerId, (doc) => ({
-				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? slug : `repos/${slug}`)),
+				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`)),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
 			}));
 			let earlier = (await db.select().from(chatMessage).where(and(eq(chatMessage.chatId, row.id), inArray(chatMessage.role, ["user", "agent"]))).orderBy(desc(chatMessage.seq)).limit(HISTORY_MESSAGES)).reverse();

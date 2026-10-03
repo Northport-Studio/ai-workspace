@@ -171,6 +171,8 @@ export const GitFileChangeDto = z
 export const GitDiff = z.object({ diff: z.string(), truncated: z.boolean() }).meta({ id: "GitDiff" });
 export const CommitBody = z.object({ message: z.string().trim().min(1).max(500) }).meta({ id: "CommitBody" });
 export const DiscardBody = z.object({ paths: z.array(z.string()).max(500) }).meta({ id: "DiscardBody" });
+/** Files and folders to delete under one root; a folder goes with everything in it. */
+export const RemovePathsBody = z.object({ paths: z.array(z.string().min(1).max(1000)).min(1).max(500) }).meta({ id: "RemovePathsBody" });
 
 export const PullRequest = z
 	.object({ number: z.number().int(), url: z.string(), title: z.string(), state: z.enum(["open", "closed", "merged"]), draft: z.boolean() })

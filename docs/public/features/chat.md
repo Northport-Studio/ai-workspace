@@ -70,6 +70,28 @@ are marked as worth particular attention.
 
 Attach files with the **Attach files** button in the composer, by pasting, or by dropping them on the
 composer. They upload into the workspace and the agent can open them.
+Files already in the workspace or a project are attached with **Add to chat**
+after picking them in the sidebar's [Files section](files.md); nothing is
+uploaded, the agent is told where they are.
+
+## Commands, files and dictation
+
+- Type `/` at the start of a message for commands: `/stop` stops the
+  agent's turn, `/model` opens the agent and model picker, `/attach` opens
+  the file picker, `/spec <what it should do>` starts a
+  [project](projects-and-specs.md) with that text and the selection as
+  context, and `/clear` empties the message, its attachments and context.
+- Type `@` and part of a name to attach a file from the chat's directory:
+  the workspace, or the project with its worktrees.
+- The microphone button dictates into the message. With a Mistral key
+  connected under [Integrations](integrations.md) (yours, or your
+  organization's) it records until you press it again, then the text
+  appears; any browser that can record works. Without one it uses your
+  browser's speech recognition (Chrome, Edge, Safari; the browser may send
+  the audio to its own service), and where there is none the button is not
+  shown.
+
+`↑`/`↓` move through the list, `Enter` or `Tab` picks, `Esc` closes it.
 
 ## Sending, queue and stop
 

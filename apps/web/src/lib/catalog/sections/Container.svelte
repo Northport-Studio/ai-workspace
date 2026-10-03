@@ -151,7 +151,7 @@
 		{ id: "b3", label: "BulkActionBar.tsx" },
 	]);
 	let repos = $state<WorktreeRepo[]>([
-		{ id: "r1", name: "northport/atlas", checked: true, mode: "worktree" },
+		{ id: "r1", name: "northport/atlas", checked: true, mode: "worktree", locked: true, note: "from context" },
 		{ id: "r2", name: "northport/design-system", checked: true, mode: "readonly" },
 		{ id: "r3", name: "northport/billing-service", checked: false, mode: "worktree" },
 		{ id: "r4", name: "northport/mobile", checked: false, mode: "worktree", disabled: true, note: "cloning…" },
@@ -350,7 +350,7 @@
 	<ZoomButtons {zoom} onzoomin={() => (zoom = Math.min(3, zoom + 0.25))} onzoomout={() => (zoom = Math.max(0.5, zoom - 0.25))} />
 </Demo>
 
-<Demo name="InstructionsField" note="toolbar formats the selection; paste or drop files; attachment chips" column>
+<Demo name="InstructionsField" note="toolbar formats the selection; paste or drop files; attachment chips; / for commands, @ for files, the mic dictates" column>
 	<div class="max-w-[560px]">
 		<InstructionsField
 			value={instr}
@@ -360,6 +360,10 @@
 			onattach={() => (attachments = [...attachments, { id: `a${Date.now()}`, name: `notes-${attachments.length + 1}.pdf` }])}
 			onfiles={(files) => (attachments = [...attachments, ...files.map((f, i) => ({ id: `f${Date.now()}-${i}`, name: f.name }))])}
 			onremoveattachment={(id) => (attachments = attachments.filter((a) => a.id !== id))}
+			commands={[{ name: "attach", summary: "Attach files from this device" }, { name: "model", summary: "Choose the agent and model" }]}
+			files={["apps/web/src/users/BulkActionBar.tsx", "apps/web/src/assets/AssetGrid.tsx", "docs/bulk-select.md"]}
+			onmention={(path) => (attachments = [...attachments, { id: `m${Date.now()}`, name: path.split("/").pop()! }])}
+			dictation={{ listening: false, supported: true, ontoggle: () => {} }}
 		/>
 	</div>
 	<div class="max-w-[560px]">
@@ -372,7 +376,7 @@
 	<SelectionChips chips={[]} onremove={() => {}} />
 </Demo>
 
-<Demo name="WorktreeChecklist" note="checked rows get the new worktree / read-only switch; a repo still cloning is disabled with a note; empty" column>
+<Demo name="WorktreeChecklist" note="checked rows get the new worktree / read-only switch; a repo from the context is locked on; a repo still cloning is disabled with a note; empty" column>
 	<div class="max-w-[560px]"><WorktreeChecklist {repos} ontoggle={toggleRepo} onmode={setMode} /></div>
 	<div class="max-w-[560px]"><WorktreeChecklist repos={[]} emptyText="Add a repo block to the workspace to give the project a worktree." ontoggle={() => {}} onmode={() => {}} /></div>
 </Demo>

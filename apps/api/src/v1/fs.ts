@@ -1,9 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isValidContainerSlug, RequestError } from "@yard/shared";
 import { BlockPath } from "@yard/shared/canvas";
-import { CommitBody, DiscardBody, FileContent, FileList, FsQuery, GitCommitDto, GitDiff, GitFileChangeDto, GitStatusDto, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, TransferBody, TransferResult, WriteFileBody, WriteFileResult } from "@yard/shared/contract";
+import { CommitBody, DiscardBody, FileContent, FileList, FsQuery, GitCommitDto, GitDiff, GitFileChangeDto, GitStatusDto, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, RemovePathsBody, TransferBody, TransferResult, WriteFileBody, WriteFileResult } from "@yard/shared/contract";
 import type { RootRef } from "@yard/shared/protocol";
+import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
+import { container, containerRepo, repo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { findPull, mergePull, openPull } from "../lib/github/pulls.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -17,6 +19,7 @@ const files = createRoute({ method: "get", path: "/workspaces/{ws}/fs/files", ta
 const readFile = createRoute({ method: "get", path: "/workspaces/{ws}/fs/file", tags, summary: "Read a text file", request: { params: WsParam, query: PathQuery }, responses: { 200: jsonRes(FileContent), ...errorResponses } });
 const writeFile = createRoute({ method: "put", path: "/workspaces/{ws}/fs/file", tags, summary: "Write a text file (merged with changes made since `base`, when given)", request: { params: WsParam, query: PathQuery, body: jsonBody(WriteFileBody) }, responses: { 200: jsonRes(WriteFileResult), ...errorResponses } });
 const transfer = createRoute({ method: "post", path: "/workspaces/{ws}/fs/transfer", tags, summary: "Copy or move a file or directory between roots (a task and the workspace)", request: { params: WsParam, body: jsonBody(TransferBody) }, responses: { 200: jsonRes(TransferResult), ...errorResponses } });
+const remove = createRoute({ method: "post", path: "/workspaces/{ws}/fs/remove", tags, summary: "Delete files and folders under a root", request: { params: WsParam, query: FsQuery, body: jsonBody(RemovePathsBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const grep = createRoute({ method: "get", path: "/workspaces/{ws}/fs/grep", tags, summary: "Search file contents", request: { params: WsParam, query: FsQuery.extend({ q: z.string().min(1).max(200) }) }, responses: { 200: jsonRes(GrepResult), ...errorResponses } });
 const status = createRoute({ method: "get", path: "/workspaces/{ws}/git/status", tags, summary: "Branch, head and uncommitted changes", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitStatusDto), ...errorResponses } });
 const commits = createRoute({ method: "get", path: "/workspaces/{ws}/git/commits", tags, summary: "Commits on this branch", request: { params: WsParam, query: FsQuery.extend({ base: z.string().max(200).optional() }) }, responses: { 200: jsonRes(z.object({ commits: z.array(GitCommitDto) })), ...errorResponses } });
@@ -92,6 +95,34 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const conflicts = [];
 		for (const conflict of result.conflicts ?? []) conflicts.push(await deps.conflicts.record(conflict, { notifyUserId: scope.auth.user.id }));
 		return c.json({ path: result.path, files: result.files, ...(result.merged !== undefined ? { merged: result.merged } : {}), ...(conflicts.length ? { conflicts } : {}) }, 200);
+	});
+
+	v1.openapi(remove, async (c) => {
+		const query = c.req.valid("query");
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
+		const paths = c.req.valid("json").paths.map((p) => p.replace(/^\/+|\/+$/g, ""));
+		// What Yard keeps for itself is not deleted from the explorer: its own state, the reference clones, and a
+		// project's directory (or a worktree inside one), which have their own way out.
+		const kept = new Set([".yard", ".git", ".archived"]);
+		if (query.scope === "workspace") {
+			kept.add("repos");
+			for (const row of await deps.db.select({ slug: container.slug }).from(container).where(eq(container.workspaceId, scope.workspace.id))) kept.add(row.slug);
+		}
+		const worktrees = new Set<string>();
+		if (query.scope === "container" && query.container) {
+			const rows = await deps.db.select({ slug: repo.slug }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).innerJoin(container, eq(container.id, containerRepo.containerId)).where(and(eq(container.workspaceId, scope.workspace.id), eq(container.slug, query.container)));
+			for (const row of rows) worktrees.add(row.slug);
+		}
+		for (const path of paths) {
+			const parts = path.split("/");
+			if (parts.some((part) => part === "" || part === "." || part === "..")) throw new RequestError(400, "invalid_path", `Invalid path: ${path}`);
+			if (kept.has(parts[0]!) || worktrees.has(path)) throw new RequestError(403, "protected_path", `${path} cannot be deleted from here.`);
+		}
+		// A folder takes what is inside it: those are not removed twice.
+		const sorted = [...new Set(paths)].sort();
+		const outer = sorted.filter((p, i) => !sorted.slice(0, i).some((parent) => p.startsWith(`${parent}/`)));
+		for (const path of outer) await links.call(runnerId, "fs.remove", { root, path });
+		return c.json({ ok: true as const }, 200);
 	});
 
 	v1.openapi(grep, async (c) => {

@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { Feedback, FeedbackBody } from "@yard/shared/contract";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { chat, chatMessage, container, feedback, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -10,7 +10,7 @@ import { workspaceAccess } from "../lib/workspace-scope.ts";
 
 const tags = ["feedback"];
 const send = createRoute({ method: "post", path: "/feedback", tags, summary: "Send a request or a problem to the people who build Yard", request: { body: jsonBody(FeedbackBody) }, responses: { 200: jsonRes(z.object({ id: z.string() })), ...errorResponses } });
-const list = createRoute({ method: "get", path: "/admin/feedback", tags, summary: "Everything people sent (instance admins)", responses: { 200: jsonRes(z.object({ feedback: z.array(Feedback) })), ...errorResponses } });
+const list = createRoute({ method: "get", path: "/admin/feedback", tags, summary: "Everything people sent, the inbox or the archived (instance admins)", request: { query: z.object({ archived: z.enum(["true", "false"]).default("false") }) }, responses: { 200: jsonRes(z.object({ feedback: z.array(Feedback) })), ...errorResponses } });
 
 /**
  * Feedback from inside the app: the Feedback button in the headers, and an
@@ -74,10 +74,17 @@ export function registerFeedbackRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(list, async (c) => {
 		requireInstanceAdmin(c);
-		const rows = await db.select({ f: feedback, author: { id: user.id, name: user.name, email: user.email } }).from(feedback).leftJoin(user, eq(user.id, feedback.userId)).orderBy(desc(feedback.createdAt)).limit(500);
+		const { archived } = c.req.valid("query");
+		const rows = await db
+			.select({ f: feedback, author: { id: user.id, name: user.name, email: user.email } })
+			.from(feedback)
+			.leftJoin(user, eq(user.id, feedback.userId))
+			.where(archived === "true" ? isNotNull(feedback.archivedAt) : isNull(feedback.archivedAt))
+			.orderBy(desc(archived === "true" ? feedback.archivedAt : feedback.createdAt))
+			.limit(500);
 		return c.json(
 			{
-				feedback: rows.map(({ f, author }) => ({ id: f.id, kind: f.kind, title: f.title, body: f.body, author: author?.id ? author : null, workspaceId: f.workspaceId, chatId: f.chatId, messageId: f.messageId, status: f.status, context: f.context ?? null, createdAt: f.createdAt.toISOString() })),
+				feedback: rows.map(({ f, author }) => ({ id: f.id, kind: f.kind, title: f.title, body: f.body, author: author?.id ? author : null, workspaceId: f.workspaceId, chatId: f.chatId, messageId: f.messageId, status: f.status, archivedAt: f.archivedAt?.toISOString() ?? null, context: f.context ?? null, createdAt: f.createdAt.toISOString() })),
 			},
 			200,
 		);

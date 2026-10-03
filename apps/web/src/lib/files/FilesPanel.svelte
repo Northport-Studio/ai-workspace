@@ -5,12 +5,13 @@
 	 * page that project's directory, with its worktrees as roots to unfold.
 	 * A file opens in the Files view; it is not a second editor.
 	 */
-	import { Icon } from "@yard/shared/ui";
-	import { rootLabel, type CodeRoot } from "#lib/code/roots.ts";
+	import { ConfirmDialog, Icon } from "@yard/shared/ui";
+	import { homePath, rootLabel, type CodeRoot } from "#lib/code/roots.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { filesPanel } from "./panel.svelte.ts";
 	import FilesViewMenu from "./FilesViewMenu.svelte";
 	import PanelTree from "./PanelTree.svelte";
+	import SelectionBar from "./SelectionBar.svelte";
 	import { fileView } from "./view-options.svelte.ts";
 
 	interface Props {
@@ -30,6 +31,34 @@
 			.map((repo) => ({ key: `${project!.slug}/${repo.slug}`, slug: repo.slug, branch: repo.branch, root: { scope: "worktree", container: project!.slug, repo: repo.slug } satisfies CodeRoot })),
 	);
 	const open = $derived(filesPanel.open);
+
+	// ── Picked rows ─────────────────────────────────────────────────────
+	const files = $derived(session.files);
+	/** The trees on screen and what is picked in each. */
+	const picked = $derived(
+		[root, ...worktrees.filter((worktree) => filesPanel.openRoots.has(worktree.key)).map((worktree) => worktree.root as CodeRoot)]
+			.map((r) => ({ root: r, tree: files.tree(r) }))
+			.filter(({ tree }) => tree.selected.size > 0),
+	);
+	const pickedCount = $derived(picked.reduce((sum, { tree }) => sum + tree.selected.size, 0));
+	const deleteBlocked = $derived(picked.length > 1 ? "Delete the picked rows of one tree at a time." : picked[0] ? files.removeRefusal(picked[0].root) : null);
+
+	function addToChat() {
+		const chat = session.chat;
+		if (!chat) {
+			session.toast("Open a chat first: the files are attached to its next message.", "error");
+			return;
+		}
+		chat.addPaths(picked.flatMap(({ root: r, tree }) => [...tree.selected].map((path) => ({ name: path.split("/").pop() || path, path: homePath(r, path) }))));
+		for (const { tree } of picked) tree.clearSelection();
+		session.layout.setRightOpen(true);
+	}
+
+	function clearPicked() {
+		for (const { tree } of picked) tree.clearSelection();
+	}
+
+	const asked = $derived(files.pendingRemove);
 </script>
 
 <section class="flex min-w-0 flex-none flex-col" aria-label="Files" data-files-panel={canvas ?? "workspace"} data-open={open ? "true" : "false"}>
@@ -44,6 +73,9 @@
 			<button type="button" class="flex-none border-none bg-transparent p-0 font-sans text-[11px] tracking-normal text-fg-4 hover:text-fg-2" title="Open the Files view" onclick={() => session.files.showFile(root)}>Open ↗</button>
 		{/if}
 	</div>
+	{#if open && pickedCount > 0}
+		<SelectionBar count={pickedCount} {deleteBlocked} onchat={addToChat} ondelete={() => picked[0] && files.askRemove(picked[0].root, [...picked[0].tree.selected])} onclear={clearPicked} />
+	{/if}
 	{#if open}
 		<div id="files-panel-body" class="flex min-w-0 flex-col">
 			{#if pending}
@@ -76,3 +108,16 @@
 		</div>
 	{/if}
 </section>
+
+{#if asked}
+	{@const count = asked.paths.length}
+	<ConfirmDialog
+		title={count === 1 ? `Delete ${asked.paths[0]}?` : `Delete ${count} items?`}
+		body={`${count === 1 ? "It is" : "They are"} deleted from ${rootLabel(asked.root)}. Folders are deleted with everything in them. This cannot be undone.`}
+		confirmLabel="Delete"
+		tone="danger"
+		busy={files.removing}
+		onconfirm={() => void files.remove(asked.root, asked.paths)}
+		oncancel={() => (files.pendingRemove = null)}
+	/>
+{/if}

@@ -79,7 +79,8 @@ in until someone moves it.
   grouped as you choose.
 - **Feedback** lists what people sent with the
   [Feedback button](feedback.md). Mark each one seen once read and done once
-  dealt with.
+  dealt with, and archive it to clear it from the inbox; **Archived** lists
+  what was put away. Archived feedback is not counted as new.
 - **Email** shows how the instance sends mail and the last messages it
   handled: recipient, kind and outcome, never their text. **Send me a test
   email** checks the setup.

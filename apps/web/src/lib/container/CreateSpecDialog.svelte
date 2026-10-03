@@ -20,12 +20,15 @@
 		Segmented,
 		SelectionChips,
 		WorktreeChecklist,
+		type ComposerCommand,
 		type FormatKind,
 		type InstructionsAttachment,
 		type PickerAgent,
 		type WorktreeMode,
 		type WorktreeRepo,
 	} from "@yard/shared/ui";
+	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
+	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -79,15 +82,23 @@
 	const sources = $derived(sourcesOf(workspace.id));
 	$effect(() => sources.use());
 
+	/** Repositories the context names (repo and code blocks): the project always checks them out, as a worktree unless switched to read-only. */
+	const contextRepos = $derived(new Set(chips.flatMap((chip) => (chip.repoId ? [chip.repoId] : []))));
+	const modeOf = (id: string): WorktreeMode | undefined => picked[id] ?? (contextRepos.has(id) ? "worktree" : undefined);
+
 	const repos = $derived<WorktreeRepo[]>(
-		sources.repos.map((mounted) => ({
-			id: mounted.repo.id,
-			name: mounted.repo.fullName,
-			checked: mounted.repo.id in picked,
-			mode: picked[mounted.repo.id] ?? "worktree",
-			disabled: mounted.status !== "ready",
-			note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : undefined,
-		})),
+		sources.repos
+			.map((mounted) => ({
+				id: mounted.repo.id,
+				name: mounted.repo.fullName,
+				checked: modeOf(mounted.repo.id) !== undefined,
+				mode: modeOf(mounted.repo.id) ?? "worktree",
+				disabled: mounted.status !== "ready",
+				locked: contextRepos.has(mounted.repo.id) && mounted.status === "ready",
+				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
+			}))
+			// The ones the context brings come first.
+			.sort((a, b) => Number(contextRepos.has(b.id)) - Number(contextRepos.has(a.id))),
 	);
 	const ready = $derived(new Set(sources.repos.filter((mounted) => mounted.status === "ready").map((mounted) => mounted.repo.id)));
 
@@ -102,6 +113,7 @@
 	});
 
 	function toggleRepo(id: string) {
+		if (contextRepos.has(id)) return;
 		if (id in picked) {
 			const { [id]: _gone, ...rest } = picked;
 			picked = rest;
@@ -153,6 +165,21 @@
 		instructions = `${instructions.slice(0, at + 1)}${next.label} ${instructions.slice(at + 1)}`;
 	}
 
+	// ── @files, /commands and dictation ─────────────────────────────────
+	// The workspace's files: a mentioned one is attached, so the new project gets a copy.
+	const workspaceFiles = $derived(chatFilesOf(workspace.id, null));
+	$effect(() => workspaceFiles.use());
+	function mention(path: string) {
+		if (attachments.some((item) => item.path === path)) return;
+		attachments = [...attachments, { id: `mention-${++attachmentSeq}`, name: path.split("/").pop() || path, path }];
+	}
+	const commands: ComposerCommand[] = [
+		{ name: "attach", summary: "Attach files from this device", run: () => fileInput?.click() },
+		{ name: "model", summary: "Choose the agent and model", run: () => (pickerAnchor = document.querySelector<HTMLElement>("[data-dialog='create-spec'] [data-agent-pill]")) },
+	];
+	const dictation = new Dictation(() => workspace.orgId);
+	$effect(() => () => dictation.stop());
+
 	let attachmentSeq = 0;
 	function attach(files: File[]) {
 		for (const file of files) {
@@ -200,9 +227,10 @@
 			flow: chosen,
 			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
 			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
-			repos: Object.entries(picked)
-				.filter(([repoId]) => ready.has(repoId))
-				.map(([repoId, mode]) => ({ repoId, mode })),
+			repos: [...ready].flatMap((repoId) => {
+				const mode = modeOf(repoId);
+				return mode ? [{ repoId, mode }] : [];
+			}),
 			attachments: attachments.flatMap((item) => item.path ?? []),
 			// Only what was picked here is sent; otherwise the workspace's defaults apply.
 			...((choice || effortChoice) && provider ? { provider: provider as NonNullable<ContainerDto["agent"]["provider"]>, model: model || undefined, effort: effort || undefined } : {}),
@@ -234,6 +262,10 @@
 				onattach={() => fileInput?.click()}
 				onfiles={attach}
 				onremoveattachment={(id) => (attachments = attachments.filter((item) => item.id !== id))}
+				{commands}
+				files={workspaceFiles.paths}
+				onmention={mention}
+				dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: () => dictation.toggle((phrase) => (instructions = appendDictated(instructions, phrase))) }}
 			/>
 			<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[6px]" data-spec-flow>
 				<Segmented label="How the project starts" items={FLOWS} value={chosen} onchange={(value) => (chosen = value as ContainerFlow)} />
@@ -278,6 +310,9 @@
 				ontoggle={toggleRepo}
 				onmode={(id, mode) => (picked = { ...picked, [id]: mode })}
 			/>
+			{#if contextRepos.size > 0}
+				<p class="m-0 -mt-[4px] text-[11.5px] leading-[1.45] text-fg-4" data-spec-repos-note>Repositories in the context are checked out into the project. "read-only" gives the agent the code without a branch to change.</p>
+			{/if}
 			{#if error}
 				<Banner tone="red">
 					{error.text}

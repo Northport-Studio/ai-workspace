@@ -4,6 +4,8 @@ import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
 
 const NOTE_LIMIT = 6000;
+/** A repository the context names that the task has no checkout of (a project made before every context repo was checked out). */
+const MISSING = "not checked out in this task (it is not one of the repositories listed above): say so instead of waiting for it, and do not read ~/workspace/repos";
 const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP" };
 
 export const titleOf = (block: Block): string => {
@@ -23,9 +25,10 @@ export interface BuiltContext {
 /**
  * Describes canvas blocks for a prompt. `selected` empty means the whole
  * canvas is the context: everything is listed but no note text is inlined.
- * `repoPath` says where a repository is from the agent's working directory.
+ * `repoPath` says where a repository is from the agent's working directory;
+ * null when it is not checked out there.
  */
-export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: string) => string): BuiltContext {
+export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: string) => string | null): BuiltContext {
 	const all = readBlocks(doc);
 	const byId = new Map(all.map((b) => [b.id, b]));
 	const whole = selected.length === 0;
@@ -65,7 +68,12 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 				out.lines.push(`- ${KIND.link} “${title}” — ${block.url}${inside}${tag}`);
 				break;
 			case "repo": {
-				out.lines.push(`- ${KIND.repo} ${title} — ${repoPath(block.slug)}/${tag}`);
+				const dir = repoPath(block.slug);
+				if (dir === null) {
+					out.lines.push(`- ${KIND.repo} ${title} — ${MISSING}${tag}`);
+					break;
+				}
+				out.lines.push(`- ${KIND.repo} ${title} — ${dir}/${tag}`);
 				for (const h of block.highlights) {
 					const where = h.kind === "lines" ? `${h.path}:${h.from}-${h.to}` : h.kind === "dir" ? `${h.path}/` : h.path;
 					out.lines.push(`  - pay particular attention to ${where}${h.note ? ` — ${h.note}` : ""}`);
@@ -76,6 +84,10 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 				const repo = all.find((b) => b.id === block.repoBlockId);
 				// An excerpt a project's agent made names its repository itself.
 				const dir = repo?.type === "repo" ? repoPath(repo.slug) : block.repo ? repoPath(block.repo) : "repos";
+				if (dir === null) {
+					out.lines.push(`- ${KIND.code} ${block.path} in ${repo?.type === "repo" ? repo.title : (block.repo ?? "a repository")} — ${MISSING}${tag}`);
+					break;
+				}
 				out.lines.push(`- ${KIND.code} ${dir}/${block.path}${block.from ? ` lines ${block.from}-${block.to ?? block.from}` : ""}${tag}`);
 				break;
 			}
