@@ -116,7 +116,7 @@ API refuses to start with them in production.
 
 ## Email
 
-Verification codes, invite links and notifications go through one of three
+Verification codes, invite links and notifications go through one of four
 transports, chosen with `EMAIL_TRANSPORT`:
 
 | Value | What it needs | What it does |
@@ -124,6 +124,7 @@ transports, chosen with `EMAIL_TRANSPORT`:
 | `console` (default) | nothing | writes each message to the API log as a `{"tag":"email",…}` line; nothing is delivered |
 | `smtp` | `EMAIL_FROM`, `SMTP_URL` (`smtp://user:pass@host:587` or `smtps://…:465`) | sends through your mail server |
 | `resend` | `EMAIL_FROM`, `RESEND_API_KEY` | sends through Resend's HTTP API |
+| `postmark` | `EMAIL_FROM` (a verified sender signature or domain), `POSTMARK_SERVER_TOKEN`; optional `POSTMARK_MESSAGE_STREAM` (default `outbound`) | sends through Postmark's email API on a transactional stream, with open and link tracking off (the mail holds codes and invite links); a 5xx or a timeout is retried once |
 
 A transport that is missing a setting stops the API at boot. A message the
 transport refuses does not fail the sign-up or invite that caused it: it is

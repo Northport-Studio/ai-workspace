@@ -31,6 +31,13 @@ environment. Those checks are written out under "Needs a manual check" in
   `Mailer`; a failed delivery is logged with its text and never fails the
   sign-up or invite. *Verify elsewhere: send through a real SMTP server and
   a real Resend account.*
+- **Email through Postmark** — `EMAIL_TRANSPORT=postmark` posts to
+  Postmark's email API on a transactional stream (`POSTMARK_MESSAGE_STREAM`,
+  default `outbound`) with open and link tracking off, tags each message
+  with its kind, records a refusal on the outbox entry and retries a 5xx or
+  a timeout once. *Verify elsewhere: a real Postmark server token.* Later:
+  HTML bodies for every transport, and a bounce webhook that marks an
+  address so invites to it say it bounced.
 - **Agent accounts by API key** — a person can add an Anthropic, OpenAI or
   Cursor key instead of signing a CLI in; it is sealed like a sign-in and
   reaches the CLI through its environment for one turn. Per person for now.
@@ -50,34 +57,6 @@ environment. Those checks are written out under "Needs a manual check" in
 Asked for by the product owner on 2026-10-03. Each entry says what it is,
 why, a design sketch, what it needs first, and what is still open. Ideas
 taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
-
-#### Email through Postmark
-
-- **What:** a fourth transport, `EMAIL_TRANSPORT=postmark`, behind the same
-  `Mailer` (`apps/api/src/lib/email.ts`).
-- **Why:** Postmark is the provider the product owner wants for transactional
-  mail; its delivery and bounce handling are better than a plain SMTP relay.
-  (Eye of Horus has no Postmark sender to copy: its main app sends no email
-  and its license server uses Resend. Postmark only appears there as an
-  option in a blueprint, with the advice "use a transactional stream, never
-  a broadcast one".)
-- **Design:** `POST https://api.postmarkapp.com/email` with headers
-  `X-Postmark-Server-Token` and `Accept: application/json`, body `From`
-  (`EMAIL_FROM`, a verified sender signature or domain), `To`, `Subject`,
-  `TextBody`, `MessageStream` (`POSTMARK_MESSAGE_STREAM`, default
-  `outbound`, a transactional stream), `Tag` (the message kind),
-  `TrackOpens: false`, `TrackLinks: "None"`. Tracking stays off because the
-  mail holds codes and invite links that link tracking would rewrite. A
-  refusal (`ErrorCode` 300 invalid address, 406 inactive recipient, …) is
-  recorded on the outbox entry and logged as `email_failed`, as for Resend;
-  one retry on a 5xx or a timeout. Boot fails without
-  `POSTMARK_SERVER_TOKEN` and `EMAIL_FROM`. A test with a stand-in `fetch`
-  next to the Resend one; a row in the Email table of deploy.md.
-- **Later:** HTML bodies for all transports (one template per kind, text
-  stays the fallback); a bounce webhook (`POST /webhooks/postmark`, basic
-  auth) that marks an address so invites to it say "this address bounced".
-- **Open:** whether to switch the default production transport to Postmark
-  in the compose file.
 
 #### API keys
 

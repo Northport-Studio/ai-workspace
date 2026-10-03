@@ -32,13 +32,17 @@ const EnvSchema = z.object({
 	TRUST_PROXY: bool(false),
 	REQUIRE_EMAIL_VERIFICATION: bool(false),
 	ADMIN_EMAILS: csv(""),
-	/** `console` (logged, not delivered), `smtp` or `resend`. */
-	EMAIL_TRANSPORT: z.enum(["console", "smtp", "resend"]).default("console"),
-	/** The sender, e.g. `Yard <yard@example.com>`. Required for `smtp` and `resend`. */
+	/** `console` (logged, not delivered), `smtp`, `resend` or `postmark`. */
+	EMAIL_TRANSPORT: z.enum(["console", "smtp", "resend", "postmark"]).default("console"),
+	/** The sender, e.g. `Yard <yard@example.com>`. Required for every transport but `console`. */
 	EMAIL_FROM: optional,
 	/** `smtp://user:pass@host:587` or `smtps://user:pass@host:465`. */
 	SMTP_URL: optional,
 	RESEND_API_KEY: optional,
+	/** A Postmark server's API token (Servers → API Tokens). */
+	POSTMARK_SERVER_TOKEN: optional,
+	/** The Postmark message stream; must be a transactional one, never a broadcast stream. */
+	POSTMARK_MESSAGE_STREAM: z.string().default("outbound"),
 	/** Where in-app feedback is also sent, as a JSON POST (`text`/`content` fit Slack and Discord webhooks). */
 	FEEDBACK_WEBHOOK_URL: optional,
 	S3_ENDPOINT: optional,

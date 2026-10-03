@@ -1,10 +1,10 @@
 ---
 state: implementing
-last_updated: 2026-10-03T13:10:00Z
-last_action: Finished phase 1 (legal docs from Markdown, tracker steps 133–143); starting phase 2 (Postmark).
-progress: 5/71
+last_updated: 2026-10-03T13:30:00Z
+last_action: Finished phase 2 (Postmark transport); starting phase 3 (API keys and CLI device login).
+progress: 7/71
 phases: 13
-current_phase: 2
+current_phase: 3
 auto_continue: true
 ---
 
