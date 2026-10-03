@@ -1,5 +1,5 @@
 import { RequestError, sha256Hex } from "@yard/shared";
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
 import { adminClaim, auditEvent, user } from "../db/schema/index.ts";
@@ -10,14 +10,10 @@ import { redactValue } from "./redact.ts";
 const CLAIM_TTL_MS = 10 * 60_000;
 const CLAIM_TRIES = 5;
 
-/** Whether this instance has an admin: someone with the flag, or a signed-up account listed in ADMIN_EMAILS. */
+/** Whether this instance has an admin: someone with the flag. */
 export async function hasAdmin(deps: AppDeps): Promise<boolean> {
-	const { db, env } = deps;
-	const [flagged] = await db.select({ id: user.id }).from(user).where(eq(user.isAdmin, true)).limit(1);
-	if (flagged) return true;
-	if (!env.ADMIN_EMAILS.length) return false;
-	const [listed] = await db.select({ id: user.id }).from(user).where(inArray(user.email, env.ADMIN_EMAILS)).limit(1);
-	return !!listed;
+	const [flagged] = await deps.db.select({ id: user.id }).from(user).where(eq(user.isAdmin, true)).limit(1);
+	return !!flagged;
 }
 
 const isLocal = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(url);
@@ -34,7 +30,8 @@ export function claimMethod(env: AppDeps["env"]): "code" | "button" {
  * Claiming the first admin. With no admin yet, a signed-in person asks for a
  * code, which the API prints to its console; typing it in proves access to the
  * server, as a runner's setup PIN does. The code is bound to that person,
- * single use, kept hashed, and has five tries.
+ * single use, kept hashed, and has five tries. Whoever claims it is the
+ * owner: the one person who makes and removes the other admins.
  */
 export class AdminClaims {
 	constructor(private readonly deps: AppDeps) {}
@@ -74,7 +71,7 @@ export class AdminClaims {
 		// Only while there is still no admin: two people racing cannot both win.
 		const won = await db
 			.update(user)
-			.set({ isAdmin: true })
+			.set({ isAdmin: true, isOwner: true })
 			.where(and(eq(user.id, userId), sql`NOT EXISTS (SELECT 1 FROM ${user} u WHERE u.is_admin)`))
 			.returning({ id: user.id });
 		if (!won.length) throw new RequestError(409, "claim_closed", "Someone else became admin first.");

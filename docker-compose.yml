@@ -55,7 +55,6 @@ services:
       # The key that seals stored secrets, base64 (head -c 32 /dev/urandom | base64).
       # Back it up: losing or changing it makes every stored sign-in and token unreadable.
       MASTER_KEY: ${MASTER_KEY:?set MASTER_KEY}
-      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-console}
       # Several API processes (docs/deploy.md → One API process, or several): postgres, with INTERNAL_URL per process.
       CLUSTER: ${CLUSTER:-off}

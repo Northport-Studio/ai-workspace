@@ -122,7 +122,16 @@
 		{ id: "s3", kind: "edit", label: "Edited AssetGrid.tsx", detail: "+48 −6" },
 		{ id: "s4", kind: "edit", label: "Edited BulkActionBar.tsx", detail: "apps/web/src/components/assets/BulkActionBar.tsx", href: "#ChatActivity" },
 		{ id: "s5", kind: "run", label: "Ran", detail: "pnpm test --filter atlas", input: '{\n  "command": "pnpm test --filter atlas",\n  "description": "Run the tests"\n}', output: "✓ 42 passed (1.8s)" },
-		{ id: "s6", kind: "other", label: "Updated the plan" },
+		{
+			id: "s6",
+			kind: "run",
+			label: "Ran",
+			detail: "cd apps/web && bunx vitest run src/lib/components/assets/BulkActionBar.test.ts src/lib/components/assets/AssetGrid.test.ts --reporter=verbose",
+			input: '{"command":"cd apps/web && bunx vitest run src/lib/components/assets/BulkActionBar.test.ts src/lib/components/assets/AssetGrid.test.ts --reporter=verbose","description":"Run the asset tests"}',
+			output: "FAIL src/lib/components/assets/AssetGrid.test.ts > selects a range on shift-click\nAssertionError: expected [ 'a1', 'a2' ] to deeply equal [ 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10', 'a11', 'a12' ]",
+			ok: false,
+		},
+		{ id: "s7", kind: "other", label: "Updated the plan" },
 	];
 	let activityOpen = $state(true);
 	let activityDoneOpen = $state(false);
@@ -720,9 +729,9 @@
 	<FooterButton label="syncing" dot="amber" onclick={() => {}} />
 </Demo>
 
-<Demo name="HistoryList" note="head row tinted; Revert on older commits; a viewer (no Revert); loading; empty">
+<Demo name="HistoryList" note="head row tinted; a row opens its diff; Revert on older commits; a viewer (no Revert); loading; empty">
 	<div class="w-[380px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[8px] shadow-popover">
-		<HistoryList {commits} onrevert={(sha) => (reverted = sha)} />
+		<HistoryList {commits} onrevert={(sha) => (reverted = sha)} onopen={(sha) => (reverted = `open ${sha}`)} />
 	</div>
 	<div class="flex w-[300px] flex-col gap-[10px] self-start">
 		<div class="rounded-[12px] border border-line-2 bg-surface-3 p-[8px]">

@@ -223,6 +223,21 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { rightClick: "[data-canvas-surface]" }],
 	},
 	{
+		id: "workspace-canvas-repo-menu",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-bid]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] [data-tool='add']" }, { click: "[data-add='repo']" }, { waitFor: "[data-repo-connect]" }],
+	},
+	{
+		id: "workspace-connect-repos",
+		path: "/:org/w/:workspace?connect-repos=1",
+		waitFor: "[role='dialog'][aria-label='Connect a repository']",
+		needsStack: true,
+		as: "alex",
+	},
+	{
 		id: "workspace-canvas-pinned",
 		path: "/:org/w/:workspace",
 		waitFor: "[data-canvas-layer] > [data-bid] [data-pin-marker]",

@@ -344,7 +344,7 @@ the POSIX account and the container id.
 <dataDir>/box/                  the box image's build context, written by `setup`
 <dataDir>/tools/                direct mode only: the helper scripts boxes get from their image
 <dataDir>/logs/runner.log       output when installed as a service on macOS
-<dataDir>/runner.pid            the running runner's pid: one runner per data directory
+<dataDir>/runner.pid            the running runner's pid and start time: one runner per data directory
 <dataDir>/runner.status.json    what the running runner says about itself (pid, service or terminal, link up), no secrets
 <dataDir>/home/yws-<id>/        a workspace (see docs/architecture.md)
 <dataDir>/run/<boxId>/          per-box runtime directory, mounted at /run/yard
@@ -610,8 +610,12 @@ neither would stay reachable: the old symptom was `link_closed` with
 a second runner on the same data directory does not start: `yard runner
 start` and `yard runner up` say a runner is already running (its pid, whether
 it is the background service or one in a terminal, and how to see its status
-and logs or stop it) and exit 0. `yard runner up --service` while the
-service runs moves the service to the new settings instead (it stops it when
+and logs or stop it) and exit 0. The lock records the process's start time
+as well as its pid, so a restarted runner container, whose runner is pid 1
+again, takes over the lock its previous run left on the volume instead of
+refusing itself (up to 0.7.0 it refused and exited, and
+`restart: unless-stopped` started it again every minute). `yard runner up
+--service` while the service runs moves the service to the new settings instead (it stops it when
 the API URL or token changed, enrols, and installs it again, which restarts
 it; if the new token does not work the service is started again on the old
 one). When launchd or systemd start the service while a runner in a terminal

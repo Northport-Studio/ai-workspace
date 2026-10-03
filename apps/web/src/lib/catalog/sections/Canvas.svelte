@@ -42,6 +42,7 @@
 		WebFrame,
 		ZoomControl,
 		sourceEdgePath,
+		REPO_PICKER_CONNECT,
 		REPO_PICKER_CREATE,
 		type BlockAction,
 		type CanvasEdge,
@@ -153,7 +154,7 @@
 	let pickerCreating = $state(false);
 	let pickerName = $state("");
 	const pickerItems = $derived(pickerRepos.filter((repo) => `${repo.name} ${repo.description ?? ""}`.toLowerCase().includes(pickerQuery.trim().toLowerCase())));
-	const pickerShown = $derived(pickerItems.some((repo) => repo.id === pickerActive) || pickerActive === REPO_PICKER_CREATE ? pickerActive : (pickerItems[0]?.id ?? REPO_PICKER_CREATE));
+	const pickerShown = $derived(pickerItems.some((repo) => repo.id === pickerActive) || pickerActive === REPO_PICKER_CREATE || pickerActive === REPO_PICKER_CONNECT ? pickerActive : (pickerItems[0]?.id ?? REPO_PICKER_CREATE));
 	const linked: LinkedBlock[] = [
 		{ id: "l1", kind: "link", title: "Support thread #4471" },
 		{ id: "cx1", kind: "context", title: "UI rules" },
@@ -170,12 +171,12 @@
 	const blockActions: BlockAction[] = [
 		{ id: "expand", label: "Expand", icon: "expand" },
 		{ id: "ask", label: "Ask AI", icon: "sparkle" },
-		{ id: "delete", label: "Delete", tone: "danger", icon: "trash" },
+		{ id: "delete", label: "Delete…", tone: "danger", overflow: true },
 	];
 	/** A workspace block: "Link to project" and the rest are in its "…" menu. */
-	const linkActions = (expanded: boolean): BlockAction[] => [blockActions[0]!, blockActions[1]!, blockActions[2]!, { id: "link", label: "Link to project", menu: true, expanded, overflow: true }, { id: "pin", label: "Pin", overflow: true }];
+	const linkActions = (expanded: boolean): BlockAction[] => [blockActions[0]!, blockActions[1]!, { id: "link", label: "Link to project", menu: true, expanded, overflow: true }, { id: "pin", label: "Pin", overflow: true }, blockActions[2]!];
 	/** A file block made on a project's canvas: Open in Files among the icons; taking it into the workspace in the menu. */
-	const projectActions: BlockAction[] = [blockActions[0]!, { id: "open-file", label: "Open in Files", icon: "folder" }, blockActions[1]!, blockActions[2]!, { id: "take", label: "Take into workspace", overflow: true }, { id: "preview-off", label: "Hide preview", overflow: true }];
+	const projectActions: BlockAction[] = [blockActions[0]!, { id: "open-file", label: "Open in Files", icon: "folder" }, blockActions[1]!, { id: "take", label: "Take into workspace", overflow: true }, { id: "preview-off", label: "Hide preview", overflow: true }, blockActions[2]!];
 
 	// ── BranchPicker ─────────────────────────────────────────────────────────
 	const allBranches = ["main", "develop", "release/2.4", "release/2.5", "feat/bulk-select", "feat/asset-folders", "feat/audit-trail", "fix/shift-range", "fix/undo-toast", "chore/deps", "spike/webgl-thumbnails"];
@@ -786,13 +787,14 @@
 	</div>
 </Demo>
 
-<Demo name="RepoPicker" note="the toolbar's repository menu: search (try “docs”, arrow keys, Enter), on-canvas marker, adding, create open, loading, nothing connected" surface="canvas">
+<Demo name="RepoPicker" note="the toolbar's repository menu: search (try “docs”, arrow keys, Enter), on-canvas marker, adding, create open, loading, nothing connected (with “Connect a repository”)" surface="canvas">
 	<div class="w-[348px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
 		<RepoPicker
 			items={pickerItems}
 			query={pickerQuery}
 			activeId={pickerShown}
 			canCreate
+			canConnect
 			creating={pickerCreating}
 			newName={pickerName}
 			onquery={(value) => (pickerQuery = value)}
@@ -808,6 +810,7 @@
 				lastAction = `create ${pickerName}`;
 				pickerCreating = false;
 			}}
+			onconnect={() => (lastAction = "connect")}
 		/>
 	</div>
 	<div class="w-[348px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
@@ -820,7 +823,7 @@
 		<RepoPicker items={[]} query="" loading activeId={null} onquery={() => {}} onactive={() => {}} onpick={() => {}} />
 	</div>
 	<div class="w-[348px] self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
-		<RepoPicker items={[]} query="" activeId={REPO_PICKER_CREATE} canCreate onquery={() => {}} onactive={() => {}} onpick={() => {}} />
+		<RepoPicker items={[]} query="" activeId={REPO_PICKER_CREATE} canCreate canConnect onquery={() => {}} onactive={() => {}} onpick={() => {}} onconnect={() => (lastAction = "connect")} />
 	</div>
 </Demo>
 

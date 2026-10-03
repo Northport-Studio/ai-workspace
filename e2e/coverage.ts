@@ -201,7 +201,7 @@ export const RULES: readonly Rule[] = [
 		why: "GitHub, repositories and pull requests",
 		paths: [
 			"apps/web/src/routes/(app)/account/github/**",
-			"apps/web/src/routes/(app)/GithubAccount.svelte",
+			"apps/web/src/lib/repos/**",
 			"apps/web/src/routes/(app)/setup/**",
 			"apps/web/src/routes/(app)/*/settings/repositories/**",
 			"apps/web/src/lib/state/github.svelte.ts",

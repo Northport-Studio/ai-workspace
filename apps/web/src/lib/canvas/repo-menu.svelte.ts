@@ -1,4 +1,4 @@
-import { REPO_PICKER_CREATE, type RepoPickerItem } from "@yard/shared/ui";
+import { REPO_PICKER_CONNECT, REPO_PICKER_CREATE, type RepoPickerItem } from "@yard/shared/ui";
 import type { CanvasState } from "./canvas.svelte.ts";
 import type { RepoOption } from "./host.ts";
 
@@ -29,6 +29,11 @@ export class RepoMenuState {
 		return !!this.canvas.host.createRepo && !this.canvas.readOnly;
 	}
 
+	/** The page can open its "Connect a repository" dialog. */
+	get canConnect(): boolean {
+		return !!this.canvas.host.connectRepos && !this.canvas.readOnly;
+	}
+
 	/** Repositories that match the search: every word of it somewhere in the name or the description. */
 	readonly items = $derived.by((): RepoPickerItem[] => {
 		const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -42,7 +47,7 @@ export class RepoMenuState {
 
 	/** The highlighted row: the one chosen with the keys or the pointer while it is still listed, else the first. */
 	get activeId(): string | null {
-		const stops = [...this.items.map((item) => item.id), ...(this.canCreate ? [REPO_PICKER_CREATE] : [])];
+		const stops = [...this.items.map((item) => item.id), ...(this.canCreate ? [REPO_PICKER_CREATE] : []), ...(this.canConnect ? [REPO_PICKER_CONNECT] : [])];
 		return this.#active && stops.includes(this.#active) ? this.#active : (stops[0] ?? null);
 	}
 
@@ -110,6 +115,15 @@ export class RepoMenuState {
 		} finally {
 			this.busyId = null;
 		}
+	}
+
+	/** Leaves the menu for the page's connect dialog; once that closes the menu is back with what is connected now. */
+	async connect(): Promise<void> {
+		const open = this.canvas.host.connectRepos?.bind(this.canvas.host);
+		if (!open || this.busyId || this.createBusy) return;
+		this.close();
+		await open();
+		this.show();
 	}
 
 	openCreate(): void {

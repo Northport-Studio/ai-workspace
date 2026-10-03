@@ -60,7 +60,7 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		if (existing) throw new RequestError(409, "email_taken", "An account with this email already exists.");
 		const [created] = await db
 			.insert(user)
-			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), isAdmin: env.ADMIN_EMAILS.includes(body.email) })
+			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password) })
 			.returning();
 		await issueVerificationCode(deps, created!);
 		await startSession(c, db, env, created!.id);
@@ -97,7 +97,7 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(me, async (c) => {
 		const auth = requireAuth(c, { allowUnverified: true });
-		return c.json({ user: toUser(auth.user, await factorCounts(deps, auth.user.id)), orgs: await listUserOrgs(db, auth.user.id), verificationRequired: env.REQUIRE_EMAIL_VERIFICATION }, 200);
+		return c.json({ user: toUser(auth.user, await factorCounts(deps, auth.user.id)), orgs: await listUserOrgs(db, auth.user.id) }, 200);
 	});
 
 	v1.openapi(updateMe, async (c) => {
