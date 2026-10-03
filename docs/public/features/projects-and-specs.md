@@ -38,6 +38,18 @@ The **Create spec** dialog has:
 Choose **Create project**. You need a connected agent; see
 [agents](agents.md).
 
+## Start without a spec
+
+When the task is clear and you just want it done, choose
+**Start working →** in the selection bar instead. It opens the same dialog
+set to **Start right away** (the switch under the instructions changes it
+either way; the button then reads **Start working**). The project is set up
+the same way, shows **Setting up** meanwhile, and the agent starts working
+in the worktrees as soon as it is ready, from your instructions and the
+blocks you picked. There is no spec to review; the spec pane shows the
+instructions instead, and you can still write a spec there to steer it.
+Questions, **Stop** and **Done** work as for any project.
+
 ## What a project is
 
 Each project gets its own directory, its own container on the runner and,

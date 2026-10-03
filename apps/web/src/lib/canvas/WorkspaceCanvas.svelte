@@ -385,6 +385,7 @@
 					actions={selectionActions}
 					onaction={selectionAction}
 					oncreate={() => (selected.length ? canvas.host.createSpec(selected) : canvas.host.createSpec(everything, true))}
+					onstart={() => (selected.length ? canvas.host.createSpec(selected, false, "direct") : canvas.host.createSpec(everything, true, "direct"))}
 				/>
 			</div>
 		{/if}
@@ -582,7 +583,7 @@
 {#if menu}
 	<Menu anchor={menu.anchor} placement={menu.from === "selection" ? "top-end" : "bottom-start"} width={264} label="Projects" onclose={() => canvas.closeProjectMenu()}>
 		{#if canvas.projects.length === 0}
-			<span class="px-[8px] py-[7px] text-[12px] leading-[1.45] text-fg-4" data-project-menu-empty>No project yet. “Create spec →” starts one from the blocks you select.</span>
+			<span class="px-[8px] py-[7px] text-[12px] leading-[1.45] text-fg-4" data-project-menu-empty>No project yet. “Create spec →” or “Start working →” starts one from the blocks you select.</span>
 		{:else}
 			{#if choices.link.length}
 				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">LINK {menuWhat.toUpperCase()} INTO</span>

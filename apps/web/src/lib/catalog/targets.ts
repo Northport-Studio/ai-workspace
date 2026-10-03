@@ -1108,4 +1108,13 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-bid]" }, { click: "footer button:has-text('Terminal')" }, { waitFor: "[data-terminal='workspace'] .xterm-rows" }, { rightClick: "[data-terminal='workspace']" }],
 	},
+	// "Start working →": the same dialog, opened on starting right away without a spec.
+	{
+		id: "workspace-start-working",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-dialog='create-spec'][data-flow='direct'] textarea",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Start working →" }],
+	},
 ];

@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
 	 * "Create spec": what the new project should do, the blocks it starts from
-	 * and the repositories it works in. Creating it starts the agent on spec.md.
+	 * and the repositories it works in. Creating it starts the agent on spec.md
+	 * or, with "Start right away", straight on the work with no spec.
 	 * The selection may come from the workspace canvas or from another project's
 	 * own canvas: blocks made there are taken into the workspace first.
 	 */
@@ -16,6 +17,7 @@
 		Modal,
 		ModelPicker,
 		Popover,
+		Segmented,
 		SelectionChips,
 		WorktreeChecklist,
 		type FormatKind,
@@ -27,7 +29,7 @@
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-	import type { SpecRequest, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ContainerFlow, SpecRequest, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { uploadFile } from "#lib/uploads.ts";
 
 	interface Props {
@@ -40,16 +42,27 @@
 		from?: SpecRequest["from"];
 		/** The blocks are the ones `from` linked from the workspace ("Start a new project…" on a finished project). */
 		linked?: boolean;
+		/** Which flow it opens with: a spec first, or (`direct`) straight to work. */
+		flow?: ContainerFlow;
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
 	}
 
-	let { session, blocks, whole = false, from = null, linked = false, oncreated, onclose }: Props = $props();
+	let { session, blocks, whole = false, from = null, linked = false, flow = "spec", oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
 
 	let instructions = $state("");
+	/** Spec first, or start right away. The person can change it here whichever button opened the dialog. */
+	let chosen = $state<ContainerFlow>(untrack(() => flow));
+	const direct = $derived(chosen === "direct");
+	const FLOWS = [
+		{ value: "spec", label: "Spec first" },
+		{ value: "direct", label: "Start right away" },
+	];
+	const title = $derived(direct ? "Start working" : "Create spec");
+	const what = $derived(direct ? "with its own worktrees, and starts working right away" : "with its own worktrees and spec.md");
 	let chips = $state.raw(untrack(() => blocks));
 	/** Repositories ticked, with the mode chosen for each. */
 	let picked = $state.raw<Record<string, WorktreeMode>>({});
@@ -170,7 +183,7 @@
 		}
 		const container = await containers.create({
 			instructions: instructions.trim(),
-			flow: "spec",
+			flow: chosen,
 			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
 			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
 			repos: Object.entries(picked)
@@ -193,10 +206,10 @@
 	}
 </script>
 
-<Modal width={600} label="Create spec" onclose={() => !creating && onclose()}>
+<Modal width={600} label={title} onclose={() => !creating && onclose()}>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="contents" data-dialog="create-spec" onkeydown={keydown}>
-		<DialogHeader title="Create spec" description={from ? `Starts a new project from the canvas of "${from.title}", with its own worktrees and spec.md. "${from.title}" stays as it is.` : "Starts a new project with its own worktrees and spec.md. Linked blocks stay on the workspace canvas."} />
+	<div class="contents" data-dialog="create-spec" data-flow={chosen} onkeydown={keydown}>
+		<DialogHeader {title} description={from ? `Starts a new project from the canvas of "${from.title}", ${what}. "${from.title}" stays as it is.` : `Starts a new project ${what}. Linked blocks stay on the workspace canvas.`} />
 		<DialogBody>
 			<InstructionsField
 				value={instructions}
@@ -208,6 +221,12 @@
 				onfiles={attach}
 				onremoveattachment={(id) => (attachments = attachments.filter((item) => item.id !== id))}
 			/>
+			<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[6px]" data-spec-flow>
+				<Segmented label="How the project starts" items={FLOWS} value={chosen} onchange={(value) => (chosen = value as ContainerFlow)} />
+				<p class="m-0 min-w-[200px] flex-1 text-[11.5px] leading-[1.45] text-fg-4">
+					{direct ? "The agent starts working in the worktrees as soon as the project is set up. No spec." : "The agent writes spec.md for you to review, then you press Start working."}
+				</p>
+			</div>
 			<div class="flex flex-col gap-[6px]" data-spec-context={whole ? "canvas" : "selection"} data-spec-from={from?.slug}>
 				<!-- A whole canvas can be many blocks: the list scrolls instead of pushing the rest of the dialog away. -->
 				<div class={[whole && "max-h-[124px] overflow-auto"]}>
@@ -265,7 +284,7 @@
 			</button>
 			<div class="flex flex-none items-center gap-[8px]">
 				<Button variant="ghost" size="sm" disabled={creating} onclick={() => onclose()}>Cancel</Button>
-				<Button size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>Create project</Button>
+				<Button size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>{direct ? "Start working" : "Create project"}</Button>
 			</div>
 		</DialogFooter>
 	</div>

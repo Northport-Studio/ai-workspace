@@ -334,6 +334,10 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 
 - [x] 156. Personal runners. A person registers a runner on their own PC (`POST /v1/me/runners`, `runner.scope = "personal"`, `owner_id`, `others_can_edit`, migration `0016`); it belongs to the account and shows on the Runners page of every organization they are in. Only the owner can place workspaces (`usableRunner`) or agent sign-ins (`runnersOf`) on it. Everyone else, org admins included, is capped to `viewer` (or `editor` when the owner turns on "Let others edit") in `effectiveWorkspaceRole`, so the hub, terminals, direct tickets, share list and API all follow; the toggle (`PATCH /v1/me/runners/{id}`) tells open workspaces to re-read their access. A member who leaves an organization has that organization's workspaces on their runner archived. Web: "Your personal runners" group, a Personal/Organization choice when registering, the toggle in the runner's settings, a banner in the share dialog; `RunnerRow` shows `PERSONAL · owner`. Docs: runner.md → Personal runners, security.md. Tests: `runners.test.ts` (owner only, the cap, the toggle, leaving archives), `authz.test.ts`.
 
+## Phase 57 — Projects without a spec
+
+- [x] 157. Start working without a spec. **Start working →** in the selection bar (beside **Create spec →**, on the workspace canvas and a project's own) opens the same dialog on "Start right away"; a "Spec first / Start right away" switch changes it there. A project created with `flow: "direct"` (`container.flow`, migration `0017`) goes `creating → ready` and runs an `implement` turn in the creator's chat with the instructions as its first message; the implement prompt drops the spec and the acceptance criteria when `spec.md` is empty. While it is set up it reads SETTING UP; its spec pane shows the instructions. Everything after (questions, Stop → draft, done, pull requests) is the spec flow's. Test: `apps/runner/src/agents.test.ts` ("Start working right away").
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |
