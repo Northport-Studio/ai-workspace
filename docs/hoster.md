@@ -255,6 +255,16 @@ sense (this, Create spec, review). The same mechanism serves both.
 
 ## Order of work
 
+Item 1 is built (todo step 140): enrolment and the `/ws/hoster` link with
+device pinning, `yard hoster up | start | status | doctor`, the Hosters page
+and `/admin/hosters`, and the hoster serving its own domain by `Host`
+(`yard.<domain>`, a built-in `hello.<domain>`, "no app here" for the rest)
+with `--tls off` (behind an https proxy) or `--tls manual`. Not yet:
+`dns01` / `http01`, the Traefik proxy (it comes with app containers),
+`yard hoster service`, and an approval queue for a hoster on a new machine
+(today it is refused until an admin presses Reset device). Items 2–7 are
+steps 144–149 in [todo.md](todo.md).
+
 1. Hoster enrolment, link, `yard hoster up/doctor/start`, Hosters page,
    wildcard routing with one hard-coded static app (proves DNS, TLS and the
    proxy).

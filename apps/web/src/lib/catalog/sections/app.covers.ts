@@ -17,7 +17,7 @@ export const covers = [
 	"FooterBar",
 	"FooterButton",
 	"GitPanelRow",
-	"HistoryList",
+	"HistoryList", "HosterRow",
 	"MarketingNav",
 	"MemberRow",
 	"ModelPicker",

@@ -39,6 +39,7 @@
 		Pill,
 		QuestionsCard,
 		RunnerDeviceChange,
+		HosterRow,
 		RunnerRow,
 		SavePanel,
 		SidebarClosedRow,
@@ -864,6 +865,14 @@
 	<RunnerRow name="yard-server-01" kind="org" spec="Linux · 16 CPU · 64 GB" workspaces={0} online={false} lastSeen="3h ago">
 		{#snippet trailing()}<Button size="xs" variant="outline">Remove</Button>{/snippet}
 	</RunnerRow>
+</Demo>
+
+<Demo name="HosterRow" note="online with its domain; offline; registered but never connected" column>
+	<HosterRow name="preview-01" domain="preview.northport.dev" detail="tls manual · v0.7.0 · box-a" online device="pinned" />
+	<HosterRow name="preview-02" domain="apps.northport.dev" detail="tls off · v0.7.0 · edge-02" online={false} lastSeen="2h ago" device="pinned" />
+	<HosterRow name="preview-03" domain={null} detail="registered" online={false} device="unpinned">
+		{#snippet trailing()}<Button size="xs" variant="outline">Settings</Button>{/snippet}
+	</HosterRow>
 </Demo>
 
 <Demo name="RunnerDeviceChange" note="a runner's token used from another machine: waiting now, and one not connected" column>

@@ -14,6 +14,7 @@ import { LinkRegistry } from "./lib/link-registry.ts";
 import { RunnerDevices } from "./lib/runner-devices.ts";
 import { DirectTickets } from "./lib/direct-tickets.ts";
 import { StorageMigrations } from "./lib/storage-migration.ts";
+import { HosterLinks } from "./ws/hoster-link.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
@@ -44,6 +45,8 @@ export interface AppDeps {
 	direct: DirectTickets;
 	/** Workspaces moving from one storage bucket to another. */
 	storageMoves: StorageMigrations;
+	/** Connected hosters. */
+	hosters: HosterLinks;
 	/** Realtime fan-out to browsers. */
 	broker: Broker;
 	presence: Presence;
@@ -100,6 +103,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		devices: null as never,
 		direct: null as never,
 		storageMoves: null as never,
+		hosters: new HosterLinks(),
 		github: new GithubApp(env),
 		githubUsers: new GithubUsers(db, env, secrets),
 		githubWebhook: [],

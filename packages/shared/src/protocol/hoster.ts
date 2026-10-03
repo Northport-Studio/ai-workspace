@@ -1,12 +1,11 @@
 /**
- * Reserved contract for the hoster: a separate daemon that will run hosted
- * environments ("apps") for container worktrees. Nothing implements this
- * yet. It exists so the names, shapes and seams are settled before the
- * feature is built; see docs/hoster.md.
- *
- * Types only. No runtime code imports this file.
+ * The hoster's contract: a separate daemon that runs hosted environments
+ * ("apps") under a wildcard domain; see docs/hoster.md. The link
+ * (`/ws/hoster`) is live: hello with a device proof, welcome, ping. The app
+ * frames below are settled but not used yet (hoster.md, Order of work 2–7).
  */
 import { z } from "zod";
+import { LinkDevice } from "./link.ts";
 
 export const HOSTER_PROTOCOL_VERSION = 1;
 
@@ -16,9 +15,24 @@ export const HosterHello = z.object({
 	protocol: z.number().int(),
 	version: z.string(),
 	/** Domain under which apps are published: each gets `<subdomain>.<domain>`. */
-	domain: z.string(),
-	capabilities: z.object({ maxApps: z.number().int(), buildCpus: z.number(), memoryMb: z.number().int() }),
+	domain: z.string().max(253),
+	tls: z.enum(["off", "manual", "dns01", "http01"]),
+	capabilities: z.object({ maxApps: z.number().int(), buildCpus: z.number(), memoryMb: z.number().int(), os: z.string().max(40), arch: z.string().max(40), hostname: z.string().max(255) }),
+	/** The machine, proven by the `challenge` / `proof` that follows (as for runners). */
+	device: LinkDevice.optional(),
 });
+export type HosterHelloMessage = z.infer<typeof HosterHello>;
+
+/** Frames on `/ws/hoster` in this slice: hello, challenge, proof, welcome, ping, pong. */
+export const HosterLinkMessage = z.discriminatedUnion("type", [
+	HosterHello,
+	z.object({ type: z.literal("challenge"), nonce: z.string().min(16).max(128) }),
+	z.object({ type: z.literal("proof"), signature: z.string().min(40).max(200) }),
+	z.object({ type: z.literal("welcome"), hosterId: z.string(), serverTime: z.string() }),
+	z.object({ type: z.literal("ping"), t: z.number() }),
+	z.object({ type: z.literal("pong"), t: z.number() }),
+]);
+export type HosterLinkMessage = z.infer<typeof HosterLinkMessage>;
 export type HosterHello = z.infer<typeof HosterHello>;
 
 export const HosterAppKind = z.enum(["service", "static", "dockerfile", "compose"]);

@@ -56,6 +56,7 @@
 	const nav = $derived([
 		{ label: "Workspaces", href: base, active: path === base, count: workspaces.loaded && !workspaces.error ? workspaces.workspaces.length : undefined },
 		{ label: "Runners", href: `${base}/runners`, active: path.startsWith(`${base}/runners`), count: runners.loaded && !runners.error ? runners.runners.length : undefined },
+		{ label: "Hosters", href: `${base}/hosters`, active: path.startsWith(`${base}/hosters`), count: undefined },
 		{ label: "Settings", href: `${base}/settings`, active: path.startsWith(`${base}/settings`), count: undefined },
 	]);
 

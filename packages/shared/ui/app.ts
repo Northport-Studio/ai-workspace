@@ -18,6 +18,7 @@ export { default as FooterBar } from "./app/FooterBar.svelte";
 export { default as FooterButton } from "./app/FooterButton.svelte";
 export { default as GitPanelRow } from "./app/GitPanelRow.svelte";
 export { default as HistoryList, type HistoryCommit } from "./app/HistoryList.svelte";
+export { default as HosterRow } from "./app/HosterRow.svelte";
 export { default as MarketingNav, type NavLink } from "./app/MarketingNav.svelte";
 export { default as MemberRow } from "./app/MemberRow.svelte";
 export { default as ModelPicker, type PickerAgent, type PickerModel } from "./app/ModelPicker.svelte";

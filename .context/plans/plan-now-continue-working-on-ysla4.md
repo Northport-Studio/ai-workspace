@@ -1,10 +1,10 @@
 ---
 state: implementing
-last_updated: 2026-10-03T23:30:00Z
-last_action: Finished phase 9 (yard login, org, workspace; cli.ts kept as the entry and new commands in src/cli/ instead of a full split); starting phase 10 (hosters).
-progress: 47/71
+last_updated: 2026-10-04T01:00:00Z
+last_action: Finished phase 10 (hosters first slice; items 2–7 tracked as todo 144–149); starting phase 11 (the workspace, reworked).
+progress: 54/71
 phases: 13
-current_phase: 10
+current_phase: 11
 auto_continue: true
 ---
 

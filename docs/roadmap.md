@@ -108,13 +108,12 @@ taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
 
 Runners are the workspace environment; hosters run builds and preview
 environments, under a wildcard domain (`yard.domain.com` points at the
-hoster, `*.domain.com` at `yard.domain.com`). Apps cover web, sockets, raw
-TCP/UDP and dev servers such as Expo, started with `yard hoster up`, with
-settings drafted by an agent for several repositories at once from a
-canvas selection and a prompt template. The full plan, with data model,
-CLI, routing, TLS, environments, databases and the order of work, is in
-[hoster.md](hoster.md). Needs a machine with a public IP and a wildcard
-domain to prove.
+hoster, `*.domain.com` at `yard.domain.com`). The first slice is built
+(enrolment, link, `yard hoster`, the Hosters page, a built-in static app
+proving DNS, TLS and routing); apps, builds, sockets, sleeping, databases,
+AI-drafted settings and branch environments are steps 144–149. The full plan
+is in [hoster.md](hoster.md). Needs a machine with a public IP and a
+wildcard domain to prove.
 
 ### Next: the workspace, reworked
 

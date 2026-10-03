@@ -284,7 +284,7 @@ Planned from the product owner's list of 2026-10-03; see "Next: delivery, keys, 
 
 ## Phase 46 — Planned: hosters, first slice
 
-- [ ] 140. Hosters beside runners: enrolment and link (`/ws/hoster`, pinned like runners), `yard hoster up|start|doctor|status|service`, a Hosters page and an admin fleet panel, and one built-in static app to prove the wildcard domain, TLS and the proxy (see [hoster.md](hoster.md) → Order of work, item 1)
+- [~] 140. Hosters, first slice (hoster.md, Order of work 1). `hoster` table (migration 0016; scope, org, token hash, domain, TLS mode, version, capabilities, device pin), routes `GET/POST /v1/orgs/{org}/hosters`, `DELETE …/{id}`, `POST …/{id}/rotate-token`, `POST …/{id}/reset-device`, `GET /v1/admin/hosters`. `/ws/hoster` (`apps/api/src/ws/hoster-link.ts`, `HosterLinkMessage` in `@yard/shared/protocol`): token at upgrade, hello with a device, challenge and proof, welcome, pings; the first proven machine is pinned, another is refused (4013) until Reset device. `yard hoster up --api --token --domain [--listen] [--tls off|manual --cert --key] | start | status | doctor` (`apps/runner/src/cli/hoster.ts`; settings in `<dataDir>/hoster/hoster.json`, 0600); the daemon (`apps/runner/src/hoster/daemon.ts`) keeps the link and serves its domain by `Host`: `yard.<domain>` (page and `/healthz`), the built-in `hello.<domain>`, 404 "no app here" for the rest. Web: Hosters in the org nav (register with the token shown once, rotate, Reset device, remove; `HosterRow` on /design-system) and `/admin/hosters`. Tests: `apps/runner/src/hoster.test.ts` (enrol, pin, online, the static app by Host, another machine refused until reset, a wrong token, rotation)
 
 ## Phase 47 — Planned: comments
 
@@ -297,6 +297,17 @@ Planned from the product owner's list of 2026-10-03; see "Next: delivery, keys, 
 ## Phase 49 — Planned: legal pages from Markdown
 
 - [~] 143. Legal pages from Markdown. The Terms of Service and the Privacy Policy are `docs/legal/terms.md` and `privacy.md` with front matter (`title`, `slug`, `description`, `effective`, `version`, `summary`; format in `docs/legal/README.md`); `apps/web/src/lib/marketing/legal-docs.ts` reads every file there at build time (`import.meta.glob` as raw text), fills `{{operator}}`, `{{site}}` and the contact addresses from `LEGAL` (an unknown one fails the build), keeps the old heading ids through `{#id}` anchors and renders with markdown-it without raw HTML; `LegalArticle` draws the same heading, effective date, "In short." box and text as before. `/terms` and `/privacy` keep their addresses and anchors, and every other file gets `/legal/<slug>` (prerendered). The web image copies `docs/legal`; a change to a legal text runs the smoke journey (`e2e/coverage.ts`). Verified: the prerendered article markup of both pages is identical to the hand-written pages' after normalising whitespace and Svelte's class hashes
+
+## Phase 50 — Planned: hosters, the rest
+
+The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
+
+- [ ] 144. Hosters 2: source tarballs from the runner, the `service`, `static` and `dockerfile` app kinds, a preview per project, the Apps tab with logs, `team` visibility, and the Traefik proxy in front of app containers; `dns01` and `http01` TLS; `yard hoster service`; an approval queue for a hoster on a new machine (as runners have)
+- [ ] 145. Hosters 3: sockets, dev servers with file sync, Expo, raw TCP/UDP ports
+- [ ] 146. Hosters 4: sleeping and waking, org caps, disk care
+- [ ] 147. Hosters 5: databases and volumes, `compose` apps
+- [ ] 148. Hosters 6: app settings drafted by an agent for several repositories at once, with prompt templates
+- [ ] 149. Hosters 7: branch environments
 
 ## Feature parity with the product summary
 
@@ -344,6 +355,7 @@ Planned from the product owner's list of 2026-10-03; see "Next: delivery, keys, 
 Work from the product owner's list of 2026-10-03 that could not be proven in the development environment. Each entry says what to run and where.
 
 - **This development environment (Alpine, musl).** Playwright's Chromium does not start here (`Error relocating … chrome-headless-shell: snd_mixer_…: symbol not found`), so `bun run capture`, `bun run e2e` and `bun run e2e:changed` cannot run in it. Every step below that names a visual review or a browser journey has to be run on a glibc Linux or macOS machine: `bun run capture --target <ids>` at 1440×900 and 390×844, and `bun run e2e:changed --base main`.
+- **A hoster on a public host (140).** A VPS with a public IP, DNS `yard.<domain>` → it and `*.<domain>` → `yard.<domain>`: `yard hoster up --api … --token … --domain <domain> --tls manual --cert … --key …` with a real wildcard certificate (or `--tls off` behind Caddy), then `yard hoster doctor` (both names resolve to the machine), `https://hello.<domain>` shows "It works" with a valid certificate in a browser, and the Hosters page shows it online and pinned. Here only `127.0.0.1` with a `Host` header was possible.
 - **`yard` CLI on real machines (139).** On macOS: `yard login --api <real API>` opens the browser, the key lands in Keychain Access under "yard-cli" (not in `~/.config/yard/credentials.json`), `yard logout` removes it. On a Linux desktop the same with `secret-tool` (GNOME Keyring), and on a server without a desktop session the 0600 file. On Windows (the file store). `yard workspace shell <ws>` in a real terminal: colours, resizing the window, Ctrl-C to the shell, `exit` returns to the local prompt. None of these exist here (no keychain, no TTY).
 - **The Feedback button in a browser (138).** Capture the workspace header and the organization page at both sizes with the button (`bun run capture --stack --target workspace` and the organization page), open the dialog on a phone, send one of each kind and see it on `/admin/feedback` with the page it came from. No browser runs here.
 - **Bucket registry and moves with real buckets (132).** With a Cloudflare R2 and an AWS S3 bucket (and a GCS bucket with HMAC keys): add both on `/admin/storage` and in Settings → Storage & git, Test each, make a workspace in each, then move a workspace with a few hundred files from R2 to S3 while someone uploads into it: the move finishes, the upload made during the catch-up is retried and lands, the files open, and the old bucket still has its copy. Check the bucket CORS rule allows the web origin for both. Only in-memory buckets were available here.

@@ -146,3 +146,26 @@ export const UpdateOrgStorageBody = z
 	.meta({ id: "UpdateOrgStorageBody" });
 
 export const StorageTestResult = z.object({ ok: z.boolean(), step: z.string().nullable(), detail: z.string().nullable() }).meta({ id: "StorageTestResult" });
+
+/** A hoster: serves builds and preview environments under its own domain (docs/hoster.md). */
+export const Hoster = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		kind: z.enum(["official", "org"]),
+		online: z.boolean(),
+		domain: z.string().nullable(),
+		tls: z.string().nullable(),
+		version: z.string().nullable(),
+		hostname: z.string().nullable(),
+		lastSeenAt: z.string().nullable(),
+		/** `pinned` to a machine, or `unpinned` until its first connection (and after Reset device). */
+		device: z.enum(["pinned", "unpinned"]),
+		createdAt: z.string(),
+	})
+	.meta({ id: "Hoster" });
+export type Hoster = z.infer<typeof Hoster>;
+
+export const CreatedHoster = z
+	.object({ hoster: Hoster, token: z.string(), command: z.string() })
+	.meta({ id: "CreatedHoster" });

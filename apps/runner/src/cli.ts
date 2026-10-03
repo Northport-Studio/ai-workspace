@@ -9,6 +9,7 @@ import { hostExec } from "./exec.ts";
 import { acquireInstanceLock, clearRuntimeStatus, readRuntimeStatus, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
+import { hosterCommand } from "./cli/hoster.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, redact } from "./log.ts";
@@ -67,6 +68,9 @@ Working with Yard:
   yard workspace shell <ws> [--project <slug>]    A shell in the workspace's box, here
   yard workspace pull <ws> [path] [--to dir]      Copy files from the workspace
   yard workspace push <ws> <local> [path]         Copy text files into the workspace (changes there are merged)
+
+Hosting previews (a separate machine with a domain):
+  yard hoster up | start | status | doctor        See: yard hoster --help
 
 Runner modes:
   docker   (default, recommended) every workspace runs in its own container.
@@ -688,6 +692,7 @@ async function main(): Promise<number> {
 	if (top === "whoami") return whoamiCommand();
 	if (top === "org") return orgCommand();
 	if (top === "workspace" || top === "ws") return workspaceCommand();
+	if (top === "hoster") return hosterCommand();
 	if (top === "runner" && (!process.argv[3] || process.argv[3] === "--help" || process.argv[3] === "help")) {
 		say(USAGE);
 		return 0;
