@@ -16,10 +16,16 @@ requests from the app.
 ## With Docker Compose
 
 ```sh
-cp deploy/.env.example deploy/.env             # fill in the URLs and a database password
-head -c 32 /dev/urandom > deploy/master.key && chmod 600 deploy/master.key
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+cp deploy/.env.example deploy/.env    # fill in the URLs, a database password and MASTER_KEY
+docker compose --env-file deploy/.env up -d --build
 ```
+
+The compose file is `docker-compose.yml` at the repository root. On Coolify
+(or another platform that deploys a compose file from the repository), point
+it at `/docker-compose.yml` and set the variables from `deploy/.env.example`
+in its environment settings, `MASTER_KEY` included; nothing has to exist on
+the server beforehand. Values containing `$` must be marked literal there
+(Coolify's "Is Literal?"), or compose reads `$NAME` inside them as a variable.
 
 This starts Postgres, the API on `127.0.0.1:8787` and the web app on
 `127.0.0.1:8080`. Put your TLS proxy in front:
