@@ -1,10 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { randomToken, RequestError, sha256Hex } from "@yard/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, RotatedRunnerToken, Runner, SetRunnerDirectBody } from "@yard/shared/contract";
+import { CreatedRunner, CreateRunnerBody, Ok, RotatedRunnerToken, Runner, RunnerUpdateStarted, SetRunnerDirectBody } from "@yard/shared/contract";
 import { and, eq, isNull, or } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { audit } from "../lib/admin.ts";
 import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
@@ -31,6 +32,22 @@ const rotateOfficial = createRoute({
 	summary: "Give an official runner a new token (instance admins)",
 	request: { params: z.object({ id: z.string() }) },
 	responses: { 200: jsonRes(RotatedRunnerToken), ...errorResponses },
+});
+const updateOrg = createRoute({
+	method: "post",
+	path: "/orgs/{org}/runners/{id}/update",
+	tags,
+	summary: "Have an online organization runner install the newest build and restart (org admins)",
+	request: { params: OrgParam.extend({ id: z.string() }) },
+	responses: { 200: jsonRes(RunnerUpdateStarted), ...errorResponses },
+});
+const updateAny = createRoute({
+	method: "post",
+	path: "/admin/runners/{id}/update",
+	tags,
+	summary: "Have any online runner install the newest build and restart (instance admins)",
+	request: { params: z.object({ id: z.string() }) },
+	responses: { 200: jsonRes(RunnerUpdateStarted), ...errorResponses },
 });
 const DeviceParams = OrgParam.extend({ id: z.string() });
 const deviceRoute = (action: "approve" | "reject" | "reset", official: boolean) =>
@@ -154,6 +171,20 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		return { ...(await instructions(updated!, token)), delivered, fromEnv };
 	}
 
+	/** Asks an online runner to install the newest build and restart. Runners built before this call existed do not know it. */
+	async function updateRunner(row: RunnerRow) {
+		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline. It can be updated once it reconnects.");
+		try {
+			// The download happens before the answer.
+			return await links.call(row.id, "runner.update", {}, { timeoutMs: 10 * 60_000 });
+		} catch (err) {
+			const code = (err as { code?: string }).code;
+			if (code === "unknown_method") throw new RequestError(409, "runner_update_unsupported", `This runner (${row.version ?? "an older build"}) predates updates from the app. Run yard update on its machine once; after that it can be updated from here.`);
+			if (code && ["runner_busy", "up_to_date", "update_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
+			throw err;
+		}
+	}
+
 	v1.openapi(list, async (c) => {
 		const scope = await requireOrgMember(c, c.req.valid("param").org);
 		const rows = await db
@@ -261,6 +292,20 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (!row.directUrl) throw new RequestError(409, "no_direct_url", "This runner has no address of its own.");
 		await deps.direct.verify(row);
 		return c.json(await fresh(row.id), 200);
+	});
+
+	v1.openapi(updateOrg, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		return c.json(await updateRunner(await orgRunner(c, orgRef, id)), 200);
+	});
+
+	v1.openapi(updateAny, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const [row] = await db.select().from(runner).where(eq(runner.id, c.req.valid("param").id));
+		if (!row) throw new RequestError(404, "runner_not_found");
+		const result = await updateRunner(row);
+		await audit(deps, c, { actorId: auth.user.id, action: "runner.updated", targetKind: "runner", targetId: row.id, payload: { from: result.from, to: result.to } });
+		return c.json(result, 200);
 	});
 
 	v1.openapi(createOfficial, async (c) => {
