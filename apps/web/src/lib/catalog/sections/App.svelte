@@ -720,9 +720,9 @@
 	<FooterButton label="syncing" dot="amber" onclick={() => {}} />
 </Demo>
 
-<Demo name="HistoryList" note="head row tinted; Revert on older commits; a viewer (no Revert); loading; empty">
+<Demo name="HistoryList" note="head row tinted; a row opens its diff; Revert on older commits; a viewer (no Revert); loading; empty">
 	<div class="w-[380px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[8px] shadow-popover">
-		<HistoryList {commits} onrevert={(sha) => (reverted = sha)} />
+		<HistoryList {commits} onrevert={(sha) => (reverted = sha)} onopen={(sha) => (reverted = `open ${sha}`)} />
 	</div>
 	<div class="flex w-[300px] flex-col gap-[10px] self-start">
 		<div class="rounded-[12px] border border-line-2 bg-surface-3 p-[8px]">

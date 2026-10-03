@@ -467,8 +467,10 @@
 	{@const menuBlock = canvas.byId.get(canvas.blockMenu.blockId)}
 	{#if menuBlock}
 		<Menu anchor={canvas.blockMenu.anchor} placement="bottom-end" width={220} label="More block actions" onclose={() => (canvas.blockMenu = null)}>
-			{#each canvas.actionsFor(menuBlock).filter((a) => a.overflow) as action (action.id)}
-				<MenuItem onselect={() => canvas.runAction(menuBlock.id, action.id)}><span data-block-menu={action.id} class={action.tone === "danger" ? "text-red-text" : ""}>{action.label}</span></MenuItem>
+			{#each canvas.actionsFor(menuBlock).filter((a) => a.overflow) as action, i (action.id)}
+				<!-- The destructive entry is set apart from the rest. -->
+				{#if action.tone === "danger" && i > 0}<MenuDivider />{/if}
+				<MenuItem tone={action.tone} onselect={() => canvas.runAction(menuBlock.id, action.id)}><span data-block-menu={action.id}>{action.label}</span></MenuItem>
 			{/each}
 		</Menu>
 	{/if}
@@ -595,6 +597,18 @@
 			{/if}
 		{/if}
 	</Menu>
+{/if}
+
+{#if canvas.pendingDelete}
+	{@const doomed = canvas.pendingDelete}
+	<ConfirmDialog
+		title={doomed.title ? `Delete "${doomed.title}"?` : `Delete ${doomed.ids.length} blocks?`}
+		body={`${doomed.inside > 0 ? `The ${plural(doomed.inside)} inside ${doomed.ids.length === 1 ? "it" : "them"} ${doomed.inside === 1 ? "goes" : "go"} too. ` : ""}Undo (${UNDO_KEYS}) brings ${doomed.ids.length === 1 && doomed.inside === 0 ? "it" : "them"} back, and the workspace history keeps every saved version.`}
+		confirmLabel="Delete"
+		tone="danger"
+		onconfirm={() => canvas.confirmDelete()}
+		oncancel={() => canvas.cancelDelete()}
+	/>
 {/if}
 
 {#if canvas.pendingTake}

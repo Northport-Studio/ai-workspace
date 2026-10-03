@@ -434,7 +434,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			case "Delete":
 			case "Backspace":
 				if (canvas.selection.size === 0) return;
-				return done(), canvas.deleteSelection();
+				return done(), canvas.askDelete();
 			case "ArrowLeft":
 				return done(), canvas.nudge(-step, 0);
 			case "ArrowRight":

@@ -749,6 +749,18 @@ export class WorkspaceSession {
 				return null;
 			}
 		},
+		// The workspace canvas's commits: Undo goes on into them once this session's own steps are older (`timeline.ts`).
+		savedHistory: container
+			? undefined
+			: {
+					get commits() {
+						return session.history?.commits ?? [];
+					},
+					restore: async (sha) => {
+						if (!session.history) throw new Error("The history is not loaded.");
+						await session.history.revert(sha);
+					},
+				},
 		// "Take into workspace" on a project's own canvas: the runner writes those blocks into the workspace.
 		takeIntoWorkspace: container
 			? async (blockIds) => {
