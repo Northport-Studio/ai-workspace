@@ -6,7 +6,7 @@ import { ensureBoxImage } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { directToolsDir, isRoot, loadConfig, type RunnerConfig } from "./config.ts";
 import { hostExec } from "./exec.ts";
-import { acquireInstanceLock, clearRuntimeStatus, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
+import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { hosterCommand } from "./cli/hoster.ts";
@@ -353,9 +353,10 @@ async function start(config: RunnerConfig): Promise<number> {
 	}
 	redact(config.token);
 	let holder = acquireInstanceLock(config.dataDir);
-	if (holder !== null && by) {
-		// Started by launchd/systemd while a runner in a terminal holds this machine. Exiting would only have the
-		// service manager start this again every few seconds; waiting means the service takes over once that one stops.
+	if (holder !== null && (by || process.pid === 1)) {
+		// Started by launchd/systemd while a runner in a terminal holds this machine, or as a container's pid 1 while another
+		// container (the one a redeploy replaces) still holds the data directory. Exiting would only have the service manager
+		// or Docker start this again every few seconds; waiting means this one takes over once that one stops.
 		log.warn("runner_waiting", { pid: holder, note: "another runner is running from this data directory (two would take turns on the link); this one starts when it stops" });
 		while (holder !== null) {
 			await pause(LOCK_RETRY_MS);
@@ -370,6 +371,8 @@ async function start(config: RunnerConfig): Promise<number> {
 		clearRuntimeStatus(config.dataDir);
 		releaseInstanceLock(config.dataDir);
 	});
+	// What runners in other containers read as "alive" (see `LOCK_FRESH_MS`).
+	setInterval(() => heartbeatInstanceLock(config.dataDir), 10_000).unref();
 	const runtime: RuntimeStatus = { pid: process.pid, startedAt: new Date().toISOString(), version: RUNNER_VERSION, service: by, apiUrl: config.apiUrl, connected: false, runnerId: null, changedAt: new Date().toISOString() };
 	writeRuntimeStatus(config.dataDir, runtime);
 	const runner = new Runner(config);

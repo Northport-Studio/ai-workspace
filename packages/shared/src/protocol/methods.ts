@@ -165,9 +165,11 @@ export const runnerMethods = {
 	"box.kill": defineMethod(BoxRef.extend({ pid: z.number().int().min(2) }), OkResult),
 	/** Puts an archived workspace back: provisions it and, when this runner still has its archived home, moves that back in. */
 	"workspace.unarchive": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), z.object({ restored: z.boolean() })),
+	/** Brings back a workspace whose home vanished while it stayed mapped: the runner's newest archived copy, else an empty home. `backupExpected`: a bucket copy exists, so a recreated home uploads nothing until `workspace.restore` refilled it. */
+	"workspace.recover": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string(), backupExpected: z.boolean() }), z.object({ source: z.enum(["present", "archive", "empty"]) })),
 	/** Every workspace that has a home on this runner, so the API can tell it which ones have since moved away. */
 	"workspace.list": defineMethod(Empty, z.object({ workspaceIds: z.array(z.string()) })),
-	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable() })),
+	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable(), homeMissing: z.boolean().default(false) })),
 
 	"box.ensure": defineMethod(BoxRef.extend({ gpu: z.boolean().optional() }), z.object({ boxId: z.string(), running: z.boolean() })),
 	"box.stop": defineMethod(BoxRef, OkResult),
@@ -467,6 +469,8 @@ export const runnerEvents = {
 	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), update: z.string() }),
 	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), head: z.string() }),
 	"sync.done": z.object({ workspaceId: z.string(), at: z.string(), uploaded: z.number().int() }),
+	/** The runner found a mapped workspace whose home is gone. */
+	"workspace.homeMissing": z.object({ workspaceId: z.string() }),
 	"conflict.opened": z.object({ workspaceId: z.string(), conflict: ConflictRecord }),
 	/** `resolution` is how it was settled, or `superseded` when a newer version of the same change replaced it. */
 	"conflict.resolved": z.object({ workspaceId: z.string(), id: z.string(), resolution: z.enum(["ours", "theirs", "both", "merged", "superseded"]), by: z.string().nullable() }),

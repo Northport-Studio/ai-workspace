@@ -381,7 +381,7 @@ the POSIX account and the container id.
 <dataDir>/box/                  the box image's build context, written by `setup`
 <dataDir>/tools/                direct mode only: the helper scripts boxes get from their image
 <dataDir>/logs/runner.log       output when installed as a service on macOS
-<dataDir>/runner.pid            the running runner's pid and start time: one runner per data directory
+<dataDir>/runner.pid            the running runner's pid, start time and host or container: one runner per data directory
 <dataDir>/runner.status.json    what the running runner says about itself (pid, service or terminal, link up), no secrets
 <dataDir>/home/yws-<id>/        a workspace (see docs/architecture.md)
 <dataDir>/run/<boxId>/          per-box runtime directory, mounted at /run/yard
@@ -679,7 +679,13 @@ it; if the new token does not work the service is started again on the old
 one). When launchd or systemd start the service while a runner in a terminal
 holds the machine, the service does not exit (which would have it started
 again every few seconds): it logs `runner_waiting` once and takes over when
-that runner stops. A second machine on the same token is refused by the API while the
+that runner stops. The same goes for a runner container (its own pid 1) while
+another container still runs on the same data directory, as when a redeploy
+starts the new container before the old one has stopped: the lock records the
+host or container name, the running runner refreshes the file every 10 seconds,
+and a lock written elsewhere counts as held until it has gone 30 seconds
+without a refresh. The new container logs `runner_waiting` and takes over then,
+rather than two runners rewriting each other's state files. A second machine on the same token is refused by the API while the
 first one answers (`link_duplicate` in its log, close code 4011); it asks
 again every minute and takes over once the first is gone. Give each machine
 its own runner from Runners → Register runner.

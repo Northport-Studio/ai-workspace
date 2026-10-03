@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { acquireInstanceLock, lockPath, otherInstance, readRuntimeStatus, releaseInstanceLock, runningInstance, runtimeStatusPath, writeRuntimeStatus } from "./instance-lock.ts";
+import { acquireInstanceLock, heartbeatInstanceLock, lockPath, otherInstance, readRuntimeStatus, releaseInstanceLock, runningInstance, runtimeStatusPath, writeRuntimeStatus } from "./instance-lock.ts";
 
 const dirs: string[] = [];
 const fresh = () => {
@@ -65,6 +65,48 @@ describe("one runner per data directory", () => {
 		writeFileSync(lockPath(dir), `${process.pid}\n`);
 		expect(otherInstance(dir)).toBeNull();
 		expect(runningInstance(dir)).toBe(process.pid);
+	});
+});
+
+describe("a data directory shared by containers", () => {
+	test("a lock another container refreshed lately is held, even when its pid is this process's own", () => {
+		const dir = fresh();
+		// Every container's runner is pid 1: the pid alone proves nothing.
+		writeFileSync(lockPath(dir), `${process.pid} - other-container\n`);
+		expect(acquireInstanceLock(dir)).toBe(process.pid);
+		expect(otherInstance(dir)).toBe(process.pid);
+		// Refused, so it leaves the other's lock alone.
+		releaseInstanceLock(dir);
+		heartbeatInstanceLock(dir);
+		expect(readFileSync(lockPath(dir), "utf8")).toBe(`${process.pid} - other-container\n`);
+	});
+
+	test("a lock another container stopped refreshing is taken over", () => {
+		const dir = fresh();
+		writeFileSync(lockPath(dir), "1 - other-container\n");
+		const old = new Date(Date.now() - 60_000);
+		utimesSync(lockPath(dir), old, old);
+		expect(acquireInstanceLock(dir)).toBeNull();
+		expect(runningInstance(dir)).toBe(process.pid);
+	});
+
+	test("the holder's heartbeat keeps its lock fresh, and releasing removes it", () => {
+		const dir = fresh();
+		expect(acquireInstanceLock(dir)).toBeNull();
+		const old = new Date(Date.now() - 60_000);
+		utimesSync(lockPath(dir), old, old);
+		heartbeatInstanceLock(dir);
+		expect(Date.now() - Bun.file(lockPath(dir)).lastModified).toBeLessThan(10_000);
+		releaseInstanceLock(dir);
+		expect(existsSync(lockPath(dir))).toBe(false);
+	});
+
+	test("a lock from this host whose pid is gone is taken over", async () => {
+		const dir = fresh();
+		const gone = Bun.spawn(["true"]);
+		await gone.exited;
+		writeFileSync(lockPath(dir), `${gone.pid} - ${hostname()}\n`);
+		expect(acquireInstanceLock(dir)).toBeNull();
 	});
 });
 

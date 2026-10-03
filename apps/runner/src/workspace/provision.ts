@@ -1,9 +1,11 @@
+import { existsSync } from "node:fs";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxManager } from "../box/manager.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
 import { WORKSPACE_DIRS, WORKSPACE_EXCLUDE } from "../fs/layout.ts";
 import type { GitOps } from "../git/ops.ts";
 import type { PosixAccounts } from "../posix/accounts.ts";
+import { RpcError } from "../rpc.ts";
 
 export interface ProvisionDeps {
 	accounts: PosixAccounts;
@@ -18,6 +20,9 @@ export interface ProvisionDeps {
  * runner restart or a half-finished attempt.
  */
 export async function provisionWorkspace(deps: ProvisionDeps, input: { workspaceId: string; orgId: string; gpu?: boolean; limits?: { cpus: number | null; memoryMb: number | null }; hostname?: string }): Promise<WorkspaceAccount> {
+	// Mapped before but its home is gone: recreating it empty would let the next sync replace the bucket's copy with nothing.
+	const existing = deps.accounts.lookup(input.workspaceId);
+	if (existing && !existsSync(existing.home)) throw new RpcError("home_missing", "This workspace's files are missing on its runner. Restore it from storage or from the runner's archive; it was not recreated empty.");
 	const account = await deps.accounts.ensureWorkspace({ workspaceId: input.workspaceId, orgId: input.orgId });
 	// A changed GPU setting only takes effect on a fresh box.
 	const gpuChanged = input.gpu !== undefined && deps.boxes.setGpu(input.workspaceId, input.gpu);
