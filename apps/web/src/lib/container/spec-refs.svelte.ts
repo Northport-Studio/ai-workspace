@@ -71,7 +71,7 @@ export class SpecReferences implements EditorReferences {
 			}
 			case "code": {
 				const repo = canvas.byId.get(block.repoBlockId);
-				return `${repo?.type === "repo" ? `${repo.slug}/` : ""}${block.path}${block.from === undefined ? "" : `:${rangeText(block.from, block.to)}`}`;
+				return `${repo?.type === "repo" ? `${repo.slug}/` : block.repo ? `${block.repo}/` : ""}${block.path}${block.from === undefined ? "" : `:${rangeText(block.from, block.to)}`}`;
 			}
 			case "image":
 				return block.file || undefined;

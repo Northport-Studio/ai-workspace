@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { addBlock, Block, type CanvasSnapshot, blocksMap, DEFAULT_WIDTH, docIds, emptySpot, NoteFile, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT, spotBeside } from "@yard/shared/canvas";
-import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
+import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
 import { newId } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
 import type { DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol";
@@ -423,7 +423,7 @@ export class DocStore {
 			}
 		}
 
-		if (!entry.ref.container) this.applyCanvasRequests(entry);
+		this.applyCanvasRequests(entry);
 
 		const specText = entry.ref.container ? safeReadText(dir, "spec.md") : null;
 		if (specText !== null) {
@@ -444,7 +444,7 @@ export class DocStore {
 			const rel = `${CANVAS_REQUEST_DIR}/${name}`;
 			const raw = safeReadText(dir, rel);
 			safeRemove(dir, rel);
-			const result = this.extract(doc, dir, raw);
+			const result = this.extract(doc, dir, raw, !!entry.ref.container);
 			try {
 				this.deps.chown(safeWrite(dir, rel.replace(/\.json$/, ".result.json"), JSON.stringify(result)), entry.account);
 			} catch (err) {
@@ -454,7 +454,11 @@ export class DocStore {
 		}
 	}
 
-	private extract(doc: Y.Doc, dir: string, raw: string | null): CanvasResult {
+	/**
+	 * In the workspace the excerpt hangs off the repository's block (`repos/<repo>`). A project's canvas has no repo
+	 * blocks: there it names its repository, a checkout in the project directory (`<repo>/`, with its `.git`).
+	 */
+	private extract(doc: Y.Doc, dir: string, raw: string | null, project: boolean): CanvasResult {
 		let parsed: unknown;
 		try {
 			parsed = JSON.parse(raw ?? "");
@@ -467,6 +471,15 @@ export class DocStore {
 		const from = req.data.from;
 		const to = from === undefined ? undefined : (req.data.to ?? from);
 		const blocks = readBlocks(doc);
+		if (project) {
+			if (!isRepoSlug(slug) || !safeList(dir, slug).includes(".git")) return { ok: false, error: `no repository ${slug} in this project` };
+			if (safeRead(dir, `${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
+			const same = blocks.find((b) => b.type === "code" && !b.repoBlockId && b.repo === slug && b.path === path && b.from === from && b.to === to);
+			if (same) return { ok: true, blockId: same.id, existing: true };
+			const spot = emptySpot(blocks, DEFAULT_WIDTH.code, 220);
+			const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: "", repoId: "", repo: slug, path, from, to, by: "Agent" }, "file");
+			return { ok: true, blockId: block.id, existing: false };
+		}
 		const repo = blocks.find((b) => b.type === "repo" && b.slug === slug);
 		if (repo?.type !== "repo") return { ok: false, error: `no repository block for ${slug} on the canvas` };
 		if (safeRead(dir, `repos/${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };

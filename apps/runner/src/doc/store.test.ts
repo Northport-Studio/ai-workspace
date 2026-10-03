@@ -181,6 +181,46 @@ describe("yard-canvas requests", () => {
 	});
 });
 
+describe("yard-canvas requests in a project", () => {
+	test("an extract names its repository (a checkout in the project directory) and needs no repo block", async () => {
+		const { mkdirSync: mkdir, writeFileSync: write, readFileSync: read } = await import("node:fs");
+		const WS = "ws_canvasreqproj00000000000000";
+		const ref = { workspaceId: WS, container: "proj" };
+		const t = createTestRunner();
+		try {
+			const home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
+			mkdir(join(home, "proj", "app", "src"), { recursive: true });
+			write(join(home, "proj", "spec.md"), "# Proj\n");
+			write(join(home, "proj", "app", ".git"), "gitdir: /elsewhere\n");
+			write(join(home, "proj", "app", "src", "tokens.ts"), "export const a = 1;\n");
+			mkdir(join(home, "proj", "notes"), { recursive: true });
+			write(join(home, "proj", "notes", "a.md"), "# A\n");
+			const entry = await t.runner.docs.open(ref);
+
+			const dir = join(home, "proj", ".yard", "run", "canvas");
+			mkdir(dir, { recursive: true });
+			const ask = async (name: string, body: unknown) => {
+				write(join(dir, `${name}.json`), JSON.stringify(body));
+				await t.runner.docs.rescan(ref);
+				return JSON.parse(read(join(dir, `${name}.result.json`), "utf8"));
+			};
+			const codes = () => readBlocks(entry.doc).filter((b) => b.type === "code");
+
+			const first = await ask("p1", { op: "extract", repo: "app", path: "src/tokens.ts" });
+			expect(first).toMatchObject({ ok: true, existing: false });
+			expect(codes()[0]).toMatchObject({ id: first.blockId, repoBlockId: "", repo: "app", path: "src/tokens.ts", by: "Agent" });
+			expect(await ask("p2", { op: "extract", repo: "app", path: "src/tokens.ts" })).toEqual({ ok: true, blockId: first.blockId, existing: true });
+			// Not a checkout (no .git), traversal, a missing file.
+			expect((await ask("p3", { op: "extract", repo: "notes", path: "a.md" })).error).toContain("no repository");
+			expect((await ask("p4", { op: "extract", repo: "app", path: "../spec.md" })).ok).toBe(false);
+			expect((await ask("p5", { op: "extract", repo: "app", path: "src/missing.ts" })).error).toContain("not a file");
+			expect(codes()).toHaveLength(1);
+		} finally {
+			await t.stop();
+		}
+	});
+});
+
 describe("hostile paths", () => {
 	test("a note cannot be pointed outside its canvas, and planted symlinks are never read or written through", async () => {
 		const { mkdtempSync, symlinkSync, readFileSync: read, existsSync: exists, writeFileSync: write, lstatSync, mkdirSync: mkdir } = await import("node:fs");

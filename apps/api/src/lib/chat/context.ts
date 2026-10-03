@@ -72,7 +72,8 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 			}
 			case "code": {
 				const repo = all.find((b) => b.id === block.repoBlockId);
-				const dir = repo?.type === "repo" ? repoPath(repo.slug) : "repos";
+				// An excerpt a project's agent made names its repository itself.
+				const dir = repo?.type === "repo" ? repoPath(repo.slug) : block.repo ? repoPath(block.repo) : "repos";
 				out.lines.push(`- ${KIND.code} ${dir}/${block.path}${block.from ? ` lines ${block.from}-${block.to ?? block.from}` : ""}`);
 				break;
 			}
