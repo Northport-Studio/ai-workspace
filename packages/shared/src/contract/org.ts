@@ -113,3 +113,58 @@ export const InvitePreview = z
 export type InvitePreview = z.infer<typeof InvitePreview>;
 
 export const AcceptedInvite = z.object({ org: z.object({ id: z.string(), slug: z.string(), name: z.string() }), workspaceId: z.string().nullable() }).meta({ id: "AcceptedInvite" });
+
+export const StorageProvider = z.enum(["r2", "s3", "gcs", "s3c"]);
+
+/** A bucket workspace files can live in. Connection details are only shown to whoever manages it. */
+export const StorageBucket = z
+	.object({
+		id: z.string(),
+		scope: z.enum(["instance", "org"]),
+		name: z.string(),
+		provider: StorageProvider,
+		isDefault: z.boolean(),
+		acceptsNew: z.boolean(),
+		/** `env`: the host's bucket from S3_* (managed in the environment, not here). */
+		source: z.enum(["env", "legacy", "added"]),
+		endpoint: z.string().nullable(),
+		region: z.string().nullable(),
+		bucket: z.string().nullable(),
+		accessKeyId: z.string().nullable(),
+		hasSecret: z.boolean(),
+		/** How many workspaces are pinned to it (null when the caller does not manage it). */
+		workspaces: z.number().int().nullable(),
+	})
+	.meta({ id: "StorageBucket" });
+export type StorageBucket = z.infer<typeof StorageBucket>;
+
+export const CreateStorageBucketBody = z
+	.object({
+		name: z.string().trim().min(1).max(60),
+		provider: StorageProvider,
+		endpoint: z.string().trim().max(300).optional(),
+		region: z.string().trim().max(60).optional(),
+		bucket: z.string().trim().min(3).max(63),
+		accessKeyId: z.string().trim().min(1).max(200),
+		secretAccessKey: z.string().min(1).max(500),
+		isDefault: z.boolean().default(false),
+		acceptsNew: z.boolean().default(true),
+	})
+	.meta({ id: "CreateStorageBucketBody" });
+
+export const UpdateStorageBucketBody = z
+	.object({ name: z.string().trim().min(1).max(60), isDefault: z.boolean(), acceptsNew: z.boolean(), accessKeyId: z.string().trim().min(1).max(200), secretAccessKey: z.string().min(1).max(500) })
+	.partial()
+	.meta({ id: "UpdateStorageBucketBody" });
+
+export const WorkspaceStorage = z
+	.object({
+		bucket: StorageBucket.nullable(),
+		/** The last move to another bucket, if any. */
+		migration: z
+			.object({ state: z.enum(["copying", "catchup", "done", "failed"]), toBucketId: z.string(), copied: z.number().int(), total: z.number().int(), error: z.string().nullable(), startedAt: z.string(), finishedAt: z.string().nullable() })
+			.nullable(),
+		/** Buckets it could move to. */
+		choices: z.array(StorageBucket),
+	})
+	.meta({ id: "WorkspaceStorage" });

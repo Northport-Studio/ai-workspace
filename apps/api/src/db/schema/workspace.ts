@@ -7,6 +7,8 @@ import { runner } from "./runner.ts";
 export const workspace = pgTable(
 	"workspace",
 	{
+		/** The bucket this workspace's files sync to; null on instances without a registry entry for it yet. */
+		storageBucketId: text("storage_bucket_id"),
 		id: id("ws"),
 		orgId: text("org_id")
 			.notNull()

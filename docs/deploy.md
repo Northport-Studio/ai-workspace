@@ -168,6 +168,23 @@ What a bucket changes when a runner goes offline:
 | Images and files | served from the last synced copy | unavailable until the runner is back |
 | Moving the workspace to another runner | allowed: restored from the last synced copy; clones and worktrees are made again from GitHub | refused: the runner holds the only copy |
 
+### Several buckets, and moving a workspace between them
+
+Buckets are a registry. Instance admins add the host's buckets on
+`/admin/storage` (the `S3_*` bucket is imported there at boot as the
+default); org admins add their own under Settings → Storage & git and pick
+the default for new workspaces. A workspace is pinned to the bucket it was
+made in (the New workspace dialog offers a choice when there are several)
+and stays there: adding or changing buckets never moves existing
+workspaces. At the first boot after this change every existing workspace is
+pinned to the bucket that holds its files.
+
+To move one, an org admin opens Workspace settings → General → Storage and
+picks another bucket. The API copies the files through signed URLs, pauses
+new uploads for the final catch-up copy (a minute or two), switches the
+workspace over and has the runner sync. A failure leaves it where it was;
+the old copy is kept. A bucket that workspaces still use cannot be removed.
+
 A move between two runners that are both online never needs the bucket; the
 files go straight across. When the old runner of an offline move comes back,
 the API tells it to let go of its stale copy (kept in that runner's

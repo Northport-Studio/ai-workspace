@@ -38,7 +38,7 @@ export class Retention {
 			for (const ws of expired) {
 				try {
 					// Files first: if that fails the row stays, and the next sweep tries again.
-					result.objects += await storage.deletePrefix(o.id, keys.workspacePrefix(o.id, ws.id));
+					result.objects += await storage.deletePrefix({ orgId: o.id, workspaceId: ws.id }, keys.workspacePrefix(o.id, ws.id));
 					await db.delete(workspace).where(eq(workspace.id, ws.id));
 					workspaces.forget(ws.id);
 					result.workspaces++;

@@ -72,6 +72,31 @@
 	</div>
 </SettingsSection>
 
+{#if form.storage.storage?.bucket}
+	{@const st = form.storage.storage}
+	{@const move = st.migration}
+	<SettingsSection title="Storage">
+		<div class="flex flex-col gap-[8px] text-[12.5px] leading-[1.5] text-fg-3" data-workspace-storage>
+			<span>Files are kept in <strong class="font-medium text-fg">{st.bucket?.name}</strong>. Changing the organization's buckets does not move them.</span>
+			{#if move && (move.state === "copying" || move.state === "catchup")}
+				<span data-storage-move="running">Moving to {st.choices.find((c) => c.id === move.toBucketId)?.name ?? "another bucket"}: {move.copied} of {move.total} files copied{move.state === "catchup" ? ", copying the last changes" : ""}…</span>
+			{:else if move?.state === "failed"}
+				<span class="text-red-text" data-storage-move="failed">The last move failed and the files stayed where they were: {move.error}</span>
+			{/if}
+			{#if st.choices.length && !form.storage.moving}
+				<div class="flex flex-wrap items-center gap-[8px]">
+					<span>Move them to</span>
+					{#each st.choices as choice (choice.id)}
+						<button type="button" class="rounded-[7px] border border-line-2 px-[9px] py-[4px] text-[12px] text-fg hover:bg-hover" disabled={form.storage.busy} onclick={() => void form.storage.move(choice.id)}>{choice.name}</button>
+					{/each}
+				</div>
+				<span class="text-[11.5px] text-fg-5">The files are copied, then the workspace switches over; uploads pause for a minute or two at the end. The old copy is kept.</span>
+			{/if}
+			{#if form.storage.error}<span class="text-red-text">{form.storage.error}</span>{/if}
+		</div>
+	</SettingsSection>
+{/if}
+
 {#if canManage}
 	<SettingsSection title="Danger zone">
 		<DangerRow title="Archive workspace" description="Stops the runtime; files are kept for the retention period" actionLabel="Archive" onaction={() => (form.confirmingArchive = true)} />

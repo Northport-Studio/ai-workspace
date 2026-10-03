@@ -15,6 +15,7 @@ export const ADMIN_SECTIONS = [
 	{ id: "orgs", label: "Organizations" },
 	{ id: "users", label: "People" },
 	{ id: "runners", label: "Runners" },
+	{ id: "storage", label: "Storage" },
 	{ id: "usage", label: "AI usage" },
 	{ id: "feedback", label: "Feedback" },
 	{ id: "email", label: "Email" },

@@ -65,6 +65,13 @@ environment. Those checks are written out under "Needs a manual check" in
   mail), Audit log, System. Counts and metadata only. See deploy.md → The
   first admin. *Verify elsewhere: the pages in a browser.* The hoster fleet
   panel comes with hosters.
+- **Storage buckets** — a registry of the host's and each organization's
+  buckets, workspaces pinned to the one they were made in, existing ones
+  pinned at boot, and moving a workspace by copy, catch-up and switch. See
+  deploy.md → Several buckets. *Verify elsewhere: real R2, S3 and GCS
+  buckets.* Open: deleting the old copy after a move (kept for now),
+  choosing the bucket nearest the runner, and whether objects should be
+  copied by the runner instead of through the API.
 - **Agent accounts by API key** — a person can add an Anthropic, OpenAI or
   Cursor key instead of signing a CLI in; it is sealed like a sign-in and
   reaches the CLI through its environment for one turn. Per person for now.
@@ -84,47 +91,6 @@ environment. Those checks are written out under "Needs a manual check" in
 Asked for by the product owner on 2026-10-03. Each entry says what it is,
 why, a design sketch, what it needs first, and what is still open. Ideas
 taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
-
-#### Storage buckets: a registry, pinned workspaces, and migration
-
-- **Today:** the platform bucket comes from `S3_*` in the environment, and
-  an org can replace it with one bucket of its own (`org_storage`). Every
-  workspace follows whatever its org points at right now
-  (`Storage.bucketFor(orgId)`), so changing the org's bucket silently
-  points existing workspaces at a bucket that does not hold their files.
-- **Registry:** a `storage_bucket` table (scope `instance` or `org`;
-  provider R2, S3, GCS or S3-compatible; endpoint, region, bucket, key id,
-  a display location such as "EU (Frankfurt)", a default flag, and
-  "accepts new workspaces"). Instance admins manage the host's buckets in
-  /admin → Storage; org admins manage their own in Settings → Storage and
-  choose a default for new workspaces. Secrets are sealed per bucket
-  (`bucket:<id>`).
-- **Pinned workspaces:** `workspace.storage_bucket_id` is set at creation
-  (a picker in the create dialog, defaulting to the org's default and then
-  the host's) and never changes on its own. Adding or changing an org's
-  buckets leaves existing workspaces where they are. Every sign, list and
-  delete resolves the workspace's own bucket, including the runner's
-  `storage.sign`, uploads, offline reads, snapshots and retention.
-- **Carrying existing data over:** an idempotent boot step imports the env
-  bucket and each `org_storage` row and pins every existing workspace to
-  the bucket that already holds its files. Secrets are AAD-bound to
-  scope/owner/name (`secretbox.ts`), so they are re-sealed in code, not
-  renamed in SQL.
-- **Migration:** an org admin moves a workspace to another bucket from its
-  settings. The API copies the objects from one bucket to the other through
-  signed URLs (the runner never holds keys). It then refuses the runner's
-  upload signs for a final catch-up copy, waits for already-issued upload
-  URLs to expire (short lifetimes while a copy runs), switches the pin in
-  one transaction, and calls `sync.now`. The runner's local manifest only
-  advances after a full successful upload, so changes made during the
-  switch go to the new bucket. A failure leaves the workspace on its old
-  bucket. A restart resumes from the copy (copying again is harmless).
-  Progress is shown in the workspace's settings.
-- **Open:** delete the old copy right away or keep it for the org's
-  retention period; whether orgs get several buckets or one; picking the
-  bucket closest to the runner automatically; whether objects should pass
-  through the API (bandwidth) or the runner should copy them.
-- **Depends on:** the admin panel (done; /admin → Storage is added with it).
 
 #### A feedback button in the top bar
 

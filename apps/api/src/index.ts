@@ -31,6 +31,9 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	// Nothing survives a restart mid-turn: clear what the rows still claim is running.
 	await deps.chats.recover();
 	await deps.containers.recover();
+	// Buckets from before the registry become registry entries; every workspace is pinned to the one holding its files.
+	await deps.storage.importLegacy();
+	await deps.storageMoves.resume();
 	if (env.NODE_ENV !== "test") deps.retention.start();
 	if (env.NODE_ENV !== "test") deps.direct.startChecks();
 	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));

@@ -2,6 +2,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Banner, Button, ConfirmDialog, EmptyState, PageHeader, Spinner, WorkspaceCard } from "@yard/shared/ui";
+	import { BucketsState, PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { RunnersState } from "#lib/state/runners.svelte.ts";
@@ -17,6 +18,7 @@
 	const base = $derived(`/${page.params.org ?? ""}`);
 	const list = new WorkspacesState(() => org.org?.id);
 	const runners = new RunnersState(() => org.org?.id);
+	const buckets = new BucketsState(() => (org.org ? { kind: "org", orgId: org.org.id } : null));
 
 	let newOpen = $state(false);
 	let creating = $state(false);
@@ -52,13 +54,14 @@
 	function openNew() {
 		createError = null;
 		newOpen = true;
+		void buckets.load();
 	}
 
-	async function create(name: string, runnerId: string, useGpu: boolean) {
+	async function create(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null) {
 		creating = true;
 		createError = null;
 		try {
-			const created = await list.create(name, runnerId, useGpu);
+			const created = await list.create(name, runnerId, useGpu, storageBucketId);
 			newOpen = false;
 			handOver(page.params.org ?? "", created);
 			// The workspace page shows the setup progress and opens the canvas when it is done.
@@ -178,7 +181,7 @@
 </div>
 
 {#if newOpen}
-	<NewWorkspaceDialog runners={runners.runners} loaded={runners.loaded} runnersHref="{base}/runners" busy={creating} error={createError} oncreate={create} onclose={() => (newOpen = false)} />
+	<NewWorkspaceDialog runners={runners.runners} loaded={runners.loaded} runnersHref="{base}/runners" buckets={buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={creating} error={createError} oncreate={create} onclose={() => (newOpen = false)} />
 {/if}
 
 {#if recover.target}

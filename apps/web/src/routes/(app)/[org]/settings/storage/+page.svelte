@@ -4,13 +4,19 @@
 	import { RETENTION_OPTIONS, retentionDays } from "#lib/state/retention.ts";
 	import { type StorageKind, StorageState } from "#lib/state/storage.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { BucketsState } from "#lib/state/buckets.svelte.ts";
+	import BucketsPanel from "#lib/settings/BucketsPanel.svelte";
 
 	const orgState = getOrgState();
 	const org = $derived(orgState.org);
 	const storage = new StorageState(() => orgState.org?.id);
 
+	const buckets = new BucketsState(() => (orgState.org ? { kind: "org", orgId: orgState.org.id } : null));
 	$effect(() => {
-		if (orgState.org?.id && orgState.isAdmin) void storage.load();
+		if (orgState.org?.id && orgState.isAdmin) {
+			void storage.load();
+			void buckets.load();
+		}
 	});
 
 	const PROVIDERS: { kind: StorageKind; label: string }[] = [
@@ -108,6 +114,7 @@
 			</div>
 		</div>
 
+		<BucketsPanel {buckets} kind="org" manageable={(b) => b.scope === "org"} />
 		<p class="m-0 text-[12px] leading-[1.5] text-fg-5" data-history-remote-note>Pushing workspace history to a git remote is set per workspace, under Workspace settings → General.</p>
 	{/if}
 </div>

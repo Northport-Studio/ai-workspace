@@ -1,3 +1,4 @@
+import { WorkspaceStorageState } from "#lib/state/buckets.svelte.ts";
 import type { CatalogAgent } from "#lib/state/agent-accounts.svelte.ts";
 import { effortOptions, loadAgentCatalog, modelOptions, modelValue, pickModel, type AgentDefaults } from "#lib/state/agent-defaults.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -23,8 +24,12 @@ export class SettingsForm {
 	/** "Archive" was pressed: the confirm is open. */
 	confirmingArchive = $state(false);
 	archiving = $state(false);
+	/** Which bucket the files are in, and moving them (org admins). */
+	readonly storage: WorkspaceStorageState;
 
 	constructor(private readonly session: WorkspaceSession) {
+		this.storage = new WorkspaceStorageState(() => session.workspace?.id ?? null);
+		void this.storage.load();
 		const workspace = session.workspace!;
 		this.name = workspace.name;
 		this.deleteWorktrees = workspace.deleteWorktreesWhenDone;

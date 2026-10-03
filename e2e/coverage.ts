@@ -221,6 +221,11 @@ export const RULES: readonly Rule[] = [
 		run: ["org", "security"],
 	},
 	{
+		why: "storage buckets: the settings page and the bucket choice when a workspace is made",
+		paths: ["apps/web/src/lib/state/buckets.svelte.ts", "apps/web/src/lib/settings/BucketsPanel.svelte", "apps/api/src/v1/buckets.ts", "apps/api/src/lib/storage-migration.ts"],
+		run: ["settings", "org"],
+	},
+	{
 		why: "the instance admin panel (no journey of its own yet: the smoke journey proves the app still loads)",
 		paths: ["apps/web/src/routes/(app)/admin/**", "apps/web/src/lib/admin/**", "apps/api/src/v1/admin.ts", "apps/api/src/lib/admin.ts"],
 		run: ["smoke"],

@@ -13,6 +13,7 @@ import { GithubUsers } from "./lib/github/user-auth.ts";
 import { LinkRegistry } from "./lib/link-registry.ts";
 import { RunnerDevices } from "./lib/runner-devices.ts";
 import { DirectTickets } from "./lib/direct-tickets.ts";
+import { StorageMigrations } from "./lib/storage-migration.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
@@ -41,6 +42,8 @@ export interface AppDeps {
 	devices: RunnerDevices;
 	/** Tickets for browsers that reach a runner on its own domain. */
 	direct: DirectTickets;
+	/** Workspaces moving from one storage bucket to another. */
+	storageMoves: StorageMigrations;
 	/** Realtime fan-out to browsers. */
 	broker: Broker;
 	presence: Presence;
@@ -96,6 +99,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		workspaces: null as never,
 		devices: null as never,
 		direct: null as never,
+		storageMoves: null as never,
 		github: new GithubApp(env),
 		githubUsers: new GithubUsers(db, env, secrets),
 		githubWebhook: [],
@@ -122,6 +126,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.mailer.record = async (entry) => void (await db.insert(emailEvent).values(entry));
 	deps.devices = new RunnerDevices(deps);
 	deps.direct = new DirectTickets(deps);
+	deps.storageMoves = new StorageMigrations(deps);
 	deps.direct.install();
 	deps.workspaces = new Workspaces(deps);
 	deps.workspaces.install();

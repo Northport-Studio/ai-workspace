@@ -19,6 +19,7 @@
 	import ContainersSidebar from "#lib/workspace/ContainersSidebar.svelte";
 	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
+	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
 	import NotificationsMenu from "#lib/workspace/NotificationsMenu.svelte";
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
@@ -141,8 +142,8 @@
 		return list.some((container) => container.agentState === "running") ? ("running" as const) : null;
 	});
 
-	async function createWorkspace(name: string, runnerId: string, useGpu: boolean) {
-		const href = await nav.create(name, runnerId, useGpu);
+	async function createWorkspace(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null) {
+		const href = await nav.create(name, runnerId, useGpu, storageBucketId);
 		if (href) await goto(href);
 	}
 
@@ -325,7 +326,7 @@
 			{/if}
 			<ContainerDialogs {session} />
 			{#if nav.newOpen}
-				<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} runnersHref="/{orgSlug}/runners" busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
+				<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} runnersHref="/{orgSlug}/runners" buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
 			{/if}
 		{/if}
 	{/key}

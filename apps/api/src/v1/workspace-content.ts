@@ -141,7 +141,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const dir = body.purpose === "attachments" ? ".yard/attachments" : "uploads";
 		const path = `${dir}/${id.slice(4, 12)}-${name}`;
 		const key = keys.upload(scope.org.id, id, name);
-		const signed = await storage.sign(scope.org.id, "PUT", key, 3600);
+		const signed = await storage.sign({ orgId: scope.org.id, workspaceId: scope.workspace.id }, "PUT", key, 3600);
 		if (!signed && body.size > UPLOAD_RELAY_MAX_BYTES) {
 			throw new RequestError(413, "too_large", "Without a storage bucket, files can be at most 25 MB. Connect a bucket in Settings → Storage for larger files.");
 		}
@@ -173,7 +173,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const upload = uploads.get(id);
 		if (!upload || upload.workspaceId !== scope.workspace.id || upload.userId !== scope.auth.user.id || !upload.key) throw new RequestError(404, "upload_not_found");
 		const runnerId = requireLive(scope, (rid) => links.isOnline(rid));
-		const url = await storage.sign(upload.orgId, "GET", upload.key, 900);
+		const url = await storage.sign({ orgId: upload.orgId, workspaceId: upload.workspaceId }, "GET", upload.key, 900);
 		if (!url) throw new RequestError(409, "storage_required", "Storage is not configured.");
 		const pulled = await links.call(runnerId, "storage.pull", { root: upload.root, path: upload.path, url }, { timeoutMs: 10 * 60_000 });
 		uploads.delete(id);
@@ -205,7 +205,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		// An archived workspace is viewed the same way: from storage, read-only.
 		if (ws.status === "archived" || (ws.status === "ready" && ws.runnerId && !links.isOnline(ws.runnerId))) {
 			if (!BlockPath.safeParse(path).success) throw new RequestError(400, "invalid_path", "Invalid path.");
-			const url = await storage.sign(scope.org.id, "GET", keys.workspace(scope.org.id, ws.id, `files/${container ? `${container}/` : ""}${path}`), 120);
+			const url = await storage.sign({ orgId: scope.org.id, workspaceId: ws.id }, "GET", keys.workspace(scope.org.id, ws.id, `files/${container ? `${container}/` : ""}${path}`), 120);
 			if (!url) throw new RequestError(409, ws.status === "archived" ? "workspace_archived" : "runner_offline", ws.status === "archived" ? "This workspace is archived and the organization has no storage bucket, so its files cannot be shown. Recover it to see them." : "The runner for this workspace is offline and the organization has no storage bucket, so its files are not available until it is back.");
 			const stored = await fetch(url).catch(() => null);
 			if (!stored?.ok || !stored.body) throw new RequestError(404, "not_found", "This file had not been synced to storage when the runner went offline.");
@@ -287,7 +287,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		const container = containerOf(c.req.valid("query").container);
 		const path = container ? `files/${container}/.yard/snapshot.json` : "files/.yard/snapshot.json";
-		const url = await storage.sign(scope.org.id, "GET", keys.workspace(scope.org.id, scope.workspace.id, path), 900);
+		const url = await storage.sign({ orgId: scope.org.id, workspaceId: scope.workspace.id }, "GET", keys.workspace(scope.org.id, scope.workspace.id, path), 900);
 		return c.json({ url, lastSyncedAt: scope.workspace.lastSyncedAt?.toISOString() ?? null }, 200);
 	});
 
