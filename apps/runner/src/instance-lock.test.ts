@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acquireInstanceLock, lockPath, readRuntimeStatus, releaseInstanceLock, runningInstance, runtimeStatusPath, writeRuntimeStatus } from "./instance-lock.ts";
+import { acquireInstanceLock, lockPath, otherInstance, readRuntimeStatus, releaseInstanceLock, runningInstance, runtimeStatusPath, writeRuntimeStatus } from "./instance-lock.ts";
 
 const dirs: string[] = [];
 const fresh = () => {
@@ -47,6 +47,25 @@ describe("one runner per data directory", () => {
 		writeFileSync(lockPath(dir), "not a pid\n");
 		expect(acquireInstanceLock(dir)).toBeNull();
 	});
+
+	test("a lock whose pid is alive again as another process (a restarted container's pid 1) is taken over", () => {
+		const dir = fresh();
+		const other = Bun.spawn(["sleep", "30"]);
+		try {
+			// Same live pid, but a start time that is not its own: the runner that wrote it is gone.
+			writeFileSync(lockPath(dir), `${other.pid} 1\n`);
+			if (process.platform === "linux") expect(acquireInstanceLock(dir)).toBeNull();
+		} finally {
+			other.kill();
+		}
+	});
+
+	test("a lock naming this very process is not another runner", () => {
+		const dir = fresh();
+		writeFileSync(lockPath(dir), `${process.pid}\n`);
+		expect(otherInstance(dir)).toBeNull();
+		expect(runningInstance(dir)).toBe(process.pid);
+	});
 });
 
 describe("starting a runner where one already runs", () => {
@@ -69,7 +88,7 @@ describe("starting a runner where one already runs", () => {
 			const proc = Bun.spawn(["bun", cli, "runner", "start"], { env, stdout: "pipe", stderr: "pipe" });
 			const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
 			expect(code).toBe(0);
-			expect(out).toContain(`already running on this machine (pid ${holder.pid}, the background service, systemd)`);
+			expect(out).toContain(`already running on this data directory (pid ${holder.pid}, the background service, systemd)`);
 			expect(out).toContain("yard runner service stop");
 			expect(out).toContain("connected to https://api.example as rnr_x");
 			// It left the other one's lock alone.

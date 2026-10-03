@@ -6,7 +6,7 @@ import { ensureBoxImage } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { directToolsDir, isRoot, loadConfig, type RunnerConfig } from "./config.ts";
 import { hostExec } from "./exec.ts";
-import { acquireInstanceLock, clearRuntimeStatus, readRuntimeStatus, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
+import { acquireInstanceLock, clearRuntimeStatus, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { hosterCommand } from "./cli/hoster.ts";
@@ -321,7 +321,7 @@ const linkLine = (status: RuntimeStatus) => (status.connected ? `connected to ${
 
 /** What `start` and `up` say instead of starting a second runner. */
 function alreadyRunning(holder: number, service: ServiceManager | null, status: RuntimeStatus | null): void {
-	say(`A runner is already running on this machine (pid ${holder}, ${service ? `the background service, ${service}` : "started in a terminal"}). Not starting a second one.`);
+	say(`A runner is already running on this data directory (pid ${holder}, ${service ? `the background service, ${service}` : "started in a terminal"}). Not starting a second one.`);
 	if (status) say(`  link:    ${linkLine(status)}`);
 	if (service) {
 		say("  status:  yard runner service status");
@@ -581,7 +581,7 @@ async function serviceControlCommand(config: RunnerConfig, action: ServiceAction
 		return 1;
 	}
 	const before = await serviceState(hostExec, t);
-	const holder = runningInstance(config.dataDir);
+	const holder = otherInstance(config.dataDir);
 	if (action === "start" && before.running) {
 		say(`the background service is already running (pid ${before.pid}). Restart it with: yard runner service restart`);
 		return 0;
@@ -777,11 +777,11 @@ async function main(): Promise<number> {
 				return 1;
 			}
 			const current = loadConfig();
-			const running = runningInstance(current.dataDir);
+			const running = otherInstance(current.dataDir);
 			if (running !== null) {
 				// Its handshake would be refused while the running one holds the link on this token, and a new token would not reach it.
 				if (token === current.token && apiUrl === current.apiUrl) say(`already enrolled with this token, and running (pid ${running}).`);
-				else fail(`a runner is running on this machine (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --api <url> --token <token> --service`);
+				else fail(`a runner is running on this data directory (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --api <url> --token <token> --service`);
 				return token === current.token && apiUrl === current.apiUrl ? 0 : 1;
 			}
 			if (!(await enroll(current, apiUrl, token))) return 1;
@@ -796,7 +796,7 @@ async function main(): Promise<number> {
 				return 1;
 			}
 			const before = loadConfig();
-			const holder = runningInstance(before.dataDir);
+			const holder = otherInstance(before.dataDir);
 			/** Set when the background service was stopped here to move it to new settings; it is started again if those fail. */
 			let stoppedService = false;
 			const changes = (!!apiUrl && apiUrl !== before.apiUrl) || (!!token && token !== before.token);
@@ -817,7 +817,7 @@ async function main(): Promise<number> {
 						fail(err instanceof Error ? err.message : String(err));
 						return 1;
 					}
-					if (!(await waitFor(() => runningInstance(before.dataDir) === null, 20_000))) {
+					if (!(await waitFor(() => otherInstance(before.dataDir) === null, 20_000))) {
 						fail(`the service did not stop (pid ${holder}). Look at: yard runner service status`);
 						return 1;
 					}
