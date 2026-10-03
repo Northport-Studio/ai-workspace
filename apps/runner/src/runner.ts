@@ -37,7 +37,7 @@ import { fetchPreview } from "./preview.ts";
 import { boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { type ApiChannel, RpcError, RpcRegistry } from "./rpc.ts";
-import { stateFile } from "./state.ts";
+import { type StateFile, stateFile } from "./state.ts";
 import { SyncEngine } from "./sync/engine.ts";
 import { sweepDirectory } from "./trash.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
@@ -65,6 +65,8 @@ export class Runner {
 	readonly gitOps: GitOps;
 	readonly ptys = new PtyRegistry();
 	readonly sync: SyncEngine;
+	/** Workspaces whose home was recreated empty while a bucket copy exists; their sync waits for `workspace.restore`. */
+	private readonly recovery: StateFile<{ held: Record<string, string> }>;
 	readonly docs: DocStore;
 	readonly conflicts: ConflictStore;
 	readonly turns: TurnRunner;
@@ -99,10 +101,13 @@ export class Runner {
 		this.boxes = new BoxManager(config, this.driver);
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
 		const bundled = stateFile(dirs.state, "bundles", { heads: {} as Record<string, string> });
+		this.recovery = stateFile(dirs.state, "recovery", { held: {} as Record<string, string> });
 		this.git = new Git(this.driver);
 		this.gitOps = new GitOps(this.git);
 		this.sync = new SyncEngine({
 			stateDir: dirs.state,
+			held: (workspaceId) => !!this.recovery.get().held[workspaceId],
+			homeMissing: (workspaceId) => this.api.emit("workspace.homeMissing", { workspaceId }),
 			sign: (workspaceId, items) => this.api.call("storage.sign", { workspaceId, items }),
 			bundle: async (account) => {
 				const spec = await this.boxes.ensure(this.boxes.spec(account, null));
@@ -149,6 +154,10 @@ export class Runner {
 			emitDirty: (ref, changes, blocks) => this.api.emit("canvas.dirty", { ...ref, changes, blocks }),
 			emitHistory: (ref, head) => this.api.emit("history.changed", { ...ref, head }),
 			touched: (account) => this.sync.schedule(account),
+			// Only the workspace's own home: a project directory vanishing is a different problem.
+			rootGone: (ref) => {
+				if (!ref.container) this.api.emit("workspace.homeMissing", { workspaceId: ref.workspaceId });
+			},
 			conflict: (ref, account, input) =>
 				void this.conflicts
 					.create({
@@ -508,7 +517,7 @@ export class Runner {
 			const account = this.account(p.workspaceId);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
 			await this.docs.closeWorkspace(p.workspaceId);
-			return restoreWorkspace(
+			const restored = await restoreWorkspace(
 				{
 					sign: (workspaceId, items) => this.api.call("storage.sign", { workspaceId, items }),
 					chown: (path, a) => this.accounts.chownTree(path, a),
@@ -518,6 +527,9 @@ export class Runner {
 				account,
 				spec,
 			);
+			// Refilled from the bucket: syncing may resume.
+			if (this.recovery.get().held[p.workspaceId]) this.recovery.update((s) => void delete s.held[p.workspaceId]);
+			return restored;
 		});
 		r.method("workspace.unarchive", async (p) => {
 			const account = await this.accounts.ensureWorkspace({ workspaceId: p.workspaceId, orgId: p.orgId });
@@ -539,6 +551,30 @@ export class Runner {
 			// The account may have a new uid now; the files follow it.
 			this.accounts.chownTree(account.home, account);
 			return { restored: true };
+		});
+		r.method("workspace.recover", async (p) => {
+			const account = this.account(p.workspaceId);
+			if (existsSync(account.home)) return { source: "present" as const };
+			this.sync.forget(p.workspaceId);
+			await this.docs.closeWorkspace(p.workspaceId);
+			// A box started before the home vanished has a stale bind mount.
+			await this.removeBoxes(p.workspaceId);
+			const provision = () => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, { workspaceId: p.workspaceId, orgId: p.orgId });
+			const dir = paths(this.config).archive;
+			const copies = existsSync(dir) ? readdirSync(dir).filter((name) => new RegExp(`^${account.user}-\\d+$`).test(name)).sort((a, b) => Number(b.split("-").pop()) - Number(a.split("-").pop())) : [];
+			if (copies.length) {
+				renameSync(join(dir, copies[0]!), account.home);
+				this.accounts.chownTree(account.home, account);
+				await provision();
+				log.warn("workspace_home_recovered", { workspaceId: p.workspaceId, from: copies[0] });
+				return { source: "archive" as const };
+			}
+			// Nothing on this machine: a fresh home for the same account. It exists before provisioning, so that guard lets it through.
+			mkdirSync(account.home, { recursive: true });
+			await provision();
+			if (p.backupExpected) this.recovery.update((s) => void (s.held[p.workspaceId] = new Date().toISOString()));
+			log.warn("workspace_home_recreated", { workspaceId: p.workspaceId, held: p.backupExpected });
+			return { source: "empty" as const };
 		});
 		r.method("workspace.archive", async (p) => {
 			const account = this.account(p.workspaceId);

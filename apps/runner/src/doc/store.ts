@@ -37,6 +37,8 @@ export interface DocStoreDeps {
 	conflict?(ref: DocRef, account: WorkspaceAccount, input: { path: string; blockId: string | null; base: string; ours: string; theirs: string; author: GitAuthor }): void;
 	/** Files changed on disk: schedule a bucket sync. */
 	touched(account: WorkspaceAccount): void;
+	/** A canvas directory vanished (see `evict`); the API can bring the workspace back. */
+	rootGone?(ref: DocRef): void;
 	timings?: { materializeMs?: number; autosaveMs?: number; pollMs?: number };
 }
 
@@ -135,6 +137,7 @@ export class DocStore {
 		log.error("doc_root_gone", { doc: entry.id, dir: entry.dir, blocks: readBlocks(entry.doc).length });
 		this.close(entry);
 		this.docs.delete(this.key(entry.ref));
+		this.deps.rootGone?.(entry.ref);
 	}
 
 	/** The document for `ref`, loading it from saved state or from the files on first use. */

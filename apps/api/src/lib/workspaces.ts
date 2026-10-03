@@ -148,10 +148,53 @@ export class Workspaces {
 			if (updated) this.announce(updated);
 			void account;
 		} catch (err) {
+			// The runner still has the account but not its files: bring them back instead of reporting an error.
+			if ((err as { code?: string }).code === "home_missing") return this.recoverHome(row);
 			const message = err instanceof Error ? err.message : String(err);
 			const updated = await this.set(row.id, { status: "error", error: message.slice(0, 300) });
 			if (updated) this.announce(updated);
 			console.error(JSON.stringify({ tag: "workspace_provision_failed", workspaceId: row.id, error: message }));
+		}
+	}
+
+	private readonly recovering = new Map<string, Promise<void>>();
+
+	/** A workspace's home vanished on its runner. Brought back from the runner's archive, else from storage, else empty; the canvas returns from the live replica either way. */
+	async recoverHome(row: WorkspaceRow): Promise<void> {
+		const running = this.recovering.get(row.id);
+		if (running) return running;
+		const run = this.doRecoverHome(row).finally(() => this.recovering.delete(row.id));
+		this.recovering.set(row.id, run);
+		return run;
+	}
+
+	private async doRecoverHome(row: WorkspaceRow): Promise<void> {
+		const { links, storage, rooms } = this.deps;
+		const runnerId = row.runnerId;
+		if (!runnerId || !links.isOnline(runnerId)) return;
+		try {
+			const backupExpected = !!(await storage.resolve({ orgId: row.orgId, workspaceId: row.id })) && !!row.lastSyncedAt;
+			const { source } = await links.call(runnerId, "workspace.recover", { workspaceId: row.id, orgId: row.orgId, backupExpected }, { timeoutMs: 10 * 60_000 });
+			if (source === "present") return;
+			let notice: string;
+			if (source === "archive") {
+				notice = "Its files went missing on the runner and were brought back from the runner's archive.";
+			} else if (backupExpected) {
+				await links.call(runnerId, "workspace.restore", { workspaceId: row.id }, { timeoutMs: 15 * 60_000 });
+				notice = `Its files went missing on the runner and were restored from storage (last synced ${row.lastSyncedAt!.toISOString()}). Repositories need to be synced again.`;
+			} else {
+				notice = "Its files went missing on the runner and no copy was found, so it was started again empty. The canvas was kept.";
+			}
+			// The runner's canvas is rebuilt from files; the live replica replaces it where it came back empty.
+			await rooms.resync(runnerId);
+			const updated = await this.set(row.id, { status: "ready", error: notice.slice(0, 300) });
+			if (updated) this.announce(updated);
+		} catch (err) {
+			// An older runner has no `workspace.recover`: the workspace stays as it was, with the reason.
+			const message = (err as { code?: string }).code === "unknown_method" ? "The runner is too old to recover missing files; update it." : err instanceof Error ? err.message : String(err);
+			const updated = await this.set(row.id, { status: "error", error: `Recovering its files failed: ${message}`.slice(0, 300) });
+			if (updated) this.announce(updated);
+			console.error(JSON.stringify({ tag: "workspace_recover_failed", workspaceId: row.id, error: message }));
 		}
 	}
 
@@ -416,6 +459,11 @@ export class Workspaces {
 		links.on("git.changed", async (runnerId, p) => {
 			if (await this.hostedBy(runnerId, p.workspaceId)) broker.publish(`ws:${p.workspaceId}`, "git.changed", p);
 		});
+		links.on("workspace.homeMissing", async (runnerId, p) => {
+			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
+			const [row] = await db.select().from(workspace).where(eq(workspace.id, p.workspaceId));
+			if (row && row.status === "ready") void this.recoverHome(row);
+		});
 		links.on("sync.done", async (runnerId, p) => {
 			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
 			await db.update(workspace).set({ lastSyncedAt: new Date(p.at) }).where(eq(workspace.id, p.workspaceId));
@@ -436,6 +484,13 @@ export class Workspaces {
 			const restorePoints = await this.snapshotBeforePending(runnerId, hosted.map((w) => w.id));
 			await rooms.resync(runnerId);
 			await this.deliverPending(runnerId, restorePoints);
+			// A home that vanished while the runner was away (or before it noticed) is brought back.
+			for (const w of hosted.filter((h) => h.status === "ready")) {
+				const status = await links.call(runnerId, "workspace.status", { workspaceId: w.id }).catch(() => null);
+				if (!status?.homeMissing) continue;
+				const [row] = await db.select().from(workspace).where(eq(workspace.id, w.id));
+				if (row) void this.recoverHome(row);
+			}
 			// Workspaces whose provisioning was cut short by a disconnect get another go.
 			for (const w of hosted.filter((h) => h.status === "provisioning")) {
 				const [row] = await db.select().from(workspace).where(eq(workspace.id, w.id));
