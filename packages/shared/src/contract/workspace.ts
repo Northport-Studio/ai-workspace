@@ -33,6 +33,12 @@ export const Workspace = z
 		defaultEffort: z.string().nullable(),
 		useGpu: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
+		/** A project's finished spec is worked on at once, without anyone pressing Work. */
+		autoApproveSpec: z.boolean(),
+		/** When a project's agent finishes a turn, its worktree branches are pushed as the person whose turn it was. */
+		autoPush: z.boolean(),
+		/** After that push, pull requests are opened for the branches that have none. Only with `autoPush`. */
+		autoOpenPr: z.boolean(),
 		limits: WorkspaceLimits,
 		historyRemote: z.string().nullable(),
 		blockCount: z.number().int(),
@@ -75,6 +81,10 @@ export const UpdateWorkspaceBody = z
 		defaultEffort: z.string().max(20).nullable(),
 		useGpu: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
+		autoApproveSpec: z.boolean(),
+		autoPush: z.boolean(),
+		/** Needs `autoPush`: turning this on turns that on, and turning that off turns this off. */
+		autoOpenPr: z.boolean(),
 		limits: WorkspaceLimits,
 		/** Push every canvas commit of this workspace to this https git remote; null turns it off. */
 		historyRemote: z.string().trim().max(300).nullable(),
@@ -136,7 +146,8 @@ export const UploadTicket = z
 export const UploadResult = z.object({ path: z.string(), size: z.number() }).meta({ id: "UploadResult" });
 
 export const Terminal = z.object({ id: z.string(), container: z.string().nullable(), title: z.string() }).meta({ id: "Terminal" });
-export const CreateTerminalBody = z.object({ container: z.string().optional() }).meta({ id: "CreateTerminalBody" });
+/** `new` opens another terminal next to the ones already open there, instead of answering with the open one. */
+export const CreateTerminalBody = z.object({ container: z.string().optional(), new: z.boolean().optional() }).meta({ id: "CreateTerminalBody" });
 
 const BoxUsage = z.object({
 	/** Project slug; null for the workspace's own container. */

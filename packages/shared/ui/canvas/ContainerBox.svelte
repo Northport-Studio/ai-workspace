@@ -31,7 +31,7 @@
 		status: ContainerBoxStatus;
 		/** Agent activity line; shown with a violet dot while an agent runs. */
 		agentText?: string;
-		/** What the agent is doing: with the status it decides the pill (WORKING only while it runs; NEEDS INPUT, ERROR, STOPPED otherwise). */
+		/** What the agent is doing: with the status it decides the pill (WORKING only while it runs, a done project's agent at it again included; NEEDS INPUT, ERROR, STOPPED otherwise). */
 		agentState: ContainerAgentState;
 		/** The project skips the spec: it reads SETTING UP while it is created. */
 		direct?: boolean;

@@ -97,7 +97,7 @@
 		socket: hub,
 		fileUrl: (path, container) => session!.fileUrl(path, container),
 		toast: (text, tone) => void toasts.show(text, tone),
-		openTerminal: (container) => session?.openTerminal(container),
+		openTerminal: () => session?.openTerminal(),
 		openGit: () => session?.openGit(),
 		openConflict: (id) => session?.openConflict(id),
 		setView: (view) => session?.setView(view),

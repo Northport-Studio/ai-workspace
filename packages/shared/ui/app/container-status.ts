@@ -17,11 +17,12 @@ const STAGE: Record<ContainerStatus, number> = { creating: 0, draft: 1, ready: 2
  * the sidebar row, the toolbar, the canvas card and Settings → Projects all read it, so they agree with the chat.
  * An in-progress label (WRITING SPEC, WORKING) is only given while a turn can still move: a turn that failed reads
  * ERROR, one that stopped short reads STOPPED. `direct`: the project skips the spec, so while it is created it is being set up.
+ * A done project whose agent is at work again reads WORKING (it stays at the Done stage, which it falls back to).
  */
 export function containerStatusInfo(status: ContainerStatus, options: { direct?: boolean; agentState: ContainerAgentState }): ContainerStatusInfo {
 	const { direct = false, agentState } = options;
 	const stageIndex = STAGE[status];
-	if (status === "done") return { kind: "done", label: "DONE", tone: "green", stageIndex };
+	if (status === "done") return agentState === "running" ? { kind: "working", label: "WORKING", tone: "accent", stageIndex } : { kind: "done", label: "DONE", tone: "green", stageIndex };
 	if (agentState === "awaiting_input") return { kind: "needs_input", label: "NEEDS INPUT", tone: "amber", stageIndex };
 	if (status === "creating") {
 		if (agentState === "error") return { kind: "setup_failed", label: "SETUP FAILED", tone: "red", stageIndex };

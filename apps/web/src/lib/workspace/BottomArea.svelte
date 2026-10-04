@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { BottomPanel, GitPanelRow, ResizeHandle, TerminalFrame } from "@yard/shared/ui";
+	import { BottomPanel, GitPanelRow, Icon, ResizeHandle, TerminalFrame } from "@yard/shared/ui";
 	import type { PanelKind } from "#lib/state/layout.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { TerminalList } from "#lib/terminal/list.svelte.ts";
 	import Terminal from "#lib/terminal/Terminal.svelte";
 
 	interface Props {
@@ -13,9 +14,23 @@
 
 	const layout = $derived(session.layout);
 	const workspace = $derived(session.workspace!);
-	// The workspace's own shell, then one per container that has a directory to open a shell in.
-	const terminals = $derived<(string | null)[]>([null, ...session.containers.filter((container) => container.status !== "creating").map((container) => container.slug)]);
-	const terminal = $derived(terminals.includes(session.terminalTab) ? session.terminalTab : null);
+	const workspaceId = $derived(workspace.id);
+	// The terminals are those of what is open: the project on its page, the workspace everywhere else.
+	const project = $derived(session.openContainerDto);
+	const place = $derived(project?.slug ?? null);
+	const settingUp = $derived(project?.status === "creating");
+	const list = $derived(new TerminalList(workspaceId, place));
+	const current = $derived(list.current);
+
+	$effect(() => {
+		if (panel === "terminal" && session.runnerOnline && !settingUp) void list.load();
+	});
+
+	async function addTerminal() {
+		const error = await list.add();
+		if (error) session.toast(error, "error");
+	}
+
 	// One row per worktree a container works in.
 	const worktrees = $derived(session.containers.flatMap((container) => container.repos.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved).map((repo) => ({ container, repo }))));
 
@@ -44,19 +59,31 @@
 		{#snippet tabs()}
 			<div role="tablist" aria-label={panel === "terminal" ? "Terminals" : "Git"} class="flex min-w-0 items-center gap-[2px] overflow-x-auto">
 				{#if panel === "terminal"}
-					{#each terminals as tab (tab ?? "")}
-						{@const active = terminal === tab}
-						<button type="button" role="tab" aria-selected={active} class={[TAB, active ? "bg-hover-2 text-fg" : "bg-transparent text-fg-4 hover:text-fg"]} onclick={() => (session.terminalTab = tab)}>{tab ?? "workspace"}</button>
+					{#each list.tabs as tab (tab.key)}
+						{@const active = current?.key === tab.key}
+						<span class={["flex flex-none items-center rounded-[6px] transition-colors duration-100", active ? "bg-hover-2 text-fg" : "text-fg-4 hover:text-fg"]}>
+							<button type="button" role="tab" aria-selected={active} class={[TAB, "bg-transparent text-inherit", list.tabs.length > 1 && "pr-[4px]"]} onclick={() => (list.active = tab.key)}>{tab.title}</button>
+							{#if list.tabs.length > 1}
+								<button type="button" aria-label="Close {tab.title}" title="Close terminal" class="grid size-[18px] flex-none place-items-center rounded-[4px] border-none bg-transparent text-inherit opacity-60 hover:opacity-100 mr-[3px]" onclick={() => void list.close(tab.key)}><Icon name="close" size={9} /></button>
+							{/if}
+						</span>
 					{/each}
+					<button type="button" aria-label="New terminal" title="New terminal" disabled={list.adding || settingUp || !session.runnerOnline} class="grid size-[22px] flex-none place-items-center rounded-[6px] border-none bg-transparent text-fg-4 transition-colors duration-100 hover:text-fg disabled:opacity-50" onclick={() => void addTerminal()}><Icon name="plus" size={11} /></button>
 				{:else}
 					<button type="button" role="tab" aria-selected="true" class={[TAB, "bg-hover-2 text-fg"]}>Worktrees</button>
 				{/if}
 			</div>
 		{/snippet}
 		{#if panel === "terminal"}
-			{#if session.runnerOnline}
-				{#key terminal}
-					<Terminal workspaceId={workspace.id} container={terminal} active />
+			{#if settingUp}
+				<TerminalFrame message="This project is still being set up. Its terminal opens when it is ready." />
+			{:else if session.runnerOnline}
+				<!-- Keyed on the tab, not its terminal: a shell that is replaced keeps its tab. -->
+				{#key current?.key}
+					{#if current}
+						{@const key = current.key}
+						<Terminal {workspaceId} container={place} terminalId={() => list.idFor(key)} active />
+					{/if}
 				{/key}
 			{:else}
 				<TerminalFrame message="Runner offline. The terminal comes back when it reconnects." />

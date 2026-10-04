@@ -43,11 +43,13 @@
 		offline?: boolean;
 		/** How much is read of a text file, for the "truncated" line, e.g. `64 KB`. */
 		limit?: string;
+		/** A block's text scrolls instead of being cut off with a fade (a repository file, shown whole). */
+		scroll?: boolean;
 		/** "Try again" after a failed read. */
 		onretry?: () => void;
 	}
 
-	let { kind, name, mode = "block", src, text, fill = false, offline = false, limit = "64 KB", onretry }: Props = $props();
+	let { kind, name, mode = "block", src, text, fill = false, offline = false, limit = "64 KB", scroll = false, onretry }: Props = $props();
 
 	const full = $derived(mode === "full");
 	const textual = $derived(kind === "markdown" || kind === "text" || kind === "code");
@@ -116,7 +118,7 @@
 		{:else if text.status === "error"}
 			{@render message(reason, true)}
 		{:else}
-			<div class={cx("min-h-0 flex-1", full ? "overflow-auto overscroll-contain" : "overflow-hidden")} data-file-preview-body>
+			<div class={cx("min-h-0 flex-1", full || scroll ? "overflow-auto overscroll-contain" : "overflow-hidden")} data-file-preview-body>
 				{#if kind === "markdown"}
 					<div class={cx("file-md break-words text-fg-2", full ? "mx-auto max-w-[760px] px-[28px] py-[24px] text-[14px] leading-[1.6]" : "px-[11px] py-[9px] text-[11.5px] leading-[1.5]")}>
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- rendered and sanitised by the caller: raw HTML escaped, only workspace images -->
@@ -139,7 +141,7 @@
 					<div class="px-[20px] pb-[16px] font-mono text-[11px] text-fg-5" data-file-preview-truncated>… truncated: only the first {limit} are shown. Download the file for the rest.</div>
 				{/if}
 			</div>
-			{#if !full}
+			{#if !full && !scroll}
 				<!-- Cut off at the bottom of the block: it fades rather than ends mid-line. -->
 				<div class="pointer-events-none absolute inset-x-0 bottom-0 h-[28px] bg-gradient-to-b from-transparent to-bg-deep"></div>
 			{/if}

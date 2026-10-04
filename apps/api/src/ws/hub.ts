@@ -139,7 +139,7 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 				case "ping": {
 					// With the pong: how the runner of each workspace this tab watches is doing, so the page can tell a
 					// slow or silent link from a healthy one before anything is declared offline.
-					const runners: Record<string, { rttMs: number | null; quietMs: number } | null> = {};
+					const runners: Record<string, ReturnType<typeof deps.links.health>> = {};
 					for (const channel of data.channels) {
 						if (!channel.startsWith("ws:")) continue;
 						const workspaceId = channel.slice(3);

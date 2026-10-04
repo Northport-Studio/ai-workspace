@@ -60,6 +60,9 @@ async function closeDialog(page: Page) {
 interface Ws {
 	name: string;
 	deleteWorktreesWhenDone: boolean;
+	autoApproveSpec: boolean;
+	autoPush: boolean;
+	autoOpenPr: boolean;
 	limits: { cpus: number | null; memoryMb: number | null };
 }
 interface Ctr {
@@ -164,6 +167,15 @@ describe("workspace settings", () => {
 			const before = (await workspace()).deleteWorktreesWhenDone;
 			await general.getByRole("switch", { name: "Delete project worktrees when done" }).click();
 			await dialog(alex).getByText("Unsaved changes").waitFor(T);
+			// Automation: pull requests are opened for pushed branches, so that switch brings pushing with it, and pushing off takes it away.
+			const push = general.getByRole("switch", { name: "Push automatically" });
+			const prs = general.getByRole("switch", { name: "Open pull requests automatically" });
+			expect([await push.getAttribute("aria-checked"), await prs.getAttribute("aria-checked")]).toEqual(["false", "false"]);
+			await prs.click();
+			expect([await push.getAttribute("aria-checked"), await prs.getAttribute("aria-checked")]).toEqual(["true", "true"]);
+			await push.click();
+			expect([await push.getAttribute("aria-checked"), await prs.getAttribute("aria-checked")]).toEqual(["false", "false"]);
+			await prs.click();
 			// The draft is kept while another tab shows.
 			const runner = await show(alex, "runner", "Runner");
 			expect(await runner.locator("[data-runner-card]").getAttribute("data-online")).toBe("true");
@@ -179,6 +191,7 @@ describe("workspace settings", () => {
 			await dialog(alex).waitFor({ state: "detached", ...T });
 			expect(search(alex)).toBe("");
 			expect((await workspace()).deleteWorktreesWhenDone).toBe(!before);
+			expect(await workspace()).toMatchObject({ autoApproveSpec: false, autoPush: true, autoOpenPr: true });
 
 			// A member reads the same tabs; nothing in them can be changed, and there is no Archive.
 			const hers = await openAt(hannah, "general");

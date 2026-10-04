@@ -39,6 +39,13 @@ viewer, a member and an admin. A new route without an entry fails the test.
 - GitHub tokens reach a runner for one git command, through that command's
   environment. Agent credentials reach a runner for one turn and are removed
   after it. Neither is written to the workspace.
+- An agent turn and a terminal's shell also get a GitHub token, for
+  `git fetch` and `gh` in the box: the token of the person who sent the
+  message or opened the terminal, else the installation's. It is in that
+  process's environment only (`GH_TOKEN`, `GITHUB_TOKEN`, and
+  `YARD_GIT_TOKEN` answered by `GIT_ASKPASS`), never in a file or in git's
+  config, scrubbed from the runner's log and from what the turn sends to
+  the chat. A shell keeps the token it started with until it exits.
 - Box sessions, for the `yard` command inside a box, are put in an agent
   turn's or a terminal's environment, never in a file. Each one is signed,
   expires (6 h for a turn, 12 h for a terminal) and names one person, one
@@ -141,8 +148,10 @@ origin.
   `frame-ancestors`) is read from its headers by the link preview, in the box.
 - Prompt injection: text on the canvas and in repositories reaches agents.
   An agent can only act inside its box, as the workspace user, on that
-  workspace's files, and cannot push or open pull requests (people do, with
-  their own token, after review). Treat an agent's changes as you would a
+  workspace's files. It is told not to push or open pull requests (people
+  do, from Yard, after review), but its turn carries the GitHub token of
+  the person who started it (decision 19), so what it can reach on GitHub
+  is what that person can. Treat an agent's changes as you would a
   contributor's: review the diff.
 
 ## Known limits

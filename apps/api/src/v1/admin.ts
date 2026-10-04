@@ -186,7 +186,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 			{
 				rows: rows.map((r) => ({
 					key: r.key ?? "",
-					label: r.key ? (labels.get(r.key) ?? r.key) : groupBy === "model" ? "(default model)" : "(unknown)",
+					label: r.key ? (labels.get(r.key) ?? r.key) : groupBy === "model" ? "(not recorded)" : "(unknown)",
 					turns: Number(r.turns),
 					inputTokens: Number(r.inputTokens),
 					outputTokens: Number(r.outputTokens),

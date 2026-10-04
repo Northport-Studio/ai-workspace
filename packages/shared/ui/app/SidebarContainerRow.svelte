@@ -14,7 +14,7 @@
 		status: ContainerStatus;
 		/** The project skips the spec ("Work →"): it reads SETTING UP while it is created. */
 		direct?: boolean;
-		/** What the agent is doing: with the status it decides the label and the dot (running, needs input, stopped with an error). */
+		/** What the agent is doing: with the status it decides the label and the dot (running, needs input, stopped with an error). A done project whose agent is at it again reads WORKING · was done. */
 		agentState: ContainerAgentState;
 		/** Tooltip on the status label: why the agent stopped. */
 		statusTitle?: string;
@@ -40,6 +40,12 @@
 		onclose?: () => void;
 		/** Shows a "⋯" button on the row; the parent hangs the project's menu (close, delete…) off the anchor. */
 		onmenu?: (anchor: HTMLElement) => void;
+		/** The title is being renamed: an input lies over it. Enter or leaving it calls `onrename`, Escape `onrenamecancel`. */
+		renaming?: boolean;
+		onrename?: (title: string) => void;
+		onrenamecancel?: () => void;
+		/** Under the rename field: what does not change, e.g. "The folder and branch keep the name bulk-select". */
+		renameHint?: string;
 		/** The project's id as `data-project-drop`: a block dragged off the canvas onto the row is linked into the project. */
 		dropId?: string;
 		/** A block is being dragged over the row. */
@@ -64,6 +70,10 @@
 		startLabel = "Work",
 		onclose,
 		onmenu,
+		renaming = false,
+		onrename,
+		onrenamecancel,
+		renameHint,
 		dropId,
 		dropActive = false,
 	}: Props = $props();
@@ -75,6 +85,31 @@
 	const total = $derived(progress ? Math.max(0, progress.total) : 0);
 	const done = $derived(progress ? Math.min(total, Math.max(0, progress.done)) : 0);
 	const percent = $derived(total > 0 ? Math.round((done / total) * 100) : 0);
+
+	/** What is typed into the rename field. */
+	let draft = $state("");
+	let cancelled = false;
+	function startRename(input: HTMLInputElement) {
+		draft = title;
+		cancelled = false;
+		input.value = title;
+		input.focus();
+		input.select();
+	}
+	function finishRename() {
+		if (cancelled) return;
+		const next = draft.trim();
+		if (next && next !== title) onrename?.(next);
+		else onrenamecancel?.();
+	}
+	function renameKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+		event.stopPropagation();
+		if (event.key === "Enter") event.currentTarget.blur();
+		else if (event.key === "Escape") {
+			cancelled = true;
+			onrenamecancel?.();
+		}
+	}
 
 	interface Action {
 		id: string;
@@ -131,7 +166,8 @@
 			</span>
 		{/if}
 		<span class="flex items-center gap-[8px] whitespace-nowrap font-mono text-[10.5px] text-fg-4">
-			<span class={TONES[info.tone]} title={statusTitle} data-status-label>{needsInput ? "needs input" : info.label}</span>
+			<span class={TONES[info.tone]} title={statusTitle} data-status-label>{info.label}</span>
+			{#if status === "done" && info.kind === "working"}<span class="text-fg-5">was done</span>{/if}
 			{#if total > 0}
 				<span class="min-w-0 truncate text-fg-3" title={`${done} of ${total} tasks done`} data-progress-text>{done}/{total} · {percent}%</span>
 			{/if}
@@ -146,7 +182,22 @@
 			</span>
 		{/if}
 	</button>
-	{#if actions.length > 0}
+	{#if renaming}
+		<!-- Over the title: a button cannot hold an input. -->
+		<div class="absolute inset-x-[7px] top-[5px] z-10 flex flex-col gap-[4px] rounded-[7px] border border-accent/50 bg-surface-2 p-[4px] shadow-lg" data-row-rename>
+			<input
+				aria-label="Project title"
+				maxlength="80"
+				class="w-full min-w-0 rounded-[4px] border-none bg-input px-[6px] py-[4px] text-[12.5px] font-medium text-fg outline-none"
+				oninput={(e) => (draft = e.currentTarget.value)}
+				onblur={finishRename}
+				onkeydown={renameKey}
+				{@attach startRename}
+			/>
+			{#if renameHint}<span class="px-[4px] pb-[2px] text-[10.5px] leading-[1.4] text-fg-4">{renameHint}</span>{/if}
+		</div>
+	{/if}
+	{#if actions.length > 0 && !renaming}
 		<div
 			class="absolute right-[5px] top-[6px] flex items-center gap-px opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
 			data-row-actions

@@ -13,13 +13,15 @@ export interface CachedFile {
 	status: "loading" | "ready" | "error";
 	/** Highlighted markup, one entry per line. */
 	lines: string[];
+	/** The file as it was read, for the views that render it (Markdown, JSON). */
+	text: string;
 	binary: boolean;
 	/** The file was too large to read whole. */
 	truncated: boolean;
 	error: string | null;
 }
 
-const LOADING: CachedFile = { status: "loading", lines: [], binary: false, truncated: false, error: null };
+const LOADING: CachedFile = { status: "loading", lines: [], text: "", binary: false, truncated: false, error: null };
 
 class FileCache {
 	readonly #files = new SvelteMap<string, CachedFile>();
@@ -56,7 +58,7 @@ class FileCache {
 		try {
 			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: workspaceId }, query: { ...rootQuery(root), path } } }));
 			const lines = file.binary ? [] : await highlightLines(file.content, path);
-			this.#files.set(key, { status: "ready", lines, binary: file.binary, truncated: file.truncated, error: null });
+			this.#files.set(key, { status: "ready", lines, text: file.binary ? "" : file.content, binary: file.binary, truncated: file.truncated, error: null });
 		} catch (err) {
 			// A refresh that fails keeps what was on screen.
 			if (!refresh || this.#files.get(key)?.status !== "ready") this.#files.set(key, { ...LOADING, status: "error", error: (err as Error)?.message || "Could not load the file." });
@@ -68,11 +70,23 @@ class FileCache {
 	#watch(workspaceId: string): void {
 		if (this.#watched.has(workspaceId)) return;
 		this.#watched.add(workspaceId);
-		hub.subscribe(`ws:${workspaceId}`, (event) => {
-			if (event.name !== "git.changed") return;
-			const payload = (event.payload ?? {}) as { container?: string | null; repo?: string | null };
-			this.refresh(workspaceId, payload.repo ?? null, payload.container ?? null);
-		});
+		hub.subscribe(
+			`ws:${workspaceId}`,
+			(event) => {
+				if (event.name !== "git.changed") return;
+				const payload = (event.payload ?? {}) as { container?: string | null; repo?: string | null };
+				this.refresh(workspaceId, payload.repo ?? null, payload.container ?? null);
+			},
+			// Back after the socket dropped: what changed meanwhile was never announced to this tab.
+			{ onReady: () => this.#refreshAll(workspaceId) },
+		);
+	}
+
+	/** Loads again every cached file of a workspace, reference clones and projects' checkouts alike. */
+	#refreshAll(workspaceId: string): void {
+		const containers = new Set<string | null>();
+		for (const at of this.#roots.values()) if (at.workspaceId === workspaceId) containers.add(at.root.scope === "worktree" ? (at.root.container ?? null) : null);
+		for (const container of containers) this.refresh(workspaceId, null, container);
 	}
 
 	/**

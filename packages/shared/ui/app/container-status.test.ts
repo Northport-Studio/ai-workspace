@@ -39,8 +39,9 @@ describe("containerStatusInfo", () => {
 		for (const agentState of AGENT.filter((state) => state !== "running")) expect(of("ready", agentState)).not.toContain("WORKING");
 	});
 
-	test("a done project reads DONE whatever the agent does", () => {
-		for (const agentState of AGENT) expect(of("done", agentState)).toBe("DONE green");
+	test("a done project reads DONE, or WORKING while an agent is at it again", () => {
+		for (const agentState of AGENT.filter((state) => state !== "running")) expect(of("done", agentState)).toBe("DONE green");
+		expect(containerStatusInfo("done", { agentState: "running" })).toEqual({ kind: "working", label: "WORKING", tone: "accent", stageIndex: 3 });
 	});
 
 	test("the kind names the case and the stage follows the status", () => {

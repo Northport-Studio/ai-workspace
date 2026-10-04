@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-	import { Banner, ChatForkConfirm, ChatTabs, Composer, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
@@ -13,7 +13,9 @@
 	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 	import { homePath } from "#lib/code/roots.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
+	import { auth } from "#lib/state/auth.svelte.ts";
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
+	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 	interface Props {
@@ -41,12 +43,38 @@
 		tabs.ordered.map((entry) => {
 			const owner = entry.owner?.name ?? "Someone";
 			const mine = entry.owner?.id === session.user.id;
-			return { id: entry.id, label: mine ? "You" : owner, owner: mine ? session.user.name : owner, ownerId: entry.owner?.id ?? entry.id, mine, running: entry.status === "running", from: entry.forkedFrom ? (entry.forkedFrom.owner?.name ?? "someone") : null };
+			const running = entry.status === "running";
+			return { id: entry.id, label: mine ? (entry.title ?? "New chat") : owner, title: entry.title, owner: mine ? session.user.name : owner, ownerId: entry.owner?.id ?? entry.id, mine, running, from: entry.forkedFrom ? (entry.forkedFrom.owner?.name ?? "someone") : null, closable: mine && !running };
 		}),
 	);
+
+	// Several chats of one's own: a new tab, closing one, and clearing the conversation shown.
+	/** There is something in the chat shown that clearing would take away. */
+	const clearable = $derived(!!chat && chat.mine && chat.loaded && !chat.running && (chat.messages.length > 0 || chat.queue.length > 0));
+	/** Closing or clearing a chat with a conversation in it is asked first. */
+	let confirming = $state<{ kind: "close" | "clear"; id: string } | null>(null);
+
+	function closeTab(id: string) {
+		const entry = tabs.chats.find((item) => item.id === id);
+		if (entry && entry.messages > 0) confirming = { kind: "close", id };
+		else void tabs.close(id);
+	}
+
+	function clearChat() {
+		if (!chat?.id || !clearable) return;
+		confirming = { kind: "clear", id: chat.id };
+	}
+
+	async function confirmed() {
+		const ask = confirming;
+		if (!ask) return;
+		await (ask.kind === "clear" ? tabs.clear(ask.id) : tabs.close(ask.id));
+		confirming = null;
+	}
 	const me = $derived(session.user.id);
-	/** Pinned blocks are always in the context, whatever is selected. */
+	/** Pinned blocks are always in the context, whatever is selected; with nothing selected on the workspace canvas they are all of it. */
 	const pinnedText = $derived(session.pinned.length ? ` · ${session.pinned.length} pinned` : "");
+	const noneText = $derived(session.pinned.length ? `${session.pinned.length} pinned · select blocks to add` : "nothing selected · select blocks to give context");
 
 	// Which agent messages go to. The sidebar is recreated with the session, so the workspace is fixed for its lifetime.
 	const agent = untrack(() => new AgentChoiceState(session.workspace!.id, () => ({ provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null })));
@@ -69,6 +97,26 @@
 			}),
 	);
 	const canAct = $derived(workspace.role !== "viewer");
+	const org = getOrgState();
+	// A turn that waits in the runner's queue. An organization's or a person's own runner is theirs to load; an
+	// official one is shared, so only an instance admin starts a turn ahead of its queue or changes its limit.
+	const hostKind = $derived(workspace.runner?.kind ?? null);
+	const official = $derived(hostKind === "official" || hostKind === "official-pro");
+	const canStartNow = $derived(canAct && !!hostKind && (!official || !!auth.user?.isAdmin));
+	const limitHref = $derived(
+		!workspace.runner
+			? null
+			: official
+				? auth.user?.isAdmin
+					? `/admin/runners?settings=${workspace.runner.id}`
+					: null
+				: hostKind === "org"
+					? org.isAdmin
+						? `/${session.orgSlug}/runners?settings=${workspace.runner.id}`
+						: null
+					: // Only its owner finds a personal runner in their list; for anyone else the page just opens.
+						`/${session.orgSlug}/runners?settings=${workspace.runner.id}`,
+	);
 	// An agent connected from a card is the one the chat uses, unless the one picked is connected already.
 	$effect(() => {
 		const wanted = actionsState.connecting;
@@ -230,7 +278,9 @@
 			{ name: "model", summary: "Choose the agent and model", run: () => (pickerAnchor = composerButton("model")) },
 			{ name: "attach", summary: "Attach files from this device", run: () => composerButton("attach")?.click() },
 			...(session.canEdit ? [{ name: "spec", args: "<what it should do>", summary: "Start a project from this, with the selection as context", run: () => specFromDraft() }] : []),
-			{ name: "clear", summary: "Empty the message, its attachments and context", run: () => clearComposer() },
+			...(canAct ? [{ name: "new", summary: "Start another chat in a new tab", run: () => void tabs.create() }] : []),
+			...(clearable ? [{ name: "clear", summary: "Clear this conversation: the agent starts fresh", run: () => clearChat() }] : []),
+			{ name: "discard", summary: "Empty the message, its attachments and context", run: () => clearComposer() },
 		];
 	});
 
@@ -272,6 +322,11 @@
 		<span class="text-[12.5px] font-semibold">Chat</span>
 		<span class="min-w-0 truncate rounded-[5px] bg-hover px-[7px] py-[2px] font-mono text-[10.5px] text-fg-3" data-chat-scope>{scope ? `project agent · ${scope.title}` : `workspace agent · ${workspace.name}`}</span>
 		<span class="flex-1"></span>
+		{#if canAct && chat?.mine}
+			<span data-chat-clear>
+				<IconButton label="Clear conversation" size={26} disabled={!clearable || tabs.working} onclick={clearChat}><Icon name="trash" size={13} /></IconButton>
+			</span>
+		{/if}
 		{#if canExport && scopeContainer}
 			{@const target = scopeContainer}
 			<span data-chat-log-button={hasLog ? "show" : "add"}>
@@ -283,8 +338,8 @@
 		<SidebarToggle side="right" label="Hide chat" open onclick={onhide} />
 	</div>
 
-	{#if tabList.length > 1}
-		<ChatTabs tabs={tabList} selected={tabs.selectedId} onselect={(id) => tabs.select(id)} />
+	{#if tabList.length > 1 || (canAct && tabList.length > 0)}
+		<ChatTabs tabs={tabList} selected={tabs.selectedId} busy={tabs.working} onselect={(id) => tabs.select(id)} onclose={canAct ? closeTab : undefined} onnew={canAct ? () => void tabs.create() : undefined} />
 	{/if}
 
 	{#if !chat}
@@ -293,7 +348,7 @@
 		</div>
 	{:else}
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {canStartNow} {limitHref}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}
@@ -321,7 +376,7 @@
 		{#if blocked}
 			<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" role="note" data-chat-blocked>{blocked}</p>
 		{/if}
-		<ContextChips chips={chat.context} emptyText={scope ? `whole project${pinnedText} · select cards to focus` : `whole workspace${pinnedText} · select blocks to focus`} pinned={session.pinned.length} onremove={removeChip} />
+		<ContextChips chips={chat.context} emptyText={scope ? `whole project${pinnedText} · select cards to focus` : noneText} pinned={session.pinned.length} onremove={removeChip} />
 		<Composer
 			value={chat.draft}
 			placeholder={blocked ? "Chat is read-only" : chat.mine ? "Ask about the workspace or the open project…" : `Reply to ${chat.owner?.name ?? "them"}: starts your own chat…`}
@@ -349,6 +404,18 @@
 <svelte:window onfocus={() => actionsState.refresh()} />
 
 <AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />
+
+{#if confirming}
+	<ConfirmDialog
+		title={confirming.kind === "clear" ? "Clear this conversation?" : "Close this chat?"}
+		body={confirming.kind === "clear" ? "The chat starts empty and the agent no longer knows what was said. Files and changes it made stay." : "Its tab goes away, for you and everyone else here. Files and changes the agent made stay."}
+		confirmLabel={confirming.kind === "clear" ? "Clear" : "Close chat"}
+		tone="danger"
+		busy={tabs.working}
+		onconfirm={() => void confirmed()}
+		oncancel={() => (confirming = null)}
+	/>
+{/if}
 
 {#if pickerAnchor}
 	<Popover anchor={pickerAnchor} placement="top-start" width={280} padding={0} label="Agent and model" onclose={() => (pickerAnchor = null)}>

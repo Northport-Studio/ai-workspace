@@ -1,6 +1,7 @@
 import {
 	apiMethods,
 	type ApiMethod,
+	type HostStats,
 	type LinkMessage,
 	type MethodParams,
 	type MethodResult,
@@ -36,6 +37,8 @@ interface Connection {
 	/** When the runner last sent anything, and how long its last ping took to come back. */
 	lastFrameAt: number;
 	rttMs: number | null;
+	/** How busy the runner's machine was at its last pong; null until it says (or from a runner older than 0.8.1). */
+	host: HostStats | null;
 }
 
 interface Pending {
@@ -77,10 +80,13 @@ type ApiHandler<M extends ApiMethod> = (
 
 type EventHandler<E extends RunnerEvent> = (runnerId: string, payload: z.output<(typeof runnerEvents)[E]>) => void | Promise<void>;
 
+/** What git on the runner refuses on purpose: the state of the checkout is in the way, nothing is broken. */
+const GIT_REFUSALS = new Set(["upstream_diverged", "git_operation_in_progress", "uncommitted_changes", "no_upstream", "nothing_to_abort", "detached_head"]);
+
 /** Thrown when a runner cannot be reached or refuses a call; maps to an HTTP status for route handlers. */
 export class RunnerCallError extends RequestError {
 	constructor(code: string, message: string) {
-		super(code === "runner_offline" || code === "runner_elsewhere" ? 409 : code === "timeout" ? 504 : code === "not_found" ? 404 : code === "invalid_path" || code === "invalid_params" ? 400 : 502, code, message);
+		super(code === "runner_offline" || code === "runner_elsewhere" ? 409 : code === "timeout" ? 504 : code === "not_found" ? 404 : code === "invalid_path" || code === "invalid_params" ? 400 : GIT_REFUSALS.has(code) ? 409 : 502, code, message);
 	}
 }
 
@@ -138,23 +144,24 @@ export class LinkRegistry {
 			this.failRunner(runnerId, "superseded");
 			previous.socket.close(4009, "superseded by a newer connection");
 		}
-		this.connections.set(runnerId, { runnerId, socket, ...info, connectedAt: Date.now(), lastFrameAt: Date.now(), rttMs: null });
+		this.connections.set(runnerId, { runnerId, socket, ...info, connectedAt: Date.now(), lastFrameAt: Date.now(), rttMs: null, host: null });
 		if (!previous) for (const l of this.statusListeners) void l(runnerId, true);
 		return { ok: true };
 	}
 
-	/** The runner said something; `rttMs` when it was the answer to a ping. */
-	heard(runnerId: string, socket: RunnerSocket, rttMs?: number): void {
+	/** The runner said something; `rttMs` when it was the answer to a ping, with `host` when it reports its machine. */
+	heard(runnerId: string, socket: RunnerSocket, rttMs?: number, host?: HostStats): void {
 		const conn = this.connections.get(runnerId);
 		if (!conn || conn.socket !== socket) return;
 		conn.lastFrameAt = Date.now();
 		if (rttMs !== undefined) conn.rttMs = rttMs;
+		if (host) conn.host = host;
 	}
 
 	/** How the link to a runner is doing, or null when it is not connected. */
-	health(runnerId: string): { rttMs: number | null; quietMs: number } | null {
+	health(runnerId: string): { rttMs: number | null; quietMs: number; host: HostStats | null } | null {
 		const conn = this.connections.get(runnerId);
-		return conn ? { rttMs: conn.rttMs, quietMs: Date.now() - conn.lastFrameAt } : null;
+		return conn ? { rttMs: conn.rttMs, quietMs: Date.now() - conn.lastFrameAt, host: conn.host } : null;
 	}
 
 	/** Drops a runner's connection (it was deleted, or its token revoked). */

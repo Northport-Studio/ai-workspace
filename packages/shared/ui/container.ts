@@ -7,6 +7,9 @@ export { default as SpecActionBar, type SpecActionState, type SpecDoneAction } f
 export { default as PaperFileTree, type PaperFileNode } from "./container/PaperFileTree.svelte";
 export { default as FilePathBar } from "./container/FilePathBar.svelte";
 export { default as GitCard, type GitCardCommit, type GitCardPr } from "./container/GitCard.svelte";
+export { default as GitActionBar, type GitBarBusy, type GitBarMergeable, type GitBarPr } from "./container/GitActionBar.svelte";
+export { default as ConflictCard } from "./container/ConflictCard.svelte";
+export { default as GitOperationDialog } from "./container/GitOperationDialog.svelte";
 export { default as DiffLines, type DiffLine } from "./container/DiffLines.svelte";
 export { default as DiffFileCard, type DiffFileStatus } from "./container/DiffFileCard.svelte";
 export { default as CommitList, type CommitListItem } from "./container/CommitList.svelte";

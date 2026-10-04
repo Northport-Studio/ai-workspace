@@ -5,6 +5,7 @@ import { log, redact } from "../log.ts";
 import { newParseState } from "./adapter.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { TurnCredentials } from "./creds.ts";
+import { gitToolingEnv } from "../git/tooling-env.ts";
 import type { ReturnResult } from "./returns.ts";
 
 export interface TurnDeps {
@@ -23,6 +24,9 @@ export interface TurnDeps {
 /** CLIs refresh their tokens as they start; a look every couple of seconds catches that long before the turn ends. */
 const CREDENTIALS_CHECK_MS = 2_000;
 
+/** Exit 137 is SIGKILL: nearly always the box hitting its memory limit, or the box being stopped under the agent. */
+const KILLED_MESSAGE = "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit.";
+
 interface Waiting {
 	start(): void;
 	position(): void;
@@ -36,25 +40,49 @@ interface Waiting {
 export class TurnRunner {
 	private running = 0;
 	private readonly queue: Waiting[] = [];
+	/** How many turns run at once: the runner's own setting until the API sends the one saved for this runner. */
+	private limit: number;
 
-	constructor(private readonly deps: TurnDeps) {}
+	constructor(private readonly deps: TurnDeps) {
+		this.limit = deps.concurrency;
+	}
+
+	get concurrency(): number {
+		return Math.max(1, this.limit);
+	}
+
+	/** Changes how many turns run at once (null: back to the runner's own setting). Turns that now fit start; running ones are never stopped. */
+	setConcurrency(limit: number | null): void {
+		this.limit = limit ?? this.deps.concurrency;
+		this.drain();
+	}
+
+	/** Starts waiting turns while there is room, and tells the rest their new place. */
+	private drain(): void {
+		let started = false;
+		while (this.queue.length && this.running < this.concurrency) {
+			this.running++;
+			this.queue.shift()!.start();
+			started = true;
+		}
+		if (started) for (const waiting of this.queue) waiting.position();
+	}
 
 	private release(): void {
 		this.running--;
-		const next = this.queue.shift();
-		if (next) {
-			this.running++;
-			next.start();
-			for (const waiting of this.queue) waiting.position();
-		}
+		this.drain();
 	}
 
 	/**
 	 * Starts a turn. `emit` receives every event, ending with exactly one
-	 * `done`. Returns the cancel function.
+	 * `done`. Returns the cancel function, and `startNow`, which takes a
+	 * waiting turn out of the queue and runs it over the limit.
 	 */
-	run(spec: BoxSpec, cwd: string, params: AgentTurnParams, emit: (event: AgentEvent) => void): () => void {
+	run(spec: BoxSpec, cwd: string, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(): void; startNow(): void } {
 		const adapter = ADAPTERS[params.provider];
+		// The GitHub token is in the agent's environment: should a command print it, it does not reach the chat.
+		const secret = params.github?.token;
+		const emit = (event: AgentEvent) => send(secret && event.type !== "credentials" ? (JSON.parse(JSON.stringify(event).split(secret).join("[redacted]")) as AgentEvent) : event);
 		let cancelled = false;
 		let kill: (() => void) | null = null;
 		let finished = false;
@@ -67,7 +95,7 @@ export class TurnRunner {
 		if (params.provider === "fake" && !this.deps.enableFake) {
 			emit({ type: "error", message: "The fake agent is not enabled on this runner." });
 			done(1);
-			return () => {};
+			return { cancel: () => {}, startNow: () => {} };
 		}
 
 		const start = async () => {
@@ -118,6 +146,8 @@ export class TurnRunner {
 				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials || params.apiKey ? creds.boxDir : null, apiKey: params.apiKey, toolsDir: this.deps.driver.toolsDir };
 				const env: Record<string, string> = { ...adapter.env(request), YARD_TURN: params.turnId, CI: "1", NO_COLOR: "1" };
 				// The `yard` command in the box acts for this turn's person, in this workspace (and project) only.
+				// GitHub for this turn's `git fetch` and `gh`: the environment of this process, never a file.
+				Object.assign(env, gitToolingEnv(this.deps.driver, params.github));
 				if (params.boxSession) Object.assign(env, { YARD_BOX_SESSION: params.boxSession, YARD_RUN_DIR: this.deps.driver.runPath(spec) });
 				if (params.author) {
 					env.GIT_AUTHOR_NAME = params.author.name;
@@ -174,7 +204,8 @@ export class TurnRunner {
 				await returnCredentials();
 
 				if (code !== 0 && !cancelled && !reportedError) {
-					const message = stderrTail.trim().split("\n").slice(-3).join(" ").slice(0, 400) || `The agent exited with code ${code}.`;
+					const fallback = code === 137 ? KILLED_MESSAGE : `The agent exited with code ${code}.`;
+					const message = stderrTail.trim().split("\n").slice(-3).join(" ").slice(0, 400) || fallback;
 					emit({ type: "error", message, auth: adapter.isAuthError(stderrTail) });
 				}
 				done(cancelled ? 130 : code);
@@ -191,8 +222,11 @@ export class TurnRunner {
 			}
 		};
 
+		// The limit saved for this runner travels with every turn, so a runner that restarted has it again.
+		if (params.concurrency !== undefined) this.setConcurrency(params.concurrency);
+
 		let waiting: Waiting | null = null;
-		if (this.running < Math.max(1, this.deps.concurrency)) {
+		if (this.running < this.concurrency) {
 			this.running++;
 			void start();
 		} else {
@@ -208,7 +242,7 @@ export class TurnRunner {
 			entry.position();
 		}
 
-		return () => {
+		const cancel = () => {
 			if (finished || cancelled) return;
 			cancelled = true;
 			if (waiting) {
@@ -220,5 +254,15 @@ export class TurnRunner {
 			}
 			kill?.();
 		};
+		// Someone chose not to wait: the turn takes a slot beyond the limit, and gives it back like any other when it ends.
+		const startNow = () => {
+			if (!waiting || finished || cancelled) return;
+			const entry = waiting;
+			this.queue.splice(this.queue.indexOf(entry), 1);
+			this.running++;
+			entry.start();
+			for (const other of this.queue) other.position();
+		};
+		return { cancel, startNow };
 	}
 }
