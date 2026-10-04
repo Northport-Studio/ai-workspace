@@ -13,7 +13,7 @@ the visual contract: `docs/design/`.
 | `apps/web` | SvelteKit 3 static SPA, Svelte 5 runes, Tailwind 4. |
 | `packages/shared` | Contract schemas, generated OpenAPI types + client, wire protocols, UI components (`ui/`). |
 | `docker/box` | Image every workspace/container box runs. |
-| `docs/` | Architecture, development, design, roadmap, `todo.md` tracker, decisions. |
+| `docs/` | Architecture, development, design, decisions, and `roadmap.md`: the one list of open work. |
 | `docs/legal/` | Terms of Service and Privacy Policy as Markdown with front matter; the web app renders them at build time (`docs/legal/README.md`). |
 | `docs/public/` | The product docs at `/docs`, Markdown with front matter (`docs/public/README.md`); `/docs/api` is generated from the OpenAPI document. |
 
@@ -145,7 +145,7 @@ the visual contract: `docs/design/`.
   runners must update, and the API degrades with a clear message for them.
   **Major** is a stable release published by hand: never bump it yourself.
   Details: `docs/runner.md` → Versions.
-- Update `docs/todo.md` in the same change as the work it tracks.
+- Update `docs/roadmap.md` in the same change as the work: take out what you finished, add what you found still open.
 - `.context/` is local and not versioned (plans, scratch scripts, a
   reference checkout of Eye of Horus). Never make code or docs depend on it;
   what is worth keeping from Eye of Horus is written up in
@@ -159,7 +159,7 @@ Large changes are often split between several agents in one working tree.
   A file outside yours: re-read it right before editing, make the smallest
   change, and never reformat, rewrite or revert someone else's work.
 - Shared append-only files (`apps/web/src/lib/catalog/targets.ts`, the
-  catalog covers, `docs/todo.md`): append, do not reorder.
+  catalog covers): append, do not reorder.
 - Type errors or failing tests in files another agent is changing are
   theirs: say so in your report instead of fixing them. A real bug you find
   outside your area: write the smallest failing test or exact steps, and
