@@ -399,6 +399,11 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-10-04 — tests in proportion to the step
+
+- **Failing journeys found by `e2e:step` on `ctr/now-implememt-the-apps-h`.** Seven tests in `e2e/spec-flow.test.ts` fail with or without this round's prompt edits ("Work: the plan advances, criteria fill…", the chat log on the canvas, Close project, Delete…, Stop while the agent works, a question while drafting, the runner going offline), and `e2e/frame.test.ts` "the frame's quick ways logged no errors" fails too. They are not caused by the testing guidance; check them against `main` in the pull request's checks.
+- **Agents testing less often.** `AGENTS.md` → Tests and the Yard agent prompt now ask for fast checks per step and one `e2e:changed --quick` before finishing. Watch a few agent sessions to confirm they follow it and that pull requests do not start failing more often in CI.
+
 ### Round of 2026-10-04 — runner data safety, links, logos
 
 - **One data directory, one runner.** On a Linux server with two runners:
