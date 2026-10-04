@@ -651,7 +651,7 @@ describe("containers", () => {
 		// "Update from main" on a conflict leaves the worktree exactly as it was.
 		const before = await git(tree, "rev-parse", "HEAD");
 		expect(await alex.json(`/v1/workspaces/${wsId}/git/fetch?${q}`, { json: {} })).toMatchObject({ aheadBase: 1, behindBase: 1, base: "origin/main", operation: null });
-		expect(await alex.json(`/v1/workspaces/${wsId}/git/conflicts?${q}`)).toEqual({ conflicts: true, files: ["yard-changes.md"], base: "origin/main" });
+		expect(await alex.json<unknown>(`/v1/workspaces/${wsId}/git/conflicts?${q}`)).toEqual({ conflicts: true, files: ["yard-changes.md"], base: "origin/main" });
 		expect(await alex.json(`/v1/workspaces/${wsId}/git/update?${q}`, { json: {} })).toMatchObject({ result: "conflict", files: ["yard-changes.md"] });
 		expect(await git(tree, "rev-parse", "HEAD")).toBe(before);
 		expect(await git(tree, "status", "--porcelain")).toBe("");
