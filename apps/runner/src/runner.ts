@@ -449,7 +449,7 @@ export class Runner {
 
 		r.method("git.status", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
-			return this.gitOps.status(spec, root);
+			return this.gitOps.status(spec, root, p.base);
 		});
 		r.method("git.log", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
@@ -476,7 +476,8 @@ export class Runner {
 		});
 		r.method("git.commit", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR);
+			// A half-done merge is not committed from the Git tab by accident: it is finished or aborted on purpose.
+			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR, { refuseMidOperation: p.root.scope === "worktree" });
 			if (sha) this.committed(account, p.root, sha);
 			return { sha };
 		});
@@ -495,6 +496,34 @@ export class Runner {
 		r.method("git.push", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
 			return { branch: await this.gitOps.push(spec, root, p.auth, p.branch) };
+		});
+		r.method("git.fetch", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			await this.gitOps.fetch(spec, root, { auth: p.auth });
+			this.gitMoved(account, p.root);
+			return { ok: true as const };
+		});
+		r.method("git.pull", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const result = await this.gitOps.pull(spec, root, { auth: p.auth });
+			this.gitMoved(account, p.root);
+			return result;
+		});
+		r.method("git.updateFromBase", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const result = await this.gitOps.updateFromBase(spec, root, p.base, p.author, { auth: p.auth });
+			this.gitMoved(account, p.root);
+			return result;
+		});
+		r.method("git.conflictPreview", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return this.gitOps.conflictPreview(spec, root, p.base);
+		});
+		r.method("git.abort", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const aborted = await this.gitOps.abort(spec, root);
+			this.gitMoved(account, p.root);
+			return { aborted };
 		});
 
 		r.method("doc.load", (p) => this.docs.state(p));
@@ -941,6 +970,12 @@ export class Runner {
 	/** Files changed: tell the API and schedule a bucket sync. */
 	changed(account: WorkspaceAccount, ref: RootRef, relPaths: string[]): void {
 		this.api.emit("fs.changed", { workspaceId: account.workspaceId, container: ref.container ?? null, paths: relPaths });
+		this.sync.schedule(account);
+	}
+
+	/** Refs or the branch of a checkout moved (a fetch, a pull, a merge): what is shown about it is read again. */
+	private gitMoved(account: WorkspaceAccount, ref: RootRef): void {
+		this.api.emit("git.changed", { workspaceId: account.workspaceId, container: ref.container ?? null, repo: ref.repo ?? null });
 		this.sync.schedule(account);
 	}
 
