@@ -373,6 +373,10 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 - [x] 173. A project's read-only checkouts show in the sidebar's Files section (marked **read-only** instead of a branch) and in the Files tab's **Which files** menu, where they open read-only; deleting rows there is refused with a pointer to **Make writable** (`FileState.isReadOnlyCheckout`, `READ_ONLY_CHECKOUT`). Before, a read-only checkout showed nowhere: the project's own tree leaves out nested checkouts and only worktrees were listed as roots.
 - [x] 174. Hand-made checkouts are adopted without waiting for something to refresh the project: opening it by name (`GET …/containers/by-slug/{slug}`, what the project page loads) refreshes it as `GET /containers/{id}` does, and a runner connecting refreshes every open project of its workspaces. A runner too old to scan logs `worktree_scan_unsupported` once instead of failing silently. Test: `apps/runner/src/agents.test.ts` ("a read-only checkout an agent put on a branch by hand…")
 
+## Phase 64 — Notifications stay in the app
+
+- [x] 175. Activity notifications (a project needs input, is done or stopped with an error, comment mentions and answers, file conflicts) are in-app and live only, no longer emailed. `notify()` (`apps/api/src/lib/notify.ts`) emails only when called with `email: true`, which only the runner device-change notice does. Sign-up codes, invites and the admin test email still go by email. Test: `apps/runner/src/agents.test.ts` (no `notify` email after a finished project).
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |
