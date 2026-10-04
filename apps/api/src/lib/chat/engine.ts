@@ -448,10 +448,12 @@ export class ChatEngine {
 			const author = await githubUsers.author(sender);
 			// Another turn of the same account that just started may be refreshing its tokens: this one starts from those.
 			turn.agent = await agents.beginTurn(turn.turnId, sender.id, turn.agent);
+			// `git fetch` and `gh` in the turn: the sender's GitHub, in the process's environment only.
+			const github = await this.deps.repos.boxGithub(ws.orgId, sender.id, ws.id).catch(() => undefined);
 			const stream = await links.openStream(
 				ws.runnerId,
 				"agent.turn",
-				{ workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }) },
+				{ github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }) },
 				{ timeoutMs: 60_000 },
 			);
 			turn.stream = stream;

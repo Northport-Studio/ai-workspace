@@ -420,6 +420,12 @@ export const runnerMethods = {
 
 export type RunnerMethod = keyof typeof runnerMethods;
 
+/**
+ * GitHub access for a process in a box (an agent turn, a terminal's shell): the token of the person it acts for, or
+ * the installation's for reading. It lives in that process's environment and nowhere else.
+ */
+export const BoxGithub = z.object({ token: z.string().min(8).max(4096) });
+
 /** Streams the API opens on a runner. Params are validated; chunks are free-form per stream. */
 export const AgentTurnParams = z.object({
 	workspaceId: z.string(),
@@ -442,6 +448,8 @@ export const AgentTurnParams = z.object({
 	author: GitAuthor.optional(),
 	/** A box session for the `yard` command in the box (`box-cli.ts`): this turn's person, workspace and project. */
 	boxSession: z.string().max(2048).optional(),
+	/** A GitHub token for `git` and `gh` in this turn's process: its environment only, never a file. */
+	github: BoxGithub.optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 
@@ -465,6 +473,8 @@ export const runnerStreams = {
 		host: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
 		/** A box session for the `yard` command in this shell: the person who opened the terminal. */
 		boxSession: z.string().max(2048).optional(),
+		/** A GitHub token for `git` and `gh` in this shell, as of when it starts. */
+		github: BoxGithub.optional(),
 	}),
 	/**
 	 * Moving a workspace between runners without a bucket. `export` packs the

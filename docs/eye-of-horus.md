@@ -26,6 +26,10 @@ has no runtime and all of that moved to the runner (decision 1).
 | Accounts | sessions stored by hash, Argon2id passwords, AES-256-GCM sealing under a master key | email + password, invites by email, passkeys and TOTP |
 | Realtime | a broker on the API, a ref-counted reconnecting browser socket | Yjs documents, presence |
 | Web | diff parsing and highlighting, the Monaco workbench, the xterm bridge, chat composer and message rendering, modal and menu primitives, the screenshot capture harness | Svelte 5 runes, stateless components, tokens only |
+| Git state per worktree | one snapshot per worktree (ahead and behind the base, dirty, unpushed, behind the upstream, the PR with MERGEABLE / CONFLICTING / UNKNOWN), a merge or rebase left half done detected from the git dir, the conflict preview with `git merge-tree`, and one primary action from a fixed ladder | computed on the runner (`GitOps.status`, `containerStatus`); `mergeable` is stored per `container_repo`; the ladder (`git-ladder.ts`) is shared by the Git tab and the project's done bar, and uncommitted work comes before unpushed commits |
+| Git actions | fetch, pull (fast-forward only), abort, a PR merge that refuses unless mergeable | "Update from `<base>`" merges the base and aborts on a conflict; no rebase, no force-push and no diverged dialog; a project's PRs merge all or none |
+| Conflict flow | fetch the base, then a scripted chat message that has the agent merge, read every conflicted file, resolve and commit; the person pushes | `buildConflictPrompt` in `packages/shared/src/chat/`, a short form of the merge-conflict skill in the agent prompt; nothing runs in the background |
+| GitHub in agent turns and terminals | `GH_TOKEN`, `GITHUB_TOKEN` and `GIT_ASKPASS` in the process's environment, nothing on disk (`buildGitToolingEnv`) | set by the runner (`git/tooling-env.ts`); the token is scrubbed from the chat stream; `yard worktree fetch` works without one (decision 19) |
 | Rules | symlink-aware containment, "verify CLI output before writing a parser", headless permission mode | now in AGENTS.md |
 
 What Yard does differently on purpose: the browser calls the API directly

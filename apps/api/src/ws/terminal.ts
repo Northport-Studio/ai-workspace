@@ -15,6 +15,9 @@ interface TerminalData {
 	workspaceId: string;
 	container: string | null;
 	runnerId: string;
+	orgId: string;
+	/** Who opened the terminal: the shell reaches GitHub as them. */
+	openedBy: string;
 	user?: string;
 	host?: string;
 	/** For the `yard` command in the shell: the person who opened the terminal, in its workspace and project. */
@@ -78,6 +81,8 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 				workspaceId: record.workspaceId,
 				container: record.container,
 				runnerId: record.runnerId,
+				orgId: access.workspace.orgId,
+				openedBy: record.userId,
 				user: record.user,
 				host: record.host,
 				boxSession: deps.boxSessions.issue({ userId: record.userId, workspaceId: record.workspaceId, container: record.container, kind: "terminal", ref: record.id, ttlMs: BOX_SESSION_TTL.terminal }),
@@ -93,7 +98,11 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 			if (!set) sockets.set(data.terminalId, (set = new Set()));
 			set.add(ws);
 			try {
+				// `git` and `gh` in the shell reach GitHub as the person who opened the terminal (a shell that is
+				// already running keeps what it started with).
+				const github = await deps.repos.boxGithub(data.orgId, data.openedBy, data.workspaceId).catch(() => undefined);
 				const stream = await deps.links.openStream(data.runnerId, "pty.open", {
+					github,
 					workspaceId: data.workspaceId,
 					container: data.container ?? undefined,
 					terminalId: data.terminalId,

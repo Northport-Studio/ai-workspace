@@ -312,7 +312,7 @@ describe("repositories", () => {
 		expect(log.commits).toEqual([expect.objectContaining({ message: "Selection state", author: "Alex Kim", email: "alex@users.example" })]);
 		expect((await alex.json<{ files: unknown[] }>(`${base}/git/diff-files?${q}&target=${committed.sha}`)).files.length).toBe(1);
 
-		expect(await alex.json<{ pr: unknown; pushed: boolean }>(`${base}/git/pr?${q}`)).toEqual({ pr: null, pushed: false, mergeable: null });
+		expect(await alex.json<{ pr: unknown; pushed: boolean; mergeable: unknown }>(`${base}/git/pr?${q}`)).toEqual({ pr: null, pushed: false, mergeable: null });
 		// Opening a PR before pushing is refused with a useful message.
 		expect((await alex.request(`${base}/git/pr?${q}`, { json: { title: "Bulk select" } })).status).toBe(409);
 

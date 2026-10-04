@@ -134,7 +134,30 @@ When the work is done, the bar under the spec always names the next step:
 These act with the GitHub account of the person who presses them
 (**Account → GitHub**). A button that cannot be used yet says why. With no
 repository or nothing committed, the bar offers **Take files into the
-workspace…** instead; uncommitted changes lead to **Review and commit →**.
+workspace…** instead.
+
+Anything in the way comes first, whatever the state of the pull requests:
+
+- **Finish or abort…** when a merge was left half done in a worktree.
+- **Review and commit →** when a worktree has uncommitted files. The bar
+  names the repository and the number of files and opens its Git tab. This
+  comes before **Merge PRs** even when a pull request is open: files that
+  are not committed are not part of it.
+- **Push changes** when there are commits GitHub does not have yet.
+- **Resolve conflicts** when a pull request conflicts with its base. A card
+  above the bar lists the files, and **Resolve with the agent** has the
+  agent merge the base in, settle each file and commit. You push; GitHub
+  checks the pull request again and **Merge PRs** becomes available.
+- **Checking merge status…** while GitHub has not yet said whether a pull
+  request can be merged. It checks again by itself.
+
+**Merge PRs** merges all of a project's pull requests or none: if one
+conflicts, nothing is merged and the message names it.
+
+If you send the agent a message in a finished project, the project reads
+**WORKING** (in the sidebar, the toolbar and on the canvas) with what the
+agent is doing right now, and the bar under the spec offers **Stop** instead
+of merge and close. When the turn ends it reads **DONE** again.
 
 From a finished project you can also choose **Continue working** or
 **Start a new project…**, which opens Create spec with the same blocks.

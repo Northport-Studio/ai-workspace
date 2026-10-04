@@ -5,6 +5,7 @@ import { log, redact } from "../log.ts";
 import { newParseState } from "./adapter.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { TurnCredentials } from "./creds.ts";
+import { gitToolingEnv } from "../git/tooling-env.ts";
 import type { ReturnResult } from "./returns.ts";
 
 export interface TurnDeps {
@@ -53,8 +54,11 @@ export class TurnRunner {
 	 * Starts a turn. `emit` receives every event, ending with exactly one
 	 * `done`. Returns the cancel function.
 	 */
-	run(spec: BoxSpec, cwd: string, params: AgentTurnParams, emit: (event: AgentEvent) => void): () => void {
+	run(spec: BoxSpec, cwd: string, params: AgentTurnParams, send: (event: AgentEvent) => void): () => void {
 		const adapter = ADAPTERS[params.provider];
+		// The GitHub token is in the agent's environment: should a command print it, it does not reach the chat.
+		const secret = params.github?.token;
+		const emit = (event: AgentEvent) => send(secret && event.type !== "credentials" ? (JSON.parse(JSON.stringify(event).split(secret).join("[redacted]")) as AgentEvent) : event);
 		let cancelled = false;
 		let kill: (() => void) | null = null;
 		let finished = false;
@@ -118,6 +122,8 @@ export class TurnRunner {
 				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials || params.apiKey ? creds.boxDir : null, apiKey: params.apiKey, toolsDir: this.deps.driver.toolsDir };
 				const env: Record<string, string> = { ...adapter.env(request), YARD_TURN: params.turnId, CI: "1", NO_COLOR: "1" };
 				// The `yard` command in the box acts for this turn's person, in this workspace (and project) only.
+				// GitHub for this turn's `git fetch` and `gh`: the environment of this process, never a file.
+				Object.assign(env, gitToolingEnv(this.deps.driver, params.github));
 				if (params.boxSession) Object.assign(env, { YARD_BOX_SESSION: params.boxSession, YARD_RUN_DIR: this.deps.driver.runPath(spec) });
 				if (params.author) {
 					env.GIT_AUTHOR_NAME = params.author.name;

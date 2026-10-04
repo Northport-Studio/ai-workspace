@@ -167,6 +167,26 @@ export class Repos {
 		return { removed, kept };
 	}
 
+	/**
+	 * GitHub access for a process in a workspace's box (an agent turn, a terminal): the person's own token when
+	 * they have connected GitHub, else the installation's for a repository mounted in the workspace (reading only,
+	 * as far as that installation reaches). Handed to the runner with the turn or the shell, never stored there.
+	 */
+	async boxGithub(orgId: string, userId: string, workspaceId: string): Promise<{ token: string } | undefined> {
+		const own = await this.deps.githubUsers.token(userId).catch(() => null);
+		if (own) return { token: own };
+		if (!this.deps.github.configured) return undefined;
+		const mounted = await this.deps.db.select({ fullName: repo.fullName }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, workspaceId));
+		if (mounted.length === 0) return undefined;
+		const installations = await this.deps.db.select().from(githubInstallation).where(eq(githubInstallation.orgId, orgId));
+		for (const { fullName } of mounted) {
+			const match = coveredBy(installations, fullName);
+			const token = match ? await this.deps.github.installationToken(match.installationId).catch(() => null) : null;
+			if (token) return { token };
+		}
+		return undefined;
+	}
+
 	/** Clones or fetches on the runner, in the background, and records how it went. */
 	async sync(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string): Promise<void> {
 		const { db, links, broker } = this.deps;
