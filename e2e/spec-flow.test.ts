@@ -12,7 +12,7 @@ import { boxOf, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } 
  * edited together, a block linked and synced back, the agent working to
  * Done, the branch pushed, reviewed, merged, its chat log put on the canvas
  * on request, and the project closed, reopened and deleted. Then the side
- * paths: Stop, a question, failures, a delete that would lose work, what a
+ * paths: Stop, a question, failures, the runner going offline, a delete that would lose work, what a
  * viewer may do, a project without a repository, and a project started from
  * another project's canvas.
  */
@@ -677,6 +677,55 @@ describe("the other ways a project can go", () => {
 			await until("its row goes", () => row(alex, failing.slug).count(), (n) => n === 0);
 		}),
 		90_000,
+	);
+
+	test(
+		"the runner going offline while the agent works: the chat says so and the row reads ERROR, not WORKING; Resume brings WORKING back",
+		journey("spec-runner-offline", pages, async () => {
+			const created = await createContainer("Offline task", "A task that takes a while, to lose the runner under.");
+			await until("the spec draft", () => containerOf(created.id), (c) => c.status === "draft");
+			await openContainer(alex, created.slug);
+			await specEditor(alex).locator(".paper-doc h1").waitFor(T);
+			await addSpecLine(alex, "@@sleep 20000");
+			await specAction(alex, "Work →").click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='ready'][data-container-agent='running']", T);
+			const mine = row(alex, created.slug);
+			const label = mine.locator("[data-status-label]");
+			const pill = alex.locator("[data-view='container'] [data-status-pill]");
+			expect(await label.innerText()).toBe("WORKING");
+			expect(await pill.innerText()).toBe("WORKING");
+
+			try {
+				await e2e.stack.runner.stop();
+				// Without a reload: the chat has the reason, and the row, the toolbar and the other person's row say the same.
+				const OFFLINE = "The runner went offline while the agent was working.";
+				await alex.locator("[data-sidebar='right'] [data-chat-error='failed']").filter({ hasText: OFFLINE }).waitFor(T);
+				await alex.waitForSelector(`[data-sidebar='left'] [data-container-row='${created.slug}'][data-agent='error']`, T);
+				await until("the row says ERROR", () => mine.innerText(), (text) => text.includes("ERROR") && !text.includes("WORKING"));
+				expect(await label.getAttribute("title")).toBe(OFFLINE);
+				expect(await mine.getByLabel("agent stopped with an error").count()).toBe(1);
+				expect(await mine.getByLabel("agent running").count()).toBe(0);
+				await until("the toolbar says ERROR", () => pill.innerText(), (text) => text === "ERROR");
+				expect(await pill.getAttribute("title")).toBe(OFFLINE);
+				await until("the other person's row says ERROR", () => row(hannah, created.slug).innerText(), (text) => text.includes("ERROR") && !text.includes("WORKING"));
+				const failed = await containerOf(created.id);
+				expect([failed.status, failed.agentState, failed.error]).toEqual(["ready", "error", OFFLINE]);
+			} finally {
+				await e2e.stack.runner.start();
+			}
+
+			// Back online, Resume on the row starts the turn again and the label follows.
+			await until("the runner is back", () => alex.locator("header").getByLabel("online").count(), (n) => n === 1, 30_000);
+			await mine.hover();
+			await mine.getByRole("button", { name: "Resume: Offline task" }).click();
+			await alex.waitForSelector(`[data-sidebar='left'] [data-container-row='${created.slug}'][data-agent='running']`, T);
+			await until("the row says WORKING again", () => label.innerText(), (text) => text === "WORKING");
+			expect(await mine.getByLabel("agent stopped with an error").count()).toBe(0);
+			await until("the toolbar says WORKING again", () => pill.innerText(), (text) => text === "WORKING");
+			await e2e.api("alex", `/v1/containers/${created.id}?force=true`, { method: "DELETE" });
+			await until("its row goes", () => row(alex, created.slug).count(), (n) => n === 0);
+		}),
+		120_000,
 	);
 
 	test(

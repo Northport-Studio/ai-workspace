@@ -1,29 +1,5 @@
 <script lang="ts" module>
-	export type ContainerStatus = "creating" | "draft" | "ready" | "done";
-
-	export interface ContainerStatusInfo {
-		label: string;
-		tone: "accent" | "amber" | "green";
-		/** Position in Explore → Draft → Working → Done (0–3). */
-		stageIndex: number;
-	}
-
-	const STATUS: Record<ContainerStatus, ContainerStatusInfo> = {
-		creating: { label: "WRITING SPEC", tone: "accent", stageIndex: 0 },
-		draft: { label: "DRAFT", tone: "amber", stageIndex: 1 },
-		ready: { label: "WORKING", tone: "accent", stageIndex: 2 },
-		done: { label: "DONE", tone: "green", stageIndex: 3 },
-	};
-
-	/**
-	 * Label, tone and stage for a container status. `direct`: the project skips the spec, so while it is created it is being set up.
-	 * `working`: a done project whose agent is at work again reads WORKING (it stays at the Done stage, which it falls back to).
-	 */
-	export function containerStatusInfo(status: ContainerStatus, direct = false, working = false): ContainerStatusInfo {
-		if (status === "creating" && direct) return { ...STATUS.creating, label: "SETTING UP" };
-		if (status === "done" && working) return { ...STATUS.ready, stageIndex: STATUS.done.stageIndex };
-		return STATUS[status];
-	}
+	export { containerStatusInfo, type ContainerAgentState, type ContainerStatus, type ContainerStatusInfo } from "./container-status.ts";
 </script>
 
 <script lang="ts">
@@ -31,17 +7,17 @@
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
 	import StatusDot from "../StatusDot.svelte";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerStatus } from "./container-status.ts";
 
 	interface Props {
 		title: string;
 		status: ContainerStatus;
 		/** The project skips the spec ("Work →"): it reads SETTING UP while it is created. */
 		direct?: boolean;
-		agentRunning: boolean;
-		/** The work was done and an agent is at it again: the row reads WORKING · was done until the turn ends. */
-		working?: boolean;
-		/** The agent is waiting on the user; replaces the status text. */
-		needsInput?: boolean;
+		/** What the agent is doing: with the status it decides the label and the dot (running, needs input, stopped with an error). A done project whose agent is at it again reads WORKING · was done. */
+		agentState: ContainerAgentState;
+		/** Tooltip on the status label: why the agent stopped. */
+		statusTitle?: string;
 		additions: number;
 		deletions: number;
 		active: boolean;
@@ -80,9 +56,8 @@
 		title,
 		status,
 		direct = false,
-		agentRunning,
-		working = false,
-		needsInput = false,
+		agentState,
+		statusTitle,
 		additions,
 		deletions,
 		active,
@@ -103,8 +78,9 @@
 		dropActive = false,
 	}: Props = $props();
 
-	const info = $derived(containerStatusInfo(status, direct, working));
-	const TONES = { accent: "text-accent-text", amber: "text-amber", green: "text-green" };
+	const info = $derived(containerStatusInfo(status, { direct, agentState }));
+	const needsInput = $derived(info.kind === "needs_input");
+	const TONES = { accent: "text-accent-text", amber: "text-amber", green: "text-green", red: "text-red", muted: "text-fg-3" };
 
 	const total = $derived(progress ? Math.max(0, progress.total) : 0);
 	const done = $derived(progress ? Math.min(total, Math.max(0, progress.done)) : 0);
@@ -167,7 +143,9 @@
 		<span class="flex items-center gap-[7px]">
 			{#if needsInput}
 				<StatusDot tone="amber" size={7} halo label="agent needs input" />
-			{:else if agentRunning}
+			{:else if info.tone === "red"}
+				<StatusDot tone="red" size={7} label="agent stopped with an error" />
+			{:else if agentState === "running"}
 				<StatusDot tone="accent" size={7} halo label="agent running" />
 			{/if}
 			<!-- The title makes room for the actions only while they show. -->
@@ -188,12 +166,8 @@
 			</span>
 		{/if}
 		<span class="flex items-center gap-[8px] whitespace-nowrap font-mono text-[10.5px] text-fg-4">
-			{#if needsInput}
-				<span class="text-amber">NEEDS INPUT</span>
-			{:else}
-				<span class={TONES[info.tone]}>{info.label}</span>
-				{#if working && status === "done"}<span class="text-fg-5">was done</span>{/if}
-			{/if}
+			<span class={TONES[info.tone]} title={statusTitle} data-status-label>{info.label}</span>
+			{#if status === "done" && info.kind === "working"}<span class="text-fg-5">was done</span>{/if}
 			{#if total > 0}
 				<span class="min-w-0 truncate text-fg-3" title={`${done} of ${total} tasks done`} data-progress-text>{done}/{total} · {percent}%</span>
 			{/if}

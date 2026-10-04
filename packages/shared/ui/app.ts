@@ -40,7 +40,7 @@ export { default as RunnerDeviceChange } from "./app/RunnerDeviceChange.svelte";
 export { default as RunnerRow, type RunnerKind } from "./app/RunnerRow.svelte";
 export { default as SavePanel } from "./app/SavePanel.svelte";
 export { default as SidebarClosedRow } from "./app/SidebarClosedRow.svelte";
-export { default as SidebarContainerRow, containerStatusInfo, type ContainerStatus, type ContainerStatusInfo } from "./app/SidebarContainerRow.svelte";
+export { default as SidebarContainerRow, containerStatusInfo, type ContainerAgentState, type ContainerStatus, type ContainerStatusInfo } from "./app/SidebarContainerRow.svelte";
 export { default as SidebarSectionLabel } from "./app/SidebarSectionLabel.svelte";
 export { default as SidebarToggle } from "./app/SidebarToggle.svelte";
 export { default as SidebarWorkspaceRow } from "./app/SidebarWorkspaceRow.svelte";

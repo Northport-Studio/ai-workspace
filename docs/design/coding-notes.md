@@ -8,7 +8,7 @@ Behaviour the prototype encodes, and what the build does with it.
 | --- | --- |
 | Project branch is `ctr/<slug>`; slug is the lowercased title, non-alphanumerics → `-`, max 28 chars | `packages/shared/src/slug.ts`, runner worktree creation |
 | Project title = first sentence of the instructions, max 42 chars | API container creation |
-| Project statuses `creating → draft → ready → done`, shown as WRITING SPEC / DRAFT / WORKING / DONE in the sidebar row (the header shows no stages) | `container.status` enum, `SidebarContainerRow` |
+| Project statuses `creating → draft → ready → done`, shown as WRITING SPEC / DRAFT / WORKING / DONE in the sidebar row (the header shows no stages). The label also follows `agentState`: NEEDS INPUT while the agent asks, ERROR when a run failed, STOPPED when it stopped short, SETUP FAILED when creating failed; WORKING only while the agent runs | `container.status` and `container.agentState`, `containerStatusInfo` (`packages/shared/ui/app/container-status.ts`), read by `SidebarContainerRow`, `ContainerToolbar`, `ContainerBox` and Settings → Projects |
 | Stop returns the project to `draft` | container stage machine |
 | Done bar steps: Push changes → Open PRs → Merge PRs → Delete project | Done flow |
 | Workspace files: `canvas/`, `uploads/`, `contexts/`, `.yard/` | runner filesystem layout |

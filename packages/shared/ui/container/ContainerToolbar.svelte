@@ -6,6 +6,7 @@
 	import type { Snippet } from "svelte";
 	import Badge from "../Badge.svelte";
 	import StatusDot from "../StatusDot.svelte";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerStatusInfo } from "../app/container-status.ts";
 	import { cx } from "../cx.ts";
 
 	interface Props {
@@ -13,10 +14,10 @@
 		status: ContainerToolbarStatus;
 		/** The project skips the spec ("Work →"): it reads SETTING UP while it is created. */
 		direct?: boolean;
-		/** A done project whose agent is at work again: the pill reads WORKING until the turn ends. */
-		working?: boolean;
-		/** The agent is waiting for an answer: replaces the status pill with an amber NEEDS INPUT. */
-		needsInput?: boolean;
+		/** What the agent is doing: with the status it decides the pill (WORKING only while it runs, a done project's agent at it again included; NEEDS INPUT, ERROR, STOPPED otherwise). */
+		agentState: ContainerAgentState;
+		/** Tooltip on the status pill: why the agent stopped. */
+		statusTitle?: string;
 		/** Agent line, e.g. "agent running · step 3/6". Hidden when empty. */
 		agentText?: string;
 		additions: number;
@@ -41,7 +42,7 @@
 		onmenu?: (anchor: HTMLElement) => void;
 	}
 
-	let { title, status, direct = false, working = false, needsInput = false, agentText, additions, deletions, worktrees, onback, ontitle, renaming = false, onrenameend, renameHint, tabs, actions, onmenu }: Props = $props();
+	let { title, status, direct = false, agentState, statusTitle, agentText, additions, deletions, worktrees, onback, ontitle, renaming = false, onrenameend, renameHint, tabs, actions, onmenu }: Props = $props();
 
 	let titleInput = $state<HTMLInputElement | null>(null);
 	let editing = $state(false);
@@ -71,14 +72,14 @@
 		}
 	}
 
-	const STATUS: Record<ContainerToolbarStatus, { label: string; tone: string }> = {
-		creating: { label: "WRITING SPEC", tone: "bg-accent/18 text-accent-text" },
-		draft: { label: "DRAFT", tone: "bg-amber-tint/16 text-amber" },
-		ready: { label: "WORKING", tone: "bg-accent/20 text-accent-text" },
-		done: { label: "DONE", tone: "bg-green-tint/14 text-green" },
+	const info = $derived(containerStatusInfo(status, { direct, agentState }));
+	const TONES: Record<ContainerStatusInfo["tone"], string> = {
+		accent: "bg-accent/18 text-accent-text",
+		amber: "bg-amber-tint/16 text-amber",
+		green: "bg-green-tint/14 text-green",
+		red: "bg-red-tint/14 text-red",
+		muted: "bg-hover text-fg-3",
 	};
-
-	const pill = $derived(needsInput ? { label: "NEEDS INPUT", tone: "bg-amber-tint/16 text-amber" } : status === "creating" && direct ? { ...STATUS.creating, label: "SETTING UP" } : status === "done" && working ? STATUS.ready : STATUS[status]);
 
 	const OUTLINE = "flex-none rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg-2 transition-colors duration-100 hover:bg-white/4 hover:text-fg";
 </script>
@@ -112,7 +113,7 @@
 	{:else}
 		<span class="min-w-0 truncate text-[15px] font-semibold">{title}</span>
 	{/if}
-	<span class={cx("flex-none whitespace-nowrap rounded-full px-[8px] py-[3px] font-mono text-[11px]", pill.tone)}>{pill.label}</span>
+	<span class={cx("flex-none whitespace-nowrap rounded-full px-[8px] py-[3px] font-mono text-[11px]", TONES[info.tone], info.kind === "working" && "bg-accent/20")} title={statusTitle} data-status-pill={info.kind}>{info.label}</span>
 	{#if agentText}
 		<span class="flex items-center gap-[6px] whitespace-nowrap font-mono text-[11px] text-accent-text">
 			<StatusDot tone="accent" size={7} halo />{agentText}

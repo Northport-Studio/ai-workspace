@@ -734,14 +734,15 @@
 	</div>
 </Demo>
 
-<Demo name="ContainerBox" note="a project as a card with what the workspace linked into it (the marketing scene shows one; it is not a canvas block: projects are listed in the sidebar): creating, draft, working (selected), needs input, done, nothing linked" surface="canvas">
+<Demo name="ContainerBox" note="a project as a card with what the workspace linked into it (the marketing scene shows one; it is not a canvas block: projects are listed in the sidebar): creating, draft, working (selected), needs input, stopped with an error, stopped short, setup failed, done, nothing linked" surface="canvas">
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Bulk select in the asset library" status="creating" agentText="agent writing spec" additions={0} deletions={0} worktrees={1} linked={[{ id: "n1", kind: "note", title: "Bulk select in the asset library" }]} specLine="Writing spec.md…" selected={false} />
+		<ContainerBox title="Bulk select in the asset library" status="creating" agentState="running" agentText="agent writing spec" additions={0} deletions={0} worktrees={1} linked={[{ id: "n1", kind: "note", title: "Bulk select in the asset library" }]} specLine="Writing spec.md…" selected={false} />
 	</div>
 	<div class="h-[230px] w-[440px]">
 		<ContainerBox
 			title="Bulk select in the asset library"
 			status="draft"
+			agentState="idle"
 			additions={0}
 			deletions={0}
 			worktrees={2}
@@ -758,6 +759,7 @@
 		<ContainerBox
 			title="Bulk select in the asset library"
 			status="ready"
+			agentState="running"
 			agentText="agent · Selection state + shift-range"
 			additions={52}
 			deletions={7}
@@ -771,13 +773,22 @@
 		/>
 	</div>
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Asset folders with nested permissions and an audit trail" status="ready" needsInput agentText="agent · waiting for an answer" additions={18} deletions={2} worktrees={1} {linked} specLine="spec.md · 1/4 criteria" selected={false} />
+		<ContainerBox title="Asset folders with nested permissions and an audit trail" status="ready" agentState="awaiting_input" agentText="agent · waiting for an answer" additions={18} deletions={2} worktrees={1} {linked} specLine="spec.md · 1/4 criteria" selected={false} />
 	</div>
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Billing banner copy" status="done" additions={24} deletions={9} worktrees={1} {linked} specLine="spec.md · 3/3 criteria" selected={false} />
+		<ContainerBox title="Search index rebuild" status="ready" agentState="error" additions={31} deletions={4} worktrees={1} {linked} specLine="spec.md · 1/5 criteria" selected={false} />
+	</div>
+	<div class="h-[230px] w-[440px]">
+		<ContainerBox title="Thumbnail cache" status="ready" agentState="idle" additions={12} deletions={3} worktrees={1} {linked} specLine="spec.md · 2/6 criteria" selected={false} />
+	</div>
+	<div class="h-[230px] w-[440px]">
+		<ContainerBox title="Fix the footer links" status="creating" direct agentState="error" additions={0} deletions={0} worktrees={1} linked={[]} specLine="no spec" selected={false} />
+	</div>
+	<div class="h-[230px] w-[440px]">
+		<ContainerBox title="Billing banner copy" status="done" agentState="idle" additions={24} deletions={9} worktrees={1} {linked} specLine="spec.md · 3/3 criteria" selected={false} />
 	</div>
 	<div class="h-[200px] w-[440px]">
-		<ContainerBox title="A project that links nothing" status="draft" additions={0} deletions={0} worktrees={1} linked={[]} specLine="spec.md · 0/2 criteria" selected={false} />
+		<ContainerBox title="A project that links nothing" status="draft" agentState="idle" additions={0} deletions={0} worktrees={1} linked={[]} specLine="spec.md · 0/2 criteria" selected={false} />
 	</div>
 </Demo>
 

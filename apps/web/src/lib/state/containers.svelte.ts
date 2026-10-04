@@ -147,8 +147,8 @@ export class ContainersState {
 		return {
 			status: container.status,
 			agentText: agentLine(container),
-			working: container.status === "done" && container.agentState === "running",
-			needsInput: container.agentState === "awaiting_input",
+			agentState: container.agentState,
+			direct: container.flow === "direct",
 			additions: container.additions,
 			deletions: container.deletions,
 			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,

@@ -145,9 +145,8 @@
 								title={container.title}
 								status={container.status}
 								direct={container.flow === "direct"}
-								agentRunning={container.agentState === "running"}
-								working={container.status === "done" && container.agentState === "running"}
-								needsInput={container.agentState === "awaiting_input"}
+								agentState={container.agentState}
+								statusTitle={container.agentState === "error" ? (container.error ?? undefined) : undefined}
 								additions={container.additions}
 								deletions={container.deletions}
 								active={session.view === container.slug}
