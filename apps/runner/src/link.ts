@@ -70,7 +70,7 @@ export interface LinkOptions {
 
 interface OpenStream {
 	data: ((chunk: unknown) => void)[];
-	end: (() => void)[];
+	end: ((info: { dropped: boolean }) => void)[];
 	seq: number;
 	closed: boolean;
 }
@@ -282,7 +282,7 @@ export class Link implements ApiChannel {
 		this.pending.clear();
 		for (const [, stream] of this.streams) {
 			stream.closed = true;
-			for (const listener of stream.end) listener();
+			for (const listener of stream.end) listener({ dropped: true });
 		}
 		this.streams.clear();
 	}
@@ -362,7 +362,7 @@ export class Link implements ApiChannel {
 				if (!stream) return;
 				this.streams.delete(message.sid);
 				stream.closed = true;
-				for (const listener of stream.end) listener();
+				for (const listener of stream.end) listener({ dropped: false });
 				return;
 			}
 			default:

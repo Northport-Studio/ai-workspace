@@ -1,7 +1,7 @@
 import { isValidContainerSlug } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { AgentLoginEvent } from "@yard/shared/contract";
+import type { AgentEvent, AgentLoginEvent } from "@yard/shared/contract";
 import type { ConflictActor, ConflictRecord, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
@@ -40,13 +40,29 @@ import { fetchPreview } from "./preview.ts";
 import { boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { BoxCliRelay } from "./box/cli-relay.ts";
-import { type ApiChannel, RpcError, RpcRegistry } from "./rpc.ts";
+import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rpc.ts";
 import { type StateFile, stateFile } from "./state.ts";
 import { SyncEngine } from "./sync/engine.ts";
 import { sweepDirectory } from "./trash.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
 import { exportWorkspace, importWorkspace } from "./workspace/transfer.ts";
+
+/** How long an agent turn whose link dropped keeps working for the API to attach again. */
+const TURN_DETACHED_GRACE_MS = 5 * 60_000;
+/** Events a detached turn keeps for the next stream; past it, streamed text goes first (each finished block repeats it). */
+const TURN_MISSED_MAX = 2_000;
+
+/** An agent turn on this runner, and the stream of the API following it (none while the link is down). */
+interface LiveTurn {
+	sink: StreamContext | null;
+	missed: AgentEvent[];
+	grace: ReturnType<typeof setTimeout> | null;
+	/** The exit code, once the turn is over and only its result waits for a stream. */
+	ended: number | null;
+	cancel(): void;
+	startNow(): void;
+}
 
 export interface RunnerOptions {
 	/** Host command runner; replaced in tests. */
@@ -286,6 +302,9 @@ export class Runner {
 
 	/** Cancel functions of agent turns running now, by `<workspace>:<container slug>`. */
 	private readonly turnCancels = new Map<string, Set<() => void>>();
+
+	/** Agent turns by turn id, from their start until a stream has their end (or nobody came back for it). */
+	private readonly liveTurns = new Map<string, LiveTurn>();
 
 	/** Workspaces being archived or removed right now: their homes are going away on purpose. */
 	private readonly leaving = new Set<string>();
@@ -858,6 +877,51 @@ export class Runner {
 		});
 
 		r.stream("agent.turn", async (p, stream) => {
+			// Commands from the API come on whichever stream is attached; a dropped link leaves the turn running for a while.
+			const follow = (turn: LiveTurn) => {
+				turn.sink = stream;
+				stream.onData((chunk) => {
+					const type = (chunk as { type?: string }).type;
+					if (type === "cancel") turn.cancel();
+					else if (type === "start") turn.startNow();
+				});
+				stream.onEnd((info) => {
+					if (turn.sink !== stream) return;
+					if (turn.ended !== null) return void this.liveTurns.delete(p.turnId);
+					// The API ended the stream itself: stop the agent rather than let it run unobserved. The stream stays
+					// its sink (writes to it go nowhere), so the turn is forgotten when it ends.
+					if (!info.dropped) return turn.cancel();
+					turn.sink = null;
+					log.info("turn_detached", { turn: p.turnId, note: "the agent keeps working until the API attaches again" });
+					if (turn.grace) clearTimeout(turn.grace);
+					turn.grace = setTimeout(() => {
+						if (this.liveTurns.get(p.turnId) !== turn || turn.sink) return;
+						this.liveTurns.delete(p.turnId);
+						if (turn.ended !== null) return;
+						log.info("turn_abandoned", { turn: p.turnId, note: "the API did not come back for this turn" });
+						turn.cancel();
+					}, TURN_DETACHED_GRACE_MS);
+					turn.grace.unref?.();
+				});
+			};
+
+			if (p.reattach) {
+				const turn = this.liveTurns.get(p.turnId);
+				if (!turn) return stream.end(1, "turn_gone");
+				if (turn.grace) clearTimeout(turn.grace);
+				turn.grace = null;
+				follow(turn);
+				// After the stream is open, so the API is listening: it keeps only a few chunks that come before.
+				setTimeout(() => {
+					if (turn.sink !== stream) return;
+					for (const event of turn.missed.splice(0)) stream.write(event);
+					if (turn.ended === null) return;
+					this.liveTurns.delete(p.turnId);
+					stream.end(turn.ended);
+				}, 0);
+				return;
+			}
+
 			const account = this.account(p.workspaceId);
 			const container = p.container ?? null;
 			if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
@@ -869,7 +933,7 @@ export class Runner {
 			this.turnsIn.set(turnKey, (this.turnsIn.get(turnKey) ?? 0) + 1);
 			const cancels = this.turnCancels.get(turnKey) ?? new Set<() => void>();
 			this.turnCancels.set(turnKey, cancels);
-			const stop = () => cancel();
+			const stop = () => turn.cancel();
 			cancels.add(stop);
 			let counted = true;
 			const uncount = () => {
@@ -879,8 +943,18 @@ export class Runner {
 				cancels.delete(stop);
 				if (!cancels.size && this.turnCancels.get(turnKey) === cancels) this.turnCancels.delete(turnKey);
 			};
+			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {} };
+			this.liveTurns.set(p.turnId, turn);
+			const send = (event: AgentEvent) => {
+				if (turn.sink) return turn.sink.write(event);
+				turn.missed.push(event);
+				if (turn.missed.length <= TURN_MISSED_MAX) return;
+				const delta = turn.missed.findIndex((e) => e.type === "text.delta");
+				turn.missed.splice(delta === -1 ? 0 : delta, 1);
+			};
+			follow(turn);
 			const { cancel, startNow } = this.turns.run(spec, spec.workdir, p, (event) => {
-				stream.write(event);
+				send(event);
 				if (event.type !== "done") return;
 				release();
 				// A home being archived or removed is left alone: reopening its canvas now would report it missing.
@@ -892,19 +966,15 @@ export class Runner {
 						this.api.emit("git.changed", { workspaceId: p.workspaceId, container, repo: null });
 						this.sync.schedule(account);
 					}
-					stream.end(event.code);
+					turn.ended = event.code;
+					// No stream: the result waits for the API to attach again (or for the grace to run out).
+					if (!turn.sink) return;
+					this.liveTurns.delete(p.turnId);
+					turn.sink.end(event.code);
 				});
 			});
-			stream.onData((chunk) => {
-				const type = (chunk as { type?: string }).type;
-				if (type === "cancel") cancel();
-				else if (type === "start") startNow();
-			});
-			// The API went away mid-turn: stop the agent rather than let it run unobserved.
-			stream.onEnd(() => {
-				uncount();
-				cancel();
-			});
+			turn.cancel = cancel;
+			turn.startNow = startNow;
 		});
 
 		r.stream("agent.login", async (p, stream) => {

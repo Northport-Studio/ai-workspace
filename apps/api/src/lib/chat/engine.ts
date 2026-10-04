@@ -1,8 +1,9 @@
-import { newId, RequestError } from "@yard/shared";
+import { compareVersions, newId, RequestError } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
 import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatGitEvent, ChatLive, ChatMessage, ChatQueueItem, ChatStatus, ChatSummary } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
+import type { AgentTurnParams } from "@yard/shared/protocol";
 import { and, asc, desc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { agentUsage, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, runner, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
@@ -24,6 +25,10 @@ const HISTORY_CHARS = 1500;
 const MAX_ACTIVITY = 300;
 /** Characters of tool input and output one turn keeps, in all; past it, steps are kept without them. */
 const MAX_TOOL_TEXT = 200_000;
+/** How long a turn whose runner dropped off waits for it to come back before it ends as interrupted. */
+const TURN_RECONNECT_MS = 5 * 60_000;
+/** Runners from this version keep a turn running through a dropped link and let a new stream attach to it. */
+const MIN_REATTACH_VERSION = "0.10.0";
 
 interface LiveTurn {
 	turnId: string;
@@ -32,6 +37,14 @@ interface LiveTurn {
 	userId: string;
 	agent: ResolvedAgent | null;
 	stream: RunnerStreamHandle | null;
+	/** Where the turn runs, that runner's version, and what it was started with: what a stream after a dropped link needs. */
+	runnerId: string | null;
+	runnerVersion: string | null;
+	params: AgentTurnParams | null;
+	/** Set while the link to the runner is down: gives up on the turn when it does not come back in time. */
+	reconnect: ReturnType<typeof setTimeout> | null;
+	/** The turn ended because its runner went away, not because the agent finished or was stopped. */
+	interrupted: boolean;
 	/** Finished blocks of the reply, and the block being written. */
 	blocks: string[];
 	partial: string;
@@ -78,6 +91,8 @@ export interface SendInput extends AgentChoice {
  */
 export class ChatEngine {
 	private readonly live = new Map<string, LiveTurn>();
+	/** Turns stopped while their runner was away: the runner is told to stop them too when it is back. */
+	private readonly orphans = new Map<string, LiveTurn>();
 	private readonly starting = new Set<string>();
 	/** The container of each chat in `starting`. */
 	private readonly startingIn = new Map<string, string | null>();
@@ -106,9 +121,22 @@ export class ChatEngine {
 			) WHERE ${chat.userId} IS NULL AND ${chat.forkedFromId} IS NULL`);
 	}
 
-	/** Runs what was left waiting in the chats of these workspaces (their runner just came back, or the API restarted). */
+	/** Runs what was left waiting in the chats of these workspaces (their runner just came back, or the API restarted), and follows turns whose link dropped again. */
 	async resume(workspaceIds: string[]): Promise<void> {
 		if (!workspaceIds.length) return;
+		// Turns whose link dropped pick up where their agent is now.
+		for (const turn of this.live.values()) if (turn.reconnect && workspaceIds.includes(turn.chat.workspaceId)) void this.reattach(turn);
+		for (const [turnId, turn] of this.orphans) {
+			if (!workspaceIds.includes(turn.chat.workspaceId) || !turn.runnerId || !turn.params) continue;
+			this.orphans.delete(turnId);
+			void this.deps.links
+				.openStream(turn.runnerId, "agent.turn", { ...turn.params, reattach: true })
+				.then((stream) => {
+					stream.write({ type: "cancel" });
+					stream.close();
+				})
+				.catch(() => {});
+		}
 		const rows = await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(inArray(chat.workspaceId, workspaceIds));
 		for (const r of rows) void this.drain(r.id);
 	}
@@ -440,7 +468,7 @@ export class ChatEngine {
 
 	private async startTurn(row: ChatRow, item: QueueRow): Promise<void> {
 		const { db, links, rooms, agents, githubUsers } = this.deps;
-		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, blocks: [], partial: "", text: "", activity: [], toolText: 0, todos: [], queuedPosition: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, finished: false };
+		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, runnerId: null, runnerVersion: null, params: null, reconnect: null, interrupted: false, blocks: [], partial: "", text: "", activity: [], toolText: 0, todos: [], queuedPosition: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, finished: false };
 		const [sender] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.userId));
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
@@ -520,19 +548,11 @@ export class ChatEngine {
 			const [limit] = await db.select({ agentConcurrency: runner.agentConcurrency }).from(runner).where(eq(runner.id, ws.runnerId));
 			// `git fetch` and `gh` in the turn: the sender's GitHub, in the process's environment only.
 			const github = await this.deps.repos.boxGithub(ws.orgId, sender.id, ws.id).catch(() => undefined);
-			const stream = await links.openStream(
-				ws.runnerId,
-				"agent.turn",
-				{ github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined },
-				{ timeoutMs: 60_000 },
-			);
+			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined };
+			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
+			const stream = await links.openStream(ws.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
 			turn.stream = stream;
-			stream.onData((chunk) => void this.onEvent(turn, chunk as AgentEvent));
-			stream.onEnd((info) => {
-				if (turn.finished) return;
-				if (!turn.error) turn.error = { message: info.error === "runner_offline" ? "The runner went offline while the agent was working." : "The agent stopped unexpectedly.", auth: false };
-				void this.finish(turn, 1);
-			});
+			this.wire(turn, stream);
 			if (turn.cancelled) stream.write({ type: "cancel" });
 		} catch (err) {
 			await postUser();
@@ -541,6 +561,51 @@ export class ChatEngine {
 			if (!(err instanceof RequestError)) console.error(JSON.stringify({ tag: "turn_start_failed", chatId: row.id, error: String(err) }));
 			this.live.set(row.id, turn);
 			await this.finish(turn, 1);
+		}
+	}
+
+	/** Follows a turn's stream. A link that drops under it is waited out, on runners that keep the turn running meanwhile. */
+	private wire(turn: LiveTurn, stream: RunnerStreamHandle): void {
+		stream.onData((chunk) => void this.onEvent(turn, chunk as AgentEvent));
+		stream.onEnd((info) => {
+			if (turn.finished || turn.stream !== stream) return;
+			turn.stream = null;
+			const offline = info.error === "runner_offline" || info.error === "superseded";
+			if (offline && !turn.cancelled && turn.runnerId && turn.runnerVersion && compareVersions(turn.runnerVersion, MIN_REATTACH_VERSION) >= 0) {
+				console.warn(JSON.stringify({ tag: "chat_turn_link_lost", chatId: turn.chat.id, turnId: turn.turnId, reason: info.error }));
+				if (turn.reconnect) clearTimeout(turn.reconnect);
+				turn.reconnect = setTimeout(() => {
+					turn.interrupted = true;
+					turn.error ??= { message: "The runner went offline while the agent was working and did not come back in time.", auth: false };
+					void this.finish(turn, 1);
+				}, TURN_RECONNECT_MS);
+				turn.reconnect.unref?.();
+				if (this.deps.links.isOnline(turn.runnerId)) void this.reattach(turn);
+				return;
+			}
+			if (offline || info.error === "turn_gone") turn.interrupted = true;
+			if (!turn.error) turn.error = { message: offline || info.error === "turn_gone" ? "The runner went offline while the agent was working." : "The agent stopped unexpectedly.", auth: false };
+			void this.finish(turn, 1);
+		});
+	}
+
+	/** A new stream for a turn whose link dropped, now that its runner is back. Failing, it waits for the next time. */
+	private async reattach(turn: LiveTurn): Promise<void> {
+		if (!turn.reconnect || turn.stream || turn.finished || !turn.runnerId || !turn.params) return;
+		try {
+			const stream = await this.deps.links.openStream(turn.runnerId, "agent.turn", { ...turn.params, reattach: true }, { timeoutMs: 60_000 });
+			if (turn.finished || turn.stream) {
+				stream.write({ type: "cancel" });
+				stream.close();
+				return;
+			}
+			if (turn.reconnect) clearTimeout(turn.reconnect);
+			turn.reconnect = null;
+			turn.stream = stream;
+			this.wire(turn, stream);
+			if (turn.cancelled) stream.write({ type: "cancel" });
+		} catch (err) {
+			console.warn(JSON.stringify({ tag: "chat_turn_reattach_failed", chatId: turn.chat.id, turnId: turn.turnId, error: String(err) }));
 		}
 	}
 
@@ -629,6 +694,11 @@ export class ChatEngine {
 	private async finish(turn: LiveTurn, code: number, cancelledByRunner?: boolean): Promise<void> {
 		if (turn.finished) return;
 		turn.finished = true;
+		if (turn.reconnect) {
+			clearTimeout(turn.reconnect);
+			if (turn.cancelled) this.orphans.set(turn.turnId, turn);
+		}
+		turn.reconnect = null;
 		turn.stream?.close();
 		const { agents } = this.deps;
 		const row = turn.chat;

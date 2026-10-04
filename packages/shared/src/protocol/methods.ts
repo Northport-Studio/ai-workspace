@@ -454,11 +454,18 @@ export const AgentTurnParams = z.object({
 	concurrency: z.number().int().min(1).max(64).optional(),
 	/** A GitHub token for `git` and `gh` in this turn's process: its environment only, never a file. */
 	github: BoxGithub.optional(),
+	/** A new stream for the running turn `turnId` after the link dropped: what it emitted meanwhile is repeated. The runner ends the stream with error `turn_gone` when it no longer has the turn. */
+	reattach: z.boolean().optional(),
+	/** A turn this one carries on from: the runner stops it first if it is still running unobserved. */
+	supersedes: z.string().optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 
 export const runnerStreams = {
-	/** Runs one agent turn inside the workspace's or container's box. Chunks out are `AgentEvent`s. */
+	/**
+	 * Runs one agent turn inside the workspace's or container's box. Chunks out are `AgentEvent`s. The turn outlives a
+	 * dropped link for a while: `reattach` attaches a new stream to it (what it emitted meanwhile is repeated).
+	 */
 	"agent.turn": AgentTurnParams,
 	/**
 	 * Signs an agent CLI in, inside a throwaway sandbox. Chunks out are `AgentLoginEvent`s. The attempt outlives a

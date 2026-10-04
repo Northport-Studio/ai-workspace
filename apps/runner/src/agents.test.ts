@@ -968,7 +968,7 @@ describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", 
 		expect(runner.test.runner.logins.size).toBe(0);
 	}, 60_000);
 
-	test("tokens a turn refreshes are stored even when the link drops before the turn ends", async () => {
+	test("a turn survives the runner's link dropping, and tokens it refreshes are stored", async () => {
 		const before = (await stored(accountId))!;
 		expect(unpack(before).refreshedAt).toBeUndefined();
 		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
@@ -978,9 +978,13 @@ describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", 
 		await Bun.sleep(3500);
 		stack.api.deps.links.drop(runner.runnerId, "test: link blip mid-turn");
 		await linkBack();
-		await settled(alex, chat.id);
+		const after = await settled(alex, chat.id);
+		// The agent kept working through the drop, and the chat picked it up again.
+		expect(after.status).toBe("idle");
+		const reply = after.messages.filter((m) => m.role === "agent").at(-1)!;
+		expect(reply.error).toBeNull();
+		expect(reply.text).toContain("done");
 		await until(async () => unpack((await stored(accountId))!).refreshedAt !== undefined, 10_000, "the refreshed tokens to be stored");
-		// The turn was cut off by the link, not refused: the account is still signed in.
 		expect((await accounts()).find((a) => a.id === accountId)!.status).toBe("active");
 	}, 60_000);
 
