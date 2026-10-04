@@ -166,7 +166,7 @@ describe("repositories and worktrees", () => {
 			const url = `${s3.url}/${s3.bucket}/orgs/x/hosted/ctr/atlas.tar.gz?${expiry}`;
 			const packed = await t.call("container.sourceArchive", { workspaceId: WS, slug: "bulk-select", repo: "atlas-clone", url });
 			expect(packed.sha).toMatch(/^[0-9a-f]{40}$/);
-			const tar = Bun.gunzipSync(s3.objects.get("orgs/x/hosted/ctr/atlas.tar.gz")!);
+			const tar = Bun.gunzipSync(new Uint8Array(s3.objects.get("orgs/x/hosted/ctr/atlas.tar.gz")!));
 			const text = new TextDecoder().decode(tar);
 			expect(text).toContain("# atlas, edited");
 			expect(text).toContain("new.ts");

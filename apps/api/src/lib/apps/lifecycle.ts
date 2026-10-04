@@ -26,6 +26,8 @@ type RepoRow = typeof repo.$inferSelect;
 const TICKET_MS = 5 * 60_000;
 const SESSION_MS = 12 * 3600_000;
 const SOURCE_TIMEOUT_MS = 10 * 60_000;
+/** A hoster answers a start once it has downloaded and checked the source (`not_on_branch`), before building. */
+const START_TIMEOUT_MS = 5 * 60_000;
 
 export interface AppTarget {
 	repo: string;
@@ -388,7 +390,7 @@ export class Apps {
 					volumes: this.volumesOf(ctx, app),
 					db: creds.get(key(app)) ?? null,
 				};
-				const status = options.restart ? await hosters.call(h.id, "app.restart", request, { timeoutMs: 60_000 }) : await hosters.call(h.id, "app.start", request, { timeoutMs: 60_000 });
+				const status = options.restart ? await hosters.call(h.id, "app.restart", request, { timeoutMs: START_TIMEOUT_MS }) : await hosters.call(h.id, "app.start", request, { timeoutMs: START_TIMEOUT_MS });
 				const [next] = await db.update(hostedInstance).set({ state: status.state, error: status.error, sourceSha: status.sourceSha ?? source?.sha ?? null }).where(eq(hostedInstance.id, inst!.id)).returning();
 				await this.announce(next!);
 			} catch (err) {

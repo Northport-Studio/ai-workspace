@@ -62,7 +62,7 @@ cookie.
   (`tls.domains`); without that Traefik asks for a certificate per router and
   runs into Let's Encrypt's 50-per-week limit (Eye of Horus learned this).
 - `http01`: with Traefik, a certificate per router, requested when the
-  router appears (its container's labels), not on a host's first request:
+  router appears (in the hoster's route files), not on a host's first request:
   Traefik has no "is this a host you serve?" hook (that is Caddy's on-demand
   TLS). Names come only from the hoster's own routers, so nobody can make it
   request certificates for random names; the catch-all wake route serves
@@ -71,9 +71,13 @@ cookie.
 - `manual`: certificate and key files the operator renews.
 
 **Reverse proxy.** The hoster runs Traefik v3 in a container next to it
-(Eye of Horus uses the same and it has held up). Routes come from labels on
-app containers; a small file the hoster generates holds the catch-all wake
-route and the auth middleware. Traefik cannot set timeouts per route: the
+(Eye of Horus uses the same and it has held up). Routes come from files the
+hoster writes for Traefik's file provider, not from container labels: labels
+would need `docker.sock` mounted into an internet-facing proxy, and would
+make a route live before the app is healthy. An app's routes (one router per
+public port, each with its own ``Host(`…`)``) are written once its health
+check passes; the same files hold the catch-all route and the auth
+middleware. Traefik cannot set timeouts per route: the
 read and idle timeouts are switched off for the whole entrypoint (as Eye of
 Horus does), so long-lived WebSockets and dev servers are not cut, and every
 app shares that. Lessons from Eye of Horus to keep: Traefik v3's catch-all is
