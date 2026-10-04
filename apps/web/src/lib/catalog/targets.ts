@@ -699,21 +699,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] [data-repo-branch]" }, { click: "[data-canvas-layer] > [data-bid] [data-repo-branch]" }],
 	},
 	{
-		// The same on a phone, where the canvas and the spec take turns: the selection bar offers it too.
-		id: "project-take-into-workspace-mobile",
-		only: "mobile",
-		path: "/:org/w/:workspace/c/:container",
-		waitFor: "[data-project-selection-bar] [data-selection-action='take']",
-		needsStack: true,
-		as: "alex",
-		steps: [
-			{ waitFor: "[data-view='container'] [aria-label='Canvas or spec']" },
-			{ click: "[aria-label='Canvas or spec'] >> text=Canvas" },
-			{ waitFor: "[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid]" },
-			{ click: "[data-container-canvas] [aria-label='Canvas tools'] >> text=+ Block" },
-		],
-	},
-	{
 		// On a project's own canvas a block made there can go into the workspace: "Take into workspace" asks first.
 		id: "project-take-into-workspace",
 		only: "desktop",
@@ -806,7 +791,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] >> text=Repo" }, { waitFor: "[role='dialog'][aria-label='Add a repository'] [role='option']" }, { click: "[data-repo-create]" }],
 	},
 	{
-		// A new group made from the toolbar, selected together with everything else on the canvas (the seeded group among it): "Group" in the selection bar warns before nesting them.
+		// A new group made from the toolbar, selected together with everything else on the canvas (the seeded group among it): grouping them (Ctrl/Cmd+G) warns before nesting them.
 		id: "workspace-group-nest-warning",
 		path: "/:org/w/:workspace",
 		waitFor: "[role='dialog'] >> text=Nest anyway",
@@ -820,7 +805,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ waitFor: "[data-bid] [data-group-title]:text-is('Shots {viewport}')" },
 			// Select all: on a phone the new group may lie over the seeded one, which could then not be clicked.
 			{ press: "Control+a" },
-			{ click: "[data-canvas] button[title^='Group the selected blocks']" },
+			{ press: "Control+g" },
 		],
 	},
 	{

@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { type E2E, startE2E, until, addOnCanvas, blockActionNames } from "./harness.ts";
+import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
 import { boxOf, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } from "./helpers.ts";
 
 /**
@@ -1232,63 +1232,7 @@ describe("a project without a repository, and a project started from another pro
 	);
 
 	test(
-		"Create spec on a project's own canvas starts a new project: a linked block goes by its workspace id, a block made there is copied to the workspace canvas first",
-		journey("spec-from-project", pages, async () => {
-			const brief = e2e.seeded.blocks!.brief;
-			const source = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Source project", instructions: "Source project. Collect what the next task needs.", blockIds: [brief], repos: [] } });
-			await until("the source's draft", () => containerOf(source.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
-			await backToCanvas(hannah);
-			await alex.goto(`${wsUrl}/c/${source.slug}`, { waitUntil: "domcontentloaded" });
-			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
-			const linked = alex.locator(`${CTR_CANVAS} > [data-bid="${brief}"]`);
-			await linked.waitFor(T);
-
-			// With nothing selected the bar offers everything on this canvas.
-			const bar = alex.locator("[data-project-selection-bar]");
-			await until("the bar counts the canvas", () => bar.innerText(), (t) => t.includes("WHOLE CANVAS · 1 BLOCK"));
-
-			// A note made here exists only on this project's canvas.
-			await addOnCanvas(alex.locator("[data-container-canvas] [aria-label='Canvas tools']"), "Note");
-			await until("the new note", () => top(alex, CTR_CANVAS).count(), (n) => n === 2);
-			const madeHere = (await top(alex, CTR_CANVAS).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!))).find((id) => id !== brief)!;
-			const onWorkspace = (id: string) => hannah.locator(`[data-view='canvas'] [data-canvas-layer] > [data-bid="${id}"]`);
-			expect(await onWorkspace(madeHere).count()).toBe(0);
-
-			// Both selected: the bar says so, and the dialog says where the selection is from.
-			await fit(alex, "[data-container-canvas]");
-			// The new note is selected already; the linked card joins it.
-			await linked.click({ position: { x: 40, y: 12 }, modifiers: ["Shift"] });
-			await until("the bar counts the selection", () => bar.innerText(), (t) => t.includes("SELECTION · 2 BLOCKS"));
-			await bar.getByRole("button", { name: "Create spec →" }).click();
-			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
-			await dialog.locator(`[data-spec-from='${source.slug}']`).waitFor(T);
-			expect(await dialog.innerText()).toContain('Starts a new project from the canvas of "Source project"');
-			const fromNote = await dialog.locator("[data-spec-from-note]").innerText();
-			expect(fromNote).toContain('The selection is from the project "Source project".');
-			expect(fromNote).toContain("1 block was made there and is copied to the workspace canvas first");
-			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
-			await dialog.locator("textarea").fill("Follow-up project. Build on what the source project collected.");
-			await dialog.getByRole("button", { name: "Create project" }).click();
-			await alex.waitForURL(/\/c\/follow-up-project[^/?]*$/, T);
-			const slug = new URL(alex.url()).pathname.split("/").pop()!;
-			const created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`);
-			await until("the follow-up's draft", () => containerOf(created.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
-
-			// The new project has both blocks as cards, under the ids they have on the workspace canvas.
-			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
-			await fit(alex, "[data-container-canvas]");
-			const cards = await until("both cards", () => top(alex, CTR_CANVAS).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!).sort()), (ids) => ids.length === 2);
-			expect(cards).toEqual([brief, madeHere].sort());
-			// The block made in the source project is on the workspace canvas now, for everyone, and the source project is untouched.
-			await fit(hannah);
-			await onWorkspace(madeHere).waitFor(T);
-			expect((await containerOf(source.id)).status).toBe("draft");
-			await row(alex, source.slug).waitFor(T);
-		}),
-		120_000,
-	);
-	test(
-		"a finished project still starts new ones: from its done bar (with its linked blocks), its canvas and the sidebar's + New",
+		"a finished project still starts new ones: from its done bar (with its linked blocks) and the sidebar's + New",
 		journey("spec-new-from-done", pages, async () => {
 			const brief = e2e.seeded.blocks!.brief;
 			const script = ["@@write spec.md", "# Finished source", "", "## Goal", "", "Collect the findings.", "", "## Acceptance criteria", "", "- [x] The findings are collected", "@@end"];
@@ -1302,14 +1246,8 @@ describe("a project without a repository, and a project started from another pro
 			expect(await stage(alex, source.slug)).toBe("Done");
 			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
 
-			// The project page's canvas bar can still start one.
-			const bar = alex.locator("[data-project-selection-bar]");
-			await until("the bar counts the canvas", () => bar.innerText(), (t) => t.includes("WHOLE CANVAS · 1 BLOCK"));
-			expect(await bar.getByRole("button", { name: "Create spec →" }).isEnabled()).toBe(true);
-			await bar.getByRole("button", { name: "Create spec →" }).click();
-			await dialog.locator(`[data-spec-from='${source.slug}']`).waitFor(T);
-			await dialog.getByRole("button", { name: "Cancel" }).click();
-			await dialog.waitFor({ state: "detached", ...T });
+			// The project page's canvas has no selection bar.
+			expect(await alex.locator("[data-project-selection-bar]").count()).toBe(0);
 
 			// The done bar's "Start a new project…" opens the dialog with the blocks this project linked from the workspace.
 			await alex.locator("[data-spec-actions]").getByRole("button", { name: "Start a new project…" }).click();

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
-import { type E2E, startE2E, until } from "./harness.ts";
+import { type E2E, startE2E, until, blockAction } from "./harness.ts";
 import { blockWith, byId, CANVAS_READY, journey, openCanvas, posOf, selectionOf, toast, TOP, topCount, viewOf } from "./helpers.ts";
 
 /**
@@ -486,7 +486,7 @@ describe("between a project and the workspace", () => {
 	);
 
 	test(
-		"Take into workspace on a project's canvas moves the files of blocks made there, skips those of linked blocks, and puts the blocks on the workspace canvas",
+		"Take into workspace on a project's canvas moves the files of blocks made there, leaves those of linked blocks alone, and puts the blocks on the workspace canvas",
 		journey("files-take-into-workspace", pages, async () => {
 			const ws = e2e.seeded.workspace!.id;
 			const containerId = e2e.seeded.container!.id;
@@ -514,7 +514,7 @@ describe("between a project and the workspace", () => {
 			const linked = page.locator(`${TOP}[data-bid="${picture}"]`);
 			await linked.waitFor(T);
 
-			// Both in view, and selected: the bar offers to take what was made here.
+			// Both in view. The block made here is taken from its action bar; the linked one is in the workspace already.
 			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			const inView = async (block: typeof made) => {
 				const [b, c] = await Promise.all([block.boundingBox(), page.locator("[data-canvas]").boundingBox()]);
@@ -525,19 +525,15 @@ describe("between a project and the workspace", () => {
 				const box = (await block.boundingBox())!;
 				return { x: box.x + box.width - 24, y: box.y + 10 };
 			};
-			let at = await grip(made);
+			const at = await grip(made);
 			await page.mouse.click(at.x, at.y);
-			at = await grip(linked);
-			await page.keyboard.down("Shift");
-			await page.mouse.click(at.x, at.y);
-			await page.keyboard.up("Shift");
-			await until("both selected", () => selectionOf(page), (ids) => ids.length === 2);
-			await page.locator("[data-project-selection-bar] [data-selection-action='take']").click();
+			await until("it is selected", () => selectionOf(page), (ids) => ids.length === 1);
+			expect(await page.locator("[data-project-selection-bar]").count()).toBe(0);
+			await blockAction(made.getByRole("toolbar", { name: "Block actions" }), "Take into workspace");
 			const dialog = page.locator("[role='dialog']").filter({ hasText: "into the workspace?" });
 			await dialog.waitFor(T);
 			const text = await dialog.innerText();
 			expect(text).toContain("1 file moves into the workspace: findings-q3.md.");
-			expect(text).toContain("1 selected block is linked from the workspace already");
 			const workspaceFiles = () => [...new Glob("uploads/**").scanSync({ cwd: home, dot: true })].sort();
 			const before = workspaceFiles();
 			await dialog.getByRole("button", { name: "Take into workspace" }).click();

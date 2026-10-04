@@ -29,7 +29,7 @@
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import ExpandOverlay from "./ExpandOverlay.svelte";
-	import { canvasGestures, GROUP_KEYS, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
+	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
 	import LinkDialog from "./LinkDialog.svelte";
 	import { RepoMenuState } from "./repo-menu.svelte.ts";
 
@@ -60,7 +60,6 @@
 	/** Said wherever a group is about to go inside a group. */
 	const NESTING = "Groups inside groups are harder to follow: what is in the inner group no longer shows on the canvas, only its name. It works, and you can take it out again.";
 	const plural = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
-	const groupKeys = GROUP_KEYS;
 	/** Below this width the top controls leave no room beside them: the offline pill goes under them, however many rows they take. */
 	const PILL_BESIDE_FROM = 860;
 	/** Height of the controls along the top edge (they wrap onto two rows on a phone). */
@@ -355,7 +354,7 @@
 		<div class="pointer-events-none absolute right-[14px] z-20 flex" style="bottom:{zoomBottom}px" bind:clientWidth={zoomWidth} bind:clientHeight={zoomHeight} data-canvas-zoom>
 			<ZoomControl class="pointer-events-auto" zoom={canvas.viewport.zoom} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
 		</div>
-		<!-- The selection bar. Always centred: between the tools and zoom where there is room, floating above them where there is not. A project's page brings its own. -->
+		<!-- The selection bar. Always centred: between the tools and zoom where there is room, floating above them where there is not. A project's page shows only its unsynced edits there. -->
 		{#if bar || !canvas.host.container}
 			<div class="pointer-events-none absolute inset-x-[14px] z-20 flex justify-center" style="bottom:{barBottom}px" data-canvas-selection-bar={lifted ? "above" : "beside"}>
 				<div class="flex w-max max-w-full flex-col items-center gap-[8px]" bind:clientWidth={barWidth}>
@@ -367,9 +366,6 @@
 							total={everything.length}
 							{summary}
 							disabled={canvas.readOnly}
-							groupable={canvas.groupableSelection.length}
-							{groupKeys}
-							ongroup={() => canvas.groupSelection()}
 							oncreate={() => (selected.length ? canvas.host.createSpec(selected) : canvas.host.createSpec(everything, true))}
 							onstart={() => (selected.length ? canvas.host.createSpec(selected, false, "direct") : canvas.host.createSpec(everything, true, "direct"))}
 						/>
