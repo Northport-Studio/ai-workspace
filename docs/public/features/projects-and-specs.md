@@ -4,7 +4,7 @@ slug: features/projects-and-specs
 description: Turn a selection on the canvas into a spec, let an agent build it in its own container, and finish with pull requests.
 section: Features
 order: 6
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ContainersSidebar.svelte
@@ -133,6 +133,12 @@ worktrees once the pull requests are merged, never unpushed work.
 worktrees are removed, but nothing is deleted: it is listed under
 **Closed** in the sidebar and **Reopen project** brings it back. Closing
 warns you when the agent is still working or when work is not on GitHub yet.
+
+The sidebar's sections (**Projects**, **Closed**, **Files**) work like the
+panes of an editor: every header stays on screen, a click on one folds or
+unfolds its section, the open ones share the height and scroll their own
+rows, and dragging the line between two open sections resizes them. The
+sizes are remembered on this browser.
 
 **Delete project…** (in the project's menu) removes it for good, and asks
 again before losing unpushed work. A closed project can be removed with
