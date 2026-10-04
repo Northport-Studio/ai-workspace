@@ -3,9 +3,7 @@
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { isContextual, type Block } from "@yard/shared/canvas";
-	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Segmented, Select, SelectionBar, Spinner, SplitPane, type SelectOption } from "@yard/shared/ui";
-	import { GROUP_KEYS } from "#lib/canvas/gestures.ts";
+	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Segmented, Select, Spinner, SplitPane, type SelectOption } from "@yard/shared/ui";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import GitView from "#lib/code/GitView.svelte";
@@ -172,27 +170,6 @@
 		if (!(await containers.rename(container.id, title))) session.toast(containers.error ?? "The project could not be renamed.", "error");
 	}
 
-	// ── A new project from this canvas ──────────────────────────────────
-	// The same bar as on the workspace canvas: the selection (or, with nothing selected, everything here) becomes the
-	// context of a new project. Blocks linked from the workspace are named by their workspace id; blocks made here are
-	// copied to the workspace canvas when the project is created (see CreateSpecDialog).
-	const selected = $derived(view?.canvas.contextualSelection ?? []);
-	const everything = $derived(view?.canvas.topLevel.filter(isContextual) ?? []);
-	const selectionSummary = $derived(selected.length ? selected.map((block) => view!.canvas.titleOf(block)).join(", ") : everything.length ? "No selection · uses every block here" : "Start from instructions alone");
-	// What else the selection can do here: go into the workspace (blocks made in this project; the frame they used to
-	// be dragged out of on the workspace canvas is gone), and become a group.
-	const takeable = $derived(view?.canvas.takeableSelection.length ?? 0);
-	const groupable = $derived(view?.canvas.groupableSelection.length ?? 0);
-	const selectionActions = $derived(takeable > 0 ? [{ id: "take", label: "Take into workspace", title: `Copy ${takeable === 1 ? "the selected block" : `the ${takeable} selected blocks`} onto the workspace canvas` }] : []);
-
-	function createFromCanvas(flow: "spec" | "direct" = "spec") {
-		const canvas = view?.canvas;
-		if (!canvas) return;
-		const childrenOf = (block: Block) => canvas.blocks.filter((child) => child.parent === block.id).map((child) => child.origin ?? child.id);
-		if (selected.length) session.createSpec(selected, false, slug, childrenOf, flow);
-		else session.createSpec(everything, true, slug, childrenOf, flow);
-	}
-
 	/** The button the project's menu hangs from, while it is open. */
 	let menuAnchor = $state<HTMLElement | null>(null);
 
@@ -267,7 +244,7 @@
 		{#if view}
 			<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
 			{#key view}
-				<!-- A project can start another: from the blocks selected here or, with none selected, from everything on this canvas. The canvas puts the bar where its own goes: bottom centre. -->
+				<!-- No selection bar here: a project has one spec and is closed when it is done. Only edits not yet synced to the workspace show bottom centre. -->
 				<WorkspaceCanvas canvas={view.canvas}>
 					{#snippet bar()}
 						{#if localEdits.length > 0 && canEdit}
@@ -275,23 +252,6 @@
 								<LocalEditsBar count={localEdits.length} busy={syncing} ondiscard={discardEdits} onsync={syncEdits} class="flex-wrap" />
 							</div>
 						{/if}
-						<div class="flex max-w-full" data-project-selection-bar>
-							<SelectionBar
-								count={selected.length}
-								total={everything.length}
-								summary={selectionSummary}
-								disabled={!canEdit || view?.canvas.readOnly || container?.status === "creating"}
-								{groupable}
-								groupKeys={GROUP_KEYS}
-								ongroup={() => view?.canvas.groupSelection()}
-								actions={selectionActions}
-								onaction={(id) => {
-									if (id === "take") view?.canvas.askTake();
-								}}
-								oncreate={() => createFromCanvas()}
-								onstart={() => createFromCanvas("direct")}
-							/>
-						</div>
 					{/snippet}
 				</WorkspaceCanvas>
 			{/key}

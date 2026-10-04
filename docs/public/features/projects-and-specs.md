@@ -82,7 +82,7 @@ The bar under the spec offers **Discard** (deletes the project) and
 Blocks on a project's canvas are copies. Editing one marks it `LOCAL EDIT`
 and shows a bar, "N block(s) edited only in this project", with **Discard**
 and **Sync to workspace** to write the changes back. A block made inside the
-project can be copied out with **Take into workspace**.
+project can be copied out with **Take into workspace**, in its action bar.
 
 To add more context later, use **Link to project** on a workspace block, or
 drag the block onto the project's row in the sidebar. Linked blocks carry an
