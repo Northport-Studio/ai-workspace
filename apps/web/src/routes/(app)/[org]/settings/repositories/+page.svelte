@@ -3,6 +3,8 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Banner, Button, ConfirmDialog, EmptyState, Icon, Pill, RepoRow, SettingsHeading, SettingsPanel, Skeleton } from "@yard/shared/ui";
+	import ConfigDialog from "#lib/apps/ConfigDialog.svelte";
+	import { OrgAppsState } from "#lib/apps/org-apps.svelte.ts";
 	import AddRepoPanel from "#lib/repos/AddRepoPanel.svelte";
 	import { githubResultText, type GithubInstallation, GithubState } from "#lib/state/github.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -15,6 +17,14 @@
 	const org = $derived(orgState.org);
 	const github = new GithubState(() => orgState.org?.id);
 	const repos = new ReposState(() => orgState.org?.id);
+	const orgApps = new OrgAppsState(() => orgState.org?.id);
+
+	// The org default apps of each connected repository, once the list is known.
+	const repoSlugs = $derived(repos.loaded ? repos.repos.map((repo) => repo.slug) : []);
+	$effect(() => {
+		const slugs = repoSlugs;
+		if (slugs.length) untrack(() => void orgApps.load(slugs));
+	});
 
 	$effect(() => {
 		if (!orgState.org?.id) return;
@@ -172,6 +182,34 @@
 			</SettingsPanel>
 		{/if}
 
+		{#if repos.loaded && repos.repos.length}
+			<SettingsHeading title="Default apps" description="Apps a workspace starts with when it adds the repository. Workspaces change their own copy; saving one from a workspace's settings lands here too." />
+			{#if orgApps.error}<Banner tone="red">{orgApps.error}</Banner>{/if}
+			<SettingsPanel variant="list" as="ul" data-org-apps>
+				{#each repos.repos as repo, i (repo.id)}
+					{@const configs = orgApps.configs.get(repo.slug) ?? []}
+					<li class={["flex flex-col gap-[4px] px-[2px] py-[10px]", i > 0 && "border-t border-line-dim"]} data-org-apps-repo={repo.slug}>
+						<div class="flex flex-wrap items-center gap-[8px]">
+							<span class="min-w-0 flex-1 truncate font-mono text-[13px] font-semibold">{repo.fullName}</span>
+							{#if orgState.isAdmin}<Button variant="ghost" size="xs" onclick={() => orgApps.add(repo.slug)}>+ App</Button>{/if}
+						</div>
+						{#each configs as config (config.id)}
+							<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] pl-[12px]">
+								<span class="font-mono text-[12.5px]">{config.name}</span>
+								<span class="min-w-0 flex-1 truncate text-[12px] text-fg-4">{config.spec.kind === "database" && config.spec.engine ? `database · ${config.spec.engine}` : config.spec.kind}{config.disabled ? " · hidden" : ""}</span>
+								{#if orgState.isAdmin}
+									<Button variant="ghost" size="xs" onclick={() => orgApps.edit(config)}>Edit</Button>
+									<Button variant="ghost" size="xs" loading={orgApps.busy === config.id} onclick={() => void orgApps.remove(config)}>Delete</Button>
+								{/if}
+							</div>
+						{:else}
+							<span class="pl-[12px] text-[12px] text-fg-5">No default apps.</span>
+						{/each}
+					</li>
+				{/each}
+			</SettingsPanel>
+		{/if}
+
 		<SettingsHeading title="Add a repository" description="Connect a repository your GitHub account can see, or create a new one." />
 		<AddRepoPanel {github} {repos} onreconnect={reconnect} />
 	</div>
@@ -186,6 +224,10 @@
 			onconfirm={confirmRemoveInstallation}
 			oncancel={() => (removingInstallation = null)}
 		/>
+	{/if}
+
+	{#if orgApps.editor}
+		<ConfigDialog editor={orgApps.editor} onclose={() => (orgApps.editor = null)} />
 	{/if}
 
 	{#if disconnecting}

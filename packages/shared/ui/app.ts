@@ -46,3 +46,7 @@ export { default as SidebarToggle } from "./app/SidebarToggle.svelte";
 export { default as SidebarWorkspaceRow } from "./app/SidebarWorkspaceRow.svelte";
 export { default as UserBadge } from "./app/UserBadge.svelte";
 export { default as WorkspaceCard } from "./app/WorkspaceCard.svelte";
+export { default as AppRow, appStateInfo, type AppRowBusy, type AppRowLayer, type AppRowState, type AppRowUrl } from "./app/AppRow.svelte";
+export { default as DbTableView, type DbRowsView, type DbTableItem } from "./app/DbTableView.svelte";
+export { default as EnvEditor, envProblem, type EnvRow } from "./app/EnvEditor.svelte";
+export { default as LogView, type LogLine } from "./app/LogView.svelte";

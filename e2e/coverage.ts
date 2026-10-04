@@ -200,6 +200,22 @@ export const RULES: readonly Rule[] = [
 		run: ["connections", "chat", "chat-people", "spec-flow"],
 	},
 	{
+		why: "apps in projects: the Apps tab, app settings, the team-app sign-in page, and their API",
+		paths: [
+			"apps/web/src/lib/apps/**",
+			"apps/web/src/routes/(app)/open-app/**",
+			"packages/shared/ui/app/AppRow.svelte",
+			"packages/shared/ui/app/LogView.svelte",
+			"packages/shared/ui/app/DbTableView.svelte",
+			"packages/shared/ui/app/EnvEditor.svelte",
+			"apps/api/src/v1/apps.ts",
+			"apps/api/src/v1/app-config.ts",
+			"apps/api/src/v1/app-env.ts",
+			"apps/api/src/lib/apps/**",
+		],
+		run: ["apps", "settings"],
+	},
+	{
 		why: "GitHub, repositories and pull requests",
 		paths: [
 			"apps/web/src/routes/(app)/account/github/**",
