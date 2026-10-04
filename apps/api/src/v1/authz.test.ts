@@ -69,6 +69,8 @@ const ROUTES: Record<string, Route> = {
 
 	"GET /v1/auth/me": { policy: "user" },
 	"PATCH /v1/auth/me": { policy: "user", body: { name: "Renamed" } },
+	"GET /v1/auth/me/preferences": { policy: "user" },
+	"PATCH /v1/auth/me/preferences": { policy: "user", body: { layout: { leftPinned: false } } },
 	// These three answer a signed-in caller with a business error for the sample input (wrong code, wrong password, bad token).
 	"POST /v1/auth/verify": { policy: "user", body: { code: "000000" }, skipAllowed: true },
 	"POST /v1/auth/verify/resend": { policy: "user" },

@@ -429,6 +429,174 @@ export interface paths {
         };
         trace?: never;
     };
+    "/v1/auth/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Appearance settings of the signed-in account */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PreferencesResponse"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change appearance settings (each section given is merged field by field) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePreferencesBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PreferencesResponse"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/v1/auth/verify": {
         parameters: {
             query?: never;
@@ -24218,6 +24386,57 @@ export interface components {
         };
         UpdateProfileBody: {
             name: string;
+        };
+        PreferencesResponse: {
+            preferences: components["schemas"]["Preferences"];
+        };
+        Preferences: {
+            layout?: {
+                leftOpen?: boolean;
+                rightOpen?: boolean;
+                leftPinned?: boolean;
+                rightPinned?: boolean;
+                leftWidth?: number;
+                rightWidth?: number;
+                /** @enum {string|null} */
+                panel?: "terminal" | "git" | null;
+                panelHeight?: number;
+            };
+            files?: {
+                hidden?: boolean;
+                wordWrap?: boolean;
+                minimap?: boolean;
+            };
+            canvas?: {
+                grid?: boolean;
+                snap?: boolean;
+                gridSnap?: boolean;
+                mergeReach?: number;
+            };
+        };
+        UpdatePreferencesBody: {
+            layout?: {
+                leftOpen?: boolean;
+                rightOpen?: boolean;
+                leftPinned?: boolean;
+                rightPinned?: boolean;
+                leftWidth?: number;
+                rightWidth?: number;
+                /** @enum {string|null} */
+                panel?: "terminal" | "git" | null;
+                panelHeight?: number;
+            };
+            files?: {
+                hidden?: boolean;
+                wordWrap?: boolean;
+                minimap?: boolean;
+            };
+            canvas?: {
+                grid?: boolean;
+                snap?: boolean;
+                gridSnap?: boolean;
+                mergeReach?: number;
+            };
         };
         VerifyBody: {
             code: string;

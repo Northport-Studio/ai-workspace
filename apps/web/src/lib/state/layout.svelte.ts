@@ -1,4 +1,8 @@
-const KEY = "yard:workspace-layout";
+import type { Preferences } from "@yard/shared/contract";
+import { preferences } from "./preferences.svelte.ts";
+
+/** Where the layout was kept before it followed the account; read once so nobody loses theirs. */
+const LEGACY_KEY = "yard:workspace-layout";
 
 export const SIDEBAR_MIN = 180;
 export const SIDEBAR_MAX = 520;
@@ -9,29 +13,24 @@ const COMPACT_BELOW = 1150;
 
 export type PanelKind = "terminal" | "git";
 
-interface Stored {
-	leftOpen: boolean;
-	rightOpen: boolean;
-	leftWidth: number;
-	rightWidth: number;
-	panel: PanelKind | null;
-	panelHeight: number;
-}
+type Stored = NonNullable<Preferences["layout"]>;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(value)));
 
-function read(): Partial<Stored> | null {
+function read(): Stored | null {
+	if (preferences.value.layout) return preferences.value.layout;
 	try {
-		const raw = localStorage.getItem(KEY);
-		return raw ? (JSON.parse(raw) as Partial<Stored>) : null;
+		const raw = localStorage.getItem(LEGACY_KEY);
+		return raw ? (JSON.parse(raw) as Stored) : null;
 	} catch {
 		return null;
 	}
 }
 
 /**
- * Which parts of the workspace frame are open and how big they are. Kept in
- * `localStorage`, so it is the same in every workspace on this browser.
+ * Which parts of the workspace frame are open, pinned and how big they are.
+ * An appearance preference of the account (`preferences`), so it is the same
+ * in every workspace and on every browser the person signs in on.
  */
 export class WorkspaceLayout {
 	leftOpen = $state(true);
@@ -40,6 +39,9 @@ export class WorkspaceLayout {
 	rightWidth = $state(340);
 	panel = $state<PanelKind | null>(null);
 	panelHeight = $state(230);
+	/** Docked next to the canvas, as opposed to floating over it and hiding when the pointer leaves. */
+	leftPinned = $state(true);
+	rightPinned = $state(true);
 
 	/** Width at the start of a drag; the handle reports the distance moved since then. */
 	#origin = 0;
@@ -49,12 +51,7 @@ export class WorkspaceLayout {
 		const width = window.innerWidth;
 		const stored = read();
 		if (stored) {
-			if (typeof stored.leftWidth === "number") this.leftWidth = clamp(stored.leftWidth, SIDEBAR_MIN, SIDEBAR_MAX);
-			if (typeof stored.rightWidth === "number") this.rightWidth = clamp(stored.rightWidth, SIDEBAR_MIN, SIDEBAR_MAX);
-			if (typeof stored.panelHeight === "number") this.panelHeight = clamp(stored.panelHeight, PANEL_MIN, 2000);
-			if (stored.panel === "terminal" || stored.panel === "git") this.panel = stored.panel;
-			if (typeof stored.leftOpen === "boolean") this.leftOpen = stored.leftOpen;
-			if (typeof stored.rightOpen === "boolean") this.rightOpen = stored.rightOpen;
+			this.#apply(stored);
 		} else if (width < COMPACT_BELOW) {
 			// First visit on a small window: the canvas gets the room.
 			this.leftOpen = false;
@@ -65,25 +62,50 @@ export class WorkspaceLayout {
 			this.leftOpen = false;
 			this.rightOpen = false;
 		}
+		// The account's copy arrives a moment later; it wins unless the layout was changed meanwhile.
+		preferences.onLoad((value) => {
+			if (!this.#touched && value.layout) this.#apply(value.layout);
+		});
+		void preferences.load();
+	}
+
+	#touched = false;
+
+	#apply(stored: Stored): void {
+		if (typeof stored.leftWidth === "number") this.leftWidth = clamp(stored.leftWidth, SIDEBAR_MIN, SIDEBAR_MAX);
+		if (typeof stored.rightWidth === "number") this.rightWidth = clamp(stored.rightWidth, SIDEBAR_MIN, SIDEBAR_MAX);
+		if (typeof stored.panelHeight === "number") this.panelHeight = clamp(stored.panelHeight, PANEL_MIN, 2000);
+		if (stored.panel === "terminal" || stored.panel === "git" || stored.panel === null) this.panel = stored.panel;
+		if (typeof stored.leftPinned === "boolean") this.leftPinned = stored.leftPinned;
+		if (typeof stored.rightPinned === "boolean") this.rightPinned = stored.rightPinned;
+		// Overlaid sidebars would hide the canvas, so a small window keeps them closed.
+		if (window.innerWidth < OVERLAY_BELOW) return;
+		if (typeof stored.leftOpen === "boolean") this.leftOpen = stored.leftOpen;
+		if (typeof stored.rightOpen === "boolean") this.rightOpen = stored.rightOpen;
 	}
 
 	#save(): void {
+		this.#touched = true;
 		// Open/closed is remembered from wide windows only: closing an overlay on a phone says nothing about the desktop.
 		const wide = window.innerWidth >= OVERLAY_BELOW;
-		const previous = read();
-		const stored: Stored = {
-			leftOpen: wide ? this.leftOpen : (previous?.leftOpen ?? true),
-			rightOpen: wide ? this.rightOpen : (previous?.rightOpen ?? true),
-			leftWidth: this.leftWidth,
-			rightWidth: this.rightWidth,
-			panel: this.panel,
-			panelHeight: this.panelHeight,
-		};
-		try {
-			localStorage.setItem(KEY, JSON.stringify(stored));
-		} catch {
-			// Storage is full or blocked: the layout just is not remembered.
-		}
+		preferences.update({
+			layout: {
+				...(wide ? { leftOpen: this.leftOpen, rightOpen: this.rightOpen } : {}),
+				leftPinned: this.leftPinned,
+				rightPinned: this.rightPinned,
+				leftWidth: this.leftWidth,
+				rightWidth: this.rightWidth,
+				panel: this.panel,
+				panelHeight: this.panelHeight,
+			},
+		});
+	}
+
+	/** Pins a sidebar next to the canvas, or lets it float over it. */
+	togglePin(side: "left" | "right"): void {
+		if (side === "left") this.leftPinned = !this.leftPinned;
+		else this.rightPinned = !this.rightPinned;
+		this.#save();
 	}
 
 	toggleLeft(): void {
