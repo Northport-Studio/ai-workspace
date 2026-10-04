@@ -71,6 +71,8 @@ describe("markdown ⇄ document", () => {
 	test("titles come from the first heading or line", () => {
 		expect(titleFromMarkdown(SPEC)).toBe("Bulk select in the asset grid");
 		expect(titleFromMarkdown("- [ ] first thing\n")).toBe("first thing");
+		expect(titleFromMarkdown("1. first step\n2. second\n")).toBe("first step");
+		expect(titleFromMarkdown("4) fourth\n")).toBe("fourth");
 		expect(titleFromMarkdown("\n\n")).toBe("Note");
 	});
 });
@@ -89,6 +91,146 @@ First pass, from the workshop.
 
 - [ ] Pick one
 `;
+
+describe("tables", () => {
+	const TABLE = `Before.
+
+| Name | Role | Since |
+| --- | :-: | --: |
+| Alex | **Design** lead | 2021 |
+| Sam |  | 2024 |
+
+After.
+`;
+
+	test("a pipe table becomes a table and is written back unchanged", () => {
+		const node = markdownToNode(TABLE);
+		expect(node.toJSON().content.map((child: { type: string }) => child.type)).toEqual(["paragraph", "table", "paragraph"]);
+		const table = node.child(1);
+		expect(table.childCount).toBe(3);
+		expect([table.child(0).child(0).type.name, table.child(1).child(0).type.name]).toEqual(["tableHeader", "tableCell"]);
+		expect(table.child(0).child(1).attrs.align).toBe("center");
+		expect(table.child(2).child(2).attrs.align).toBe("right");
+		expect(table.child(1).child(1).textContent).toBe("Design lead");
+		expect(nodeToMarkdown(node)).toBe(TABLE);
+	});
+
+	test("the loose forms of a table read as the same table and are written in the one form", () => {
+		const written = "| a | b |\n| --- | --- |\n| 1 | 2 |\n";
+		for (const loose of ["a | b\n--|--\n1 | 2\n", "|a|b|\n|---|---|\n|1|2|\n", "| a | b |\r\n|-----|-----|\r\n| 1 | 2 |\r\n"]) expect(nodeToMarkdown(markdownToNode(loose))).toBe(written);
+		expect(nodeToMarkdown(markdownToNode(written))).toBe(written);
+		// A short row is filled up, a long one cut, as GFM reads them.
+		expect(nodeToMarkdown(markdownToNode("| a | b |\n| --- | --- |\n| 1 |\n| 1 | 2 | 3 |\n"))).toBe("| a | b |\n| --- | --- |\n| 1 |  |\n| 1 | 2 |\n");
+	});
+
+	test("pipes, code, links and mentions in a cell keep their exact text", () => {
+		const markdown = "| a \\| b | `x \\| y` |\n| --- | --- |\n| [the thread](https://example.com/t) | see [[repo:atlas]](northport/atlas) |\n| back\\\\slash | *it* ~~no~~ |\n";
+		const node = markdownToNode(markdown);
+		const table = node.child(0);
+		expect(table.child(0).child(0).textContent).toBe("a | b");
+		expect(table.child(0).child(1).textContent).toBe("x | y");
+		expect(table.child(0).child(1).firstChild!.firstChild!.marks.map((mark) => mark.type.name)).toEqual(["code"]);
+		expect(table.child(1).child(1).firstChild!.child(1).type.name).toBe("mention");
+		expect(table.child(2).child(0).textContent).toBe("back\\slash");
+		expect(nodeToMarkdown(node)).toBe(markdown);
+	});
+
+	test("what a pipe table cannot say is flattened, not lost", () => {
+		const { table, tableRow, tableHeader, tableCell, paragraph, hardBreak } = docSchema.nodes;
+		const cell = (type: typeof tableCell, attrs: Record<string, unknown> | null, ...content: Parameters<NonNullable<typeof paragraph>["create"]>[1][]) => type!.create(attrs, paragraph!.create(null, content.flat() as never));
+		// No header row, a merged cell and a line break inside a cell.
+		const node = docSchema.topNodeType.create(null, [
+			table!.create(null, [
+				tableRow!.create(null, [cell(tableCell, { colspan: 2 }, docSchema.text("wide"))]),
+				tableRow!.create(null, [cell(tableCell, null, [docSchema.text("one"), hardBreak!.create(), docSchema.text("two")]), cell(tableHeader, null, docSchema.text("b"))]),
+			]),
+		]);
+		const written = nodeToMarkdown(node);
+		expect(written).toBe("| wide |  |\n| --- | --- |\n| one two | b |\n");
+		expect(nodeToMarkdown(markdownToNode(written))).toBe(written);
+	});
+
+	test("a table inside a list item or a quote stays a table", () => {
+		for (const markdown of ["- item\n\n  | a | b |\n  | --- | --- |\n  | 1 | 2 |\n", "> | a | b |\n> | --- | --- |\n> | 1 | 2 |\n"]) {
+			let tables = 0;
+			markdownToNode(markdown).descendants((child) => void (tables += child.type.name === "table" ? 1 : 0));
+			expect(tables).toBe(1);
+			expect(nodeToMarkdown(markdownToNode(markdown))).toBe(markdown);
+		}
+	});
+
+	test("lines with pipes that are no table stay text", () => {
+		for (const markdown of ["a | b\n", "| a | b |\n", "| a | b |\n| 1 | 2 |\n"]) {
+			const node = markdownToNode(markdown);
+			expect(node.toJSON().content.map((child: { type: string }) => child.type)).toEqual(["paragraph"]);
+			expect(markdownToNode(nodeToMarkdown(node)).textContent).toBe(node.textContent);
+		}
+	});
+
+	test("a table syncs to another replica and materialises to the same markdown there", () => {
+		const a = new Y.Doc();
+		const b = new Y.Doc();
+		applyMarkdownToFragment(a.getXmlFragment("note"), TABLE);
+		Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+		expect(fragmentToMarkdown(b.getXmlFragment("note"))).toBe(TABLE);
+		// A row added to the file changes the table in place.
+		const more = TABLE.replace("| Sam |  | 2024 |\n", "| Sam |  | 2024 |\n| Kim | Ops | 2025 |\n");
+		applyMarkdownToFragment(a.getXmlFragment("note"), more);
+		Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+		expect(fragmentToMarkdown(b.getXmlFragment("note"))).toBe(more);
+	});
+});
+
+describe("bare links and underline", () => {
+	const hrefs = (markdown: string): string[] => {
+		const out: string[] = [];
+		markdownToNode(markdown).descendants((child) => {
+			for (const mark of child.marks) if (mark.type.name === "link") out.push(`${child.text}→${String(mark.attrs.href)}`);
+		});
+		return out;
+	};
+
+	test("a bare web address is a link and is written back as it was typed", () => {
+		const markdown = "See https://example.com/a_b?x=1 and http://localhost:3000/x.\n";
+		expect(hrefs(markdown)).toEqual(["https://example.com/a_b?x=1→https://example.com/a_b?x=1", "http://localhost:3000/x→http://localhost:3000/x"]);
+		expect(nodeToMarkdown(markdownToNode(markdown))).toBe(markdown);
+		// Only an address: a host name or an e-mail address alone stays text.
+		expect(hrefs("Mail a@example.com or open example.com today\n")).toEqual([]);
+	});
+
+	test("a link that does not read back as the same bare address keeps the long form", () => {
+		for (const markdown of ["[https://example.com/a](https://example.com/b)\n", "x[https://example.com/a](https://example.com/a)y\n", "[https://example.com/a\\*b\\*](https://example.com/a*b*)\n", "[the thread](https://example.com/t)\n"]) {
+			const written = nodeToMarkdown(markdownToNode(markdown));
+			expect(written).toBe(markdown);
+			expect(hrefs(written)).toEqual(hrefs(markdown));
+		}
+	});
+
+	test("an address that is not a link in the document does not become one in the file", () => {
+		const { paragraph } = docSchema.nodes;
+		for (const text of ["See https://example.com/a_b today", "mailto:a@example.com", "//example.com/x and ftp://example.com/y.", "https://example.com"]) {
+			const node = docSchema.topNodeType.create(null, paragraph!.create(null, docSchema.text(text)));
+			const written = nodeToMarkdown(node);
+			expect(hrefs(written)).toEqual([]);
+			expect(markdownToNode(written).textContent).toBe(text);
+			expect(nodeToMarkdown(markdownToNode(written))).toBe(written);
+		}
+	});
+
+	test("an address in code is not a link", () => {
+		expect(hrefs("`https://example.com`\n\n```\nhttps://example.com\n```\n")).toEqual([]);
+	});
+
+	test("underline from an older document is written as plain text and nothing makes a new one", () => {
+		const node = docSchema.topNodeType.create(null, docSchema.nodes.paragraph!.create(null, [docSchema.text("under", [docSchema.marks.underline!.create()]), docSchema.text(" line")]));
+		expect(nodeToMarkdown(node)).toBe("under line\n");
+		// The collaborative document still reads it: an unknown mark would drop the text.
+		const doc = new Y.Doc();
+		applyNodeToFragment(doc.getXmlFragment("note"), node);
+		expect(fragmentToMarkdown(doc.getXmlFragment("note"))).toBe("under line\n");
+		expect(docSchema.marks.underline!.spec.parseDOM ?? []).toEqual([]);
+	});
+});
 
 describe("attachments in a note", () => {
 	const types = (markdown: string) => markdownToNode(markdown).toJSON().content.map((node: { type: string }) => node.type);

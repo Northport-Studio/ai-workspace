@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { markdownToNode, nodeToMarkdown } from "./markdown.ts";
-import { blockAround, blocksOf, deleteBlock, duplicateBlock, gapsOf, insertBlocks, kindOf, moveBlock, relocate, stepBlock, takeBlock, toggleLinkCard, turnInto, type BlockChange } from "./blocks.ts";
+import { blockAround, blocksOf, deleteBlock, duplicateBlock, editTable, gapsOf, insertBlocks, kindOf, moveBlock, relocate, stepBlock, tableFromLine, takeBlock, toggleLinkCard, turnInto, type BlockChange } from "./blocks.ts";
+import { docLines, docText } from "./preview.ts";
 
 const NOTE = `## Plan
 
@@ -193,5 +194,83 @@ describe("duplicate, delete, link cards", () => {
 		expect(result(toggleLinkCard(card!.tr.doc, 0))).toBe("[Design doc](https://example.com/design)\n");
 		expect(toggleLinkCard(doc("Plain text.\n"), 0)).toBe(null);
 		expect(toggleLinkCard(doc("[a](https://a.example) and text\n"), 0)).toBe(null);
+	});
+});
+
+describe("tables", () => {
+	const TABLE = "Before.\n\n| a | b |\n| --- | --: |\n| 1 | 2 |\n\nAfter.\n";
+
+	test("a table is one block: it moves, duplicates and is deleted whole, and cannot be turned into text", () => {
+		const note = doc(TABLE);
+		expect(blocksOf(note).map((block) => block.node.type.name)).toEqual(["paragraph", "table", "paragraph"]);
+		const pos = blocksOf(note)[1]!.pos;
+		expect(kindOf(note, pos)).toBe(null);
+		expect(turnInto(note, pos, "paragraph")).toBe(null);
+		expect(result(stepBlock(note, pos, -1))).toBe("| a | b |\n| --- | --: |\n| 1 | 2 |\n\nBefore.\n\nAfter.\n");
+		expect(result(deleteBlock(note, pos))).toBe("Before.\n\nAfter.\n");
+		expect(result(duplicateBlock(note, pos))).toContain("| 1 | 2 |\n\n| a | b |\n");
+	});
+
+	test("text turns into a table with the text in its first cell", () => {
+		expect(result(turnInto(doc("Name\n"), 0, "table"))).toBe("| Name |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n");
+		// An empty line, as the slash menu leaves it.
+		expect(result(turnInto(doc("x\n\n\n"), 0, "table"))).toContain("| x |  |  |\n");
+	});
+
+	test("a line typed as a row of pipes becomes the header of a table", () => {
+		expect(result(tableFromLine(doc("| Name | Role \\\\| team |\n"), 0))).toBe("| Name | Role \\| team |\n| --- | --- |\n|  |  |\n");
+		for (const not of ["Name | Role\n", "| only |\n", "||\n", "- | a | b |\n", "| a | **b** |\n\n"]) {
+			const note = doc(not);
+			const change = tableFromLine(note, blocksOf(note)[0]!.pos);
+			// Marked text is still a row: its letters are what the cells get.
+			if (not.includes("**")) expect(result(change)).toBe("| a | b |\n| --- | --- |\n|  |  |\n");
+			else expect(change).toBe(null);
+		}
+	});
+
+	test("rows and columns are added at the end and taken from it; one of each always stays", () => {
+		const note = doc(TABLE);
+		const pos = blocksOf(note)[1]!.pos;
+		const table = (change: BlockChange | null) => result(change).split("\n\n")[1];
+		expect(table(editTable(note, pos, "addRow"))).toBe("| a | b |\n| --- | --: |\n| 1 | 2 |\n|  |  |");
+		expect(editTable(note, pos, "addRow")!.tr.doc.child(1).child(2).child(1).attrs.align).toBe("right");
+		expect(table(editTable(note, pos, "addColumn"))).toBe("| a | b |  |\n| --- | --: | --- |\n| 1 | 2 |  |");
+		expect(table(editTable(note, pos, "deleteColumn"))).toBe("| a |\n| --- |\n| 1 |");
+		const header = editTable(note, pos, "deleteRow")!;
+		expect(table(header)).toBe("| a | b |\n| --- | --: |");
+		expect(editTable(header.tr.doc, pos, "deleteRow")).toBe(null);
+		const column = editTable(note, pos, "deleteColumn")!;
+		expect(editTable(column.tr.doc, pos, "deleteColumn")).toBe(null);
+		expect(editTable(note, 0, "addRow")).toBe(null);
+	});
+});
+
+describe("a document as preview lines", () => {
+	test("numbered items keep their number, start and depth; quotes, code, rules and table rows stay what they are", () => {
+		const note = doc("# Plan\n\n1. one\n2. two\n   1. nested\n   2. deeper\n\n      more text\n3. three\n\nBetween.\n\n4. four\n5. five\n\n- [x] done\n- [ ] open\n\n* bullet with [[repo:atlas]](northport/atlas)\n\n> Quoted **text**.\n\n```ts\nconst a = 1;\nconst b = 2;\n```\n\n---\n\n| a | b |\n| --- | --- |\n| 1 |  |\n\n![sketch.png](uploads/sketch.png)\n");
+		expect(docLines(note)).toEqual([
+			{ kind: "h", text: "Plan" },
+			{ kind: "ol", text: "one", depth: 0, number: 1 },
+			{ kind: "ol", text: "two", depth: 0, number: 2 },
+			{ kind: "ol", text: "nested", depth: 1, number: 1 },
+			{ kind: "ol", text: "deeper", depth: 1, number: 2 },
+			{ kind: "p", text: "more text", depth: 1 },
+			{ kind: "ol", text: "three", depth: 0, number: 3 },
+			{ kind: "p", text: "Between." },
+			{ kind: "ol", text: "four", depth: 0, number: 4 },
+			{ kind: "ol", text: "five", depth: 0, number: 5 },
+			{ kind: "todo", text: "done", depth: 0, done: true },
+			{ kind: "todo", text: "open", depth: 0, done: false },
+			{ kind: "li", text: "bullet with northport/atlas", depth: 0 },
+			{ kind: "quote", text: "Quoted text." },
+			{ kind: "code", text: "const a = 1;\nconst b = 2;" },
+			{ kind: "rule", text: "" },
+			{ kind: "row", text: "a · b", cells: ["a", "b"], header: true },
+			{ kind: "row", text: "1", cells: ["1", ""] },
+			{ kind: "p", text: "sketch.png" },
+		]);
+		expect(docText(note).slice(0, 3)).toEqual(["Plan", "one", "two"]);
+		expect(docText(doc("---\n\n```\n\nx = 1\n```\n"))).toEqual(["x = 1"]);
+		expect(docLines(doc(""))).toEqual([]);
 	});
 });

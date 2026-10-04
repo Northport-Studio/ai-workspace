@@ -3,7 +3,7 @@
  * makes to it: move, turn into another kind, duplicate, delete.
  *
  * A block is a node of the document itself (a paragraph, heading, quote,
- * code block, divider or attachment), or one item of a list: lists are only
+ * code block, table, divider or attachment), or one item of a list: lists are only
  * the wrapping, as in Notion, so a single item can be moved or turned into
  * text. Everything here is a pure function from a document to a change
  * (`Transform`), so the same code moves a block inside an open editor (as
@@ -292,7 +292,7 @@ export function deleteBlock(doc: PmNode, pos: number): BlockChange | null {
 // ── Kinds ─────────────────────────────────────────────────────────────────
 
 /** What "Turn into" offers. */
-export const TEXT_KINDS = ["paragraph", "heading1", "heading2", "heading3", "bulletList", "orderedList", "taskList", "blockquote", "codeBlock"] as const;
+export const TEXT_KINDS = ["paragraph", "heading1", "heading2", "heading3", "bulletList", "orderedList", "taskList", "blockquote", "codeBlock", "table"] as const;
 export type TextKind = (typeof TEXT_KINDS)[number];
 
 export const KIND_LABEL: Record<TextKind, string> = {
@@ -305,6 +305,7 @@ export const KIND_LABEL: Record<TextKind, string> = {
 	taskList: "To-do",
 	blockquote: "Quote",
 	codeBlock: "Code",
+	table: "Table",
 };
 
 /** A small mark for each kind, the way such a block starts. */
@@ -318,9 +319,10 @@ export const KIND_GLYPH: Record<TextKind, string> = {
 	taskList: "☐",
 	blockquote: "❝",
 	codeBlock: "</>",
+	table: "▦",
 };
 
-/** The kind a block is now, or null for one that cannot be turned into another (a divider, an attachment). */
+/** The kind a block is now, or null for one that cannot be turned into another (a divider, an attachment, a table). */
 export function kindOf(doc: PmNode, pos: number): TextKind | null {
 	const node = doc.nodeAt(pos);
 	if (!node) return null;
@@ -367,6 +369,7 @@ function textAs(piece: PmNode, kind: TextKind): PmNode {
 	if (kind === "heading1" || kind === "heading2" || kind === "heading3") return nodes.heading!.create({ level: Number(kind.slice(-1)) }, inline);
 	const paragraph = nodes.paragraph!.create(null, inline);
 	if (kind === "paragraph") return paragraph;
+	if (kind === "table") return newTable(schema, [[paragraph, null, null], [null, null, null], [null, null, null]]);
 	if (kind === "blockquote") return nodes.blockquote!.create(null, paragraph);
 	return nodes[kind]!.create(null, nodes[ITEM_OF[kind]!]!.create(null, paragraph));
 }
@@ -425,6 +428,99 @@ export function turnInto(doc: PmNode, pos: number, kind: TextKind): BlockChange 
 		const before = tr.steps.length;
 		joinLists(tr);
 		return tr.doc.eq(doc) ? null : { tr, pos: tr.mapping.slice(before).map(at, 1) };
+	});
+}
+
+// ── Tables ────────────────────────────────────────────────────────────────
+
+/** A table of these rows, the first one the header. A cell is a paragraph, or null for an empty one. */
+function newTable(schema: PmNode["type"]["schema"], rows: (PmNode | null)[][]): PmNode {
+	const nodes = schema.nodes as Record<string, NodeType>;
+	return nodes.table!.create(
+		null,
+		rows.map((cells, index) =>
+			nodes.tableRow!.create(
+				null,
+				cells.map((cell) => nodes[index === 0 ? "tableHeader" : "tableCell"]!.create(null, cell ?? nodes.paragraph!.create())),
+			),
+		),
+	);
+}
+
+/** The cells of a line typed as a table row (`| Name | Role |`), or null for a line that is not one. */
+function pipeCells(text: string): string[] | null {
+	const line = text.trim();
+	if (!/^\|.*\|$/.test(line) || line.length < 3) return null;
+	const cells = line
+		.slice(1, -1)
+		.split(/(?<!\\)\|/)
+		.map((cell) => cell.replace(/\\\|/g, "|").trim());
+	return cells.length >= 2 && cells.some(Boolean) ? cells : null;
+}
+
+/**
+ * A paragraph of the document itself that was typed as a table row
+ * (`| Name | Role |`) becomes a table with that row as its header and one
+ * empty row under it. `pos` afterwards is the table; null for any other block.
+ */
+export function tableFromLine(doc: PmNode, pos: number): BlockChange | null {
+	return attempt(() => {
+		const node = doc.nodeAt(pos);
+		if (!node || node.type.name !== "paragraph" || doc.resolve(pos).depth !== 0) return null;
+		// Only plain text: a row with a mention or a line break in it is not rebuilt from its letters.
+		let plain = true;
+		node.forEach((child) => (plain &&= child.isText));
+		const cells = plain ? pipeCells(node.textContent) : null;
+		if (!cells) return null;
+		const schema = doc.type.schema;
+		const paragraph = (text: string) => (text ? schema.nodes.paragraph!.create(null, schema.text(text)) : null);
+		const tr = new Transform(doc);
+		tr.replaceWith(pos, pos + node.nodeSize, newTable(schema, [cells.map(paragraph), cells.map(() => null)]));
+		return { tr, pos };
+	});
+}
+
+export type TableEdit = "addRow" | "addColumn" | "deleteRow" | "deleteColumn";
+
+/** How many rows and columns the table at `pos` has; null when there is no table there. */
+export function tableSize(doc: PmNode, pos: number): { rows: number; columns: number } | null {
+	const table = doc.nodeAt(pos);
+	if (!table || table.type.name !== "table") return null;
+	let columns = 0;
+	table.forEach((row) => (columns = Math.max(columns, row.childCount)));
+	return { rows: table.childCount, columns };
+}
+
+/**
+ * Adds a row or a column at the end of the table at `pos`, or removes the
+ * last one. The header row and the last column stay: a table has at least
+ * one of each.
+ */
+export function editTable(doc: PmNode, pos: number, edit: TableEdit): BlockChange | null {
+	return attempt(() => {
+		const table = doc.nodeAt(pos);
+		const size = tableSize(doc, pos);
+		if (!table || !size) return null;
+		const nodes = doc.type.schema.nodes as Record<string, NodeType>;
+		const empty = (type: NodeType, attrs: PmNode["attrs"] | null = null) => type.create(attrs, nodes.paragraph!.create());
+		const rows = children(table);
+		let next: PmNode[];
+		if (edit === "addRow") {
+			// Each new cell keeps the alignment of its column.
+			const header = children(rows[0]!);
+			next = [...rows, nodes.tableRow!.create(null, Array.from({ length: size.columns }, (_, i) => empty(nodes.tableCell!, header[i] ? { align: header[i]!.attrs.align as unknown } : null)))];
+		} else if (edit === "deleteRow") {
+			if (size.rows < 2) return null;
+			next = rows.slice(0, -1);
+		} else if (edit === "addColumn") {
+			next = rows.map((row, index) => row.copy(row.content.addToEnd(empty(nodes[index === 0 ? "tableHeader" : "tableCell"]!))));
+		} else {
+			if (size.columns < 2) return null;
+			next = rows.map((row) => (row.childCount < size.columns ? row : row.copy(Fragment.from(children(row).slice(0, -1)))));
+		}
+		const tr = new Transform(doc);
+		tr.replaceWith(pos, pos + table.nodeSize, table.copy(Fragment.from(next)));
+		return { tr, pos };
 	});
 }
 
