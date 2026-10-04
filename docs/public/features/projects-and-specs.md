@@ -4,7 +4,7 @@ slug: features/projects-and-specs
 description: Turn a selection on the canvas into a spec, let an agent build it in its own container, and finish with pull requests.
 section: Features
 order: 6
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ContainersSidebar.svelte
@@ -64,8 +64,11 @@ the project's canvas a repo block says how that project has it. The
 blocks you selected are copied onto the project's own canvas and stay on
 the workspace canvas as well.
 
-The project page has the tabs **Canvas + spec**, **Files** and **Git**, and
-a **Terminal** button ([terminals](terminals.md)).
+The project page has the tabs **Canvas + spec**, **Files** and **Git**.
+**Terminal** in the footer opens a shell in the project
+([terminals](terminals.md)). To go back to the workspace canvas, click the
+workspace at the top of the left sidebar; while the sidebar is hidden the
+toolbar has a **← Workspace** button instead.
 
 ## The spec draft
 

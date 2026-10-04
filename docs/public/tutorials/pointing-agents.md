@@ -4,7 +4,7 @@ slug: tutorials/pointing-agents
 description: Give an agent exactly the context it needs: selected blocks as chips, pinned blocks, groups, the design system, a repository or one file.
 section: Tutorials
 order: 3
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - packages/shared/ui/app/ContextChips.svelte
   - apps/web/src/lib/chat/**
@@ -13,7 +13,7 @@ covers:
 
 An agent works from what you give it. In Yard that is the canvas: what you
 select goes with your message, what is pinned always goes, and with nothing
-selected the agent looks at the whole workspace.
+selected only what is pinned goes.
 
 ## Chips are the selection
 

@@ -145,6 +145,14 @@ chat of the writer's own in the same place, with `forked_from_id` and
 text history, never a shared session. A project's spec is drafted in its
 creator's chat and "Work" runs in the chat of whoever pressed it.
 
+A person can have several chats in one place (`POST
+/v1/workspaces/{ws}/chats`), each its own agent session. Closing one
+(`DELETE /v1/chats/{id}`) sets `chat.closed_at`: it leaves the tabs
+(`chat.closed` on the workspace channel), accepts no more messages, and
+keeps its rows. Clearing (`POST /v1/chats/{id}/clear`) closes the chat and
+returns a new empty one, so the agent starts without the old session.
+Both are the owner's only, and refused while a turn runs.
+
 Nothing waits for a browser. Turns run between the API and the runner;
 closing the page changes nothing. Queued messages are kept in `chat_queue`
 and wait while the runner is offline; when it connects (also after an API

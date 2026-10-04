@@ -224,12 +224,13 @@
 	let actionEvent = $state("—");
 	// ChatTabs / ChatForkConfirm
 	const chatTabs: ChatTab[] = [
-		{ id: "c1", label: "You", owner: "Hannah Lee", ownerId: "u1", mine: true },
+		{ id: "c1", label: "Bulk select for the asset grid", owner: "Hannah Lee", ownerId: "u1", mine: true, closable: true },
+		{ id: "c4", label: "New chat", owner: "Hannah Lee", ownerId: "u1", mine: true, from: "Alex Kim", closable: true },
 		{ id: "c2", label: "Alex Kim", owner: "Alex Kim", ownerId: "u3", mine: false, running: true },
-		{ id: "c3", label: "Sam Ortiz", owner: "Sam Ortiz", ownerId: "u2", mine: false },
-		{ id: "c4", label: "You", owner: "Hannah Lee", ownerId: "u1", mine: true, from: "Alex Kim" },
+		{ id: "c3", label: "Sam Ortiz", owner: "Sam Ortiz", ownerId: "u2", mine: false, title: "Why is the upload slow?" },
 	];
-	let chatTab = $state("c2");
+	let chatTab = $state("c1");
+	let chatTabEvent = $state("—");
 	let forkEvent = $state("—");
 
 	// Footer
@@ -553,10 +554,10 @@
 
 <Demo name="ContextChips" note="selected blocks, or the empty pill; with pinned blocks (always in the context) counted">
 	<div class="flex w-[340px] flex-col gap-[12px] rounded-[9px] bg-surface p-[12px]">
-		<ContextChips {chips} emptyText="whole workspace · select blocks to focus" onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
+		<ContextChips {chips} emptyText="nothing selected · select blocks to give context" onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
 		<ContextChips chips={[]} emptyText="whole project · select cards to focus" onremove={() => {}} />
-		<ContextChips chips={[]} emptyText="whole workspace · 2 pinned · select blocks to focus" pinned={2} onremove={() => {}} />
-		<ContextChips chips={chips.slice(0, 1)} emptyText="whole workspace · select blocks to focus" pinned={2} onremove={() => {}} />
+		<ContextChips chips={[]} emptyText="2 pinned · select blocks to add" pinned={2} onremove={() => {}} />
+		<ContextChips chips={chips.slice(0, 1)} emptyText="nothing selected · select blocks to give context" pinned={2} onremove={() => {}} />
 	</div>
 </Demo>
 
@@ -663,9 +664,9 @@
 	</div>
 </Demo>
 
-<Demo name="ChatTabs" note="above the chat: your own chats (“You”) first, then everyone else's; a dot while the agent works; ↳ started from someone else's. Selected: {chatTab}">
+<Demo name="ChatTabs" note="above the chat: your own chats first, named by how they started, each with a × to close it, then everyone else's by name; + starts another of your own; a dot while the agent works; ↳ started from someone else's. Selected: {chatTab}. Last: {chatTabEvent}">
 	<div class="w-[340px] self-start overflow-hidden rounded-[10px] border border-line bg-surface">
-		<ChatTabs tabs={chatTabs} selected={chatTab} onselect={(id) => (chatTab = id)} />
+		<ChatTabs tabs={chatTabs} selected={chatTab} onselect={(id) => (chatTab = id)} onclose={(id) => (chatTabEvent = `close ${id}`)} onnew={() => (chatTabEvent = "new")} />
 	</div>
 </Demo>
 

@@ -108,7 +108,7 @@ describe("the workspace chat", () => {
 
 			// Removing the chip deselects on the canvas.
 			await chip.first().click();
-			await alex.waitForSelector(`${SIDEBAR} >> text=whole workspace · select blocks to focus`, T);
+			await alex.waitForSelector(`${SIDEBAR} >> text=nothing selected · select blocks to give context`, T);
 			expect(await alex.locator("[data-bid] [aria-label='Block actions']").count()).toBe(0);
 		}),
 		90_000,
