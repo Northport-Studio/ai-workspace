@@ -20,7 +20,7 @@ import { ConflictStore } from "./conflicts/store.ts";
 import { DocStore } from "./doc/store.ts";
 import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
 import { hostExec, type HostExec } from "./exec.ts";
-import { assertChildOfRoot } from "./fs/jail.ts";
+import { assertChildOfRoot, assertUnderRoot } from "./fs/jail.ts";
 import { safeRead } from "./fs/safe.ts";
 import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot, USER_HOME_DIR } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
@@ -820,6 +820,51 @@ export class Runner {
 			return { copied: result.copied, merged: result.merged, conflicts: result.conflicts };
 		});
 		r.method("container.status", (p) => containerStatus(this.containerDeps(), this.account(p.workspaceId), p.slug, p.repos));
+		r.method("container.sourceArchive", async (p) => {
+			const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
+			const url = new URL(p.url);
+			if (url.protocol !== "https:" && url.protocol !== "http:") throw new RpcError("invalid_url", "invalid url");
+			// The worktree's state as a tree, without touching its index: a copy of the index takes every file git does
+			// not ignore, changed or new, and `write-tree` names the result. The same files give the same sha.
+			const indexPath = (await this.git.run(spec, root, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).stdout.trim();
+			const scratch = `${indexPath}.yard-archive-${process.pid}-${Date.now()}`;
+			try {
+				await this.git.exec(spec, root, ["cp", indexPath, scratch]);
+				const env = { GIT_INDEX_FILE: scratch };
+				await this.git.run(spec, root, ["add", "-A"], { env, timeoutMs: 5 * 60_000 });
+				const sha = (await this.git.run(spec, root, ["write-tree"], { env })).stdout.trim();
+				if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new RpcError("git_failed", "git write-tree gave no tree");
+				const handle = this.git.stream(spec, root, ["archive", "--format=tar.gz", sha]);
+				const chunks: Uint8Array[] = [];
+				let size = 0;
+				for await (const chunk of handle.stdout) {
+					size += chunk.byteLength;
+					if (size > p.maxBytes) {
+						handle.kill();
+						throw new RpcError("too_large", `The source is larger than ${Math.round(p.maxBytes / 1048576)} MB.`);
+					}
+					chunks.push(chunk);
+				}
+				const err = await new Response(handle.stderr).text();
+				if ((await handle.exited) !== 0) throw new RpcError("git_failed", `git archive failed: ${err.trim().slice(0, 300)}`);
+				const res = await fetch(url, { method: "PUT", body: Buffer.concat(chunks), headers: { "content-type": "application/gzip" } });
+				if (!res.ok) throw new RpcError("upload_failed", `upload failed with ${res.status}`);
+				return { sha, size };
+			} finally {
+				await this.git.exec(spec, root, ["rm", "-f", scratch]).catch(() => {});
+			}
+		});
+		r.method("container.pathsExist", async (p) => {
+			const { root } = this.located({ workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
+			const missing = p.paths.filter((path) => {
+				try {
+					return !existsSync(assertUnderRoot(root, path));
+				} catch {
+					return true;
+				}
+			});
+			return { missing };
+		});
 		r.method("container.worktrees", async (p) => ({ worktrees: await scanWorktrees(this.containerDeps(), this.account(p.workspaceId), p.slug) }));
 
 		r.method("screen.capture", async (p) => {

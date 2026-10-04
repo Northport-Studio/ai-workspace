@@ -153,6 +153,34 @@ describe("repositories and worktrees", () => {
 		const wsFiles = (await t.call("git.files", { root: { workspaceId: WS, scope: "workspace" } })).files;
 		expect(wsFiles.some((f) => f.startsWith("repos/") || f.startsWith("bulk-select/atlas-clone/"))).toBe(false);
 
+		// A hoster gets the worktree as it is now: a changed file and a new one, not what git ignores; the index is untouched.
+		const s3 = startFakeS3();
+		try {
+			const worktreeFiles = worktreeDir(account, "bulk-select", "atlas-clone");
+			writeFileSync(join(worktreeFiles, "README.md"), "# atlas, edited\n");
+			writeFileSync(join(worktreeFiles, "new.ts"), "export {};\n");
+			writeFileSync(join(worktreeFiles, ".gitignore"), "dist/\n");
+			mkdirSync(join(worktreeFiles, "dist"));
+			writeFileSync(join(worktreeFiles, "dist", "out.js"), "built");
+			const expiry = `X-Amz-Date=${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "")}&X-Amz-Expires=600&X-Amz-Signature=test`;
+			const url = `${s3.url}/${s3.bucket}/orgs/x/hosted/ctr/atlas.tar.gz?${expiry}`;
+			const packed = await t.call("container.sourceArchive", { workspaceId: WS, slug: "bulk-select", repo: "atlas-clone", url });
+			expect(packed.sha).toMatch(/^[0-9a-f]{40}$/);
+			const tar = Bun.gunzipSync(s3.objects.get("orgs/x/hosted/ctr/atlas.tar.gz")!);
+			const text = new TextDecoder().decode(tar);
+			expect(text).toContain("# atlas, edited");
+			expect(text).toContain("new.ts");
+			expect(text).not.toContain("dist/out.js");
+			expect(await git(worktreeFiles, "status", "--porcelain")).toContain("?? new.ts");
+			// Nothing changed: the same sha, so a hoster does not rebuild.
+			expect((await t.call("container.sourceArchive", { workspaceId: WS, slug: "bulk-select", repo: "atlas-clone", url })).sha).toBe(packed.sha);
+			expect((await t.call("container.pathsExist", { workspaceId: WS, slug: "bulk-select", repo: "atlas-clone", paths: ["src", "web/Dockerfile", "../../etc"] })).missing).toEqual(["web/Dockerfile", "../../etc"]);
+			await git(worktreeFiles, "checkout", "--", "README.md");
+			await git(worktreeFiles, "clean", "-fdq");
+		} finally {
+			s3.stop();
+		}
+
 		const pushed = await t.call("git.push", { root: wtRoot, auth: { token: "ghs_not_needed_for_file_remote" } });
 		expect(pushed.branch).toBe("ctr/bulk-select");
 		expect(await git(remote, "log", "-1", "--format=%s", "ctr/bulk-select")).toBe("Selection state");
