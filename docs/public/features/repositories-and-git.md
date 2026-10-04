@@ -154,6 +154,9 @@ and GitHub looks at the pull request again. A merge that stopped half way
 can be handed to the agent the same way, or undone with **Abort the
 merge**, which puts the worktree back where it was.
 
+Pushes, opened and merged pull requests and new conflicts are also
+recorded as lines in the project's chat (see [Chat](chat.md#pushes-and-pull-requests-in-the-chat)).
+
 In an agent's turn and in a project's terminal, `git fetch origin` and `gh`
 (for example `gh pr view`) work with your GitHub connection. The token is
 only in that process's environment, never in a file.

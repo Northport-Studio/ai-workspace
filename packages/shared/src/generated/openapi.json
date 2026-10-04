@@ -5008,6 +5008,9 @@
 							"model"
 						]
 					},
+					"git": {
+						"$ref": "#/components/schemas/ChatGitEvent"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -5028,6 +5031,7 @@
 					"error",
 					"cancelled",
 					"agent",
+					"git",
 					"createdAt"
 				]
 			},
@@ -5071,6 +5075,59 @@
 					"kind",
 					"label",
 					"done"
+				]
+			},
+			"ChatGitEvent": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"pushed",
+							"pr_opened",
+							"pr_merged",
+							"pr_closed",
+							"pr_reopened",
+							"pr_conflicting"
+						]
+					},
+					"repo": {
+						"type": "string"
+					},
+					"branch": {
+						"type": "string"
+					},
+					"base": {
+						"type": "string"
+					},
+					"commits": {
+						"type": "integer"
+					},
+					"number": {
+						"type": "integer"
+					},
+					"url": {
+						"type": "string"
+					},
+					"by": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"onGitHub": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"kind",
+					"repo",
+					"branch",
+					"by",
+					"onGitHub"
 				]
 			},
 			"ChatQueueItem": {

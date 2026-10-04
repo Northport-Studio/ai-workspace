@@ -1,7 +1,7 @@
 import { newId, RequestError } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
-import { type ChatQuestion, chatTitle, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
-import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatLive, ChatMessage, ChatQueueItem, ChatStatus, ChatSummary } from "@yard/shared/contract";
+import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
+import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatGitEvent, ChatLive, ChatMessage, ChatQueueItem, ChatStatus, ChatSummary } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, asc, desc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { agentUsage, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, runner, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
@@ -183,6 +183,13 @@ export class ChatEngine {
 		return this.deps.db.select().from(chat).where(eq(chat.containerId, containerId)).orderBy(asc(chat.createdAt), asc(chat.id));
 	}
 
+	/** A line about the project's branches in each of its open chats that has messages; in its first chat when none has. */
+	async postGitEvent(workspaceId: string, containerId: string, event: ChatGitEvent): Promise<void> {
+		const open = (await this.ofContainer(containerId)).filter((c) => !c.closedAt && c.nextSeq > 1);
+		const targets = open.length ? open : [await this.primary(workspaceId, containerId, null)];
+		for (const row of targets) if (!row.closedAt) await this.post(row, { role: "system", text: gitEventText(event), meta: { git: event } });
+	}
+
 	/** A turn of one of these kinds is running in one of the container's chats. Without `modes`, any turn. */
 	busy(containerId: string, modes?: TurnMode[]): boolean {
 		for (const turn of this.live.values()) if (turn.chat.containerId === containerId && !turn.finished && (!modes || modes.includes(turn.mode))) return true;
@@ -299,6 +306,7 @@ export class ChatEngine {
 			error: meta.error ?? null,
 			cancelled: !!meta.cancelled,
 			agent: meta.agent ?? null,
+			git: meta.git ?? null,
 			createdAt: row.createdAt.toISOString(),
 		};
 	}
@@ -466,7 +474,10 @@ export class ChatEngine {
 				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`), !!ctr),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
 			}));
-			let earlier = (await db.select().from(chatMessage).where(and(eq(chatMessage.chatId, row.id), inArray(chatMessage.role, ["user", "agent"]))).orderBy(desc(chatMessage.seq)).limit(HISTORY_MESSAGES)).reverse();
+			// Git lines (a push, a merged pull request) are told to the agent too; other system lines are not.
+			let earlier = (await db.select().from(chatMessage).where(and(eq(chatMessage.chatId, row.id), inArray(chatMessage.role, ["user", "agent", "system"]))).orderBy(desc(chatMessage.seq)).limit(HISTORY_MESSAGES))
+				.reverse()
+				.filter((m) => m.role !== "system" || m.meta?.git);
 			// A chat started from someone else's carries theirs as quoted text, before its own.
 			if (row.forkedFromId && earlier.length < HISTORY_MESSAGES) {
 				const quoted = await db
@@ -478,7 +489,7 @@ export class ChatEngine {
 				earlier = [...quoted.reverse(), ...earlier];
 			}
 			const names = await this.names(earlier.map((m) => m.userId));
-			const history = earlier.filter((m) => m.text.trim()).map((m) => ({ who: m.role === "agent" ? "Agent" : (names.get(m.userId ?? "") ?? "Someone"), text: m.text.length > HISTORY_CHARS ? `${m.text.slice(0, HISTORY_CHARS)}…` : m.text }));
+			const history = earlier.filter((m) => m.text.trim()).map((m) => ({ who: m.role === "agent" ? "Agent" : m.role === "system" ? "Yard" : (names.get(m.userId ?? "") ?? "Someone"), text: m.text.length > HISTORY_CHARS ? `${m.text.slice(0, HISTORY_CHARS)}…` : m.text }));
 
 			const prompt = buildPrompt({
 				mode: item.mode,

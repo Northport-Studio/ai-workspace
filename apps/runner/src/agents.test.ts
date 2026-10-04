@@ -415,6 +415,14 @@ describe("containers", () => {
 		expect(merged.repos[0]!.pr).toMatchObject({ state: "merged" });
 		expect((await alex.request(`/v1/containers/${first.id}/merge`, { json: {} })).status).toBe(409);
 
+		// The project's chat has one line for each of them, naming who did it, however often the state was looked at again.
+		await stack.api.deps.containers.sweepPrs();
+		const projectChat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat?container=${first.id}`);
+		const lines = projectChat.messages.filter((m) => m.role === "system" && m.git);
+		expect(lines.map((m) => m.git!.kind)).toEqual(["pushed", "pr_opened", "pr_merged"]);
+		expect(lines.map((m) => m.text)).toEqual(["Alex K pushed 1 commit to ctr/bulk-select (atlas)", `Alex K opened PR #${opened.repos[0]!.pr!.number} in atlas`, `Alex K merged PR #${opened.repos[0]!.pr!.number} in atlas`]);
+		expect(lines[1]!.git).toMatchObject({ url: opened.repos[0]!.pr!.url, onGitHub: false });
+
 		// "Delete container worktrees when done": the agent finishing did not remove anything (the delete above was still
 		// refused for unpushed work); the merge did. The container, its spec and its chat stay.
 		expect(merged.repos[0]).toMatchObject({ worktreeRemoved: true });
