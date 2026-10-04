@@ -70,6 +70,16 @@ async function emptySpot(page: Page): Promise<{ x: number; y: number }> {
 	return spot;
 }
 
+/** A point on screen (as the mouse sees it) in canvas px, the way the canvas places blocks. */
+const canvasPoint = (page: Page, at: { x: number; y: number }) =>
+	page.evaluate(({ x, y }) => {
+		const surface = document.querySelector("[data-canvas-surface]")!.getBoundingClientRect();
+		const view = new DOMMatrix(getComputedStyle(document.querySelector("[data-canvas-layer]")!).transform);
+		return { x: (x - surface.left - view.e) / view.a, y: (y - surface.top - view.f) / view.a };
+	}, at);
+
+const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1;
+
 async function settle(page: Page) {
 	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
 }
@@ -251,7 +261,7 @@ describe("canvas tools", () => {
 			await alex.mouse.click(free.x, free.y, { button: "right" });
 			const menu = alex.getByRole("menu", { name: "Canvas" });
 			await menu.waitFor({ timeout: 5000 });
-			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
+			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Add note", "Add link…", "Add repository…", "Add group", "Upload files…", "Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
 			await menu.getByRole("menuitem", { name: "Organize…" }).click();
 			const dialog = alex.locator("[data-dialog='organize']");
 			await dialog.getByRole("radio", { name: /By proximity/ }).click();
@@ -265,6 +275,56 @@ describe("canvas tools", () => {
 			for (const page of both()) await until("one undo put everything back", () => layout(page), (got) => JSON.stringify(got) === JSON.stringify(before));
 			await alex.keyboard.press("Control+z");
 			for (const page of both()) await until("and the move before it", () => posOf(page, thread), (p) => p.x === start.x && p.y === start.y);
+		}),
+		90_000,
+	);
+
+	test(
+		"the canvas menu adds a note and uploads a file where it was opened, and the toolbar still picks a free place",
+		journey("tools-menu-add-here", both, async () => {
+			await alex.keyboard.press("Escape");
+			const menu = alex.getByRole("menu", { name: "Canvas" });
+
+			// A note, its top-left corner where the right-click was.
+			const count = await topCount(alex);
+			const first = await emptySpot(alex);
+			const wantNote = await canvasPoint(alex, first);
+			await alex.mouse.click(first.x, first.y, { button: "right" });
+			await menu.waitFor({ timeout: 5000 });
+			await menu.locator("[data-canvas-command='add-note']").click();
+			await until("a new note", () => topCount(hannah), (n) => n === count + 1);
+			const note = (await selectionOf(alex))[0]!;
+			expect(near(await posOf(alex, note), wantNote)).toBe(true);
+			await until("hannah sees it there", () => posOf(hannah, note), (p) => near(p, wantNote));
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-canvas]").focus();
+
+			// A file, chosen through the menu: the image block starts at that point.
+			const second = await emptySpot(alex);
+			const wantImage = await canvasPoint(alex, second);
+			await alex.mouse.click(second.x, second.y, { button: "right" });
+			await menu.waitFor({ timeout: 5000 });
+			const chooser = alex.waitForEvent("filechooser");
+			await menu.locator("[data-canvas-command='upload']").click();
+			await (await chooser).setFiles({ name: "here.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") });
+			const image = alex.locator(TOP, { has: alex.locator('img[alt="here.png"]') });
+			await until("the image block", () => image.count(), (n) => n === 1, 20_000);
+			const imageId = (await image.getAttribute("data-bid"))!;
+			expect(near(await posOf(alex, imageId), wantImage)).toBe(true);
+			expect(await titleOf(alex, "undo")).toStartWith("Undo upload");
+
+			// The toolbar is unchanged: its note goes to a free place in view, not where the menu was.
+			await addOnCanvas(tools(alex), "Note");
+			await until("the toolbar's note", () => topCount(alex), (n) => n === count + 3);
+			const toolbarNote = (await selectionOf(alex))[0]!;
+			const at = await posOf(alex, toolbarNote);
+			expect(near(at, wantImage) || near(at, wantNote)).toBe(false);
+			await alex.keyboard.press("Escape");
+
+			// Back as it was.
+			await alex.locator("[data-canvas]").focus();
+			for (let i = 0; i < 3; i++) await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("all three undone", () => topCount(page), (n) => n === count);
 		}),
 		90_000,
 	);

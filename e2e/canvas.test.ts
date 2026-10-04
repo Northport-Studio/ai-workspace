@@ -997,6 +997,13 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("the read-only pill", () => hannah.locator("[data-canvas-status]").innerText().catch(() => ""), (t) => t.includes("Read-only"));
 			for (const name of ["Add", "Upload"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
 			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
+			// The canvas menu's Add entries are off too.
+			const free = await boxOf(hannah.locator("[data-canvas-surface]"));
+			await hannah.mouse.click(free.x + free.width - 40, free.y + free.height - 140, { button: "right" });
+			const menu = hannah.getByRole("menu", { name: "Canvas" });
+			await menu.waitFor({ timeout: 5000 });
+			for (const command of ["add-note", "add-link", "add-repo", "add-group", "upload"]) expect(await menu.getByRole("menuitem").filter({ has: hannah.locator(`[data-canvas-command='${command}']`) }).isDisabled()).toBe(true);
+			await hannah.keyboard.press("Escape");
 
 			// She can select and look, not move, delete, edit or resize.
 			const start = await posOf(hannah, ids.thread);
