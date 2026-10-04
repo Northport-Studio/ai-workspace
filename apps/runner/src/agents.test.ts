@@ -382,7 +382,8 @@ describe("containers", () => {
 		expect(notifications[0]).toMatchObject({ kind: "done", title: "“Bulk select” is done", href: "/northport/w/asset-library/c/bulk-select", readAt: null });
 		expect(unread).toBe(1);
 		expect(alexEvents.some((e) => e.name === "notification")).toBe(true);
-		expect(stack.api.deps.mailer.list("alex@northport.dev").some((m) => m.kind === "notify")).toBe(true);
+		// Activity stays in the app: no email for a finished (or waiting) project.
+		expect(stack.api.deps.mailer.list("alex@northport.dev").some((m) => m.kind === "notify")).toBe(false);
 		// Notifications are personal.
 		expect((await hannah.json<{ notifications: Notification[] }>("/v1/notifications")).notifications).toEqual([]);
 		await mallory.json(`/v1/notifications/${notifications[0]!.id}/read`, { method: "POST" });
