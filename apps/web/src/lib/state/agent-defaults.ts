@@ -14,19 +14,18 @@ export async function loadAgentCatalog(): Promise<CatalogAgent[]> {
 	return (await unwrap(api.GET("/v1/agent/catalog"))).agents as CatalogAgent[];
 }
 
-/** One select value for agent and model: `claude:opus`, `claude:` for the agent's own default model, `` for none. */
-export const modelValue = (defaults: AgentDefaults): string => (defaults.defaultAgent ? `${defaults.defaultAgent}:${defaults.defaultModel ?? ""}` : "");
+/** One select value for agent and model: `claude:opus`, `` for none. A stored agent without a model stands for that agent's default model. */
+export const modelValue = (catalog: CatalogAgent[], defaults: AgentDefaults): string =>
+	defaults.defaultAgent ? `${defaults.defaultAgent}:${defaults.defaultModel ?? catalog.find((agent) => agent.provider === defaults.defaultAgent)?.defaultModel ?? ""}` : "";
 
-/** "Claude Code · Opus" for every model of every agent, after an entry that sets no default. Values are unique. */
+/** "Claude Code · Opus" for every model of every agent, after an entry that sets none. Values are unique. */
 export function modelOptions(catalog: CatalogAgent[], none: string, current: AgentDefaults): SelectOption[] {
 	const options: SelectOption[] = [{ value: "", label: none }];
 	for (const agent of catalog) {
-		// The catalog lists the agent's own default as a model with an empty id; an agent without any gets one entry.
-		if (!agent.models.some((model) => model.id === "")) options.push({ value: `${agent.provider}:`, label: agent.name });
 		for (const model of agent.models) options.push({ value: `${agent.provider}:${model.id}`, label: `${agent.name} · ${model.name}` });
 	}
 	// A stored default the catalog no longer lists stays visible (and selected) until it is changed.
-	const value = modelValue(current);
+	const value = modelValue(catalog, current);
 	if (value && !options.some((option) => option.value === value)) options.push({ value, label: [current.defaultAgent, current.defaultModel].filter(Boolean).join(" · ") });
 	return options;
 }

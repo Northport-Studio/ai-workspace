@@ -9,6 +9,8 @@
 		primary?: boolean;
 		/** Why it cannot be pressed right now. The button is disabled and the reason is written under the buttons. */
 		reason?: string;
+		/** It waits for something that is being worked out: the button spins instead of looking switched off. */
+		pending?: boolean;
 	}
 </script>
 
@@ -83,10 +85,11 @@
 					disabled={busy || !!action.reason}
 					data-done-action={action.id}
 					data-primary={action.primary ? "" : undefined}
-					class={cx(BTN, action.primary ? "bg-fg px-[13px] py-[8px] font-semibold text-done hover:brightness-95" : "border border-white/30 px-[11px] py-[8px] text-white hover:bg-white/10")}
+					data-pending={action.pending ? "" : undefined}
+					class={cx(BTN, action.pending && "flex items-center gap-[7px]", action.primary ? "bg-fg px-[13px] py-[8px] font-semibold text-done hover:brightness-95" : "border border-white/30 px-[11px] py-[8px] text-white hover:bg-white/10")}
 					onclick={() => onaction?.(action.id)}
 				>
-					{action.label}
+					{#if action.pending}<Spinner size={9} tone="current" />{/if}{action.label}
 				</button>
 			{/each}
 		</div>

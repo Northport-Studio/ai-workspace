@@ -210,6 +210,8 @@ export interface CanvasProject {
 export interface ContainerInfo {
 	status: "creating" | "draft" | "ready" | "done";
 	agentText: string | null;
+	/** The work was done and an agent is at it again: it reads WORKING until the turn ends. */
+	working: boolean;
 	needsInput: boolean;
 	additions: number;
 	deletions: number;

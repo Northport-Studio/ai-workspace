@@ -1,5 +1,5 @@
 {
-  "id": "32a57df7-ecac-4459-b610-7ba21600137d",
+  "id": "071df965-ab8d-4718-8e02-7bb800dd509e",
   "prevId": "4b76ad1e-40e6-450a-a9fd-ce6afd521b61",
   "version": "7",
   "dialect": "postgresql",
@@ -1103,12 +1103,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "agent_concurrency": {
-          "name": "agent_concurrency",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_by": {
           "name": "created_by",
@@ -3205,6 +3199,12 @@
         },
         "pr_state": {
           "name": "pr_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pr_mergeable": {
+          "name": "pr_mergeable",
           "type": "text",
           "primaryKey": false,
           "notNull": false

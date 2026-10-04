@@ -167,6 +167,31 @@ describe("agent turns", () => {
 		}
 	});
 
+	test("GitHub access is in the turn's environment only: git and gh get the token, no file and no chat line does", async () => {
+		const token = "ghu_turnOnlyToken0123456789abcdef";
+		const script = [
+			// What `gh` and git's askpass see, and the raw token printed on purpose.
+			'@@run test "$GH_TOKEN" = "$GITHUB_TOKEN" && test "$("$GIT_ASKPASS" Password)" = "$GH_TOKEN" && echo "SET-${#GH_TOKEN} user=$("$GIT_ASKPASS" Username)"',
+			"@@run echo leaked=$GH_TOKEN",
+			"@@say ok",
+		].join("\n");
+		const s = turn({ prompt: script, github: { token } });
+		await until(() => s.ended !== null, 10_000);
+		expect(s.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
+		const said = JSON.stringify(s.chunks);
+		expect(said).toContain(`SET-${token.length} user=x-access-token`);
+		// Printed by a command, it still does not reach the chat.
+		expect(said).toContain("leaked=[redacted]");
+		expect(said).not.toContain(token);
+		// Nothing of it is left in the workspace home or the runner's own directory.
+		expect(Bun.spawnSync(["grep", "-rl", token, home, t.dataDir]).stdout.toString()).toBe("");
+
+		// The next turn, without it, has none: it was this process's environment, not the box's.
+		const next = turn({ prompt: '@@run echo "GH=[${GH_TOKEN:-none}] ASKPASS=[${GIT_ASKPASS:-none}]"\n@@say ok' });
+		await until(() => next.ended !== null, 10_000);
+		expect(JSON.stringify(next.chunks)).toContain("GH=[none] ASKPASS=[none]");
+	});
+
 	test("refreshed tokens go back over an acknowledged call while the turn still runs; with the link down they wait for it", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "creds-"));
 		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));

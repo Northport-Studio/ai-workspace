@@ -77,10 +77,13 @@ type ApiHandler<M extends ApiMethod> = (
 
 type EventHandler<E extends RunnerEvent> = (runnerId: string, payload: z.output<(typeof runnerEvents)[E]>) => void | Promise<void>;
 
+/** What git on the runner refuses on purpose: the state of the checkout is in the way, nothing is broken. */
+const GIT_REFUSALS = new Set(["upstream_diverged", "git_operation_in_progress", "uncommitted_changes", "no_upstream", "nothing_to_abort", "detached_head"]);
+
 /** Thrown when a runner cannot be reached or refuses a call; maps to an HTTP status for route handlers. */
 export class RunnerCallError extends RequestError {
 	constructor(code: string, message: string) {
-		super(code === "runner_offline" || code === "runner_elsewhere" ? 409 : code === "timeout" ? 504 : code === "not_found" ? 404 : code === "invalid_path" || code === "invalid_params" ? 400 : 502, code, message);
+		super(code === "runner_offline" || code === "runner_elsewhere" ? 409 : code === "timeout" ? 504 : code === "not_found" ? 404 : code === "invalid_path" || code === "invalid_params" ? 400 : GIT_REFUSALS.has(code) ? 409 : 502, code, message);
 	}
 }
 
