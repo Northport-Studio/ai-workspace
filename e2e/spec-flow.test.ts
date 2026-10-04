@@ -220,7 +220,9 @@ describe("a project from selection to merged pull request, then closed, reopened
 	test(
 		"a block dropped on the project's row in the sidebar is linked without moving; edited in the container it is a LOCAL EDIT until synced; Discard drops later edits",
 		journey("spec-link-sync", pages, async () => {
-			await alex.getByRole("button", { name: "← Workspace" }).click();
+			// Beside the open sidebar the toolbar has no "← Workspace": the sidebar's workspace row goes there.
+			expect(await alex.getByRole("button", { name: "← Workspace" }).count()).toBe(0);
+			await alex.locator("[data-sidebar='left'] [data-workspace-row]").getByRole("button").click();
 			await alex.waitForSelector(CANVAS_READY, T);
 			await fit(alex);
 			const source = note(alex, "Open questions").first();
@@ -581,7 +583,7 @@ describe("the other ways a project can go", () => {
 			expect(await alex.locator("[data-view='container']").innerText()).toContain("agent running");
 
 			// On a project's page the bottom panel shows that project's terminal only, and another can be opened next to it.
-			await alex.locator("[data-view='container']").getByRole("button", { name: "Terminal" }).click();
+			await alex.locator("footer").getByRole("button", { name: "Terminal" }).click();
 			const tabs = alex.locator("[data-panel='terminal'] [role='tablist'][aria-label='Terminals'] [role='tab']");
 			await until("the project's terminal tab", () => tabs.allInnerTexts(), (names) => names.length === 1 && names[0] === slugB);
 			await alex.locator(`[data-terminal='${slugB}'] .xterm-rows`).waitFor(T);

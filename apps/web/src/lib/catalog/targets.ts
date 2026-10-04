@@ -594,6 +594,21 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
 		],
 	},
+	// Several chats of one's own: the first is named by how it started, "+" opened the empty one beside it, the bin clears the one shown.
+	{
+		id: "workspace-chat-tabs",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-sidebar='right'] [data-chat-tab][data-chat-tab-mine] >> nth=1",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-bid]" },
+			{ click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ fill: ["[data-sidebar='right'] textarea", "@@say Three notes mention Undo."] },
+			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='idle'] [data-chat-message='agent']" },
+			{ click: "[data-sidebar='right'] [data-chat-new-tab]", waitFor: "[data-sidebar='right'] [data-chat-tab][data-chat-tab-mine] >> nth=1" },
+		],
+	},
 	// A file the agent made and names in its reply: the name is a link that opens it in Files.
 	{
 		id: "workspace-chat-file-link",
@@ -947,7 +962,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		// "Work →" on a draft; "Continue working" once an earlier shot has finished it.
 		steps: [{ waitFor: "[data-spec-actions] button:has-text('working')" }, { click: "[data-spec-actions] button:has-text('working')" }],
 	},
-	{ id: "container-screenshot", path: "/:org/w/:workspace/c/:container", waitFor: "input[name='screenshot-url']", needsStack: true, as: "alex", steps: [{ click: "[data-screenshot] button" }] },
+	{ id: "container-screenshot", path: "/:org/w/:workspace/c/:container", waitFor: "input[name='screenshot-url']", needsStack: true, as: "alex", steps: [{ click: "[data-view='container'] [aria-label='Project menu']" }, { click: "[role='menuitem'] >> text=Take a screenshot…" }] },
 	{ id: "container-done", path: "/:org/w/:workspace/c/:container", waitFor: "[data-view='container'][data-container-status='done'] [data-spec-actions] >> text=Push changes", needsStack: true, as: "alex" },
 	{ id: "container-git-done", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex" },
 	{

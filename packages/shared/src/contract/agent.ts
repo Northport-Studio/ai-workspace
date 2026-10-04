@@ -200,6 +200,8 @@ export const ChatSummary = z
 		/** Whose chat it is: only they write in it. Null when that person's account is gone. */
 		owner: ChatPerson.nullable(),
 		forkedFrom: ChatFork.nullable(),
+		/** What the tab is called: the start of its first message. Null while nothing was written. */
+		title: z.string().nullable(),
 		status: ChatStatus,
 		/** How many messages it has. */
 		messages: z.number().int(),
@@ -229,7 +231,7 @@ export type Chat = z.infer<typeof Chat>;
 export const SendChatBody = z
 	.object({
 		text: z.string().trim().min(1).max(20_000),
-		/** Canvas blocks to use as context. Empty means "the whole workspace or container". */
+		/** Canvas blocks to use as context. Empty means only what is pinned on the workspace canvas, or everything linked to the container. */
 		contextBlockIds: z.array(z.string()).max(50).default([]),
 		/** Paths under the workspace home (`.yard/attachments/…`, `uploads/…`), or `~/workspace/…` paths picked in the explorer. */
 		attachments: z.array(z.string().max(1100)).max(100).default([]),

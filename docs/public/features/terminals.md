@@ -26,8 +26,7 @@ bottom of the page with the terminal of what you have open:
 - in the workspace, the workspace's own container, in the workspace's
   files;
 - on a project's page, that project's container, in the project's
-  directory with its worktrees. The **Terminal** button in the project's
-  toolbar opens the same panel. A project gets its terminal once it has
+  directory with its worktrees. A project gets its terminal once it has
   been set up.
 
 To get to another project's terminal, open that project.

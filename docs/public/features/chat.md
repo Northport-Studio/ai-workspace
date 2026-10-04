@@ -1,10 +1,10 @@
 ---
 title: Chat
 slug: features/chat
-description: Talk to the workspace agent and project agents, with one chat per person, context from the canvas, attachments, a queue and question forms.
+description: Talk to the workspace agent and project agents, with your own chats in tabs, context from the canvas, attachments, a queue and question forms.
 section: Features
 order: 8
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -35,12 +35,12 @@ What the chat talks to depends on the page you are on:
 
 See [agents](agents.md) for what each one may do.
 
-## One chat per person
+## Your chats and everyone else's
 
-Every person has their own chat in the workspace and in each project. The
-tabs at the top list **You** first, then everyone else's by name; a dot
-shows a chat where the agent is working. Everyone with access can read
-every chat, live.
+Chats belong to a person. The tabs at the top list your own chats first,
+each named by how it started, then everyone else's by name; a dot shows a
+chat where the agent is working. Everyone with access can read every chat,
+live.
 
 The workspace opens on your own chat. A project opens on yours if you have
 written there, otherwise on the one that was active last.
@@ -51,14 +51,36 @@ on your agent account. Their messages so far are passed to it as text, so
 it knows the context; their agent session is not shared. Viewers can read
 chats but not write in them.
 
+## Several conversations, and clearing one
+
+You can have several chats of your own, in the workspace and in each
+project. Each is a separate conversation: the agent in one knows nothing
+of what was said in the others, and they can work at the same time.
+
+- **New chat** (the **+** after the tabs, or `/new`) opens an empty chat
+  in a new tab.
+- **Clear conversation** (the bin in the chat's top row, or `/clear`)
+  empties the chat you are looking at. Yard asks first; after that the
+  agent no longer knows what was said.
+- The **×** on a tab closes that chat. Its tab goes away for everyone. A
+  chat with messages asks first. When you close your last one, a new empty
+  chat takes its place.
+
+Files and changes the agent made stay in all three cases. A chat cannot be
+cleared or closed while its agent is working: stop it first. Only you can
+clear or close your chats.
+
 ## Context
 
 The line above the composer shows what the agent will look at:
 
 - With blocks selected on the canvas, each one is a chip. Remove a chip
   with its × to leave it out.
-- With nothing selected, it reads "whole workspace" (or "whole project")
-  and the agent gets a list of everything on the canvas.
+- With nothing selected on the workspace canvas, only the pinned blocks are
+  the context: the line reads "2 pinned", or "nothing selected" when
+  nothing is pinned. The agent is not given the rest of the canvas.
+- With nothing selected in a project, it reads "whole project" and the
+  agent gets a list of everything linked to the project.
 - **Pinned blocks** are always part of the context, in every chat and every
   new project. Pin a block from its menu on the canvas; it shows a
   striped border and a `PINNED` marker.
@@ -80,7 +102,9 @@ uploaded, the agent is told where they are.
   agent's turn, `/model` opens the agent and model picker, `/attach` opens
   the file picker, `/spec <what it should do>` starts a
   [project](projects-and-specs.md) with that text and the selection as
-  context, and `/clear` empties the message, its attachments and context.
+  context, `/new` starts another chat in a new tab, `/clear` clears the
+  conversation, and `/discard` empties the message, its attachments and
+  context.
 - Type `@` and part of a name to attach a file from the chat's directory:
   the workspace, or the project with its worktrees.
 - The microphone button dictates into the message. With a Mistral key

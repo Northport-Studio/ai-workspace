@@ -4,7 +4,7 @@ slug: features/repositories-and-git
 description: Add GitHub repositories to a workspace, highlight and extract code, and commit, push and open pull requests as yourself.
 section: Features
 order: 5
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -89,6 +89,18 @@ with lines picked. The code becomes a read-only block beside the repository
 block, joined to it by a line. Right-clicking a file in the tree offers
 **Extract as code block** too, and **Add to canvas as a file** for a plain
 file block.
+
+A Markdown file opens rendered, as a page, and a JSON file as a tree. Two
+tabs in the top right corner of the block, **View** and **Raw**, switch
+between that and the file's text. The choice is kept on the block, so
+everyone sees the same; someone who can only view the workspace switches for
+themselves.
+
+The JSON tree folds: click an object or an array to open or close it.
+**Expand all** and **Collapse all** do it for the whole document, and the
+filter keeps only the keys and values that match what you type. JSON that
+does not parse, a file too large to read whole, and an excerpt of a few
+lines of JSON are shown as text.
 
 ## The Git view
 
