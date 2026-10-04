@@ -109,6 +109,17 @@ const WORKTREES = `# Repositories in this project
 - \`yard repo list\` shows the repositories mounted in the workspace. One that is not there must be added by a person in Yard: say so.
 - \`git fetch origin\` and \`gh\` (reading: \`gh pr view\`, \`gh pr checks\`) work in a checkout when the person has connected GitHub. If they fail for lack of access, \`yard worktree fetch [<repo>]\` refreshes \`origin/*\` through Yard. Pushing and opening pull requests stay with people.
 
+# Running apps
+
+This project's apps (a web front end, an API, a database) run on a hoster, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.
+
+- \`yard app list\` shows them: state, hosted URLs, and "not on this branch" when this branch lacks an app's folder.
+- \`yard app start|stop|restart [<repo>/<app>|--all]\`, and \`yard app reset [<repo>/<app>|--all] [--keep-data]\` (without \`--keep-data\` a database starts empty again).
+- \`yard app logs <repo>/<app> [--tail 200] [--follow]\` reads the build and run log.
+- \`yard app db tables|rows|query <repo>/<app> …\` reads a database app's data. Queries are read only.
+- \`yard app config show\` prints the resolved config. To set up an app, write \`{ "name": "web", "spec": { "kind": "service", … } }\` to a file and run \`yard app config set <repo> <file.json>\`: it is saved for this project only, and people promote it to the workspace.
+- \`yard-shot url <app url>\` signs in to a team app by itself; for curl, \`yard app ticket <url>\` prints the header to send.
+
 # Merging the base branch and conflicts
 
 When you are asked to bring a worktree up to date or to resolve conflicts:

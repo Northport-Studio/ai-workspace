@@ -7,7 +7,7 @@ import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import { appConfig, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { layerOf } from "../lib/apps/resolve.ts";
+import { checkSpec, layerOf } from "../lib/apps/resolve.ts";
 import { projectRepoBySlug, requireProject, workspaceRepoBySlug } from "../lib/apps/scope.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
@@ -35,19 +35,6 @@ const orgDelete = createRoute({ method: "delete", path: "/orgs/{org}/repos/{repo
 
 type Row = typeof appConfig.$inferSelect;
 type Owner = { scope: "org"; orgId: string } | { scope: "workspace"; orgId: string; workspaceId: string } | { scope: "container"; orgId: string; workspaceId: string; containerId: string };
-
-/** What an app's kind needs; the schema alone cannot say it. */
-export function checkSpec(spec: AppSpec): void {
-	const bad = (message: string) => {
-		throw new RequestError(400, "invalid_app", message);
-	};
-	if (spec.kind === "database" && !spec.engine) bad("A database app names its engine: postgres, mysql or redis.");
-	if (spec.kind === "service" && !spec.start) bad("A service app needs a start command.");
-	if (spec.kind === "static" && !spec.publishDir) bad("A static app needs the directory to publish (publishDir).");
-	if ((spec.kind === "service" || spec.kind === "static" || spec.kind === "dockerfile") && !spec.ports.some((p) => p.protocol !== "tcp") && !spec.disabled) bad("Give the app at least one http port.");
-	const names = spec.ports.map((p) => p.name);
-	if (new Set(names).size !== names.length) bad("Each port needs its own name.");
-}
 
 const ownerWhere = (o: Owner) =>
 	o.scope === "org" ? and(eq(appConfig.scope, "org"), eq(appConfig.orgId, o.orgId)) : o.scope === "workspace" ? and(eq(appConfig.scope, "workspace"), eq(appConfig.workspaceId, o.workspaceId)) : and(eq(appConfig.scope, "container"), eq(appConfig.containerId, o.containerId));

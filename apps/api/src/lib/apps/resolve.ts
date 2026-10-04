@@ -4,6 +4,7 @@
  * replaces an app of a higher one as a whole, so what runs is easy to read;
  * a `disabled` row hides an inherited app.
  */
+import { RequestError } from "@yard/shared";
 import type { AppConfigLayer } from "@yard/shared/contract";
 import { AppSpec, DB_ENGINES, type DbCredentials } from "@yard/shared/protocol";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
@@ -66,6 +67,19 @@ export function mergeLayers(rows: AppConfigRow[]): { apps: MergedApp[]; hidden: 
 		apps.push({ repoId: winner.repoId, name: winner.name, row: winner, spec: spec.data, overrides: next ? layerOf(next.scope) : null });
 	}
 	return { apps, hidden };
+}
+
+/** What an app's kind needs; the schema alone cannot say it. */
+export function checkSpec(spec: AppSpec): void {
+	const bad = (message: string) => {
+		throw new RequestError(400, "invalid_app", message);
+	};
+	if (spec.kind === "database" && !spec.engine) bad("A database app names its engine: postgres, mysql or redis.");
+	if (spec.kind === "service" && !spec.start) bad("A service app needs a start command.");
+	if (spec.kind === "static" && !spec.publishDir) bad("A static app needs the directory to publish (publishDir).");
+	if ((spec.kind === "service" || spec.kind === "static" || spec.kind === "dockerfile") && !spec.ports.some((p) => p.protocol !== "tcp") && !spec.disabled) bad("Give the app at least one http port.");
+	const names = spec.ports.map((p) => p.name);
+	if (new Set(names).size !== names.length) bad("Each port needs its own name.");
 }
 
 /** Orders apps so that each comes after the apps it depends on (and the databases it binds); a cycle keeps the given order. */
