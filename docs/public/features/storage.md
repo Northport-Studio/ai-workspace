@@ -4,7 +4,7 @@ slug: features/storage
 description: Where workspace files are kept in your R2, S3 or GCS buckets, which bucket new workspaces use, and how long deleted work is kept.
 section: Features
 order: 15
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/routes/(app)/*/settings/storage/**
   - apps/web/src/lib/settings/BucketsPanel.svelte
@@ -46,6 +46,11 @@ does.
 The secret key is stored encrypted and never shown again; leave the field
 empty to keep the stored one. Use a key that can only read and write that
 one bucket.
+
+The bucket also carries a project's source to a hoster when you start its
+[apps](/docs/features/apps): a packed copy of the worktree, under
+`orgs/<org>/hosted/`, replaced at each start. Without a bucket, apps cannot
+start yet.
 
 ## Buckets
 
