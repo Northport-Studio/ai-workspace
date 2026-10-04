@@ -131,9 +131,14 @@ shows for people who manage the runner (organization admins, or its owner
 for a personal runner). On a runner shared by every organization, turns
 start in order and only an instance admin sees either link.
 
-The work goes on when you close the page. Messages that were already queued
-when the runner went offline run once it is back. While the runner is
-offline, the chat is read-only.
+The work goes on when you close the page. When the runner's connection
+drops for a moment (its machine slept, the network blinked), the agent keeps
+working, and the chat picks it up again once the runner is back, for up to
+five minutes. A turn that is cut off anyway (the runner or Yard restarted,
+or the runner stayed away longer) carries on by itself once the runner is
+back, ahead of anything sent meanwhile; a turn you stopped does not.
+Messages that were already queued when the runner went offline
+run once it is back. While the runner is offline, the chat is read-only.
 
 ## Replies
 

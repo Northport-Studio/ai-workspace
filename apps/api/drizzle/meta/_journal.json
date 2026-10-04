@@ -183,6 +183,13 @@
       "when": 1791131908383,
       "tag": "0025_illegal_ma_gnuci",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1791143907050,
+      "tag": "0026_magical_johnny_blaze",
+      "breakpoints": true
     }
   ]
 }

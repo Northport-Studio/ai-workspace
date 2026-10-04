@@ -501,12 +501,14 @@ export class Containers {
 		const href = await this.href(row);
 		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href });
 
-		let next: Partial<ContainerRow> = { agentState: end.error ? "error" : end.questions.length ? "awaiting_input" : "idle", error: end.error?.message ?? null };
+		// A turn that was cut off and carries on by itself is not an error of the project's.
+		const failed = end.continues ? null : end.error;
+		let next: Partial<ContainerRow> = { agentState: failed ? "error" : end.questions.length ? "awaiting_input" : "idle", error: failed?.message ?? null };
 		// Someone's side conversation ended while the agent is still at work in another chat: the project is still busy.
 		if (end.mode === "chat" && this.deps.chats.busy(row.id)) next = {};
 		else this.clearActivity(row.id);
 		if (end.questions.length) await tell("needs_input", `“${row.title}” needs your input`, end.questions.map((q) => q.question).join("\n"));
-		else if (end.error && end.mode !== "chat") await tell("error", `“${row.title}” stopped with an error`, end.error.message);
+		else if (failed && end.mode !== "chat") await tell("error", `“${row.title}” stopped with an error`, failed.message);
 
 		if (end.mode === "spec-draft" && row.status === "creating" && !end.questions.length) {
 			// Even after an error the container opens as a draft: the spec can be written by hand or the agent asked again.
