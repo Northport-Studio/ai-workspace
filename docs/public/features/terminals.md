@@ -4,7 +4,7 @@ slug: features/terminals
 description: Open a shell in a workspace or a project's container from the footer panel, and connect terminals straight to a runner.
 section: Features
 order: 9
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/workspace/BottomArea.svelte
@@ -27,9 +27,8 @@ bottom of the page with one tab per place you can open a shell:
 - one tab per project, named after it: that project's container, in the
   project's directory with its worktrees.
 
-On a project's page, the **Terminal** button in the toolbar opens the
-panel on that project's tab. A project gets its tab once it has been set
-up.
+On a project's page, **Terminal** in the footer opens the panel on that
+project's tab. A project gets its tab once it has been set up.
 
 Drag the panel's top edge to make it taller or shorter, and close it with
 **Close panel** or the footer button again. The footer's **Git** button
@@ -57,6 +56,14 @@ if the shell exits, open the tab again.
 A right-click opens a menu with **Copy**, **Paste**, **Select all** and
 **Clear**. Where the browser does not let Yard read the clipboard, the
 paste keys fall back to the browser's own paste.
+
+## Tools in a project terminal
+
+A project terminal has `yard`, `yard-canvas`, `yard-shot` and `yard-display`
+on its `PATH`. It can also read from GitHub as you: `git fetch origin` and
+`gh pr view` work for repositories you can read. The access is given to the
+terminal's process only and is never written to a file. See
+[repositories and git](repositories-and-git.md).
 
 ## From your own computer
 

@@ -162,6 +162,7 @@ export class RunnerDevices {
 				title: `Runner ${row.name} connected from another machine`,
 				body: `${change.hostname} (${change.os}${change.ip ? `, ${change.ip}` : ""}) is using ${row.name}'s token. It gets no work until an admin approves or rejects it on the Runners page.`,
 				href,
+				email: true,
 			}).catch((err) => console.error(JSON.stringify({ tag: "device_change_notify_failed", error: String(err) })));
 		}
 	}

@@ -133,7 +133,10 @@ The footer's right end shows one status for the workspace: **Healthy**,
 **Lagging**, **Runner offline** or **Not set up**. Click it for the details:
 **Connection** (how long a round trip to the API and on to the runner takes,
 when the last reply came, and the recent round trips), **Runner** (online or
-offline, and whether the workspace is read-only) and **Storage** (whether
+offline, whether the workspace is read-only, and how busy the runner's
+machine is: CPU, memory and the disk the workspaces are on, with a warning
+from 75% and "near limit" from 90%; runners older than 0.8.1 do not report
+this) and **Storage** (whether
 the workspace is saved to storage, and when it last was).
 
 Viewers always see the canvas read-only. See

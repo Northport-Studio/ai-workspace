@@ -60,6 +60,10 @@ on: the workspace, or on a project's page that project's directory with its
 checkouts to unfold. Each worktree shows its branch; a read-only checkout is
 marked **read-only**. It follows changes on the runner as they happen.
 
+The section scrolls on its own and its header stays on screen. Click the
+header to fold it to the bottom of the sidebar; drag the line above it to
+give it more or less of the sidebar's height.
+
 - Drag a row onto the canvas to make a block for that file. On a touch
   screen, press and hold first. `Esc` cancels the drag.
 - Each row has a menu: **Add to canvas**, **Open in Files**, and copying or

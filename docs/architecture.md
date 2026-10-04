@@ -59,7 +59,8 @@ or on Save.
   `GET /ws/runner` with a bearer token. `hello` → `welcome`, bidirectional
   `rpc.req` / `rpc.res`, `stream.data` / `stream.end` for terminals, agent
   turns and logins, `event`, `ping` / `pong` (sent by both ends, so an idle
-  link is never silent). Runners reconnect with backoff (1 s → 30 s) and a
+  link is never silent; the runner's pong carries `host`, its machine's CPU,
+  memory and disk, which the hub passes on to the health card). Runners reconnect with backoff (1 s → 30 s) and a
   60 s silence watchdog.
 - **Browser hub** (`packages/shared/src/protocol/ws.ts`): one socket per tab
   on `GET /ws`. JSON frames for subscriptions, presence and events; binary
@@ -143,6 +144,14 @@ chat of the writer's own in the same place, with `forked_from_id` and
 `forked_seq`: its turns quote that chat's messages up to `forked_seq` as
 text history, never a shared session. A project's spec is drafted in its
 creator's chat and "Work" runs in the chat of whoever pressed it.
+
+A person can have several chats in one place (`POST
+/v1/workspaces/{ws}/chats`), each its own agent session. Closing one
+(`DELETE /v1/chats/{id}`) sets `chat.closed_at`: it leaves the tabs
+(`chat.closed` on the workspace channel), accepts no more messages, and
+keeps its rows. Clearing (`POST /v1/chats/{id}/clear`) closes the chat and
+returns a new empty one, so the agent starts without the old session.
+Both are the owner's only, and refused while a turn runs.
 
 Nothing waits for a browser. Turns run between the API and the runner;
 closing the page changes nothing. Queued messages are kept in `chat_queue`

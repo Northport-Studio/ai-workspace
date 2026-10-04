@@ -312,7 +312,7 @@ describe("repositories", () => {
 		expect(log.commits).toEqual([expect.objectContaining({ message: "Selection state", author: "Alex Kim", email: "alex@users.example" })]);
 		expect((await alex.json<{ files: unknown[] }>(`${base}/git/diff-files?${q}&target=${committed.sha}`)).files.length).toBe(1);
 
-		expect(await alex.json<{ pr: unknown; pushed: boolean }>(`${base}/git/pr?${q}`)).toEqual({ pr: null, pushed: false });
+		expect(await alex.json<{ pr: unknown; pushed: boolean; mergeable: unknown }>(`${base}/git/pr?${q}`)).toEqual({ pr: null, pushed: false, mergeable: null });
 		// Opening a PR before pushing is refused with a useful message.
 		expect((await alex.request(`${base}/git/pr?${q}`, { json: { title: "Bulk select" } })).status).toBe(409);
 
@@ -324,7 +324,7 @@ describe("repositories", () => {
 		expect(gh.pulls[0]).toMatchObject({ author: "alexkim", head: "ctr/bulk-select", base: "main" });
 		// Asking again returns the existing pull request.
 		expect((await alex.json<{ number: number }>(`${base}/git/pr?${q}`, { json: { title: "Bulk select" } })).number).toBe(pr.number);
-		expect(await alex.json(`${base}/git/pr?${q}`)).toMatchObject({ pushed: true, pr: { number: pr.number, state: "open" } });
+		expect(await alex.json(`${base}/git/pr?${q}`)).toMatchObject({ pushed: true, pr: { number: pr.number, state: "open" }, mergeable: "mergeable" });
 
 		// Hannah is in the org but has not been given this repo on GitHub: her token cannot push it.
 		expect((await hannah.request(`${base}/git/pr?${q}`, { json: { title: "x" } })).status).toBeGreaterThanOrEqual(400);

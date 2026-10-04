@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* The screenshot form of a project, opened from its menu: a page or the virtual display, captured in its box and put on its canvas. */
 	import { Banner, Button, Checkbox, Popover, Select, TextField } from "@yard/shared/ui";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { ScreenshotState, VIEWPORTS, type ViewportId } from "./screenshot.svelte.ts";
@@ -7,29 +8,25 @@
 		workspaceId: string;
 		/** Container slug; null captures in the workspace's own box. */
 		container: string | null;
+		/** What the popover hangs from; null while it is closed. */
+		anchor: HTMLElement | null;
+		onclose: () => void;
 	}
 
-	let { workspaceId, container }: Props = $props();
+	let { workspaceId, container, anchor, onclose }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	const shots = new ScreenshotState(workspaceId, container);
-	let anchor = $state<HTMLElement | null>(null);
-	let open = $state(false);
 
 	async function capture(mode: "url" | "screen") {
 		if (!(await shots.capture(mode))) return;
 		toasts.show(shots.warnings.length ? "Screenshot added to the canvas, with warnings" : "Screenshot added to the canvas");
-		if (!shots.warnings.length) open = false;
+		if (!shots.warnings.length) onclose();
 	}
 </script>
 
-<span bind:this={anchor} class="inline-flex" data-screenshot>
-	<!-- The same outline button as Terminal beside it in the container toolbar. -->
-	<button type="button" class="flex-none rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg-2 transition-colors duration-100 hover:bg-white/4 hover:text-fg" aria-haspopup="dialog" aria-expanded={open} onclick={() => (open = !open)}>Screenshot</button>
-</span>
-
-{#if open}
-	<Popover {anchor} placement="bottom-end" width={340} padding={12} label="Take a screenshot" onclose={() => (open = false)}>
+{#if anchor}
+	<Popover {anchor} placement="bottom-end" width={340} padding={12} label="Take a screenshot" {onclose}>
 		<form
 			class="flex flex-col gap-[10px]"
 			onsubmit={(event) => {

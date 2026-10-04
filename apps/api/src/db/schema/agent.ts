@@ -106,6 +106,12 @@ export interface RepoStats {
 	dirty: number;
 	pushed: boolean;
 	unpushed: number;
+	/** Against `origin/<base>` as last fetched. Missing on rows measured before these were. */
+	aheadBase?: number;
+	behindBase?: number;
+	upstreamBehind?: number;
+	operation?: "merge" | "rebase" | "cherry_pick" | "revert" | null;
+	conflicted?: string[];
 	/** The checkout was removed when the container was done (the numbers are from just before). */
 	removed?: boolean;
 }
@@ -128,6 +134,8 @@ export const containerRepo = pgTable(
 		prNumber: integer("pr_number"),
 		prUrl: text("pr_url"),
 		prState: text("pr_state", { enum: ["open", "closed", "merged"] }),
+		/** Whether GitHub can merge the open pull request, as last asked. */
+		prMergeable: text("pr_mergeable", { enum: ["mergeable", "conflicting", "unknown"] }),
 	},
 	(t) => [primaryKey({ columns: [t.containerId, t.repoId] })],
 );
@@ -153,6 +161,8 @@ export const chat = pgTable(
 		forkedSeq: integer("forked_seq"),
 		status: text("status", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
 		nextSeq: integer("next_seq").notNull().default(1),
+		/** Its owner closed it (or cleared it, which starts a fresh one): no tab, nothing more is written in it. The messages stay. */
+		closedAt: ts("closed_at"),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_scope_idx").on(t.workspaceId, t.containerId, t.userId)],

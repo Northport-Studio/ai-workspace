@@ -1,5 +1,5 @@
 {
-  "id": "b63c300c-024d-4787-b0de-62a3604a1367",
+  "id": "4b76ad1e-40e6-450a-a9fd-ce6afd521b61",
   "prevId": "bb396f25-eb2d-4138-a339-d9bd5c01f888",
   "version": "7",
   "dialect": "postgresql",
@@ -1710,27 +1710,6 @@
           "notNull": true,
           "default": true
         },
-        "auto_approve_spec": {
-          "name": "auto_approve_spec",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "auto_push": {
-          "name": "auto_push",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "auto_open_pr": {
-          "name": "auto_open_pr",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "limit_cpus": {
           "name": "limit_cpus",
           "type": "real",
@@ -2589,6 +2568,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

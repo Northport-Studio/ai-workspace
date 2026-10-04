@@ -1109,6 +1109,12 @@
 					},
 					"othersCanEdit": {
 						"type": "boolean"
+					},
+					"agentConcurrency": {
+						"type": [
+							"integer",
+							"null"
+						]
 					}
 				},
 				"required": [
@@ -1125,7 +1131,8 @@
 					"direct",
 					"owner",
 					"mine",
-					"othersCanEdit"
+					"othersCanEdit",
+					"agentConcurrency"
 				]
 			},
 			"RunnerDevice": {
@@ -1386,10 +1393,31 @@
 				"properties": {
 					"othersCanEdit": {
 						"type": "boolean"
+					},
+					"agentConcurrency": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 64
+					}
+				}
+			},
+			"UpdateRunnerBody": {
+				"type": "object",
+				"properties": {
+					"agentConcurrency": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 64
 					}
 				},
 				"required": [
-					"othersCanEdit"
+					"agentConcurrency"
 				]
 			},
 			"RunnerUpdateStarted": {
@@ -4068,6 +4096,37 @@
 					},
 					"deletions": {
 						"type": "integer"
+					},
+					"aheadBase": {
+						"type": "integer"
+					},
+					"behindBase": {
+						"type": "integer"
+					},
+					"operation": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"merge",
+							"rebase",
+							"cherry_pick",
+							"revert",
+							null
+						]
+					},
+					"conflicted": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"base": {
+						"type": [
+							"string",
+							"null"
+						]
 					}
 				},
 				"required": [
@@ -4078,7 +4137,12 @@
 					"behind",
 					"upstream",
 					"additions",
-					"deletions"
+					"deletions",
+					"aheadBase",
+					"behindBase",
+					"operation",
+					"conflicted",
+					"base"
 				]
 			},
 			"GitCommit": {
@@ -4189,6 +4253,97 @@
 					"paths"
 				]
 			},
+			"GitPullResult": {
+				"type": "object",
+				"properties": {
+					"updated": {
+						"type": "boolean"
+					},
+					"head": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"updated",
+					"head"
+				]
+			},
+			"GitUpdateResult": {
+				"type": "object",
+				"properties": {
+					"result": {
+						"type": "string",
+						"enum": [
+							"merged",
+							"up_to_date",
+							"conflict"
+						]
+					},
+					"head": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"base": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"result",
+					"head",
+					"files",
+					"base"
+				]
+			},
+			"GitAbortResult": {
+				"type": "object",
+				"properties": {
+					"aborted": {
+						"type": "string",
+						"enum": [
+							"merge",
+							"rebase",
+							"cherry_pick",
+							"revert"
+						]
+					}
+				},
+				"required": [
+					"aborted"
+				]
+			},
+			"GitConflicts": {
+				"type": "object",
+				"properties": {
+					"conflicts": {
+						"type": "boolean"
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"base": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"conflicts",
+					"files",
+					"base"
+				]
+			},
 			"PullRequestState": {
 				"type": "object",
 				"properties": {
@@ -4197,11 +4352,24 @@
 					},
 					"pushed": {
 						"type": "boolean"
+					},
+					"mergeable": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"mergeable",
+							"conflicting",
+							"unknown",
+							null
+						]
 					}
 				},
 				"required": [
 					"pr",
-					"pushed"
+					"pushed",
+					"mergeable"
 				]
 			},
 			"PullRequest": {
@@ -5037,6 +5205,12 @@
 					"forkedFrom": {
 						"$ref": "#/components/schemas/ChatFork"
 					},
+					"title": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"status": {
 						"type": "string",
 						"enum": [
@@ -5062,6 +5236,7 @@
 					"containerId",
 					"owner",
 					"forkedFrom",
+					"title",
 					"status",
 					"messages",
 					"lastActivityAt",
@@ -5163,6 +5338,9 @@
 							"string",
 							"null"
 						]
+					},
+					"activity": {
+						"$ref": "#/components/schemas/ContainerActivity"
 					},
 					"plan": {
 						"type": "array",
@@ -5311,6 +5489,7 @@
 					"status",
 					"agentState",
 					"error",
+					"activity",
 					"plan",
 					"criteria",
 					"chatId",
@@ -5325,6 +5504,31 @@
 					"createdBy",
 					"createdAt",
 					"updatedAt"
+				]
+			},
+			"ContainerActivity": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"writingSpec": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"text",
+					"steps",
+					"writingSpec"
 				]
 			},
 			"ContainerRepo": {
@@ -5370,6 +5574,34 @@
 					"unpushed": {
 						"type": "integer"
 					},
+					"aheadBase": {
+						"type": "integer"
+					},
+					"behindBase": {
+						"type": "integer"
+					},
+					"upstreamBehind": {
+						"type": "integer"
+					},
+					"operation": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"merge",
+							"rebase",
+							"cherry_pick",
+							"revert",
+							null
+						]
+					},
+					"conflicted": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
 					"worktreeRemoved": {
 						"type": "boolean"
 					},
@@ -5392,12 +5624,21 @@
 									"closed",
 									"merged"
 								]
+							},
+							"mergeable": {
+								"type": "string",
+								"enum": [
+									"mergeable",
+									"conflicting",
+									"unknown"
+								]
 							}
 						},
 						"required": [
 							"number",
 							"url",
-							"state"
+							"state",
+							"mergeable"
 						]
 					}
 				},
@@ -5414,6 +5655,11 @@
 					"dirty",
 					"pushed",
 					"unpushed",
+					"aheadBase",
+					"behindBase",
+					"upstreamBehind",
+					"operation",
+					"conflicted",
 					"worktreeRemoved",
 					"pr"
 				]
@@ -6914,6 +7160,12 @@
 					"othersCanEdit": {
 						"type": "boolean"
 					},
+					"agentConcurrency": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
 					"org": {
 						"type": [
 							"object",
@@ -6948,6 +7200,7 @@
 					"owner",
 					"mine",
 					"othersCanEdit",
+					"agentConcurrency",
 					"org"
 				]
 			},
@@ -10690,6 +10943,112 @@
 						}
 					}
 				}
+			},
+			"patch": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Change how many agent turns an organization's runner runs at once (org admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateRunnerBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Runner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
 			}
 		},
 		"/v1/orgs/{org}/runners/{id}/rotate-token": {
@@ -11930,7 +12289,7 @@
 				"tags": [
 					"runners"
 				],
-				"summary": "Change whether others may edit the workspaces on a personal runner (they can always view them)",
+				"summary": "Change a personal runner: whether others may edit the workspaces on it (they can always view them), and how many agent turns it runs at once",
 				"parameters": [
 					{
 						"schema": {
@@ -12677,6 +13036,106 @@
 						"in": "path"
 					}
 				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Runner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}": {
+			"patch": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Change how many agent turns any runner runs at once (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateRunnerBody"
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -22864,6 +23323,606 @@
 				}
 			}
 		},
+		"/v1/workspaces/{ws}/git/fetch": {
+			"post": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "Fetch origin for a worktree: its counts against the base are current afterwards",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GitStatus"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/git/pull": {
+			"post": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "Fetch, then fast-forward the branch to its upstream (a diverged branch is refused, unchanged)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GitPullResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/git/update": {
+			"post": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "Merge the base branch into the worktree's branch, as the caller (aborted on a conflict)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GitUpdateResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/git/abort": {
+			"post": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "Abort the merge or rebase left half done in a worktree",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GitAbortResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/git/conflicts": {
+			"get": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "What merging the base into the worktree's branch would conflict on (nothing is changed)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GitConflicts"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/workspaces/{ws}/git/pr": {
 			"get": {
 				"tags": [
@@ -23298,6 +24357,9 @@
 															]
 														}
 													},
+													"defaultModel": {
+														"type": "string"
+													},
 													"efforts": {
 														"type": "array",
 														"items": {
@@ -23310,6 +24372,7 @@
 													"name",
 													"login",
 													"models",
+													"defaultModel",
 													"efforts"
 												]
 											}
@@ -24521,14 +25584,288 @@
 						}
 					}
 				}
+			},
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Start another chat of your own in the workspace, or in one of its projects: a new tab",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Chat"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
 			}
 		},
 		"/v1/chats/{id}": {
+			"delete": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Close a chat of your own: its tab goes away, its messages are kept",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
 			"get": {
 				"tags": [
 					"chat"
 				],
 				"summary": "A chat: recent messages, what is queued, and the turn in progress",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Chat"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/clear": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Clear a chat of your own: it is closed and an empty one takes its place, so the agent starts fresh",
 				"parameters": [
 					{
 						"schema": {
@@ -25065,6 +26402,104 @@
 									},
 									"required": [
 										"stopped"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/start-now": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Start the turn that waits in the runner's queue now, over the runner's limit (on an official runner: instance admins only)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"started": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"started"
 									]
 								}
 							}

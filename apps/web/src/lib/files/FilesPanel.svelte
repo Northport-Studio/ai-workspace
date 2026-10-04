@@ -5,6 +5,7 @@
 	 * page that project's directory, with its checkouts (worktrees and
 	 * read-only ones) as roots to unfold.
 	 * A file opens in the Files view; it is not a second editor.
+	 * It fills the sidebar section it is put in, and the tree scrolls inside it.
 	 */
 	import { ConfirmDialog, Icon } from "@yard/shared/ui";
 	import { homePath, rootLabel, type CodeRoot } from "#lib/code/roots.ts";
@@ -62,8 +63,8 @@
 	const asked = $derived(files.pendingRemove);
 </script>
 
-<section class="flex min-w-0 flex-none flex-col" aria-label="Files" data-files-panel={canvas ?? "workspace"} data-open={open ? "true" : "false"}>
-	<div class="flex items-center gap-[4px] px-[6px] pb-[4px] pt-[10px] font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">
+<section class="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Files" data-files-panel={canvas ?? "workspace"} data-open={open ? "true" : "false"}>
+	<div class="flex flex-none items-center gap-[4px] px-[6px] pb-[4px] pt-[10px] font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">
 		<button type="button" class="flex min-w-0 flex-1 items-center gap-[5px] border-none bg-transparent p-0 text-left text-inherit hover:text-fg-2" aria-expanded={open} aria-controls="files-panel-body" onclick={() => filesPanel.toggle()}>
 			<Icon name={open ? "chevron-down" : "chevron-right"} size={10} class="flex-none" />
 			<span class="flex-none">FILES</span>
@@ -78,7 +79,8 @@
 		<SelectionBar count={pickedCount} {deleteBlocked} onchat={addToChat} ondelete={() => picked[0] && files.askRemove(picked[0].root, [...picked[0].tree.selected])} onclear={clearPicked} />
 	{/if}
 	{#if open}
-		<div id="files-panel-body" class="flex min-w-0 flex-col">
+		<!-- The tree scrolls inside the section, with the bar on the sidebar's edge. -->
+		<div id="files-panel-body" class="-mx-[10px] flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-[10px] pb-[10px]">
 			{#if pending}
 				<div class="px-[8px] py-[5px] text-[12px] text-fg-5">The project's directory is being set up…</div>
 			{:else}
