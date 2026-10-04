@@ -621,6 +621,69 @@ describe("containers", () => {
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 90_000);
 
+	test("automation: the spec is approved, the branches are pushed and pull requests that link to each other are opened, with nobody pressing anything", async () => {
+		await gh.addRepo("northport/compass", { private: false, files: { "README.md": "# compass\n" } });
+		const compassId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/repos`, { json: { fullName: "northport/compass" } })).id;
+		await alex.json(`/v1/workspaces/${wsId}/repos`, { json: { repoId: compassId } });
+		await until(async () => (await alex.json<{ repos: { status: string }[] }>(`/v1/workspaces/${wsId}/repos`)).repos.every((r) => r.status === "ready"), 15_000, "the second clone");
+
+		// Pull requests need a pushed branch: turning them on turns pushing on, and turning pushing off turns them off.
+		expect(await alex.json<Record<string, boolean>>(`/v1/workspaces/${wsId}`)).toMatchObject({ autoApproveSpec: false, autoPush: false, autoOpenPr: false });
+		expect(await alex.json<Record<string, boolean>>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoOpenPr: true } })).toMatchObject({ autoPush: true, autoOpenPr: true });
+		expect(await alex.json<Record<string, boolean>>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: false } })).toMatchObject({ autoPush: false, autoOpenPr: false });
+		expect((await hannah.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: true } })).status).toBe(403);
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true } });
+
+		const before = gh.pulls.length;
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { title: "Tag filter", instructions: "Filter assets by tag", repos: [{ repoId: atlasId, mode: "worktree" }, { repoId: compassId, mode: "worktree" }] } });
+		// Nobody presses Work, Push or Open PRs.
+		await until(async () => (await container(made.id)).repos.every((r) => r.pr?.state === "open"), 60_000, "the pull requests");
+		const done = await container(made.id);
+		expect(done).toMatchObject({ status: "done", agentState: "idle", criteria: { done: 3, total: 3 } });
+		expect(done.repos.map((r) => [r.slug, r.pushed, r.unpushed])).toEqual([["atlas", true, 0], ["compass", true, 0]]);
+		expect(await gh.git("northport/compass", "branch", "--list", `ctr/${made.slug}`)).toContain(`ctr/${made.slug}`);
+
+		const pulls = gh.pulls.slice(before);
+		expect(pulls.map((p) => [p.repo, p.title, p.head, p.author])).toEqual([["northport/atlas", "Tag filter", `ctr/${made.slug}`, "alexkim-personal-token"], ["northport/compass", "Tag filter", `ctr/${made.slug}`, "alexkim-personal-token"]]);
+		const [atlas, compass] = pulls as [(typeof pulls)[number], (typeof pulls)[number]];
+		// Where it comes from, what the agent reported, the commits and the spec.
+		expect(atlas.body).toContain(`From the project [Tag filter](http`);
+		expect(atlas.body).toContain("Pushed and opened automatically when the agent finished, as Alex K.");
+		expect(atlas.body).toMatch(/## Summary\n\n[^#]*All steps are finished and committed in the worktrees\./);
+		expect(atlas.body).toContain("## Commits\n\n1 commit on");
+		expect(atlas.body).toContain("<summary>Spec</summary>");
+		expect(atlas.body).toContain("## Acceptance criteria");
+		// Each one names the other, once.
+		expect(atlas.body).toContain(`## Related pull requests`);
+		expect(atlas.body).toContain(`- [northport/compass#${compass.number}](${done.repos[1]!.pr!.url})`);
+		expect(compass.body).toContain(`- [northport/atlas#${atlas.number}](${done.repos[0]!.pr!.url})`);
+		expect(atlas.body).not.toContain(`northport/atlas#${atlas.number}`);
+		expect(compass.body.match(/yard:related -->/g)?.length).toBe(2);
+
+		// The chat says what was done on its own.
+		const log = (await chatOf(alex, done.chatId)).messages.filter((m) => m.role === "system").map((m) => m.text);
+		expect(log.some((t) => t.includes("approved automatically"))).toBe(true);
+		expect(log.some((t) => t.includes("Pushed northport/atlas, northport/compass.") && t.includes("Opened pull requests:"))).toBe(true);
+
+		// A later turn that leaves work uncommitted: it is committed in the person's name and pushed, and no second pull request is opened.
+		await say(alex, done.chatId, "@@write atlas/LEFTOVER.md\nnot committed by the agent\n@@end\n@@say Changed a file.");
+		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s|%an", `ctr/${made.slug}`).catch(() => "")).startsWith("Uncommitted changes of “Tag filter”"), 30_000, "the leftover commit on GitHub");
+		expect(await gh.git("northport/atlas", "log", "-1", "--format=%an <%ae>", `ctr/${made.slug}`)).toBe("Alex Kim <alex@users.example>");
+		await settled(alex, done.chatId);
+		expect((await container(made.id)).repos[0]).toMatchObject({ dirty: 0, pushed: true, unpushed: 0 });
+		expect(gh.pulls.length).toBe(before + 2);
+
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: false, autoPush: false } });
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+		// Off again: a new spec waits as a draft.
+		const waits = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Sort by date", repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		await until(async () => (await container(waits.id)).status === "draft", 30_000, "the draft");
+		await settled(alex, waits.chatId);
+		expect(await container(waits.id)).toMatchObject({ status: "draft", agentState: "idle" });
+		await alex.json(`/v1/containers/${waits.id}?force=true`, { method: "DELETE" });
+		await alex.json(`/v1/workspaces/${wsId}/repos/${compassId}`, { method: "DELETE" });
+	}, 150_000);
+
 	test("a pull request that conflicts is not merged: nothing is merged, the agent resolves it, and after the push it merges", async () => {
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Rename the header\n@@write atlas/yard-changes.md\n- written in the project\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'Project notes'", flow: "direct", repos: [{ repoId: atlasId, mode: "worktree" }] } });
 		await until(async () => (await container(made.id)).status === "done", 40_000, "the direct run");

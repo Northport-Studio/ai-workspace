@@ -483,7 +483,7 @@ export class ChatEngine {
 			const prompt = buildPrompt({
 				mode: item.mode,
 				workspaceName: ws.name,
-				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec } : undefined,
+				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr } : undefined,
 				repos,
 				context,
 				attachments: item.attachments,

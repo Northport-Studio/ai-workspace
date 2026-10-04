@@ -14,7 +14,16 @@ export interface PromptInput {
 	mode: TurnMode;
 	workspaceName: string;
 	/** Set for container turns. */
-	container?: { slug: string; title: string; status: "creating" | "draft" | "ready" | "done"; instructions: string; spec: string };
+	container?: {
+		slug: string;
+		title: string;
+		status: "creating" | "draft" | "ready" | "done";
+		instructions: string;
+		spec: string;
+		/** The workspace's automations: Yard pushes the branches (and opens the pull requests) itself when the turn ends. */
+		autoPush?: boolean;
+		autoOpenPr?: boolean;
+	};
 	repos: PromptRepo[];
 	context: BuiltContext;
 	attachments: string[];
@@ -55,8 +64,13 @@ When something needs a change to a repository (or any work that belongs in a pro
 - "blocks" are the ids shown as [block …] in the context list (or the file names in .yard/canvas/); "repos" the directory names under repos/ to work in; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
 - People see a card with "Select on canvas" and "Create spec…", which opens the dialog filled in; they review it and create the project.`;
 
-const RULES = `- Do not add Co-Authored-By trailers or any tool attribution to commits, pull requests or files.
-- Do not push, and do not open pull requests: people do that from Yard once they have reviewed the work.
+/** `auto`: the workspace pushes (and opens pull requests) by itself, so what the agent leaves uncommitted matters. */
+const rules = (auto?: { pr: boolean }) => `- Do not add Co-Authored-By trailers or any tool attribution to commits, pull requests or files.
+- ${
+	auto
+		? `Do not push, and do not open pull requests: Yard pushes your commits itself when you finish${auto.pr ? " and opens the pull requests" : ""}. Always commit what you change in a worktree before you finish, with a clear message: anything left uncommitted is committed for you as it is.`
+		: "Do not push, and do not open pull requests: people do that from Yard once they have reviewed the work."
+}
 - Never print tokens, keys or the contents of credential files.
 - Write for the people reading the chat: short, plain, in Markdown.`;
 
@@ -163,7 +177,7 @@ ${repos}
 - Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec” or “Work”: offer it as a spec action (below).
 - Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
 - In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
-${RULES}`;
+${rules()}`;
 }
 
 function containerLayout(input: PromptInput): string {
@@ -186,7 +200,7 @@ ${lines.length ? lines.join("\n") : "- (no repositories are attached to this tas
 # Rules
 
 - Stay inside \`~/workspace/${c.slug}\`. Never touch \`~/workspace/repos\` or other task directories.
-${RULES}`;
+${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 }
 
 /** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */

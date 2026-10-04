@@ -133,5 +133,10 @@ describe("prompts", () => {
 		expect(bare).toContain("There is no writable worktree yet");
 		expect(bare).toContain("no repositories are attached to this task: run `yard worktree add <repo>`");
 		for (const prompt of [draft, work]) expect(prompt).not.toContain('"kind": "spec"');
+		// People push after a review, unless the workspace pushes by itself: then the agent is told to leave nothing uncommitted.
+		expect(work).toContain("people do that from Yard once they have reviewed the work");
+		const pushes = buildPrompt({ ...base, repos, container: { ...container, status: "ready", autoPush: true, autoOpenPr: true }, mode: "implement", context: none, history: [], message: "" });
+		expect(pushes).toContain("Yard pushes your commits itself when you finish and opens the pull requests. Always commit what you change");
+		expect(pushes).not.toContain("once they have reviewed the work");
 	});
 });
