@@ -4,7 +4,7 @@ slug: install/cli
 description: Install the yard command-line tool on macOS, Linux or Windows, sign it in to Yard and keep it up to date.
 section: Install
 order: 1
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/api/src/lib/install-scripts.ts
   - apps/api/src/app.ts

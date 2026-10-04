@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting previews.
 section: Reference
 order: 2
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
