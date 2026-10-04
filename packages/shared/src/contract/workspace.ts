@@ -33,6 +33,12 @@ export const Workspace = z
 		defaultEffort: z.string().nullable(),
 		useGpu: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
+		/** A project's finished spec is worked on at once, without anyone pressing Work. */
+		autoApproveSpec: z.boolean(),
+		/** When a project's agent finishes a turn, its worktree branches are pushed as the person whose turn it was. */
+		autoPush: z.boolean(),
+		/** After that push, pull requests are opened for the branches that have none. Only with `autoPush`. */
+		autoOpenPr: z.boolean(),
 		limits: WorkspaceLimits,
 		historyRemote: z.string().nullable(),
 		blockCount: z.number().int(),
@@ -75,6 +81,10 @@ export const UpdateWorkspaceBody = z
 		defaultEffort: z.string().max(20).nullable(),
 		useGpu: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
+		autoApproveSpec: z.boolean(),
+		autoPush: z.boolean(),
+		/** Needs `autoPush`: turning this on turns that on, and turning that off turns this off. */
+		autoOpenPr: z.boolean(),
 		limits: WorkspaceLimits,
 		/** Push every canvas commit of this workspace to this https git remote; null turns it off. */
 		historyRemote: z.string().trim().max(300).nullable(),

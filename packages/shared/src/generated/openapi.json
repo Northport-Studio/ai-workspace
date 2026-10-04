@@ -2183,6 +2183,15 @@
 					"deleteWorktreesWhenDone": {
 						"type": "boolean"
 					},
+					"autoApproveSpec": {
+						"type": "boolean"
+					},
+					"autoPush": {
+						"type": "boolean"
+					},
+					"autoOpenPr": {
+						"type": "boolean"
+					},
 					"limits": {
 						"$ref": "#/components/schemas/WorkspaceLimits"
 					},
@@ -2247,6 +2256,9 @@
 					"defaultEffort",
 					"useGpu",
 					"deleteWorktreesWhenDone",
+					"autoApproveSpec",
+					"autoPush",
+					"autoOpenPr",
 					"limits",
 					"historyRemote",
 					"blockCount",
@@ -2408,6 +2420,15 @@
 						"type": "boolean"
 					},
 					"deleteWorktreesWhenDone": {
+						"type": "boolean"
+					},
+					"autoApproveSpec": {
+						"type": "boolean"
+					},
+					"autoPush": {
+						"type": "boolean"
+					},
+					"autoOpenPr": {
 						"type": "boolean"
 					},
 					"limits": {

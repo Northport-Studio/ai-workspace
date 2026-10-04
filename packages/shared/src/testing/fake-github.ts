@@ -76,7 +76,7 @@ export function startFakeGithub(): FakeGithub {
 	const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 	const notFound = () => json({ message: "Not Found" }, 404);
 	const repoJson = (r: FakeRepo) => ({ full_name: r.fullName, description: r.description, private: r.private, default_branch: r.defaultBranch, clone_url: `file://${r.dir}`, permissions: { push: true } });
-	const pullJson = (p: FakePull) => ({ number: p.number, html_url: `${fake.url}/${p.repo}/pull/${p.number}`, title: p.title, state: p.state, draft: false, merged_at: p.mergedAt, user: { login: p.author } });
+	const pullJson = (p: FakePull) => ({ number: p.number, html_url: `${fake.url}/${p.repo}/pull/${p.number}`, title: p.title, state: p.state, body: p.body, draft: false, merged_at: p.mergedAt, user: { login: p.author } });
 
 	function userFor(req: Request): FakeUser | null {
 		const token = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
@@ -172,12 +172,22 @@ export function startFakeGithub(): FakeGithub {
 				return json(repoJson(created), 201);
 			}
 
-			m = path.match(/^\/repos\/([^/]+\/[^/]+)(\/pulls(?:\/(\d+)\/merge)?)?$/);
+			m = path.match(/^\/repos\/([^/]+\/[^/]+)(\/pulls(?:\/(\d+)(\/merge)?)?)?$/);
 			if (m) {
 				const repo = repos.get(m[1]!);
 				const viaInstallation = (req.headers.get("authorization") ?? "").includes("ghs_");
 				if (!repo || (!viaInstallation && !canSee(user, repo))) return notFound();
 				if (!m[2]) return json(repoJson(repo));
+				if (m[3] && !m[4]) {
+					const pull = pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![3]));
+					if (!pull) return notFound();
+					if (req.method === "PATCH") {
+						if (!user) return json({ message: "Bad credentials" }, 401);
+						if (typeof body?.body === "string") pull.body = body.body;
+						if (typeof body?.title === "string") pull.title = body.title;
+					}
+					return json(pullJson(pull));
+				}
 				if (m[3]) {
 					const pull = pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![3]));
 					if (!pull || pull.state !== "open") return json({ message: "Pull Request is not mergeable" }, 405);

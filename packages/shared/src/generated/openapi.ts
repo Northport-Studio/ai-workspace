@@ -23179,6 +23179,9 @@ export interface components {
             defaultEffort: string | null;
             useGpu: boolean;
             deleteWorktreesWhenDone: boolean;
+            autoApproveSpec: boolean;
+            autoPush: boolean;
+            autoOpenPr: boolean;
             limits: components["schemas"]["WorkspaceLimits"];
             historyRemote: string | null;
             blockCount: number;
@@ -23224,6 +23227,9 @@ export interface components {
             defaultEffort?: string | null;
             useGpu?: boolean;
             deleteWorktreesWhenDone?: boolean;
+            autoApproveSpec?: boolean;
+            autoPush?: boolean;
+            autoOpenPr?: boolean;
             limits?: components["schemas"]["WorkspaceLimits"];
             historyRemote?: string | null;
         };

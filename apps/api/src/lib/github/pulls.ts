@@ -39,6 +39,29 @@ export async function openPull(env: Env, token: string, input: { fullName: strin
 	}
 }
 
+/** A pull request's description as it is on GitHub now. */
+export async function pullBody(env: Env, token: string, fullName: string, number: number): Promise<string> {
+	return (await githubRest<{ body?: string | null }>(env, `/repos/${fullName}/pulls/${number}`, { token })).body ?? "";
+}
+
+export async function setPullBody(env: Env, token: string, fullName: string, number: number, body: string): Promise<void> {
+	await githubRest(env, `/repos/${fullName}/pulls/${number}`, { method: "PATCH", token, body: { body } });
+}
+
+const RELATED = /\n*<!-- yard:related -->[\s\S]*?<!-- \/yard:related -->\n*/;
+
+/**
+ * A description with its "Related pull requests" section set to `related` (or taken out when there are none).
+ * The section sits between two markers, so it is replaced in place however the rest of the description was edited.
+ */
+export function withRelatedPulls(body: string, related: { fullName: string; number: number; url: string }[]): string {
+	const section = related.length
+		? `<!-- yard:related -->\n## Related pull requests\n\nPart of the same change, in other repositories:\n\n${related.map((r) => `- [${r.fullName}#${r.number}](${r.url})`).join("\n")}\n<!-- /yard:related -->`
+		: "";
+	if (RELATED.test(body)) return body.replace(RELATED, section ? `\n\n${section}\n\n` : "\n\n").trim();
+	return section ? `${body.trim()}\n\n${section}`.trim() : body;
+}
+
 export async function mergePull(env: Env, token: string, fullName: string, number: number, method: "merge" | "squash" | "rebase"): Promise<void> {
 	try {
 		await githubRest(env, `/repos/${fullName}/pulls/${number}/merge`, { method: "PUT", token, body: { merge_method: method } });
