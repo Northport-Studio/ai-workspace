@@ -208,13 +208,13 @@ services:
     environment:
       RUNNER_API_URL: ${RUNNER_API_URL:-https://api.example.com}
       RUNNER_TOKEN: ${RUNNER_TOKEN:?set RUNNER_TOKEN to the token from Yard -> Runners -> Register runner}
-      RUNNER_DATA_DIR: /var/lib/yard
+      RUNNER_DATA_DIR: ${RUNNER_DATA_DIR:-/var/lib/yard}
       RUNNER_MODE: docker
       RUNNER_POSIX_MODE: numeric
       RUNNER_AUTO_UPDATE: "1"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /var/lib/yard:/var/lib/yard
+      - ${RUNNER_DATA_DIR:-/var/lib/yard}:${RUNNER_DATA_DIR:-/var/lib/yard}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -240,6 +240,17 @@ What to know about it:
   applied with `chown`, without adding accounts to the host. Isolation
   between workspaces is the same as `host` mode; `ls -l` on the host shows
   numbers instead of names.
+- **Two runners on one server** (say one per organization, as two Coolify
+  resources): give the second one its own `RUNNER_DATA_DIR`, e.g.
+  `/var/lib/yard-2`. The variable sets the path on both sides of the volume.
+  Both runners share the host's Docker daemon, which is fine: every
+  workspace container is named and labelled by its workspace id, and each
+  runner only touches its own. A runner that finds its data directory held by
+  a different runner (another token) does not take turns with it: it logs
+  `data_dir_taken` with this fix and waits. Each runner hands out uids and
+  gids from the same range (62000 and up), so files of two organizations'
+  workspaces can show the same number on the host. They stay separate,
+  because each box mounts only its own workspace's home.
 - The token is only ever in the environment: nothing is written to the
   compose file. After a token rotation the runner keeps the new token in
   `/var/lib/yard/config.json` and uses it even though `RUNNER_TOKEN` still
@@ -755,7 +766,12 @@ whether it was started with `yard runner start` or, as in the compose file,
 `yard runner up` (up to 0.9.0 `up` refused and exited instead, and
 `restart: unless-stopped` started it again in a loop, downloading the runner
 every time),
-rather than two runners rewriting each other's state files. A second machine on the same token is refused by the API while the
+rather than two runners rewriting each other's state files. Since 0.9.2 the
+lock also names its runner (the first 16 hex digits of its token's sha256,
+rewritten after a token rotation), so a runner whose data directory is held
+by a *different* runner, such as a second organization's runner deployed
+with the same compose file on the same server, logs `data_dir_taken`
+(`yard runner up` prints it) with the fix: its own `RUNNER_DATA_DIR`. A second machine on the same token is refused by the API while the
 first one answers (`link_duplicate` in its log, close code 4011); it asks
 again every minute and takes over once the first is gone. Give each machine
 its own runner from Runners → Register runner.

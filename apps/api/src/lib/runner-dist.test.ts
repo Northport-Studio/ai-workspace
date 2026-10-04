@@ -75,7 +75,9 @@ describe("runner downloads", () => {
 		expect(service.environment.RUNNER_API_URL).toBe("${RUNNER_API_URL:-https://api.example.com}");
 		expect(service.environment.RUNNER_TOKEN).toStartWith("${RUNNER_TOKEN:?");
 		// Workspace containers mount the data directory by host path, so it is the same on both sides.
-		expect(service.volumes).toContain("/var/lib/yard:/var/lib/yard");
+		expect(service.volumes).toContain("${RUNNER_DATA_DIR:-/var/lib/yard}:${RUNNER_DATA_DIR:-/var/lib/yard}");
+		// One variable moves both sides, so a second runner on the server (another organization) gets a directory of its own.
+		expect(service.environment.RUNNER_DATA_DIR).toBe("${RUNNER_DATA_DIR:-/var/lib/yard}");
 		expect(service.command[0]).toContain('curl -fsSL "$$RUNNER_API_URL/install.sh"');
 		expect(service.command[0]).toContain("exec yard runner up");
 		// No token is ever written into the file.
