@@ -918,6 +918,20 @@ describe("work goes on with nobody watching", () => {
 		expect(await container(setup.id)).toMatchObject({ status: "draft", agentState: "idle", error: null });
 		await alex.json(`/v1/containers/${setup.id}?force=true`, { method: "DELETE" });
 	}, 120_000);
+
+	test("a turn cut off by an API restart carries on by itself", async () => {
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		await settled(alex, chat.id, 60_000);
+		await say(alex, chat.id, "@@say working on it\n@@sleep 20000");
+		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");
+		// As in the test before: the old process keeps running here, so its turn-end hooks are cut.
+		stack.api.deps.chats.turnEnded.length = 0;
+		await stack.restartApi();
+		await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner to reconnect");
+		const after = await settled(alex, chat.id, 40_000);
+		expect(after.messages.some((m) => m.role === "system" && m.text.includes("carries on"))).toBe(true);
+		expect(lastAgent(after)).toMatchObject({ error: null, cancelled: false });
+	}, 120_000);
 });
 
 describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", () => {

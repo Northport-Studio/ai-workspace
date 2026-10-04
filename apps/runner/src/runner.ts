@@ -922,6 +922,17 @@ export class Runner {
 				return;
 			}
 
+			// Carrying on from a turn that was cut off: if that one still runs here unobserved, it stops first.
+			const before = p.supersedes ? this.liveTurns.get(p.supersedes) : undefined;
+			if (p.supersedes && before) {
+				if (before.grace) clearTimeout(before.grace);
+				before.cancel();
+				// cancel() sends SIGTERM, then SIGKILL after 2s; give it that long plus a margin.
+				const deadline = Date.now() + 5_000;
+				while (before.ended === null && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+				if (this.liveTurns.get(p.supersedes) === before) this.liveTurns.delete(p.supersedes);
+			}
+
 			const account = this.account(p.workspaceId);
 			const container = p.container ?? null;
 			if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
