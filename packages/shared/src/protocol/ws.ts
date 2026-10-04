@@ -48,6 +48,12 @@ export const ServerEventName = z.enum([
 	"conflict.resolved",
 	/** A comment thread was started, answered, edited, resolved or reopened: the `CommentThread` as it is now. */
 	"comment.thread",
+	/** On a project's channel: an app instance changed state, `{ containerId, repo, name, instance }` (an `AppInstance`, null once reset). */
+	"app.status",
+	/** On a project's channel: new log lines of an app, `{ containerId, repo, name, instanceId, lines }`. */
+	"app.log",
+	/** On a workspace's channel: an app config or env value changed in some layer, `{ workspaceId, containerId }` (containerId null for the workspace layer); reload the apps. */
+	"app.config",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 
