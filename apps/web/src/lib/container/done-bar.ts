@@ -10,10 +10,12 @@ type ContainerRepoDto = components["schemas"]["ContainerRepo"];
 
 /** One thing the bar under a finished project's spec offers. */
 export interface DoneAction {
-	id: "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "view-prs" | "take-files" | "close";
+	id: "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close";
 	label: string;
 	/** The step that comes next: drawn as the bar's main button. */
 	primary?: boolean;
+	/** Variants of this step, offered in a dropdown beside its button. */
+	more?: { id: DoneAction["id"]; label: string }[];
 	/** Why it cannot be pressed right now; the bar says it in a line of its own. */
 	reason?: string;
 	/** It cannot be pressed because something is still being worked out; the bar checks again by itself. */
@@ -43,7 +45,8 @@ const ON_GITHUB = "Push changes: everything committed is already on GitHub.";
 /**
  * The end of a project's flow, decided from its worktrees alone. There is always exactly one primary
  * action (the next step), a disabled button always carries its reason, and "Close project" is always
- * offered: it becomes the primary step when nothing is left to push or merge.
+ * offered: it becomes the primary step when nothing is left to push or merge. With pull requests open the
+ * primary merges them and closes the project; merging alone is in its dropdown.
  *
  * The next step is the earliest rung any worktree is on: a merge left half done, then uncommitted files,
  * then commits to push, then a pull request that conflicts, and only then opening and merging pull
@@ -143,7 +146,7 @@ export function doneBar(container: ContainerDto): DoneBar {
 			kind: "review",
 			head: "PRs open",
 			text: `${prNames(open)} · waiting for review. Merge when it is approved.`,
-			actions: [{ id: "push", label: "Push changes", reason: ON_GITHUB }, { id: "merge", label: "Merge PRs", primary: true }, close],
+			actions: [{ id: "push", label: "Push changes", reason: ON_GITHUB }, { id: "merge-close", label: "Merge PRs & close project", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }, close],
 		};
 	}
 	if (step === "merged" && pr.stage === "merged") {

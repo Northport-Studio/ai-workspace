@@ -131,7 +131,9 @@ When the work is done, the bar under the spec always names the next step:
 
 1. **Push changes** sends the branches to GitHub.
 2. **Open PRs →** opens a pull request per repository.
-3. **Merge PRs** merges them once they are approved.
+3. **Merge PRs & close project** merges them once they are approved, then
+   archives the project. To merge and keep the project open, choose
+   **Merge PRs only** from the arrow beside it.
 4. **Close project** archives it.
 
 These act with the GitHub account of the person who presses them

@@ -77,7 +77,7 @@
 		review: {
 			head: "PRs open",
 			text: "atlas #823 · waiting for review. Merge when it is approved.",
-			actions: [{ id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "merge", label: "Merge PRs", primary: true }, CLOSE],
+			actions: [{ id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs & close project", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }, CLOSE],
 		},
 		operation: {
 			head: "A merge is half done",

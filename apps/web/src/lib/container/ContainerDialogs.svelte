@@ -69,8 +69,7 @@
 		if (ok) {
 			cancelClose();
 			// Whoever closed it is done with it: back to the workspace canvas. The project is under "Closed" in the sidebar.
-			if (session.view === target.slug) void goto(workspaceHref());
-			session.toast(`Closed "${target.title}" · reopen it from Closed in the sidebar`);
+			session.containerClosed(target.slug, `Closed "${target.title}" · reopen it from Closed in the sidebar`);
 		} else if (containers.errorCode === "unpushed_changes") {
 			closeRefusal = containers.error;
 		} else {

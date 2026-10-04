@@ -32,10 +32,10 @@ const repo = (patch: Partial<Repo> = {}): Repo => ({
 const project = (repos: Repo[]) => ({ repos }) as Container;
 const pr = (state: "open" | "closed" | "merged", mergeable: "mergeable" | "conflicting" | "unknown" = "mergeable") => ({ number: 7, url: "https://github.com/northport/atlas/pull/7", state, mergeable });
 
-/** The road as the bar shows it: `Push changes*` is the primary button, `(Open PRs →)` is disabled with a reason. */
+/** The road as the bar shows it: `Push changes*` is the primary button, `(Open PRs →)` is disabled with a reason, `[…]` its dropdown. */
 const road = (container: Container) => {
 	const bar = doneBar(container);
-	return `${bar.kind}: ${bar.actions.map((action) => (action.pending ? `${action.label}…*` : action.reason ? `(${action.label})` : action.primary ? `${action.label}*` : action.label)).join(" | ")}`;
+	return `${bar.kind}: ${bar.actions.map((action) => (action.pending ? `${action.label}…*` : action.reason ? `(${action.label})` : action.primary ? `${action.label}*` : action.label) + (action.more ? ` [${action.more.map((item) => item.label).join(", ")}]` : "")).join(" | ")}`;
 };
 
 /** One worktree at each step of the ladder, in the ladder's order. */
@@ -117,7 +117,7 @@ describe("the bar under a finished project's spec", () => {
 	test("walks push → pull requests → merge → close", () => {
 		expect(road(project([repo({ commits: 2 })]))).toBe("push: Push changes* | (Open PRs →) | Close project");
 		expect(road(project([repo({ commits: 2, pushed: true })]))).toBe("open-prs: (Push changes) | Open PRs →* | Close project");
-		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("open") })]))).toBe("review: (Push changes) | Merge PRs* | Close project");
+		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("open") })]))).toBe("review: (Push changes) | Merge PRs & close project* [Merge PRs only] | Close project");
 		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("merged"), worktreeRemoved: true })]))).toBe("merged: View merged PRs | Close project*");
 		// One repository merged, another with commits still to push: the road goes on for that one.
 		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("merged") }), repo({ slug: "design-system", commits: 1 })]))).toBe("push: Push changes* | (Open PRs →) | Close project");

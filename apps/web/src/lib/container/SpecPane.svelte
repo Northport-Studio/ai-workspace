@@ -68,7 +68,8 @@
 
 	/** Why the last action here failed. */
 	let failure = $state.raw<{ text: string; code: string | null } | null>(null);
-	let confirmMerge = $state(false);
+	/** The merge waiting for its confirm: merging alone, or merging and then closing the project. */
+	let confirmMerge = $state<"merge" | "merge-close" | null>(null);
 
 	async function act(run: () => Promise<boolean>, done?: string): Promise<boolean> {
 		failure = null;
@@ -183,7 +184,7 @@
 		else if (action === "git") ongit(target);
 		else if (action === "push") void act(() => containers.push(container.id), "Pushed to GitHub");
 		else if (action === "prs") void act(() => containers.openPrs(container.id), "Pull requests opened");
-		else if (action === "merge") confirmMerge = true;
+		else if (action === "merge" || action === "merge-close") confirmMerge = action;
 		else if (action === "view-prs") ongit();
 		else if (action === "take-files") session.takeFiles(container.id);
 		else if (action === "close") session.closeContainer(container.id, container.slug);
@@ -390,15 +391,21 @@
 {/if}
 
 {#if confirmMerge}
+	{@const count = prs.filter((item) => item.state === "open").length}
+	{@const andClose = confirmMerge === "merge-close"}
 	<ConfirmDialog
-		title={`Merge ${prs.filter((item) => item.state === "open").length} pull request(s)?`}
-		body={`Squashes ${container.repos.find((repo) => repo.pr?.state === "open")?.branch ?? "the project's branch"} into its base branch on GitHub, as you.`}
-		confirmLabel="Merge PRs"
+		title={andClose ? `Merge ${count} pull request(s) and close the project?` : `Merge ${count} pull request(s)?`}
+		body={`Squashes ${container.repos.find((repo) => repo.pr?.state === "open")?.branch ?? "the project's branch"} into its base branch on GitHub, as you.${andClose ? "\nThen the project is closed: it is archived and can be reopened from Closed in the sidebar." : ""}`}
+		confirmLabel={andClose ? "Merge & close" : "Merge PRs"}
 		onconfirm={() => {
-			confirmMerge = false;
-			void act(() => containers.merge(container.id), "Merged");
+			confirmMerge = null;
+			void act(() => containers.merge(container.id), andClose ? undefined : "Merged").then(async (merged) => {
+				if (!merged || !andClose) return;
+				const { slug, title } = container;
+				if (await act(() => containers.close(container.id))) session.containerClosed(slug, `Merged and closed "${title}" · reopen it from Closed in the sidebar`);
+			});
 		}}
-		oncancel={() => (confirmMerge = false)}
+		oncancel={() => (confirmMerge = null)}
 	/>
 {/if}
 
