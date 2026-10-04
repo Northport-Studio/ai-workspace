@@ -2,7 +2,7 @@ import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFrom
 import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict } from "@yard/shared/contract";
-import { fragmentToMarkdown } from "@yard/shared/doc";
+import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
 import type { CreateContainerBody } from "@yard/shared/contract";
@@ -860,6 +860,8 @@ export class Containers {
 		const report = input.body === undefined ? await this.agentReport(row.id) : "";
 		const where = `${env.PUBLIC_WEB_URL.replace(/\/$/, "")}${await this.href(row)}`;
 		const opened: { fullName: string; number: number; url: string }[] = [];
+		// References written as `[[code:…]]` mean nothing on GitHub: they become links to the files at the base branch.
+		const linked = (await this.repoRows(row.id)).map(({ link, repo: r }) => ({ slug: r.slug, fullName: r.fullName, branch: link.base.replace(/^origin\//, "") || r.defaultBranch }));
 		for (const { link, repo: r } of waiting) {
 			const base = link.base.replace(/^origin\//, "") || r.defaultBranch;
 			let body = input.body;
@@ -879,7 +881,7 @@ export class Containers {
 					.filter(Boolean)
 					.join("\n\n");
 			}
-			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body });
+			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body: referencesToGithub(body, linked) });
 			await this.setPr(row, r, link, pr, { name: actor.name, onGitHub: false });
 			opened.push({ fullName: r.fullName, number: pr.number, url: pr.url });
 		}

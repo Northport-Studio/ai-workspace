@@ -22,6 +22,7 @@ import type { Node as PmNode } from "@tiptap/pm/model";
 import { addBlock, deleteBlocks, getBlock, SPEC_FRAGMENT, type Block, type NewBlock } from "@yard/shared/canvas";
 import { newId } from "@yard/shared";
 import { applyNodeToFragment, blockLabel, docSchema, fragmentToNode, insertBlocks, isBlank, isRepoSlug, isWebUrl, isWorkspacePath, referenceNode, takeBlock, baseName, type Reference } from "@yard/shared/doc";
+import { githubLinksOf } from "#lib/github/links.svelte.ts";
 import type { EditorFiles } from "#lib/editor/attachments.svelte.ts";
 import { BlockDnd, type BlockSource, type BlockTarget, type ScreenPoint } from "#lib/editor/block-dnd.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
@@ -266,6 +267,12 @@ export function noteFiles(canvas: CanvasState): EditorFiles {
 				if (!target) return { href: "", known: false };
 				// Known here: the project's worktree, or a repo block of this canvas (the workspace has it mounted).
 				return { href: target.href, known: target.worktree || canvas.blocks.some((b) => b.type === "repo" && b.slug === repo) };
+			},
+			github: githubLinksOf(canvas.host.workspaceId),
+			githubInApp: (url) => {
+				const match = githubLinksOf(canvas.host.workspaceId).match(url);
+				if (match?.ref.kind !== "file") return null;
+				return canvas.host.repoFile?.(match.repo.slug, match.ref.path, match.ref.from)?.href ?? null;
 			},
 		};
 		hosts.set(canvas, files);

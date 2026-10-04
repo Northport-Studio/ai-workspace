@@ -1,10 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { RequestError } from "@yard/shared";
-import { ConnectRepoBody, CreateRepoBody, GithubRepo, MountRepoBody, Ok, Repo, WorkspaceRepo, RepoBranches, SetRepoBranchBody } from "@yard/shared/contract";
+import { type GithubRef, githubUrlOf, parseGithubUrl, RequestError } from "@yard/shared";
+import { ConnectRepoBody, CreateRepoBody, GithubPeek, GithubRepo, MountRepoBody, Ok, Repo, WorkspaceRepo, RepoBranches, SetRepoBranchBody } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { githubInstallation, repo, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { peekGithub } from "../lib/github/peek.ts";
 import { githubRest } from "../lib/github/rest.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { type GithubRepoInfo, toRepo } from "../lib/repos.ts";
@@ -27,7 +28,12 @@ const mount = createRoute({ method: "post", path: "/workspaces/{ws}/repos", tags
 const fetchRepo = createRoute({ method: "post", path: "/workspaces/{ws}/repos/{id}/fetch", tags, summary: "Fetch the latest commits", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const branches = createRoute({ method: "get", path: "/workspaces/{ws}/repos/{id}/branches", tags, summary: "Branches of a mounted repository", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RepoBranches), ...errorResponses } });
 const setBranch = createRoute({ method: "put", path: "/workspaces/{ws}/repos/{id}/branch", tags, summary: "Read the repository at another branch, and start projects from it", request: { params: WsParam.extend({ id: z.string() }), body: jsonBody(SetRepoBranchBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
+const peek = createRoute({ method: "get", path: "/workspaces/{ws}/github/peek", tags, summary: "What a GitHub address of a mounted repository is about (for link cards)", request: { params: WsParam, query: z.object({ url: z.string().max(2000) }) }, responses: { 200: jsonRes(GithubPeek), ...errorResponses } });
 const unmount = createRoute({ method: "delete", path: "/workspaces/{ws}/repos/{id}", tags, summary: "Remove a repository from a workspace", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+
+/** Link cards are looked up again at most this often per person and address. */
+const PEEK_FRESH_MS = 60_000;
+const peeked = new Map<string, { at: number; value: unknown }>();
 
 interface GithubListedRepo extends GithubRepoInfo {
 	permissions?: { push?: boolean };
@@ -182,6 +188,28 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		await db.update(workspaceRepo).set({ branch: branch === current.repo.defaultBranch ? null : branch, head: result.head, status: "ready", error: null }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
 		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
 		return c.json(describe((await mountedRow(scope.workspace.id, id))!), 200);
+	});
+
+	v1.openapi(peek, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		const ref = parseGithubUrl(c.req.valid("query").url);
+		if (!ref) throw new RequestError(400, "invalid_url", "That is not a GitHub address.");
+		// Only repositories this workspace has: a link card never looks up anything else on GitHub.
+		const rows = await db.select({ repo, branch: workspaceRepo.branch }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, scope.workspace.id));
+		const found = rows.find((r) => r.repo.fullName.toLowerCase() === ref.fullName.toLowerCase());
+		if (!found) throw new RequestError(404, "not_attached", "That repository is not in this workspace.");
+		const fullName = found.repo.fullName;
+		const url = githubUrlOf({ ...ref, fullName });
+		if (ref.kind === "repo") return c.json({ kind: "repo" as const, url, fullName, repoSlug: found.repo.slug, description: found.repo.description, defaultBranch: found.branch ?? found.repo.defaultBranch, private: found.repo.private }, 200);
+		if (ref.kind === "file" || ref.kind === "tree") return c.json({ kind: ref.kind, url, fullName, repoSlug: found.repo.slug, ref: ref.ref, path: ref.path, ...(ref.kind === "file" && ref.from ? { from: ref.from } : {}), ...(ref.kind === "file" && ref.to ? { to: ref.to } : {}) }, 200);
+		const key = `${scope.auth.user.id}:${url}`;
+		const cached = peeked.get(key);
+		if (cached && Date.now() - cached.at < PEEK_FRESH_MS) return c.json(cached.value as GithubPeek, 200);
+		const token = await repos.readToken(scope.org.id, scope.auth.user.id, fullName);
+		const value = await peekGithub(env, token, { ...(ref as Extract<GithubRef, { kind: "pull" | "issue" | "commit" }>), fullName });
+		if (peeked.size > 2000) peeked.clear();
+		peeked.set(key, { at: Date.now(), value });
+		return c.json(value, 200);
 	});
 
 	v1.openapi(unmount, async (c) => {

@@ -244,6 +244,7 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/workspaces/{ws}/terminals/{id}": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/repos": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/repos": { policy: "ws.edit", body: { repoId: "rpo_none" } },
+	"GET /v1/workspaces/{ws}/github/peek": { policy: "ws.view", query: "url=https%3A%2F%2Fgithub.com%2Fnorthport%2Fatlas%2Fpull%2F1", skipAllowed: true },
 	"POST /v1/workspaces/{ws}/repos/{id}/fetch": { policy: "ws.edit" },
 	"DELETE /v1/workspaces/{ws}/repos/{id}": { policy: "ws.edit", skipAllowed: true },
 	"GET /v1/workspaces/{ws}/fs/files": { policy: "ws.view", query: fs },

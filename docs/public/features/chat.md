@@ -142,6 +142,16 @@ A reply shows the agent's text and, folded underneath, the steps it took
 at a picture, its step shows that picture. File names in a reply that exist
 in the workspace open in [Files](files.md), at the line when one is given.
 
+Agents name repository files, pull requests, issues and commits by their
+address on GitHub, so what they write still works when it is copied out of
+Yard. A link to one of the workspace's repositories shows as a chip: a file
+with its lines, a pull request or issue with its state, a short commit.
+Resting on a chip shows a card with the details (title, author, branches,
+changed lines). A file chip opens the file in Yard, in the project's
+worktree when it has one; hold ⌘ or Ctrl to open it on GitHub instead. The
+same chips appear in notes and specs, where the link stays an ordinary
+Markdown link.
+
 If your agent account was signed out, the reply says so with **Sign in
 again**.
 

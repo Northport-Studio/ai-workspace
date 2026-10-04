@@ -463,8 +463,9 @@ export class ChatEngine {
 			// What the agent is told about: repositories, the selected blocks, the spec, and the conversation so far.
 			let repos: PromptRepo[];
 			if (ctr) {
-				const rows = await db.select({ slug: repo.slug, fullName: repo.fullName, branch: containerRepo.branch, mode: containerRepo.mode }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.containerId, ctr.id));
-				repos = rows;
+				const rows = await db.select({ slug: repo.slug, fullName: repo.fullName, branch: containerRepo.branch, base: containerRepo.base, mode: containerRepo.mode }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.containerId, ctr.id));
+				// Files are linked on GitHub at the base branch: the project's own branch may not be pushed yet.
+				repos = rows.map(({ base, ...r }) => ({ ...r, linkBranch: base.replace(/^origin\//, "") }));
 			} else {
 				const rows = await db.select({ slug: repo.slug, fullName: repo.fullName, branch: repo.defaultBranch }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.status, "ready")));
 				repos = rows;

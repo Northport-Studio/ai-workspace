@@ -3,6 +3,8 @@
 		AgentAccountRow,
 		FeedbackDialog,
 		FilePeek,
+		GithubPeek,
+		GithubPill,
 		type FeedbackKind,
 		AgentAddPanel,
 		AgentLoginPanel,
@@ -535,6 +537,29 @@
 		<FilePeek inline anchor={null} name="AssetGrid.tsx" location="~/atlas-bulk/atlas/apps/web/src/components/assets" status="loading" />
 		<FilePeek inline anchor={null} name="mood-board.png" location="~/uploads" meta="182 KB" status="binary" image="/og.png" />
 		<FilePeek inline anchor={null} name="release.md" location="~/notes" status="error" error="The runner is offline." />
+	</div>
+</Demo>
+
+<Demo name="GithubPill" note="a GitHub link of a repository the workspace has, as a chip in text: a file and its lines, a pull request by state, an issue, a commit, the repository">
+	<p class="m-0 max-w-[560px] text-[13px] leading-[22px] text-fg-2">
+		The agent stopped in <GithubPill kind="file" label="containers.ts:997–1005" href="https://github.com/northport/atlas/blob/main/apps/api/src/lib/containers.ts#L997-L1005" />, fixed in
+		<GithubPill kind="pull" state="open" label="#12 Keep long fetches open" href="https://github.com/northport/atlas/pull/12" />, after
+		<GithubPill kind="pull" state="merged" label="#9" href="https://github.com/northport/atlas/pull/9" /> and
+		<GithubPill kind="pull" state="draft" label="#14" href="https://github.com/northport/atlas/pull/14" />; reported in
+		<GithubPill kind="issue" state="closed" label="#31" href="https://github.com/northport/atlas/issues/31" />, introduced by
+		<GithubPill kind="commit" label="4cbb481" href="https://github.com/northport/atlas/commit/4cbb481" /> in
+		<GithubPill kind="repo" label="northport/atlas" href="https://github.com/northport/atlas" />.
+	</p>
+</Demo>
+
+<Demo name="GithubPeek" note="the card a GitHub link shows while the pointer rests on it: a pull request, an issue, a commit, a file excerpt, loading and an error">
+	<div class="flex flex-wrap items-start gap-[14px]">
+		<GithubPeek inline anchor={null} kind="pull" state="open" heading="Keep long git requests open instead of ending in 502" context="northport/atlas · #12" details={["alexkim", "ctr/fetch → main", "+38 −3", "4 comments", "updated 2h ago"]} status="ready" hint="Click to open on GitHub" />
+		<GithubPeek inline anchor={null} kind="issue" state="closed" heading="Could not fetch main: Failed to fetch" context="northport/atlas · #31" details={["sam", "bug", "2 comments"]} status="ready" hint="Click to open on GitHub" />
+		<GithubPeek inline anchor={null} kind="commit" heading="fix(canvas): re-subscribe document after a refused subscription" context="northport/atlas · 36cdd39" details={["alexkim", "Oct 3"]} status="ready" hint="Click to open on GitHub" />
+		<GithubPeek inline anchor={null} kind="file" heading="BulkActionBar.tsx" context="northport/atlas · apps/web/src/components/assets" details={["main", "lines 12–14"]} lines={peekLines} mark={13} status="ready" hint="Click to open in Yard · ⌘-click for GitHub" />
+		<GithubPeek inline anchor={null} kind="pull" heading="" context="northport/atlas · #15" status="loading" />
+		<GithubPeek inline anchor={null} kind="issue" heading="#40" context="northport/atlas" status="error" error="GitHub did not answer. Connect GitHub under Account to see private repositories." />
 	</div>
 </Demo>
 

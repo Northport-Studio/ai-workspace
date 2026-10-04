@@ -3718,6 +3718,279 @@
 					"branch"
 				]
 			},
+			"GithubPeek": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"repo"
+								]
+							},
+							"url": {
+								"type": "string"
+							},
+							"fullName": {
+								"type": "string"
+							},
+							"repoSlug": {
+								"type": "string"
+							},
+							"description": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"defaultBranch": {
+								"type": "string"
+							},
+							"private": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"kind",
+							"url",
+							"fullName",
+							"repoSlug",
+							"description",
+							"defaultBranch",
+							"private"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"file",
+									"tree"
+								]
+							},
+							"url": {
+								"type": "string"
+							},
+							"fullName": {
+								"type": "string"
+							},
+							"repoSlug": {
+								"type": "string"
+							},
+							"ref": {
+								"type": "string"
+							},
+							"path": {
+								"type": "string"
+							},
+							"from": {
+								"type": "integer"
+							},
+							"to": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"kind",
+							"url",
+							"fullName",
+							"repoSlug",
+							"ref",
+							"path"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"pull"
+								]
+							},
+							"url": {
+								"type": "string"
+							},
+							"fullName": {
+								"type": "string"
+							},
+							"number": {
+								"type": "integer"
+							},
+							"title": {
+								"type": "string"
+							},
+							"state": {
+								"type": "string",
+								"enum": [
+									"open",
+									"closed",
+									"merged"
+								]
+							},
+							"draft": {
+								"type": "boolean"
+							},
+							"author": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"headRef": {
+								"type": "string"
+							},
+							"baseRef": {
+								"type": "string"
+							},
+							"additions": {
+								"type": [
+									"integer",
+									"null"
+								]
+							},
+							"deletions": {
+								"type": [
+									"integer",
+									"null"
+								]
+							},
+							"comments": {
+								"type": [
+									"integer",
+									"null"
+								]
+							},
+							"updatedAt": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"kind",
+							"url",
+							"fullName",
+							"number",
+							"title",
+							"state",
+							"draft",
+							"author",
+							"headRef",
+							"baseRef",
+							"additions",
+							"deletions",
+							"comments",
+							"updatedAt"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"issue"
+								]
+							},
+							"url": {
+								"type": "string"
+							},
+							"fullName": {
+								"type": "string"
+							},
+							"number": {
+								"type": "integer"
+							},
+							"title": {
+								"type": "string"
+							},
+							"state": {
+								"type": "string",
+								"enum": [
+									"open",
+									"closed"
+								]
+							},
+							"author": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"labels": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"comments": {
+								"type": "integer"
+							},
+							"updatedAt": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"kind",
+							"url",
+							"fullName",
+							"number",
+							"title",
+							"state",
+							"author",
+							"labels",
+							"comments",
+							"updatedAt"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"commit"
+								]
+							},
+							"url": {
+								"type": "string"
+							},
+							"fullName": {
+								"type": "string"
+							},
+							"sha": {
+								"type": "string"
+							},
+							"message": {
+								"type": "string"
+							},
+							"author": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"date": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"kind",
+							"url",
+							"fullName",
+							"sha",
+							"message",
+							"author",
+							"date"
+						]
+					}
+				]
+			},
 			"FileList": {
 				"type": "object",
 				"properties": {
@@ -21600,6 +21873,105 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/WorkspaceRepo"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/github/peek": {
+			"get": {
+				"tags": [
+					"repositories"
+				],
+				"summary": "What a GitHub address of a mounted repository is about (for link cards)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 2000
+						},
+						"required": true,
+						"name": "url",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GithubPeek"
 								}
 							}
 						}
