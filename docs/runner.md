@@ -214,7 +214,7 @@ services:
       RUNNER_AUTO_UPDATE: "1"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${RUNNER_DATA_DIR:-/var/lib/yard}:${RUNNER_DATA_DIR:-/var/lib/yard}
+      - /var/lib/yard:/var/lib/yard
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -241,8 +241,11 @@ What to know about it:
   between workspaces is the same as `host` mode; `ls -l` on the host shows
   numbers instead of names.
 - **Two runners on one server** (say one per organization, as two Coolify
-  resources): give the second one its own `RUNNER_DATA_DIR`, e.g.
-  `/var/lib/yard-2`. The variable sets the path on both sides of the volume.
+  resources): give the second one its own `RUNNER_DATA_DIR`, a folder under
+  the mounted `/var/lib/yard` such as `/var/lib/yard/runner-2`. The volume
+  itself stays fixed, because Coolify refuses a variable in a volume's target,
+  and a folder outside `/var/lib/yard` would not be on the host at all. The
+  first runner never looks into folders of its data directory it did not make.
   Both runners share the host's Docker daemon, which is fine: every
   workspace container is named and labelled by its workspace id, and each
   runner only touches its own. A runner that finds its data directory held by
