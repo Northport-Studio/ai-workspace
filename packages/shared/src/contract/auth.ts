@@ -9,6 +9,12 @@ export const Email = z
 
 export const Password = z.string().min(10, "Use at least 10 characters").max(200);
 
+/** A second step that can be the one sign-in starts with. */
+export const PrimaryFactor = z.enum(["totp", "passkey", "email"]).meta({ id: "PrimaryFactor" });
+export type PrimaryFactor = z.infer<typeof PrimaryFactor>;
+export const SecondFactor = z.enum(["totp", "passkey", "email", "recovery"]).meta({ id: "SecondFactor" });
+export type SecondFactor = z.infer<typeof SecondFactor>;
+
 export const User = z
 	.object({
 		id: z.string(),
@@ -17,19 +23,22 @@ export const User = z
 		emailVerified: z.boolean(),
 		isAdmin: z.boolean(),
 		/** What protects sign-in beyond the password. */
-		twoFactor: z.object({ totp: z.boolean(), passkeys: z.number().int(), recoveryCodesLeft: z.number().int() }),
+		twoFactor: z.object({ totp: z.boolean(), email: z.boolean(), passkeys: z.number().int(), recoveryCodesLeft: z.number().int(), preferred: PrimaryFactor.nullable() }),
 		createdAt: z.string(),
 	})
 	.meta({ id: "User" });
 
 /** The password was right; one more step is needed before there is a session. */
 export const TwoFactorChallenge = z
-	.object({ twoFactor: z.object({ challengeId: z.string(), methods: z.array(z.enum(["totp", "passkey", "recovery"])) }) })
+	.object({ twoFactor: z.object({ challengeId: z.string(), methods: z.array(SecondFactor), preferred: PrimaryFactor }) })
 	.meta({ id: "TwoFactorChallenge" });
 export const TotpSetup = z.object({ secret: z.string(), otpauthUrl: z.string() }).meta({ id: "TotpSetup" });
 export const TotpCodeBody = z.object({ code: z.string().trim().min(6).max(32) }).meta({ id: "TotpCodeBody" });
 export const RecoveryCodes = z.object({ recoveryCodes: z.array(z.string()) }).meta({ id: "RecoveryCodes" });
 export const TwoFactorVerifyBody = z.object({ challengeId: z.string(), code: z.string().trim().min(6).max(32) }).meta({ id: "TwoFactorVerifyBody" });
+export const TwoFactorEmailSendBody = z.object({ challengeId: z.string() }).meta({ id: "TwoFactorEmailSendBody" });
+export const EmailFactorDisableBody = z.object({ password: z.string().min(1).max(200) }).meta({ id: "EmailFactorDisableBody" });
+export const TwoFactorPreferredBody = z.object({ method: PrimaryFactor }).meta({ id: "TwoFactorPreferredBody" });
 export const Passkey = z.object({ id: z.string(), name: z.string(), createdAt: z.string(), lastUsedAt: z.string().nullable() }).meta({ id: "Passkey" });
 export const PasskeyRegisterBody = z.object({ name: z.string().trim().min(1).max(60), response: z.record(z.string(), z.unknown()) }).meta({ id: "PasskeyRegisterBody" });
 export const PasskeyLoginOptionsBody = z.object({ challengeId: z.string().optional() }).meta({ id: "PasskeyLoginOptionsBody" });
