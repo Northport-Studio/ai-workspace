@@ -339,6 +339,12 @@ export class CanvasState {
 	pendingOrganize = $state.raw<PendingOrganize | null>(null);
 	/** The canvas menu (a right-click on the canvas), where it was opened: screen px relative to the canvas area. */
 	canvasMenu = $state.raw<Point | null>(null);
+	/**
+	 * Where the canvas menu was opened, in canvas px: what its Add entries put there. Kept while the link dialog, the
+	 * repository picker or the file chooser it opened is up (a pan or a zoom meanwhile does not move it), cleared when
+	 * that ends. The toolbar clears it, so its blocks go to a free place in view.
+	 */
+	addAt = $state.raw<Point | null>(null);
 
 	/** Selection rectangle being drawn, in screen px relative to the canvas area. */
 	marquee = $state.raw<Rect | null>(null);
@@ -792,6 +798,7 @@ export class CanvasState {
 		this.projectMenu = null;
 		this.pendingOrganize = null;
 		this.canvasMenu = null;
+		this.addAt = null;
 		this.renamingId = null;
 		this.pendingMove = null;
 		this.pendingGroup = null;
@@ -1720,8 +1727,8 @@ export class CanvasState {
 	 * view and straight into its name. A group is only a grouping of blocks of this canvas: nothing is offered or
 	 * copied from other workspaces. One undo step.
 	 */
-	addGroup(): Block | null {
-		const group = this.#add({ type: "context", x: 0, y: 0, title: this.#groupName() }, undefined, "add group");
+	addGroup(at?: Point): Block | null {
+		const group = this.#add({ type: "context", x: 0, y: 0, title: this.#groupName() }, at, "add group");
 		if (!group) return null;
 		this.#reveal(this.rectOf(group));
 		// "Group 3" is a placeholder, not what anyone would call it.
@@ -2466,22 +2473,24 @@ export class CanvasState {
 	}
 
 	/**
-	 * Puts a mounted repository on the canvas: its block goes into the first
-	 * free place and is brought into view. A repository that already has a
-	 * block is shown instead of added twice.
+	 * Puts a mounted repository on the canvas: its block goes at `at` (the
+	 * canvas menu's point), else into the first free place, and is brought into
+	 * view. A repository that already has a block is shown instead of added twice.
 	 */
-	addRepo(repo: MountedRepoInfo): Block | null {
+	addRepo(repo: MountedRepoInfo, at?: Point): Block | null {
 		const existing = this.repoBlock(repo.repoId);
 		if (existing) {
 			this.focusBlock(existing.id);
 			return existing;
 		}
 		// With the heights that are on screen, not the ones assumed for blocks nobody measured.
-		const spot = emptySpot(
-			this.topLevel.map((block) => ({ ...block, h: this.rectOf(block).h })),
-			DEFAULT_WIDTH.repo,
-			ESTIMATED_HEIGHT.repo,
-		);
+		const spot = at
+			? freeSpot(this.blocks, at.x, at.y)
+			: emptySpot(
+					this.topLevel.map((block) => ({ ...block, h: this.rectOf(block).h })),
+					DEFAULT_WIDTH.repo,
+					ESTIMATED_HEIGHT.repo,
+				);
 		let block: Block | null = null;
 		this.#edit((doc) => {
 			block = addBlock(doc, { type: "repo", x: spot.x, y: spot.y, title: repo.title, repoId: repo.repoId, slug: repo.slug, branch: repo.branch, highlights: [], by: firstName(this.host.user.name) }, this.#origin);
