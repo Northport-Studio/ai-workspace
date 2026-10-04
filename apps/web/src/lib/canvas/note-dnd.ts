@@ -23,7 +23,8 @@ import { addBlock, deleteBlocks, getBlock, SPEC_FRAGMENT, type Block, type NewBl
 import { newId } from "@yard/shared";
 import { applyNodeToFragment, blockLabel, docSchema, fragmentToNode, insertBlocks, isBlank, isRepoSlug, isWebUrl, isWorkspacePath, referenceNode, takeBlock, baseName, type Reference } from "@yard/shared/doc";
 import type { EditorFiles } from "#lib/editor/attachments.svelte.ts";
-import { BlockDnd, type BlockSource, type BlockTarget, type ScreenPoint } from "#lib/editor/block-dnd.svelte.ts";
+import { BlockDnd, MERGE_DELAY_MS, type BlockSource, type BlockTarget, type ScreenPoint } from "#lib/editor/block-dnd.svelte.ts";
+import { canvasSettings } from "./aids.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 import { toScreen, type Point } from "./geometry.ts";
 
@@ -171,7 +172,7 @@ function create(canvas: CanvasState): BlockDnd {
 		return made !== null;
 	};
 
-	const dnd = new BlockDnd({ transfer, outside });
+	const dnd = new BlockDnd({ transfer, outside }, { reach: () => canvasSettings().mergeReach });
 
 	/** The note (or spec) the dragged canvas block would go into, and where. */
 	let aimed: BlockTarget | null = null;
@@ -192,10 +193,15 @@ function create(canvas: CanvasState): BlockDnd {
 			const frame = carried?.closest("[data-canvas-surface]")?.getBoundingClientRect();
 			const local = toScreen(canvas.viewport, pointer);
 			const point = frame ? { x: frame.left + local.x, y: frame.top + local.y } : null;
-			const target = point ? dnd.aim(point, carried) : null;
+			// The merge line waits a moment: a block only moved past a note does not flash one on the way.
+			const retry = () => {
+				const drag = canvas.drag;
+				if (drag?.ids.has(id)) canvas.dragTo(drag.dx, drag.dy, pointer);
+			};
+			const target = point ? dnd.aim(point, carried, { ms: MERGE_DELAY_MS, retry }) : null;
 			// A spec takes anything that can be pointed at; a note only what can become part of it.
 			if (!target || target.zone.fragment.doc !== canvas.doc || target.zone.fragment === canvas.noteFragment(id) || !(target.zone.references ? referable && target.zone.put : canGoIntoNote(block))) {
-				dnd.clear();
+				dnd.clear(!target);
 				return false;
 			}
 			aimed = target;

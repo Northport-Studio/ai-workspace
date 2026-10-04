@@ -347,7 +347,10 @@ describe("a note is a list of blocks", () => {
 			const made = alex.locator(TOP).filter({ has: alex.locator("h3", { hasText: "Typed heading" }) }).filter({ hasNot: alex.locator(`[data-bid="${brief}"]`) });
 			const card = await boxOf(made);
 			const top = await boxOf(doc(alex).locator("h2"));
-			await dragTo(alex, { x: card.x + card.width - 30, y: card.y + 10 }, { x: top.x + 60, y: top.y + top.height + 3 });
+			// The merge line waits a moment (a block only moved past a note does not flash one): let go once it shows.
+			await dragTo(alex, { x: card.x + card.width - 30, y: card.y + 10 }, { x: top.x + 60, y: top.y + top.height + 3 }, async () => {
+				await until("the merge line in the note", () => alex.locator("[data-drop-line]").count(), (n) => n === 1);
+			});
 			for (const page of both()) {
 				await until("the heading is back in the brief, under its first heading", () => outline(page), (o) => o[1] === "h3:Typed heading");
 				await until("and its note is gone", () => topCount(page), (n) => n === before);

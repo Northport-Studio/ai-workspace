@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { organize, organizeSummary, type OrganizeItem } from "../packages/shared/src/canvas/index.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockAction } from "./harness.ts";
-import { boxOf, byId, caretToEnd, drag, grip, journey, layout, openCanvas, posOf, selectionOf, TOP, topCount, WIDE } from "./helpers.ts";
+import { boxOf, byId, caretToEnd, drag, grip, journey, layout, openCanvas, posOf, selectionOf, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
  * The canvas's own tools, with two people on it: a note is written in the pane beside the canvas (never on the
@@ -32,7 +32,8 @@ const tool = (page: Page, id: string) => page.locator(`[aria-label='Canvas tools
 const pane = (page: Page) => page.locator("[data-canvas] [data-expand-pane] [role='dialog']");
 const canvasDoc = (page: Page, id: string) => byId(page, id).locator(".ProseMirror");
 const paneDoc = (page: Page) => pane(page).locator(".ProseMirror");
-const titleOf = (page: Page, id: string) => tool(page, id).getAttribute("title");
+/** A tool's tooltip (what it would do, then its keys). */
+const titleOf = (page: Page, id: string) => page.locator(`[aria-label='Canvas tools'] [data-tool-tip='${id}']`).textContent();
 
 /** The blocks on the canvas itself as "Organize…" sees them: where they are, how big they are drawn. */
 async function itemsOf(page: Page): Promise<OrganizeItem[]> {
@@ -379,6 +380,166 @@ describe("canvas tools", () => {
 			await tool(alex, "redo").click();
 			for (const page of both()) await until("and redo unpinned it", () => byId(page, thread).locator("[data-pin-marker]").count(), (n) => n === 0);
 			await alex.keyboard.press("Escape");
+		}),
+		90_000,
+	);
+
+	test(
+		"the tools are a column in the bottom-left corner, each tooltip names its keys, and the keys work on the canvas but not while typing",
+		journey("tools-hotkeys", both, async () => {
+			await alex.keyboard.press("Escape");
+			// A column, in this order, every tooltip with its keys.
+			const ids = await tools(alex).locator("[data-tool]").evaluateAll((els) => els.map((el) => el.getAttribute("data-tool")));
+			expect(ids).toEqual(["add", "note", "upload", "organize", "undo", "redo", "settings"]);
+			expect(await tools(alex).getAttribute("aria-orientation")).toBe("vertical");
+			const first = await boxOf(tool(alex, "add"));
+			const last = await boxOf(tool(alex, "settings"));
+			expect(Math.abs(first.x - last.x)).toBeLessThanOrEqual(1);
+			expect(last.y).toBeGreaterThan(first.y);
+			const area = await boxOf(alex.locator("[data-canvas-area]"));
+			expect(first.x - area.x).toBeLessThan(40);
+			expect(area.y + area.height - (last.y + last.height)).toBeLessThan(40);
+			for (const id of ids) expect((await alex.locator(`[data-tool-tip='${id}'] kbd`).innerText()).length).toBeGreaterThan(0);
+			expect(await alex.locator("[data-tool-tip='add'] kbd").innerText()).toBe("Shift A");
+			expect(await alex.locator("[data-tool-tip='note'] kbd").innerText()).toBe("N");
+			await tool(alex, "upload").hover();
+			await alex.locator("[data-tool-tip='upload']").waitFor({ state: "visible", timeout: 5000 });
+			await alex.mouse.move(area.x + area.width / 2, area.y + 20);
+
+			const free = await emptySpot(alex);
+			await alex.mouse.click(free.x, free.y);
+			// Shift+A: the Add menu.
+			await alex.keyboard.press("Shift+A");
+			const add = alex.getByRole("menu", { name: "Add" });
+			await add.waitFor({ timeout: 5000 });
+			await alex.keyboard.press("Escape");
+			await add.waitFor({ state: "detached", timeout: 5000 });
+			// Shift+R: the repository picker.
+			await alex.mouse.click(free.x, free.y);
+			await alex.keyboard.press("Shift+R");
+			const repos = alex.getByRole("dialog", { name: "Add a repository" });
+			await repos.waitFor({ timeout: 5000 });
+			await alex.keyboard.press("Escape");
+			await repos.waitFor({ state: "detached", timeout: 5000 });
+			// ?: the shortcut sheet, listing what the canvas has.
+			await alex.mouse.click(free.x, free.y);
+			await alex.keyboard.press("?");
+			const sheet = alex.locator("[data-dialog='shortcuts']");
+			await sheet.waitFor({ timeout: 5000 });
+			expect(await sheet.innerText()).toContain("Add a note");
+			await alex.keyboard.press("Escape");
+			await sheet.waitFor({ state: "detached", timeout: 5000 });
+			// N: a new note, for both people; one Undo takes it away.
+			await alex.mouse.click(free.x, free.y);
+			const count = await topCount(alex);
+			await alex.keyboard.press("n");
+			for (const page of both()) await until("a new note", () => topCount(page), (n) => n === count + 1);
+			await tool(alex, "undo").click();
+			for (const page of both()) await until("undone", () => topCount(page), (n) => n === count);
+
+			// While typing in a note none of them does anything.
+			await canvasDoc(alex, brief).locator("h2").dblclick();
+			await pane(alex).waitFor({ timeout: 5000 });
+			await caretToEnd(alex, paneDoc(alex).locator("h2"));
+			await alex.keyboard.type("N?");
+			await alex.keyboard.press("Shift+A");
+			await alex.keyboard.press("Shift+R");
+			await until("typed into the note", () => paneDoc(alex).locator("h2").innerText(), (t) => t.endsWith("N?AR"));
+			expect(await topCount(alex)).toBe(count);
+			expect(await sheet.count()).toBe(0);
+			expect(await add.count()).toBe(0);
+			expect(await repos.count()).toBe(0);
+			for (let i = 0; i < 4; i++) await alex.keyboard.press("Backspace");
+			await until("the typing is gone again", () => canvasDoc(hannah, brief).locator("h2").innerText(), (t) => !t.includes("N?AR"));
+			await alex.keyboard.press("Escape");
+			await until("the pane closed", () => pane(alex).count(), (n) => n === 0);
+		}),
+		90_000,
+	);
+
+	test(
+		"canvas settings: the grid can be hidden, and the choice follows the account to a reload",
+		journey("tools-settings", both, async () => {
+			await alex.keyboard.press("Escape");
+			const surface = alex.locator("[data-canvas-surface]");
+			const dotted = () => surface.evaluate((el) => el.classList.contains("canvas-dots"));
+			expect(await dotted()).toBe(true);
+			await tool(alex, "settings").click();
+			const settings = alex.locator("[data-canvas-settings]");
+			await settings.waitFor({ timeout: 5000 });
+			expect(await settings.getByRole("switch", { name: "Snap to blocks" }).getAttribute("aria-checked")).toBe("true");
+			await settings.getByRole("switch", { name: "Grid" }).click();
+			await until("the grid is gone", dotted, (on) => !on);
+			await alex.keyboard.press("Escape");
+			// Saved with the account: a reload keeps it.
+			await until("saved", async () => {
+				await alex.reload({ waitUntil: "domcontentloaded" });
+				await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
+				return dotted();
+			}, (on) => !on, 20_000);
+			await tool(alex, "settings").click();
+			await settings.getByRole("switch", { name: "Grid" }).click();
+			await until("the grid is back", dotted, Boolean);
+			await alex.keyboard.press("Escape");
+		}),
+		90_000,
+	);
+
+	test(
+		"a dragged block snaps to another block's edge and shows a guide; with Alt held it goes where the pointer puts it",
+		journey("tools-snap", both, async () => {
+			await alex.keyboard.press("Escape");
+			const { zoom } = await viewOf(alex);
+			const other = await posOf(alex, brief);
+			// A place for the thread with its left edge 3px (on screen) right of the brief's, clear of every other block.
+			const plan = await alex.evaluate(
+				({ moving, target }) => {
+					const area = document.querySelector("[data-canvas-surface]")!.getBoundingClientRect();
+					const box = (el: Element) => el.getBoundingClientRect();
+					const self = box(document.querySelector(`[data-canvas-layer] > [data-bid="${moving}"]`)!);
+					const line = box(document.querySelector(`[data-canvas-layer] > [data-bid="${target}"]`)!).left;
+					const others = [...document.querySelectorAll(`[data-canvas-layer] > [data-bid]:not([data-bid="${moving}"]), [data-canvas-toolbar], [data-canvas-zoom]`)].map(box);
+					const left = line + 3;
+					for (let top = area.top + 60; top + self.height < area.bottom - 20; top += 10) {
+						const clear = others.every((r) => left + self.width + 16 < r.left || left - 16 > r.right || top + self.height + 16 < r.top || top - 16 > r.bottom);
+						if (clear) return { from: { x: self.right - 30, y: self.top + 14 }, to: { x: left + self.width - 30, y: top + 14 } };
+					}
+					return null;
+				},
+				{ moving: thread, target: brief },
+			);
+			if (!plan) throw new Error("no room below the brief for the thread");
+			const start = await posOf(alex, thread);
+			const guide = alex.locator("[data-snap-guide='x']");
+
+			await alex.mouse.move(plan.from.x, plan.from.y);
+			await alex.mouse.down();
+			await alex.mouse.move(plan.from.x + 8, plan.from.y + 8, { steps: 2 });
+			await alex.mouse.move(plan.to.x, plan.to.y, { steps: 12 });
+			await until("a guide at the brief's left edge", () => guide.count(), (n) => n >= 1);
+			await alex.mouse.up();
+			await until("the guide is gone", () => guide.count(), (n) => n === 0);
+			for (const page of both()) await until("lined up with the brief", () => posOf(page, thread), (p) => p.x === other.x);
+			await tool(alex, "undo").click();
+			for (const page of both()) await until("undone", () => posOf(page, thread), (p) => p.x === start.x && p.y === start.y);
+
+			// Alt: no guide, no snap.
+			await alex.keyboard.down("Alt");
+			try {
+				await alex.mouse.move(plan.from.x, plan.from.y);
+				await alex.mouse.down();
+				await alex.mouse.move(plan.from.x + 8, plan.from.y + 8, { steps: 2 });
+				await alex.mouse.move(plan.to.x, plan.to.y, { steps: 12 });
+				await settle(alex);
+				expect(await guide.count()).toBe(0);
+				await alex.mouse.up();
+			} finally {
+				await alex.keyboard.up("Alt");
+			}
+			const free = await until("moved", () => posOf(alex, thread), (p) => p.x !== start.x || p.y !== start.y);
+			expect(Math.abs(free.x - (other.x + 3 / zoom))).toBeLessThanOrEqual(1);
+			await tool(alex, "undo").click();
+			for (const page of both()) await until("undone again", () => posOf(page, thread), (p) => p.x === start.x && p.y === start.y);
 		}),
 		90_000,
 	);

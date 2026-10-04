@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, on the canvas, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/editor/RichEditor.svelte
@@ -13,10 +13,21 @@ covers:
   - apps/web/src/lib/container/CreateSpecDialog.svelte
   - packages/shared/ui/app/Composer.svelte
   - apps/web/src/lib/terminal/session.svelte.ts
+  - apps/web/src/lib/workspace/views.svelte.ts
 ---
 
 On a Mac, `⌘` stands in for `Ctrl` everywhere below unless a row says
 otherwise.
+
+## Views
+
+Anywhere in a workspace, while you are not typing, the number keys switch
+the view tabs at the top left.
+
+| Keys | What they do |
+| --- | --- |
+| `1` `2` `3` | Workspace: Canvas, Files, Git. |
+| `1` `2` `3` `4` | Project: Canvas, Spec, Files, Git. |
 
 ## On the canvas
 

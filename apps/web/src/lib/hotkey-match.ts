@@ -1,0 +1,103 @@
+/**
+ * The pure half of the hotkey registry (`hotkeys.svelte.ts`): which keys the
+ * app binds, whether a key press is one of them, and how they are written
+ * for people. No runes here, so it is unit-tested on its own.
+ */
+const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/**
+ * The combinations the app binds, by what they do: the one place a key is chosen, read by the rows that
+ * bind it and by every hint that shows it.
+ */
+export const KEYS = {
+	addMenu: "Shift+A",
+	addNote: "N",
+	connectRepo: "Shift+R",
+	upload: "U",
+	organize: "Shift+O",
+	undo: "Mod+Z",
+	redo: "Mod+Shift+Z",
+	settings: "Shift+S",
+	shortcuts: "?",
+	selectAll: "Mod+A",
+	group: "Mod+G",
+	ungroup: "Mod+Shift+G",
+	select: "V",
+	hand: "H",
+	pan: "Space",
+	open: "Enter",
+	delete: "Delete",
+	deselect: "Escape",
+	views: ["1", "2", "3", "4"],
+} as const;
+
+interface Combo {
+	mod: boolean;
+	shift: boolean;
+	alt: boolean;
+	key: string;
+}
+
+function parse(keys: string): Combo {
+	const parts = keys.split("+");
+	// "Mod++" would be a plus; none of ours is.
+	const key = parts.pop() ?? "";
+	const has = (name: string) => parts.some((part) => part.toLowerCase() === name);
+	return { mod: has("mod"), shift: has("shift"), alt: has("alt"), key: key.length === 1 ? key.toLowerCase() : key.toLowerCase() };
+}
+
+/** The key of an event as the table writes it: letters in lower case, a space as `space`. */
+function keyOf(event: KeyboardEvent): string {
+	if (event.key === " ") return "space";
+	return event.key.toLowerCase();
+}
+
+/** Whether `event` is the combination `keys`. */
+export function matches(keys: string, event: KeyboardEvent): boolean {
+	const combo = parse(keys);
+	const key = keyOf(event);
+	if (key !== combo.key) return false;
+	if ((event.metaKey || event.ctrlKey) !== combo.mod || event.altKey !== combo.alt) return false;
+	// A printable sign is whatever key types it: `?` is Shift+/ on one layout and its own key on another.
+	const sign = combo.key.length === 1 && !/[a-z]/.test(combo.key);
+	return sign || event.shiftKey === combo.shift;
+}
+
+const NAMES: Record<string, [mac: string, other: string]> = {
+	mod: ["⌘", "Ctrl"],
+	shift: ["⇧", "Shift"],
+	alt: ["⌥", "Alt"],
+	space: ["Space", "Space"],
+	escape: ["Esc", "Esc"],
+	enter: ["↵", "Enter"],
+	delete: ["⌫", "Delete"],
+	backspace: ["⌫", "Backspace"],
+	arrowleft: ["←", "←"],
+	arrowright: ["→", "→"],
+	arrowup: ["↑", "↑"],
+	arrowdown: ["↓", "↓"],
+};
+
+/** A combination as this machine writes it: `⇧⌘Z` on a Mac, `Ctrl Shift Z` elsewhere. */
+export function formatKeys(keys: string, mac = MAC): string {
+	const parts = keys.split("+").map((part) => {
+		const name = NAMES[part.toLowerCase()];
+		return name ? name[mac ? 0 : 1] : part.length === 1 ? part.toUpperCase() : part;
+	});
+	if (!mac) return parts.join(" ");
+	// The Mac order: ⌃⌥⇧⌘, then the key.
+	const order = ["⌥", "⇧", "⌘"];
+	const mods = parts.filter((part) => order.includes(part)).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+	return [...mods, ...parts.filter((part) => !order.includes(part))].join("");
+}
+
+/** A tooltip naming its keys: `Organize… (Shift O)`. */
+export const withKeys = (text: string, keys: string): string => `${text} (${formatKeys(keys)})`;
+
+/** True when keystrokes on `target` are text input and must not act as shortcuts. */
+export function isTyping(target: EventTarget | null): boolean {
+	if (!(target instanceof HTMLElement)) return false;
+	if (target.isContentEditable || target.closest(".monaco-editor, [data-hotkeys-off]")) return true;
+	if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+	return target instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "range", "file"].includes(target.type);
+}
