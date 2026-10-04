@@ -22,7 +22,7 @@ export { default as FeatureCard } from "./app/FeatureCard.svelte";
 export { default as FooterBar } from "./app/FooterBar.svelte";
 export { default as FooterButton } from "./app/FooterButton.svelte";
 export { default as GitPanelRow } from "./app/GitPanelRow.svelte";
-export { default as HealthCard, roundTripText, roundTripTone, type HealthTab, type HealthTone } from "./app/HealthCard.svelte";
+export { default as HealthCard, roundTripText, roundTripTone, usedOfText, type HealthHost, type HealthTab, type HealthTone } from "./app/HealthCard.svelte";
 export { default as HistoryList, type HistoryCommit } from "./app/HistoryList.svelte";
 export { default as HosterRow } from "./app/HosterRow.svelte";
 export { default as IntegrationCard } from "./app/IntegrationCard.svelte";

@@ -35,6 +35,8 @@
 		status: ContainerBoxStatus;
 		/** Agent activity line; shown with a violet dot while an agent runs. */
 		agentText?: string;
+		/** A done project whose agent is at work again: the pill reads WORKING until the turn ends. */
+		working?: boolean;
 		/** The agent is waiting on the user; replaces the status pill. */
 		needsInput?: boolean;
 		additions: number;
@@ -54,6 +56,7 @@
 		title,
 		status,
 		agentText,
+		working = false,
 		needsInput = false,
 		additions,
 		deletions,
@@ -64,7 +67,7 @@
 		onopen,
 	}: Props = $props();
 
-	const info = $derived(STATUS[status]);
+	const info = $derived(working && status === "done" ? STATUS.ready : STATUS[status]);
 	const tiles = $derived<BlockTileItem[]>(linked.map((block) => ({ id: block.id, kind: TILE_KIND[block.kind], title: block.title, linked: true })));
 	const count = (n: number) => `${n} ${n === 1 ? "BLOCK" : "BLOCKS"}`;
 </script>

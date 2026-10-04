@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { boxShape, buildExecArgs, buildRunArgs, toBoxPath } from "./docker.ts";
 import type { BoxSpec } from "./driver.ts";
@@ -100,5 +102,25 @@ describe("GPU and display", () => {
 		const args = buildRunArgs({ ...spec, hostDisplay: ":0" }, "yard-box:latest");
 		expect(args.join(" ")).toContain("-v /tmp/.X11-unix:/tmp/.X11-unix -e DISPLAY=:0");
 		expect(args).not.toContain("--privileged");
+	});
+});
+
+describe("the box image", () => {
+	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
+	const TOOLS = ["yard", "yard-canvas", "yard-shot", "yard-display"];
+
+	test("the yard tools are on the PATH of a login shell, which is what a terminal starts", () => {
+		// `bash -l` runs /etc/profile, which replaces the image's PATH with the system default: /usr/local/bin is
+		// on it, /opt/yard/bin is not. Each tool exists in /opt/yard/bin and is linked into /usr/local/bin.
+		for (const tool of TOOLS) expect(dockerfile).toMatch(new RegExp(`/opt/yard/bin/${tool}(\\s|$)`, "m"));
+		const linked = dockerfile.match(/for tool in ([a-z -]+); do ln -s "\/opt\/yard\/bin\/\$tool" "\/usr\/local\/bin\/\$tool"; done/);
+		expect(linked?.[1]?.split(" ").sort()).toEqual([...TOOLS].sort());
+	});
+
+	test.skipIf(!Bun.which("docker") || !process.env.YARD_TEST_BOX_IMAGE)("in a real box, a login shell finds every tool", () => {
+		for (const tool of TOOLS) {
+			const found = Bun.spawnSync(["docker", "run", "--rm", process.env.YARD_TEST_BOX_IMAGE!, "bash", "-lc", `command -v ${tool}`]);
+			expect([tool, found.exitCode, found.stdout.toString().trim()]).toEqual([tool, 0, `/usr/local/bin/${tool}`]);
+		}
 	});
 });

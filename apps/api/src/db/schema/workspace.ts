@@ -26,6 +26,10 @@ export const workspace = pgTable(
 		defaultEffort: text("default_effort"),
 		useGpu: boolean("use_gpu").notNull().default(false),
 		deleteWorktreesWhenDone: boolean("delete_worktrees_when_done").notNull().default(true),
+		/** Automations (`lib/containers.ts` → `automate`): what Yard does by itself when a project's agent finishes a turn. */
+		autoApproveSpec: boolean("auto_approve_spec").notNull().default(false),
+		autoPush: boolean("auto_push").notNull().default(false),
+		autoOpenPr: boolean("auto_open_pr").notNull().default(false),
 		/** What each of this workspace's containers may use at most. Null: no limit. */
 		limitCpus: real("limit_cpus"),
 		limitMemoryMb: integer("limit_memory_mb"),

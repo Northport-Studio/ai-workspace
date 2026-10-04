@@ -224,12 +224,13 @@
 	let actionEvent = $state("—");
 	// ChatTabs / ChatForkConfirm
 	const chatTabs: ChatTab[] = [
-		{ id: "c1", label: "You", owner: "Hannah Lee", ownerId: "u1", mine: true },
+		{ id: "c1", label: "Bulk select for the asset grid", owner: "Hannah Lee", ownerId: "u1", mine: true, closable: true },
+		{ id: "c4", label: "New chat", owner: "Hannah Lee", ownerId: "u1", mine: true, from: "Alex Kim", closable: true },
 		{ id: "c2", label: "Alex Kim", owner: "Alex Kim", ownerId: "u3", mine: false, running: true },
-		{ id: "c3", label: "Sam Ortiz", owner: "Sam Ortiz", ownerId: "u2", mine: false },
-		{ id: "c4", label: "You", owner: "Hannah Lee", ownerId: "u1", mine: true, from: "Alex Kim" },
+		{ id: "c3", label: "Sam Ortiz", owner: "Sam Ortiz", ownerId: "u2", mine: false, title: "Why is the upload slow?" },
 	];
-	let chatTab = $state("c2");
+	let chatTab = $state("c1");
+	let chatTabEvent = $state("—");
 	let forkEvent = $state("—");
 
 	// Footer
@@ -482,6 +483,9 @@
 		{/each}
 		<SidebarContainerRow title="Drop target" status="draft" agentRunning={false} additions={0} deletions={0} active={false} dropActive onselect={() => {}} />
 		<SidebarContainerRow title="Fix the header typo (no spec)" status="creating" direct agentRunning additions={0} deletions={0} active={false} caption="setting up" onselect={() => {}} />
+		<SidebarContainerRow title="Being renamed" status="draft" agentRunning={false} additions={0} deletions={0} active={false} renaming renameHint="The folder and branch keep the name being-renamed" onrename={() => {}} onselect={() => {}} />
+		<div class="h-[26px]"></div>
+		<SidebarContainerRow title="Done, and the agent is at it again" status="done" working agentRunning additions={212} deletions={38} active={false} progress={{ done: 6, total: 6 }} caption="Editing done-bar.ts" onselect={() => {}} />
 	</div>
 	<div class="flex flex-col gap-[6px] self-start">
 		<span class="font-mono text-[10px] text-fg-5">containerStatusInfo()</span>
@@ -492,7 +496,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), an image from the workspace, streaming, log tones">
+<Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), an image from the workspace, streaming, log tones, a git line with a pull request link">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
 		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat." />
 		<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
@@ -503,6 +507,7 @@
 		<ChatMessage role="log" time="09:12" text="✓ Billing banner copy done" tone="green" />
 		<ChatMessage role="log" time="09:14" text="pnpm test failed in northport/atlas" tone="red" />
 		<ChatMessage role="log" time="09:15" text="agent stopped" />
+		<ChatMessage role="log" time="09:20" text="Alex Kim merged PR #12 in atlas" tone="green" href="https://github.com/northport/atlas/pull/12" linkLabel="#12" />
 		<ChatMessage role="assistant" text="Looking at how AssetGrid.tsx tracks selection" streaming />
 		<ChatMessage role="assistant" html="<p>Range selection needs the last clicked index, so I am adding <code>anchorIndex</code></p>" streaming />
 	</div>
@@ -553,10 +558,10 @@
 
 <Demo name="ContextChips" note="selected blocks, or the empty pill; with pinned blocks (always in the context) counted">
 	<div class="flex w-[340px] flex-col gap-[12px] rounded-[9px] bg-surface p-[12px]">
-		<ContextChips {chips} emptyText="whole workspace · select blocks to focus" onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
+		<ContextChips {chips} emptyText="nothing selected · select blocks to give context" onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
 		<ContextChips chips={[]} emptyText="whole project · select cards to focus" onremove={() => {}} />
-		<ContextChips chips={[]} emptyText="whole workspace · 2 pinned · select blocks to focus" pinned={2} onremove={() => {}} />
-		<ContextChips chips={chips.slice(0, 1)} emptyText="whole workspace · select blocks to focus" pinned={2} onremove={() => {}} />
+		<ContextChips chips={[]} emptyText="2 pinned · select blocks to add" pinned={2} onremove={() => {}} />
+		<ContextChips chips={chips.slice(0, 1)} emptyText="nothing selected · select blocks to give context" pinned={2} onremove={() => {}} />
 	</div>
 </Demo>
 
@@ -663,9 +668,9 @@
 	</div>
 </Demo>
 
-<Demo name="ChatTabs" note="above the chat: your own chats (“You”) first, then everyone else's; a dot while the agent works; ↳ started from someone else's. Selected: {chatTab}">
+<Demo name="ChatTabs" note="above the chat: your own chats first, named by how they started, each with a × to close it, then everyone else's by name; + starts another of your own; a dot while the agent works; ↳ started from someone else's. Selected: {chatTab}. Last: {chatTabEvent}">
 	<div class="w-[340px] self-start overflow-hidden rounded-[10px] border border-line bg-surface">
-		<ChatTabs tabs={chatTabs} selected={chatTab} onselect={(id) => (chatTab = id)} />
+		<ChatTabs tabs={chatTabs} selected={chatTab} onselect={(id) => (chatTab = id)} onclose={(id) => (chatTabEvent = `close ${id}`)} onnew={() => (chatTabEvent = "new")} />
 	</div>
 </Demo>
 
@@ -797,9 +802,9 @@
 	</div>
 </Demo>
 
-<Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner, Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet">
+<Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner (with the machine's CPU, memory and disk when it reports them), Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet, a busy machine">
 	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
-		<HealthCard tab={healthTab} ontab={(tab) => (healthTab = tab)} apiMs={24} runnerMs={61} lastReply="2 s ago" trips={[22, 31, 24, 28, 90, 26, 23, 41, 25, 24, 27, 24]} runner="online" persisted lastSync="3m ago" />
+		<HealthCard tab={healthTab} ontab={(tab) => (healthTab = tab)} apiMs={24} runnerMs={61} lastReply="2 s ago" trips={[22, 31, 24, 28, 90, 26, 23, 41, 25, 24, 27, 24]} runner="online" host={{ cpuPercent: 12.4, load1: 0.82, memUsedBytes: 5.1 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 212 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }} persisted lastSync="3m ago" />
 	</div>
 	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
 		<HealthCard tab="connection" ontab={() => {}} apiMs={920} runnerMs={null} lastReply="14 s ago" replyAge="late" trips={[24, 26, 180, 420, 920]} runner="online" readOnly lag="no reply from the API" persisted lastSync="3m ago" />
@@ -809,6 +814,9 @@
 	</div>
 	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
 		<HealthCard tab="storage" ontab={() => {}} apiMs={24} runnerMs={40} lastReply="1 s ago" runner="online" persisted={false} />
+	</div>
+	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<HealthCard tab="runner" ontab={() => {}} apiMs={31} runnerMs={58} lastReply="1 s ago" runner="online" host={{ cpuPercent: 83, load1: 7.4, memUsedBytes: 14.9 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 96 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }} persisted lastSync="1m ago" />
 	</div>
 </Demo>
 

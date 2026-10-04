@@ -1,5 +1,8 @@
 /** Pure helpers for the chat feed. */
 
+import type { ChatLogTone } from "@yard/shared/ui";
+import type { ChatGitEvent } from "@yard/shared/contract";
+
 export type StepKind = "read" | "edit" | "run" | "search" | "other";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -47,4 +50,12 @@ export function clockTime(iso: string): string {
 export function fileName(path: string): string {
 	const name = path.split("/").pop() || path;
 	return /(^|\/)(\.yard\/attachments|uploads)\//.test(path) ? name.replace(/^[a-z0-9]{8}-(?=.)/, "") : name;
+}
+
+/** How a git line in a project's chat reads: a merge is good news, a conflict needs someone. */
+export function gitTone(kind: ChatGitEvent["kind"]): ChatLogTone {
+	if (kind === "pr_merged") return "green";
+	if (kind === "pr_conflicting") return "red";
+	if (kind === "pr_opened" || kind === "pr_reopened") return "accent";
+	return "muted";
 }

@@ -14,7 +14,16 @@ export interface PromptInput {
 	mode: TurnMode;
 	workspaceName: string;
 	/** Set for container turns. */
-	container?: { slug: string; title: string; status: "creating" | "draft" | "ready" | "done"; instructions: string; spec: string };
+	container?: {
+		slug: string;
+		title: string;
+		status: "creating" | "draft" | "ready" | "done";
+		instructions: string;
+		spec: string;
+		/** The workspace's automations: Yard pushes the branches (and opens the pull requests) itself when the turn ends. */
+		autoPush?: boolean;
+		autoOpenPr?: boolean;
+	};
 	repos: PromptRepo[];
 	context: BuiltContext;
 	attachments: string[];
@@ -55,8 +64,13 @@ When something needs a change to a repository (or any work that belongs in a pro
 - "blocks" are the ids shown as [block …] in the context list (or the file names in .yard/canvas/); "repos" the directory names under repos/ to work in; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
 - People see a card with "Select on canvas" and "Create spec…", which opens the dialog filled in; they review it and create the project.`;
 
-const RULES = `- Do not add Co-Authored-By trailers or any tool attribution to commits, pull requests or files.
-- Do not push, and do not open pull requests: people do that from Yard once they have reviewed the work.
+/** `auto`: the workspace pushes (and opens pull requests) by itself, so what the agent leaves uncommitted matters. */
+const rules = (auto?: { pr: boolean }) => `- Do not add Co-Authored-By trailers or any tool attribution to commits, pull requests or files.
+- ${
+	auto
+		? `Do not push, and do not open pull requests: Yard pushes your commits itself when you finish${auto.pr ? " and opens the pull requests" : ""}. Always commit what you change in a worktree before you finish, with a clear message: anything left uncommitted is committed for you as it is.`
+		: "Do not push, and do not open pull requests: people do that from Yard once they have reviewed the work."
+}
 - Never print tokens, keys or the contents of credential files.
 - Write for the people reading the chat: short, plain, in Markdown.`;
 
@@ -92,7 +106,19 @@ const WORKTREES = `# Repositories in this project
 
 - \`yard worktree list\` shows the checkouts this project has. To work in a repository that is not checked out here, or to change one that is read-only, run \`yard worktree add <repo>\` (\`<repo>\` is the directory name under ~/workspace/repos). It appears as \`<repo>/\` on this project's branch, and Yard shows it everywhere.
 - Never run \`git worktree add\`, \`git clone\` or \`git checkout -b\` yourself to get a checkout. Yard does not see those, and people cannot review or push them.
-- \`yard repo list\` shows the repositories mounted in the workspace. One that is not there must be added by a person in Yard: say so.`;
+- \`yard repo list\` shows the repositories mounted in the workspace. One that is not there must be added by a person in Yard: say so.
+- \`git fetch origin\` and \`gh\` (reading: \`gh pr view\`, \`gh pr checks\`) work in a checkout when the person has connected GitHub. If they fail for lack of access, \`yard worktree fetch [<repo>]\` refreshes \`origin/*\` through Yard. Pushing and opening pull requests stay with people.
+
+# Merging the base branch and conflicts
+
+When you are asked to bring a worktree up to date or to resolve conflicts:
+
+- Merge, never rebase and never reset: \`git fetch origin\`, then \`git merge origin/<base>\` in the worktree. The branch may have an open pull request, and nothing is force-pushed. If a merge is already half done (\`git status\`), finish that one.
+- In a merge, \`HEAD\` is this project's branch and \`MERGE_HEAD\` is the base. For every conflicted file (\`git diff --name-only --diff-filter=U\`) read the whole file, not only the markers, and keep what both sides wanted. When they cannot both hold, keep what the base does and re-apply this branch's change on top.
+- Never take one side wholesale (\`git checkout --ours .\`, \`--theirs .\`, \`-X ours\`): that throws work away silently.
+- Generated files (lockfiles, generated clients, snapshots, migration journals) are regenerated with the repository's own command after the sources are resolved, not merged by hand.
+- No conflict marker may remain. Run the repository's checks, then \`git add\` and \`git commit --no-edit\` (no attribution). Do not push: say which files conflicted and how each was settled, and that it is ready to push.
+- If you cannot settle a file with confidence, stop with the merge in place and ask; do not guess and do not abort work a person has not seen.`;
 
 /** The first message in a workspace whose canvas is empty. */
 const FIRST = `# A new, empty workspace
@@ -109,7 +135,7 @@ spec.md points at things instead of copying them, with \`[[kind:target]](label)\
 - \`[[code:<slug>/<path>]](…)\` and \`[[code:<slug>/<path>#L10-40]](…)\` — a file (or some lines of it) of that repository: \`<slug>/<path>\` here.
 - \`[[link:<url>]](…)\` — a web address.
 
-When you edit spec.md keep references exactly as they are written. To point at something yourself, write one in the same form.`;
+When you edit spec.md keep references exactly as they are written. To point at something yourself, write one in the same form. A path is written as it is, brackets and parentheses included (\`[[code:web/src/routes/(app)/[org]/+page.svelte#L10-40]](+page.svelte)\`); only a space in it becomes \`%20\`.`;
 
 const quote = (text: string) =>
 	text
@@ -117,9 +143,13 @@ const quote = (text: string) =>
 		.map((l) => `> ${l}`)
 		.join("\n");
 
+const NO_CONTEXT = "Nothing was selected and nothing is pinned, so no block of the canvas is given as context. Open canvas/ or run `yard-canvas list` when the message is about something on it.";
+
 function contextSection(context: BuiltContext, attachments: string[], whole: string): string {
 	const parts: string[] = [];
 	if (context.lines.length) parts.push(`<context>\n${context.refs.length ? "" : `${whole}\n`}${context.lines.join("\n")}\n</context>`);
+	// Nothing selected and nothing pinned on a canvas that has blocks: said, so the agent does not take the canvas for empty.
+	else if (!context.empty) parts.push(`<context>\n${NO_CONTEXT}\n</context>`);
 	if (context.notes.length) parts.push(`<notes>\n${context.notes.map((n) => `### ${n.title} (${n.path})\n\n${n.text.trim()}`).join("\n\n")}\n</notes>`);
 	if (attachments.length) parts.push(`<attachments>\n${attachments.map((a) => `- ${a}`).join("\n")}\n</attachments>`);
 	return parts.join("\n\n");
@@ -147,7 +177,7 @@ ${repos}
 - Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec” or “Work”: offer it as a spec action (below).
 - Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
 - In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
-${RULES}`;
+${rules()}`;
 }
 
 function containerLayout(input: PromptInput): string {
@@ -170,14 +200,14 @@ ${lines.length ? lines.join("\n") : "- (no repositories are attached to this tas
 # Rules
 
 - Stay inside \`~/workspace/${c.slug}\`. Never touch \`~/workspace/repos\` or other task directories.
-${RULES}`;
+${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 }
 
 /** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */
 export function buildPrompt(input: PromptInput): string {
 	const head = `<!-- yard:mode=${input.mode} -->`;
 	const layout = input.container ? containerLayout(input) : workspaceLayout(input);
-	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
+	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
 	const context = contextSection(input.context, input.attachments, whole);
 	const history = historySection(input.history);
 	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS, SPEC_ACTION];
@@ -239,7 +269,7 @@ ${QUESTIONS}`);
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
 	} else {
-		if (!input.context.lines.length && !input.history.length) parts.push(FIRST);
+		if (input.context.empty && !input.history.some((h) => h.who !== "Yard")) parts.push(FIRST);
 		parts.push(`# What to do now\n\nAnswer the message below, using the listed context.\n\n${QUESTIONS}`);
 	}
 	if (context) parts.push(context);

@@ -120,7 +120,7 @@ describe("the admin panel", () => {
 		const byProvider = (await (await alex.get("/v1/admin/usage/ai?groupBy=provider")).json()) as { rows: { key: string; turns: number }[] };
 		expect(byProvider.rows.map((r) => [r.key, r.turns])).toEqual([["claude", 2], ["codex", 1]]);
 		const byModel = (await (await alex.get("/v1/admin/usage/ai?groupBy=model")).json()) as { rows: { label: string; turns: number }[] };
-		expect(byModel.rows.map((r) => [r.label, r.turns])).toEqual([["opus", 2], ["(default model)", 1]]);
+		expect(byModel.rows.map((r) => [r.label, r.turns])).toEqual([["opus", 2], ["(not recorded)", 1]]);
 		const overview = (await (await alex.get("/v1/admin/overview")).json()) as { turnsLastDay: number; orgs: number };
 		expect(overview).toMatchObject({ turnsLastDay: 3, orgs: 1 });
 	});

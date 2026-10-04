@@ -63,10 +63,12 @@ export class AgentChoiceState {
 		return this.accounts.catalog.some((agent) => agent.provider === "fake") ? "fake" : fallback;
 	}
 
+	/** The model a message goes to: the pick, else the workspace's, else the agent's default. */
 	get model(): string {
-		if (this.choice.provider) return this.choice.model ?? "";
+		const provider = this.provider;
 		const fallback = this.defaults();
-		return fallback.provider === this.provider ? (fallback.model ?? "") : "";
+		const wanted = this.choice.provider ? this.choice.model : fallback.provider === provider ? fallback.model : null;
+		return wanted || (this.accounts.catalog.find((agent) => agent.provider === provider)?.defaultModel ?? "");
 	}
 
 	get effort(): string {
@@ -86,7 +88,7 @@ export class AgentChoiceState {
 			id: agent.provider,
 			label: agent.name,
 			connected: this.connected(agent.provider),
-			models: agent.models.map((model) => ({ id: model.id, label: model.name })),
+			models: agent.models.map((model) => ({ id: model.id, label: model.name, hint: model.id === agent.defaultModel ? "Default" : undefined })),
 		}));
 	}
 

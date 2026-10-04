@@ -77,11 +77,12 @@ app says **project**, and so does this page; component names keep
 ### Canvas
 
 - Dotted background, pan offset, marquee selection rectangle.
-- Mode switch top-right: Select `V` / Hand `H`.
+- Mode switch top-left: Select `V` / Hand `H`.
 - Toolbar bottom-left: **+ Block**, Upload, Link, Repo, Group (the reference
   calls it Context; the block type in code is still `context`).
-- Selection bar bottom-right: `SELECTION · N BLOCKS`, titles, **Create spec →**
-  (grey when nothing is selected).
+- Selection bar bottom-centre, on the workspace canvas only (a project's
+  canvas has none): `SELECTION · N BLOCKS`, titles, **Work →**,
+  **Create spec →**.
 - Selected block: 2px violet ring; a floating action bar above a single
   selection (Expand / Ask AI / Link to project ▾ / Delete; on a project's
   canvas "Take into workspace" for a block made there). Badge
@@ -163,7 +164,7 @@ app says **project**, and so does this page; component names keep
   on the left (a scrolling tab strip on a phone), the open tab in the address
   (`?settings=<tab>`), one footer button (Done, or Save when something
   changed). Tabs: **General** (name, default model, "Delete project worktrees
-  when done" toggle, Archive), **Runner** (runner card with state and version,
+  when done" toggle, the Automation toggles, Archive), **Runner** (runner card with state and version,
   runner select with move note, GPU toggle), **Resources** (stat tiles with
   sparklines, a meter row per container, storage as a stacked bar, CPU and
   memory limits), **Processes** (container select, process table with Kill),

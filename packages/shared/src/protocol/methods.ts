@@ -64,15 +64,26 @@ export const GitFileChange = z.object({
 });
 export type GitFileChange = z.infer<typeof GitFileChange>;
 
+/** A git operation left half done in a checkout: it has to be finished or aborted before anything else. */
+export const GitOperation = z.enum(["merge", "rebase", "cherry_pick", "revert"]);
+export type GitOperation = z.infer<typeof GitOperation>;
+
 export const GitStatus = z.object({
 	branch: z.string().nullable(),
 	head: z.string().nullable(),
 	dirty: z.number().int(),
+	/** Against the branch's own upstream. */
 	ahead: z.number().int(),
 	behind: z.number().int(),
 	upstream: z.string().nullable(),
 	additions: z.number().int(),
 	deletions: z.number().int(),
+	/** Against the base asked for (`origin/main`); 0 when none was. A runner from before this sends neither. */
+	aheadBase: z.number().int().default(0),
+	behindBase: z.number().int().default(0),
+	operation: GitOperation.nullable().default(null),
+	/** Files with unresolved conflicts, while an operation is half done. */
+	conflicted: z.array(z.string()).default([]),
 });
 export type GitStatus = z.infer<typeof GitStatus>;
 
@@ -134,6 +145,8 @@ export const runnerMethods = {
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
+	/** How many agent turns run at once (null: the runner's own setting). Applies at once: waiting turns that now fit start. Answers the limit in force. */
+	"runner.setConcurrency": defineMethod(z.object({ agentConcurrency: z.number().int().min(1).max(64).nullable() }), z.object({ agentConcurrency: z.number().int() })),
 	/** Install the newest build the API serves and restart into it. Answers once the new executable is in place; the runner leaves the link a moment later. */
 	"runner.update": defineMethod(Empty, z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) })),
 
@@ -201,7 +214,7 @@ export const runnerMethods = {
 		z.object({ matches: z.array(z.object({ path: z.string(), line: z.number().int(), text: z.string() })), truncated: z.boolean() }),
 	),
 
-	"git.status": defineMethod(z.object({ root: RootRef }), GitStatus),
+	"git.status": defineMethod(z.object({ root: RootRef, base: z.string().optional() }), GitStatus),
 	"git.log": defineMethod(z.object({ root: RootRef, limit: z.number().int().default(50), range: z.string().optional() }), z.object({ commits: z.array(GitCommit) })),
 	"git.files": defineMethod(z.object({ root: RootRef }), z.object({ files: z.array(z.string()), truncated: z.boolean() })),
 	"git.diffFiles": defineMethod(z.object({ root: RootRef, target: z.string() }), z.object({ files: z.array(GitFileChange) })),
@@ -213,6 +226,19 @@ export const runnerMethods = {
 	"git.revert": defineMethod(z.object({ root: RootRef, sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
 	"git.discard": defineMethod(z.object({ root: RootRef, paths: z.array(z.string()) }), OkResult),
 	"git.push": defineMethod(z.object({ root: RootRef, auth: GitAuth, branch: z.string().optional() }), z.object({ branch: z.string() })),
+	/** Refreshes `origin/*` of a checkout; nothing in the tree moves. */
+	"git.fetch": defineMethod(z.object({ root: RootRef, auth: GitAuth.optional() }), OkResult),
+	/** Fetches, then fast-forwards the branch to its upstream. A diverged branch is left alone (`upstream_diverged`). */
+	"git.pull": defineMethod(z.object({ root: RootRef, auth: GitAuth.optional() }), z.object({ updated: z.boolean(), head: z.string().nullable() })),
+	/** Fetches, then merges the base into the branch. On a conflict the merge is aborted and the conflicted files are answered. */
+	"git.updateFromBase": defineMethod(
+		z.object({ root: RootRef, base: z.string(), author: GitAuthor, auth: GitAuth.optional() }),
+		z.object({ result: z.enum(["merged", "up_to_date", "conflict"]), head: z.string().nullable(), files: z.array(z.string()) }),
+	),
+	/** What merging the base would conflict on, without touching the tree. */
+	"git.conflictPreview": defineMethod(z.object({ root: RootRef, base: z.string() }), z.object({ conflicts: z.boolean(), files: z.array(z.string()) })),
+	/** Aborts the merge, rebase, cherry-pick or revert that is half done. */
+	"git.abort": defineMethod(z.object({ root: RootRef }), z.object({ aborted: GitOperation })),
 
 	/** Full state of a canvas document, creating it from the files on disk when it has never been opened. */
 	"doc.load": defineMethod(DocRef, z.object({ state: z.string(), /** Built from files just now: the runner had no saved document state. */ fresh: z.boolean() })),
@@ -369,7 +395,24 @@ export const runnerMethods = {
 	"container.status": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), base: z.string() })) }),
 		z.object({
-			repos: z.array(z.object({ slug: z.string(), branch: z.string().nullable(), additions: z.number().int(), deletions: z.number().int(), dirty: z.number().int(), commits: z.number().int(), pushed: z.boolean(), unpushed: z.number().int() })),
+			repos: z.array(
+				z.object({
+					slug: z.string(),
+					branch: z.string().nullable(),
+					additions: z.number().int(),
+					deletions: z.number().int(),
+					dirty: z.number().int(),
+					commits: z.number().int(),
+					pushed: z.boolean(),
+					unpushed: z.number().int(),
+					// Since the git actions per worktree; a runner from before sends none of these.
+					aheadBase: z.number().int().default(0),
+					behindBase: z.number().int().default(0),
+					upstreamBehind: z.number().int().default(0),
+					operation: GitOperation.nullable().default(null),
+					conflicted: z.array(z.string()).default([]),
+				}),
+			),
 		}),
 	),
 
@@ -378,6 +421,12 @@ export const runnerMethods = {
 } as const;
 
 export type RunnerMethod = keyof typeof runnerMethods;
+
+/**
+ * GitHub access for a process in a box (an agent turn, a terminal's shell): the token of the person it acts for, or
+ * the installation's for reading. It lives in that process's environment and nowhere else.
+ */
+export const BoxGithub = z.object({ token: z.string().min(8).max(4096) });
 
 /** Streams the API opens on a runner. Params are validated; chunks are free-form per stream. */
 export const AgentTurnParams = z.object({
@@ -401,6 +450,10 @@ export const AgentTurnParams = z.object({
 	author: GitAuthor.optional(),
 	/** A box session for the `yard` command in the box (`box-cli.ts`): this turn's person, workspace and project. */
 	boxSession: z.string().max(2048).optional(),
+	/** How many turns this runner runs at once, when the API holds a setting for it; omitted, the runner keeps its own. */
+	concurrency: z.number().int().min(1).max(64).optional(),
+	/** A GitHub token for `git` and `gh` in this turn's process: its environment only, never a file. */
+	github: BoxGithub.optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 
@@ -424,6 +477,8 @@ export const runnerStreams = {
 		host: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
 		/** A box session for the `yard` command in this shell: the person who opened the terminal. */
 		boxSession: z.string().max(2048).optional(),
+		/** A GitHub token for `git` and `gh` in this shell, as of when it starts. */
+		github: BoxGithub.optional(),
 	}),
 	/**
 	 * Moving a workspace between runners without a bucket. `export` packs the

@@ -13,6 +13,23 @@
 		return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 	}
 
+	/** How busy the runner's machine is. Every number is null where the machine cannot say. */
+	export interface HealthHost {
+		cpuPercent: number | null;
+		load1: number | null;
+		memUsedBytes: number | null;
+		memTotalBytes: number | null;
+		diskUsedBytes: number | null;
+		diskTotalBytes: number | null;
+	}
+
+	const GB = 1024 ** 3;
+	const inGb = (bytes: number): string => (bytes / GB).toFixed(bytes < 10 * GB ? 1 : 0);
+	/** "5.1 of 16 GB". */
+	export function usedOfText(used: number, total: number): string {
+		return `${inGb(used)} of ${inGb(total)} GB`;
+	}
+
 	const TABS: { value: HealthTab; label: string }[] = [
 		{ value: "connection", label: "Connection" },
 		{ value: "runner", label: "Runner" },
@@ -24,6 +41,7 @@
 <script lang="ts">
 	import { cx } from "../cx.ts";
 	import TabBar from "../controls/TabBar.svelte";
+	import Meter from "../settings/Meter.svelte";
 	import Sparkline from "../settings/Sparkline.svelte";
 	import StatusDot from "../StatusDot.svelte";
 
@@ -42,6 +60,8 @@
 		trips?: number[];
 		/** `none`: the workspace has no runner yet (not set up). */
 		runner: "online" | "offline" | "none";
+		/** CPU, memory and disk of the runner's machine; null while unknown (offline, or a runner that does not report it). */
+		host?: HealthHost | null;
 		/** Nothing can be changed right now. */
 		readOnly?: boolean;
 		/** Why the connection counts as lagging, in words; null while it does not. */
@@ -52,7 +72,7 @@
 		lastSync?: string | null;
 	}
 
-	let { tab, ontab, apiMs, runnerMs, lastReply = null, replyAge = "fresh", trips = [], runner, readOnly = false, lag = null, persisted, lastSync = null }: Props = $props();
+	let { tab, ontab, apiMs, runnerMs, lastReply = null, replyAge = "fresh", trips = [], runner, host = null, readOnly = false, lag = null, persisted, lastSync = null }: Props = $props();
 
 	const replyTone = $derived<HealthTone>(replyAge === "late" ? "red" : replyAge === "stale" ? "amber" : "green");
 </script>
@@ -87,6 +107,20 @@
 			{@render row("Canvas and files", readOnly ? "read-only" : "editable", readOnly ? "amber" : "green")}
 			{#if lag}
 				{@render row("Lag", lag, "amber")}
+			{/if}
+			{#if host && runner === "online"}
+				<!-- The whole machine, not this workspace alone: what is left for everything that runs on it. -->
+				<div class="flex flex-col gap-[7px] border-t border-line-dim pt-[9px]" data-health-host>
+					{#if host.cpuPercent !== null}
+						<Meter label="CPU" showLabel value={host.cpuPercent / 100} text={`${Math.round(host.cpuPercent)}%${host.load1 === null ? "" : ` · load ${host.load1.toFixed(1)}`}`} stale={lag !== null} />
+					{/if}
+					{#if host.memUsedBytes !== null && host.memTotalBytes}
+						<Meter label="RAM" showLabel value={host.memUsedBytes / host.memTotalBytes} text={usedOfText(host.memUsedBytes, host.memTotalBytes)} stale={lag !== null} />
+					{/if}
+					{#if host.diskUsedBytes !== null && host.diskTotalBytes}
+						<Meter label="Disk" showLabel value={host.diskUsedBytes / host.diskTotalBytes} text={usedOfText(host.diskUsedBytes, host.diskTotalBytes)} stale={lag !== null} />
+					{/if}
+				</div>
 			{/if}
 			<p class="m-0 font-sans text-[12px] leading-[1.45] text-fg-4">
 				{#if runner === "offline"}

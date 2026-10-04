@@ -75,6 +75,49 @@ describe("chats with several people", () => {
 	);
 
 	test(
+		"several chats of your own: + opens a new tab, clearing empties the conversation, × closes the tab",
+		journey("chat-people-tabs", pages, async () => {
+			const own = alex!.locator(`${SIDEBAR} [data-chat-tab][data-chat-tab-mine]`);
+			const shown = () => alex!.getAttribute(SIDEBAR, "data-chat-id");
+			const messages = alex!.locator(`${SIDEBAR} [data-chat-message]`);
+			await own.first().waitFor(T);
+			expect(await own.count()).toBe(1);
+			const first = await shown();
+
+			// A new chat is empty, and its agent is told nothing of the first conversation.
+			await alex!.click(`${SIDEBAR} [data-chat-new-tab]`);
+			const second = await until("the new chat", shown, (id) => !!id && id !== first, 20_000);
+			expect(await own.count()).toBe(2);
+			expect(await messages.count()).toBe(0);
+			await send(alex!, "@@say In the second chat.");
+			await alex!.waitForSelector(`${SIDEBAR} [data-chat-message='agent']`, T);
+			await status(alex!, "idle");
+			expect(await own.nth(1).innerText()).toContain("In the second chat.");
+
+			// The first one is as it was.
+			await own.first().click();
+			await until("the first chat", shown, (id) => id === first, 20_000);
+			expect((await lastAgent(alex!)).replace(/\s+/g, " ")).toContain("Finished with nobody watching.");
+
+			// Clearing asks first, then the tab starts over with nothing in it.
+			await own.nth(1).click();
+			await until("the second chat", shown, (id) => id === second, 20_000);
+			await alex!.click(`${SIDEBAR} [data-chat-clear] button`);
+			await alex!.getByRole("button", { name: "Clear", exact: true }).click();
+			const fresh = await until("the cleared chat", shown, (id) => !!id && id !== first && id !== second, 20_000);
+			expect(await own.count()).toBe(2);
+			expect(await messages.count()).toBe(0);
+			expect(await own.nth(1).innerText()).toContain("New chat");
+
+			// An empty chat closes at once; the one beside it is shown.
+			await alex!.click(`${SIDEBAR} [data-chat-tab-close='${fresh}']`);
+			await until("the first chat again", shown, (id) => id === first, 20_000);
+			expect(await own.count()).toBe(1);
+		}),
+		90_000,
+	);
+
+	test(
 		"each person has a tab; Hannah watches Alex's reply live, and writing into it starts her own chat after she confirms",
 		journey("chat-people-fork", pages, async () => {
 			alex ??= await openWorkspace("alex");
@@ -114,7 +157,7 @@ describe("chats with several people", () => {
 			await tab(alex, "Hannah Lee").click();
 			await alex.waitForSelector(`${SIDEBAR}:not([data-chat-mine]) [data-chat-message='agent']`, T);
 			expect(await lastAgent(alex)).toContain("Colours too, then.");
-			await tab(alex, "You").first().click();
+			await alex.locator(`${SIDEBAR} [data-chat-tab][data-chat-tab-mine]`).first().click();
 		}),
 		120_000,
 	);

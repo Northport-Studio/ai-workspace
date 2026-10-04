@@ -128,6 +128,32 @@ for (let i = 0; i < lines.length; i++) {
 }
 if (scripted) finish("Done.");
 
+// --- "Resolve with the agent" ------------------------------------------------------
+// The message Yard sends for a conflicting branch names the base and the worktree in its first sentence
+// (`buildConflictPrompt` in packages/shared/src/chat/conflict-prompt.ts).
+const conflict = (latest ?? "").match(/^Resolve the merge conflicts between `([^`]+)` and `([^`]+)` in the worktree `([^`]+)\/`\./m);
+if (conflict) {
+	const [, , base, dir] = conflict as unknown as [string, string, string, string];
+	const git = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+	await say(`Merging ${base} into the branch in ${dir}/.`);
+	const merging = git("rev-parse", "-q", "--verify", "MERGE_HEAD").exitCode === 0;
+	if (!merging) await useTool("Bash", { command: `cd ${dir} && git merge ${base}` }, () => git("merge", "--no-edit", base).stdout.toString());
+	const files = git("diff", "--name-only", "--diff-filter=U").stdout.toString().split("\n").filter(Boolean);
+	for (const file of files) {
+		const path = join(dir, file);
+		await useTool("Read", { file_path: path });
+		// Both sides are kept, the base's lines first: what a careful merge of two additions looks like.
+		await useTool("Edit", { file_path: path }, () => writeFileSync(path, readFileSync(path, "utf8").replace(/^(<<<<<<<|>>>>>>>|=======|\|\|\|\|\|\|\|).*\n/gm, "")));
+	}
+	await useTool("Bash", { command: `cd ${dir} && git add -A && git commit --no-edit` }, () => {
+		git("add", "-A");
+		const res = git("commit", "-q", "--no-edit");
+		if (res.exitCode !== 0 && git("rev-parse", "-q", "--verify", "MERGE_HEAD").exitCode === 0) throw new Error(res.stderr.toString());
+	});
+	await say(`${files.length} file(s) conflicted (${files.join(", ") || "none"}); both sides are kept. The merge is committed and ready to push.`);
+	finish("Done.");
+}
+
 // --- default behaviour per Yard mode ----------------------------------------------
 const mode = prompt.match(/<!-- yard:mode=([a-z-]+) -->/)?.[1] ?? "chat";
 const section = (name: string) => prompt.match(new RegExp(`<${name}>\\n?([\\s\\S]*?)\\n?</${name}>`))?.[1]?.trim() ?? "";

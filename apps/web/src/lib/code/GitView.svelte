@@ -22,9 +22,13 @@
 		attaching?: string | null;
 		/** Adds a repository (`worktree` also makes a read-only one writable). */
 		onattach?: (repoId: string, mode: "worktree" | "readonly") => void;
+		/** The worktree (its repository's slug) whose conflicts the agent is resolving right now. */
+		resolving?: string | null;
+		/** "Resolve with the agent" for a worktree. Resolves to whether the agent was asked. */
+		onresolve?: (input: { repo: ContainerRepo; files: string[]; inProgress: boolean }) => Promise<boolean>;
 	}
 
-	let { workspaceId, container, repos, readOnly, toast, addable = [], attaching = null, onattach }: Props = $props();
+	let { workspaceId, container, repos, readOnly, toast, addable = [], attaching = null, onattach, resolving = null, onresolve }: Props = $props();
 	const canAttach = $derived(!readOnly && !!onattach);
 </script>
 
@@ -34,7 +38,7 @@
 			<!-- Cleaned up when the container was done; starting the container again checks it out from the remote. -->
 			<GitCard repo={repo.fullName} branch={`${repo.branch} · checkout removed`} additions={repo.additions} deletions={repo.deletions} readonly actionLabel={repo.pr?.state === "merged" ? "Merged" : "Done"} onaction={() => {}} />
 		{:else if repo.mode === "worktree"}
-			<WorktreeCard {workspaceId} {container} {repo} {readOnly} {toast} />
+			<WorktreeCard {workspaceId} {container} {repo} {readOnly} {toast} resolving={resolving === repo.slug} {onresolve} />
 		{:else}
 			<GitCard
 				repo={repo.fullName}

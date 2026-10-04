@@ -11,6 +11,17 @@ export type RunnerReleases = components["schemas"]["RunnerReleases"];
 export type RunnerReleaseFile = components["schemas"]["RunnerReleaseFile"];
 export type RunnerUpdateStarted = components["schemas"]["RunnerUpdateStarted"];
 
+/** What a runner runs at once when nothing else is set (`RUNNER_AGENT_CONCURRENCY` on the machine changes it). */
+export const DEFAULT_AGENT_CONCURRENCY = 4;
+
+/** What was typed into an "agents at once" field: a number from 1 to 64, null for empty (the runner's own setting), or undefined when it is neither. */
+export function parseAgentConcurrency(text: string): number | null | undefined {
+	const value = text.trim();
+	if (!value) return null;
+	const n = Number(value);
+	return /^\d+$/.test(value) && n >= 1 && n <= 64 ? n : undefined;
+}
+
 /** How long a runner gets to come back on the new build before the update counts as stuck. */
 const UPDATE_GRACE_MS = 5 * 60_000;
 
@@ -263,6 +274,23 @@ export class RunnersState {
 		this.error = null;
 		try {
 			const updated = await unwrap(api.PATCH("/v1/me/runners/{id}", { params: { path: { id } }, body: { othersCanEdit } }));
+			this.runners = this.runners.map((r) => (r.id === id ? updated : r));
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		}
+	}
+
+	/** How many agent turns the runner runs at once (null: the runner's own setting). Turns that were waiting and now fit start. */
+	async setAgentConcurrency(id: string, agentConcurrency: number | null): Promise<boolean> {
+		const org = this.orgId();
+		if (!org) return false;
+		this.error = null;
+		try {
+			const updated = this.#personal(id)
+				? await unwrap(api.PATCH("/v1/me/runners/{id}", { params: { path: { id } }, body: { agentConcurrency } }))
+				: await unwrap(api.PATCH("/v1/orgs/{org}/runners/{id}", { params: { path: { org, id } }, body: { agentConcurrency } }));
 			this.runners = this.runners.map((r) => (r.id === id ? updated : r));
 			return true;
 		} catch (err) {

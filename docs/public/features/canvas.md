@@ -4,7 +4,7 @@ slug: features/canvas
 description: Add, select, move and arrange blocks on a workspace's canvas, and what happens when the runner goes offline.
 section: Features
 order: 1
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
@@ -96,13 +96,15 @@ blocks onto a project's row in the sidebar does the same.
 The bar centred at the bottom says what is selected (`SELECTION · 3 BLOCKS`),
 or that the whole canvas will be used when nothing is.
 
-- **Group** (from two blocks up, `⌘/Ctrl+G`) puts them in a
-  [group](groups-and-contexts.md).
 - **Create spec →** starts a project from the selection. See
   [projects and specs](projects-and-specs.md).
 - **Work →** starts a project that skips the spec: the agent goes
   straight to work. See
   [start without a spec](projects-and-specs.md#start-without-a-spec).
+
+`⌘/Ctrl+G` puts two or more selected blocks in a
+[group](groups-and-contexts.md). A project's canvas has no selection bar: a
+project has one spec, and is closed when it is done.
 
 ## Copying and deleting
 
@@ -131,7 +133,10 @@ The footer's right end shows one status for the workspace: **Healthy**,
 **Lagging**, **Runner offline** or **Not set up**. Click it for the details:
 **Connection** (how long a round trip to the API and on to the runner takes,
 when the last reply came, and the recent round trips), **Runner** (online or
-offline, and whether the workspace is read-only) and **Storage** (whether
+offline, whether the workspace is read-only, and how busy the runner's
+machine is: CPU, memory and the disk the workspaces are on, with a warning
+from 75% and "near limit" from 90%; runners older than 0.8.1 do not report
+this) and **Storage** (whether
 the workspace is saved to storage, and when it last was).
 
 Viewers always see the canvas read-only. See

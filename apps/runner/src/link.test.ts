@@ -74,6 +74,28 @@ describe("runner link", () => {
 		await until(() => ended !== null, 8000, "terminal exit");
 	});
 
+	test("a terminal's shell reaches GitHub through its environment; the next shell without a token has none", async () => {
+		const [runner] = await listRunners(alex);
+		const links = stack.api.deps.links;
+		const ws = "ws_linktest00000000000000000";
+		const token = "ghu_shellOnlyToken0123456789abcdef";
+		const shell = async (terminalId: string, github?: { token: string }) => {
+			const stream = await links.openStream(runner!.id, "pty.open", { workspaceId: ws, terminalId, cols: 200, rows: 24, github });
+			let output = "";
+			let ended = false;
+			stream.onData((chunk) => {
+				const c = chunk as { type: string; data?: string };
+				if (c.type === "output" && c.data) output += Buffer.from(c.data, "base64").toString("utf8");
+			});
+			stream.onEnd(() => (ended = true));
+			stream.write({ type: "input", data: 'echo "LEN-${#GH_TOKEN}-${#GITHUB_TOKEN} ask=$([ -n "$GIT_ASKPASS" ] && "$GIT_ASKPASS" Password | wc -c)"; exit\n' });
+			await until(() => ended, 8000, "terminal exit");
+			return output;
+		};
+		expect(await shell("trm_gh", { token })).toContain(`LEN-${token.length}-${token.length} ask=${token.length + 1}`);
+		expect(await shell("trm_nogh")).toContain("LEN-0-0 ask=");
+	});
+
 	test("a wrong token is refused and the runner does not retry", async () => {
 		const r = createTestRunner();
 		let fatal = "";
