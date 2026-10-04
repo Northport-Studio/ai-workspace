@@ -586,7 +586,7 @@ machine where you are the only person with workspaces.
 | `RUNNER_POSIX_MODE` | `host` as root on Linux, else `off` | see above |
 | `RUNNER_BOX_IMAGE` | `yard-box:latest` | image for boxes; `setup` pulls it when it names a registry, otherwise builds it |
 | `RUNNER_BOX_IDLE_MINUTES` | `30` | stop a box with no terminal, turn or request for this long (0 = never) |
-| `RUNNER_AGENT_CONCURRENCY` | `4` | agent turns that may run at once |
+| `RUNNER_AGENT_CONCURRENCY` | `4` | agent turns that may run at once, unless **Agents at once** is set in the runner's settings in the app |
 | `RUNNER_SHARE_HOST_DISPLAY` | off | boxes use the machine's X display (see above) |
 | `RUNNER_TRASH_HOURS` | `24` | how long a deleted container's directory stays in `trash/` (0 = keep) |
 | `RUNNER_ARCHIVE_DAYS` | `30` | how long an archived workspace's local copy stays in `archive/` (0 = keep) |
