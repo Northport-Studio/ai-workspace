@@ -25,6 +25,7 @@ import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot, USER_HOME_DIR } fr
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
+import { gitToolingEnv } from "./git/tooling-env.ts";
 import { loadDevice } from "./device.ts";
 import { RUNNER_VERSION } from "./version.ts";
 import { startDirectServer } from "./direct/server.ts";
@@ -449,7 +450,7 @@ export class Runner {
 
 		r.method("git.status", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
-			return this.gitOps.status(spec, root);
+			return this.gitOps.status(spec, root, p.base);
 		});
 		r.method("git.log", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
@@ -476,7 +477,8 @@ export class Runner {
 		});
 		r.method("git.commit", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR);
+			// A half-done merge is not committed from the Git tab by accident: it is finished or aborted on purpose.
+			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR, { refuseMidOperation: p.root.scope === "worktree" });
 			if (sha) this.committed(account, p.root, sha);
 			return { sha };
 		});
@@ -495,6 +497,34 @@ export class Runner {
 		r.method("git.push", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
 			return { branch: await this.gitOps.push(spec, root, p.auth, p.branch) };
+		});
+		r.method("git.fetch", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			await this.gitOps.fetch(spec, root, { auth: p.auth });
+			this.gitMoved(account, p.root);
+			return { ok: true as const };
+		});
+		r.method("git.pull", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const result = await this.gitOps.pull(spec, root, { auth: p.auth });
+			this.gitMoved(account, p.root);
+			return result;
+		});
+		r.method("git.updateFromBase", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const result = await this.gitOps.updateFromBase(spec, root, p.base, p.author, { auth: p.auth });
+			this.gitMoved(account, p.root);
+			return result;
+		});
+		r.method("git.conflictPreview", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return this.gitOps.conflictPreview(spec, root, p.base);
+		});
+		r.method("git.abort", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const aborted = await this.gitOps.abort(spec, root);
+			this.gitMoved(account, p.root);
+			return { aborted };
 		});
 
 		r.method("doc.load", (p) => this.docs.state(p));
@@ -860,7 +890,8 @@ export class Runner {
 			const existing = this.ptys.get(p.terminalId);
 			const fresh = !existing || existing.exited;
 			const releaseCli = fresh && p.boxSession ? this.boxCli.hold(spec) : undefined;
-			const env = fresh && p.boxSession ? { YARD_BOX_SESSION: p.boxSession, YARD_RUN_DIR: this.driver.runPath(spec) } : undefined;
+			// GitHub for `git` and `gh` in the shell, as of when it starts: its environment only.
+			const env = fresh ? { ...(p.boxSession ? { YARD_BOX_SESSION: p.boxSession, YARD_RUN_DIR: this.driver.runPath(spec) } : {}), ...gitToolingEnv(this.driver, p.github) } : undefined;
 			const session = this.ptys.open(p.terminalId, this.driver, spec, spec.workdir, p.cols, p.rows, () => releaseCli?.(), p.user || p.host ? { user: p.user ?? spec.user, host: p.host ?? spec.hostname ?? "yard" } : undefined, env);
 			const detach = session.attach((chunk) => {
 				stream.write(chunk);
@@ -941,6 +972,12 @@ export class Runner {
 	/** Files changed: tell the API and schedule a bucket sync. */
 	changed(account: WorkspaceAccount, ref: RootRef, relPaths: string[]): void {
 		this.api.emit("fs.changed", { workspaceId: account.workspaceId, container: ref.container ?? null, paths: relPaths });
+		this.sync.schedule(account);
+	}
+
+	/** Refs or the branch of a checkout moved (a fetch, a pull, a merge): what is shown about it is read again. */
+	private gitMoved(account: WorkspaceAccount, ref: RootRef): void {
+		this.api.emit("git.changed", { workspaceId: account.workspaceId, container: ref.container ?? null, repo: ref.repo ?? null });
 		this.sync.schedule(account);
 	}
 

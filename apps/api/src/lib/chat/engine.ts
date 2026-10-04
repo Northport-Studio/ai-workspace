@@ -84,6 +84,8 @@ export class ChatEngine {
 	/** Called after a turn's result is stored (container stages hang off this). */
 	readonly turnEnded: ((end: TurnEnd) => Promise<void>)[] = [];
 	readonly planChanged: ((chat: ChatRow, todos: AgentTodo[]) => Promise<void>)[] = [];
+	/** A step of a running turn started or finished. */
+	readonly activityChanged: ((chat: ChatRow, step: ChatActivity) => void)[] = [];
 	readonly statusChanged: ((chat: ChatRow, status: ChatStatus) => Promise<void>)[] = [];
 
 	constructor(private readonly deps: AppDeps) {}
@@ -483,10 +485,12 @@ export class ChatEngine {
 			const author = await githubUsers.author(sender);
 			// Another turn of the same account that just started may be refreshing its tokens: this one starts from those.
 			turn.agent = await agents.beginTurn(turn.turnId, sender.id, turn.agent);
+			// `git fetch` and `gh` in the turn: the sender's GitHub, in the process's environment only.
+			const github = await this.deps.repos.boxGithub(ws.orgId, sender.id, ws.id).catch(() => undefined);
 			const stream = await links.openStream(
 				ws.runnerId,
 				"agent.turn",
-				{ workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }) },
+				{ github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }) },
 				{ timeoutMs: 60_000 },
 			);
 			turn.stream = stream;
@@ -560,6 +564,7 @@ export class ChatEngine {
 					const output = kept(event.output);
 					if (output) entry.output = output;
 				}
+				for (const hook of this.activityChanged) hook(turn.chat, entry);
 				return this.delta(turn, { ...ids, kind: "tool", activity: entry });
 			}
 			case "todos":

@@ -192,6 +192,28 @@ curl -fsSL https://api.useyard.app/install.sh | sh
 On a machine that is also a runner, `yard update` does the same and
 restarts the runner; see [Connect a runner](runner.md#updating).
 
+## yard: command not found
+
+Your shell looks for commands in the folders listed in `PATH`. The install
+script puts `yard` in `~/.yard/bin` and does not change `PATH`, so a new
+terminal may not find it. Run it once by its full path:
+
+```sh
+~/.yard/bin/yard version
+```
+
+It prints the version and then the line that adds its folder to `PATH` for
+your shell, with the file to put it in: `~/.bashrc` for bash
+(`~/.bash_profile` on macOS), `~/.zshrc` for zsh, `fish_add_path` for fish,
+and for PowerShell on Windows the command that adds it to your user `Path`.
+`yard update` and `yard runner up` end with the same line. Nothing is
+printed once the folder is on `PATH`.
+
+In a Yard project's terminal `yard`, `yard-canvas`, `yard-shot` and
+`yard-display` are always found: they are part of the box. If one is
+missing there, the runner's box image is older than the runner; it is
+rebuilt when the runner updates (or with `yard runner setup --rebuild`).
+
 ## Next steps
 
 - [Work with workspaces from a terminal](../reference/cli.md#workspaces).

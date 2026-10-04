@@ -1,4 +1,5 @@
 import { blockTitle, docIds, isContextual, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
+import { buildConflictPrompt } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
 import { getContext, setContext } from "svelte";
 import { goto } from "$app/navigation";
@@ -678,6 +679,30 @@ export class WorkspaceSession {
 
 	openGit(): void {
 		this.layout.openPanel("git");
+	}
+
+	/**
+	 * "Resolve with the agent" for a worktree whose branch conflicts with its base (or has a merge half done): the
+	 * agent gets its instructions as a message in this person's chat of the project, and the chat opens so the work
+	 * can be watched. The base is fetched by the caller first. Resolves to whether the message was sent.
+	 */
+	async resolveWithAgent(containerId: string, repo: { slug: string; branch: string; base: string }, files: string[], inProgress: boolean): Promise<boolean> {
+		const tabs = this.chats.tabs(containerId);
+		if (!tabs.loaded) await tabs.load();
+		if (!tabs.mineId) {
+			this.toast("Your chat in this project could not be opened.", "error");
+			return false;
+		}
+		tabs.select(tabs.mineId);
+		const chat = this.chats.controller(tabs.mineId, containerId);
+		const sent = await chat.send(buildConflictPrompt({ dir: repo.slug, branch: repo.branch, base: repo.base, files, inProgress }));
+		if (!sent) {
+			this.toast(chat.problem?.message ?? "The agent could not be asked.", "error");
+			return false;
+		}
+		this.containerState?.markResolving(containerId, repo.slug);
+		this.layout.setRightOpen(true);
+		return true;
 	}
 
 	/** "Ask AI" on blocks: the chat opens with the question started. */

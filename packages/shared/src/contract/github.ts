@@ -165,6 +165,14 @@ export const GitStatusDto = z
 		upstream: z.string().nullable(),
 		additions: z.number().int(),
 		deletions: z.number().int(),
+		/** A worktree only: against its base (`origin/<base>`, as last fetched). */
+		aheadBase: z.number().int(),
+		behindBase: z.number().int(),
+		/** A merge, rebase, cherry-pick or revert left half done, and the files that still conflict. */
+		operation: z.enum(["merge", "rebase", "cherry_pick", "revert"]).nullable(),
+		conflicted: z.array(z.string()),
+		/** A worktree only: what it is counted against, e.g. `origin/main`. */
+		base: z.string().nullable(),
 	})
 	.meta({ id: "GitStatus" });
 
@@ -182,6 +190,15 @@ export const PullRequest = z
 	.object({ number: z.number().int(), url: z.string(), title: z.string(), state: z.enum(["open", "closed", "merged"]), draft: z.boolean() })
 	.meta({ id: "PullRequest" });
 export type PullRequest = z.infer<typeof PullRequest>;
-export const PullRequestState = z.object({ pr: PullRequest.nullable(), pushed: z.boolean() }).meta({ id: "PullRequestState" });
+export const PullRequestState = z
+	.object({ pr: PullRequest.nullable(), pushed: z.boolean(), /** Whether GitHub can merge it; null without an open pull request. */ mergeable: z.enum(["mergeable", "conflicting", "unknown"]).nullable() })
+	.meta({ id: "PullRequestState" });
+/** What Pull did. */
+export const GitPullResult = z.object({ updated: z.boolean(), head: z.string().nullable() }).meta({ id: "GitPullResult" });
+/** What "Update from <base>" did: `conflict` means nothing changed, and `files` are the ones that conflict. */
+export const GitUpdateResult = z.object({ result: z.enum(["merged", "up_to_date", "conflict"]), head: z.string().nullable(), files: z.array(z.string()), base: z.string() }).meta({ id: "GitUpdateResult" });
+/** What merging the base into the branch would conflict on. */
+export const GitConflicts = z.object({ conflicts: z.boolean(), files: z.array(z.string()), base: z.string() }).meta({ id: "GitConflicts" });
+export const GitAbortResult = z.object({ aborted: z.enum(["merge", "rebase", "cherry_pick", "revert"]) }).meta({ id: "GitAbortResult" });
 export const OpenPrBody = z.object({ title: z.string().trim().min(1).max(200), body: z.string().max(20000).default("") }).meta({ id: "OpenPrBody" });
 export const MergePrBody = z.object({ method: z.enum(["merge", "squash", "rebase"]).default("squash") }).meta({ id: "MergePrBody" });

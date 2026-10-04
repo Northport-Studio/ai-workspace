@@ -74,6 +74,20 @@ Tokens are handed to a runner for one git command at a time, in that
 command's environment. They are never written to disk on the runner and are
 scrubbed from logs.
 
+Two processes in a box get a token for as long as they run, so that
+`git fetch origin` and `gh pr view` work there: an agent's turn (the token of
+the person who sent the message) and a terminal's shell (the person who
+opened it). Without a GitHub connection it is the installation token of a
+repository mounted in the workspace, which can read but is not the person.
+The token is in the process's environment (`GH_TOKEN`, `GITHUB_TOKEN`,
+`GIT_ASKPASS`) and nowhere else. `yard worktree fetch` refreshes `origin/*`
+through Yard and needs no token in the box at all.
+
+Whether a pull request can be merged is read from GitHub (`mergeable` and
+`mergeable_state` of the pull request; `dirty` is a conflict) whenever pull
+requests are looked up, after every push, and again right before a merge.
+While GitHub is still computing it, Yard shows "Checking…" and asks again.
+
 ## Signing in with GitHub
 
 With the App configured, the sign-in page also offers **Continue with
