@@ -122,7 +122,8 @@ describe("prompts", () => {
 		for (const prompt of [draft, work]) {
 			expect(prompt).toContain("`[[kind:target]](label)`");
 			expect(prompt).toContain("`.yard/canvas/<id>.json`");
-			expect(prompt).toContain("the repository checked out at `<slug>/`");
+			// Repository files are linked on GitHub, so the spec reads the same in a pull request.
+			expect(prompt).toContain("link them on GitHub");
 		}
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Hi" })).not.toContain("[[kind:target]]");
 		expect(work).toContain("tick it in spec.md");

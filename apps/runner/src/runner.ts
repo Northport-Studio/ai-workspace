@@ -33,6 +33,7 @@ import { startDirectServer } from "./direct/server.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { saveRotatedToken } from "./persist.ts";
+import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
@@ -101,7 +102,7 @@ export class Runner {
 
 		this.driver =
 			config.driver === "docker"
-				? new DockerDriver(config.boxImage, exec)
+				? new DockerDriver(config.boxImage, exec, ensureOwner(config.dataDir).instanceId)
 				: new ProcessDriver(config.unsafeNoIsolation, {
 						asWorkspaceUser: config.mode === "direct" && config.posixMode === "host",
 						// A runner installed in direct mode has no checkout next to it: `up` unpacks the helpers into the data directory.
@@ -227,6 +228,13 @@ export class Runner {
 			if (workspaceId === "ws_agentlogin") continue;
 			const account = this.accounts.lookup(workspaceId);
 			if (account && !existsSync(account.home)) log.error("workspace_home_missing", { workspaceId, home: account.home, note: "the account is mapped but its files are gone; check <dataDir>/archive and <dataDir>/trash before re-provisioning" });
+		}
+		// No workspace mapped, but workspace files on the machine: this data directory was reset, copied or swapped.
+		if (!this.accounts.workspaceIds().some((id) => id !== "ws_agentlogin")) {
+			const count = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith("yws-")).length : 0);
+			const homes = count(config.homeRoot);
+			const archived = count(dirs.archive);
+			if (homes || archived) log.error("data_dir_looks_reset", { dataDir: config.dataDir, homes, archived, note: "state/posix.json lists no workspaces but workspace homes exist; do not re-provision them. See docs/runner.md → Recovering a workspace" });
 		}
 	}
 
@@ -678,7 +686,9 @@ export class Runner {
 				this.sync.forget(p.workspaceId);
 				await this.removeBoxes(p.workspaceId);
 				await this.accounts.removeWorkspace(p.workspaceId);
-				rmSync(account.home, { recursive: true, force: true });
+				// Never deleted on the spot: the home goes to the archive directory and is swept after `archiveDays`, so a
+				// removal that was wrong (a failed move pointed at the wrong copy, a data directory shared by mistake) can be undone.
+				if (existsSync(account.home)) renameSync(account.home, join(paths(this.config).archive, `${account.user}-${Date.now()}`));
 				return { ok: true as const };
 			} finally {
 				this.leaving.delete(p.workspaceId);
@@ -1067,13 +1077,15 @@ export class Runner {
 	/** Connects to the API and serves until stopped. */
 	connect(apiUrl: string, token: string, options: { onFatal?: (reason: string) => void; backoffMinMs?: number; onLink?: (connected: boolean, runnerId: string | null) => void } = {}): Link {
 		const { onLink, ...rest } = options;
-		const link = new Link({
+		const link: Link = new Link({
 			apiUrl,
 			token,
 			registry: this.registry,
 			capabilities: () => this.capabilities(),
 			hostStats: () => this.hostSampler.sample(),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
+			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
+			verifyOwner: (runnerId): string | null => verifyOwner(this.config.dataDir, runnerId, token),
 			onConnected: (runnerId) => {
 				this.api = link;
 				this.credentialReturns.flush();

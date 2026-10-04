@@ -10,6 +10,8 @@
 	import MessageActions from "#lib/chat/MessageActions.svelte";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { FilePeek } from "#lib/chat/file-peek.svelte.ts";
+	import { githubLinksOf } from "#lib/github/links.svelte.ts";
+	import { usePeekLayer } from "#lib/github/peek-layer.ts";
 	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 	import { homePath } from "#lib/code/roots.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
@@ -202,6 +204,13 @@
 		const current = peek;
 		return () => current?.dispose();
 	});
+	// Links to the workspace's repositories on GitHub show as chips with a card on hover.
+	const github = $derived(githubLinksOf(workspace.id));
+	$effect(() => {
+		const current = github;
+		return untrack(() => usePeekLayer(current));
+	});
+	const githubPlace = $derived({ base: filesBase, container: scopeContainer?.slug ?? null, worktrees: worktrees ? worktrees.split("\n") : [] });
 	// Images and other media in a reply load from the chat's own directory, through the API, never from an address the reply names.
 	const srcOf = $derived.by(() => {
 		const current = files;
@@ -348,7 +357,7 @@
 		</div>
 	{:else}
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {canStartNow} {limitHref}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}

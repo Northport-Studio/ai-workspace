@@ -69,6 +69,8 @@ export const workspaceRepo = pgTable(
 		head: text("head"),
 		/** The branch this workspace reads the repository at and starts projects from. Null: the repository's default. */
 		branch: text("branch"),
+		/** A reference repository: never checked out as a worktree, written to or pushed from this workspace. */
+		readOnly: boolean("read_only").notNull().default(false),
 		createdAt: createdAt(),
 	},
 	(t) => [primaryKey({ columns: [t.workspaceId, t.repoId] })],

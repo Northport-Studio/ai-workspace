@@ -286,7 +286,7 @@ with `--tls off` (behind an https proxy) or `--tls manual`. Not yet:
 `dns01` / `http01`, the Traefik proxy (it comes with app containers),
 `yard hoster service`, and an approval queue for a hoster on a new machine
 (today it is refused until an admin presses Reset device). Items 2–7 are
-steps 144–149 in [todo.md](todo.md).
+"Hosters, the rest" in the [roadmap](roadmap.md).
 
 1. Hoster enrolment, link, `yard hoster up/doctor/start`, Hosters page,
    wildcard routing with one hard-coded static app (proves DNS, TLS and the

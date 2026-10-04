@@ -11,6 +11,7 @@
 
 <script lang="ts">
 	import Badge from "../Badge.svelte";
+	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
 	import { cx } from "../cx.ts";
 
@@ -43,16 +44,19 @@
 		rowsNote?: string;
 		/** After the branch: how the repository can be used here. */
 		note?: string;
+		/** A reference repository, read-only in the workspace: a lock in the header. */
+		locked?: boolean;
 		onexplore: () => void;
 	}
 
-	let { name, branch, highlights, worktrees, syncing = false, error = null, onbranch, branchDisabled = false, branchOpen = false, switching = null, rows, rowsNote, note = "read-only here; edit it in a project", onexplore }: Props = $props();
+	let { name, branch, highlights, worktrees, syncing = false, error = null, onbranch, branchDisabled = false, branchOpen = false, switching = null, rows, rowsNote, note = "read-only here; edit it in a project", locked = false, onexplore }: Props = $props();
 </script>
 
 <div class="relative flex h-full flex-col overflow-hidden rounded-[12px] border border-line-soft bg-surface-3 leading-[normal]">
 	<div class="flex flex-none items-center gap-[8px] border-b border-line-faint px-[12px] py-[10px]">
 		<Badge class="px-[5px]!">REPO</Badge>
 		<span class="min-w-0 flex-1 truncate font-mono text-[12.5px]">{name}</span>
+		{#if locked}<span class="flex flex-none items-center gap-[4px] font-mono text-[10px] text-amber" title="Read-only in this workspace: projects only read it" data-repo-locked><Icon name="lock" size={11} />read-only</span>{/if}
 	</div>
 	<div class="flex flex-none flex-col gap-[4px] px-[12px] py-[9px] font-mono text-[11px] text-fg-4">
 		{#if error}

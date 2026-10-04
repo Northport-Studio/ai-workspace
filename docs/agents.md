@@ -244,5 +244,5 @@ the screenshot stack use it.
 
 ## Not verified against the real services yet
 
-Listed with commands in [todo.md](todo.md): signing in to real Claude,
+Listed with commands under "Needs a manual check" in the [roadmap](roadmap.md): signing in to real Claude,
 Codex and Cursor accounts, and one real turn with each.

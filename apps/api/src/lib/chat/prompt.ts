@@ -8,6 +8,10 @@ export interface PromptRepo {
 	branch: string;
 	/** In a container: a writable worktree, or a read-only checkout. */
 	mode?: "worktree" | "readonly";
+	/** The branch its files are linked at on GitHub when it is not `branch` (a project links at its base). */
+	linkBranch?: string;
+	/** Marked read-only in the workspace: a reference that is never changed, checked out as a worktree or pushed. */
+	readOnly?: boolean;
 }
 
 export interface PromptInput {
@@ -72,7 +76,8 @@ const rules = (auto?: { pr: boolean }) => `- Do not add Co-Authored-By trailers 
 		: "Do not push, and do not open pull requests: people do that from Yard once they have reviewed the work."
 }
 - Never print tokens, keys or the contents of credential files.
-- Write for the people reading the chat: short, plain, in Markdown.`;
+- Write for the people reading the chat: short, plain, in Markdown.
+- In replies, notes and spec.md, name a repository file as a Markdown link to it on GitHub: \`[containers.ts](https://github.com/<owner>/<repo>/blob/<branch>/<path>#L997-L1005)\`, with the repository's full name and the branch it is linked at as listed below (the lines are optional). Name pull requests, issues and commits by their GitHub URL too. Yard shows these links as cards, and they still work when the text is read outside Yard.`;
 
 const TOOLS = `# Seeing your work
 
@@ -99,7 +104,7 @@ Lay out what you add so it reads well:
 
 A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's file (\`uploads/<name>.png\`).
 
-In a note, name a repository file as \`[[code:<repo>/<path>]](<file name>)\` (or \`[[code:<repo>/<path>#L10-40]](…)\` for some lines), inside a sentence or alone on a line, not as inline code: it then opens in the right checkout, the project's worktree when there is one, else the workspace's read-only clone. \`<repo>\` is the repository's directory name, \`<path>\` the path inside it.`;
+In a note, name a repository file as a link to it on GitHub (see the rules above), inside a sentence or alone on a line, not as inline code: Yard opens it in the right checkout, the project's worktree when there is one, else the workspace's read-only clone.`;
 
 /** The `yard` command in a project's box (`docker/box/yard.ts`): checkouts go through Yard, never through git by hand. */
 const WORKTREES = `# Repositories in this project
@@ -131,11 +136,11 @@ spec.md points at things instead of copying them, with \`[[kind:target]](label)\
 
 - \`[[image:<path>]](…)\` and \`[[file:<path>]](…)\` — the file at that path in this directory (what people attach is under uploads/). Look at a referenced image before you rely on it.
 - \`[[block:<id>]](…)\` — a block of this task's canvas. \`.yard/canvas/<id>.json\` says what it is (a note, a context, a code excerpt with its repository, path and lines); a note's text is \`canvas/<id>.md\` unless that file names another.
-- \`[[repo:<slug>]](…)\` — the repository checked out at \`<slug>/\` in this directory.
-- \`[[code:<slug>/<path>]](…)\` and \`[[code:<slug>/<path>#L10-40]](…)\` — a file (or some lines of it) of that repository: \`<slug>/<path>\` here.
 - \`[[link:<url>]](…)\` — a web address.
 
-When you edit spec.md keep references exactly as they are written. To point at something yourself, write one in the same form. A path is written as it is, brackets and parentheses included (\`[[code:web/src/routes/(app)/[org]/+page.svelte#L10-40]](+page.svelte)\`); only a space in it becomes \`%20\`.`;
+Repositories, their files, pull requests, issues and commits are not written in this form: link them on GitHub as the rules above say (\`[+page.svelte](https://github.com/<owner>/<repo>/blob/<branch>/web/src/routes/(app)/[org]/+page.svelte#L10-L40)\`, a repository as \`https://github.com/<owner>/<repo>\`), so the spec reads the same in a pull request. References already written as \`[[repo:…]]\` or \`[[code:…]]\` stay as they are.
+
+When you edit spec.md keep references exactly as they are written. To point at a file of this directory yourself, write one in the same form. A path is written as it is, brackets and parentheses included; only a space in it becomes \`%20\`.`;
 
 const quote = (text: string) =>
 	text
@@ -161,7 +166,7 @@ function historySection(history: PromptInput["history"]): string {
 }
 
 function workspaceLayout(input: PromptInput): string {
-	const repos = input.repos.length ? input.repos.map((r) => `  - repos/${r.slug}/ — ${r.fullName} (${r.branch})`).join("\n") : "  (none yet)";
+	const repos = input.repos.length ? input.repos.map((r) => `  - repos/${r.slug}/ — ${r.fullName} (${r.branch})${r.readOnly ? READ_ONLY : ""}`).join("\n") : "  (none yet)";
 	return `# Where you are
 
 You are the agent for the Yard workspace “${input.workspaceName}”, running inside its isolated container as the workspace's own user. Your working directory is the workspace, \`~/workspace\`; all paths below are relative to it. \`$HOME\` around it only holds tool settings and caches.
@@ -180,13 +185,19 @@ ${repos}
 ${rules()}`;
 }
 
+/** Said of a repository marked read-only in the workspace. */
+const READ_ONLY = " A reference repository, read-only in this workspace: never change it, never `yard worktree add` it, never push it.";
+
+/** Where a project's repository files are linked on GitHub. */
+const linkAt = (r: PromptRepo) => (r.linkBranch ? ` Link its files at \`https://github.com/${r.fullName}/blob/${r.linkBranch}/<path>\`.` : "");
+
 function containerLayout(input: PromptInput): string {
 	const c = input.container!;
 	const worktrees = input.repos.filter((r) => r.mode === "worktree");
 	const readonly = input.repos.filter((r) => r.mode === "readonly");
 	const lines = [
-		...worktrees.map((r) => `- ${r.slug}/ — a worktree of ${r.fullName} on branch \`${r.branch}\`. Your code changes go here.`),
-		...readonly.map((r) => `- ${r.slug}/ — ${r.fullName}, checked out for reading only. Do not change it.`),
+		...worktrees.map((r) => `- ${r.slug}/ — a worktree of ${r.fullName} on branch \`${r.branch}\`. Your code changes go here.${linkAt(r)}`),
+		...readonly.map((r) => `- ${r.slug}/ — ${r.fullName}, checked out for reading only. Do not change it.${r.readOnly ? READ_ONLY : ""}${linkAt(r)}`),
 	];
 	return `# Where you are
 
