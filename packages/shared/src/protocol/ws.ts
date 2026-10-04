@@ -4,6 +4,7 @@
  * messages: `[kind u8][docId length u8][docId utf8][payload]`.
  */
 import { z } from "zod";
+import { HostStats } from "./link.ts";
 
 export const ClientSub = z.object({ type: z.literal("sub"), channel: z.string() });
 export const ClientUnsub = z.object({ type: z.literal("unsub"), channel: z.string() });
@@ -59,12 +60,13 @@ export const ServerSubError = z.object({ type: z.literal("sub.error"), channel: 
 /**
  * `runners`: for each workspace this socket is subscribed to, how its runner
  * is doing as the API sees it — the last ping round trip to it, and how long
- * since it last said anything. Null when the workspace has no runner online.
+ * since it last said anything, and how busy its machine is (`host`, from
+ * runners that report it). Null when the workspace has no runner online.
  */
 export const ServerPong = z.object({
 	type: z.literal("pong"),
 	t: z.number().optional(),
-	runners: z.record(z.string(), z.object({ rttMs: z.number().nullable(), quietMs: z.number() }).nullable()).optional(),
+	runners: z.record(z.string(), z.object({ rttMs: z.number().nullable(), quietMs: z.number(), host: HostStats.nullable().optional() }).nullable()).optional(),
 });
 export const ServerHello = z.object({ type: z.literal("hello"), userId: z.string() });
 

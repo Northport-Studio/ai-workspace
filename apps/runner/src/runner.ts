@@ -9,6 +9,7 @@ import { runInBox } from "./box/driver.ts";
 import { BoxManager } from "./box/manager.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
+import { HostSampler } from "./host-stats.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
 import { TurnRunner } from "./agent/turn.ts";
@@ -61,6 +62,8 @@ export class Runner {
 	private readonly exec: HostExec;
 	readonly driver: BoxDriver;
 	readonly boxes: BoxManager;
+	/** How busy this machine is, for the health card of every workspace it holds. */
+	private readonly hostSampler: HostSampler;
 	readonly accounts: PosixAccounts;
 	readonly git: Git;
 	readonly gitOps: GitOps;
@@ -104,6 +107,7 @@ export class Runner {
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 					});
 		this.boxes = new BoxManager(config, this.driver);
+		this.hostSampler = new HostSampler(config.homeRoot);
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
 		const bundled = stateFile(dirs.state, "bundles", { heads: {} as Record<string, string> });
 		this.recovery = stateFile(dirs.state, "recovery", { held: {} as Record<string, string> });
@@ -979,6 +983,7 @@ export class Runner {
 			token,
 			registry: this.registry,
 			capabilities: () => this.capabilities(),
+			hostStats: () => this.hostSampler.sample(),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			onConnected: (runnerId) => {
 				this.api = link;

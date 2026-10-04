@@ -1,3 +1,4 @@
+import type { HostStats } from "@yard/shared/protocol";
 import type { HubPong, HubSocket, HubStatus } from "@yard/shared/realtime";
 
 /** How often an open workspace pings. */
@@ -30,6 +31,8 @@ export class ConnectionHealth {
 	runnerRttMs = $state<number | null>(null);
 	/** How long the runner had been quiet when the API last answered; null while unknown. */
 	runnerQuietMs = $state<number | null>(null);
+	/** How busy the runner's machine is (CPU, memory, disk); null while unknown or from a runner that does not say. */
+	host = $state.raw<HostStats | null>(null);
 	/** The socket dropped and is being opened again; over once the new connection has answered a ping. */
 	reconnecting = $state(false);
 	/** Browser ↔ API round trips of the last answered pings, oldest first. */
@@ -109,6 +112,7 @@ export class ConnectionHealth {
 		const runner = pong.runners[this.workspaceId()];
 		this.runnerRttMs = runner ? runner.rttMs : null;
 		this.runnerQuietMs = runner ? runner.quietMs : null;
+		this.host = runner ? runner.host : null;
 	}
 
 	#status(status: HubStatus): void {
@@ -120,6 +124,7 @@ export class ConnectionHealth {
 			this.apiRttMs = null;
 			this.runnerRttMs = null;
 			this.runnerQuietMs = null;
+			this.host = null;
 		}
 	}
 }

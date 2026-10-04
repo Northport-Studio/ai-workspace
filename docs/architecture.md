@@ -59,7 +59,8 @@ or on Save.
   `GET /ws/runner` with a bearer token. `hello` → `welcome`, bidirectional
   `rpc.req` / `rpc.res`, `stream.data` / `stream.end` for terminals, agent
   turns and logins, `event`, `ping` / `pong` (sent by both ends, so an idle
-  link is never silent). Runners reconnect with backoff (1 s → 30 s) and a
+  link is never silent; the runner's pong carries `host`, its machine's CPU,
+  memory and disk, which the hub passes on to the health card). Runners reconnect with backoff (1 s → 30 s) and a
   60 s silence watchdog.
 - **Browser hub** (`packages/shared/src/protocol/ws.ts`): one socket per tab
   on `GET /ws`. JSON frames for subscriptions, presence and events; binary
