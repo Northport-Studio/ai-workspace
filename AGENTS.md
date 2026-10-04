@@ -135,6 +135,16 @@ the visual contract: `docs/design/`.
 ## Commits and docs
 
 - Plain conventional commit messages, no attribution trailers.
+- **Runner version.** A change to what runs on a runner (`apps/runner`,
+  `docker/box`, the link protocol and contract in
+  `packages/shared/src/protocol`) bumps `apps/runner/src/version.ts` in the
+  same change, or runners are never offered the build. Use a **patch** for a
+  small fix older runners can do without until the next minor. Use a
+  **minor** when the API now needs something from the runner (a new link
+  method or stream, changed params, a box tool the prompts rely on); older
+  runners must update, and the API degrades with a clear message for them.
+  **Major** is a stable release published by hand: never bump it yourself.
+  Details: `docs/runner.md` → Versions.
 - Update `docs/todo.md` in the same change as the work it tracks.
 - `.context/` is local and not versioned (plans, scratch scripts, a
   reference checkout of Eye of Horus). Never make code or docs depend on it;
