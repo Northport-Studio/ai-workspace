@@ -153,7 +153,7 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 			}
 
 			if (message.type === "ping") return data.socket!.send({ type: "pong", t: message.t });
-			if (message.type === "pong") return deps.links.heard(data.runnerId, data.socket!, Math.max(0, Date.now() - message.t));
+			if (message.type === "pong") return deps.links.heard(data.runnerId, data.socket!, Math.max(0, Date.now() - message.t), message.host);
 			await deps.links.receive(data.runnerId, message);
 		},
 

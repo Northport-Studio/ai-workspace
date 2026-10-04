@@ -1,13 +1,18 @@
 import { z } from "zod";
 import { AgentProvider, AgentTodo, ToolKind } from "./agent-events.ts";
 
-/** The agent CLIs Yard can run, and what each lets you choose. An empty model id means "the CLI's default". */
-export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; efforts: string[] }[] = [
-	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "", name: "Default" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], efforts: ["low", "medium", "high"] },
-	{ provider: "codex", name: "Codex", login: "device", models: [{ id: "", name: "Default" }, { id: "gpt-5-codex", name: "GPT-5 Codex" }, { id: "gpt-5", name: "GPT-5" }], efforts: ["low", "medium", "high"] },
-	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "", name: "Auto" }], efforts: [] },
-	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "", name: "Default" }], efforts: [] },
+/** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
+export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
+	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "fable", name: "Fable" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], defaultModel: "opus", efforts: ["low", "medium", "high"] },
+	{ provider: "codex", name: "Codex", login: "device", models: [{ id: "gpt-5-codex", name: "GPT-5 Codex" }, { id: "gpt-5", name: "GPT-5" }], defaultModel: "gpt-5-codex", efforts: ["low", "medium", "high"] },
+	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "auto", name: "Auto" }], defaultModel: "auto", efforts: [] },
+	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "scripted", name: "Scripted" }], defaultModel: "scripted", efforts: [] },
 ];
+
+/** The model a turn runs with: the one asked for, else the agent's default. An empty or unknown provider gives `null`. */
+export function modelFor(provider: string | null | undefined, model: string | null | undefined): string | null {
+	return model || AGENT_CATALOG.find((agent) => agent.provider === provider)?.defaultModel || null;
+}
 
 export const AgentAccount = z
 	.object({
@@ -257,7 +262,13 @@ export type AgentState = z.infer<typeof AgentState>;
 export const ContainerFlow = z.enum(["spec", "direct"]);
 export type ContainerFlow = z.infer<typeof ContainerFlow>;
 
-export const ContainerPr = z.object({ number: z.number().int(), url: z.string(), state: z.enum(["open", "closed", "merged"]) });
+/** Whether GitHub can merge a pull request into its base: `unknown` while GitHub is still working it out. */
+export const PrMergeable = z.enum(["mergeable", "conflicting", "unknown"]);
+export type PrMergeable = z.infer<typeof PrMergeable>;
+/** A git operation left half done in a checkout. */
+export const GitOperationDto = z.enum(["merge", "rebase", "cherry_pick", "revert"]);
+
+export const ContainerPr = z.object({ number: z.number().int(), url: z.string(), state: z.enum(["open", "closed", "merged"]), mergeable: PrMergeable });
 
 export const ContainerRepo = z
 	.object({
@@ -275,12 +286,24 @@ export const ContainerRepo = z
 		dirty: z.number().int(),
 		pushed: z.boolean(),
 		unpushed: z.number().int(),
+		/** Commits on the branch that its base (`origin/<base>`, as last fetched) does not have, and the other way round. */
+		aheadBase: z.number().int(),
+		behindBase: z.number().int(),
+		/** Commits on the branch's own upstream that are not here yet: Pull brings them. */
+		upstreamBehind: z.number().int(),
+		/** A merge or rebase left half done in the worktree, and the files that still conflict. */
+		operation: GitOperationDto.nullable(),
+		conflicted: z.array(z.string()),
 		/** The checkout was deleted when the container was done; it comes back when the container is started again. */
 		worktreeRemoved: z.boolean(),
 		pr: ContainerPr.nullable(),
 	})
 	.meta({ id: "ContainerRepo" });
 export type ContainerRepo = z.infer<typeof ContainerRepo>;
+
+/** What the agent is doing right now, for the pages that show a project without its chat. Null while no agent runs. */
+export const ContainerActivity = z.object({ text: z.string(), steps: z.array(z.string()), writingSpec: z.boolean() }).meta({ id: "ContainerActivity" });
+export type ContainerActivity = z.infer<typeof ContainerActivity>;
 
 export const Container = z
 	.object({
@@ -293,6 +316,7 @@ export const Container = z
 		status: ContainerStatus,
 		agentState: AgentState,
 		error: z.string().nullable(),
+		activity: ContainerActivity.nullable(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
 		/** Spec acceptance criteria: ticked / total. */
@@ -352,6 +376,10 @@ export interface ContainerStatusEvent {
 	status: ContainerStatus;
 	agentState: AgentState;
 	error: string | null;
+	/** What the agent is doing right now; null when it is not running. */
+	activity?: ContainerActivity | null;
+	/** Only `activity` changed: nothing has to be read again. */
+	tick?: boolean;
 	deleted?: boolean;
 	/** Closed (archived, reopenable): gone from the sidebar and the canvas like a deleted one, but still listed among closed ones. */
 	closed?: boolean;

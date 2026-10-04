@@ -39,6 +39,24 @@ export async function openPull(env: Env, token: string, input: { fullName: strin
 	}
 }
 
+export type Mergeable = "mergeable" | "conflicting" | "unknown";
+
+/** GitHub's own words for it: `mergeable` is null while it is still computing, and `dirty` is a conflict. */
+export const toMergeable = (pull: { mergeable?: boolean | null; mergeable_state?: string }): Mergeable =>
+	pull.mergeable === false || pull.mergeable_state === "dirty" ? "conflicting" : pull.mergeable === true ? "mergeable" : "unknown";
+
+/**
+ * Whether GitHub can merge the pull request into its base. GitHub computes this in the background after every
+ * push, and answers `unknown` until it has: that is asked again once, after `retryMs`.
+ */
+export async function pullMergeable(env: Env, token: string, fullName: string, number: number, retryMs = 1500): Promise<Mergeable> {
+	const ask = async () => toMergeable(await githubRest<{ mergeable?: boolean | null; mergeable_state?: string }>(env, `/repos/${fullName}/pulls/${number}`, { token }));
+	const first = await ask();
+	if (first !== "unknown" || retryMs <= 0) return first;
+	await new Promise((resolve) => setTimeout(resolve, retryMs));
+	return ask();
+}
+
 export async function mergePull(env: Env, token: string, fullName: string, number: number, method: "merge" | "squash" | "rebase"): Promise<void> {
 	try {
 		await githubRest(env, `/repos/${fullName}/pulls/${number}/merge`, { method: "PUT", token, body: { merge_method: method } });

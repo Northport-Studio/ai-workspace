@@ -15,7 +15,7 @@
 	const defaults = $derived<AgentDefaults>({ defaultAgent: org?.defaultAgent ?? null, defaultModel: org?.defaultModel ?? null, defaultEffort: org?.defaultEffort ?? null });
 	const modelChoices = $derived(modelOptions(agents.catalog, "No default · each person picks", defaults));
 	const effortChoices = $derived(effortOptions(agents.catalog, defaults.defaultAgent));
-	const defaultLabel = $derived(modelChoices.find((option) => option.value === modelValue(defaults))?.label ?? "No default");
+	const defaultLabel = $derived(modelChoices.find((option) => option.value === modelValue(agents.catalog, defaults))?.label ?? "No default");
 	let savingDefault = $state(false);
 
 	async function setDefault(next: AgentDefaults) {
@@ -55,7 +55,7 @@
 				<SettingRow label="Default model" description="For chats and agents in every workspace. A workspace can set its own in its settings." value={orgState.isAdmin ? undefined : [defaultLabel, defaults.defaultEffort ? `${defaults.defaultEffort} effort` : ""].filter(Boolean).join(" · ")}>
 					{#if orgState.isAdmin}
 						<div class="flex flex-wrap items-center gap-[8px]">
-							<Select label="Default model" hideLabel class="w-[250px] max-w-full" value={modelValue(defaults)} options={modelChoices} placeholder="No default · each person picks" disabled={savingDefault} onchange={(value) => setDefault(pickModel(agents.catalog, value, defaults.defaultEffort))} />
+							<Select label="Default model" hideLabel class="w-[250px] max-w-full" value={modelValue(agents.catalog, defaults)} options={modelChoices} placeholder="No default · each person picks" disabled={savingDefault} onchange={(value) => setDefault(pickModel(agents.catalog, value, defaults.defaultEffort))} />
 							{#if effortChoices.length > 0}
 								<Select label="Default effort" hideLabel class="w-[150px] max-w-full" value={defaults.defaultEffort ?? ""} options={effortChoices} disabled={savingDefault} onchange={(value) => setDefault({ ...defaults, defaultEffort: value || null })} />
 							{/if}
@@ -70,7 +70,7 @@
 						<CardRow title={agent.name} description={LOGIN_HINT[agent.login]}>
 							<span class="flex flex-wrap gap-[5px]">
 								{#each agent.models as model (model.id)}
-									<span class="rounded-[6px] bg-input px-[8px] py-[4px] font-mono text-[11.5px] text-fg-2">{model.name}</span>
+									<span class="rounded-[6px] bg-input px-[8px] py-[4px] font-mono text-[11.5px] text-fg-2">{model.name}{#if model.id === agent.defaultModel}<span class="text-fg-4"> · default</span>{/if}</span>
 								{/each}
 							</span>
 							{#snippet trailing()}

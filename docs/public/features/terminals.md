@@ -70,6 +70,14 @@ A right-click opens a menu with **Copy**, **Paste**, **Select all** and
 **Clear**. Where the browser does not let Yard read the clipboard, the
 paste keys fall back to the browser's own paste.
 
+## Tools in a project terminal
+
+A project terminal has `yard`, `yard-canvas`, `yard-shot` and `yard-display`
+on its `PATH`. It can also read from GitHub as you: `git fetch origin` and
+`gh pr view` work for repositories you can read. The access is given to the
+terminal's process only and is never written to a file. See
+[repositories and git](repositories-and-git.md).
+
 ## From your own computer
 
 The `yard` command-line tool can open the same shell from a local terminal

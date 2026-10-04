@@ -1,4 +1,4 @@
-import { boolean, index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text } from "drizzle-orm/pg-core";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { createdAt, id, ts } from "./_columns.ts";
 import { org } from "./org.ts";
@@ -38,6 +38,8 @@ export const runner = pgTable(
 		ownerId: text("owner_id").references(() => user.id, { onDelete: "cascade" }),
 		/** Personal runners: whether people other than the owner may edit (never own) the workspaces it hosts. */
 		othersCanEdit: boolean("others_can_edit").notNull().default(false),
+		/** How many agent turns the runner runs at once; null leaves it to the runner's own setting (`RUNNER_AGENT_CONCURRENCY`, 4 by default). */
+		agentConcurrency: integer("agent_concurrency"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},

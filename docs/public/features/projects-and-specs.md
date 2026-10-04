@@ -70,10 +70,25 @@ The project page has the tabs **Canvas + spec**, **Files** and **Git**.
 workspace at the top of the left sidebar; while the sidebar is hidden the
 toolbar has a **← Workspace** button instead.
 
+### Rename a project
+
+Choose **Rename** in the project's menu (the `⋯` on its sidebar row, or the
+`⋯` in the project's toolbar), or click the title in the toolbar. Enter
+saves, Escape leaves the title as it was. Everyone in the workspace sees the
+new title at once: in the sidebar, the toolbar and the browser tab.
+
+Only the title changes. The folder, the address of the page and the branch
+`ctr/<slug>` keep the name the project was created with, so open pull
+requests still belong to it.
+
 ## The spec draft
 
 First the agent reads the context and the repositories and writes
-`spec.md`. Then the project is a **Draft**: everyone with edit access can
+`spec.md`. While it does, the spec page shows what it is doing right now
+(the file it reads, what it searches, the steps it just finished), and the
+title changes from "Reading the repositories…" to "Writing spec.md…" once it
+starts writing. The sidebar row and the toolbar show the same line, also for
+people who do not have the chat open. Then the project is a **Draft**: everyone with edit access can
 change the spec together in real time, and you can ask the project agent in
 the [chat](chat.md) to refine it. In a draft the agent does not touch code.
 
@@ -122,10 +137,39 @@ When the work is done, the bar under the spec always names the next step:
 These act with the GitHub account of the person who presses them
 (**Account → GitHub**). A button that cannot be used yet says why. With no
 repository or nothing committed, the bar offers **Take files into the
-workspace…** instead; uncommitted changes lead to **Review and commit →**.
+workspace…** instead.
+
+Anything in the way comes first, whatever the state of the pull requests:
+
+- **Finish or abort…** when a merge was left half done in a worktree.
+- **Review and commit →** when a worktree has uncommitted files. The bar
+  names the repository and the number of files and opens its Git tab. This
+  comes before **Merge PRs** even when a pull request is open: files that
+  are not committed are not part of it.
+- **Push changes** when there are commits GitHub does not have yet.
+- **Resolve conflicts** when a pull request conflicts with its base. A card
+  above the bar lists the files, and **Resolve with the agent** has the
+  agent merge the base in, settle each file and commit. You push; GitHub
+  checks the pull request again and **Merge PRs** becomes available.
+- **Checking merge status…** while GitHub has not yet said whether a pull
+  request can be merged. It checks again by itself.
+
+**Merge PRs** merges all of a project's pull requests or none: if one
+conflicts, nothing is merged and the message names it.
+
+If you send the agent a message in a finished project, the project reads
+**WORKING** (in the sidebar, the toolbar and on the canvas) with what the
+agent is doing right now, and the bar under the spec offers **Stop** instead
+of merge and close. When the turn ends it reads **DONE** again.
 
 From a finished project you can also choose **Continue working** or
 **Start a new project…**, which opens Create spec with the same blocks.
+
+A message in the chat of a finished project sets the agent to work again.
+While that turn runs the project reads **WORKING** (the sidebar adds "was
+done"), the bar shows what the agent is doing with a **Stop** button, and
+merging and closing wait. When the turn ends the project is **DONE** again,
+and the bar names the next step for whatever the agent left behind.
 
 The workspace setting **Delete project worktrees when done** removes
 worktrees once the pull requests are merged, never unpushed work.
@@ -136,6 +180,12 @@ worktrees once the pull requests are merged, never unpushed work.
 worktrees are removed, but nothing is deleted: it is listed under
 **Closed** in the sidebar and **Reopen project** brings it back. Closing
 warns you when the agent is still working or when work is not on GitHub yet.
+
+The sidebar's sections (**Projects**, **Closed**, **Files**) work like the
+panes of an editor: every header stays on screen, a click on one folds or
+unfolds its section, the open ones share the height and scroll their own
+rows, and dragging the line between two open sections resizes them. The
+sizes are remembered on this browser.
 
 **Delete project…** (in the project's menu) removes it for good, and asks
 again before losing unpushed work. A closed project can be removed with

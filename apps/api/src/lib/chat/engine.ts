@@ -4,7 +4,7 @@ import { type ChatQuestion, chatTitle, parseChatActions, parseChatQuestions } fr
 import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatLive, ChatMessage, ChatQueueItem, ChatStatus, ChatSummary } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, asc, desc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
-import { agentUsage, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentUsage, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, runner, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
@@ -84,6 +84,8 @@ export class ChatEngine {
 	/** Called after a turn's result is stored (container stages hang off this). */
 	readonly turnEnded: ((end: TurnEnd) => Promise<void>)[] = [];
 	readonly planChanged: ((chat: ChatRow, todos: AgentTodo[]) => Promise<void>)[] = [];
+	/** A step of a running turn started or finished. */
+	readonly activityChanged: ((chat: ChatRow, step: ChatActivity) => void)[] = [];
 	readonly statusChanged: ((chat: ChatRow, status: ChatStatus) => Promise<void>)[] = [];
 
 	constructor(private readonly deps: AppDeps) {}
@@ -378,6 +380,20 @@ export class ChatEngine {
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 	}
 
+	/** The turn of this chat that waits in its runner's queue: its place there, or null when nothing waits. */
+	queuedPosition(chatId: string): number | null {
+		const turn = this.live.get(chatId);
+		return turn && !turn.finished && !turn.cancelled ? turn.queuedPosition : null;
+	}
+
+	/** Has the runner start the waiting turn now, over its limit. Returns false when no turn of this chat was waiting. */
+	startNow(chatId: string): boolean {
+		const turn = this.live.get(chatId);
+		if (!turn?.stream || this.queuedPosition(chatId) === null) return false;
+		turn.stream.write({ type: "start" });
+		return true;
+	}
+
 	/** Stops the running turn. Returns false when there was none. */
 	cancel(chatId: string): boolean {
 		const turn = this.live.get(chatId);
@@ -483,10 +499,14 @@ export class ChatEngine {
 			const author = await githubUsers.author(sender);
 			// Another turn of the same account that just started may be refreshing its tokens: this one starts from those.
 			turn.agent = await agents.beginTurn(turn.turnId, sender.id, turn.agent);
+			// The limit saved for the runner goes with every turn: a runner that restarted, or was offline when it changed, has it again.
+			const [limit] = await db.select({ agentConcurrency: runner.agentConcurrency }).from(runner).where(eq(runner.id, ws.runnerId));
+			// `git fetch` and `gh` in the turn: the sender's GitHub, in the process's environment only.
+			const github = await this.deps.repos.boxGithub(ws.orgId, sender.id, ws.id).catch(() => undefined);
 			const stream = await links.openStream(
 				ws.runnerId,
 				"agent.turn",
-				{ workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }) },
+				{ github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined },
 				{ timeoutMs: 60_000 },
 			);
 			turn.stream = stream;
@@ -560,6 +580,7 @@ export class ChatEngine {
 					const output = kept(event.output);
 					if (output) entry.output = output;
 				}
+				for (const hook of this.activityChanged) hook(turn.chat, entry);
 				return this.delta(turn, { ...ids, kind: "tool", activity: entry });
 			}
 			case "todos":
@@ -600,7 +621,7 @@ export class ChatEngine {
 			const text = redact(turn.blocks.join("\n\n")).trim();
 			const questions = cancelled ? [] : parseChatQuestions(text);
 			const actions = cancelled ? [] : parseChatActions(text);
-			const error = cancelled ? null : (turn.error ?? (code !== 0 ? { message: `The agent exited with code ${code}.`, auth: false } : null));
+			const error = cancelled ? null : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit." : `The agent exited with code ${code}.`, auth: false } : null));
 			if (turn.agent?.accountId) {
 				await agents.touch(turn.agent.accountId);
 				// Signed out, unless another turn refreshed the tokens while this one ran with the old ones.

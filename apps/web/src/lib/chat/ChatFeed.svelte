@@ -26,11 +26,15 @@
 		peek?: FilePeeks;
 		/** The cards under an agent message that offers something (`actions`): suggest it, connect what is missing. */
 		actions?: Snippet<[ChatMessageDto]>;
+		/** The person may start a turn that waits in the runner's queue right away, over the runner's limit. */
+		canStartNow?: boolean;
+		/** Where the runner's limit is changed, for someone who may change it. */
+		limitHref?: string | null;
 		/** At the end of the feed, after the last message: e.g. the card that connects an agent after a refused send. */
 		notice?: Snippet;
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, actions, notice }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, actions, notice, canStartNow = false, limitHref = null }: Props = $props();
 
 	/** How close to the end still counts as "at the bottom". */
 	const NEAR = 40;
@@ -246,7 +250,15 @@
 			{#if live}
 				<div class="flex flex-col gap-[11px]" data-chat-live>
 					{#if live.queuedPosition !== null}
-						<div data-chat-waiting><ChatMessage role="log" tone="accent" text="Queued · position {live.queuedPosition} on the runner" /></div>
+						<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-waiting>
+							<ChatMessage role="log" tone="accent" text="Queued · position {live.queuedPosition} on the runner" />
+							{#if canStartNow}
+								<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the runner is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
+							{/if}
+							{#if limitHref}
+								<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this runner runs at once" data-chat-limit>Change limit</a>
+							{/if}
+						</div>
 					{/if}
 					{#if live.text}
 						<div data-chat-streaming><AgentReply text={live.text} streaming {fileHref} {fileSrc} /></div>

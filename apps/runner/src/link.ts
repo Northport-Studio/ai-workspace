@@ -6,6 +6,7 @@
 import {
 	apiMethods,
 	type ApiMethod,
+	type HostStats,
 	LINK_PROTOCOL_VERSION,
 	LinkCloseCode,
 	LinkMessage,
@@ -43,6 +44,8 @@ export interface LinkOptions {
 	token: string;
 	registry: RpcRegistry;
 	capabilities: () => RunnerCapabilities | Promise<RunnerCapabilities>;
+	/** How busy this machine is, sent with every pong. Without it the runner reports nothing. */
+	hostStats?: () => HostStats;
 	/** The API rejected the token or the protocol version; reconnecting will not help. */
 	onFatal?: (reason: string) => void;
 	/** Tells this process apart from another with the same token; one random id per process unless a test sets it. */
@@ -300,9 +303,16 @@ export class Link implements ApiChannel {
 				log.info("link_connected", { runnerId: message.runnerId });
 				this.options.onConnected?.(message.runnerId);
 				return;
-			case "ping":
-				this.send({ type: "pong", t: message.t });
+			case "ping": {
+				let host: HostStats | undefined;
+				try {
+					host = this.options.hostStats?.();
+				} catch {
+					// The pong matters more than the numbers.
+				}
+				this.send({ type: "pong", t: message.t, ...(host ? { host } : {}) });
 				return;
+			}
 			case "pong":
 				return;
 			case "rpc.req":

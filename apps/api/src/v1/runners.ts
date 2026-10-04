@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { randomToken, RequestError, sha256Hex } from "@yard/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, RotatedRunnerToken, Runner, RunnerUpdateStarted, SetRunnerDirectBody, UpdatePersonalRunnerBody } from "@yard/shared/contract";
+import { compareVersions, randomToken, RequestError, sha256Hex } from "@yard/shared";
+import { CreatedRunner, CreateRunnerBody, Ok, RotatedRunnerToken, Runner, RunnerUpdateStarted, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
 import { and, eq, or } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { runner, user, workspace } from "../db/schema/index.ts";
@@ -33,6 +33,8 @@ const rotateOfficial = createRoute({
 	request: { params: z.object({ id: z.string() }) },
 	responses: { 200: jsonRes(RotatedRunnerToken), ...errorResponses },
 });
+const patchOrg = createRoute({ method: "patch", path: "/orgs/{org}/runners/{id}", tags, summary: "Change how many agent turns an organization's runner runs at once (org admins)", request: { params: OrgParam.extend({ id: z.string() }), body: jsonBody(UpdateRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
+const patchAny = createRoute({ method: "patch", path: "/admin/runners/{id}", tags, summary: "Change how many agent turns any runner runs at once (instance admins)", request: { params: z.object({ id: z.string() }), body: jsonBody(UpdateRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const updateOrg = createRoute({
 	method: "post",
 	path: "/orgs/{org}/runners/{id}/update",
@@ -71,7 +73,7 @@ const verifyDirect = createRoute({ method: "post", path: "/orgs/{org}/runners/{i
 const MeParam = z.object({ id: z.string() });
 const meList = createRoute({ method: "get", path: "/me/runners", tags, summary: "The caller's personal runners", responses: { 200: jsonRes(z.object({ runners: z.array(Runner) })), ...errorResponses } });
 const meCreate = createRoute({ method: "post", path: "/me/runners", tags, summary: "Register a personal runner: only the caller can put workspaces on it", request: { body: jsonBody(CreateRunnerBody) }, responses: { 200: jsonRes(CreatedRunner), ...errorResponses } });
-const meUpdate = createRoute({ method: "patch", path: "/me/runners/{id}", tags, summary: "Change whether others may edit the workspaces on a personal runner (they can always view them)", request: { params: MeParam, body: jsonBody(UpdatePersonalRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
+const meUpdate = createRoute({ method: "patch", path: "/me/runners/{id}", tags, summary: "Change a personal runner: whether others may edit the workspaces on it (they can always view them), and how many agent turns it runs at once", request: { params: MeParam, body: jsonBody(UpdatePersonalRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const meRemove = createRoute({ method: "delete", path: "/me/runners/{id}", tags, summary: "Remove a personal runner", request: { params: MeParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const meRotate = createRoute({ method: "post", path: "/me/runners/{id}/rotate-token", tags, summary: "Give a personal runner a new token; the old one stops working", request: { params: MeParam }, responses: { 200: jsonRes(RotatedRunnerToken), ...errorResponses } });
 const meDevice = (action: "approve" | "reject" | "reset") =>
@@ -96,6 +98,9 @@ const createOfficial = createRoute({
 });
 
 type RunnerRow = typeof runner.$inferSelect;
+
+/** The first runner that takes its turn limit from the API (`runner.setConcurrency`, and a waiting turn started on request). */
+export const MIN_CONCURRENCY_VERSION = "0.9.0";
 
 /**
  * A runner's own address: an https origin (plain http only for localhost, for development), never the web app's or
@@ -147,6 +152,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		owner: row.scope === "personal" && row.ownerId ? { id: row.ownerId, name: (await db.select({ name: user.name }).from(user).where(eq(user.id, row.ownerId)))[0]?.name ?? "" } : null,
 		mine: row.scope === "personal" && !!viewerId && row.ownerId === viewerId,
 		othersCanEdit: row.scope === "personal" && row.othersCanEdit,
+		agentConcurrency: row.agentConcurrency,
 	});
 
 	const newToken = () => `yrn_${randomToken(32)}`;
@@ -206,6 +212,16 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			if (code && ["runner_busy", "up_to_date", "update_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
 			throw err;
 		}
+	}
+
+	/**
+	 * Saves how many agent turns the runner runs at once and tells an online runner, so turns that were waiting start
+	 * right away. The setting also travels with every turn, which covers a runner that was offline or restarted.
+	 */
+	async function setConcurrency(row: RunnerRow, agentConcurrency: number | null) {
+		if (row.version && compareVersions(row.version, MIN_CONCURRENCY_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This runner (${row.version}) is too old to take this setting. Update it to ${MIN_CONCURRENCY_VERSION} or later first.`);
+		await db.update(runner).set({ agentConcurrency }).where(eq(runner.id, row.id));
+		if (links.isOnline(row.id)) await links.call(row.id, "runner.setConcurrency", { agentConcurrency }, { timeoutMs: 15_000 }).catch((err) => console.error(JSON.stringify({ tag: "runner_concurrency_failed", runnerId: row.id, error: String(err) })));
 	}
 
 	v1.openapi(list, async (c) => {
@@ -359,10 +375,11 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(meUpdate, async (c) => {
 		const { row, me } = await myRunner(c, c.req.valid("param").id);
-		const { othersCanEdit } = c.req.valid("json");
-		await db.update(runner).set({ othersCanEdit }).where(eq(runner.id, row.id));
+		const { othersCanEdit, agentConcurrency } = c.req.valid("json");
+		if (agentConcurrency !== undefined) await setConcurrency(row, agentConcurrency);
+		if (othersCanEdit !== undefined) await db.update(runner).set({ othersCanEdit }).where(eq(runner.id, row.id));
 		// Open editors follow: everyone's role on what this runner hosts just changed.
-		if (othersCanEdit !== row.othersCanEdit) {
+		if (othersCanEdit !== undefined && othersCanEdit !== row.othersCanEdit) {
 			for (const ws of await db.select({ id: workspace.id }).from(workspace).where(eq(workspace.runnerId, row.id))) deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, access: true });
 		}
 		return c.json(await fresh(row.id, me), 200);
@@ -402,6 +419,23 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const { row, me } = await myRunner(c, c.req.valid("param").id);
 		await checkDirect(row);
 		return c.json(await fresh(row.id, me), 200);
+	});
+
+	v1.openapi(patchOrg, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const row = await orgRunner(c, orgRef, id);
+		await setConcurrency(row, c.req.valid("json").agentConcurrency);
+		return c.json(await fresh(row.id), 200);
+	});
+
+	v1.openapi(patchAny, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const [row] = await db.select().from(runner).where(eq(runner.id, c.req.valid("param").id));
+		if (!row) throw new RequestError(404, "runner_not_found");
+		const { agentConcurrency } = c.req.valid("json");
+		await setConcurrency(row, agentConcurrency);
+		await audit(deps, c, { actorId: auth.user.id, action: "runner.concurrency", targetKind: "runner", targetId: row.id, payload: { agentConcurrency } });
+		return c.json(await fresh(row.id), 200);
 	});
 
 	v1.openapi(updateOrg, async (c) => {
