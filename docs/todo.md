@@ -373,6 +373,10 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 - [x] 173. A project's read-only checkouts show in the sidebar's Files section (marked **read-only** instead of a branch) and in the Files tab's **Which files** menu, where they open read-only; deleting rows there is refused with a pointer to **Make writable** (`FileState.isReadOnlyCheckout`, `READ_ONLY_CHECKOUT`). Before, a read-only checkout showed nowhere: the project's own tree leaves out nested checkouts and only worktrees were listed as roots.
 - [x] 174. Hand-made checkouts are adopted without waiting for something to refresh the project: opening it by name (`GET …/containers/by-slug/{slug}`, what the project page loads) refreshes it as `GET /containers/{id}` does, and a runner connecting refreshes every open project of its workspaces. A runner too old to scan logs `worktree_scan_unsupported` once instead of failing silently. Test: `apps/runner/src/agents.test.ts` ("a read-only checkout an agent put on a branch by hand…")
 
+## Phase 64 — Extracted files open rendered
+
+- [x] 175. An extracted Markdown file opens rendered and an extracted JSON file as a tree, with **View** / **Raw** tabs in the top right of the code block (`ViewSwitch`, `FileBlock`'s `preview` / `view` / `onview`). The choice is stored on the block (`CodeBlock.view`, absent = the rendered view), one undo step; a viewer's choice stays in their tab (`CanvasState.codeView` / `setCodeView`). Markdown goes through the chat's sanitising renderer, the lines of an excerpt as well as a whole file; JSON (`.json`, `.webmanifest`, `.ipynb`) is a tree only for a whole file that parses and was read whole, else it stays text. `JsonTree`: nodes fold, Expand all, Collapse all, a filter over keys and values, 100 children per node before "Show more". `fileCache` keeps the file's text beside its highlighted lines. Journey: `e2e/code.test.ts` ("an extracted Markdown file opens rendered…"; the seeded `package.json` has a nested object for it)
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |

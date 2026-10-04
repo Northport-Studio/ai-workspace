@@ -1,0 +1,49 @@
+<script lang="ts" module>
+	/** A file shown rendered (Markdown as a page, JSON as a tree) or as its text. */
+	export type FileView = "preview" | "raw";
+
+	const VIEWS: { id: FileView; label: string }[] = [
+		{ id: "preview", label: "View" },
+		{ id: "raw", label: "Raw" },
+	];
+</script>
+
+<script lang="ts">
+	import { cx } from "../cx.ts";
+
+	interface Props {
+		view: FileView;
+		onchange: (view: FileView) => void;
+		class?: string;
+	}
+
+	let { view, onchange, class: klass = "" }: Props = $props();
+
+	let group = $state<HTMLDivElement>();
+
+	function keydown(event: KeyboardEvent) {
+		if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const next = view === "preview" ? "raw" : "preview";
+		onchange(next);
+		group?.querySelector<HTMLButtonElement>(`[data-view="${next}"]`)?.focus();
+	}
+</script>
+
+<!-- The tabs in the top right of a file: small, they share a row with its path. -->
+<div bind:this={group} role="radiogroup" aria-label="How the file is shown" tabindex="-1" data-nodrag class={cx("flex flex-none gap-[1px] rounded-[6px] bg-hover-2 p-[2px] leading-[normal]", klass)} onkeydown={keydown}>
+	{#each VIEWS as item (item.id)}
+		<button
+			type="button"
+			role="radio"
+			aria-checked={view === item.id}
+			tabindex={view === item.id ? 0 : -1}
+			data-view={item.id}
+			class={cx("rounded-[4px] border-none px-[7px] py-[1px] text-[10.5px]", view === item.id ? "bg-surface text-fg shadow-sm" : "bg-transparent text-fg-4 hover:text-fg")}
+			onclick={() => onchange(item.id)}
+		>
+			{item.label}
+		</button>
+	{/each}
+</div>
