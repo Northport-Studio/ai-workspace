@@ -74,7 +74,7 @@
 			: platform === "windows"
 				? "Paste into PowerShell on the machine, with Docker Desktop running. Windows support is experimental."
 				: platform === "compose"
-					? "For Coolify, Portainer or plain docker compose on a Linux host: deploy the compose file below and set these two variables. Workspaces still get one container each."
+					? "For Coolify, Portainer or plain docker compose on a Linux host: deploy the compose file below and set these two variables. Workspaces still get one container each. A second runner on the same server (another organization) also needs its own RUNNER_DATA_DIR, e.g. /var/lib/yard-2."
 					: "On a machine that already has the yard CLI. Add --service to keep it running in the background.",
 	);
 	const latest = $derived(runners.releases?.latest ?? null);

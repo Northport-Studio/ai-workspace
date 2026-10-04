@@ -6,7 +6,7 @@ import { ensureBoxImage, looksRemote } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { directToolsDir, isRoot, loadConfig, type RunnerConfig } from "./config.ts";
 import { hostExec } from "./exec.ts";
-import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
+import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, heldByOtherRunner, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { hosterCommand } from "./cli/hoster.ts";
@@ -315,9 +315,19 @@ async function waitFor(check: () => boolean | Promise<boolean>, ms: number): Pro
 	}
 }
 
-/** Waits until no other runner holds this data directory, saying once that it does (`runner_waiting`). */
-async function waitForOtherRunner(dataDir: string, holder: number): Promise<void> {
-	log.warn("runner_waiting", { pid: holder, note: "another runner is running from this data directory (two would take turns on the link); this one starts when it stops" });
+/** What to do when a different runner (another token, say another organization's) holds this data directory. */
+const sharedDataDirFix = (dataDir: string) =>
+	`a different runner (another token) uses ${dataDir}, and two runners cannot share a data directory. Give each runner on this machine its own: set RUNNER_DATA_DIR (in the compose file it is also the host path), e.g. RUNNER_DATA_DIR=${dataDir}-2`;
+
+/** Says once that this runner waits for the one holding the data directory (`runner_waiting`), or that it is another runner's (`data_dir_taken`). */
+function logWaiting(dataDir: string, holder: number, token: string | null): void {
+	if (heldByOtherRunner(dataDir, token)) log.error("data_dir_taken", { pid: holder, note: `${sharedDataDirFix(dataDir)}. This one waits until that one stops.` });
+	else log.warn("runner_waiting", { pid: holder, note: "another runner is running from this data directory (two would take turns on the link); this one starts when it stops" });
+}
+
+/** Waits until no other runner holds this data directory, saying once that it does. */
+async function waitForOtherRunner(dataDir: string, holder: number, token: string | null): Promise<void> {
+	logWaiting(dataDir, holder, token);
 	while (otherInstance(dataDir) !== null) await pause(LOCK_RETRY_MS);
 }
 
@@ -348,7 +358,8 @@ async function holderKind(dataDir: string, holder: number): Promise<ServiceManag
 const linkLine = (status: RuntimeStatus) => (status.connected ? `connected to ${status.apiUrl} as ${status.runnerId} (since ${status.changedAt})` : `not connected to ${status.apiUrl ?? "the API"} since ${status.changedAt}; it keeps trying`);
 
 /** What `start` and `up` say instead of starting a second runner. */
-function alreadyRunning(holder: number, service: ServiceManager | null, status: RuntimeStatus | null): void {
+function alreadyRunning(holder: number, service: ServiceManager | null, status: RuntimeStatus | null, shared?: { dataDir: string; token: string | null }): void {
+	if (shared && heldByOtherRunner(shared.dataDir, shared.token)) say(`Not starting: ${sharedDataDirFix(shared.dataDir)}.`);
 	say(`A runner is already running on this data directory (pid ${holder}, ${service ? `the background service, ${service}` : "started in a terminal"}). Not starting a second one.`);
 	if (status) say(`  link:    ${linkLine(status)}`);
 	if (service) {
@@ -377,19 +388,19 @@ async function start(config: RunnerConfig): Promise<number> {
 		return configExit();
 	}
 	redact(config.token);
-	let holder = acquireInstanceLock(config.dataDir);
+	let holder = acquireInstanceLock(config.dataDir, config.token);
 	if (holder !== null && waitsForLock()) {
 		// Started by launchd/systemd while a runner in a terminal holds this machine, or as a container's pid 1 while another
 		// container (the one a redeploy replaces) still holds the data directory. Exiting would only have the service manager
 		// or Docker start this again every few seconds; waiting means this one takes over once that one stops.
-		log.warn("runner_waiting", { pid: holder, note: "another runner is running from this data directory (two would take turns on the link); this one starts when it stops" });
+		logWaiting(config.dataDir, holder, config.token);
 		while (holder !== null) {
 			await pause(LOCK_RETRY_MS);
-			holder = acquireInstanceLock(config.dataDir);
+			holder = acquireInstanceLock(config.dataDir, config.token);
 		}
 	} else if (holder !== null) {
 		// Two runners on one token take turns on the link, and neither stays reachable.
-		alreadyRunning(holder, await holderKind(config.dataDir, holder), readRuntimeStatus(config.dataDir));
+		alreadyRunning(holder, await holderKind(config.dataDir, holder), readRuntimeStatus(config.dataDir), { dataDir: config.dataDir, token: config.token });
 		return 0;
 	}
 	process.on("exit", () => {
@@ -397,7 +408,8 @@ async function start(config: RunnerConfig): Promise<number> {
 		releaseInstanceLock(config.dataDir);
 	});
 	// What runners in other containers read as "alive" (see `LOCK_FRESH_MS`).
-	setInterval(() => heartbeatInstanceLock(config.dataDir), 10_000).unref();
+	// The token as it is now: a rotation over the link changes `config.token`, and the lock follows.
+	setInterval(() => heartbeatInstanceLock(config.dataDir, config.token), 10_000).unref();
 	const runtime: RuntimeStatus = { pid: process.pid, startedAt: new Date().toISOString(), version: RUNNER_VERSION, service: by, apiUrl: config.apiUrl, connected: false, runnerId: null, changedAt: new Date().toISOString() };
 	writeRuntimeStatus(config.dataDir, runtime);
 	const runner = new Runner(config);
@@ -882,8 +894,9 @@ async function main(): Promise<number> {
 			if (holder !== null && !has("service") && waitsForLock()) {
 				// A container's pid 1 (a redeploy starting the new container before the old one stops) or a service: refusing means
 				// exiting, and Docker or the service manager would start this again in a loop. Wait, then go on as on a free machine.
-				say(`another runner (pid ${holder}) still uses this data directory: waiting for it to stop…`);
-				await waitForOtherRunner(before.dataDir, holder);
+				const token = arg("token") ?? before.token;
+				say(heldByOtherRunner(before.dataDir, token) ? `${sharedDataDirFix(before.dataDir)}. Waiting for it to stop…` : `another runner (pid ${holder}) still uses this data directory: waiting for it to stop…`);
+				await waitForOtherRunner(before.dataDir, holder, token);
 				holder = null;
 			}
 			/** Set when the background service was stopped here to move it to new settings; it is started again if those fail. */
@@ -892,7 +905,7 @@ async function main(): Promise<number> {
 			if (holder !== null) {
 				const kind = await holderKind(before.dataDir, holder);
 				if (!has("service") || !kind) {
-					alreadyRunning(holder, kind, readRuntimeStatus(before.dataDir));
+					alreadyRunning(holder, kind, readRuntimeStatus(before.dataDir), { dataDir: before.dataDir, token: arg("token") ?? before.token });
 					if (changes) say(kind ? "The --api/--token given were not used. To move the service to them: yard runner up --token <token> [--api <url>] --service" : "The --api/--token given were not used: stop that runner first, then run this again.");
 					else if (has("service")) say("To run it as the background service instead, stop it first, then run this again.");
 					return 0;
