@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -101,7 +101,7 @@ Windows support is experimental.
 ### A machine that already has yard
 
 ```sh
-yard runner up --api https://api.useyard.app --token <token> --service
+yard runner up --token <token> --service
 ```
 
 ## yard runner up
@@ -111,7 +111,8 @@ it again at any time: it only does what is still missing.
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` and `--token <token>` | Connect the runner with this token. Give both or neither; without them, the saved ones are used. |
+| `--token <token>` | Connect the runner with this token. Without it, the saved one is used. |
+| `--api <url>` | With `--token`: the API to connect to, for a self-hosted Yard. Default: `https://api.useyard.app`. |
 | `--service` | Install and start the background service instead of running in this terminal. |
 | `--mode docker` or `--mode direct` | How workspaces run. Asked the first time when not given; saved for later. |
 | `--yes` | With `--mode direct`: skip the confirmation. |
