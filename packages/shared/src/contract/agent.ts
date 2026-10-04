@@ -152,6 +152,23 @@ export const Feedback = z
 export const ChatContextRef = z.object({ id: z.string(), type: z.string(), title: z.string() });
 export type ChatContextRef = z.infer<typeof ChatContextRef>;
 
+/** Something that happened to a project's branch, shown as a line in its chats. */
+export const ChatGitEvent = z
+	.object({
+		kind: z.enum(["pushed", "pr_opened", "pr_merged", "pr_closed", "pr_reopened", "pr_conflicting"]),
+		repo: z.string(),
+		branch: z.string(),
+		base: z.string().optional(),
+		commits: z.number().int().optional(),
+		number: z.number().int().optional(),
+		url: z.string().optional(),
+		/** A Yard name, or a GitHub login when `onGitHub`. Null: not known (an agent's or a terminal's push). */
+		by: z.string().nullable(),
+		onGitHub: z.boolean(),
+	})
+	.meta({ id: "ChatGitEvent" });
+export type ChatGitEvent = z.infer<typeof ChatGitEvent>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -175,6 +192,8 @@ export const ChatMessage = z
 		error: z.object({ message: z.string(), auth: z.boolean() }).nullable(),
 		cancelled: z.boolean(),
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
+		/** System lines about the project's branches. */
+		git: ChatGitEvent.nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "ChatMessage" });

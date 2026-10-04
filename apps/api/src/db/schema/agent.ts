@@ -1,5 +1,5 @@
 import type { ChatAction } from "@yard/shared/contract";
-import type { AgentTodo, ChatActivity, ChatContextRef } from "@yard/shared/contract";
+import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
@@ -181,6 +181,8 @@ export interface ChatMessageMeta {
 	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };
 	/** What kind of turn produced or was asked for by this message. */
 	mode?: TurnMode;
+	/** A system line about the project's branches: a push, a pull request opened, merged or closed. */
+	git?: ChatGitEvent;
 }
 
 export type TurnMode = "chat" | "spec-draft" | "implement";

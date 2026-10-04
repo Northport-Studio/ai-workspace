@@ -24534,6 +24534,7 @@ export interface components {
                 provider: "claude" | "codex" | "cursor" | "fake";
                 model: string | null;
             } | null;
+            git: components["schemas"]["ChatGitEvent"];
             createdAt: string;
         };
         ChatActivity: {
@@ -24547,6 +24548,18 @@ export interface components {
             input?: string;
             output?: string;
         };
+        ChatGitEvent: {
+            /** @enum {string} */
+            kind: "pushed" | "pr_opened" | "pr_merged" | "pr_closed" | "pr_reopened" | "pr_conflicting";
+            repo: string;
+            branch: string;
+            base?: string;
+            commits?: number;
+            number?: number;
+            url?: string;
+            by: string | null;
+            onGitHub: boolean;
+        } | null;
         ChatQueueItem: {
             id: string;
             chatId: string;

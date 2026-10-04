@@ -255,7 +255,7 @@ ${QUESTIONS}`);
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
 	} else {
-		if (input.context.empty && !input.history.length) parts.push(FIRST);
+		if (input.context.empty && !input.history.some((h) => h.who !== "Yard")) parts.push(FIRST);
 		parts.push(`# What to do now\n\nAnswer the message below, using the listed context.\n\n${QUESTIONS}`);
 	}
 	if (context) parts.push(context);

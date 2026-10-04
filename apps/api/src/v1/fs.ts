@@ -198,9 +198,12 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	}
 
 	v1.openapi(push, async (c) => {
-		const { scope, runnerId, root } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
+		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
 		const actor = await githubUsers.actor(scope.auth.user);
-		return c.json(await links.call(runnerId, "git.push", { root, auth: { token: actor.token } }, { timeoutMs: 10 * 60_000 }), 200);
+		const pushed = await links.call(runnerId, "git.push", { root, auth: { token: actor.token } }, { timeoutMs: 10 * 60_000 });
+		// The project's chats say who pushed.
+		await deps.containers.afterWorktreePush(scope.workspace.id, root.container!, repoRow.id, scope.auth.user.name).catch(() => {});
+		return c.json(pushed, 200);
 	});
 
 	/**
@@ -268,7 +271,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		if (!st.branch) throw new RequestError(409, "detached_head", "This worktree is not on a branch.");
 		const body = c.req.valid("json");
 		const pr = await openPull(env, actor.token, { fullName: repoRow.fullName, branch: st.branch, base: repoRow.defaultBranch, title: body.title, body: body.body });
-		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, pr);
+		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, pr, { name: scope.auth.user.name, onGitHub: false });
 		return c.json(pr, 200);
 	});
 
@@ -286,7 +289,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 			throw new RequestError(409, "pr_checking", `GitHub is still checking whether ${repoRow.slug} #${found.number} can be merged. Try again in a moment.`);
 		}
 		await mergePull(env, actor.token, repoRow.fullName, found.number, c.req.valid("json").method);
-		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, state: "merged" });
+		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, state: "merged" }, { name: scope.auth.user.name, onGitHub: false });
 		return c.json({ ...found, state: "merged" as const }, 200);
 	});
 }

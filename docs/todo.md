@@ -383,6 +383,10 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 
 - [x] 178. Activity notifications (a project needs input, is done or stopped with an error, comment mentions and answers, file conflicts) are in-app and live only, no longer emailed. `notify()` (`apps/api/src/lib/notify.ts`) emails only when called with `email: true`, which only the runner device-change notice does. Sign-up codes, invites and the admin test email still go by email. Test: `apps/runner/src/agents.test.ts` (no `notify` email after a finished project).
 
+## Phase 66 — Git events in a project's chat
+
+- [x] 179. A project's chat records what happens to its branches, as in Eye of Horus: a push (commits, who), a pull request opened, merged, closed or reopened, and one that now conflicts. Stored as `system` messages with `meta.git` (`ChatGitEvent` in the contract, `ChatMessage.git`; text from `gitEventText` in `packages/shared/src/chat/git-event.ts`), posted by `ChatEngine.postGitEvent` in every open chat of the project with messages. Pushes come from the stats delta in `Containers.refresh` (Yard's own pushes name the person; an agent's or a terminal's are unattributed); pull request lines from `Containers.setPr`, which every pull request write goes through and which speaks only when the stored row changed (row lock), so the Done bar, the Git card, `GET /git/pr`, the webhook and the sweep say a merge once. The agent's history includes these lines as "Yard". Web: `ChatMessage` log lines take a link (`href`, `linkLabel`), coloured by `gitTone`. Test: `apps/runner/src/agents.test.ts` ("Done: push, open pull requests…": exactly one line each for push, open and merge)
+
 ## Feature parity with the product summary
 
 | Feature | Step | Status |

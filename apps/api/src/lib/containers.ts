@@ -1,7 +1,7 @@
 import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, type AgentActivity } from "@yard/shared/chat";
-import type { AgentChoice, ChatActivity, Container, ContainerStatus, ContainerStatusEvent, FileConflict } from "@yard/shared/contract";
+import type { AgentChoice, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
@@ -53,6 +53,8 @@ export class Containers {
 	private prSweep: ReturnType<typeof setInterval> | null = null;
 	/** What each running agent is doing right now. Live only: gone when the turn ends, never stored. */
 	private readonly activity = new Map<string, { now: AgentActivity; sentAt: number; timer: ReturnType<typeof setTimeout> | null }>();
+	/** Who pushed a project's branch from Yard just now (`<container>:<repo>`), so the push line the next measure finds names them. */
+	private readonly pushers = new Map<string, { name: string; at: number }>();
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -548,16 +550,28 @@ export class Containers {
 		const status = await links.call(ws.runnerId, "container.status", { workspaceId: ws.id, slug: row.slug, repos: rows.filter((r) => r.link.mode === "worktree").map((r) => ({ slug: r.repo.slug, base: r.link.base })) }, { timeoutMs: 60_000 });
 		let additions = 0;
 		let deletions = 0;
+		const pushes: ChatGitEvent[] = [];
 		for (const s of status.repos) {
 			const match = rows.find((r) => r.repo.slug === s.slug);
 			if (!match) continue;
 			additions += s.additions;
 			deletions += s.deletions;
+			// Everything on GitHub now that was not before: a push, from here, by the agent or in a terminal. Nothing is
+			// said on the first measure (nothing to compare with).
+			const old = match.link.stats;
+			if (old && !old.removed && s.pushed && s.unpushed === 0 && s.commits > 0 && (!old.pushed || old.unpushed > 0)) {
+				const key = `${row.id}:${match.repo.id}`;
+				const hint = this.pushers.get(key);
+				this.pushers.delete(key);
+				const by = hint && Date.now() - hint.at < 2 * 60_000 ? hint.name : null;
+				pushes.push({ kind: "pushed", repo: match.repo.slug, branch: match.link.branch, commits: old.pushed ? old.unpushed : s.commits, by, onGitHub: false });
+			}
 			await db
 				.update(containerRepo)
 				.set({ stats: { additions: s.additions, deletions: s.deletions, commits: s.commits, dirty: s.dirty, pushed: s.pushed, unpushed: s.unpushed, aheadBase: s.aheadBase, behindBase: s.behindBase, upstreamBehind: s.upstreamBehind, operation: s.operation, conflicted: s.conflicted.slice(0, 200) } })
 				.where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, match.repo.id)));
 		}
+		for (const event of pushes) await this.gitEvent(row, event);
 		const criteria = countCriteria(await rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
 		// What the git actions show (behind the base, a merge half done) has no column of its own to compare: the stored measure is.
 		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
@@ -709,6 +723,7 @@ export class Containers {
 		const fresh = await this.refresh(row);
 		for (const { link, repo: r } of await this.repoRows(row.id)) {
 			if (link.mode !== "worktree" || !link.stats || link.stats.commits === 0 || (link.stats.pushed && link.stats.unpushed === 0)) continue;
+			this.notePush(row.id, r.id, actor.name);
 			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token } }, { timeoutMs: 10 * 60_000 });
 			// GitHub looks at the pull request again after a push: what was known about merging it is not true any more.
 			if (link.prState === "open") await this.deps.db.update(containerRepo).set({ prMergeable: "unknown" }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
@@ -731,7 +746,7 @@ export class Containers {
 			const log = await links.call(runnerId, "git.log", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, limit: 50, range: `${link.base}..HEAD` });
 			const body = input.body ?? [spec.trim().slice(0, 12_000), log.commits.length ? `## Commits\n\n${log.commits.map((c) => `- ${c.message.split("\n")[0]}`).join("\n")}` : ""].filter(Boolean).join("\n\n");
 			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base: link.base.replace(/^origin\//, "") || r.defaultBranch, title: input.title ?? row.title, body });
-			await db.update(containerRepo).set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+			await this.setPr(row, r, link, pr, { name: actor.name, onGitHub: false });
 			opened++;
 		}
 		if (!opened) throw new RequestError(409, "nothing_to_open", "There is no pushed branch without a pull request. Push the changes first.");
@@ -749,7 +764,7 @@ export class Containers {
 		const states: { slug: string; number: number; base: string; mergeable: Mergeable }[] = [];
 		for (const { link, repo: r } of open) {
 			const mergeable = await pullMergeable(env, token, r.fullName, link.prNumber!);
-			if (mergeable !== link.prMergeable) await db.update(containerRepo).set({ prMergeable: mergeable }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+			if (mergeable !== link.prMergeable) await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "open", mergeable }, { name: actor.name, onGitHub: false });
 			states.push({ slug: r.slug, number: link.prNumber!, base: link.base.replace(/^origin\//, ""), mergeable });
 		}
 		const conflicting = states.filter((s) => s.mergeable === "conflicting");
@@ -763,7 +778,7 @@ export class Containers {
 		let merged = 0;
 		for (const { link, repo: r } of open) {
 			await mergePull(env, token, r.fullName, link.prNumber!, method);
-			await db.update(containerRepo).set({ prState: "merged" }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+			await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "merged" }, { name: actor.name, onGitHub: false });
 			merged++;
 		}
 		if (!merged) throw new RequestError(409, "nothing_to_merge", "There is no open pull request to merge.");
@@ -773,16 +788,67 @@ export class Containers {
 		return next!;
 	}
 
-	/** Records a pull request opened or merged outside the Done bar (from a worktree's own Git card). */
-	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable }): Promise<void> {
+	/**
+	 * Records a pull request opened or merged outside the Done bar (from a worktree's own Git card, or GitHub's
+	 * webhook). `by` is who did it, when that is known.
+	 */
+	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable }, by: { name: string | null; onGitHub: boolean } = { name: null, onGitHub: true }): Promise<void> {
 		const row = await this.bySlug(workspaceId, slug);
 		if (!row) return;
-		await this.deps.db
-			.update(containerRepo)
-			.set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state, ...(pr.mergeable ? { prMergeable: pr.mergeable } : {}) })
-			.where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, repoId)));
+		const found = (await this.repoRows(row.id)).find((r) => r.repo.id === repoId);
+		if (!found) return;
+		await this.setPr(row, found.repo, found.link, pr, by);
 		if (pr.state === "merged") await this.cleanupWorktrees(row, "merged");
 		this.announce(row);
+	}
+
+	/**
+	 * Stores what is known about a branch's pull request, and says in the project's chats what changed: opened,
+	 * merged, closed, reopened, or now in conflict. Only a change of the stored row is said, so the same merge noticed
+	 * from a button, the webhook and the sweep is one line.
+	 */
+	private async setPr(row: ContainerRow, r: { id: string; slug: string }, link: { branch: string; base: string }, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable | null }, by: { name: string | null; onGitHub: boolean }): Promise<void> {
+		const where = and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id));
+		const before = await this.deps.db.transaction(async (tx) => {
+			const [old] = await tx.select({ prNumber: containerRepo.prNumber, prState: containerRepo.prState, prMergeable: containerRepo.prMergeable }).from(containerRepo).where(where).for("update");
+			if (!old) return null;
+			await tx
+				.update(containerRepo)
+				.set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state, ...(pr.mergeable !== undefined ? { prMergeable: pr.mergeable } : {}) })
+				.where(where);
+			return old;
+		});
+		if (!before) return;
+		const base = link.base.replace(/^origin\//, "");
+		const event = (kind: ChatGitEvent["kind"]): ChatGitEvent => ({ kind, repo: r.slug, branch: link.branch, base, number: pr.number, url: pr.url || undefined, by: by.name, onGitHub: by.onGitHub });
+		const samePr = before.prNumber === pr.number;
+		if (!samePr || !before.prState) {
+			if (pr.state === "open") await this.gitEvent(row, event("pr_opened"));
+			else if (pr.state === "merged") await this.gitEvent(row, event("pr_merged"));
+		} else if (before.prState !== pr.state) {
+			const kind = pr.state === "merged" ? "pr_merged" : pr.state === "closed" ? "pr_closed" : "pr_reopened";
+			await this.gitEvent(row, event(kind));
+		}
+		// Conflicts are noticed, not done by anyone.
+		if (pr.state === "open" && pr.mergeable === "conflicting" && (!samePr || before.prMergeable !== "conflicting")) await this.gitEvent(row, { ...event("pr_conflicting"), by: null, onGitHub: false });
+	}
+
+	/** A line in the project's chats. Never fails what it reports on. */
+	private async gitEvent(row: ContainerRow, event: ChatGitEvent): Promise<void> {
+		await this.deps.chats.postGitEvent(row.workspaceId, row.id, event).catch((err) => console.warn(JSON.stringify({ tag: "git_event_failed", containerId: row.id, kind: event.kind, error: String(err) })));
+	}
+
+	/** Someone is pushing this branch from Yard: the push line names them. */
+	private notePush(containerId: string, repoId: string, name: string): void {
+		this.pushers.set(`${containerId}:${repoId}`, { name, at: Date.now() });
+	}
+
+	/** A worktree's own Git card pushed: measured now, so the push is said in the chats with who did it. */
+	async afterWorktreePush(workspaceId: string, slug: string, repoId: string, actorName: string): Promise<void> {
+		const row = await this.bySlug(workspaceId, slug);
+		if (!row) return;
+		this.notePush(row.id, repoId, actorName);
+		await this.refresh(row).catch(() => {});
 	}
 
 	/** Looks pull requests up again on GitHub (someone may have merged or closed one there). */
@@ -799,7 +865,7 @@ export class Containers {
 			// by GitHub still computing it (`unknown` is shown as "Checking…" and asked again), a push waits once.
 			const mergeable = pr.state === "open" ? await pullMergeable(env, token, r.fullName, pr.number, options.retryMs ?? 0).catch(() => link.prMergeable ?? ("unknown" as const)) : null;
 			if (pr.state === link.prState && pr.number === link.prNumber && mergeable === link.prMergeable) continue;
-			await db.update(containerRepo).set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state, prMergeable: mergeable }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+			await this.setPr(row, r, link, { ...pr, mergeable }, { name: null, onGitHub: true });
 			mergedNow ||= pr.state === "merged";
 		}
 		// Merged on GitHub itself: the same clean-up as merging from here.
@@ -1027,7 +1093,7 @@ export class Containers {
 		// webhook where the app is installed, and by looking now and then otherwise.
 		this.deps.githubWebhook.push(async (event, payload) => {
 			if (event !== "pull_request") return;
-			const p = payload as { pull_request?: { number: number; html_url: string; state: string; merged?: boolean; head?: { ref?: string } }; repository?: { full_name?: string } };
+			const p = payload as { pull_request?: { number: number; html_url: string; state: string; merged?: boolean; head?: { ref?: string } }; repository?: { full_name?: string }; sender?: { login?: string } };
 			const pr = p.pull_request;
 			if (!pr?.head?.ref || !p.repository?.full_name) return;
 			const matches = await db
@@ -1037,7 +1103,7 @@ export class Containers {
 				.innerJoin(container, eq(container.id, containerRepo.containerId))
 				.where(and(eq(repo.fullName, p.repository.full_name), eq(containerRepo.branch, pr.head.ref), eq(containerRepo.mode, "worktree"), isNull(container.deletedAt)));
 			const state = pr.merged ? "merged" : pr.state === "open" ? "open" : "closed";
-			for (const { c, repoId } of matches) await this.recordPr(c.workspaceId, c.slug, repoId, { number: pr.number, url: pr.html_url, state }).catch(() => {});
+			for (const { c, repoId } of matches) await this.recordPr(c.workspaceId, c.slug, repoId, { number: pr.number, url: pr.html_url, state }, { name: p.sender?.login ?? null, onGitHub: true }).catch(() => {});
 		});
 		if (this.deps.env.NODE_ENV !== "test") {
 			this.prSweep = setInterval(() => void this.sweepPrs().catch(() => {}), 10 * 60_000);

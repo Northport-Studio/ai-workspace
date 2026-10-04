@@ -4,7 +4,7 @@
 	import { Banner, Button, ChatActivity, ChatMessage, FilePeek, QuestionsCard, Spinner } from "@yard/shared/ui";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto } from "./chat.svelte.ts";
-	import { activitySummary, clockTime, fileName } from "./feed.ts";
+	import { activitySummary, clockTime, fileName, gitTone } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
 	import { previewKind } from "#lib/files/preview-kind.ts";
 
@@ -201,7 +201,16 @@
 						<ChatMessage role="log" time={clockTime(message.createdAt)} text="attached: {message.attachments.map(fileName).join(', ')}" />
 					{/if}
 				{:else if message.role === "system"}
-					<div data-chat-message="system"><ChatMessage role="log" time={clockTime(message.createdAt)} text={message.text} /></div>
+					<div data-chat-message="system" data-chat-git={message.git?.kind}>
+						<ChatMessage
+							role="log"
+							time={clockTime(message.createdAt)}
+							text={message.text}
+							tone={message.git ? gitTone(message.git.kind) : "muted"}
+							href={message.git?.url}
+							linkLabel={message.git?.number ? `#${message.git.number}` : undefined}
+						/>
+					</div>
 				{:else}
 					{#if stripChatActions(stripChatQuestions(message.text))}
 						<div data-chat-message="agent"><AgentReply text={message.text} {fileHref} {fileSrc} /></div>

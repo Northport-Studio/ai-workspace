@@ -139,6 +139,18 @@ in the workspace open in [Files](files.md), at the line when one is given.
 If your agent account was signed out, the reply says so with **Sign in
 again**.
 
+## Pushes and pull requests in the chat
+
+A project's chat records what happens to its branches, as short lines
+between the messages: a push (with how many commits and who pushed), a pull
+request opened, merged, closed or reopened, and a pull request that now
+conflicts with its base. The pull request number opens it on GitHub. It
+does not matter where it happened: the Done bar, a worktree's Git card, the
+agent or a terminal pushing, or someone merging on GitHub. Each change is
+recorded once. The line goes into every open chat of the project that has
+messages, and the agent reads these lines too, so it knows a pull request
+was already merged.
+
 ## Questions and action cards
 
 When an agent cannot continue without you, it ends with questions. They
