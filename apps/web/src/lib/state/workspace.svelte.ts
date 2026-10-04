@@ -228,7 +228,7 @@ export class WorkspaceSession {
 		this.containerState?.clearError();
 		this.closeRequest = { id: containerId, slug, title: this.containerState?.byId(containerId)?.title ?? slug };
 	};
-	/** A project was just closed from this tab: whoever had it open is back on the workspace canvas. */
+	/** A project was just closed from this tab: whoever had it open is back on the workspace canvas (the terminal panel shows that view's terminals). */
 	containerClosed(slug: string, toast: string): void {
 		if (this.view === slug) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
 		this.toast(toast);
@@ -878,6 +878,7 @@ export class WorkspaceSession {
 		// The branch a repository is read at is chosen on the workspace canvas; a project works in worktrees of its own.
 		loadBranches: container ? undefined : (id) => session.#repos().loadBranches(id),
 		setBranch: container ? undefined : (id, branch) => session.#repos().setBranch(id, branch),
+		setRepoReadOnly: container ? undefined : (id, readOnly) => session.#repos().setReadOnly(id, readOnly),
 		selectionChanged: (blocks) => session.setSelection(blocks),
 		attach: (canvas) => session.files.attach(container, canvas),
 		fileDragType: FILE_DRAG_TYPE,

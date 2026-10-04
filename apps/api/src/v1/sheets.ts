@@ -15,7 +15,7 @@ const WsParam = z.object({ ws: z.string() });
 const IdParam = z.object({ id: z.string() });
 
 /** Runners from this version on keep sheets (`DocRef.sheet`, `doc.archive`). An older one would open the workspace canvas instead. */
-export const MIN_SHEETS_VERSION = "0.10.0";
+export const MIN_SHEETS_VERSION = "0.11.0";
 const MAX_SHEETS = 50;
 
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/sheets", tags, summary: "The sheets of the workspace canvas the caller may open, the first one first", request: { params: WsParam }, responses: { 200: jsonRes(SheetList), ...errorResponses } });

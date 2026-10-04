@@ -21,6 +21,9 @@ covers:
   - apps/web/src/routes/**/git/+page.svelte
   - apps/web/src/lib/state/github.svelte.ts
   - packages/shared/ui/canvas/RepoBlock.svelte
+  - packages/shared/ui/container/WorktreeChecklist.svelte
+  - apps/web/src/lib/settings/logo.svelte.ts
+  - apps/api/src/lib/workspace-logo.ts
   - packages/shared/ui/canvas/RepoPicker.svelte
   - packages/shared/ui/canvas/BranchPicker.svelte
   - packages/shared/ui/container/GitCard.svelte
@@ -78,6 +81,37 @@ workspace reads that one from now on: the block's files, its code excerpts
 and the explorer all follow, and new projects start from it and open their
 pull requests against it. It cannot be changed while the canvas is
 read-only.
+
+## Read-only repositories
+
+A repository that is only there for reference (a design system, another
+team's service, a spec repository) can be marked read-only in a workspace:
+**Mark as read-only** in its block's **…** menu. A lock and "read-only"
+show on the block. From then on:
+
+- New projects only read it. The **Create spec** dialog shows it as
+  read-only and cannot switch it to a worktree, and repositories the
+  context names are checked out read-only.
+- No worktree of it is made: adding one from a project (or `yard worktree
+  add` in a box) is refused, and a checkout an agent makes by hand is not
+  adopted.
+- Nothing is written to or pushed from a worktree of it made before it was
+  marked, and automatic pushes and pull requests skip it.
+- Agents are told it is a reference that must not be changed.
+
+**Allow edits** in the same menu undoes it. Fetching still works.
+
+## Workspace logo
+
+A workspace shows a small logo next to its name in the header, the
+workspace switcher and the list of workspaces; without one it shows its
+initials. When the first repository is added, the picture of its owner on
+GitHub becomes the logo. Change it under **Settings → General → Logo**:
+**From GitHub** takes it from one of the workspace's repositories,
+**Upload…** takes a picture from your computer, and **Remove** goes back to
+the initials. A picture in Files becomes the logo with **Use as workspace
+logo** in its menu. Pictures are cropped to a square and made small in the
+browser before they are saved.
 
 ## Browsing and highlighting
 

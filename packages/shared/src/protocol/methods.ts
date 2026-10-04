@@ -95,7 +95,7 @@ const SheetRef = z.string().regex(/^sht_[0-9a-z]{26}$/);
 
 /**
  * A canvas document: the workspace's (its first sheet), another sheet of the workspace canvas (`sheet`), or one
- * container's. A runner older than 0.10.0 does not know `sheet`; the API opens sheets only on newer ones.
+ * container's. A runner older than 0.11.0 does not know `sheet`; the API opens sheets only on newer ones.
  */
 export const DocRef = z.object({ workspaceId: z.string(), container: z.string().nullable().default(null), sheet: SheetRef.nullable().default(null) });
 /** `sheet` may be left out: the workspace canvas or a project. */
@@ -360,6 +360,20 @@ export const runnerMethods = {
 		z.object({ workspaceId: z.string(), slug: z.string() }),
 		z.object({ worktrees: z.array(z.object({ repo: z.string(), dir: z.string(), branch: z.string().nullable() })) }),
 	),
+	/**
+	 * A tarball of a worktree's current state, uncommitted and untracked (not ignored) files included, uploaded with a
+	 * signed PUT for a hoster (docs/hoster.md, Source and builds). `sha` is the git tree of that state: the same files
+	 * give the same sha, so a hoster can skip a rebuild. Since runner 0.10.0.
+	 */
+	"container.sourceArchive": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), url: z.string(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024) }),
+		z.object({ sha: z.string(), size: z.number() }),
+	),
+	/** Which of these paths exist in a worktree: an app whose `workdir` or `Dockerfile` is missing is not on this branch. */
+	"container.pathsExist": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), paths: z.array(z.string().max(300)).max(200) }),
+		z.object({ missing: z.array(z.string()) }),
+	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
 	"container.copyBlocks": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional(), /** Linking from a sheet other than the first. */ sheet: SheetRef.nullable().optional() }),
@@ -467,11 +481,18 @@ export const AgentTurnParams = z.object({
 	concurrency: z.number().int().min(1).max(64).optional(),
 	/** A GitHub token for `git` and `gh` in this turn's process: its environment only, never a file. */
 	github: BoxGithub.optional(),
+	/** A new stream for the running turn `turnId` after the link dropped: what it emitted meanwhile is repeated. The runner ends the stream with error `turn_gone` when it no longer has the turn. */
+	reattach: z.boolean().optional(),
+	/** A turn this one carries on from: the runner stops it first if it is still running unobserved. */
+	supersedes: z.string().optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 
 export const runnerStreams = {
-	/** Runs one agent turn inside the workspace's or container's box. Chunks out are `AgentEvent`s. */
+	/**
+	 * Runs one agent turn inside the workspace's or container's box. Chunks out are `AgentEvent`s. The turn outlives a
+	 * dropped link for a while: `reattach` attaches a new stream to it (what it emitted meanwhile is repeated).
+	 */
 	"agent.turn": AgentTurnParams,
 	/**
 	 * Signs an agent CLI in, inside a throwaway sandbox. Chunks out are `AgentLoginEvent`s. The attempt outlives a

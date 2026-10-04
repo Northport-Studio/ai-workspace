@@ -86,7 +86,12 @@
 
 	/** Repositories the context names (repo and code blocks): the project always checks them out, as a worktree unless switched to read-only. */
 	const contextRepos = $derived(new Set(chips.flatMap((chip) => (chip.repoId ? [chip.repoId] : []))));
-	const modeOf = (id: string): WorktreeMode | undefined => picked[id] ?? (contextRepos.has(id) ? "worktree" : undefined);
+	/** Repositories marked read-only in the workspace: the project only ever reads them. */
+	const readOnlyRepos = $derived(new Set(sources.repos.filter((mounted) => mounted.readOnly).map((mounted) => mounted.repo.id)));
+	const modeOf = (id: string): WorktreeMode | undefined => {
+		const mode = picked[id] ?? (contextRepos.has(id) ? "worktree" : undefined);
+		return mode && readOnlyRepos.has(id) ? "readonly" : mode;
+	};
 
 	const repos = $derived<WorktreeRepo[]>(
 		sources.repos
@@ -97,6 +102,7 @@
 				mode: modeOf(mounted.repo.id) ?? "worktree",
 				disabled: mounted.status !== "ready",
 				locked: contextRepos.has(mounted.repo.id) && mounted.status === "ready",
+				readOnly: mounted.readOnly,
 				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
 			}))
 			// The ones the context brings come first.

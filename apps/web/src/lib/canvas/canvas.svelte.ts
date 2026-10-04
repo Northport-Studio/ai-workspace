@@ -55,6 +55,7 @@ import type { CanvasHost, CanvasPerson, CanvasProject, CanvasSheet, LinkPreviewI
 import { MirrorSources, type MirrorView } from "./mirrors.svelte.ts";
 import type { NoteDropHook } from "./note-dnd.ts";
 import { nextUndo, type TimelineCommit } from "./timeline.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
 
 /** A drop onto a group waits for this to be confirmed: moving in takes the blocks off the canvas. */
 export interface PendingMove {
@@ -1292,8 +1293,11 @@ export class CanvasState {
 				return [{ id: "chat", label: "Open chat" }];
 			case "setup":
 				return [];
-			case "repo":
-				return [{ id: "explore", label: "Explore files", icon: "folder" }, ask, ...more, ...del];
+			case "repo": {
+				// A reference repository is read-only in the workspace: marked (and unmarked) from its block.
+				const flag: BlockAction[] = edit && this.host.setRepoReadOnly ? [this.repoReadOnly(block) ? { id: "allow-edits", label: "Allow edits", overflow: true } : { id: "read-only", label: "Mark as read-only", overflow: true }] : [];
+				return [{ id: "explore", label: "Explore files", icon: "folder" }, ask, ...flag, ...more, ...del];
+			}
 			case "context":
 				return [expand(), ask, ...(edit ? [{ id: "rename", label: "Rename", overflow: true } satisfies BlockAction, { id: "ungroup", label: "Ungroup", overflow: true } satisfies BlockAction] : []), ...more, ...del];
 			case "link":
@@ -1323,6 +1327,21 @@ export class CanvasState {
 				return [expand(edit ? "Edit" : "Expand"), ask, ...more, ...del];
 			default:
 				return [expand(), ask, ...more, ...del];
+		}
+	}
+
+	/** Whether a repo block's repository is marked read-only in the workspace. */
+	repoReadOnly(block: BlockOf<"repo">): boolean {
+		return !!sourcesOf(this.host.workspaceId).repo(block.repoId)?.readOnly;
+	}
+
+	async setRepoReadOnly(block: BlockOf<"repo">, readOnly: boolean): Promise<void> {
+		try {
+			await this.host.setRepoReadOnly?.(block.repoId, readOnly);
+			sourcesOf(this.host.workspaceId).refresh();
+			this.host.toast(readOnly ? `${block.title} is read-only in this workspace: projects only read it, and agents leave it alone.` : `${block.title} can be changed in projects again.`);
+		} catch (err) {
+			this.host.toast(`That did not work. ${(err as Error)?.message ?? ""}`.trim(), "error");
 		}
 	}
 
@@ -1367,6 +1386,10 @@ export class CanvasState {
 			case "preview-on":
 			case "preview-off":
 				return this.setPreview(blockId, action === "preview-on");
+			case "read-only":
+			case "allow-edits":
+				if (block.type === "repo") void this.setRepoReadOnly(block, action === "read-only");
+				return;
 			case "link":
 				// From the "…" menu the project menu hangs where that menu was.
 				if (anchor ?? this.blockMenu?.anchor) this.openProjectMenu([blockId], (anchor ?? this.blockMenu?.anchor)!, "block");

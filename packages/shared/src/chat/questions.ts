@@ -51,13 +51,13 @@ export function parseChatQuestions(text: string): ChatQuestion[] {
 /** The reply without its question fence, for display next to the form. */
 export const stripChatQuestions = (text: string): string => text.replace(FENCE_RE, "").trim();
 
-/** Turns a filled-in form into the message sent back to the agent. */
-export function formatAnswers(questions: ChatQuestion[], answers: Record<string, string | string[]>): string {
-	return questions
-		.map((q) => {
-			const a = answers[q.id];
-			const value = Array.isArray(a) ? a.join(", ") : (a ?? "");
-			return `**${q.question}**\n${value.trim() || "(no answer)"}`;
-		})
-		.join("\n\n");
+/** Turns a filled-in form into the message sent back to the agent. A note, when given, follows the answers as one more block. */
+export function formatAnswers(questions: ChatQuestion[], answers: Record<string, string | string[]>, note?: string): string {
+	const blocks = questions.map((q) => {
+		const a = answers[q.id];
+		const value = Array.isArray(a) ? a.join(", ") : (a ?? "");
+		return `**${q.question}**\n${value.trim() || "(no answer)"}`;
+	});
+	if (note?.trim()) blocks.push(`**Anything else**\n${note.trim()}`);
+	return blocks.join("\n\n");
 }

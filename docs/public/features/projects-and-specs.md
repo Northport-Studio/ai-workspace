@@ -127,7 +127,9 @@ and returns the project to draft. If the agent stops before finishing, choose
 When the agent cannot go on without a decision, it asks in the chat. The
 bar says **Needs your input**, the sidebar row turns amber and the person
 who started the work is notified. Answer the questions in the chat and the
-agent carries on.
+agent carries on. The field under the questions takes anything else the agent
+should know, a correction or a constraint, and goes with your answers in the
+same message.
 
 ## Done: push, pull requests, merge
 

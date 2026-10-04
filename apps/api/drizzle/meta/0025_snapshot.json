@@ -1,5 +1,5 @@
 {
-  "id": "94520c9f-b734-49b7-91f6-ecb786e74c45",
+  "id": "8b2263ab-004f-4ee6-81fb-ac4218924536",
   "prevId": "2c2bea10-721f-4ef0-99fd-f792335a0128",
   "version": "7",
   "dialect": "postgresql",
@@ -1637,186 +1637,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.canvas_sheet": {
-      "name": "canvas_sheet",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "access": {
-          "name": "access",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'workspace'"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "canvas_sheet_workspace_idx": {
-          "name": "canvas_sheet_workspace_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "canvas_sheet_workspace_id_workspace_id_fk": {
-          "name": "canvas_sheet_workspace_id_workspace_id_fk",
-          "tableFrom": "canvas_sheet",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "canvas_sheet_created_by_user_id_fk": {
-          "name": "canvas_sheet_created_by_user_id_fk",
-          "tableFrom": "canvas_sheet",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.canvas_sheet_member": {
-      "name": "canvas_sheet_member",
-      "schema": "",
-      "columns": {
-        "sheet_id": {
-          "name": "sheet_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "canvas_sheet_member_sheet_id_canvas_sheet_id_fk": {
-          "name": "canvas_sheet_member_sheet_id_canvas_sheet_id_fk",
-          "tableFrom": "canvas_sheet_member",
-          "tableTo": "canvas_sheet",
-          "columnsFrom": [
-            "sheet_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "canvas_sheet_member_user_id_user_id_fk": {
-          "name": "canvas_sheet_member_user_id_user_id_fk",
-          "tableFrom": "canvas_sheet_member",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "canvas_sheet_member_sheet_id_user_id_pk": {
-          "name": "canvas_sheet_member_sheet_id_user_id_pk",
-          "columns": [
-            "sheet_id",
-            "user_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.workspace": {
       "name": "workspace",
       "schema": "",
@@ -1944,6 +1764,24 @@
         },
         "history_remote": {
           "name": "history_remote",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "logo": {
+          "name": "logo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "logo_source": {
+          "name": "logo_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "logo_ref": {
+          "name": "logo_ref",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -2473,6 +2311,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "read_only": {
+          "name": "read_only",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -3032,12 +2877,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
-        },
-        "sheet_id": {
-          "name": "sheet_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "attachments": {
           "name": "attachments",

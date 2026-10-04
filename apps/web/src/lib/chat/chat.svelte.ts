@@ -162,6 +162,8 @@ export class ChatController {
 
 	// The question form.
 	answers = $state.raw<QuestionAnswers>({});
+	/** Free text sent after the answers. */
+	note = $state("");
 	/** Id of the message whose questions were just answered. */
 	answeredFor = $state<string | null>(null);
 	answering = $state(false);
@@ -349,6 +351,7 @@ export class ChatController {
 			// The answer is in the conversation now; the form has nothing left to show.
 			this.answeredFor = null;
 			this.answers = {};
+			this.note = "";
 		}
 	}
 
@@ -483,23 +486,28 @@ export class ChatController {
 		this.answers = { ...this.answers, [questionId]: value };
 	}
 
+	setNote(value: string): void {
+		this.note = value;
+	}
+
 	/** Sends the filled-in form back to the agent as an ordinary message. */
-	async answer(questions: ChatQuestion[], answers: QuestionAnswers = this.answers, options: SendOptions = {}): Promise<boolean> {
+	async answer(questions: ChatQuestion[], answers: QuestionAnswers = this.answers, options: SendOptions = {}, note: string = this.note): Promise<boolean> {
 		if (this.answering) return false;
 		if (!this.mine) {
-			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "answer", choice: options, text: formatAnswers(questions, answers) };
+			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "answer", choice: options, text: formatAnswers(questions, answers, note) };
 			return false;
 		}
 		const asked = this.openQuestions?.id ?? null;
 		this.answering = true;
 		this.answeredFor = asked;
 		try {
-			const ok = await this.send(formatAnswers(questions, answers), options);
+			const ok = await this.send(formatAnswers(questions, answers, note), options);
 			if (!ok) this.answeredFor = null;
 			// The user message may have arrived before the request returned.
 			else if (this.openQuestions?.id !== asked) {
 				this.answeredFor = null;
 				this.answers = {};
+				this.note = "";
 			}
 			return ok;
 		} finally {
@@ -588,7 +596,10 @@ export class ChatController {
 			if (ask.kind === "draft") {
 				this.draft = "";
 				this.attachments = [];
-			} else this.answers = {};
+			} else {
+				this.answers = {};
+				this.note = "";
+			}
 			this.host.forked?.(chat);
 			return true;
 		} catch (err) {

@@ -13,7 +13,7 @@ the visual contract: `docs/design/`.
 | `apps/web` | SvelteKit 3 static SPA, Svelte 5 runes, Tailwind 4. |
 | `packages/shared` | Contract schemas, generated OpenAPI types + client, wire protocols, UI components (`ui/`). |
 | `docker/box` | Image every workspace/container box runs. |
-| `docs/` | Architecture, development, design, roadmap, `todo.md` tracker, decisions. |
+| `docs/` | Architecture, development, design, decisions, and `roadmap.md`: the one list of open work. |
 | `docs/legal/` | Terms of Service and Privacy Policy as Markdown with front matter; the web app renders them at build time (`docs/legal/README.md`). |
 | `docs/public/` | The product docs at `/docs`, Markdown with front matter (`docs/public/README.md`); `/docs/api` is generated from the OpenAPI document. |
 
@@ -100,13 +100,29 @@ the visual contract: `docs/design/`.
 ## Tests
 
 - `bun run typecheck`, `bun run test`, the browser tests and the `check:*`
-  scripts must stay green.
-- **Browser tests: run `bun run e2e:changed`** for a normal change. It runs
-  only the `e2e/` files your changes can break (mapped in `e2e/coverage.ts`)
-  and prints why; `--dry-run` shows the choice first, `--base HEAD` limits it
-  to uncommitted work. Run the full `bun run e2e` only when asked, or after
-  changing shared infrastructure (the harness, the test stack, the API or
-  runner core, the contract, dependencies); CI runs it on `main`.
+  scripts must stay green. The pull request's checks are the gate: they run
+  all of them, with the browser journeys the branch can break
+  (`e2e:changed`), and `main` runs every journey. You do not have to repeat
+  that work on every step. **Test in proportion to the step:**
+
+  | When | Run |
+  | --- | --- |
+  | While working, after each step | `bun run typecheck`, and the unit tests next to what you changed (`bun test apps/api/src/v1/apps.test.ts`, or `bun --filter @yard/api test`). If the step changed something a browser sees: `bun run e2e:step` (before committing it), or the one journey you are working on (`bun test ./e2e/notes.test.ts --timeout 180000`). |
+  | Once, before you report the work as done | `bun run check` and `bun run e2e:changed --quick`. |
+  | Only when asked, or for a change to the harness or test stack itself | `bun run e2e:changed` without `--quick`, or the full `bun run e2e` (10 to 20 minutes). |
+
+- `e2e:changed` runs only the `e2e/` files your changes can break (mapped in
+  `e2e/coverage.ts`) and prints why; `--dry-run` shows the choice first,
+  `--base HEAD` limits it to uncommitted work. A change to shared
+  infrastructure (the contract, the API or runner core, dependencies) maps to
+  every journey; `--quick` then runs only the journeys mapped directly plus
+  `smoke`, and leaves the rest to the pull request. `e2e:step` is
+  `--base HEAD --quick`.
+- A browser journey that fails outside the area you changed: run that file
+  alone once. If it still fails and nothing you changed maps to it, report it
+  with the test's name and the first error, and move on: the pull request's
+  checks show whether `main` has it too. Do not spend the turn chasing it,
+  and never skip or weaken it.
 - When `e2e:changed` lists a file as unmapped, add its area to
   `e2e/coverage.ts` in the same change. A new e2e file gets an area there too.
   Setup (Playwright's Chromium) and what a failure leaves in
@@ -145,7 +161,7 @@ the visual contract: `docs/design/`.
   runners must update, and the API degrades with a clear message for them.
   **Major** is a stable release published by hand: never bump it yourself.
   Details: `docs/runner.md` → Versions.
-- Update `docs/todo.md` in the same change as the work it tracks.
+- Update `docs/roadmap.md` in the same change as the work: take out what you finished, add what you found still open.
 - `.context/` is local and not versioned (plans, scratch scripts, a
   reference checkout of Eye of Horus). Never make code or docs depend on it;
   what is worth keeping from Eye of Horus is written up in
@@ -159,7 +175,7 @@ Large changes are often split between several agents in one working tree.
   A file outside yours: re-read it right before editing, make the smallest
   change, and never reformat, rewrite or revert someone else's work.
 - Shared append-only files (`apps/web/src/lib/catalog/targets.ts`, the
-  catalog covers, `docs/todo.md`): append, do not reorder.
+  catalog covers): append, do not reorder.
 - Type errors or failing tests in files another agent is changing are
   theirs: say so in your report instead of fixing them. A real bug you find
   outside your area: write the smallest failing test or exact steps, and

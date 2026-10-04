@@ -1,0 +1,66 @@
+/**
+ * The apps routes (docs/hoster.md), one function per route over the typed
+ * client, so the views do not depend on the client's call shape.
+ */
+import type { PutAppEnvBody } from "@yard/shared/contract";
+import { AppSpec, type AppSpecInput } from "@yard/shared/protocol";
+import { api, unwrap } from "#lib/api.ts";
+
+export type AppAction = "start" | "stop" | "restart" | "reset";
+export type EnvEntryInput = PutAppEnvBody["entries"][number];
+
+const app = (id: string, repo: string, name: string) => ({ params: { path: { id, repo, name } } });
+const action = (keepData?: boolean) => (keepData === undefined ? {} : { keepData });
+/** The full spec, defaults filled in, as the API's schema states it. */
+const full = (spec: AppSpecInput) => ({ spec: AppSpec.parse(spec) });
+
+export const appsApi = {
+	// ── A project's apps ───────────────────────────────────────────────
+	list: (id: string) => unwrap(api.GET("/v1/containers/{id}/apps", { params: { path: { id } } })),
+	action: (id: string, repo: string, name: string, kind: AppAction, keepData?: boolean) => {
+		const init = { ...app(id, repo, name), body: action(keepData) };
+		if (kind === "start") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/start", init));
+		if (kind === "stop") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/stop", init));
+		if (kind === "restart") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/restart", init));
+		return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/reset", init));
+	},
+	actionAll: (id: string, kind: "start" | "stop" | "reset", keepData?: boolean) => {
+		const init = { params: { path: { id } }, body: action(keepData) };
+		if (kind === "start") return unwrap(api.POST("/v1/containers/{id}/apps/start", init));
+		if (kind === "stop") return unwrap(api.POST("/v1/containers/{id}/apps/stop", init));
+		return unwrap(api.POST("/v1/containers/{id}/apps/reset", init));
+	},
+	logs: (id: string, repo: string, name: string, since = 0) => unwrap(api.GET("/v1/containers/{id}/apps/{repo}/{name}/logs", { params: { path: { id, repo, name }, query: { since } } })),
+	tables: (id: string, repo: string, name: string) => unwrap(api.GET("/v1/containers/{id}/apps/{repo}/{name}/db/tables", app(id, repo, name))),
+	rows: (id: string, repo: string, name: string, table: string, offset: number, limit: number) => unwrap(api.GET("/v1/containers/{id}/apps/{repo}/{name}/db/rows", { params: { path: { id, repo, name }, query: { table, offset, limit } } })),
+	query: (id: string, repo: string, name: string, sql: string) => unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/db/query", { ...app(id, repo, name), body: { sql } })),
+	putProjectConfig: (id: string, repo: string, name: string, spec: AppSpecInput) => unwrap(api.PUT("/v1/containers/{id}/apps/config/{repo}/{name}", { ...app(id, repo, name), body: full(spec) })),
+	deleteProjectConfig: (id: string, repo: string, name: string) => unwrap(api.DELETE("/v1/containers/{id}/apps/config/{repo}/{name}", app(id, repo, name))),
+	promote: (id: string, repo: string, name: string) => unwrap(api.POST("/v1/containers/{id}/apps/config/{repo}/{name}/promote", app(id, repo, name))),
+	projectEnv: (id: string) => unwrap(api.GET("/v1/containers/{id}/apps/env", { params: { path: { id } } })),
+	putProjectEnv: (id: string, entries: EnvEntryInput[]) => unwrap(api.PUT("/v1/containers/{id}/apps/env", { params: { path: { id } }, body: { entries } })),
+
+	// ── A workspace's layer ────────────────────────────────────────────
+	workspaceConfigs: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps", { params: { path: { ws } } })),
+	putWorkspaceConfig: (ws: string, repo: string, name: string, spec: AppSpecInput) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/{repo}/{name}", { params: { path: { ws, repo, name } }, body: full(spec) })),
+	deleteWorkspaceConfig: (ws: string, repo: string, name: string) => unwrap(api.DELETE("/v1/workspaces/{ws}/apps/{repo}/{name}", { params: { path: { ws, repo, name } } })),
+	saveAsDefault: (ws: string, repo: string) => unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/save-as-default", { params: { path: { ws, repo } } })),
+	workspaceEnv: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/env", { params: { path: { ws } } })),
+	putWorkspaceEnv: (ws: string, entries: EnvEntryInput[]) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/env", { params: { path: { ws } }, body: { entries } })),
+	settings: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } } })),
+	putSettings: (ws: string, hosterId: string | null) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } }, body: { hosterId } })),
+
+	// ── An org's defaults, per repository ──────────────────────────────
+	orgConfigs: (org: string, repo: string) => unwrap(api.GET("/v1/orgs/{org}/repos/{repo}/apps", { params: { path: { org, repo } } })),
+	putOrgConfig: (org: string, repo: string, name: string, spec: AppSpecInput) => unwrap(api.PUT("/v1/orgs/{org}/repos/{repo}/apps/{name}", { params: { path: { org, repo, name } }, body: full(spec) })),
+	deleteOrgConfig: (org: string, repo: string, name: string) => unwrap(api.DELETE("/v1/orgs/{org}/repos/{repo}/apps/{name}", { params: { path: { org, repo, name } } })),
+
+	// ── Opening a team app ─────────────────────────────────────────────
+	ticket: (url: string) => unwrap(api.POST("/v1/hosted/auth/ticket", { body: { url } })),
+};
+
+export interface WorkspaceAppsSettingsDto {
+	hosterId: string | null;
+	hosters: { id: string; name: string; domain: string | null; online: boolean; kind: "official" | "org" }[];
+}
+
