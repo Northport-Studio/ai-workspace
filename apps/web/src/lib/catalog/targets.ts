@@ -1133,4 +1133,13 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Work →" }],
 	},
+	// The Automation switches at the end of General. Turning pull requests on turns pushing on with it.
+	{
+		id: "workspace-settings-automation",
+		path: "/:org/w/:workspace?settings=general",
+		waitFor: "[data-dialog='workspace-settings'] [data-automation] [role='switch'][aria-checked='true'] >> nth=1",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-dialog='workspace-settings'] [data-automation]" }, { click: "[data-automation] [role='switch'] >> nth=2" }],
+	},
 ];
