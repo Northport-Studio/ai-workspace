@@ -31,6 +31,14 @@
 	/** The project whose row menu is open, and the button it hangs from. */
 	let menu = $state.raw<{ container: ContainerDto; anchor: HTMLElement } | null>(null);
 	let closedOpen = $state(false);
+	/** The project whose title is being typed anew in its row. */
+	let renaming = $state<string | null>(null);
+
+	async function rename(container: ContainerDto, title: string) {
+		renaming = null;
+		if (!projects) return;
+		if (!(await projects.rename(container.id, title))) session.toast(projects.error ?? "The project could not be renamed.", "error");
+	}
 
 	function toggleClosed() {
 		closedOpen = !closedOpen;
@@ -111,6 +119,10 @@
 				onstart={starts ? () => void start(container) : undefined}
 				startLabel={starts ?? undefined}
 				onclose={canEdit ? () => session.closeContainer(container.id, container.slug) : undefined}
+				renaming={renaming === container.id}
+				onrename={(title) => void rename(container, title)}
+				onrenamecancel={() => (renaming = null)}
+				renameHint={`The folder and branch keep the name ${container.slug}`}
 				onmenu={canEdit ? (anchor) => (menu = menu?.container.id === container.id ? null : { container, anchor }) : undefined}
 			/>
 		</div>
@@ -149,6 +161,7 @@
 	{@const target = menu.container}
 	<Menu anchor={menu.anchor} placement="bottom-end" width={228} label={`Actions for ${target.title}`} onclose={() => (menu = null)}>
 		<MenuItem onselect={() => session.openContainer(target.id, target.slug)}>Open project</MenuItem>
+		<MenuItem onselect={() => (renaming = target.id)}>Rename</MenuItem>
 		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on canvas" : "Add chat log to canvas"}</MenuItem>
 		<MenuDivider />
 		<MenuItem onselect={() => session.closeContainer(target.id, target.slug)}>Close project</MenuItem>

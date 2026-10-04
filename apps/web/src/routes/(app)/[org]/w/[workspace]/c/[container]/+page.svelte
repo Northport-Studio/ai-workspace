@@ -195,6 +195,8 @@
 
 	/** The button the project's menu hangs from, while it is open. */
 	let menuAnchor = $state<HTMLElement | null>(null);
+	/** "Rename" in the project menu: the caret goes into the title. */
+	let renaming = $state(false);
 
 	// ── Files ───────────────────────────────────────────────────────────
 	interface RootChoice extends SelectOption {
@@ -335,6 +337,9 @@
 			onback={() => goto(base)}
 			onterminal={() => session.openTerminal(container.slug)}
 			ontitle={canEdit ? rename : undefined}
+			{renaming}
+			onrenameend={() => (renaming = false)}
+			renameHint={`The folder and branch keep the name ${container.slug}`}
 			tabs={tabSwitch}
 			actions={toolbarActions}
 			onmenu={canEdit ? (anchor) => (menuAnchor = menuAnchor ? null : anchor) : undefined}
@@ -424,6 +429,7 @@
 {#if menuAnchor && container}
 	{@const target = container}
 	<Menu anchor={menuAnchor} placement="bottom-end" width={248} label="Project menu" onclose={() => (menuAnchor = null)}>
+		<MenuItem onselect={() => (renaming = true)}>Rename</MenuItem>
 		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on canvas" : "Add chat log to canvas"}</MenuItem>
 		<MenuItem disabled={target.status === "creating"} onselect={() => session.takeFiles(target.id)}>Take files into the workspace…</MenuItem>
 		<MenuDivider />

@@ -4,7 +4,7 @@ slug: features/projects-and-specs
 description: Turn a selection on the canvas into a spec, let an agent build it in its own container, and finish with pull requests.
 section: Features
 order: 6
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ContainersSidebar.svelte
@@ -67,10 +67,25 @@ the workspace canvas as well.
 The project page has the tabs **Canvas + spec**, **Files** and **Git**, and
 a **Terminal** button ([terminals](terminals.md)).
 
+### Rename a project
+
+Choose **Rename** in the project's menu (the `⋯` on its sidebar row, or the
+`⋯` in the project's toolbar), or click the title in the toolbar. Enter
+saves, Escape leaves the title as it was. Everyone in the workspace sees the
+new title at once: in the sidebar, the toolbar and the browser tab.
+
+Only the title changes. The folder, the address of the page and the branch
+`ctr/<slug>` keep the name the project was created with, so open pull
+requests still belong to it.
+
 ## The spec draft
 
 First the agent reads the context and the repositories and writes
-`spec.md`. Then the project is a **Draft**: everyone with edit access can
+`spec.md`. While it does, the spec page shows what it is doing right now
+(the file it reads, what it searches, the steps it just finished), and the
+title changes from "Reading the repositories…" to "Writing spec.md…" once it
+starts writing. The sidebar row and the toolbar show the same line, also for
+people who do not have the chat open. Then the project is a **Draft**: everyone with edit access can
 change the spec together in real time, and you can ask the project agent in
 the [chat](chat.md) to refine it. In a draft the agent does not touch code.
 
@@ -123,6 +138,12 @@ workspace…** instead; uncommitted changes lead to **Review and commit →**.
 
 From a finished project you can also choose **Continue working** or
 **Start a new project…**, which opens Create spec with the same blocks.
+
+A message in the chat of a finished project sets the agent to work again.
+While that turn runs the project reads **WORKING** (the sidebar adds "was
+done"), the bar shows what the agent is doing with a **Stop** button, and
+merging and closing wait. When the turn ends the project is **DONE** again,
+and the bar names the next step for whatever the agent left behind.
 
 The workspace setting **Delete project worktrees when done** removes
 worktrees once the pull requests are merged, never unpushed work.
