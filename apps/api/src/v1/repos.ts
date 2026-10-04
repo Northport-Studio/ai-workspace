@@ -14,6 +14,8 @@ import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 const tags = ["repositories"];
 const OrgParam = z.object({ org: z.string() });
 const WsParam = z.object({ ws: z.string() });
+/** A copy fetched this recently (another tab, a push) is not fetched again. */
+const FRESH_MS = 30_000;
 
 const available = createRoute({ method: "get", path: "/orgs/{org}/github/repos", tags, summary: "GitHub repositories the caller can connect", request: { params: OrgParam, query: z.object({ q: z.string().max(100).optional() }) }, responses: { 200: jsonRes(z.object({ repos: z.array(GithubRepo) })), ...errorResponses } });
 const list = createRoute({ method: "get", path: "/orgs/{org}/repos", tags, summary: "Repositories connected to the organization", request: { params: OrgParam }, responses: { 200: jsonRes(z.object({ repos: z.array(Repo) })), ...errorResponses } });
@@ -150,6 +152,8 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		requireLive(scope, (rid) => links.isOnline(rid));
 		const current = await mountedRow(scope.workspace.id, id);
 		if (!current) throw new RequestError(404, "repo_not_found");
+		// A copy still cloning, or fetched a moment ago, is answered as it is.
+		if (current.status === "cloning" || repos.syncedWithin(scope.workspace.id, id, FRESH_MS)) return c.json(describe(current), 200);
 		await repos.sync(scope.workspace, current.repo, scope.auth.user.id);
 		return c.json(describe((await mountedRow(scope.workspace.id, id))!), 200);
 	});

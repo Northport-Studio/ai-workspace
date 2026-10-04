@@ -58,16 +58,23 @@ class RepoTrees {
 	#watch(workspaceId: string): void {
 		if (this.#watched.has(workspaceId)) return;
 		this.#watched.add(workspaceId);
-		hub.subscribe(`ws:${workspaceId}`, (event) => {
-			if (event.name !== "git.changed") return;
-			const payload = (event.payload ?? {}) as { container?: string | null; repo?: string | null };
-			// Reference clones change on fetch; a container's worktree is not what a repo block shows.
-			if (payload.container) return;
+		const reload = (repo: string | null) => {
 			for (const key of [...this.#tops.keys()]) {
 				const [ws, slug] = key.split("\n");
-				if (ws === workspaceId && (!payload.repo || slug === payload.repo)) void this.#load(ws, slug!, true);
+				if (ws === workspaceId && (!repo || slug === repo)) void this.#load(ws, slug!, true);
 			}
-		});
+		};
+		hub.subscribe(
+			`ws:${workspaceId}`,
+			(event) => {
+				if (event.name !== "git.changed") return;
+				const payload = (event.payload ?? {}) as { container?: string | null; repo?: string | null };
+				// Reference clones change on fetch; a container's worktree is not what a repo block shows.
+				if (!payload.container) reload(payload.repo ?? null);
+			},
+			// Back after the socket dropped: what changed meanwhile was never announced to this tab.
+			{ onReady: () => reload(null) },
+		);
 	}
 }
 
