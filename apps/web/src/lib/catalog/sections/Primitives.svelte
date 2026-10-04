@@ -5,6 +5,7 @@
 		Badge,
 		Button,
 		Checkbox,
+		DialogHeader,
 		Icon,
 		IconButton,
 		ICON_NAMES,
@@ -25,6 +26,7 @@
 	let checked = $state(true);
 	let on = $state(true);
 	let modal = $state(false);
+	let windows = $state<number[]>([]);
 
 	const people = [
 		{ id: "u1", name: "Hannah Lee" },
@@ -152,8 +154,17 @@
 	<Logo markOnly />
 </Demo>
 
-<Demo name="Modal" note="scrim, Escape, focus trap">
-	<Button variant="outline" onclick={() => (modal = true)}>Open dialog</Button>
+<Demo name="Modal" note="scrim, Escape, focus trap · as a window: modal={false} draggable resizable, several at once, a click raises one">
+	<div class="flex gap-[8px]">
+		<Button variant="outline" onclick={() => (modal = true)}>Open dialog</Button>
+		<Button variant="outline" onclick={() => (windows = [...windows, (windows.at(-1) ?? 0) + 1])}>Open a window</Button>
+	</div>
+	{#each windows as n (n)}
+		<Modal label="Window {n}" modal={false} draggable resizable width={420} height={260} onclose={() => (windows = windows.filter((other) => other !== n))}>
+			<DialogHeader title="Window {n}" description="Drag me by this header, resize me from any edge. I never leave the screen by more than half." />
+			<div class="flex-1 p-[20px] text-[13px] text-fg-3">Closing and opening again starts centred.</div>
+		</Modal>
+	{/each}
 	{#if modal}
 		<Modal label="Example dialog" width={460} onclose={() => (modal = false)}>
 			<div class="flex flex-col gap-[8px] p-[20px]">
