@@ -183,6 +183,18 @@ describe("sheets", () => {
 			// Alex, an owner, sees the source on Dev.
 			await open(alex, "Dev");
 			await until("Alex sees it", () => alex.locator(`${TOP}[data-kind='mirror']`).first().innerText(), (t) => t.includes("Acquisition plan"));
+
+			// The note is deleted on Leadership: Dev keeps a "Removed" placeholder in its place.
+			const shown = (await alex.locator(`${TOP}[data-kind='mirror']`).first().getAttribute("data-bid"))!;
+			await open(alex, "Leadership");
+			const src = await grip(byId(alex, secret));
+			await alex.mouse.click(src.x, src.y);
+			await blockAction(byId(alex, secret).getByRole("toolbar", { name: "Block actions" }), "Delete…");
+			await alex.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+			await until("gone from Leadership", () => byId(alex, secret).count(), (n) => n === 0);
+			await open(alex, "Dev");
+			await byId(alex, shown).locator("[data-mirror-placeholder='removed']").waitFor({ timeout: 10_000 });
+			expect(await byId(alex, shown).innerText()).not.toContain("Acquisition");
 		}),
 		120_000,
 	);

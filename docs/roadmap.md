@@ -195,6 +195,16 @@ what is still open.
   how an agent CLI is told to pause and re-read (a tool result, or ending
   the turn with a "waiting" state that resumes), and whether the queue also
   covers repository worktrees or only workspace files.
+- **Sheets (186)** — done: spreadsheet-style tabs under the workspace
+  canvas, each sheet a document of its own (Creative, Dev, Leadership…). A
+  block can be shown on other sheets as a mirror (same block, its own place,
+  turned off per sheet), the chat and Create spec take their context from the
+  sheet that is open, and a sheet can be restricted to some people. Sheets
+  are the workspace canvas's only: a project keeps one canvas. They are meant
+  to fit Nested canvases (122) and Org contexts (130): an org context could
+  be a sheet shared by many workspaces. *Open:* keeping a restricted sheet's
+  files from the workspace's own agent and terminals (separate box users per
+  sheet), history and undo per sheet, comments anchored to a sheet.
 - **Org contexts (130)** — the global, org-scoped contexts come back: a
   canvas of blocks and files kept by the organization, added to any number
   of workspaces as a nested canvas, kept in step everywhere (also across

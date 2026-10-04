@@ -78,7 +78,9 @@ The line above the composer shows what the agent will look at:
   with its × to leave it out.
 - With nothing selected on the workspace canvas, only the pinned blocks are
   the context: the line reads "2 pinned", or "nothing selected" when
-  nothing is pinned. The agent is not given the rest of the canvas.
+  nothing is pinned. The agent is not given the rest of the canvas. On a
+  canvas with [sheets](canvas.md#sheets), these are the pins of the sheet
+  that is open, and the agent is told which sheet it is.
 - With nothing selected in a project, it reads "whole project" and the
   agent gets a list of everything linked to the project.
 - **Pinned blocks** are always part of the context, in every chat and every

@@ -143,7 +143,7 @@
 </script>
 
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-view="canvas" data-sheet={session.sheetId ?? "first"}>
-	<div class="relative flex min-h-0 min-w-0 flex-1">
+	<div class="relative min-h-0 min-w-0 flex-1">
 		<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
 		{#key canvas}
 			{#if canvas}<WorkspaceCanvas {canvas} />{/if}
