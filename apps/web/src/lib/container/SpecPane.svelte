@@ -7,6 +7,7 @@
 	 */
 	import { untrack } from "svelte";
 	import { isContextual } from "@yard/shared/canvas";
+	import { modelFor } from "@yard/shared/contract";
 	import { Banner, Button, CommentThread, ConfirmDialog, CriteriaProgress, Menu, MenuDivider, MenuItem, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
@@ -80,7 +81,7 @@
 	const AGENT_NAME: Record<string, string> = { claude: "CLAUDE", codex: "CODEX", cursor: "CURSOR", fake: "SCRIPTED AGENT" };
 	// A project started without a choice of its own runs with the workspace's default agent.
 	const agent = $derived(container.agent.provider ? container.agent : { provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null });
-	const planMeta = $derived([agent.provider ? (AGENT_NAME[agent.provider] ?? agent.provider.toUpperCase()) : "DEFAULT AGENT", agent.model?.toUpperCase(), agent.effort?.toUpperCase()].filter(Boolean).join(" · "));
+	const planMeta = $derived([agent.provider ? (AGENT_NAME[agent.provider] ?? agent.provider.toUpperCase()) : "DEFAULT AGENT", modelFor(agent.provider, agent.model)?.toUpperCase(), agent.effort?.toUpperCase()].filter(Boolean).join(" · "));
 	const running = $derived(container.status === "ready" && container.agentState === "running");
 	const currentStep = $derived(container.plan.findIndex((step) => step.status !== "completed"));
 	const steps = $derived<PlanStep[]>(

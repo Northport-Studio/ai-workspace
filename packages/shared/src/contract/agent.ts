@@ -1,13 +1,18 @@
 import { z } from "zod";
 import { AgentProvider, AgentTodo, ToolKind } from "./agent-events.ts";
 
-/** The agent CLIs Yard can run, and what each lets you choose. An empty model id means "the CLI's default". */
-export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; efforts: string[] }[] = [
-	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "", name: "Default" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], efforts: ["low", "medium", "high"] },
-	{ provider: "codex", name: "Codex", login: "device", models: [{ id: "", name: "Default" }, { id: "gpt-5-codex", name: "GPT-5 Codex" }, { id: "gpt-5", name: "GPT-5" }], efforts: ["low", "medium", "high"] },
-	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "", name: "Auto" }], efforts: [] },
-	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "", name: "Default" }], efforts: [] },
+/** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
+export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
+	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "fable", name: "Fable" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], defaultModel: "opus", efforts: ["low", "medium", "high"] },
+	{ provider: "codex", name: "Codex", login: "device", models: [{ id: "gpt-5-codex", name: "GPT-5 Codex" }, { id: "gpt-5", name: "GPT-5" }], defaultModel: "gpt-5-codex", efforts: ["low", "medium", "high"] },
+	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "auto", name: "Auto" }], defaultModel: "auto", efforts: [] },
+	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "scripted", name: "Scripted" }], defaultModel: "scripted", efforts: [] },
 ];
+
+/** The model a turn runs with: the one asked for, else the agent's default. An empty or unknown provider gives `null`. */
+export function modelFor(provider: string | null | undefined, model: string | null | undefined): string | null {
+	return model || AGENT_CATALOG.find((agent) => agent.provider === provider)?.defaultModel || null;
+}
 
 export const AgentAccount = z
 	.object({

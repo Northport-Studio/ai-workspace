@@ -4,7 +4,7 @@ slug: features/agents
 description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
 section: Features
 order: 7
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/routes/(app)/*/settings/models/**
@@ -61,13 +61,15 @@ in the Create spec dialog:
 
 | Agent | Models | Effort |
 | --- | --- | --- |
-| Claude Code | Default, Opus, Sonnet, Haiku | low, medium, high |
-| Codex | Default, GPT-5 Codex, GPT-5 | low, medium, high |
-| Cursor | Auto | none |
+| Claude Code | Fable, **Opus**, Sonnet, Haiku | low, medium, high |
+| Codex | **GPT-5 Codex**, GPT-5 | low, medium, high |
+| Cursor | **Auto** | none |
 
 When a person has not picked one, the workspace's default applies
 (**Workspace settings → General → Agents**), then the organization's
-(**Settings → Models**, set by admins).
+(**Settings → Models**, set by admins). When none of
+those names a model, the agent's default model (in bold) is used. The
+model button always names the model a message runs with.
 
 ## Agents run only in containers
 

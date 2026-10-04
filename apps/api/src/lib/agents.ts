@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { newId, notFound, RequestError } from "@yard/shared";
 import type { AgentAccount, AgentChoice, AgentLoginEvent, AgentLoginState, AgentProvider } from "@yard/shared/contract";
+import { modelFor } from "@yard/shared/contract";
 import { and, desc, eq, inArray, notExists, or } from "drizzle-orm";
 import { agentAccount, agentAccountWorkspace, org, orgMember, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -250,7 +251,7 @@ export class Agents {
 
 		if (!account) {
 			// Tests and demos: a scripted agent that needs no account.
-			if (env.YARD_ENABLE_FAKE_AGENT && (!wanted || wanted === "fake")) return { provider: "fake", model: null, effort: null, accountId: null, credentials: undefined };
+			if (env.YARD_ENABLE_FAKE_AGENT && (!wanted || wanted === "fake")) return { provider: "fake", model: modelFor("fake", null), effort: null, accountId: null, credentials: undefined };
 			throw new RequestError(412, "agent_not_connected", wanted ? "Sign in to that agent first (Account → Agents)." : "Connect an agent account first (Account → Agents).");
 		}
 		// Only a pinned account gets here signed out.
@@ -270,7 +271,7 @@ export class Agents {
 		// The one in use was not signed in: this one takes its place, so Account → Agents says what turns use.
 		if (!account.isActive && !pinned.has(account.id)) await this.setActive(userId, account.id).catch(() => {});
 		const which = credentials.startsWith(KEY_PREFIX) ? { credentials: undefined, apiKey: credentials.slice(KEY_PREFIX.length) } : { credentials };
-		return { provider: account.provider, model: pick(choice.model, fallback.model), effort: pick(choice.effort, fallback.effort), accountId: account.id, ...which };
+		return { provider: account.provider, model: modelFor(account.provider, pick(choice.model, fallback.model)), effort: pick(choice.effort, fallback.effort), accountId: account.id, ...which };
 	}
 
 	/** Which agent a turn uses when the sender does not say: the container's choice, else the workspace's, else the organization's. */
