@@ -1,3 +1,4 @@
+import { HostStats } from "../protocol/link.ts";
 import { ClientMessage, decodeBinaryFrame, encodeBinaryFrame, ServerMessage, type ServerEventName } from "../protocol/ws.ts";
 
 export type HubStatus = "connecting" | "open" | "closed";
@@ -14,6 +15,8 @@ export interface RunnerHealth {
 	rttMs: number | null;
 	/** How long ago the runner last said anything to the API, in ms. */
 	quietMs: number;
+	/** How busy the runner's machine is; null when it does not say (an older runner or API). */
+	host: HostStats | null;
 }
 
 /** One answered ping. */
@@ -56,9 +59,10 @@ function readRunners(value: unknown): Record<string, RunnerHealth> {
 	const out: Record<string, RunnerHealth> = {};
 	if (!value || typeof value !== "object") return out;
 	for (const [id, entry] of Object.entries(value as Record<string, unknown>)) {
-		const e = entry as { rttMs?: unknown; quietMs?: unknown } | null;
+		const e = entry as { rttMs?: unknown; quietMs?: unknown; host?: unknown } | null;
 		if (!e || typeof e !== "object" || typeof e.quietMs !== "number") continue;
-		out[id] = { rttMs: typeof e.rttMs === "number" ? e.rttMs : null, quietMs: e.quietMs };
+		const host = HostStats.safeParse(e.host);
+		out[id] = { rttMs: typeof e.rttMs === "number" ? e.rttMs : null, quietMs: e.quietMs, host: host.success ? host.data : null };
 	}
 	return out;
 }
