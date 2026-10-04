@@ -33,6 +33,39 @@ export interface PromptInput {
 	message: string;
 }
 
+/** How the agent keeps `.yard/progress.md`: what the sidebar and the spec page show, and what a later turn (or another agent) resumes from. */
+const PROGRESS = `# Progress file
+
+\`.yard/progress.md\` in the task directory is where the work stands: the team sees it in the sidebar and on the spec page, and the next turn (or another agent) picks the work up from it. It is not spec.md: spec.md is the goal and the plan, and only its acceptance criteria get ticked.
+
+\`\`\`markdown
+---
+state: working            # planning | working | blocked | done
+current_phase: 2          # leave out when the work has no phases
+updated: 2026-01-31T18:40:00Z
+last_action: Wiring the progress event into the API
+---
+
+## Phase 1: Parser and contract
+- [x] 1. Parser in packages/shared — commit 3f2a1c9
+- [x] 2. Contract field on Container
+
+## Phase 2: Runner and API
+- [~] 3. Runner reads the file
+  Note: event emitted; still missing on reconnect.
+- [ ] 4. API column and broadcast
+- [!] 5. Migration — blocked: needs a decision on …
+\`\`\`
+
+\`[ ]\` pending, \`[~]\` in progress, \`[x]\` done, \`[!]\` blocked. Number the steps across phases. An indented \`Note:\` line under a step holds what the next agent needs to know.
+
+- Before any code: read \`.yard/progress.md\` if it exists, check it against \`git log\` and \`git status\` in each worktree, fix what it gets wrong, and continue from the first step that is not done. If there is none, write it from the spec's Plan (without a spec, from your own plan).
+- Use phases (\`## Phase N: <title>\`) when the work has more than about 8 steps or touches clearly separate parts (schema, API, UI). Work of a single phase is one flat list of steps, without a heading.
+- Mark a step \`[~]\` when you start it and \`[x]\` when it has landed, update \`last_action\` and \`updated\`, and save the file before you move on. Write a \`Note:\` for anything left half done.
+- At the end of each phase, commit in each worktree the phase touched: stage only the paths that phase changed (never \`git add -A\`), with a plain conventional message for what landed (no "phase N" in it). Put the short hash on the phase's last step (\`— commit 3f2a1c9\`).
+- If you cannot go on: mark the step \`[!]\`, set \`state: blocked\` and put the question in \`last_action\`, then ask (below). When everything is done, set \`state: done\`.
+- Your CLI's own to-do list may still be used, but the file is what the team sees.`;
+
 const QUESTIONS = `If you cannot continue without information only a person can give, ask instead of guessing. End your reply with a fenced block exactly like this and then stop:
 
 \`\`\`json chat-questions
@@ -224,7 +257,8 @@ Use this structure:
 
 ## Goal
 ## Context          (what exists today, with file paths)
-## Plan             (the changes, per repository)
+## Plan             (the changes, per repository, as numbered steps; bigger work grouped
+                    into "### Phase N: <title>" sections, each one a commit of its own)
 ## Acceptance criteria   (a checklist: "- [ ] …", each one verifiable)
 ## Out of scope
 \`\`\`
@@ -243,12 +277,13 @@ ${QUESTIONS}`);
 		// A project started without a spec is worked on from its instructions alone.
 		const specless = !input.container!.spec.trim();
 		const criteria = specless ? "" : "\n- Work through the acceptance criteria. When one is met, tick it in spec.md (`- [x]`).";
+		parts.push(PROGRESS);
 		parts.push(`# What to do now
 
 ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable worktree yet: run `yard worktree add <repo>` for each repository the task changes before you edit code.\n\n"}${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
 
-- Keep a to-do list of your plan and update it as you go: it is shown to the team as your progress.${criteria}
-- Commit in each worktree as you complete a step, with a clear message. Leave nothing uncommitted when you finish.
+- Keep \`.yard/progress.md\` as described above, step by step: it is shown to the team as your progress.${criteria} Do not write progress into spec.md.
+- Commit once per phase as described above. Leave nothing uncommitted when you finish.
 - Run the project's tests and linters where they exist, and fix what you broke.
 - When everything is done, finish with a short summary: what changed in each repository and anything a reviewer should look at.
 
@@ -265,8 +300,9 @@ ${QUESTIONS}`);
 	if (input.container) {
 		const stage =
 			input.container.status === "ready" || input.container.status === "done"
-				? "The spec is being implemented (or already is). You may change code in the worktrees; commit what you change."
+				? "The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to `.yard/progress.md` (or update the ones it continues) and keep them as described above."
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
+		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS);
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
 	} else {
 		if (input.context.empty && !input.history.some((h) => h.who !== "Yard")) parts.push(FIRST);
