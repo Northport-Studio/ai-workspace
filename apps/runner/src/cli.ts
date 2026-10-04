@@ -317,7 +317,7 @@ async function waitFor(check: () => boolean | Promise<boolean>, ms: number): Pro
 
 /** What to do when a different runner (another token, say another organization's) holds this data directory. */
 const sharedDataDirFix = (dataDir: string) =>
-	`a different runner (another token) uses ${dataDir}, and two runners cannot share a data directory. Give each runner on this machine its own: set RUNNER_DATA_DIR (in the compose file it is also the host path), e.g. RUNNER_DATA_DIR=${dataDir}-2`;
+	`a different runner (another token) uses ${dataDir}, and two runners cannot share a data directory. Give each runner on this machine its own: set RUNNER_DATA_DIR, e.g. RUNNER_DATA_DIR=${dataDir}/runner-2 (with the compose file, a folder under the mounted /var/lib/yard)`;
 
 /** Says once that this runner waits for the one holding the data directory (`runner_waiting`), or that it is another runner's (`data_dir_taken`). */
 function logWaiting(dataDir: string, holder: number, token: string | null): void {

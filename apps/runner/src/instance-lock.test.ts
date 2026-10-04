@@ -183,7 +183,7 @@ describe("starting a runner where one already runs", () => {
 			const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
 			expect(code).toBe(0);
 			expect(out).toContain(`a different runner (another token) uses ${dir}`);
-			expect(out).toContain(`RUNNER_DATA_DIR=${dir}-2`);
+			expect(out).toContain(`RUNNER_DATA_DIR=${dir}/runner-2`);
 		} finally {
 			holder.kill();
 		}

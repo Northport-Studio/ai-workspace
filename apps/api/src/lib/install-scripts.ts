@@ -195,14 +195,14 @@ export function runnerCompose(apiUrl: string): string {
 #   RUNNER_API_URL   the Yard API to connect to (default: ${api})
 #   RUNNER_DATA_DIR  where this runner keeps workspace files (default: /var/lib/yard);
 #                    a second runner on the same server (another organization)
-#                    needs its own, e.g. /var/lib/yard-2
+#                    needs its own folder under /var/lib/yard, e.g. /var/lib/yard/runner-2
 #
 # Workspaces still run one container each: the runner starts them as
 # siblings through the host's Docker socket, which is why the socket is
 # mounted here (into the runner only, never into a workspace container).
-# Workspace files live in RUNNER_DATA_DIR on the host. That path has to be the
-# same inside and outside this container, because the workspace containers
-# mount it by its host path. For a Linux host with Docker Engine.
+# Workspace files live in RUNNER_DATA_DIR on the host, under /var/lib/yard. That
+# path has to be the same inside and outside this container, because the
+# workspace containers mount it by its host path. For a Linux host with Docker Engine.
 services:
   yard-runner:
     image: buildpack-deps:bookworm-curl
@@ -218,7 +218,7 @@ services:
       RUNNER_AUTO_UPDATE: "1"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - \${RUNNER_DATA_DIR:-/var/lib/yard}:\${RUNNER_DATA_DIR:-/var/lib/yard}
+      - /var/lib/yard:/var/lib/yard
       # The host's machine id, so the runner stays pinned to this machine when its container is recreated.
       - /etc/machine-id:/etc/machine-id:ro
     entrypoint: ["/bin/sh", "-c"]

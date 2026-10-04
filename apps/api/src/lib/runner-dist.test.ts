@@ -75,8 +75,10 @@ describe("runner downloads", () => {
 		expect(service.environment.RUNNER_API_URL).toBe("${RUNNER_API_URL:-https://api.example.com}");
 		expect(service.environment.RUNNER_TOKEN).toStartWith("${RUNNER_TOKEN:?");
 		// Workspace containers mount the data directory by host path, so it is the same on both sides.
-		expect(service.volumes).toContain("${RUNNER_DATA_DIR:-/var/lib/yard}:${RUNNER_DATA_DIR:-/var/lib/yard}");
-		// One variable moves both sides, so a second runner on the server (another organization) gets a directory of its own.
+		expect(service.volumes).toContain("/var/lib/yard:/var/lib/yard");
+		// Coolify refuses a variable in a volume's target, so the mount is fixed; a second runner on the server (another
+		// organization) points RUNNER_DATA_DIR at a folder of its own under it.
+		expect(service.volumes.join("\n")).not.toContain("$");
 		expect(service.environment.RUNNER_DATA_DIR).toBe("${RUNNER_DATA_DIR:-/var/lib/yard}");
 		expect(service.command[0]).toContain('curl -fsSL "$$RUNNER_API_URL/install.sh"');
 		expect(service.command[0]).toContain("exec yard runner up");
