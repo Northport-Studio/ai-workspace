@@ -15,6 +15,8 @@ export interface CatalogAgent {
 	/** `code`: open a URL, paste the code back. `device`: type a shown code on the provider's page. */
 	login: "code" | "device";
 	models: { id: string; name: string }[];
+	/** What a turn runs with when no model is picked. */
+	defaultModel: string;
 	efforts: string[];
 }
 

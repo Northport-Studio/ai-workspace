@@ -4047,6 +4047,37 @@
 					},
 					"deletions": {
 						"type": "integer"
+					},
+					"aheadBase": {
+						"type": "integer"
+					},
+					"behindBase": {
+						"type": "integer"
+					},
+					"operation": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"merge",
+							"rebase",
+							"cherry_pick",
+							"revert",
+							null
+						]
+					},
+					"conflicted": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"base": {
+						"type": [
+							"string",
+							"null"
+						]
 					}
 				},
 				"required": [
@@ -4057,7 +4088,12 @@
 					"behind",
 					"upstream",
 					"additions",
-					"deletions"
+					"deletions",
+					"aheadBase",
+					"behindBase",
+					"operation",
+					"conflicted",
+					"base"
 				]
 			},
 			"GitCommit": {
@@ -4168,6 +4204,97 @@
 					"paths"
 				]
 			},
+			"GitPullResult": {
+				"type": "object",
+				"properties": {
+					"updated": {
+						"type": "boolean"
+					},
+					"head": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"updated",
+					"head"
+				]
+			},
+			"GitUpdateResult": {
+				"type": "object",
+				"properties": {
+					"result": {
+						"type": "string",
+						"enum": [
+							"merged",
+							"up_to_date",
+							"conflict"
+						]
+					},
+					"head": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"base": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"result",
+					"head",
+					"files",
+					"base"
+				]
+			},
+			"GitAbortResult": {
+				"type": "object",
+				"properties": {
+					"aborted": {
+						"type": "string",
+						"enum": [
+							"merge",
+							"rebase",
+							"cherry_pick",
+							"revert"
+						]
+					}
+				},
+				"required": [
+					"aborted"
+				]
+			},
+			"GitConflicts": {
+				"type": "object",
+				"properties": {
+					"conflicts": {
+						"type": "boolean"
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"base": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"conflicts",
+					"files",
+					"base"
+				]
+			},
 			"PullRequestState": {
 				"type": "object",
 				"properties": {
@@ -4176,11 +4303,24 @@
 					},
 					"pushed": {
 						"type": "boolean"
+					},
+					"mergeable": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"mergeable",
+							"conflicting",
+							"unknown",
+							null
+						]
 					}
 				},
 				"required": [
 					"pr",
-					"pushed"
+					"pushed",
+					"mergeable"
 				]
 			},
 			"PullRequest": {
@@ -5150,6 +5290,9 @@
 							"null"
 						]
 					},
+					"activity": {
+						"$ref": "#/components/schemas/ContainerActivity"
+					},
 					"plan": {
 						"type": "array",
 						"items": {
@@ -5297,6 +5440,7 @@
 					"status",
 					"agentState",
 					"error",
+					"activity",
 					"plan",
 					"criteria",
 					"chatId",
@@ -5311,6 +5455,31 @@
 					"createdBy",
 					"createdAt",
 					"updatedAt"
+				]
+			},
+			"ContainerActivity": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"writingSpec": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"text",
+					"steps",
+					"writingSpec"
 				]
 			},
 			"ContainerRepo": {
@@ -5356,6 +5525,34 @@
 					"unpushed": {
 						"type": "integer"
 					},
+					"aheadBase": {
+						"type": "integer"
+					},
+					"behindBase": {
+						"type": "integer"
+					},
+					"upstreamBehind": {
+						"type": "integer"
+					},
+					"operation": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"merge",
+							"rebase",
+							"cherry_pick",
+							"revert",
+							null
+						]
+					},
+					"conflicted": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
 					"worktreeRemoved": {
 						"type": "boolean"
 					},
@@ -5378,12 +5575,21 @@
 									"closed",
 									"merged"
 								]
+							},
+							"mergeable": {
+								"type": "string",
+								"enum": [
+									"mergeable",
+									"conflicting",
+									"unknown"
+								]
 							}
 						},
 						"required": [
 							"number",
 							"url",
-							"state"
+							"state",
+							"mergeable"
 						]
 					}
 				},
@@ -5400,6 +5606,11 @@
 					"dirty",
 					"pushed",
 					"unpushed",
+					"aheadBase",
+					"behindBase",
+					"upstreamBehind",
+					"operation",
+					"conflicted",
 					"worktreeRemoved",
 					"pr"
 				]
@@ -22850,6 +23061,606 @@
 				}
 			}
 		},
+		"/v1/workspaces/{ws}/git/fetch": {
+			"post": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "Fetch origin for a worktree: its counts against the base are current afterwards",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GitStatus"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/git/pull": {
+			"post": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "Fetch, then fast-forward the branch to its upstream (a diverged branch is refused, unchanged)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GitPullResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/git/update": {
+			"post": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "Merge the base branch into the worktree's branch, as the caller (aborted on a conflict)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GitUpdateResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/git/abort": {
+			"post": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "Abort the merge or rebase left half done in a worktree",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GitAbortResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/git/conflicts": {
+			"get": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "What merging the base into the worktree's branch would conflict on (nothing is changed)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GitConflicts"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/workspaces/{ws}/git/pr": {
 			"get": {
 				"tags": [
@@ -23284,6 +24095,9 @@
 															]
 														}
 													},
+													"defaultModel": {
+														"type": "string"
+													},
 													"efforts": {
 														"type": "array",
 														"items": {
@@ -23296,6 +24110,7 @@
 													"name",
 													"login",
 													"models",
+													"defaultModel",
 													"efforts"
 												]
 											}

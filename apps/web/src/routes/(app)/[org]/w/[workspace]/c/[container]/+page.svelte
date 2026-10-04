@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* One project: its canvas beside spec.md, its files, and its git state. A closed one says so and offers to reopen it. */
-	import { untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Segmented, Select, Spinner, SplitPane, type SelectOption } from "@yard/shared/ui";
@@ -177,6 +177,16 @@
 	// The sidebar's workspace row goes back to the workspace; the toolbar offers it only while that row is out of sight.
 	const sidebarOpen = $derived(!!session.layout?.leftOpen);
 
+	/** The Git tab, with the worktree `repo` brought into view when one is meant. */
+	async function showGit(repo?: string) {
+		await goto(hrefFor("git"));
+		if (!repo) return;
+		await tick();
+		document.querySelector(`[data-worktree="${CSS.escape(repo)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+	}
+	/** "Rename" in the project menu: the caret goes into the title. */
+	let renaming = $state(false);
+
 	// ── Files ───────────────────────────────────────────────────────────
 	interface RootChoice extends SelectOption {
 		root: CodeRoot;
@@ -274,7 +284,7 @@
 			{session}
 			{view}
 			{container}
-			ongit={() => goto(hrefFor("git"))}
+			ongit={(repo) => void showGit(repo)}
 			oncanvas={() => (side = "canvas")}
 			onfile={(path, repo) => goto(`${hrefFor("files", repo)}${path ? `&path=${encodeURIComponent(path)}` : ""}`)}
 		/>
@@ -287,6 +297,7 @@
 			title={container.title}
 			status={container.status}
 			direct={container.flow === "direct"}
+			working={container.status === "done" && container.agentState === "running"}
 			needsInput={container.agentState === "awaiting_input"}
 			agentText={agentLine(container) ?? undefined}
 			additions={container.additions}
@@ -294,6 +305,9 @@
 			worktrees={container.repos.map((repo) => (repo.worktreeRemoved ? `${repo.slug} · checkout removed (done)` : repo.mode === "worktree" ? `${repo.slug} @ ${repo.branch}` : `${repo.slug} · read-only`))}
 			onback={sidebarOpen ? undefined : () => goto(base)}
 			ontitle={canEdit ? rename : undefined}
+			{renaming}
+			onrenameend={() => (renaming = false)}
+			renameHint={`The folder and branch keep the name ${container.slug}`}
 			tabs={tabSwitch}
 			actions={toolbarActions}
 			onmenu={canEdit ? (anchor) => (menuAnchor = menuAnchor ? null : anchor) : undefined}
@@ -334,7 +348,7 @@
 						{:else if container.status === "creating" && !openable}
 							<div class="flex items-center gap-[8px] text-[12.5px] text-ink-4"><Spinner />Setting up the worktrees…</div>
 						{:else}
-							<GitView workspaceId={container.workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!canEdit} {toast} {addable} {attaching} onattach={(repoId, mode) => void attachRepo(repoId, mode)} />
+							<GitView workspaceId={container.workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!canEdit} {toast} {addable} {attaching} onattach={(repoId, mode) => void attachRepo(repoId, mode)} resolving={session.containerState?.resolving[container.id] ?? null} onresolve={({ repo, files, inProgress }) => session.resolveWithAgent(container.id, repo, files, inProgress)} />
 						{/if}
 					</div>
 				</PaperPane>
@@ -384,6 +398,7 @@
 	{@const target = container}
 	{@const anchor = menuAnchor}
 	<Menu {anchor} placement="bottom-end" width={248} label="Project menu" onclose={() => (menuAnchor = null)}>
+		<MenuItem onselect={() => (renaming = true)}>Rename</MenuItem>
 		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on canvas" : "Add chat log to canvas"}</MenuItem>
 		<MenuItem disabled={target.status === "creating"} onselect={() => session.takeFiles(target.id)}>Take files into the workspace…</MenuItem>
 		<MenuItem disabled={target.status === "creating"} onselect={() => (shotAnchor = anchor)}>Take a screenshot…</MenuItem>

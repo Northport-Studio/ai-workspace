@@ -140,18 +140,26 @@ export class Workspaces {
 	 */
 	async archive(ws: WorkspaceRow): Promise<WorkspaceRow> {
 		const { links, rooms, broker } = this.deps;
-		await this.deps.chats.closeWorkspace(ws.id);
-		if (ws.runnerId && links.isOnline(ws.runnerId)) {
-			await links.call(ws.runnerId, "workspace.archive", { workspaceId: ws.id }, { timeoutMs: 10 * 60_000 }).catch((err) => {
-				if ((err as { code?: string }).code !== "workspace_not_provisioned") throw err;
-			});
+		this.archiving.add(ws.id);
+		try {
+			await this.deps.chats.closeWorkspace(ws.id);
+			if (ws.runnerId && links.isOnline(ws.runnerId)) {
+				await links.call(ws.runnerId, "workspace.archive", { workspaceId: ws.id }, { timeoutMs: 10 * 60_000 }).catch((err) => {
+					if ((err as { code?: string }).code !== "workspace_not_provisioned") throw err;
+				});
+			}
+			rooms.closeWorkspace(ws.id);
+			const row = await this.set(ws.id, { status: "archived", archivedAt: new Date() });
+			broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
+			broker.publish(`org:${ws.orgId}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
+			return row ?? ws;
+		} finally {
+			this.archiving.delete(ws.id);
 		}
-		rooms.closeWorkspace(ws.id);
-		const row = await this.set(ws.id, { status: "archived", archivedAt: new Date() });
-		broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
-		broker.publish(`org:${ws.orgId}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
-		return row ?? ws;
 	}
+
+	/** Workspaces being archived right now: their home leaving the runner is intended, not something to recover from. */
+	private readonly archiving = new Set<string>();
 
 	private announce(row: WorkspaceRow): void {
 		const payload = { workspaceId: row.id, status: row.status, error: row.error, runnerId: row.runnerId };
@@ -198,9 +206,12 @@ export class Workspaces {
 	}
 
 	private async doRecoverHome(row: WorkspaceRow): Promise<void> {
-		const { links, storage, rooms } = this.deps;
+		const { db, links, storage, rooms } = this.deps;
 		const runnerId = row.runnerId;
 		if (!runnerId || !links.isOnline(runnerId)) return;
+		// The row may have moved on since it was read: only a workspace still ready on this runner is brought back.
+		const [fresh] = await db.select({ status: workspace.status, runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.id));
+		if (!fresh || fresh.status !== "ready" || fresh.runnerId !== runnerId || this.archiving.has(row.id)) return;
 		try {
 			const backupExpected = !!(await storage.resolve({ orgId: row.orgId, workspaceId: row.id })) && !!row.lastSyncedAt;
 			const { source } = await links.call(runnerId, "workspace.recover", { workspaceId: row.id, orgId: row.orgId, backupExpected }, { timeoutMs: 10 * 60_000 });
@@ -489,7 +500,7 @@ export class Workspaces {
 			if (await this.hostedBy(runnerId, p.workspaceId)) broker.publish(`ws:${p.workspaceId}`, "git.changed", p);
 		});
 		links.on("workspace.homeMissing", async (runnerId, p) => {
-			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
+			if (this.archiving.has(p.workspaceId) || !(await this.hostedBy(runnerId, p.workspaceId))) return;
 			const [row] = await db.select().from(workspace).where(eq(workspace.id, p.workspaceId));
 			if (row && row.status === "ready") void this.recoverHome(row);
 		});

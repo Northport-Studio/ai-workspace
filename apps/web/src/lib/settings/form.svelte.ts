@@ -65,7 +65,7 @@ export class SettingsForm {
 	}
 
 	get modelValue(): string {
-		return modelValue(this.agentDefaults);
+		return modelValue(this.catalog, this.agentDefaults);
 	}
 
 	pickModel(value: string): void {
