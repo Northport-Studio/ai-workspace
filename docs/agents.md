@@ -186,13 +186,15 @@ and `done → ready | draft`; anything else is refused
   ([runner.md](runner.md#the-yard-command-inside-a-box)). The project prompt
   tells them to, and never to use `git worktree add` themselves.
 - **Checkouts made without Yard are adopted.** Every refresh of a project
-  (a turn's end, opening it, a git change) asks the runner which checkouts
+  (a turn's end, opening it by id or by name, a git change, and every open
+  project when its runner connects) asks the runner which checkouts
   git knows of directly in the project's directory (`container.worktrees`).
   A checkout of a workspace repository in a folder of another name is moved
   to `<slug>/<repo>` when that is free. One at `<slug>/<repo>` with no row
   becomes the project's: a worktree on the branch it is on, or read-only when
   detached. A read-only row whose checkout is now on a branch becomes a
-  worktree on that branch.
+  worktree on that branch. A runner too old to answer is logged once
+  (`worktree_scan_unsupported`): update it.
 - **Start working →** (beside Create spec, or "Start right away" in its
   dialog) makes a project with `flow: "direct"`: it is set up the same way
   but skips the spec. When the worktrees are ready it goes `creating →

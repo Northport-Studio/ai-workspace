@@ -90,7 +90,8 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, ws);
 		const row = await containers.bySlug(scope.workspace.id, slug);
 		if (!row) throw new RequestError(404, "container_not_found");
-		return c.json(await containers.toDto(row), 200);
+		// Opening a project reads it fresh, as `GET /containers/{id}` does: checkouts made without Yard are picked up here too.
+		return c.json(await containers.toDto(row.closedAt ? row : await containers.refresh(row).catch(() => row)), 200);
 	});
 
 	v1.openapi(chatLogs, async (c) => {
