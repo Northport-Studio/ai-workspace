@@ -104,8 +104,11 @@ export const WorkspaceRepo = z
 		head: z.string().nullable(),
 		/** The branch this workspace reads it at and starts projects from. */
 		branch: z.string(),
+		/** A reference repository: no worktree of it, no writes, no pushes in this workspace. */
+		readOnly: z.boolean(),
 	})
 	.meta({ id: "WorkspaceRepo" });
+export const SetRepoReadOnlyBody = z.object({ readOnly: z.boolean() }).meta({ id: "SetRepoReadOnlyBody" });
 export const RepoBranches = z.object({ branches: z.array(z.string()), current: z.string() }).meta({ id: "RepoBranches" });
 export const SetRepoBranchBody = z.object({ branch: z.string().min(1).max(200) }).meta({ id: "SetRepoBranchBody" });
 export type WorkspaceRepo = z.infer<typeof WorkspaceRepo>;

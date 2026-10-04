@@ -77,6 +77,19 @@ export class Repos {
 	}
 
 	/** A repo mounted in a workspace, by its slug. 404 when it is not mounted there. */
+	/**
+	 * Refuses when the repository is a read-only reference in this workspace: no worktree of it, nothing written to
+	 * one made before it was marked, nothing pushed. Unknown slugs pass (other checks say they are not there).
+	 */
+	async refuseReadOnly(workspaceId: string, by: { slug: string } | { repoId: string }): Promise<void> {
+		const [row] = await this.deps.db
+			.select({ fullName: repo.fullName, readOnly: workspaceRepo.readOnly })
+			.from(workspaceRepo)
+			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
+			.where(and(eq(workspaceRepo.workspaceId, workspaceId), "slug" in by ? eq(repo.slug, by.slug) : eq(repo.id, by.repoId)));
+		if (row?.readOnly) throw readOnlyError(row.fullName);
+	}
+
 	async mounted(workspaceId: string, slug: string): Promise<RepoRow> {
 		const [row] = await this.deps.db
 			.select({ repo })
@@ -260,3 +273,6 @@ export class Repos {
 		});
 	}
 }
+
+/** What every refusal for a read-only repository says. */
+export const readOnlyError = (fullName: string) => new RequestError(409, "repo_read_only", `${fullName} is read-only in this workspace. Allow edits on its repository block to change it.`);

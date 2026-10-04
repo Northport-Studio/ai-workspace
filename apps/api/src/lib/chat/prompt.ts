@@ -10,6 +10,8 @@ export interface PromptRepo {
 	mode?: "worktree" | "readonly";
 	/** The branch its files are linked at on GitHub when it is not `branch` (a project links at its base). */
 	linkBranch?: string;
+	/** Marked read-only in the workspace: a reference that is never changed, checked out as a worktree or pushed. */
+	readOnly?: boolean;
 }
 
 export interface PromptInput {
@@ -164,7 +166,7 @@ function historySection(history: PromptInput["history"]): string {
 }
 
 function workspaceLayout(input: PromptInput): string {
-	const repos = input.repos.length ? input.repos.map((r) => `  - repos/${r.slug}/ — ${r.fullName} (${r.branch})`).join("\n") : "  (none yet)";
+	const repos = input.repos.length ? input.repos.map((r) => `  - repos/${r.slug}/ — ${r.fullName} (${r.branch})${r.readOnly ? READ_ONLY : ""}`).join("\n") : "  (none yet)";
 	return `# Where you are
 
 You are the agent for the Yard workspace “${input.workspaceName}”, running inside its isolated container as the workspace's own user. Your working directory is the workspace, \`~/workspace\`; all paths below are relative to it. \`$HOME\` around it only holds tool settings and caches.
@@ -183,6 +185,9 @@ ${repos}
 ${rules()}`;
 }
 
+/** Said of a repository marked read-only in the workspace. */
+const READ_ONLY = " A reference repository, read-only in this workspace: never change it, never `yard worktree add` it, never push it.";
+
 /** Where a project's repository files are linked on GitHub. */
 const linkAt = (r: PromptRepo) => (r.linkBranch ? ` Link its files at \`https://github.com/${r.fullName}/blob/${r.linkBranch}/<path>\`.` : "");
 
@@ -192,7 +197,7 @@ function containerLayout(input: PromptInput): string {
 	const readonly = input.repos.filter((r) => r.mode === "readonly");
 	const lines = [
 		...worktrees.map((r) => `- ${r.slug}/ — a worktree of ${r.fullName} on branch \`${r.branch}\`. Your code changes go here.${linkAt(r)}`),
-		...readonly.map((r) => `- ${r.slug}/ — ${r.fullName}, checked out for reading only. Do not change it.${linkAt(r)}`),
+		...readonly.map((r) => `- ${r.slug}/ — ${r.fullName}, checked out for reading only. Do not change it.${r.readOnly ? READ_ONLY : ""}${linkAt(r)}`),
 	];
 	return `# Where you are
 

@@ -105,6 +105,7 @@
 	{rows}
 	{rowsNote}
 	note={projectNote}
+	locked={!!mounted?.readOnly}
 	onexplore={() => canvas.openRepo(block.id)}
 />
 

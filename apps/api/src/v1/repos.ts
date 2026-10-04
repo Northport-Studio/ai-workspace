@@ -1,14 +1,15 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { type GithubRef, githubUrlOf, parseGithubUrl, RequestError } from "@yard/shared";
-import { ConnectRepoBody, CreateRepoBody, GithubPeek, GithubRepo, MountRepoBody, Ok, Repo, WorkspaceRepo, RepoBranches, SetRepoBranchBody } from "@yard/shared/contract";
-import { and, eq } from "drizzle-orm";
+import { ConnectRepoBody, CreateRepoBody, GithubPeek, GithubRepo, MountRepoBody, Ok, Repo, WorkspaceRepo, RepoBranches, SetRepoBranchBody, SetRepoReadOnlyBody } from "@yard/shared/contract";
+import { and, eq, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { githubInstallation, repo, workspaceRepo } from "../db/schema/index.ts";
+import { githubInstallation, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { peekGithub } from "../lib/github/peek.ts";
 import { githubRest } from "../lib/github/rest.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { type GithubRepoInfo, toRepo } from "../lib/repos.ts";
+import { githubOwnerLogo } from "../lib/workspace-logo.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 
@@ -29,6 +30,7 @@ const fetchRepo = createRoute({ method: "post", path: "/workspaces/{ws}/repos/{i
 const branches = createRoute({ method: "get", path: "/workspaces/{ws}/repos/{id}/branches", tags, summary: "Branches of a mounted repository", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RepoBranches), ...errorResponses } });
 const setBranch = createRoute({ method: "put", path: "/workspaces/{ws}/repos/{id}/branch", tags, summary: "Read the repository at another branch, and start projects from it", request: { params: WsParam.extend({ id: z.string() }), body: jsonBody(SetRepoBranchBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const peek = createRoute({ method: "get", path: "/workspaces/{ws}/github/peek", tags, summary: "What a GitHub address of a mounted repository is about (for link cards)", request: { params: WsParam, query: z.object({ url: z.string().max(2000) }) }, responses: { 200: jsonRes(GithubPeek), ...errorResponses } });
+const setReadOnly = createRoute({ method: "put", path: "/workspaces/{ws}/repos/{id}/read-only", tags, summary: "Mark a repository read-only in this workspace (a reference), or allow edits again", request: { params: WsParam.extend({ id: z.string() }), body: jsonBody(SetRepoReadOnlyBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const unmount = createRoute({ method: "delete", path: "/workspaces/{ws}/repos/{id}", tags, summary: "Remove a repository from a workspace", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 /** Link cards are looked up again at most this often per person and address. */
@@ -42,17 +44,18 @@ interface GithubListedRepo extends GithubRepoInfo {
 export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 	const { db, env, githubUsers, links, repos } = deps;
 
-	const describe = (row: { repo: typeof repo.$inferSelect; status: "cloning" | "ready" | "error"; error: string | null; head: string | null; branch: string | null }) => ({
+	const describe = (row: { repo: typeof repo.$inferSelect; status: "cloning" | "ready" | "error"; error: string | null; head: string | null; branch: string | null; readOnly: boolean }) => ({
 		repo: toRepo(row.repo),
 		status: row.status,
 		error: row.error,
 		head: row.head,
 		branch: row.branch ?? row.repo.defaultBranch,
+		readOnly: row.readOnly,
 	});
 
 	async function mountedRow(workspaceId: string, repoId: string) {
 		const [row] = await db
-			.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch })
+			.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly })
 			.from(workspaceRepo)
 			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
 			.where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(workspaceRepo.repoId, repoId)));
@@ -133,7 +136,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(mounted, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		const rows = await db
-			.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch })
+			.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly })
 			.from(workspaceRepo)
 			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
 			.where(eq(workspaceRepo.workspaceId, scope.workspace.id))
@@ -149,6 +152,15 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		if (!row) throw new RequestError(404, "repo_not_found");
 		await db.insert(workspaceRepo).values({ workspaceId: scope.workspace.id, repoId: row.id }).onConflictDoUpdate({ target: [workspaceRepo.workspaceId, workspaceRepo.repoId], set: { status: "cloning", error: null } });
 		void repos.sync(scope.workspace, row, scope.auth.user.id);
+		// A workspace without a logo takes the picture of its first repository's owner on GitHub.
+		if (!scope.workspace.logo && env.NODE_ENV !== "test") {
+			void githubOwnerLogo(row.fullName)
+				.then(async (logo) => {
+					const [updated] = await db.update(workspace).set({ logo, logoSource: "github", logoRef: row.fullName }).where(and(eq(workspace.id, scope.workspace.id), isNull(workspace.logo))).returning({ id: workspace.id });
+					if (updated) for (const topic of [`org:${scope.workspace.orgId}`, `ws:${scope.workspace.id}`]) deps.broker.publish(topic, "workspace.status", { workspaceId: scope.workspace.id, logo: true });
+				})
+				.catch(() => {});
+		}
 		return c.json(describe((await mountedRow(scope.workspace.id, row.id))!), 200);
 	});
 
@@ -210,6 +222,18 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		if (peeked.size > 2000) peeked.clear();
 		peeked.set(key, { at: Date.now(), value });
 		return c.json(value, 200);
+	});
+
+	v1.openapi(setReadOnly, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		const current = await mountedRow(scope.workspace.id, id);
+		if (!current) throw new RequestError(404, "repo_not_found");
+		const { readOnly } = c.req.valid("json");
+		await db.update(workspaceRepo).set({ readOnly }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
+		// Everything that shows the repository (its block, the Create spec dialog, the agent's prompt) reads it again.
+		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!), 200);
 	});
 
 	v1.openapi(unmount, async (c) => {

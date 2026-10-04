@@ -98,7 +98,7 @@
 		{ id: "o3", name: "Alex Kim's organization" },
 	];
 	const navWorkspaces: NavSwitcherItem[] = [
-		{ id: "w1", name: "Asset library", online: true, working: true },
+		{ id: "w1", name: "Asset library", online: true, working: true, logo: "/icon-192.png" },
 		{ id: "w2", name: "Billing revamp", online: true },
 		{ id: "w3", name: "Marketing site with a very long workspace name that is cut short", online: false },
 		{ id: "w4", name: "Mobile onboarding", online: true, note: "setting up" },
@@ -309,6 +309,7 @@
 {#snippet headerWorkspace()}
 	<NavSwitcher
 		label={navWorkspaces.find((w) => w.id === navWorkspace)?.name ?? ""}
+		logo={navWorkspaces.find((w) => w.id === navWorkspace)?.logo}
 		title="Switch workspace"
 		class="max-w-[260px]"
 		items={navWorkspaces}
@@ -989,7 +990,7 @@
 
 <Demo name="WorkspaceCard" note="online, agent working, read-only (75%), long title, being set up, setup failed" column>
 	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
-		<WorkspaceCard href="#WorkspaceCard" title="Asset library" runner="northport-gpu-01" runnerOnline blocks={14} repos={3} containers={2} agentWorking updated="Edited 2m ago" />
+		<WorkspaceCard href="#WorkspaceCard" title="Asset library" runner="northport-gpu-01" runnerOnline blocks={14} repos={3} containers={2} agentWorking updated="Edited 2m ago" logo="/icon-192.png" />
 		<WorkspaceCard href="#WorkspaceCard" title="Billing" runner="yard-standard" runnerOnline blocks={9} repos={2} containers={1} agentWorking={false} updated="Edited 1h ago" />
 		<WorkspaceCard href="#WorkspaceCard" title="Marketing site" runner="yard-server-01" runnerOnline={false} blocks={6} repos={1} containers={0} agentWorking={false} updated="Last week" />
 		<WorkspaceCard

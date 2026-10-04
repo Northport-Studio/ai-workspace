@@ -21,10 +21,13 @@ const CLOSE_MS = 150;
 const FRESH_MS = 60_000;
 
 export interface LinkedRepo {
+	id: string;
 	slug: string;
 	fullName: string;
 	/** The branch the workspace reads it at. */
 	branch: string;
+	/** A reference repository: read-only in this workspace. */
+	readOnly: boolean;
 }
 
 /** A GitHub address that belongs to one of the workspace's repositories. */
@@ -72,7 +75,7 @@ export class GithubLinks {
 	async load(): Promise<void> {
 		try {
 			const { repos } = await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws: this.workspaceId } } }));
-			this.repos = repos.map((r) => ({ slug: r.repo.slug, fullName: r.repo.fullName, branch: r.branch }));
+			this.repos = repos.map((r) => ({ id: r.repo.id, slug: r.repo.slug, fullName: r.repo.fullName, branch: r.branch, readOnly: r.readOnly }));
 		} catch {
 			// Offline or no access: links stay plain links.
 		} finally {

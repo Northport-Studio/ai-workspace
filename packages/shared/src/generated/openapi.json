@@ -2256,6 +2256,30 @@
 							"null"
 						]
 					},
+					"logo": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"logoSource": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"github",
+							"upload",
+							"file",
+							null
+						]
+					},
+					"logoRef": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"blockCount": {
 						"type": "integer"
 					},
@@ -2316,6 +2340,9 @@
 					"autoOpenPr",
 					"limits",
 					"historyRemote",
+					"logo",
+					"logoSource",
+					"logoRef",
 					"blockCount",
 					"repoCount",
 					"containerCount",
@@ -2497,6 +2524,52 @@
 						"maxLength": 300
 					}
 				}
+			},
+			"SetWorkspaceLogoBody": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"source": {
+								"type": "string",
+								"enum": [
+									"github"
+								]
+							},
+							"repoId": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"source",
+							"repoId"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"source": {
+								"type": "string",
+								"enum": [
+									"upload",
+									"file"
+								]
+							},
+							"dataUrl": {
+								"type": "string",
+								"maxLength": 200000
+							},
+							"ref": {
+								"type": "string",
+								"maxLength": 1000
+							}
+						},
+						"required": [
+							"source",
+							"dataUrl"
+						]
+					}
+				]
 			},
 			"UnarchiveBody": {
 				"type": "object",
@@ -3666,6 +3739,9 @@
 					},
 					"branch": {
 						"type": "string"
+					},
+					"readOnly": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -3673,7 +3749,8 @@
 					"status",
 					"error",
 					"head",
-					"branch"
+					"branch",
+					"readOnly"
 				]
 			},
 			"MountRepoBody": {
@@ -3989,6 +4066,17 @@
 							"date"
 						]
 					}
+				]
+			},
+			"SetRepoReadOnlyBody": {
+				"type": "object",
+				"properties": {
+					"readOnly": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"readOnly"
 				]
 			},
 			"FileList": {
@@ -17868,6 +17956,194 @@
 				}
 			}
 		},
+		"/v1/workspaces/{ws}/logo": {
+			"put": {
+				"tags": [
+					"workspaces"
+				],
+				"summary": "Set the workspace's logo",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetWorkspaceLogoBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Workspace"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"workspaces"
+				],
+				"summary": "Remove the workspace's logo (its initials show)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Workspace"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/workspaces/{ws}/retry": {
 			"post": {
 				"tags": [
@@ -21972,6 +22248,114 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/GithubPeek"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/repos/{id}/read-only": {
+			"put": {
+				"tags": [
+					"repositories"
+				],
+				"summary": "Mark a repository read-only in this workspace (a reference), or allow edits again",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetRepoReadOnlyBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorkspaceRepo"
 								}
 							}
 						}
