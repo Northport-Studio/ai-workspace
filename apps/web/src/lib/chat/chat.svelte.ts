@@ -417,6 +417,24 @@ export class ChatController {
 		return ok;
 	}
 
+	/** The turn that waits in the runner's queue is being started ahead of it. */
+	startingNow = $state(false);
+
+	/** Starts the turn that waits in the runner's queue now, over the runner's limit. */
+	async startNow(): Promise<boolean> {
+		if (!this.id || this.startingNow) return false;
+		this.startingNow = true;
+		try {
+			const { started } = await unwrap(api.POST("/v1/chats/{id}/start-now", { params: { path: { id: this.id } } }));
+			return started;
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.startingNow = false;
+		}
+	}
+
 	/** Stops the running turn. */
 	async stop(): Promise<boolean> {
 		if (!this.id || this.stopping) return false;

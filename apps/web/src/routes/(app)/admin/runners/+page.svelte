@@ -3,7 +3,8 @@
 	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, RunnerDeviceChange, RunnerRow, Segmented, SettingsHeading, Skeleton, TextField } from "@yard/shared/ui";
 	import { admin, type AdminRunner } from "#lib/admin/admin.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
-	import { runnerSpec, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
+	import { page } from "$app/state";
+	import { DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, runnerSpec, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -25,6 +26,35 @@
 	async function decide(runner: AdminRunner, action: "approve" | "reject") {
 		if (await admin.decideDevice(runner, action)) toasts.show(action === "approve" ? `${runner.name} is pinned to its new machine` : `Refused the other machine for ${runner.name}`);
 		else toasts.show(admin.error ?? "Could not decide", "error");
+	}
+
+	/** The runner whose "agents at once" limit is being changed, and what is typed (empty: the runner's own setting). */
+	let limitId = $state<string | null>(null);
+	let limitText = $state("");
+	const limitRunner = $derived(limitId ? (admin.runners?.find((r) => r.id === limitId) ?? null) : null);
+	const limitValue = $derived(parseAgentConcurrency(limitText));
+
+	function openLimit(runner: AdminRunner) {
+		limitId = runner.id;
+		limitText = runner.agentConcurrency === null ? "" : String(runner.agentConcurrency);
+	}
+
+	// `?settings=<runner>` (the chat's "Change limit" link) opens that runner's limit, once.
+	let linked = false;
+	$effect(() => {
+		const wanted = page.url.searchParams.get("settings");
+		if (linked || !wanted || !admin.runners) return;
+		linked = true;
+		const runner = admin.runners.find((r) => r.id === wanted);
+		if (runner) openLimit(runner);
+	});
+
+	async function saveLimit(runner: AdminRunner) {
+		if (limitValue === undefined) return;
+		if (await admin.setAgentConcurrency(runner, limitValue)) {
+			toasts.show(limitValue === null ? `${runner.name} uses its own limit again` : `${runner.name} now runs up to ${limitValue} agents at once`);
+			limitId = null;
+		} else toasts.show(admin.error ?? "Could not change the limit", "error");
 	}
 
 	async function update(runner: AdminRunner) {
@@ -54,6 +84,7 @@
 				notice={runnerUpdateNotice(runner, admin.latestRunner) ?? undefined}
 			>
 				{#snippet trailing()}
+					<Button variant="ghost" size="xs" onclick={() => openLimit(runner)}>{runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY} at once</Button>
 					{#if runner.online && runnerUpdateNotice(runner, admin.latestRunner)}
 						<Button size="xs" loading={admin.busy === `update:${runner.id}`} onclick={() => update(runner)}>Update</Button>
 					{/if}
@@ -73,6 +104,21 @@
 			{/if}
 		{/each}
 	</div>
+{/if}
+
+{#if limitRunner}
+	<Modal label="Agents at once" width={480} onclose={() => (limitId = null)}>
+		<DialogHeader title="Agents at once on {limitRunner.name}" description="How many agent turns this runner runs at the same time. Further ones wait in a queue; the chat shows their position." />
+		<DialogBody>
+			<div class="flex flex-col gap-[8px]" data-runner-limit>
+				<TextField label="Limit" mono placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} hint="Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU." />
+			</div>
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="ghost" size="sm" onclick={() => (limitId = null)}>Cancel</Button>
+			<Button size="sm" loading={admin.busy === `limit:${limitRunner.id}`} disabled={limitValue === undefined || limitValue === limitRunner.agentConcurrency} onclick={() => limitRunner && saveLimit(limitRunner)}>Save</Button>
+		</DialogFooter>
+	</Modal>
 {/if}
 
 {#if registering}

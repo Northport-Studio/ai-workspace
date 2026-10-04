@@ -130,6 +130,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/admin/runners": { policy: "instance.admin", body: { name: "official-01" } },
 	"POST /v1/admin/runners/{id}/rotate-token": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/update": { policy: "instance.admin" },
+	"PATCH /v1/admin/runners/{id}": { policy: "instance.admin", body: { agentConcurrency: 6 } },
 	"POST /v1/admin/runners/{id}/device/approve": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/device/reject": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/device/reset": { policy: "instance.admin" },
@@ -184,6 +185,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
 	// The runner is offline: an admin gets past the gate and is told so (409).
 	"POST /v1/orgs/{org}/runners/{id}/update": { policy: "org.admin" },
+	"PATCH /v1/orgs/{org}/runners/{id}": { policy: "org.admin", body: { agentConcurrency: 6 } },
 	// No machine waits for a decision: an admin gets past the gate and is told so (409).
 	"POST /v1/orgs/{org}/runners/{id}/device/approve": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/runners/{id}/device/reject": { policy: "org.admin" },
@@ -275,6 +277,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/chats/{id}/fork": { policy: "ws.edit", body: { text: "hello" } },
 	"DELETE /v1/chats/{id}/queue/{item}": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/cancel": { policy: "ws.edit" },
+	"POST /v1/chats/{id}/start-now": { policy: "ws.edit" },
 
 	"GET /v1/containers/{id}": { policy: "ws.view" },
 	"PATCH /v1/containers/{id}": { policy: "ws.edit", body: { title: "Bulk select v2" } },

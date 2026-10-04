@@ -13,7 +13,9 @@
 	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 	import { homePath } from "#lib/code/roots.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
+	import { auth } from "#lib/state/auth.svelte.ts";
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
+	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 	interface Props {
@@ -69,6 +71,26 @@
 			}),
 	);
 	const canAct = $derived(workspace.role !== "viewer");
+	const org = getOrgState();
+	// A turn that waits in the runner's queue. An organization's or a person's own runner is theirs to load; an
+	// official one is shared, so only an instance admin starts a turn ahead of its queue or changes its limit.
+	const hostKind = $derived(workspace.runner?.kind ?? null);
+	const official = $derived(hostKind === "official" || hostKind === "official-pro");
+	const canStartNow = $derived(canAct && !!hostKind && (!official || !!auth.user?.isAdmin));
+	const limitHref = $derived(
+		!workspace.runner
+			? null
+			: official
+				? auth.user?.isAdmin
+					? `/admin/runners?settings=${workspace.runner.id}`
+					: null
+				: hostKind === "org"
+					? org.isAdmin
+						? `/${session.orgSlug}/runners?settings=${workspace.runner.id}`
+						: null
+					: // Only its owner finds a personal runner in their list; for anyone else the page just opens.
+						`/${session.orgSlug}/runners?settings=${workspace.runner.id}`,
+	);
 	// An agent connected from a card is the one the chat uses, unless the one picked is connected already.
 	$effect(() => {
 		const wanted = actionsState.connecting;
@@ -293,7 +315,7 @@
 		</div>
 	{:else}
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {canStartNow} {limitHref}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}

@@ -311,6 +311,13 @@ export class Runner {
 			return this.selfUpdate();
 		});
 
+		// Not saved on the machine: the API keeps the setting and sends it again with every turn.
+		r.method("runner.setConcurrency", (p) => {
+			this.turns.setConcurrency(p.agentConcurrency);
+			log.info("agent_concurrency_set", { limit: this.turns.concurrency });
+			return { agentConcurrency: this.turns.concurrency };
+		});
+
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
 		// The sign-in sandbox has an account too, but it is not a workspace.
 		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => id !== "ws_agentlogin") }));
@@ -786,7 +793,7 @@ export class Runner {
 				counted = false;
 				this.turnsIn.set(turnKey, Math.max(0, (this.turnsIn.get(turnKey) ?? 1) - 1));
 			};
-			const cancel = this.turns.run(spec, spec.workdir, p, (event) => {
+			const { cancel, startNow } = this.turns.run(spec, spec.workdir, p, (event) => {
 				stream.write(event);
 				if (event.type !== "done") return;
 				release();
@@ -802,7 +809,9 @@ export class Runner {
 					});
 			});
 			stream.onData((chunk) => {
-				if ((chunk as { type?: string }).type === "cancel") cancel();
+				const type = (chunk as { type?: string }).type;
+				if (type === "cancel") cancel();
+				else if (type === "start") startNow();
 			});
 			// The API went away mid-turn: stop the agent rather than let it run unobserved.
 			stream.onEnd(() => {

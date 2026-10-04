@@ -4,7 +4,7 @@ slug: features/chat
 description: Talk to the workspace agent and project agents, with one chat per person, context from the canvas, attachments, a queue and question forms.
 section: Features
 order: 8
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -99,7 +99,13 @@ uploaded, the agent is told where they are.
 a time. While the agent works, **Send** becomes **Stop**, and anything you
 send meanwhile waits in a **Queued** list above the composer, where you can
 take it back with ×. When the runner is busy with other turns, the chat
-shows your place in its queue.
+shows your place in its queue ("Queued · position 1 on the runner"). **Start
+now** next to it runs your turn right away, on top of what the runner is
+already doing. **Change limit** opens the runner's settings, where **Agents
+at once** says how many turns it runs before the next ones wait; the link
+shows for people who manage the runner (organization admins, or its owner
+for a personal runner). On a runner shared by every organization, turns
+start in order and only an instance admin sees either link.
 
 The work goes on when you close the page. Messages that were already queued
 when the runner went offline run once it is back. While the runner is

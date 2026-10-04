@@ -54,6 +54,8 @@ export const Runner = z
 		mine: z.boolean(),
 		/** Personal runners: others may edit (never own) the workspaces it hosts. Otherwise they can only view them. */
 		othersCanEdit: z.boolean(),
+		/** How many agent turns run at once before the next ones queue; null: the runner's own setting (4 unless the machine says otherwise). */
+		agentConcurrency: z.number().int().nullable(),
 	})
 	.meta({ id: "Runner" });
 export type Runner = z.infer<typeof Runner>;
@@ -68,7 +70,12 @@ export const CreateRunnerBody = z
 	})
 	.meta({ id: "CreateRunnerBody" });
 
-export const UpdatePersonalRunnerBody = z.object({ othersCanEdit: z.boolean() }).meta({ id: "UpdatePersonalRunnerBody" });
+/** Agent turns a runner runs at once: a number, or null for the runner's own setting. */
+export const RunnerAgentConcurrency = z.number().int().min(1).max(64).nullable();
+
+export const UpdateRunnerBody = z.object({ agentConcurrency: RunnerAgentConcurrency }).meta({ id: "UpdateRunnerBody" });
+
+export const UpdatePersonalRunnerBody = z.object({ othersCanEdit: z.boolean().optional(), agentConcurrency: RunnerAgentConcurrency.optional() }).meta({ id: "UpdatePersonalRunnerBody" });
 
 export const CreatedRunner = z
 	.object({
