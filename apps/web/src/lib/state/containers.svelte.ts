@@ -99,6 +99,10 @@ export class ContainersState {
 	/** Closed ones (archived, reopenable), most recently closed first. */
 	closed = $state.raw<ContainerDto[]>([]);
 	chatLogs = $state.raw<ChatLogDto[]>([]);
+	/** Project id → the worktree (repository slug) whose conflicts its agent is resolving, from "Resolve with the agent" until that turn ends. */
+	resolving = $state.raw<Record<string, string>>({});
+	/** Projects in `resolving` whose agent has been seen running: the turn ending is what clears them. */
+	#resolvingSeen = new Set<string>();
 	/** The list has been read at least once. */
 	loaded = $state(false);
 	/** `<action>:<containerId>` while a request is in flight. */
@@ -244,6 +248,7 @@ export class ContainersState {
 
 	/** Files a container where it belongs: among the open ones, or among the closed ones. */
 	#put(container: ContainerDto): void {
+		this.#trackResolving(container);
 		if (container.closedAt) {
 			this.#drop(container.id);
 			this.closed = [container, ...this.closed.filter((item) => item.id !== container.id)].sort(byClosed);
@@ -252,6 +257,28 @@ export class ContainersState {
 		if (this.closed.some((item) => item.id === container.id)) this.closed = this.closed.filter((item) => item.id !== container.id);
 		const known = this.items.some((item) => item.id === container.id);
 		this.items = known ? this.items.map((item) => (item.id === container.id ? container : item)) : [...this.items, container].sort(byAge);
+	}
+
+	/** "Resolve with the agent" was sent for this worktree: it reads "Resolving conflicts…" until the agent's turn ends. */
+	markResolving(id: string, repo: string): void {
+		this.#resolvingSeen.delete(id);
+		this.resolving = { ...this.resolving, [id]: repo };
+		// A turn that never starts (the send was refused later, the runner went away) must not leave it resolving for ever.
+		setTimeout(() => {
+			if (!this.#disposed && this.resolving[id] === repo && !this.#resolvingSeen.has(id)) this.#clearResolving(id);
+		}, 30_000);
+	}
+
+	#clearResolving(id: string): void {
+		this.#resolvingSeen.delete(id);
+		const { [id]: _gone, ...rest } = this.resolving;
+		this.resolving = rest;
+	}
+
+	#trackResolving(container: ContainerDto): void {
+		if (!(container.id in this.resolving)) return;
+		if (container.agentState === "running") this.#resolvingSeen.add(container.id);
+		else if (this.#resolvingSeen.has(container.id)) this.#clearResolving(container.id);
 	}
 
 	#patch(id: string, patch: Partial<ContainerDto>): boolean {

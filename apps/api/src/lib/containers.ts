@@ -10,7 +10,7 @@ import { chat, chatMessage, container, containerRepo, org, repo, user, workspace
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
-import { findPull, mergePull, openPull } from "./github/pulls.ts";
+import { findPull, mergePull, openPull, pullMergeable, type Mergeable } from "./github/pulls.ts";
 import { notify } from "./notify.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
@@ -114,8 +114,13 @@ export class Containers {
 				dirty: link.stats?.dirty ?? 0,
 				pushed: link.stats?.pushed ?? false,
 				unpushed: link.stats?.unpushed ?? 0,
+				aheadBase: link.stats?.aheadBase ?? 0,
+				behindBase: link.stats?.behindBase ?? 0,
+				upstreamBehind: link.stats?.upstreamBehind ?? 0,
+				operation: link.stats?.operation ?? null,
+				conflicted: link.stats?.conflicted ?? [],
 				worktreeRemoved: !!link.stats?.removed,
-				pr: link.prNumber && link.prUrl && link.prState ? { number: link.prNumber, url: link.prUrl, state: link.prState } : null,
+				pr: link.prNumber && link.prUrl && link.prState ? { number: link.prNumber, url: link.prUrl, state: link.prState, mergeable: link.prState === "open" ? (link.prMergeable ?? "unknown") : "unknown" } : null,
 			})),
 			additions: row.additions,
 			deletions: row.deletions,
@@ -550,11 +555,13 @@ export class Containers {
 			deletions += s.deletions;
 			await db
 				.update(containerRepo)
-				.set({ stats: { additions: s.additions, deletions: s.deletions, commits: s.commits, dirty: s.dirty, pushed: s.pushed, unpushed: s.unpushed } })
+				.set({ stats: { additions: s.additions, deletions: s.deletions, commits: s.commits, dirty: s.dirty, pushed: s.pushed, unpushed: s.unpushed, aheadBase: s.aheadBase, behindBase: s.behindBase, upstreamBehind: s.upstreamBehind, operation: s.operation, conflicted: s.conflicted.slice(0, 200) } })
 				.where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, match.repo.id)));
 		}
 		const criteria = countCriteria(await rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
-		const changed = additions !== row.additions || deletions !== row.deletions || criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal;
+		// What the git actions show (behind the base, a merge half done) has no column of its own to compare: the stored measure is.
+		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
+		const changed = additions !== row.additions || deletions !== row.deletions || criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal || gitState(rows) !== gitState(await this.repoRows(row.id));
 		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total }, { quiet: true });
 		if (changed || adopted) this.announce(next);
 		return next;
@@ -703,7 +710,10 @@ export class Containers {
 		for (const { link, repo: r } of await this.repoRows(row.id)) {
 			if (link.mode !== "worktree" || !link.stats || link.stats.commits === 0 || (link.stats.pushed && link.stats.unpushed === 0)) continue;
 			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token } }, { timeoutMs: 10 * 60_000 });
+			// GitHub looks at the pull request again after a push: what was known about merging it is not true any more.
+			if (link.prState === "open") await this.deps.db.update(containerRepo).set({ prMergeable: "unknown" }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
 		}
+		await this.syncPrs(fresh, actor.id, { retryMs: 1500 }).catch(() => {});
 		return this.refresh(fresh);
 	}
 
@@ -733,10 +743,26 @@ export class Containers {
 	async mergePrs(row: ContainerRow, actor: UserRef, method: "merge" | "squash" | "rebase"): Promise<ContainerRow> {
 		const { db, env, githubUsers } = this.deps;
 		const { token } = await githubUsers.actor(actor);
+		if (this.deps.chats.busy(row.id)) throw new RequestError(409, "agent_running", "The agent is still working in this project. Merge when it has finished, or stop it first.");
+		// All or nothing: every open pull request is asked first, so a project is never left half merged.
+		const open = (await this.repoRows(row.id)).filter(({ link }) => link.prState === "open" && link.prNumber);
+		const states: { slug: string; number: number; base: string; mergeable: Mergeable }[] = [];
+		for (const { link, repo: r } of open) {
+			const mergeable = await pullMergeable(env, token, r.fullName, link.prNumber!);
+			if (mergeable !== link.prMergeable) await db.update(containerRepo).set({ prMergeable: mergeable }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+			states.push({ slug: r.slug, number: link.prNumber!, base: link.base.replace(/^origin\//, ""), mergeable });
+		}
+		const conflicting = states.filter((s) => s.mergeable === "conflicting");
+		const undecided = states.filter((s) => s.mergeable === "unknown");
+		if (conflicting.length || undecided.length) {
+			this.announce(row);
+			const name = (s: (typeof states)[number]) => `${s.slug} #${s.number}`;
+			if (conflicting.length) throw new RequestError(409, "pr_conflicts", `${conflicting.map(name).join(", ")} ${conflicting.length === 1 ? "conflicts" : "conflict"} with ${[...new Set(conflicting.map((s) => s.base))].join(", ")}. Nothing was merged. Resolve the conflicts and push, then merge.`);
+			throw new RequestError(409, "pr_checking", `GitHub is still checking whether ${undecided.map(name).join(", ")} can be merged. Nothing was merged; try again in a moment.`);
+		}
 		let merged = 0;
-		for (const { link, repo: r } of await this.repoRows(row.id)) {
-			if (link.prState !== "open" || !link.prNumber) continue;
-			await mergePull(env, token, r.fullName, link.prNumber, method);
+		for (const { link, repo: r } of open) {
+			await mergePull(env, token, r.fullName, link.prNumber!, method);
 			await db.update(containerRepo).set({ prState: "merged" }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
 			merged++;
 		}
@@ -748,16 +774,19 @@ export class Containers {
 	}
 
 	/** Records a pull request opened or merged outside the Done bar (from a worktree's own Git card). */
-	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged" }): Promise<void> {
+	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable }): Promise<void> {
 		const row = await this.bySlug(workspaceId, slug);
 		if (!row) return;
-		await this.deps.db.update(containerRepo).set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, repoId)));
+		await this.deps.db
+			.update(containerRepo)
+			.set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state, ...(pr.mergeable ? { prMergeable: pr.mergeable } : {}) })
+			.where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, repoId)));
 		if (pr.state === "merged") await this.cleanupWorktrees(row, "merged");
 		this.announce(row);
 	}
 
 	/** Looks pull requests up again on GitHub (someone may have merged or closed one there). */
-	async syncPrs(row: ContainerRow, actorId: string): Promise<void> {
+	async syncPrs(row: ContainerRow, actorId: string, options: { retryMs?: number } = {}): Promise<void> {
 		const { db, env, githubUsers } = this.deps;
 		const token = await githubUsers.token(actorId).catch(() => null);
 		if (!token) return;
@@ -765,8 +794,12 @@ export class Containers {
 		for (const { link, repo: r } of await this.repoRows(row.id)) {
 			if (link.mode !== "worktree" || !link.prNumber) continue;
 			const pr = await findPull(env, token, r.fullName, link.branch).catch(() => null);
-			if (!pr || pr.state === link.prState) continue;
-			await db.update(containerRepo).set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+			if (!pr) continue;
+			// Whether an open one can be merged changes with every push to either branch: asked each time. Reads are not held up
+			// by GitHub still computing it (`unknown` is shown as "Checking…" and asked again), a push waits once.
+			const mergeable = pr.state === "open" ? await pullMergeable(env, token, r.fullName, pr.number, options.retryMs ?? 0).catch(() => link.prMergeable ?? ("unknown" as const)) : null;
+			if (pr.state === link.prState && pr.number === link.prNumber && mergeable === link.prMergeable) continue;
+			await db.update(containerRepo).set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state, prMergeable: mergeable }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
 			mergedNow ||= pr.state === "merged";
 		}
 		// Merged on GitHub itself: the same clean-up as merging from here.

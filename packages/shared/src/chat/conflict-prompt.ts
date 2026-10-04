@@ -12,9 +12,8 @@ export interface ConflictPromptInput {
 	inProgress?: boolean;
 }
 
-/** First line of the message: tooling (and the scripted test agent) reads the worktree and the base from it. */
-export const conflictMarker = (dir: string, base: string): string => `<!-- yard:resolve-conflicts dir=${dir} base=${base} -->`;
-export const CONFLICT_MARKER = /<!-- yard:resolve-conflicts dir=(\S+) base=(\S+) -->/;
+/** The message's first sentence, read back: the scripted test agent takes the base (2) and the worktree (3) from it. */
+export const CONFLICT_PROMPT = /^Resolve the merge conflicts between `([^`]+)` and `([^`]+)` in the worktree `([^`]+)\/`\./m;
 
 /**
  * The message "Resolve with the agent" sends for a worktree whose branch conflicts with its base. The base was
@@ -27,8 +26,7 @@ export function buildConflictPrompt(input: ConflictPromptInput): string {
 	const start = input.inProgress
 		? `A merge of \`${input.base}\` is already half done in \`${input.dir}/\`. Do not start another one: run \`git status\` there and finish this one.`
 		: `In \`${input.dir}/\`, run \`git merge ${input.base}\`. It was fetched a moment ago; do not rebase and do not reset.`;
-	return `${conflictMarker(input.dir, input.base)}
-Resolve the merge conflicts between \`${input.branch}\` and \`${input.base}\` in the worktree \`${input.dir}/\`.${list}
+	return `Resolve the merge conflicts between \`${input.branch}\` and \`${input.base}\` in the worktree \`${input.dir}/\`.${list}
 
 1. ${start}
 2. For every conflicted file (\`git diff --name-only --diff-filter=U\`), read the whole file, not only the markers, and understand what each side wanted. Keep both intentions; when they cannot both hold, keep what the base branch does and re-apply this branch's change on top of it.

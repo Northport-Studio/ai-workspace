@@ -255,7 +255,13 @@ export type AgentState = z.infer<typeof AgentState>;
 export const ContainerFlow = z.enum(["spec", "direct"]);
 export type ContainerFlow = z.infer<typeof ContainerFlow>;
 
-export const ContainerPr = z.object({ number: z.number().int(), url: z.string(), state: z.enum(["open", "closed", "merged"]) });
+/** Whether GitHub can merge a pull request into its base: `unknown` while GitHub is still working it out. */
+export const PrMergeable = z.enum(["mergeable", "conflicting", "unknown"]);
+export type PrMergeable = z.infer<typeof PrMergeable>;
+/** A git operation left half done in a checkout. */
+export const GitOperationDto = z.enum(["merge", "rebase", "cherry_pick", "revert"]);
+
+export const ContainerPr = z.object({ number: z.number().int(), url: z.string(), state: z.enum(["open", "closed", "merged"]), mergeable: PrMergeable });
 
 export const ContainerRepo = z
 	.object({
@@ -273,6 +279,14 @@ export const ContainerRepo = z
 		dirty: z.number().int(),
 		pushed: z.boolean(),
 		unpushed: z.number().int(),
+		/** Commits on the branch that its base (`origin/<base>`, as last fetched) does not have, and the other way round. */
+		aheadBase: z.number().int(),
+		behindBase: z.number().int(),
+		/** Commits on the branch's own upstream that are not here yet: Pull brings them. */
+		upstreamBehind: z.number().int(),
+		/** A merge or rebase left half done in the worktree, and the files that still conflict. */
+		operation: GitOperationDto.nullable(),
+		conflicted: z.array(z.string()),
 		/** The checkout was deleted when the container was done; it comes back when the container is started again. */
 		worktreeRemoved: z.boolean(),
 		pr: ContainerPr.nullable(),

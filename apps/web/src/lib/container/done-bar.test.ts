@@ -2,19 +2,75 @@
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
 import { doneBar } from "./done-bar.ts";
+import { firstStep, gitStep, GIT_STEPS } from "./git-ladder.ts";
 
 type Container = components["schemas"]["Container"];
 type Repo = components["schemas"]["ContainerRepo"];
 
-const repo = (patch: Partial<Repo> = {}): Repo => ({ repoId: "r1", slug: "atlas", fullName: "northport/atlas", mode: "worktree", branch: "ctr/x", base: "main", additions: 0, deletions: 0, commits: 0, dirty: 0, pushed: false, unpushed: 0, worktreeRemoved: false, pr: null, ...patch });
+const repo = (patch: Partial<Repo> = {}): Repo => ({
+	repoId: "r1",
+	slug: "atlas",
+	fullName: "northport/atlas",
+	mode: "worktree",
+	branch: "ctr/x",
+	base: "origin/main",
+	additions: 0,
+	deletions: 0,
+	commits: 0,
+	dirty: 0,
+	pushed: false,
+	unpushed: 0,
+	aheadBase: 0,
+	behindBase: 0,
+	upstreamBehind: 0,
+	operation: null,
+	conflicted: [],
+	worktreeRemoved: false,
+	pr: null,
+	...patch,
+});
 const project = (repos: Repo[]) => ({ repos }) as Container;
-const pr = (state: "open" | "closed" | "merged") => ({ number: 7, url: "https://github.com/northport/atlas/pull/7", state });
+const pr = (state: "open" | "closed" | "merged", mergeable: "mergeable" | "conflicting" | "unknown" = "mergeable") => ({ number: 7, url: "https://github.com/northport/atlas/pull/7", state, mergeable });
 
 /** The road as the bar shows it: `Push changes*` is the primary button, `(Open PRs →)` is disabled with a reason. */
 const road = (container: Container) => {
 	const bar = doneBar(container);
-	return `${bar.kind}: ${bar.actions.map((action) => (action.reason ? `(${action.label})` : action.primary ? `${action.label}*` : action.label)).join(" | ")}`;
+	return `${bar.kind}: ${bar.actions.map((action) => (action.pending ? `${action.label}…*` : action.reason ? `(${action.label})` : action.primary ? `${action.label}*` : action.label)).join(" | ")}`;
 };
+
+/** One worktree at each step of the ladder, in the ladder's order. */
+const AT: Record<string, Repo> = {
+	operation: repo({ commits: 2, pushed: true, dirty: 1, operation: "merge", conflicted: ["config.txt"], pr: pr("open", "conflicting") }),
+	commit: repo({ commits: 2, pushed: true, dirty: 3, pr: pr("open") }),
+	push: repo({ commits: 3, pushed: true, unpushed: 1, pr: pr("open") }),
+	conflict: repo({ commits: 2, pushed: true, pr: pr("open", "conflicting") }),
+	checking: repo({ commits: 2, pushed: true, pr: pr("open", "unknown") }),
+	"open-pr": repo({ commits: 2, pushed: true }),
+	merge: repo({ commits: 2, pushed: true, pr: pr("open") }),
+	merged: repo({ commits: 2, pushed: true, pr: pr("merged"), worktreeRemoved: true }),
+	none: repo(),
+};
+
+describe("the git ladder", () => {
+	test("each worktree is at exactly the step its state says", () => {
+		for (const step of GIT_STEPS) expect(gitStep(AT[step]!)).toBe(step);
+	});
+
+	test("over several worktrees the earliest step wins, whatever the order", () => {
+		for (let i = 0; i < GIT_STEPS.length; i++) {
+			for (let j = i; j < GIT_STEPS.length; j++) {
+				const a = { ...AT[GIT_STEPS[i]!]!, slug: "a" };
+				const b = { ...AT[GIT_STEPS[j]!]!, slug: "b" };
+				expect(firstStep([a, b]).step).toBe(GIT_STEPS[i]!);
+				expect(firstStep([b, a]).step).toBe(GIT_STEPS[i]!);
+			}
+		}
+	});
+
+	test("a checkout that was removed when the project was done is not asked for commits", () => {
+		expect(gitStep(repo({ commits: 2, pushed: true, dirty: 4, pr: pr("merged"), worktreeRemoved: true }))).toBe("merged");
+	});
+});
 
 describe("the bar under a finished project's spec", () => {
 	test("always has exactly one next step, every disabled button says why, and Close project is always there", () => {
@@ -31,12 +87,18 @@ describe("the bar under a finished project's spec", () => {
 			project([repo({ commits: 2, pushed: true, pr: pr("merged"), worktreeRemoved: true })]),
 			project([repo({ commits: 0, pr: pr("closed") })]),
 			project([repo({ commits: 2, pushed: true, pr: pr("merged") }), repo({ slug: "design-system", commits: 1 })]),
+			...Object.values(AT).map((one) => project([one])),
+			...Object.values(AT).map((one) => project([one, repo({ slug: "design-system", commits: 1, dirty: 2 })])),
+			...Object.values(AT).map((one) => project([one, repo({ slug: "design-system", commits: 2, pushed: true, pr: pr("open", "conflicting") })])),
 		];
 		for (const container of cases) {
 			const bar = doneBar(container);
 			expect(bar.actions.filter((action) => action.primary).length).toBe(1);
-			expect(bar.actions.some((action) => action.primary && action.reason)).toBe(false);
+			// The next step can be pressed, except while GitHub is still deciding: then it waits and says so.
+			expect(bar.actions.some((action) => action.primary && action.reason && !action.pending)).toBe(false);
+			expect(bar.actions.every((action) => !action.pending || !!action.reason)).toBe(true);
 			expect(bar.actions.filter((action) => action.id === "close" && !action.reason).length).toBe(1);
+			expect(new Set(bar.actions.map((action) => action.id)).size).toBe(bar.actions.length);
 			expect(bar.text.length).toBeGreaterThan(20);
 		}
 	});
@@ -49,16 +111,71 @@ describe("the bar under a finished project's spec", () => {
 		expect(road(project([repo()]))).toBe("no-commits: Take files into the workspace… | Close project*");
 		expect(doneBar(project([repo()])).text).toContain("Nothing was committed in atlas");
 		expect(road(project([repo({ dirty: 3 })]))).toBe("uncommitted: Review and commit →* | Take files into the workspace… | Close project");
+		expect(road(project([repo({ commits: 0, pr: pr("closed") })]))).toBe("no-commits: Take files into the workspace… | Close project*");
 	});
 
 	test("walks push → pull requests → merge → close", () => {
 		expect(road(project([repo({ commits: 2 })]))).toBe("push: Push changes* | (Open PRs →) | Close project");
 		expect(road(project([repo({ commits: 2, pushed: true })]))).toBe("open-prs: (Push changes) | Open PRs →* | Close project");
 		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("open") })]))).toBe("review: (Push changes) | Merge PRs* | Close project");
-		// New commits after the pull request was opened can still be pushed.
-		expect(road(project([repo({ commits: 3, pushed: true, unpushed: 1, pr: pr("open") })]))).toBe("review: Push changes | Merge PRs* | Close project");
 		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("merged"), worktreeRemoved: true })]))).toBe("merged: View merged PRs | Close project*");
 		// One repository merged, another with commits still to push: the road goes on for that one.
 		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("merged") }), repo({ slug: "design-system", commits: 1 })]))).toBe("push: Push changes* | (Open PRs →) | Close project");
+	});
+
+	test("step 1: a merge left half done comes before everything", () => {
+		const bar = doneBar(project([AT.operation!]));
+		expect(road(project([AT.operation!]))).toBe("operation: Finish or abort…* | (Merge PRs) | Close project");
+		expect(bar.head).toBe("A merge is half done");
+		expect(bar.text).toContain("atlas is in the middle of a merge with 1 file in conflict");
+		expect(bar.actions[0]).toMatchObject({ id: "finish", repo: "atlas" });
+	});
+
+	test("step 2: uncommitted files come first, even with a pull request open", () => {
+		// The case from the Todo: a PR is open and files are uncommitted. "Merge PRs" is not the next step.
+		const container = project([AT.commit!]);
+		const bar = doneBar(container);
+		expect(road(container)).toBe("uncommitted: Review and commit →* | (Merge PRs) | Close project");
+		expect(bar.head).toBe("Uncommitted changes");
+		expect(bar.text).toStartWith("atlas · 3 files.");
+		expect(bar.actions.find((action) => action.primary)).toMatchObject({ id: "git", label: "Review and commit →", repo: "atlas" });
+		expect(bar.actions.find((action) => action.id === "merge")!.reason).toBe("Merge PRs: commit or discard the changed files first.");
+		// Nowhere does it claim that everything is on GitHub.
+		expect(JSON.stringify(bar)).not.toContain("already on GitHub");
+		// One file, and a second worktree with changes of its own.
+		expect(doneBar(project([repo({ dirty: 1, commits: 1 }), repo({ slug: "design-system", dirty: 2 })])).text).toStartWith("atlas · 1 file, and 1 more worktree.");
+		// Unpushed commits wait behind the commit as well.
+		expect(road(project([repo({ commits: 3, pushed: true, unpushed: 1, dirty: 2, pr: pr("open") })]))).toBe("uncommitted: Review and commit →* | (Push changes) | (Merge PRs) | Close project");
+	});
+
+	test("step 3: commits that are not pushed come before merging", () => {
+		// New commits after the pull request was opened: merging now would leave them out.
+		expect(road(project([AT.push!]))).toBe("push: Push changes* | (Merge PRs) | Close project");
+		expect(doneBar(project([AT.push!])).text).toContain("atlas #7 does not have them yet");
+	});
+
+	test("step 4: a pull request that conflicts is resolved, not merged", () => {
+		const bar = doneBar(project([AT.conflict!]));
+		expect(road(project([AT.conflict!]))).toBe("conflict: Resolve conflicts* | (Merge PRs) | Close project");
+		expect(bar.text).toBe("atlas #7 conflicts with main, so GitHub cannot merge it. Resolve the conflicts, push, then merge.");
+		expect(bar.actions.find((action) => action.id === "merge")!.reason).toBe("Merge PRs: atlas #7 conflicts with main.");
+		expect(bar.actions[0]).toMatchObject({ id: "resolve", repo: "atlas" });
+		// One conflicting pull request holds back the merge of the others.
+		expect(road(project([AT.merge!, { ...AT.conflict!, slug: "design-system" }]))).toBe("conflict: Resolve conflicts* | (Merge PRs) | Close project");
+	});
+
+	test("step 5: while GitHub has not decided, the merge waits and says so", () => {
+		const bar = doneBar(project([AT.checking!]));
+		expect(road(project([AT.checking!]))).toBe("checking: Checking merge status……* | Close project");
+		expect(bar.actions[0]).toMatchObject({ id: "merge", pending: true, primary: true });
+		expect(bar.actions[0]!.reason).toContain("checks again by itself");
+	});
+
+	test("steps 6 to 8: open pull requests, merge them, close", () => {
+		expect(doneBar(project([AT["open-pr"]!])).kind).toBe("open-prs");
+		expect(doneBar(project([AT.merge!])).kind).toBe("review");
+		expect(doneBar(project([AT.merged!])).kind).toBe("merged");
+		// Pushed without a pull request beside one that is open: opening comes before merging.
+		expect(road(project([AT.merge!, { ...AT["open-pr"]!, slug: "design-system" }]))).toBe("open-prs: (Push changes) | Open PRs →* | Close project");
 	});
 });

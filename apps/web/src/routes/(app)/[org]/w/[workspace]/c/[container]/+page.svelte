@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* One project: its canvas beside spec.md, its files, and its git state. A closed one says so and offers to reopen it. */
-	import { untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isContextual, type Block } from "@yard/shared/canvas";
@@ -195,6 +195,14 @@
 
 	/** The button the project's menu hangs from, while it is open. */
 	let menuAnchor = $state<HTMLElement | null>(null);
+
+	/** The Git tab, with the worktree `repo` brought into view when one is meant. */
+	async function showGit(repo?: string) {
+		await goto(hrefFor("git"));
+		if (!repo) return;
+		await tick();
+		document.querySelector(`[data-worktree="${CSS.escape(repo)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+	}
 	/** "Rename" in the project menu: the caret goes into the title. */
 	let renaming = $state(false);
 
@@ -315,7 +323,7 @@
 			{session}
 			{view}
 			{container}
-			ongit={() => goto(hrefFor("git"))}
+			ongit={(repo) => void showGit(repo)}
 			oncanvas={() => (side = "canvas")}
 			onfile={(path, repo) => goto(`${hrefFor("files", repo)}${path ? `&path=${encodeURIComponent(path)}` : ""}`)}
 		/>
@@ -380,7 +388,7 @@
 						{:else if container.status === "creating" && !openable}
 							<div class="flex items-center gap-[8px] text-[12.5px] text-ink-4"><Spinner />Setting up the worktrees…</div>
 						{:else}
-							<GitView workspaceId={container.workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!canEdit} {toast} {addable} {attaching} onattach={(repoId, mode) => void attachRepo(repoId, mode)} />
+							<GitView workspaceId={container.workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!canEdit} {toast} {addable} {attaching} onattach={(repoId, mode) => void attachRepo(repoId, mode)} resolving={session.containerState?.resolving[container.id] ?? null} onresolve={({ repo, files, inProgress }) => session.resolveWithAgent(container.id, repo, files, inProgress)} />
 						{/if}
 					</div>
 				</PaperPane>
