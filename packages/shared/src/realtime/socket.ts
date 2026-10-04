@@ -39,6 +39,8 @@ interface Subscription {
 	ready: Set<() => void>;
 	error: Set<(code: string) => void>;
 	acked: boolean;
+	/** The server turned the subscription down (`sub.error`): it holds nothing for this channel until `sub` is sent again. */
+	failed: boolean;
 }
 
 export interface HubSocketOptions {
@@ -183,6 +185,7 @@ export class HubSocket {
 			this.setStatus("open");
 			for (const [channel, sub] of this.subs) {
 				sub.acked = false;
+				sub.failed = false;
 				this.sendJson({ type: "sub", channel });
 			}
 			this.pingOutSince = 0;
@@ -223,10 +226,16 @@ export class HubSocket {
 				const sub = this.subs.get(message.channel);
 				if (sub) {
 					sub.acked = true;
+					sub.failed = false;
 					for (const ready of sub.ready) ready();
 				}
 			} else if (message.type === "sub.error") {
-				for (const onError of this.subs.get(message.channel)?.error ?? []) onError(message.code);
+				const sub = this.subs.get(message.channel);
+				if (sub) {
+					sub.acked = false;
+					sub.failed = true;
+					for (const onError of sub.error) onError(message.code);
+				}
 			}
 		});
 
@@ -253,8 +262,12 @@ export class HubSocket {
 	private ensureSub(channel: string): Subscription {
 		let sub = this.subs.get(channel);
 		if (!sub) {
-			sub = { handlers: new Set(), binary: new Set(), ready: new Set(), error: new Set(), acked: false };
+			sub = { handlers: new Set(), binary: new Set(), ready: new Set(), error: new Set(), acked: false, failed: false };
 			this.subs.set(channel, sub);
+			this.sendJson({ type: "sub", channel });
+		} else if (sub.failed) {
+			// Turned down before (the runner was away, the document did not load): this is a new try, so ask again.
+			sub.failed = false;
 			this.sendJson({ type: "sub", channel });
 		}
 		return sub;
