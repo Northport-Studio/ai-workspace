@@ -8,7 +8,7 @@
 <script lang="ts">
 	interface Props {
 		chips: ContextChip[];
-		/** Shown when nothing is selected, e.g. `whole workspace · select blocks to focus`. */
+		/** Shown when nothing is selected, e.g. `nothing selected · select blocks to give context`. */
 		emptyText: string;
 		/** Pinned blocks, always in the context besides the selection: said after the chips. (With no chips, `emptyText` says it.) */
 		pinned?: number;

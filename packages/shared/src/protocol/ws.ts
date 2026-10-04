@@ -30,6 +30,8 @@ export const ServerEventName = z.enum([
 	"chat.status",
 	"chat.queue",
 	"chat.created",
+	/** Its owner closed or cleared a chat: `{ chatId, containerId }`. */
+	"chat.closed",
 	"presence",
 	"fs.changed",
 	"git.changed",

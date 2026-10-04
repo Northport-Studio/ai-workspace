@@ -1,5 +1,5 @@
 {
-  "id": "0f758396-a273-4295-8574-11e5bfcc1aec",
+  "id": "4b76ad1e-40e6-450a-a9fd-ce6afd521b61",
   "prevId": "bb396f25-eb2d-4138-a339-d9bd5c01f888",
   "version": "7",
   "dialect": "postgresql",
@@ -1103,12 +1103,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "agent_concurrency": {
-          "name": "agent_concurrency",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_by": {
           "name": "created_by",
@@ -2574,6 +2568,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

@@ -138,8 +138,15 @@
     {
       "idx": 19,
       "version": "7",
-      "when": 1791081919409,
-      "tag": "0019_burly_ben_grimm",
+      "when": 1791079965530,
+      "tag": "0019_legal_sister_grimm",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1791086794470,
+      "tag": "0020_giant_mister_sinister",
       "breakpoints": true
     }
   ]

@@ -78,7 +78,7 @@
 		<SidebarToggle side="left" label="Hide sidebar" open onclick={onhide} />
 		<span class="truncate font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">WORKSPACE</span>
 	</div>
-	<SidebarWorkspaceRow name={workspace.name} blockCount={session.blockCount} active={session.view === "canvas"} onselect={onworkspace} />
+	<div class="contents" data-workspace-row><SidebarWorkspaceRow name={workspace.name} blockCount={session.blockCount} active={session.view === "canvas"} onselect={onworkspace} /></div>
 	<SidebarSectionLabel label={`PROJECTS · ${containers.length}`}>
 		{#snippet trailing()}
 			{#if canEdit}

@@ -466,7 +466,7 @@ yard-shot screen -o uploads/app.png                          # the whole virtual
 `yard-shot` prints one line of JSON with the size and any warnings (a blank
 page, content wider than the viewport, console errors). Pictures saved under
 `uploads/` appear on the canvas. Agents are told about both commands, and
-the **Screenshot** button in a container does the same through the API.
+**Take a screenshot…** in a project's ⋯ menu does the same through the API.
 
 `yard-display` starts Xvfb (`:99`, 1920×1080) on first use and prints the
 display name.
