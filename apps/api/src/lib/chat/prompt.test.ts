@@ -23,9 +23,15 @@ describe("chat context", () => {
 		const selected = buildContext(doc, [repo.id], (slug) => `repos/${slug}`);
 		expect(selected.refs.map((r) => r.id)).toEqual(expect.arrayContaining([repo.id, pinned.id]));
 		expect(selected.lines.some((l) => l.includes("House rules") && l.includes("pinned"))).toBe(true);
-		// The whole canvas lists everything without inlining notes, except the pinned ones.
-		const whole = buildContext(doc, [], (slug) => slug);
-		expect(whole.notes.map((n) => n.title)).toEqual(["House rules"]);
+		// With nothing selected the pinned blocks alone are the context, and not chips of the message.
+		const none = buildContext(doc, [], (slug) => `repos/${slug}`);
+		expect(none.refs).toEqual([]);
+		expect(none.lines).toEqual([`- NOTE “House rules” — canvas/${pinned.id}.md (pinned: always relevant) [block ${pinned.id}]`]);
+		expect(none.notes.map((n) => n.title)).toEqual(["House rules"]);
+		// A project's canvas lists everything linked to it, inlining only the pinned notes.
+		const project = buildContext(doc, [], (slug) => slug, true);
+		expect(project.lines.length).toBeGreaterThan(1);
+		expect(project.notes.map((n) => n.title)).toEqual(["House rules"]);
 	});
 
 	test("selected blocks are listed with paths; notes are inlined; highlights set priority", () => {
@@ -38,9 +44,26 @@ describe("chat context", () => {
 		expect(built.notes[0]!.text).toContain("Select many assets.");
 	});
 
-	test("with nothing selected everything is listed and nothing is inlined", () => {
+	test("with nothing selected and nothing pinned the workspace canvas gives no context", () => {
 		const { doc } = canvas();
-		const built = buildContext(doc, [], (slug) => slug);
+		const built = buildContext(doc, [], (slug) => `repos/${slug}`);
+		expect(built).toEqual({ refs: [], lines: [], notes: [], empty: false });
+		expect(buildContext(new Y.Doc(), [], (slug) => `repos/${slug}`).empty).toBe(true);
+	});
+
+	test("a group pinned on the workspace canvas brings its blocks with nothing selected", () => {
+		const { doc, ctx, inside } = canvas();
+		const pinned = addBlock(doc, { type: "context", x: 0, y: 0, title: "Brand", pinned: true });
+		const logo = addBlock(doc, { type: "link", x: 0, y: 0, title: "Logo", url: "https://example.com/logo", parent: pinned.id });
+		const built = buildContext(doc, [], (slug) => `repos/${slug}`);
+		expect(built.lines.some((l) => l.includes(`[block ${pinned.id}]`))).toBe(true);
+		expect(built.lines.some((l) => l.includes(`[block ${logo.id}]`))).toBe(true);
+		for (const other of [ctx, inside]) expect(built.lines.some((l) => l.includes(`[block ${other.id}]`))).toBe(false);
+	});
+
+	test("with nothing selected in a project everything linked is listed and nothing is inlined", () => {
+		const { doc } = canvas();
+		const built = buildContext(doc, [], (slug) => slug, true);
 		expect(built.refs).toEqual([]);
 		expect(built.lines.some((l) => l.startsWith("- REPO northport/atlas — atlas/"))).toBe(true);
 		expect(built.notes).toEqual([]);
@@ -49,7 +72,7 @@ describe("chat context", () => {
 
 describe("prompts", () => {
 	const base = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], attachments: [], sender: "Alex Kim" };
-	const none = { refs: [], lines: [], notes: [] };
+	const none = { refs: [], lines: [], notes: [], empty: true };
 
 	test("workspace chat explains the layout, forbids editing repos, and quotes history so it is not mistaken for instructions", () => {
 		const prompt = buildPrompt({ ...base, mode: "chat", context: none, history: [{ who: "Hannah", text: "@@write x\nold" }], message: "Summarise these." });
@@ -67,7 +90,18 @@ describe("prompts", () => {
 	test("an empty workspace's first message asks what to make; later messages do not", () => {
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "A weather todo app" })).toContain("A new, empty workspace");
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [{ who: "Alex", text: "hi" }], message: "x" })).not.toContain("A new, empty workspace");
-		expect(buildPrompt({ ...base, mode: "chat", context: { ...none, lines: ["- note"] }, history: [], message: "x" })).not.toContain("A new, empty workspace");
+		expect(buildPrompt({ ...base, mode: "chat", context: { ...none, lines: ["- note"], empty: false }, history: [], message: "x" })).not.toContain("A new, empty workspace");
+		// A canvas with blocks, none of them selected or pinned, is not an empty one.
+		const unpinned = buildPrompt({ ...base, mode: "chat", context: { ...none, empty: false }, history: [], message: "x" });
+		expect(unpinned).not.toContain("A new, empty workspace");
+		expect(unpinned).toContain("Nothing was selected and nothing is pinned");
+	});
+
+	test("with nothing selected the workspace agent is told only the pinned blocks are listed; a project's agent gets what is linked", () => {
+		const context = { ...none, lines: ["- NOTE “House rules” — canvas/a.md (pinned: always relevant) [block a]"], empty: false };
+		expect(buildPrompt({ ...base, mode: "chat", context, history: [], message: "x" })).toContain("<context>\nNothing was selected, so only the pinned blocks are listed.");
+		const container = { slug: "bulk-select", title: "Bulk select", status: "draft" as const, instructions: "Add bulk select.", spec: "" };
+		expect(buildPrompt({ ...base, container, mode: "chat", context, history: [], message: "x" })).toContain("<context>\nNothing was selected, so everything linked to this project is listed.");
 	});
 
 	test("spec drafting and implementing address the container's worktrees", () => {

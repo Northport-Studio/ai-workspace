@@ -205,6 +205,8 @@ export const ChatSummary = z
 		/** Whose chat it is: only they write in it. Null when that person's account is gone. */
 		owner: ChatPerson.nullable(),
 		forkedFrom: ChatFork.nullable(),
+		/** What the tab is called: the start of its first message. Null while nothing was written. */
+		title: z.string().nullable(),
 		status: ChatStatus,
 		/** How many messages it has. */
 		messages: z.number().int(),
@@ -234,7 +236,7 @@ export type Chat = z.infer<typeof Chat>;
 export const SendChatBody = z
 	.object({
 		text: z.string().trim().min(1).max(20_000),
-		/** Canvas blocks to use as context. Empty means "the whole workspace or container". */
+		/** Canvas blocks to use as context. Empty means only what is pinned on the workspace canvas, or everything linked to the container. */
 		contextBlockIds: z.array(z.string()).max(50).default([]),
 		/** Paths under the workspace home (`.yard/attachments/…`, `uploads/…`), or `~/workspace/…` paths picked in the explorer. */
 		attachments: z.array(z.string().max(1100)).max(100).default([]),
@@ -260,7 +262,13 @@ export type AgentState = z.infer<typeof AgentState>;
 export const ContainerFlow = z.enum(["spec", "direct"]);
 export type ContainerFlow = z.infer<typeof ContainerFlow>;
 
-export const ContainerPr = z.object({ number: z.number().int(), url: z.string(), state: z.enum(["open", "closed", "merged"]) });
+/** Whether GitHub can merge a pull request into its base: `unknown` while GitHub is still working it out. */
+export const PrMergeable = z.enum(["mergeable", "conflicting", "unknown"]);
+export type PrMergeable = z.infer<typeof PrMergeable>;
+/** A git operation left half done in a checkout. */
+export const GitOperationDto = z.enum(["merge", "rebase", "cherry_pick", "revert"]);
+
+export const ContainerPr = z.object({ number: z.number().int(), url: z.string(), state: z.enum(["open", "closed", "merged"]), mergeable: PrMergeable });
 
 export const ContainerRepo = z
 	.object({
@@ -278,12 +286,24 @@ export const ContainerRepo = z
 		dirty: z.number().int(),
 		pushed: z.boolean(),
 		unpushed: z.number().int(),
+		/** Commits on the branch that its base (`origin/<base>`, as last fetched) does not have, and the other way round. */
+		aheadBase: z.number().int(),
+		behindBase: z.number().int(),
+		/** Commits on the branch's own upstream that are not here yet: Pull brings them. */
+		upstreamBehind: z.number().int(),
+		/** A merge or rebase left half done in the worktree, and the files that still conflict. */
+		operation: GitOperationDto.nullable(),
+		conflicted: z.array(z.string()),
 		/** The checkout was deleted when the container was done; it comes back when the container is started again. */
 		worktreeRemoved: z.boolean(),
 		pr: ContainerPr.nullable(),
 	})
 	.meta({ id: "ContainerRepo" });
 export type ContainerRepo = z.infer<typeof ContainerRepo>;
+
+/** What the agent is doing right now, for the pages that show a project without its chat. Null while no agent runs. */
+export const ContainerActivity = z.object({ text: z.string(), steps: z.array(z.string()), writingSpec: z.boolean() }).meta({ id: "ContainerActivity" });
+export type ContainerActivity = z.infer<typeof ContainerActivity>;
 
 export const Container = z
 	.object({
@@ -296,6 +316,7 @@ export const Container = z
 		status: ContainerStatus,
 		agentState: AgentState,
 		error: z.string().nullable(),
+		activity: ContainerActivity.nullable(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
 		/** Spec acceptance criteria: ticked / total. */
@@ -355,6 +376,10 @@ export interface ContainerStatusEvent {
 	status: ContainerStatus;
 	agentState: AgentState;
 	error: string | null;
+	/** What the agent is doing right now; null when it is not running. */
+	activity?: ContainerActivity | null;
+	/** Only `activity` changed: nothing has to be read again. */
+	tick?: boolean;
 	deleted?: boolean;
 	/** Closed (archived, reopenable): gone from the sidebar and the canvas like a deleted one, but still listed among closed ones. */
 	closed?: boolean;

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -92,6 +92,18 @@ describe("the yard command in a box", () => {
 		expect(await git(join(home, project.slug, "atlas"), "branch", "--show-current")).toBe(`ctr/${project.slug}`);
 		expect((await container(project.id)).repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree" })]);
 		expect(await ask(box, { session: mine, request: { op: "worktrees.list" } })).toMatchObject({ ok: true, data: { project: project.slug, worktrees: [{ repo: "atlas", mode: "worktree" }] } });
+
+		// `yard worktree fetch`: Yard fetches with the person's GitHub, so the box needs no token to see what is new on main.
+		const before = await git(join(home, project.slug, "atlas"), "rev-parse", "origin/main");
+		const seed = mkdtempSync(join(tmpdir(), "yard-box-fetch-"));
+		await git(seed, "clone", "-q", await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir"), "atlas");
+		writeFileSync(join(seed, "atlas", "NEWS.md"), "new on main\n");
+		await git(join(seed, "atlas"), "add", "-A");
+		await git(join(seed, "atlas"), "-c", "user.name=Sam", "-c", "user.email=sam@example.com", "commit", "-q", "-m", "News");
+		await git(join(seed, "atlas"), "push", "-q", "origin", "HEAD:main");
+		expect(await ask(box, { session: mine, request: { op: "worktrees.fetch", repo: "atlas" } }, 60_000)).toMatchObject({ ok: true, data: { project: project.slug, fetched: [{ repo: "atlas", base: "origin/main", ahead: 0, behind: 1 }] } });
+		expect(await git(join(home, project.slug, "atlas"), "rev-parse", "origin/main")).not.toBe(before);
+		expect(await ask(box, { session: mine, request: { op: "worktrees.fetch", repo: "nope" } })).toMatchObject({ ok: false, code: "worktree_not_found" });
 	}, 90_000);
 
 	test("the real command, run with the session and run directory a terminal gets", async () => {
@@ -131,6 +143,7 @@ describe("the yard command in a box", () => {
 		const viewer = session(hannah.id, wsA, other.slug);
 		expect(await ask(box, { session: viewer, request: { op: "worktrees.list" } })).toMatchObject({ ok: true });
 		expect(await ask(box, { session: viewer, request: { op: "worktrees.add", repo: "atlas" } })).toMatchObject({ ok: false, code: "forbidden" });
+		expect(await ask(box, { session: viewer, request: { op: "worktrees.fetch" } })).toMatchObject({ ok: false, code: "forbidden" });
 		expect(await ask(box, { session: session(mallory.id, wsA, other.slug), request: { op: "whoami" } })).toMatchObject({ ok: false, code: "not_found" });
 		const genuine = session(alex.id, wsA, other.slug);
 		const [body, sig] = genuine.split(".");

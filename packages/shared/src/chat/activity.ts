@@ -1,0 +1,49 @@
+import type { ChatActivity } from "../contract/agent.ts";
+
+/** What a project's agent is doing right now, in words, for people who do not have the chat open. */
+export interface AgentActivity {
+	/** The step it is on: "Reading schema.ts". */
+	text: string;
+	/** The last few steps it finished, oldest first. */
+	steps: string[];
+	/** It has started writing spec.md. */
+	writingSpec: boolean;
+}
+
+/** How many finished steps are kept beside the current one. */
+export const ACTIVITY_STEPS = 3;
+
+/** A step's label says what was done ("Read x"); while it runs, the line says what is being done. */
+const PROGRESSIVE: [RegExp, string][] = [
+	[/^Read /, "Reading "],
+	[/^Wrote /, "Writing "],
+	[/^Edited /, "Editing "],
+	[/^Ran /, "Running "],
+	[/^Searched /, "Searching "],
+	[/^Fetched /, "Fetching "],
+	[/^Updated the plan$/, "Updating the plan"],
+	[/^Delegated: /, "Delegating: "],
+];
+
+/** One line for a step: its label, in the progressive while it is not finished. */
+export function activityText(activity: Pick<ChatActivity, "label" | "done">): string {
+	const label = activity.label.replace(/\s+/g, " ").trim().slice(0, 120);
+	if (activity.done) return label;
+	for (const [past, now] of PROGRESSIVE) if (past.test(label)) return label.replace(past, now).trimEnd();
+	return label;
+}
+
+/** The step writes or edits the project's spec.md. */
+export function writesSpec(activity: Pick<ChatActivity, "kind" | "label" | "detail">): boolean {
+	if (activity.kind !== "edit") return false;
+	return /(^|\/)spec\.md$/.test((activity.detail ?? "").trim()) || /\bspec\.md$/.test(activity.label.trim());
+}
+
+/** The activity after one more step event: the newest unfinished step is the line, finished ones move to `steps`. */
+export function nextActivity(current: AgentActivity | null, step: ChatActivity): AgentActivity {
+	const steps = current?.steps ?? [];
+	const writingSpec = (current?.writingSpec ?? false) || writesSpec(step);
+	if (!step.done) return { text: activityText(step), steps, writingSpec };
+	const finished = activityText(step);
+	return { text: current?.text ?? finished, steps: steps.at(-1) === finished ? steps : [...steps, finished].slice(-ACTIVITY_STEPS), writingSpec };
+}

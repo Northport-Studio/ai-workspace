@@ -17,7 +17,7 @@ export const BLOCKS: SampleBlock[] = [
 
 /**
  * How the chat's context works, on sample data: the selected blocks become chips, pinned blocks always go along,
- * and with nothing selected the whole workspace is the context. The real chat is `apps/web/src/lib/chat`.
+ * and with nothing selected only the pinned ones are the context. The real chat is `apps/web/src/lib/chat`.
  */
 export class ContextChipsDemo {
 	selected = $state<string[]>(["ds"]);
@@ -29,7 +29,7 @@ export class ContextChipsDemo {
 
 	toggle(id: string) {
 		this.selected = this.selected.includes(id) ? this.selected.filter((s) => s !== id) : [...this.selected, id];
-		this.said = this.selected.length ? `The agent will get ${this.selected.length} selected block${this.selected.length === 1 ? "" : "s"}${this.pinned.length ? " and what is pinned" : ""}.` : "Nothing selected: the agent looks at the whole workspace.";
+		this.said = this.selected.length ? `The agent will get ${this.selected.length} selected block${this.selected.length === 1 ? "" : "s"}${this.pinned.length ? " and what is pinned" : ""}.` : this.pinned.length ? "Nothing selected: the agent gets only what is pinned." : "Nothing selected and nothing pinned: the agent gets no blocks.";
 	}
 
 	togglePin(id: string) {
@@ -39,7 +39,7 @@ export class ContextChipsDemo {
 
 	send() {
 		const names = [...new Set([...this.selected, ...this.pinned])].map((id) => BLOCKS.find((b) => b.id === id)!.label);
-		this.said = names.length ? `Sent with ${names.join(", ")}.` : "Sent with the whole workspace as context.";
+		this.said = names.length ? `Sent with ${names.join(", ")}.` : "Sent with no blocks as context.";
 	}
 
 	reset() {

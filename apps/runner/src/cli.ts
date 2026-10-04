@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { chmodSync, closeSync, existsSync, openSync, readSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
 import { ensureBoxImage, looksRemote } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
@@ -35,7 +35,7 @@ import {
 	serviceState,
 	uninstallService,
 } from "./service.ts";
-import { type AvailableUpdate, checkForUpdate, installUpdate, updateNotice } from "./update.ts";
+import { type AvailableUpdate, checkForUpdate, installUpdate, pathNotice, updateNotice } from "./update.ts";
 import { RUNNER_VERSION } from "./version.ts";
 
 const USAGE = `yard ${RUNNER_VERSION}
@@ -56,7 +56,8 @@ Usage:
   yard runner direct off                          Stop serving browsers directly
   yard runner doctor                              Check this machine can host workspaces
   yard runner status                              Show the saved configuration
-  yard update [--check]                           Install the newest build (from the API this machine is enrolled with, else api.useyard.app)
+  yard update [--check] [--force]                 Install the newest build (from the API this machine is enrolled with, else api.useyard.app)
+                                                  --force installs it again when this is already the newest
   yard version
 
 Working with Yard:
@@ -485,30 +486,43 @@ async function start(config: RunnerConfig): Promise<number> {
 	return state.outcome === "fatal" ? configExit() : state.outcome === "updated" ? 75 : 0;
 }
 
-/** `yard update`: swap the executable for the newest build and restart the service. */
+/**
+ * A `yard` the shell does not find: the line that puts its folder on `PATH`, on stderr so that what a command
+ * prints for scripts (`yard version`) stays what it was. Only an installed build has a folder of its own.
+ */
+function sayPathNotice(): void {
+	const notice = compiled ? pathNotice(dirname(process.execPath), { exe: process.execPath }) : null;
+	if (notice) fail(`\n${notice}`);
+}
+
+/** `yard update`: swap the executable for the newest build and restart the service. `--force` installs the newest build again. */
 async function update(config: RunnerConfig): Promise<number> {
 	// Builds are public: a machine that was never enrolled asks the hosted Yard.
 	const api = config.apiUrl ?? DEFAULT_API_URL;
+	const force = has("force");
 	let available: AvailableUpdate | null;
 	try {
-		available = await checkForUpdate(api);
+		available = await checkForUpdate(api, { force });
 	} catch (err) {
 		fail(`could not ask ${api} for the newest build: ${err instanceof Error ? err.message : err}`);
 		return 1;
 	}
 	if (!available) {
-		say(`yard ${RUNNER_VERSION} is up to date`);
-		return 0;
+		say(force ? `${api} serves no builds, so there is nothing to install` : `yard ${RUNNER_VERSION} is up to date`);
+		sayPathNotice();
+		return force ? 1 : 0;
 	}
+	const same = available.latest === available.current;
 	if (has("check")) {
-		say(updateNotice(available));
+		// `--check --force` only reports: nothing is downloaded.
+		say(same ? `yard ${RUNNER_VERSION} is up to date (yard update --force installs it again)` : updateNotice(available));
 		return 0;
 	}
 	if (!compiled) {
-		say(`${available.latest} is available, but this runner runs from a checkout: update the checkout instead (git pull && bun install).`);
+		say(`${same ? `${available.latest} cannot be reinstalled` : `${available.latest} is available`}, but this runner runs from a checkout: update the checkout instead (git pull && bun install).`);
 		return 1;
 	}
-	say(`updating ${available.current} → ${available.latest}…`);
+	say(same ? `reinstalling ${available.latest}…` : `updating ${available.current} → ${available.latest}…`);
 	try {
 		await installUpdate(available, process.execPath, hostExec);
 	} catch (err) {
@@ -518,6 +532,7 @@ async function update(config: RunnerConfig): Promise<number> {
 	say(`installed ${available.latest} at ${process.execPath}`);
 	if (await restartService(hostExec)) say("service restarted ✓");
 	else say("restart the runner to use it (stop the running one, then: yard runner start)");
+	sayPathNotice();
 	return 0;
 }
 
@@ -766,6 +781,7 @@ async function main(): Promise<number> {
 		case "--version":
 		case "-v":
 			say(RUNNER_VERSION);
+			sayPathNotice();
 			return 0;
 		case "doctor": {
 			const config = loadConfig();
@@ -894,6 +910,7 @@ async function main(): Promise<number> {
 			const how = config.mode === "direct" ? "direct (no containers)" : "one container per workspace";
 			say(`yard ${RUNNER_VERSION} · data in ${config.dataDir} · ${how} · ${config.posixMode === "host" ? "one POSIX user per workspace" : "files owned by this account"}`);
 			if (process.platform === "win32") say("Windows support is experimental: Linux boxes run through Docker Desktop.");
+			sayPathNotice();
 			if (!(await setup(config, has("rebuild")))) return giveBack();
 			// With the service still running on this very token a second handshake would be refused as a duplicate: it is already enrolled.
 			if (apiUrl && token && (holder === null || changes)) {

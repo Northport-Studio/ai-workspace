@@ -34,7 +34,8 @@ const T = { timeout: 15_000 };
 const IMAGES = "[data-container-canvas] [data-canvas-layer] > [data-bid] img";
 const popover = () => page.getByRole("dialog", { name: "Take a screenshot" });
 async function openPopover() {
-	await page.locator("[data-screenshot]").getByRole("button", { name: "Screenshot" }).click();
+	await page.locator("[data-view='container']").getByRole("button", { name: "Project menu" }).click();
+	await page.getByRole("menuitem", { name: "Take a screenshot…" }).click();
 	await popover().waitFor(T);
 }
 async function closePopover() {

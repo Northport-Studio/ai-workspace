@@ -322,7 +322,7 @@ export async function containerStatus(deps: Pick<ContainerDeps, "boxes" | "git" 
 		if (!isValidRepoSlug(repo.slug)) continue;
 		const dir = worktreeDir(account, slug, repo.slug);
 		if (!existsSync(join(dir, ".git"))) continue;
-		const status = await deps.gitOps.status(spec, dir);
+		const status = await deps.gitOps.status(spec, dir, repo.base);
 		const mergeBase = (await deps.git.run(spec, dir, ["merge-base", repo.base, "HEAD"], { allowFail: true })).stdout.trim() || repo.base;
 		const stat = (await deps.git.run(spec, dir, ["diff", "--shortstat", mergeBase], { allowFail: true })).stdout;
 		const commits = Number((await deps.git.run(spec, dir, ["rev-list", "--count", `${mergeBase}..HEAD`], { allowFail: true })).stdout.trim() || 0);
@@ -336,6 +336,11 @@ export async function containerStatus(deps: Pick<ContainerDeps, "boxes" | "git" 
 			commits,
 			pushed,
 			unpushed: pushed ? status.ahead : commits,
+			aheadBase: status.aheadBase,
+			behindBase: status.behindBase,
+			upstreamBehind: pushed ? status.behind : 0,
+			operation: status.operation,
+			conflicted: status.conflicted,
 		});
 	}
 	return { repos: out };

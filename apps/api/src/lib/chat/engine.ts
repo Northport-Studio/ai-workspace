@@ -1,6 +1,6 @@
 import { newId, RequestError } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
-import { type ChatQuestion, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
+import { type ChatQuestion, chatTitle, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
 import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatLive, ChatMessage, ChatQueueItem, ChatStatus, ChatSummary } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, asc, desc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
@@ -84,6 +84,8 @@ export class ChatEngine {
 	/** Called after a turn's result is stored (container stages hang off this). */
 	readonly turnEnded: ((end: TurnEnd) => Promise<void>)[] = [];
 	readonly planChanged: ((chat: ChatRow, todos: AgentTodo[]) => Promise<void>)[] = [];
+	/** A step of a running turn started or finished. */
+	readonly activityChanged: ((chat: ChatRow, step: ChatActivity) => void)[] = [];
 	readonly statusChanged: ((chat: ChatRow, status: ChatStatus) => Promise<void>)[] = [];
 
 	constructor(private readonly deps: AppDeps) {}
@@ -117,14 +119,14 @@ export class ChatEngine {
 
 	private readonly ensuring = new Map<string, Promise<ChatRow>>();
 
-	/** This person's chat in the workspace (`containerId` null) or a container: their newest, made when they have none. */
+	/** This person's chat in the workspace (`containerId` null) or a container: their newest open one, made when they have none. */
 	ensure(workspaceId: string, containerId: string | null, userId: string | null): Promise<ChatRow> {
 		const key = `${workspaceId}/${containerId ?? ""}/${userId ?? ""}`;
 		let pending = this.ensuring.get(key);
 		if (!pending) {
 			pending = (async () => {
 				const { db } = this.deps;
-				const where = and(this.scopeWhere(workspaceId, containerId), userId ? eq(chat.userId, userId) : isNull(chat.userId));
+				const where = and(this.scopeWhere(workspaceId, containerId), userId ? eq(chat.userId, userId) : isNull(chat.userId), isNull(chat.closedAt));
 				const [existing] = await db.select().from(chat).where(where).orderBy(desc(chat.createdAt), desc(chat.id)).limit(1);
 				if (existing) return existing;
 				const [made] = await db.insert(chat).values({ workspaceId, containerId, userId }).returning();
@@ -134,6 +136,40 @@ export class ChatEngine {
 			this.ensuring.set(key, pending);
 		}
 		return pending;
+	}
+
+	/**
+	 * Another chat of this person's own in the same place, beside the ones they
+	 * have: a new tab. Their newest is given back instead while nothing was
+	 * written in it, so asking twice does not pile up empty ones.
+	 */
+	async create(workspaceId: string, containerId: string | null, userId: string): Promise<ChatRow> {
+		const { db } = this.deps;
+		const [newest] = await db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId), eq(chat.userId, userId), isNull(chat.closedAt))).orderBy(desc(chat.createdAt), desc(chat.id)).limit(1);
+		if (newest && newest.nextSeq === 1 && !this.isRunning(newest.id) && !(await this.queue(newest.id)).length) return newest;
+		const [made] = await db.insert(chat).values({ workspaceId, containerId, userId }).returning();
+		this.announceChat(made!);
+		return made!;
+	}
+
+	/**
+	 * Closes a chat: its tab goes away for everyone and nothing more is written
+	 * in it. The messages stay (a project's chat log still has them). Refused
+	 * while its agent works: that is stopped first.
+	 */
+	async shut(row: ChatRow): Promise<void> {
+		if (row.closedAt) return;
+		if (this.isRunning(row.id)) throw new RequestError(409, "agent_busy", "The agent is working in this chat. Stop it first.");
+		const { db } = this.deps;
+		await db.delete(chatQueue).where(eq(chatQueue.chatId, row.id));
+		await db.update(chat).set({ closedAt: new Date() }).where(eq(chat.id, row.id));
+		this.publish(row, "chat.closed", { chatId: row.id, containerId: row.containerId });
+	}
+
+	/** Clears a conversation: the chat is closed and an empty one of the same person takes its place. The agent starts fresh there. */
+	async clear(row: ChatRow, userId: string): Promise<ChatRow> {
+		await this.shut(row);
+		return this.create(row.workspaceId, row.containerId, userId);
 	}
 
 	/** A container's first chat: the one the spec was drafted in. Made for the container's creator when there is none. */
@@ -165,12 +201,14 @@ export class ChatEngine {
 		const source = row.forkedFromId ? await this.byId(row.forkedFromId) : null;
 		const known = await this.names([row.userId, source?.userId ?? null]);
 		const [last] = await db.select({ at: chatMessage.createdAt }).from(chatMessage).where(eq(chatMessage.chatId, row.id)).orderBy(desc(chatMessage.seq)).limit(1);
+		const [first] = await db.select({ text: chatMessage.text }).from(chatMessage).where(and(eq(chatMessage.chatId, row.id), eq(chatMessage.role, "user"))).orderBy(asc(chatMessage.seq)).limit(1);
 		return {
 			id: row.id,
 			workspaceId: row.workspaceId,
 			containerId: row.containerId,
 			owner: row.userId ? { id: row.userId, name: known.get(row.userId) ?? "Someone" } : null,
 			forkedFrom: row.forkedFromId ? { chatId: row.forkedFromId, owner: source?.userId ? { id: source.userId, name: known.get(source.userId) ?? "Someone" } : null, seq: row.forkedSeq ?? 0 } : null,
+			title: first ? chatTitle(first.text) : null,
 			status: row.status,
 			messages: row.nextSeq - 1,
 			lastActivityAt: (last?.at ?? row.createdAt).toISOString(),
@@ -180,10 +218,11 @@ export class ChatEngine {
 
 	/**
 	 * The chats of the workspace (`containerId` null) or of a container that
-	 * anyone has written in, and the caller's own even when empty. Oldest first.
+	 * anyone has written in, and the caller's own even when empty. Closed ones
+	 * are left out. Oldest first.
 	 */
 	async list(workspaceId: string, containerId: string | null, callerId: string): Promise<ChatSummary[]> {
-		const rows = await this.deps.db.select().from(chat).where(this.scopeWhere(workspaceId, containerId)).orderBy(asc(chat.createdAt), asc(chat.id));
+		const rows = await this.deps.db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId), isNull(chat.closedAt))).orderBy(asc(chat.createdAt), asc(chat.id));
 		const waiting = new Set((await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(this.scopeWhere(workspaceId, containerId))).map((r) => r.id));
 		const shown = rows.filter((r) => r.nextSeq > 1 || r.userId === callerId || waiting.has(r.id) || this.isRunning(r.id));
 		return Promise.all(shown.map((r) => this.summary(r)));
@@ -231,7 +270,7 @@ export class ChatEngine {
 		return this.live.has(chatId) || this.starting.has(chatId);
 	}
 
-	private publish(row: ChatRow, name: "chat.delta" | "chat.message" | "chat.status" | "chat.queue" | "chat.created", payload: unknown): void {
+	private publish(row: ChatRow, name: "chat.delta" | "chat.message" | "chat.status" | "chat.queue" | "chat.created" | "chat.closed", payload: unknown): void {
 		this.deps.broker.publish(`ws:${row.workspaceId}`, name, payload);
 	}
 
@@ -410,7 +449,7 @@ export class ChatEngine {
 			}
 			const docId = ctr ? docIds.container(ws.id, ctr.slug) : docIds.workspace(ws.id);
 			const { context, spec } = await rooms.read(docId, ws.runnerId, (doc) => ({
-				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`)),
+				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`), !!ctr),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
 			}));
 			let earlier = (await db.select().from(chatMessage).where(and(eq(chatMessage.chatId, row.id), inArray(chatMessage.role, ["user", "agent"]))).orderBy(desc(chatMessage.seq)).limit(HISTORY_MESSAGES)).reverse();
@@ -446,10 +485,12 @@ export class ChatEngine {
 			const author = await githubUsers.author(sender);
 			// Another turn of the same account that just started may be refreshing its tokens: this one starts from those.
 			turn.agent = await agents.beginTurn(turn.turnId, sender.id, turn.agent);
+			// `git fetch` and `gh` in the turn: the sender's GitHub, in the process's environment only.
+			const github = await this.deps.repos.boxGithub(ws.orgId, sender.id, ws.id).catch(() => undefined);
 			const stream = await links.openStream(
 				ws.runnerId,
 				"agent.turn",
-				{ workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }) },
+				{ github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }) },
 				{ timeoutMs: 60_000 },
 			);
 			turn.stream = stream;
@@ -523,6 +564,7 @@ export class ChatEngine {
 					const output = kept(event.output);
 					if (output) entry.output = output;
 				}
+				for (const hook of this.activityChanged) hook(turn.chat, entry);
 				return this.delta(turn, { ...ids, kind: "tool", activity: entry });
 			}
 			case "todos":
@@ -563,7 +605,7 @@ export class ChatEngine {
 			const text = redact(turn.blocks.join("\n\n")).trim();
 			const questions = cancelled ? [] : parseChatQuestions(text);
 			const actions = cancelled ? [] : parseChatActions(text);
-			const error = cancelled ? null : (turn.error ?? (code !== 0 ? { message: `The agent exited with code ${code}.`, auth: false } : null));
+			const error = cancelled ? null : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit." : `The agent exited with code ${code}.`, auth: false } : null));
 			if (turn.agent?.accountId) {
 				await agents.touch(turn.agent.accountId);
 				// Signed out, unless another turn refreshed the tokens while this one ran with the old ones.

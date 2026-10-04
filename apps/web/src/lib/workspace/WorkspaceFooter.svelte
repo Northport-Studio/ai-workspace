@@ -15,6 +15,13 @@
 
 	let { session, terminal }: Props = $props();
 
+	/** Terminal in the footer: on a project's page the panel opens on that project's shell. */
+	function toggleTerminal() {
+		const open = session.openContainerDto;
+		if (session.layout.panel !== "terminal" && open && open.status !== "creating") session.openTerminal(open.slug);
+		else session.layout.togglePanel("terminal");
+	}
+
 	const history = $derived(session.history);
 	const layout = $derived(session.layout);
 	const dirty = $derived(session.dirty);
@@ -148,7 +155,7 @@
 		{/if}
 		<FooterButton label="Git" active={layout.panel === "git"} onclick={() => layout.togglePanel("git")} />
 		{#if terminal}
-			<FooterButton label="Terminal" active={layout.panel === "terminal"} onclick={() => layout.togglePanel("terminal")} />
+			<FooterButton label="Terminal" active={layout.panel === "terminal"} onclick={toggleTerminal} />
 		{/if}
 	{/snippet}
 	{#snippet right()}

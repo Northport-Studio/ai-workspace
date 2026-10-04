@@ -13,6 +13,8 @@
 		status: ContainerToolbarStatus;
 		/** The project skips the spec ("Work →"): it reads SETTING UP while it is created. */
 		direct?: boolean;
+		/** A done project whose agent is at work again: the pill reads WORKING until the turn ends. */
+		working?: boolean;
 		/** The agent is waiting for an answer: replaces the status pill with an amber NEEDS INPUT. */
 		needsInput?: boolean;
 		/** Agent line, e.g. "agent running · step 3/6". Hidden when empty. */
@@ -21,19 +23,34 @@
 		deletions: number;
 		/** Worktree pills, e.g. "atlas @ ctr/bulk-select". */
 		worktrees: string[];
-		onback: () => void;
-		onterminal: () => void;
+		/** Shows "← Workspace". Leave it out while the sidebar, whose workspace row goes there too, is on screen. */
+		onback?: () => void;
 		/** Makes the title editable: called with the new title on Enter or blur. */
 		ontitle?: (title: string) => void;
+		/** Set to put the caret in the title (the menu's "Rename"); the field is otherwise entered by clicking it. */
+		renaming?: boolean;
+		/** The title field was left: the parent clears `renaming`. */
+		onrenameend?: () => void;
+		/** Under the title while it is edited: what does not change, e.g. "The folder and branch keep the name bulk-select". */
+		renameHint?: string;
 		/** Tab switch (Canvas + spec / Files / Git), provided by the page. */
 		tabs?: Snippet;
-		/** Extra buttons before Terminal. */
+		/** Extra controls at the right end, before the menu. */
 		actions?: Snippet;
-		/** Shows a "⋯" button after Terminal; the parent hangs the project's menu (chat log, close, delete…) off the anchor. */
+		/** Shows a "⋯" button at the right end; the parent hangs the project's menu (chat log, close, delete…) off the anchor. */
 		onmenu?: (anchor: HTMLElement) => void;
 	}
 
-	let { title, status, direct = false, needsInput = false, agentText, additions, deletions, worktrees, onback, onterminal, ontitle, tabs, actions, onmenu }: Props = $props();
+	let { title, status, direct = false, working = false, needsInput = false, agentText, additions, deletions, worktrees, onback, ontitle, renaming = false, onrenameend, renameHint, tabs, actions, onmenu }: Props = $props();
+
+	let titleInput = $state<HTMLInputElement | null>(null);
+	let editing = $state(false);
+	$effect(() => {
+		if (renaming && titleInput && document.activeElement !== titleInput) {
+			titleInput.focus();
+			titleInput.select();
+		}
+	});
 
 	/** What is being typed into the title, while it differs from `title`. */
 	let draft = $state<string | null>(null);
@@ -41,6 +58,8 @@
 	function commitTitle() {
 		const next = draft?.trim();
 		draft = null;
+		editing = false;
+		onrenameend?.();
 		if (next && next !== title) ontitle?.(next);
 	}
 
@@ -59,18 +78,20 @@
 		done: { label: "DONE", tone: "bg-green-tint/14 text-green" },
 	};
 
-	const pill = $derived(needsInput ? { label: "NEEDS INPUT", tone: "bg-amber-tint/16 text-amber" } : status === "creating" && direct ? { ...STATUS.creating, label: "SETTING UP" } : STATUS[status]);
+	const pill = $derived(needsInput ? { label: "NEEDS INPUT", tone: "bg-amber-tint/16 text-amber" } : status === "creating" && direct ? { ...STATUS.creating, label: "SETTING UP" } : status === "done" && working ? STATUS.ready : STATUS[status]);
 
 	const OUTLINE = "flex-none rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg-2 transition-colors duration-100 hover:bg-white/4 hover:text-fg";
 </script>
 
 <!-- `--edge-left` / `--edge-right`: room the frame around the toolbar asks for at its top corners (0 when unset). -->
 <div class="flex flex-none flex-wrap items-center gap-[10px] border-b border-line bg-surface-2 py-[10px] pl-[calc(14px+var(--edge-left,0px))] pr-[calc(14px+var(--edge-right,0px))] text-fg">
-	<button type="button" class={OUTLINE} onclick={() => onback()}>← Workspace</button>
+	{#if onback}
+		<button type="button" class={OUTLINE} onclick={() => onback()}>← Workspace</button>
+	{/if}
 	<Badge tone="accent-solid">PROJECT</Badge>
 	{#if ontitle}
 		<!-- Sized by its text (the hidden twin), so the pills after it sit where they do beside a plain title. -->
-		<span class="inline-grid min-w-0 max-w-full text-[15px] font-semibold">
+		<span class="relative inline-grid min-w-0 max-w-full text-[15px] font-semibold">
 			<span class="invisible col-start-1 row-start-1 truncate whitespace-pre" aria-hidden="true">{(draft ?? title) || " "}</span>
 			<input
 				value={draft ?? title}
@@ -78,10 +99,15 @@
 				maxlength="80"
 				size="1"
 				class="col-start-1 row-start-1 w-full min-w-0 truncate rounded-[4px] border-none bg-transparent p-0 font-semibold text-fg outline-none hover:bg-white/4 focus:bg-input"
+				bind:this={titleInput}
 				oninput={(e) => (draft = e.currentTarget.value)}
+				onfocus={() => (editing = true)}
 				onblur={commitTitle}
 				onkeydown={titleKey}
 			/>
+			{#if editing && renameHint}
+				<span class="absolute left-0 top-full z-20 mt-[5px] whitespace-nowrap rounded-[6px] border border-line-2 bg-surface-3 px-[8px] py-[4px] text-[11px] font-normal text-fg-3 shadow-lg" data-rename-hint>{renameHint}</span>
+			{/if}
 		</span>
 	{:else}
 		<span class="min-w-0 truncate text-[15px] font-semibold">{title}</span>
@@ -102,8 +128,8 @@
 		<span class="whitespace-nowrap rounded-[6px] bg-hover px-[8px] py-[3px] font-mono text-[11px] text-fg-3">{worktree}</span>
 	{/each}
 	{#if actions}{@render actions()}{/if}
-	<button type="button" class={OUTLINE} onclick={() => onterminal()}>Terminal</button>
 	{#if onmenu}
-		<button type="button" aria-label="Project menu" aria-haspopup="menu" title="Project menu" class={cx(OUTLINE, "px-[9px] font-mono")} onclick={(event) => onmenu(event.currentTarget)}>⋯</button>
+		<!-- `ml-auto`: wrapped onto a row of its own in a narrow view, it stays at the right end. -->
+		<button type="button" aria-label="Project menu" aria-haspopup="menu" title="Project menu" class={cx(OUTLINE, "ml-auto px-[9px] font-mono")} onclick={(event) => onmenu(event.currentTarget)}>⋯</button>
 	{/if}
 </div>

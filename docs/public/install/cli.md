@@ -4,7 +4,7 @@ slug: install/cli
 description: Install the yard command-line tool on macOS, Linux or Windows, sign it in to Yard and keep it up to date.
 section: Install
 order: 1
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/api/src/lib/install-scripts.ts
   - apps/api/src/app.ts
@@ -20,8 +20,9 @@ installing it and signing it in. To host workspaces on a machine, see
 [Connect a runner](runner.md). Every command is listed in the
 [CLI reference](../reference/cli.md).
 
-The examples use `https://api.useyard.app`. If your organization runs its
-own Yard, use its API address instead.
+The examples use the hosted Yard, `https://api.useyard.app`, which is also
+what `yard` talks to by default. If your organization runs its own Yard,
+use its API address instead.
 
 ## macOS and Linux
 
@@ -93,10 +94,12 @@ yard version
 yard login
 ```
 
-On a fresh install, say which Yard to sign in to:
+This signs in to the hosted Yard, `https://api.useyard.app`. Only when your
+organization runs its own Yard, say which one, with `--api` or
+`YARD_API_URL`:
 
 ```sh
-yard login --api https://api.useyard.app
+yard login --api https://yard.example.com
 ```
 
 `yard login` shows a short code and opens your browser. Check that the
@@ -111,7 +114,7 @@ see and revoke it in **Account → API keys**, like any other
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | The Yard API to sign in to. Without it: `YARD_API_URL`, then the API you last signed in to. |
+| `--api <url>` | The Yard API to sign in to. Without it: `YARD_API_URL`, then the API you last signed in to, then `https://api.useyard.app`. |
 | `--scopes <list>` | What the key may do, comma-separated: `read`, `write`, `runners`. Default: `read,write`. |
 | `--no-browser` | Do not open the browser. Open the address it prints yourself, on any device. |
 | `--with-key` | Use an API key you already have instead of the browser (see below). |
@@ -125,7 +128,7 @@ On a server or in CI, where there is no browser, pass a key you created in
 **Account → API keys**, either on standard input or in `YARD_API_KEY`:
 
 ```sh
-echo "$KEY" | yard login --api https://api.useyard.app --with-key
+echo "$KEY" | yard login --with-key
 ```
 
 The key is checked against the API before it is kept.
@@ -171,7 +174,7 @@ beside it. The config folder is:
 | --- | --- |
 | `YARD_CREDENTIAL_STORE=file` | Always use the file, even where there is a keychain. |
 | `YARD_CONFIG_DIR` | Use another config folder. |
-| `YARD_API_URL` | The API to use when `--api` is not given. |
+| `YARD_API_URL` | The API to use when `--api` is not given. Without either: the API you last signed in to, then `https://api.useyard.app`. |
 | `YARD_API_KEY` | A key to use instead of the saved one. |
 
 The CLI keeps one sign-in per API address, so you can be signed in to
@@ -188,6 +191,28 @@ curl -fsSL https://api.useyard.app/install.sh | sh
 
 On a machine that is also a runner, `yard update` does the same and
 restarts the runner; see [Connect a runner](runner.md#updating).
+
+## yard: command not found
+
+Your shell looks for commands in the folders listed in `PATH`. The install
+script puts `yard` in `~/.yard/bin` and does not change `PATH`, so a new
+terminal may not find it. Run it once by its full path:
+
+```sh
+~/.yard/bin/yard version
+```
+
+It prints the version and then the line that adds its folder to `PATH` for
+your shell, with the file to put it in: `~/.bashrc` for bash
+(`~/.bash_profile` on macOS), `~/.zshrc` for zsh, `fish_add_path` for fish,
+and for PowerShell on Windows the command that adds it to your user `Path`.
+`yard update` and `yard runner up` end with the same line. Nothing is
+printed once the folder is on `PATH`.
+
+In a Yard project's terminal `yard`, `yard-canvas`, `yard-shot` and
+`yard-display` are always found: they are part of the box. If one is
+missing there, the runner's box image is older than the runner; it is
+rebuilt when the runner updates (or with `yard runner setup --rebuild`).
 
 ## Next steps
 

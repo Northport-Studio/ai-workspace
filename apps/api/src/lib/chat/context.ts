@@ -1,4 +1,4 @@
-import { type Block, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { type Block, isContextual, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import type { ChatContextRef } from "@yard/shared/contract";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
@@ -20,25 +20,29 @@ export interface BuiltContext {
 	lines: string[];
 	/** Note text, inlined so the agent does not have to open each file. */
 	notes: { title: string; path: string; text: string }[];
+	/** The canvas has no blocks at all (not only none in this context). */
+	empty: boolean;
 }
 
 /**
- * Describes canvas blocks for a prompt. `selected` empty means the whole
- * canvas is the context: everything is listed but no note text is inlined.
+ * Describes canvas blocks for a prompt. With `selected` empty only the pinned
+ * blocks are the context. A project's canvas has no pins of its own and holds
+ * what was linked to the project, so there (`linked`) everything is listed
+ * instead, without inlining note text.
  * `repoPath` says where a repository is from the agent's working directory;
  * null when it is not checked out there.
  */
-export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: string) => string | null): BuiltContext {
+export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: string) => string | null, linked = false): BuiltContext {
 	const all = readBlocks(doc);
 	const byId = new Map(all.map((b) => [b.id, b]));
 	const whole = selected.length === 0;
-	const wanted = new Set(whole ? all.filter((b) => !b.parent).map((b) => b.id) : selected);
+	const wanted = new Set(!whole ? selected : linked ? all.filter((b) => !b.parent).map((b) => b.id) : []);
 	// Pinned blocks are part of every request in the workspace, whatever is selected.
 	for (const b of all) if (b.pinned) wanted.add(b.id);
 	// A context brings the blocks inside it.
 	for (const b of all) if (b.parent && wanted.has(b.parent)) wanted.add(b.id);
 
-	const out: BuiltContext = { refs: [], lines: [], notes: [] };
+	const out: BuiltContext = { refs: [], lines: [], notes: [], empty: !all.some(isContextual) };
 	for (const id of wanted) {
 		const block = byId.get(id);
 		if (!block || block.type === "setup" || block.type === "chatlog") continue;

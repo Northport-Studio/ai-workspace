@@ -5,6 +5,7 @@ import { log, redact } from "../log.ts";
 import { newParseState } from "./adapter.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { TurnCredentials } from "./creds.ts";
+import { gitToolingEnv } from "../git/tooling-env.ts";
 import type { ReturnResult } from "./returns.ts";
 
 export interface TurnDeps {
@@ -22,6 +23,9 @@ export interface TurnDeps {
 
 /** CLIs refresh their tokens as they start; a look every couple of seconds catches that long before the turn ends. */
 const CREDENTIALS_CHECK_MS = 2_000;
+
+/** Exit 137 is SIGKILL: nearly always the box hitting its memory limit, or the box being stopped under the agent. */
+const KILLED_MESSAGE = "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit.";
 
 interface Waiting {
 	start(): void;
@@ -53,8 +57,11 @@ export class TurnRunner {
 	 * Starts a turn. `emit` receives every event, ending with exactly one
 	 * `done`. Returns the cancel function.
 	 */
-	run(spec: BoxSpec, cwd: string, params: AgentTurnParams, emit: (event: AgentEvent) => void): () => void {
+	run(spec: BoxSpec, cwd: string, params: AgentTurnParams, send: (event: AgentEvent) => void): () => void {
 		const adapter = ADAPTERS[params.provider];
+		// The GitHub token is in the agent's environment: should a command print it, it does not reach the chat.
+		const secret = params.github?.token;
+		const emit = (event: AgentEvent) => send(secret && event.type !== "credentials" ? (JSON.parse(JSON.stringify(event).split(secret).join("[redacted]")) as AgentEvent) : event);
 		let cancelled = false;
 		let kill: (() => void) | null = null;
 		let finished = false;
@@ -118,6 +125,8 @@ export class TurnRunner {
 				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials || params.apiKey ? creds.boxDir : null, apiKey: params.apiKey, toolsDir: this.deps.driver.toolsDir };
 				const env: Record<string, string> = { ...adapter.env(request), YARD_TURN: params.turnId, CI: "1", NO_COLOR: "1" };
 				// The `yard` command in the box acts for this turn's person, in this workspace (and project) only.
+				// GitHub for this turn's `git fetch` and `gh`: the environment of this process, never a file.
+				Object.assign(env, gitToolingEnv(this.deps.driver, params.github));
 				if (params.boxSession) Object.assign(env, { YARD_BOX_SESSION: params.boxSession, YARD_RUN_DIR: this.deps.driver.runPath(spec) });
 				if (params.author) {
 					env.GIT_AUTHOR_NAME = params.author.name;
@@ -174,7 +183,8 @@ export class TurnRunner {
 				await returnCredentials();
 
 				if (code !== 0 && !cancelled && !reportedError) {
-					const message = stderrTail.trim().split("\n").slice(-3).join(" ").slice(0, 400) || `The agent exited with code ${code}.`;
+					const fallback = code === 137 ? KILLED_MESSAGE : `The agent exited with code ${code}.`;
+					const message = stderrTail.trim().split("\n").slice(-3).join(" ").slice(0, 400) || fallback;
 					emit({ type: "error", message, auth: adapter.isAuthError(stderrTail) });
 				}
 				done(cancelled ? 130 : code);

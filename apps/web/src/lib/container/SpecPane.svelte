@@ -8,14 +8,16 @@
 	import { untrack } from "svelte";
 	import { isContextual } from "@yard/shared/canvas";
 	import { modelFor } from "@yard/shared/contract";
-	import { Banner, Button, CommentThread, ConfirmDialog, CriteriaProgress, Menu, MenuDivider, MenuItem, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
+	import { Banner, Button, CommentThread, ConfirmDialog, ConflictCard, CriteriaProgress, GitOperationDialog, Menu, MenuDivider, MenuItem, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
-	import { doneBar, prStage, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
+	import { activityLine, doneBar, prStage, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { api, unwrap } from "#lib/api.ts";
+	import { baseName, operationName } from "./git-ladder.ts";
 
 	let specRoot = $state<HTMLElement | null>(null);
 
@@ -24,8 +26,8 @@
 		/** Null until the project's document may be opened (the runner is still setting the project up). */
 		view: ContainerView | null;
 		container: ContainerDto;
-		/** "View merged PRs": the page shows its Git tab. */
-		ongit: () => void;
+		/** "View merged PRs", "Review and commit →": the page shows its Git tab, on the worktree `repo` when one is meant. */
+		ongit: (repo?: string) => void;
 		/** Something referenced in the spec opens on the canvas: the page shows the canvas where it is not beside the spec. */
 		oncanvas?: () => void;
 		/** A referenced file opens in the Files view: of the project, or of the worktree `repo`. Without a path, the view itself. */
@@ -82,7 +84,11 @@
 	// A project started without a choice of its own runs with the workspace's default agent.
 	const agent = $derived(container.agent.provider ? container.agent : { provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null });
 	const planMeta = $derived([agent.provider ? (AGENT_NAME[agent.provider] ?? agent.provider.toUpperCase()) : "DEFAULT AGENT", modelFor(agent.provider, agent.model)?.toUpperCase(), agent.effort?.toUpperCase()].filter(Boolean).join(" · "));
+	// A done project with an agent at work again counts as working: done is only what it falls back to.
+	const working = $derived((container.status === "ready" || container.status === "done") && container.agentState === "running");
 	const running = $derived(container.status === "ready" && container.agentState === "running");
+	/** What the agent is doing right now, when it says. */
+	const live = $derived(activityLine(container));
 	const currentStep = $derived(container.plan.findIndex((step) => step.status !== "completed"));
 	const steps = $derived<PlanStep[]>(
 		container.plan.map((step, i) => ({
@@ -93,7 +99,7 @@
 			kind: i === 0 ? "read" : i === 1 ? "plan" : i === container.plan.length - 1 ? "verify" : "edit",
 		})),
 	);
-	const stepText = $derived(container.plan.length === 0 ? "reading the spec" : `step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length} · ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`);
+	const stepText = $derived(container.status === "done" ? (live ?? "working on your message") : container.plan.length === 0 ? (live ?? "reading the spec") : `step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length} · ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`);
 	// The open document knows which to-dos are ticked right now; the server's numbers are the fallback until it is read.
 	const criteria = $derived(view && canvas?.sync === "synced" && view.criteria && view.criteria.total > 0 ? view.criteria : container.criteria);
 	const showProgress = $derived((container.status === "ready" || container.status === "done") && criteria.total > 0);
@@ -107,12 +113,78 @@
 	/** The button the "More" menu of the done bar hangs from, while it is open. */
 	let moreAnchor = $state<HTMLElement | null>(null);
 
+	// ── Conflicts and half-done merges ──────────────────────────────────
+	type WorktreeRepo = ContainerDto["repos"][number];
+	const gitParams = (repo: WorktreeRepo) => ({ path: { ws: container.workspaceId }, query: { scope: "worktree" as const, container: container.slug, repo: repo.slug } });
+	/** The worktrees whose pull request conflicts with its base, with the files (once worked out). */
+	const conflicting = $derived(container.status === "done" ? pr.worktrees.filter((repo) => repo.pr?.state === "open" && repo.pr.mergeable === "conflicting" && !repo.operation) : []);
+	let conflictFiles = $state.raw<Record<string, string[] | null>>({});
+	$effect(() => {
+		for (const repo of conflicting) {
+			if (untrack(() => repo.slug in conflictFiles)) continue;
+			conflictFiles = { ...untrack(() => conflictFiles), [repo.slug]: null };
+			void unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params: untrack(() => gitParams(repo)) }))
+				.then((found) => (conflictFiles = { ...conflictFiles, [repo.slug]: found.files }))
+				.catch(() => (conflictFiles = { ...conflictFiles, [repo.slug]: [] }));
+		}
+	});
+	const resolvingRepo = $derived(containers.resolving[container.id] ?? null);
+	/** The worktree whose half-done operation the dialog is about. */
+	let finishing = $state<string | null>(null);
+	const finishingRepo = $derived(finishing ? (pr.worktrees.find((repo) => repo.slug === finishing && repo.operation) ?? null) : null);
+	let gitBusy = $state<"resolve" | "abort" | null>(null);
+
+	/** "Resolve with the agent": the base is fetched first, so the agent merges what is on GitHub now. */
+	async function resolve(repo: WorktreeRepo) {
+		if (gitBusy) return;
+		gitBusy = "resolve";
+		failure = null;
+		try {
+			const inProgress = !!repo.operation;
+			if (!inProgress) await unwrap(api.POST("/v1/workspaces/{ws}/git/fetch", { params: gitParams(repo) }));
+			if (await session.resolveWithAgent(container.id, repo, inProgress ? repo.conflicted : (conflictFiles[repo.slug] ?? []), inProgress)) finishing = null;
+		} catch (err) {
+			failure = { text: `Could not fetch ${baseName(repo.base)}: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
+		} finally {
+			gitBusy = null;
+		}
+	}
+
+	async function abort(repo: WorktreeRepo) {
+		if (gitBusy) return;
+		gitBusy = "abort";
+		failure = null;
+		try {
+			const { aborted } = await unwrap(api.POST("/v1/workspaces/{ws}/git/abort", { params: gitParams(repo) }));
+			session.toast(`Aborted the ${operationName(aborted)} in ${repo.slug}`);
+			finishing = null;
+			await containers.refresh(container.id);
+		} catch (err) {
+			failure = { text: `Could not abort: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
+		} finally {
+			gitBusy = null;
+		}
+	}
+
+	// GitHub works out in the background whether a pull request merges: while it has not said, the project is read again.
+	$effect(() => {
+		if (container.status !== "done" || done.kind !== "checking") return;
+		const id = container.id;
+		const timer = setInterval(() => void containers.refresh(id), 4000);
+		return () => clearInterval(timer);
+	});
+
 	function doneAction(id: string) {
 		const action = id as DoneAction["id"];
-		if (action === "push") void act(() => containers.push(container.id), "Pushed to GitHub");
+		const target = done.actions.find((item) => item.id === action)?.repo;
+		const repo = target ? pr.worktrees.find((item) => item.slug === target) : undefined;
+		if (action === "finish") finishing = target ?? null;
+		else if (action === "resolve" && repo) void resolve(repo);
+		else if (action === "git") ongit(target);
+		else if (action === "push") void act(() => containers.push(container.id), "Pushed to GitHub");
 		else if (action === "prs") void act(() => containers.openPrs(container.id), "Pull requests opened");
 		else if (action === "merge") confirmMerge = true;
-		else if (action === "view-prs" || action === "git") ongit();
+		else if (action === "view-prs") ongit();
 		else if (action === "take-files") session.takeFiles(container.id);
 		else if (action === "close") session.closeContainer(container.id, container.slug);
 	}
@@ -126,7 +198,7 @@
 	}
 
 	// Viewers only watch; while the spec is being written there is nothing to press.
-	const hasBar = $derived(failure !== null || (canEdit ? container.status !== "creating" : running));
+	const hasBar = $derived(failure !== null || (canEdit ? container.status !== "creating" : working));
 
 	const openChat = () => session.layout.setRightOpen(true);
 
@@ -143,13 +215,16 @@
 			</Banner>
 		{/if}
 		{#if !canEdit}
-			{#if running}
+			{#if working}
 				<div class="flex items-center gap-[10px] rounded-[12px] bg-paper-panel px-[14px] py-[12px] text-[12.5px] text-fg-2"><Spinner /><span><b class="font-bold text-white">Agent working</b> · {stepText}</span></div>
 			{/if}
 		{:else if container.status === "draft"}
 			<SpecActionBar state="draft" {worktreeCount} {busy} onstart={() => void act(() => containers.start(container.id))} ondiscard={() => session.deleteContainer(container.id, container.slug)} />
-		{:else if container.status === "ready" && container.agentState === "running"}
-			<SpecActionBar state="working" {stepText} {busy} onstop={() => void act(() => containers.stop(container.id), "Stopped · back to draft")} />
+		{:else if working}
+			<!-- Also a done project whose agent is at it again: nothing is merged or closed while files change. -->
+			<div data-working-bar={container.status}>
+				<SpecActionBar state="working" {stepText} {busy} onstop={() => void act(() => containers.stop(container.id), container.status === "done" ? "Stopped" : "Stopped · back to draft")} />
+			</div>
 		{:else if container.status === "ready" && container.agentState === "awaiting_input"}
 			<SpecActionBar state="needs-input" {busy} onstop={() => void act(() => containers.stop(container.id), "Stopped · back to draft")} />
 			<div class="flex justify-end px-[4px]"><button type="button" class={LINK} onclick={openChat}>Open the chat</button></div>
@@ -164,7 +239,20 @@
 				<Button variant="on-done" size="sm" disabled={busy} onclick={() => void act(() => containers.markDone(container.id))}>Mark done</Button>
 				<Button variant="ink" size="sm" loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Resume →</Button>
 			</div>
+		{:else if container.status === "done" && container.agentState === "awaiting_input"}
+			<SpecActionBar state="needs-input" {busy} onstop={() => void act(() => containers.stop(container.id), "Stopped")} />
+			<div class="flex justify-end px-[4px]"><button type="button" class={LINK} onclick={openChat}>Open the chat</button></div>
 		{:else if container.status === "done"}
+			{#each conflicting as repo (repo.slug)}
+				<ConflictCard
+					title={`${repo.slug} #${repo.pr!.number} conflicts with ${baseName(repo.base)}`}
+					files={conflictFiles[repo.slug] ?? []}
+					loading={conflictFiles[repo.slug] == null}
+					resolving={resolvingRepo === repo.slug}
+					busy={gitBusy === "resolve"}
+					onresolve={() => void resolve(repo)}
+				/>
+			{/each}
 			<div data-done-bar={done.kind}>
 				<SpecActionBar state="done" doneHead={done.head} doneText={done.text} actions={done.actions} {busy} onaction={doneAction} onmore={(anchor) => (moreAnchor = moreAnchor ? null : anchor)} />
 			</div>
@@ -200,7 +288,7 @@
 				<SpecSkeleton title="Setting up the worktrees…" />
 				<p class="m-0 text-[13.5px] leading-[1.55] text-ink-3">The agent starts working as soon as the project is ready. There is no spec; it works from the instructions.</p>
 			{:else}
-				<SpecSkeleton />
+				<SpecSkeleton title={container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…"} line={live} steps={container.activity?.steps ?? []} />
 			{/if}
 		{:else}
 			{#if showProgress}<div data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaProgress done={criteria.done} total={criteria.total} /></div>{/if}
@@ -295,6 +383,10 @@
 		<MenuDivider />
 		<MenuItem tone="danger" onselect={() => session.deleteContainer(container.id, container.slug)}>Delete project…</MenuItem>
 	</Menu>
+{/if}
+
+{#if finishingRepo}
+	<GitOperationDialog repo={finishingRepo.slug} operation={operationName(finishingRepo.operation)} files={finishingRepo.conflicted} busy={gitBusy} onresolve={() => void resolve(finishingRepo)} onabort={() => void abort(finishingRepo)} onclose={() => (finishing = null)} />
 {/if}
 
 {#if confirmMerge}

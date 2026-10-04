@@ -4,7 +4,7 @@ slug: features/groups-and-contexts
 description: Gather blocks into named groups, nest them, and decide what an agent sees as context.
 section: Features
 order: 10
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/canvas/blocks/Context.svelte
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -82,8 +82,8 @@ Agents work from context: the blocks you point them at.
 
 - **Your selection.** Select blocks and the chat's context line and
   **Create spec →** use them. A selected group brings everything inside it.
-- **The whole canvas.** With nothing selected, the whole workspace (or the
-  whole project) is the context.
+- **Nothing selected.** On the workspace canvas only the pinned blocks are
+  the chat's context. In a project, everything linked to it is.
 - **Pinned blocks.** **Pin** a block from its **…** menu, and it is always
   part of the agent's context in this workspace and of every new project.
   Pinned blocks have a striped border and a `PINNED` marker on the canvas.

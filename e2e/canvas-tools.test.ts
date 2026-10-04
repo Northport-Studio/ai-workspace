@@ -148,14 +148,14 @@ describe("canvas tools", () => {
 	);
 
 	test(
-		"the selection bar is centred at the bottom, between or above the tools, never moves them, and has no Pin or Link to project",
+		"the selection bar is centred at the bottom, between or above the tools, never moves them, and has no Pin, Link to project or Group",
 		journey("tools-selection-bar", both, async () => {
 			await alex.keyboard.press("Escape");
 			const at = await boxOf(tools(alex));
 			await byId(alex, thread).click({ position: { x: 100, y: 12 } });
 			await byId(alex, brief).click({ position: { x: 30, y: 12 }, modifiers: ["Shift"] });
 			await until("two blocks selected", () => selectionOf(alex), (ids) => ids.length === 2);
-			await until("the bar offers to group them", () => alex.locator("[data-canvas-selection-bar]").innerText(), (t) => t.includes("Group"));
+			await until("the bar counts them", () => alex.locator("[data-canvas-selection-bar]").innerText(), (t) => t.includes("SELECTION · 2 BLOCKS"));
 			expect(await boxOf(tools(alex))).toEqual(at);
 			// Centred in the canvas, whatever is beside it; cursor mode is top left and zoom bottom right.
 			const area = await boxOf(alex.locator("[data-canvas-area]"));
@@ -163,7 +163,7 @@ describe("canvas tools", () => {
 			expect(Math.abs(centred.x + centred.width / 2 - (area.x + area.width / 2))).toBeLessThanOrEqual(2);
 			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").count()).toBe(0);
 			const labels = (await alex.locator("[data-canvas-selection-bar]").getByRole("button").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-			expect(labels).toEqual([expect.stringMatching(/^Group/), "Work →", "Create spec →"]);
+			expect(labels).toEqual(["Work →", "Create spec →"]);
 			const modeBox = await boxOf(alex.getByRole("radiogroup", { name: "Cursor mode" }));
 			expect(modeBox.x + modeBox.width / 2).toBeLessThan(area.x + area.width / 2);
 			expect(modeBox.y).toBeLessThan(area.y + 80);
@@ -346,7 +346,7 @@ describe("canvas tools", () => {
 			for (const page of both()) expect(await byId(page, thread).locator("[data-pin-border]").count()).toBe(1);
 			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").count()).toBe(0);
 			await alex.keyboard.press("Escape");
-			await until("the chat's context counts it", () => alex.locator("[data-context-empty]").innerText().catch(() => ""), (t) => t.includes("whole workspace · 1 pinned"));
+			await until("the chat's context counts it", () => alex.locator("[data-context-empty]").innerText().catch(() => ""), (t) => t.includes("1 pinned · select blocks to add"));
 
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });

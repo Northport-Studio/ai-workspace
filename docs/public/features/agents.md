@@ -87,7 +87,10 @@ There are two kinds of agent:
 - A **project agent** belongs to one project and works in that project's
   container. It writes the spec, then changes code in the project's
   worktrees and commits it. It never pushes or opens pull requests: people
-  do that from Yard after reviewing the work.
+  do that from Yard after reviewing the work. It can read from GitHub
+  (`git fetch`, `gh pr view`) to bring in the base branch, which is how
+  **Resolve with the agent** fixes a pull request that conflicts. See
+  [repositories and git](repositories-and-git.md).
 
 Agents can take screenshots of what they build with a headless browser;
 pictures they save land on the canvas.
@@ -104,7 +107,8 @@ With every message, the agent gets:
 - where it is, which repositories are there and which of them it may
   change;
 - the blocks you selected (with the text of notes) or, with nothing
-  selected, a list of the whole canvas;
+  selected, only the pinned blocks (in a project: a list of everything
+  linked to it);
 - [pinned blocks](chat.md#context) and the lines you highlighted in a
   repository ([repositories and git](repositories-and-git.md));
 - files you attached;

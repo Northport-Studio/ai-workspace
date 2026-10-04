@@ -77,11 +77,12 @@ app says **project**, and so does this page; component names keep
 ### Canvas
 
 - Dotted background, pan offset, marquee selection rectangle.
-- Mode switch top-right: Select `V` / Hand `H`.
+- Mode switch top-left: Select `V` / Hand `H`.
 - Toolbar bottom-left: **+ Block**, Upload, Link, Repo, Group (the reference
   calls it Context; the block type in code is still `context`).
-- Selection bar bottom-right: `SELECTION · N BLOCKS`, titles, **Create spec →**
-  (grey when nothing is selected).
+- Selection bar bottom-centre, on the workspace canvas only (a project's
+  canvas has none): `SELECTION · N BLOCKS`, titles, **Work →**,
+  **Create spec →**.
 - Selected block: 2px violet ring; a floating action bar above a single
   selection (Expand / Ask AI / Link to project ▾ / Delete; on a project's
   canvas "Take into workspace" for a block made there). Badge

@@ -4,7 +4,7 @@ slug: features/repositories-and-git
 description: Add GitHub repositories to a workspace, highlight and extract code, and commit, push and open pull requests as yourself.
 section: Features
 order: 5
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -23,6 +23,11 @@ covers:
   - packages/shared/ui/canvas/RepoPicker.svelte
   - packages/shared/ui/canvas/BranchPicker.svelte
   - packages/shared/ui/container/GitCard.svelte
+  - packages/shared/ui/container/GitActionBar.svelte
+  - packages/shared/ui/container/ConflictCard.svelte
+  - packages/shared/ui/container/GitOperationDialog.svelte
+  - apps/web/src/lib/container/git-ladder.ts
+  - apps/api/src/v1/fs.ts
   - apps/api/src/v1/github.ts
   - apps/api/src/v1/repos.ts
 ---
@@ -90,6 +95,18 @@ block, joined to it by a line. Right-clicking a file in the tree offers
 **Extract as code block** too, and **Add to canvas as a file** for a plain
 file block.
 
+A Markdown file opens rendered, as a page, and a JSON file as a tree. Two
+tabs in the top right corner of the block, **View** and **Raw**, switch
+between that and the file's text. The choice is kept on the block, so
+everyone sees the same; someone who can only view the workspace switches for
+themselves.
+
+The JSON tree folds: click an object or an array to open or close it.
+**Expand all** and **Collapse all** do it for the whole document, and the
+filter keeps only the keys and values that match what you type. JSON that
+does not parse, a file too large to read whole, and an excerpt of a few
+lines of JSON are shown as text.
+
 ## The Git view
 
 Each project works in a git worktree on its own branch. The Git view shows
@@ -101,8 +118,38 @@ branch, lines added and removed, and one button for the next step:
   **Commit**.
 - **Push** once there are commits GitHub does not have yet.
 - **Open PR** once the branch is pushed.
-- **Merge** while the pull request is open. Yard asks first, then squashes
-  the branch into its base on GitHub, as you.
+- **Merge** while the pull request is open and GitHub can merge it. Yard
+  asks first, then squashes the branch into its base on GitHub, as you.
+- **Resolve conflicts** when the pull request conflicts with its base, and
+  **Checking…** while GitHub is still working that out.
+- **Finish or abort the merge…** when a merge was left half done.
+
+Under the card's head, a bar shows where the branch stands: **↑** commits
+ahead of its base (for example `main`), **↓** commits behind it, the number
+of changed files, and the pull request with whether it can be merged. It
+also has the actions that move the branch:
+
+- **Fetch** asks GitHub what is new. Nothing in the worktree changes; the
+  counts are current afterwards.
+- **Pull** appears when the branch on GitHub has commits you do not have
+  here. It only ever fast-forwards: if both sides have new commits, nothing
+  changes and Yard says so.
+- **Update from main** appears when the branch is behind its base. It
+  merges the base into the branch (Yard never rebases and never
+  force-pushes). If that would conflict, the worktree is left exactly as it
+  was and the conflicting files are listed.
+
+When a pull request conflicts, a card lists the files and offers **Resolve
+with the agent**: Yard fetches the base and asks the agent, in your chat,
+to merge it, read each conflicted file, settle it, run the checks and
+commit. Nothing is pushed: when the agent is done, **Push** sends the merge
+and GitHub looks at the pull request again. A merge that stopped half way
+can be handed to the agent the same way, or undone with **Abort the
+merge**, which puts the worktree back where it was.
+
+In an agent's turn and in a project's terminal, `git fetch origin` and `gh`
+(for example `gh pr view`) work with your GitHub connection. The token is
+only in that process's environment, never in a file.
 
 A project's Git tab also lets you change which repositories it has. A
 read-only checkout has **Make writable**, which puts it on the project's

@@ -30,7 +30,7 @@ export class WorkspaceSources {
 	use(): () => void {
 		if (this.#users++ === 0) {
 			this.#off = hub.subscribe(`ws:${this.workspaceId}`, (event) => {
-				if (event.name === "git.changed" || event.name === "container.status" || event.name === "runner.status") this.refresh();
+				if (event.name === "git.changed" || (event.name === "container.status" && !(event.payload as { tick?: boolean } | null)?.tick) || event.name === "runner.status") this.refresh();
 			});
 			void this.load();
 		}
