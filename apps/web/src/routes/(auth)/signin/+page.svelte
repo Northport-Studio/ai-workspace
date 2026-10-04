@@ -3,26 +3,49 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Button, CodeInput, Icon, TextField } from "@yard/shared/ui";
-	import { auth, type TwoFactorChallenge } from "#lib/state/auth.svelte.ts";
+	import { auth, type PrimaryFactor, type SecondFactor, type TwoFactorChallenge } from "#lib/state/auth.svelte.ts";
 	import { safeNext, withNext } from "#lib/state/nav.ts";
 	import { passkeysSupported } from "#lib/state/webauthn.ts";
 
 	let email = $state("");
 	let password = $state("");
 	let code = $state("");
-	/** The second step asks for a recovery code instead of the app's code. */
-	let recovery = $state(false);
+	/** How the second step is being answered right now; it starts on the person's default. */
+	let method = $state<SecondFactor>("totp");
+	/** The challenge an email code was last sent for, so switching back and forth does not send another. */
+	let emailSentFor = $state<string | null>(null);
 	/** Which button was pressed last, so only it spins. */
-	let pending = $state<"password" | "code" | "passkey" | "github" | null>(null);
+	let pending = $state<"password" | "code" | "passkey" | "email" | "github" | null>(null);
 	let supported = $state(false);
 	let codeForm = $state<HTMLFormElement>();
 
 	const next = $derived(safeNext(page.url.searchParams.get("next")));
 	const challenge = $derived(auth.challenge);
 	const methods = $derived(challenge?.methods ?? []);
-	const canTotp = $derived(methods.includes("totp"));
-	const canRecovery = $derived(methods.includes("recovery"));
 	const canPasskey = $derived(methods.includes("passkey") && supported);
+	/** The other ways to finish this sign-in, in the order they are offered. */
+	const others = $derived((["totp", "email", "passkey", "recovery"] as const).filter((m) => m !== method && methods.includes(m) && (m !== "passkey" || supported)));
+	const switchLabel: Record<SecondFactor, string> = { totp: "Use the authenticator app", email: "Email me a code", passkey: "Use a passkey", recovery: "Use a recovery code" };
+
+	/** The default, unless it is a passkey this browser cannot use. */
+	function initialMethod(c: TwoFactorChallenge): SecondFactor {
+		if (c.preferred !== "passkey" || passkeysSupported()) return c.preferred;
+		return (["totp", "email", "recovery"] as const).find((m) => c.methods.includes(m)) ?? "passkey";
+	}
+
+	/** Starts the second step; the API already mailed a code when email is the default. */
+	async function startChallenge(c: TwoFactorChallenge) {
+		code = "";
+		method = initialMethod(c);
+		emailSentFor = c.preferred === "email" ? c.challengeId : null;
+		if (method === "email" && !emailSentFor) await sendCode();
+		await focusCode();
+	}
+
+	async function focusCode() {
+		await tick();
+		codeForm?.querySelector("input")?.focus();
+	}
 
 	auth.clearError();
 	auth.cancelChallenge();
@@ -33,8 +56,8 @@
 		const params = page.url.searchParams;
 		const challengeId = params.get("challenge");
 		if (challengeId) {
-			auth.resumeChallenge(challengeId, (params.get("methods") ?? "").split(",").filter(Boolean) as TwoFactorChallenge["methods"]);
-			recovery = !auth.challenge?.methods.includes("totp") && !!auth.challenge?.methods.includes("recovery");
+			auth.resumeChallenge(challengeId, (params.get("methods") ?? "").split(",").filter(Boolean) as SecondFactor[], params.get("preferred") as PrimaryFactor | null);
+			if (auth.challenge) void startChallenge(auth.challenge);
 		} else if (params.get("github") === "failed") {
 			auth.error = "GitHub did not complete the sign-in. Try again.";
 		}
@@ -51,12 +74,7 @@
 		const ok = await auth.signIn(email, password);
 		pending = null;
 		if (ok) return done();
-		if (auth.challenge) {
-			code = "";
-			recovery = !auth.challenge.methods.includes("totp") && auth.challenge.methods.includes("recovery");
-			await tick();
-			codeForm?.querySelector("input")?.focus();
-		}
+		if (auth.challenge) await startChallenge(auth.challenge);
 	}
 
 	async function verify(value: string) {
@@ -68,9 +86,16 @@
 		// A wrong code is typed again from the start.
 		if (auth.challenge) {
 			code = "";
-			await tick();
-			codeForm?.querySelector("input")?.focus();
+			await focusCode();
 		}
+	}
+
+	async function sendCode() {
+		const challengeId = auth.challenge?.challengeId;
+		if (auth.busy || !challengeId) return;
+		pending = "email";
+		if (await auth.sendEmailCode()) emailSentFor = challengeId;
+		pending = null;
 	}
 
 	async function passkey() {
@@ -88,10 +113,13 @@
 		if (!(await auth.signInWithGithub(next))) pending = null;
 	}
 
-	function useRecovery(on: boolean) {
-		recovery = on;
+	async function switchTo(next: SecondFactor) {
+		method = next;
 		code = "";
 		auth.clearError();
+		if (next === "passkey") return passkey();
+		if (next === "email" && emailSentFor !== auth.challenge?.challengeId) await sendCode();
+		await focusCode();
 	}
 
 	function back() {
@@ -107,9 +135,11 @@
 	<div class="flex flex-col gap-[8px]">
 		<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em]">Two-step sign-in</h1>
 		<p class="m-0 text-[14px] leading-[1.5] text-fg-3">
-			{#if recovery}
+			{#if method === "recovery"}
 				Enter one of the recovery codes you saved when you set up the authenticator app. Each works once.
-			{:else if canTotp}
+			{:else if method === "email"}
+				We sent a 6-digit code to {#if email}<span class="break-all text-fg">{email}</span>{:else}your email{/if}. It expires in 5 minutes.
+			{:else if method === "totp"}
 				Enter the 6-digit code from your authenticator app{#if email}{" "}for <span class="break-all text-fg">{email}</span>{/if}.
 			{:else}
 				Confirm it is you with your passkey.
@@ -117,37 +147,45 @@
 		</p>
 	</div>
 
-	{#if canTotp || canRecovery}
+	{#if method !== "passkey"}
 		<form
 			bind:this={codeForm}
 			class="contents"
 			data-page="signin-code"
-			data-method={recovery ? "recovery" : "totp"}
+			data-method={method}
 			onsubmit={(event) => {
 				event.preventDefault();
 				verify(code);
 			}}
 		>
-			{#if recovery}
+			{#if method === "recovery"}
 				<TextField label="Recovery code" name="recovery-code" autocomplete="off" mono size="lg" inset={false} autofocus error={auth.error} value={code} oninput={(v) => (code = v)} />
 			{:else}
-				<CodeInput label="Code from your authenticator app" value={code} error={auth.error} oninput={(v) => (code = v)} oncomplete={verify} />
+				<CodeInput label={method === "email" ? "Code from your email" : "Code from your authenticator app"} value={code} error={auth.error} oninput={(v) => (code = v)} oncomplete={verify} />
 			{/if}
-			<Button type="submit" full loading={pending === "code"} disabled={auth.busy || (recovery ? code.trim().length < 6 : code.length !== 6)} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Verify</Button>
+			<Button type="submit" full loading={pending === "code"} disabled={auth.busy || (method === "recovery" ? code.trim().length < 6 : code.length !== 6)} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Verify</Button>
 		</form>
-	{:else if auth.error}
-		<p class="m-0 text-[12.5px] leading-[1.45] text-red-text" role="alert">{auth.error}</p>
+	{:else}
+		{#if canPasskey}
+			<Button full loading={pending === "passkey"} disabled={auth.busy} onclick={passkey} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Use a passkey</Button>
+		{/if}
+		{#if auth.error}<p class="m-0 text-[12.5px] leading-[1.45] text-red-text" role="alert">{auth.error}</p>{/if}
 	{/if}
 
-	{#if canPasskey}
-		<Button full variant={canTotp || canRecovery ? "outline" : "primary"} loading={pending === "passkey"} disabled={auth.busy} onclick={passkey} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Use a passkey</Button>
+	{#if others.length}
+		<div class="flex flex-col items-start gap-[6px] text-[12.5px]" data-signin-others>
+			<span class="text-fg-5">Other ways to sign in</span>
+			{#each others as other (other)}
+				<button type="button" class="border-none bg-transparent p-0 text-accent-text hover:text-accent-link-hover disabled:opacity-60" disabled={auth.busy} onclick={() => switchTo(other)}>{switchLabel[other]}</button>
+			{/each}
+		</div>
 	{/if}
 
 	<div class="flex flex-wrap items-center justify-between gap-[8px] text-[12.5px]">
 		<button type="button" class="border-none bg-transparent p-0 text-fg-4 hover:text-fg" onclick={back}>← Back</button>
-		{#if canTotp && canRecovery}
-			<button type="button" class="border-none bg-transparent p-0 text-accent-text hover:text-accent-link-hover" onclick={() => useRecovery(!recovery)}>
-				{recovery ? "Use the authenticator app" : "Use a recovery code"}
+		{#if method === "email"}
+			<button type="button" class="border-none bg-transparent p-0 text-accent-text hover:text-accent-link-hover disabled:opacity-60" disabled={auth.busy} onclick={sendCode}>
+				{pending === "email" ? "Sending…" : "Send a new code"}
 			</button>
 		{/if}
 	</div>

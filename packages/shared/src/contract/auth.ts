@@ -10,9 +10,9 @@ export const Email = z
 export const Password = z.string().min(10, "Use at least 10 characters").max(200);
 
 /** A second step that can be the one sign-in starts with. */
-export const PrimaryFactor = z.enum(["totp", "passkey", "email"]).meta({ id: "PrimaryFactor" });
+export const PrimaryFactor = z.enum(["totp", "passkey", "email"]);
 export type PrimaryFactor = z.infer<typeof PrimaryFactor>;
-export const SecondFactor = z.enum(["totp", "passkey", "email", "recovery"]).meta({ id: "SecondFactor" });
+export const SecondFactor = z.enum(["totp", "passkey", "email", "recovery"]);
 export type SecondFactor = z.infer<typeof SecondFactor>;
 
 export const User = z

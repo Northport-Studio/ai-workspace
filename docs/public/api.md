@@ -4,7 +4,7 @@ slug: api
 description: Yard's HTTP API, generated from its OpenAPI document; authenticating with API keys, scopes, limits and errors.
 section: Reference
 order: 1
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/api/src/app.ts
   - apps/api/src/lib/api-keys.ts

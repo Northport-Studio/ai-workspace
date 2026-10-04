@@ -1,14 +1,18 @@
 import type { components } from "@yard/shared/client";
 import { encode } from "uqr";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
-import { auth } from "./auth.svelte.ts";
+import { auth, type PrimaryFactor } from "./auth.svelte.ts";
 import { errorText } from "./nav.ts";
 import { createPasskey, passkeyErrorText, passkeysSupported } from "./webauthn.ts";
 
 export type Passkey = components["schemas"]["Passkey"];
 
 /** What is in flight, so the right button spins. */
-export type SecurityAction = "setup" | "enable" | "disable" | "passkey" | `remove:${string}`;
+export type SecurityAction = "setup" | "enable" | "disable" | "passkey" | "email-setup" | "email-enable" | "email-disable" | "preferred" | `remove:${string}`;
+/** Where an error is shown on the page. */
+type ErrorAt = "totp" | "disable" | "passkeys" | "email" | "email-disable" | "preferred";
+
+const FACTOR_LABELS: Record<PrimaryFactor, string> = { totp: "Authenticator app", passkey: "Passkey", email: "Email code" };
 
 /** A suggestion for a new passkey's name: the kind of device it is made on. */
 export function devicePasskeyName(agent = typeof navigator === "undefined" ? "" : navigator.userAgent): string {
@@ -24,8 +28,9 @@ export function devicePasskeyName(agent = typeof navigator === "undefined" ? "" 
 export const groupSecret = (secret: string): string => secret.replace(/\s+/g, "").replace(/(.{4})(?=.)/g, "$1 ");
 
 /**
- * Account → Security: the authenticator app (set up, confirm with a code, recovery codes shown once, turn off) and
- * passkeys (add, list, remove). Created per page. Methods report success as a boolean and leave the reason in `error`.
+ * Account → Security: the authenticator app (set up, confirm with a code, recovery codes shown once, turn off),
+ * email codes (confirm with a mailed code, turn off with the password), passkeys (add, list, remove) and which of
+ * them sign-in starts with. Created per page. Methods report success as a boolean and leave the reason in `error`.
  */
 export class SecurityState {
 	/** The authenticator app is being set up: what it is to be told, until a code confirms it. */
@@ -44,10 +49,17 @@ export class SecurityState {
 	passkeyName = $state("");
 	removing = $state.raw<Passkey | null>(null);
 
+	/** "Set up" for email codes was pressed: a code is on its way. */
+	emailSetup = $state(false);
+	emailCode = $state("");
+	/** "Turn off" for email codes was pressed: the dialog asks for the password. */
+	emailDisabling = $state(false);
+	emailPassword = $state("");
+
 	busy = $state<SecurityAction | null>(null);
 	/** What went wrong, and where it is to be said. */
 	error = $state<string | null>(null);
-	errorAt = $state<"totp" | "disable" | "passkeys" | null>(null);
+	errorAt = $state<ErrorAt | null>(null);
 	readonly supported = passkeysSupported();
 
 	get totpOn(): boolean {
@@ -58,7 +70,31 @@ export class SecurityState {
 		return auth.user?.twoFactor?.recoveryCodesLeft ?? 0;
 	}
 
-	errorFor(where: "totp" | "disable" | "passkeys"): string | null {
+	get emailOn(): boolean {
+		return auth.user?.twoFactor?.email ?? false;
+	}
+
+	get emailVerified(): boolean {
+		return auth.user?.emailVerified ?? false;
+	}
+
+	/** The method sign-in starts with, or null when there is no second step. */
+	get preferred(): PrimaryFactor | null {
+		return auth.user?.twoFactor?.preferred ?? null;
+	}
+
+	/** The methods that are set up, as choices for the default. */
+	get methods(): { value: PrimaryFactor; label: string }[] {
+		const factors = auth.user?.twoFactor;
+		if (!factors) return [];
+		const on: PrimaryFactor[] = [];
+		if (factors.totp) on.push("totp");
+		if (factors.passkeys > 0) on.push("passkey");
+		if (factors.email) on.push("email");
+		return on.map((value) => ({ value, label: FACTOR_LABELS[value] }));
+	}
+
+	errorFor(where: ErrorAt): string | null {
 		return this.errorAt === where ? this.error : null;
 	}
 
@@ -142,6 +178,75 @@ export class SecurityState {
 		});
 	}
 
+	// ── Email codes ──────────────────────────────────────────────────────
+
+	/** Mails a code to the account's address; entering it turns email codes on. */
+	startEmailSetup(): Promise<boolean> {
+		return this.#run("email-setup", "email", async () => {
+			await unwrap(api.POST("/v1/auth/2fa/email/setup"));
+			this.emailSetup = true;
+			this.emailCode = "";
+		});
+	}
+
+	cancelEmailSetup(): void {
+		this.emailSetup = false;
+		this.emailCode = "";
+		if (this.errorAt === "email") this.#clear();
+	}
+
+	enableEmail(code = this.emailCode): Promise<boolean> {
+		if (code.length !== 6) return Promise.resolve(this.#fail("email", "Enter the 6-digit code from the email."));
+		return this.#run("email-enable", "email", async () => {
+			try {
+				await unwrap(api.POST("/v1/auth/2fa/email/enable", { body: { code } }));
+			} catch (err) {
+				this.emailCode = "";
+				if (err instanceof ApiRequestError && err.code === "code_invalid") throw new ApiRequestError(err.status, err.code, "That code is not right. Use the one in the newest email.");
+				throw err;
+			}
+			this.emailSetup = false;
+			this.emailCode = "";
+			await auth.refresh();
+		});
+	}
+
+	openEmailDisable(): void {
+		this.emailPassword = "";
+		this.#clear();
+		this.emailDisabling = true;
+	}
+
+	closeEmailDisable(): void {
+		this.emailDisabling = false;
+		this.emailPassword = "";
+		if (this.errorAt === "email-disable") this.#clear();
+	}
+
+	/** Turns email codes off; the password proves it is the person. */
+	disableEmail(password = this.emailPassword): Promise<boolean> {
+		if (!password) return Promise.resolve(this.#fail("email-disable", "Enter your password."));
+		return this.#run("email-disable", "email-disable", async () => {
+			try {
+				await unwrap(api.POST("/v1/auth/2fa/email/disable", { body: { password } }));
+			} catch (err) {
+				this.emailPassword = "";
+				throw err;
+			}
+			this.emailDisabling = false;
+			this.emailPassword = "";
+			await auth.refresh();
+		});
+	}
+
+	/** Chooses the method sign-in starts with; the others stay available. */
+	setPreferred(method: PrimaryFactor): Promise<boolean> {
+		return this.#run("preferred", "preferred", async () => {
+			await unwrap(api.PUT("/v1/auth/2fa/preferred", { body: { method } }));
+			await auth.refresh();
+		});
+	}
+
 	// ── Passkeys ─────────────────────────────────────────────────────────
 
 	startNaming(): void {
@@ -190,13 +295,13 @@ export class SecurityState {
 		this.errorAt = null;
 	}
 
-	#fail(where: "totp" | "disable" | "passkeys", message: string): false {
+	#fail(where: ErrorAt, message: string): false {
 		this.error = message;
 		this.errorAt = where;
 		return false;
 	}
 
-	async #run(action: SecurityAction, where: "totp" | "disable" | "passkeys", work: () => Promise<void>): Promise<boolean> {
+	async #run(action: SecurityAction, where: ErrorAt, work: () => Promise<void>): Promise<boolean> {
 		if (this.busy) return false;
 		this.busy = action;
 		this.#clear();

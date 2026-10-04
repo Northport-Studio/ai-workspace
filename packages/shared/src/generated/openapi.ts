@@ -24175,12 +24175,11 @@ export interface components {
                 email: boolean;
                 passkeys: number;
                 recoveryCodesLeft: number;
-                preferred: components["schemas"]["PrimaryFactor"];
+                /** @enum {string|null} */
+                preferred: "totp" | "passkey" | "email" | null;
             };
             createdAt: string;
         };
-        /** @enum {string|null} */
-        PrimaryFactor: "totp" | "passkey" | "email" | null;
         ErrorBody: {
             error: string;
             code: string;
@@ -24193,12 +24192,11 @@ export interface components {
         TwoFactorChallenge: {
             twoFactor: {
                 challengeId: string;
-                methods: components["schemas"]["SecondFactor"][];
-                preferred: components["schemas"]["PrimaryFactor"];
+                methods: ("totp" | "passkey" | "email" | "recovery")[];
+                /** @enum {string} */
+                preferred: "totp" | "passkey" | "email";
             };
         };
-        /** @enum {string} */
-        SecondFactor: "totp" | "passkey" | "email" | "recovery";
         SignInBody: {
             email: string;
             password: string;
@@ -25688,7 +25686,8 @@ export interface components {
             password: string;
         };
         TwoFactorPreferredBody: {
-            method: components["schemas"]["PrimaryFactor"];
+            /** @enum {string} */
+            method: "totp" | "passkey" | "email";
         };
         Passkey: {
             id: string;

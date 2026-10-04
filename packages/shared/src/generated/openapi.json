@@ -71,7 +71,16 @@
 								"type": "integer"
 							},
 							"preferred": {
-								"$ref": "#/components/schemas/PrimaryFactor"
+								"type": [
+									"string",
+									"null"
+								],
+								"enum": [
+									"totp",
+									"passkey",
+									"email",
+									null
+								]
 							}
 						},
 						"required": [
@@ -94,18 +103,6 @@
 					"isAdmin",
 					"twoFactor",
 					"createdAt"
-				]
-			},
-			"PrimaryFactor": {
-				"type": [
-					"string",
-					"null"
-				],
-				"enum": [
-					"totp",
-					"passkey",
-					"email",
-					null
 				]
 			},
 			"ErrorBody": {
@@ -158,11 +155,22 @@
 							"methods": {
 								"type": "array",
 								"items": {
-									"$ref": "#/components/schemas/SecondFactor"
+									"type": "string",
+									"enum": [
+										"totp",
+										"passkey",
+										"email",
+										"recovery"
+									]
 								}
 							},
 							"preferred": {
-								"$ref": "#/components/schemas/PrimaryFactor"
+								"type": "string",
+								"enum": [
+									"totp",
+									"passkey",
+									"email"
+								]
 							}
 						},
 						"required": [
@@ -174,15 +182,6 @@
 				},
 				"required": [
 					"twoFactor"
-				]
-			},
-			"SecondFactor": {
-				"type": "string",
-				"enum": [
-					"totp",
-					"passkey",
-					"email",
-					"recovery"
 				]
 			},
 			"SignInBody": {
@@ -6789,7 +6788,12 @@
 				"type": "object",
 				"properties": {
 					"method": {
-						"$ref": "#/components/schemas/PrimaryFactor"
+						"type": "string",
+						"enum": [
+							"totp",
+							"passkey",
+							"email"
+						]
 					}
 				},
 				"required": [
