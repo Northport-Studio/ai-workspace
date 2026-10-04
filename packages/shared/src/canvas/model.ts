@@ -127,6 +127,11 @@ export const CodeBlock = z.object({
 	path: BlockPath,
 	from: z.number().int().optional(),
 	to: z.number().int().optional(),
+	/**
+	 * A file with a rendered view (Markdown, JSON) shows that first; "raw" is its text instead. Stored on the block:
+	 * everyone sees the same.
+	 */
+	view: z.enum(["preview", "raw"]).optional().catch(undefined),
 });
 /** A group, as the product calls it. The type keeps its first name. */
 export const ContextBlock = z.object({ ...base, type: z.literal("context"), title: z.string(), /** Old documents: the workspace a group was once copied from. Nothing reads it; a group is only a grouping of blocks. */ source: z.string().optional() });

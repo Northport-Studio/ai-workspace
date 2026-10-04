@@ -190,7 +190,7 @@ export async function seedGithub(seeded: Seeded, origin: string, github: import(
 		description: "The Northport web app",
 		files: {
 			"README.md": "# atlas\n\nThe Northport web app.\n",
-			"package.json": '{\n  "name": "atlas",\n  "private": true\n}\n',
+			"package.json": '{\n  "name": "atlas",\n  "private": true,\n  "scripts": {\n    "dev": "vite dev"\n  }\n}\n',
 			"apps/web/src/users/BulkActionBar.tsx": BULK_ACTION_BAR,
 			"apps/web/src/users/UserTable.tsx": 'import { BulkActionBar } from "./BulkActionBar";\n\nexport function UserTable() {\n  return <BulkActionBar count={0} onDelete={() => {}} onMove={() => {}} onClear={() => {}} />;\n}\n',
 			"apps/web/src/assets/AssetGrid.tsx": "export function AssetGrid() {\n  return <div className=\"asset-grid\" />;\n}\n",

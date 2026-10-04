@@ -554,10 +554,10 @@
 
 <Demo name="ContextChips" note="selected blocks, or the empty pill; with pinned blocks (always in the context) counted">
 	<div class="flex w-[340px] flex-col gap-[12px] rounded-[9px] bg-surface p-[12px]">
-		<ContextChips {chips} emptyText="whole workspace · select blocks to focus" onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
+		<ContextChips {chips} emptyText="nothing selected · select blocks to give context" onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
 		<ContextChips chips={[]} emptyText="whole project · select cards to focus" onremove={() => {}} />
-		<ContextChips chips={[]} emptyText="whole workspace · 2 pinned · select blocks to focus" pinned={2} onremove={() => {}} />
-		<ContextChips chips={chips.slice(0, 1)} emptyText="whole workspace · select blocks to focus" pinned={2} onremove={() => {}} />
+		<ContextChips chips={[]} emptyText="2 pinned · select blocks to add" pinned={2} onremove={() => {}} />
+		<ContextChips chips={chips.slice(0, 1)} emptyText="nothing selected · select blocks to give context" pinned={2} onremove={() => {}} />
 	</div>
 </Demo>
 

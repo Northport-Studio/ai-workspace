@@ -3,16 +3,14 @@
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { isContextual, type Block } from "@yard/shared/canvas";
-	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Segmented, Select, SelectionBar, Spinner, SplitPane, type SelectOption } from "@yard/shared/ui";
-	import { GROUP_KEYS } from "#lib/canvas/gestures.ts";
+	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Segmented, Select, Spinner, SplitPane, type SelectOption } from "@yard/shared/ui";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import GitView from "#lib/code/GitView.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { READ_ONLY_CHECKOUT } from "#lib/files/files.svelte.ts";
 	import { fileTarget, rootKey, type CodeRoot } from "#lib/code/roots.ts";
-	import ScreenshotButton from "#lib/container/ScreenshotButton.svelte";
+	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
 	import SpecPane from "#lib/container/SpecPane.svelte";
 	import { ContainerView, SPEC_MAX, SPEC_MIN } from "#lib/container/view.svelte.ts";
 	import { agentLine } from "#lib/state/containers.svelte.ts";
@@ -172,29 +170,12 @@
 		if (!(await containers.rename(container.id, title))) session.toast(containers.error ?? "The project could not be renamed.", "error");
 	}
 
-	// ── A new project from this canvas ──────────────────────────────────
-	// The same bar as on the workspace canvas: the selection (or, with nothing selected, everything here) becomes the
-	// context of a new project. Blocks linked from the workspace are named by their workspace id; blocks made here are
-	// copied to the workspace canvas when the project is created (see CreateSpecDialog).
-	const selected = $derived(view?.canvas.contextualSelection ?? []);
-	const everything = $derived(view?.canvas.topLevel.filter(isContextual) ?? []);
-	const selectionSummary = $derived(selected.length ? selected.map((block) => view!.canvas.titleOf(block)).join(", ") : everything.length ? "No selection · uses every block here" : "Start from instructions alone");
-	// What else the selection can do here: go into the workspace (blocks made in this project; the frame they used to
-	// be dragged out of on the workspace canvas is gone), and become a group.
-	const takeable = $derived(view?.canvas.takeableSelection.length ?? 0);
-	const groupable = $derived(view?.canvas.groupableSelection.length ?? 0);
-	const selectionActions = $derived(takeable > 0 ? [{ id: "take", label: "Take into workspace", title: `Copy ${takeable === 1 ? "the selected block" : `the ${takeable} selected blocks`} onto the workspace canvas` }] : []);
-
-	function createFromCanvas(flow: "spec" | "direct" = "spec") {
-		const canvas = view?.canvas;
-		if (!canvas) return;
-		const childrenOf = (block: Block) => canvas.blocks.filter((child) => child.parent === block.id).map((child) => child.origin ?? child.id);
-		if (selected.length) session.createSpec(selected, false, slug, childrenOf, flow);
-		else session.createSpec(everything, true, slug, childrenOf, flow);
-	}
-
 	/** The button the project's menu hangs from, while it is open. */
 	let menuAnchor = $state<HTMLElement | null>(null);
+	/** The same button, while the screenshot form hangs from it. */
+	let shotAnchor = $state<HTMLElement | null>(null);
+	// The sidebar's workspace row goes back to the workspace; the toolbar offers it only while that row is out of sight.
+	const sidebarOpen = $derived(!!session.layout?.leftOpen);
 
 	// ── Files ───────────────────────────────────────────────────────────
 	interface RootChoice extends SelectOption {
@@ -254,9 +235,6 @@
 {/snippet}
 
 {#snippet toolbarActions()}
-	{#if container && canEdit && container.status !== "creating"}
-		<ScreenshotButton workspaceId={container.workspaceId} container={container.slug} />
-	{/if}
 	{#if tab === "files" && roots.length > 1}
 		<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={roots} class="w-[190px] max-w-full" onchange={(value) => goto(hrefFor("files", value))} />
 	{/if}
@@ -267,7 +245,7 @@
 		{#if view}
 			<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
 			{#key view}
-				<!-- A project can start another: from the blocks selected here or, with none selected, from everything on this canvas. The canvas puts the bar where its own goes: bottom centre. -->
+				<!-- No selection bar here: a project has one spec and is closed when it is done. Only edits not yet synced to the workspace show bottom centre. -->
 				<WorkspaceCanvas canvas={view.canvas}>
 					{#snippet bar()}
 						{#if localEdits.length > 0 && canEdit}
@@ -275,23 +253,6 @@
 								<LocalEditsBar count={localEdits.length} busy={syncing} ondiscard={discardEdits} onsync={syncEdits} class="flex-wrap" />
 							</div>
 						{/if}
-						<div class="flex max-w-full" data-project-selection-bar>
-							<SelectionBar
-								count={selected.length}
-								total={everything.length}
-								summary={selectionSummary}
-								disabled={!canEdit || view?.canvas.readOnly || container?.status === "creating"}
-								{groupable}
-								groupKeys={GROUP_KEYS}
-								ongroup={() => view?.canvas.groupSelection()}
-								actions={selectionActions}
-								onaction={(id) => {
-									if (id === "take") view?.canvas.askTake();
-								}}
-								oncreate={() => createFromCanvas()}
-								onstart={() => createFromCanvas("direct")}
-							/>
-						</div>
 					{/snippet}
 				</WorkspaceCanvas>
 			{/key}
@@ -331,8 +292,7 @@
 			additions={container.additions}
 			deletions={container.deletions}
 			worktrees={container.repos.map((repo) => (repo.worktreeRemoved ? `${repo.slug} · checkout removed (done)` : repo.mode === "worktree" ? `${repo.slug} @ ${repo.branch}` : `${repo.slug} · read-only`))}
-			onback={() => goto(base)}
-			onterminal={() => session.openTerminal(container.slug)}
+			onback={sidebarOpen ? undefined : () => goto(base)}
 			ontitle={canEdit ? rename : undefined}
 			tabs={tabSwitch}
 			actions={toolbarActions}
@@ -422,13 +382,21 @@
 
 {#if menuAnchor && container}
 	{@const target = container}
-	<Menu anchor={menuAnchor} placement="bottom-end" width={248} label="Project menu" onclose={() => (menuAnchor = null)}>
+	{@const anchor = menuAnchor}
+	<Menu {anchor} placement="bottom-end" width={248} label="Project menu" onclose={() => (menuAnchor = null)}>
 		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on canvas" : "Add chat log to canvas"}</MenuItem>
 		<MenuItem disabled={target.status === "creating"} onselect={() => session.takeFiles(target.id)}>Take files into the workspace…</MenuItem>
+		<MenuItem disabled={target.status === "creating"} onselect={() => (shotAnchor = anchor)}>Take a screenshot…</MenuItem>
 		<MenuDivider />
 		<MenuItem onselect={() => session.closeContainer(target.id, target.slug)}>Close project</MenuItem>
 		<MenuItem tone="danger" onselect={() => session.deleteContainer(target.id, target.slug)}>Delete project…</MenuItem>
 	</Menu>
+{/if}
+
+{#if container && canEdit}
+	{#key container.slug}
+		<ScreenshotPopover workspaceId={container.workspaceId} container={container.slug} anchor={shotAnchor} onclose={() => (shotAnchor = null)} />
+	{/key}
 {/if}
 
 {#if pending}
