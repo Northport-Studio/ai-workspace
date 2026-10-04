@@ -10,6 +10,7 @@
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import GitView from "#lib/code/GitView.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
+	import { READ_ONLY_CHECKOUT } from "#lib/files/files.svelte.ts";
 	import { fileTarget, rootKey, type CodeRoot } from "#lib/code/roots.ts";
 	import ScreenshotButton from "#lib/container/ScreenshotButton.svelte";
 	import SpecPane from "#lib/container/SpecPane.svelte";
@@ -200,17 +201,21 @@
 	// ── Files ───────────────────────────────────────────────────────────
 	interface RootChoice extends SelectOption {
 		root: CodeRoot;
+		/** A read-only checkout: it can be read here, and made writable from the Git tab. */
+		readonly?: boolean;
 	}
 	const roots = $derived<RootChoice[]>(
 		container
 			? [
 					{ value: "", label: "Project files", hint: `~/${container.slug}`, root: { scope: "container", container: container.slug } },
-					...container.repos.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved).map((repo) => ({ value: repo.slug, label: repo.slug, hint: repo.branch, root: { scope: "worktree", container: container.slug, repo: repo.slug } as CodeRoot })),
+					...container.repos
+						.filter((repo) => !repo.worktreeRemoved)
+						.map((repo) => ({ value: repo.slug, label: repo.slug, hint: repo.mode === "readonly" ? "read-only" : repo.branch, readonly: repo.mode === "readonly", root: { scope: "worktree", container: container.slug, repo: repo.slug } as CodeRoot })),
 				]
 			: [],
 	);
 	const root = $derived(roots.find((choice) => choice.value === (page.url.searchParams.get("root") ?? "")) ?? roots[0] ?? null);
-	const readOnlyReason = $derived(session.workspace?.role === "viewer" ? "You have view access to this workspace." : !session.runnerOnline ? "The runner is offline. Files can be edited again when it is back." : undefined);
+	const readOnlyReason = $derived(session.workspace?.role === "viewer" ? "You have view access to this workspace." : !session.runnerOnline ? "The runner is offline. Files can be edited again when it is back." : root?.readonly ? READ_ONLY_CHECKOUT : undefined);
 	// A file the address asks for (`&path=…&line=…`, what a file name in the chat links to). Following the
 	// same link again is a navigation too: it opens the file again after another was picked in the tree.
 	let navigations = $state(0);
@@ -358,7 +363,7 @@
 			{:else if tab === "files"}
 				{#if root}
 					{#key rootKey(root.root)}
-						<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit} {readOnlyReason} {toast} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
+						<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit || !!root.readonly} {readOnlyReason} {toast} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
 					{/key}
 				{/if}
 			{:else}

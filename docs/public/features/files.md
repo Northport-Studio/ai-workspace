@@ -4,7 +4,7 @@ slug: features/files
 description: Upload files, preview them on the canvas, browse and edit a workspace's files, and download them.
 section: Features
 order: 3
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -57,7 +57,8 @@ back.
 
 The sidebar has a **FILES** section with the directory of the canvas you are
 on: the workspace, or on a project's page that project's directory with its
-worktrees to unfold. It follows changes on the runner as they happen.
+checkouts to unfold. Each worktree shows its branch; a read-only checkout is
+marked **read-only**. It follows changes on the runner as they happen.
 
 - Drag a row onto the canvas to make a block for that file. On a touch
   screen, press and hold first. `Esc` cancels the drag.
@@ -80,7 +81,7 @@ you back, and the **Files / Git** switch moves to the
 
 The menu at the top picks **Which files**: the workspace, a repository's
 reference copy (read-only), a project's directory, or one of a project's
-worktrees. The tree is on the left and the open file on the right.
+checkouts (its worktrees, and read-only checkouts marked as such). The tree is on the left and the open file on the right.
 
 ## Editing and saving
 
@@ -96,6 +97,9 @@ Some files cannot be edited here:
 
 - a repository's reference copy is read-only; changes are made in a
   project's worktree;
+- a project's read-only checkout can be read but not changed; **Make
+  writable** in the project's Git tab (or `yard worktree add <repo>` in its
+  terminal) puts it on the project's branch;
 - binary files and very large files are shown, not edited;
 - viewers, and everyone while the runner is offline, see files read-only.
 
