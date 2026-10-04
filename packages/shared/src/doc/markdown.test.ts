@@ -397,6 +397,27 @@ describe("references", () => {
 		expect(nodeToMarkdown(markdownToNode(nodeToMarkdown(link)))).toBe(nodeToMarkdown(link));
 	});
 
+	test("a path written as it is, with brackets and parentheses, is a reference; it is saved encoded and stays stable", () => {
+		const target = "ai-workspace/apps/web/src/routes/(app)/[org]/w/[workspace]/c/[container]/+page.svelte#L262-277";
+		const raw = `[[code:${target}]](+page.svelte)`;
+		expect(readReference(raw)).toEqual({ ref: { kind: "code", target, title: "+page.svelte" }, length: raw.length });
+		// Alone on a line it is a card, inside a sentence a chip.
+		expect(refs(`${raw}\n`)).toEqual([{ type: "reference", kind: "code", target, title: "+page.svelte" }]);
+		expect(refs(`See ${raw} for the page.\n`)).toEqual([{ type: "mention", kind: "code", target, title: "+page.svelte" }]);
+		// The writer percent-encodes, and what it wrote reads back as the same reference: text → document → text settles after one save.
+		const written = nodeToMarkdown(markdownToNode(`See ${raw} for the page.\n`));
+		expect(written).toBe("See [[code:ai-workspace/apps/web/src/routes/%28app%29/%5Borg%5D/w/%5Bworkspace%5D/c/%5Bcontainer%5D/+page.svelte#L262-277]](+page.svelte) for the page.\n");
+		expect(nodeToMarkdown(markdownToNode(written))).toBe(written);
+		expect(refs(written)).toEqual(refs(`See ${raw} for the page.\n`));
+		expect(referencesAsText(`a ${raw} b`)).toBe("a +page.svelte b");
+		// Files and images take the same paths.
+		expect(readReference("[[file:uploads/notes [draft] (2).md]](notes)")).toBeNull();
+		expect(readReference("[[file:uploads/[draft]/a(1).md]](notes)")?.ref).toEqual({ kind: "file", target: "uploads/[draft]/a(1).md", title: "notes" });
+		// The other kinds have no brackets in their target, and two references in one line stay two.
+		expect(readReference("[[repo:atlas]]x]](y)")).toBeNull();
+		expect(refs("[[repo:atlas]](a) and [[code:atlas/src/[id].ts]](b)\n").map((r) => r.target)).toEqual(["atlas", "atlas/src/[id].ts"]);
+	});
+
 	test("a target that is not allowed, an unknown kind or an open label stays literal text and never becomes a link", () => {
 		const bad = [
 			"[[image:../secret.png]](x)",

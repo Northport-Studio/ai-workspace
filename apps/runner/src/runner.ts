@@ -9,6 +9,7 @@ import { runInBox } from "./box/driver.ts";
 import { BoxManager } from "./box/manager.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
+import { HostSampler } from "./host-stats.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
 import { TurnRunner } from "./agent/turn.ts";
@@ -25,6 +26,7 @@ import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot, USER_HOME_DIR } fr
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
+import { gitToolingEnv } from "./git/tooling-env.ts";
 import { loadDevice } from "./device.ts";
 import { RUNNER_VERSION } from "./version.ts";
 import { startDirectServer } from "./direct/server.ts";
@@ -61,6 +63,8 @@ export class Runner {
 	private readonly exec: HostExec;
 	readonly driver: BoxDriver;
 	readonly boxes: BoxManager;
+	/** How busy this machine is, for the health card of every workspace it holds. */
+	private readonly hostSampler: HostSampler;
 	readonly accounts: PosixAccounts;
 	readonly git: Git;
 	readonly gitOps: GitOps;
@@ -104,6 +108,7 @@ export class Runner {
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 					});
 		this.boxes = new BoxManager(config, this.driver);
+		this.hostSampler = new HostSampler(config.homeRoot);
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
 		const bundled = stateFile(dirs.state, "bundles", { heads: {} as Record<string, string> });
 		this.recovery = stateFile(dirs.state, "recovery", { held: {} as Record<string, string> });
@@ -112,7 +117,9 @@ export class Runner {
 		this.sync = new SyncEngine({
 			stateDir: dirs.state,
 			held: (workspaceId) => !!this.recovery.get().held[workspaceId],
-			homeMissing: (workspaceId) => this.api.emit("workspace.homeMissing", { workspaceId }),
+			homeMissing: (workspaceId) => {
+				if (this.homeExpected(workspaceId)) this.api.emit("workspace.homeMissing", { workspaceId });
+			},
 			sign: (workspaceId, items) => this.api.call("storage.sign", { workspaceId, items }),
 			bundle: async (account) => {
 				const spec = await this.boxes.ensure(this.boxes.spec(account, null));
@@ -161,7 +168,7 @@ export class Runner {
 			touched: (account) => this.sync.schedule(account),
 			// Only the workspace's own home: a project directory vanishing is a different problem.
 			rootGone: (ref) => {
-				if (!ref.container) this.api.emit("workspace.homeMissing", { workspaceId: ref.workspaceId });
+				if (!ref.container && this.homeExpected(ref.workspaceId)) this.api.emit("workspace.homeMissing", { workspaceId: ref.workspaceId });
 			},
 			conflict: (ref, account, input) =>
 				void this.conflicts
@@ -269,6 +276,12 @@ export class Runner {
 	/** Agent turns running now, by `<workspace>:<container slug>`: who else changed a file on disk. */
 	private readonly turnsIn = new Map<string, number>();
 
+	/** Cancel functions of agent turns running now, by `<workspace>:<container slug>`. */
+	private readonly turnCancels = new Map<string, Set<() => void>>();
+
+	/** Workspaces being archived or removed right now: their homes are going away on purpose. */
+	private readonly leaving = new Set<string>();
+
 	/** Who changed a file on disk in this workspace or project, as well as can be told: its agent when a turn is running. */
 	diskActor(workspaceId: string, container: string | null): ConflictActor {
 		const busy = (this.turnsIn.get(`${workspaceId}:${container ?? ""}`) ?? 0) > 0;
@@ -280,8 +293,23 @@ export class Runner {
 		return this.boxes.ensure(this.boxes.spec(this.account(ref.workspaceId), ref.container));
 	}
 
-	/** Stops and removes every box of a workspace. */
+	/** True when a workspace's home should be there: mapped here and not being archived or removed. */
+	private homeExpected(workspaceId: string): boolean {
+		return !this.leaving.has(workspaceId) && !!this.accounts.lookup(workspaceId);
+	}
+
+	/** Cancels running agent turns (all of a workspace, or one container's) and waits a moment for them to end as cancelled. */
+	private async stopTurns(workspaceId: string, container?: string | null): Promise<void> {
+		const keys = [...this.turnCancels.keys()].filter((k) => (container === undefined ? k.startsWith(`${workspaceId}:`) : k === `${workspaceId}:${container ?? ""}`));
+		for (const k of keys) for (const cancel of this.turnCancels.get(k) ?? []) cancel();
+		// cancel() sends SIGTERM, then SIGKILL after 2s; give it that long plus a margin.
+		const deadline = Date.now() + 4_000;
+		while (keys.some((k) => (this.turnsIn.get(k) ?? 0) > 0) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+	}
+
+	/** Stops and removes every box of a workspace. Agents at work there are cancelled first, so their turns end as stopped rather than killed. */
 	private async removeBoxes(workspaceId: string): Promise<void> {
+		await this.stopTurns(workspaceId);
 		for (const id of await this.driver.list()) {
 			if (id === `ws-${workspaceId}` || id.startsWith(`ctr-${workspaceId}-`)) await this.boxes.remove(id).catch((err) => log.warn("box_remove_failed", { id, error: String(err) }));
 		}
@@ -309,6 +337,13 @@ export class Runner {
 		r.method("runner.update", () => {
 			if (!this.selfUpdate) throw new RpcError("update_unavailable", "This runner cannot update itself (it runs from a checkout). Update the checkout: git pull && bun install.");
 			return this.selfUpdate();
+		});
+
+		// Not saved on the machine: the API keeps the setting and sends it again with every turn.
+		r.method("runner.setConcurrency", (p) => {
+			this.turns.setConcurrency(p.agentConcurrency);
+			log.info("agent_concurrency_set", { limit: this.turns.concurrency });
+			return { agentConcurrency: this.turns.concurrency };
 		});
 
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
@@ -449,7 +484,7 @@ export class Runner {
 
 		r.method("git.status", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
-			return this.gitOps.status(spec, root);
+			return this.gitOps.status(spec, root, p.base);
 		});
 		r.method("git.log", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
@@ -476,7 +511,8 @@ export class Runner {
 		});
 		r.method("git.commit", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR);
+			// A half-done merge is not committed from the Git tab by accident: it is finished or aborted on purpose.
+			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR, { refuseMidOperation: p.root.scope === "worktree" });
 			if (sha) this.committed(account, p.root, sha);
 			return { sha };
 		});
@@ -495,6 +531,34 @@ export class Runner {
 		r.method("git.push", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
 			return { branch: await this.gitOps.push(spec, root, p.auth, p.branch) };
+		});
+		r.method("git.fetch", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			await this.gitOps.fetch(spec, root, { auth: p.auth });
+			this.gitMoved(account, p.root);
+			return { ok: true as const };
+		});
+		r.method("git.pull", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const result = await this.gitOps.pull(spec, root, { auth: p.auth });
+			this.gitMoved(account, p.root);
+			return result;
+		});
+		r.method("git.updateFromBase", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const result = await this.gitOps.updateFromBase(spec, root, p.base, p.author, { auth: p.auth });
+			this.gitMoved(account, p.root);
+			return result;
+		});
+		r.method("git.conflictPreview", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return this.gitOps.conflictPreview(spec, root, p.base);
+		});
+		r.method("git.abort", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const aborted = await this.gitOps.abort(spec, root);
+			this.gitMoved(account, p.root);
+			return { aborted };
 		});
 
 		r.method("doc.load", (p) => this.docs.state(p));
@@ -588,25 +652,37 @@ export class Runner {
 		});
 		r.method("workspace.archive", async (p) => {
 			const account = this.account(p.workspaceId);
-			await this.docs.closeWorkspace(p.workspaceId);
-			// One last upload so the bucket holds the final state; a failure must not block archiving.
-			if (!p.moved) await this.sync.sync(account).catch((err) => log.warn("archive_sync_failed", { workspaceId: p.workspaceId, error: String(err) }));
-			this.sync.forget(p.workspaceId);
-			await this.removeBoxes(p.workspaceId);
-			await this.accounts.removeWorkspace(p.workspaceId);
-			const target = join(paths(this.config).archive, `${account.user}-${Date.now()}`);
-			if (existsSync(account.home)) renameSync(account.home, target);
-			return { ok: true as const };
+			this.leaving.add(p.workspaceId);
+			try {
+				await this.docs.closeWorkspace(p.workspaceId);
+				// One last upload so the bucket holds the final state; a failure must not block archiving.
+				if (!p.moved) await this.sync.sync(account).catch((err) => log.warn("archive_sync_failed", { workspaceId: p.workspaceId, error: String(err) }));
+				this.sync.forget(p.workspaceId);
+				await this.removeBoxes(p.workspaceId);
+				await this.accounts.removeWorkspace(p.workspaceId);
+				// Anything reopened while the upload ran is written out too, so the archived copy is the latest.
+				await this.docs.closeWorkspace(p.workspaceId);
+				const target = join(paths(this.config).archive, `${account.user}-${Date.now()}`);
+				if (existsSync(account.home)) renameSync(account.home, target);
+				return { ok: true as const };
+			} finally {
+				this.leaving.delete(p.workspaceId);
+			}
 		});
 		r.method("workspace.remove", async (p) => {
 			const account = this.accounts.lookup(p.workspaceId);
 			if (!account) return { ok: true as const };
-			await this.docs.closeWorkspace(p.workspaceId);
-			this.sync.forget(p.workspaceId);
-			await this.removeBoxes(p.workspaceId);
-			await this.accounts.removeWorkspace(p.workspaceId);
-			rmSync(account.home, { recursive: true, force: true });
-			return { ok: true as const };
+			this.leaving.add(p.workspaceId);
+			try {
+				await this.docs.closeWorkspace(p.workspaceId);
+				this.sync.forget(p.workspaceId);
+				await this.removeBoxes(p.workspaceId);
+				await this.accounts.removeWorkspace(p.workspaceId);
+				rmSync(account.home, { recursive: true, force: true });
+				return { ok: true as const };
+			} finally {
+				this.leaving.delete(p.workspaceId);
+			}
 		});
 
 		r.method("repo.ensure", async (p) => {
@@ -735,6 +811,7 @@ export class Runner {
 		r.method("container.remove", async (p) => {
 			const account = this.account(p.workspaceId);
 			await this.sync.sync(account).catch(() => {});
+			await this.stopTurns(p.workspaceId, p.slug);
 			await removeContainer(this.containerDeps(), account, p);
 			return { ok: true as const };
 		});
@@ -780,29 +857,38 @@ export class Runner {
 			const ref = { workspaceId: p.workspaceId, container };
 			const turnKey = `${p.workspaceId}:${container ?? ""}`;
 			this.turnsIn.set(turnKey, (this.turnsIn.get(turnKey) ?? 0) + 1);
+			const cancels = this.turnCancels.get(turnKey) ?? new Set<() => void>();
+			this.turnCancels.set(turnKey, cancels);
+			const stop = () => cancel();
+			cancels.add(stop);
 			let counted = true;
 			const uncount = () => {
 				if (!counted) return;
 				counted = false;
 				this.turnsIn.set(turnKey, Math.max(0, (this.turnsIn.get(turnKey) ?? 1) - 1));
+				cancels.delete(stop);
+				if (!cancels.size && this.turnCancels.get(turnKey) === cancels) this.turnCancels.delete(turnKey);
 			};
-			const cancel = this.turns.run(spec, spec.workdir, p, (event) => {
+			const { cancel, startNow } = this.turns.run(spec, spec.workdir, p, (event) => {
 				stream.write(event);
 				if (event.type !== "done") return;
 				release();
+				// A home being archived or removed is left alone: reopening its canvas now would report it missing.
+				const gone = !this.homeExpected(p.workspaceId);
 				// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
-				void this.docs
-					.rescan(ref)
-					.catch(() => {})
-					.then(() => {
-						uncount();
+				void (gone ? Promise.resolve() : this.docs.rescan(ref).catch(() => {})).then(() => {
+					uncount();
+					if (!gone) {
 						this.api.emit("git.changed", { workspaceId: p.workspaceId, container, repo: null });
 						this.sync.schedule(account);
-						stream.end(event.code);
-					});
+					}
+					stream.end(event.code);
+				});
 			});
 			stream.onData((chunk) => {
-				if ((chunk as { type?: string }).type === "cancel") cancel();
+				const type = (chunk as { type?: string }).type;
+				if (type === "cancel") cancel();
+				else if (type === "start") startNow();
 			});
 			// The API went away mid-turn: stop the agent rather than let it run unobserved.
 			stream.onEnd(() => {
@@ -860,7 +946,8 @@ export class Runner {
 			const existing = this.ptys.get(p.terminalId);
 			const fresh = !existing || existing.exited;
 			const releaseCli = fresh && p.boxSession ? this.boxCli.hold(spec) : undefined;
-			const env = fresh && p.boxSession ? { YARD_BOX_SESSION: p.boxSession, YARD_RUN_DIR: this.driver.runPath(spec) } : undefined;
+			// GitHub for `git` and `gh` in the shell, as of when it starts: its environment only.
+			const env = fresh ? { ...(p.boxSession ? { YARD_BOX_SESSION: p.boxSession, YARD_RUN_DIR: this.driver.runPath(spec) } : {}), ...gitToolingEnv(this.driver, p.github) } : undefined;
 			const session = this.ptys.open(p.terminalId, this.driver, spec, spec.workdir, p.cols, p.rows, () => releaseCli?.(), p.user || p.host ? { user: p.user ?? spec.user, host: p.host ?? spec.hostname ?? "yard" } : undefined, env);
 			const detach = session.attach((chunk) => {
 				stream.write(chunk);
@@ -944,6 +1031,12 @@ export class Runner {
 		this.sync.schedule(account);
 	}
 
+	/** Refs or the branch of a checkout moved (a fetch, a pull, a merge): what is shown about it is read again. */
+	private gitMoved(account: WorkspaceAccount, ref: RootRef): void {
+		this.api.emit("git.changed", { workspaceId: account.workspaceId, container: ref.container ?? null, repo: ref.repo ?? null });
+		this.sync.schedule(account);
+	}
+
 	committed(account: WorkspaceAccount, ref: RootRef, head: string): void {
 		this.api.emit("history.changed", { workspaceId: account.workspaceId, container: ref.container ?? null, head });
 		this.sync.schedule(account);
@@ -979,6 +1072,7 @@ export class Runner {
 			token,
 			registry: this.registry,
 			capabilities: () => this.capabilities(),
+			hostStats: () => this.hostSampler.sample(),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			onConnected: (runnerId) => {
 				this.api = link;

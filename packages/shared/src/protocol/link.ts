@@ -152,7 +152,25 @@ export const LinkEvent = z.object({
 });
 
 export const LinkPing = z.object({ type: z.literal("ping"), t: z.number() });
-export const LinkPong = z.object({ type: z.literal("pong"), t: z.number() });
+/**
+ * How busy the runner's machine is, sent with each pong since runner 0.8.1.
+ * The whole machine, not one workspace: every number is null where the
+ * machine cannot say.
+ */
+export const HostStats = z.object({
+	/** How busy all cores were since the previous reading, 0–100. */
+	cpuPercent: z.number().min(0).max(100).nullable(),
+	/** The one-minute load average; null where there is none (Windows). */
+	load1: z.number().min(0).nullable(),
+	memUsedBytes: z.number().min(0).nullable(),
+	memTotalBytes: z.number().min(0).nullable(),
+	/** The disk the workspaces' homes are on. */
+	diskUsedBytes: z.number().min(0).nullable(),
+	diskTotalBytes: z.number().min(0).nullable(),
+});
+export type HostStats = z.infer<typeof HostStats>;
+
+export const LinkPong = z.object({ type: z.literal("pong"), t: z.number(), host: HostStats.optional() });
 
 export const LinkMessage = z.discriminatedUnion("type", [
 	LinkHello,

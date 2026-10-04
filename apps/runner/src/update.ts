@@ -1,6 +1,6 @@
-import { chmodSync, existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { updateKind, type UpdateKind } from "@yard/shared";
 import type { HostExec } from "./exec.ts";
 import { RUNNER_VERSION } from "./version.ts";
@@ -30,21 +30,61 @@ export interface AvailableUpdate {
 
 const platform = () => (process.platform === "win32" ? "windows" : process.platform);
 
-/** The newest build the API serves, when it is newer than this one. Null when up to date or when the API serves no builds. */
-export async function checkForUpdate(apiUrl: string, options: { fetch?: typeof fetch; current?: string; timeoutMs?: number } = {}): Promise<AvailableUpdate | null> {
+/**
+ * The newest build the API serves, when it is newer than this one. Null when up to date or when the API serves no
+ * builds. With `force`, the newest build is answered whatever this one is (`yard update --force` installs it again).
+ */
+export async function checkForUpdate(apiUrl: string, options: { fetch?: typeof fetch; current?: string; timeoutMs?: number; force?: boolean } = {}): Promise<AvailableUpdate | null> {
 	const current = options.current ?? RUNNER_VERSION;
 	const res = await (options.fetch ?? fetch)(`${apiUrl.replace(/\/$/, "")}/v1/runner/releases`, { signal: AbortSignal.timeout(options.timeoutMs ?? 15_000) });
 	if (!res.ok) throw new Error(`the API answered ${res.status}`);
 	const body = (await res.json()) as { latest: { version: string; files: ReleaseFile[] } | null };
 	const kind = updateKind(current, body.latest?.version);
-	if (!body.latest || !kind) return null;
-	return { current, latest: body.latest.version, kind, file: body.latest.files.find((f) => f.os === platform() && f.arch === process.arch) ?? null };
+	if (!body.latest || (!kind && !options.force)) return null;
+	return { current, latest: body.latest.version, kind: kind ?? "patch", file: body.latest.files.find((f) => f.os === platform() && f.arch === process.arch) ?? null };
 }
 
 /** One line for a person: what is available and how to get it. */
 export function updateNotice(update: AvailableUpdate): string {
 	const what = update.kind === "major" ? "A new major version" : update.kind === "minor" ? "A new version" : "An update";
 	return `${what} of yard is available: ${update.current} → ${update.latest}. Run: yard update`;
+}
+
+/**
+ * What to tell a person whose shell does not find `yard`: the line that puts `binDir` (the folder of the
+ * executable) on `PATH`, for their shell, and the profile file to keep it in. Null when the folder is on `PATH`
+ * already, or when a folder on it holds a link to this executable. The wording is the install script's
+ * (`apps/api/src/lib/install-scripts.ts`).
+ */
+export function pathNotice(binDir: string, options: { env?: Record<string, string | undefined>; platform?: NodeJS.Platform; exe?: string } = {}): string | null {
+	const env = options.env ?? process.env;
+	const os = options.platform ?? process.platform;
+	const windows = os === "win32";
+	const same = (a: string, b: string) => (windows ? a.toLowerCase() === b.toLowerCase() : a === b);
+	const trim = (dir: string) => (dir.length > 1 ? dir.replace(/[\\/]+$/, "") : dir);
+	const real = (path: string) => {
+		try {
+			return realpathSync(path);
+		} catch {
+			return null;
+		}
+	};
+	const bin = trim(binDir);
+	const dirs = (env.PATH ?? env.Path ?? "").split(windows ? ";" : ":").filter(Boolean).map(trim);
+	if (dirs.some((dir) => same(dir, bin) || same(real(dir) ?? dir, real(bin) ?? bin))) return null;
+	// `/usr/local/bin/yard` linked to `~/.yard/bin/yard`: the shell finds it, whatever folder the file is in.
+	const exe = options.exe ? real(options.exe) : null;
+	if (exe && dirs.some((dir) => real(join(dir, basename(options.exe!))) === exe)) return null;
+
+	if (windows) return `${bin} is not on your Path. Add it for new terminals with:\n  [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";${bin}", "User")\nTo use yard in this one, run:\n  $env:Path += ";${bin}"`;
+	const shell = env.SHELL ?? "";
+	if (shell.endsWith("/fish")) return `${bin} is not on your PATH. Add it with:\n  fish_add_path "${bin}"`;
+	const line = `  export PATH="${bin}:$PATH"`;
+	if (shell.endsWith("/zsh") || shell.endsWith("/bash")) {
+		const profile = shell.endsWith("/zsh") ? "~/.zshrc" : os === "darwin" ? "~/.bash_profile" : "~/.bashrc";
+		return `${bin} is not on your PATH. Add this line to ${profile}, and run it here to use yard in this terminal:\n${line}`;
+	}
+	return `${bin} is not on your PATH. Add it with (put the line in your shell's profile to keep it):\n${line}`;
 }
 
 const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");

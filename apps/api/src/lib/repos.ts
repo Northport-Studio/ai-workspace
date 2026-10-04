@@ -50,6 +50,9 @@ export interface OrphanedRepo {
 
 /** Repository bookkeeping shared by the routes. */
 export class Repos {
+	readonly #syncing = new Map<string, Promise<void>>();
+	readonly #syncedAt = new Map<string, number>();
+
 	constructor(private readonly deps: AppDeps) {}
 
 	/** A directory-safe, org-unique name: the repo name, with the owner added on a clash. */
@@ -89,8 +92,8 @@ export class Repos {
 	 * have connected GitHub, otherwise the org's App installation for that
 	 * owner. Null for public repos reachable without one.
 	 */
-	async readToken(orgId: string, userId: string, fullName: string): Promise<string | null> {
-		const own = await this.deps.githubUsers.token(userId).catch(() => null);
+	async readToken(orgId: string, userId: string | null, fullName: string): Promise<string | null> {
+		const own = userId ? await this.deps.githubUsers.token(userId).catch(() => null) : null;
 		if (own) return own;
 		const installations = await this.deps.db.select().from(githubInstallation).where(eq(githubInstallation.orgId, orgId));
 		const match = coveredBy(installations, fullName);
@@ -167,24 +170,90 @@ export class Repos {
 		return { removed, kept };
 	}
 
-	/** Clones or fetches on the runner, in the background, and records how it went. */
-	async sync(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string): Promise<void> {
+	/**
+	 * GitHub access for a process in a workspace's box (an agent turn, a terminal): the person's own token when
+	 * they have connected GitHub, else the installation's for a repository mounted in the workspace (reading only,
+	 * as far as that installation reaches). Handed to the runner with the turn or the shell, never stored there.
+	 */
+	async boxGithub(orgId: string, userId: string, workspaceId: string): Promise<{ token: string } | undefined> {
+		const own = await this.deps.githubUsers.token(userId).catch(() => null);
+		if (own) return { token: own };
+		if (!this.deps.github.configured) return undefined;
+		const mounted = await this.deps.db.select({ fullName: repo.fullName }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, workspaceId));
+		if (mounted.length === 0) return undefined;
+		const installations = await this.deps.db.select().from(githubInstallation).where(eq(githubInstallation.orgId, orgId));
+		for (const { fullName } of mounted) {
+			const match = coveredBy(installations, fullName);
+			const token = match ? await this.deps.github.installationToken(match.installationId).catch(() => null) : null;
+			if (token) return { token };
+		}
+		return undefined;
+	}
+
+	/** Clones or fetches on the runner, in the background, and records how it went. One at a time per workspace and repo: a second call waits for the first. */
+	sync(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string | null): Promise<void> {
+		const key = `${ws.id}\n${row.id}`;
+		const running = this.#syncing.get(key);
+		if (running) return running;
+		const done = this.#runSync(ws, row, userId).finally(() => {
+			this.#syncing.delete(key);
+			this.#syncedAt.set(key, Date.now());
+		});
+		this.#syncing.set(key, done);
+		return done;
+	}
+
+	/** Whether the workspace's copy of a repo is being fetched, or was in the last `ms`. */
+	syncedWithin(workspaceId: string, repoId: string, ms: number): boolean {
+		const key = `${workspaceId}\n${repoId}`;
+		return this.#syncing.has(key) || (this.#syncedAt.get(key) ?? 0) > Date.now() - ms;
+	}
+
+	async #runSync(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string | null): Promise<void> {
 		const { db, links, broker } = this.deps;
 		const where = and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, row.id));
+		const [before] = await db.select({ branch: workspaceRepo.branch, status: workspaceRepo.status, head: workspaceRepo.head, error: workspaceRepo.error }).from(workspaceRepo).where(where);
+		let changed: boolean;
 		try {
 			if (!ws.runnerId) throw new Error("the workspace has no runner");
 			const token = await this.readToken(ws.orgId, userId, row.fullName);
-			const [mounted] = await db.select({ branch: workspaceRepo.branch }).from(workspaceRepo).where(where);
-			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: mounted?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
+			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: before?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
 			await db.update(workspaceRepo).set({ status: "ready", error: null, head: result.head }).where(where);
 			if (result.defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch: result.defaultBranch }).where(eq(repo.id, row.id));
+			changed = before?.status !== "ready" || before.head !== result.head;
 		} catch (err) {
-			await db.update(workspaceRepo).set({ status: "error", error: cloneError(err instanceof Error ? err.message : String(err), row.fullName).slice(0, 300) }).where(where);
+			const error = cloneError(err instanceof Error ? err.message : String(err), row.fullName).slice(0, 300);
+			await db.update(workspaceRepo).set({ status: "error", error }).where(where);
+			changed = before?.status !== "error" || before.error !== error;
 		}
-		broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: null, repo: row.slug });
+		// A fetch that found nothing new says nothing: every open tab would read the files again for it.
+		if (changed) broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: null, repo: row.slug });
+	}
+
+	/** After a push on GitHub: fetches every workspace that reads the repository at that branch. */
+	async syncPushed(fullName: string, branch: string): Promise<void> {
+		const { db, links } = this.deps;
+		const rows = await db
+			.select({ ws: { id: workspace.id, orgId: workspace.orgId, runnerId: workspace.runnerId, createdBy: workspace.createdBy }, row: repo, branch: workspaceRepo.branch })
+			.from(workspaceRepo)
+			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
+			.innerJoin(workspace, eq(workspace.id, workspaceRepo.workspaceId))
+			.where(and(eq(repo.fullName, fullName), eq(workspaceRepo.status, "ready"), eq(workspace.status, "ready")));
+		for (const { ws, row, branch: picked } of rows) {
+			if ((picked ?? row.defaultBranch) !== branch || !ws.runnerId || !links.isOnline(ws.runnerId)) continue;
+			await this.sync(ws, row, ws.createdBy).catch(() => {});
+		}
 	}
 
 	install(): void {
+		// A push to a branch a workspace reads moves its copy: the repository block, its excerpts and the explorer follow.
+		this.deps.githubWebhook.push((event, payload) => {
+			if (event !== "push") return;
+			const p = payload as { ref?: string; deleted?: boolean; repository?: { full_name?: string } };
+			if (p.deleted || !p.ref?.startsWith("refs/heads/") || !p.repository?.full_name) return;
+			// Not awaited: a fetch can take minutes, and GitHub gives up on a webhook after ten seconds.
+			void this.syncPushed(p.repository.full_name, p.ref.slice("refs/heads/".length)).catch(() => {});
+		});
 		this.deps.workspaces.counters.push(async (workspaceId) => {
 			const [row] = await this.deps.db.select({ n: count() }).from(workspaceRepo).where(eq(workspaceRepo.workspaceId, workspaceId));
 			return { repoCount: row?.n ?? 0 };

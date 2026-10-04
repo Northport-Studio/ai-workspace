@@ -9,6 +9,7 @@
  *   yard project list
  *   yard worktree list [--project <name>]
  *   yard worktree add <repo> [--readonly] [--project <name>]
+ *   yard worktree fetch [<repo>] [--project <name>]
  *
  * It holds no API key and makes no network call. It leaves a request in
  * `$YARD_RUN_DIR/cli/`, the runner relays it to Yard over its own link
@@ -28,6 +29,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard worktree list [--project <name>]          checkouts of a project
   yard worktree add <repo> [--readonly] [--project <name>]
                                                  check a repository out in a project (or make a read-only one writable)
+  yard worktree fetch [<repo>] [--project <name>]
+                                                 refresh origin/* in a project's checkouts (Yard fetches for you)
 
 In a project's box the project is always that one. Options: --json.`;
 
@@ -141,7 +144,13 @@ if (group === "worktree" || group === "worktrees") {
 		}
 		done(result, (d) => console.log(`${d.repo} is checked out at ${d.path} (${d.mode}, ${d.branch}).`));
 	}
-	fail("usage: yard worktree list | add <repo>");
+	if (command === "fetch") {
+		if (!json) console.error(`Fetching ${target ?? "every checkout"}…`);
+		done(await ask({ op: "worktrees.fetch", ...(target ? { repo: target } : {}), ...(project ? { project } : {}) }), (d) =>
+			table([["REPO", "BASE", "AHEAD", "BEHIND"], ...d.fetched.map((f) => [f.repo, f.base, String(f.ahead), String(f.behind)])]),
+		);
+	}
+	fail("usage: yard worktree list | add <repo> | fetch [<repo>]");
 }
 
 fail(`unknown command ${group}\n\n${USAGE}`);

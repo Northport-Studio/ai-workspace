@@ -17,8 +17,8 @@ export interface WorkspaceShell {
 	/** URL the browser can load a workspace file from. `container` is a container slug. */
 	fileUrl(path: string, container?: string | null): string;
 	toast(text: string, tone?: "default" | "error"): void;
-	/** Opens the bottom panel on the terminal of the workspace (null) or a container. */
-	openTerminal(container: string | null): void;
+	/** Opens the bottom panel on the terminal of what is open: the workspace, or the project on its page. */
+	openTerminal(): void;
 	/** Opens the bottom panel on Git. */
 	openGit(): void;
 	/** Opens the review of a conflict (two changes to one file that could not be merged). */

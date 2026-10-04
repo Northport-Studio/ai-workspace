@@ -108,7 +108,7 @@ describe("the workspace chat", () => {
 
 			// Removing the chip deselects on the canvas.
 			await chip.first().click();
-			await alex.waitForSelector(`${SIDEBAR} >> text=whole workspace · select blocks to focus`, T);
+			await alex.waitForSelector(`${SIDEBAR} >> text=nothing selected · select blocks to give context`, T);
 			expect(await alex.locator("[data-bid] [aria-label='Block actions']").count()).toBe(0);
 		}),
 		90_000,
@@ -584,6 +584,43 @@ describe("the workspace chat", () => {
 			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
 		}),
 		120_000,
+	);
+
+	test(
+		"a turn that waits in the runner's queue says so, starts on request, and links to the runner's limit",
+		journey("chat-queued", pages, async () => {
+			const runnerId = e2e.seeded.runners.online.id;
+			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
+			// The limit is set where the chat's link leads: the runner's settings, opened by the link.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/runners")}?settings=${runnerId}`, { waitUntil: "domcontentloaded" });
+			const limit = alex.locator("[data-runner-limit]");
+			await limit.locator("input").fill("1", T);
+			await limit.locator("button:text-is('Save')").click();
+			await until("the limit is saved", () => e2e.api<{ runners: { id: string; agentConcurrency: number | null }[] }>("alex", "/v1/orgs/:org/runners"), (r) => r.runners.find((x) => x.id === runnerId)?.agentConcurrency === 1);
+
+			// Hannah's turn takes the runner's only slot.
+			await setRole(e2e, "hannah", "editor");
+			const hers = await e2e.api<ChatState>("hannah", `/v1/workspaces/${workspaceId}/chat`);
+			try {
+				await e2e.api("hannah", `/v1/chats/${hers.id}/messages`, { json: { text: "@@say busy\n@@sleep 60000", provider: "fake" } });
+				await until("her turn runs", () => e2e.api<ChatState>("hannah", `/v1/workspaces/${workspaceId}/chat`), (c) => c.status === "running");
+
+				await alex.goto(base, { waitUntil: "domcontentloaded" });
+				await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+				await send(alex, "@@say Started ahead of the queue.");
+				const waiting = alex.locator("[data-chat-waiting]");
+				await waiting.waitFor(T);
+				expect(await waiting.innerText()).toContain("Queued · position 1 on the runner");
+				expect(await waiting.locator("[data-chat-limit]").getAttribute("href")).toBe(`${e2e.path("/:org/runners")}?settings=${runnerId}`);
+				await waiting.locator("[data-chat-start-now]").click();
+				await until("the reply arrives while the other turn still runs", () => lastAgent(alex), (text) => text.includes("Started ahead of the queue."), 20_000);
+				expect((await e2e.api<ChatState>("hannah", `/v1/workspaces/${workspaceId}/chat`)).status).toBe("running");
+			} finally {
+				await e2e.api("hannah", `/v1/chats/${hers.id}/cancel`, { method: "POST" });
+				await e2e.api("alex", `/v1/orgs/:org/runners/${runnerId}`, { method: "PATCH", json: { agentConcurrency: null } });
+			}
+		}),
+		90_000,
 	);
 
 	test(

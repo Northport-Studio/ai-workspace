@@ -76,6 +76,18 @@ function containerOf(value: string | undefined): string | null {
 	return value;
 }
 
+/** Open terminals one workspace, or one container, may have at a time. */
+const MAX_TERMINALS = 8;
+
+/** The first terminal is named after its place; the ones opened next to it take the lowest free number. */
+function terminalTitle(place: string, open: TerminalRecord[]): string {
+	const taken = new Set(open.map((t) => t.title));
+	if (!taken.has(place)) return place;
+	let n = 2;
+	while (taken.has(`${place} ${n}`)) n++;
+	return `${place} ${n}`;
+}
+
 const rootFor = (workspaceId: string, container: string | null): RootRef => (container ? { workspaceId, scope: "container", container } : { workspaceId, scope: "workspace" });
 
 export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
@@ -301,13 +313,16 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(createTerminal, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
-		const container = containerOf(c.req.valid("json").container);
-		// One shared terminal per workspace and per container: everyone with edit access attaches to the same shell.
-		const existing = terminals.forWorkspace(scope.workspace.id).find((t) => t.container === container);
-		if (existing) return c.json({ id: existing.id, container: existing.container, title: existing.title }, 200);
+		const body = c.req.valid("json");
+		const container = containerOf(body.container);
+		// Terminals are shared: everyone with edit access attaches to the same shells. Unless another one is asked
+		// for, the first open terminal of the workspace (or of the container) answers.
+		const open = terminals.forWorkspace(scope.workspace.id).filter((t) => t.container === container);
+		if (open[0] && !body.new) return c.json({ id: open[0].id, container: open[0].container, title: open[0].title }, 200);
+		if (open.length >= MAX_TERMINALS) throw new RequestError(409, "too_many_terminals", "Close a terminal before opening another.");
 		// The prompt reads `alex@asset-library`: the person who opened the shell and the workspace, not the POSIX
 		// account and the container's id.
-		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: container ?? "workspace", userId: scope.auth.user.id, user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63) };
+		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: terminalTitle(container ?? "workspace", open), userId: scope.auth.user.id, user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63) };
 		terminals.add(record);
 		return c.json({ id: record.id, container, title: record.title }, 200);
 	});

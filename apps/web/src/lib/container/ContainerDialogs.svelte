@@ -48,7 +48,6 @@
 		if (ok) {
 			cancel();
 			session.toast(`Deleted project "${target.title}"`);
-			session.closeTerminalTab(target.slug);
 			if (session.view === target.slug) void goto(workspaceHref());
 		} else if (containers.errorCode === "unpushed_changes" || containers.errorCode === "runner_offline") {
 			refusal = containers.error;

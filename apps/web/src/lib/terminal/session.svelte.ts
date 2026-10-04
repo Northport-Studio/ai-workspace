@@ -40,7 +40,7 @@ async function writeClipboard(text: string): Promise<boolean> {
 /**
  * One terminal on screen: the xterm instance, the shell it is attached to on
  * the runner and the status line shown over it. Everyone with edit access
- * shares the same shell per workspace (and per container).
+ * shares the same shells per workspace (and per container).
  */
 export class TerminalSession {
 	/** Status line shown over the terminal; null while the shell is attached. */
@@ -68,6 +68,8 @@ export class TerminalSession {
 	constructor(
 		private readonly workspaceId: string,
 		private readonly container: string | null,
+		/** Which of the place's terminals to attach to; without it, the first one. */
+		private readonly terminalId?: () => Promise<string>,
 	) {}
 
 	/** Loads xterm, mounts it in `host` and attaches to the shell. */
@@ -126,7 +128,7 @@ export class TerminalSession {
 	/** Asks the API for this workspace's (or container's) terminal; it answers with the open one when there is one. */
 	async #resolve(size: { cols: number; rows: number }): Promise<string | { url: string; protocols: string[]; direct: true }> {
 		try {
-			const terminal = await unwrap(api.POST("/v1/workspaces/{ws}/terminals", { params: { path: { ws: this.workspaceId } }, body: this.container ? { container: this.container } : {} }));
+			const terminal = this.terminalId ? { id: await this.terminalId() } : await unwrap(api.POST("/v1/workspaces/{ws}/terminals", { params: { path: { ws: this.workspaceId } }, body: this.container ? { container: this.container } : {} }));
 			// Straight to the runner when it has an address of its own; the ticket rides in the subprotocol, never in the URL.
 			const direct = await directTicket(this.workspaceId, { purpose: "terminal", terminalId: terminal.id, ...(this.container ? { container: this.container } : {}) });
 			this.#directNow = !!direct;

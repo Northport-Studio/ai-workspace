@@ -33,7 +33,7 @@
 			{/each}
 		</ul>
 		<div class="flex min-w-0 flex-col justify-end gap-[8px] rounded-[10px] bg-bg p-[10px]">
-			<ContextChips chips={demo.chips} emptyText="whole workspace · select blocks to focus" pinned={demo.pinned.length} onremove={(id) => demo.toggle(id)} />
+			<ContextChips chips={demo.chips} emptyText={demo.pinned.length ? `${demo.pinned.length} pinned · select blocks to add` : "nothing selected · select blocks to give context"} pinned={demo.pinned.length} onremove={(id) => demo.toggle(id)} />
 			<Composer
 				value={demo.message}
 				placeholder="Ask the agent…"

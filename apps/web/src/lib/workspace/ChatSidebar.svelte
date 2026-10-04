@@ -13,7 +13,9 @@
 	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 	import { homePath } from "#lib/code/roots.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
+	import { auth } from "#lib/state/auth.svelte.ts";
 	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
+	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 	interface Props {
@@ -70,8 +72,9 @@
 		confirming = null;
 	}
 	const me = $derived(session.user.id);
-	/** Pinned blocks are always in the context, whatever is selected. */
+	/** Pinned blocks are always in the context, whatever is selected; with nothing selected on the workspace canvas they are all of it. */
 	const pinnedText = $derived(session.pinned.length ? ` · ${session.pinned.length} pinned` : "");
+	const noneText = $derived(session.pinned.length ? `${session.pinned.length} pinned · select blocks to add` : "nothing selected · select blocks to give context");
 
 	// Which agent messages go to. The sidebar is recreated with the session, so the workspace is fixed for its lifetime.
 	const agent = untrack(() => new AgentChoiceState(session.workspace!.id, () => ({ provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null })));
@@ -94,6 +97,26 @@
 			}),
 	);
 	const canAct = $derived(workspace.role !== "viewer");
+	const org = getOrgState();
+	// A turn that waits in the runner's queue. An organization's or a person's own runner is theirs to load; an
+	// official one is shared, so only an instance admin starts a turn ahead of its queue or changes its limit.
+	const hostKind = $derived(workspace.runner?.kind ?? null);
+	const official = $derived(hostKind === "official" || hostKind === "official-pro");
+	const canStartNow = $derived(canAct && !!hostKind && (!official || !!auth.user?.isAdmin));
+	const limitHref = $derived(
+		!workspace.runner
+			? null
+			: official
+				? auth.user?.isAdmin
+					? `/admin/runners?settings=${workspace.runner.id}`
+					: null
+				: hostKind === "org"
+					? org.isAdmin
+						? `/${session.orgSlug}/runners?settings=${workspace.runner.id}`
+						: null
+					: // Only its owner finds a personal runner in their list; for anyone else the page just opens.
+						`/${session.orgSlug}/runners?settings=${workspace.runner.id}`,
+	);
 	// An agent connected from a card is the one the chat uses, unless the one picked is connected already.
 	$effect(() => {
 		const wanted = actionsState.connecting;
@@ -325,7 +348,7 @@
 		</div>
 	{:else}
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {canStartNow} {limitHref}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}
@@ -353,7 +376,7 @@
 		{#if blocked}
 			<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" role="note" data-chat-blocked>{blocked}</p>
 		{/if}
-		<ContextChips chips={chat.context} emptyText={scope ? `whole project${pinnedText} · select cards to focus` : `whole workspace${pinnedText} · select blocks to focus`} pinned={session.pinned.length} onremove={removeChip} />
+		<ContextChips chips={chat.context} emptyText={scope ? `whole project${pinnedText} · select cards to focus` : noneText} pinned={session.pinned.length} onremove={removeChip} />
 		<Composer
 			value={chat.draft}
 			placeholder={blocked ? "Chat is read-only" : chat.mine ? "Ask about the workspace or the open project…" : `Reply to ${chat.owner?.name ?? "them"}: starts your own chat…`}

@@ -152,7 +152,7 @@
 		{/if}
 	{/snippet}
 	{#snippet right()}
-		<!-- One status for the connection, the runner and storage; the card it opens has the round trips and the rest. -->
+		<!-- One status for the connection, the runner and storage; the card it opens has the round trips, how busy the runner's machine is and the rest. -->
 		<span class="contents" data-footer-status data-lagging={lag ?? undefined}><FooterButton label={status.label} dot={status.dot} active={healthAnchor !== null} onclick={toggleHealth} /></span>
 	{/snippet}
 </FooterBar>
@@ -175,6 +175,7 @@
 			replyAge={health.sinceReplyMs > LAG_AFTER_MS ? "late" : health.stale ? "stale" : "fresh"}
 			trips={health.trips}
 			runner={!session.ready ? "none" : session.runnerOnline ? "online" : "offline"}
+			host={session.runnerOnline ? health.host : null}
 			readOnly={session.ready && (!session.runnerOnline || lag !== null)}
 			lag={lag ? LAG_TEXT[lag] : null}
 			persisted={!!session.lastSyncedAt}

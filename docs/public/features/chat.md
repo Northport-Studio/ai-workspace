@@ -76,8 +76,11 @@ The line above the composer shows what the agent will look at:
 
 - With blocks selected on the canvas, each one is a chip. Remove a chip
   with its × to leave it out.
-- With nothing selected, it reads "whole workspace" (or "whole project")
-  and the agent gets a list of everything on the canvas.
+- With nothing selected on the workspace canvas, only the pinned blocks are
+  the context: the line reads "2 pinned", or "nothing selected" when
+  nothing is pinned. The agent is not given the rest of the canvas.
+- With nothing selected in a project, it reads "whole project" and the
+  agent gets a list of everything linked to the project.
 - **Pinned blocks** are always part of the context, in every chat and every
   new project. Pin a block from its menu on the canvas; it shows a
   striped border and a `PINNED` marker.
@@ -120,7 +123,13 @@ uploaded, the agent is told where they are.
 a time. While the agent works, **Send** becomes **Stop**, and anything you
 send meanwhile waits in a **Queued** list above the composer, where you can
 take it back with ×. When the runner is busy with other turns, the chat
-shows your place in its queue.
+shows your place in its queue ("Queued · position 1 on the runner"). **Start
+now** next to it runs your turn right away, on top of what the runner is
+already doing. **Change limit** opens the runner's settings, where **Agents
+at once** says how many turns it runs before the next ones wait; the link
+shows for people who manage the runner (organization admins, or its owner
+for a personal runner). On a runner shared by every organization, turns
+start in order and only an instance admin sees either link.
 
 The work goes on when you close the page. Messages that were already queued
 when the runner went offline run once it is back. While the runner is
@@ -135,6 +144,18 @@ in the workspace open in [Files](files.md), at the line when one is given.
 
 If your agent account was signed out, the reply says so with **Sign in
 again**.
+
+## Pushes and pull requests in the chat
+
+A project's chat records what happens to its branches, as short lines
+between the messages: a push (with how many commits and who pushed), a pull
+request opened, merged, closed or reopened, and a pull request that now
+conflicts with its base. The pull request number opens it on GitHub. It
+does not matter where it happened: the Done bar, a worktree's Git card, the
+agent or a terminal pushing, or someone merging on GitHub. Each change is
+recorded once. The line goes into every open chat of the project that has
+messages, and the agent reads these lines too, so it knows a pull request
+was already merged.
 
 ## Questions and action cards
 

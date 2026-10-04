@@ -70,11 +70,23 @@ class FileCache {
 	#watch(workspaceId: string): void {
 		if (this.#watched.has(workspaceId)) return;
 		this.#watched.add(workspaceId);
-		hub.subscribe(`ws:${workspaceId}`, (event) => {
-			if (event.name !== "git.changed") return;
-			const payload = (event.payload ?? {}) as { container?: string | null; repo?: string | null };
-			this.refresh(workspaceId, payload.repo ?? null, payload.container ?? null);
-		});
+		hub.subscribe(
+			`ws:${workspaceId}`,
+			(event) => {
+				if (event.name !== "git.changed") return;
+				const payload = (event.payload ?? {}) as { container?: string | null; repo?: string | null };
+				this.refresh(workspaceId, payload.repo ?? null, payload.container ?? null);
+			},
+			// Back after the socket dropped: what changed meanwhile was never announced to this tab.
+			{ onReady: () => this.#refreshAll(workspaceId) },
+		);
+	}
+
+	/** Loads again every cached file of a workspace, reference clones and projects' checkouts alike. */
+	#refreshAll(workspaceId: string): void {
+		const containers = new Set<string | null>();
+		for (const at of this.#roots.values()) if (at.workspaceId === workspaceId) containers.add(at.root.scope === "worktree" ? (at.root.container ?? null) : null);
+		for (const container of containers) this.refresh(workspaceId, null, container);
 	}
 
 	/**

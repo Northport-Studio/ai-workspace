@@ -346,7 +346,7 @@ describe("canvas tools", () => {
 			for (const page of both()) expect(await byId(page, thread).locator("[data-pin-border]").count()).toBe(1);
 			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").count()).toBe(0);
 			await alex.keyboard.press("Escape");
-			await until("the chat's context counts it", () => alex.locator("[data-context-empty]").innerText().catch(() => ""), (t) => t.includes("whole workspace · 1 pinned"));
+			await until("the chat's context counts it", () => alex.locator("[data-context-empty]").innerText().catch(() => ""), (t) => t.includes("1 pinned · select blocks to add"));
 
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });

@@ -11,6 +11,8 @@
 		reason?: string;
 		/** Variants of this step: a caret beside its button opens them in a dropdown. */
 		more?: { id: string; label: string }[];
+		/** It waits for something that is being worked out: the button spins instead of looking switched off. */
+		pending?: boolean;
 	}
 </script>
 
@@ -93,10 +95,11 @@
 						disabled={busy || !!action.reason}
 						data-done-action={action.id}
 						data-primary={action.primary ? "" : undefined}
-						class={cx(BTN, action.primary ? "bg-fg px-[13px] py-[8px] font-semibold text-done hover:brightness-95" : "border border-white/30 px-[11px] py-[8px] text-white hover:bg-white/10", split && "rounded-r-none")}
+						data-pending={action.pending ? "" : undefined}
+						class={cx(BTN, action.pending && "flex items-center gap-[7px]", action.primary ? "bg-fg px-[13px] py-[8px] font-semibold text-done hover:brightness-95" : "border border-white/30 px-[11px] py-[8px] text-white hover:bg-white/10", split && "rounded-r-none")}
 						onclick={() => onaction?.(action.id)}
 					>
-						{action.label}
+						{#if action.pending}<Spinner size={9} tone="current" />{/if}{action.label}
 					</button>
 					{#if split}
 						<button

@@ -55,15 +55,19 @@ const percent = (c: string): string => `%${c.charCodeAt(0).toString(16).toUpperC
 
 // ── References: `[[kind:target]](label)`, see `schema.ts` ───────────────────
 
-const REFERENCE_OPEN = /^\[\[([a-z]+):([^\]\s]+)\]\]\(/;
+// The target ends at the `]](` that closes it, not at the first `]`: a path written as it is may hold brackets (`routes/(app)/[org]/+page.svelte`).
+const REFERENCE_OPEN = /^\[\[([a-z]+):(\S+?)\]\]\(/;
+/** The kinds whose target is a path: only those may hold a `]`. */
+const PATH_KINDS: readonly string[] = ["image", "file", "code"];
 /** What looks like the start of a reference, whatever is in it. */
-const REFERENCE_SHAPE = /^\[\[[A-Za-z]+:[^\]\n]*\]\]/;
+const REFERENCE_SHAPE = /^\[\[[A-Za-z]+:(?:[^\]\n]*\]\]|\S*?\]\](?=\())/;
 
 /** The reference `source` starts with, and how many characters it takes; null when what is there is not one (it then stays text). */
 export function readReference(source: string): { ref: Reference; length: number } | null {
 	const open = REFERENCE_OPEN.exec(source);
 	if (!open || !isReferenceKind(open[1])) return null;
 	const kind = open[1];
+	if (open[2]!.includes("]") && !PATH_KINDS.includes(kind)) return null;
 	let label = "";
 	let depth = 0;
 	let at = open[0].length;

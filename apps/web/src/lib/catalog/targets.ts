@@ -962,7 +962,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		// "Work →" on a draft; "Continue working" once an earlier shot has finished it.
 		steps: [{ waitFor: "[data-spec-actions] button:has-text('working')" }, { click: "[data-spec-actions] button:has-text('working')" }],
 	},
-	{ id: "container-screenshot", path: "/:org/w/:workspace/c/:container", waitFor: "input[name='screenshot-url']", needsStack: true, as: "alex", steps: [{ click: "[data-screenshot] button" }] },
+	{ id: "container-screenshot", path: "/:org/w/:workspace/c/:container", waitFor: "input[name='screenshot-url']", needsStack: true, as: "alex", steps: [{ click: "[data-view='container'] [aria-label='Project menu']" }, { click: "[role='menuitem'] >> text=Take a screenshot…" }] },
 	{ id: "container-done", path: "/:org/w/:workspace/c/:container", waitFor: "[data-view='container'][data-container-status='done'] [data-spec-actions] >> text=Push changes", needsStack: true, as: "alex" },
 	{ id: "container-git-done", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex" },
 	{
@@ -1037,7 +1037,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		id: "workspace-closed-section",
 		only: "desktop",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-closed-section='open'] ~ [data-closed-row]",
+		waitFor: "[data-closed-section='open'] ~ * [data-closed-row]",
 		needsStack: true,
 		as: "alex",
 		steps: [...closedWithoutRepo("Launch checklist"), { click: "[data-closed-section] button" }],
@@ -1046,7 +1046,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		id: "workspace-closed-section-mobile",
 		only: "mobile",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-closed-section='open'] ~ [data-closed-row]",
+		waitFor: "[data-closed-section='open'] ~ * [data-closed-row]",
 		needsStack: true,
 		as: "alex",
 		steps: [...closedWithoutRepo("Launch checklist"), { click: "[aria-label='Show sidebar']" }, { click: "[data-closed-section] button" }],
@@ -1147,5 +1147,14 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Work →" }],
+	},
+	// The Automation switches at the end of General. Turning pull requests on turns pushing on with it.
+	{
+		id: "workspace-settings-automation",
+		path: "/:org/w/:workspace?settings=general",
+		waitFor: "[data-dialog='workspace-settings'] [data-automation] [role='switch'][aria-checked='true'] >> nth=1",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-dialog='workspace-settings'] [data-automation]" }, { click: "[data-automation] [role='switch'] >> nth=2" }],
 	},
 ];

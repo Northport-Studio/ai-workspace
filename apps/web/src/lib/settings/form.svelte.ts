@@ -14,6 +14,10 @@ import type { WorkspaceDto, WorkspacePatch, WorkspaceSession } from "#lib/state/
 export class SettingsForm {
 	name = $state("");
 	deleteWorktrees = $state(false);
+	/** Automation: what Yard does by itself when a project's agent finishes. */
+	autoApproveSpec = $state(false);
+	autoPush = $state(false);
+	autoOpenPr = $state(false);
 	useGpu = $state(false);
 	/** Where every commit of this workspace's history is pushed: the https address of a picked repository (or an older address typed in by hand), or null for none. */
 	historyRemote = $state<string | null>(null);
@@ -43,6 +47,9 @@ export class SettingsForm {
 		const workspace = session.workspace!;
 		this.name = workspace.name;
 		this.deleteWorktrees = workspace.deleteWorktreesWhenDone;
+		this.autoApproveSpec = workspace.autoApproveSpec;
+		this.autoPush = workspace.autoPush;
+		this.autoOpenPr = workspace.autoOpenPr;
 		this.useGpu = workspace.useGpu;
 		this.historyRemote = workspace.historyRemote ?? null;
 		this.repos = new ReposState(() => session.workspace?.orgId);
@@ -56,6 +63,17 @@ export class SettingsForm {
 		);
 	}
 
+	/** Pull requests are opened for pushed branches: turning pushing off turns them off too. */
+	setAutoPush(on: boolean): void {
+		this.autoPush = on;
+		if (!on) this.autoOpenPr = false;
+	}
+
+	setAutoOpenPr(on: boolean): void {
+		this.autoOpenPr = on;
+		if (on) this.autoPush = true;
+	}
+
 	get modelChoices() {
 		return modelOptions(this.catalog, "No default · each person picks", this.agentDefaults);
 	}
@@ -65,7 +83,7 @@ export class SettingsForm {
 	}
 
 	get modelValue(): string {
-		return modelValue(this.agentDefaults);
+		return modelValue(this.catalog, this.agentDefaults);
 	}
 
 	pickModel(value: string): void {
@@ -193,6 +211,9 @@ export class SettingsForm {
 		const trimmed = this.name.trim();
 		if (trimmed && trimmed !== workspace.name) patch.name = trimmed;
 		if (this.deleteWorktrees !== workspace.deleteWorktreesWhenDone) patch.deleteWorktreesWhenDone = this.deleteWorktrees;
+		if (this.autoApproveSpec !== workspace.autoApproveSpec) patch.autoApproveSpec = this.autoApproveSpec;
+		if (this.autoPush !== workspace.autoPush) patch.autoPush = this.autoPush;
+		if (this.autoOpenPr !== workspace.autoOpenPr) patch.autoOpenPr = this.autoOpenPr;
 		if (this.useGpu !== workspace.useGpu) patch.useGpu = this.useGpu;
 		if (this.historyRemote !== (workspace.historyRemote ?? null)) patch.historyRemote = this.historyRemote;
 		const defaults = this.agentDefaults;

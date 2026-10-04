@@ -4,7 +4,7 @@ slug: features/agents
 description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
 section: Features
 order: 7
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/routes/(app)/*/settings/models/**
@@ -61,13 +61,15 @@ in the Create spec dialog:
 
 | Agent | Models | Effort |
 | --- | --- | --- |
-| Claude Code | Default, Opus, Sonnet, Haiku | low, medium, high |
-| Codex | Default, GPT-5 Codex, GPT-5 | low, medium, high |
-| Cursor | Auto | none |
+| Claude Code | Fable, **Opus**, Sonnet, Haiku | low, medium, high |
+| Codex | **GPT-5 Codex**, GPT-5 | low, medium, high |
+| Cursor | **Auto** | none |
 
 When a person has not picked one, the workspace's default applies
 (**Workspace settings → General → Agents**), then the organization's
-(**Settings → Models**, set by admins).
+(**Settings → Models**, set by admins). When none of
+those names a model, the agent's default model (in bold) is used. The
+model button always names the model a message runs with.
 
 ## Agents run only in containers
 
@@ -85,7 +87,12 @@ There are two kinds of agent:
 - A **project agent** belongs to one project and works in that project's
   container. It writes the spec, then changes code in the project's
   worktrees and commits it. It never pushes or opens pull requests: people
-  do that from Yard after reviewing the work.
+  do that from Yard after reviewing the work, or Yard does it when the
+  agent finishes, if the workspace's
+  [automation](projects-and-specs.md) is on. It can read from GitHub
+  (`git fetch`, `gh pr view`) to bring in the base branch, which is how
+  **Resolve with the agent** fixes a pull request that conflicts. See
+  [repositories and git](repositories-and-git.md).
 
 Agents can take screenshots of what they build with a headless browser;
 pictures they save land on the canvas.
@@ -102,7 +109,8 @@ With every message, the agent gets:
 - where it is, which repositories are there and which of them it may
   change;
 - the blocks you selected (with the text of notes) or, with nothing
-  selected, a list of the whole canvas;
+  selected, only the pinned blocks (in a project: a list of everything
+  linked to it);
 - [pinned blocks](chat.md#context) and the lines you highlighted in a
   repository ([repositories and git](repositories-and-git.md));
 - files you attached;

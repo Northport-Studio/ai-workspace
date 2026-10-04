@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { GitAuthor, GitCommit, GitFileChange, GitStatus } from "@yard/shared/protocol";
+import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import { RpcError } from "../rpc.ts";
 import type { Git, GitOptions } from "./run.ts";
@@ -60,8 +60,9 @@ export class GitOps {
 	}
 
 	/** Stages everything the repo tracks and commits. Returns null when there was nothing to commit. */
-	commitAll(spec: BoxSpec, dir: string, message: string, author: GitAuthor): Promise<string | null> {
+	commitAll(spec: BoxSpec, dir: string, message: string, author: GitAuthor, options: { refuseMidOperation?: boolean } = {}): Promise<string | null> {
 		return withLock(dir, async () => {
+			if (options.refuseMidOperation) await this.assertNoOperation(spec, dir);
 			await this.git.run(spec, dir, ["add", "-A"]);
 			const staged = await this.git.run(spec, dir, ["diff", "--cached", "--quiet"], { allowFail: true });
 			if (staged.code === 0) return null;
@@ -85,7 +86,8 @@ export class GitOps {
 			});
 	}
 
-	async status(spec: BoxSpec, dir: string): Promise<GitStatus> {
+	/** `base`: also count the branch against it (`origin/main`), as it stands locally: nothing is fetched. */
+	async status(spec: BoxSpec, dir: string, base?: string): Promise<GitStatus> {
 		const res = await this.git.run(spec, dir, ["status", "--porcelain=v2", "--branch", "--untracked-files=all"]);
 		let branch: string | null = null;
 		let head: string | null = null;
@@ -93,6 +95,7 @@ export class GitOps {
 		let ahead = 0;
 		let behind = 0;
 		let dirty = 0;
+		const conflicted: string[] = [];
 		for (const line of res.stdout.split("\n")) {
 			if (line.startsWith("# branch.oid ")) head = line.slice(13) === "(initial)" ? null : line.slice(13);
 			else if (line.startsWith("# branch.head ")) branch = line.slice(14) === "(detached)" ? null : line.slice(14);
@@ -103,12 +106,111 @@ export class GitOps {
 					ahead = Number(m[1]);
 					behind = Number(m[2]);
 				}
-			} else if (line && !line.startsWith("#")) dirty++;
+			} else if (line && !line.startsWith("#")) {
+				dirty++;
+				// `u <XY> <sub> <m1> <m2> <m3> <mW> <h1> <h2> <h3> <path>`: an unmerged file.
+				if (line.startsWith("u ")) conflicted.push(line.split(" ").slice(10).join(" "));
+			}
 		}
 		const stat = await this.git.run(spec, dir, ["diff", "--shortstat", "HEAD"], { allowFail: true });
 		const additions = Number(stat.stdout.match(/(\d+) insertion/)?.[1] ?? 0);
 		const deletions = Number(stat.stdout.match(/(\d+) deletion/)?.[1] ?? 0);
-		return { branch, head, dirty, ahead, behind, upstream, additions, deletions };
+		let aheadBase = 0;
+		let behindBase = 0;
+		if (base && head) {
+			const counts = await this.git.run(spec, dir, ["rev-list", "--left-right", "--count", `${assertBranchOrSha(base)}...HEAD`], { allowFail: true });
+			const m = counts.code === 0 ? counts.stdout.trim().match(/^(\d+)\s+(\d+)$/) : null;
+			if (m) {
+				behindBase = Number(m[1]);
+				aheadBase = Number(m[2]);
+			}
+		}
+		return { branch, head, dirty, ahead, behind, upstream, additions, deletions, aheadBase, behindBase, operation: await this.operation(spec, dir), conflicted };
+	}
+
+	/** The merge, rebase, cherry-pick or revert a checkout is in the middle of, by the files git keeps for it. */
+	async operation(spec: BoxSpec, dir: string): Promise<GitOperation | null> {
+		const gitDir = await this.git.run(spec, dir, ["rev-parse", "--absolute-git-dir"], { allowFail: true });
+		if (gitDir.code !== 0) return null;
+		// The directory is an argument, never part of the script.
+		const res = await this.git.exec(spec, dir, [
+			"sh",
+			"-c",
+			'if [ -d "$1/rebase-merge" ] || [ -d "$1/rebase-apply" ]; then echo rebase; elif [ -f "$1/MERGE_HEAD" ]; then echo merge; elif [ -f "$1/CHERRY_PICK_HEAD" ]; then echo cherry_pick; elif [ -f "$1/REVERT_HEAD" ]; then echo revert; fi',
+			"sh",
+			gitDir.stdout.trim(),
+		]);
+		const found = res.stdout.trim();
+		return found === "rebase" || found === "merge" || found === "cherry_pick" || found === "revert" ? found : null;
+	}
+
+	private async assertNoOperation(spec: BoxSpec, dir: string): Promise<void> {
+		const operation = await this.operation(spec, dir);
+		if (operation) throw new RpcError("git_operation_in_progress", `A ${operation.replace("_", "-")} is half done in this checkout. Finish or abort it first.`);
+	}
+
+	/** Refreshes `origin/*`. A worktree shares its clone's remote refs, so this is what every count against the base reads. */
+	async fetch(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth"> = {}): Promise<void> {
+		await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, timeoutMs: 10 * 60_000 });
+	}
+
+	/** Fetch, then fast-forward to the branch's upstream. Never merges: a branch that has diverged is left exactly as it was. */
+	pull(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth"> = {}): Promise<{ updated: boolean; head: string | null }> {
+		return withLock(dir, async () => {
+			await this.assertNoOperation(spec, dir);
+			await this.fetch(spec, dir, options);
+			const status = await this.status(spec, dir);
+			if (!status.branch) throw new RpcError("detached_head", "This checkout is not on a branch.");
+			if (!status.upstream) throw new RpcError("no_upstream", "This branch is not on GitHub yet, so there is nothing to pull.");
+			if (status.behind === 0) return { updated: false, head: status.head };
+			if (status.ahead > 0) throw new RpcError("upstream_diverged", `The branch and GitHub have diverged: ${status.ahead} commit(s) here are not on GitHub and ${status.behind} on GitHub are not here. Nothing was changed.`);
+			await this.git.run(spec, dir, ["merge", "-q", "--ff-only", "@{upstream}"]);
+			return { updated: true, head: await this.head(spec, dir) };
+		});
+	}
+
+	/**
+	 * Fetch, then merge `base` into the branch. A merge and not a rebase: the branch may have an open pull request and
+	 * is never force-pushed. On a conflict the merge is aborted, so the tree is as it was, and the files are answered.
+	 */
+	updateFromBase(spec: BoxSpec, dir: string, base: string, author: GitAuthor, options: Pick<GitOptions, "auth"> = {}): Promise<{ result: "merged" | "up_to_date" | "conflict"; head: string | null; files: string[] }> {
+		return withLock(dir, async () => {
+			assertBranchOrSha(base);
+			await this.assertNoOperation(spec, dir);
+			const before = await this.status(spec, dir);
+			if (!before.branch) throw new RpcError("detached_head", "This checkout is not on a branch.");
+			if (before.dirty > 0) throw new RpcError("uncommitted_changes", "Commit or discard the changed files first: the update merges into a clean tree.");
+			await this.fetch(spec, dir, options);
+			const res = await this.git.run(spec, dir, ["merge", "--no-edit", base], { author, allowFail: true, timeoutMs: 5 * 60_000 });
+			if (res.code !== 0) {
+				const files = (await this.git.run(spec, dir, ["diff", "--name-only", "--diff-filter=U", "-z"], { allowFail: true })).stdout.split("\0").filter(Boolean);
+				if ((await this.operation(spec, dir)) !== "merge") throw new RpcError("git_failed", `git merge failed: ${(res.stderr || res.stdout).trim().split("\n").slice(-3).join(" ").slice(0, 400)}`);
+				await this.git.run(spec, dir, ["merge", "--abort"]);
+				return { result: "conflict" as const, head: before.head, files };
+			}
+			const head = await this.head(spec, dir);
+			return { result: head === before.head ? ("up_to_date" as const) : ("merged" as const), head, files: [] };
+		});
+	}
+
+	/** What merging `base` would conflict on, computed in git's object store: the tree and the index are not touched. */
+	async conflictPreview(spec: BoxSpec, dir: string, base: string): Promise<{ conflicts: boolean; files: string[] }> {
+		const res = await this.git.run(spec, dir, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "HEAD", assertBranchOrSha(base)], { allowFail: true });
+		// 0: merges cleanly. 1: conflicts; the output is the tree id, then the conflicted paths. Anything else: git could not tell.
+		if (res.code === 0) return { conflicts: false, files: [] };
+		if (res.code !== 1) throw new RpcError("git_failed", `git merge-tree failed: ${(res.stderr || res.stdout).trim().slice(0, 300)}`);
+		const files = [...new Set(res.stdout.split("\0").slice(1).filter(Boolean))];
+		return { conflicts: true, files };
+	}
+
+	/** Aborts whatever is half done; the tree goes back to where it was before the operation. */
+	abort(spec: BoxSpec, dir: string): Promise<GitOperation> {
+		return withLock(dir, async () => {
+			const operation = await this.operation(spec, dir);
+			if (!operation) throw new RpcError("nothing_to_abort", "No merge or rebase is in progress in this checkout.");
+			await this.git.run(spec, dir, [operation === "cherry_pick" ? "cherry-pick" : operation, "--abort"]);
+			return operation;
+		});
 	}
 
 	/** Tracked plus untracked-but-not-ignored files. */

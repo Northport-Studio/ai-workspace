@@ -164,7 +164,7 @@ app says **project**, and so does this page; component names keep
   on the left (a scrolling tab strip on a phone), the open tab in the address
   (`?settings=<tab>`), one footer button (Done, or Save when something
   changed). Tabs: **General** (name, default model, "Delete project worktrees
-  when done" toggle, Archive), **Runner** (runner card with state and version,
+  when done" toggle, the Automation toggles, Archive), **Runner** (runner card with state and version,
   runner select with move note, GPU toggle), **Resources** (stat tiles with
   sparklines, a meter row per container, storage as a stacked bar, CPU and
   memory limits), **Processes** (container select, process table with Kill),
