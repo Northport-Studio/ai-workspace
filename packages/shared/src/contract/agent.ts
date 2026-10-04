@@ -200,6 +200,8 @@ export const ChatSummary = z
 		/** Whose chat it is: only they write in it. Null when that person's account is gone. */
 		owner: ChatPerson.nullable(),
 		forkedFrom: ChatFork.nullable(),
+		/** What the tab is called: the start of its first message. Null while nothing was written. */
+		title: z.string().nullable(),
 		status: ChatStatus,
 		/** How many messages it has. */
 		messages: z.number().int(),

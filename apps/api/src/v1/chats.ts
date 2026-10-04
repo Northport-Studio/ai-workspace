@@ -14,6 +14,9 @@ const IdParam = z.object({ id: z.string() });
 const ScopeQuery = z.object({ container: z.string().optional() });
 const workspaceChat = createRoute({ method: "get", path: "/workspaces/{ws}/chat", tags, summary: "Your own chat in the workspace, or in one of its projects (made when you have none)", request: { params: z.object({ ws: z.string() }), query: ScopeQuery }, responses: { 200: jsonRes(Chat), ...errorResponses } });
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/chats", tags, summary: "Everyone's chats in the workspace, or in one of its projects", request: { params: z.object({ ws: z.string() }), query: ScopeQuery }, responses: { 200: jsonRes(z.object({ chats: z.array(ChatSummary) })), ...errorResponses } });
+const create = createRoute({ method: "post", path: "/workspaces/{ws}/chats", tags, summary: "Start another chat of your own in the workspace, or in one of its projects: a new tab", request: { params: z.object({ ws: z.string() }), query: ScopeQuery }, responses: { 200: jsonRes(Chat), ...errorResponses } });
+const close = createRoute({ method: "delete", path: "/chats/{id}", tags, summary: "Close a chat of your own: its tab goes away, its messages are kept", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const clear = createRoute({ method: "post", path: "/chats/{id}/clear", tags, summary: "Clear a chat of your own: it is closed and an empty one takes its place, so the agent starts fresh", request: { params: IdParam }, responses: { 200: jsonRes(Chat), ...errorResponses } });
 const fork = createRoute({
 	method: "post",
 	path: "/chats/{id}/fork",
@@ -53,6 +56,13 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		return ctr.id;
 	}
 
+	/** A chat is closed or cleared by the person it belongs to, while its project (if it is in one) is still there. */
+	async function own(c: Context<AppEnv>, chatId: string) {
+		const { row, scope } = await open(c, chatId, "edit");
+		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Only they can close or clear it.");
+		return { row, scope };
+	}
+
 	/** What kind of turn a message in this chat becomes. */
 	async function modeOf(row: Awaited<ReturnType<typeof chats.byId>> & {}) {
 		let mode: "chat" | "spec-draft" | "implement" = "chat";
@@ -78,6 +88,23 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ chats: await chats.list(scope.workspace.id, containerId, scope.auth.user.id) }, 200);
 	});
 
+	v1.openapi(create, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const containerId = await containerIn(scope.workspace.id, c.req.valid("query").container);
+		return c.json(await chats.state(await chats.create(scope.workspace.id, containerId, scope.auth.user.id)), 200);
+	});
+
+	v1.openapi(close, async (c) => {
+		const { row } = await own(c, c.req.valid("param").id);
+		await chats.shut(row);
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(clear, async (c) => {
+		const { row, scope } = await own(c, c.req.valid("param").id);
+		return c.json(await chats.state(await chats.clear(row, scope.auth.user.id)), 200);
+	});
+
 	v1.openapi(get, async (c) => {
 		const { row } = await open(c, c.req.valid("param").id, "view");
 		return c.json(await chats.state(row), 200);
@@ -92,6 +119,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		// One person per chat: their agent account runs it. Someone else's is written into by forking it.
 		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Start your own from it to write here.");
+		if (row.closedAt) throw new RequestError(409, "chat_closed", "This chat was closed. Write in another one.");
 		requireLive(scope, (id) => links.isOnline(id));
 		const body = c.req.valid("json");
 		const { mode, ctr } = await modeOf(row);

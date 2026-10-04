@@ -273,6 +273,9 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/chats/{id}/messages": { policy: "ws.view", query: "before=10" },
 	"POST /v1/chats/{id}/messages": { policy: "ws.edit", body: { text: "hello" } },
 	"POST /v1/chats/{id}/fork": { policy: "ws.edit", body: { text: "hello" } },
+	"POST /v1/workspaces/{ws}/chats": { policy: "ws.edit" },
+	"DELETE /v1/chats/{id}": { policy: "ws.edit" },
+	"POST /v1/chats/{id}/clear": { policy: "ws.edit" },
 	"DELETE /v1/chats/{id}/queue/{item}": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/cancel": { policy: "ws.edit" },
 
