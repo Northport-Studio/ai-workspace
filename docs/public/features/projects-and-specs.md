@@ -94,7 +94,11 @@ drag the block onto the project's row in the sidebar. Linked blocks carry an
 
 - the **Agent plan** card shows its task list, step by step;
 - a progress bar counts the acceptance criteria ticked in `spec.md`;
-- the sidebar row shows how far it is and what it is doing.
+- the sidebar row shows how far it is and what it is doing: **WORKING**
+  while the agent runs, **STOPPED** if it stopped before finishing, and
+  **ERROR** in red if it stopped with an error (for example when the runner
+  went offline). Hover the label to read the reason. A project that could
+  not be set up reads **SETUP FAILED**.
 
 Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft. If the agent stops before finishing, choose

@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import type { PillTone } from "../Pill.svelte";
+	import { containerStatusInfo, type ContainerAgentState } from "../app/container-status.ts";
 	import type { BlockTileItem } from "./BlockTile.svelte";
 
 	export type ContainerBoxStatus = "creating" | "draft" | "ready" | "done";
@@ -14,13 +15,8 @@
 
 	const TILE_KIND: Record<LinkedBlockKind, BlockTileItem["kind"]> = { note: "note", image: "image", link: "link", file: "file", repo: "repo", context: "group", chatlog: "file" };
 
-	/** Label, pill tone and the exact tint the design uses for each status. */
-	const STATUS: Record<ContainerBoxStatus, { label: string; tone: PillTone; tint: string }> = {
-		creating: { label: "WRITING SPEC", tone: "accent", tint: "" },
-		draft: { label: "DRAFT", tone: "amber", tint: "bg-amber-tint/16!" },
-		ready: { label: "WORKING", tone: "accent", tint: "bg-accent/20!" },
-		done: { label: "DONE", tone: "green", tint: "bg-green-tint/14!" },
-	};
+	/** The exact tint the design uses for each tone of the status pill (the Pill's own where there is none). */
+	const TINT: Partial<Record<PillTone, string>> = { amber: "bg-amber-tint/16!", green: "bg-green-tint/14!" };
 </script>
 
 <script lang="ts">
@@ -35,8 +31,10 @@
 		status: ContainerBoxStatus;
 		/** Agent activity line; shown with a violet dot while an agent runs. */
 		agentText?: string;
-		/** The agent is waiting on the user; replaces the status pill. */
-		needsInput?: boolean;
+		/** What the agent is doing: with the status it decides the pill (WORKING only while it runs; NEEDS INPUT, ERROR, STOPPED otherwise). */
+		agentState: ContainerAgentState;
+		/** The project skips the spec: it reads SETTING UP while it is created. */
+		direct?: boolean;
 		additions: number;
 		deletions: number;
 		/** Number of worktrees. */
@@ -54,7 +52,8 @@
 		title,
 		status,
 		agentText,
-		needsInput = false,
+		agentState,
+		direct = false,
 		additions,
 		deletions,
 		worktrees,
@@ -64,7 +63,7 @@
 		onopen,
 	}: Props = $props();
 
-	const info = $derived(STATUS[status]);
+	const info = $derived(containerStatusInfo(status, { direct, agentState }));
 	const tiles = $derived<BlockTileItem[]>(linked.map((block) => ({ id: block.id, kind: TILE_KIND[block.kind], title: block.title, linked: true })));
 	const count = (n: number) => `${n} ${n === 1 ? "BLOCK" : "BLOCKS"}`;
 </script>
@@ -81,11 +80,7 @@
 	<div class="flex flex-wrap items-center gap-[8px] border-b border-line bg-surface-3 px-[11px] py-[9px]">
 		<Badge tone="accent-solid">PROJECT</Badge>
 		<span class="min-w-[100px] flex-1 truncate text-[13px] font-semibold">{title}</span>
-		{#if needsInput}
-			<Pill tone="amber" round class="bg-amber-tint/16!">NEEDS INPUT</Pill>
-		{:else}
-			<Pill tone={info.tone} round class={info.tint}>{info.label}</Pill>
-		{/if}
+		<Pill tone={info.tone} round class={info.kind === "working" ? "bg-accent/20!" : (TINT[info.tone] ?? "")}>{info.label}</Pill>
 		{#if agentText}
 			<span class="flex items-center gap-[5px] font-mono text-[10.5px] text-accent-text">
 				<StatusDot tone="accent" size={6} />{agentText}

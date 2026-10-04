@@ -19,7 +19,7 @@
 	// The closed list and the sizes are read again each time the tab is opened.
 	$effect(() => untrack(() => projects.refresh()));
 
-	const TONE = { accent: "accent", amber: "amber", green: "green" } as const;
+	const TONE = { accent: "accent", amber: "amber", green: "green", red: "red", muted: "muted" } as const;
 	const size = (slug: string) => {
 		const measured = resources.sizeOf(slug);
 		return measured === null ? undefined : bytes(measured);
@@ -33,10 +33,10 @@
 <SettingsSection title={`Open projects · ${projects.open.length}`} description="Each project has its own container. Stopping the agent leaves the project as it is; closing archives it and removes its container.">
 	<div class="flex min-w-0 flex-col gap-[6px]" data-open-projects>
 		{#each projects.open as container (container.id)}
-			{@const info = containerStatusInfo(container.status, container.flow === "direct")}
+			{@const info = containerStatusInfo(container.status, { direct: container.flow === "direct", agentState: container.agentState })}
 			<div data-open-project={container.slug}>
 				<SettingsListRow title={container.title} meta={projects.agentText(container)} value={size(container.slug)} busy={projects.isBusy(container.id)}>
-					{#snippet leading()}<Pill tone={TONE[info.tone]} round>{info.label}</Pill>{/snippet}
+					{#snippet leading()}<span title={container.error ?? undefined} data-status-pill={info.kind}><Pill tone={TONE[info.tone]} round>{info.label}</Pill></span>{/snippet}
 					{#snippet actions()}
 						{#if projects.canEdit}
 							{#if container.agentState === "running"}<Button variant="outline" size="xs" disabled={projects.isBusy(container.id)} onclick={() => projects.stop(container)}>Stop agent</Button>{/if}

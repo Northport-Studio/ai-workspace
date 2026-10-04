@@ -58,6 +58,7 @@
 		UserBadge,
 		WorkspaceCard,
 		containerStatusInfo,
+		type ContainerAgentState,
 		type ActivityStep,
 		type ComposerAttachment,
 		type HealthTab,
@@ -113,13 +114,27 @@
 	let closedOpen = $state(false);
 	let closedAction = $state("—");
 	let rowMenu = $state("—");
-	const containers: { id: string; title: string; status: ContainerStatus; agent: boolean; needsInput?: boolean; add: number; del: number; progress?: { done: number; total: number }; caption?: string }[] = [
-		{ id: "c0", title: "Bulk select in the asset grid", status: "creating", agent: true, add: 0, del: 0, caption: "writing spec.md" },
-		{ id: "c1", title: "Billing banner copy", status: "draft", agent: false, add: 0, del: 0 },
-		{ id: "c2", title: "Asset grid keyboard navigation and focus rings across every view", status: "ready", agent: true, add: 184, del: 37, progress: { done: 3, total: 5 }, caption: "Arrow keys move the focus ring across rows" },
-		{ id: "c3", title: "Upload retry with backoff", status: "ready", agent: false, needsInput: true, add: 42, del: 6, progress: { done: 1, total: 4 } },
-		{ id: "c5", title: "Thumbnail cache", status: "ready", agent: false, add: 12, del: 3, progress: { done: 2, total: 6 } },
-		{ id: "c4", title: "Undo for bulk delete", status: "done", agent: false, add: 96, del: 12, progress: { done: 5, total: 5 } },
+	const containers: { id: string; title: string; status: ContainerStatus; agent: ContainerAgentState; direct?: boolean; error?: string; add: number; del: number; progress?: { done: number; total: number }; caption?: string }[] = [
+		{ id: "c0", title: "Bulk select in the asset grid", status: "creating", agent: "running", add: 0, del: 0, caption: "writing spec.md" },
+		{ id: "c1", title: "Billing banner copy", status: "draft", agent: "idle", add: 0, del: 0 },
+		{ id: "c2", title: "Asset grid keyboard navigation and focus rings across every view", status: "ready", agent: "running", add: 184, del: 37, progress: { done: 3, total: 5 }, caption: "Arrow keys move the focus ring across rows" },
+		{ id: "c3", title: "Upload retry with backoff", status: "ready", agent: "awaiting_input", add: 42, del: 6, progress: { done: 1, total: 4 } },
+		{ id: "c5", title: "Thumbnail cache", status: "ready", agent: "idle", add: 12, del: 3, progress: { done: 2, total: 6 } },
+		{ id: "c6", title: "Search index rebuild", status: "ready", agent: "error", error: "The runner went offline while the agent was working.", add: 31, del: 4, progress: { done: 1, total: 5 } },
+		{ id: "c7", title: "Fix the footer links (no spec)", status: "creating", agent: "error", direct: true, error: "The repository could not be checked out.", add: 0, del: 0 },
+		{ id: "c4", title: "Undo for bulk delete", status: "done", agent: "idle", add: 96, del: 12, progress: { done: 5, total: 5 } },
+	];
+
+	const statusCases: [ContainerStatus, ContainerAgentState, boolean][] = [
+		["creating", "running", false],
+		["creating", "running", true],
+		["creating", "error", false],
+		["draft", "idle", false],
+		["ready", "running", false],
+		["ready", "awaiting_input", false],
+		["ready", "error", false],
+		["ready", "idle", false],
+		["done", "idle", false],
 	];
 
 	// Chat
@@ -456,7 +471,7 @@
 
 <Demo
 	name="SidebarContainerRow"
-	note="creating, draft, working (the agent's task list as done/total · %, the task it is on under it), needs input, stopped short, done; quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over ({rowMenu})"
+	note="creating, draft, working (the agent's task list as done/total · %, the task it is on under it), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done; quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over ({rowMenu})"
 	surface="deep"
 >
 	<div class="flex w-[230px] flex-col gap-[6px]">
@@ -464,8 +479,9 @@
 			<SidebarContainerRow
 				title={c.title}
 				status={c.status}
-				agentRunning={c.agent}
-				needsInput={c.needsInput}
+				direct={c.direct}
+				agentState={c.agent}
+				statusTitle={c.error}
 				additions={c.add}
 				deletions={c.del}
 				active={sidebarView === c.id}
@@ -473,21 +489,21 @@
 				caption={c.caption}
 				dropId={c.id}
 				onselect={() => (sidebarView = c.id)}
-				onstop={c.status === "ready" && c.agent ? () => (rowMenu = `stop ${c.title}`) : undefined}
-				onstart={c.status === "draft" || (c.status === "ready" && !c.agent && !c.needsInput) ? () => (rowMenu = `start ${c.title}`) : undefined}
+				onstop={c.status === "ready" && c.agent === "running" ? () => (rowMenu = `stop ${c.title}`) : undefined}
+				onstart={c.status === "draft" || (c.status === "ready" && (c.agent === "idle" || c.agent === "error")) ? () => (rowMenu = `start ${c.title}`) : undefined}
 				startLabel={c.status === "draft" ? "Work" : "Resume"}
 				onclose={() => (rowMenu = `close ${c.title}`)}
 				onmenu={() => (rowMenu = `menu of ${c.title}`)}
 			/>
 		{/each}
-		<SidebarContainerRow title="Drop target" status="draft" agentRunning={false} additions={0} deletions={0} active={false} dropActive onselect={() => {}} />
-		<SidebarContainerRow title="Fix the header typo (no spec)" status="creating" direct agentRunning additions={0} deletions={0} active={false} caption="setting up" onselect={() => {}} />
+		<SidebarContainerRow title="Drop target" status="draft" agentState="idle" additions={0} deletions={0} active={false} dropActive onselect={() => {}} />
+		<SidebarContainerRow title="Fix the header typo (no spec)" status="creating" direct agentState="running" additions={0} deletions={0} active={false} caption="setting up" onselect={() => {}} />
 	</div>
 	<div class="flex flex-col gap-[6px] self-start">
 		<span class="font-mono text-[10px] text-fg-5">containerStatusInfo()</span>
-		{#each ["creating", "draft", "ready", "done"] as const as status (status)}
-			{@const info = containerStatusInfo(status)}
-			<span class="flex items-center gap-[8px] font-mono text-[11px] text-fg-4">{status} → <Pill tone={info.tone} round>{info.label}</Pill> stage {info.stageIndex}</span>
+		{#each statusCases as [status, agentState, direct] (`${status} ${agentState} ${direct}`)}
+			{@const info = containerStatusInfo(status, { direct, agentState })}
+			<span class="flex items-center gap-[8px] font-mono text-[11px] text-fg-4">{status} + {agentState}{direct ? " (direct)" : ""} → <Pill tone={info.tone} round>{info.label}</Pill> stage {info.stageIndex}</span>
 		{/each}
 	</div>
 </Demo>

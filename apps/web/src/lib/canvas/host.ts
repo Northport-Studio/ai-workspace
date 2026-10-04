@@ -209,8 +209,10 @@ export interface CanvasProject {
 /** Live facts about a project, for the lists that show one (the sidebar). */
 export interface ContainerInfo {
 	status: "creating" | "draft" | "ready" | "done";
+	/** With the status it decides the label (`containerStatusInfo`). */
+	agentState: "idle" | "running" | "awaiting_input" | "error";
+	direct: boolean;
 	agentText: string | null;
-	needsInput: boolean;
 	additions: number;
 	deletions: number;
 	worktrees: number;
