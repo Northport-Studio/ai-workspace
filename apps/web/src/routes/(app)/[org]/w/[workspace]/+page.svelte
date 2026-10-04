@@ -2,7 +2,10 @@
 	import { untrack } from "svelte";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
+	import { page } from "$app/state";
+	import { ViewTabs } from "@yard/shared/ui";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import { workspaceTabs } from "#lib/workspace/views.svelte.ts";
 
 	const session = useSession();
 	let canvas = $state.raw<CanvasState | null>(null);
@@ -53,6 +56,10 @@
 <div class="relative min-h-0 min-w-0 flex-1" data-view="canvas">
 	<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
 	{#key canvas}
-		{#if canvas}<WorkspaceCanvas {canvas} />{/if}
+		{#if canvas}
+			<WorkspaceCanvas {canvas}>
+				{#snippet tabs()}<ViewTabs tabs={workspaceTabs(`/${page.params.org}/w/${page.params.workspace}`)} value="canvas" label="Workspace views" />{/snippet}
+			</WorkspaceCanvas>
+		{/if}
 	{/key}
 </div>

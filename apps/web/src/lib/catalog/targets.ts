@@ -496,46 +496,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { click: "[data-bid] >> text=Explore & extract files" }],
 	},
-	// The sidebar's Files section: the directory of the canvas on screen, with what a row can do.
-	{ id: "workspace-files-panel", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-files-panel='workspace'] [role='treeitem']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { click: "[data-files-panel] [role='treeitem'][aria-expanded='false'] >> nth=0" }] },
-	{
-		id: "workspace-files-panel-menu",
-		only: "desktop",
-		path: "/:org/w/:workspace",
-		waitFor: "[role='menu'] [role='menuitem']",
-		needsStack: true,
-		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { click: "[data-files-panel] [role='treeitem'][aria-expanded='false'] >> nth=0" }, { hover: "[data-files-panel] [data-file-row]:not([data-dir]) >> nth=0" }, { click: "[data-files-panel] [data-file-row]:not([data-dir]) [aria-haspopup='menu'] >> nth=0" }],
-	},
-	{
-		id: "workspace-files-panel-mobile",
-		only: "mobile",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-files-panel='workspace'] [role='treeitem']",
-		needsStack: true,
-		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { click: "[aria-label='Show sidebar']" }, { click: "[data-files-panel] [role='treeitem'][aria-expanded='false'] >> nth=0" }],
-	},
-	{ id: "container-files-panel", only: "desktop", path: "/:org/w/:workspace/c/:container", waitFor: "[data-files-panel]:not([data-files-panel='workspace']) [role='treeitem']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[data-files-worktree]" }, { waitFor: "[data-files-tree='worktree'] [role='treeitem']" }] },
-	{
-		id: "container-files-panel-mobile",
-		only: "mobile",
-		path: "/:org/w/:workspace/c/:container",
-		waitFor: "[data-files-panel]:not([data-files-panel='workspace']) [role='treeitem']",
-		needsStack: true,
-		as: "alex",
-		steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[aria-label='Show sidebar']" }, { click: "[data-files-worktree]" }, { waitFor: "[data-files-tree='worktree'] [role='treeitem']" }],
-	},
-	// The "…" of the sidebar's Files section: hidden files (dotfiles, dot-folders) are left out until asked for.
-	{
-		id: "workspace-files-view-menu",
-		only: "desktop",
-		path: "/:org/w/:workspace",
-		waitFor: "[role='menu'] >> text=Show hidden files",
-		needsStack: true,
-		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { waitFor: "[data-files-panel='workspace'] [role='treeitem']" }, { click: "[data-files-panel='workspace'] [data-files-view-menu]" }],
-	},
 	// The Files view with hidden files shown, from its own "…".
 	{
 		id: "workspace-files-hidden-shown",

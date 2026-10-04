@@ -36,11 +36,13 @@ export const covers = [
 	"RunnerDeviceChange", "RunnerRow",
 	"SavePanel",
 	"SidebarClosedRow",
+	"SidebarPin",
 	"SidebarContainerRow",
 	"SidebarSectionLabel",
 	"SidebarToggle",
 	"SidebarWorkspaceRow",
 	"UserBadge",
+	"ViewTabs",
 	"WorkspaceCard",
 	"FilePeek",
 ];

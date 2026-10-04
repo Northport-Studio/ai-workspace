@@ -42,12 +42,21 @@ export class WorkspaceLayout {
 	/** Docked next to the canvas, as opposed to floating over it and hiding when the pointer leaves. */
 	leftPinned = $state(true);
 	rightPinned = $state(true);
+	/** An unpinned sidebar shown over the canvas for now (hover, its button); never saved. */
+	leftPeek = $state(false);
+	rightPeek = $state(false);
 
 	/** Width at the start of a drag; the handle reports the distance moved since then. */
 	#origin = 0;
 
 	constructor() {
 		if (typeof window === "undefined") return;
+		// The spec pane no longer sits beside the canvas, so its width is not kept any more.
+		try {
+			localStorage.removeItem("yard:spec-pane-width");
+		} catch {
+			// Storage is blocked: nothing to tidy.
+		}
 		const width = window.innerWidth;
 		const stored = read();
 		if (stored) {
@@ -101,14 +110,34 @@ export class WorkspaceLayout {
 		});
 	}
 
-	/** Pins a sidebar next to the canvas, or lets it float over it. */
+	/** Pins a sidebar next to the canvas, or lets it float over it. Pinning shows it docked; unpinning gives the canvas the room. */
 	togglePin(side: "left" | "right"): void {
-		if (side === "left") this.leftPinned = !this.leftPinned;
-		else this.rightPinned = !this.rightPinned;
+		if (side === "left") {
+			this.leftPinned = !this.leftPinned;
+			if (this.leftPinned) this.leftOpen = true;
+			this.leftPeek = false;
+		} else {
+			this.rightPinned = !this.rightPinned;
+			if (this.rightPinned) this.rightOpen = true;
+			this.rightPeek = false;
+		}
 		this.#save();
 	}
 
+	/** Whether the sidebar floats over the canvas instead of docking: unpinned, on a window wide enough to dock at all. */
+	floats(side: "left" | "right"): boolean {
+		const pinned = side === "left" ? this.leftPinned : this.rightPinned;
+		return !pinned && typeof window !== "undefined" && window.innerWidth >= OVERLAY_BELOW;
+	}
+
+	/** Shows or hides an unpinned sidebar over the canvas. */
+	peek(side: "left" | "right", on: boolean): void {
+		if (side === "left") this.leftPeek = on;
+		else this.rightPeek = on;
+	}
+
 	toggleLeft(): void {
+		if (this.floats("left")) return this.peek("left", !this.leftPeek);
 		this.leftOpen = !this.leftOpen;
 		// Two overlays do not fit on a small window.
 		if (this.leftOpen && window.innerWidth < OVERLAY_BELOW) this.rightOpen = false;
@@ -116,10 +145,11 @@ export class WorkspaceLayout {
 	}
 
 	toggleRight(): void {
-		this.setRightOpen(!this.rightOpen);
+		this.setRightOpen(this.floats("right") ? !this.rightPeek : !this.rightOpen);
 	}
 
 	setRightOpen(open: boolean): void {
+		if (this.floats("right")) return this.peek("right", open);
 		this.rightOpen = open;
 		if (open && window.innerWidth < OVERLAY_BELOW) this.leftOpen = false;
 		this.#save();

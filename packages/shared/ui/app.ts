@@ -43,6 +43,8 @@ export { default as SidebarClosedRow } from "./app/SidebarClosedRow.svelte";
 export { default as SidebarContainerRow, containerStatusInfo, type ContainerAgentState, type ContainerStatus, type ContainerStatusInfo } from "./app/SidebarContainerRow.svelte";
 export { default as SidebarSectionLabel } from "./app/SidebarSectionLabel.svelte";
 export { default as SidebarToggle } from "./app/SidebarToggle.svelte";
+export { default as SidebarPin } from "./app/SidebarPin.svelte";
 export { default as SidebarWorkspaceRow } from "./app/SidebarWorkspaceRow.svelte";
 export { default as UserBadge } from "./app/UserBadge.svelte";
 export { default as WorkspaceCard } from "./app/WorkspaceCard.svelte";
+export { default as ViewTabs, type ViewTab } from "./app/ViewTabs.svelte";

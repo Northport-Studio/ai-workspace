@@ -32,6 +32,8 @@
 	import ArchivedWorkspace from "#lib/archived/ArchivedWorkspace.svelte";
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
+	import { AutoHide } from "#lib/workspace/auto-hide.ts";
+	import { projectTabs, projectViewOf, viewSwitch, workspaceTabs } from "#lib/workspace/views.svelte.ts";
 
 	let { children } = $props();
 
@@ -109,8 +111,33 @@
 	const layout = $derived(session?.layout ?? null);
 	// While the workspace is being set up there is nothing to list or chat with: the setup message stands alone.
 	const settingUp = $derived(workspace?.status === "provisioning");
-	const leftOpen = $derived(!settingUp && !!layout?.leftOpen);
-	const rightOpen = $derived(!settingUp && !!layout?.rightOpen);
+	// An unpinned sidebar floats over the canvas: it shows while peeked at (its edge, its button) and hides itself again.
+	// A small window lays every sidebar over the canvas anyway, so there pinning does not apply.
+	const leftFloats = $derived(!overlay.current && !!layout && !layout.leftPinned);
+	const rightFloats = $derived(!overlay.current && !!layout && !layout.rightPinned);
+	const leftOpen = $derived(!settingUp && !!layout && (leftFloats ? layout.leftPeek : layout.leftOpen));
+	const rightOpen = $derived(!settingUp && !!layout && (rightFloats ? layout.rightPeek : layout.rightOpen));
+	const leftHide = new AutoHide(
+		() => session?.layout?.peek("left", true),
+		() => session?.layout?.peek("left", false),
+	);
+	const rightHide = new AutoHide(
+		() => session?.layout?.peek("right", true),
+		() => session?.layout?.peek("right", false),
+	);
+	onDestroy(() => {
+		leftHide.dispose();
+		rightHide.dispose();
+	});
+
+	// The view tabs of the page on screen (Canvas · Spec · Files · Git), for the keys 1–4.
+	const viewBase = $derived(`/${orgSlug}/w/${slug}`);
+	const containerSlug = $derived(page.params.container);
+	$effect(() => {
+		viewSwitch.tabs = containerSlug ? projectTabs(viewBase, containerSlug) : workspaceTabs(viewBase);
+	});
+	// Untracked: registering reads the table of keys it changes.
+	$effect(() => untrack(() => viewSwitch.bindKeys()));
 	// A terminal is a shell in the workspace: viewers do not get one.
 	const canTerminal = $derived(!!workspace && workspace.role !== "viewer" && workspace.status === "ready");
 	const panel = $derived(!layout || !workspace || workspace.status !== "ready" ? null : layout.panel === "terminal" && !canTerminal ? null : layout.panel);
@@ -120,7 +147,8 @@
 	// corner of their top row free (`--edge-left` / `--edge-right`), so the button never lies over a control.
 	const EDGE = 36;
 	/** The canvas has its controls 14px down; the other views start with a toolbar row. */
-	const edgeTop = $derived(session?.view === "canvas" ? 17 : 11);
+	const onCanvas = $derived(containerSlug ? projectViewOf(page.url.searchParams) === "canvas" : session?.view === "canvas");
+	const edgeTop = $derived(onCanvas ? 17 : 11);
 	/** What the agent of the chat that would open is doing, shown on "Show chat". */
 	const chatActivity = $derived.by(() => {
 		if (!session) return null;
@@ -265,15 +293,29 @@
 
 			<div class="relative flex min-h-0 flex-1">
 				{#if leftOpen}
-					<div class={["flex min-h-0 flex-none", overlay.current && "absolute inset-y-0 left-0 z-30 shadow-popover"]}>
-						<ContainersSidebar {session} width={sideWidth(layout.leftWidth)} onworkspace={() => goto(`/${orgSlug}/w/${workspace.slug}`)} onhide={() => layout.toggleLeft()} />
+					<div
+						class={["flex min-h-0 flex-none", (overlay.current || leftFloats) && "absolute inset-y-0 left-0 z-30 shadow-popover"]}
+						role="presentation"
+						data-sidebar-frame="left"
+						data-floating={leftFloats ? "true" : undefined}
+						onpointerenter={leftFloats ? (event) => leftHide.enter(event) : undefined}
+						onpointerleave={leftFloats ? (event) => leftHide.leave(event) : undefined}
+					>
+						<ContainersSidebar {session} width={sideWidth(layout.leftWidth)} pinned={!leftFloats} onpin={overlay.current ? undefined : () => layout.togglePin("left")} onworkspace={() => goto(`/${orgSlug}/w/${workspace.slug}`)} onhide={() => layout.toggleLeft()} />
 						<ResizeHandle direction="horizontal" side="right" label="Resize sidebar" ondragstart={() => layout.startResize("left")} ondrag={(delta) => layout.resize("left", delta)} ondragend={() => layout.endResize()} />
 					</div>
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
-					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--edge-left:{leftOpen || settingUp ? 0 : EDGE}px;--edge-right:{rightOpen || settingUp ? 0 : EDGE}px" data-content>
+					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--edge-left:{(leftOpen && !leftFloats) || settingUp ? 0 : EDGE}px;--edge-right:{(rightOpen && !rightFloats) || settingUp ? 0 : EDGE}px" data-content>
 						<!-- Before the view in the document, so the keyboard reaches them first; drawn above its top row. -->
+						<!-- An unpinned sidebar comes up when the pointer rests on its edge of the content. -->
+						{#if !settingUp && leftFloats && !leftOpen}
+							<div class="absolute inset-y-0 left-0 z-10 w-[6px]" aria-hidden="true" data-sidebar-edge="left" onpointerenter={() => leftHide.edgeEnter()} onpointerleave={() => leftHide.edgeLeave()}></div>
+						{/if}
+						{#if !settingUp && rightFloats && !rightOpen}
+							<div class="absolute inset-y-0 right-0 z-10 w-[6px]" aria-hidden="true" data-sidebar-edge="right" onpointerenter={() => rightHide.edgeEnter()} onpointerleave={() => rightHide.edgeLeave()}></div>
+						{/if}
 						{#if !settingUp && !leftOpen}
 							<div class="absolute left-[10px] z-20" style="top:{edgeTop}px"><SidebarToggle side="left" label="Show sidebar" open={false} floating count={projectCount} countLabel={`${projectCount} open ${projectCount === 1 ? "project" : "projects"}`} activity={projectActivity} onclick={() => layout.toggleLeft()} /></div>
 						{/if}
@@ -308,9 +350,16 @@
 				</div>
 
 				{#if rightOpen}
-					<div class={["flex min-h-0 flex-none", overlay.current && "absolute inset-y-0 right-0 z-30 shadow-popover"]}>
+					<div
+						class={["flex min-h-0 flex-none", (overlay.current || rightFloats) && "absolute inset-y-0 right-0 z-30 shadow-popover"]}
+						role="presentation"
+						data-sidebar-frame="right"
+						data-floating={rightFloats ? "true" : undefined}
+						onpointerenter={rightFloats ? (event) => rightHide.enter(event) : undefined}
+						onpointerleave={rightFloats ? (event) => rightHide.leave(event) : undefined}
+					>
 						<ResizeHandle direction="horizontal" side="left" label="Resize chat" ondragstart={() => layout.startResize("right")} ondrag={(delta) => layout.resize("right", delta)} ondragend={() => layout.endResize()} />
-						<ChatSidebar {session} width={sideWidth(layout.rightWidth)} onhide={() => layout.setRightOpen(false)} />
+						<ChatSidebar {session} width={sideWidth(layout.rightWidth)} pinned={!rightFloats} onpin={overlay.current ? undefined : () => layout.togglePin("right")} onhide={() => layout.setRightOpen(false)} />
 					</div>
 				{/if}
 			</div>

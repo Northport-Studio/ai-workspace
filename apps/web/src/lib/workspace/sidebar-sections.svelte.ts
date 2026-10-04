@@ -1,12 +1,12 @@
 /**
- * The sections of the left sidebar (Projects, Closed, Files): which share of
+ * The sections of the left sidebar (Projects, Closed): which share of
  * the height each open one takes. Their headers are always on screen; an open
  * section scrolls its own rows. Remembered on this browser.
  */
 const KEY = "yard:sidebar-sections";
 
-export type SectionId = "projects" | "closed" | "files";
-const SECTIONS: readonly SectionId[] = ["projects", "closed", "files"];
+export type SectionId = "projects" | "closed";
+const SECTIONS: readonly SectionId[] = ["projects", "closed"];
 
 /** An open section never gets shorter than its header and a couple of rows. */
 export const SECTION_MIN = 84;
@@ -28,7 +28,7 @@ function read(): Partial<Stored> | null {
 export class SidebarSections {
 	projectsOpen = $state(true);
 	/** Shares of the height left to the open sections: the pixels each had when last dragged. */
-	sizes = $state<Record<SectionId, number>>({ projects: 300, closed: 160, files: 300 });
+	sizes = $state<Record<SectionId, number>>({ projects: 300, closed: 160 });
 
 	/** The two sections a drag moves the line between, and their heights when it started. */
 	#drag: { above: SectionId; below: SectionId; aboveSize: number; belowSize: number } | null = null;

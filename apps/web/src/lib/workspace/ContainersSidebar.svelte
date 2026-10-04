@@ -3,10 +3,8 @@
 	 * The left sidebar: the workspace canvas row, one row per project with its stage and what its agent is doing,
 	 * and, folded away under them, the projects that were closed (each can be reopened, or deleted for good).
 	 */
-	import { Menu, MenuDivider, MenuItem, ResizeHandle, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
+	import { Menu, MenuDivider, MenuItem, ResizeHandle, SidebarClosedRow, SidebarContainerRow, SidebarPin, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
 	import { activityLine, containerProgress, type ContainerDto } from "#lib/state/containers.svelte.ts";
-	import FilesPanel from "#lib/files/FilesPanel.svelte";
-	import { filesPanel } from "#lib/files/panel.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SECTION_MIN, sidebarSections as sections, type SectionId } from "./sidebar-sections.svelte.ts";
@@ -20,9 +18,13 @@
 		onworkspace: () => void;
 		/** The button at the top was pressed: the sidebar goes away. */
 		onhide: () => void;
+		/** Docked beside the canvas (true) or floating over it. */
+		pinned?: boolean;
+		/** The pin beside the hide button was pressed. Left out where sidebars always float (small windows). */
+		onpin?: () => void;
 	}
 
-	let { session, width, onworkspace, onhide }: Props = $props();
+	let { session, width, onworkspace, onhide, pinned = true, onpin }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containers);
@@ -43,14 +45,15 @@
 	}
 
 	// ── Sections ────────────────────────────────────────────────────────
-	const ORDER: readonly SectionId[] = ["projects", "closed", "files"];
-	const LABELS: Record<SectionId, string> = { projects: "Projects", closed: "Closed", files: "Files" };
+	// The files are a tab of the canvas area (Files), not a section here.
+	const ORDER: readonly SectionId[] = ["projects", "closed"];
+	const LABELS: Record<SectionId, string> = { projects: "Projects", closed: "Closed" };
 	/** The rows of an open section: they scroll, with the bar on the sidebar's edge. */
 	const BODY = "-mx-[10px] flex min-h-0 flex-1 flex-col gap-[6px] overflow-y-auto overflow-x-hidden px-[10px] pb-[10px]";
 	const panes = $state<Partial<Record<SectionId, HTMLElement>>>({});
 
 	function isOpen(id: SectionId): boolean {
-		return id === "projects" ? sections.projectsOpen : id === "closed" ? closed.length > 0 && closedOpen : filesPanel.open;
+		return id === "projects" ? sections.projectsOpen : closed.length > 0 && closedOpen;
 	}
 
 	/** The nearest open section over this one: the one a drag of the line between them takes height from. */
@@ -117,7 +120,8 @@
 	<!-- The button is where "Show sidebar" appears once this is hidden, so one spot toggles it. -->
 	<div class="flex flex-none items-center gap-[8px] pb-[2px]">
 		<SidebarToggle side="left" label="Hide sidebar" open onclick={onhide} />
-		<span class="truncate font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">WORKSPACE</span>
+		<span class="min-w-0 flex-1 truncate font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">WORKSPACE</span>
+		{#if onpin}<SidebarPin side="left" {pinned} onclick={onpin} />{/if}
 	</div>
 	<div class="flex flex-none flex-col" data-workspace-row><SidebarWorkspaceRow name={workspace.name} blockCount={session.blockCount} active={session.view === "canvas"} onselect={onworkspace} /></div>
 
@@ -200,12 +204,6 @@
 				{/if}
 			</div>
 		{/if}
-
-		<!-- The files of the canvas on screen (files brief): the workspace home, or the open project's directory. -->
-		<div class="flex min-w-0 flex-col" style={sectionStyle("files")} data-sidebar-section="files" data-open={filesPanel.open ? "true" : "false"} bind:this={panes.files}>
-			{@render divider("files")}
-			<FilesPanel {session} />
-		</div>
 	</div>
 </aside>
 
