@@ -24,6 +24,9 @@ export interface TurnDeps {
 /** CLIs refresh their tokens as they start; a look every couple of seconds catches that long before the turn ends. */
 const CREDENTIALS_CHECK_MS = 2_000;
 
+/** Exit 137 is SIGKILL: nearly always the box hitting its memory limit, or the box being stopped under the agent. */
+const KILLED_MESSAGE = "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit.";
+
 interface Waiting {
 	start(): void;
 	position(): void;
@@ -180,7 +183,8 @@ export class TurnRunner {
 				await returnCredentials();
 
 				if (code !== 0 && !cancelled && !reportedError) {
-					const message = stderrTail.trim().split("\n").slice(-3).join(" ").slice(0, 400) || `The agent exited with code ${code}.`;
+					const fallback = code === 137 ? KILLED_MESSAGE : `The agent exited with code ${code}.`;
+					const message = stderrTail.trim().split("\n").slice(-3).join(" ").slice(0, 400) || fallback;
 					emit({ type: "error", message, auth: adapter.isAuthError(stderrTail) });
 				}
 				done(cancelled ? 130 : code);

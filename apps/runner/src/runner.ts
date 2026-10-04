@@ -113,7 +113,9 @@ export class Runner {
 		this.sync = new SyncEngine({
 			stateDir: dirs.state,
 			held: (workspaceId) => !!this.recovery.get().held[workspaceId],
-			homeMissing: (workspaceId) => this.api.emit("workspace.homeMissing", { workspaceId }),
+			homeMissing: (workspaceId) => {
+				if (this.homeExpected(workspaceId)) this.api.emit("workspace.homeMissing", { workspaceId });
+			},
 			sign: (workspaceId, items) => this.api.call("storage.sign", { workspaceId, items }),
 			bundle: async (account) => {
 				const spec = await this.boxes.ensure(this.boxes.spec(account, null));
@@ -162,7 +164,7 @@ export class Runner {
 			touched: (account) => this.sync.schedule(account),
 			// Only the workspace's own home: a project directory vanishing is a different problem.
 			rootGone: (ref) => {
-				if (!ref.container) this.api.emit("workspace.homeMissing", { workspaceId: ref.workspaceId });
+				if (!ref.container && this.homeExpected(ref.workspaceId)) this.api.emit("workspace.homeMissing", { workspaceId: ref.workspaceId });
 			},
 			conflict: (ref, account, input) =>
 				void this.conflicts
@@ -270,6 +272,12 @@ export class Runner {
 	/** Agent turns running now, by `<workspace>:<container slug>`: who else changed a file on disk. */
 	private readonly turnsIn = new Map<string, number>();
 
+	/** Cancel functions of agent turns running now, by `<workspace>:<container slug>`. */
+	private readonly turnCancels = new Map<string, Set<() => void>>();
+
+	/** Workspaces being archived or removed right now: their homes are going away on purpose. */
+	private readonly leaving = new Set<string>();
+
 	/** Who changed a file on disk in this workspace or project, as well as can be told: its agent when a turn is running. */
 	diskActor(workspaceId: string, container: string | null): ConflictActor {
 		const busy = (this.turnsIn.get(`${workspaceId}:${container ?? ""}`) ?? 0) > 0;
@@ -281,8 +289,23 @@ export class Runner {
 		return this.boxes.ensure(this.boxes.spec(this.account(ref.workspaceId), ref.container));
 	}
 
-	/** Stops and removes every box of a workspace. */
+	/** True when a workspace's home should be there: mapped here and not being archived or removed. */
+	private homeExpected(workspaceId: string): boolean {
+		return !this.leaving.has(workspaceId) && !!this.accounts.lookup(workspaceId);
+	}
+
+	/** Cancels running agent turns (all of a workspace, or one container's) and waits a moment for them to end as cancelled. */
+	private async stopTurns(workspaceId: string, container?: string | null): Promise<void> {
+		const keys = [...this.turnCancels.keys()].filter((k) => (container === undefined ? k.startsWith(`${workspaceId}:`) : k === `${workspaceId}:${container ?? ""}`));
+		for (const k of keys) for (const cancel of this.turnCancels.get(k) ?? []) cancel();
+		// cancel() sends SIGTERM, then SIGKILL after 2s; give it that long plus a margin.
+		const deadline = Date.now() + 4_000;
+		while (keys.some((k) => (this.turnsIn.get(k) ?? 0) > 0) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+	}
+
+	/** Stops and removes every box of a workspace. Agents at work there are cancelled first, so their turns end as stopped rather than killed. */
 	private async removeBoxes(workspaceId: string): Promise<void> {
+		await this.stopTurns(workspaceId);
 		for (const id of await this.driver.list()) {
 			if (id === `ws-${workspaceId}` || id.startsWith(`ctr-${workspaceId}-`)) await this.boxes.remove(id).catch((err) => log.warn("box_remove_failed", { id, error: String(err) }));
 		}
@@ -618,25 +641,37 @@ export class Runner {
 		});
 		r.method("workspace.archive", async (p) => {
 			const account = this.account(p.workspaceId);
-			await this.docs.closeWorkspace(p.workspaceId);
-			// One last upload so the bucket holds the final state; a failure must not block archiving.
-			if (!p.moved) await this.sync.sync(account).catch((err) => log.warn("archive_sync_failed", { workspaceId: p.workspaceId, error: String(err) }));
-			this.sync.forget(p.workspaceId);
-			await this.removeBoxes(p.workspaceId);
-			await this.accounts.removeWorkspace(p.workspaceId);
-			const target = join(paths(this.config).archive, `${account.user}-${Date.now()}`);
-			if (existsSync(account.home)) renameSync(account.home, target);
-			return { ok: true as const };
+			this.leaving.add(p.workspaceId);
+			try {
+				await this.docs.closeWorkspace(p.workspaceId);
+				// One last upload so the bucket holds the final state; a failure must not block archiving.
+				if (!p.moved) await this.sync.sync(account).catch((err) => log.warn("archive_sync_failed", { workspaceId: p.workspaceId, error: String(err) }));
+				this.sync.forget(p.workspaceId);
+				await this.removeBoxes(p.workspaceId);
+				await this.accounts.removeWorkspace(p.workspaceId);
+				// Anything reopened while the upload ran is written out too, so the archived copy is the latest.
+				await this.docs.closeWorkspace(p.workspaceId);
+				const target = join(paths(this.config).archive, `${account.user}-${Date.now()}`);
+				if (existsSync(account.home)) renameSync(account.home, target);
+				return { ok: true as const };
+			} finally {
+				this.leaving.delete(p.workspaceId);
+			}
 		});
 		r.method("workspace.remove", async (p) => {
 			const account = this.accounts.lookup(p.workspaceId);
 			if (!account) return { ok: true as const };
-			await this.docs.closeWorkspace(p.workspaceId);
-			this.sync.forget(p.workspaceId);
-			await this.removeBoxes(p.workspaceId);
-			await this.accounts.removeWorkspace(p.workspaceId);
-			rmSync(account.home, { recursive: true, force: true });
-			return { ok: true as const };
+			this.leaving.add(p.workspaceId);
+			try {
+				await this.docs.closeWorkspace(p.workspaceId);
+				this.sync.forget(p.workspaceId);
+				await this.removeBoxes(p.workspaceId);
+				await this.accounts.removeWorkspace(p.workspaceId);
+				rmSync(account.home, { recursive: true, force: true });
+				return { ok: true as const };
+			} finally {
+				this.leaving.delete(p.workspaceId);
+			}
 		});
 
 		r.method("repo.ensure", async (p) => {
@@ -765,6 +800,7 @@ export class Runner {
 		r.method("container.remove", async (p) => {
 			const account = this.account(p.workspaceId);
 			await this.sync.sync(account).catch(() => {});
+			await this.stopTurns(p.workspaceId, p.slug);
 			await removeContainer(this.containerDeps(), account, p);
 			return { ok: true as const };
 		});
@@ -810,26 +846,33 @@ export class Runner {
 			const ref = { workspaceId: p.workspaceId, container };
 			const turnKey = `${p.workspaceId}:${container ?? ""}`;
 			this.turnsIn.set(turnKey, (this.turnsIn.get(turnKey) ?? 0) + 1);
+			const cancels = this.turnCancels.get(turnKey) ?? new Set<() => void>();
+			this.turnCancels.set(turnKey, cancels);
+			const stop = () => cancel();
+			cancels.add(stop);
 			let counted = true;
 			const uncount = () => {
 				if (!counted) return;
 				counted = false;
 				this.turnsIn.set(turnKey, Math.max(0, (this.turnsIn.get(turnKey) ?? 1) - 1));
+				cancels.delete(stop);
+				if (!cancels.size && this.turnCancels.get(turnKey) === cancels) this.turnCancels.delete(turnKey);
 			};
 			const cancel = this.turns.run(spec, spec.workdir, p, (event) => {
 				stream.write(event);
 				if (event.type !== "done") return;
 				release();
+				// A home being archived or removed is left alone: reopening its canvas now would report it missing.
+				const gone = !this.homeExpected(p.workspaceId);
 				// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
-				void this.docs
-					.rescan(ref)
-					.catch(() => {})
-					.then(() => {
-						uncount();
+				void (gone ? Promise.resolve() : this.docs.rescan(ref).catch(() => {})).then(() => {
+					uncount();
+					if (!gone) {
 						this.api.emit("git.changed", { workspaceId: p.workspaceId, container, repo: null });
 						this.sync.schedule(account);
-						stream.end(event.code);
-					});
+					}
+					stream.end(event.code);
+				});
 			});
 			stream.onData((chunk) => {
 				if ((chunk as { type?: string }).type === "cancel") cancel();
