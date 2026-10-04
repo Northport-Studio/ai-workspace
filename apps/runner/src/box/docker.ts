@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { HostExec } from "../exec.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
+import { RpcError } from "../rpc.ts";
 import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
 
 export const containerName = (id: string) => `yard-${id}`;
@@ -36,7 +37,8 @@ export function toBoxPath(spec: Pick<BoxSpec, "user" | "home">, hostPath: string
 /** The settings a box is created with and keeps for life: when they change, a stopped box is replaced instead of started again. */
 export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay">) => [spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? ""].join("/");
 
-export function buildRunArgs(spec: BoxSpec, image: string): string[] {
+/** `owner` is the data directory's instance id (`data-dir-owner.ts`), so runners sharing one Docker host never take each other's boxes. */
+export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): string[] {
 	const args = [
 		"run",
 		"-d",
@@ -61,6 +63,7 @@ export function buildRunArgs(spec: BoxSpec, image: string): string[] {
 		`yard.layout=${BOX_LAYOUT}`,
 		"--label",
 		`yard.shape=${boxShape(spec)}`,
+		...(owner ? ["--label", `yard.runner=${owner}`] : []),
 		"-e",
 		`HOME=${boxHome(spec)}`,
 		"-e",
@@ -112,7 +115,21 @@ export class DockerDriver implements BoxDriver {
 	constructor(
 		private readonly image: string,
 		private readonly exec0: HostExec,
+		/** This data directory's instance id; boxes labelled with another are another runner's and never touched. */
+		private readonly owner?: string,
 	) {}
+
+	/** Whether a box's `yard.runner` label names another runner. A box without one (made before the label) counts as ours. */
+	private foreign(label: string | undefined): boolean {
+		const value = (label ?? "").trim();
+		return !!this.owner && value !== "" && value !== "<no value>" && value !== this.owner;
+	}
+
+	/** The `yard.runner` label of a box, or null when there is no such box. */
+	private async ownerOf(id: string): Promise<string | null> {
+		const res = await this.exec0(["docker", "inspect", "-f", '{{index .Config.Labels "yard.runner"}}', containerName(id)]);
+		return res.code === 0 ? res.stdout.trim() : null;
+	}
 
 	runPath(): string {
 		return "/run/yard";
@@ -144,9 +161,11 @@ export class DockerDriver implements BoxDriver {
 		// `$HOME` inside the box. Made through the jail (the home belongs to the workspace user, who could have put a
 		// link where it goes) and given to that user, or Docker would create it as root.
 		ensureDir(spec.home, USER_HOME_DIR, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
-		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}|{{.Image}}', containerName(spec.id)]);
+		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}|{{.Image}}|{{index .Config.Labels "yard.runner"}}', containerName(spec.id)]);
 		if (state.code === 0) {
-			const [running, layout, shape, image] = state.stdout.trim().split("|");
+			const [running, layout, shape, image, owner] = state.stdout.trim().split("|");
+			// Another runner on this Docker host has a box by this name: it is that runner's, with that runner's files mounted.
+			if (this.foreign(owner)) throw new RpcError("box_owned_elsewhere", "Another runner on this machine has a box for this workspace. Two runners must not serve the same workspace.");
 			if (layout === BOX_LAYOUT) {
 				// A running box keeps what it was started with until it stops; changed limits and a rebuilt image apply from its next start.
 				if (running === "true") return;
@@ -158,7 +177,7 @@ export class DockerDriver implements BoxDriver {
 			// Left over from an older runner, made with other settings or from an older image, or it will not start: make a new one. Nothing is lost, the files live in the mounted home.
 			await this.exec0(["docker", "rm", "-f", containerName(spec.id)]);
 		}
-		const run = await this.exec0(["docker", ...buildRunArgs(spec, this.image)]);
+		const run = await this.exec0(["docker", ...buildRunArgs(spec, this.image, this.owner)]);
 		if (run.code !== 0) throw new Error(`could not start box ${spec.id}: ${run.stderr.trim()}`);
 	}
 
@@ -191,15 +210,26 @@ export class DockerDriver implements BoxDriver {
 	}
 
 	async stop(id: string): Promise<void> {
+		if (this.owner && this.foreign((await this.ownerOf(id)) ?? "")) return;
 		await this.exec0(["docker", "stop", "-t", "5", containerName(id)]);
 	}
 
 	async remove(id: string): Promise<void> {
+		if (this.owner && this.foreign((await this.ownerOf(id)) ?? "")) return;
 		await this.exec0(["docker", "rm", "-f", containerName(id)]);
 	}
 
+	/** This runner's boxes: one labelled with another runner's instance id is left out. */
 	async list(): Promise<string[]> {
-		const res = await this.exec0(["docker", "ps", "-a", "--filter", "label=yard.box", "--format", '{{.Label "yard.box"}}']);
-		return res.code === 0 ? res.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : [];
+		const res = await this.exec0(["docker", "ps", "-a", "--filter", "label=yard.box", "--format", '{{.Label "yard.box"}}|{{.Label "yard.runner"}}']);
+		if (res.code !== 0) return [];
+		return res.stdout
+			.split("\n")
+			.map((l) => l.trim())
+			.filter(Boolean)
+			.flatMap((line) => {
+				const [id, owner] = line.split("|");
+				return id && !this.foreign(owner) ? [id] : [];
+			});
 	}
 }

@@ -7,6 +7,9 @@ import type { AppDeps } from "../deps.ts";
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
+/** How the error of a workspace its runner does not know starts; such a workspace turns ready again once the runner has it back. */
+const MISSING_ON_RUNNER = "This workspace's files are not on runner";
+
 type RunnerRow = typeof runner.$inferSelect;
 
 const RESERVED = new Set(["settings", "runners", "new"]);
@@ -264,6 +267,7 @@ export class Workspaces {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			console.error(JSON.stringify({ tag: "workspace_move_failed", workspaceId: row.id, from: sourceId, to: target.id, error: message }));
+			// The target's partial copy goes to that runner's archive directory (workspace.remove never deletes on the spot).
 			await links.call(target.id, "workspace.remove", { workspaceId: row.id }).catch(() => {});
 			// Still on its old runner, untouched.
 			const updated = await this.set(row.id, { status: "ready", error: `Moving to ${target.name} did not work: ${message}`.slice(0, 300) });
@@ -288,6 +292,15 @@ export class Workspaces {
 				// Still being moved here by a copy in flight: that is not stale.
 				if (row.runnerId === runnerId || row.status === "provisioning") continue;
 				if (row.runnerId === null && row.status !== "archived") continue;
+				// Let go of this copy only when the runner the workspace is placed on holds a healthy one: a runner that
+				// lost its mapping (a data directory changed or shared by mistake) would otherwise leave no copy anywhere.
+				if (row.runnerId !== null) {
+					const owner = await links.call(row.runnerId, "workspace.status", { workspaceId: row.id }).catch(() => null);
+					if (!owner?.provisioned || owner.homeMissing) {
+						console.warn(JSON.stringify({ tag: "workspace_release_deferred", workspaceId: row.id, holder: runnerId, owner: row.runnerId, note: "the runner it is placed on has no healthy copy; this one is kept" }));
+						continue;
+					}
+				}
 				await links.call(runnerId, "workspace.archive", { workspaceId: row.id, moved: true }, { timeoutMs: 10 * 60_000 }).catch((err) => {
 					console.error(JSON.stringify({ tag: "workspace_release_failed", workspaceId: row.id, runnerId, error: String(err instanceof Error ? err.message : err) }));
 				});
@@ -515,7 +528,7 @@ export class Workspaces {
 
 		links.onStatus(async (runnerId, online) => {
 			const [r] = await db.select({ orgId: runner.orgId, scope: runner.scope, ownerId: runner.ownerId }).from(runner).where(eq(runner.id, runnerId));
-			const hosted = await db.select({ id: workspace.id, orgId: workspace.orgId, status: workspace.status }).from(workspace).where(eq(workspace.runnerId, runnerId));
+			const hosted = await db.select({ id: workspace.id, orgId: workspace.orgId, status: workspace.status, error: workspace.error }).from(workspace).where(eq(workspace.runnerId, runnerId));
 			const orgs = new Set(hosted.map((w) => w.orgId));
 			if (r?.orgId) orgs.add(r.orgId);
 			// A personal runner shows in every organization its owner is in.
@@ -532,9 +545,25 @@ export class Workspaces {
 			// A home that vanished while the runner was away (or before it noticed) is brought back.
 			for (const w of hosted.filter((h) => h.status === "ready")) {
 				const status = await links.call(runnerId, "workspace.status", { workspaceId: w.id }).catch(() => null);
+				if (status && !status.provisioned) {
+					// The runner does not know this workspace at all: its data directory was changed or reset. Nothing is
+					// provisioned again by itself (that would put an empty workspace over files that may still be on the machine).
+					const [r] = await db.select({ name: runner.name }).from(runner).where(eq(runner.id, runnerId));
+					console.error(JSON.stringify({ tag: "workspace_missing_on_runner", workspaceId: w.id, runnerId, note: "the runner has no account for this workspace; see docs/runner.md → Recovering a workspace" }));
+					const updated = await this.set(w.id, { status: "error", error: `${MISSING_ON_RUNNER} ${r?.name ?? runnerId}. Its data directory may have changed; see Runners → Recovering a workspace.` });
+					if (updated) this.announce(updated);
+					continue;
+				}
 				if (!status?.homeMissing) continue;
 				const [row] = await db.select().from(workspace).where(eq(workspace.id, w.id));
 				if (row) void this.recoverHome(row);
+			}
+			// Marked missing earlier and found again (the data directory was put back): ready again.
+			for (const w of hosted.filter((h) => h.status === "error" && h.error?.startsWith(MISSING_ON_RUNNER))) {
+				const status = await links.call(runnerId, "workspace.status", { workspaceId: w.id }).catch(() => null);
+				if (!status?.provisioned || status.homeMissing) continue;
+				const updated = await this.set(w.id, { status: "ready", error: null });
+				if (updated) this.announce(updated);
 			}
 			// Workspaces whose provisioning was cut short by a disconnect get another go.
 			for (const w of hosted.filter((h) => h.status === "provisioning")) {

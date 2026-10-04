@@ -11,6 +11,7 @@ import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { hosterCommand } from "./cli/hoster.ts";
 import { DEFAULT_API_URL } from "./cli/util.ts";
+import { readOwner, releaseOwner } from "./data-dir-owner.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, redact } from "./log.ts";
@@ -56,6 +57,7 @@ Usage:
   yard runner direct off                          Stop serving browsers directly
   yard runner doctor                              Check this machine can host workspaces
   yard runner status                              Show the saved configuration
+  yard runner adopt-data-dir --yes                Let the next runner to connect claim this data directory (it belonged to another runner)
   yard update [--check] [--force]                 Install the newest build (from the API this machine is enrolled with, else api.useyard.app)
                                                   --force installs it again when this is already the newest
   yard version
@@ -774,7 +776,7 @@ function directCommand(config: RunnerConfig): number {
 }
 
 /** Commands that belong to `yard runner`. Given on their own they still work: that is how `yard-runner` was used. */
-const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status", "direct"]);
+const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status", "direct", "adopt-data-dir"]);
 
 async function main(): Promise<number> {
 	const top = process.argv[2];
@@ -856,6 +858,28 @@ async function main(): Promise<number> {
 				),
 			);
 			if (available) say(updateNotice(available));
+			return 0;
+		}
+		case "adopt-data-dir": {
+			const config = loadConfig();
+			const owner = readOwner(config.dataDir);
+			if (!owner?.runnerId) {
+				say(`${config.dataDir} is not claimed by any runner yet; the next one to connect claims it.`);
+				return 0;
+			}
+			const holder = runningInstance(config.dataDir);
+			if (holder !== null) {
+				fail(`a runner is running from ${config.dataDir} (pid ${holder}); stop it first.`);
+				return 1;
+			}
+			if (!has("yes")) {
+				say(`${config.dataDir} belongs to runner ${owner.runnerId} (claimed ${owner.claimedAt ?? "earlier"} on ${owner.host || "another host"}).`);
+				say("The next runner to connect from it would take over every workspace in it. Only do this when that runner is gone for good.");
+				say("Run again with --yes to go ahead.");
+				return 1;
+			}
+			releaseOwner(config.dataDir);
+			say(`Released ${config.dataDir}: the next runner to connect claims it.`);
 			return 0;
 		}
 		case "setup":

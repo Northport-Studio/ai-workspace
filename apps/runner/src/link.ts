@@ -56,6 +56,11 @@ export interface LinkOptions {
 	device?: () => Promise<DeviceIdentity>;
 	/** The API holds this runner until an admin approves its new machine. */
 	onPending?: () => void;
+	/**
+	 * Asked with the runner id of every welcome, before a single request is served: null when this runner may serve
+	 * from its data directory, else why not (the link then stops for good, as for a rejected token).
+	 */
+	verifyOwner?: (runnerId: string) => string | null;
 	/** Overrides for tests. */
 	backoffMinMs?: number;
 	pingEveryMs?: number;
@@ -138,6 +143,8 @@ export class Link implements ApiChannel {
 	}
 
 	private fatal: string | null = null;
+	/** Requests that came before the welcome on this connection. */
+	private early: [string, string, unknown][] = [];
 
 	private wsUrl(): string {
 		return `${this.options.apiUrl.replace(/^http/, "ws").replace(/\/$/, "")}/ws/runner`;
@@ -267,6 +274,7 @@ export class Link implements ApiChannel {
 		this.watchdog = null;
 		this.runnerId = null;
 		this.pendingApproval = false;
+		this.early = [];
 		for (const [, p] of this.pending) {
 			clearTimeout(p.timer);
 			p.reject(new RpcError("link_closed", "the link to the API closed"));
@@ -294,7 +302,18 @@ export class Link implements ApiChannel {
 				this.pendingApproval = true;
 				this.options.onPending?.();
 				return;
-			case "welcome":
+			case "welcome": {
+				const refused = this.options.verifyOwner?.(message.runnerId) ?? null;
+				if (refused) {
+					// Nothing here is served: answering `workspace.list` would let the API archive workspaces that are not this runner's.
+					this.fatal = refused;
+					log.error("data_dir_owned_by_other_runner", { runnerId: message.runnerId, note: refused });
+					this.stopped = true;
+					this.ws?.close(1000, "data directory owned by another runner");
+					this.teardown();
+					this.options.onFatal?.(refused);
+					return;
+				}
 				this.pendingApproval = false;
 				this.directKeys = message.directKeys ?? [];
 				this.webOrigins = message.webOrigins ?? [];
@@ -302,7 +321,9 @@ export class Link implements ApiChannel {
 				this.backoff = this.options.backoffMinMs ?? BACKOFF_MIN_MS;
 				log.info("link_connected", { runnerId: message.runnerId });
 				this.options.onConnected?.(message.runnerId);
+				for (const [id, method, params] of this.early.splice(0)) void this.handleRequest(id, method, params);
 				return;
+			}
 			case "ping": {
 				let host: HostStats | undefined;
 				try {
@@ -316,6 +337,11 @@ export class Link implements ApiChannel {
 			case "pong":
 				return;
 			case "rpc.req":
+				// The API may ask before its welcome arrives: held until the data directory check that comes with the welcome passes.
+				if (this.runnerId === null) {
+					this.early.push([message.id, message.method, message.params]);
+					return;
+				}
 				return this.handleRequest(message.id, message.method, message.params);
 			case "rpc.res": {
 				const p = this.pending.get(message.id);

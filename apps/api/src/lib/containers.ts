@@ -50,6 +50,8 @@ export class Containers {
 	private readonly refreshing = new Map<string, ReturnType<typeof setTimeout>>();
 	/** Runners that answered that they cannot scan a project's checkouts (an older build); said once each. */
 	private readonly scanUnsupported = new Set<string>();
+	/** `<runnerId>:<workspaceId>` pairs already reported as missing on their runner. */
+	private readonly missingOnRunner = new Set<string>();
 	private prSweep: ReturnType<typeof setInterval> | null = null;
 	/** What each running agent is doing right now. Live only: gone when the turn ends, never stored. */
 	private readonly activity = new Map<string, { now: AgentActivity; sentAt: number; timer: ReturnType<typeof setTimeout> | null }>();
@@ -636,7 +638,8 @@ export class Containers {
 	async refresh(row: ContainerRow): Promise<ContainerRow> {
 		const { db, links, rooms } = this.deps;
 		const ws = await this.workspaceOf(row);
-		if (!ws.runnerId || !links.isOnline(ws.runnerId) || row.status === "creating") return row;
+		// A workspace in error (its runner does not have it, say) has nothing to measure; asking would only fail again.
+		if (!ws.runnerId || !links.isOnline(ws.runnerId) || row.status === "creating" || ws.status === "error") return row;
 		const adopted = !row.closedAt && (await this.adoptWorktrees(row, ws, ws.runnerId));
 		const rows = await this.repoRows(row.id);
 		const status = await links.call(ws.runnerId, "container.status", { workspaceId: ws.id, slug: row.slug, repos: rows.filter((r) => r.link.mode === "worktree").map((r) => ({ slug: r.repo.slug, base: r.link.base })) }, { timeoutMs: 60_000 });
@@ -686,6 +689,13 @@ export class Containers {
 			if (code === "unknown_method" && !this.scanUnsupported.has(runnerId)) {
 				this.scanUnsupported.add(runnerId);
 				console.warn(JSON.stringify({ tag: "worktree_scan_unsupported", runnerId, note: "update this runner: checkouts made in a project without Yard are not picked up until then" }));
+			} else if (code === "workspace_not_provisioned") {
+				// Said once per workspace and runner, not on every refresh: the workspace itself is marked (lib/workspaces.ts).
+				const key = `${runnerId}:${ws.id}`;
+				if (!this.missingOnRunner.has(key)) {
+					this.missingOnRunner.add(key);
+					console.error(JSON.stringify({ tag: "workspace_missing_on_runner", workspaceId: ws.id, runnerId, containerId: row.id }));
+				}
 			} else if (code !== "unknown_method") console.warn(JSON.stringify({ tag: "worktree_scan_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) }));
 			return null;
 		});
