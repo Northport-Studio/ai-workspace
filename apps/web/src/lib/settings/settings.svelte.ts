@@ -1,3 +1,4 @@
+import { WorkspaceAppsState } from "#lib/apps/workspace-apps.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { SettingsForm } from "./form.svelte.ts";
 import { ProcessesState } from "./processes.svelte.ts";
@@ -12,6 +13,7 @@ export class WorkspaceSettings {
 	readonly resources: ResourcesState;
 	readonly processes: ProcessesState;
 	readonly projects: ProjectsSettings;
+	readonly apps: WorkspaceAppsState;
 
 	constructor(readonly session: WorkspaceSession) {
 		this.form = new SettingsForm(session);
@@ -19,5 +21,6 @@ export class WorkspaceSettings {
 		this.resources = new ResourcesState(session, this.runner);
 		this.processes = new ProcessesState(session);
 		this.projects = new ProjectsSettings(session, this.resources);
+		this.apps = new WorkspaceAppsState(session);
 	}
 }

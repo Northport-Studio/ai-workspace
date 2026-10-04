@@ -1,7 +1,9 @@
 # Hosters ("apps") — plan
 
-**Status: the first slice is built** (enrolment, the link, `yard hoster`,
-the Hosters page, a built-in static app; see "Order of work"). The rest of
+**Status: the first slice and most of the second are built** (enrolment,
+the link, `yard hoster`, the Hosters page; source tarballs, `service` /
+`static` / `dockerfile` / `database` apps, the Apps tab with logs and a data
+browser, `team` visibility, the Traefik proxy; see "Order of work"). The rest of
 this page is the design to build from. It draws on the "apps runtime" of Eye of Horus, the product Yard grew
 out of, which runs per-worktree previews behind a wildcard domain and works
 well in practice. What is described here stands on its own; nothing depends
@@ -60,7 +62,7 @@ cookie.
   (`tls.domains`); without that Traefik asks for a certificate per router and
   runs into Let's Encrypt's 50-per-week limit (Eye of Horus learned this).
 - `http01`: with Traefik, a certificate per router, requested when the
-  router appears (its container's labels), not on a host's first request:
+  router appears (in the hoster's route files), not on a host's first request:
   Traefik has no "is this a host you serve?" hook (that is Caddy's on-demand
   TLS). Names come only from the hoster's own routers, so nobody can make it
   request certificates for random names; the catch-all wake route serves
@@ -69,9 +71,13 @@ cookie.
 - `manual`: certificate and key files the operator renews.
 
 **Reverse proxy.** The hoster runs Traefik v3 in a container next to it
-(Eye of Horus uses the same and it has held up). Routes come from labels on
-app containers; a small file the hoster generates holds the catch-all wake
-route and the auth middleware. Traefik cannot set timeouts per route: the
+(Eye of Horus uses the same and it has held up). Routes come from files the
+hoster writes for Traefik's file provider, not from container labels: labels
+would need `docker.sock` mounted into an internet-facing proxy, and would
+make a route live before the app is healthy. An app's routes (one router per
+public port, each with its own ``Host(`…`)``) are written once its health
+check passes; the same files hold the catch-all route and the auth
+middleware. Traefik cannot set timeouts per route: the
 read and idle timeouts are switched off for the whole entrypoint (as Eye of
 Horus does), so long-lived WebSockets and dev servers are not cut, and every
 app shares that. Lessons from Eye of Horus to keep: Traefik v3's catch-all is
@@ -155,16 +161,41 @@ today's `HosterAppSpec`:
 
 ## Where settings live
 
-In the repository as `yard.app.json` (`{ "apps": [...] }`) on the branch
-being hosted, so an agent can add or change them as part of its work and a
-branch's preview uses that branch's settings. The org can keep overrides per
-repository in the database (`hosted_app_override`), edited in the Apps tab;
-an override wins over the file field by field. A repository with neither
-shows "Set up apps" (see "Generated with AI" below).
+In the database, never in the repository (`yard.app.json` is dropped), in
+three layers. A lower layer replaces an app **as a whole** (no field-by-field
+merge, so what runs is easy to read):
 
-Secrets never go in the file: `{{secret:NAME}}` resolves to an org secret
-(the `secret` table already has an `org` scope) when the API sends a start
-request, and is never stored on the hoster.
+| Layer | Scope | Who edits | Purpose |
+| --- | --- | --- | --- |
+| Org default | org + repository | org admins | "Save as org default": every workspace that has the repository inherits these apps |
+| Workspace | workspace + repository | workspace members | **The source of truth.** Every project in the workspace sees the same apps |
+| Project | project + repository | project members, the agent (`yard app config set`) | Try a new app, or change one, on one branch. **Promote to workspace** when it is ready |
+
+All projects read the workspace layer, so an app added from project A shows
+up in project B at once (an `app.config` event on the workspace channel makes
+open Apps tabs reload). When B's worktree lacks the app's `workdir` (or its
+`Dockerfile`), the app is **Not on this branch** and Start is refused
+(`not_on_branch`): the API asks the runner (`container.pathsExist`) when it
+lists apps, and the hoster checks the tarball again (`app.preflight`) when it
+starts. An app that only makes sense on one branch stays a project-layer app
+until it is promoted. An app inherited from a higher layer is hidden in a
+lower one by a row with `disabled: true`. The org default is inherited live:
+editing an app in a workspace writes a workspace row over it, and never
+changes the org default or another workspace.
+
+Any workspace member may edit the workspace layer. Its commands run only on
+the hoster, never on the runner or the API.
+
+**Env** resolves per instance, the later winning: what the API injects
+(`PORT`, `HOST`, `PUBLIC_URL`, `PUBLIC_URL_<PORT>`, `YARD_APP_<NAME>_URL` /
+`_HOST` for sibling apps, and each bound database's URL), the app's `env`
+defaults, workspace env, project env (`app_env`; a row may be for every
+repository, one repository, or one app). No value is personal, so whoever
+starts an app gets the same env. Secret values are sealed in `secret`
+(`app-env:<row id>`), never returned by the API (`{ secret: true, set: true }`)
+and redacted from logs by the hoster. `{{secret:NAME}}` resolves to a secret
+env value called `NAME` in the workspace or project layer, else to the org
+secret `app:NAME`; `{{app.<name>.url}}` to a sibling app's URL.
 
 ## Environments
 
@@ -230,6 +261,17 @@ session cookie never reaches an app domain. `link` apps check a share token
 (and an optional passphrase) the same way. `public` is opt-in per app and
 shown as such in the UI.
 
+As built: a visitor without the host's cookie is sent to the web app's
+`/open-app?url=…`, which signs them in if needed and asks
+`POST /v1/hosted/auth/ticket`. The API answers only for someone who can see
+the project that runs the app at that host, with a ticket (HMAC-signed, five
+minutes, for that host only) and a redirect to `<host>/__yard/auth`. The
+hoster checks it with the API (`auth.check` over the link) and sets a
+host-only cookie. A script sends the ticket as the `x-yard-ticket` header
+instead (`yard app ticket <url>`; `yard-shot` does it by itself for the
+box's own project), and the proxy strips that header before the app sees it.
+`public` is per port (`ports[].visibility`).
+
 ## Generated with AI
 
 Writing app settings by hand is the slow part, so Yard drafts them:
@@ -264,16 +306,22 @@ sense (this, Create spec, review). The same mechanism serves both.
 | Kind | Name | Notes |
 | --- | --- | --- |
 | Tables | `hoster` | mirrors `runner`: scope, org, name, token hash, domain, TLS mode, capabilities, device pin, last seen |
-| | `hosted_app_override` | org, repo, app name, partial spec |
-| | `hosted_instance` | app name, repo, container (project) or environment, hoster, subdomain, state, source sha, URL, host ports, last activity |
-| | `hosted_db_credential` | sealed, per environment and database app |
-| | `prompt_template` | org, name, body, version |
-| WebSocket | `/ws/hoster` | same framing as `/ws/runner` |
-| Routes | `/v1/orgs/{org}/hosters`, `/v1/admin/hosters` (list, register, `{id}/rotate-token`, `{id}/reset-device`, delete), `/v1/containers/{id}/apps`, `/v1/containers/{id}/apps/{name}/{start,stop,restart,logs}`, `/v1/repos/{id}/apps` (overrides), `/v1/hosted/auth/ticket` | |
-| Methods | `app.create`, `app.start`, `app.stop`, `app.delete`, `app.logs`, `app.status`, `app.sync`, `volumes.delete`, `hoster.disk` | the first six are in `HOSTER_METHODS` |
-| Events | `app.status`, `app.log`, `app.slept`, `app.wake` | |
-| UI | an **Apps** tab on the project view, after Git; **Hosters** beside Runners in the org nav; a hoster fleet panel in `/admin` | |
-| Id prefixes | `hst`, `app` | not yet in `ID_PREFIXES` |
+| | `app_config` | id `app_…`; `scope` org / workspace / container, the owner ids, repo, name, `spec` (an `AppSpec`), `disabled` |
+| | `app_env` | id `aen_…`; scope workspace / container, optional repo and app, name, value (null when secret), `secret` |
+| | `hosted_instance` | id `hin_…`; project, repo, app name, hoster, subdomain, state, source sha, `urls` (one per public port), error, started by, last activity |
+| | `hosted_db_credential` | id `hdc_…`; per project, repo and database app; the credentials are sealed in `secret` (`app-db:<id>`) |
+| | `workspace.apps_hoster_id` | the hoster a workspace's apps run on; null: an org hoster, else an official one |
+| | `prompt_template` | org, name, body, version (later) |
+| WebSocket | `/ws/hoster` | the runner link's framing: hello, challenge, proof, welcome, ping, and `rpc.req` / `rpc.res` / `event` (protocol 2) |
+| Routes | `/v1/containers/{id}/apps` (list; `{repo}/{name}/{start,stop,restart,reset,logs}`, `{repo}/{name}/db/{tables,rows,query}`, `{start,stop,reset}` for all, `config/{repo}/{name}[/promote]`, `env`), `/v1/workspaces/{ws}/apps` (`{repo}/{name}`, `{repo}/save-as-default`, `env`, `settings`), `/v1/orgs/{org}/repos/{repo}/apps[/{name}]`, `POST /v1/hosted/auth/ticket` | |
+| Methods (API → hoster) | `app.start`, `app.restart`, `app.stop`, `app.reset`, `app.network.remove`, `app.status`, `app.logs`, `app.preflight`, `app.db.tables`, `app.db.rows`, `app.db.query` | `hosterMethods` |
+| Methods (hoster → API) | `auth.check` | a visitor's ticket for one host |
+| Methods (API → runner) | `container.sourceArchive`, `container.pathsExist` | runner 0.10.0 |
+| Events | `app.status`, `app.log` | `app.slept`, `app.wake` later |
+| Browser events | `app.status`, `app.log` on `ctr:<id>`; `app.config` on `ws:<id>` | |
+| Docker names | `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>` | `hostedNames`; an app is `<app>-<repo>` on its project's network |
+| UI | an **Apps** tab on the project view, after Git; **Apps** in workspace settings; org default apps under Settings → Repositories; `/open-app` (team app sign-in) | |
+| Id prefixes | `hst`, `app`, `aen`, `hin`, `hdc` | |
 | Env (hoster) | `HOSTER_DATA_DIR`, `HOSTER_DOMAIN`, `HOSTER_TLS`, `HOSTER_IDLE_MINUTES`, `HOSTER_PORT_POOL`, `HOSTER_DISK_MIN_FREE_GIB` | |
 
 ## Order of work
@@ -287,6 +335,15 @@ with `--tls off` (behind an https proxy) or `--tls manual`. Not yet:
 `yard hoster service`, and an approval queue for a hoster on a new machine
 (today it is refused until an admin presses Reset device). Items 2–7 are
 "Hosters, the rest" in the [roadmap](roadmap.md).
+
+Item 2 and the database part of item 5 are built: the runner packs a
+worktree's current state (`container.sourceArchive`), the hoster runs
+`service`, `static`, `dockerfile` and `database` apps in Docker behind
+Traefik with one host per public port, logs (a ring plus the last run's file),
+the read-only data browser, reset with or without data, the config layers and
+env above, the Apps tab, and the `yard app` commands for agents. Without a
+storage bucket the source cannot travel yet (the streamed fallback is not
+built), and `compose` is not built.
 
 1. Hoster enrolment, link, `yard hoster up/doctor/start`, Hosters page,
    wildcard routing with one hard-coded static app (proves DNS, TLS and the

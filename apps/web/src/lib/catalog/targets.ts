@@ -4,6 +4,8 @@
  * a valid invite token.
  * Plain data so bun scripts can import it.
  */
+import { DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
+
 export interface CaptureTarget {
 	id: string;
 	path: string;
@@ -22,6 +24,11 @@ export interface CaptureTarget {
 	steps?: { click?: string; shiftClick?: string; rightClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
+	/**
+	 * API answers the capture stands in for, for what the stack cannot produce (apps need a hoster). `path` is a
+	 * regular expression tested against the request's path; the first mock that matches path and method answers.
+	 */
+	mocks?: { path: string; method?: "GET" | "POST" | "PUT" | "DELETE"; status?: number; body: unknown }[];
 }
 
 export const VIEWPORTS = [
@@ -30,6 +37,7 @@ export const VIEWPORTS = [
 ] as const;
 
 type Steps = NonNullable<CaptureTarget["steps"]>;
+type Mocks = NonNullable<CaptureTarget["mocks"]>;
 
 /** What the scripted agent is told to do while drafting: write the spec itself, and leave a file and a folder beside it. */
 const NO_REPO_SCRIPT = (title: string) =>
@@ -1157,4 +1165,51 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-dialog='workspace-settings'] [data-automation]" }, { click: "[data-automation] [role='switch'] >> nth=2" }],
 	},
+	// The Apps tab. The stack has no hoster, so the apps routes are answered with the demo data of /design-system.
+	{ id: "design-system-apps", path: "/design-system?section=apps", waitFor: "[data-component='DbTableView'] [data-db-rows]" },
+	{ id: "apps-empty", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-apps-view] [data-apps-empty]", needsStack: true, as: "alex", mocks: APPS_MOCKS(DEMO_PROJECT_APPS_EMPTY) },
+	{ id: "apps-running", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-apps-view] [data-app-row='atlas/db']", needsStack: true, as: "alex", mocks: APPS_MOCKS(DEMO_PROJECT_APPS) },
+	{
+		id: "apps-logs",
+		path: "/:org/w/:workspace/c/:container?tab=apps",
+		waitFor: "[data-apps-drawer='logs'] [data-log-view][data-log-lines='20']",
+		needsStack: true,
+		as: "alex",
+		mocks: APPS_MOCKS(DEMO_PROJECT_APPS),
+		steps: [{ click: "[data-app-row='atlas/web'] button:text-is('Logs')" }],
+	},
+	{
+		id: "apps-data",
+		path: "/:org/w/:workspace/c/:container?tab=apps",
+		waitFor: "[data-apps-drawer='data'] [data-db-rows='8']",
+		needsStack: true,
+		as: "alex",
+		mocks: APPS_MOCKS(DEMO_PROJECT_APPS),
+		steps: [{ click: "[data-app-row='atlas/db'] button:text-is('Browse data')" }],
+	},
+	{
+		id: "apps-env",
+		path: "/:org/w/:workspace/c/:container?tab=apps",
+		waitFor: "[data-apps-drawer='env'] [data-env-editor]",
+		needsStack: true,
+		as: "alex",
+		mocks: APPS_MOCKS(DEMO_PROJECT_APPS),
+		steps: [{ waitFor: "[data-app-row]" }, { click: "[data-apps-view] button:text-is('Env')" }],
+	},
+	{ id: "workspace-settings-apps", path: "/:org/w/:workspace?settings=apps", waitFor: "[data-settings-apps] [data-env-editor]", needsStack: true, as: "alex", mocks: APPS_MOCKS(DEMO_PROJECT_APPS) },
 ];
+
+/** The apps routes, answered from the demo data; `apps` is what the project's list says. */
+function APPS_MOCKS(apps: unknown): Mocks {
+	return [
+		{ path: "^/v1/containers/[^/]+/apps$", body: apps },
+		{ path: "^/v1/containers/[^/]+/apps/env$", body: DEMO_ENV },
+		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/logs$", body: DEMO_LOGS },
+		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/db/tables$", body: DEMO_TABLES },
+		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/db/rows$", body: DEMO_ROWS },
+		{ path: "^/v1/workspaces/[^/]+/apps/env$", body: DEMO_WORKSPACE_ENV },
+		{ path: "^/v1/workspaces/[^/]+/apps/settings$", body: { hosterId: null, hosters: [{ id: "hst_preview01", name: "preview-01", domain: "preview.northport.dev", online: true, kind: "org" }] } },
+		{ path: "^/v1/workspaces/[^/]+/apps$", body: { configs: DEMO_WORKSPACE_CONFIGS } },
+		{ path: "^/v1/orgs/[^/]+/repos/[^/]+/apps$", body: { configs: DEMO_ORG_CONFIGS } },
+	];
+}

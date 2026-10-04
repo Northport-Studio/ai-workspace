@@ -6,6 +6,7 @@
  * call the API from a box.
  */
 import { z } from "zod";
+import { AppName, AppSpec } from "./hoster.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
 export const BOX_CLI_DIR = "cli";
@@ -18,6 +19,9 @@ const RepoSlug = z
 	.regex(/^[A-Za-z0-9._-]{1,100}$/)
 	.refine((r) => r !== "." && r !== "..", "not a repository");
 
+/** `<repo>/<app>`. */
+const AppRef = z.object({ repo: RepoSlug, name: AppName });
+
 export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("whoami") }),
 	z.object({ op: z.literal("repos.list") }),
@@ -27,6 +31,19 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("worktrees.add"), project: Slug.optional(), repo: RepoSlug, readonly: z.boolean().optional() }),
 	/** Refreshes `origin/*` in a project's checkouts (one, or all of them): Yard fetches, the box needs no token. */
 	z.object({ op: z.literal("worktrees.fetch"), project: Slug.optional(), repo: RepoSlug.optional() }),
+	/** A project's apps on its hoster (`yard app …`). Without `app`, an action is for every app of the project. */
+	z.object({ op: z.literal("apps.list"), project: Slug.optional() }),
+	z.object({ op: z.enum(["apps.start", "apps.stop", "apps.restart"]), project: Slug.optional(), app: AppRef.optional() }),
+	z.object({ op: z.literal("apps.reset"), project: Slug.optional(), app: AppRef.optional(), keepData: z.boolean().optional() }),
+	z.object({ op: z.literal("apps.logs"), project: Slug.optional(), app: AppRef, tail: z.number().int().min(1).max(2000).optional(), since: z.number().int().min(0).optional() }),
+	z.object({ op: z.literal("apps.db.tables"), project: Slug.optional(), app: AppRef }),
+	z.object({ op: z.literal("apps.db.rows"), project: Slug.optional(), app: AppRef, table: z.string().min(1).max(200), limit: z.number().int().min(1).max(500).optional(), offset: z.number().int().min(0).optional() }),
+	z.object({ op: z.literal("apps.db.query"), project: Slug.optional(), app: AppRef, sql: z.string().min(1).max(20_000) }),
+	z.object({ op: z.literal("apps.config.show"), project: Slug.optional(), repo: RepoSlug.optional() }),
+	/** Writes a project-layer app; people promote it to the workspace. */
+	z.object({ op: z.literal("apps.config.set"), project: Slug.optional(), repo: RepoSlug, name: AppName, spec: AppSpec }),
+	/** A short-lived ticket for one of this project's `team` app URLs, for `curl -H` or `yard-shot`. */
+	z.object({ op: z.literal("apps.ticket"), project: Slug.optional(), url: z.string().url().max(2000) }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;
 
