@@ -482,6 +482,7 @@
 		{/each}
 		<SidebarContainerRow title="Drop target" status="draft" agentRunning={false} additions={0} deletions={0} active={false} dropActive onselect={() => {}} />
 		<SidebarContainerRow title="Fix the header typo (no spec)" status="creating" direct agentRunning additions={0} deletions={0} active={false} caption="setting up" onselect={() => {}} />
+		<SidebarContainerRow title="Done, and the agent is at it again" status="done" working agentRunning additions={212} deletions={38} active={false} progress={{ done: 6, total: 6 }} caption="Editing done-bar.ts" onselect={() => {}} />
 	</div>
 	<div class="flex flex-col gap-[6px] self-start">
 		<span class="font-mono text-[10px] text-fg-5">containerStatusInfo()</span>

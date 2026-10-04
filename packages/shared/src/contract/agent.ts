@@ -280,6 +280,10 @@ export const ContainerRepo = z
 	.meta({ id: "ContainerRepo" });
 export type ContainerRepo = z.infer<typeof ContainerRepo>;
 
+/** What the agent is doing right now, for the pages that show a project without its chat. Null while no agent runs. */
+export const ContainerActivity = z.object({ text: z.string(), steps: z.array(z.string()), writingSpec: z.boolean() }).meta({ id: "ContainerActivity" });
+export type ContainerActivity = z.infer<typeof ContainerActivity>;
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -291,6 +295,7 @@ export const Container = z
 		status: ContainerStatus,
 		agentState: AgentState,
 		error: z.string().nullable(),
+		activity: ContainerActivity.nullable(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
 		/** Spec acceptance criteria: ticked / total. */
@@ -350,6 +355,10 @@ export interface ContainerStatusEvent {
 	status: ContainerStatus;
 	agentState: AgentState;
 	error: string | null;
+	/** What the agent is doing right now; null when it is not running. */
+	activity?: ContainerActivity | null;
+	/** Only `activity` changed: nothing has to be read again. */
+	tick?: boolean;
 	deleted?: boolean;
 	/** Closed (archived, reopenable): gone from the sidebar and the canvas like a deleted one, but still listed among closed ones. */
 	closed?: boolean;

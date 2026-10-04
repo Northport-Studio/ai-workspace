@@ -188,7 +188,7 @@
 	</div>
 {/snippet}
 
-<Demo name="ContainerToolbar" note="creating · draft · working · needs input · done with the project menu; last action: {lastAction}" surface="deep" column>
+<Demo name="ContainerToolbar" note="creating · draft · working · needs input · done and working again · done with the project menu; last action: {lastAction}" surface="deep" column>
 	<ContainerToolbar title="Bulk select" status="creating" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
 	<ContainerToolbar title="Fix the header typo" status="creating" direct agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
 	<ContainerToolbar title="Bulk select" status="draft" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} ontitle={(title) => (lastAction = `rename to ${title}`)} tabs={tabSwitch} />
@@ -198,6 +198,7 @@
 			<Button size="xs" variant="outline" onclick={() => (lastAction = "share")}>Share</Button>
 		{/snippet}
 	</ContainerToolbar>
+	<ContainerToolbar title="Bulk select" status="done" working agentText="Editing done-bar.ts · was done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} />
 	<ContainerToolbar title="Bulk select" status="done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} onmenu={() => (lastAction = "menu")} />
 </Demo>
 
@@ -242,8 +243,10 @@
 	</div>
 </Demo>
 
-<Demo name="SpecSkeleton" note="creating: the agent is writing spec.md" surface="paper" column>
+<Demo name="SpecSkeleton" note="creating: the agent is writing spec.md · with the live line: what it is doing now and the steps it finished" surface="paper" column>
 	<SpecSkeleton />
+	<SpecSkeleton title="Reading the repositories…" line="Reading apps/web/src/lib/container/SpecPane.svelte" steps={["Read AGENTS.md", "Searched doneBar"]} />
+	<SpecSkeleton line="Writing spec.md" steps={["Read done-bar.ts", "Searched agentLine", "Read containers.svelte.ts"]} />
 </Demo>
 
 <Demo name="CriteriaProgress" note="none, some, all" surface="paper" column>

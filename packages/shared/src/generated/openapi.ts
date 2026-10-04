@@ -23853,6 +23853,7 @@ export interface components {
             /** @enum {string} */
             agentState: "idle" | "running" | "awaiting_input" | "error";
             error: string | null;
+            activity: components["schemas"]["ContainerActivity"];
             plan: {
                 text: string;
                 /** @enum {string} */
@@ -23883,6 +23884,11 @@ export interface components {
             createdAt: string;
             updatedAt: string;
         };
+        ContainerActivity: {
+            text: string;
+            steps: string[];
+            writingSpec: boolean;
+        } | null;
         ContainerRepo: {
             repoId: string;
             slug: string;

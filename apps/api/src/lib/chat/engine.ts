@@ -84,6 +84,8 @@ export class ChatEngine {
 	/** Called after a turn's result is stored (container stages hang off this). */
 	readonly turnEnded: ((end: TurnEnd) => Promise<void>)[] = [];
 	readonly planChanged: ((chat: ChatRow, todos: AgentTodo[]) => Promise<void>)[] = [];
+	/** A step of a running turn started or finished. */
+	readonly activityChanged: ((chat: ChatRow, step: ChatActivity) => void)[] = [];
 	readonly statusChanged: ((chat: ChatRow, status: ChatStatus) => Promise<void>)[] = [];
 
 	constructor(private readonly deps: AppDeps) {}
@@ -523,6 +525,7 @@ export class ChatEngine {
 					const output = kept(event.output);
 					if (output) entry.output = output;
 				}
+				for (const hook of this.activityChanged) hook(turn.chat, entry);
 				return this.delta(turn, { ...ids, kind: "tool", activity: entry });
 			}
 			case "todos":

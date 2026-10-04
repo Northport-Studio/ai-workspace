@@ -4,7 +4,7 @@
 	 * and, folded away under them, the projects that were closed (each can be reopened, or deleted for good).
 	 */
 	import { Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
-	import { containerProgress, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { activityLine, containerProgress, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import FilesPanel from "#lib/files/FilesPanel.svelte";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -97,12 +97,13 @@
 				status={container.status}
 				direct={container.flow === "direct"}
 				agentRunning={container.agentState === "running"}
+				working={container.status === "done" && container.agentState === "running"}
 				needsInput={container.agentState === "awaiting_input"}
 				additions={container.additions}
 				deletions={container.deletions}
 				active={session.view === container.slug}
 				{progress}
-				caption={progress?.current ?? (container.status === "creating" && container.agentState === "running" ? (container.flow === "direct" ? "setting up" : "writing spec.md") : undefined)}
+				caption={activityLine(container) ?? progress?.current ?? (container.status === "creating" && container.agentState === "running" ? (container.flow === "direct" ? "setting up" : "writing spec.md") : undefined)}
 				{busy}
 				dropId={container.id}
 				onselect={() => session.openContainer(container.id, container.slug)}

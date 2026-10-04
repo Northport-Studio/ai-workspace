@@ -13,6 +13,8 @@
 		status: ContainerToolbarStatus;
 		/** The project skips the spec ("Work →"): it reads SETTING UP while it is created. */
 		direct?: boolean;
+		/** A done project whose agent is at work again: the pill reads WORKING until the turn ends. */
+		working?: boolean;
 		/** The agent is waiting for an answer: replaces the status pill with an amber NEEDS INPUT. */
 		needsInput?: boolean;
 		/** Agent line, e.g. "agent running · step 3/6". Hidden when empty. */
@@ -33,7 +35,7 @@
 		onmenu?: (anchor: HTMLElement) => void;
 	}
 
-	let { title, status, direct = false, needsInput = false, agentText, additions, deletions, worktrees, onback, onterminal, ontitle, tabs, actions, onmenu }: Props = $props();
+	let { title, status, direct = false, working = false, needsInput = false, agentText, additions, deletions, worktrees, onback, onterminal, ontitle, tabs, actions, onmenu }: Props = $props();
 
 	/** What is being typed into the title, while it differs from `title`. */
 	let draft = $state<string | null>(null);
@@ -59,7 +61,7 @@
 		done: { label: "DONE", tone: "bg-green-tint/14 text-green" },
 	};
 
-	const pill = $derived(needsInput ? { label: "NEEDS INPUT", tone: "bg-amber-tint/16 text-amber" } : status === "creating" && direct ? { ...STATUS.creating, label: "SETTING UP" } : STATUS[status]);
+	const pill = $derived(needsInput ? { label: "NEEDS INPUT", tone: "bg-amber-tint/16 text-amber" } : status === "creating" && direct ? { ...STATUS.creating, label: "SETTING UP" } : status === "done" && working ? STATUS.ready : STATUS[status]);
 
 	const OUTLINE = "flex-none rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg-2 transition-colors duration-100 hover:bg-white/4 hover:text-fg";
 </script>

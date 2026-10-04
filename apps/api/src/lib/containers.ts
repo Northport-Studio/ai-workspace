@@ -1,6 +1,7 @@
 import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
-import type { AgentChoice, Container, ContainerStatus, ContainerStatusEvent, FileConflict } from "@yard/shared/contract";
+import { nextActivity, type AgentActivity } from "@yard/shared/chat";
+import type { AgentChoice, ChatActivity, Container, ContainerStatus, ContainerStatusEvent, FileConflict } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
@@ -17,6 +18,8 @@ export type ContainerRow = typeof container.$inferSelect;
 
 /** What a project cut off mid-setup by a restart says. It is set up again by itself once its runner is back. */
 const INTERRUPTED = "Yard restarted while this project was being set up. It continues when the runner is back; Retry if it does not.";
+/** The live line reaches the pages at most this often. */
+const ACTIVITY_MS = 1_000;
 type UserRef = { id: string; name: string; email: string };
 
 /** The only stage changes that exist. Anything else is refused. */
@@ -48,6 +51,8 @@ export class Containers {
 	/** Runners that answered that they cannot scan a project's checkouts (an older build); said once each. */
 	private readonly scanUnsupported = new Set<string>();
 	private prSweep: ReturnType<typeof setInterval> | null = null;
+	/** What each running agent is doing right now. Live only: gone when the turn ends, never stored. */
+	private readonly activity = new Map<string, { now: AgentActivity; sentAt: number; timer: ReturnType<typeof setTimeout> | null }>();
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -87,6 +92,7 @@ export class Containers {
 			status: row.status,
 			agentState: row.agentState,
 			error: row.error,
+			activity: this.activityOf(row),
 			plan: row.plan,
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal },
 			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
@@ -119,9 +125,40 @@ export class Containers {
 		};
 	}
 
-	private announce(row: ContainerRow, deleted = false): void {
-		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
+	private announce(row: ContainerRow, deleted = false, tick = false): void {
+		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, activity: this.activityOf(row), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
+	}
+
+	/** The live line of a project whose agent runs. */
+	private activityOf(row: ContainerRow): AgentActivity | null {
+		return row.agentState === "running" ? (this.activity.get(row.id)?.now ?? null) : null;
+	}
+
+	/** A step of the project's turn started or finished: everyone looking at the project hears it, at most once per `ACTIVITY_MS`. */
+	private onActivity(containerId: string, step: ChatActivity): void {
+		const entry = this.activity.get(containerId) ?? { now: nextActivity(null, step), sentAt: 0, timer: null };
+		entry.now = nextActivity(this.activity.has(containerId) ? entry.now : null, step);
+		this.activity.set(containerId, entry);
+		if (entry.timer) return;
+		const send = () => {
+			entry.timer = null;
+			entry.sentAt = Date.now();
+			void this.byId(containerId)
+				.then((row) => {
+					if (row && row.agentState === "running" && this.activity.get(containerId) === entry) this.announce(row, false, true);
+				})
+				.catch(() => {});
+		};
+		const wait = entry.sentAt + ACTIVITY_MS - Date.now();
+		if (wait <= 0) send();
+		else entry.timer = setTimeout(send, wait);
+	}
+
+	private clearActivity(containerId: string): void {
+		const entry = this.activity.get(containerId);
+		if (entry?.timer) clearTimeout(entry.timer);
+		this.activity.delete(containerId);
 	}
 
 	private async set(id: string, values: Partial<ContainerRow>, options: { quiet?: boolean } = {}): Promise<ContainerRow> {
@@ -334,7 +371,8 @@ export class Containers {
 		let stopping = false;
 		for (const chatRow of await chats.ofContainer(row.id)) {
 			const mode = chats.runningMode(chatRow.id);
-			if (mode !== "implement" && mode !== "spec-draft") continue;
+			// On a done project the turn that runs is a chat turn: Stop means that one.
+			if (mode !== "implement" && mode !== "spec-draft" && !(mode === "chat" && row.status === "done")) continue;
 			await chats.close(chatRow.id);
 			stopping = true;
 		}
@@ -452,6 +490,7 @@ export class Containers {
 		let next: Partial<ContainerRow> = { agentState: end.error ? "error" : end.questions.length ? "awaiting_input" : "idle", error: end.error?.message ?? null };
 		// Someone's side conversation ended while the agent is still at work in another chat: the project is still busy.
 		if (end.mode === "chat" && this.deps.chats.busy(row.id)) next = {};
+		else this.clearActivity(row.id);
 		if (end.questions.length) await tell("needs_input", `“${row.title}” needs your input`, end.questions.map((q) => q.question).join("\n"));
 		else if (end.error && end.mode !== "chat") await tell("error", `“${row.title}” stopped with an error`, end.error.message);
 
@@ -896,6 +935,9 @@ export class Containers {
 			if (!row.containerId || status !== "running") return;
 			const current = await this.byId(row.containerId);
 			if (current && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
+		});
+		chats.activityChanged.push((row, step) => {
+			if (row.containerId) this.onActivity(row.containerId, step);
 		});
 		chats.planChanged.push(async (row, todos) => {
 			if (!row.containerId) return;

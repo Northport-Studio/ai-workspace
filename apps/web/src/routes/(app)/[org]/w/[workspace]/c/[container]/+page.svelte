@@ -326,6 +326,7 @@
 			title={container.title}
 			status={container.status}
 			direct={container.flow === "direct"}
+			working={container.status === "done" && container.agentState === "running"}
 			needsInput={container.agentState === "awaiting_input"}
 			agentText={agentLine(container) ?? undefined}
 			additions={container.additions}

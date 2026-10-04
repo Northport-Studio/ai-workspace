@@ -10,7 +10,7 @@
 	import { Banner, Button, CommentThread, ConfirmDialog, CriteriaProgress, Menu, MenuDivider, MenuItem, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
-	import { doneBar, prStage, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
+	import { activityLine, doneBar, prStage, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
@@ -81,7 +81,11 @@
 	// A project started without a choice of its own runs with the workspace's default agent.
 	const agent = $derived(container.agent.provider ? container.agent : { provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null });
 	const planMeta = $derived([agent.provider ? (AGENT_NAME[agent.provider] ?? agent.provider.toUpperCase()) : "DEFAULT AGENT", agent.model?.toUpperCase(), agent.effort?.toUpperCase()].filter(Boolean).join(" · "));
+	// A done project with an agent at work again counts as working: done is only what it falls back to.
+	const working = $derived((container.status === "ready" || container.status === "done") && container.agentState === "running");
 	const running = $derived(container.status === "ready" && container.agentState === "running");
+	/** What the agent is doing right now, when it says. */
+	const live = $derived(activityLine(container));
 	const currentStep = $derived(container.plan.findIndex((step) => step.status !== "completed"));
 	const steps = $derived<PlanStep[]>(
 		container.plan.map((step, i) => ({
@@ -92,7 +96,7 @@
 			kind: i === 0 ? "read" : i === 1 ? "plan" : i === container.plan.length - 1 ? "verify" : "edit",
 		})),
 	);
-	const stepText = $derived(container.plan.length === 0 ? "reading the spec" : `step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length} · ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`);
+	const stepText = $derived(container.status === "done" ? (live ?? "working on your message") : container.plan.length === 0 ? (live ?? "reading the spec") : `step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length} · ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`);
 	// The open document knows which to-dos are ticked right now; the server's numbers are the fallback until it is read.
 	const criteria = $derived(view && canvas?.sync === "synced" && view.criteria && view.criteria.total > 0 ? view.criteria : container.criteria);
 	const showProgress = $derived((container.status === "ready" || container.status === "done") && criteria.total > 0);
@@ -125,7 +129,7 @@
 	}
 
 	// Viewers only watch; while the spec is being written there is nothing to press.
-	const hasBar = $derived(failure !== null || (canEdit ? container.status !== "creating" : running));
+	const hasBar = $derived(failure !== null || (canEdit ? container.status !== "creating" : working));
 
 	const openChat = () => session.layout.setRightOpen(true);
 
@@ -142,13 +146,16 @@
 			</Banner>
 		{/if}
 		{#if !canEdit}
-			{#if running}
+			{#if working}
 				<div class="flex items-center gap-[10px] rounded-[12px] bg-paper-panel px-[14px] py-[12px] text-[12.5px] text-fg-2"><Spinner /><span><b class="font-bold text-white">Agent working</b> · {stepText}</span></div>
 			{/if}
 		{:else if container.status === "draft"}
 			<SpecActionBar state="draft" {worktreeCount} {busy} onstart={() => void act(() => containers.start(container.id))} ondiscard={() => session.deleteContainer(container.id, container.slug)} />
-		{:else if container.status === "ready" && container.agentState === "running"}
-			<SpecActionBar state="working" {stepText} {busy} onstop={() => void act(() => containers.stop(container.id), "Stopped · back to draft")} />
+		{:else if working}
+			<!-- Also a done project whose agent is at it again: nothing is merged or closed while files change. -->
+			<div data-working-bar={container.status}>
+				<SpecActionBar state="working" {stepText} {busy} onstop={() => void act(() => containers.stop(container.id), container.status === "done" ? "Stopped" : "Stopped · back to draft")} />
+			</div>
 		{:else if container.status === "ready" && container.agentState === "awaiting_input"}
 			<SpecActionBar state="needs-input" {busy} onstop={() => void act(() => containers.stop(container.id), "Stopped · back to draft")} />
 			<div class="flex justify-end px-[4px]"><button type="button" class={LINK} onclick={openChat}>Open the chat</button></div>
@@ -163,6 +170,9 @@
 				<Button variant="on-done" size="sm" disabled={busy} onclick={() => void act(() => containers.markDone(container.id))}>Mark done</Button>
 				<Button variant="ink" size="sm" loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Resume →</Button>
 			</div>
+		{:else if container.status === "done" && container.agentState === "awaiting_input"}
+			<SpecActionBar state="needs-input" {busy} onstop={() => void act(() => containers.stop(container.id), "Stopped")} />
+			<div class="flex justify-end px-[4px]"><button type="button" class={LINK} onclick={openChat}>Open the chat</button></div>
 		{:else if container.status === "done"}
 			<div data-done-bar={done.kind}>
 				<SpecActionBar state="done" doneHead={done.head} doneText={done.text} actions={done.actions} {busy} onaction={doneAction} onmore={(anchor) => (moreAnchor = moreAnchor ? null : anchor)} />
@@ -199,7 +209,7 @@
 				<SpecSkeleton title="Setting up the worktrees…" />
 				<p class="m-0 text-[13.5px] leading-[1.55] text-ink-3">The agent starts working as soon as the project is ready. There is no spec; it works from the instructions.</p>
 			{:else}
-				<SpecSkeleton />
+				<SpecSkeleton title={container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…"} line={live} steps={container.activity?.steps ?? []} />
 			{/if}
 		{:else}
 			{#if showProgress}<div data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaProgress done={criteria.done} total={criteria.total} /></div>{/if}

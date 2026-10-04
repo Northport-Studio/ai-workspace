@@ -27,10 +27,29 @@ export const STAGE_OF: Record<ContainerDto["status"], number> = { creating: 0, d
 const REFETCH_MS = 350;
 const CHAT_LOG_MS = 600;
 
+type PlanStep = ContainerDto["plan"][number];
+/** A step's words. The agent's task list calls them `content`; the API has also sent them as `text`. */
+const stepText = (step: PlanStep): string => ((step as { text?: string }).text ?? (step as { content?: string }).content ?? "").trim();
+
+/**
+ * What the agent is doing right now, as one line: the step it is on, else the task of its plan it works at,
+ * else nothing. The spec page, the toolbar, the sidebar row and the canvas block all show this line.
+ */
+export function activityLine(container: ContainerDto): string | null {
+	if (container.agentState !== "running") return null;
+	if (container.activity?.text) return container.activity.text;
+	const plan = container.plan ?? [];
+	const at = plan.find((step) => step.status === "in_progress");
+	return (at && stepText(at)) || null;
+}
+
 /** What the agent is doing, in the words the toolbar and the canvas block use. Null when it is idle. */
 export function agentLine(container: ContainerDto): string | null {
 	if (container.agentState !== "running") return null;
-	if (container.status === "creating") return container.flow === "direct" ? "setting up" : "agent writing spec.md";
+	const live = activityLine(container);
+	if (container.status === "creating") return live ?? (container.flow === "direct" ? "setting up" : "agent writing spec.md");
+	if (container.status === "done") return live ? `${live} · was done` : "agent working · was done";
+	if (live) return live;
 	if (container.status !== "ready") return "agent running";
 	const plan = container.plan;
 	if (plan.length === 0) return "agent running";
@@ -50,9 +69,6 @@ export interface ContainerProgress {
 	current: string | null;
 }
 
-type PlanStep = ContainerDto["plan"][number];
-/** A step's words. The agent's task list calls them `content`; the API has also sent them as `text`. */
-const stepText = (step: PlanStep): string => ((step as { text?: string }).text ?? (step as { content?: string }).content ?? "").trim();
 
 /**
  * Progress of a project that is being worked on (or is done): the agent's task list as completed/total, falling back
@@ -126,12 +142,13 @@ export class ContainersState {
 		if (!container) return null;
 		return {
 			status: container.status,
-			agentText: container.status === "creating" && container.agentState === "running" ? (container.flow === "direct" ? "setting up" : "agent writing spec") : agentLine(container),
+			agentText: agentLine(container),
+			working: container.status === "done" && container.agentState === "running",
 			needsInput: container.agentState === "awaiting_input",
 			additions: container.additions,
 			deletions: container.deletions,
 			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
-			specLine: container.status === "creating" ? (container.flow === "direct" ? "Setting up…" : "Writing spec.md…") : container.flow === "direct" && !container.criteria.total ? "no spec" : container.criteria.total ? `spec.md · ${container.criteria.done}/${container.criteria.total} criteria` : "spec.md",
+			specLine: container.status === "creating" ? (container.flow === "direct" ? "Setting up…" : container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…") : container.flow === "direct" && !container.criteria.total ? "no spec" : container.criteria.total ? `spec.md · ${container.criteria.done}/${container.criteria.total} criteria` : "spec.md",
 		};
 	}
 
@@ -256,7 +273,12 @@ export class ContainersState {
 	handle(name: string, payload: unknown): void {
 		if (this.#disposed) return;
 		if (name === "container.status") {
-			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; deleted?: boolean; closed?: boolean };
+			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; activity?: ContainerDto["activity"]; tick?: boolean; deleted?: boolean; closed?: boolean };
+			if (event.tick) {
+				// Only the live line moved: nothing is read again.
+				this.#patch(event.containerId, { activity: event.activity ?? null });
+				return;
+			}
 			this.#touch(event.containerId);
 			if (event.deleted) {
 				this.#drop(event.containerId);
@@ -272,7 +294,7 @@ export class ContainersState {
 				return;
 			}
 			// What the event says shows at once; the numbers behind it follow.
-			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error })) this.#soon(event.containerId);
+			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, ...(event.activity !== undefined ? { activity: event.activity } : {}) })) this.#soon(event.containerId);
 			else void this.load();
 			this.#logsSoon();
 		} else if (name === "container.plan") {

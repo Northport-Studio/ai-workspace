@@ -5143,6 +5143,9 @@
 							"null"
 						]
 					},
+					"activity": {
+						"$ref": "#/components/schemas/ContainerActivity"
+					},
 					"plan": {
 						"type": "array",
 						"items": {
@@ -5290,6 +5293,7 @@
 					"status",
 					"agentState",
 					"error",
+					"activity",
 					"plan",
 					"criteria",
 					"chatId",
@@ -5304,6 +5308,31 @@
 					"createdBy",
 					"createdAt",
 					"updatedAt"
+				]
+			},
+			"ContainerActivity": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"writingSpec": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"text",
+					"steps",
+					"writingSpec"
 				]
 			},
 			"ContainerRepo": {

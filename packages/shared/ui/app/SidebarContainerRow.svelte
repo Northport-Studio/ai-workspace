@@ -15,9 +15,13 @@
 		done: { label: "DONE", tone: "green", stageIndex: 3 },
 	};
 
-	/** Label, tone and stage for a container status. `direct`: the project skips the spec, so while it is created it is being set up. */
-	export function containerStatusInfo(status: ContainerStatus, direct = false): ContainerStatusInfo {
+	/**
+	 * Label, tone and stage for a container status. `direct`: the project skips the spec, so while it is created it is being set up.
+	 * `working`: a done project whose agent is at work again reads WORKING (it stays at the Done stage, which it falls back to).
+	 */
+	export function containerStatusInfo(status: ContainerStatus, direct = false, working = false): ContainerStatusInfo {
 		if (status === "creating" && direct) return { ...STATUS.creating, label: "SETTING UP" };
+		if (status === "done" && working) return { ...STATUS.ready, stageIndex: STATUS.done.stageIndex };
 		return STATUS[status];
 	}
 </script>
@@ -34,6 +38,8 @@
 		/** The project skips the spec ("Work →"): it reads SETTING UP while it is created. */
 		direct?: boolean;
 		agentRunning: boolean;
+		/** The work was done and an agent is at it again: the row reads WORKING · was done until the turn ends. */
+		working?: boolean;
 		/** The agent is waiting on the user; replaces the status text. */
 		needsInput?: boolean;
 		additions: number;
@@ -69,6 +75,7 @@
 		status,
 		direct = false,
 		agentRunning,
+		working = false,
 		needsInput = false,
 		additions,
 		deletions,
@@ -86,7 +93,7 @@
 		dropActive = false,
 	}: Props = $props();
 
-	const info = $derived(containerStatusInfo(status, direct));
+	const info = $derived(containerStatusInfo(status, direct, working));
 	const TONES = { accent: "text-accent-text", amber: "text-amber", green: "text-green" };
 
 	const total = $derived(progress ? Math.max(0, progress.total) : 0);
@@ -147,9 +154,10 @@
 		{/if}
 		<span class="flex items-center gap-[8px] whitespace-nowrap font-mono text-[10.5px] text-fg-4">
 			{#if needsInput}
-				<span class="text-amber">needs input</span>
+				<span class="text-amber">NEEDS INPUT</span>
 			{:else}
 				<span class={TONES[info.tone]}>{info.label}</span>
+				{#if working && status === "done"}<span class="text-fg-5">was done</span>{/if}
 			{/if}
 			{#if total > 0}
 				<span class="min-w-0 truncate text-fg-3" title={`${done} of ${total} tasks done`} data-progress-text>{done}/{total} · {percent}%</span>
