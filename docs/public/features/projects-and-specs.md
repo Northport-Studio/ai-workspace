@@ -181,6 +181,12 @@ worktrees are removed, but nothing is deleted: it is listed under
 **Closed** in the sidebar and **Reopen project** brings it back. Closing
 warns you when the agent is still working or when work is not on GitHub yet.
 
+The sidebar's sections (**Projects**, **Closed**, **Files**) work like the
+panes of an editor: every header stays on screen, a click on one folds or
+unfolds its section, the open ones share the height and scroll their own
+rows, and dragging the line between two open sections resizes them. The
+sizes are remembered on this browser.
+
 **Delete project…** (in the project's menu) removes it for good, and asks
 again before losing unpushed work. A closed project can be removed with
 **Delete forever…**. Files of deleted projects stay in storage for the
