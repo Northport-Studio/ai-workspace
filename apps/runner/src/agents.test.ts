@@ -295,6 +295,12 @@ describe("containers", () => {
 		expect(chat.messages[0]!.text).toStartWith("Add bulk select to the asset grid.");
 		expect(events.filter((e) => e.name === "container.status").map((e) => (e.payload as { status: string }).status)).toEqual(expect.arrayContaining(["creating", "draft"]));
 
+		// Nobody had the chat open: the workspace's own events said what the agent was doing, and when it began
+		// writing spec.md. Once the turn is over nothing is "being done" any more.
+		const lines = events.filter((e) => e.name === "container.status").map((e) => (e.payload as { activity?: { text: string; writingSpec: boolean } | null }).activity).filter((a) => !!a);
+		expect(lines.some((a) => a!.writingSpec && /spec\.md/.test(a!.text))).toBe(true);
+		expect(first.activity ?? null).toBeNull();
+
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers.map((c) => c.slug)).toEqual(["bulk-select"]);
 		expect((await alex.json<Container>(`/v1/workspaces/${wsId}/containers/by-slug/bulk-select`)).id).toBe(first.id);
 		expect((await alex.json<{ containerCount: number }>(`/v1/workspaces/${wsId}`)).containerCount).toBe(1);
