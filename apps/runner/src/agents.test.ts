@@ -1,8 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import type { AgentAccount, AgentLoginState, Chat, ChatMessage, ChatSummary, Container, Notification } from "@yard/shared/contract";
+import { buildConflictPrompt } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
@@ -293,6 +295,12 @@ describe("containers", () => {
 		expect(chat.messages[0]!.text).toStartWith("Add bulk select to the asset grid.");
 		expect(events.filter((e) => e.name === "container.status").map((e) => (e.payload as { status: string }).status)).toEqual(expect.arrayContaining(["creating", "draft"]));
 
+		// Nobody had the chat open: the workspace's own events said what the agent was doing, and when it began
+		// writing spec.md. Once the turn is over nothing is "being done" any more.
+		const lines = events.filter((e) => e.name === "container.status").map((e) => (e.payload as { activity?: { text: string; writingSpec: boolean } | null }).activity).filter((a) => !!a);
+		expect(lines.some((a) => a!.writingSpec && /spec\.md/.test(a!.text))).toBe(true);
+		expect(first.activity ?? null).toBeNull();
+
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers.map((c) => c.slug)).toEqual(["bulk-select"]);
 		expect((await alex.json<Container>(`/v1/workspaces/${wsId}/containers/by-slug/bulk-select`)).id).toBe(first.id);
 		expect((await alex.json<{ containerCount: number }>(`/v1/workspaces/${wsId}`)).containerCount).toBe(1);
@@ -374,7 +382,8 @@ describe("containers", () => {
 		expect(notifications[0]).toMatchObject({ kind: "done", title: "“Bulk select” is done", href: "/northport/w/asset-library/c/bulk-select", readAt: null });
 		expect(unread).toBe(1);
 		expect(alexEvents.some((e) => e.name === "notification")).toBe(true);
-		expect(stack.api.deps.mailer.list("alex@northport.dev").some((m) => m.kind === "notify")).toBe(true);
+		// Activity stays in the app: no email for a finished (or waiting) project.
+		expect(stack.api.deps.mailer.list("alex@northport.dev").some((m) => m.kind === "notify")).toBe(false);
 		// Notifications are personal.
 		expect((await hannah.json<{ notifications: Notification[] }>("/v1/notifications")).notifications).toEqual([]);
 		await mallory.json(`/v1/notifications/${notifications[0]!.id}/read`, { method: "POST" });
@@ -611,6 +620,74 @@ describe("containers", () => {
 		expect(await git(join(dir(made.slug), "atlas"), "log", "-1", "--format=%s")).toStartWith("Implement");
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 90_000);
+
+	test("a pull request that conflicts is not merged: nothing is merged, the agent resolves it, and after the push it merges", async () => {
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Rename the header\n@@write atlas/yard-changes.md\n- written in the project\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'Project notes'", flow: "direct", repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		await until(async () => (await container(made.id)).status === "done", 40_000, "the direct run");
+		const q = `scope=worktree&container=${made.slug}&repo=atlas`;
+		const tree = join(dir(made.slug), "atlas");
+		const mine = readFileSync(join(tree, "yard-changes.md"), "utf8");
+
+		// Someone else adds the same file on main, with other content, after the project branched off.
+		const remote = await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir");
+		const other = mkdtempSync(join(tmpdir(), "yard-conflict-"));
+		await git(other, "clone", "-q", remote, "atlas");
+		writeFileSync(join(other, "atlas", "yard-changes.md"), "- written on main by someone else\n");
+		await git(join(other, "atlas"), "add", "-A");
+		await git(join(other, "atlas"), "-c", "user.name=Sam", "-c", "user.email=sam@example.com", "commit", "-q", "-m", "Notes on main");
+		await git(join(other, "atlas"), "push", "-q", "origin", "HEAD:main");
+
+		await alex.json<Container>(`/v1/containers/${made.id}/push`, { method: "POST" });
+		const opened = await alex.json<Container>(`/v1/containers/${made.id}/prs`, { json: {} });
+		const number = opened.repos[0]!.pr!.number;
+		await until(async () => (await container(made.id)).repos[0]!.pr?.mergeable === "conflicting", 10_000, "GitHub to say it conflicts");
+
+		// Merge PRs: refused in Yard's words, naming the pull request; GitHub was never asked to merge.
+		const merges = gh.merges.length;
+		const refused = await alex.request(`/v1/containers/${made.id}/merge`, { json: {} });
+		const body = (await refused.json()) as { code: string; error: string };
+		expect([refused.status, body.code]).toEqual([409, "pr_conflicts"]);
+		expect(body.error).toContain(`atlas #${number}`);
+		expect(body.error).toContain("Nothing was merged");
+		expect(body.error).not.toContain("Pull Request has merge conflicts");
+		const one = await alex.request(`/v1/workspaces/${wsId}/git/pr/merge?${q}`, { json: {} });
+		expect([one.status, ((await one.json()) as { code: string }).code]).toEqual([409, "pr_conflicts"]);
+		expect(gh.merges.length).toBe(merges);
+
+		// The Git tab: fetch brings the counts against main up to date, the preview names the file, and
+		// "Update from main" on a conflict leaves the worktree exactly as it was.
+		const before = await git(tree, "rev-parse", "HEAD");
+		expect(await alex.json(`/v1/workspaces/${wsId}/git/fetch?${q}`, { json: {} })).toMatchObject({ aheadBase: 1, behindBase: 1, base: "origin/main", operation: null });
+		expect(await alex.json<unknown>(`/v1/workspaces/${wsId}/git/conflicts?${q}`)).toEqual({ conflicts: true, files: ["yard-changes.md"], base: "origin/main" });
+		expect(await alex.json(`/v1/workspaces/${wsId}/git/update?${q}`, { json: {} })).toMatchObject({ result: "conflict", files: ["yard-changes.md"] });
+		expect(await git(tree, "rev-parse", "HEAD")).toBe(before);
+		expect(await git(tree, "status", "--porcelain")).toBe("");
+		expect(await alex.json(`/v1/workspaces/${wsId}/git/pull?${q}`, { json: {} })).toMatchObject({ updated: false });
+		// Nothing is half done, so there is nothing to abort; a viewer of another organization sees none of it.
+		expect((await alex.request(`/v1/workspaces/${wsId}/git/abort?${q}`, { json: {} })).status).toBe(409);
+		expect((await mallory.request(`/v1/workspaces/${wsId}/git/conflicts?${q}`)).status).toBe(404);
+
+		// "Resolve with the agent": the scripted message in the person's chat. While that turn runs, nothing is merged.
+		const chatId = (await container(made.id)).chatId;
+		expect((await say(alex, chatId, buildConflictPrompt({ dir: "atlas", branch: made.repos[0]!.branch, base: "origin/main", files: ["yard-changes.md"] }))).status).toBeLessThan(300);
+		await settled(alex, chatId, 40_000);
+		expect(await git(tree, "rev-parse", "HEAD^2")).toBe(await git(tree, "rev-parse", "origin/main"));
+		expect(await git(tree, "status", "--porcelain")).toBe("");
+		const merged = readFileSync(join(tree, "yard-changes.md"), "utf8");
+		expect(merged).toContain("written on main by someone else");
+		expect(merged).toContain(mine.trim());
+		expect(merged).not.toMatch(/^(<<<<<<<|=======|>>>>>>>)/m);
+		await until(async () => (await container(made.id)).repos[0]!.unpushed > 0, 10_000, "the merge commit to be counted");
+		expect((await container(made.id)).repos[0]).toMatchObject({ dirty: 0, operation: null, behindBase: 0 });
+
+		// Push changes: GitHub looks at the pull request again, and now it merges.
+		const pushed = await alex.json<Container>(`/v1/containers/${made.id}/push`, { method: "POST" });
+		expect(pushed.repos[0]).toMatchObject({ unpushed: 0, pr: { state: "open", mergeable: "mergeable" } });
+		const done = await alex.json<Container>(`/v1/containers/${made.id}/merge`, { json: { method: "merge" } });
+		expect(done.repos[0]!.pr).toMatchObject({ state: "merged" });
+		expect(gh.merges.at(-1)).toBe(number);
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 120_000);
 
 	test("an account the provider rejects is marked expired, and the chat says so", async () => {
 		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);

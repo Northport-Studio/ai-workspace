@@ -89,6 +89,24 @@ export class BoxCli {
 				work.catch((err) => console.error(JSON.stringify({ tag: "box_worktree_add_failed", containerId: row.id, repo: request.repo, error: String(err instanceof Error ? err.message : err) })));
 				return Promise.race([work, late]);
 			}
+			case "worktrees.fetch": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot fetch into a worktree.");
+				const row = await projectOf(request.project);
+				const dto = await containers.toDto(row);
+				const wanted = dto.repos.filter((r) => !r.worktreeRemoved && (!request.repo || r.slug === request.repo));
+				if (wanted.length === 0) throw new RequestError(404, "worktree_not_found", request.repo ? `The project ${dto.slug} has no checkout of ${request.repo} (yard worktree list shows them).` : `The project ${dto.slug} has no checkouts to fetch.`);
+				const fetched = [];
+				for (const r of wanted) {
+					const root = { workspaceId: ws.id, scope: "worktree" as const, container: dto.slug, repo: r.slug };
+					// The person's own GitHub, else the installation's: the token is used for this one fetch on the runner.
+					const token = await this.deps.repos.readToken(ws.orgId, claims.userId, r.fullName).catch(() => null);
+					await this.deps.links.call(runnerId, "git.fetch", { root, ...(token ? { auth: { token } } : {}) }, { timeoutMs: ANSWER_WITHIN_MS });
+					const status = await this.deps.links.call(runnerId, "git.status", { root, base: r.base });
+					fetched.push({ repo: r.slug, base: r.base, ahead: status.aheadBase, behind: status.behindBase });
+				}
+				void containers.refresh(row).catch(() => {});
+				return { project: dto.slug, fetched };
+			}
 		}
 	}
 }

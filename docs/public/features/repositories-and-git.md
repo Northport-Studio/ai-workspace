@@ -23,6 +23,11 @@ covers:
   - packages/shared/ui/canvas/RepoPicker.svelte
   - packages/shared/ui/canvas/BranchPicker.svelte
   - packages/shared/ui/container/GitCard.svelte
+  - packages/shared/ui/container/GitActionBar.svelte
+  - packages/shared/ui/container/ConflictCard.svelte
+  - packages/shared/ui/container/GitOperationDialog.svelte
+  - apps/web/src/lib/container/git-ladder.ts
+  - apps/api/src/v1/fs.ts
   - apps/api/src/v1/github.ts
   - apps/api/src/v1/repos.ts
 ---
@@ -113,8 +118,38 @@ branch, lines added and removed, and one button for the next step:
   **Commit**.
 - **Push** once there are commits GitHub does not have yet.
 - **Open PR** once the branch is pushed.
-- **Merge** while the pull request is open. Yard asks first, then squashes
-  the branch into its base on GitHub, as you.
+- **Merge** while the pull request is open and GitHub can merge it. Yard
+  asks first, then squashes the branch into its base on GitHub, as you.
+- **Resolve conflicts** when the pull request conflicts with its base, and
+  **Checking…** while GitHub is still working that out.
+- **Finish or abort the merge…** when a merge was left half done.
+
+Under the card's head, a bar shows where the branch stands: **↑** commits
+ahead of its base (for example `main`), **↓** commits behind it, the number
+of changed files, and the pull request with whether it can be merged. It
+also has the actions that move the branch:
+
+- **Fetch** asks GitHub what is new. Nothing in the worktree changes; the
+  counts are current afterwards.
+- **Pull** appears when the branch on GitHub has commits you do not have
+  here. It only ever fast-forwards: if both sides have new commits, nothing
+  changes and Yard says so.
+- **Update from main** appears when the branch is behind its base. It
+  merges the base into the branch (Yard never rebases and never
+  force-pushes). If that would conflict, the worktree is left exactly as it
+  was and the conflicting files are listed.
+
+When a pull request conflicts, a card lists the files and offers **Resolve
+with the agent**: Yard fetches the base and asks the agent, in your chat,
+to merge it, read each conflicted file, settle it, run the checks and
+commit. Nothing is pushed: when the agent is done, **Push** sends the merge
+and GitHub looks at the pull request again. A merge that stopped half way
+can be handed to the agent the same way, or undone with **Abort the
+merge**, which puts the worktree back where it was.
+
+In an agent's turn and in a project's terminal, `git fetch origin` and `gh`
+(for example `gh pr view`) work with your GitHub connection. The token is
+only in that process's environment, never in a file.
 
 A project's Git tab also lets you change which repositories it has. A
 read-only checkout has **Make writable**, which puts it on the project's

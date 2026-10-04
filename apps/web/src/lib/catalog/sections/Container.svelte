@@ -18,6 +18,9 @@
 		PlanCard,
 		SelectionChips,
 		ShareAccessRow,
+		ConflictCard,
+		GitActionBar,
+		GitOperationDialog,
 		SpecActionBar,
 		SpecSkeleton,
 		TerminalFrame,
@@ -38,6 +41,7 @@
 	// Toolbar
 	let tab = $state("spec");
 	let lastAction = $state("—");
+	let operationOpen = $state(false);
 	const TABS = [
 		["spec", "Canvas + spec"],
 		["files", "Files"],
@@ -74,6 +78,26 @@
 			head: "PRs open",
 			text: "atlas #823 · waiting for review. Merge when it is approved.",
 			actions: [{ id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "merge", label: "Merge PRs", primary: true }, CLOSE],
+		},
+		operation: {
+			head: "A merge is half done",
+			text: "atlas is in the middle of a merge with 2 files in conflict. Finish it with the agent or abort it; nothing else can be done in that worktree until then.",
+			actions: [{ id: "finish", label: "Finish or abort…", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: the merge in atlas has to be finished or aborted first." }, CLOSE],
+		},
+		uncommitted: {
+			head: "Uncommitted changes",
+			text: "atlas · 3 files. They are not part of what was pushed: commit them (or discard them) in the Git tab before pushing or merging.",
+			actions: [{ id: "git", label: "Review and commit →", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: commit or discard the changed files first." }, CLOSE],
+		},
+		conflict: {
+			head: "PR conflicts",
+			text: "atlas #823 conflicts with main, so GitHub cannot merge it. Resolve the conflicts, push, then merge.",
+			actions: [{ id: "resolve", label: "Resolve conflicts", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: atlas #823 conflicts with main." }, CLOSE],
+		},
+		checking: {
+			head: "PRs open",
+			text: "GitHub is still working out whether atlas #823 can be merged.",
+			actions: [{ id: "merge", label: "Checking merge status…", primary: true, pending: true, reason: "Merge PRs: waiting for GitHub. This checks again by itself." }, CLOSE],
 		},
 		merged: { head: "Merged", text: "The branches are merged. Close the project to archive it; it can be reopened later.", actions: [{ id: "view-prs", label: "View merged PRs" }, { ...CLOSE, primary: true }] },
 	};
@@ -188,16 +212,17 @@
 	</div>
 {/snippet}
 
-<Demo name="ContainerToolbar" note="creating · draft · working · needs input · done with the project menu and, as beside the open sidebar, no ← Workspace; last action: {lastAction}" surface="deep" column>
+<Demo name="ContainerToolbar" note="creating · draft · working · needs input · done and working again · done with the project menu and, as beside the open sidebar, no ← Workspace; last action: {lastAction}" surface="deep" column>
 	<ContainerToolbar title="Bulk select" status="creating" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
 	<ContainerToolbar title="Fix the header typo" status="creating" direct agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Bulk select" status="draft" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} ontitle={(title) => (lastAction = `rename to ${title}`)} tabs={tabSwitch} />
+	<ContainerToolbar title="Bulk select" status="draft" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} ontitle={(title) => (lastAction = `rename to ${title}`)} renameHint="The folder and branch keep the name bulk-select" tabs={tabSwitch} />
 	<ContainerToolbar title="Bulk select" status="ready" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
 	<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" needsInput additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} tabs={tabSwitch}>
 		{#snippet actions()}
 			<Button size="xs" variant="outline" onclick={() => (lastAction = "share")}>Share</Button>
 		{/snippet}
 	</ContainerToolbar>
+	<ContainerToolbar title="Bulk select" status="done" working agentText="Editing done-bar.ts · was done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} />
 	<ContainerToolbar title="Bulk select" status="done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onmenu={() => (lastAction = "menu")} />
 </Demo>
 
@@ -242,8 +267,10 @@
 	</div>
 </Demo>
 
-<Demo name="SpecSkeleton" note="creating: the agent is writing spec.md" surface="paper" column>
+<Demo name="SpecSkeleton" note="creating: the agent is writing spec.md · with the live line: what it is doing now and the steps it finished" surface="paper" column>
 	<SpecSkeleton />
+	<SpecSkeleton title="Reading the repositories…" line="Reading apps/web/src/lib/container/SpecPane.svelte" steps={["Read AGENTS.md", "Searched doneBar"]} />
+	<SpecSkeleton line="Writing spec.md" steps={["Read done-bar.ts", "Searched agentLine", "Read containers.svelte.ts"]} />
 </Demo>
 
 <Demo name="CriteriaProgress" note="none, some, all" surface="paper" column>
@@ -258,7 +285,7 @@
 	<PlanCard meta="CLAUDE SONNET · MEDIUM" steps={planLong} />
 </Demo>
 
-<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / open PRs / review / merged) · busy; last action: {lastAction}" surface="paper" column>
+<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / merged) · busy; last action: {lastAction}" surface="paper" column>
 	<SpecActionBar state="draft" worktreeCount={2} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 	<SpecActionBar state="draft" worktreeCount={1} busy />
 	<SpecActionBar state="draft" worktreeCount={0} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
@@ -298,6 +325,33 @@
 	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Commit" onaction={() => (lastAction = "commit")}>
 		<DiffLines lines={diff} />
 	</GitCard>
+</Demo>
+
+<Demo name="GitActionBar" note="per worktree: ahead / behind the base, changed files, the PR and whether it merges; Fetch always, Pull when the upstream is ahead, Update when behind the base; with a primary step · conflicting · checking · resolving · a merge half done · read-only; last action: {lastAction}" surface="paper" column>
+	<div class="overflow-hidden rounded-[11px] border border-paper-line-2">
+		<GitActionBar base="main" ahead={3} behind={0} changed={0} pr={{ number: 823, url: "https://github.com/northport/atlas/pull/823", state: "open", mergeable: "mergeable" }} primary={{ label: "Merge" }} onprimary={() => (lastAction = "merge")} onfetch={() => (lastAction = "fetch")} onpull={() => (lastAction = "pull")} onupdate={() => (lastAction = "update")} />
+		<GitActionBar base="main" ahead={3} behind={4} changed={2} upstreamBehind={1} primary={{ label: "Commit" }} onprimary={() => (lastAction = "commit")} onfetch={() => (lastAction = "fetch")} onpull={() => (lastAction = "pull")} onupdate={() => (lastAction = "update")} onpush={() => (lastAction = "push")} />
+		<GitActionBar base="main" ahead={3} behind={2} changed={0} pr={{ number: 823, url: "https://github.com/northport/atlas/pull/823", state: "open", mergeable: "conflicting" }} primary={{ label: "Resolve conflicts" }} onprimary={() => (lastAction = "resolve")} onfetch={() => (lastAction = "fetch")} onupdate={() => (lastAction = "update")} />
+		<GitActionBar base="main" ahead={3} behind={0} changed={0} pr={{ number: 823, url: "https://github.com/northport/atlas/pull/823", state: "open", mergeable: "unknown" }} primary={{ label: "Checking…", disabled: true }} onfetch={() => (lastAction = "fetch")} />
+		<GitActionBar base="main" ahead={3} behind={2} changed={0} status="Resolving conflicts…" busy="primary" primary={{ label: "Resolve conflicts" }} onfetch={() => (lastAction = "fetch")} onupdate={() => (lastAction = "update")} />
+		<GitActionBar base="main" ahead={3} behind={2} changed={2} status="A merge is half done · 2 in conflict" statusTone="amber" primary={{ label: "Finish or abort the merge…" }} onprimary={() => (lastAction = "finish")} onfetch={() => (lastAction = "fetch")} />
+		<GitActionBar base="main" ahead={1} behind={0} changed={0} busy="fetch" onfetch={() => {}} />
+		<GitActionBar base="main" ahead={3} behind={4} changed={2} readonly />
+	</div>
+</Demo>
+
+<Demo name="ConflictCard" note="the files that conflict and the way out · working them out · the agent is resolving · read-only; last action: {lastAction}" surface="paper" column>
+	<ConflictCard title="atlas #823 conflicts with main" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} onresolve={() => (lastAction = "resolve with the agent")} />
+	<ConflictCard title="atlas #823 conflicts with main" files={[]} loading onresolve={() => {}} />
+	<ConflictCard title="atlas #823 conflicts with main" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} resolving onresolve={() => {}} />
+	<ConflictCard title="main conflicts with this branch" files={Array.from({ length: 11 }, (_, i) => `src/file-${i + 1}.ts`)} readonly onresolve={() => {}} />
+</Demo>
+
+<Demo name="GitOperationDialog" note="a merge or rebase left half done: resolve with the agent, or abort; last action: {lastAction}">
+	<Button variant="outline" size="sm" onclick={() => (operationOpen = true)}>Open the dialog</Button>
+	{#if operationOpen}
+		<GitOperationDialog repo="atlas" operation="merge" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} onresolve={() => { lastAction = "resolve with the agent"; operationOpen = false; }} onabort={() => { lastAction = "abort the merge"; operationOpen = false; }} onclose={() => (operationOpen = false)} />
+	{/if}
 </Demo>
 
 <Demo name="DiffLines" note="plain; with line numbers, hunks, highlighted html and a max height" column>
