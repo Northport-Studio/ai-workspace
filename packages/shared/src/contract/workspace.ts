@@ -136,7 +136,8 @@ export const UploadTicket = z
 export const UploadResult = z.object({ path: z.string(), size: z.number() }).meta({ id: "UploadResult" });
 
 export const Terminal = z.object({ id: z.string(), container: z.string().nullable(), title: z.string() }).meta({ id: "Terminal" });
-export const CreateTerminalBody = z.object({ container: z.string().optional() }).meta({ id: "CreateTerminalBody" });
+/** `new` opens another terminal next to the ones already open there, instead of answering with the open one. */
+export const CreateTerminalBody = z.object({ container: z.string().optional(), new: z.boolean().optional() }).meta({ id: "CreateTerminalBody" });
 
 const BoxUsage = z.object({
 	/** Project slug; null for the workspace's own container. */

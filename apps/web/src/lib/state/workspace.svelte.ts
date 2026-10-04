@@ -128,10 +128,6 @@ export class WorkspaceSession {
 	chatScope = $state.raw<ChatScope | null>(null);
 	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
 	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user });
-	/** Terminal shown in the bottom panel: null is the workspace's, otherwise a container slug. */
-	terminalTab = $state<string | null>(null);
-	/** Container terminals that have been opened, each a tab next to `workspace`. */
-	terminalTabs = $state.raw<string[]>([]);
 	retrying = $state(false);
 
 	history = $state.raw<HistoryState | null>(null);
@@ -664,17 +660,10 @@ export class WorkspaceSession {
 		else this.selection = rest;
 	}
 
-	/** Opens the bottom panel on the workspace terminal (null) or a container's. */
-	openTerminal(container: string | null): void {
+	/** Opens the bottom panel on the terminal of what is open: the workspace, or the project on its page. */
+	openTerminal(): void {
 		if (!this.canEdit) return this.toast(this.runnerOnline ? "Viewers cannot open a terminal." : "The runner is offline, so there is no terminal.");
-		if (container && !this.terminalTabs.includes(container)) this.terminalTabs = [...this.terminalTabs, container];
-		this.terminalTab = container;
 		this.layout.openPanel("terminal");
-	}
-
-	closeTerminalTab(container: string): void {
-		this.terminalTabs = this.terminalTabs.filter((slug) => slug !== container);
-		if (this.terminalTab === container) this.terminalTab = null;
 	}
 
 	openGit(): void {

@@ -21,14 +21,27 @@ Yard's servers.
 ## Open a terminal
 
 Choose **Terminal** in the footer of a workspace. A panel opens at the
-bottom of the page with one tab per place you can open a shell:
+bottom of the page with the terminal of what you have open:
 
-- **workspace**: the workspace's own container, in the workspace's files;
-- one tab per project, named after it: that project's container, in the
-  project's directory with its worktrees.
+- in the workspace, the workspace's own container, in the workspace's
+  files;
+- on a project's page, that project's container, in the project's
+  directory with its worktrees. A project gets its terminal once it has
+  been set up.
 
-On a project's page, **Terminal** in the footer opens the panel on that
-project's tab. A project gets its tab once it has been set up.
+To get to another project's terminal, open that project.
+
+## More than one terminal
+
+Choose **New terminal** (the **+** next to the terminal's name) to open
+another shell in the same place. Each gets a tab, named after the place
+and numbered, such as `workspace 2`. Up to eight can be open in a
+workspace, and in each project.
+
+The **×** on a tab closes that terminal and ends its shell. Terminals are
+shared: everyone who can edit the workspace sees the same ones, and
+closing one closes it for them too. The last terminal has no **×**; its
+shell keeps running when you close the panel.
 
 Drag the panel's top edge to make it taller or shorter, and close it with
 **Close panel** or the footer button again. The footer's **Git** button
@@ -43,7 +56,7 @@ is.
 
 When the runner goes offline the panel says "Runner offline. The terminal
 comes back when it reconnects." A dropped connection is retried by itself;
-if the shell exits, open the tab again.
+if the shell exits, choose **Reconnect** to start a new one.
 
 ## Copy and paste
 

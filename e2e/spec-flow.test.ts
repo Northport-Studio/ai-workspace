@@ -582,13 +582,17 @@ describe("the other ways a project can go", () => {
 			expect(await row(alex, slugB).innerText()).toContain("WORKING");
 			expect(await alex.locator("[data-view='container']").innerText()).toContain("agent running");
 
-			// The bottom panel has a terminal tab for each container next to the workspace's.
-			// Opened from the footer on a project's page, the panel is on that project's shell.
+			// On a project's page the bottom panel shows that project's terminal only, and another can be opened next to it.
 			await alex.locator("footer").getByRole("button", { name: "Terminal" }).click();
 			const tabs = alex.locator("[data-panel='terminal'] [role='tablist'][aria-label='Terminals'] [role='tab']");
-			await until("terminal tabs", () => tabs.allInnerTexts(), (names) => names.includes("workspace") && names.includes(slugB));
-			expect(await alex.locator("[data-panel='terminal'] [role='tab'][aria-selected='true']").innerText()).toBe(slugB);
+			await until("the project's terminal tab", () => tabs.allInnerTexts(), (names) => names.length === 1 && names[0] === slugB);
 			await alex.locator(`[data-terminal='${slugB}'] .xterm-rows`).waitFor(T);
+			await alex.locator("[data-panel='terminal']").getByRole("button", { name: "New terminal" }).click();
+			await until("a second terminal", () => tabs.allInnerTexts(), (names) => names.length === 2 && names[1] === `${slugB} 2`);
+			expect(await alex.locator("[data-panel='terminal'] [role='tab'][aria-selected='true']").innerText()).toBe(`${slugB} 2`);
+			await alex.locator(`[data-terminal='${slugB}'] .xterm-rows`).waitFor(T);
+			await alex.locator("[data-panel='terminal']").getByRole("button", { name: `Close ${slugB} 2` }).click();
+			await until("one terminal again", () => tabs.allInnerTexts(), (names) => names.length === 1 && names[0] === slugB);
 			await alex.locator("[data-panel='terminal'] [aria-label='Close panel']").click();
 
 			// It really is a long turn: still running after all that.
