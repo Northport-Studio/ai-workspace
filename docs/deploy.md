@@ -41,6 +41,22 @@ TLS proxy in front:
 - `https://api.example.com` → `127.0.0.1:8787`, with WebSocket upgrades
   allowed (`/ws`, `/ws/runner`, `/ws/terminals/*`) and no response
   buffering or short idle timeouts on them.
+- Plain HTTP requests to the API also need long timeouts: fetching,
+  pulling, pushing and updating a worktree (`/git/*`) and copying files
+  between runners (`/fs/transfer`) wait on the runner for up to 15
+  minutes. A proxy that gives up sooner answers 502 without CORS headers,
+  which the browser shows as "Failed to fetch". With Traefik (Coolify),
+  raise the entry point's `respondingTimeouts`:
+
+  ```yaml
+  entryPoints:
+    https:
+      transport:
+        respondingTimeouts:
+          readTimeout: 20m
+          writeTimeout: 20m
+          idleTimeout: 20m
+  ```
 
 Migrations run when the API starts.
 

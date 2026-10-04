@@ -47,6 +47,8 @@ function failure(err: unknown, what: string): string {
 	const e = err as { code?: string; status?: number; message?: string };
 	if (e.code === "github_not_connected") return "Connect GitHub under Account to do this as yourself.";
 	if (e.code === "runner_offline") return "The runner is offline.";
+	// The browser lost the response (the connection dropped, or a proxy in front answered without letting it through).
+	if (e.code === "network") return `${what} The connection to Yard dropped (it may have taken too long). Try again.`;
 	// What git refuses on purpose says itself what is in the way.
 	if (e.code === "upstream_diverged" || e.code === "git_operation_in_progress" || e.code === "uncommitted_changes" || e.code === "no_upstream" || e.code === "pr_conflicts" || e.code === "pr_checking") return e.message ?? what;
 	if (e.status === 403) return "You have view access to this workspace.";
