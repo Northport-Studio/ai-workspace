@@ -1,4 +1,5 @@
-import { getSchema, Mark, mergeAttributes, Node, type Extensions } from "@tiptap/core";
+import { Extension, getSchema, Mark, mergeAttributes, Node, type Extensions } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
@@ -290,6 +291,63 @@ const Underline = Mark.create({
 });
 
 /**
+ * What the editor links by itself while someone types: only what the markdown reader also takes for a bare link,
+ * an address written with its scheme. `spec.md`, `example.com` and `readme.txt` are words, not addresses.
+ */
+export const isBareLink = (text: string): boolean => /^(?:https?:\/\/|mailto:)\S/i.test(text);
+
+/** Marks a transaction that removed a link on purpose: `{ from, to }` of the text that must stay unlinked. */
+export const unlinkedKey = new PluginKey<{ from: number; to: number }[]>("unlinked");
+
+/**
+ * A link someone removed stays removed. Autolink looks at the word before every space typed, so without this an
+ * address unlinked a moment ago is a link again at the next keystroke. The ranges live for the editing session;
+ * in the file the address is written escaped (`https:\//…`), which is what keeps it text after a reload.
+ */
+const KeepUnlinked = Extension.create({
+	name: "keepUnlinked",
+	addProseMirrorPlugins() {
+		const link = this.editor.schema.marks.link;
+		return [
+			new Plugin({
+				key: unlinkedKey,
+				state: {
+					init: () => [],
+					apply(tr, ranges: { from: number; to: number }[]) {
+						const meta = tr.getMeta(unlinkedKey) as { from: number; to: number } | "kept" | undefined;
+						// Someone set a link by hand over an unlinked range: that is a decision too.
+						const relinked = !meta && tr.getMeta("preventAutolink") && tr.docChanged;
+						let next = ranges
+							.map(({ from, to }) => {
+								// Text typed at the end of the address belongs to it, up to the next space.
+								const start = tr.mapping.map(from, 1);
+								let end = tr.mapping.map(to, 1);
+								if (end <= start) return null;
+								const space = tr.doc.textBetween(start, Math.min(end, tr.doc.content.size), "\n", " ").search(/\s/);
+								if (space >= 0) end = start + space;
+								return end > start ? { from: start, to: end } : null;
+							})
+							.filter((range): range is { from: number; to: number } => range !== null);
+						if (relinked) next = next.filter((range) => range.to <= tr.selection.from || range.from >= tr.selection.to);
+						if (meta && meta !== "kept" && meta.to > meta.from) next = [...next, meta];
+						return next;
+					},
+				},
+				appendTransaction(transactions, _old, state) {
+					if (!link || !transactions.some((tr) => tr.docChanged)) return null;
+					// Links another person (or an explicit Link) set are theirs to set.
+					if (transactions.some((tr) => tr.getMeta("y-sync$") || (tr.getMeta("preventAutolink") && !tr.getMeta(unlinkedKey)))) return null;
+					const ranges = unlinkedKey.getState(state) ?? [];
+					const tr = state.tr;
+					for (const { from, to } of ranges) if (state.doc.rangeHasMark(from, to, link)) tr.removeMark(from, to, link);
+					return tr.steps.length ? tr.setMeta("preventAutolink", true).setMeta(unlinkedKey, "kept") : null;
+				},
+			}),
+		];
+	},
+});
+
+/**
  * The one rich-text schema for notes and specs. The web editor, and the
  * runner when it turns documents into markdown files, both build it from
  * these extensions, so a document means the same thing everywhere.
@@ -297,7 +355,8 @@ const Underline = Mark.create({
  */
 export const docExtensions = (): Extensions => [
 	Doc,
-	StarterKit.configure({ document: false, undoRedo: false, underline: false, link: { openOnClick: false, autolink: true } }),
+	StarterKit.configure({ document: false, undoRedo: false, underline: false, link: { openOnClick: false, autolink: true, shouldAutoLink: isBareLink } }),
+	KeepUnlinked,
 	Underline,
 	TaskList,
 	TaskItem.configure({ nested: true }),

@@ -100,6 +100,7 @@
 		type BlockChange,
 		type Reference,
 		type TextKind,
+		unlinkedKey,
 	} from "@yard/shared/doc";
 	import type { DocProvider } from "@yard/shared/realtime";
 	import { cx, Icon, Popover, portal, ReferencePicker } from "@yard/shared/ui";
@@ -1246,7 +1247,17 @@
 	function linkPressed() {
 		if (!editor) return;
 		if (marks.link) {
-			editor.chain().focus().extendMarkRange("link").unsetLink().run();
+			// The range is remembered, so the next space does not link the address again.
+			editor
+				.chain()
+				.focus()
+				.extendMarkRange("link")
+				.command(({ tr }) => {
+					tr.setMeta(unlinkedKey, { from: tr.selection.from, to: tr.selection.to });
+					return true;
+				})
+				.unsetLink()
+				.run();
 			return;
 		}
 		linkValue = "";

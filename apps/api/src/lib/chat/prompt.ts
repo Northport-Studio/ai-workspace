@@ -109,7 +109,7 @@ spec.md points at things instead of copying them, with \`[[kind:target]](label)\
 - \`[[code:<slug>/<path>]](…)\` and \`[[code:<slug>/<path>#L10-40]](…)\` — a file (or some lines of it) of that repository: \`<slug>/<path>\` here.
 - \`[[link:<url>]](…)\` — a web address.
 
-When you edit spec.md keep references exactly as they are written. To point at something yourself, write one in the same form.`;
+When you edit spec.md keep references exactly as they are written. To point at something yourself, write one in the same form. A path is written as it is, brackets and parentheses included (\`[[code:web/src/routes/(app)/[org]/+page.svelte#L10-40]](+page.svelte)\`); only a space in it becomes \`%20\`.`;
 
 const quote = (text: string) =>
 	text
