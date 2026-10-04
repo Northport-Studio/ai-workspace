@@ -396,8 +396,11 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await alex.locator("footer").getByText("Git", { exact: true }).click();
 			const gitRow = alex.locator("[data-git-panel]").filter({ hasText: `northport/atlas · ${TITLE_A}` });
 			await gitRow.waitFor(T);
-			await specAction(alex, "Merge PRs").click();
-			await alex.locator("[role='dialog']").getByRole("button", { name: "Merge PRs" }).click();
+			// Merging and closing is the main button; merging alone is in its dropdown.
+			expect(await bar.locator("[data-primary]").innerText()).toBe("Merge PRs & close project");
+			await bar.locator("[data-done-more='merge-close']").click();
+			await alex.getByRole("menu", { name: "More ways to finish" }).getByRole("menuitem", { name: "Merge PRs only" }).click();
+			await alex.locator("[role='dialog']").getByRole("button", { name: "Merge PRs", exact: true }).click();
 			await alex.locator("[data-pr-link='merged']").waitFor(T);
 			// Merged: closing is what is left, and it is the main button. Deleting is in the menu.
 			await alex.locator("[data-done-bar='merged']").waitFor(T);

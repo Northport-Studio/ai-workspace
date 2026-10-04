@@ -221,6 +221,12 @@ export class WorkspaceSession {
 		this.containerState?.clearError();
 		this.closeRequest = { id: containerId, slug, title: this.containerState?.byId(containerId)?.title ?? slug };
 	};
+	/** A project was just closed from this tab: its terminal goes, and whoever had it open is back on the workspace canvas. */
+	containerClosed(slug: string, toast: string): void {
+		this.closeTerminalTab(slug);
+		if (this.view === slug) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+		this.toast(toast);
+	}
 	/** "Take files into the workspace…" on a project: the frame shows the dialog. */
 	takeFiles: (containerId: string) => void = (containerId) => {
 		const container = this.containerState?.byId(containerId);

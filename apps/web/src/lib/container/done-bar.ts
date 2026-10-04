@@ -9,10 +9,12 @@ type ContainerRepoDto = components["schemas"]["ContainerRepo"];
 
 /** One thing the bar under a finished project's spec offers. */
 export interface DoneAction {
-	id: "push" | "prs" | "merge" | "view-prs" | "git" | "take-files" | "close";
+	id: "push" | "prs" | "merge" | "merge-close" | "view-prs" | "git" | "take-files" | "close";
 	label: string;
 	/** The step that comes next: drawn as the bar's main button. */
 	primary?: boolean;
+	/** Variants of this step, offered in a dropdown beside its button. */
+	more?: { id: DoneAction["id"]; label: string }[];
 	/** Why it cannot be pressed right now; the bar says it in a line of its own. */
 	reason?: string;
 }
@@ -36,7 +38,8 @@ const names = (repos: ContainerRepoDto[]) => repos.map((repo) => repo.slug).join
 /**
  * The end of a project's flow, decided from its worktrees alone. There is always exactly one primary
  * action (the next step), a disabled button always carries its reason, and "Close project" is always
- * offered: it becomes the primary step when nothing is left to push or merge.
+ * offered: it becomes the primary step when nothing is left to push or merge. With pull requests open the
+ * primary merges them and closes the project; merging alone is in its dropdown.
  */
 export function doneBar(container: ContainerDto): DoneBar {
 	const pr = prStage(container);
@@ -70,7 +73,7 @@ export function doneBar(container: ContainerDto): DoneBar {
 			kind: "review",
 			head: "PRs open",
 			text: `${open.map((repo) => `${repo.slug} #${repo.pr!.number}`).join(", ")} · waiting for review. Merge when it is approved.`,
-			actions: [pr.canPush ? { id: "push", label: "Push changes" } : { id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "merge", label: "Merge PRs", primary: true }, close],
+			actions: [pr.canPush ? { id: "push", label: "Push changes" } : { id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs & close project", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }, close],
 		};
 	}
 	if (pr.canPush) {
