@@ -246,9 +246,11 @@
 							<QuestionsCard
 								questions={message.questions}
 								answers={chat.answers}
+								note={chat.note}
 								answered={chat.answeredFor === message.id && !chat.answering}
 								busy={chat.answering}
 								onanswer={(id, value) => chat.setAnswer(id, value)}
+								onnote={(value) => chat.setNote(value)}
 								onsubmit={onanswer}
 							/>
 						</div>

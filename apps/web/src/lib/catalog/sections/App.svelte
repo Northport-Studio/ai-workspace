@@ -229,6 +229,7 @@
 		{ id: "limit", question: "Is there a maximum number of assets a user can select at once?", type: "text" },
 	];
 	let answers = $state<Record<string, QuestionAnswer>>({ scope: "Grid and list", actions: ["Move", "Delete"] });
+	let note = $state("");
 	let submitting = $state(false);
 	let submitted = $state(false);
 	// Chat action cards: a suggestion for the Yard team, and connecting what is missing.
@@ -661,14 +662,16 @@
 	</div>
 </Demo>
 
-<Demo name="QuestionsCard" note="choice, multi and text; busy; answered summary">
+<Demo name="QuestionsCard" note="choice, multi and text, then an optional note (⌘/Ctrl+Enter sends); busy; answered summary with the note">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<QuestionsCard
 			{questions}
 			{answers}
+			{note}
 			answered={submitted}
 			busy={submitting}
 			onanswer={(id, value) => (answers = { ...answers, [id]: value })}
+			onnote={(value) => (note = value)}
 			onsubmit={() => {
 				submitting = true;
 				setTimeout(() => {
@@ -680,7 +683,7 @@
 		{#if submitted}<Button size="xs" variant="outline" onclick={() => (submitted = false)}>Reset</Button>{/if}
 	</div>
 	<div class="w-[340px] self-start">
-		<QuestionsCard {questions} answers={{ scope: "Grid only", actions: ["Move", "Tag", "Delete"], limit: "500, then show “Select all 1,204”" }} answered onanswer={() => {}} onsubmit={() => {}} />
+		<QuestionsCard {questions} answers={{ scope: "Grid only", actions: ["Move", "Tag", "Delete"], limit: "500, then show “Select all 1,204”" }} note="Keep the toolbar where it is today." answered onanswer={() => {}} onsubmit={() => {}} />
 	</div>
 </Demo>
 

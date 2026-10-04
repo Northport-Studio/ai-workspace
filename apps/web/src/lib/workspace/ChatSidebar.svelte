@@ -313,7 +313,7 @@
 
 	function answer() {
 		const asking = chat?.openQuestions;
-		if (chat && asking) void chat.answer(asking.questions, chat.answers, agent.choice);
+		if (chat && asking) void chat.answer(asking.questions, chat.answers, agent.choice, chat.note);
 	}
 </script>
 
