@@ -232,10 +232,30 @@ export function edgesFor(blocks: Block[]): Edge[] {
 	return edges;
 }
 
-/** How many projects link each block: `links` is what each project links (`Container.links` on the API). */
-export function usageCounts(projects: Iterable<{ links: readonly string[] }>): Map<string, number> {
+/**
+ * How many projects use each block: `links` is what each project links (`Container.links` on the API). With `blocks`
+ * (the canvas's blocks), a block inside a linked group counts as used too, at any depth: the project got a copy of it
+ * with its group. A project counts once per block, however it reaches it.
+ */
+export function usageCounts(projects: Iterable<{ links: readonly string[] }>, blocks: Iterable<Pick<Block, "id" | "parent">> = []): Map<string, number> {
+	const children = new Map<string, string[]>();
+	for (const block of blocks) {
+		if (!block.parent) continue;
+		const list = children.get(block.parent);
+		if (list) list.push(block.id);
+		else children.set(block.parent, [block.id]);
+	}
 	const counts = new Map<string, number>();
-	for (const project of projects) for (const id of new Set(project.links)) counts.set(id, (counts.get(id) ?? 0) + 1);
+	for (const project of projects) {
+		const used = new Set<string>();
+		const walk = (id: string) => {
+			if (used.has(id)) return;
+			used.add(id);
+			for (const child of children.get(id) ?? []) walk(child);
+		};
+		for (const id of project.links) walk(id);
+		for (const id of used) counts.set(id, (counts.get(id) ?? 0) + 1);
+	}
 	return counts;
 }
 

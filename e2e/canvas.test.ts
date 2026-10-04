@@ -623,7 +623,7 @@ describe("the workspace canvas, shared by two people", () => {
 
 			// A click that does not travel opens the context on that block.
 			await tile.click();
-			const overlay = alex.locator("[data-canvas] [role='dialog']");
+			const overlay = alex.getByRole("dialog", { name: /^GROUP · / });
 			await overlay.waitFor({ timeout: 5000 });
 			await alex.keyboard.press("Escape");
 			await until("the overlay closed", () => overlay.count(), (n) => n === 0);

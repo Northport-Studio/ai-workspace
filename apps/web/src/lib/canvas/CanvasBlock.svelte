@@ -11,27 +11,35 @@
 	import Repo from "./blocks/Repo.svelte";
 	import Setup from "./blocks/Setup.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
+	import type { Rect } from "./geometry.ts";
 	import { startResize } from "./gestures.ts";
 
 	interface Props {
 		canvas: CanvasState;
 		block: Block;
+		/**
+		 * Drawn inside a group's window, at `rect` in the group's space: picked there rather than selected, with no
+		 * action bar and no resizing (the window moves it), and its badge only says how it is used.
+		 */
+		nested?: { rect: Rect; picked: boolean; dragging?: boolean };
 	}
 
-	let { canvas, block }: Props = $props();
+	let { canvas, block, nested }: Props = $props();
 
 	/** A block whose action bar is open is lifted above its neighbours: the bar reaches past its edges and must not go under them. */
 	const ACTION_BAR_LIFT = 10;
 
-	const rect = $derived(canvas.rectOf(block));
-	const selected = $derived(canvas.selection.has(block.id));
+	const rect = $derived(nested?.rect ?? canvas.rectOf(block));
+	const selected = $derived(nested ? nested.picked : canvas.selection.has(block.id));
 	const conflict = $derived(canvas.conflictOf(block));
-	const dragging = $derived(canvas.drag?.ids.has(block.id) ?? false);
+	const dragging = $derived(nested ? !!nested.dragging : (canvas.drag?.ids.has(block.id) ?? false));
 	// The action bar belongs to a single selection, in Select mode, while nothing is being dragged.
-	const actions = $derived(selected && canvas.selection.size === 1 && canvas.mode === "select" && !canvas.drag && !canvas.resizing ? canvas.actionsFor(block) : []);
+	const actions = $derived(!nested && selected && canvas.selection.size === 1 && canvas.mode === "select" && !canvas.drag && !canvas.resizing ? canvas.actionsFor(block) : []);
 
 	function dblclick(event: MouseEvent) {
 		if (event.target instanceof Element && event.target.closest("[data-nodrag], button, input, a[href], [contenteditable='true']")) return;
+		// In a group's window a block is opened at the side of the window, which a click already did.
+		if (nested) return;
 		canvas.activate(block.id);
 	}
 </script>
@@ -52,10 +60,10 @@
 	badge={canvas.badgeFor(block)}
 	badgeTone={conflict ? "red" : block.localEdit ? "amber" : "accent"}
 	badgeLabel={canvas.badgeTitle(block)}
-	onbadge={conflict && canvas.host.openConflict ? () => canvas.host.openConflict?.(conflict.id) : !block.localEdit && canvas.canLink ? (anchor) => canvas.openProjectMenu([block.id], anchor, "badge") : undefined}
+	onbadge={nested ? undefined : conflict && canvas.host.openConflict ? () => canvas.host.openConflict?.(conflict.id) : !block.localEdit && canvas.canLink ? (anchor) => canvas.openProjectMenu([block.id], anchor, "badge") : undefined}
 	pinned={!!block.pinned && !canvas.host.container}
 	{dragging}
-	resizable={canvas.canResize(block)}
+	resizable={!nested && canvas.canResize(block)}
 	ondblclick={dblclick}
 	onresizestart={(handle, event) => startResize(canvas, block.id, handle, event)}
 	onresizereset={() => canvas.resetSize(block.id)}

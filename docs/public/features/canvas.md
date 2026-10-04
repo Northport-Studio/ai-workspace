@@ -32,8 +32,8 @@ You can also skip the toolbar:
 
 - **Paste** an image, a web address (it becomes a [link block](link-blocks.md))
   or text (it becomes a [note](notes.md)).
-- **Drop** files from your computer onto the canvas, or drag a row from the
-  sidebar's Files section (see [Files](files.md)).
+- **Drop** files from your computer onto the canvas, or use **Add to canvas**
+  on a row of the Files view (see [Files](files.md)).
 - **Right-click** the canvas for Organize…, Undo, Redo, Select all and Fit to
   screen.
 
