@@ -29,9 +29,9 @@ export interface Rule {
 }
 
 /** Everything that happens inside a workspace: the canvas page and what hangs off it. */
-const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "smoke", "spec-flow", "webview", "workspace"] as const;
+const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "sheets", "smoke", "spec-flow", "webview", "workspace"] as const;
 /** Everything that draws or edits blocks on a canvas. */
-const CANVAS = ["canvas", "canvas-tools", "notes", "groups", "offline-edits", "files", "workspace", "spec-flow", "code", "webview"] as const;
+const CANVAS = ["canvas", "canvas-tools", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace"] as const;
 /** The agent answering, in a chat or a project. */
@@ -353,6 +353,11 @@ export const RULES: readonly Rule[] = [
 		why: "notes and the block editor",
 		paths: ["apps/web/src/lib/editor/**", "apps/web/src/lib/canvas/blocks/Note.svelte", "apps/web/src/lib/canvas/note-dnd.ts", "packages/shared/ui/canvas/{Note*,Reference*,Highlight*}.svelte", "packages/shared/src/doc/**"],
 		run: ["notes", "canvas-tools", "spec-flow", "canvas"],
+	},
+	{
+		why: "sheets of the workspace canvas: the tabs, who may open one, and blocks shown on another",
+		paths: ["apps/web/src/lib/canvas/{SheetTabs,SheetAccessDialog}.svelte", "apps/web/src/lib/canvas/mirrors.svelte.ts", "apps/web/src/lib/canvas/blocks/Mirror.svelte", "apps/web/src/lib/state/sheets.svelte.ts", "apps/api/src/v1/sheets.ts", "apps/api/src/lib/sheets.ts", "packages/shared/src/contract/sheet.ts"],
+		run: ["sheets", "canvas"],
 	},
 	{ why: "the canvas", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts"], run: CANVAS },
 	{

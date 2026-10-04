@@ -53,9 +53,11 @@
 		initialAttachments?: string[];
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
+		/** The sheet the blocks are on (null: the first sheet, the workspace canvas). Its pinned blocks go in too. */
+		sheetId?: string | null;
 	}
 
-	let { session, blocks, whole = false, from = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, oncreated, onclose }: Props = $props();
+	let { session, blocks, whole = false, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
@@ -227,6 +229,7 @@
 			flow: chosen,
 			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
 			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
+			...(sheetId && !from ? { sheetId } : {}),
 			repos: [...ready].flatMap((repoId) => {
 				const mode = modeOf(repoId);
 				return mode ? [{ repoId, mode }] : [];
