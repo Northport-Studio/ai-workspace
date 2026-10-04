@@ -594,6 +594,21 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
 		],
 	},
+	// Several chats of one's own: the first is named by how it started, "+" opened the empty one beside it, the bin clears the one shown.
+	{
+		id: "workspace-chat-tabs",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-sidebar='right'] [data-chat-tab][data-chat-tab-mine] >> nth=1",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-bid]" },
+			{ click: "[aria-label='Show chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ fill: ["[data-sidebar='right'] textarea", "@@say Three notes mention Undo."] },
+			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='idle'] [data-chat-message='agent']" },
+			{ click: "[data-sidebar='right'] [data-chat-new-tab]", waitFor: "[data-sidebar='right'] [data-chat-tab][data-chat-tab-mine] >> nth=1" },
+		],
+	},
 	// A file the agent made and names in its reply: the name is a link that opens it in Files.
 	{
 		id: "workspace-chat-file-link",

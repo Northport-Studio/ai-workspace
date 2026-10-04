@@ -1,6 +1,6 @@
 import { newId, RequestError } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
-import { type ChatQuestion, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
+import { type ChatQuestion, chatTitle, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
 import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatLive, ChatMessage, ChatQueueItem, ChatStatus, ChatSummary } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, asc, desc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
@@ -14,13 +14,6 @@ import { buildContext } from "./context.ts";
 import { buildPrompt, type PromptRepo } from "./prompt.ts";
 
 export type ChatRow = typeof chat.$inferSelect;
-
-/** What a chat is called in its tab: the first line of its first message, cut short. */
-export function chatTitle(text: string): string | null {
-	const line = text.trim().split("\n")[0]?.replace(/\s+/g, " ").trim() ?? "";
-	if (!line) return null;
-	return line.length > TITLE_CHARS ? `${line.slice(0, TITLE_CHARS - 1).trimEnd()}…` : line;
-}
 type MessageRow = typeof chatMessage.$inferSelect;
 type QueueRow = typeof chatQueue.$inferSelect;
 type UserRow = { id: string; name: string; email: string };
@@ -31,8 +24,6 @@ const HISTORY_CHARS = 1500;
 const MAX_ACTIVITY = 300;
 /** Characters of tool input and output one turn keeps, in all; past it, steps are kept without them. */
 const MAX_TOOL_TEXT = 200_000;
-/** Characters of its first message a chat is called by. */
-const TITLE_CHARS = 60;
 
 interface LiveTurn {
 	turnId: string;
