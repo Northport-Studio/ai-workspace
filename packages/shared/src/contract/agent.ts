@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
 import { AgentProvider, AgentTodo, ToolKind } from "./agent-events.ts";
 
 /** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
@@ -324,6 +325,27 @@ export type ContainerRepo = z.infer<typeof ContainerRepo>;
 export const ContainerActivity = z.object({ text: z.string(), steps: z.array(z.string()), writingSpec: z.boolean() }).meta({ id: "ContainerActivity" });
 export type ContainerActivity = z.infer<typeof ContainerActivity>;
 
+/** The agent's progress file (`.yard/progress.md`) as the runner parsed it: steps grouped by phase, each with its state. */
+export const ProjectProgress = z
+	.object({
+		state: z.enum(PROGRESS_STATES).nullable(),
+		/** 1-based. */
+		currentPhase: z.number().int().nullable(),
+		updated: z.string().nullable(),
+		lastAction: z.string().nullable(),
+		phases: z.array(
+			z.object({
+				/** Null for the steps of a file without phases. */
+				title: z.string().nullable(),
+				steps: z.array(z.object({ n: z.number().int().nullable(), text: z.string(), status: z.enum(["pending", "in_progress", "done", "blocked"]), note: z.string().nullable(), commit: z.string().nullable() })),
+			}),
+		),
+	})
+	.meta({ id: "ProjectProgress" });
+export type ProjectProgress = z.infer<typeof ProjectProgress>;
+// The schema and the parser's result are the same shape.
+true satisfies (ParsedProgress extends ProjectProgress ? (ProjectProgress extends ParsedProgress ? true : false) : false);
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -338,6 +360,8 @@ export const Container = z
 		activity: ContainerActivity.nullable(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
+		/** The agent's progress file, kept across turns. Null when the project has none. */
+		progress: ProjectProgress.nullable(),
 		/** Spec acceptance criteria: ticked / total. */
 		criteria: z.object({ done: z.number().int(), total: z.number().int() }),
 		chatId: z.string(),
