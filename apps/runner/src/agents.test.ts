@@ -569,6 +569,29 @@ describe("containers", () => {
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 60_000);
 
+	test("a read-only checkout an agent put on a branch by hand is a worktree once the project is opened, or its runner reconnects", async () => {
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Read, then change", repos: [{ repoId: atlasId, mode: "readonly" }] } });
+		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		// What the agent did: `git switch -c` in the read-only checkout, with uncommitted work. No turn ends, nothing is committed.
+		await git(join(dir(made.slug), "atlas"), "switch", "-q", "-c", `ctr/${made.slug}`);
+		await Bun.write(join(dir(made.slug), "atlas", "WIP.md"), "work\n");
+		// The project page opens it by its name.
+		const opened = await alex.json<Container>(`/v1/workspaces/${wsId}/containers/by-slug/${made.slug}`);
+		expect(opened.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `ctr/${made.slug}` })]);
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+
+		// The same after a restart, with nobody opening anything: the runner connecting is enough.
+		const again = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Read, then change again", repos: [{ repoId: atlasId, mode: "readonly" }] } });
+		await until(async () => (await container(again.id)).status === "draft", 30_000, "the draft");
+		await git(join(dir(again.slug), "atlas"), "switch", "-q", "-c", `ctr/${again.slug}`);
+		// The list does not refresh anything: it shows what the rows say.
+		const listed = async () => (await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers.find((c) => c.id === again.id)!.repos[0]?.mode;
+		expect(await listed()).toBe("readonly");
+		stack.api.deps.links.drop(runner.runnerId, "test: reconnect");
+		await until(async () => (await listed()) === "worktree", 20_000, "the checkout adopted after the runner reconnected");
+		await alex.json(`/v1/containers/${again.id}?force=true`, { method: "DELETE" });
+	}, 90_000);
+
 	test("Start working right away: no spec is drafted, the agent works from the instructions and the project ends done", async () => {
 		events.length = 0;
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Fix the typo in the header", flow: "direct", blockIds: [noteId], repos: [{ repoId: atlasId, mode: "worktree" }] } });

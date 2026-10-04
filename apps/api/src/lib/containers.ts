@@ -45,6 +45,8 @@ export function countCriteria(spec: string): { done: number; total: number } {
  */
 export class Containers {
 	private readonly refreshing = new Map<string, ReturnType<typeof setTimeout>>();
+	/** Runners that answered that they cannot scan a project's checkouts (an older build); said once each. */
+	private readonly scanUnsupported = new Set<string>();
 	private prSweep: ReturnType<typeof setInterval> | null = null;
 
 	constructor(private readonly deps: AppDeps) {}
@@ -526,8 +528,15 @@ export class Containers {
 	 */
 	private async adoptWorktrees(row: ContainerRow, ws: WorkspaceRow, runnerId: string): Promise<boolean> {
 		const { db, links } = this.deps;
-		// A runner from before the scan answers unknown_method: nothing to adopt then.
-		const found = await links.call(runnerId, "container.worktrees", { workspaceId: ws.id, slug: row.slug }, { timeoutMs: 60_000 }).catch(() => null);
+		const found = await links.call(runnerId, "container.worktrees", { workspaceId: ws.id, slug: row.slug }, { timeoutMs: 60_000 }).catch((err) => {
+			// A runner from before the scan cannot say: said once per runner, so an outdated one is noticed.
+			const code = err instanceof RequestError ? err.code : "error";
+			if (code === "unknown_method" && !this.scanUnsupported.has(runnerId)) {
+				this.scanUnsupported.add(runnerId);
+				console.warn(JSON.stringify({ tag: "worktree_scan_unsupported", runnerId, note: "update this runner: checkouts made in a project without Yard are not picked up until then" }));
+			} else if (code !== "unknown_method") console.warn(JSON.stringify({ tag: "worktree_scan_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) }));
+			return null;
+		});
 		if (!found?.worktrees.length) return false;
 		const mounted = await db.select({ repo, branch: workspaceRepo.branch }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
 		const existing = await this.repoRows(row.id);
@@ -929,6 +938,11 @@ export class Containers {
 					if (creator) await this.retry(row, creator).catch((err) => console.error(JSON.stringify({ tag: "container_resume_failed", containerId: row.id, error: String(err) })));
 				}
 				await chats.resume(ids);
+				// Checkouts made while nobody was looking (an agent's own git, a restart in between) become the
+				// projects' now, not only when something happens to refresh each one.
+				this.scanUnsupported.delete(runnerId);
+				const open = await db.select().from(container).where(and(inArray(container.workspaceId, ids), isNull(container.deletedAt), isNull(container.closedAt)));
+				for (const row of open) await this.refresh(row).catch(() => {});
 			} catch (err) {
 				console.error(JSON.stringify({ tag: "runner_resume_failed", runnerId, error: String(err) }));
 			}
