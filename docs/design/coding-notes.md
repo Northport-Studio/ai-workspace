@@ -17,7 +17,7 @@ Behaviour the prototype encodes, and what the build does with it.
 | Linking a block to a project keeps it on the workspace canvas; dropping onto a group **moves** it (with a confirm), and dragging it out again asks too | canvas drop handling |
 | A chat-log block is created next to the project when the project is created, and survives its deletion | container creation |
 | Project canvas edits are local (`LOCAL EDIT`) until "Sync to workspace"; Discard drops them | container canvas |
-| Chat context: selected blocks on the workspace, selected cards in a project; with nothing selected the whole workspace/project is the context | chat context builder |
+| Chat context: selected blocks on the workspace, selected cards in a project; with nothing selected only the pinned blocks are the context on the workspace, and everything linked to it in a project | chat context builder |
 | Worktrees can be `new worktree` or `read-only` per repo in Create spec | `container_repo.mode` |
 | Highlights are `dir`, `file` or `lines` with an optional note; they set priority and never restrict | canvas model, agent prompt |
 | Runner kinds `OFFICIAL`, `OFFICIAL · PRO`, `ORG`; offline runners cannot be picked; workspaces on an offline runner are read-only | runner registry, workspace cards |

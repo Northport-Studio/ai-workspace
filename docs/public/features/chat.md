@@ -4,7 +4,7 @@ slug: features/chat
 description: Talk to the workspace agent and project agents, with one chat per person, context from the canvas, attachments, a queue and question forms.
 section: Features
 order: 8
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -57,8 +57,11 @@ The line above the composer shows what the agent will look at:
 
 - With blocks selected on the canvas, each one is a chip. Remove a chip
   with its × to leave it out.
-- With nothing selected, it reads "whole workspace" (or "whole project")
-  and the agent gets a list of everything on the canvas.
+- With nothing selected on the workspace canvas, only the pinned blocks are
+  the context: the line reads "2 pinned", or "nothing selected" when
+  nothing is pinned. The agent is not given the rest of the canvas.
+- With nothing selected in a project, it reads "whole project" and the
+  agent gets a list of everything linked to the project.
 - **Pinned blocks** are always part of the context, in every chat and every
   new project. Pin a block from its menu on the canvas; it shows a
   striped border and a `PINNED` marker.

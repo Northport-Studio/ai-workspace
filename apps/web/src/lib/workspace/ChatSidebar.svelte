@@ -45,8 +45,9 @@
 		}),
 	);
 	const me = $derived(session.user.id);
-	/** Pinned blocks are always in the context, whatever is selected. */
+	/** Pinned blocks are always in the context, whatever is selected; with nothing selected on the workspace canvas they are all of it. */
 	const pinnedText = $derived(session.pinned.length ? ` · ${session.pinned.length} pinned` : "");
+	const noneText = $derived(session.pinned.length ? `${session.pinned.length} pinned · select blocks to add` : "nothing selected · select blocks to give context");
 
 	// Which agent messages go to. The sidebar is recreated with the session, so the workspace is fixed for its lifetime.
 	const agent = untrack(() => new AgentChoiceState(session.workspace!.id, () => ({ provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null })));
@@ -321,7 +322,7 @@
 		{#if blocked}
 			<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" role="note" data-chat-blocked>{blocked}</p>
 		{/if}
-		<ContextChips chips={chat.context} emptyText={scope ? `whole project${pinnedText} · select cards to focus` : `whole workspace${pinnedText} · select blocks to focus`} pinned={session.pinned.length} onremove={removeChip} />
+		<ContextChips chips={chat.context} emptyText={scope ? `whole project${pinnedText} · select cards to focus` : noneText} pinned={session.pinned.length} onremove={removeChip} />
 		<Composer
 			value={chat.draft}
 			placeholder={blocked ? "Chat is read-only" : chat.mine ? "Ask about the workspace or the open project…" : `Reply to ${chat.owner?.name ?? "them"}: starts your own chat…`}
