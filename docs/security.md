@@ -62,10 +62,11 @@ viewer, a member and an admin. A new route without an entry fails the test.
 - Agent output is scrubbed of token-shaped strings before it is stored.
 - Sessions, invite tokens, runner tokens and verification codes are stored
   as hashes. Passwords are Argon2id.
-- A sign-in code mailed as the second step is offered only for a verified
-  address, stored as a hash on the half-done sign-in (in memory, 5 minutes)
-  and shares its limit of five wrong tries. Turning email codes on needs a
-  mailed code; turning them off needs the password.
+- A sign-in code mailed to the verified address backs up a passkey or an
+  authenticator app (it is never a second step on its own). It is stored as
+  a hash on the half-done sign-in (in memory, 5 minutes) and shares its
+  limit of five wrong tries. It is on by default; turning it off needs the
+  password, turning it back on needs a mailed code.
 
 ## API keys
 

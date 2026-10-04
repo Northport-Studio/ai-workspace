@@ -59,8 +59,10 @@ export async function secondFactors(deps: AppDeps, row: UserRow): Promise<Pendin
 	const methods: PendingSignIn["methods"] = [];
 	if (row.totpEnabled) methods.push("totp", "recovery");
 	if ((keys?.n ?? 0) > 0) methods.push("passkey");
+	if (!methods.length) return null;
+	// A backup, so a lost passkey or phone does not lock the person out.
 	if (row.emailTwoFactor && row.emailVerifiedAt) methods.push("email");
-	return methods.length ? methods : null;
+	return methods;
 }
 
 const newEmailCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, "0");
@@ -96,7 +98,8 @@ const toPasskey = (row: typeof passkey.$inferSelect) => ({ id: row.id, name: row
 
 /**
  * Optional second factors: an authenticator app (with ten single-use
- * recovery codes), a code mailed to the verified address, and passkeys. A passkey signs a person in on its own —
+ * recovery codes) and passkeys, with a code mailed to the verified address as
+ * the backup for either (on unless turned off). A passkey signs a person in on its own —
  * it is both something they have and something only their device can
  * unlock — and, after a password, counts as the second step.
  */

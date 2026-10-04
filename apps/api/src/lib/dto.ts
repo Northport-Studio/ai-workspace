@@ -15,7 +15,8 @@ export const toUser = (row: UserRow, factors: { passkeys: number; recoveryCodesL
 	const available: PrimaryFactor[] = [];
 	if (row.totpEnabled) available.push("totp");
 	if (factors.passkeys > 0) available.push("passkey");
-	if (email) available.push("email");
+	// Email is a backup: it is only a way in once there is a second step at all.
+	if (email && available.length) available.push("email");
 	return {
 		id: row.id,
 		email: row.email,

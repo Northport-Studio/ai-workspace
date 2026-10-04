@@ -42,7 +42,7 @@
 	}
 
 	async function enableEmail(code: string) {
-		if (await security.enableEmail(code)) toasts.show("Sign-in can now use a code sent to your email");
+		if (await security.enableEmail(code)) toasts.show("Email codes are back on as a backup");
 	}
 
 	async function disableEmail() {
@@ -100,7 +100,7 @@
 			</div>
 		</form>
 
-		<SettingsHeading title="Two-step sign-in" description="Optional. After your password, Yard also asks for a code from an authenticator app or your email, or for one of your passkeys." />
+		<SettingsHeading title="Two-step sign-in" description="Optional. After your password, Yard also asks for a code from an authenticator app or for one of your passkeys. A code sent to your email works as a backup for either." />
 		<div class="flex flex-col gap-[14px] rounded-[12px] border border-line bg-surface-2 p-[16px]" data-totp={security.totpOn ? "on" : security.setup ? "setup" : "off"}>
 			<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px]">
 				<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
@@ -168,21 +168,25 @@
 				<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px]">
 					<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
 						<span class="flex items-center gap-[8px] text-[14px] font-medium">
-							Email code
+							Email code backup
 							{#if security.emailOn}<Pill tone="green">on</Pill>{/if}
 						</span>
 						<span class="text-[12px] leading-[1.5] text-fg-4">
-							{#if security.emailVerified}
-								A 6-digit code sent to <span class="break-all text-fg-3">{user.email}</span> each time you sign in.
-							{:else}
+							{#if !security.emailVerified}
 								Verify your email first.
+							{:else if !security.emailOn}
+								Off. Sign-in asks only for your passkey or authenticator app, with no way back in by email.
+							{:else if security.hasSecondStep}
+								If your passkey or phone is not at hand, sign-in can send a 6-digit code to <span class="break-all text-fg-3">{user.email}</span> instead.
+							{:else}
+								Once you add a passkey or an authenticator app, sign-in can also send a 6-digit code to <span class="break-all text-fg-3">{user.email}</span>, so a lost device does not lock you out.
 							{/if}
 						</span>
 					</div>
 					{#if security.emailOn}
 						<Button variant="outline" size="sm" onclick={() => security.openEmailDisable()}>Turn off</Button>
 					{:else if !security.emailSetup}
-						<Button size="sm" loading={security.busy === "email-setup"} disabled={!security.emailVerified || (security.busy !== null && security.busy !== "email-setup")} onclick={() => security.startEmailSetup()}>Set up</Button>
+						<Button size="sm" loading={security.busy === "email-setup"} disabled={!security.emailVerified || (security.busy !== null && security.busy !== "email-setup")} onclick={() => security.startEmailSetup()}>Turn on</Button>
 					{/if}
 				</div>
 
@@ -301,7 +305,7 @@
 					disableEmail();
 				}}
 			>
-				<DialogHeader title="Turn off email codes?" description="Sign-in stops sending a code to your email. Enter your password to confirm." />
+				<DialogHeader title="Turn off email codes?" description="Sign-in can then no longer send a code to your email. If you lose your passkey or phone, only a recovery code gets you back in. Enter your password to confirm." />
 				<DialogBody>
 					<TextField label="Password" type="password" name="email-disable-password" autocomplete="current-password" autofocus error={security.errorFor("email-disable")} value={security.emailPassword} oninput={(v) => (security.emailPassword = v)} />
 				</DialogBody>
