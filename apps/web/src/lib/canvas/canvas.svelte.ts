@@ -463,9 +463,9 @@ export class CanvasState {
 				}
 				let wait = RETRY_MS;
 				if (state === "unavailable") {
-					// The runner was offline. Worth another go once the host says editing is possible again.
+					// The runner was offline, or the document did not load. Worth another go once the runner is reachable again.
 					const code = untrack(() => this.provider?.errorCode);
-					if (host.readOnly || code === "forbidden" || code === "too_many") return;
+					if (this.offline || code === "forbidden" || code === "too_many") return;
 				} else {
 					// Still waiting for the first sync. The server can miss the opening message while it fetches
 					// the document from the runner, and then never answers it; opening again gets through.
