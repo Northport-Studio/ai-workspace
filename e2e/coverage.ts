@@ -280,7 +280,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "screenshots in a project",
-		paths: ["apps/web/src/lib/container/ScreenshotButton.svelte", "apps/web/src/lib/container/screenshot.svelte.ts", "apps/api/src/v1/screens.ts", "docker/box/yard-shot.ts", "docker/box/yard-display.sh"],
+		paths: ["apps/web/src/lib/container/ScreenshotPopover.svelte", "apps/web/src/lib/container/screenshot.svelte.ts", "apps/api/src/v1/screens.ts", "docker/box/yard-shot.ts", "docker/box/yard-display.sh"],
 		run: ["screenshot"],
 	},
 	{ why: "taking files into a project", paths: ["apps/web/src/lib/container/TakeFilesDialog.svelte", "apps/web/src/lib/container/take-files.svelte.ts", "apps/web/src/lib/files/take-blocks.ts"], run: ["files", "spec-flow", "groups"] },

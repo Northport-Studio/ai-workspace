@@ -4,7 +4,7 @@ slug: features/terminals
 description: Open a shell in a workspace or a project's container from the footer panel, and connect terminals straight to a runner.
 section: Features
 order: 9
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/workspace/BottomArea.svelte
@@ -27,9 +27,8 @@ bottom of the page with one tab per place you can open a shell:
 - one tab per project, named after it: that project's container, in the
   project's directory with its worktrees.
 
-On a project's page, the **Terminal** button in the toolbar opens the
-panel on that project's tab. A project gets its tab once it has been set
-up.
+On a project's page, **Terminal** in the footer opens the panel on that
+project's tab. A project gets its tab once it has been set up.
 
 Drag the panel's top edge to make it taller or shorter, and close it with
 **Close panel** or the footer button again. The footer's **Git** button
