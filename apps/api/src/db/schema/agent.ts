@@ -153,6 +153,8 @@ export const chat = pgTable(
 		forkedSeq: integer("forked_seq"),
 		status: text("status", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
 		nextSeq: integer("next_seq").notNull().default(1),
+		/** Its owner closed it (or cleared it, which starts a fresh one): no tab, nothing more is written in it. The messages stay. */
+		closedAt: ts("closed_at"),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_scope_idx").on(t.workspaceId, t.containerId, t.userId)],

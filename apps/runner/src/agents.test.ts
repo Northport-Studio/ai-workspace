@@ -679,6 +679,61 @@ describe("one chat per person", () => {
 		expect((await chatOf(alex, made.chatId)).messages.some((m) => m.text.includes("started work"))).toBe(false);
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 90_000);
+	test("several chats of your own: a new one is a tab, clearing starts fresh, closing takes the tab away", async () => {
+		const listed = (who: Person) => who.json<{ chats: ChatSummary[] }>(`/v1/workspaces/${wsId}/chats`).then((r) => r.chats);
+		const first = await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		expect((await listed(hannah)).find((c) => c.id === first.id)?.title).toBe("@@say Picked up where Alex left off.");
+
+		// A new chat sits beside the first; asking again while it is empty gives the same one back.
+		const second = await hannah.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
+		expect(second).toMatchObject({ owner: { id: hannah.id }, forkedFrom: null, messages: [] });
+		expect(second.id).not.toBe(first.id);
+		expect((await hannah.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" })).id).toBe(second.id);
+		const own = async () => (await listed(hannah)).filter((c) => c.owner?.id === hannah.id).map((c) => c.id);
+		expect((await own()).slice(-2)).toEqual([first.id, second.id]);
+
+		// Its agent knows nothing of the other conversation.
+		const prompts: string[] = [];
+		const links = stack.api.deps.links;
+		const open = links.openStream.bind(links);
+		links.openStream = ((runnerId, method, params, options) => {
+			if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
+			return open(runnerId, method, params, options);
+		}) as typeof links.openStream;
+		try {
+			expect((await say(hannah, second.id, "@@say A second conversation.")).status).toBe(200);
+			await settled(hannah, second.id);
+			expect(prompts.at(-1)).not.toContain("Picked up where Alex left off.");
+		} finally {
+			links.openStream = open;
+		}
+
+		// Only its owner clears or closes a chat.
+		expect((await alex.request(`/v1/chats/${second.id}/clear`, { method: "POST" })).status).toBe(409);
+		expect((await alex.request(`/v1/chats/${second.id}`, { method: "DELETE" })).status).toBe(409);
+
+		// Clearing closes it and puts an empty one in its place; everyone's tabs are told.
+		events.length = 0;
+		const fresh = await hannah.json<Chat>(`/v1/chats/${second.id}/clear`, { method: "POST" });
+		expect(fresh.id).not.toBe(second.id);
+		expect(fresh.messages).toEqual([]);
+		expect(events.some((e) => e.name === "chat.closed" && (e.payload as { chatId: string }).chatId === second.id)).toBe(true);
+		expect((await listed(alex)).map((c) => c.id)).not.toContain(second.id);
+		// What was said stays readable, but nothing more is written there.
+		expect((await chatOf(hannah, second.id)).messages.length).toBe(2);
+		expect((await say(hannah, second.id, "hi")).status).toBe(409);
+		expect((await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id).toBe(fresh.id);
+
+		// Closing takes a tab away; with none left, a new one is made on the next visit.
+		await hannah.json(`/v1/chats/${fresh.id}`, { method: "DELETE" });
+		expect((await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id).toBe(first.id);
+		const closed = await own();
+		for (const id of closed) await hannah.json(`/v1/chats/${id}`, { method: "DELETE" });
+		expect(await own()).toEqual([]);
+		const again = await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		expect([...closed, second.id, fresh.id]).not.toContain(again.id);
+		expect(again.messages).toEqual([]);
+	}, 60_000);
 });
 
 describe("work goes on with nobody watching", () => {
