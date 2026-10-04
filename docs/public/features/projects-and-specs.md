@@ -4,7 +4,7 @@ slug: features/projects-and-specs
 description: Turn a selection on the canvas into a spec, let an agent build it in its own container, and finish with pull requests.
 section: Features
 order: 6
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ContainersSidebar.svelte
@@ -121,11 +121,39 @@ These act with the GitHub account of the person who presses them
 repository or nothing committed, the bar offers **Take files into the
 workspace…** instead; uncommitted changes lead to **Review and commit →**.
 
+A pull request opened from Yard says which project it comes from, carries
+the agent's own summary of the change, the commits and the spec, and, when
+a project changes several repositories, lists the project's other pull
+requests under **Related pull requests** so a reviewer finds the rest of
+the change.
+
 From a finished project you can also choose **Continue working** or
 **Start a new project…**, which opens Create spec with the same blocks.
 
 The workspace setting **Delete project worktrees when done** removes
 worktrees once the pull requests are merged, never unpushed work.
+
+## Automation
+
+A workspace owner can let Yard take these steps by itself, under
+**Settings → General → Automation**. All three are off at first.
+
+- **Approve specs automatically.** When the agent has written a project's
+  spec and has no questions, work starts at once, as if the project's author
+  had pressed **Work**. A spec that ended with a question or an error waits
+  as usual.
+- **Push automatically.** Each time the agent finishes a turn in a project
+  that is being worked on, its branches are pushed. Code changes are always
+  committed first: anything the agent left uncommitted is committed as it
+  is, in the name of the person whose turn it was.
+- **Open pull requests automatically.** After the push, every repository
+  that has no pull request yet gets one. This needs **Push automatically**,
+  so turning it on turns that on too.
+
+Each step runs as the person whose agent turn just ended, with their GitHub
+account, and the chat says what was done. Nothing is pushed while the agent
+is waiting for an answer, after an error or a stop, or when that person has
+no GitHub connection (the chat says so). Merging stays with people.
 
 ## Close, reopen or delete
 

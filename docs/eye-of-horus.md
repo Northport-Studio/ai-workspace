@@ -26,6 +26,7 @@ has no runtime and all of that moved to the runner (decision 1).
 | Accounts | sessions stored by hash, Argon2id passwords, AES-256-GCM sealing under a master key | email + password, invites by email, passkeys and TOTP |
 | Realtime | a broker on the API, a ref-counted reconnecting browser socket | Yjs documents, presence |
 | Web | diff parsing and highlighting, the Monaco workbench, the xterm bridge, chat composer and message rendering, modal and menu primitives, the screenshot capture harness | Svelte 5 runes, stateless components, tokens only |
+| Automations | auto-approve a ready plan, auto-push and auto-open a pull request after a turn, acting as the worktree's owner | one set of switches per workspace instead of per repository with worktree overrides; they act as the person whose turn ended; pull requests carry the agent's summary and link to each other across repositories |
 | Rules | symlink-aware containment, "verify CLI output before writing a parser", headless permission mode | now in AGENTS.md |
 
 What Yard does differently on purpose: the browser calls the API directly
