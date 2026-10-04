@@ -341,6 +341,11 @@ export class ContainersState {
 		return this.#act("rename", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { title } })));
 	}
 
+	/** Checks repositories out in a project: new worktrees or read-only checkouts, or read-only ones made writable. */
+	attachRepos(id: string, repos: { repoId: string; mode: "worktree" | "readonly" }[]): Promise<boolean> {
+		return this.#act("attachRepos", id, () => unwrap(api.POST("/v1/containers/{id}/repos", { params: { path: { id } }, body: { repos } })));
+	}
+
 	async retry(id: string): Promise<boolean> {
 		const ok = await this.#act("retry", id, () => unwrap(api.POST("/v1/containers/{id}/retry", { params: { path: { id } } })));
 		if (ok) this.#agentStarted(id);

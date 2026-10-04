@@ -333,6 +333,10 @@ export const CreateContainerBody = z
 	.meta({ id: "CreateContainerBody" });
 
 export const UpdateContainerBody = z.object({ title: z.string().trim().min(1).max(80) }).meta({ id: "UpdateContainerBody" });
+/** Repositories to check out in a project that exists: new ones, or read-only ones made writable (`worktree`). */
+export const AttachContainerReposBody = z
+	.object({ repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).min(1).max(20) })
+	.meta({ id: "AttachContainerReposBody" });
 export const ContainerBlocksBody = z.object({ blockIds: z.array(z.string()).min(1).max(100) }).meta({ id: "ContainerBlocksBody" });
 export const StartContainerBody = AgentChoice.meta({ id: "StartContainerBody" });
 export const ContainerPrsBody = z.object({ title: z.string().max(200).optional(), body: z.string().max(20_000).optional() }).meta({ id: "ContainerPrsBody" });

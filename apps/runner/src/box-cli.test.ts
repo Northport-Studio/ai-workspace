@@ -1,0 +1,160 @@
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Container } from "@yard/shared/contract";
+import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
+import type { BoxSpec } from "./box/driver.ts";
+import { git, type TestRunner } from "./testing/harness.ts";
+import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
+
+/**
+ * The `yard` command inside a box (`docker/box/yard.ts`): requests go through the runner's link with a box session,
+ * and are answered for that person, in that workspace and project only.
+ */
+let gh: FakeGithub;
+let stack: TestStack;
+let alex: Person;
+let hannah: Person;
+let mallory: Person;
+let orgId: string;
+let wsA: string;
+let wsB: string;
+let runner: { runnerId: string; test: TestRunner };
+let project: Container;
+let other: Container;
+const releases: (() => void)[] = [];
+
+const sessions = () => stack.api.deps.boxSessions;
+const session = (userId: string, workspaceId: string, container: string | null, ttlMs = 60_000) => sessions().issue({ userId, workspaceId, container, kind: "terminal", ref: "trm_test", ttlMs });
+/** A box's spec, with the relay answering it, as while a terminal with a box session is open there. */
+function boxOf(workspaceId: string, container: string | null): BoxSpec {
+	const spec = runner.test.runner.boxes.spec(runner.test.runner.account(workspaceId), container);
+	releases.push(runner.test.runner.boxCli.hold(spec));
+	mkdirSync(join(spec.runDir, "cli"), { recursive: true });
+	return spec;
+}
+let seq = 0;
+/** Leaves a request in a box and waits for the answer, as `yard` does. */
+async function ask(spec: BoxSpec, body: unknown, ms = 30_000): Promise<{ ok: boolean; data?: any; code?: string; error?: string }> {
+	const name = `t${++seq}`;
+	writeFileSync(join(spec.runDir, "cli", `${name}.json`), typeof body === "string" ? body : JSON.stringify(body));
+	const result = join(spec.runDir, "cli", `${name}.result.json`);
+	await until(() => existsSync(result), ms, `the answer to ${name}`);
+	return JSON.parse(readFileSync(result, "utf8"));
+}
+const container = (id: string) => alex.json<Container>(`/v1/containers/${id}`);
+
+beforeAll(async () => {
+	gh = startFakeGithub();
+	stack = await bootStack({ GITHUB_API_URL: gh.url, GITHUB_WEB_URL: gh.url, YARD_ENABLE_FAKE_AGENT: "1" });
+	gh.addUser("alexkim-personal-token", { name: "Alex Kim", email: "alex@users.example", repos: ["northport/atlas"] });
+	await gh.addRepo("northport/atlas", { files: { "README.md": "# atlas\n" } });
+	alex = await stack.signUp("alex@northport.dev", "Alex K");
+	orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
+	const invite = await alex.json<{ url: string }>(`/v1/orgs/${orgId}/invites`, { json: { role: "member" } });
+	hannah = await stack.signUp("hannah@northport.dev", "Hannah Lee");
+	await hannah.json(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, { method: "POST", json: {} });
+	mallory = await stack.signUp("mallory@elsewhere.dev");
+	runner = await stack.startRunner(alex, orgId);
+	const made = async (name: string) => {
+		const id = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name, runnerId: runner.runnerId } })).id;
+		await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${id}`)).status === "ready", 10_000, "workspace");
+		return id;
+	};
+	wsA = await made("Asset library");
+	wsB = await made("Billing");
+	await alex.json("/v1/github/pat", { method: "PUT", json: { token: "ghp_alexkim-personal-token" } });
+	const atlasId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/repos`, { json: { fullName: "northport/atlas" } })).id;
+	await alex.json(`/v1/workspaces/${wsA}/repos`, { json: { repoId: atlasId } });
+	await until(async () => (await alex.json<{ repos: { status: string }[] }>(`/v1/workspaces/${wsA}/repos`)).repos[0]?.status === "ready", 15_000, "clone");
+	await alex.json(`/v1/workspaces/${wsA}/share/members/${hannah.id}`, { method: "PUT", json: { role: "viewer" } });
+	project = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Bulk select" } });
+	other = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Dark mode" } });
+	await until(async () => (await container(project.id)).status === "draft" && (await container(other.id)).status === "draft", 30_000, "the drafts");
+}, 90_000);
+
+afterAll(async () => {
+	for (const release of releases) release();
+	await stack?.stop();
+	gh?.stop();
+});
+
+describe("the yard command in a box", () => {
+	test("in a project's box it checks a repository out in that project, as Yard does", async () => {
+		const box = boxOf(wsA, project.slug);
+		const mine = session(alex.id, wsA, project.slug);
+		expect(await ask(box, { session: mine, request: { op: "whoami" } })).toMatchObject({ ok: true, data: { user: "Alex K", project: project.slug } });
+		expect(await ask(box, { session: mine, request: { op: "repos.list" } })).toMatchObject({ ok: true, data: { repos: [{ repo: "atlas", status: "ready" }] } });
+		const added = await ask(box, { session: mine, request: { op: "worktrees.add", repo: "atlas" } }, 60_000);
+		expect(added).toMatchObject({ ok: true, data: { repo: "atlas", mode: "worktree", branch: `ctr/${project.slug}` } });
+		const home = runner.test.runner.account(wsA).home;
+		expect(await git(join(home, project.slug, "atlas"), "branch", "--show-current")).toBe(`ctr/${project.slug}`);
+		expect((await container(project.id)).repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree" })]);
+		expect(await ask(box, { session: mine, request: { op: "worktrees.list" } })).toMatchObject({ ok: true, data: { project: project.slug, worktrees: [{ repo: "atlas", mode: "worktree" }] } });
+	}, 90_000);
+
+	test("the real command, run with the session and run directory a terminal gets", async () => {
+		const box = boxOf(wsA, project.slug);
+		const proc = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts"), "worktree", "list", "--json"], {
+			env: { ...process.env, YARD_BOX_SESSION: session(alex.id, wsA, project.slug), YARD_RUN_DIR: box.runDir },
+			stdout: "pipe",
+		});
+		const out = JSON.parse((await new Response(proc.stdout).text()).trim());
+		expect(await proc.exited).toBe(0);
+		expect(out).toMatchObject({ ok: true, data: { worktrees: [{ repo: "atlas" }] } });
+		// Outside a Yard terminal or turn it says so instead of trying anything.
+		const bare = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts"), "whoami"], { env: { PATH: process.env.PATH ?? "" }, cwd: tmpdir(), stderr: "pipe" });
+		expect(await bare.exited).toBe(2);
+	}, 30_000);
+
+	test("a session only works in the workspace and project it was handed out for", async () => {
+		// Workspace A's project session, dropped into workspace B's box: B is not A.
+		const boxB = boxOf(wsB, null);
+		expect(await ask(boxB, { session: session(alex.id, wsA, project.slug), request: { op: "repos.list" } })).toMatchObject({ ok: false, code: "not_found" });
+		expect(await ask(boxB, { session: session(alex.id, wsA, null), request: { op: "projects.list" } })).toMatchObject({ ok: false, code: "not_found" });
+		// A project's session in another project's box, or in the workspace's box.
+		expect(await ask(boxOf(wsA, other.slug), { session: session(alex.id, wsA, project.slug), request: { op: "whoami" } })).toMatchObject({ ok: false, code: "not_found" });
+		expect(await ask(boxOf(wsA, null), { session: session(alex.id, wsA, project.slug), request: { op: "whoami" } })).toMatchObject({ ok: false, code: "not_found" });
+		// In a project's box, naming another project is refused.
+		const box = boxOf(wsA, project.slug);
+		expect(await ask(box, { session: session(alex.id, wsA, project.slug), request: { op: "worktrees.add", repo: "atlas", project: other.slug } })).toMatchObject({ ok: false, code: "forbidden" });
+		// From the workspace's box a project must be named, and only this workspace's are found.
+		const wsBox = boxOf(wsA, null);
+		const wsSession = session(alex.id, wsA, null);
+		expect(await ask(wsBox, { session: wsSession, request: { op: "worktrees.list" } })).toMatchObject({ ok: false, code: "project_required" });
+		expect(await ask(wsBox, { session: wsSession, request: { op: "projects.list" } })).toMatchObject({ ok: true, data: { projects: expect.arrayContaining([expect.objectContaining({ project: project.slug })]) } });
+	}, 60_000);
+
+	test("the person's own access decides: viewers read, outsiders get nothing, forged or expired sessions are refused", async () => {
+		const box = boxOf(wsA, other.slug);
+		const viewer = session(hannah.id, wsA, other.slug);
+		expect(await ask(box, { session: viewer, request: { op: "worktrees.list" } })).toMatchObject({ ok: true });
+		expect(await ask(box, { session: viewer, request: { op: "worktrees.add", repo: "atlas" } })).toMatchObject({ ok: false, code: "forbidden" });
+		expect(await ask(box, { session: session(mallory.id, wsA, other.slug), request: { op: "whoami" } })).toMatchObject({ ok: false, code: "not_found" });
+		const genuine = session(alex.id, wsA, other.slug);
+		const [body, sig] = genuine.split(".");
+		const forged = `${Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body!, "base64url").toString()), workspaceId: wsB })).toString("base64url")}.${sig}`;
+		expect(await ask(box, { session: forged, request: { op: "whoami" } })).toMatchObject({ ok: false, code: "not_found" });
+		expect(await ask(box, { session: session(alex.id, wsA, other.slug, -1000), request: { op: "whoami" } })).toMatchObject({ ok: false, code: "not_found" });
+		expect(await ask(box, "{not json")).toMatchObject({ ok: false, code: "invalid_request" });
+		expect(await ask(box, { session: genuine, request: { op: "shell", command: "id" } })).toMatchObject({ ok: false, code: "invalid_request" });
+		expect(await ask(box, { session: genuine, request: { op: "worktrees.add", repo: "../repos" } })).toMatchObject({ ok: false, code: "invalid_request" });
+	}, 60_000);
+
+	test("a symlinked request directory is not followed out of the run directory", async () => {
+		const spec = runner.test.runner.boxes.spec(runner.test.runner.account(wsB), null);
+		const outside = join(tmpdir(), `yard-outside-${Date.now()}`);
+		mkdirSync(outside, { recursive: true });
+		mkdirSync(spec.runDir, { recursive: true });
+		const cli = join(spec.runDir, "cli");
+		if (existsSync(cli)) Bun.spawnSync(["rm", "-rf", cli]);
+		symlinkSync(outside, cli);
+		releases.push(runner.test.runner.boxCli.hold(spec));
+		writeFileSync(join(outside, "x.json"), JSON.stringify({ session: session(alex.id, wsB, null), request: { op: "whoami" } }));
+		await Bun.sleep(800);
+		// Left alone: neither read (it is still there) nor answered.
+		expect(existsSync(join(outside, "x.json"))).toBe(true);
+		expect(existsSync(join(outside, "x.result.json"))).toBe(false);
+	}, 15_000);
+});

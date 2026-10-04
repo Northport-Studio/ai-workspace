@@ -1,0 +1,60 @@
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+
+/** Who a `yard` command in a box acts for: one person, in one workspace (and project), for one turn or terminal. */
+export interface BoxSessionClaims {
+	userId: string;
+	workspaceId: string;
+	container: string | null;
+	kind: "turn" | "terminal";
+	/** The turn or terminal it was handed to. */
+	ref: string;
+	/** Expiry, in seconds since the epoch. */
+	exp: number;
+}
+
+/**
+ * Box sessions: what the `yard` command in a box proves itself with. A session
+ * is signed with a key derived from the master key, so any API process can
+ * check it and nothing is stored. It is only ever accepted through `box.call`
+ * from the runner that hosts its workspace (`lib/box-cli.ts`): read off a box,
+ * it is no use anywhere else, and it expires.
+ */
+export class BoxSessions {
+	private readonly key: Buffer;
+
+	constructor(masterKey: Buffer) {
+		this.key = createHash("sha256").update("yard box session v1:").update(masterKey).digest();
+	}
+
+	issue(input: Omit<BoxSessionClaims, "exp"> & { ttlMs: number }): string {
+		const { ttlMs, ...rest } = input;
+		const claims: BoxSessionClaims = { ...rest, exp: Math.floor((Date.now() + ttlMs) / 1000) };
+		const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
+		return `${body}.${this.sign(body)}`;
+	}
+
+	/** The claims of a session that is genuine and has not expired, else null. */
+	verify(token: string): BoxSessionClaims | null {
+		const [body, signature, extra] = token.split(".");
+		if (!body || !signature || extra !== undefined) return null;
+		const want = Buffer.from(this.sign(body), "hex");
+		const got = Buffer.from(signature, "hex");
+		if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
+		let claims: BoxSessionClaims;
+		try {
+			claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as BoxSessionClaims;
+		} catch {
+			return null;
+		}
+		if (typeof claims.exp !== "number" || claims.exp * 1000 < Date.now()) return null;
+		if (typeof claims.userId !== "string" || typeof claims.workspaceId !== "string") return null;
+		return claims;
+	}
+
+	private sign(body: string): string {
+		return createHmac("sha256", this.key).update(body).digest("hex");
+	}
+}
+
+/** How long a turn's and a terminal's sessions last. */
+export const BOX_SESSION_TTL = { turn: 6 * 3600_000, terminal: 12 * 3600_000 } as const;

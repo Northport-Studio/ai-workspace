@@ -12,7 +12,7 @@ import { detectCapabilities } from "./capabilities.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
 import { TurnRunner } from "./agent/turn.ts";
-import { closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, restoreWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
+import { attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, restoreWorktrees, scanWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
@@ -36,6 +36,7 @@ import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
 import { boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
+import { BoxCliRelay } from "./box/cli-relay.ts";
 import { type ApiChannel, RpcError, RpcRegistry } from "./rpc.ts";
 import { type StateFile, stateFile } from "./state.ts";
 import { SyncEngine } from "./sync/engine.ts";
@@ -64,6 +65,8 @@ export class Runner {
 	readonly git: Git;
 	readonly gitOps: GitOps;
 	readonly ptys = new PtyRegistry();
+	/** The `yard` command in boxes, answered through the link (`box.call`). */
+	readonly boxCli = new BoxCliRelay((params) => this.api.call("box.call", params));
 	readonly sync: SyncEngine;
 	/** Workspaces whose home was recreated empty while a bucket copy exists; their sync waits for `workspace.restore`. */
 	private readonly recovery: StateFile<{ held: Record<string, string> }>;
@@ -197,6 +200,7 @@ export class Runner {
 			concurrency: config.agentConcurrency,
 			enableFake: config.enableFakeAgent,
 			returnCredentials: (accountId, from, bundle, turnId) => this.credentialReturns.deliver(accountId, from, bundle, turnId),
+			boxCli: this.boxCli,
 		});
 		this.logins = new LoginManager({
 			driver: this.driver,
@@ -727,6 +731,7 @@ export class Runner {
 			await restoreWorktrees(this.containerDeps(), this.account(p.workspaceId), p);
 			return { ok: true as const };
 		});
+		r.method("container.attachRepos", async (p) => ({ repos: await attachRepos(this.containerDeps(), this.account(p.workspaceId), p) }));
 		r.method("container.remove", async (p) => {
 			const account = this.account(p.workspaceId);
 			await this.sync.sync(account).catch(() => {});
@@ -738,6 +743,7 @@ export class Runner {
 			return { copied: result.copied, merged: result.merged, conflicts: result.conflicts };
 		});
 		r.method("container.status", (p) => containerStatus(this.containerDeps(), this.account(p.workspaceId), p.slug, p.repos));
+		r.method("container.worktrees", async (p) => ({ worktrees: await scanWorktrees(this.containerDeps(), this.account(p.workspaceId), p.slug) }));
 
 		r.method("screen.capture", async (p) => {
 			const { account, root } = this.located({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container });
@@ -850,7 +856,12 @@ export class Runner {
 			const account = this.account(p.workspaceId);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
 			const release = this.boxes.hold(spec.id);
-			const session = this.ptys.open(p.terminalId, this.driver, spec, spec.workdir, p.cols, p.rows, () => {}, p.user || p.host ? { user: p.user ?? spec.user, host: p.host ?? spec.hostname ?? "yard" } : undefined);
+			// A new shell with a box session: the `yard` command in it is answered for as long as the shell lives.
+			const existing = this.ptys.get(p.terminalId);
+			const fresh = !existing || existing.exited;
+			const releaseCli = fresh && p.boxSession ? this.boxCli.hold(spec) : undefined;
+			const env = fresh && p.boxSession ? { YARD_BOX_SESSION: p.boxSession, YARD_RUN_DIR: this.driver.runPath(spec) } : undefined;
+			const session = this.ptys.open(p.terminalId, this.driver, spec, spec.workdir, p.cols, p.rows, () => releaseCli?.(), p.user || p.host ? { user: p.user ?? spec.user, host: p.host ?? spec.hostname ?? "yard" } : undefined, env);
 			const detach = session.attach((chunk) => {
 				stream.write(chunk);
 				if (chunk.type === "system" && session.exited) stream.end(session.exitCode ?? 0);
@@ -1004,6 +1015,7 @@ export class Runner {
 		this.docs.stop();
 		this.sync.stop();
 		this.ptys.closeAll();
+		this.boxCli.stop();
 		log.info("runner_stopped");
 	}
 }

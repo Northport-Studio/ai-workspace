@@ -39,6 +39,16 @@ viewer, a member and an admin. A new route without an entry fails the test.
 - GitHub tokens reach a runner for one git command, through that command's
   environment. Agent credentials reach a runner for one turn and are removed
   after it. Neither is written to the workspace.
+- Box sessions, for the `yard` command inside a box, are put in an agent
+  turn's or a terminal's environment, never in a file. Each one is signed,
+  expires (6 h for a turn, 12 h for a terminal) and names one person, one
+  workspace and one project. The API accepts one only as `box.call` from the
+  runner hosting that workspace, for that workspace and project, and re-checks
+  the person's access on every call. Only a fixed list of operations exists
+  (`packages/shared/src/protocol/box-cli.ts`). Read off a box, a session is no
+  use anywhere else. Inside the workspace it is as visible as a running
+  turn's credentials (see "One uid per workspace" below). A terminal's
+  session acts as the person who opened that shared shell.
 - Integration keys (Mistral, …) never leave the API: it calls the service
   itself. A person's key serves only them; an organization's serves only
   its members, and only when the request names that organization.

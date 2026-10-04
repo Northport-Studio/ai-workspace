@@ -2,7 +2,8 @@
 	/*
 	 * The sidebar's Files section: the directory of the canvas on screen as a
 	 * tree. The workspace home beside the workspace canvas; on a project's
-	 * page that project's directory, with its worktrees as roots to unfold.
+	 * page that project's directory, with its checkouts (worktrees and
+	 * read-only ones) as roots to unfold.
 	 * A file opens in the Files view; it is not a second editor.
 	 */
 	import { ConfirmDialog, Icon } from "@yard/shared/ui";
@@ -27,8 +28,8 @@
 	const root = $derived<CodeRoot>(project ? { scope: "container", container: project.slug } : { scope: "workspace" });
 	const worktrees = $derived(
 		(project?.repos ?? [])
-			.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved)
-			.map((repo) => ({ key: `${project!.slug}/${repo.slug}`, slug: repo.slug, branch: repo.branch, root: { scope: "worktree", container: project!.slug, repo: repo.slug } satisfies CodeRoot })),
+			.filter((repo) => !repo.worktreeRemoved)
+			.map((repo) => ({ key: `${project!.slug}/${repo.slug}`, slug: repo.slug, branch: repo.branch, readonly: repo.mode === "readonly", root: { scope: "worktree", container: project!.slug, repo: repo.slug } satisfies CodeRoot })),
 	);
 	const open = $derived(filesPanel.open);
 
@@ -92,15 +93,20 @@
 						class="flex min-w-0 items-center gap-[6px] rounded-[6px] border-none bg-transparent py-[5px] pl-[8px] pr-[8px] text-left font-mono text-[12px] leading-[1.5] text-fg-3 hover:bg-white/4"
 						aria-expanded={unfolded}
 						data-files-worktree={worktree.slug}
+						data-readonly={worktree.readonly ? "true" : undefined}
 						onclick={() => filesPanel.toggleRoot(worktree.key)}
 					>
 						<Icon name={unfolded ? "chevron-down" : "chevron-right"} size={10} class="flex-none" />
 						<span class="min-w-0 flex-1 truncate">{worktree.slug}/</span>
-						<span class="min-w-0 max-w-[45%] flex-none truncate text-[10.5px] text-fg-5" title={worktree.branch}>{worktree.branch}</span>
+						{#if worktree.readonly}
+							<span class="min-w-0 max-w-[45%] flex-none truncate text-[10.5px] text-fg-5" title={`Read-only checkout of ${worktree.branch}`}>read-only</span>
+						{:else}
+							<span class="min-w-0 max-w-[45%] flex-none truncate text-[10.5px] text-fg-5" title={worktree.branch}>{worktree.branch}</span>
+						{/if}
 					</button>
 					{#if unfolded}
 						<div class="flex min-w-0 flex-col pl-[14px]">
-							<PanelTree {session} root={worktree.root} {canvas} label={`Worktree ${worktree.slug}`} />
+							<PanelTree {session} root={worktree.root} {canvas} label={worktree.readonly ? `Read-only checkout ${worktree.slug}` : `Worktree ${worktree.slug}`} />
 						</div>
 					{/if}
 				{/each}

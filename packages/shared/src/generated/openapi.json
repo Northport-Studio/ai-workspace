@@ -5500,6 +5500,38 @@
 					"title"
 				]
 			},
+			"AttachContainerReposBody": {
+				"type": "object",
+				"properties": {
+					"repos": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"repoId": {
+									"type": "string"
+								},
+								"mode": {
+									"type": "string",
+									"enum": [
+										"worktree",
+										"readonly"
+									],
+									"default": "worktree"
+								}
+							},
+							"required": [
+								"repoId"
+							]
+						},
+						"minItems": 1,
+						"maxItems": 20
+					}
+				},
+				"required": [
+					"repos"
+				]
+			},
 			"StartContainerBody": {
 				"type": "object",
 				"properties": {
@@ -26217,6 +26249,106 @@
 						"in": "path"
 					}
 				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Container"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/repos": {
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Check repositories out in the container (new worktrees, read-only checkouts, or read-only ones made writable)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AttachContainerReposBody"
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": "OK",

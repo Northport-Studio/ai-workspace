@@ -534,6 +534,64 @@ describe("containers", () => {
 		await alex.json(`/v1/workspaces/${wsId}/repos/${atlasId}/branch`, { method: "PUT", json: { branch: "main" } });
 	}, 90_000);
 
+	test("a repository is added to a project that exists, and a read-only one is made writable in place", async () => {
+		// No repositories at first: the agent asked for one later gets it through Yard, not through git by hand.
+		const bare = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Look around first" } });
+		await until(async () => (await container(bare.id)).status === "draft", 30_000, "the draft");
+		expect((await alex.request(`/v1/containers/${bare.id}/repos`, { json: { repos: [{ repoId: "repo_nope" }] } })).status).toBe(404);
+		expect((await mallory.request(`/v1/containers/${bare.id}/repos`, { json: { repos: [{ repoId: atlasId }] } })).status).toBe(404);
+		const added = await alex.json<Container>(`/v1/containers/${bare.id}/repos`, { json: { repos: [{ repoId: atlasId }] } });
+		expect(added.repos).toEqual([expect.objectContaining({ repoId: atlasId, mode: "worktree", branch: `ctr/${bare.slug}` })]);
+		expect(await git(join(dir(bare.slug), "atlas"), "branch", "--show-current")).toBe(`ctr/${bare.slug}`);
+		await alex.json(`/v1/containers/${bare.id}?force=true`, { method: "DELETE" });
+
+		const reading = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Read the code", repos: [{ repoId: atlasId, mode: "readonly" }] } });
+		await until(async () => (await container(reading.id)).status === "draft", 30_000, "the draft");
+		const checkout = join(dir(reading.slug), "atlas");
+		expect(await git(checkout, "branch", "--show-current")).toBe("");
+		await Bun.write(join(checkout, "NOTES.md"), "kept\n");
+		const promoted = await alex.json<Container>(`/v1/containers/${reading.id}/repos`, { json: { repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		expect(promoted.repos).toEqual([expect.objectContaining({ mode: "worktree", branch: `ctr/${reading.slug}` })]);
+		expect(await git(checkout, "branch", "--show-current")).toBe(`ctr/${reading.slug}`);
+		expect(readFileSync(join(checkout, "NOTES.md"), "utf8")).toBe("kept\n");
+		await alex.json(`/v1/containers/${reading.id}?force=true`, { method: "DELETE" });
+	}, 90_000);
+
+	test("a worktree made by hand in a project is moved to where Yard keeps it and becomes the project's", async () => {
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Try it by hand" } });
+		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		// What an agent did before it had `yard worktree add`: git, by hand, in a folder of its own choosing.
+		await git(join(home, "repos", "atlas"), "worktree", "add", "-q", "-b", "agent/try", join(dir(made.slug), "atlas-wt"), "origin/main");
+		const seen = await container(made.id);
+		expect(seen.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: "agent/try" })]);
+		expect(existsSync(join(dir(made.slug), "atlas-wt"))).toBe(false);
+		expect(await git(join(dir(made.slug), "atlas"), "branch", "--show-current")).toBe("agent/try");
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 60_000);
+
+	test("a read-only checkout an agent put on a branch by hand is a worktree once the project is opened, or its runner reconnects", async () => {
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Read, then change", repos: [{ repoId: atlasId, mode: "readonly" }] } });
+		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		// What the agent did: `git switch -c` in the read-only checkout, with uncommitted work. No turn ends, nothing is committed.
+		await git(join(dir(made.slug), "atlas"), "switch", "-q", "-c", `ctr/${made.slug}`);
+		await Bun.write(join(dir(made.slug), "atlas", "WIP.md"), "work\n");
+		// The project page opens it by its name.
+		const opened = await alex.json<Container>(`/v1/workspaces/${wsId}/containers/by-slug/${made.slug}`);
+		expect(opened.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `ctr/${made.slug}` })]);
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+
+		// The same after a restart, with nobody opening anything: the runner connecting is enough.
+		const again = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Read, then change again", repos: [{ repoId: atlasId, mode: "readonly" }] } });
+		await until(async () => (await container(again.id)).status === "draft", 30_000, "the draft");
+		await git(join(dir(again.slug), "atlas"), "switch", "-q", "-c", `ctr/${again.slug}`);
+		// The list does not refresh anything: it shows what the rows say.
+		const listed = async () => (await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers.find((c) => c.id === again.id)!.repos[0]?.mode;
+		expect(await listed()).toBe("readonly");
+		stack.api.deps.links.drop(runner.runnerId, "test: reconnect");
+		await until(async () => (await listed()) === "worktree", 20_000, "the checkout adopted after the runner reconnected");
+		await alex.json(`/v1/containers/${again.id}?force=true`, { method: "DELETE" });
+	}, 90_000);
+
 	test("Work right away: no spec is drafted, the agent works from the instructions and the project ends done", async () => {
 		events.length = 0;
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Fix the typo in the header", flow: "direct", blockIds: [noteId], repos: [{ repoId: atlasId, mode: "worktree" }] } });

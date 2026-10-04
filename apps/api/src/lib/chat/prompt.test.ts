@@ -92,6 +92,12 @@ describe("prompts", () => {
 		}
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Hi" })).not.toContain("[[kind:target]]");
 		expect(work).toContain("tick it in spec.md");
+		// Checkouts go through Yard, so they show up in it; with no worktree the agent is told how to get one.
+		for (const prompt of [draft, work]) expect(prompt).toContain("`yard worktree add <repo>`");
+		expect(work).not.toContain("There is no writable worktree yet");
+		const bare = buildPrompt({ ...base, repos: [], container: { ...container, status: "ready" }, mode: "implement", context: none, history: [], message: "" });
+		expect(bare).toContain("There is no writable worktree yet");
+		expect(bare).toContain("no repositories are attached to this task: run `yard worktree add <repo>`");
 		for (const prompt of [draft, work]) expect(prompt).not.toContain('"kind": "spec"');
 	});
 });

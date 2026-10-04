@@ -35,6 +35,8 @@ export class PtySession {
 		private readonly cwd: string,
 		/** What the prompt calls the person and the machine, instead of the POSIX account and the container's id. */
 		private readonly label?: { user: string; host: string },
+		/** More environment for the shell: the box session the `yard` command uses. */
+		private readonly extraEnv: Record<string, string> = {},
 	) {
 		// In a Docker box the FIFO lives on the box's own tmpfs. On the run directory it would sit on a mount shared
 		// with the host, and a FIFO shared between a macOS host and the Linux VM never connects its two ends.
@@ -47,6 +49,7 @@ export class PtySession {
 			cwd: this.driver.boxPath(this.spec, this.cwd),
 			interactive: true,
 			env: {
+				...this.extraEnv,
 				TERM: "xterm-256color",
 				YARD_PTY_COLS: String(cols),
 				YARD_PTY_ROWS: String(rows),
@@ -164,10 +167,10 @@ export class PtyRegistry {
 		return this.sessions.get(id);
 	}
 
-	open(id: string, driver: BoxDriver, spec: BoxSpec, cwd: string, cols: number, rows: number, onExit: () => void, label?: { user: string; host: string }): PtySession {
+	open(id: string, driver: BoxDriver, spec: BoxSpec, cwd: string, cols: number, rows: number, onExit: () => void, label?: { user: string; host: string }, env?: Record<string, string>): PtySession {
 		const existing = this.sessions.get(id);
 		if (existing && !existing.exited) return existing;
-		const session = new PtySession(id, driver, spec, cwd, label);
+		const session = new PtySession(id, driver, spec, cwd, label, env);
 		session.onExit = () => {
 			if (this.sessions.get(id) === session) this.sessions.delete(id);
 			onExit();

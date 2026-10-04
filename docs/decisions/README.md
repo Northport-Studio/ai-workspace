@@ -22,6 +22,7 @@ dependency or departing from an existing pattern.
 | 15 | End-to-end tests are `bun test` files that boot the API, a stand-in GitHub, a runner and a browser in one process | The stack needs Bun at runtime; no database, Docker, GitHub or bucket is needed to run them |
 | 16 | markdown-it (no raw HTML) renders chat and notes | Already needed for the note ↔ markdown conversion; with HTML off its output needs no separate sanitiser |
 | 17 | API keys are bearer secrets checked in one place, and the `yard` CLI keeps its key in the OS keychain, or else in a 0600 file | Scripts and the CLI need a credential without a browser; what a key may call (scopes, a fixed deny-list, an org key's one organization) is decided by `keyRefusal` before any route runs. A CLI on a server has no keychain, so like the runner's own saved token the key may live in a file only its user can read: the one exception to "never write a token to a file" besides the runner's token |
+| 18 | A box reaches the API only through its runner's link (`box.call`), with a signed per-turn or per-terminal box session and a fixed list of operations | The `yard` command in a box needs Yard (worktrees, projects) without an API key that would work from anywhere; the runner already holds the only connection, and naming the box's workspace itself keeps a session from reaching another |
 
 ## Allowed third-party UI/runtime libraries
 

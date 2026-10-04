@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
+import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -307,6 +308,19 @@ export const runnerMethods = {
 		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })) }),
 		OkResult,
 	),
+	/** Checks repositories out in a container that exists: new worktrees or read-only checkouts, or a read-only one put on its branch. */
+	"container.attachRepos": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })) }),
+		z.object({ repos: z.array(z.object({ slug: z.string(), branch: z.string().nullable() })) }),
+	),
+	/**
+	 * The checkouts git knows of directly inside a container's directory, made by Yard or not (an agent's own
+	 * `git worktree add`). One of a repository Yard keeps elsewhere is moved to `<slug>/<repo>` when that is free.
+	 */
+	"container.worktrees": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string() }),
+		z.object({ worktrees: z.array(z.object({ repo: z.string(), dir: z.string(), branch: z.string().nullable() })) }),
+	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
 	"container.copyBlocks": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional() }),
@@ -385,6 +399,8 @@ export const AgentTurnParams = z.object({
 	accountId: z.string().optional(),
 	/** Who the agent's commits are attributed to. */
 	author: GitAuthor.optional(),
+	/** A box session for the `yard` command in the box (`box-cli.ts`): this turn's person, workspace and project. */
+	boxSession: z.string().max(2048).optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 
@@ -406,6 +422,8 @@ export const runnerStreams = {
 		/** What the prompt shows instead of the POSIX account and the container id: `alex@asset-library`. */
 		user: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/).optional(),
 		host: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
+		/** A box session for the `yard` command in this shell: the person who opened the terminal. */
+		boxSession: z.string().max(2048).optional(),
 	}),
 	/**
 	 * Moving a workspace between runners without a bucket. `export` packs the
@@ -451,6 +469,12 @@ export const apiMethods = {
 	 * bundle the runner was handed (or last delivered): the API stores `bundle` only while that is still what it holds,
 	 * so an older turn can never overwrite a newer refresh. `saved` is false when it was not stored for that reason.
 	 */
+	/**
+	 * The `yard` command in a box asks for something (`box-cli.ts`). `workspaceId` and `container` are the box's own,
+	 * filled in by the runner from the box it found the request in, never read from the request; `session` is the box
+	 * session the API handed to that turn or terminal. The API answers for that person only, in that workspace only.
+	 */
+	"box.call": defineMethod(z.object({ workspaceId: z.string(), container: z.string().nullable(), session: z.string().max(2048), request: BoxCliOp }), BoxCliResult),
 	"agent.credentials": defineMethod(
 		z.object({ accountId: z.string(), turnId: z.string().optional(), from: z.string().regex(/^[0-9a-f]{64}$/), bundle: z.string().min(1).max(8 * 1024 * 1024) }),
 		z.object({ saved: z.boolean() }),

@@ -54,15 +54,17 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
 RUN npm install -g playwright-core
 
 # Runner helpers: PTY relay, the git credential helper, and the display and
-# screenshot tools agents and people use from a terminal, and yard-canvas,
-# which asks the runner to put a repository file on the canvas.
-COPY yard-pty.py askpass.sh yard-display.sh yard-shot.ts yard-canvas.ts /opt/yard/
+# screenshot tools agents and people use from a terminal, yard-canvas,
+# which asks the runner to put a repository file on the canvas, and yard,
+# this workspace's projects and worktrees through the runner's link.
+COPY yard-pty.py askpass.sh yard-display.sh yard-shot.ts yard-canvas.ts yard.ts /opt/yard/
 RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-display.sh \
     && mkdir -p /opt/yard/bin \
     && ln -s /opt/yard/yard-display.sh /opt/yard/bin/yard-display \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard-shot.ts "$@"\n' > /opt/yard/bin/yard-shot \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard-canvas.ts "$@"\n' > /opt/yard/bin/yard-canvas \
-    && chmod 755 /opt/yard/bin/yard-shot /opt/yard/bin/yard-canvas
+    && printf '#!/bin/sh\nexec bun /opt/yard/yard.ts "$@"\n' > /opt/yard/bin/yard \
+    && chmod 755 /opt/yard/bin/yard-shot /opt/yard/bin/yard-canvas /opt/yard/bin/yard
 
 # Boxes run as an arbitrary uid with HOME set to the workspace home.
 ENV PATH=/opt/yard/bin:/usr/local/bin:/usr/bin:/bin \
