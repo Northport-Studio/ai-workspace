@@ -140,6 +140,34 @@ describe("starting a runner where one already runs", () => {
 		}
 	});
 
+	test("`up` in a terminal: it says so and exits 0 without starting", async () => {
+		const { dir, holder, env } = setup();
+		try {
+			const proc = Bun.spawn(["bun", cli, "runner", "up"], { env, stdout: "pipe", stderr: "pipe" });
+			const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+			expect(code).toBe(0);
+			expect(out).toContain(`already running on this data directory (pid ${holder.pid}, started in a terminal)`);
+			expect(runningInstance(dir)).toBe(holder.pid);
+		} finally {
+			holder.kill();
+		}
+	});
+
+	test("`up` as the service or a container's pid 1: it waits for the other one instead of exiting (no restart loop)", async () => {
+		const { dir, holder, env } = setup();
+		const proc = Bun.spawn(["bun", cli, "runner", "up"], { env: { ...env, YARD_SERVICE: "systemd" }, stdout: "pipe", stderr: "pipe" });
+		try {
+			await new Promise((resolve) => setTimeout(resolve, 1500));
+			expect(proc.exitCode).toBeNull();
+			expect(runningInstance(dir)).toBe(holder.pid);
+		} finally {
+			holder.kill();
+			proc.kill();
+			await Promise.race([proc.exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
+			proc.kill(9);
+		}
+	}, 30_000);
+
 	test("as the service: it waits for the other one instead of exiting (no crash loop), then takes over", async () => {
 		const { dir, holder, env } = setup();
 		const proc = Bun.spawn(["bun", cli, "runner", "start"], { env: { ...env, YARD_SERVICE: "systemd" }, stdout: "pipe", stderr: "pipe" });

@@ -751,6 +751,10 @@ starts the new container before the old one has stopped: the lock records the
 host or container name, the running runner refreshes the file every 10 seconds,
 and a lock written elsewhere counts as held until it has gone 30 seconds
 without a refresh. The new container logs `runner_waiting` and takes over then,
+whether it was started with `yard runner start` or, as in the compose file,
+`yard runner up` (up to 0.9.0 `up` refused and exited instead, and
+`restart: unless-stopped` started it again in a loop, downloading the runner
+every time),
 rather than two runners rewriting each other's state files. A second machine on the same token is refused by the API while the
 first one answers (`link_duplicate` in its log, close code 4011); it asks
 again every minute and takes over once the first is gone. Give each machine

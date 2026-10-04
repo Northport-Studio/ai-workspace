@@ -315,6 +315,12 @@ async function waitFor(check: () => boolean | Promise<boolean>, ms: number): Pro
 	}
 }
 
+/** Waits until no other runner holds this data directory, saying once that it does (`runner_waiting`). */
+async function waitForOtherRunner(dataDir: string, holder: number): Promise<void> {
+	log.warn("runner_waiting", { pid: holder, note: "another runner is running from this data directory (two would take turns on the link); this one starts when it stops" });
+	while (otherInstance(dataDir) !== null) await pause(LOCK_RETRY_MS);
+}
+
 /** The service manager that started this process, or null when a person did (a terminal, a script). */
 function startedBy(): ServiceManager | null {
 	const flagged = process.env.YARD_SERVICE;
@@ -323,6 +329,9 @@ function startedBy(): ServiceManager | null {
 	if (process.env.XPC_SERVICE_NAME === serviceLabel) return "launchd";
 	return null;
 }
+
+/** Whether a runner already on this data directory is waited for rather than refused: started by launchd/systemd, or a container's pid 1 (exiting would only have Docker start it again, in a loop). */
+const waitsForLock = () => startedBy() !== null || process.pid === 1;
 
 /** Exit code for "starting again will not help" (refused token, not enrolled); see EXIT_CONFIG. */
 const configExit = () => (startedBy() === "launchd" ? 0 : EXIT_CONFIG);
@@ -369,7 +378,7 @@ async function start(config: RunnerConfig): Promise<number> {
 	}
 	redact(config.token);
 	let holder = acquireInstanceLock(config.dataDir);
-	if (holder !== null && (by || process.pid === 1)) {
+	if (holder !== null && waitsForLock()) {
 		// Started by launchd/systemd while a runner in a terminal holds this machine, or as a container's pid 1 while another
 		// container (the one a redeploy replaces) still holds the data directory. Exiting would only have the service manager
 		// or Docker start this again every few seconds; waiting means this one takes over once that one stops.
@@ -869,7 +878,14 @@ async function main(): Promise<number> {
 				return 1;
 			}
 			const before = loadConfig();
-			const holder = otherInstance(before.dataDir);
+			let holder = otherInstance(before.dataDir);
+			if (holder !== null && !has("service") && waitsForLock()) {
+				// A container's pid 1 (a redeploy starting the new container before the old one stops) or a service: refusing means
+				// exiting, and Docker or the service manager would start this again in a loop. Wait, then go on as on a free machine.
+				say(`another runner (pid ${holder}) still uses this data directory: waiting for it to stop…`);
+				await waitForOtherRunner(before.dataDir, holder);
+				holder = null;
+			}
 			/** Set when the background service was stopped here to move it to new settings; it is started again if those fail. */
 			let stoppedService = false;
 			const changes = (!!apiUrl && apiUrl !== before.apiUrl) || (!!token && token !== before.token);
