@@ -111,7 +111,7 @@
 		<SidebarToggle side="left" label="Hide sidebar" open onclick={onhide} />
 		<span class="truncate font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">WORKSPACE</span>
 	</div>
-	<div class="flex flex-none flex-col"><SidebarWorkspaceRow name={workspace.name} blockCount={session.blockCount} active={session.view === "canvas"} onselect={onworkspace} /></div>
+	<div class="flex flex-none flex-col" data-workspace-row><SidebarWorkspaceRow name={workspace.name} blockCount={session.blockCount} active={session.view === "canvas"} onselect={onworkspace} /></div>
 
 	<!-- The sections: every header stays on screen, the open ones share the height and scroll their own rows. -->
 	<div class="flex min-h-0 flex-1 flex-col">
