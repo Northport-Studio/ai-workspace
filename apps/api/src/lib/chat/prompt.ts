@@ -65,7 +65,8 @@ const TOOLS = `# Seeing your work
 - \`yard-shot url <url> -o <file.png>\` renders a page in a headless browser (\`--viewport 390x844\` for a phone, \`--full-page\` for the whole page). It prints warnings for a blank page, content wider than the viewport, and console errors: fix those before you call something done.
 - \`yard-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(yard-display)\`.
 - Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.
-- Keep what you make a picture or file from (the HTML behind a mockup, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.`;
+- Keep what you make a picture or file from (the HTML behind a mockup, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.
+- \`yard project list\`, \`yard repo list\` and \`yard worktree list [--project <name>]\` show the projects, repositories and checkouts of this workspace.`;
 
 /** The canvas tool (`docker/box/yard-canvas.ts`), in the workspace and in a project: it changes the canvas of the directory it runs in. */
 const CANVAS = `# Putting things on the canvas
@@ -85,6 +86,13 @@ Lay out what you add so it reads well:
 A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's file (\`uploads/<name>.png\`).
 
 In a note, name a repository file as \`[[code:<repo>/<path>]](<file name>)\` (or \`[[code:<repo>/<path>#L10-40]](…)\` for some lines), inside a sentence or alone on a line, not as inline code: it then opens in the right checkout, the project's worktree when there is one, else the workspace's read-only clone. \`<repo>\` is the repository's directory name, \`<path>\` the path inside it.`;
+
+/** The `yard` command in a project's box (`docker/box/yard.ts`): checkouts go through Yard, never through git by hand. */
+const WORKTREES = `# Repositories in this project
+
+- \`yard worktree list\` shows the checkouts this project has. To work in a repository that is not checked out here, or to change one that is read-only, run \`yard worktree add <repo>\` (\`<repo>\` is the directory name under ~/workspace/repos). It appears as \`<repo>/\` on this project's branch, and Yard shows it everywhere.
+- Never run \`git worktree add\`, \`git clone\` or \`git checkout -b\` yourself to get a checkout. Yard does not see those, and people cannot review or push them.
+- \`yard repo list\` shows the repositories mounted in the workspace. One that is not there must be added by a person in Yard: say so.`;
 
 /** The first message in a workspace whose canvas is empty. */
 const FIRST = `# A new, empty workspace
@@ -157,7 +165,7 @@ You are the agent for the project “${c.title}” in the Yard workspace “${in
 - spec.md — the specification for this task, empty when the project started without one. People edit it live while you work; re-read it rather than relying on memory.
 - canvas/ — notes and cards linked to this task, one Markdown file each.
 - uploads/ and .yard/attachments/ — files people attached.
-${lines.length ? lines.join("\n") : "- (no repositories are attached to this task)"}
+${lines.length ? lines.join("\n") : "- (no repositories are attached to this task: run `yard worktree add <repo>` if the task needs one)"}
 
 # Rules
 
@@ -172,7 +180,7 @@ export function buildPrompt(input: PromptInput): string {
 	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
 	const context = contextSection(input.context, input.attachments, whole);
 	const history = historySection(input.history);
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, CANVAS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS, SPEC_ACTION];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS, SPEC_ACTION];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now
@@ -207,7 +215,7 @@ ${QUESTIONS}`);
 		const criteria = specless ? "" : "\n- Work through the acceptance criteria. When one is met, tick it in spec.md (`- [x]`).";
 		parts.push(`# What to do now
 
-${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
+${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable worktree yet: run `yard worktree add <repo>` for each repository the task changes before you edit code.\n\n"}${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
 
 - Keep a to-do list of your plan and update it as you go: it is shown to the team as your progress.${criteria}
 - Commit in each worktree as you complete a step, with a clear message. Leave nothing uncommitted when you finish.

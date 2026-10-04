@@ -315,6 +315,36 @@ export class GitOps {
 		});
 	}
 
+	/** Puts a read-only (detached) checkout on its own branch, keeping whatever is in it. A checkout already on a branch is left alone. */
+	promoteWorktree(spec: BoxSpec, primary: string, target: string, branch: string): Promise<void> {
+		return withLock(primary, async () => {
+			assertBranch(branch);
+			if ((await this.status(spec, target)).branch) return;
+			const exists = await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
+			await this.git.run(spec, target, exists.code === 0 ? ["switch", "-q", branch] : ["switch", "-q", "--no-track", "-c", branch]);
+			await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
+		});
+	}
+
+	/** The checkouts of a clone other than the clone itself, with the branch each is on (null when detached), as git records them. */
+	async listWorktrees(spec: BoxSpec, primary: string): Promise<{ path: string; branch: string | null }[]> {
+		const res = await this.git.run(spec, primary, ["worktree", "list", "--porcelain"], { allowFail: true });
+		const out: { path: string; branch: string | null }[] = [];
+		for (const block of res.stdout.split("\n\n").slice(1)) {
+			const path = block.match(/^worktree (.+)$/m)?.[1];
+			if (!path || /^prunable/m.test(block)) continue;
+			out.push({ path, branch: block.match(/^branch refs\/heads\/(.+)$/m)?.[1] ?? null });
+		}
+		return out;
+	}
+
+	/** Moves a checkout to where Yard keeps it; git updates its own records. */
+	moveWorktree(spec: BoxSpec, primary: string, from: string, to: string): Promise<void> {
+		return withLock(primary, async () => {
+			await this.git.run(spec, primary, ["worktree", "move", from, to]);
+		});
+	}
+
 	removeWorktree(spec: BoxSpec, primary: string, target: string, options: { deleteBranch?: string } = {}): Promise<void> {
 		return withLock(primary, async () => {
 			await this.git.run(spec, primary, ["worktree", "remove", "--force", target], { allowFail: true });

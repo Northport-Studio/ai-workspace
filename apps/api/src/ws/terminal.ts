@@ -2,6 +2,7 @@ import { PtyClientChunk } from "@yard/shared/protocol";
 import { canEditWorkspace } from "@yard/shared";
 import { resolveSessionToken, sessionTokenFromCookieHeader } from "../auth/session.ts";
 import type { AppDeps } from "../deps.ts";
+import { BOX_SESSION_TTL } from "../lib/box-session.ts";
 import type { RunnerStreamHandle } from "../lib/link-registry.ts";
 import { workspaceAccess } from "../lib/workspace-scope.ts";
 import { type ApiKeyAuth, keyAuth, keyRefusal, resolveApiKey } from "../lib/api-keys.ts";
@@ -16,6 +17,8 @@ interface TerminalData {
 	runnerId: string;
 	user?: string;
 	host?: string;
+	/** For the `yard` command in the shell: the person who opened the terminal, in its workspace and project. */
+	boxSession: string;
 	cols: number;
 	rows: number;
 	stream: RunnerStreamHandle | null;
@@ -77,6 +80,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 				runnerId: record.runnerId,
 				user: record.user,
 				host: record.host,
+				boxSession: deps.boxSessions.issue({ userId: record.userId, workspaceId: record.workspaceId, container: record.container, kind: "terminal", ref: record.id, ttlMs: BOX_SESSION_TTL.terminal }),
 				cols: clamp(Number(url.searchParams.get("cols")), 80),
 				rows: clamp(Number(url.searchParams.get("rows")), 24),
 				stream: null,
@@ -97,6 +101,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 					rows: data.rows,
 					user: data.user,
 					host: data.host,
+					boxSession: data.boxSession,
 				});
 				if (data.closed) return stream.close();
 				data.stream = stream;

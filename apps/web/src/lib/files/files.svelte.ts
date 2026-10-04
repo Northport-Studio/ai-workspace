@@ -19,6 +19,9 @@ import { planTakeFiles, repointFiles, takeDir } from "./take-blocks.ts";
 import { fileKey } from "#lib/conflicts/conflicts.svelte.ts";
 import { FileTreeState } from "./tree.svelte.ts";
 
+/** What a project's read-only checkout says when something would change it. */
+export const READ_ONLY_CHECKOUT = "Read-only checkout. Make it writable from the project's Git tab, or with `yard worktree add <repo>` in its terminal.";
+
 export type { FileRef } from "./drag.ts";
 
 export interface AddToCanvasOptions {
@@ -398,9 +401,17 @@ export class WorkspaceFiles {
 		else this.pendingRemove = { root, paths };
 	}
 
+	/** Whether this root is a project's read-only checkout of a repository (detached, no branch to commit to). */
+	isReadOnlyCheckout(root: CodeRoot): boolean {
+		if (root.scope !== "worktree" || !root.container) return false;
+		const project = this.session.containerState?.bySlug(root.container);
+		return !!project?.repos.some((repo) => repo.slug === root.repo && repo.mode === "readonly");
+	}
+
 	/** Why the rows of this root cannot be deleted; null when they can. */
 	removeRefusal(root: CodeRoot): string | null {
 		if (root.scope === "repo") return "Reference clones are read-only. Make changes in a project.";
+		if (this.isReadOnlyCheckout(root)) return READ_ONLY_CHECKOUT;
 		return this.readOnlyReason;
 	}
 

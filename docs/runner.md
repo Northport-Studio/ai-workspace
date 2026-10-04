@@ -472,6 +472,33 @@ adds the block and answers in `<request>.result.json`. The command waits for
 that answer and prints one line of JSON with the block id or the reason it
 was refused.
 
+## The `yard` command inside a box
+
+Every box has a `yard` of its own (`docker/box/yard.ts`): `yard whoami`,
+`yard repo list`, `yard project list`, `yard worktree list` and
+`yard worktree add <repo>`. That is how an agent asked to "make a worktree
+for this repository" gets one Yard knows about, instead of running
+`git worktree add` by hand.
+
+It has no API key and makes no network call. The API hands every agent turn
+and every terminal a **box session**. This is a signed, expiring token
+naming the person, the workspace and the project (`apps/api/src/lib/box-session.ts`).
+The runner puts it in the process's environment (`YARD_BOX_SESSION`,
+`YARD_RUN_DIR`). The command leaves a request in the box's run directory
+(`/run/yard/cli/`). While that turn or terminal lives, the runner reads the
+request through the path jail (`apps/runner/src/box/cli-relay.ts`) and
+relays it over its link as `box.call`, with the workspace and project of
+the box it found it in.
+
+The API (`apps/api/src/lib/box-cli.ts`) answers only when all of these hold:
+
+- that runner hosts the workspace;
+- the session is genuine and was handed out for that workspace and project;
+- the person still has the access the operation needs.
+
+Only the commands above exist. A slow `worktree add` (a clone) answers
+"pending", and the command waits until the checkout is listed.
+
 ### Keeping the box image current
 
 A box image built on this machine carries the `yard.box-context` label: a
