@@ -15363,6 +15363,7 @@ export interface paths {
                                     id: string;
                                     name: string;
                                 }[];
+                                defaultModel: string;
                                 efforts: string[];
                             }[];
                         };

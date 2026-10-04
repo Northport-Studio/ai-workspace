@@ -24095,6 +24095,9 @@
 															]
 														}
 													},
+													"defaultModel": {
+														"type": "string"
+													},
 													"efforts": {
 														"type": "array",
 														"items": {
@@ -24107,6 +24110,7 @@
 													"name",
 													"login",
 													"models",
+													"defaultModel",
 													"efforts"
 												]
 											}

@@ -178,7 +178,7 @@ describe("the workspace chat", () => {
 		expect(after.messages[0]).toMatchObject({ author: { id: alex.id, name: "Alex K" }, context: [{ id: noteId, type: "note", title: "Bulk select" }] });
 		const reply = after.messages[1]!;
 		expect(reply.text).toBe("Summarising the note.\n\nDone.");
-		expect(reply.agent).toEqual({ provider: "fake", model: null });
+		expect(reply.agent).toEqual({ provider: "fake", model: "scripted" });
 		expect(reply.activity).toContainEqual(expect.objectContaining({ kind: "edit", label: "Wrote summary.md", done: true, ok: true }));
 		expect(reply.error).toBeNull();
 
