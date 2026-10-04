@@ -52,6 +52,7 @@ interface Route {
 }
 
 const fs = "scope=workspace";
+const appSpec = { kind: "service", start: "bun run start", ports: [{ port: 3000 }] };
 const wt = "scope=worktree&container=bulk-select&repo=atlas";
 
 const ROUTES: Record<string, Route> = {
@@ -345,6 +346,40 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/conflicts/{id}/resolve": { policy: "ws.edit", body: { pick: "ours" } },
 	"POST /v1/workspaces/{ws}/conflicts/{id}/ask-agent": { policy: "ws.edit" },
 
+	// Apps (docs/hoster.md). No hoster or runner is connected: a call past the gate ends in 404 (no such app) or 409.
+	"GET /v1/containers/{id}/apps": { policy: "ws.view" },
+	"POST /v1/containers/{id}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/apps/{repo}/{name}/stop": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/apps/{repo}/{name}/restart": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/apps/{repo}/{name}/reset": { policy: "ws.edit", body: { keepData: true } },
+	"POST /v1/containers/{id}/apps/start": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/apps/stop": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/apps/reset": { policy: "ws.edit", body: {} },
+	"GET /v1/containers/{id}/apps/{repo}/{name}/logs": { policy: "ws.view" },
+	"GET /v1/containers/{id}/apps/{repo}/{name}/db/tables": { policy: "ws.edit" },
+	"GET /v1/containers/{id}/apps/{repo}/{name}/db/rows": { policy: "ws.edit", query: "table=users" },
+	"POST /v1/containers/{id}/apps/{repo}/{name}/db/query": { policy: "ws.edit", body: { sql: "select 1" } },
+	"GET /v1/containers/{id}/apps/config/{repo}/{name}": { policy: "ws.view" },
+	"PUT /v1/containers/{id}/apps/config/{repo}/{name}": { policy: "ws.edit", body: { spec: appSpec } },
+	"DELETE /v1/containers/{id}/apps/config/{repo}/{name}": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/apps/config/{repo}/{name}/promote": { policy: "ws.edit" },
+	"GET /v1/containers/{id}/apps/env": { policy: "ws.view" },
+	"PUT /v1/containers/{id}/apps/env": { policy: "ws.edit", body: { entries: [{ name: "LOG_LEVEL", value: "debug" }] } },
+	"GET /v1/workspaces/{ws}/apps": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/apps/{repo}/{name}": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/apps/{repo}/{name}": { policy: "ws.edit", body: { spec: appSpec } },
+	"DELETE /v1/workspaces/{ws}/apps/{repo}/{name}": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/apps/{repo}/save-as-default": { policy: "org.admin" },
+	"GET /v1/workspaces/{ws}/apps/settings": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/apps/settings": { policy: "ws.edit", body: { hosterId: null } },
+	"GET /v1/workspaces/{ws}/apps/env": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/apps/env": { policy: "ws.edit", body: { entries: [{ name: "API_KEY", value: "s3cret-value", secret: true }] } },
+	"GET /v1/orgs/{org}/repos/{repo}/apps": { policy: "org.member" },
+	"PUT /v1/orgs/{org}/repos/{repo}/apps/{name}": { policy: "org.admin", body: { spec: appSpec } },
+	"DELETE /v1/orgs/{org}/repos/{repo}/apps/{name}": { policy: "org.admin" },
+	// Any signed-in person may ask; a host with no app of theirs is "not found".
+	"POST /v1/hosted/auth/ticket": { policy: "user", body: { url: "https://web-bulk-select-atlas.preview.example.net/" } },
+
 	// Routes that answer with something other than JSON are not in the OpenAPI document; they are listed here by hand.
 	"GET /v1/workspaces/{ws}/file": { policy: "ws.view", query: "path=uploads/a.png" },
 	"PUT /v1/workspaces/{ws}/uploads/{id}/content": { policy: "ws.edit" },
@@ -425,6 +460,8 @@ beforeAll(async () => {
 		"id@comments": note!.id,
 		"id@feedback": "fbk_none",
 		code: "ABCD-EFGH",
+		repo: "atlas",
+		name: "web",
 		provider: "mistral",
 		"id@notifications": ntf!.id,
 		"id@passkeys": "pky_not_a_real_one",

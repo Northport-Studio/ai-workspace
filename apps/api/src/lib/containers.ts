@@ -1076,6 +1076,7 @@ export class Containers {
 			if (losing.length) throw new RequestError(409, "unpushed_changes", `${losing.join(", ")} ${losing.length === 1 ? "has" : "have"} changes that are not on GitHub. Push them, or close anyway (they are discarded with the worktree).`);
 		}
 		for (const chatRow of chatRows) await chats.close(chatRow.id);
+		for (const hook of this.deps.containerClosing) await hook(row);
 		const rows = await this.repoRows(row.id);
 		await links.call(runnerId, "container.close", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, branch: link.branch, deleteBranch: link.mode === "worktree" && !!link.stats?.pushed })) }, { timeoutMs: 5 * 60_000 });
 		row = await this.withoutFrame(row);
@@ -1131,6 +1132,7 @@ export class Containers {
 		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The runner is offline, so the project's files cannot be removed. Delete anyway to remove it from Yard.");
 
 		for (const chatRow of chatRows) await chats.close(chatRow.id);
+		for (const hook of this.deps.containerRemoving) await hook(row);
 		if (online) {
 			const runnerId = ws.runnerId!;
 			await links

@@ -2,6 +2,7 @@ import { boolean, index, integer, pgTable, primaryKey, real, text, unique } from
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
+import { hoster } from "./hoster.ts";
 import { runner } from "./runner.ts";
 
 export const workspace = pgTable(
@@ -35,6 +36,8 @@ export const workspace = pgTable(
 		limitMemoryMb: integer("limit_memory_mb"),
 		/** Every canvas commit is pushed here (an https git remote). */
 		historyRemote: text("history_remote"),
+		/** The hoster this workspace's apps run on; null: the org's, else an official one (docs/hoster.md). */
+		appsHosterId: text("apps_hoster_id").references(() => hoster.id, { onDelete: "set null" }),
 		/** Reported by the runner, for workspace cards. */
 		blockCount: integer("block_count").notNull().default(0),
 		head: text("head"),
