@@ -1,5 +1,5 @@
 import type { ChatAction } from "@yard/shared/contract";
-import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent } from "@yard/shared/contract";
+import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
@@ -75,6 +75,8 @@ export const container = pgTable(
 		agentState: text("agent_state", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
 		error: text("error"),
 		plan: jsonb("plan").$type<AgentTodo[]>().notNull().default([]),
+		/** The agent's `.yard/progress.md`, parsed by the runner. Kept across turns: Start and Retry do not clear it. */
+		progress: jsonb("progress").$type<ProjectProgress>(),
 		criteriaDone: integer("criteria_done").notNull().default(0),
 		criteriaTotal: integer("criteria_total").notNull().default(0),
 		/** A frame block older versions put on the workspace canvas. Removed the next time the container is read. */

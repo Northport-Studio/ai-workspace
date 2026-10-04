@@ -1,7 +1,7 @@
 import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, type AgentActivity } from "@yard/shared/chat";
-import type { AgentChoice, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict } from "@yard/shared/contract";
+import type { AgentChoice, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, ProjectProgress } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
@@ -33,6 +33,9 @@ const TRANSITIONS: Record<ContainerStatus, ContainerStatus[]> = {
 export function assertTransition(from: ContainerStatus, to: ContainerStatus): void {
 	if (!TRANSITIONS[from].includes(to)) throw new RequestError(409, "invalid_transition", `A project that is ${from} cannot become ${to}.`);
 }
+
+/** Whether two parsed progress files say the same (a stored one may be null or missing). */
+const sameProgress = (a: ProjectProgress | null | undefined, b: ProjectProgress | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** Ticked and total acceptance criteria: the task-list items in a spec. */
 export function countCriteria(spec: string): { done: number; total: number } {
@@ -96,6 +99,7 @@ export class Containers {
 			error: row.error,
 			activity: this.activityOf(row),
 			plan: row.plan,
+			progress: row.progress ?? null,
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal },
 			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
 			blockId: row.blockId,
@@ -667,8 +671,11 @@ export class Containers {
 		const criteria = countCriteria(await rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
 		// What the git actions show (behind the base, a merge half done) has no column of its own to compare: the stored measure is.
 		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
-		const changed = additions !== row.additions || deletions !== row.deletions || criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal || gitState(rows) !== gitState(await this.repoRows(row.id));
-		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total }, { quiet: true });
+		// The progress file as it is now: a `container.progress` event that was missed (a reconnect) is made up for here.
+		const progress = status.progress === undefined || sameProgress(status.progress, row.progress) ? undefined : status.progress;
+		const changed = additions !== row.additions || deletions !== row.deletions || criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal || progress !== undefined || gitState(rows) !== gitState(await this.repoRows(row.id));
+		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, ...(progress !== undefined ? { progress } : {}) }, { quiet: true });
+		if (progress !== undefined) this.publishProgress(next);
 		if (changed || adopted) this.announce(next);
 		return next;
 	}
@@ -709,6 +716,10 @@ export class Containers {
 			this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: tree.repo });
 		}
 		return changed;
+	}
+
+	private publishProgress(row: ContainerRow): void {
+		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.progress", { workspaceId: row.workspaceId, containerId: row.id, progress: row.progress ?? null });
 	}
 
 	/** Refreshes soon, once, however many changes arrive in the meantime. */
@@ -1200,6 +1211,14 @@ export class Containers {
 			await this.set(current.id, { plan: todos }, { quiet: true });
 			this.deps.broker.publish(`ws:${row.workspaceId}`, "container.plan", { workspaceId: row.workspaceId, containerId: current.id, plan: todos });
 			this.refreshSoon(current.id);
+		});
+
+		// The agent's progress file changed on disk: stored, and shown at once to everyone viewing the workspace.
+		links.on("container.progress", async (runnerId, p) => {
+			if (!(await workspaces.hostedBy(runnerId, p.workspaceId))) return;
+			const row = await this.bySlug(p.workspaceId, p.container);
+			if (!row || sameProgress(p.progress, row.progress)) return;
+			this.publishProgress(await this.set(row.id, { progress: p.progress }, { quiet: true }));
 		});
 
 		// Commits and edits inside a container change what its cards show.

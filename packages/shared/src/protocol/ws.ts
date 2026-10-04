@@ -26,6 +26,7 @@ export const ServerEventName = z.enum([
 	"workspace.status",
 	"container.status",
 	"container.plan",
+	"container.progress",
 	"chat.delta",
 	"chat.message",
 	"chat.status",
