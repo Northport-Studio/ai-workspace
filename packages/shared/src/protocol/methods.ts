@@ -347,6 +347,20 @@ export const runnerMethods = {
 		z.object({ workspaceId: z.string(), slug: z.string() }),
 		z.object({ worktrees: z.array(z.object({ repo: z.string(), dir: z.string(), branch: z.string().nullable() })) }),
 	),
+	/**
+	 * A tarball of a worktree's current state, uncommitted and untracked (not ignored) files included, uploaded with a
+	 * signed PUT for a hoster (docs/hoster.md, Source and builds). `sha` is the git tree of that state: the same files
+	 * give the same sha, so a hoster can skip a rebuild. Since runner 0.10.0.
+	 */
+	"container.sourceArchive": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), url: z.string(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024) }),
+		z.object({ sha: z.string(), size: z.number() }),
+	),
+	/** Which of these paths exist in a worktree: an app whose `workdir` or `Dockerfile` is missing is not on this branch. */
+	"container.pathsExist": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), paths: z.array(z.string().max(300)).max(200) }),
+		z.object({ missing: z.array(z.string()) }),
+	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
 	"container.copyBlocks": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional() }),
