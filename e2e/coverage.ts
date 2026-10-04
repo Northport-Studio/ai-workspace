@@ -280,7 +280,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "screenshots in a project",
-		paths: ["apps/web/src/lib/container/ScreenshotButton.svelte", "apps/web/src/lib/container/screenshot.svelte.ts", "apps/api/src/v1/screens.ts", "docker/box/yard-shot.ts", "docker/box/yard-display.sh"],
+		paths: ["apps/web/src/lib/container/ScreenshotPopover.svelte", "apps/web/src/lib/container/screenshot.svelte.ts", "apps/api/src/v1/screens.ts", "docker/box/yard-shot.ts", "docker/box/yard-display.sh"],
 		run: ["screenshot"],
 	},
 	{ why: "taking files into a project", paths: ["apps/web/src/lib/container/TakeFilesDialog.svelte", "apps/web/src/lib/container/take-files.svelte.ts", "apps/web/src/lib/files/take-blocks.ts"], run: ["files", "spec-flow", "groups"] },
@@ -292,7 +292,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "code views and git",
-		paths: ["apps/web/src/routes/(app)/*/w/*/git/**", "apps/web/src/lib/code/**", "apps/web/src/lib/canvas/blocks/Code.svelte", "packages/shared/ui/canvas/CodeLines.svelte", "packages/shared/ui/container/{CodeView,CommitBox,CommitList,Diff*,GitCard,GitActionBar,ConflictCard,GitOperationDialog,FilePathBar,PaperFileTree,PaperPane,WorktreeChecklist}.svelte", "packages/shared/ui/app/GitPanelRow.svelte", "apps/runner/src/git/**", "docker/box/askpass.sh"],
+		paths: ["apps/web/src/routes/(app)/*/w/*/git/**", "apps/web/src/lib/code/**", "apps/web/src/lib/canvas/blocks/Code.svelte", "packages/shared/ui/canvas/{CodeLines,FileBlock,JsonTree,ViewSwitch}.svelte", "packages/shared/ui/container/{CodeView,CommitBox,CommitList,Diff*,GitCard,GitActionBar,ConflictCard,GitOperationDialog,FilePathBar,PaperFileTree,PaperPane,WorktreeChecklist}.svelte", "packages/shared/ui/app/GitPanelRow.svelte", "apps/runner/src/git/**", "docker/box/askpass.sh"],
 		run: ["code", "files", "spec-flow", "groups", "workspace"],
 	},
 	{

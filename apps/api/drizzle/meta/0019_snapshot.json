@@ -1,5 +1,5 @@
 {
-  "id": "49f8c449-b756-40e8-a9f5-ceab1c3612c6",
+  "id": "4b76ad1e-40e6-450a-a9fd-ce6afd521b61",
   "prevId": "bb396f25-eb2d-4138-a339-d9bd5c01f888",
   "version": "7",
   "dialect": "postgresql",
@@ -2569,6 +2569,12 @@
           "notNull": true,
           "default": 1
         },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3193,12 +3199,6 @@
         },
         "pr_state": {
           "name": "pr_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pr_mergeable": {
-          "name": "pr_mergeable",
           "type": "text",
           "primaryKey": false,
           "notNull": false

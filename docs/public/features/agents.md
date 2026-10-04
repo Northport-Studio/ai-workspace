@@ -105,7 +105,8 @@ With every message, the agent gets:
 - where it is, which repositories are there and which of them it may
   change;
 - the blocks you selected (with the text of notes) or, with nothing
-  selected, a list of the whole canvas;
+  selected, only the pinned blocks (in a project: a list of everything
+  linked to it);
 - [pinned blocks](chat.md#context) and the lines you highlighted in a
   repository ([repositories and git](repositories-and-git.md));
 - files you attached;

@@ -129,9 +129,13 @@ const quote = (text: string) =>
 		.map((l) => `> ${l}`)
 		.join("\n");
 
+const NO_CONTEXT = "Nothing was selected and nothing is pinned, so no block of the canvas is given as context. Open canvas/ or run `yard-canvas list` when the message is about something on it.";
+
 function contextSection(context: BuiltContext, attachments: string[], whole: string): string {
 	const parts: string[] = [];
 	if (context.lines.length) parts.push(`<context>\n${context.refs.length ? "" : `${whole}\n`}${context.lines.join("\n")}\n</context>`);
+	// Nothing selected and nothing pinned on a canvas that has blocks: said, so the agent does not take the canvas for empty.
+	else if (!context.empty) parts.push(`<context>\n${NO_CONTEXT}\n</context>`);
 	if (context.notes.length) parts.push(`<notes>\n${context.notes.map((n) => `### ${n.title} (${n.path})\n\n${n.text.trim()}`).join("\n\n")}\n</notes>`);
 	if (attachments.length) parts.push(`<attachments>\n${attachments.map((a) => `- ${a}`).join("\n")}\n</attachments>`);
 	return parts.join("\n\n");
@@ -189,7 +193,7 @@ ${RULES}`;
 export function buildPrompt(input: PromptInput): string {
 	const head = `<!-- yard:mode=${input.mode} -->`;
 	const layout = input.container ? containerLayout(input) : workspaceLayout(input);
-	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so the whole workspace canvas is listed.";
+	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
 	const context = contextSection(input.context, input.attachments, whole);
 	const history = historySection(input.history);
 	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS, SPEC_ACTION];
@@ -251,7 +255,7 @@ ${QUESTIONS}`);
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
 	} else {
-		if (!input.context.lines.length && !input.history.length) parts.push(FIRST);
+		if (input.context.empty && !input.history.length) parts.push(FIRST);
 		parts.push(`# What to do now\n\nAnswer the message below, using the listed context.\n\n${QUESTIONS}`);
 	}
 	if (context) parts.push(context);

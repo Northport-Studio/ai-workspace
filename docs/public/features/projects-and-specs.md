@@ -64,8 +64,11 @@ the project's canvas a repo block says how that project has it. The
 blocks you selected are copied onto the project's own canvas and stay on
 the workspace canvas as well.
 
-The project page has the tabs **Canvas + spec**, **Files** and **Git**, and
-a **Terminal** button ([terminals](terminals.md)).
+The project page has the tabs **Canvas + spec**, **Files** and **Git**.
+**Terminal** in the footer opens a shell in the project
+([terminals](terminals.md)). To go back to the workspace canvas, click the
+workspace at the top of the left sidebar; while the sidebar is hidden the
+toolbar has a **← Workspace** button instead.
 
 ### Rename a project
 
@@ -97,7 +100,7 @@ The bar under the spec offers **Discard** (deletes the project) and
 Blocks on a project's canvas are copies. Editing one marks it `LOCAL EDIT`
 and shows a bar, "N block(s) edited only in this project", with **Discard**
 and **Sync to workspace** to write the changes back. A block made inside the
-project can be copied out with **Take into workspace**.
+project can be copied out with **Take into workspace**, in its action bar.
 
 To add more context later, use **Link to project** on a workspace block, or
 drag the block onto the project's row in the sidebar. Linked blocks carry an

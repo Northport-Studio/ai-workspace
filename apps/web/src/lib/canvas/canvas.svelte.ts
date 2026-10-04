@@ -1239,6 +1239,23 @@ export class CanvasState {
 		this.#edit((doc) => void updateBlock(doc, blockId, { preview: on ? undefined : false } as Partial<Block>, this.#origin), on ? "show preview" : "hide preview");
 	}
 
+	/** The view a viewer picked on a code block: they cannot write it to the document, so it is theirs alone, until the page is left. */
+	readonly #codeViews = new SvelteMap<string, "preview" | "raw">();
+
+	/** Whether a code block shows its file rendered (Markdown, JSON) or as text. */
+	codeView(block: BlockOf<"code">): "preview" | "raw" {
+		return this.#codeViews.get(block.id) ?? block.view ?? "preview";
+	}
+
+	/** The "View" / "Raw" tabs of a code block. One undo step; a viewer's choice stays in their own tab. */
+	setCodeView(blockId: string, view: "preview" | "raw"): void {
+		const block = this.byId.get(blockId);
+		if (block?.type !== "code" || this.codeView(block) === view) return;
+		if (this.readOnly) return void this.#codeViews.set(blockId, view);
+		this.#codeViews.delete(blockId);
+		this.#edit((doc) => void updateBlock(doc, blockId, { view: view === "raw" ? "raw" : undefined } as Partial<Block>, this.#origin), view === "raw" ? "show raw" : "show preview");
+	}
+
 	runAction(blockId: string, action: string, anchor?: HTMLElement): void {
 		const block = this.byId.get(blockId);
 		if (!block) return;

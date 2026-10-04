@@ -1,0 +1,32 @@
+# Everything Yard runs, it runs on Linux: the box image, the runner on a
+# Linux or macOS host, the API and web containers. A checkout on Windows
+# (`core.autocrlf=true`, Git for Windows' default) would otherwise rewrite
+# every text file to CRLF, and a box image built from it is broken: the
+# shebang of `docker/box/yard-pty.py` becomes `python3\r` (no terminal
+# opens), `docker/box/askpass.sh` becomes unrunnable (git asks for
+# credentials and fails) and `yard-display` is "not found". `.editorconfig`
+# already asks editors for `end_of_line = lf`; this is the same rule for
+# git itself, so what lands in a container is what was committed.
+* text=auto eol=lf
+
+# Captured output of a real tool, kept byte for byte: the parsers are tested
+# against exactly what the tool printed, and the line endings are part of
+# that. `reg query` on Windows really does answer with CRLF, so normalising
+# these would change what the fixtures prove.
+**/__fixtures__/** -text
+
+# Binary: never touched, never diffed as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+
+# Generated; big and uninteresting in a review.
+bun.lock linguist-generated=true -diff
+packages/shared/src/generated/openapi.ts linguist-generated=true

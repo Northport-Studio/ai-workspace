@@ -372,6 +372,11 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 - [x] 172. Checkouts made in a project without Yard become the project's. `refresh` asks the runner's `container.worktrees` (`git worktree list` of every workspace clone; `GitOps.listWorktrees` / `moveWorktree`) for checkouts directly in the project's directory. One in a folder of another name is moved to `<slug>/<repo>` when that is free. A repository checked out there with no row gets one (a worktree on its branch, or read-only when detached), and a read-only row now on a branch becomes a worktree, so the git footer, the Git tab and the prompts see it (`Containers.adoptWorktrees`). The project prompt has "Repositories in this project": `yard worktree list` / `yard worktree add <repo>`, never `git worktree add`. An implement turn with no writable worktree is told to add one first, and the workspace prompt names `yard project|repo|worktree list`. Tests: `apps/runner/src/agents.test.ts` ("a worktree made by hand in a project…"), `apps/api/src/lib/chat/prompt.test.ts`
 - [x] 173. A project's read-only checkouts show in the sidebar's Files section (marked **read-only** instead of a branch) and in the Files tab's **Which files** menu, where they open read-only; deleting rows there is refused with a pointer to **Make writable** (`FileState.isReadOnlyCheckout`, `READ_ONLY_CHECKOUT`). Before, a read-only checkout showed nowhere: the project's own tree leaves out nested checkouts and only worktrees were listed as roots.
 - [x] 174. Hand-made checkouts are adopted without waiting for something to refresh the project: opening it by name (`GET …/containers/by-slug/{slug}`, what the project page loads) refreshes it as `GET /containers/{id}` does, and a runner connecting refreshes every open project of its workspaces. A runner too old to scan logs `worktree_scan_unsupported` once instead of failing silently. Test: `apps/runner/src/agents.test.ts` ("a read-only checkout an agent put on a branch by hand…")
+- [x] 175. Several chats of one's own, closing and clearing, as in Eye of Horus. `POST /v1/workspaces/{ws}/chats` starts another chat of the caller's in the workspace or a project (the newest is given back while it is empty); `DELETE /v1/chats/{id}` closes one (`chat.closed_at`, its queue dropped, `chat.closed` on the workspace channel, messages kept, further messages refused with `chat_closed`); `POST /v1/chats/{id}/clear` closes it and returns an empty one in its place. Owner only (`not_your_chat`), refused while a turn runs (`agent_busy`). `ChatSummary.title` is the first line of the first message (`chatTitle` in `packages/shared/src/chat/title.ts`). Web: `ChatTabs` names own tabs by title with a × each and a + after them, the sidebar's top row has Clear conversation, both ask before taking a conversation away; `/new` and `/clear` in the composer (`/discard` is what `/clear` was). Test in `apps/runner/src/agents.test.ts`, journey in `e2e/chat-people.test.ts`.
+
+## Phase 64 — Extracted files open rendered
+
+- [x] 175. An extracted Markdown file opens rendered and an extracted JSON file as a tree, with **View** / **Raw** tabs in the top right of the code block (`ViewSwitch`, `FileBlock`'s `preview` / `view` / `onview`). The choice is stored on the block (`CodeBlock.view`, absent = the rendered view), one undo step; a viewer's choice stays in their tab (`CanvasState.codeView` / `setCodeView`). Markdown goes through the chat's sanitising renderer, the lines of an excerpt as well as a whole file; JSON (`.json`, `.webmanifest`, `.ipynb`) is a tree only for a whole file that parses and was read whole, else it stays text. `JsonTree`: nodes fold, Expand all, Collapse all, a filter over keys and values, 100 children per node before "Show more". `fileCache` keeps the file's text beside its highlighted lines. Journey: `e2e/code.test.ts` ("an extracted Markdown file opens rendered…"; the seeded `package.json` has a nested object for it)
 
 ## Feature parity with the product summary
 
@@ -383,7 +388,7 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 | Register your own runner; official and org runners | 25–27, 34, 74 | done |
 | Runner as one executable per platform, installed with one command from the app | 74 | done on macOS; Linux and Windows builds exist and need a manual check |
 | POSIX user per workspace, group per org, `~` and `~/<container>` | 28, 30 | done (host mode needs a root check on Linux) |
-| A Docker container per workspace and per task; agents only inside | 29, 55 | done (the Docker driver itself needs a manual check) |
+| A Docker container per workspace and per task; agents only inside | 29, 55 | done; the box image and its CLIs were built and run on a real daemon (2026-10-04), the driver against one still needs a POSIX host |
 | Files on the runner and in the org's R2/S3/GCS bucket via signed URLs | 33 | done (a real bucket needs a manual check) |
 | Workspace per project on a chosen runner; move (runner to runner, no bucket needed), archive | 36, 71, 82 | done |
 | Runner install modes (Docker / direct), compose install, self-update | 79–81 | done; the Docker box layout, direct mode as root and the compose file need a manual check |
@@ -406,13 +411,105 @@ The remaining items of [hoster.md](hoster.md) → Order of work, after step 140.
 | Start working: plan, progress, stop, asks when context is missing | 62 | done |
 | Done: push, open PRs, merge, then close (archived, reopenable) or delete; the next step is always stated; chat log on the canvas on request | 63, 88 | done, except deleting a closed project (see 88) |
 | Terminals per container | 32 | done |
-| Screenshots, virtual display, GPU | 65, 66 | page screenshots done; the virtual display and GPU need a manual check |
+| Screenshots, virtual display, GPU | 65, 66 | done except VirtualGL: page screenshots, the virtual display and `nvidia-smi` in a box were all run on a real daemon (2026-10-04); `vglrun -d egl` needs a native Linux NVIDIA host |
 | Retention for archived workspaces and deleted containers | 71 | done |
 | End-to-end tests and screenshot verification | 16, 67–69 | done: browser journeys in `e2e/`, every screen captured, parity recorded in `docs/design/parity.md` |
 | Hosted apps for worktrees | 72 | later (stubs only) |
 | Luma integration | — | out of scope |
 
 ## Needs a manual check
+
+### Round of 2026-10-04 — a machine with Docker and an NVIDIA GPU
+
+A Windows 11 workstation (Docker Desktop 29.8.1 on the WSL 2 back end, an
+RTX 2080 SUPER, 24 cores) took over the checks that wanted a Docker daemon
+or a GPU. What it settled, and what it could not:
+
+**Settled.**
+
+- **Box image and its CLIs (29).** `docker build -t yard-box:latest docker/box`
+  builds (1.4 GB). In it: Claude Code 2.1.289, codex-cli 0.160.0,
+  cursor-agent 2026.10.01-e373342, git 2.39.5, Chromium 154.0.8037.92,
+  node 22.23.3, bun 1.4.2, gh 2.102.0, ripgrep 13.0.0, Python 3.11.2.
+- **The virtual display (65).** In a box: `yard-display` starts Xvfb and
+  prints `:99`, a window opened on it is really there (`xwininfo`), and
+  `yard-shot screen -o …` writes a 1920×1080 PNG of it with no warnings.
+  The picture shows the window, not a blank screen.
+- **GPU passthrough (66), as far as this machine goes.** `docker run --gpus all
+  -e NVIDIA_DRIVER_CAPABILITIES=all yard-box:gpu nvidia-smi` lists the card,
+  so the arguments `buildRunArgs` adds for `spec.gpu` are the right ones on
+  a real daemon. `detectCapabilities()` on this host reports
+  `docker: "29.8.1"` and `gpu: ["NVIDIA GeForce RTX 2080 SUPER"]`, which is
+  what makes the GPU switch appear in workspace settings.
+- **The usage parsers against real output (101).** `parseDockerStats` and
+  `parseGpu` were written from the documentation; both now run against
+  captured output and the samples in `apps/runner/src/usage.test.ts` are the
+  captured ones. Docker 29 prints the full container id in `Container`,
+  three decimals in `MemUsage` and a bare `126B` in `NetIO`; all parse.
+- **The Windows machine id (135).** `reg query HKLM\SOFTWARE\Microsoft\Cryptography
+  /v MachineGuid` on Windows 11 answers in exactly the shape
+  `apps/runner/src/__fixtures__/device/reg-query.txt` has — leading CRLF,
+  four-space indent, CRLF throughout — and `machineId()` reads the real
+  GUID through `hostExec`. The fixture keeps a made-up GUID on purpose.
+  The macOS `ioreg.txt` fixture is still uncaptured.
+- **Deployment files (73).** `apps/api/Dockerfile`, `apps/web/Dockerfile` and
+  `apps/runner/Dockerfile` all build. `docker compose --env-file deploy/.env
+  up -d --build` brings up Postgres 17, the API and Caddy; the 19 committed
+  migrations apply to a real server (45 tables), signing up answers 200 and
+  logs the code, signing in sets the session, `/v1/auth/me` answers with it,
+  and a request from a foreign `Origin` is refused with 403 `bad_origin`.
+  Note `COOKIE_DOMAIN` in `deploy/.env.example` is `.example.com`: left as
+  it is, the browser drops the session cookie.
+- **Prerendered pages in the web image (131, 143).** In `yard-web`,
+  `/docs`, `/docs/features/canvas`, `/docs/api`, `/terms` and
+  `/legal/privacy` are each served as their own prerendered page by Caddy's
+  `try_files`, with the right `<title>`.
+- **The suite on glibc Linux.** In a Debian container (the box image), as an
+  ordinary user: `bun run typecheck` clean, `@yard/api` 94 pass / 0 fail,
+  `@yard/runner` 225 pass / 0 fail. Run it as root and two tests fail by
+  design — the reference clone is writable because root ignores the
+  read-only bits, and `posixMode` becomes `host` where `config.test.ts`
+  expects `off` ("Not root here" is in its own comment). So: run the suite
+  as a normal user.
+- **The Postgres bus between processes (142).** Two separate processes on one
+  real Postgres with `PgBus`: a small message goes from one to the other
+  through `LISTEN/NOTIFY`, and a 20 KB one goes through the `bus_payload`
+  table and arrives whole. PGlite could not test this. Still open from 142:
+  the same thing through a load balancer with a runner attached.
+
+**Found and fixed.** A box image built from a Windows checkout was broken.
+Git for Windows checks out CRLF by default and the repo had no
+`.gitattributes`, so `yard-pty.py` arrived with a `python3\r` shebang (no
+terminal opens in any box), `askpass.sh` was unrunnable (git credentials in
+a box fail) and `yard-display` was "not found". `.gitattributes` now asks
+git for LF, matching what `.editorconfig` already asked editors for;
+captured tool output under `__fixtures__` is exempt so the Windows device
+fixture keeps its own CRLF.
+
+**Still open on this machine.**
+
+- **VirtualGL on the GPU (66).** `vglrun -d egl glxinfo -B` inside
+  `yard-box:gpu` still renders with llvmpipe, not the card. Docker Desktop on
+  WSL 2 passes the GPU through as compute only: the container has
+  `/dev/dxg` and no `/dev/dri`, the NVIDIA libraries present are
+  `libnvidia-ml`, `-encode`, `-gpucomp`, `-ngx` and `-opticalflow` with no
+  `libEGL_nvidia`/`libGLX_nvidia`, and `/usr/share/glvnd/egl_vendor.d/` holds
+  only `50_mesa.json`, so glvnd has no NVIDIA vendor to dispatch to. This is
+  WSL 2, not `Dockerfile.gpu`. Compute and NVENC in a box work here; a program
+  that renders needs a native Linux host with `nvidia-container-toolkit`,
+  where `/dev/dri` and the full driver are injected. Run `vglrun -d egl
+  glxinfo -B` there and expect the card in `OpenGL renderer string`.
+- **Browser work (capture and e2e).** Still not run. Playwright's Chromium
+  launches on Windows but Bun cannot drive its `--remote-debugging-pipe`
+  transport there, so `bun run capture` stops with `launch: Timeout 180000ms
+  exceeded` after the browser has already started. Not an Alpine/musl
+  problem any more and not a repo problem; it needs a Linux or macOS
+  machine, where both Bun and Playwright are on their usual ground.
+- **A POSIX runner host.** The runner's own suite assumes a POSIX host and
+  fails on Windows (paths join as `C:\…` inside workspace homes, no POSIX
+  users). The Docker driver's own `docker run` against a real daemon was
+  therefore not driven from here either; it needs a Linux or macOS host with
+  Docker.
 
 ### Round of 2026-10-03
 
@@ -424,8 +521,8 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
 - **Adoption without a refresh (174).** With a runner updated to this build: in a project whose repository is read-only, run `git switch -c ctr/<project>` in its checkout from the terminal, then reload the project page; the sidebar shows the branch instead of read-only. Restart the API with nobody on the page and check the same happens once the runner reconnects. An older runner logs `worktree_scan_unsupported` once instead.
 
 - **Fixes from the gymtrack session (159–164).** In a browser: ask an agent to look at an uploaded picture and open its step (the picture shows); the header has no stage dots at 1440×900 and 390×844 (`bun run capture --target workspace`); in a project with a worktree, a note with `[[code:<repo>/<path>]](…)` opens the worktree file, and the same note linked on the workspace canvas opens `files?root=repo:…`. Run `bun run e2e:changed --base main` (spec-flow reads the stage from the sidebar row now). On a Docker host whose `yard-box:latest` predates `yard-canvas`: restart the runner, see `box_image` lines and `box_image_rebuilt` in its log, then `docker exec` a newly started box and run `yard-canvas list`; in a project ask the agent to bring the design system onto the canvas and check for code blocks, wide notes and one group per topic. None of this could run here (no browser, no Docker).
-- **This development environment (Alpine, musl).** Playwright's Chromium does not start here (`Error relocating … chrome-headless-shell: snd_mixer_…: symbol not found`), so `bun run capture`, `bun run e2e` and `bun run e2e:changed` cannot run in it. Every step below that names a visual review or a browser journey has to be run on a glibc Linux or macOS machine: `bun run capture --target <ids>` at 1440×900 and 390×844, and `bun run e2e:changed --base main`.
-- **Several API processes on a real Postgres (142).** Two or three API containers with `CLUSTER=postgres`, the same `MASTER_KEY` and `DATABASE_URL`, `INTERNAL_URL` on a private network, behind a load balancer with sticky sessions: a runner connects to one; from a browser held on another, list workspaces, open files, send a chat message (it runs where the runner is; the streaming reply must appear through the bus), check the admin overview counts the runner online; stop the process holding the runner and see it reconnect and be served by another. PGlite here cannot test `LISTEN/NOTIFY` between processes; only the in-process bus was run.
+- **This development environment (Alpine, musl).** Playwright's Chromium does not start here (`Error relocating … chrome-headless-shell: snd_mixer_…: symbol not found`), so `bun run capture`, `bun run e2e` and `bun run e2e:changed` cannot run in it. Every step below that names a visual review or a browser journey has to be run on a glibc Linux or macOS machine: `bun run capture --target <ids>` at 1440×900 and 390×844, and `bun run e2e:changed --base main`. (The Windows workstation of 2026-10-04 does not settle these either, for its own reason: see that round.)
+- **Several API processes on a real Postgres (142).** Two or three API containers with `CLUSTER=postgres`, the same `MASTER_KEY` and `DATABASE_URL`, `INTERNAL_URL` on a private network, behind a load balancer with sticky sessions: a runner connects to one; from a browser held on another, list workspaces, open files, send a chat message (it runs where the runner is; the streaming reply must appear through the bus), check the admin overview counts the runner online; stop the process holding the runner and see it reconnect and be served by another. PGlite here cannot test `LISTEN/NOTIFY` between processes; only the in-process bus was run. (The bus itself is settled: the round of 2026-10-04 ran `PgBus` between two processes on a real Postgres, inline and through `bus_payload`. What is left is the rest of this entry — the load balancer, the runner and the streaming reply.)
 - **Comments in a browser (141).** Two people on one workspace: comment on a block from its "…" menu, see the badge appear for the other, answer, resolve; select a sentence in a project's spec and "Comment on the selected text"; mention someone with `@first-name` and check their bell and email. Also check that a viewer sees the threads without an answer box. Not run here (no browser).
 - **The workspace rework in a browser (116, 117, 119, 120).** None of it could be looked at here (no browser). Run `bun run e2e:changed --base main` (it runs canvas, canvas-tools, groups, webview, spec-flow, workspace, frame, files and org, whose selectors were changed for the Add menu and the "…" menu without being run) and `bun run capture --stack` for the canvas targets; by hand: the icons' tooltips, the "…" menu next to the bar on a narrow window, Hide preview on a PDF, copying a group with a note into another workspace and pasting it, and Ctrl+C on selected text in a note's preview still copying the text.
 - **A hoster on a public host (140).** A VPS with a public IP, DNS `yard.<domain>` → it and `*.<domain>` → `yard.<domain>`: `yard hoster up --api … --token … --domain <domain> --tls manual --cert … --key …` with a real wildcard certificate (or `--tls off` behind Caddy), then `yard hoster doctor` (both names resolve to the machine), `https://hello.<domain>` shows "It works" with a valid certificate in a browser, and the Hosters page shows it online and pinned. Here only `127.0.0.1` with a `Host` header was possible.
@@ -434,11 +531,11 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
 - **Bucket registry and moves with real buckets (132).** With a Cloudflare R2 and an AWS S3 bucket (and a GCS bucket with HMAC keys): add both on `/admin/storage` and in Settings → Storage & git, Test each, make a workspace in each, then move a workspace with a few hundred files from R2 to S3 while someone uploads into it: the move finishes, the upload made during the catch-up is retried and lands, the files open, and the old bucket still has its copy. Check the bucket CORS rule allows the web origin for both. Only in-memory buckets were available here.
 - **Admin panel in a browser (137).** `bun run capture --stack --target admin-claim,admin-overview,admin-users,admin-usage` at both sizes; by hand on a deployed instance: claim `/admin` with the code from `docker compose logs api`, make a second person admin, disable and enable someone, send a test email with a real transport, approve a runner's device change from `/admin/runners`, and check the AI usage after a real agent turn (the token counts come from the CLI's own output). No browser runs here.
 - **Direct runner domains (136).** A Linux runner behind Caddy (or a Cloudflare tunnel) at `https://runner-1.<domain>`: `yard runner direct set --listen 127.0.0.1:7443`, restart, set the address in the runner's Settings and check it says "answers as this runner". Open a terminal in Chrome, Firefox and Safari: the terminal shows "direct", the runner log has no `direct_refused`, and the API's log shows no `/ws/terminals` for it. Stop the proxy: the terminal reconnects through the API within seconds. Also with `--listen 0.0.0.0:443 --cert … --key …` and a real certificate. Not possible here: no domain, no certificate, no browser.
-- **Device pinning on real machines (135).** On a Mac and a Windows PC: `yard runner up …`, then check the runner shows "pinned" with the right hostname, and that the machine-id fixtures (`apps/runner/src/__fixtures__/device/ioreg.txt`, `reg-query.txt`, written from the documented formats) match `ioreg -rd1 -c IOPlatformExpertDevice` and `reg query HKLM\SOFTWARE\Microsoft\Cryptography /v MachineGuid`; replace them if not. Copy a Linux runner's data directory to a second machine and start it: the Runners page shows the change, Approve makes it live without a restart. With `deploy/runner-compose.yml`, `docker compose up -d --force-recreate` must not show a device change. This sandbox has no `/etc/machine-id`, no macOS or Windows and no Docker.
+- **Device pinning on real machines (135).** On a Mac and a Windows PC: `yard runner up …`, then check the runner shows "pinned" with the right hostname, and that the machine-id fixtures (`apps/runner/src/__fixtures__/device/ioreg.txt`, `reg-query.txt`, written from the documented formats) match `ioreg -rd1 -c IOPlatformExpertDevice` and `reg query HKLM\SOFTWARE\Microsoft\Cryptography /v MachineGuid`; replace them if not. Copy a Linux runner's data directory to a second machine and start it: the Runners page shows the change, Approve makes it live without a restart. With `deploy/runner-compose.yml`, `docker compose up -d --force-recreate` must not show a device change. This sandbox has no `/etc/machine-id`, no macOS or Windows and no Docker. (The Windows fixture is settled — see the round of 2026-10-04; `ioreg.txt` and the rest of this entry are not.)
 - **API key pages (134).** `bun run capture --stack --target account-api-keys,account-api-key-new,org-settings-api-keys` at both sizes, and by hand: create a key, copy it, `curl -H "Authorization: Bearer <key>" <api>/v1/auth/me`, rotate with a grace period, revoke; open the `/cli/login?code=…` link `yard login` prints (phase of step 139) and confirm. No browser runs in the development environment.
 - **Postmark (133).** With a real Postmark server: `EMAIL_TRANSPORT=postmark`, `POSTMARK_SERVER_TOKEN`, `EMAIL_FROM` set to a verified sender signature; sign up with a new address and invite someone. Check the code and the link arrive, and that Postmark's Activity shows the messages on the transactional stream with the tags `verify` / `invite` and no open or link tracking (the invite link must be the app's own address, not a tracking redirect). Send to `hardbounce@bounce-testing.postmarkapp.com` and check the API logs `email_failed` without failing the invite.
-- **Docs in a browser and in the web image (131).** `bun run build:web && bun run capture --target docs,docs-page,docs-api,docs-tutorial` at both sizes: the sidebar beside the page on a desktop and the Docs disclosure on a phone, no sideways scrolling on `/docs/api` (long paths and tables) or in the code blocks. Try each demo: on `/docs/tutorials/canvas-basics` click, Shift-click, Group (and `⌘/Ctrl+G` with the demo focused), `H` and drag, Reset; on `/docs/tutorials/first-project` Start working until Done, then Push changes → Open PRs → → Merge PRs → Close project; on `/docs/tutorials/pointing-agents` toggle blocks and pins and send. Open `/docs` with scripts off: the pages and the menu still work. `docker build -f apps/web/Dockerfile -t yard-web .` and open `/docs/features/canvas` in the container (Caddy's `try_files` serves the prerendered page). No browser or Docker here.
-- **Legal pages in a browser and in the web image (143).** `bun run build:web && bun run capture --target terms,privacy` and compare with `main` (the markup is identical, so the pictures should be too); open `/terms#agents` and `/legal/privacy`. `docker build -f apps/web/Dockerfile -t yard-web .` and check `/terms` in the container (no Docker here).
+- **Docs in a browser and in the web image (131).** `bun run build:web && bun run capture --target docs,docs-page,docs-api,docs-tutorial` at both sizes: the sidebar beside the page on a desktop and the Docs disclosure on a phone, no sideways scrolling on `/docs/api` (long paths and tables) or in the code blocks. Try each demo: on `/docs/tutorials/canvas-basics` click, Shift-click, Group (and `⌘/Ctrl+G` with the demo focused), `H` and drag, Reset; on `/docs/tutorials/first-project` Start working until Done, then Push changes → Open PRs → → Merge PRs → Close project; on `/docs/tutorials/pointing-agents` toggle blocks and pins and send. Open `/docs` with scripts off: the pages and the menu still work. `docker build -f apps/web/Dockerfile -t yard-web .` and open `/docs/features/canvas` in the container (Caddy's `try_files` serves the prerendered page). No browser or Docker here. (The container half is settled: see the round of 2026-10-04. The browser half is not.)
+- **Legal pages in a browser and in the web image (143).** `bun run build:web && bun run capture --target terms,privacy` and compare with `main` (the markup is identical, so the pictures should be too); open `/terms#agents` and `/legal/privacy`. `docker build -f apps/web/Dockerfile -t yard-web .` and check `/terms` in the container (the container half is settled: see the round of 2026-10-04).
 
 ### Earlier rounds
 
@@ -497,11 +594,13 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
 These could not be exercised in the development environment (no Docker, no
 root, no real bucket). Each lists what was verified instead.
 
-- **Box image and Docker driver (29).** `docker build -t yard-box docker/box`,
-  then `docker run --rm yard-box sh -c 'claude --version; codex --version; cursor-agent --version; git --version; chromium --version'`.
-  Verified instead: the exact `docker run` / `docker exec` arguments
-  (`apps/runner/src/box/docker.test.ts`) and every runner feature through the
-  process driver.
+- **Box image and Docker driver (29).** The image half is done: see the round
+  of 2026-10-04. What is left is the driver against a real daemon, which
+  wants a POSIX host — `DockerDriver.ensure` / `exec` / `stop` through a
+  workspace box, with the uid, the dropped capabilities, the pids limit and
+  the `/etc/passwd` mount checked from inside it. Verified instead: the exact
+  `docker run` / `docker exec` arguments (`apps/runner/src/box/docker.test.ts`)
+  and every runner feature through the process driver.
 - **Host POSIX mode (28).** As root on Ubuntu: start a runner with
   `RUNNER_POSIX_MODE=host`, create a workspace, then `getent passwd | grep yws-`
   and `ls -ld /var/lib/yard/home/yws-*` (mode `drwx------`, owned by the
@@ -571,21 +670,19 @@ root, no real bucket). Each lists what was verified instead.
   Finishing a real sign-in, and a real turn, were not possible here. If a
   CLI's output has changed, the parser to adjust is in
   `apps/runner/src/agent/adapters/`.
-- **Virtual display and GPU (65, 66).** In a container terminal on a Docker
-  runner: `yard-shot screen -o uploads/screen.png` after starting a window
-  with `DISPLAY=$(yard-display)`. On an NVIDIA host with
-  `nvidia-container-toolkit`: build `docker/box/Dockerfile.gpu`, switch
-  "Use the runner's GPU" on in workspace settings, then `nvidia-smi` and
-  `vglrun -d egl glxinfo -B` inside a container. Verified instead: page
-  screenshots end to end with a real browser inside the (process) box,
-  including the blank-page, overflow and console-error warnings; the exact
-  `docker run` arguments for GPU and display sharing; and that the GPU
-  setting is remembered per workspace and ignored on machines without one.
-- **Deployment files (73).** `docker-compose.yml`, `apps/api/Dockerfile`,
-  `apps/web/Dockerfile` and `deploy/Caddyfile.web` were written without a
-  Docker daemon to try them on. Run the commands at the top of
-  `docs/deploy.md` on a host with Docker and check that sign-up works
-  through your TLS proxy.
+- **Virtual display and GPU (65, 66).** The display, the GPU arguments and
+  `nvidia-smi` in a box are done: see the round of 2026-10-04. What is left
+  needs a native Linux host with `nvidia-container-toolkit`, where the
+  NVIDIA OpenGL driver and `/dev/dri` reach the container: switch "Use the
+  runner's GPU" on in workspace settings and run `vglrun -d egl glxinfo -B`
+  in a container terminal, expecting the card in `OpenGL renderer string`
+  rather than llvmpipe. Also still open: the same from a *container
+  terminal in the app* rather than `docker run`, which wants a runner on a
+  POSIX host.
+- **Deployment files (73).** Done on a Docker host: see the round of
+  2026-10-04. What is left is the same behind a real TLS proxy on a public
+  host, which is also where the `Secure` cookie and `COOKIE_DOMAIN` can be
+  checked properly.
 - **History remote (71, 105).** With a GitHub repository as a workspace's
   history remote (Workspace settings → General) and the App installed on its owner, save a
   canvas and look for the `yard/<workspace>` branch. Verified instead:
@@ -596,10 +693,10 @@ root, no real bucket). Each lists what was verified instead.
   watch the usage meters move; start `sleep 600` and end it from
   Settings → Processes; press "Stop all". Verified instead: the `docker run`
   arguments, that a container made with other settings is replaced rather
-  than restarted, the parsers against sample lines written from Docker's
-  documented `stats` format (no daemon was available to capture a real
-  one — replace the sample in `apps/runner/src/usage.test.ts` with a
-  captured line), and the whole path on a runner without containers.
+  than restarted, the parsers against real captured output (done in the
+  round of 2026-10-04: the samples in `apps/runner/src/usage.test.ts` now
+  come from Docker 29 and from `nvidia-smi` on an RTX 2080 SUPER), and the
+  whole path on a runner without containers.
 - **Terminal resize on macOS Docker Desktop (step above).** With the 0.3.0
   runner on a Mac: open a terminal in the app, resize the panel several
   times, leave it idle; the runner must stay online and `stty size` in the

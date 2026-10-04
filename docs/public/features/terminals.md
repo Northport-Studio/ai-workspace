@@ -27,9 +27,8 @@ bottom of the page with one tab per place you can open a shell:
 - one tab per project, named after it: that project's container, in the
   project's directory with its worktrees.
 
-On a project's page, the **Terminal** button in the toolbar opens the
-panel on that project's tab. A project gets its tab once it has been set
-up.
+On a project's page, **Terminal** in the footer opens the panel on that
+project's tab. A project gets its tab once it has been set up.
 
 Drag the panel's top edge to make it taller or shorter, and close it with
 **Close panel** or the footer button again. The footer's **Git** button
