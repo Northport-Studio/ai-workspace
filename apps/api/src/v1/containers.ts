@@ -25,7 +25,7 @@ const get = one("get", "/containers/{id}", "A container, with fresh branch state
 const update = withBody("patch", "/containers/{id}", "Rename a container", UpdateContainerBody);
 const retry = one("post", "/containers/{id}/retry", "Retry a container whose creation failed");
 const attachRepos = withBody("post", "/containers/{id}/repos", "Check repositories out in the container (new worktrees, read-only checkouts, or read-only ones made writable)", AttachContainerReposBody);
-const start = withBody("post", "/containers/{id}/start", "Start working: the agent implements the spec", StartContainerBody);
+const start = withBody("post", "/containers/{id}/start", "Work: the agent implements the spec", StartContainerBody);
 const stop = one("post", "/containers/{id}/stop", "Stop the agent (a container being worked on returns to draft)");
 const done = one("post", "/containers/{id}/done", "Mark the work as done");
 const push = one("post", "/containers/{id}/push", "Push every worktree branch with the caller's GitHub token");
@@ -90,7 +90,8 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, ws);
 		const row = await containers.bySlug(scope.workspace.id, slug);
 		if (!row) throw new RequestError(404, "container_not_found");
-		return c.json(await containers.toDto(row), 200);
+		// Opening a project reads it fresh, as `GET /containers/{id}` does: checkouts made without Yard are picked up here too.
+		return c.json(await containers.toDto(row.closedAt ? row : await containers.refresh(row).catch(() => row)), 200);
 	});
 
 	v1.openapi(chatLogs, async (c) => {

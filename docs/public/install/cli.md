@@ -35,8 +35,19 @@ The script downloads the newest build for your system (Intel or ARM),
 checks its SHA-256 checksum and puts `yard` in `~/.yard/bin`, or in
 `/usr/local/bin` when you run it as root. It needs `curl` and `tar`.
 
-The script does not change your `PATH`. If `yard` is not found afterwards,
-add the folder to your shell profile:
+The script does not change your `PATH`. When the folder it installed to is
+not on it, the script ends by printing the command that adds it, for the
+shell you use:
+
+| Shell | What it prints |
+| --- | --- |
+| bash | `export PATH="<folder>:$PATH"`, to put in `~/.bashrc` (`~/.bash_profile` on macOS) |
+| zsh | The same line, to put in `~/.zshrc` |
+| fish | `fish_add_path "<folder>"` |
+| Any other | The `export` line, to put in your shell's profile |
+
+Run the line in the terminal you are in to use `yard` there straight away.
+For the default folder it is:
 
 ```sh
 export PATH="$HOME/.yard/bin:$PATH"
@@ -65,7 +76,8 @@ irm https://api.useyard.app/install.ps1 | iex
 ```
 
 This puts `yard.exe` in `%LOCALAPPDATA%\Yard\bin` and adds that folder to
-your user `PATH` (open a new window to pick it up). Set `YARD_DIR` first to
+your user `PATH`. New windows pick that up; for the window you are in, the
+script prints the line to run (`$env:Path += ";<folder>"`). Set `YARD_DIR` first to
 install somewhere else, or `YARD_API` to download from another API. Only
 x64 builds exist. Windows support is experimental.
 
@@ -100,7 +112,7 @@ see and revoke it in **Account → API keys**, like any other
 | Flag | What it does |
 | --- | --- |
 | `--api <url>` | The Yard API to sign in to. Without it: `YARD_API_URL`, then the API you last signed in to. |
-| `--scopes <list>` | What the key may do, comma-separated: `read`, `write`, `runners`, `admin`. Default: `read,write`. `admin` is only granted to instance admins. |
+| `--scopes <list>` | What the key may do, comma-separated: `read`, `write`, `runners`. Default: `read,write`. |
 | `--no-browser` | Do not open the browser. Open the address it prints yourself, on any device. |
 | `--with-key` | Use an API key you already have instead of the browser (see below). |
 

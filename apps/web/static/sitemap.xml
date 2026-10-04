@@ -21,7 +21,6 @@
 	<url><loc>https://useyard.app/docs/features/comments</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
 	<url><loc>https://useyard.app/docs/features/api-keys</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
 	<url><loc>https://useyard.app/docs/features/storage</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
-	<url><loc>https://useyard.app/docs/features/admin</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
 	<url><loc>https://useyard.app/docs/features/feedback</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
 	<url><loc>https://useyard.app/docs/tutorials/canvas-basics</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
 	<url><loc>https://useyard.app/docs/tutorials/first-project</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>

@@ -86,6 +86,32 @@ mv -f "$DIR/yard.new" "$DIR/yard"
 ln -sf yard "$DIR/yard-runner"
 echo "Installed $DIR/yard ($("$DIR/yard" version))"
 
+# A directory that is not on PATH: print the command that adds it, for the person's shell.
+BIN="$(cd "$DIR" && pwd)"
+case ":$PATH:" in
+	*":$BIN:"*) ;;
+	*)
+		case "\${SHELL:-}" in
+			*/fish)
+				echo "$BIN is not on your PATH. Add it with:"
+				printf '  fish_add_path "%s"\\n' "$BIN"
+				;;
+			*/bash|*/zsh)
+				case "$SHELL" in
+					*/zsh) PROFILE="~/.zshrc" ;;
+					*) if [ "$OS" = darwin ]; then PROFILE="~/.bash_profile"; else PROFILE="~/.bashrc"; fi ;;
+				esac
+				echo "$BIN is not on your PATH. Add this line to $PROFILE, and run it here to use yard in this terminal:"
+				printf '  export PATH="%s:$PATH"\\n' "$BIN"
+				;;
+			*)
+				echo "$BIN is not on your PATH. Add it with (put the line in your shell's profile to keep it):"
+				printf '  export PATH="%s:$PATH"\\n' "$BIN"
+				;;
+		esac
+		;;
+esac
+
 if [ -z "$TOKEN" ]; then
 	echo "Next: $DIR/yard runner up --api $API --token <token>   (the token is in Yard -> Runners -> Register runner)"
 	exit 0
@@ -105,6 +131,7 @@ export function installPs1(apiUrl: string): string {
 #   $env:YARD_TOKEN = "<token>"; irm ${api}/install.ps1 | iex
 #
 # Variables: YARD_TOKEN (required to connect), YARD_API (another API), YARD_DIR (install directory).
+# The install directory is added to the user Path; the line that adds it to the running session is printed.
 $ErrorActionPreference = "Stop"
 $Api = if ($env:YARD_API) { $env:YARD_API.TrimEnd("/") } else { "${api}" }
 $Token = $env:YARD_TOKEN
@@ -137,6 +164,11 @@ if (-not ($UserPath -split ";" | Where-Object { $_ -eq $Dir })) {
 	[Environment]::SetEnvironmentVariable("Path", "$UserPath;$Dir", "User")
 }
 Write-Host "Installed $Exe ($(& $Exe version))"
+# The user Path set above only reaches terminals opened from now on; the running one needs the line below.
+if (-not ($env:Path -split ";" | Where-Object { $_ -eq $Dir })) {
+	Write-Host "$Dir is on your Path in new terminals. To use yard in this one, run:"
+	Write-Host ('  $env:Path += ";' + $Dir + '"')
+}
 if (-not $Token) {
 	Write-Host "Next: & \\"$Exe\\" runner up --api $Api --token <token>   (the token is in Yard -> Runners -> Register runner)"
 	return

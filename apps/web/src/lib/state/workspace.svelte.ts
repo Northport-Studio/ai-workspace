@@ -59,7 +59,7 @@ export interface SpecRequest {
 	from?: { id: string; slug: string; title: string } | null;
 	/** "Start a new project…" on a finished project: the blocks are the ones `from` linked from the workspace. */
 	linked?: boolean;
-	/** Which flow the dialog opens with: a spec first, or (`direct`, "Start working →") straight to work. */
+	/** Which flow the dialog opens with: a spec first, or (`direct`, "Work →") straight to work. */
 	flow?: ContainerFlow;
 	/** Filled in from an agent's spec action, or `/spec …` in the chat: the dialog starts with these instructions. */
 	instructions?: string;
@@ -177,7 +177,7 @@ export class WorkspaceSession {
 	/**
 	 * "Create spec →" on the canvas selection or, with nothing selected, on the whole canvas. `from` is the slug of the
 	 * project whose canvas that is: its blocks are named by their workspace id, and the ones made there are marked `local`.
-	 * `flow` is `direct` for "Start working →": the dialog opens on starting right away, without a spec.
+	 * `flow` is `direct` for "Work →": the dialog opens on starting right away, without a spec.
 	 */
 	createSpec: (blocks: Block[], whole?: boolean, from?: string | null, childrenOf?: (block: Block) => string[], flow?: ContainerFlow) => void = (blocks, whole = false, from = null, childrenOf, flow = "spec") => {
 		const source = from ? (this.containerState?.bySlug(from) ?? null) : null;

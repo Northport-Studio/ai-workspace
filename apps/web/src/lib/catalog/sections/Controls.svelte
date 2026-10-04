@@ -271,7 +271,7 @@
 <Demo name="Tooltip" note="400 ms hover, immediately on keyboard focus">
 	<Tooltip text="Toggle sidebar"><IconButton label="Toggle sidebar">[</IconButton></Tooltip>
 	<Tooltip text="Workspace settings" placement="bottom"><IconButton label="Workspace settings">⚙</IconButton></Tooltip>
-	<Tooltip text="Locks spec.md and creates the worktrees"><Button size="sm">Start working →</Button></Tooltip>
+	<Tooltip text="Locks spec.md and creates the worktrees"><Button size="sm">Work →</Button></Tooltip>
 	<Tooltip text="runner · northport-gpu-01" placement="bottom-start"><Pill tone="green">online</Pill></Tooltip>
 </Demo>
 
@@ -505,9 +505,14 @@
 	<Button variant="outline" size="xs" onclick={() => (step = Math.min(4, step + 1))}>Continue</Button>
 </Demo>
 
-<Demo name="SettingRow" note="value chip, trailing control, danger" surface="deep" column>
+<Demo name="SettingRow" note="value chip, trailing control, a picked value with Remove and the empty state that picks one (the workspace's history remote), danger" surface="deep" column>
 	<SettingRow label="Organization name" description="Shown across workspaces" value="Northport" />
-	<SettingRow label="Workspace history remote" description="Push every workspace commit" value="github.com/northport/yard-history" />
+	<SettingRow label="History remote" description="Commits go to the branch yard/asset-library" value="northport/yard-history">
+		<Button variant="outline" size="xs">Remove</Button>
+	</SettingRow>
+	<SettingRow label="History remote" description="No repository chosen: history stays in Yard only">
+		<Button variant="outline" size="xs">Choose repository</Button>
+	</SettingRow>
 	<SettingRow label="Keep deleted projects and archived workspaces for" description="Runtime is removed right away; files stay in the bucket until this runs out.">
 		<Select value={retention} options={RETENTION} onchange={(v) => (retention = v)} />
 	</SettingRow>

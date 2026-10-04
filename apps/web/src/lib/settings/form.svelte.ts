@@ -1,8 +1,9 @@
-import type { SelectOption } from "@yard/shared/ui";
+import type { RepoPickerItem, SelectOption } from "@yard/shared/ui";
 import { WorkspaceStorageState } from "#lib/state/buckets.svelte.ts";
 import { AgentAccountsState, type CatalogAgent } from "#lib/state/agent-accounts.svelte.ts";
 import { effortOptions, loadAgentCatalog, modelOptions, modelValue, pickModel, type AgentDefaults } from "#lib/state/agent-defaults.ts";
 import { errorText } from "#lib/state/nav.ts";
+import { ReposState } from "#lib/state/repos.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import type { WorkspaceDto, WorkspacePatch, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
@@ -14,10 +15,14 @@ export class SettingsForm {
 	name = $state("");
 	deleteWorktrees = $state(false);
 	useGpu = $state(false);
-	/** Where every commit of this workspace's history is pushed: an https git remote, or empty for none. */
-	historyRemote = $state("");
-	/** The field was left (or Save pressed): from then on what is wrong with it is said under it. */
-	historyRemoteTouched = $state(false);
+	/** Where every commit of this workspace's history is pushed: the https address of a picked repository (or an older address typed in by hand), or null for none. */
+	historyRemote = $state<string | null>(null);
+	/** What the caller's GitHub connection lists for the organization: the history remote is picked from it. */
+	readonly repos: ReposState;
+	/** The repository list is open. */
+	remotePicking = $state(false);
+	remoteQuery = $state("");
+	#remoteActive = $state<string | null>(null);
 	/** The agent that project agents and chats start with when a person has not picked one. */
 	agentDefaults = $state.raw<AgentDefaults>({ defaultAgent: null, defaultModel: null, defaultEffort: null });
 	catalog = $state.raw<CatalogAgent[]>([]);
@@ -39,7 +44,10 @@ export class SettingsForm {
 		this.name = workspace.name;
 		this.deleteWorktrees = workspace.deleteWorktreesWhenDone;
 		this.useGpu = workspace.useGpu;
-		this.historyRemote = workspace.historyRemote ?? "";
+		this.historyRemote = workspace.historyRemote ?? null;
+		this.repos = new ReposState(() => session.workspace?.orgId);
+		// Only someone who may change the remote needs the list; it also tells the host GitHub is on.
+		if (session.isOwner) void this.repos.loadAvailable();
 		this.agentDefaults = { defaultAgent: workspace.defaultAgent, defaultModel: workspace.defaultModel, defaultEffort: workspace.defaultEffort };
 		void this.accounts.load();
 		void loadAgentCatalog().then(
@@ -107,28 +115,74 @@ export class SettingsForm {
 		toasts.show(account ? `${name} runs as ${account.label} here` : `${name} uses your default account here`);
 	}
 
-	/** The history remote as it is sent: `github.com/acme/history` means https, as people paste it. Null for none. */
-	get historyRemoteValue(): string | null {
-		const value = this.historyRemote.trim();
-		if (!value) return null;
-		return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+	/** Repositories the history can be pushed to: the ones a GitHub App installation of the organization covers, since that is whose token pushes. */
+	get remoteChoices() {
+		return this.repos.available.filter((repo) => repo.installation);
 	}
 
-	/** Why the history remote cannot be saved as typed; null when it can. The API checks the same and has the last word. */
-	get historyRemoteError(): string | null {
-		const value = this.historyRemoteValue;
-		if (!value) return null;
-		let url: URL;
+	/** The choices that match the search: every word of it somewhere in the name or the description. */
+	readonly remoteItems = $derived.by((): RepoPickerItem[] => {
+		const words = this.remoteQuery.toLowerCase().split(/\s+/).filter(Boolean);
+		return this.remoteChoices
+			.filter((repo) => {
+				const text = `${repo.fullName} ${repo.description ?? ""}`.toLowerCase();
+				return words.every((word) => text.includes(word));
+			})
+			.map((repo) => ({ id: repo.fullName, name: repo.fullName, private: repo.private, description: repo.description ?? undefined, branch: repo.defaultBranch }));
+	});
+
+	/** The highlighted row of the list: the one chosen with the keys or the pointer while it is still listed, else the first. */
+	get remoteActiveId(): string | null {
+		const items = this.remoteItems;
+		return this.#remoteActive && items.some((item) => item.id === this.#remoteActive) ? this.#remoteActive : (items[0]?.id ?? null);
+	}
+
+	setRemoteActive(id: string): void {
+		this.#remoteActive = id;
+	}
+
+	setRemoteQuery(value: string): void {
+		this.remoteQuery = value;
+		this.#remoteActive = null;
+	}
+
+	openRemotePicker(): void {
+		this.remoteQuery = "";
+		this.#remoteActive = null;
+		this.remotePicking = true;
+	}
+
+	/** The history goes to this repository from the next Save on. */
+	pickRemote(fullName: string): void {
+		const repo = this.remoteChoices.find((r) => r.fullName === fullName);
+		if (!repo) return;
+		this.historyRemote = repo.url;
+		this.remotePicking = false;
+	}
+
+	removeRemote(): void {
+		this.historyRemote = null;
+	}
+
+	/**
+	 * The remote as the row shows it: `owner/name` for a repository on GitHub, or the address itself for a remote
+	 * somewhere else, which workspaces from before the picker may still have. Null for none.
+	 */
+	get remoteShown(): { kind: "github"; name: string } | { kind: "custom"; url: string } | null {
+		const remote = this.historyRemote;
+		if (!remote) return null;
+		const listed = this.repos.available.find((repo) => repo.url === remote);
+		if (listed) return { kind: "github", name: listed.fullName };
 		try {
-			url = new URL(value);
+			const url = new URL(remote);
+			// The host GitHub is on comes with the list; without one (GitHub not connected) it is github.com.
+			const github = this.repos.available[0] ? new URL(this.repos.available[0].url).host : "github.com";
+			const parts = url.pathname.replace(/\.git$/, "").split("/").filter(Boolean);
+			if (url.host === github && parts.length === 2) return { kind: "github", name: parts.join("/") };
 		} catch {
-			return "That is not a web address. Use one like https://github.com/northport/yard-history.git";
+			// Not an address at all: shown as it is.
 		}
-		if (url.protocol !== "https:") return "Use an https:// address; other ways to reach a git remote are not supported.";
-		if (url.username || url.password) return "Leave the credentials out of the address: everyone who can open these settings would see them.";
-		if (!url.hostname.includes(".") || url.pathname.length < 2) return "Use the address of a git repository, like https://github.com/northport/yard-history.git";
-		if (value.length > 300) return "That address is too long.";
-		return null;
+		return { kind: "custom", url: remote };
 	}
 
 	/** What differs from the workspace as it is. */
@@ -140,8 +194,7 @@ export class SettingsForm {
 		if (trimmed && trimmed !== workspace.name) patch.name = trimmed;
 		if (this.deleteWorktrees !== workspace.deleteWorktreesWhenDone) patch.deleteWorktreesWhenDone = this.deleteWorktrees;
 		if (this.useGpu !== workspace.useGpu) patch.useGpu = this.useGpu;
-		const remote = this.historyRemoteValue;
-		if (remote !== (workspace.historyRemote ?? null)) patch.historyRemote = remote;
+		if (this.historyRemote !== (workspace.historyRemote ?? null)) patch.historyRemote = this.historyRemote;
 		const defaults = this.agentDefaults;
 		if (defaults.defaultAgent !== workspace.defaultAgent || defaults.defaultModel !== workspace.defaultModel || defaults.defaultEffort !== workspace.defaultEffort) Object.assign(patch, defaults);
 		return patch;
@@ -154,11 +207,6 @@ export class SettingsForm {
 	/** Saves what changed. Resolves to the workspace as it is afterwards, or null with `error` set. */
 	async save(): Promise<WorkspaceDto | null> {
 		const patch = this.patch;
-		if (patch.historyRemote !== undefined && this.historyRemoteError) {
-			this.historyRemoteTouched = true;
-			this.error = `The history remote cannot be saved: ${this.historyRemoteError}`;
-			return null;
-		}
 		this.saving = true;
 		this.error = null;
 		try {

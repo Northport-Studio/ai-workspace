@@ -4,7 +4,7 @@ slug: features/canvas
 description: Add, select, move and arrange blocks on a workspace's canvas, and what happens when the runner goes offline.
 section: Features
 order: 1
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
@@ -39,7 +39,7 @@ You can also skip the toolbar:
 
 ## Select and Hand
 
-The switch at the top right sets what dragging does:
+The switch at the top left sets what dragging does:
 
 - **Select** (`V`): drag a block to move it; drag on empty canvas to draw a
   box and select every block it touches.
@@ -63,36 +63,48 @@ Every change is one step for **Undo** (`⌘/Ctrl+Z`) and **Redo**
 
 ## Zoom and pan
 
-The zoom control has **−**, the current percentage (click it to go back to
+The zoom control at the bottom right has **−**, the current percentage (click it to go back to
 100%), **+** and **Fit**, which shows every block. `⌘/Ctrl`+scroll or a
 trackpad pinch zooms around the pointer; `Shift`+scroll pans sideways. Zoom
 goes from 25% to 200%.
+
+Only the canvas zooms. In the signed-in app a pinch or `⌘/Ctrl`+scroll over
+the header, a sidebar, the footer or a menu does not zoom the page, so the
+frame always stays in place. The browser's own `⌘/Ctrl` `+` and `−` still
+work.
 
 ## The block's actions
 
 Select one block and a bar of icons appears above it, such as **Expand** (or
 **Edit** on a note) and **Ask AI**, with a **…** menu for the rest.
 
-**Expand** opens the block larger in a pane beside the canvas: a note to
+**Expand** opens the block in a large panel over the canvas: a note to
 write in, a file's full preview, a link's page, a group's contents or a
-repository's explorer. Double-click or `Enter` does the same; **Close** or
-`Esc` puts it away.
+repository's explorer. Double-click or `Enter` does the same; **Close**,
+`Esc` or a click outside the panel puts it away. The sidebars, the chat and
+the footer stay usable while it is open. On a narrow screen the block takes
+the whole canvas instead.
+
+**Pin**, in the **…** menu, keeps a block in the agent's context for this
+workspace and for new projects. A pinned block has a striped border and a
+`PINNED` marker, selected or not; **Unpin** is in the same menu. **Link to
+project ▾**, also there, puts the block into an existing project; dragging
+blocks onto a project's row in the sidebar does the same.
 
 ## The selection bar
 
-The bar at the bottom right says what is selected (`SELECTION · 3 BLOCKS`),
+The bar centred at the bottom says what is selected (`SELECTION · 3 BLOCKS`),
 or that the whole canvas will be used when nothing is.
 
-- **Pin** / **Unpin** keeps blocks in the agent's context for this workspace
-  and for new projects.
-- **Link to project ▾** puts the selection into an existing project.
-- **Group** (from two blocks up, `⌘/Ctrl+G`) puts them in a
-  [group](groups-and-contexts.md).
 - **Create spec →** starts a project from the selection. See
   [projects and specs](projects-and-specs.md).
-- **Start working →** starts a project that skips the spec: the agent goes
+- **Work →** starts a project that skips the spec: the agent goes
   straight to work. See
   [start without a spec](projects-and-specs.md#start-without-a-spec).
+
+`⌘/Ctrl+G` puts two or more selected blocks in a
+[group](groups-and-contexts.md). A project's canvas has no selection bar: a
+project has one spec, and is closed when it is done.
 
 ## Copying and deleting
 
@@ -116,6 +128,13 @@ Edits that were already on their way when the runner went are not lost. The
 footer counts them as changes waiting for the runner. When it is back, Yard
 applies them, says "Applied N changes made while the runner was away", and
 offers **Undo** if you would rather not keep them.
+
+The footer's right end shows one status for the workspace: **Healthy**,
+**Lagging**, **Runner offline** or **Not set up**. Click it for the details:
+**Connection** (how long a round trip to the API and on to the runner takes,
+when the last reply came, and the recent round trips), **Runner** (online or
+offline, and whether the workspace is read-only) and **Storage** (whether
+the workspace is saved to storage, and when it last was).
 
 Viewers always see the canvas read-only. See
 [sharing and roles](sharing-and-roles.md).

@@ -14,14 +14,14 @@ export const CRITERIA = ["Shift-click selects a range", "The floating bar moves 
 type Road = "draft" | "working" | "done" | "pushed" | "prs" | "merged" | "closed";
 
 /**
- * The life of a project on sample data: a drafted spec, Start working, the agent's plan ticking through, then the
+ * The life of a project on sample data: a drafted spec, Work, the agent's plan ticking through, then the
  * road from Done to closed (push, pull requests, merge, close), worded as `apps/web/src/lib/container/done-bar.ts` words it. The real project page is `apps/web/src/lib/container`.
  */
 export class SpecFlowDemo {
 	road = $state<Road>("draft");
 	/** How many plan steps are done; the next one is running. */
 	progress = $state(0);
-	said = $state("The spec is drafted. Start working hands it to the project's agent.");
+	said = $state("The spec is drafted. Work hands it to the project's agent.");
 
 	#timer: ReturnType<typeof setInterval> | null = null;
 
@@ -63,7 +63,7 @@ export class SpecFlowDemo {
 		this.#stopTimer();
 		this.road = "draft";
 		this.progress = 0;
-		this.said = "Stopped. The spec stays; Start working begins again.";
+		this.said = "Stopped. The spec stays; Work begins again.";
 	}
 
 	act(id: string) {
@@ -81,7 +81,7 @@ export class SpecFlowDemo {
 		this.#stopTimer();
 		this.road = "draft";
 		this.progress = 0;
-		this.said = "The spec is drafted. Start working hands it to the project's agent.";
+		this.said = "The spec is drafted. Work hands it to the project's agent.";
 	}
 
 	destroy() {

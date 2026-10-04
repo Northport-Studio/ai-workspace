@@ -48,7 +48,7 @@
 		onbadge?: (anchor: HTMLElement) => void;
 		/** What the badge button does, for its tooltip and for assistive tech. */
 		badgeLabel?: string;
-		/** Pinned: always part of the agent's context. A pin sits on the top-left corner. */
+		/** Pinned: always part of the agent's context. A striped accent border goes around the frame, selected or not, and a pin sits on the top-left corner. */
 		pinned?: boolean;
 		/** A drag is hovering this block and dropping would act on it. */
 		dropTarget?: boolean;
@@ -146,6 +146,8 @@
 	{/if}
 
 	{#if pinned}
+		<!-- Outside the selection ring, so a selected pinned block shows both. -->
+		<span data-pin-border class="pinned-ring pointer-events-none absolute -inset-[6px] z-[4] rounded-[18px]" aria-hidden="true"></span>
 		<!-- Over the top-left corner, clear of its grip; the action bar opens above it. -->
 		<span
 			data-pin-marker

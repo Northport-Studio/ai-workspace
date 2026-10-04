@@ -228,7 +228,7 @@ describe("the sidebar", () => {
 			expect(await item.getAttribute("data-progress")).toBeNull();
 			await rowButton(alex, slow.slug).hover();
 			expect(await item.locator("[data-row-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-row-action")))).toEqual(["start", "close", "menu"]);
-			await item.getByRole("button", { name: "Start working: Slow task" }).click();
+			await item.getByRole("button", { name: "Work: Slow task" }).click();
 			await alex.waitForSelector(`[data-container-row='${slow.slug}'][data-status='ready'][data-agent='running']`, T);
 
 			const seen: string[] = [];
@@ -266,7 +266,7 @@ describe("the sidebar", () => {
 		journey("frame-sidebar-close", pages, async () => {
 			const item = row(alex, slow.slug);
 			await rowButton(alex, slow.slug).hover();
-			await item.getByRole("button", { name: "Start working: Slow task" }).click();
+			await item.getByRole("button", { name: "Work: Slow task" }).click();
 			await alex.waitForSelector(`[data-container-row='${slow.slug}'][data-agent='running']`, T);
 
 			// Collapsed, the number is tinted while an agent works.
@@ -316,7 +316,7 @@ describe("notifications", () => {
 
 describe("the connection", () => {
 	test(
-		"the footer shows the ping times; when replies stop it says how long ago the last one was and the canvas goes read-only until they come back",
+		"the footer shows one health status and its card the ping times; when replies stop the card says how long ago the last one was, the status reads Lagging and the canvas goes read-only until they come back",
 		journey("frame-lag", pages, async () => {
 			const context = await e2e.context("alex");
 			const page = await context.newPage();
@@ -333,30 +333,45 @@ describe("the connection", () => {
 			try {
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 				await page.waitForSelector(CANVAS_READY, T);
-				const ping = page.locator("[data-footer-ping]");
-				await page.waitForSelector("[data-footer-ping][data-api-ms][data-runner-ms]", T);
-				expect(await ping.innerText()).toMatch(/API\s+\d+ ms\s+· runner\s+\d+ ms/);
-				expect(Number(await ping.getAttribute("data-api-ms"))).toBeLessThan(2000);
+				// One status in the footer; the card it opens has the round trips.
+				const status = page.locator("[data-footer-status]");
+				await until("the footer says the workspace is healthy", () => status.innerText(), (t) => t.includes("Healthy"), 20_000);
+				expect(await page.locator("[data-footer-ping]").count()).toBe(0);
+				await status.getByRole("button").click();
+				const card = page.locator("[data-health-card]");
+				await page.waitForSelector("[data-health-card][data-api-ms][data-runner-ms]", T);
+				expect(await card.getByRole("tab").allInnerTexts()).toEqual(["Connection", "Runner", "Storage"]);
+				expect(await card.innerText()).toMatch(/This browser → API\s+\d+ ms\s+API → runner\s+\d+ ms/);
+				expect(Number(await card.getAttribute("data-api-ms"))).toBeLessThan(2000);
 				expect(await page.locator("[data-footer-stale]").count()).toBe(0);
-				expect(await page.locator("[data-footer-status]").getAttribute("data-lagging")).toBeNull();
+				expect(await status.getAttribute("data-lagging")).toBeNull();
+				await card.getByRole("tab", { name: "Runner" }).click();
+				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Runner\s+online\s+Canvas and files\s+editable/);
+				await card.getByRole("tab", { name: "Storage" }).click();
+				expect(await card.locator("[data-health-tab='storage']").innerText()).toMatch(/Storage\s+(persisted|not synced yet)\s+Last sync/);
+				await card.getByRole("tab", { name: "Connection" }).click();
 				expect(await tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled()).toBe(false);
 
 				dropPongs = true;
-				// Over five seconds without a reply: the footer says how long ago the last one was.
-				const stale = page.locator("[data-footer-stale]");
+				// Over five seconds without a reply: the card says how long ago the last one was.
+				const stale = page.locator("[data-health-card] [data-footer-stale]");
 				await stale.waitFor({ timeout: 15_000 });
 				expect(await stale.innerText()).toMatch(/last reply \d+ s ago/);
-				// Over twelve: lagging, and the canvas is read-only.
+				// Over twelve: lagging, the status and its dot say so, and the canvas is read-only.
 				await page.waitForSelector("[data-footer-status][data-lagging]", { timeout: 20_000 });
-				expect(await page.locator("[data-footer-status]").innerText()).toMatch(/(Connection lagging|Reconnecting) · read-only/);
+				expect(await status.innerText()).toContain("Lagging");
 				await until("the canvas is read-only", () => tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled(), Boolean, 10_000);
+				await card.getByRole("tab", { name: "Runner" }).click();
+				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/read-only[\s\S]*Lag\s+(no reply from the API|reconnecting)/);
+				await card.getByRole("tab", { name: "Connection" }).click();
 
 				dropPongs = false;
 				// The next answered ping clears it.
 				await page.waitForSelector("[data-footer-status]:not([data-lagging])", { timeout: 20_000 });
+				await until("the status is healthy again", () => status.innerText(), (t) => t.includes("Healthy"), 20_000);
 				await until("the canvas is editable again", () => tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled(), (disabled) => !disabled, 20_000);
 				await until("the stale note is gone", () => page.locator("[data-footer-stale]").count(), (n) => n === 0);
-				expect(await ping.innerText()).toMatch(/API\s+\d+ ms/);
+				expect(await card.innerText()).toMatch(/This browser → API\s+\d+ ms/);
 			} finally {
 				await context.close();
 			}

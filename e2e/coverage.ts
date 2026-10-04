@@ -151,6 +151,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/routes/(app)/*/w/*/+layout.svelte",
 			"apps/web/src/lib/api.ts",
 			"apps/web/src/lib/env.ts",
+			"apps/web/src/lib/no-page-zoom.ts",
 			"apps/web/src/lib/realtime/**",
 			"apps/web/src/lib/state/auth.svelte.ts",
 			"apps/web/src/lib/state/nav.ts",
@@ -350,7 +351,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "repositories and groups on the canvas", paths: ["apps/web/src/lib/canvas/repo-*.svelte.ts", "apps/web/src/lib/canvas/blocks/{Repo,Context,Setup}.svelte", "apps/web/src/lib/canvas/setup.svelte.ts", "packages/shared/ui/canvas/{BranchPicker,ContextBox}.svelte"], run: ["groups", "code", "canvas", "connections"] },
 	{
 		why: "notes and the block editor",
-		paths: ["apps/web/src/lib/editor/**", "apps/web/src/lib/canvas/blocks/Note.svelte", "apps/web/src/lib/canvas/note-dnd.ts", "packages/shared/ui/canvas/{Note*,Reference*,Highlight*}.svelte"],
+		paths: ["apps/web/src/lib/editor/**", "apps/web/src/lib/canvas/blocks/Note.svelte", "apps/web/src/lib/canvas/note-dnd.ts", "packages/shared/ui/canvas/{Note*,Reference*,Highlight*}.svelte", "packages/shared/src/doc/**"],
 		run: ["notes", "canvas-tools", "spec-flow", "canvas"],
 	},
 	{ why: "the canvas", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts"], run: CANVAS },

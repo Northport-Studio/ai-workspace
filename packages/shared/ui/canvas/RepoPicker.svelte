@@ -61,6 +61,8 @@
 		createBusy?: boolean;
 		/** Offer "Connect a repository": the page's flow for connecting one from GitHub. */
 		canConnect?: boolean;
+		/** What an empty list says when nothing is searched for. The default is the canvas's: nothing is connected yet. */
+		emptyText?: string;
 		onquery: (value: string) => void;
 		onactive: (id: string) => void;
 		onpick: (id: string) => void;
@@ -83,6 +85,7 @@
 		newName = "",
 		createBusy = false,
 		canConnect = false,
+		emptyText = "No repositories are connected to this organization yet.",
 		onquery,
 		onactive,
 		onpick,
@@ -196,7 +199,7 @@
 				</div>
 			{:else}
 				<span class="px-[9px] py-[12px] text-[12px] text-fg-4">
-					{#if loading}Loading repositories…{:else if query.trim()}No repository matches “{query.trim()}”.{:else}No repositories are connected to this organization yet.{/if}
+					{#if loading}Loading repositories…{:else if query.trim()}No repository matches “{query.trim()}”.{:else}{emptyText}{/if}
 				</span>
 			{/if}
 		{/each}

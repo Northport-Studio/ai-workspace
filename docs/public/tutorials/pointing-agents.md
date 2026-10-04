@@ -27,8 +27,8 @@ Try it here, on sample data:
 ## Pin what always matters
 
 Some blocks belong in every conversation: the product brief, the design
-system, the coding conventions. Pin them from the block's "…" menu, or the selection bar. A
-pin sits on the block's corner, and pinned blocks go along with every
+system, the coding conventions. Pin them from the block's "…" menu. A pinned block gets a striped
+border and a pin on its corner, and pinned blocks go along with every
 message and every new project, selected or not.
 
 ## Point at the design system

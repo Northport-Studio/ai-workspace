@@ -319,8 +319,31 @@ writes `dist/runner/<version>/yard-runner-<os>-<arch>.{tar.gz,zip}` with a
 `/v1/runner/releases` and generates `/install.sh` and `/install.ps1` for its
 own URL. `apps/api/Dockerfile` runs the build, so a deployed API always
 offers runners of its own version; `.github/workflows/release.yml` attaches
-the same files to a GitHub release on a `v*` tag. Bump
-`apps/runner/src/version.ts` for a new build.
+the same files to a GitHub release on a `v*` tag.
+
+### Versions
+
+The version in `apps/runner/src/version.ts` is how a runner learns there is
+something new: builds are filed by version, and a runner is offered an
+update only when the API has a higher one. A build that keeps the old number
+looks like the build runners already have, so nobody gets it. **Every change
+that touches what runs on a runner bumps the version in the same change.**
+That means `apps/runner`, `docker/box`, and the link protocol and contract in
+`packages/shared/src/protocol`. API-only and web-only changes do not bump
+it. How much to bump depends on how deep the change goes:
+
+| Change | Bump | Example | Older runners |
+| --- | --- | --- | --- |
+| **Patch**: a small fix inside the runner or box, nothing the API depends on | `0.8.0 → 0.8.1` | a parser fix, a log line, a safer default | Keep working. They pick it up with their next update, at the latest when the next minor version comes. |
+| **Minor**: something the API now needs from the runner | `0.8.1 → 0.9.0` | a new link method or stream, a changed parameter or result, a new box tool the prompts tell agents to use | Must update for the feature to work. The API refuses or skips what an older runner cannot do and says so (e.g. `runner_update_required`, `worktree_scan_unsupported`), never pretending it happened. |
+| **Major**: a stable release, decided and published by hand | `0.x → 1.0.0` | a release people are told to move to: changelog, `v*` tag, GitHub release | Supported until the release notes say otherwise. Never bumped by an agent or a routine change. |
+
+When unsure between patch and minor, ask: would an API deployed with this
+change still do everything right with the previous runner? Yes is a patch;
+no is a minor. A minor change still keeps an older runner from breaking
+outright: it degrades with a clear message until the runner is updated.
+Pushing a `vX.Y.Z` tag for a minor or patch is optional; a major version
+always gets one.
 
 ## Personal runners
 

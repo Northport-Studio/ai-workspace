@@ -71,7 +71,6 @@ const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`)
 /** The offline pill at the top of a canvas. */
 const pill = (page: Page) => page.locator("[data-canvas-offline-pill]");
 const cursorOf = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).cursor);
-const groupButton = (page: Page) => page.locator("[data-canvas]").getByTitle(/^Group the selected blocks/);
 const chip = (page: Page) => page.locator("[data-canvas-status]");
 const dialog = (page: Page, name: string | RegExp) => page.getByRole("dialog", { name });
 const runnerFiles = (pattern: string) => Promise.all([...new Glob(pattern).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].map((f) => Bun.file(f).text().catch(() => "")));
@@ -165,11 +164,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 
 			const before = { count: await topCount(alex), layout: await layout(alex) };
 			await pick(alex, ids.brief);
-			// One block is not a group yet: no button, and the key says why.
-			expect(await groupButton(alex).count()).toBe(0);
 			await pick(alex, ids.questions, true);
 			expect(await selectionOf(alex)).toEqual([ids.brief, ids.questions].sort());
-			await groupButton(alex).waitFor({ timeout: 5000 });
+			// The selection bar has no Group button: the key groups them.
+			expect(await alex.locator("[data-canvas]").getByTitle(/^Group the selected blocks/).count()).toBe(0);
 
 			await alex.keyboard.press("Control+g");
 			// The group is there with its name being typed.
@@ -227,12 +225,12 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 	);
 
 	test(
-		"a group can go inside a group, after a warning: from the Group button, and by dragging one onto another",
+		"a group can go inside a group, after a warning: from the group key, and by dragging one onto another",
 		journey("groups-nested", both, async () => {
 			const before = await topCount(alex);
 			await pick(alex, ids.research);
 			await pick(alex, ids.rules, true);
-			await groupButton(alex).click();
+			await alex.keyboard.press("Control+g");
 			const warning = dialog(alex, "Put 2 groups inside a new group?");
 			await warning.waitFor({ timeout: 5000 });
 			expect(await warning.innerText()).toContain(NESTING);
@@ -430,14 +428,17 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("the project let go of it", () => containerOf(seededProject.id), (c) => !c.links.includes(ids.rules), 15_000);
 			await until("and of its copy", async () => projectDoc.blocks(), (blocks) => !blocks.some((b) => b.id === ids.rules), 15_000);
 
-			// Several blocks at once, from the selection bar. One of them is in that project already: the other one goes in.
+			// The selection bar has no linking: with several blocks selected it is not on offer. A group goes in from its own action bar.
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.thread);
 			await pick(alex, ids.research, true);
-			await alex.locator("[data-canvas] [data-selection-action='link']").click();
+			expect(await alex.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
+			await alex.keyboard.press("Escape");
+			await pick(alex, ids.research);
+			await blockAction(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }), "Link to project");
 			await projectsMenu(alex).waitFor({ timeout: 5000 });
-			expect(await projectsMenu(alex).innerText()).toContain("LINK THESE 2 BLOCKS INTO");
-			expect(await projectsMenu(alex).getByRole("menuitem").allInnerTexts()).toEqual([SEEDED_TITLE, "Shift range", `Unlink from ${SEEDED_TITLE}`, "Unlink from Shift range"]);
+			expect(await projectsMenu(alex).innerText()).toContain("LINK THIS BLOCK INTO");
+			expect(await projectsMenu(alex).getByRole("menuitem").allInnerTexts()).toEqual([SEEDED_TITLE, "Shift range"]);
 			await projectsMenu(alex).getByRole("menuitem", { name: "Shift range", exact: true }).click();
 			await toast(alex, "Linked to Shift range. Still on the workspace canvas.").waitFor({ timeout: 15_000 });
 			for (const page of both()) {
@@ -495,14 +496,12 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 					await project.mouse.click(at.x, at.y);
 				};
 				const actions = (id: string) => onProject(id).getByRole("toolbar", { name: "Block actions" });
-				const takeAll = project.locator("[data-project-selection-bar] [data-selection-action='take']");
 
 				// A block linked from the workspace is there already: it can be unlinked, not taken.
 				await pickOn(ids.thread);
 				const linked = await blockActionNames(actions(ids.thread));
 				expect(linked).toContain("Unlink");
 				expect(linked).not.toContain("Take into workspace");
-				expect(await takeAll.count()).toBe(0);
 
 				// The note made here: it asks, and Cancel leaves the workspace alone.
 				const before = await topCount(alex);
@@ -535,9 +534,9 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				expect(await onProject(found).count()).toBe(1);
 				await until("the runner has the note in the workspace and in the project", () => runnerFiles("**/canvas/*.md"), (all) => all.filter((c) => c.includes("Agent findings")).length === 2, 15_000);
 
-				// A group, from the selection bar: it comes with what is inside it, still grouped.
+				// A group, from its action bar: it comes with what is inside it, still grouped.
 				await pickOn(reviewed);
-				await takeAll.click();
+				await blockAction(actions(reviewed), "Take into workspace");
 				const takeGroup = dialog(project, 'Take "Review notes" into the workspace?');
 				await takeGroup.waitFor({ timeout: 5000 });
 				expect(await takeGroup.innerText()).toContain("The group and the 1 block inside it are copied onto the workspace canvas");

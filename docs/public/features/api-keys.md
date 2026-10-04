@@ -32,8 +32,8 @@ without a browser. How to use one in a request is in the
   it can do now. Organization admins make them in **Settings → API keys**.
 
 No key, whatever its scopes, can manage API keys, sessions, passwords,
-passkeys or two-step sign-in, sign in to agents, connect GitHub, approve
-a CLI sign-in, or claim the admin panel.
+passkeys or two-step sign-in, sign in to agents, connect GitHub, or
+approve a CLI sign-in.
 
 ## Scopes
 
@@ -42,7 +42,6 @@ a CLI sign-in, or claim the admin panel.
 | **Read** | Listing and opening organizations, workspaces, files and chats. |
 | **Write** | Changing things: files, canvases, chats, and settings the owner may change. |
 | **Runners** | Registering and managing runners. |
-| **Instance admin** | The admin panel's routes. Only offered on an instance admin's personal key. |
 
 Give a key only the scopes it needs. A new key starts with **Read**.
 

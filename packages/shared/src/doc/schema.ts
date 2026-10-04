@@ -1,5 +1,6 @@
-import { getSchema, mergeAttributes, Node, type Extensions } from "@tiptap/core";
+import { getSchema, Mark, mergeAttributes, Node, type Extensions } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
 import { BlockId, BlockPath } from "../canvas/model.ts";
 
@@ -267,6 +268,28 @@ const Mention = Node.create({
 const Doc = Node.create({ name: "doc", topNode: true, content: "(block | attachment)+" });
 
 /**
+ * A table is what a GFM pipe table can say: rows of cells, each one line of
+ * text (a single paragraph), the first row the header, a column alignment.
+ * Anything richer (merged cells, lists in a cell) has no markdown form and
+ * is flattened when the document is written.
+ */
+const cellContent = { content: "paragraph" };
+
+/**
+ * Markdown has no underline, so nothing makes one any more: no shortcut, no
+ * pasted `<u>`. The mark stays in the schema only because documents written
+ * before may hold it (an unknown mark would drop their text); it is drawn
+ * and saved as plain text.
+ */
+const Underline = Mark.create({
+	name: "underline",
+	parseHTML: () => [],
+	renderHTML: () => ["span", 0],
+	// The browser's own underline would be undone by the next save.
+	addKeyboardShortcuts: () => ({ "Mod-u": () => true, "Mod-U": () => true }),
+});
+
+/**
  * The one rich-text schema for notes and specs. The web editor, and the
  * runner when it turns documents into markdown files, both build it from
  * these extensions, so a document means the same thing everywhere.
@@ -274,9 +297,15 @@ const Doc = Node.create({ name: "doc", topNode: true, content: "(block | attachm
  */
 export const docExtensions = (): Extensions => [
 	Doc,
-	StarterKit.configure({ document: false, undoRedo: false, link: { openOnClick: false, autolink: true } }),
+	StarterKit.configure({ document: false, undoRedo: false, underline: false, link: { openOnClick: false, autolink: true } }),
+	Underline,
 	TaskList,
 	TaskItem.configure({ nested: true }),
+	// The wrapper lets a table wider than its note scroll on its own.
+	Table.configure({ renderWrapper: true }),
+	TableRow,
+	TableHeader.extend(cellContent),
+	TableCell.extend(cellContent),
 	NoteImage,
 	NoteFile,
 	NoteLink,

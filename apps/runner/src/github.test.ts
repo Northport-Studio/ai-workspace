@@ -204,8 +204,10 @@ describe("repositories", () => {
 	let atlasId: string;
 
 	test("people see only repositories their own GitHub account can access", async () => {
-		const mine = await alex.json<{ repos: { fullName: string; connected: boolean }[] }>(`/v1/orgs/${orgId}/github/repos`);
+		const mine = await alex.json<{ repos: { fullName: string; connected: boolean; url: string; installation: boolean }[] }>(`/v1/orgs/${orgId}/github/repos`);
 		expect(mine.repos.map((r) => r.fullName)).toEqual(["northport/atlas", "northport/design-system"]);
+		// What a workspace's history remote can be set to: the organization's installation covers the owner, so the mirror can push there.
+		expect(mine.repos[0]).toMatchObject({ url: `https://${new URL(gh.url).host}/northport/atlas.git`, installation: true });
 		const hers = await hannah.json<{ repos: { fullName: string }[] }>(`/v1/orgs/${orgId}/github/repos`);
 		expect(hers.repos.map((r) => r.fullName)).toEqual(["northport/design-system"]);
 		expect((await hannah.request(`/v1/orgs/${orgId}/repos`, { json: { fullName: "northport/atlas" } })).status).toBe(404);

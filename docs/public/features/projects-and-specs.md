@@ -45,9 +45,9 @@ Choose **Create project**. You need a connected agent; see
 ## Start without a spec
 
 When the task is clear and you just want it done, choose
-**Start working →** in the selection bar instead. It opens the same dialog
+**Work →** in the selection bar instead. It opens the same dialog
 set to **Start right away** (the switch under the instructions changes it
-either way; the button then reads **Start working**). The project is set up
+either way; the button then reads **Work**). The project is set up
 the same way, shows **Setting up** meanwhile, and the agent starts working
 in the worktrees as soon as it is ready, from your instructions and the
 blocks you picked. There is no spec to review; the spec pane shows the
@@ -75,22 +75,22 @@ change the spec together in real time, and you can ask the project agent in
 the [chat](chat.md) to refine it. In a draft the agent does not touch code.
 
 The bar under the spec offers **Discard** (deletes the project) and
-**Start working →**.
+**Work →**.
 
 ## The project canvas
 
 Blocks on a project's canvas are copies. Editing one marks it `LOCAL EDIT`
 and shows a bar, "N block(s) edited only in this project", with **Discard**
 and **Sync to workspace** to write the changes back. A block made inside the
-project can be copied out with **Take into workspace**.
+project can be copied out with **Take into workspace**, in its action bar.
 
 To add more context later, use **Link to project** on a workspace block, or
 drag the block onto the project's row in the sidebar. Linked blocks carry an
 `IN N PROJECTS` badge that lists the projects and offers **Unlink from …**.
 
-## Start working
+## Work
 
-**Start working →** hands the spec to the agent. While it works:
+**Work →** hands the spec to the agent. While it works:
 
 - the **Agent plan** card shows its task list, step by step;
 - a progress bar counts the acceptance criteria ticked in `spec.md`;

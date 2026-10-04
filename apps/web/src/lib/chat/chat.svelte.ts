@@ -699,7 +699,7 @@ export class ChatTabs {
 		if (!p.chatId) return;
 		if (name === "chat.status" && p.status) {
 			if (!this.#patch(p.chatId, { status: p.status }) && (p.containerId ?? null) === this.containerId && p.status === "running") void this.load();
-			// This person's own agent started (they pressed Start working, or created the project): show it.
+			// This person's own agent started (they pressed Work, or created the project): show it.
 			else if (p.status === "running" && p.chatId === this.mineId && this.selectedId !== this.mineId && this.#startedHere) {
 				this.#startedHere = false;
 				this.selectedId = this.mineId;

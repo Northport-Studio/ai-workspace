@@ -1,9 +1,11 @@
 <script lang="ts" module>
-	import { KIND_GLYPH, KIND_LABEL, TEXT_KINDS, type TextKind } from "@yard/shared/doc";
+	import { KIND_GLYPH, KIND_LABEL, TEXT_KINDS, type TableEdit, type TextKind } from "@yard/shared/doc";
 
 	export interface BlockMenuTarget {
 		/** What the block is now; null for one that is not text (a divider, an attachment). */
 		kind: TextKind | null;
+		/** Set for a table: how many rows and columns it has. */
+		table?: { rows: number; columns: number } | null;
 		/** Set for an image, a file, a link card or a reference card. */
 		attachment: "image" | "file" | "link" | "reference" | null;
 		/** A reference card (`card`), or a paragraph that is nothing but one mention (`inline`): each can be shown as the other. */
@@ -27,6 +29,8 @@
 		anchor: HTMLElement | null;
 		target: BlockMenuTarget;
 		onturn: (kind: TextKind) => void;
+		/** Add a row or a column at the end of a table, or take the last one away. */
+		ontable?: (edit: TableEdit) => void;
 		/** A link paragraph becomes a card, or a card a paragraph. */
 		oncard: () => void;
 		/** Open an image or a link, download a file. */
@@ -42,7 +46,7 @@
 		onclose: () => void;
 	}
 
-	let { anchor, target, onturn, oncard, onopen, onattach, onreference, onpick, onduplicate, onmove, ondelete, onclose }: Props = $props();
+	let { anchor, target, onturn, ontable, oncard, onopen, onattach, onreference, onpick, onduplicate, onmove, ondelete, onclose }: Props = $props();
 
 	let turning = $state(false);
 	let body = $state<HTMLDivElement>();
@@ -92,6 +96,13 @@
 						</span>
 					</MenuItem>
 				</div>
+			{/if}
+			{#if target.table}
+				<MenuItem onselect={() => ontable?.("addRow")}>Add row</MenuItem>
+				<MenuItem onselect={() => ontable?.("addColumn")}>Add column</MenuItem>
+				<MenuItem disabled={target.table.rows < 2} onselect={() => ontable?.("deleteRow")}>Delete last row</MenuItem>
+				<MenuItem disabled={target.table.columns < 2} onselect={() => ontable?.("deleteColumn")}>Delete last column</MenuItem>
+				<MenuDivider />
 			{/if}
 			{#if target.linkOnly}
 				<MenuItem onselect={oncard}>Show as card</MenuItem>

@@ -31,7 +31,7 @@ chat.
 | hold `Space` | Pan while held, in either mode. |
 | `⌘/Ctrl+A` | Select every block. |
 | `Esc` | Clear the selection, or close an expanded block. |
-| `Enter` | Open the one selected block: a note to write in, a group, a picture, a repository; a link or a file expands beside the canvas. |
+| `Enter` | Open the one selected block: a note to write in, a group, a picture, a repository; a link or a file expands in a panel over the canvas. |
 | `Delete` or `Backspace` | Delete the selected blocks (Yard asks first). |
 | arrow keys | Nudge the selection by 1 pixel. |
 | `Shift` + arrow keys | Nudge by 10 pixels. |
@@ -59,7 +59,7 @@ Notes and specs use the same editor. Besides the usual text keys:
 | `⌘/Ctrl+Shift+↑` / `↓` | Move the block the caret is in up or down. |
 | `⌘/Ctrl+B`, `⌘/Ctrl+I` | Bold, italic. |
 | `⌘/Ctrl+Z`, `⌘/Ctrl+Shift+Z` | Undo and redo your own changes (other people's edits stay). |
-| `Esc` | Close a note that is expanded beside the canvas; while dragging a block of the note, cancel the drag. |
+| `Esc` | Close a note that is open in the panel over the canvas; while dragging a block of the note, cancel the drag. |
 
 Markdown shortcuts work as you type: `# ` to `### ` for headings, `- ` or
 `* ` for a list, `1. ` for a numbered list, `[ ] ` for a checklist, `> ` for

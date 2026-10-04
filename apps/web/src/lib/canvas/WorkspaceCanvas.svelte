@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from "svelte";
+	import { tick, type Snippet } from "svelte";
 	import { isContextual, organizeSummary } from "@yard/shared/canvas";
 	import {
 		CanvasOfflinePill,
@@ -17,29 +17,29 @@
 		Popover,
 		PresenceCursor,
 		RepoPicker,
-		ResizeHandle,
 		SelectionBar,
 		Spinner,
 		UploadDropzone,
 		ZoomControl,
 		type CanvasTool,
 		type OrganizeDistanceChoice,
-		type SelectionAction,
 	} from "@yard/shared/ui";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
 	import CanvasBlock from "./CanvasBlock.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { EXPAND_MIN, type CanvasState } from "./canvas.svelte.ts";
+	import type { CanvasState } from "./canvas.svelte.ts";
 	import ExpandOverlay from "./ExpandOverlay.svelte";
-	import { canvasGestures, GROUP_KEYS, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
+	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
 	import LinkDialog from "./LinkDialog.svelte";
 	import { RepoMenuState } from "./repo-menu.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
+		/** A project's page brings its own selection bar (and what goes above it); it is placed where the workspace's goes. */
+		bar?: Snippet;
 	}
 
-	let { canvas }: Props = $props();
+	let { canvas, bar }: Props = $props();
 
 	let root = $state<HTMLDivElement>();
 	let layer = $state<HTMLDivElement>();
@@ -47,27 +47,19 @@
 	let repoAnchor = $state<HTMLElement | null>(null);
 	const repoMenu = $derived(new RepoMenuState(canvas));
 	let fileInput = $state<HTMLInputElement>();
-	/** The canvas area (the canvas without the expanded block's pane beside it). */
+	/** The canvas area. */
 	let width = $state(0);
 	let height = $state(0);
-	/** The whole of it, pane included. */
-	let outerWidth = $state(0);
-	/** The window: below `SPLIT_FROM` (a phone, a narrow tablet) an expanded block takes the whole canvas instead of a side. */
+	/** The window: below `OVERLAY_FROM` (a phone, a narrow tablet) an opened block takes the whole canvas instead of a panel over it. */
 	let windowWidth = $state(0);
-	const SPLIT_FROM = 900;
-	/** The canvas keeps at least this much beside the pane. */
-	const CANVAS_MIN = 360;
-	/** The repository explorer wants room for its tree, the file and its highlights side by side: it splits only where it gets that. */
-	const EXPLORER_MIN = 720;
-	const split = $derived((windowWidth === 0 || windowWidth >= SPLIT_FROM) && (outerWidth === 0 || outerWidth >= CANVAS_MIN + (canvas.expandKind === "repo" ? EXPLORER_MIN : EXPAND_MIN)));
-	const paneMax = $derived(Math.max(EXPAND_MIN, outerWidth - CANVAS_MIN));
-	const paneWidth = $derived(Math.min(canvas.expandWidths[canvas.expandKind], paneMax));
-	let paneStart = 0;
+	const OVERLAY_FROM = 900;
+	/** A canvas narrower than this (a project's, beside its spec) has no room for a panel with margins either. */
+	const OVERLAY_MIN = 480;
+	const overlay = $derived((windowWidth === 0 || windowWidth >= OVERLAY_FROM) && (width === 0 || width >= OVERLAY_MIN));
 
 	/** Said wherever a group is about to go inside a group. */
 	const NESTING = "Groups inside groups are harder to follow: what is in the inner group no longer shows on the canvas, only its name. It works, and you can take it out again.";
 	const plural = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
-	const groupKeys = GROUP_KEYS;
 	/** Below this width the top controls leave no room beside them: the offline pill goes under them, however many rows they take. */
 	const PILL_BESIDE_FROM = 860;
 	/** Height of the controls along the top edge (they wrap onto two rows on a phone). */
@@ -75,19 +67,21 @@
 
 	$effect(() => canvas.setSize(width, height));
 
-	// A block opened in the pane stays in sight on the canvas beside it: once the pane has taken its room, the view
-	// pans just enough to show it (and only then: after that the canvas is the person's to move).
-	let revealed: string | null = null;
-	$effect(() => {
-		const id = canvas.expandedId;
-		if (!id || !split) {
-			revealed = null;
-			return;
-		}
-		if (revealed === id) return;
-		revealed = id;
-		let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => canvas.revealBlock(id))));
-		return () => cancelAnimationFrame(frame);
+	// The cursor mode sits in the corner where a block near the top-left opens its action bar, and the canvas's own
+	// layer cannot paint over it: the switch makes way while the two would overlap (V and H still switch).
+	let area = $state<HTMLDivElement>();
+	let modeEl = $state<HTMLDivElement>();
+	const modeYields = $derived.by(() => {
+		if (!area || !modeEl || canvas.selection.size !== 1 || canvas.mode !== "select" || canvas.drag || canvas.resizing) return false;
+		const block = canvas.selectedBlocks[0];
+		if (!block || block.parent) return false;
+		const { x, y, zoom } = canvas.viewport;
+		const rect = canvas.rectOf(block);
+		// Where the action bar is on screen: 40px above the block, from its left edge, about this wide.
+		const bar = { left: rect.x * zoom + x, top: (rect.y - 40) * zoom + y, right: (rect.x + 320) * zoom + x, bottom: (rect.y - 4) * zoom + y };
+		const origin = area.getBoundingClientRect();
+		const box = modeEl.getBoundingClientRect();
+		return bar.left < box.right - origin.left + 6 && bar.right > box.left - origin.left - 6 && bar.top < box.bottom - origin.top + 6 && bar.bottom > box.top - origin.top - 6;
 	});
 
 	const undoTitle = $derived(canvas.history.undo ? `Undo ${canvas.history.undo} (${UNDO_KEYS})` : "Nothing to undo");
@@ -165,22 +159,6 @@
 	const menu = $derived(canvas.projectMenu);
 	const choices = $derived(canvas.projectChoices);
 	const menuWhat = $derived(menu ? (menu.ids.length === 1 ? "this block" : `these ${menu.ids.length} blocks`) : "");
-	/** Beside "Group" in the selection bar: the selection goes into a project from here. */
-	const pinAction = $derived(canvas.selectionPinAction);
-	const selectionActions = $derived<SelectionAction[]>([
-		...(pinAction ? [{ id: pinAction.id, label: pinAction.label, title: pinAction.id === "pin" ? "Always include the selected blocks in the agent's context" : "Stop always including the selected blocks" }] : []),
-		...(canvas.canLink && canvas.linkableSelection.length > 0 ? [{ id: "link", label: "Link to project", menu: true, expanded: menu?.from === "selection", title: "Link the selected blocks into a project" }] : []),
-	]);
-	function selectionAction(id: string, anchor: HTMLElement) {
-		if (id === "pin" || id === "unpin") return canvas.setPinned([...canvas.selection], id === "pin");
-		if (id !== "link") return;
-		canvas.openProjectMenu(
-			canvas.linkableSelection.map((block) => block.id),
-			anchor,
-			"selection",
-		);
-	}
-
 	function filesChosen(event: Event & { currentTarget: HTMLInputElement }) {
 		const files = [...(event.currentTarget.files ?? [])];
 		// Cleared so choosing the same file again fires `change`.
@@ -206,11 +184,21 @@
 	const plan = $derived(canvas.organizePlan);
 
 	// ── Where the bars along the bottom go ─────────────────────────────
-	/** The tools stay put in the bottom-left corner; the selection bar sits beside them or, where there is no room, above them. Neither moves the other. */
+	/**
+	 * The tools hold the bottom-left corner and the zoom the bottom-right one; the selection bar is centred between
+	 * them or, where the three do not fit in a row, centred above them. Neither moves the other.
+	 */
 	let toolbarWidth = $state(0);
 	let toolbarHeight = $state(0);
+	let zoomWidth = $state(0);
+	let zoomHeight = $state(0);
 	let barWidth = $state(0);
-	const lifted = $derived(width > 0 && toolbarWidth + barWidth + 12 + 28 > width);
+	/** Where the tools take the whole edge (a phone), zoom goes above them. */
+	const zoomLifted = $derived(width > 0 && toolbarWidth + zoomWidth + 12 + 28 > width);
+	const zoomBottom = $derived(zoomLifted ? 14 + toolbarHeight + 8 : 14);
+	/** Centred, the bar needs the wider of its two neighbours free on both sides. */
+	const lifted = $derived(width > 0 && barWidth + 2 * (Math.max(toolbarWidth, zoomWidth) + 14 + 12) > width);
+	const barBottom = $derived(!lifted ? 14 : zoomLifted ? zoomBottom + zoomHeight + 8 : 14 + toolbarHeight + 8);
 
 	/** The canvas menu hangs from an invisible point where the right-click was. */
 	let menuPoint = $state<HTMLElement | null>(null);
@@ -279,7 +267,6 @@
 <div
 	bind:this={root}
 	use:canvasGestures={canvas}
-	bind:clientWidth={outerWidth}
 	role="application"
 	aria-label="Workspace canvas"
 	tabindex="-1"
@@ -287,11 +274,11 @@
 	data-sync={canvas.sync}
 	data-mode={canvas.mode}
 	data-canvas-offline={offline ? "" : undefined}
-	data-expanded={canvas.expanded ? (split ? "pane" : "full") : undefined}
+	data-expanded={canvas.expanded ? (overlay ? "overlay" : "full") : undefined}
 	class="relative flex h-full w-full overflow-hidden bg-bg text-fg outline-none"
 >
-	<!-- The canvas itself. With a block expanded on a wide screen it shares the width with the pane beside it, and stays usable. -->
-	<div class="relative h-full min-w-0 flex-1 overflow-hidden" bind:clientWidth={width} bind:clientHeight={height} data-canvas-area>
+	<!-- The canvas itself. An opened block lies over it; the canvas keeps its width. -->
+	<div bind:this={area} class="relative h-full min-w-0 flex-1 overflow-hidden" bind:clientWidth={width} bind:clientHeight={height} data-canvas-area>
 		<!-- `touch-action` stops at a scrolling element, and blocks have those inside: every descendant says it again, so a finger on a block's text drags the block instead of being taken by the browser. -->
 		<div
 			data-canvas-surface
@@ -334,19 +321,16 @@
 			<Marquee x={canvas.marquee.x} y={canvas.marquee.y} width={canvas.marquee.w} height={canvas.marquee.h} />
 		{/if}
 
-		<!-- `--edge-*`: room the workspace frame asks for at the top corners (its "show sidebar" buttons). Beside the pane the right corner is the pane's. -->
-		<div
-			bind:clientHeight={controlsHeight}
-			class={["pointer-events-none absolute left-[calc(14px+var(--edge-left,0px))] top-[14px] z-20 flex flex-wrap-reverse items-center justify-end gap-[8px]", canvas.expanded && split ? "right-[14px]" : "right-[calc(14px+var(--edge-right,0px))]"]}
-		>
+		<!-- `--edge-*`: room the workspace frame asks for at the top corners (its "show sidebar" buttons). The pointer mode is top left; what the canvas has to say about itself is top right. -->
+		<div bind:clientHeight={controlsHeight} class="pointer-events-none absolute left-[calc(14px+var(--edge-left,0px))] right-[calc(14px+var(--edge-right,0px))] top-[14px] z-20 flex flex-wrap items-center justify-between gap-[8px]">
+			<div bind:this={modeEl} class={["transition-opacity duration-100", modeYields ? "pointer-events-none opacity-0" : "pointer-events-auto"]} data-canvas-mode-switch={modeYields ? "yielding" : ""} inert={modeYields}>
+				<ModeSwitch mode={canvas.mode} onchange={(mode) => canvas.setMode(mode)} />
+			</div>
 			{#if status}
-				<!-- Beside the controls, not in the top-left corner where a block's action bar opens. -->
 				<div class="flex items-center gap-[7px] rounded-[8px] border border-line-soft bg-surface-3 px-[9px] py-[6px] font-mono text-[10.5px] text-fg-3" role="status" data-canvas-status={status.tone}>
 					{#if status.tone === "busy"}<Spinner size={9} />{/if}{status.text}
 				</div>
 			{/if}
-			<ZoomControl class="pointer-events-auto" zoom={canvas.viewport.zoom} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
-			<ModeSwitch class="pointer-events-auto" mode={canvas.mode} onchange={(mode) => canvas.setMode(mode)} />
 		</div>
 
 		{#if offline}
@@ -366,27 +350,27 @@
 		<div class="pointer-events-none absolute bottom-[14px] left-[14px] z-20 flex max-w-[calc(100%-28px)]" bind:clientWidth={toolbarWidth} bind:clientHeight={toolbarHeight} data-canvas-toolbar>
 			<CanvasToolbar {tools} ontool={tool} class="max-w-full overflow-x-auto" />
 		</div>
-		<!-- Only the workspace canvas has the bar here: a project's page brings its own (it starts projects from that canvas, and takes blocks into the workspace). -->
-		{#if !canvas.host.container}
-			<div
-				class="pointer-events-none absolute right-[14px] z-20 flex w-max max-w-[calc(100%-28px)] justify-end"
-				style="bottom:{lifted ? 14 + toolbarHeight + 8 : 14}px"
-				bind:clientWidth={barWidth}
-				data-canvas-selection-bar={lifted ? "above" : "beside"}
-			>
-				<SelectionBar
-					count={selected.length}
-					total={everything.length}
-					{summary}
-					disabled={canvas.readOnly}
-					groupable={canvas.groupableSelection.length}
-					{groupKeys}
-					ongroup={() => canvas.groupSelection()}
-					actions={selectionActions}
-					onaction={selectionAction}
-					oncreate={() => (selected.length ? canvas.host.createSpec(selected) : canvas.host.createSpec(everything, true))}
-					onstart={() => (selected.length ? canvas.host.createSpec(selected, false, "direct") : canvas.host.createSpec(everything, true, "direct"))}
-				/>
+		<!-- Zoom holds the bottom-right corner; where the tools take the whole edge (a phone) it goes above them. -->
+		<div class="pointer-events-none absolute right-[14px] z-20 flex" style="bottom:{zoomBottom}px" bind:clientWidth={zoomWidth} bind:clientHeight={zoomHeight} data-canvas-zoom>
+			<ZoomControl class="pointer-events-auto" zoom={canvas.viewport.zoom} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
+		</div>
+		<!-- The selection bar. Always centred: between the tools and zoom where there is room, floating above them where there is not. A project's page shows only its unsynced edits there. -->
+		{#if bar || !canvas.host.container}
+			<div class="pointer-events-none absolute inset-x-[14px] z-20 flex justify-center" style="bottom:{barBottom}px" data-canvas-selection-bar={lifted ? "above" : "beside"}>
+				<div class="flex w-max max-w-full flex-col items-center gap-[8px]" bind:clientWidth={barWidth}>
+					{#if bar}
+						{@render bar()}
+					{:else}
+						<SelectionBar
+							count={selected.length}
+							total={everything.length}
+							{summary}
+							disabled={canvas.readOnly}
+							oncreate={() => (selected.length ? canvas.host.createSpec(selected) : canvas.host.createSpec(everything, true))}
+							onstart={() => (selected.length ? canvas.host.createSpec(selected, false, "direct") : canvas.host.createSpec(everything, true, "direct"))}
+						/>
+					{/if}
+				</div>
 			</div>
 		{/if}
 
@@ -398,21 +382,10 @@
 	</div>
 
 	{#if canvas.expanded}
-		{#if split}
-			<!-- Beside the canvas, as the spec is beside a project's canvas: the handle between them resizes, and the width is remembered. -->
-			<!-- The frame's top-right corner button (show the chat) is over the pane now: its header keeps clear of it. -->
-			<div class="contents" data-expand-pane="pane" style="--expand-edge-right:var(--edge-right,0px)">
-				<ResizeHandle direction="horizontal" side="left" size={6} strong label="Resize the expanded block" ondragstart={() => (paneStart = paneWidth)} ondrag={(delta) => canvas.setExpandWidth(Math.min(paneMax, paneStart - delta))} />
-				<div class="relative h-full min-w-0 flex-none" style="width:{paneWidth}px">
-					<ExpandOverlay {canvas} variant="pane" />
-				</div>
-			</div>
-		{:else}
-			<!-- Too narrow for both: the block takes the whole canvas, with a clear way back. -->
-			<div class="contents" data-expand-pane="full" style="--expand-edge-left:var(--edge-left,0px);--expand-edge-right:var(--edge-right,0px)">
-				<ExpandOverlay {canvas} variant="full" />
-			</div>
-		{/if}
+		<!-- Over the canvas, not beside it: a panel on a scrim, or the whole canvas where that would be too narrow. The frame's corner buttons stay clear of it. -->
+		<div class="contents" data-expand-pane={overlay ? "overlay" : "full"} style="--expand-edge-left:var(--edge-left,0px);--expand-edge-right:var(--edge-right,0px)">
+			<ExpandOverlay {canvas} variant={overlay ? "overlay" : "full"} />
+		</div>
 	{/if}
 
 	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Upload files to the canvas" data-canvas-upload onchange={filesChosen} />
@@ -467,7 +440,7 @@
 {#if canvas.blockMenu}
 	{@const menuBlock = canvas.byId.get(canvas.blockMenu.blockId)}
 	{#if menuBlock}
-		<Menu anchor={canvas.blockMenu.anchor} placement="bottom-end" width={220} label="More block actions" onclose={() => (canvas.blockMenu = null)}>
+		<Menu anchor={canvas.blockMenu?.anchor ?? null} placement="bottom-end" width={220} label="More block actions" onclose={() => (canvas.blockMenu = null)}>
 			{#each canvas.actionsFor(menuBlock).filter((a) => a.overflow) as action, i (action.id)}
 				<!-- The destructive entry is set apart from the rest. -->
 				{#if action.tone === "danger" && i > 0}<MenuDivider />{/if}
@@ -581,9 +554,9 @@
 {/if}
 
 {#if menu}
-	<Menu anchor={menu.anchor} placement={menu.from === "selection" ? "top-end" : "bottom-start"} width={264} label="Projects" onclose={() => canvas.closeProjectMenu()}>
+	<Menu anchor={menu?.anchor ?? null} placement="bottom-start" width={264} label="Projects" onclose={() => canvas.closeProjectMenu()}>
 		{#if canvas.projects.length === 0}
-			<span class="px-[8px] py-[7px] text-[12px] leading-[1.45] text-fg-4" data-project-menu-empty>No project yet. “Create spec →” or “Start working →” starts one from the blocks you select.</span>
+			<span class="px-[8px] py-[7px] text-[12px] leading-[1.45] text-fg-4" data-project-menu-empty>No project yet. “Create spec →” or “Work →” starts one from the blocks you select.</span>
 		{:else}
 			{#if choices.link.length}
 				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">LINK {menuWhat.toUpperCase()} INTO</span>

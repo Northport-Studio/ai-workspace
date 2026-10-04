@@ -90,8 +90,3 @@ access and their role.
 Only workspace owners can change any of this; everyone else sees the list.
 The **Access** tab in **Workspace settings** shows who can open the
 workspace and leads to the same dialog.
-
-## Instance admins
-
-Running a Yard instance is a separate role, not tied to any organization.
-See [the admin panel](admin.md).

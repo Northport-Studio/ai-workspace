@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { page } from "$app/state";
-	import { MarketingNav } from "@yard/shared/ui";
 	import { docNav } from "#lib/docs/docs.ts";
 	import DocsSidebar from "#lib/docs/DocsSidebar.svelte";
-	import { NAV_LINKS } from "#lib/marketing/content.ts";
+	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
 
 	let { children } = $props();
@@ -14,12 +13,12 @@
 </script>
 
 <div class="min-h-screen bg-bg-deep text-fg">
+	<SiteHeader />
 	<div class="mx-auto box-content max-w-[1180px] px-[20px] min-[480px]:px-[28px]">
-		<header><MarketingNav links={NAV_LINKS} signInHref="/signin" startHref="/signup" /></header>
 		<div class="grid gap-[24px] pb-[72px] pt-[24px] md:grid-cols-[220px_minmax(0,1fr)] md:gap-[48px] md:pt-[48px]">
 			<!-- Wide screens: the list beside the page. Narrow ones: a disclosure above it, which works without scripts. -->
 			<aside class="hidden md:block">
-				<div class="sticky top-[24px] max-h-[calc(100vh-48px)] overflow-y-auto pb-[24px]">
+				<div class="sticky top-[92px] max-h-[calc(100vh-116px)] overflow-y-auto pb-[24px]">
 					<DocsSidebar {nav} {current} />
 				</div>
 			</aside>
@@ -78,13 +77,13 @@
 		font-size: 21px;
 		font-weight: 600;
 		letter-spacing: -0.01em;
-		scroll-margin-top: 24px;
+		scroll-margin-top: 92px;
 	}
 	.docs :global(.prose h3) {
 		margin: 26px 0 6px;
 		font-size: 16px;
 		font-weight: 600;
-		scroll-margin-top: 24px;
+		scroll-margin-top: 92px;
 	}
 	.docs :global(.prose p),
 	.docs :global(.prose li),

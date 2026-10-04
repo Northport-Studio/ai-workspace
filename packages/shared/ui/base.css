@@ -84,6 +84,15 @@
 		background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.05) 0 6px, transparent 6px 12px);
 	}
 
+	/* A striped ring (a pinned block's frame): the stripes fill the box and the mask keeps only its 3px border. */
+	.pinned-ring {
+		padding: 3px;
+		background: var(--pinned-stripes);
+		mask:
+			linear-gradient(black, black) content-box exclude,
+			linear-gradient(black, black);
+	}
+
 	/* Rich-text documents on paper: notes and spec */
 	/* A column with a gap, as the design's rows are: block margins add up instead of collapsing. */
 	.paper-doc {
@@ -190,6 +199,45 @@
 		border-top: 1px solid var(--color-paper-line);
 	}
 
+	/* Tables (GFM pipe tables): hairlines on paper, the header row filled. A wide one scrolls inside its own box. */
+	.paper-doc .tableWrapper {
+		overflow-x: auto;
+	}
+
+	.paper-doc table {
+		border-collapse: collapse;
+		table-layout: auto;
+		max-width: 100%;
+		margin: 0;
+		font-size: 0.95em;
+	}
+
+	.paper-doc :is(th, td) {
+		position: relative;
+		min-width: 3em;
+		padding: 5px 9px;
+		border: 1px solid var(--color-paper-line);
+		text-align: left;
+		vertical-align: top;
+		overflow-wrap: anywhere;
+	}
+
+	.paper-doc th {
+		background: var(--color-paper-fill);
+		color: var(--color-ink);
+		font-weight: 600;
+	}
+
+	/* Cells picked together (dragging across them) while writing. */
+	.paper-doc .selectedCell::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		background: var(--color-paper-accent);
+		opacity: 0.12;
+		pointer-events: none;
+	}
+
 	/* To-do lists (Tiptap task list markup) */
 	.paper-doc ul[data-type="taskList"] {
 		list-style: none;
@@ -248,6 +296,16 @@
 
 	.paper-doc.compact ul[data-type="taskList"] > li {
 		line-height: inherit;
+	}
+
+	.paper-doc.compact table {
+		font-size: 12px;
+		line-height: 1.45;
+	}
+
+	.paper-doc.compact :is(th, td) {
+		min-width: 2em;
+		padding: 3px 7px;
 	}
 
 	.paper-doc.compact h1,
