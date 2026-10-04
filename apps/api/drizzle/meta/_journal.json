@@ -169,6 +169,13 @@
       "when": 1791118580116,
       "tag": "0023_steady_the_enforcers",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1791122337990,
+      "tag": "0024_great_the_twelve",
+      "breakpoints": true
     }
   ]
 }

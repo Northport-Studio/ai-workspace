@@ -78,6 +78,11 @@ export class SecurityState {
 		return auth.user?.emailVerified ?? false;
 	}
 
+	/** A passkey or an authenticator app is set up, so sign-in has a second step that email can back up. */
+	get hasSecondStep(): boolean {
+		return this.totpOn || (auth.user?.twoFactor?.passkeys ?? 0) > 0;
+	}
+
 	/** The method sign-in starts with, or null when there is no second step. */
 	get preferred(): PrimaryFactor | null {
 		return auth.user?.twoFactor?.preferred ?? null;
@@ -90,7 +95,8 @@ export class SecurityState {
 		const on: PrimaryFactor[] = [];
 		if (factors.totp) on.push("totp");
 		if (factors.passkeys > 0) on.push("passkey");
-		if (factors.email) on.push("email");
+		// Email backs up a passkey or the app; it is not a choice on its own.
+		if (factors.email && on.length) on.push("email");
 		return on.map((value) => ({ value, label: FACTOR_LABELS[value] }));
 	}
 
