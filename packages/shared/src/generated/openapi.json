@@ -3161,6 +3161,9 @@
 				"properties": {
 					"container": {
 						"type": "string"
+					},
+					"new": {
+						"type": "boolean"
 					}
 				}
 			},

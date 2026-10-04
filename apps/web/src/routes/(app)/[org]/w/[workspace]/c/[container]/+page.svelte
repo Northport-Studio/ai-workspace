@@ -292,7 +292,7 @@
 			deletions={container.deletions}
 			worktrees={container.repos.map((repo) => (repo.worktreeRemoved ? `${repo.slug} · checkout removed (done)` : repo.mode === "worktree" ? `${repo.slug} @ ${repo.branch}` : `${repo.slug} · read-only`))}
 			onback={() => goto(base)}
-			onterminal={() => session.openTerminal(container.slug)}
+			onterminal={() => session.openTerminal()}
 			ontitle={canEdit ? rename : undefined}
 			tabs={tabSwitch}
 			actions={toolbarActions}

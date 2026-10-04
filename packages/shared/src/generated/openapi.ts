@@ -23400,6 +23400,7 @@ export interface components {
         };
         CreateTerminalBody: {
             container?: string;
+            new?: boolean;
         };
         OrgGithub: {
             configured: boolean;
