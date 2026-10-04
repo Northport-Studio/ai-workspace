@@ -4,7 +4,7 @@ slug: features/notes
 description: Write notes made of blocks, attach images, files and links, and move pieces between notes and the canvas.
 section: Features
 order: 2
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -38,6 +38,11 @@ away.
 Select some text and a small toolbar appears with **Bold**, **Italic**,
 **Code** and **Link** (type or paste the address, then **Add**). On a link,
 the same button says **Unlink**.
+
+Typing or pasting a full address that starts with `https://`, `http://` or
+`mailto:` makes a link on its own. A bare name such as `spec.md` or
+`example.com` stays plain text, the same way the note's Markdown file reads
+it. A link you removed with **Unlink** stays removed as you type on.
 
 ## The slash menu
 

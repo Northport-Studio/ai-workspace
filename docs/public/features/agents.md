@@ -4,7 +4,7 @@ slug: features/agents
 description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
 section: Features
 order: 7
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/routes/(app)/*/settings/models/**
@@ -85,7 +85,10 @@ There are two kinds of agent:
 - A **project agent** belongs to one project and works in that project's
   container. It writes the spec, then changes code in the project's
   worktrees and commits it. It never pushes or opens pull requests: people
-  do that from Yard after reviewing the work.
+  do that from Yard after reviewing the work. It can read from GitHub
+  (`git fetch`, `gh pr view`) to bring in the base branch, which is how
+  **Resolve with the agent** fixes a pull request that conflicts. See
+  [repositories and git](repositories-and-git.md).
 
 Agents can take screenshots of what they build with a headless browser;
 pictures they save land on the canvas.
