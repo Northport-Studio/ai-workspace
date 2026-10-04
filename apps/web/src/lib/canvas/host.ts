@@ -101,6 +101,11 @@ export interface CanvasHost {
 	 * resolves once it is checked out, to the branch that is. New projects start from it. Rejects with a readable message.
 	 */
 	setBranch?(repoId: string, branch: string): Promise<{ branch: string }>;
+	/**
+	 * Marks a mounted repository read-only in the workspace (a reference: no worktree, no writes, no pushes), or allows
+	 * edits again (`PUT …/repos/{id}/read-only`). Rejects with a readable message. Absent: not offered.
+	 */
+	setRepoReadOnly?(repoId: string, readOnly: boolean): Promise<void>;
 	/** The selection changed (the chat uses it as context). */
 	selectionChanged(blocks: Block[]): void;
 	/**

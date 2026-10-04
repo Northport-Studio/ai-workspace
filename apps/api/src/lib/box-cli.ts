@@ -76,6 +76,8 @@ export class BoxCli {
 				const row = await projectOf(request.project);
 				const [mounted] = await db.select({ id: repo.id }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(repo.slug, request.repo)));
 				if (!mounted) throw new RequestError(404, "repo_not_found", `No repository ${request.repo} is mounted in this workspace (yard repo list shows them; a person adds new ones in Yard).`);
+				// Said straight away, not after the answer timeout: a read-only repository gets no worktree.
+				if (!request.readonly) await this.deps.repos.refuseReadOnly(ws.id, { repoId: mounted.id });
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
 				const work = containers.attachRepos(row, me!, [{ repoId: mounted.id, mode: request.readonly ? "readonly" : "worktree" }]).then(async (next) => {
 					const dto = await containers.toDto(next);

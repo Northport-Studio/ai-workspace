@@ -43,4 +43,6 @@ export const covers = [
 	"UserBadge",
 	"WorkspaceCard",
 	"FilePeek",
+	"GithubPill",
+	"GithubPeek",
 ];

@@ -334,7 +334,7 @@ with `--tls off` (behind an https proxy) or `--tls manual`. Not yet:
 `dns01` / `http01`, the Traefik proxy (it comes with app containers),
 `yard hoster service`, and an approval queue for a hoster on a new machine
 (today it is refused until an admin presses Reset device). Items 2–7 are
-steps 144–149 in [todo.md](todo.md).
+"Hosters, the rest" in the [roadmap](roadmap.md).
 
 Item 2 and the database part of item 5 are built: the runner packs a
 worktree's current state (`container.sourceArchive`), the hoster runs

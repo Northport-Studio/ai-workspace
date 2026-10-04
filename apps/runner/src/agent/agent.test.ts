@@ -18,7 +18,7 @@ let home: string;
 function openStream<E>(name: "agent.turn" | "agent.login", params: unknown) {
 	const chunks: E[] = [];
 	const dataListeners: ((chunk: unknown) => void)[] = [];
-	const endListeners: (() => void)[] = [];
+	const endListeners: ((info: { dropped: boolean }) => void)[] = [];
 	let ended: number | null = null;
 	const ctx: StreamContext = {
 		sid: "s",
@@ -32,7 +32,10 @@ function openStream<E>(name: "agent.turn" | "agent.login", params: unknown) {
 		chunks,
 		opened,
 		send: (chunk: unknown) => dataListeners.forEach((l) => l(chunk)),
-		drop: () => endListeners.forEach((l) => l()),
+		/** The link went away under the stream. */
+		drop: () => endListeners.forEach((l) => l({ dropped: true })),
+		/** The API ended the stream itself. */
+		close: () => endListeners.forEach((l) => l({ dropped: false })),
 		get ended() {
 			return ended;
 		},
@@ -99,15 +102,15 @@ describe("agent turns", () => {
 		expect(text(queued.chunks)).toBe("after");
 	});
 
-	test("a queued turn can be cancelled without ever starting, and a dropped link stops a running turn", async () => {
+	test("a queued turn can be cancelled without ever starting, and a stream the API closes stops a running turn", async () => {
 		const long = turn({ prompt: "@@sleep 20000" });
 		await until(() => long.chunks.some((e) => e.type === "started"), 5000);
 		const waiting = turn({ prompt: "@@say hi" });
 		await until(() => waiting.chunks.some((e) => e.type === "queued"), 5000);
 		waiting.send({ type: "cancel" });
 		expect(waiting.chunks.at(-1)).toMatchObject({ type: "done", code: 130, cancelled: true });
-		long.drop();
-		await until(() => long.chunks.some((e) => e.type === "done"), 6000, "stopped on link drop");
+		long.close();
+		await until(() => long.chunks.some((e) => e.type === "done"), 6000, "stopped when the stream closed");
 	});
 
 	test("a queued turn starts over the limit when asked to; a higher limit starts the ones that wait", async () => {

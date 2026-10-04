@@ -38,6 +38,12 @@ export const workspace = pgTable(
 		historyRemote: text("history_remote"),
 		/** The hoster this workspace's apps run on; null: the org's, else an official one (docs/hoster.md). */
 		appsHosterId: text("apps_hoster_id").references(() => hoster.id, { onDelete: "set null" }),
+		/** A small picture for the workspace (`data:image/…;base64,…`, at most 128 KB); null shows its initials. */
+		logo: text("logo"),
+		/** Where the logo came from: a repository's owner on GitHub, an upload, or a file of the workspace. */
+		logoSource: text("logo_source", { enum: ["github", "upload", "file"] }),
+		/** The repository (`owner/name`) or workspace path it came from. */
+		logoRef: text("logo_ref"),
 		/** Reported by the runner, for workspace cards. */
 		blockCount: integer("block_count").notNull().default(0),
 		head: text("head"),

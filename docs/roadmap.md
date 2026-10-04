@@ -1,123 +1,153 @@
 # Roadmap
 
-The build is tracked step by step in [todo.md](todo.md). This page is the
-shape of it and what comes after.
+What is left to build and to prove, in one place. Finished work is not
+listed: it is in the git history and in the docs. When a change finishes
+something here, take it out in the same change; when it finds something
+new, add it.
 
-## Build phases
+## Open work
 
-1. **Foundations** — monorepo, design intake, contracts, API/web/runner skeletons, CI.
-2. **Design system** — tokens, stateless components, `/design-system`, screenshot capture.
-3. **Accounts** — email + password, orgs, roles, invites, home and auth pages, org setup wizard.
-4. **Runner core** — enrolment and link, POSIX users, boxes, files, git, terminals, bucket sync.
-5. **Workspaces and canvas** — provisioning, realtime hub, Yjs documents, canvas, blocks, uploads, history, sharing, read-only mode.
-6. **GitHub and code** — GitHub App, per-user connections, repo import, explorer and highlights, Files and Git tabs.
-7. **Agents** — CLI sign-in, agent adapters, chat, projects, spec draft, Start working, Done flow.
-8. **Display and GPU** — virtual display, screenshots, GPU passthrough.
-9. **Hardening** — full-stack e2e, design parity sweep, security pass, retention, docs.
-10. **Runners everywhere** — compiled runner per platform, one-line and compose installs, self-update, Docker or direct mode, moving a workspace between runners.
-11. **The canvas as a workplace** — block editor for notes and specs, references, groups, files beside the canvas, projects that close and reopen.
+### Built, with a manual check still open
 
-## After the build
+Each has its check, with the command to run, under "Needs a manual check"
+below (the number in brackets is how those checks refer to it).
 
-Each item says where it stands. "Verify elsewhere" means the code and its
-tests are in the repository, and the last step — the one that needs a real
-account, a real machine or root — could not be done in the development
-environment. Those checks are written out under "Needs a manual check" in
-[todo.md](todo.md).
+- **Box driver abstraction, Docker driver and the box image** (29)
+- **Object storage: presigning, org bucket config, uploads and runner sync** (33)
+- **Package the runner for servers and desktops** (34)
+- **Read-only mode when the runner is offline** (46)
+- **GitHub App (config, install, webhook, installation tokens)** (47)
+- **Per-user GitHub connections** (48)
+- **Agent credential vault and the CLI login flow** (54)
+- **GPU passthrough and the desktop runner profile** (66)
+- **Compiled runner for macOS, Linux and Windows, served by the API with a one-line installer** (74)
+- **Install modes: Docker (default, one container per workspace, home at `/home/yws-…` inside it) or direct on the machine (confirmed, not containerized; one POSIX user per workspace as root on Linux)** (79)
+- **The runner as a compose file (`/runner-compose.yml`, `deploy/runner-compose.yml`) configured by `RUNNER_TOKEN` and `RUNNER_API_URL`** (80)
+- **Email delivery through SMTP or Resend (`EMAIL_TRANSPORT`), never failing the request that caused the mail** (94)
+- **Agent accounts by API key: a key instead of a CLI sign-in, sealed like one, handed to the CLI for the turn only** (95)
+- **Limits and usage: CPU and memory ceilings per workspace (`--cpus`, `--memory` with swap capped, applied at a container's next start), live usage from `docker stats`, disk per part of the home,…** (101)
+- **Block action bar with icons and a menu** (116)
+- **Copy and paste blocks** (117)
+- **A smaller toolbar: "Add ▾" opens a menu (Note, Link, Repository, Group; `data-tool='add'`, the repository picker hangs from it) and Upload sits beside it, then Organize, Undo and Redo; the…** (119)
+- **Select and Hand in the top controls have their own icons (`pointer`, `hand` in `packages/shared/ui/icons.ts`) before their labels; V and H stay, and are in the tooltips** (120)
+- **Docs at `/docs` in the web app, rendered at build time from Markdown in `docs/public/` (format in `docs/public/README.md`): `apps/web/src/lib/docs/docs.ts` reads every page (`import.meta.glob` as…** (131)
+- **Storage buckets** (132)
+- **Email through Postmark** (133)
+- **API keys** (134)
+- **Runner device pinning** (135)
+- **Direct runner domains: terminals and file downloads** (136)
+- **Admin panel** (137)
+- **A Feedback button: an icon in the workspace header and the organization's phone header, a "Feedback" row above the account in the organization's sidebar…** (138)
+- **The `yard` CLI beyond runners (`apps/runner/src/cli/`; `cli.ts` stays the entry point and dispatches to it): `yard login [--api] [--scopes] [--no-browser]` (the device code from step 134: prints…** (139)
+- **Hosters, first slice (hoster.md, Order of work 1)** (140)
+- **Comments** (141)
+- **Scale-out API, first part** (142)
+- **Legal pages from Markdown** (143)
 
-### Done
+### Planned
 
-- **Email delivery** — `EMAIL_TRANSPORT=smtp` or `resend` behind the one
-  `Mailer`; a failed delivery is logged with its text and never fails the
-  sign-up or invite. *Verify elsewhere: send through a real SMTP server and
-  a real Resend account.*
-- **Email through Postmark** — `EMAIL_TRANSPORT=postmark` posts to
-  Postmark's email API on a transactional stream (`POSTMARK_MESSAGE_STREAM`,
-  default `outbound`) with open and link tracking off, tags each message
-  with its kind, records a refusal on the outbox entry and retries a 5xx or
-  a timeout once. *Verify elsewhere: a real Postmark server token.* Later:
-  HTML bodies for every transport, and a bounce webhook that marks an
-  address so invites to it say it bounced.
-- **API keys** — personal and organization keys (`yard_pk_…`,
-  `yard_ok_…`) with scopes, a deny-list no key passes, rotation with a grace
-  period, Account and Settings → API keys, and the device-code sign-in the
-  `yard` CLI will use (`/cli/login`). Where the CLI keeps its key is
-  decision 17. *Verify elsewhere: the pages in a browser.* Still open: a
-  short-lived token injected into terminals so agents and skills can call
-  the API.
-- **Runner device pinning** — a runner proves its device key and machine
-  on every connection; another machine is held, without work, until an admin
-  approves or rejects it on the Runners page; Reset device pins the next one
-  on trust. See runner.md → "The runner's machine". *Verify elsewhere:
-  machine ids on macOS and Windows, and a compose runner recreated.*
-- **Direct runner domains (first part)** — a pinned runner can answer
-  browsers on its own https address; terminals and file downloads go
-  straight to it with API-signed one-use tickets, and fall back to the relay
-  when it does not answer. See runner.md → "A runner's own address".
-  *Verify elsewhere: a real domain, certificate and proxy, in real
-  browsers.* Next: uploads, screenshots and the live view direct; built-in
-  ACME.
-- **Admin panel** — `/admin`, claimed by the first admin with a code
-  printed to the API's console (or `IGNORE_INITIAL_ADMIN` on a local
-  instance): Overview, Organizations, People (make admin, disable, sign
-  out), Runners (official registration, device decisions), AI usage
-  (recorded per turn), Feedback with a status, Email (recent sends, a test
-  mail), Audit log, System. Counts and metadata only. See deploy.md → The
-  first admin. *Verify elsewhere: the pages in a browser.* The hoster fleet
-  panel comes with hosters.
-- **Storage buckets** — a registry of the host's and each organization's
-  buckets, workspaces pinned to the one they were made in, existing ones
-  pinned at boot, and moving a workspace by copy, catch-up and switch. See
-  deploy.md → Several buckets. *Verify elsewhere: real R2, S3 and GCS
-  buckets.* Open: deleting the old copy after a move (kept for now),
-  choosing the bucket nearest the runner, and whether objects should be
-  copied by the runner instead of through the API.
-- **A feedback button** — in the organization's header (and sidebar) and
-  the workspace header: Idea, Problem or Other, a title and details, sent
-  with the page (no query string), the org and workspace when the sender
-  belongs to them, the app version and the window size; admins read it on
-  `/admin/feedback` and mark it seen or done. Open: the request was cut off
-  after "allows me to" — attaching a screenshot and seeing one's own
-  feedback and its status are the likely next asks.
-- **`yard login`, `yard org`, `yard workspace`** — the CLI signs in with a
-  device code confirmed in the browser and keeps a personal API key in the
-  system keychain (or a 0600 file); then list workspaces, open a shell in
-  one, and pull and push files. See runner.md → Working with workspaces from
-  a terminal. *Verify elsewhere: real keychains and a real terminal.*
-- **Comments** — threads on canvas blocks and on passages of a project's
-  spec, live for everyone in the workspace, with `@` mentions and answers
-  notified. Next: passages of notes, and margin markers that follow the
-  text.
-- **Agent accounts by API key** — a person can add an Anthropic, OpenAI or
-  Cursor key instead of signing a CLI in; it is sealed like a sign-in and
-  reaches the CLI through its environment for one turn. Per person for now.
-  *Verify elsewhere: one turn with a real key for each provider.*
-- **Legal pages from Markdown** — the Terms of Service and the Privacy
-  Policy live in `docs/legal/` with front matter (title, effective date,
-  version, summary) and are rendered into the same static pages at build
-  time; any further document there gets `/legal/<slug>`. *Verify elsewhere:
-  screenshots and the web image (no browser or Docker in the development
-  environment).*
-- **Docs in the app** — `/docs` rendered at build time from
-  `docs/public/**.md`: what Yard is, getting started, installing the CLI and
-  a runner, a page per feature, hotkeys, the CLI reference, the API
-  reference generated from the OpenAPI document (`/docs/api`), tutorials
-  with live demos on sample data, example uses and prompts, and tips. Pages
-  carry `updated` and `covers` front matter; `bun run check:docs` warns when
-  a page is older than the code it covers, and AGENTS.md asks agents to keep
-  them current. *Verify elsewhere: screenshots, the demos in a browser and
-  the web image (no browser or Docker in the development environment).*
-- **Link previews** — title, description and image for link blocks, fetched
-  inside the workspace's box (`link.preview`), so the request has the box's
-  network position and no more.
+### Handling blocks on the canvas
 
-### Next: delivery, keys, admin and the fleet
+- **(118)** Where a dropped file lives. A file block shows its path (under the name, and in the action bar's tooltip). A file dragged from a repository's clone or a project's worktree becomes an extracted-file block linked to that repository, branch and path (as "Extract these lines" makes, with the whole file), not a plain workspace file. Part done: file and image blocks carry their path (the caption's tooltip, and a line under the name when the preview is off); the drag from a clone is still to do
+
+### Other ways to look at a workspace
+
+- **(121)** A list view beside the canvas. An appearance setting (Account, per person, and per workspace to override) picks the main view: Canvas or Lists. Both exist at the same time and show the same document: the list view groups blocks by kind and by group (repositories, files and assets, notes, links, projects), each section filterable and collapsible; selecting items there is the same selection as on the canvas, and the chat, Create spec and Link to project work on it. Lists is the default under 900 px; the canvas stays one tap away
+- **(122)** Groups as canvases of their own. A group on the workspace canvas shows its blocks as a small canvas (fit to its content) that can be panned and zoomed inside the frame; blocks can be dragged into and out of it from the main canvas. Opening it shows the group's canvas full size with a big centred header naming it ("Group · UI rules") and a way back; adding blocks happens there, not in the small view. The same for org contexts (step 130)
+- **(123)** A hub at the centre of the canvas. A fixed card at 0,0 that cannot be selected, moved or deleted: the workspace's name, its projects and their stages, hosted apps, the runner's health and quick actions (Create spec, Add, Invite) and short guides for a new workspace. Lists open as menus, popovers or dialogs, never as blocks on the canvas. Organize leaves room around it
+- **(124)** Leaving a full-screen view. The Files, Git and file views, and the expanded block, get a back button in their own header ("← Canvas") that returns to the canvas of the workspace or project they belong to. The header's "← Workspace" in a project goes, or becomes explicit ("Leave project"), so going back to a canvas never closes a project by surprise
+- **(125)** The project view without the split. The project's canvas fills the page with a card in its top right: title, stage, criteria met, the agent's latest step and status, branches and pull requests, and "Open spec" (the spec as a panel or full page). The card updates live and collapses to a chip on a phone
+- **(126)** One health indicator and an action history in the footer. "API … ms · runner … ms" becomes one dot with a word (Healthy / Slow / Runner offline) that opens a popover: round trips to the API and the runner, the runner's name, version and last seen, the socket's state and reconnects, storage sync. Next to it, "History" opens the canvas's undo and redo steps as a list (who, what, when; your steps and others' marked), where a step can be undone, or the canvas taken back to it, as one new step. The history is kept per canvas for the session, and from the workspace history commits beyond that
+
+### Agents that share a workspace
+
+- **(127)** Another account when one cannot go on. Already in step 110: an expired account in use falls back to another signed-in account of the same agent, and "Sign in again" signs the same account in again. Still to do: when the chat's own account is signed out or out of usage, the chat says so and offers (like writing into someone else's chat) "Continue with Claude 2": a new turn under the other account that re-reads the chat as text and loses the agent's own context; for usage limits also "Wait": the message is queued and sent when the limit resets (the reset time from the provider's error when it says one). Verify on the deployed API that an expired "Claude" with a signed-in "Claude 2" sends through "Claude 2"
+- **(128)** Merge projects into a new one. Select two or more projects (sidebar or canvas) and "Merge into a new project…": a new project whose worktrees start from merges of their branches per repository (git merge in the box; clean merges done, conflicts left for the agent and the conflict review of step 115), whose canvas and files are the union of theirs (same-named files merged or both kept), with a chat seeded from their specs and chats as text, so its agent can finish the merge and write one spec
+- **(129)** Agents that take turns instead of overwriting. Writes from agents in the same workspace go through a per-file queue on the runner: an agent's edit is a change against the version it read; changes that do not overlap are applied in order, an overlapping one is merged (step 115) or, when it cannot be, the agent is told and waits on that file (its turn pauses with "waiting for a conflict in X") until the conflict is settled, then re-reads and continues. Locks are per file and short; the canvas stays a CRDT. Sized for 2–3 agents on one file at a time, with a fair order and a timeout so none waits forever
+
+### Contexts the whole organization shares
+
+- **(130)** Org contexts. An org-wide context ("Branding") is a canvas of blocks and files stored with the organization (in the org's bucket, a copy on each runner that uses it). It can be added to any workspace's canvas, where it shows as a nested canvas (step 122). Dragging a block or file into it in one workspace adds it for every workspace that has it, also on other runners; removing works the same. Updates may lag by seconds (the API relays changes, each runner applies them to its copy), edits to the same file are merged as in step 115, and a workspace whose runner is offline catches up when it is back. Org settings list the contexts, who may edit them and where they are used
+
+### Hosters, the rest
+
+- **(144)** Hosters 2, the rest: `dns01` and `http01` TLS; `yard hoster service`; an approval queue for a hoster on a new machine (as runners have); sources without a bucket. Built: app config in three layers (org default, workspace, project) with promote, env layers with sealed secrets, `hosted_instance`, the hoster link's RPC (protocol 2), source tarballs from the runner (runner 0.10.0), the `service`, `static` and `dockerfile` kinds in Docker behind Traefik with forward-auth, logs, preflight, the Apps tab, workspace and org settings, `/open-app`, and `yard app …` in boxes
+- **(145)** Hosters 3: sockets, dev servers with file sync, Expo, raw TCP/UDP ports
+- **(146)** Hosters 4: sleeping and waking, org caps, disk care
+- **(147)** Hosters 5, the rest: `compose` apps, MongoDB and SQLite. Built: `database` apps (Postgres, MySQL, Redis) with a named volume, credentials sealed once (`hosted_db_credential`), bound by `databases`, reset with or without data, and a read-only data browser
+- **(148)** Hosters 6: app settings drafted by an agent for several repositories at once, with prompt templates
+- **(149)** Hosters 7: branch environments
+
+## From the product owner, 2026-10-04
+
+Asked for in one list; not built yet unless said. Bugs from the same list
+(lost workspaces after restarts, 502 on fetch, `[[code:…]]` outside Yard)
+and workspace logos and read-only repositories were done in that round.
+
+- **The project view as an overlay** — no split of canvas and spec: the
+  project opens as a larger overlay that can be closed. Overlaps "The
+  project view without the split" (125) above.
+- **Ordered lists in note previews** — `1.` `2.` `3.` lists show as bullets
+  in a note's preview on the canvas (each list item is its own block).
+- **Folder previews in chat** — the file chips and hover cards of the chat
+  also for folders: a list of the folder's files, each of which can be
+  previewed.
+- **Soft snapping on the canvas** — blocks snap to each other's edges and
+  centres while moving and resizing, with the alignment lines drawn.
+- **More custom blocks, on the roadmap first** — the roadmap block (parsed
+  from an extracted file, refreshed by an agent) and Jira blocks; see
+  "Ideas: the canvas for the whole team".
+- **Pinned blocks look pinned** — a striped primary border, as if always
+  selected.
+- **Canvas controls rearranged** — Select / Hand top left, zoom bottom
+  right, "Create spec" and "Work" (renamed from "Start working") always
+  centred at the bottom; pin and "Link to project" leave that bar.
+- **Models per stage** — as Eye of Horus does: one model for writing the
+  spec (Claude Opus, say) and another for the work (an OpenAI model),
+  per workspace and per project.
+- **Split into projects** — the "Work" / "Create spec" button becomes a
+  split button (a secondary arrow with its own hover) whose menu has
+  "Split into projects": the workspace agent reads the context and creates
+  several projects, each with the context it needs. The split button goes
+  into the design system.
+- **A project from context alone** — the Create spec text is required only
+  when nothing is selected or on the canvas; otherwise the context is
+  enough, and the agent asks when it is not.
+- **Full Markdown in notes** — tables and the other Markdown forms the note
+  editor does not take yet.
+- **The PATH line on every install** — the Unix installer already prints
+  the `export PATH=…` line when the folder is not on `PATH`; check the
+  Windows installer and `yard update` do the same.
+- **No admin panel in the public docs** — remove the instance-admin parts
+  (`/docs/api` "Instance admins", the admin key scope) from what users read.
+- **A homepage header that stays** — `MarketingNav` is `sticky`; find what
+  stops it staying at the top of the homepage (a scrolling parent) and fix
+  it.
+- **Send without pinned context** — a toggle in the composer that leaves
+  pinned blocks out of the next message only (for an isolated question),
+  reset after sending.
+- **Context in sent messages** — instead of "context: a.png, owner/repo"
+  above the message: the media as a horizontal strip, and a context chip
+  with a hover card listing everything that was sent.
+- **One health status in the canvas footer** — replaces "API … ms ·
+  runner … ms": one indicator whose card has tabs (runner, latencies,
+  more). Same as "One health indicator…" (126).
+- **Live cursors** — every session's cursor on the canvas while it moves
+  and for a moment after, as the homepage shows, also two sessions of the
+  same person.
+- **Dragging seen by others** — while a block is dragged, others see it
+  dimmed and locked (read-only, "being moved") and a ghost where it goes;
+  Esc cancels the drag.
+- **No page zoom in the app** — pinch and browser zoom must not scale the
+  app's chrome (the canvas has its own zoom).
+
+## Next: delivery, keys, admin and the fleet
 
 Asked for by the product owner on 2026-10-03. Each entry says what it is,
 why, a design sketch, what it needs first, and what is still open. Ideas
 taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
 
-#### Hosters, separate from runners
+### Hosters, separate from runners
 
 Runners are the workspace environment; hosters run builds and preview
 environments, under a wildcard domain (`yard.domain.com` points at the
@@ -128,10 +158,10 @@ AI-drafted settings and branch environments are steps 144–149. The full plan
 is in [hoster.md](hoster.md). Needs a machine with a public IP and a
 wildcard domain to prove.
 
-### Next: the workspace, reworked
+## Next: the workspace, reworked
 
-From the product owner's list of 2026-10-03. Each entry is a planned step in
-[todo.md](todo.md) (Phases 36–40), which says what to build; here is why and
+From the product owner's list of 2026-10-03. Each entry is a planned item under
+"Planned" above (steps 116–130), which says what to build; here is why and
 what is still open.
 
 - **Block handling (116–120)** — *built: icons and the "…" menu, the
@@ -203,7 +233,7 @@ what is still open.
   set up; without a bucket, the runner of the first workspace that uses it),
   and who may edit one.
 
-### Next: in the product
+## Next: in the product
 
 - **Organization-wide agent keys** — the same key account, owned by the
   organization and used by members who have none of their own (needs a
@@ -212,6 +242,9 @@ what is still open.
   prompt carries the conversation). Keeping the CLI's session files per
   chat and account would give agents their full tool history back.
 - **Spec review** — approve or reject each AI change to the spec.
+- **"Reconnecting to the runner" on a running turn** — a turn whose link
+  dropped keeps running and is picked up again when the runner is back, but
+  meanwhile the chat shows it working with no progress.
 - **Chat** — renaming chats and reopening closed ones (chats per person, with tabs, are step 114; dictation, `/` commands and `@` files are step 168; several chats of one's own, closing and clearing are step 175).
 - **A closed project's own chat and files, read-only** — today a closed
   project shows a closed state with Reopen; its chat and files are reachable
@@ -244,10 +277,9 @@ what is still open.
   Agents can already say an integration is missing and offer to suggest
   it. See "Ideas: the canvas for the whole team" for Jira, Drive and Figma.
 
-### Ideas: the canvas for the whole team
+## Ideas: the canvas for the whole team
 
-Ideas from the product owner on 2026-10-03, not yet planned in
-[todo.md](todo.md). They follow from treating a workspace as the team's
+Ideas from the product owner on 2026-10-03, not yet planned in detail. They follow from treating a workspace as the team's
 board (engineering, design, leads) and not only as a place to start agents.
 
 - **More block types** — a kanban board, a backlog of tasks, and similar
@@ -304,7 +336,7 @@ board (engineering, design, leads) and not only as a place to start agents.
   allowlist per repository, or files someone has explicitly extracted
   onto the canvas), and how this combines with workspace sharing.
 
-### Left open after checking against Eye of Horus
+## Left open after checking against Eye of Horus
 
 - Sessions a person can list and revoke (keys survive a password change
   today; an admin's "sign out everywhere" does revoke them).
@@ -317,7 +349,7 @@ board (engineering, design, leads) and not only as a place to start agents.
   presigned PUT needs its length); files deleted during a move are not
   deleted in the new bucket.
 
-### Later: worth taking from Eye of Horus
+## Later: worth taking from Eye of Horus
 
 Smaller things Eye of Horus has that Yard lacks, each described in
 [eye-of-horus.md](eye-of-horus.md): an audit log with redacted payloads;
@@ -327,7 +359,7 @@ worker; AI spending budgets per org with a soft warning and a hard stop; a
 password breach check (k-anonymity, fails open); in-app changelog; and
 skill packs installed per user, org or instance.
 
-### Needs another environment to build or prove
+## Needs another environment to build or prove
 
 These cannot be finished from a machine without root, Docker or the outside
 service; they are listed so they are picked up where those exist.
@@ -357,10 +389,282 @@ service; they are listed so they are picked up where those exist.
   uploads into tables. Needs a multi-instance deployment with a real
   Postgres to prove.
 
-### Still to verify from earlier phases
+## Still to verify from earlier phases
 
 Docker driver and box image, host POSIX mode, a real bucket, a real GitHub
 App, real agent CLIs end to end, GPU and the virtual display, the compose
 install, direct mode as root, self-update through a service manager, and the
-terminal resize fix on macOS: all under "Needs a manual check" in
-[todo.md](todo.md), each with the command to run.
+terminal resize fix on macOS: all under "Needs a manual check" below,
+each with the command to run.
+
+## Needs a manual check
+
+### Round of 2026-10-04 — runner data safety, links, logos
+
+- **One data directory, one runner.** On a Linux server with two runners:
+  start the second with the first one's `RUNNER_DATA_DIR`; it logs
+  `data_dir_owned_by_other_runner` and exits with code 78, and the first
+  one's workspaces stay. `yard runner adopt-data-dir --yes` (with the first
+  stopped) lets the second claim it. Restart a runner with an emptied
+  `state/posix.json`: it logs `data_dir_looks_reset`, its workspaces show
+  "not on runner …" in the app, and nothing is archived (`ls
+  <dataDir>/archive`). Two runners on one Docker host never remove each
+  other's boxes (`docker ps --format '{{.Names}} {{.Label "yard.runner"}}'`).
+- **Long fetches behind the real proxy.** On the hosted API: Resolve with
+  the agent on a large repository whose fetch takes more than 10 seconds;
+  it completes instead of "Failed to fetch". If it still fails, raise the
+  proxy's timeouts (deploy.md).
+- **GitHub chips and cards in a browser.** A reply with a file, a pull
+  request, an issue and a commit link of a mounted repository shows four
+  chips; resting on each shows its card; a file chip opens the file in the
+  app and ⌘/Ctrl-click opens GitHub; a note with the same links shows the
+  chips and its file keeps plain Markdown links. Capture at 1440×900 and
+  390×844.
+- **Logos and read-only repositories in a browser.** Settings → General →
+  Logo with each source; the logo in the header, switcher and workspace
+  list; a repository marked read-only shows its lock, is read-only in the
+  Create spec dialog, and `yard worktree add` of it is refused in a box.
+
+### Round of 2026-10-04 — a machine with Docker and an NVIDIA GPU
+
+A Windows 11 workstation (Docker Desktop 29.8.1 on the WSL 2 back end, an
+RTX 2080 SUPER, 24 cores) took over the checks that wanted a Docker daemon
+or a GPU. What it could not settle (what it did settle is in the git history):
+
+**Still open on this machine.**
+
+- **VirtualGL on the GPU (66).** `vglrun -d egl glxinfo -B` inside
+  `yard-box:gpu` still renders with llvmpipe, not the card. Docker Desktop on
+  WSL 2 passes the GPU through as compute only: the container has
+  `/dev/dxg` and no `/dev/dri`, the NVIDIA libraries present are
+  `libnvidia-ml`, `-encode`, `-gpucomp`, `-ngx` and `-opticalflow` with no
+  `libEGL_nvidia`/`libGLX_nvidia`, and `/usr/share/glvnd/egl_vendor.d/` holds
+  only `50_mesa.json`, so glvnd has no NVIDIA vendor to dispatch to. This is
+  WSL 2, not `Dockerfile.gpu`. Compute and NVENC in a box work here; a program
+  that renders needs a native Linux host with `nvidia-container-toolkit`,
+  where `/dev/dri` and the full driver are injected. Run `vglrun -d egl
+  glxinfo -B` there and expect the card in `OpenGL renderer string`.
+- **Browser work (capture and e2e).** Still not run. Playwright's Chromium
+  launches on Windows but Bun cannot drive its `--remote-debugging-pipe`
+  transport there, so `bun run capture` stops with `launch: Timeout 180000ms
+  exceeded` after the browser has already started. Not an Alpine/musl
+  problem any more and not a repo problem; it needs a Linux or macOS
+  machine, where both Bun and Playwright are on their usual ground.
+- **A POSIX runner host.** The runner's own suite assumes a POSIX host and
+  fails on Windows (paths join as `C:\…` inside workspace homes, no POSIX
+  users). The Docker driver's own `docker run` against a real daemon was
+  therefore not driven from here either; it needs a Linux or macOS host with
+  Docker.
+
+### Round of 2026-10-03
+
+Work from the product owner's list of 2026-10-03 that could not be proven in the development environment. Each entry says what to run and where.
+
+- **Repositories join a project later (170).** In a browser: a project with a read-only repository shows **Make writable** in its Git tab and one with a workspace repository it lacks shows **+ owner/repo**; both end in a worktree on `ctr/<slug>` that the footer's Git panel lists. Capture the project Git tab at 1440×900 and 390×844 (`bun run capture --target workspace`). Run `bun run e2e:changed` (every file runs: the contract changed). None of this could run here: Chromium does not start in this environment.
+- **The yard command in a box (171).** On a Docker host: restart the runner so the box image is rebuilt (`box_image_rebuilt`). In a project's terminal in the app, run `yard whoami`, `yard repo list` and `yard worktree add <repo>`; the worktree appears in the project's Git tab and the footer's Git panel. Run the same in another workspace's terminal and check it cannot see the first workspace. Ask a real Claude or Codex agent in a project to add a worktree, and check it ran `yard worktree add`. None of this could run here (no Docker, no browser).
+- **Read-only checkouts in the Files section (173).** In a project with a read-only repository: the sidebar's Files section lists `<repo>/` marked read-only, its files open read-only in the Files tab, and Delete on its rows is refused. Capture the sidebar at 1440×900 and 390×844 and run `bun run e2e:changed` (e2e/files.test.ts). Chromium does not start here.
+- **Adoption without a refresh (174).** With a runner updated to this build: in a project whose repository is read-only, run `git switch -c ctr/<project>` in its checkout from the terminal, then reload the project page; the sidebar shows the branch instead of read-only. Restart the API with nobody on the page and check the same happens once the runner reconnects. An older runner logs `worktree_scan_unsupported` once instead.
+
+- **Fixes from the gymtrack session (159–164).** In a browser: ask an agent to look at an uploaded picture and open its step (the picture shows); the header has no stage dots at 1440×900 and 390×844 (`bun run capture --target workspace`); in a project with a worktree, a note with `[[code:<repo>/<path>]](…)` opens the worktree file, and the same note linked on the workspace canvas opens `files?root=repo:…`. Run `bun run e2e:changed --base main` (spec-flow reads the stage from the sidebar row now). On a Docker host whose `yard-box:latest` predates `yard-canvas`: restart the runner, see `box_image` lines and `box_image_rebuilt` in its log, then `docker exec` a newly started box and run `yard-canvas list`; in a project ask the agent to bring the design system onto the canvas and check for code blocks, wide notes and one group per topic. None of this could run here (no browser, no Docker).
+- **This development environment (Alpine, musl).** Playwright's Chromium does not start here (`Error relocating … chrome-headless-shell: snd_mixer_…: symbol not found`), so `bun run capture`, `bun run e2e` and `bun run e2e:changed` cannot run in it. Every step below that names a visual review or a browser journey has to be run on a glibc Linux or macOS machine: `bun run capture --target <ids>` at 1440×900 and 390×844, and `bun run e2e:changed --base main`. (The Windows workstation of 2026-10-04 does not settle these either, for its own reason: see that round.)
+- **Several API processes on a real Postgres (142).** Two or three API containers with `CLUSTER=postgres`, the same `MASTER_KEY` and `DATABASE_URL`, `INTERNAL_URL` on a private network, behind a load balancer with sticky sessions: a runner connects to one; from a browser held on another, list workspaces, open files, send a chat message (it runs where the runner is; the streaming reply must appear through the bus), check the admin overview counts the runner online; stop the process holding the runner and see it reconnect and be served by another. PGlite here cannot test `LISTEN/NOTIFY` between processes; only the in-process bus was run. (The bus itself is settled: the round of 2026-10-04 ran `PgBus` between two processes on a real Postgres, inline and through `bus_payload`. What is left is the rest of this entry — the load balancer, the runner and the streaming reply.)
+- **Comments in a browser (141).** Two people on one workspace: comment on a block from its "…" menu, see the badge appear for the other, answer, resolve; select a sentence in a project's spec and "Comment on the selected text"; mention someone with `@first-name` and check their bell and email. Also check that a viewer sees the threads without an answer box. Not run here (no browser).
+- **The workspace rework in a browser (116, 117, 119, 120).** None of it could be looked at here (no browser). Run `bun run e2e:changed --base main` (it runs canvas, canvas-tools, groups, webview, spec-flow, workspace, frame, files and org, whose selectors were changed for the Add menu and the "…" menu without being run) and `bun run capture --stack` for the canvas targets; by hand: the icons' tooltips, the "…" menu next to the bar on a narrow window, Hide preview on a PDF, copying a group with a note into another workspace and pasting it, and Ctrl+C on selected text in a note's preview still copying the text.
+- **A hoster on a public host (140).** A VPS with a public IP, DNS `yard.<domain>` → it and `*.<domain>` → `yard.<domain>`: `yard hoster up --api … --token … --domain <domain> --tls manual --cert … --key …` with a real wildcard certificate (or `--tls off` behind Caddy), then `yard hoster doctor` (both names resolve to the machine), `https://hello.<domain>` shows "It works" with a valid certificate in a browser, and the Hosters page shows it online and pinned. Here only `127.0.0.1` with a `Host` header was possible.
+- **Apps on a real hoster with Docker (144, 147).** Here the hoster's Docker paths ran only against a fake Docker. On a hoster with Docker: add a `service` app and a Postgres `database` to a repository, start it from the Apps tab, open its URL (sign-in through `/open-app`, then the app), watch the logs, browse the tables, change an env value and restart, reset the database with and without data.
+- **`yard` CLI on real machines (139).** On macOS: `yard login --api <real API>` opens the browser, the key lands in Keychain Access under "yard-cli" (not in `~/.config/yard/credentials.json`), `yard logout` removes it. On a Linux desktop the same with `secret-tool` (GNOME Keyring), and on a server without a desktop session the 0600 file. On Windows (the file store). `yard workspace shell <ws>` in a real terminal: colours, resizing the window, Ctrl-C to the shell, `exit` returns to the local prompt. None of these exist here (no keychain, no TTY).
+- **The Feedback button in a browser (138).** Capture the workspace header and the organization page at both sizes with the button (`bun run capture --stack --target workspace` and the organization page), open the dialog on a phone, send one of each kind and see it on `/admin/feedback` with the page it came from. No browser runs here.
+- **Bucket registry and moves with real buckets (132).** With a Cloudflare R2 and an AWS S3 bucket (and a GCS bucket with HMAC keys): add both on `/admin/storage` and in Settings → Storage & git, Test each, make a workspace in each, then move a workspace with a few hundred files from R2 to S3 while someone uploads into it: the move finishes, the upload made during the catch-up is retried and lands, the files open, and the old bucket still has its copy. Check the bucket CORS rule allows the web origin for both. Only in-memory buckets were available here.
+- **Admin panel in a browser (137).** `bun run capture --stack --target admin-claim,admin-overview,admin-users,admin-usage` at both sizes; by hand on a deployed instance: claim `/admin` with the code from `docker compose logs api`, make a second person admin, disable and enable someone, send a test email with a real transport, approve a runner's device change from `/admin/runners`, and check the AI usage after a real agent turn (the token counts come from the CLI's own output). No browser runs here.
+- **Direct runner domains (136).** A Linux runner behind Caddy (or a Cloudflare tunnel) at `https://runner-1.<domain>`: `yard runner direct set --listen 127.0.0.1:7443`, restart, set the address in the runner's Settings and check it says "answers as this runner". Open a terminal in Chrome, Firefox and Safari: the terminal shows "direct", the runner log has no `direct_refused`, and the API's log shows no `/ws/terminals` for it. Stop the proxy: the terminal reconnects through the API within seconds. Also with `--listen 0.0.0.0:443 --cert … --key …` and a real certificate. Not possible here: no domain, no certificate, no browser.
+- **Device pinning on real machines (135).** On a Mac and a Windows PC: `yard runner up …`, then check the runner shows "pinned" with the right hostname, and that the machine-id fixtures (`apps/runner/src/__fixtures__/device/ioreg.txt`, `reg-query.txt`, written from the documented formats) match `ioreg -rd1 -c IOPlatformExpertDevice` and `reg query HKLM\SOFTWARE\Microsoft\Cryptography /v MachineGuid`; replace them if not. Copy a Linux runner's data directory to a second machine and start it: the Runners page shows the change, Approve makes it live without a restart. With `deploy/runner-compose.yml`, `docker compose up -d --force-recreate` must not show a device change. This sandbox has no `/etc/machine-id`, no macOS or Windows and no Docker. (The Windows fixture is settled — see the round of 2026-10-04; `ioreg.txt` and the rest of this entry are not.)
+- **API key pages (134).** `bun run capture --stack --target account-api-keys,account-api-key-new,org-settings-api-keys` at both sizes, and by hand: create a key, copy it, `curl -H "Authorization: Bearer <key>" <api>/v1/auth/me`, rotate with a grace period, revoke; open the `/cli/login?code=…` link `yard login` prints (phase of step 139) and confirm. No browser runs in the development environment.
+- **Postmark (133).** With a real Postmark server: `EMAIL_TRANSPORT=postmark`, `POSTMARK_SERVER_TOKEN`, `EMAIL_FROM` set to a verified sender signature; sign up with a new address and invite someone. Check the code and the link arrive, and that Postmark's Activity shows the messages on the transactional stream with the tags `verify` / `invite` and no open or link tracking (the invite link must be the app's own address, not a tracking redirect). Send to `hardbounce@bounce-testing.postmarkapp.com` and check the API logs `email_failed` without failing the invite.
+- **Docs in a browser and in the web image (131).** `bun run build:web && bun run capture --target docs,docs-page,docs-api,docs-tutorial` at both sizes: the sidebar beside the page on a desktop and the Docs disclosure on a phone, no sideways scrolling on `/docs/api` (long paths and tables) or in the code blocks. Try each demo: on `/docs/tutorials/canvas-basics` click, Shift-click, Group (and `⌘/Ctrl+G` with the demo focused), `H` and drag, Reset; on `/docs/tutorials/first-project` Start working until Done, then Push changes → Open PRs → → Merge PRs → Close project; on `/docs/tutorials/pointing-agents` toggle blocks and pins and send. Open `/docs` with scripts off: the pages and the menu still work. `docker build -f apps/web/Dockerfile -t yard-web .` and open `/docs/features/canvas` in the container (Caddy's `try_files` serves the prerendered page). No browser or Docker here. (The container half is settled: see the round of 2026-10-04. The browser half is not.)
+- **Legal pages in a browser and in the web image (143).** `bun run build:web && bun run capture --target terms,privacy` and compare with `main` (the markup is identical, so the pictures should be too); open `/terms#agents` and `/legal/privacy`. `docker build -f apps/web/Dockerfile -t yard-web .` and check `/terms` in the container (the container half is settled: see the round of 2026-10-04).
+
+### Earlier rounds
+
+- **Per-person chats with real agents (114).** Two people with real Claude accounts in one project: one drafts the spec, the other answers the agent's question from the first one's chat ("Start my chat"); check the new chat's agent picks the work up from the quoted messages, and that a GitHub App webhook for a merged pull request marks the project's PR merged without anyone opening it. Not covered: a canvas upload whose tab closes between the bucket upload and its completion still leaves an "uploading" block, and a link block's preview is still written by the browser that asked for it (both need canvas-side changes).
+
+- **Conflicts with real agents (115).** Let a real agent (Claude, Codex) edit a note while someone types in it, and ask it to resolve a text conflict ("Ask the agent"): check its proposal lands in the review, that a project's agent editing a linked image is reviewed side by side, and that older projects (linked before bases were kept) still take their notes back as before.
+
+- **Pages in link blocks on real sites and browsers (112).** Show page on a
+  few real sites over https (a docs site, YouTube, Figma, GitHub, Google
+  Docs) in Chrome, Firefox and Safari: those that allow frames load and take
+  the pointer only once the block is selected; GitHub and Google refuse and
+  show the notice (their headers were read by the preview); a site that only
+  refuses for some user agents or behind a redirect may still show the
+  browser's own "refused to connect" page, which cannot be detected from the
+  app. Verified instead: local fixture pages in headless Chromium, and the
+  header rules in `frameableBy`'s tests. There is no light theme in the app
+  yet, so the dark documents were checked in the one theme there is; the
+  light paper values are kept in `.paper-light`.
+
+- **Agent sign-ins on a real Mac runner (110).** A real Claude Code sign-in on a Mac runner where the laptop sleeps between opening the URL and pasting the code, and a Claude turn that starts after the access token expired (about 8 h idle) while a second chat starts at the same time; both should finish without "needs signing in again". The e2e for a refused "Send it now" could not run here: the journey stops earlier while the chat round's per-person chats are in progress.
+
+- **`yard runner service` on real macOS and Linux machines (111).** The
+  fixtures of `launchctl print` and `systemctl show` were written from the
+  documented formats, not captured: this sandbox has neither tool. On a Mac
+  (LaunchAgent, and as root a LaunchDaemon) and a Linux box (user unit with
+  lingering, and a system unit) check `yard runner service status` (pid,
+  since, link, log lines), `stop` / `start` / `restart`, `logs -f`, that
+  `yard runner start` in a terminal says the service already runs, that a
+  service started while a terminal runner runs waits and takes over, and
+  that a revoked token stops the service instead of restarting it; replace
+  the fixtures with the real output if it differs.
+
+- **The `~/workspace` box layout and the `yard` CLI on real machines (109).**
+  Update a Docker runner to 0.5.0 and check that its boxes are recreated, a
+  terminal opens in `~/workspace`, `ls ~` shows only `workspace` and the
+  dotfiles, and the workspace's files and history are untouched. Install a
+  runner with the one-line installer on Linux and macOS (`yard` on the PATH,
+  `yard-runner` linked to it, the service runs `yard runner start`) and with
+  the compose file. Verified instead: the `docker run` arguments in
+  `box/docker.test.ts`, the process driver in the runner's tests, and the
+  archive contents from `scripts/build-runner.ts`.
+
+- **Dragging files from the sidebar, and PDF previews, in real browsers (107).**
+  Drag a row of the sidebar's Files onto the canvas in Firefox, Safari and on
+  a phone (long press, then drag; the sidebar closes on a narrow screen), and
+  open a PDF block in Chrome, Firefox and Safari. Verified instead: the drag
+  with Playwright's mouse in headless Chromium, and that the PDF block's
+  viewer frame gets a `blob:` URL (headless Chromium has no PDF viewer).
+
+- **Passkeys and authenticator apps on real devices (105).** Add a passkey
+  with Touch ID / Windows Hello / a phone, and set up the authenticator app
+  by scanning the QR code with a real app (1Password, Google Authenticator).
+  Verified instead: both with Chromium's virtual authenticator and codes
+  computed by the test as an app would.
+
+These could not be exercised in the development environment (no Docker, no
+root, no real bucket). Each lists what was verified instead.
+
+- **Box image and Docker driver (29).** The image half is done: see the round
+  of 2026-10-04. What is left is the driver against a real daemon, which
+  wants a POSIX host — `DockerDriver.ensure` / `exec` / `stop` through a
+  workspace box, with the uid, the dropped capabilities, the pids limit and
+  the `/etc/passwd` mount checked from inside it. Verified instead: the exact
+  `docker run` / `docker exec` arguments (`apps/runner/src/box/docker.test.ts`)
+  and every runner feature through the process driver.
+- **Host POSIX mode (28).** As root on Ubuntu: start a runner with
+  `RUNNER_POSIX_MODE=host`, create a workspace, then `getent passwd | grep yws-`
+  and `ls -ld /var/lib/yard/home/yws-*` (mode `drwx------`, owned by the
+  workspace user). Verified instead: the `groupadd` / `useradd` commands
+  issued and the allocation rules.
+- **Real R2 / S3 / GCS bucket (33).** Settings → Storage → Test connection
+  against a real bucket. Verified instead: the presigner against the AWS
+  documentation's example signature, and uploads against an in-memory S3
+  double, and browser uploads through the API relay.
+- **Runner installers (34).** `sudo ./deploy/install-runner.sh --api … --token …`
+  on a clean Ubuntu host, and `docker compose -f docker-compose.runner.yml up`.
+- **Compiled runner on Linux and Windows (74).** `curl -fsSL <api>/install.sh | sh -s -- --token …`
+  on an Ubuntu machine (as root: `host` mode and a system unit; as a user:
+  `off` mode and a user unit), and `irm <api>/install.ps1 | iex` on Windows
+  with Docker Desktop. Verified instead: the macOS build end to end against a
+  local API (download, checksum, box image build, enrolment, a workspace
+  with a box, launchd service), the Linux and Windows builds compile, and
+  the API's download routes (`apps/api/src/lib/runner-dist.test.ts`).
+- **Offline copy from storage (46).** With a bucket configured, stop the
+  runner and reload the workspace: the canvas shows the last synced copy,
+  read-only. Verified instead: the snapshot is written, uploaded and served
+  (`apps/runner/src/workspace.test.ts`), and the read-only state in the
+  browser with the runner stopped (without a bucket the page keeps the copy
+  it already had).
+- **Box layout on a real Docker (79).** After updating a runner, open a
+  terminal in a workspace: `pwd` prints `/home/yws-…` and `git worktree
+  list` in a repository with containers still resolves. Boxes made by an
+  older runner are replaced on first use (label `yard.layout`). Verified
+  instead: the `docker run` arguments, and every feature through the
+  process driver.
+- **Direct mode as root on Linux (79).** `yard-runner up --mode direct` as
+  root: commands should run as the workspace's own user (`ps -o user= -p …`
+  shows `yws-…`), and one workspace's terminal must not be able to read
+  another's home. Verified instead: the mode choice and confirmation, the
+  `setpriv` arguments, and direct mode as an ordinary user (everything runs
+  as that user).
+- **Compose install (80).** Deploy `deploy/runner-compose.yml` on a Linux
+  host (Coolify or `docker compose`) with `RUNNER_TOKEN` and
+  `RUNNER_API_URL`; the runner should come online and build the box image.
+  The file parses and its boot script is syntax-checked, but no Docker
+  daemon was available to run it. The pinned Docker CLI and buildx versions
+  in it are the first thing to look at if it fails.
+- **Self-update on macOS and Windows, and through a service (81).** Verified
+  on Linux end to end against a local API (0.1.0 → 0.2.0, checksum, swap);
+  the launchd/systemd restart after it and the Windows rename were not run.
+- **Idle link on a sleeping Mac (78).** Leave a macOS runner idle for an
+  hour with the lid open: it should stay online (`keep_awake` in the log).
+  Close the lid and open it: `link_woke`, then either nothing or one
+  reconnect. Verified instead: a link that stays up on the runner's own
+  pings and one that is dropped and redialled when the API goes silent
+  (`apps/runner/src/link.test.ts`).
+- **A real GitHub App (47, 48).** Create the App as described in
+  `docs/github-app.md`, set `GITHUB_APP_*`, install it from Settings →
+  Repositories, connect an account, mount a private repository, push a
+  branch from a container and open a pull request. Verified instead: the
+  whole flow against a stand-in GitHub with real git remotes
+  (`apps/runner/src/github.test.ts`), including token refresh, webhook
+  signatures and one person not seeing another's repositories.
+- **Real agent CLIs (54, 55, 77).** On a runner with the box image: Account →
+  Agents → add Claude Code, open the URL, paste the code; the same for
+  Codex (device code) and Cursor. Then send one chat message with each and
+  check that text streams, tool steps are listed and a to-do list shows as a
+  plan. Verified: the Claude Code and Codex sign-in drivers against the real
+  CLIs up to the point a person has to act (the OAuth URL and the device
+  code come out), and the whole flow, including the moment the credentials
+  are saved, against a scripted CLI that speaks Claude Code's format.
+  Finishing a real sign-in, and a real turn, were not possible here. If a
+  CLI's output has changed, the parser to adjust is in
+  `apps/runner/src/agent/adapters/`.
+- **Virtual display and GPU (65, 66).** The display, the GPU arguments and
+  `nvidia-smi` in a box are done: see the round of 2026-10-04. What is left
+  needs a native Linux host with `nvidia-container-toolkit`, where the
+  NVIDIA OpenGL driver and `/dev/dri` reach the container: switch "Use the
+  runner's GPU" on in workspace settings and run `vglrun -d egl glxinfo -B`
+  in a container terminal, expecting the card in `OpenGL renderer string`
+  rather than llvmpipe. Also still open: the same from a *container
+  terminal in the app* rather than `docker run`, which wants a runner on a
+  POSIX host.
+- **Deployment files (73).** Done on a Docker host: see the round of
+  2026-10-04. What is left is the same behind a real TLS proxy on a public
+  host, which is also where the `Secure` cookie and `COOKIE_DOMAIN` can be
+  checked properly.
+- **History remote (71, 105).** With a GitHub repository as a workspace's
+  history remote (Workspace settings → General) and the App installed on its owner, save a
+  canvas and look for the `yard/<workspace>` branch. Verified instead:
+  the push to a local bare repository, and the URL rules.
+- **Limits, usage and processes on a Docker runner (step above).** Set a
+  CPU and a memory limit in Settings → Resources, open a terminal and check
+  `nproc`/`cat /sys/fs/cgroup/memory.max` after the container restarts;
+  watch the usage meters move; start `sleep 600` and end it from
+  Settings → Processes; press "Stop all". Verified instead: the `docker run`
+  arguments, that a container made with other settings is replaced rather
+  than restarted, the parsers against real captured output (done in the
+  round of 2026-10-04: the samples in `apps/runner/src/usage.test.ts` now
+  come from Docker 29 and from `nvidia-smi` on an RTX 2080 SUPER), and the
+  whole path on a runner without containers.
+- **Terminal resize on macOS Docker Desktop (step above).** With the 0.3.0
+  runner on a Mac: open a terminal in the app, resize the panel several
+  times, leave it idle; the runner must stay online and `stty size` in the
+  terminal must follow the panel. Verified instead: resizing through the
+  in-box write with the process driver, and the cause by reading (a FIFO on
+  a directory shared between macOS and the Docker VM never connects).
+- **Agent accounts by API key.** Add a real Anthropic, OpenAI or Cursor key
+  under Account → Agents and send one chat message with it. Verified
+  instead: the account, sealing and hand-over to the turn, and that each
+  adapter sets the variable its CLI documents (`ANTHROPIC_API_KEY`,
+  `CODEX_API_KEY`/`OPENAI_API_KEY`, `CURSOR_API_KEY`); no turn was run with
+  a real key.
+- **Email delivery.** Set `EMAIL_TRANSPORT=smtp` (with `SMTP_URL`,
+  `EMAIL_FROM`) or `resend` (with `RESEND_API_KEY`, `EMAIL_FROM`), sign up
+  with a new address and check the code arrives; invite someone and check
+  the link does. Verified instead: the Resend request and its failure path
+  against a stand-in, and that a transport without its settings stops the
+  API at boot. No real SMTP server or Resend account was available here.
+- **One browser test hung twice (67, 68).** In about fifteen full runs of
+  `bun run e2e` on a heavily loaded machine, `e2e/workspace.test.ts` twice
+  stopped with the page no longer answering (once on Save to history, once
+  on a reload). It did not happen in the last five runs and could not be
+  reproduced on its own. If it happens again, the harness writes the stuck
+  page's JavaScript stack to `test-results/e2e-failures/*.hung.txt`, which says
+  whether the app or the browser stalled.

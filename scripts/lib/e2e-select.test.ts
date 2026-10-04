@@ -19,7 +19,7 @@ describe("the real map (e2e/coverage.ts)", () => {
 	});
 
 	test("docs-only changes run nothing", () => {
-		const s = pick("docs/todo.md", "README.md", "apps/runner/README.md", "docs/design/reference/canvas.png");
+		const s = pick("docs/roadmap.md", "README.md", "apps/runner/README.md", "docs/design/reference/canvas.png");
 		expect(s.files).toEqual([]);
 		expect(s.all).toBe(false);
 		expect(s.skipped).toHaveLength(4);
@@ -74,7 +74,7 @@ describe("the real map (e2e/coverage.ts)", () => {
 	});
 
 	test("a source file nobody mapped runs everything and is reported", () => {
-		const s = pick("apps/web/src/lib/brand-new-area/Thing.svelte", "docs/todo.md");
+		const s = pick("apps/web/src/lib/brand-new-area/Thing.svelte", "docs/roadmap.md");
 		expect(s.all).toBe(true);
 		expect(s.files).toEqual(E2E);
 		expect(s.unmapped).toEqual(["apps/web/src/lib/brand-new-area/Thing.svelte"]);

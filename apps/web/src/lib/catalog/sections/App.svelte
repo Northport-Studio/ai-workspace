@@ -3,6 +3,8 @@
 		AgentAccountRow,
 		FeedbackDialog,
 		FilePeek,
+		GithubPeek,
+		GithubPill,
 		type FeedbackKind,
 		AgentAddPanel,
 		AgentLoginPanel,
@@ -96,7 +98,7 @@
 		{ id: "o3", name: "Alex Kim's organization" },
 	];
 	const navWorkspaces: NavSwitcherItem[] = [
-		{ id: "w1", name: "Asset library", online: true, working: true },
+		{ id: "w1", name: "Asset library", online: true, working: true, logo: "/icon-192.png" },
 		{ id: "w2", name: "Billing revamp", online: true },
 		{ id: "w3", name: "Marketing site with a very long workspace name that is cut short", online: false },
 		{ id: "w4", name: "Mobile onboarding", online: true, note: "setting up" },
@@ -307,6 +309,7 @@
 {#snippet headerWorkspace()}
 	<NavSwitcher
 		label={navWorkspaces.find((w) => w.id === navWorkspace)?.name ?? ""}
+		logo={navWorkspaces.find((w) => w.id === navWorkspace)?.logo}
 		title="Switch workspace"
 		class="max-w-[260px]"
 		items={navWorkspaces}
@@ -535,6 +538,29 @@
 		<FilePeek inline anchor={null} name="AssetGrid.tsx" location="~/atlas-bulk/atlas/apps/web/src/components/assets" status="loading" />
 		<FilePeek inline anchor={null} name="mood-board.png" location="~/uploads" meta="182 KB" status="binary" image="/og.png" />
 		<FilePeek inline anchor={null} name="release.md" location="~/notes" status="error" error="The runner is offline." />
+	</div>
+</Demo>
+
+<Demo name="GithubPill" note="a GitHub link of a repository the workspace has, as a chip in text: a file and its lines, a pull request by state, an issue, a commit, the repository">
+	<p class="m-0 max-w-[560px] text-[13px] leading-[22px] text-fg-2">
+		The agent stopped in <GithubPill kind="file" label="containers.ts:997–1005" href="https://github.com/northport/atlas/blob/main/apps/api/src/lib/containers.ts#L997-L1005" />, fixed in
+		<GithubPill kind="pull" state="open" label="#12 Keep long fetches open" href="https://github.com/northport/atlas/pull/12" />, after
+		<GithubPill kind="pull" state="merged" label="#9" href="https://github.com/northport/atlas/pull/9" /> and
+		<GithubPill kind="pull" state="draft" label="#14" href="https://github.com/northport/atlas/pull/14" />; reported in
+		<GithubPill kind="issue" state="closed" label="#31" href="https://github.com/northport/atlas/issues/31" />, introduced by
+		<GithubPill kind="commit" label="4cbb481" href="https://github.com/northport/atlas/commit/4cbb481" /> in
+		<GithubPill kind="repo" label="northport/atlas" href="https://github.com/northport/atlas" />.
+	</p>
+</Demo>
+
+<Demo name="GithubPeek" note="the card a GitHub link shows while the pointer rests on it: a pull request, an issue, a commit, a file excerpt, loading and an error">
+	<div class="flex flex-wrap items-start gap-[14px]">
+		<GithubPeek inline anchor={null} kind="pull" state="open" heading="Keep long git requests open instead of ending in 502" context="northport/atlas · #12" details={["alexkim", "ctr/fetch → main", "+38 −3", "4 comments", "updated 2h ago"]} status="ready" hint="Click to open on GitHub" />
+		<GithubPeek inline anchor={null} kind="issue" state="closed" heading="Could not fetch main: Failed to fetch" context="northport/atlas · #31" details={["sam", "bug", "2 comments"]} status="ready" hint="Click to open on GitHub" />
+		<GithubPeek inline anchor={null} kind="commit" heading="fix(canvas): re-subscribe document after a refused subscription" context="northport/atlas · 36cdd39" details={["alexkim", "Oct 3"]} status="ready" hint="Click to open on GitHub" />
+		<GithubPeek inline anchor={null} kind="file" heading="BulkActionBar.tsx" context="northport/atlas · apps/web/src/components/assets" details={["main", "lines 12–14"]} lines={peekLines} mark={13} status="ready" hint="Click to open in Yard · ⌘-click for GitHub" />
+		<GithubPeek inline anchor={null} kind="pull" heading="" context="northport/atlas · #15" status="loading" />
+		<GithubPeek inline anchor={null} kind="issue" heading="#40" context="northport/atlas" status="error" error="GitHub did not answer. Connect GitHub under Account to see private repositories." />
 	</div>
 </Demo>
 
@@ -964,7 +990,7 @@
 
 <Demo name="WorkspaceCard" note="online, agent working, read-only (75%), long title, being set up, setup failed" column>
 	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
-		<WorkspaceCard href="#WorkspaceCard" title="Asset library" runner="northport-gpu-01" runnerOnline blocks={14} repos={3} containers={2} agentWorking updated="Edited 2m ago" />
+		<WorkspaceCard href="#WorkspaceCard" title="Asset library" runner="northport-gpu-01" runnerOnline blocks={14} repos={3} containers={2} agentWorking updated="Edited 2m ago" logo="/icon-192.png" />
 		<WorkspaceCard href="#WorkspaceCard" title="Billing" runner="yard-standard" runnerOnline blocks={9} repos={2} containers={1} agentWorking={false} updated="Edited 1h ago" />
 		<WorkspaceCard href="#WorkspaceCard" title="Marketing site" runner="yard-server-01" runnerOnline={false} blocks={6} repos={1} containers={0} agentWorking={false} updated="Last week" />
 		<WorkspaceCard

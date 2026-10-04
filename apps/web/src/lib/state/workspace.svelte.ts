@@ -818,6 +818,7 @@ export class WorkspaceSession {
 		// The branch a repository is read at is chosen on the workspace canvas; a project works in worktrees of its own.
 		loadBranches: container ? undefined : (id) => session.#repos().loadBranches(id),
 		setBranch: container ? undefined : (id, branch) => session.#repos().setBranch(id, branch),
+		setRepoReadOnly: container ? undefined : (id, readOnly) => session.#repos().setReadOnly(id, readOnly),
 		selectionChanged: (blocks) => session.setSelection(blocks),
 		attach: (canvas) => session.files.attach(container, canvas),
 		fileDragType: FILE_DRAG_TYPE,
