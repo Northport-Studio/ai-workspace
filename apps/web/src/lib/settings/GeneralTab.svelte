@@ -1,5 +1,5 @@
 <script lang="ts">
-	/* General: what the workspace is called, the model its agents start with, what happens to worktrees, and archiving it. */
+	/* General: what the workspace is called, the model its agents start with, what happens to worktrees, what runs by itself, and archiving it. */
 	import { Button, ConfirmDialog, DangerRow, Icon, Popover, RepoPicker, Select, SettingsSection, TextField, ToggleRow } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
@@ -59,6 +59,32 @@
 		disabled={!canManage}
 		onchange={(checked) => (form.deleteWorktrees = checked)}
 	/>
+</SettingsSection>
+
+<SettingsSection title="Automation" description="What Yard does by itself in this workspace's projects. Each step runs as the person whose agent turn just ended, with their GitHub account.">
+	<div class="flex flex-col gap-[14px]" data-automation>
+		<ToggleRow
+			title="Approve specs automatically"
+			description="When the agent has written a project's spec and has no questions, work starts at once, without anyone pressing Work."
+			checked={form.autoApproveSpec}
+			disabled={!canManage}
+			onchange={(checked) => (form.autoApproveSpec = checked)}
+		/>
+		<ToggleRow
+			title="Push automatically"
+			description="When the agent finishes, its branches are pushed to GitHub. Anything it left uncommitted is committed first."
+			checked={form.autoPush}
+			disabled={!canManage}
+			onchange={(checked) => form.setAutoPush(checked)}
+		/>
+		<ToggleRow
+			title="Open pull requests automatically"
+			description="After the push, each repository gets a pull request with the agent's summary, the commits and the spec. Pull requests of one project link to each other."
+			checked={form.autoOpenPr}
+			disabled={!canManage}
+			onchange={(checked) => form.setAutoOpenPr(checked)}
+		/>
+	</div>
 </SettingsSection>
 
 <SettingsSection

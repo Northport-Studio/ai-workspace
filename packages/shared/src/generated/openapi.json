@@ -1109,6 +1109,12 @@
 					},
 					"othersCanEdit": {
 						"type": "boolean"
+					},
+					"agentConcurrency": {
+						"type": [
+							"integer",
+							"null"
+						]
 					}
 				},
 				"required": [
@@ -1125,7 +1131,8 @@
 					"direct",
 					"owner",
 					"mine",
-					"othersCanEdit"
+					"othersCanEdit",
+					"agentConcurrency"
 				]
 			},
 			"RunnerDevice": {
@@ -1386,10 +1393,31 @@
 				"properties": {
 					"othersCanEdit": {
 						"type": "boolean"
+					},
+					"agentConcurrency": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 64
+					}
+				}
+			},
+			"UpdateRunnerBody": {
+				"type": "object",
+				"properties": {
+					"agentConcurrency": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 64
 					}
 				},
 				"required": [
-					"othersCanEdit"
+					"agentConcurrency"
 				]
 			},
 			"RunnerUpdateStarted": {
@@ -2183,6 +2211,15 @@
 					"deleteWorktreesWhenDone": {
 						"type": "boolean"
 					},
+					"autoApproveSpec": {
+						"type": "boolean"
+					},
+					"autoPush": {
+						"type": "boolean"
+					},
+					"autoOpenPr": {
+						"type": "boolean"
+					},
 					"limits": {
 						"$ref": "#/components/schemas/WorkspaceLimits"
 					},
@@ -2247,6 +2284,9 @@
 					"defaultEffort",
 					"useGpu",
 					"deleteWorktreesWhenDone",
+					"autoApproveSpec",
+					"autoPush",
+					"autoOpenPr",
 					"limits",
 					"historyRemote",
 					"blockCount",
@@ -2408,6 +2448,15 @@
 						"type": "boolean"
 					},
 					"deleteWorktreesWhenDone": {
+						"type": "boolean"
+					},
+					"autoApproveSpec": {
+						"type": "boolean"
+					},
+					"autoPush": {
+						"type": "boolean"
+					},
+					"autoOpenPr": {
 						"type": "boolean"
 					},
 					"limits": {
@@ -3161,6 +3210,9 @@
 				"properties": {
 					"container": {
 						"type": "string"
+					},
+					"new": {
+						"type": "boolean"
 					}
 				}
 			},
@@ -7168,6 +7220,12 @@
 					"othersCanEdit": {
 						"type": "boolean"
 					},
+					"agentConcurrency": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
 					"org": {
 						"type": [
 							"object",
@@ -7202,6 +7260,7 @@
 					"owner",
 					"mine",
 					"othersCanEdit",
+					"agentConcurrency",
 					"org"
 				]
 			},
@@ -10944,6 +11003,112 @@
 						}
 					}
 				}
+			},
+			"patch": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Change how many agent turns an organization's runner runs at once (org admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateRunnerBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Runner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
 			}
 		},
 		"/v1/orgs/{org}/runners/{id}/rotate-token": {
@@ -12184,7 +12349,7 @@
 				"tags": [
 					"runners"
 				],
-				"summary": "Change whether others may edit the workspaces on a personal runner (they can always view them)",
+				"summary": "Change a personal runner: whether others may edit the workspaces on it (they can always view them), and how many agent turns it runs at once",
 				"parameters": [
 					{
 						"schema": {
@@ -12931,6 +13096,106 @@
 						"in": "path"
 					}
 				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Runner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}": {
+			"patch": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Change how many agent turns any runner runs at once (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateRunnerBody"
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -26197,6 +26462,104 @@
 									},
 									"required": [
 										"stopped"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/start-now": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Start the turn that waits in the runner's queue now, over the runner's limit (on an official runner: instance admins only)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"started": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"started"
 									]
 								}
 							}

@@ -87,7 +87,9 @@ There are two kinds of agent:
 - A **project agent** belongs to one project and works in that project's
   container. It writes the spec, then changes code in the project's
   worktrees and commits it. It never pushes or opens pull requests: people
-  do that from Yard after reviewing the work. It can read from GitHub
+  do that from Yard after reviewing the work, or Yard does it when the
+  agent finishes, if the workspace's
+  [automation](projects-and-specs.md) is on. It can read from GitHub
   (`git fetch`, `gh pr view`) to bring in the base branch, which is how
   **Resolve with the agent** fixes a pull request that conflicts. See
   [repositories and git](repositories-and-git.md).

@@ -119,6 +119,10 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const values: Partial<typeof workspace.$inferInsert> = { ...rest };
 		const limitsChanged = limits !== undefined && (limits.cpus !== ws.limitCpus || limits.memoryMb !== ws.limitMemoryMb);
 		if (limitsChanged) Object.assign(values, { limitCpus: limits!.cpus, limitMemoryMb: limits!.memoryMb });
+		// Pull requests are opened for pushed branches, so the one switch needs the other.
+		const autoPush = rest.autoOpenPr && rest.autoPush === undefined ? true : (rest.autoPush ?? ws.autoPush);
+		const autoOpenPr = autoPush && (rest.autoOpenPr ?? ws.autoOpenPr);
+		if (rest.autoPush !== undefined || rest.autoOpenPr !== undefined) Object.assign(values, { autoPush, autoOpenPr });
 		if (historyRemote !== undefined) values.historyRemote = normaliseHistoryRemote(historyRemote, deps.env);
 		if (name && name !== ws.name) {
 			values.name = name;

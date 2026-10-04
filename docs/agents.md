@@ -100,8 +100,17 @@ browser ──POST /v1/chats/{id}/messages──▶ API ──agent.turn stream�
 ```
 
 - Every message is **queued**. A chat runs one turn at a time; what is sent
-  meanwhile waits and can be taken back. A runner runs at most
-  `RUNNER_AGENT_CONCURRENCY` turns at once and reports the queue position.
+  meanwhile waits and can be taken back. A runner runs a limited number of
+  turns at once and reports the queue position ("Queued · position 1 on the
+  runner" in the chat). The limit is **Agents at once** in the runner's
+  settings (Runners → Settings; Admin → Runners for official ones), saved in
+  `runner.agent_concurrency` and sent to the runner (`runner.setConcurrency`,
+  and with every turn); unset, it is the machine's
+  `RUNNER_AGENT_CONCURRENCY` (4). Next to the queued line, **Start now**
+  (`POST /v1/chats/{id}/start-now`) runs the waiting turn over the limit, and
+  **Change limit** opens the setting for whoever may change it. On an
+  official runner, shared by every organization, both are for instance
+  admins only.
 - The runner turns each CLI's own output format into the same `AgentEvent`s
   (`packages/shared/src/contract/agent-events.ts`): text, tool steps, the
   to-do list, errors. Adapters live in `apps/runner/src/agent/adapters/`,

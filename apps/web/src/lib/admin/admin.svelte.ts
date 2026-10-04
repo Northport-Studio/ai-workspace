@@ -157,6 +157,14 @@ export class AdminState {
 		});
 	}
 
+	/** How many agent turns a runner runs at once (null: the runner's own setting). */
+	async setAgentConcurrency(runner: AdminRunner, agentConcurrency: number | null): Promise<boolean> {
+		return this.#run(`limit:${runner.id}`, async () => {
+			await unwrap(api.PATCH("/v1/admin/runners/{id}", { params: { path: { id: runner.id } }, body: { agentConcurrency } }));
+			await this.loadRunners();
+		});
+	}
+
 	/** Asks an online runner to install the newest build. It drops off for a moment; the list is read again as it comes back. */
 	async updateRunner(runner: AdminRunner): Promise<S["RunnerUpdateStarted"] | null> {
 		let started: S["RunnerUpdateStarted"] | null = null;

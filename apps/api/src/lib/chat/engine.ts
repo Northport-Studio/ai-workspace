@@ -4,7 +4,7 @@ import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChat
 import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatGitEvent, ChatLive, ChatMessage, ChatQueueItem, ChatStatus, ChatSummary } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, asc, desc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
-import { agentUsage, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentUsage, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, runner, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
@@ -388,6 +388,20 @@ export class ChatEngine {
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 	}
 
+	/** The turn of this chat that waits in its runner's queue: its place there, or null when nothing waits. */
+	queuedPosition(chatId: string): number | null {
+		const turn = this.live.get(chatId);
+		return turn && !turn.finished && !turn.cancelled ? turn.queuedPosition : null;
+	}
+
+	/** Has the runner start the waiting turn now, over its limit. Returns false when no turn of this chat was waiting. */
+	startNow(chatId: string): boolean {
+		const turn = this.live.get(chatId);
+		if (!turn?.stream || this.queuedPosition(chatId) === null) return false;
+		turn.stream.write({ type: "start" });
+		return true;
+	}
+
 	/** Stops the running turn. Returns false when there was none. */
 	cancel(chatId: string): boolean {
 		const turn = this.live.get(chatId);
@@ -480,7 +494,7 @@ export class ChatEngine {
 			const prompt = buildPrompt({
 				mode: item.mode,
 				workspaceName: ws.name,
-				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec } : undefined,
+				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr } : undefined,
 				repos,
 				context,
 				attachments: item.attachments,
@@ -496,12 +510,14 @@ export class ChatEngine {
 			const author = await githubUsers.author(sender);
 			// Another turn of the same account that just started may be refreshing its tokens: this one starts from those.
 			turn.agent = await agents.beginTurn(turn.turnId, sender.id, turn.agent);
+			// The limit saved for the runner goes with every turn: a runner that restarted, or was offline when it changed, has it again.
+			const [limit] = await db.select({ agentConcurrency: runner.agentConcurrency }).from(runner).where(eq(runner.id, ws.runnerId));
 			// `git fetch` and `gh` in the turn: the sender's GitHub, in the process's environment only.
 			const github = await this.deps.repos.boxGithub(ws.orgId, sender.id, ws.id).catch(() => undefined);
 			const stream = await links.openStream(
 				ws.runnerId,
 				"agent.turn",
-				{ github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }) },
+				{ github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined },
 				{ timeoutMs: 60_000 },
 			);
 			turn.stream = stream;

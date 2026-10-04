@@ -13,6 +13,7 @@ covers:
   - apps/web/src/lib/canvas/blocks/Code.svelte
   - apps/web/src/lib/code/RepoExplorer.svelte
   - apps/web/src/lib/code/explorer.svelte.ts
+  - apps/web/src/lib/code/repo-updates.svelte.ts
   - apps/web/src/lib/code/GitView.svelte
   - apps/web/src/lib/code/WorktreeCard.svelte
   - apps/web/src/lib/code/git.svelte.ts
@@ -28,6 +29,7 @@ covers:
   - packages/shared/ui/container/GitOperationDialog.svelte
   - apps/web/src/lib/container/git-ladder.ts
   - apps/api/src/v1/fs.ts
+  - apps/api/src/lib/repos.ts
   - apps/api/src/v1/github.ts
   - apps/api/src/v1/repos.ts
 ---
@@ -63,6 +65,11 @@ new private repository on GitHub and adds it.
 
 The repository block shows its name, its branch and its files once the copy
 is ready. If the copy fails, the block says why.
+
+The copy follows its branch. Where the Yard GitHub App is installed, a push
+updates it straight away; otherwise it is fetched every couple of minutes
+while the block is on screen. The block's files, its code excerpts and the
+explorer change with it.
 
 ## Choosing the branch
 

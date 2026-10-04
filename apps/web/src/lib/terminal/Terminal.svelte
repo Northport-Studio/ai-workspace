@@ -7,11 +7,13 @@
 		workspaceId: string;
 		/** Container slug, or null for the workspace's own terminal. */
 		container: string | null;
+		/** Which of the place's terminals to attach to; without it, the first one. */
+		terminalId?: () => Promise<string>;
 		/** The terminal is the visible tab: it is fitted and focused. */
 		active: boolean;
 	}
 
-	let { workspaceId, container, active }: Props = $props();
+	let { workspaceId, container, terminalId, active }: Props = $props();
 
 	let host = $state<HTMLDivElement>();
 	let session = $state.raw<TerminalSession | null>(null);
@@ -23,7 +25,7 @@
 	$effect(() => {
 		const el = host;
 		if (!el) return;
-		const created = new TerminalSession(workspace, slug);
+		const created = new TerminalSession(workspace, slug, untrack(() => terminalId));
 		session = created;
 		untrack(() => void created.mount(el));
 		return () => {

@@ -40,24 +40,45 @@ interface Waiting {
 export class TurnRunner {
 	private running = 0;
 	private readonly queue: Waiting[] = [];
+	/** How many turns run at once: the runner's own setting until the API sends the one saved for this runner. */
+	private limit: number;
 
-	constructor(private readonly deps: TurnDeps) {}
+	constructor(private readonly deps: TurnDeps) {
+		this.limit = deps.concurrency;
+	}
+
+	get concurrency(): number {
+		return Math.max(1, this.limit);
+	}
+
+	/** Changes how many turns run at once (null: back to the runner's own setting). Turns that now fit start; running ones are never stopped. */
+	setConcurrency(limit: number | null): void {
+		this.limit = limit ?? this.deps.concurrency;
+		this.drain();
+	}
+
+	/** Starts waiting turns while there is room, and tells the rest their new place. */
+	private drain(): void {
+		let started = false;
+		while (this.queue.length && this.running < this.concurrency) {
+			this.running++;
+			this.queue.shift()!.start();
+			started = true;
+		}
+		if (started) for (const waiting of this.queue) waiting.position();
+	}
 
 	private release(): void {
 		this.running--;
-		const next = this.queue.shift();
-		if (next) {
-			this.running++;
-			next.start();
-			for (const waiting of this.queue) waiting.position();
-		}
+		this.drain();
 	}
 
 	/**
 	 * Starts a turn. `emit` receives every event, ending with exactly one
-	 * `done`. Returns the cancel function.
+	 * `done`. Returns the cancel function, and `startNow`, which takes a
+	 * waiting turn out of the queue and runs it over the limit.
 	 */
-	run(spec: BoxSpec, cwd: string, params: AgentTurnParams, send: (event: AgentEvent) => void): () => void {
+	run(spec: BoxSpec, cwd: string, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(): void; startNow(): void } {
 		const adapter = ADAPTERS[params.provider];
 		// The GitHub token is in the agent's environment: should a command print it, it does not reach the chat.
 		const secret = params.github?.token;
@@ -74,7 +95,7 @@ export class TurnRunner {
 		if (params.provider === "fake" && !this.deps.enableFake) {
 			emit({ type: "error", message: "The fake agent is not enabled on this runner." });
 			done(1);
-			return () => {};
+			return { cancel: () => {}, startNow: () => {} };
 		}
 
 		const start = async () => {
@@ -201,8 +222,11 @@ export class TurnRunner {
 			}
 		};
 
+		// The limit saved for this runner travels with every turn, so a runner that restarted has it again.
+		if (params.concurrency !== undefined) this.setConcurrency(params.concurrency);
+
 		let waiting: Waiting | null = null;
-		if (this.running < Math.max(1, this.deps.concurrency)) {
+		if (this.running < this.concurrency) {
 			this.running++;
 			void start();
 		} else {
@@ -218,7 +242,7 @@ export class TurnRunner {
 			entry.position();
 		}
 
-		return () => {
+		const cancel = () => {
 			if (finished || cancelled) return;
 			cancelled = true;
 			if (waiting) {
@@ -230,5 +254,15 @@ export class TurnRunner {
 			}
 			kill?.();
 		};
+		// Someone chose not to wait: the turn takes a slot beyond the limit, and gives it back like any other when it ends.
+		const startNow = () => {
+			if (!waiting || finished || cancelled) return;
+			const entry = waiting;
+			this.queue.splice(this.queue.indexOf(entry), 1);
+			this.running++;
+			entry.start();
+			for (const other of this.queue) other.position();
+		};
+		return { cancel, startNow };
 	}
 }
