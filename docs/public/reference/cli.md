@@ -43,7 +43,7 @@ only uses the CLI, [run the install script again](../install/cli.md#updating).
 | Flag | What it does |
 | --- | --- |
 | `--api <url>` | The API to sign in to. Default: `YARD_API_URL`, then the API you last signed in to. |
-| `--scopes <list>` | Comma-separated scopes for the new key: `read`, `write`, `runners`, `admin`. Default: `read,write`. |
+| `--scopes <list>` | Comma-separated scopes for the new key: `read`, `write`, `runners`. Default: `read,write`. |
 | `--no-browser` | Print the confirmation address without opening a browser. |
 | `--with-key` | Use a key from standard input or `YARD_API_KEY` instead of the browser. |
 

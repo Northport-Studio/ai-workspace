@@ -60,7 +60,5 @@ send it. After sending it says "Sent — thank you". See
 
 ## What happens next
 
-Instance admins see everything sent on the **Feedback** page of the
-[admin panel](admin.md), with who sent it and from which page, and mark each
-one as seen or done. **Archive** takes one out of the inbox; it is kept under
-**Archived**, where **Unarchive** brings it back.
+The people who run your Yard see everything sent, with who sent it and
+from which page, and mark each one as seen or done.

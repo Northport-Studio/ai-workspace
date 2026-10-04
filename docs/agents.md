@@ -195,7 +195,7 @@ and `done → ready | draft`; anything else is refused
   detached. A read-only row whose checkout is now on a branch becomes a
   worktree on that branch. A runner too old to answer is logged once
   (`worktree_scan_unsupported`): update it.
-- **Start working →** (beside Create spec, or "Start right away" in its
+- **Work →** (beside Create spec, or "Start right away" in its
   dialog) makes a project with `flow: "direct"`: it is set up the same way
   but skips the spec. When the worktrees are ready it goes `creating →
   ready` and runs an `implement` turn in the creator's chat, with the
@@ -206,7 +206,7 @@ and `done → ready | draft`; anything else is refused
   log to canvas** in the chat's header, the project's menu or its sidebar
   row (`POST /v1/containers/{id}/chat-log-block`, once per project).
 - Edits on a project's canvas stay local until **Sync to workspace**.
-- **Start working** runs an `implement` turn. The agent's to-do list is its
+- **Work** runs an `implement` turn. The agent's to-do list is its
   plan; ticked checklist items in `spec.md` are the acceptance criteria
   progress. Commits are authored as the person who pressed Start.
 - **Done**: the bar under the spec always names the next step

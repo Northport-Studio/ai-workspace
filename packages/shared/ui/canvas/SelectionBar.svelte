@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	/** Something else the selection can do, beside grouping and starting a spec: `Link to project ▾`, `Take into workspace`. */
+	/** Something else the selection can do, beside grouping and starting a spec: `Take into workspace`. */
 	export interface SelectionAction {
 		id: string;
 		label: string;
@@ -24,7 +24,7 @@
 		summary: string;
 		disabled?: boolean;
 		oncreate: () => void;
-		/** "Start working →" was pressed: a new project that skips the spec. The button shows only when this is set. */
+		/** "Work →" was pressed: a new project that skips the spec. The button shows only when this is set. */
 		onstart?: () => void;
 		/** False on a project's canvas: a project is a task already, so there is no "Create spec" there. */
 		spec?: boolean;
@@ -38,7 +38,7 @@
 		actions?: SelectionAction[];
 		/** `anchor` is the button that was pressed, for an action that opens a menu. */
 		onaction?: (id: string, anchor: HTMLElement) => void;
-		/** Positioning classes from the canvas (the design puts it bottom-right). */
+		/** Positioning classes from the canvas (it sits bottom centre). */
 		class?: string;
 	}
 
@@ -97,7 +97,7 @@
 			class="whitespace-nowrap rounded-[8px] border border-line-3 bg-transparent px-[11px] py-[8px] text-[12.5px] text-fg hover:bg-hover-3 disabled:opacity-55 disabled:hover:bg-transparent"
 			onclick={() => onstart()}
 		>
-			Start working →
+			Work →
 		</button>
 	{/if}
 	{#if spec}

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { ConfirmDialog, FooterBar, FooterButton, HistoryList, Popover, SavePanel, StatusDot, type HistoryCommit } from "@yard/shared/ui";
-	import { agoText, LAG_AFTER_MS, rttText, rttTone } from "#lib/realtime/health.svelte.ts";
+	import { ConfirmDialog, FooterBar, FooterButton, HealthCard, HistoryList, Popover, SavePanel, type HealthTab, type HistoryCommit } from "@yard/shared/ui";
+	import { agoText, LAG_AFTER_MS } from "#lib/realtime/health.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -44,16 +44,31 @@
 	// The connection: how long a ping takes to the API and on to the runner, and how long ago the last one was answered.
 	const health = $derived(session.health);
 	const lag = $derived(health.lagReason);
-	const PING_TONE = { green: "text-fg-3", amber: "text-amber", red: "text-red-text", muted: "text-fg-5" };
-	const LAG_TEXT = { reconnecting: "Reconnecting", "no-reply": "Connection lagging", "runner-quiet": "Runner not responding" };
+	const LAG_TEXT = { reconnecting: "reconnecting", "no-reply": "no reply from the API", "runner-quiet": "runner not responding" };
+	/** The one status the footer shows; the card behind it has the numbers. */
+	const status = $derived.by((): { label: string; dot: "green" | "amber" | "red" | "muted" } => {
+		if (!session.ready) return { label: "Not set up", dot: "muted" };
+		if (!session.runnerOnline) return { label: "Runner offline", dot: "red" };
+		if (lag) return { label: "Lagging", dot: "amber" };
+		return { label: "Healthy", dot: "green" };
+	});
+	let healthAnchor = $state<HTMLElement | null>(null);
+	let healthTab = $state<HealthTab>("connection");
 
 	// The chip goes away once everything is saved, and its popover with it.
 	$effect(() => {
 		if (dirty.length === 0) saveAnchor = null;
 	});
 
+	function toggleHealth(event: MouseEvent) {
+		historyAnchor = null;
+		saveAnchor = null;
+		healthAnchor = healthAnchor ? null : (event.currentTarget as HTMLElement);
+	}
+
 	function toggleHistory(event: MouseEvent) {
 		saveAnchor = null;
+		healthAnchor = null;
 		if (historyAnchor) return void (historyAnchor = null);
 		historyAnchor = event.currentTarget as HTMLElement;
 		if (session.runnerOnline) void history?.load();
@@ -61,6 +76,7 @@
 
 	function toggleSave(event: MouseEvent) {
 		historyAnchor = null;
+		healthAnchor = null;
 		const chip = event.currentTarget as HTMLElement;
 		const bar = chip.closest("footer");
 		saveShift = bar ? Math.round(bar.getBoundingClientRect().left + 120 - chip.getBoundingClientRect().left) : 0;
@@ -136,45 +152,8 @@
 		{/if}
 	{/snippet}
 	{#snippet right()}
-		{#if session.ready && (health.apiRttMs !== null || health.stale)}
-			<!-- Ping times. A phone has no room for them: there, only how long ago the last reply was, once that is over 5 s. -->
-			<span
-				class="flex min-w-0 flex-none items-center gap-[6px]"
-				data-footer-ping
-				data-api-ms={health.apiRttMs ?? undefined}
-				data-runner-ms={health.runnerRttMs ?? undefined}
-				data-stale={health.stale || undefined}
-				title="Round trip of the last ping: this browser to the API, and the API to the runner"
-			>
-				{#if health.apiRttMs !== null}
-					<span class="flex items-center gap-[6px] max-[639px]:hidden">
-						<span>API</span>
-						<span class={PING_TONE[rttTone(health.apiRttMs)]}>{rttText(health.apiRttMs)}</span>
-						{#if health.runnerRttMs !== null}
-							<span>· runner</span>
-							<span class={PING_TONE[rttTone(health.runnerRttMs)]}>{rttText(health.runnerRttMs)}</span>
-						{/if}
-					</span>
-				{/if}
-				{#if health.stale}
-					<span class={health.sinceReplyMs > LAG_AFTER_MS ? "text-red-text" : "text-amber"} data-footer-stale><span class="max-[639px]:hidden">last reply</span> {agoText(health.sinceReplyMs)} ago</span>
-				{/if}
-			</span>
-			<span class="h-[11px] w-px flex-none bg-line-soft max-[639px]:hidden" aria-hidden="true"></span>
-		{/if}
-		<span class="flex min-w-0 items-center gap-[6px]" data-footer-status data-lagging={lag ?? undefined} title={synced ? `Last synced ${synced}` : undefined}>
-			{#if !session.ready}
-				<StatusDot tone="muted" size={7} /><span class="hidden truncate min-[640px]:inline">Not set up yet</span>
-			{:else if !session.runnerOnline}
-				<StatusDot tone="red" size={7} /><span class="truncate max-[639px]:max-w-[90px]">Runner offline · read-only</span>
-			{:else if lag}
-				<StatusDot tone="amber" size={7} /><span class="truncate text-amber" role="status"><span class="max-[639px]:hidden">{LAG_TEXT[lag]} ·</span> read-only</span>
-			{:else if !session.lastSyncedAt}
-				<StatusDot tone="muted" size={7} /><span class="hidden truncate min-[640px]:inline">Not synced to storage yet</span>
-			{:else}
-				<StatusDot tone="green" size={7} /><span class="hidden truncate min-[640px]:inline">Persisted to storage · runner online</span>
-			{/if}
-		</span>
+		<!-- One status for the connection, the runner and storage; the card it opens has the round trips and the rest. -->
+		<span class="contents" data-footer-status data-lagging={lag ?? undefined}><FooterButton label={status.label} dot={status.dot} active={healthAnchor !== null} onclick={toggleHealth} /></span>
 	{/snippet}
 </FooterBar>
 
@@ -182,6 +161,25 @@
 	<!-- 5px above the footer and 8px in from its left end, as in the design. -->
 	<Popover anchor={historyAnchor} placement="top-start" gap={11} shift={-2} width={380} padding={8} maxHeight={320} label="Workspace history" onclose={() => (historyAnchor = null)}>
 		<HistoryList {commits} canRevert={session.workspace?.role !== "viewer"} loading={history?.loading ?? false} empty={session.runnerOnline ? "No history yet." : "History is not available while the runner is offline."} onrevert={askRevert} onopen={session.runnerOnline ? openCommit : undefined} />
+	</Popover>
+{/if}
+
+{#if healthAnchor}
+	<Popover anchor={healthAnchor} placement="top-end" gap={11} width={300} padding={0} label="Workspace health" onclose={() => (healthAnchor = null)}>
+		<HealthCard
+			tab={healthTab}
+			ontab={(tab) => (healthTab = tab)}
+			apiMs={health.apiRttMs}
+			runnerMs={health.runnerRttMs}
+			lastReply={health.apiRttMs !== null || health.stale ? `${agoText(health.sinceReplyMs)} ago` : null}
+			replyAge={health.sinceReplyMs > LAG_AFTER_MS ? "late" : health.stale ? "stale" : "fresh"}
+			trips={health.trips}
+			runner={!session.ready ? "none" : session.runnerOnline ? "online" : "offline"}
+			readOnly={session.ready && (!session.runnerOnline || lag !== null)}
+			lag={lag ? LAG_TEXT[lag] : null}
+			persisted={!!session.lastSyncedAt}
+			lastSync={synced || null}
+		/>
 	</Popover>
 {/if}
 

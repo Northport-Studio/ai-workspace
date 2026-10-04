@@ -15,7 +15,6 @@
 		EdgeLayer,
 		ExpandShell,
 		OrganizeDialog,
-		ResizeHandle,
 		FileAttachmentBlock,
 		FileBlock,
 		FilePreview,
@@ -80,6 +79,24 @@
 		{ kind: "todo", text: "Confirm the Undo window with support", done: true },
 		{ kind: "todo", text: "Check shift-range against the users table" },
 		{ kind: "p", text: "Hannah's sketch shows a floating bar at the bottom of the grid; reuse BulkActionBar from the users screen rather than building a second one." },
+	];
+	// What a note's document walk gives: numbered items with their number and depth, a quote, code, a divider and a table.
+	const richPreview: NotePreviewLine[] = [
+		{ kind: "h", text: "Rollout" },
+		{ kind: "ol", text: "Ship behind the flag", number: 1, depth: 0 },
+		{ kind: "ol", text: "Turn it on for the pilot teams", number: 2, depth: 0 },
+		{ kind: "ol", text: "Northport first", number: 1, depth: 1 },
+		{ kind: "ol", text: "Then Fjord", number: 2, depth: 1 },
+		{ kind: "ol", text: "Remove the flag", number: 3, depth: 0 },
+		{ kind: "p", text: "Later, picking up where the plan stopped:" },
+		{ kind: "ol", text: "Write the changelog", number: 4, depth: 0 },
+		{ kind: "ol", text: "Tell support", number: 5, depth: 0 },
+		{ kind: "quote", text: "Keep it calm: no banner, no modal." },
+		{ kind: "code", text: "flags.enable(\"bulk-select\")\nflags.audience(\"pilot\")" },
+		{ kind: "rule", text: "" },
+		{ kind: "row", text: "Team · Seats · Since", cells: ["Team", "Seats", "Since"], header: true },
+		{ kind: "row", text: "Northport · 42 · May", cells: ["Northport", "42", "May"] },
+		{ kind: "row", text: "Fjord · 17 · June", cells: ["Fjord", "17", "June"] },
 	];
 	const contextItems: ContextBoxItem[] = [
 		{ id: "ci1", kind: "note", title: "Tokens only", text: "Never raw hex.\nSpacing from the scale." },
@@ -334,7 +351,7 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned" surface="canvas">
+<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders)" surface="canvas">
 	<div class="relative h-[250px] w-full">
 		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")}>
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
@@ -376,6 +393,9 @@
 		<BlockFrame id="fr8" x={10} y={150} width={200} selected={false} pinned>
 			<LinkBlock title="Pinned: always in the agent's context" url="figma.com/file/AL3" />
 		</BlockFrame>
+		<BlockFrame id="fr9" x={240} y={150} width={230} selected pinned>
+			<LinkBlock title="Pinned and selected" url="figma.com/file/AL3" />
+		</BlockFrame>
 		<span class="absolute bottom-0 left-[10px] font-mono text-[11px] text-fg-4">last action: {lastAction} · last resize grip: {lastResize ?? "—"}</span>
 	</div>
 </Demo>
@@ -415,9 +435,10 @@
 	<BlockActionBar actions={[{ id: "explore", label: "Explore files", icon: "folder" }, ...blockActions.slice(1)]} onaction={(id) => (lastAction = id)} />
 </Demo>
 
-<Demo name="NoteBlock" note="static preview, clamped preview, rich-text children" surface="canvas">
+<Demo name="NoteBlock" note="static preview, clamped preview, numbered lists with quote, code, rule and table, rich-text children" surface="canvas">
 	<div class="w-[300px] self-start"><NoteBlock author="Alex" preview={notePreview} /></div>
 	<div class="w-[300px] self-start"><NoteBlock author="Hannah" preview={longPreview} maxLines={7} /></div>
+	<div class="w-[300px] self-start"><NoteBlock author="Sam" preview={richPreview} /></div>
 	<div class="w-[300px] self-start">
 		<NoteBlock author="Sam">
 			<h2>Undo rules</h2>
@@ -878,23 +899,20 @@
 	{/if}
 </Demo>
 
-<Demo name="SelectionBar" note="nothing selected (whole canvas), empty canvas, with “Start working →” (a project that skips the spec), one block with “Link to project ▾”, many blocks (truncated, with Link and Group), its menu open, disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
+<Demo name="SelectionBar" note="nothing selected (whole canvas), empty canvas, with “Work →” (a project that skips the spec), one block, many blocks (truncated, with Group), disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
 	<SelectionBar count={0} total={9} summary="No selection · uses every block" oncreate={() => (lastAction = "create spec from the whole canvas")} />
 	<SelectionBar count={0} summary="Start from instructions alone" oncreate={() => (lastAction = "create spec")} />
-	<SelectionBar count={2} summary="Header typo, UI rules" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "start working")} />
-	<SelectionBar count={1} summary="hannah-sketch.png" actions={[{ id: "link", label: "Link to project", menu: true }]} onaction={(id) => (lastAction = `selection: ${id}`)} oncreate={() => (lastAction = "create spec")} />
+	<SelectionBar count={2} summary="Header typo, UI rules" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />
+	<SelectionBar count={1} summary="hannah-sketch.png" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />
 	<SelectionBar
 		count={4}
 		summary="Bulk select in the asset library, hannah-sketch.png, northport/atlas, Support thread #4471"
 		groupable={4}
 		groupKeys="⌘G"
 		ongroup={() => (lastAction = "group 4 blocks")}
-		actions={[{ id: "link", label: "Link to project", menu: true }]}
-		onaction={(id) => (lastAction = `selection: ${id}`)}
 		oncreate={() => (lastAction = "create spec")}
 	/>
-	<SelectionBar count={2} summary="northport/atlas, UI rules" actions={[{ id: "link", label: "Link to project", menu: true, expanded: true }]} onaction={() => {}} oncreate={() => {}} />
-	<SelectionBar count={2} summary="northport/atlas, UI rules" disabled actions={[{ id: "link", label: "Link to project", menu: true }]} oncreate={() => {}} />
+	<SelectionBar count={2} summary="northport/atlas, UI rules" disabled oncreate={() => {}} onstart={() => {}} />
 	<SelectionBar
 		count={3}
 		summary="Edge cases, selection-states.png, Review notes"
@@ -1037,12 +1055,9 @@
 	</div>
 </Demo>
 
-<Demo name="ExpandShell" note="the pane beside the canvas (wide screens; resizable by the handle on its left), around the repo explorer; below, the full-screen variant a narrow screen gets, with its large Close" surface="canvas" column>
-	<div class="relative flex h-[460px] w-full">
-		<div class="canvas-dots min-w-0 flex-1"></div>
-		<ResizeHandle direction="horizontal" side="left" size={6} strong label="Resize the expanded block" ondrag={() => {}} />
+<Demo name="ExpandShell" note="the overlay: a large panel centred over the canvas on a scrim (Close, Esc or a press on the scrim closes it), around the repo explorer; below, the full-screen variant a narrow screen gets, with its large Close" surface="canvas" column>
+	<div class="canvas-dots relative flex h-[520px] w-full">
 		{#if expandOpen}
-			<div class="h-full w-[min(900px,70%)] flex-none">
 			<ExpandShell kind="REPO" title="northport/atlas" oncollapse={() => (expandOpen = false)}>
 				{#snippet tools()}
 					<span class="hidden text-[12px] text-fg-4 lg:inline">Highlight files or lines with notes · Extract any file as its own read-only block</span>
@@ -1098,7 +1113,6 @@
 					</div>
 				</div>
 			</ExpandShell>
-			</div>
 		{:else}
 			<button type="button" class="m-auto rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg" onclick={() => (expandOpen = true)}>Expand again</button>
 		{/if}
@@ -1166,15 +1180,13 @@
 			</div>
 		</div>
 
-		<ModeSwitch class="absolute right-[14px] top-[14px] z-20" mode={miniMode} onchange={(m) => (miniMode = m)} />
+		<ModeSwitch class="absolute left-[14px] top-[14px] z-20" mode={miniMode} onchange={(m) => (miniMode = m)} />
 		<div class="pointer-events-none absolute inset-x-[14px] bottom-[14px] z-20 flex flex-wrap items-end justify-between gap-[12px]">
 			<CanvasToolbar {tools} ontool={(id) => (miniNote = `Tool: ${id}`)} />
 			<SelectionBar
 				count={selectedBlocks.length}
 				total={Object.keys(titles).length}
 				summary={selectedBlocks.length ? selectedBlocks.map((id) => titles[id]).join(", ") : "No selection · uses every block"}
-				actions={selectedBlocks.length ? [{ id: "link", label: "Link to project", menu: true }] : []}
-				onaction={() => (miniNote = `Link ${selectedBlocks.length} block(s) to a project`)}
 				oncreate={() => (miniNote = `Create spec from ${selectedBlocks.length} block(s)`)}
 			/>
 		</div>

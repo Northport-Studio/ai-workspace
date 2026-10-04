@@ -78,7 +78,7 @@ Pages in a block cannot navigate Yard itself and are sent no referrer.
 ## Expand
 
 Choose **Expand**, or double-click a block that shows its page, to see the
-page larger beside the canvas. The address is in a bar above it, with
+page larger, in a panel over the canvas. The address is in a bar above it, with
 **Reload** to load it again and **Open ↗** to open it in a tab. On a card,
 Expand shows the title, description and address, with **Open link ↗**.
 

@@ -42,7 +42,7 @@ saved.
 - **Drag** across empty canvas to box-select everything inside.
 - `Esc` clears the selection; `⌘/Ctrl+A` selects everything.
 
-The bar that appears at the bottom right says what is selected. It is also
+The bar at the bottom centre says what is selected. It is also
 where you start a project from the selection with **Create spec →**; see
 [your first project](first-project.md).
 

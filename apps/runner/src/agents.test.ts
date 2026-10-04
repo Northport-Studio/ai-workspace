@@ -351,7 +351,7 @@ describe("containers", () => {
 		await alex.json(`/v1/containers/${first.id}/links/${extra}`, { method: "DELETE" }).catch(() => {});
 	});
 
-	test("Start working: the agent implements the spec, its plan is shown, and the starter is told when it is done", async () => {
+	test("Work: the agent implements the spec, its plan is shown, and the starter is told when it is done", async () => {
 		events.length = 0;
 		const started = await alex.json<Container>(`/v1/containers/${first.id}/start`, { json: {} });
 		expect(started).toMatchObject({ status: "ready", agentState: "running" });
@@ -592,7 +592,7 @@ describe("containers", () => {
 		await alex.json(`/v1/containers/${again.id}?force=true`, { method: "DELETE" });
 	}, 90_000);
 
-	test("Start working right away: no spec is drafted, the agent works from the instructions and the project ends done", async () => {
+	test("Work right away: no spec is drafted, the agent works from the instructions and the project ends done", async () => {
 		events.length = 0;
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Fix the typo in the header", flow: "direct", blockIds: [noteId], repos: [{ repoId: atlasId, mode: "worktree" }] } });
 		expect(made).toMatchObject({ status: "creating", flow: "direct" });
@@ -666,7 +666,7 @@ describe("one chat per person", () => {
 		}
 	}, 60_000);
 
-	test("in a project, the spec is drafted in its creator's chat and Start working runs in the chat of whoever presses it", async () => {
+	test("in a project, the spec is drafted in its creator's chat and Work runs in the chat of whoever presses it", async () => {
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Tag assets\n@@write spec.md\n# Tag assets\n\n- [ ] Tags show on cards\n@@end\n@@say Drafted." } });
 		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
 		const scoped = (who: Person) => who.json<Chat>(`/v1/workspaces/${wsId}/chat?container=${made.id}`);

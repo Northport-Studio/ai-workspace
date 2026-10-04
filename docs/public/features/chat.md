@@ -61,7 +61,7 @@ The line above the composer shows what the agent will look at:
   and the agent gets a list of everything on the canvas.
 - **Pinned blocks** are always part of the context, in every chat and every
   new project. Pin a block from its menu on the canvas; it shows a
-  `PINNED` marker.
+  striped border and a `PINNED` marker.
 
 Note text is passed in full; for repositories, the lines you highlighted
 are marked as worth particular attention.

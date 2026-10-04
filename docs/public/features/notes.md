@@ -25,9 +25,9 @@ Markdown file in the workspace, so agents can read and write it too.
 Choose **Add → Note** in the canvas toolbar, or paste text onto the canvas.
 On the canvas a note shows its text, but you do not type there: a click
 selects it. Double-click it, press `Enter`, or choose **Edit** in its action
-bar, and the note opens in a pane beside the canvas. The canvas stays live
-next to it. Drag the pane's edge to make it wider; Yard remembers the width.
-On a narrow screen the note takes the whole window.
+bar, and the note opens in a large panel over the canvas. **Close**, `Esc`
+or a click outside the panel puts it away.
+On a narrow screen the note takes the whole canvas.
 
 Under the text, **+ Text**, **+ Heading**, **+ List**, **+ To-do** and
 **+ Image or file** add a block at the end. **Close** or `Esc` puts the note

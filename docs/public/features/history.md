@@ -87,11 +87,21 @@ versions and keep one, the other, or both.
 
 ## Keeping a copy elsewhere
 
-A workspace owner can push every history entry to a git remote of their own,
-as a backup or to read it elsewhere. Open **Workspace settings → General**
-and fill in **History remote** with an `https://` address. Entries go to the
-branch `yard/` followed by the workspace's name. Leave the field empty to
-stop.
+A workspace owner can push every history entry to a GitHub repository, as a
+backup or to read it elsewhere. Open **Workspace settings → General**, and
+under **History remote** click **Choose repository**. The list shows the
+repositories of your organization's GitHub connection that your own GitHub
+account can see; search it, pick one, and click **Save**. Entries go to the
+branch `yard/` followed by the workspace's name. Click **Remove** and save
+to stop.
+
+If the list is not offered, GitHub is not connected yet: follow the link to
+the organization's **Repositories** settings and connect it there (see
+[repositories and git](repositories-and-git.md)).
+
+A workspace that was given another git address before repositories were
+picked from a list shows it as **Custom remote**. It keeps working, and it
+can be removed but not edited.
 
 Deleted and archived work is also kept for a while, as your organization's
 [storage](storage.md) settings decide.

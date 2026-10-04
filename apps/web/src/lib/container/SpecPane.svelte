@@ -2,7 +2,7 @@
 	/*
 	 * The paper pane beside a project's canvas: spec.md as a collaborative
 	 * document, the agent's plan and criteria progress while it works, and the
-	 * bar that moves the project on (Start working, Stop, Push, PRs, Close).
+	 * bar that moves the project on (Work, Stop, Push, PRs, Close).
 	 * Once the work is done the bar always names the next step: see `doneBar`.
 	 */
 	import { untrack } from "svelte";

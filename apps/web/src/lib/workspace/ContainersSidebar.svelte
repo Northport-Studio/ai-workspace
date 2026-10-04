@@ -54,7 +54,7 @@
 	/** What starting would be for this project right now; null when it is not the next step. */
 	function startLabel(container: ContainerDto): string | null {
 		if (container.agentState === "running" || container.agentState === "awaiting_input") return null;
-		return container.status === "draft" ? "Start working" : container.status === "ready" ? "Resume" : null;
+		return container.status === "draft" ? "Work" : container.status === "ready" ? "Resume" : null;
 	}
 
 	/** "+ New project": the Create spec dialog, with the blocks selected on the canvas on screen (if any) as context. */

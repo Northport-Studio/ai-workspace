@@ -49,7 +49,7 @@ group.
 ## Opening, renaming and ungrouping
 
 - **Open**: double-click the group, press `Enter`, or choose **Expand**. The
-  pane beside the canvas lists its blocks; click one to read it, or to edit a
+  panel that opens over the canvas lists its blocks; click one to read it, or to edit a
   note right there.
 - **Rename**: double-click the group's name, or choose **Rename** from its
   **…** menu. `Esc` keeps the old name.
@@ -84,9 +84,9 @@ Agents work from context: the blocks you point them at.
   **Create spec →** use them. A selected group brings everything inside it.
 - **The whole canvas.** With nothing selected, the whole workspace (or the
   whole project) is the context.
-- **Pinned blocks.** **Pin** a block, from its **…** menu or the selection
-  bar, and it is always part of the agent's context in this workspace and of
-  every new project. Pinned blocks are marked on the canvas.
+- **Pinned blocks.** **Pin** a block from its **…** menu, and it is always
+  part of the agent's context in this workspace and of every new project.
+  Pinned blocks have a striped border and a `PINNED` marker on the canvas.
 
 See [chat](chat.md) for how context shows in a conversation, and
 [pointing agents](../tutorials/pointing-agents.md) for a walkthrough.

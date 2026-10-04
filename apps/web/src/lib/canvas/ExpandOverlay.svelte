@@ -9,11 +9,11 @@
 
 	interface Props {
 		canvas: CanvasState;
-		/** `pane` beside the canvas on a wide screen, `full` over the whole canvas on a narrow one. */
-		variant?: "pane" | "full";
+		/** `overlay`: a panel over the canvas on a wide screen. `full`: the whole canvas on a narrow one. */
+		variant?: "overlay" | "full";
 	}
 
-	let { canvas, variant = "pane" }: Props = $props();
+	let { canvas, variant = "overlay" }: Props = $props();
 
 	const block = $derived(canvas.expanded);
 	const children = $derived(block?.type === "context" ? canvas.childrenOf(block.id) : []);

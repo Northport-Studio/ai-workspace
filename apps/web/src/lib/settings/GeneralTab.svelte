@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* General: what the workspace is called, the model its agents start with, what happens to worktrees, and archiving it. */
-	import { ConfirmDialog, DangerRow, Select, SettingsSection, TextField, ToggleRow } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, DangerRow, Icon, Popover, RepoPicker, Select, SettingsSection, TextField, ToggleRow } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
 
@@ -16,6 +16,10 @@
 
 	const workspace = $derived(session.workspace!);
 	const canManage = $derived(session.isOwner);
+	const remote = $derived(form.remoteShown);
+	const reposHref = $derived(`/${session.orgSlug}/settings/repositories`);
+	/** The "Choose repository" button, which the list hangs from. */
+	let remoteAnchor = $state<HTMLElement | null>(null);
 </script>
 
 <SettingsSection title="Workspace" description={canManage ? undefined : "Organization owners and admins can change these."}>
@@ -60,26 +64,42 @@
 <SettingsSection
 	title="History remote"
 	description={canManage
-		? "Push every commit of this workspace's history to a git remote of your own, as a backup or to read it elsewhere. Optional."
+		? "Push every commit of this workspace's history to a GitHub repository of your organization, as a backup or to read it elsewhere. Optional."
 		: "Where this workspace's history is pushed. Only the workspace's owner can change it."}
 >
-	<div data-history-remote>
-		<TextField
-			label="Push history to"
-			name="history-remote"
-			type="url"
-			mono
-			autocomplete="off"
-			placeholder="https://github.com/northport/yard-history.git"
-			value={form.historyRemote}
-			disabled={!canManage}
-			error={form.historyRemoteTouched ? form.historyRemoteError : null}
-			hint={form.historyRemote.trim() ? `Commits go to the branch yard/${workspace.slug}. Leave the field empty to stop pushing.` : "Empty: history stays in Yard only."}
-			class="!gap-[6px] [&_input]:!px-[11px] [&_input]:!py-[9px] [&>span]:!rounded-[8px]"
-			oninput={(value) => (form.historyRemote = value)}
-			onblur={() => (form.historyRemoteTouched = true)}
-			onenter={onsave}
-		/>
+	<div class="flex flex-col gap-[6px]" data-history-remote={remote?.kind ?? "none"}>
+		<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-[9px] bg-input px-[12px] py-[10px]">
+			{#if remote}
+				<Icon name={remote.kind === "github" ? "github" : "link"} size={14} class="flex-none text-fg-4" />
+				<div class="flex min-w-0 flex-1 basis-[180px] flex-col gap-[2px]">
+					{#if remote.kind === "github"}
+						<span class="truncate font-mono text-[12.5px] text-fg" data-history-remote-name>{remote.name}</span>
+						<span class="text-[11.5px] text-fg-5">Commits go to the branch <span class="font-mono">yard/{workspace.slug}</span>.</span>
+					{:else}
+						<span class="text-[13px] text-fg">Custom remote</span>
+						<span class="truncate font-mono text-[11.5px] text-fg-4" title={remote.url} data-history-remote-name>{remote.url}</span>
+					{/if}
+				</div>
+				{#if canManage}<Button variant="outline" size="xs" onclick={() => form.removeRemote()}>Remove</Button>{/if}
+			{:else}
+				<div class="flex min-w-0 flex-1 basis-[180px] flex-col gap-[2px]">
+					<span class="text-[13px] text-fg">No repository chosen</span>
+					<span class="text-[11.5px] text-fg-5">History stays in Yard only.</span>
+				</div>
+				{#if canManage && form.repos.availableLoaded && form.remoteChoices.length === 0 && !form.repos.availableError}
+					<a href={reposHref} class="flex-none text-[12px] text-accent-text hover:underline" data-history-remote-connect>{form.repos.needsGithub ? "Connect GitHub" : "Set up GitHub"} in Repositories</a>
+				{:else if canManage}
+					<span bind:this={remoteAnchor} class="flex-none">
+						<Button variant="outline" size="xs" onclick={() => (form.remotePicking ? (form.remotePicking = false) : form.openRemotePicker())}>Choose repository</Button>
+					</span>
+				{/if}
+			{/if}
+		</div>
+		{#if remote?.kind === "custom"}
+			<span class="text-[11.5px] leading-[1.5] text-fg-5">Set before repositories were picked from GitHub. It keeps working; once removed, only a repository of the organization's GitHub connection can be chosen.</span>
+		{:else if canManage && !remote && form.repos.availableError}
+			<span class="text-[11.5px] leading-[1.5] text-red-text">{form.repos.availableError}</span>
+		{/if}
 	</div>
 </SettingsSection>
 
@@ -124,4 +144,20 @@
 		onconfirm={async () => (await form.archive()) && onarchived()}
 		oncancel={() => (form.confirmingArchive = false)}
 	/>
+{/if}
+
+{#if form.remotePicking}
+	<Popover anchor={remoteAnchor} placement="bottom-end" width={348} padding={0} gap={8} label="Choose a repository for the history" onclose={() => (form.remotePicking = false)}>
+		<RepoPicker
+			items={form.remoteItems}
+			query={form.remoteQuery}
+			loading={!form.repos.availableLoaded}
+			activeId={form.remoteActiveId}
+			error={form.repos.availableError}
+			emptyText="No repository of the organization's GitHub connection can be chosen."
+			onquery={(value) => form.setRemoteQuery(value)}
+			onactive={(id) => form.setRemoteActive(id)}
+			onpick={(id) => form.pickRemote(id)}
+		/>
+	</Popover>
 {/if}

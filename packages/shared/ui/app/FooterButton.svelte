@@ -8,13 +8,13 @@
 		/** `amber` is the unsaved-changes chip. */
 		tone?: "default" | "amber";
 		/** Leading 7px dot. */
-		dot?: "accent" | "green" | "red" | "amber";
+		dot?: "accent" | "green" | "red" | "amber" | "muted";
 		onclick: (event: MouseEvent) => void;
 	}
 
 	let { label, active = false, tone = "default", dot, onclick }: Props = $props();
 
-	const DOTS = { accent: "bg-accent", green: "bg-green", red: "bg-red", amber: "bg-amber" };
+	const DOTS = { accent: "bg-accent", green: "bg-green", red: "bg-red", amber: "bg-amber", muted: "bg-fg-7" };
 </script>
 
 <button

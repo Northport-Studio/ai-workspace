@@ -76,7 +76,7 @@ async function settle(page: Page) {
 
 describe("canvas tools", () => {
 	test(
-		"a note is not edited on the canvas: a second click only selects, a double-click opens it in the pane beside the canvas, which resizes and remembers its width",
+		"a note is not edited on the canvas: a second click only selects, a double-click opens it in a panel over the canvas, which a press outside, Esc and Close put away",
 		journey("tools-note-pane", both, async () => {
 			const heading = canvasDoc(alex, brief).locator("h2");
 			await heading.click();
@@ -89,17 +89,25 @@ describe("canvas tools", () => {
 			expect(await pane(alex).count()).toBe(0);
 			// The action bar says where a note is written.
 			const bar = byId(alex, brief).getByRole("toolbar", { name: "Block actions" });
-			expect((await bar.getByRole("button").allInnerTexts())[0]).toBe("Edit");
+			expect(await bar.getByRole("button").first().getAttribute("aria-label")).toBe("Edit");
 
-			// A double-click opens it beside the canvas, which stays where it was and usable.
+			// A double-click opens it in a panel over the canvas, which keeps its width.
+			const canvasBox = await boxOf(alex.locator("[data-canvas-area]"));
 			await heading.dblclick();
 			await pane(alex).waitFor({ timeout: 5000 });
-			expect(await alex.locator("[data-canvas]").getAttribute("data-expanded")).toBe("pane");
+			expect(await alex.locator("[data-canvas]").getAttribute("data-expanded")).toBe("overlay");
 			expect(await pane(alex).getAttribute("aria-label")).toStartWith("NOTE · Bulk select");
-			const canvasBox = await boxOf(alex.locator("[data-canvas-area]"));
+			expect(await boxOf(alex.locator("[data-canvas-area]"))).toEqual(canvasBox);
 			const paneBox = await boxOf(pane(alex));
-			expect(paneBox.x).toBeGreaterThanOrEqual(canvasBox.x + canvasBox.width - 1);
-			expect(canvasBox.width).toBeGreaterThan(600);
+			// Inset from the canvas's edges, centred in it, and no wider than 1100px.
+			expect(paneBox.x).toBeGreaterThan(canvasBox.x);
+			expect(paneBox.y).toBeGreaterThan(canvasBox.y);
+			expect(paneBox.x + paneBox.width).toBeLessThan(canvasBox.x + canvasBox.width);
+			expect(paneBox.y + paneBox.height).toBeLessThan(canvasBox.y + canvasBox.height);
+			expect(paneBox.width).toBeLessThanOrEqual(1100);
+			expect(Math.abs(paneBox.x + paneBox.width / 2 - (canvasBox.x + canvasBox.width / 2))).toBeLessThanOrEqual(2);
+			// There is nothing to resize: it is not a pane beside the canvas.
+			expect(await alex.getByRole("separator", { name: "Resize the expanded block" }).count()).toBe(0);
 			expect(await byId(alex, brief).locator("[contenteditable='true']").count()).toBe(0);
 
 			// Written there, it reaches the other person's canvas; the note's own Undo takes the typing back.
@@ -113,32 +121,26 @@ describe("canvas tools", () => {
 			// Nothing of it reached the canvas's own history: its Undo still names no text.
 			expect(await titleOf(alex, "undo")).not.toContain("note");
 
-			// The canvas beside it works: a block is selected and moved there while the pane stays open.
-			const start = await posOf(alex, thread);
-			const handle = await grip(byId(alex, thread));
-			await drag(alex, handle, { x: handle.x + 40, y: handle.y + 20 });
-			await until("the block moved beside the pane", () => posOf(alex, thread), (p) => p.x === start.x + 40 && p.y === start.y + 20);
-			expect(await pane(alex).count()).toBe(1);
-			await tool(alex, "undo").click();
-			await until("undo put it back", () => posOf(hannah, thread), (p) => p.x === start.x && p.y === start.y);
+			// A press outside the panel (on the scrim over the canvas) closes it; nothing on the canvas under it was pressed.
+			const before = await selectionOf(alex);
+			await alex.mouse.click(canvasBox.x + 4, canvasBox.y + canvasBox.height / 2);
+			await until("a press outside closed it", () => pane(alex).count(), (n) => n === 0);
+			expect(await selectionOf(alex)).toEqual(before);
+			expect(await boxOf(alex.locator("[data-canvas-area]"))).toEqual(canvasBox);
 
-			// The handle between them resizes the pane; the width is kept for the next time.
-			const before = (await boxOf(pane(alex))).width;
-			const separator = await boxOf(alex.getByRole("separator", { name: "Resize the expanded block" }));
-			await drag(alex, { x: separator.x + separator.width / 2, y: separator.y + 200 }, { x: separator.x + separator.width / 2 - 120, y: separator.y + 200 });
-			await until("the pane is wider", async () => (await boxOf(pane(alex))).width, (w) => Math.abs(w - (before + 120)) <= 8);
-			const wider = (await boxOf(pane(alex))).width;
+			// Esc closes it too.
+			await heading.dblclick();
+			await pane(alex).waitFor({ timeout: 5000 });
 			await alex.keyboard.press("Escape");
-			await until("Esc closed the pane", () => pane(alex).count(), (n) => n === 0);
-			expect((await boxOf(alex.locator("[data-canvas-area]"))).width).toBeGreaterThan(canvasBox.width + 200);
+			await until("Esc closed it", () => pane(alex).count(), (n) => n === 0);
 
-			// Enter on a selected note opens it too, as wide as it was left.
+			// Enter on a selected note opens it as well; Close closes it.
 			await alex.reload({ waitUntil: "domcontentloaded" });
 			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
 			await byId(alex, brief).click({ position: { x: 30, y: 12 } });
 			await alex.keyboard.press("Enter");
 			await pane(alex).waitFor({ timeout: 5000 });
-			expect(Math.abs((await boxOf(pane(alex))).width - wider)).toBeLessThanOrEqual(2);
+			expect(await alex.locator("[data-canvas]").getAttribute("data-expanded")).toBe("overlay");
 			await pane(alex).getByRole("button", { name: "Close" }).click();
 			await until("Close closed it", () => pane(alex).count(), (n) => n === 0);
 		}),
@@ -146,7 +148,7 @@ describe("canvas tools", () => {
 	);
 
 	test(
-		"the selection bar sits beside or above the tools and never moves them",
+		"the selection bar is centred at the bottom, between or above the tools, never moves them, and has no Pin or Link to project",
 		journey("tools-selection-bar", both, async () => {
 			await alex.keyboard.press("Escape");
 			const at = await boxOf(tools(alex));
@@ -155,6 +157,19 @@ describe("canvas tools", () => {
 			await until("two blocks selected", () => selectionOf(alex), (ids) => ids.length === 2);
 			await until("the bar offers to group them", () => alex.locator("[data-canvas-selection-bar]").innerText(), (t) => t.includes("Group"));
 			expect(await boxOf(tools(alex))).toEqual(at);
+			// Centred in the canvas, whatever is beside it; cursor mode is top left and zoom bottom right.
+			const area = await boxOf(alex.locator("[data-canvas-area]"));
+			const centred = await boxOf(alex.locator("[data-canvas-selection-bar] > div"));
+			expect(Math.abs(centred.x + centred.width / 2 - (area.x + area.width / 2))).toBeLessThanOrEqual(2);
+			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").count()).toBe(0);
+			const labels = (await alex.locator("[data-canvas-selection-bar]").getByRole("button").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+			expect(labels).toEqual([expect.stringMatching(/^Group/), "Work →", "Create spec →"]);
+			const modeBox = await boxOf(alex.getByRole("radiogroup", { name: "Cursor mode" }));
+			expect(modeBox.x + modeBox.width / 2).toBeLessThan(area.x + area.width / 2);
+			expect(modeBox.y).toBeLessThan(area.y + 80);
+			const zoomBox = await boxOf(alex.locator("[data-canvas-zoom]"));
+			expect(zoomBox.x + zoomBox.width).toBeGreaterThan(area.x + area.width - 20);
+			expect(zoomBox.y + zoomBox.height).toBeGreaterThan(area.y + area.height - 20);
 			await alex.keyboard.press("Escape");
 
 			// On a narrow window the bar goes above the tools, over the canvas; the tools stay where they are.
@@ -166,8 +181,10 @@ describe("canvas tools", () => {
 				const bar = narrow.locator("[data-canvas-selection-bar]");
 				await until("the bar is above the tools", () => bar.getAttribute("data-canvas-selection-bar"), (v) => v === "above");
 				expect(await boxOf(tools(narrow))).toEqual(corner);
-				const box = await boxOf(bar);
+				const box = await boxOf(bar.locator("> div"));
 				expect(box.y + box.height).toBeLessThanOrEqual(corner.y + 1);
+				const narrowArea = await boxOf(narrow.locator("[data-canvas-area]"));
+				expect(Math.abs(box.x + box.width / 2 - (narrowArea.x + narrowArea.width / 2))).toBeLessThanOrEqual(2);
 				await narrow.keyboard.press("Escape");
 				expect(await boxOf(tools(narrow))).toEqual(corner);
 			} finally {
@@ -325,8 +342,9 @@ describe("canvas tools", () => {
 			await blockAction(bar, "Pin");
 			for (const page of both()) await until("the pin shows", () => byId(page, thread).locator("[data-pin-marker]").count(), (n) => n === 1);
 			expect(await titleOf(alex, "undo")).toStartWith("Undo pin");
-			// The selection bar offers the opposite now.
-			await until("Unpin on offer", () => alex.locator("[data-canvas-selection-bar] [data-selection-action='unpin']").count(), (n) => n === 1);
+			// The frame itself says so, selected or not: a striped border around it. Pinning is not in the selection bar.
+			for (const page of both()) expect(await byId(page, thread).locator("[data-pin-border]").count()).toBe(1);
+			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").count()).toBe(0);
 			await alex.keyboard.press("Escape");
 			await until("the chat's context counts it", () => alex.locator("[data-context-empty]").innerText().catch(() => ""), (t) => t.includes("whole workspace · 1 pinned"));
 

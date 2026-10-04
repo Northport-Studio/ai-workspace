@@ -430,14 +430,17 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("the project let go of it", () => containerOf(seededProject.id), (c) => !c.links.includes(ids.rules), 15_000);
 			await until("and of its copy", async () => projectDoc.blocks(), (blocks) => !blocks.some((b) => b.id === ids.rules), 15_000);
 
-			// Several blocks at once, from the selection bar. One of them is in that project already: the other one goes in.
+			// The selection bar has no linking: with several blocks selected it is not on offer. A group goes in from its own action bar.
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.thread);
 			await pick(alex, ids.research, true);
-			await alex.locator("[data-canvas] [data-selection-action='link']").click();
+			expect(await alex.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
+			await alex.keyboard.press("Escape");
+			await pick(alex, ids.research);
+			await blockAction(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }), "Link to project");
 			await projectsMenu(alex).waitFor({ timeout: 5000 });
-			expect(await projectsMenu(alex).innerText()).toContain("LINK THESE 2 BLOCKS INTO");
-			expect(await projectsMenu(alex).getByRole("menuitem").allInnerTexts()).toEqual([SEEDED_TITLE, "Shift range", `Unlink from ${SEEDED_TITLE}`, "Unlink from Shift range"]);
+			expect(await projectsMenu(alex).innerText()).toContain("LINK THIS BLOCK INTO");
+			expect(await projectsMenu(alex).getByRole("menuitem").allInnerTexts()).toEqual([SEEDED_TITLE, "Shift range"]);
 			await projectsMenu(alex).getByRole("menuitem", { name: "Shift range", exact: true }).click();
 			await toast(alex, "Linked to Shift range. Still on the workspace canvas.").waitFor({ timeout: 15_000 });
 			for (const page of both()) {

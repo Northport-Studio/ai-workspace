@@ -1,0 +1,110 @@
+<script lang="ts" module>
+	export type HealthTab = "connection" | "runner" | "storage";
+	export type HealthTone = "green" | "amber" | "red" | "muted";
+
+	/** Tone of a round trip: fine, slow, or bad enough to feel. */
+	export function roundTripTone(ms: number | null): HealthTone {
+		if (ms === null) return "muted";
+		return ms < 200 ? "green" : ms < 800 ? "amber" : "red";
+	}
+
+	/** "24 ms", "1.2 s". */
+	export function roundTripText(ms: number): string {
+		return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+	}
+
+	const TABS: { value: HealthTab; label: string }[] = [
+		{ value: "connection", label: "Connection" },
+		{ value: "runner", label: "Runner" },
+		{ value: "storage", label: "Storage" },
+	];
+	const TEXT = { green: "text-fg-2", amber: "text-amber", red: "text-red-text", muted: "text-fg-5" };
+</script>
+
+<script lang="ts">
+	import { cx } from "../cx.ts";
+	import TabBar from "../controls/TabBar.svelte";
+	import Sparkline from "../settings/Sparkline.svelte";
+	import StatusDot from "../StatusDot.svelte";
+
+	interface Props {
+		tab: HealthTab;
+		ontab: (tab: HealthTab) => void;
+		/** Round trip of the last ping from this browser to the API, in ms; null while unknown. */
+		apiMs: number | null;
+		/** The API's round trip to the runner; null while unknown. */
+		runnerMs: number | null;
+		/** How long ago the last reply was, in words: "2 s ago". */
+		lastReply?: string | null;
+		/** `stale`: old enough to mention. `late`: the connection counts as lagging. */
+		replyAge?: "fresh" | "stale" | "late";
+		/** Recent API round trips in ms, oldest first. */
+		trips?: number[];
+		/** `none`: the workspace has no runner yet (not set up). */
+		runner: "online" | "offline" | "none";
+		/** Nothing can be changed right now. */
+		readOnly?: boolean;
+		/** Why the connection counts as lagging, in words; null while it does not. */
+		lag?: string | null;
+		/** The workspace has been written to storage at least once. */
+		persisted: boolean;
+		/** When it was last written there, in words: "3m ago". */
+		lastSync?: string | null;
+	}
+
+	let { tab, ontab, apiMs, runnerMs, lastReply = null, replyAge = "fresh", trips = [], runner, readOnly = false, lag = null, persisted, lastSync = null }: Props = $props();
+
+	const replyTone = $derived<HealthTone>(replyAge === "late" ? "red" : replyAge === "stale" ? "amber" : "green");
+</script>
+
+{#snippet row(label: string, value: string, tone: HealthTone, dot = false)}
+	<div class="flex items-center justify-between gap-[12px]">
+		<span class="text-fg-4">{label}</span>
+		<span class={cx("flex min-w-0 items-center gap-[6px] text-right", TEXT[tone])}>{#if dot}<StatusDot {tone} size={7} />{/if}<span class="truncate">{value}</span></span>
+	</div>
+{/snippet}
+
+<div class="flex flex-col font-mono text-[11.5px] leading-[normal]" data-health-card data-api-ms={apiMs ?? undefined} data-runner-ms={runnerMs ?? undefined}>
+	<TabBar items={TABS} value={tab} label="Health" onchange={(value) => ontab(value as HealthTab)} />
+	<div class="flex min-h-[112px] flex-col gap-[9px] px-[12px] py-[11px]" role="tabpanel" aria-label={TABS.find((item) => item.value === tab)?.label} data-health-tab={tab}>
+		{#if tab === "connection"}
+			{@render row("This browser → API", apiMs === null ? "no reply yet" : roundTripText(apiMs), roundTripTone(apiMs))}
+			{@render row("API → runner", runnerMs === null ? "unknown" : roundTripText(runnerMs), roundTripTone(runnerMs))}
+			<div class="flex items-center justify-between gap-[12px]">
+				<span class="text-fg-4">Last reply</span>
+				{#if replyAge === "fresh"}
+					<span class={TEXT[lastReply ? "green" : "muted"]}>{lastReply ?? "none yet"}</span>
+				{:else}
+					<span class={TEXT[replyTone]} data-footer-stale>last reply {lastReply}</span>
+				{/if}
+			</div>
+			<div class="flex items-end justify-between gap-[12px] border-t border-line-dim pt-[9px]">
+				<span class="text-fg-4">Recent round trips</span>
+				<Sparkline points={trips} label="API round trips of the last pings" format={roundTripText} width={132} height={30} stale={replyAge !== "fresh"} />
+			</div>
+		{:else if tab === "runner"}
+			{@render row("Runner", runner === "online" ? "online" : runner === "offline" ? "offline" : "not set up", runner === "online" ? "green" : runner === "offline" ? "red" : "muted", true)}
+			{@render row("Canvas and files", readOnly ? "read-only" : "editable", readOnly ? "amber" : "green")}
+			{#if lag}
+				{@render row("Lag", lag, "amber")}
+			{/if}
+			<p class="m-0 font-sans text-[12px] leading-[1.45] text-fg-4">
+				{#if runner === "offline"}
+					Nothing can be changed until the runner is back. What you see is the last synced copy.
+				{:else if runner === "none"}
+					The workspace is still being set up.
+				{:else if lag}
+					Editing is paused until the connection answers again.
+				{:else}
+					The runner holds this workspace's files, containers and agents.
+				{/if}
+			</p>
+		{:else}
+			{@render row("Storage", persisted ? "persisted" : "not synced yet", persisted ? "green" : "muted", true)}
+			{@render row("Last sync", lastSync ?? "never", lastSync ? "green" : "muted")}
+			<p class="m-0 font-sans text-[12px] leading-[1.45] text-fg-4">
+				{persisted ? "A copy of the workspace is kept in storage and updated as it changes." : "The first copy is written to storage once the workspace has something to save."}
+			</p>
+		{/if}
+	</div>
+</div>

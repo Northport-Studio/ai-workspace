@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, FeatureCard, MarketingNav } from "@yard/shared/ui";
-	import { CANVAS, FAQ, FEATURES, HERO, NAV_LINKS, SITE, TEAMS } from "#lib/marketing/content.ts";
+	import { Button, FeatureCard } from "@yard/shared/ui";
+	import { CANVAS, FAQ, FEATURES, HERO, SITE, TEAMS } from "#lib/marketing/content.ts";
 	import ProductScene from "#lib/marketing/ProductScene.svelte";
 	import Seo from "#lib/marketing/Seo.svelte";
+	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
 
@@ -39,8 +40,8 @@
 	class="min-h-screen overflow-x-clip bg-bg-deep text-fg"
 	style="background-image: radial-gradient(1200px 600px at 70% -10%, rgba(124, 92, 240, 0.22), transparent 60%); background-repeat: no-repeat"
 >
+	<SiteHeader {signedIn} />
 	<div class="mx-auto box-content max-w-[1180px] px-[20px] min-[480px]:px-[28px]">
-		<header><MarketingNav links={NAV_LINKS} signInHref="/signin" startHref={signedIn ? "/app" : "/signup"} {signedIn} /></header>
 
 		<main>
 		<section class="flex max-w-[860px] flex-col items-start gap-[22px] pb-[44px] pt-[56px] md:gap-[26px] md:pb-[64px] md:pt-[96px]">
@@ -52,11 +53,11 @@
 			</div>
 		</section>
 
-		<section id="product" aria-label="A Yard workspace: a shared canvas with notes, an image, a file, a link, a repository and a project, with teammates' cursors" class="scroll-mt-[24px] rounded-[16px] border border-line-soft bg-surface p-[6px] shadow-hero md:p-[10px]">
+		<section id="product" aria-label="A Yard workspace: a shared canvas with notes, an image, a file, a link, a repository and a project, with teammates' cursors" class="scroll-mt-[92px] rounded-[16px] border border-line-soft bg-surface p-[6px] shadow-hero md:p-[10px]">
 			<ProductScene />
 		</section>
 
-		<section id="canvas" class="flex scroll-mt-[24px] flex-col gap-[28px] pb-[40px] pt-[72px] md:gap-[40px] md:pt-[110px]">
+		<section id="canvas" class="flex scroll-mt-[92px] flex-col gap-[28px] pb-[40px] pt-[72px] md:gap-[40px] md:pt-[110px]">
 			<div class="flex max-w-[640px] flex-col gap-[10px]">
 				<span class="font-mono text-[11px] font-medium tracking-[.08em] text-accent">{CANVAS.eyebrow}</span>
 				<h2 class="m-0 text-[clamp(28px,2vw+20.2px,40px)] font-semibold leading-[1.1] tracking-[-.03em]">{CANVAS.heading}</h2>
@@ -68,7 +69,7 @@
 			</div>
 		</section>
 
-		<section id="teams" class="mt-[40px] flex scroll-mt-[24px] flex-col gap-[24px] border-t border-line-faint pb-[64px] pt-[48px] md:pb-[100px] md:pt-[60px]">
+		<section id="teams" class="mt-[40px] flex scroll-mt-[92px] flex-col gap-[24px] border-t border-line-faint pb-[64px] pt-[48px] md:pb-[100px] md:pt-[60px]">
 			<h2 class="m-0 text-[clamp(24px,1.4vw+18.5px,32px)] font-semibold leading-[1.15] tracking-[-.02em]">{TEAMS.heading}</h2>
 			<div class="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[34px]">
 				{#each TEAMS.groups as group (group.title)}
@@ -92,7 +93,7 @@
 			</div>
 		</section>
 
-		<section id="faq" class="flex scroll-mt-[24px] flex-col gap-[24px] border-t border-line-faint pb-[64px] pt-[48px] md:pb-[100px] md:pt-[60px]">
+		<section id="faq" class="flex scroll-mt-[92px] flex-col gap-[24px] border-t border-line-faint pb-[64px] pt-[48px] md:pb-[100px] md:pt-[60px]">
 			<h2 class="m-0 text-[clamp(24px,1.4vw+18.5px,32px)] font-semibold leading-[1.15] tracking-[-.02em]">Questions</h2>
 			<dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-x-[34px] gap-y-[26px]">
 				{#each FAQ as item (item.q)}

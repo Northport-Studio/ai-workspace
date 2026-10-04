@@ -64,7 +64,7 @@
 	import { Editor, Extension } from "@tiptap/core";
 	import Collaboration, { isChangeOrigin } from "@tiptap/extension-collaboration";
 	import CollaborationCaret from "@tiptap/extension-collaboration-caret";
-	import type { Node as PmNode } from "@tiptap/pm/model";
+	import { Slice, type Node as PmNode } from "@tiptap/pm/model";
 	import { NodeSelection, Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 	import { Transform } from "@tiptap/pm/transform";
 	import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -76,12 +76,14 @@
 		deleteBlock,
 		docExtensions,
 		duplicateBlock,
+		editTable,
 		gapAfter,
 		gapBelow,
 		insertBlocks,
 		KIND_GLYPH,
 		KIND_LABEL,
 		kindOf,
+		markdownToNode,
 		moveBlock,
 		referenceNode,
 		referenceOf,
@@ -89,6 +91,8 @@
 		soleLink,
 		soleMention,
 		stepBlock,
+		tableFromLine,
+		tableSize,
 		TEXT_KINDS,
 		toggleLinkCard,
 		toggleReferenceCard,
@@ -355,6 +359,70 @@
 		},
 	});
 
+	// ── Tables: typed as a row of pipes, or pasted as Markdown ──────────────
+
+	/** A header row with a line of dashes under it: what a Markdown table starts with. */
+	const PIPE_TABLE = /^[^\n]*\|[^\n]*\r?\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/m;
+
+	const inside = (at: { depth: number; node: (depth: number) => PmNode }, name: string): boolean => {
+		for (let depth = at.depth; depth > 0; depth--) if (at.node(depth).type.name === name) return true;
+		return false;
+	};
+
+	const TableKeys = Extension.create({
+		name: "tableKeys",
+		// Before the editor's own Enter, which would start a new paragraph.
+		priority: 200,
+		addKeyboardShortcuts() {
+			return {
+				// `| Name | Role |` and Enter: the line becomes the header of a table, and the caret waits in the row under it.
+				Enter: () => {
+					const view = this.editor.view;
+					const state = this.editor.state;
+					const at = state.selection.$from;
+					if (!state.selection.empty || at.depth !== 1 || at.parentOffset !== at.parent.content.size) return false;
+					const pos = at.before(1);
+					const change = tableFromLine(state.doc, pos);
+					if (!change) return false;
+					const tr = state.tr;
+					for (const step of change.tr.steps) tr.step(step);
+					const table = tr.doc.nodeAt(pos);
+					if (table) tr.setSelection(TextSelection.near(tr.doc.resolve(pos + 1 + table.firstChild!.nodeSize + 1)));
+					view.dispatch(tr.scrollIntoView());
+					return true;
+				},
+			};
+		},
+		addProseMirrorPlugins() {
+			return [
+				new Plugin({
+					props: {
+						// Markdown with a table in it, pasted as text, is read as Markdown. (A table copied from a page comes as HTML and needs no help.)
+						handlePaste: (view, event) => {
+							const data = event.clipboardData;
+							const text = data?.getData("text/plain") ?? "";
+							const at = view.state.selection.$from;
+							if (!view.editable || !PIPE_TABLE.test(text) || /<table[\s>]/i.test(data?.getData("text/html") ?? "") || at.parent.type.spec.code || inside(at, "table")) return false;
+							let parsed: PmNode;
+							try {
+								// Read with the document's schema, then made nodes of this editor's own.
+								parsed = view.state.schema.nodeFromJSON(markdownToNode(text).toJSON());
+							} catch {
+								return false;
+							}
+							let table = false;
+							parsed.forEach((child) => (table ||= child.type.name === "table"));
+							if (!table) return false;
+							event.preventDefault();
+							view.dispatch(view.state.tr.replaceSelection(new Slice(parsed.content, 0, 0)).scrollIntoView());
+							return true;
+						},
+					},
+				}),
+			];
+		},
+	});
+
 	// ── "@" where a word could start: mention a block or a repository without leaving the text ──
 
 	/** The open mention list: where the "@…" is in the document, what was typed after the "@", and where it is on screen. */
@@ -500,6 +568,7 @@
 						BlockKeys,
 						SlashKeys,
 						FilePaste,
+						TableKeys,
 						attachmentViews(() => files, compact),
 						linkClicks(() => files),
 						referenceViews(
@@ -934,6 +1003,7 @@
 		const type = block.node.type.name;
 		return {
 			kind: kindOf(doc, block.pos),
+			table: tableSize(doc, block.pos),
 			attachment: type === "noteImage" ? "image" : type === "noteFile" ? "file" : type === "noteLink" ? "link" : type === "reference" && references && referenceOf(block.node) ? "reference" : null,
 			reference: doc.resolve(block.pos).depth !== 0 ? null : type === "reference" && referenceOf(block.node) ? "card" : soleMention(block.node) ? "inline" : null,
 			linkOnly: soleLink(block.node) !== null && doc.resolve(block.pos).depth === 0,
@@ -1302,6 +1372,7 @@
 		anchor={grip ?? null}
 		target={menuTarget}
 		onturn={(kind: TextKind) => act((doc, pos) => turnInto(doc, pos, kind))}
+		ontable={(edit) => act((doc, pos) => editTable(doc, pos, edit))}
 		oncard={() => act(toggleLinkCard)}
 		onopen={() => {
 			const node = held?.node;

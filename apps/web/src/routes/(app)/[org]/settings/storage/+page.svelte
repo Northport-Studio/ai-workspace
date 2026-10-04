@@ -114,6 +114,6 @@
 		</SettingsPanel>
 
 		<BucketsPanel {buckets} kind="org" manageable={(b) => b.scope === "org"} />
-		<p class="m-0 text-[12px] leading-[1.5] text-fg-5" data-history-remote-note>Pushing workspace history to a git remote is set per workspace, under Workspace settings → General.</p>
+		<p class="m-0 text-[12px] leading-[1.5] text-fg-5" data-history-remote-note>Pushing a workspace's history to a GitHub repository is chosen per workspace, under Workspace settings → General.</p>
 	{/if}
 </div>

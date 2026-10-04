@@ -120,7 +120,7 @@ describe("chats with several people", () => {
 	);
 
 	test(
-		"in Alex's project Hannah sees his spec chat; her Start working runs in her own chat, live for Alex too",
+		"in Alex's project Hannah sees his spec chat; her Work runs in her own chat, live for Alex too",
 		journey("chat-people-project", pages, async () => {
 			const project = "/:org/w/:workspace/c/:container";
 			await hannah!.goto(`${e2e.baseUrl}${e2e.path(project)}`, { waitUntil: "domcontentloaded" });
@@ -131,7 +131,7 @@ describe("chats with several people", () => {
 			await alex!.goto(`${e2e.baseUrl}${e2e.path(project)}`, { waitUntil: "domcontentloaded" });
 			await alex!.waitForSelector(`${SIDEBAR}[data-chat-mine] [data-chat-message='agent']`, T);
 
-			await hannah!.click("[data-spec-actions] button:has-text('Start working')");
+			await hannah!.click("[data-spec-actions] button:has-text('Work →')");
 			await hannah!.waitForSelector(`${SIDEBAR}[data-chat-mine] >> text=Hannah Lee started work on the spec.`, { timeout: 30_000 });
 			// Alex gets her chat as a tab while the work runs, and can follow it.
 			await tab(alex!, "Hannah Lee").waitFor(T);

@@ -11,7 +11,7 @@
 	interface Props {
 		title: string;
 		status: ContainerToolbarStatus;
-		/** The project skips the spec ("Start working →"): it reads SETTING UP while it is created. */
+		/** The project skips the spec ("Work →"): it reads SETTING UP while it is created. */
 		direct?: boolean;
 		/** The agent is waiting for an answer: replaces the status pill with an amber NEEDS INPUT. */
 		needsInput?: boolean;

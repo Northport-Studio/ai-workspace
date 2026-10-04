@@ -41,9 +41,9 @@ Press **Create project** (or `⌘/Ctrl+Enter`). The project opens with its
 agent drafting `spec.md`: a goal and acceptance criteria. Read it and edit
 it like any note, together with your team, until it says what you mean.
 
-## 3. Start working
+## 3. Work
 
-Press **Start working →**. The agent plans first, then works through its
+Press **Work →**. The agent plans first, then works through its
 plan in its own container, in a worktree of each repository on a
 `ctr/<project>` branch. You see each step as it runs, and the criteria tick
 off as they are met. **Stop** halts it at any time.
@@ -51,7 +51,7 @@ off as they are met. **Stop** halts it at any time.
 If the agent is missing something it asks: the project shows **Needs your
 input** and the questions appear in its chat as a short form.
 
-Here is the whole road on sample data. Press **Start working →**, wait for
+Here is the whole road on sample data. Press **Work →**, wait for
 the plan to finish, then follow the bar.
 
 ```demo spec-flow

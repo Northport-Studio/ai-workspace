@@ -68,7 +68,7 @@ export interface CanvasHost {
 	toast(text: string, tone?: "default" | "error"): void;
 	/**
 	 * "Create spec →" was pressed with these blocks selected or, with `whole`, with nothing selected: then they are every block of the canvas that can be context.
-	 * `flow` is `direct` for "Start working →": a project that skips the spec.
+	 * `flow` is `direct` for "Work →": a project that skips the spec.
 	 */
 	createSpec(blocks: Block[], whole?: boolean, flow?: "spec" | "direct"): void;
 	/** A project was opened ("Open chat" on its chat log). */

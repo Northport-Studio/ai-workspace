@@ -37,7 +37,7 @@ const NO_REPO_SCRIPT = (title: string) =>
 
 /**
  * From the workspace canvas: "Create spec" with nothing selected and no repository ticked, the scripted agent drafts the
- * spec (leaving a file and a folder beside it), "Start working", and the project is done with nothing to push.
+ * spec (leaving a file and a folder beside it), "Work", and the project is done with nothing to push.
  */
 function finishedWithoutRepo(title: string): Steps {
 	return [
@@ -45,8 +45,8 @@ function finishedWithoutRepo(title: string): Steps {
 		{ click: "text=Create spec →" },
 		{ fill: ["[data-dialog='create-spec'] textarea", `${title} {viewport}. Write down what was found.\n${NO_REPO_SCRIPT(title)}`] },
 		{ click: "[data-dialog='create-spec'] button:has-text('Create project')" },
-		{ waitFor: "[data-spec-actions] button:has-text('Start working')" },
-		{ click: "[data-spec-actions] button:has-text('Start working')" },
+		{ waitFor: "[data-spec-actions] button:has-text('Work →')" },
+		{ click: "[data-spec-actions] button:has-text('Work →')" },
 		{ waitFor: "[data-done-bar='no-repo']" },
 		// "Project created" and "… is done" lie over the bar for a moment.
 		{ gone: "[aria-live='polite'] > [role='status']" },
@@ -959,7 +959,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-spec-pane] [data-plan-card]",
 		needsStack: true,
 		as: "alex",
-		// "Start working →" on a draft; "Continue working" once an earlier shot has finished it.
+		// "Work →" on a draft; "Continue working" once an earlier shot has finished it.
 		steps: [{ waitFor: "[data-spec-actions] button:has-text('working')" }, { click: "[data-spec-actions] button:has-text('working')" }],
 	},
 	{ id: "container-screenshot", path: "/:org/w/:workspace/c/:container", waitFor: "input[name='screenshot-url']", needsStack: true, as: "alex", steps: [{ click: "[data-screenshot] button" }] },
@@ -1139,13 +1139,13 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ click: "[data-sidebar='right'] [data-chat-action-kind='spec'] [data-chat-action='create'] >> nth=-1" },
 		],
 	},
-	// "Start working →": the same dialog, opened on starting right away without a spec.
+	// "Work →": the same dialog, opened on starting right away without a spec.
 	{
 		id: "workspace-start-working",
 		path: "/:org/w/:workspace",
 		waitFor: "[data-dialog='create-spec'][data-flow='direct'] textarea",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Start working →" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Work →" }],
 	},
 ];

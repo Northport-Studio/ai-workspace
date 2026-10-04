@@ -14,7 +14,7 @@
 	interface Props {
 		mode: CanvasMode;
 		onchange: (mode: CanvasMode) => void;
-		/** Positioning classes from the canvas (the design puts it top-right). */
+		/** Positioning classes from the canvas (it sits top-left). */
 		class?: string;
 	}
 

@@ -6,8 +6,13 @@ import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from
 import type * as Y from "yjs";
 import { docSchema, isReferenceKind, isReferenceTarget, isWebUrl, isWorkspacePath, type Reference } from "./schema.ts";
 
-// Tables have no node in the schema, and neither do images inside a sentence or from the web: they stay as literal text instead of failing the parse.
-const md = new MarkdownIt("commonmark", { html: false, linkify: false }).enable("strikethrough").disable(["image"]);
+// CommonMark plus what GFM adds that the schema can hold: strikethrough, pipe tables and bare web addresses as links.
+// Images inside a sentence or from the web have no node in the schema: they stay as literal text instead of failing the parse.
+const md = new MarkdownIt("commonmark", { html: false, linkify: true }).enable(["strikethrough", "table", "linkify"]).disable(["image"]);
+// Only what is written as an address (`https://…`) becomes a link; `example.com` and `a@b.co` stay the text they are.
+md.linkify.set({ fuzzyLink: false, fuzzyEmail: false, fuzzyIP: false });
+// Links are found in text that is already read (the core rule). The inline rule reads the raw source and would take a backslash that escapes the next character into the address.
+md.inline.ruler.disable("linkify");
 /** Reads the one image an own-line `![title](path)` is; the main parser leaves images alone. */
 const imageMd = new MarkdownIt("commonmark", { html: false, linkify: false });
 
@@ -115,7 +120,8 @@ md.inline.ruler.before("link", "reference", (state, silent) => {
 	// Something that has the shape but is not allowed stays the text it is: without this, markdown would read it as a link to its label.
 	const shape = REFERENCE_SHAPE.exec(rest);
 	if (!shape) return false;
-	if (!silent) state.push("text", "", 0).content = shape[0];
+	// `text_special` and not `text`: an address inside it is not picked up as a bare link either.
+	if (!silent) state.push("text_special", "", 0).content = shape[0];
 	state.pos += shape[0].length;
 	return true;
 });
@@ -179,6 +185,29 @@ md.core.ruler.push("attachments", (state) => {
 	}
 });
 
+/** A table cell holds one paragraph; markdown-it puts the cell's text straight into it. */
+md.core.ruler.push("table_cells", (state) => {
+	const out: Token[] = [];
+	for (const token of state.tokens) {
+		if (token.type === "th_close" || token.type === "td_close") {
+			const close = new state.Token("paragraph_close", "p", -1);
+			close.level = token.level + 1;
+			out.push(close);
+		}
+		out.push(token);
+		if (token.type === "th_open" || token.type === "td_open") {
+			const open = new state.Token("paragraph_open", "p", 1);
+			open.level = token.level + 1;
+			open.map = token.map;
+			out.push(open);
+		}
+	}
+	state.tokens = out;
+});
+
+const ALIGN = /text-align:\s*(left|center|right)/;
+const cellAttrs = (tok: Token) => ({ align: ALIGN.exec(tok.attrGet("style") ?? "")?.[1] ?? null });
+
 const parser = new MarkdownParser(docSchema, md, {
 	blockquote: { block: "blockquote" },
 	paragraph: { block: "paragraph" },
@@ -189,6 +218,12 @@ const parser = new MarkdownParser(docSchema, md, {
 	code_block: { block: "codeBlock", noCloseToken: true },
 	fence: { block: "codeBlock", getAttrs: (tok) => ({ language: tok.info.trim() || null }), noCloseToken: true },
 	hr: { node: "horizontalRule" },
+	table: { block: "table" },
+	thead: { ignore: true },
+	tbody: { ignore: true },
+	tr: { block: "tableRow" },
+	th: { block: "tableHeader", getAttrs: cellAttrs },
+	td: { block: "tableCell", getAttrs: cellAttrs },
 	note_image: { node: "noteImage", getAttrs: (tok) => tok.meta },
 	note_file: { node: "noteFile", getAttrs: (tok) => tok.meta },
 	note_link: { node: "noteLink", getAttrs: (tok) => tok.meta },
@@ -262,6 +297,107 @@ function writeReferenceNode(state: MarkdownSerializerState, node: PmNode): void 
 	else state.text(oneLine(node.attrs.title) || "reference");
 }
 
+/** What the serializer has written so far. The field is there at run time and documented, but not in the published types. */
+const outOf = (state: MarkdownSerializerState): { out: string } => state as unknown as { out: string };
+
+/** One cell as it stands between two pipes: its text on one line, with every `|` escaped. */
+function cellText(state: MarkdownSerializerState, cell: PmNode): string {
+	const buffer = outOf(state);
+	const held = buffer.out;
+	// Not blank, so nothing is escaped or indented as the start of a line would be.
+	buffer.out = "|";
+	let first = true;
+	cell.forEach((child) => {
+		if (!first) buffer.out += " ";
+		first = false;
+		if (child.isTextblock) state.renderInline(child);
+		else state.text(child.textContent);
+	});
+	const text = buffer.out.slice(1);
+	buffer.out = held;
+	return text.replace(/\\?\n/g, " ").replace(/\|/g, "\\|").trim();
+}
+
+const DELIMITER: Record<string, string> = { left: ":--", center: ":-:", right: "--:" };
+
+/**
+ * A GFM pipe table. The first row is the header whatever its cells are, and
+ * every row has as many cells as the widest: a merged cell is written once
+ * and the cells it covered are empty.
+ */
+function writeTable(state: MarkdownSerializerState, node: PmNode): void {
+	// What closes the block before goes out first: a cell is rendered into a buffer of its own.
+	state.write("");
+	const lead = outOf(state).out;
+	const rows: string[][] = [];
+	const aligns: (string | null)[] = [];
+	node.forEach((row, _offset, index) => {
+		const cells: string[] = [];
+		row.forEach((cell) => {
+			if (index === 0) aligns.push(typeof cell.attrs.align === "string" ? cell.attrs.align : null);
+			cells.push(cellText(state, cell));
+			for (let i = 1; i < (Number(cell.attrs.colspan) || 1); i++) {
+				cells.push("");
+				if (index === 0) aligns.push(null);
+			}
+		});
+		rows.push(cells);
+	});
+	const width = Math.max(1, ...rows.map((cells) => cells.length));
+	const line = (cells: string[]) => `| ${Array.from({ length: width }, (_, i) => cells[i] ?? "").join(" | ")} |`;
+	// `write("")` has already put the indent of the first line.
+	outOf(state).out = lead;
+	rows.forEach((cells, index) => {
+		state.write(line(cells));
+		state.ensureNewLine();
+		if (index === 0) {
+			state.write(line(Array.from({ length: width }, (_, i) => DELIMITER[aligns[i] ?? ""] ?? "---")));
+			state.ensureNewLine();
+		}
+	});
+	state.closeBlock(node);
+}
+
+/**
+ * Whether a link can be written as the bare address it shows: its text is
+ * the address and reading that text back, with what stands beside it, gives
+ * exactly this link. Anything else is written `[text](address)`.
+ */
+function isBareLink(state: MarkdownSerializerState, href: unknown, parent: PmNode, index: number): boolean {
+	const node = index < parent.childCount ? parent.child(index) : null;
+	if (typeof href !== "string" || !node?.isText || node.text !== href || node.marks.length !== 1 || state.esc(href) !== href) return false;
+	const before = index > 0 ? parent.child(index - 1) : null;
+	const after = index + 1 < parent.childCount ? parent.child(index + 1) : null;
+	// Text beside it without marks of its own is read together with it.
+	const lead = before?.isText && before.marks.length === 0 ? before.text! : "";
+	const tail = after?.isText && after.marks.length === 0 ? after.text! : "";
+	if (state.esc(tail.slice(0, 1)) !== tail.slice(0, 1)) return false;
+	return (md.linkify.match(lead + href + tail) ?? []).some((found) => found.index === lead.length && found.lastIndex === lead.length + href.length && found.url === href);
+}
+/**
+ * Text is written so that it reads back as the same text with the same
+ * links. An address that is not a link in the document (someone took the
+ * link off, or it is part of something refused) gets one backslash, which
+ * keeps it from being read as a bare link: `https:\//example.com`.
+ */
+function writeText(state: MarkdownSerializerState, node: PmNode): void {
+	const text = node.text ?? "";
+	const found = node.marks.some((mark) => mark.type.name === "link") ? null : md.linkify.match(text);
+	let from = 0;
+	for (const match of found ?? []) {
+		const mark = match.schema === "mailto:" ? ":" : "/";
+		const at = text.indexOf(mark, match.index);
+		if (at < from || at >= match.lastIndex) continue;
+		state.text(text.slice(from, at));
+		state.write("\\");
+		from = at;
+	}
+	state.text(text.slice(from));
+}
+
+/** Set between a link's opening and its closing. */
+let bareLink = false;
+
 const serializer = new MarkdownSerializer(
 	{
 		blockquote: (state, node) => state.wrapBlock("> ", null, node, () => state.renderContent(node)),
@@ -281,6 +417,11 @@ const serializer = new MarkdownSerializer(
 			state.write("---");
 			state.closeBlock(node);
 		},
+		table: writeTable,
+		// Only ever written by `writeTable`; here for a row or a cell that is serialized on its own.
+		tableRow: (state, node) => state.renderContent(node),
+		tableHeader: (state, node) => state.renderContent(node),
+		tableCell: (state, node) => state.renderContent(node),
 		noteImage: (state, node) => {
 			state.write(`![${state.esc(oneLine(node.attrs.title))}](${encodePath(String(node.attrs.path ?? ""))})`);
 			state.closeBlock(node);
@@ -326,17 +467,25 @@ const serializer = new MarkdownSerializer(
 				}
 			}
 		},
-		text: (state, node) => state.text(node.text ?? ""),
+		text: writeText,
 	},
 	{
 		italic: { open: "*", close: "*", mixable: true, expelEnclosingWhitespace: true },
 		bold: { open: "**", close: "**", mixable: true, expelEnclosingWhitespace: true },
 		strike: { open: "~~", close: "~~", mixable: true, expelEnclosingWhitespace: true },
+		// Markdown has no underline: see `schema.ts`.
 		underline: { open: "", close: "" },
 		code: { open: "`", close: "`", escape: false },
 		link: {
-			open: "[",
-			close: (_state, mark) => `](${(mark.attrs.href as string).replace(/[()"]/g, "\\$&")})`,
+			open: (state, mark, parent, index) => {
+				bareLink = isBareLink(state, mark.attrs.href, parent, index);
+				return bareLink ? "" : "[";
+			},
+			close: (_state, mark) => {
+				const bare = bareLink;
+				bareLink = false;
+				return bare ? "" : `](${(mark.attrs.href as string).replace(/[()"]/g, "\\$&")})`;
+			},
 			mixable: true,
 		},
 	},
@@ -385,7 +534,7 @@ export function titleFromMarkdown(markdown: string, fallback = "Note"): string {
 		// A reference is called by its label.
 		const text = referencesAsText(line)
 			.replace(/^#{1,6}\s+/, "")
-			.replace(/^[-*]\s+(\[[ xX]\]\s+)?/, "")
+			.replace(/^(?:[-*]|\d+[.)])\s+(\[[ xX]\]\s+)?/, "")
 			// An attachment on its own line is called by its title.
 			.replace(/^!?\[([^\]]*)\]\([^)]*\)$/, "$1")
 			.trim();
