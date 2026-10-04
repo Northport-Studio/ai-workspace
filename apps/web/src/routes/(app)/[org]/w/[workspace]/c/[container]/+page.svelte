@@ -10,7 +10,7 @@
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { READ_ONLY_CHECKOUT } from "#lib/files/files.svelte.ts";
 	import { fileTarget, rootKey, type CodeRoot } from "#lib/code/roots.ts";
-	import ScreenshotButton from "#lib/container/ScreenshotButton.svelte";
+	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
 	import SpecPane from "#lib/container/SpecPane.svelte";
 	import { ContainerView, SPEC_MAX, SPEC_MIN } from "#lib/container/view.svelte.ts";
 	import { agentLine } from "#lib/state/containers.svelte.ts";
@@ -172,6 +172,10 @@
 
 	/** The button the project's menu hangs from, while it is open. */
 	let menuAnchor = $state<HTMLElement | null>(null);
+	/** The same button, while the screenshot form hangs from it. */
+	let shotAnchor = $state<HTMLElement | null>(null);
+	// The sidebar's workspace row goes back to the workspace; the toolbar offers it only while that row is out of sight.
+	const sidebarOpen = $derived(!!session.layout?.leftOpen);
 
 	// ── Files ───────────────────────────────────────────────────────────
 	interface RootChoice extends SelectOption {
@@ -231,9 +235,6 @@
 {/snippet}
 
 {#snippet toolbarActions()}
-	{#if container && canEdit && container.status !== "creating"}
-		<ScreenshotButton workspaceId={container.workspaceId} container={container.slug} />
-	{/if}
 	{#if tab === "files" && roots.length > 1}
 		<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={roots} class="w-[190px] max-w-full" onchange={(value) => goto(hrefFor("files", value))} />
 	{/if}
@@ -291,8 +292,7 @@
 			additions={container.additions}
 			deletions={container.deletions}
 			worktrees={container.repos.map((repo) => (repo.worktreeRemoved ? `${repo.slug} · checkout removed (done)` : repo.mode === "worktree" ? `${repo.slug} @ ${repo.branch}` : `${repo.slug} · read-only`))}
-			onback={() => goto(base)}
-			onterminal={() => session.openTerminal(container.slug)}
+			onback={sidebarOpen ? undefined : () => goto(base)}
 			ontitle={canEdit ? rename : undefined}
 			tabs={tabSwitch}
 			actions={toolbarActions}
@@ -382,13 +382,21 @@
 
 {#if menuAnchor && container}
 	{@const target = container}
-	<Menu anchor={menuAnchor} placement="bottom-end" width={248} label="Project menu" onclose={() => (menuAnchor = null)}>
+	{@const anchor = menuAnchor}
+	<Menu {anchor} placement="bottom-end" width={248} label="Project menu" onclose={() => (menuAnchor = null)}>
 		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on canvas" : "Add chat log to canvas"}</MenuItem>
 		<MenuItem disabled={target.status === "creating"} onselect={() => session.takeFiles(target.id)}>Take files into the workspace…</MenuItem>
+		<MenuItem disabled={target.status === "creating"} onselect={() => (shotAnchor = anchor)}>Take a screenshot…</MenuItem>
 		<MenuDivider />
 		<MenuItem onselect={() => session.closeContainer(target.id, target.slug)}>Close project</MenuItem>
 		<MenuItem tone="danger" onselect={() => session.deleteContainer(target.id, target.slug)}>Delete project…</MenuItem>
 	</Menu>
+{/if}
+
+{#if container && canEdit}
+	{#key container.slug}
+		<ScreenshotPopover workspaceId={container.workspaceId} container={container.slug} anchor={shotAnchor} onclose={() => (shotAnchor = null)} />
+	{/key}
 {/if}
 
 {#if pending}

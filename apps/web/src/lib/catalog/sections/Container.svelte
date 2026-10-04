@@ -188,17 +188,17 @@
 	</div>
 {/snippet}
 
-<Demo name="ContainerToolbar" note="creating · draft · working · needs input · done with the project menu; last action: {lastAction}" surface="deep" column>
-	<ContainerToolbar title="Bulk select" status="creating" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
-	<ContainerToolbar title="Fix the header typo" status="creating" direct agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
-	<ContainerToolbar title="Bulk select" status="draft" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} ontitle={(title) => (lastAction = `rename to ${title}`)} tabs={tabSwitch} />
-	<ContainerToolbar title="Bulk select" status="ready" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
-	<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" needsInput additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch}>
+<Demo name="ContainerToolbar" note="creating · draft · working · needs input · done with the project menu and, as beside the open sidebar, no ← Workspace; last action: {lastAction}" surface="deep" column>
+	<ContainerToolbar title="Bulk select" status="creating" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
+	<ContainerToolbar title="Fix the header typo" status="creating" direct agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
+	<ContainerToolbar title="Bulk select" status="draft" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} ontitle={(title) => (lastAction = `rename to ${title}`)} tabs={tabSwitch} />
+	<ContainerToolbar title="Bulk select" status="ready" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
+	<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" needsInput additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} tabs={tabSwitch}>
 		{#snippet actions()}
 			<Button size="xs" variant="outline" onclick={() => (lastAction = "share")}>Share</Button>
 		{/snippet}
 	</ContainerToolbar>
-	<ContainerToolbar title="Bulk select" status="done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} onmenu={() => (lastAction = "menu")} />
+	<ContainerToolbar title="Bulk select" status="done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onmenu={() => (lastAction = "menu")} />
 </Demo>
 
 <Demo name="PaperPane" note="spec pane composed in the draft, working and done states; plus creating" surface="canvas">

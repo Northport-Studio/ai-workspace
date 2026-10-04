@@ -42,7 +42,7 @@ describe("the real map (e2e/coverage.ts)", () => {
 		const security = pick("apps/web/src/routes/(app)/account/security/+page.svelte");
 		expect(security.files).toEqual(["security"]);
 
-		const shot = pick("apps/web/src/lib/container/ScreenshotButton.svelte");
+		const shot = pick("apps/web/src/lib/container/ScreenshotPopover.svelte");
 		expect(shot.files).toEqual(["screenshot"]);
 
 		const canvas = pick("packages/shared/ui/canvas/LinkBlock.svelte");

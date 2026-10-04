@@ -43,7 +43,7 @@ Behaviour the prototype encodes, and what the build does with it.
 | Files tab is a plain textarea on paper | Monaco editor with a file tree, on the same paper-toned pane | Syntax highlighting and real editing |
 | Spec "locks" on Start working | Spec stays editable; the agent is told when it changes | Collaborative refinement continues during work |
 | Project canvas is a column of small `KIND · LINKED` cards | The same full canvas as the workspace, on the project's own document: blocks can be edited, moved and added, with `LOCAL EDIT` until synced back | The summary asks for content that is edited inside a project and synced back on request; read-only cards could not do that |
-| No zoom control, notifications or screenshot button | Zoom / Fit control on the canvas, a notifications bell in the header, a Screenshot button in projects | Needed by features the prototype does not cover |
+| No zoom control, notifications or screenshot button | Zoom / Fit control on the canvas, a notifications bell in the header, Take a screenshot… in a project's menu | Needed by features the prototype does not cover |
 | Home / Auth copy ("approve line by line", tags) | Rewritten for canvas → spec → project → PRs | The prototype flags this copy as outdated |
 
 ## Not built yet (roadmap)
