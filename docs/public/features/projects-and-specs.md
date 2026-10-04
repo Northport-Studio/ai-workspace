@@ -4,7 +4,7 @@ slug: features/projects-and-specs
 description: Turn a selection on the canvas into a spec, let an agent build it in its own container, and finish with pull requests.
 section: Features
 order: 6
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ContainersSidebar.svelte
