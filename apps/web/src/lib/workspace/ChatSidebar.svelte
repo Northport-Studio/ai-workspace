@@ -392,6 +392,7 @@
 			onremoveattachment={(id) => chat.removeAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
 			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
+			onclearqueued={blocked ? undefined : () => chat.clearQueue(session.isOwner)}
 			{commands}
 			files={files?.paths ?? []}
 			onmention={mention}
