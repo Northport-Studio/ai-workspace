@@ -89,6 +89,18 @@ function finish(text: string, isError = false): never {
 	process.exit(isError ? 1 : 0);
 }
 
+// --- naming a project (no tools, one JSON reply) ------------------------------------
+// `@@name <title> | <type>/<slug>` in the instructions is the answer; `@@namefail` fails the call.
+if (/<!-- yard:mode=name -->/.test(prompt)) {
+	if (/@@namefail\b/.test(prompt)) finish("fake-agent: naming failed", true);
+	// Without `@@name` it has no idea, as a model with nothing to go on: the project keeps its plain name.
+	const picked = prompt.match(/@@name ([^|\n]+)\|\s*(\S+)/);
+	if (!picked) finish("fake-agent: no name asked for", true);
+	const answer = JSON.stringify({ title: picked[1]!.trim(), branch: picked[2]!.trim() });
+	await say(answer);
+	finish(answer);
+}
+
 // --- explicit directives ---------------------------------------------------------
 // When the prompt carries a new message, only that message is the script: instructions and
 // history repeated around it were already acted on in an earlier turn.

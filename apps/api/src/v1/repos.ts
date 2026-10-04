@@ -1,10 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { ConnectRepoBody, CreateRepoBody, GithubRepo, MountRepoBody, Ok, Repo, WorkspaceRepo, RepoBranches, SetRepoBranchBody } from "@yard/shared/contract";
+import { ConnectRepoBody, CreateRepoBody, GithubRepo, MountRepoBody, Ok, Repo, WorkspaceRepo, RepoBranches, RepoPulls, SetRepoBranchBody } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { githubInstallation, repo, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { listOpenPulls } from "../lib/github/pulls.ts";
 import { githubRest } from "../lib/github/rest.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { type GithubRepoInfo, toRepo } from "../lib/repos.ts";
@@ -26,6 +27,7 @@ const mounted = createRoute({ method: "get", path: "/workspaces/{ws}/repos", tag
 const mount = createRoute({ method: "post", path: "/workspaces/{ws}/repos", tags, summary: "Mount a repository in a workspace", request: { params: WsParam, body: jsonBody(MountRepoBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const fetchRepo = createRoute({ method: "post", path: "/workspaces/{ws}/repos/{id}/fetch", tags, summary: "Fetch the latest commits", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const branches = createRoute({ method: "get", path: "/workspaces/{ws}/repos/{id}/branches", tags, summary: "Branches of a mounted repository", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RepoBranches), ...errorResponses } });
+const pulls = createRoute({ method: "get", path: "/workspaces/{ws}/repos/{id}/pulls", tags, summary: "Open pull requests of a mounted repository", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RepoPulls), ...errorResponses } });
 const setBranch = createRoute({ method: "put", path: "/workspaces/{ws}/repos/{id}/branch", tags, summary: "Read the repository at another branch, and start projects from it", request: { params: WsParam.extend({ id: z.string() }), body: jsonBody(SetRepoBranchBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const unmount = createRoute({ method: "delete", path: "/workspaces/{ws}/repos/{id}", tags, summary: "Remove a repository from a workspace", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
@@ -167,6 +169,17 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const token = await repos.readToken(scope.org.id, scope.auth.user.id, current.repo.fullName);
 		const found = await links.call(runnerId, "repo.branches", { workspaceId: scope.workspace.id, slug: current.repo.slug, auth: token ? { token } : undefined }, { timeoutMs: 6 * 60_000 });
 		return c.json({ branches: found.branches, current: current.branch ?? current.repo.defaultBranch }, 200);
+	});
+
+	v1.openapi(pulls, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws);
+		const current = await mountedRow(scope.workspace.id, id);
+		if (!current) throw new RequestError(404, "repo_not_found");
+		// The caller's own GitHub, else the organization's installation: whatever the workspace reads the repository with.
+		const token = await repos.readToken(scope.org.id, scope.auth.user.id, current.repo.fullName);
+		if (!token) throw new RequestError(412, "github_not_connected", `Yard cannot read ${current.repo.fullName} on GitHub. Connect GitHub under Account, or install the GitHub App for it.`);
+		return c.json({ pulls: await listOpenPulls(env, token, current.repo.fullName) }, 200);
 	});
 
 	v1.openapi(setBranch, async (c) => {

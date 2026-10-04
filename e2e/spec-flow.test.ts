@@ -220,8 +220,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 	test(
 		"a block dropped on the project's row in the sidebar is linked without moving; edited in the container it is a LOCAL EDIT until synced; Discard drops later edits",
 		journey("spec-link-sync", pages, async () => {
-			// Beside the open sidebar the toolbar has no "← Workspace": the sidebar's workspace row goes there.
-			expect(await alex.getByRole("button", { name: "← Workspace" }).count()).toBe(0);
+			// Beside the open sidebar the project bar has no way back: the sidebar's workspace row goes there.
+			expect(await alex.getByRole("button", { name: "Back to the workspace" }).count()).toBe(0);
 			await alex.locator("[data-sidebar='left'] [data-workspace-row]").getByRole("button").click();
 			await alex.waitForSelector(CANVAS_READY, T);
 			await fit(alex);
@@ -351,7 +351,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 	test(
 		"the Git tab shows the commit and its diff, Files the worktree; then Push → Open PRs → Merge PRs",
 		journey("spec-git-prs", pages, async () => {
-			await alex.getByRole("tab", { name: "Git", exact: true }).click();
+			await alex.locator("[data-view-tab='git']").click();
 			await alex.waitForURL(/tab=git/, T);
 			const worktree = alex.locator("[data-git-view] [data-worktree='atlas']");
 			await worktree.locator("[role='listbox']").filter({ hasText: "Implement:" }).waitFor(T);
@@ -362,7 +362,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await diff.getByRole("button", { name: "yard-changes.md" }).getAttribute("aria-expanded")).toBe("true");
 
 			// Files: the container's own files first (spec.md), then the worktree through the switcher.
-			await alex.getByRole("tab", { name: "Files", exact: true }).click();
+			await alex.locator("[data-view-tab='files']").click();
 			await alex.waitForSelector("[data-file-workbench='container'] [data-code-editor][data-ready='true'] .view-line", T);
 			expect(await alex.locator("[data-file-workbench] [role='treeitem'][aria-selected='true']").innerText()).toContain("spec.md");
 			await alex.locator("[data-view='container'] [role='combobox'], [data-view='container'] button[aria-haspopup='listbox']").first().click();
@@ -370,7 +370,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await alex.waitForURL(/root=atlas/, T);
 			await alex.locator("[data-file-workbench='worktree'] [role='treeitem']").filter({ hasText: "yard-changes.md" }).waitFor(T);
 
-			await alex.getByRole("tab", { name: "Canvas + spec" }).click();
+			// Back on the canvas, spec.md still lies over it.
+			await alex.locator("[data-view-tab='canvas']").click();
 			await specAction(alex, "Push changes").waitFor(T);
 			// The bar says what comes next, and why the step after it cannot be taken yet.
 			const bar = alex.locator("[data-done-bar]");
@@ -1388,6 +1389,32 @@ test(
 		expect((await containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`)).id)).repos[0]!.commits).toBe(8);
 	},
 	120_000,
+);
+
+test(
+	"a project created without starting gets its worktree, an AI name and no agent turn; the first chat message starts it",
+	async () => {
+		type Idle = Ctr & { unstarted: boolean; repos: (Ctr["repos"][number] & { branch: string })[] };
+		const atlas = e2e.seeded.repos!.atlas!.id;
+		// The scripted agent answers the naming question with what `@@name` says.
+		const make = () => e2e.api<Idle>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { instructions: "Idle task.\n@@name Fix the idle login | fix/idle-login", start: false, blockIds: [], repos: [{ repoId: atlas, mode: "worktree" }] } });
+		const first = await make();
+		expect(first.unstarted).toBe(true);
+		const named = await until("set up, named and idle", () => containerOf(first.id) as Promise<Idle>, (c) => c.status === "draft" && c.title === "Fix the idle login" && c.repos[0]?.branch === "ctr/fix-idle-login", 60_000);
+		expect([named.agentState, named.unstarted, named.error]).toEqual(["idle", true, null]);
+		expect((await e2e.api<{ messages: unknown[] }>("alex", `/v1/chats/${named.chatId}`)).messages).toEqual([]);
+
+		// The same name again: the branch is made unique in the repository.
+		const second = await make();
+		await until("the second project's branch", () => containerOf(second.id) as Promise<Idle>, (c) => c.repos[0]?.branch === "ctr/fix-idle-login-2", 60_000);
+
+		// The first message is what starts the agent.
+		await e2e.api("alex", `/v1/chats/${named.chatId}/messages`, { json: { text: "@@say Starting now." } });
+		await until("the agent answered", () => e2e.api<{ messages: { role: string }[] }>("alex", `/v1/chats/${named.chatId}`), (chat) => chat.messages.some((m) => m.role === "agent"), 60_000);
+		expect(((await containerOf(first.id)) as Idle).unstarted).toBe(false);
+		for (const id of [first.id, second.id]) await e2e.api("alex", `/v1/containers/${id}?force=true`, { method: "DELETE" });
+	},
+	150_000,
 );
 
 test("the project journey logged no errors", () => {

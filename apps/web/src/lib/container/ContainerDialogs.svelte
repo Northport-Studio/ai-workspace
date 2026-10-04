@@ -32,8 +32,10 @@
 
 	function created(container: ContainerDto) {
 		session.specRequest = null;
-		session.toast(`Project "${container.title}" created · ${container.flow === "direct" ? "the agent starts working once it is set up" : "the agent is writing spec.md"}`);
-		session.openContainer(container.id, container.slug);
+		const next = container.unstarted ? "the agent starts with your first message or spec.md edit" : container.flow === "direct" ? "the agent starts working once it is set up" : "the agent is writing spec.md";
+		session.toast(`Project "${container.title}" created · ${next}`);
+		// A spec project opens on spec.md, which the agent is writing; a direct one on its canvas.
+		session.openContainer(container.id, container.slug, container.flow === "direct" ? undefined : "spec");
 	}
 
 	function cancel() {
@@ -80,7 +82,7 @@
 </script>
 
 {#if session.specRequest && containers}
-	<CreateSpecDialog {session} blocks={session.specRequest.blocks} whole={session.specRequest.whole} from={session.specRequest.from} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} oncreated={created} onclose={() => (session.specRequest = null)} />
+	<CreateSpecDialog {session} blocks={session.specRequest.blocks} whole={session.specRequest.whole} from={session.specRequest.from} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} source={session.specRequest.source} oncreated={created} onclose={() => (session.specRequest = null)} />
 {/if}
 
 {#if session.takeFilesRequest && containers}

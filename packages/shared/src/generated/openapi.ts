@@ -13461,6 +13461,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{ws}/repos/{id}/pulls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open pull requests of a mounted repository */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RepoPulls"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws}/repos/{id}/branch": {
         parameters: {
             query?: never;
@@ -25208,6 +25301,24 @@ export interface components {
             branches: string[];
             current: string;
         };
+        RepoPulls: {
+            pulls: components["schemas"]["RepoPull"][];
+        };
+        RepoPull: {
+            number: number;
+            title: string;
+            url: string;
+            branch: string;
+            base: string;
+            author: string | null;
+            draft: boolean;
+            fork: boolean;
+            /** @enum {string} */
+            mergeable: "mergeable" | "conflicting" | "unknown";
+            /** @enum {string|null} */
+            checks: "success" | "failure" | "pending" | null;
+            updatedAt: string;
+        };
         SetRepoBranchBody: {
             branch: string;
         };
@@ -25610,6 +25721,7 @@ export interface components {
             links: string[];
             chatLogBlockId: string | null;
             closedAt: string | null;
+            unstarted: boolean;
             agent: {
                 /** @enum {string|null} */
                 provider: "claude" | "codex" | "cursor" | "fake" | null;
@@ -25662,7 +25774,10 @@ export interface components {
             } | null;
         };
         CreateContainerBody: {
+            /** @default  */
             instructions: string;
+            /** @default true */
+            start: boolean;
             /**
              * @default spec
              * @enum {string}
@@ -25679,6 +25794,8 @@ export interface components {
                  * @enum {string}
                  */
                 mode: "worktree" | "readonly";
+                base?: string;
+                pull?: number;
             }[];
             /** @default [] */
             attachments: string[];

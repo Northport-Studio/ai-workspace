@@ -307,6 +307,7 @@ export const RULES: readonly Rule[] = [
 			"packages/shared/ui/app/SidebarClosedRow.svelte",
 			"apps/api/src/v1/containers.ts",
 			"apps/api/src/lib/containers.ts",
+			"apps/api/src/lib/naming.ts",
 			"apps/runner/src/container/**",
 		],
 		run: PROJECT,

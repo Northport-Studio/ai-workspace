@@ -23,6 +23,13 @@ covers:
 The chat sits in the right sidebar of a workspace. Hide it with
 **Hide chat** in its top row and bring it back from the same corner.
 
+The pin beside it (and beside **Hide sidebar** on the left) docks the
+sidebar next to the canvas. Unpinned, the sidebar floats over the canvas
+instead: it comes up when the pointer rests on that edge of the window and
+goes away again when the pointer leaves, so the canvas keeps the whole
+width. Pinned or not and the widths of both sidebars follow your account to
+other browsers.
+
 ## Workspace chat and project chat
 
 What the chat talks to depends on the page you are on:
@@ -92,9 +99,9 @@ are marked as worth particular attention.
 
 Attach files with the **Attach files** button in the composer, by pasting, or by dropping them on the
 composer. They upload into the workspace and the agent can open them.
-Files already in the workspace or a project are attached with **Add to chat**
-after picking them in the sidebar's [Files section](files.md); nothing is
-uploaded, the agent is told where they are.
+Files already in the workspace or a project are attached by typing `@` and
+part of the name (see below); nothing is uploaded, the agent is told where
+they are.
 
 ## Commands, files and dictation
 

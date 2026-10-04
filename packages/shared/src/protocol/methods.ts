@@ -347,6 +347,14 @@ export const runnerMethods = {
 		z.object({ workspaceId: z.string(), slug: z.string() }),
 		z.object({ worktrees: z.array(z.object({ repo: z.string(), dir: z.string(), branch: z.string().nullable() })) }),
 	),
+	/**
+	 * Renames a container worktree's branch (`git branch -m`), for the name an AI suggested. Refused once the branch has
+	 * an upstream (it was pushed) or when `to` exists: answers `renamed: false` then, and nothing changes.
+	 */
+	"container.renameBranch": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), from: z.string(), to: z.string() }),
+		z.object({ renamed: z.boolean(), reason: z.string().optional() }),
+	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
 	"container.copyBlocks": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional() }),
@@ -454,6 +462,8 @@ export const AgentTurnParams = z.object({
 	concurrency: z.number().int().min(1).max(64).optional(),
 	/** A GitHub token for `git` and `gh` in this turn's process: its environment only, never a file. */
 	github: BoxGithub.optional(),
+	/** False: the CLI runs with no tools at all (a one-shot question such as naming a project). */
+	tools: z.boolean().optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 

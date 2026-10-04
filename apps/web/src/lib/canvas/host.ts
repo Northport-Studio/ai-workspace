@@ -1,7 +1,23 @@
 import type { Block, CanvasSnapshot } from "@yard/shared/canvas";
 import type { HubSocket } from "@yard/shared/realtime";
 import type { CanvasState } from "./canvas.svelte.ts";
+import type { ProjectIntent, ProjectSource } from "./repo-refs.ts";
 import type { TimelineCommit } from "./timeline.ts";
+
+/** An open pull request as the repo block's window lists it. */
+export interface RepoPullInfo {
+	number: number;
+	title: string;
+	url: string;
+	branch: string;
+	base: string;
+	author: string | null;
+	draft: boolean;
+	fork: boolean;
+	mergeable: "mergeable" | "conflicting" | "unknown";
+	checks: "success" | "failure" | "pending" | null;
+	updatedAt: string;
+}
 
 /** Someone else looking at the same canvas. */
 export interface CanvasPerson {
@@ -101,6 +117,16 @@ export interface CanvasHost {
 	 * resolves once it is checked out, to the branch that is. New projects start from it. Rejects with a readable message.
 	 */
 	setBranch?(repoId: string, branch: string): Promise<{ branch: string }>;
+	/**
+	 * The open pull requests of a mounted repository (`GET /v1/workspaces/{ws}/repos/{id}/pulls`), for the repo block's
+	 * "Pull requests" window. Absent: the block does not offer it.
+	 */
+	loadPulls?(repoId: string): Promise<RepoPullInfo[]>;
+	/**
+	 * "New project from this" on a pull request or branch of a repo block: the Create project dialog, with the repo
+	 * block as context and the instructions and flow of the intent filled in.
+	 */
+	projectFrom?(block: Block, source: ProjectSource, intent: ProjectIntent): void;
 	/** The selection changed (the chat uses it as context). */
 	selectionChanged(blocks: Block[]): void;
 	/**

@@ -14,6 +14,8 @@ export const claude: AgentAdapter = {
 		const argv = ["claude", "--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "bypassPermissions"];
 		if (request.model) argv.push("--model", request.model);
 		if (request.resume) argv.push("--resume", request.resume);
+		// An empty list switches every built-in tool off (`__fixtures__/claude-name.jsonl` was captured so).
+		if (request.tools === false) argv.push("--tools", "");
 		return argv;
 	},
 

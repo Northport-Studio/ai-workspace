@@ -1,12 +1,13 @@
 <script lang="ts">
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { untrack } from "svelte";
-	import { BranchPicker, Popover, RepoBlock, type RepoBlockRow } from "@yard/shared/ui";
+	import { BranchPicker, Icon, IconButton, Modal, Popover, RepoBlock, RepoRefList, type RepoBlockRow } from "@yard/shared/ui";
 	import { repoTrees } from "#lib/code/repo-tree.svelte.ts";
 	import { repoUpdates } from "#lib/code/repo-updates.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
 	import { RepoBranchState } from "../repo-branch.svelte.ts";
+	import { RepoRefsState } from "../repo-refs.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -78,6 +79,21 @@
 		untrack(() => branches.reread());
 	});
 
+	// ── Pull requests and branches ──────────────────────────────────────
+	// The block menu's "Pull requests" / "Branches": a window listing them, read each time it opens.
+	const refsKind = $derived(canvas.repoWindow?.blockId === block.id ? canvas.repoWindow.kind : null);
+	let refs = $state<RepoRefsState | null>(null);
+	$effect(() => {
+		const kind = refsKind;
+		if (!kind) {
+			refs = null;
+			return;
+		}
+		const next = untrack(() => new RepoRefsState(canvas, () => block, kind));
+		refs = next;
+		void next.load();
+	});
+
 	// A block someone made taller has room for the top of the file tree; one that sizes itself stays the short card.
 	const tall = $derived(canvas.fixedHeight(block) !== undefined);
 	const top = $derived(tall && !canvas.host.snapshot && mounted?.status === "ready" ? repoTrees.get(canvas.host.workspaceId, block.slug) : null);
@@ -121,4 +137,35 @@
 			onpick={(branch) => void branches.pick(branch)}
 		/>
 	</Popover>
+{/if}
+
+{#if refs}
+	{@const view = refs}
+	<Modal label="{refs.kind === 'pulls' ? 'Pull requests' : 'Branches'} of {block.title}" modal={false} sheet draggable resizable width={560} height={480} minWidth={360} minHeight={240} onclose={() => (canvas.repoWindow = null)}>
+		<div class="flex h-full min-h-0 flex-col" data-repo-window={view.kind}>
+			<div data-window-handle class="flex flex-none items-center gap-[10px] border-b border-line px-[16px] py-[12px]">
+				<Icon name={view.kind === "pulls" ? "github" : "branch"} size={14} class="flex-none text-fg-4" />
+				<div class="flex min-w-0 flex-1 flex-col">
+					<h2 class="m-0 truncate text-[14.5px] font-semibold">{view.kind === "pulls" ? "Pull requests" : "Branches"}</h2>
+					<span class="truncate font-mono text-[11px] text-fg-4">{block.title}</span>
+				</div>
+				<IconButton label="Close" variant="bare" size={26} onclick={() => (canvas.repoWindow = null)}><Icon name="close" size={13} /></IconButton>
+			</div>
+			<RepoRefList
+				noun={view.noun}
+				rows={view.rows}
+				intentsOf={view.intentsOf}
+				loading={view.loading}
+				error={view.error}
+				searchable={view.searchable}
+				query={view.query}
+				open={view.open}
+				emptyText={view.kind === "pulls" ? "No open pull requests." : "This repository has no branches yet."}
+				footnote={view.kind === "pulls" ? "A project from a pull request works on its branch: pushing updates the pull request." : "A project from a branch gets a branch of its own, starting where this one is."}
+				onquery={(value) => (view.query = value)}
+				onopen={(id) => (view.open = id)}
+				onstart={(id, intent) => view.start(id, intent)}
+			/>
+		</div>
+	</Modal>
 {/if}

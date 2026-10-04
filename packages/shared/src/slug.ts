@@ -32,7 +32,7 @@ export function isValidContainerSlug(slug: string): boolean {
 /** Container title: first sentence of the instructions, at most 42 characters. */
 export function titleFromInstructions(instructions: string): string {
 	const first = instructions.trim().split(/[.\n]/)[0]?.trim() ?? "";
-	return (first || "New task").slice(0, 42);
+	return (first || "New project").slice(0, 42);
 }
 
 export const containerBranch = (slug: string): string => `ctr/${slug}`;

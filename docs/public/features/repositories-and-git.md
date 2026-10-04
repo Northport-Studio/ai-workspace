@@ -9,6 +9,8 @@ covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
   - apps/web/src/lib/canvas/repo-branch.svelte.ts
+  - apps/web/src/lib/canvas/repo-refs.svelte.ts
+  - apps/api/src/lib/github/pulls.ts
   - apps/web/src/lib/canvas/blocks/Repo.svelte
   - apps/web/src/lib/canvas/blocks/Code.svelte
   - apps/web/src/lib/code/RepoExplorer.svelte
@@ -78,6 +80,31 @@ workspace reads that one from now on: the block's files, its code excerpts
 and the explorer all follow, and new projects start from it and open their
 pull requests against it. It cannot be changed while the canvas is
 read-only.
+
+## Pull requests and branches
+
+The repository block's `⋯` menu has **Pull requests** and **Branches**. Each
+opens a window you can move and resize, listing the repository's open pull
+requests (author, target branch, whether it has conflicts, how its checks
+went) or its branches.
+
+Every row has **New project from this**. Pick what the project is for:
+**Work on it**, **Fix conflicts**, **Fix review comments / CI** or **Review**
+(a branch offers **Work on it** and **Review**). The Create project dialog
+opens with the repository block as context and instructions for that intent,
+which you can change.
+
+- A project from a **pull request** works on the pull request's own branch,
+  so what it pushes updates the pull request. A branch can be checked out in
+  one place only: when another project already works on it, or the workspace
+  reads the repository at it, creating the project is refused and says where
+  it is. Pull requests from forks are listed but cannot start a project,
+  since their branch is not in the repository.
+- A project from a **branch** gets a branch of its own that starts where
+  that branch is.
+
+The lists need GitHub access to the repository: your own connection, or the
+organization's GitHub App.
 
 ## Browsing and highlighting
 

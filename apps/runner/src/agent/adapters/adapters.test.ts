@@ -5,9 +5,9 @@ import type { AgentEvent } from "@yard/shared/contract";
 import { newParseState } from "../adapter.ts";
 import { ADAPTERS } from "./index.ts";
 
-const parseFixture = (provider: "claude" | "codex" | "cursor"): AgentEvent[] => {
+const parseFixture = (provider: "claude" | "codex" | "cursor", file: string = provider): AgentEvent[] => {
 	const state = newParseState();
-	return readFileSync(join(import.meta.dir, "__fixtures__", `${provider}.jsonl`), "utf8")
+	return readFileSync(join(import.meta.dir, "__fixtures__", `${file}.jsonl`), "utf8")
 		.split("\n")
 		.flatMap((line) => ADAPTERS[provider].parse(line, state));
 };
@@ -29,6 +29,15 @@ describe("agent adapters", () => {
 			],
 		});
 		expect(events.at(-1)).toEqual({ type: "usage", inputTokens: 1200, outputTokens: 340, costUsd: 0.1234 });
+	});
+
+	test("claude without tools (naming a project): no tools in the command, the reply as one message", () => {
+		const argv = ADAPTERS.claude.argv({ model: "haiku", credsDir: null, toolsDir: "/tools", tools: false });
+		expect(argv.slice(argv.indexOf("--tools"), argv.indexOf("--tools") + 2)).toEqual(["--tools", ""]);
+		expect(ADAPTERS.claude.argv({ credsDir: null, toolsDir: "/tools" })).not.toContain("--tools");
+		const events = parseFixture("claude", "claude-name");
+		expect(events.some((e) => e.type === "tool")).toBe(false);
+		expect(events.filter((e) => e.type === "message")).toEqual([{ type: "message", text: '```json\n{"title": "Fix login redirect loop on expiry", "branch": "fix/login-redirect-loop-expiry"}\n```' }]);
 	});
 
 	test("codex: thread id, commands, file changes, plan and final message", () => {

@@ -203,6 +203,13 @@ ${lines.length ? lines.join("\n") : "- (no repositories are attached to this tas
 ${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 }
 
+/** What stands in for the instructions of a project created with none: the task is the linked context's. */
+const NO_INSTRUCTIONS = `<instructions>
+(none) The person who created this project gave no instructions: the task is in the linked context below. Work out from it what should be done. Begin your reply by naming the context you used (each block and repository) and saying in one sentence what you take the task to be.
+</instructions>`;
+
+const instructionsOf = (text: string): string => (text.trim() ? `<instructions>\n${text.trim()}\n</instructions>` : NO_INSTRUCTIONS);
+
 /** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */
 export function buildPrompt(input: PromptInput): string {
 	const head = `<!-- yard:mode=${input.mode} -->`;
@@ -232,7 +239,9 @@ Use this structure:
 Do not change any code yet. When spec.md is written, say so in one or two sentences.
 
 ${QUESTIONS}`);
-		parts.push(`<instructions>\n${input.container!.instructions.trim()}\n</instructions>`);
+		parts.push(instructionsOf(input.container!.instructions));
+		// Someone started spec.md by hand (a project created without starting): it is the draft to build on.
+		if (input.container!.spec.trim()) parts.push(`spec.md already has a start, written by hand. Build on it: keep what it says unless the code proves it wrong.\n\n<spec>\n${input.container!.spec.trim()}\n</spec>`);
 		if (context) parts.push(context);
 		if (history) parts.push(history);
 		if (input.message.trim() && input.message.trim() !== input.container!.instructions.trim()) parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
@@ -253,7 +262,7 @@ ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable wo
 - When everything is done, finish with a short summary: what changed in each repository and anything a reviewer should look at.
 
 ${QUESTIONS}`);
-		if (specless) parts.push(`<instructions>\n${input.container!.instructions.trim()}\n</instructions>`);
+		if (specless) parts.push(instructionsOf(input.container!.instructions));
 		else parts.push(`<spec>\n${input.container!.spec.trim()}\n</spec>`);
 		if (context) parts.push(context);
 		if (history) parts.push(history);

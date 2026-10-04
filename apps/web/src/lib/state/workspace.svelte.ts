@@ -8,6 +8,7 @@ import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption 
 import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
 import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
 import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
+import { projectRequest, type ProjectIntent, type ProjectSource } from "#lib/canvas/repo-refs.ts";
 import { API_URL } from "#lib/env.ts";
 import { FILE_DRAG_TYPE } from "#lib/files/drag.ts";
 import { WorkspaceFiles, type AddedFile, type AddToCanvasOptions, type FileRef } from "#lib/files/files.svelte.ts";
@@ -68,6 +69,8 @@ export interface SpecRequest {
 	repos?: string[];
 	/** Files under the workspace home to attach (`uploads/…`). */
 	attachments?: string[];
+	/** "New project from this" on a repo block's pull request or branch: the project's worktree of that repository starts there. */
+	source?: ProjectSource;
 }
 
 const CANVAS_VIEW = "canvas";
@@ -190,6 +193,21 @@ export class WorkspaceSession {
 			flow,
 		};
 	};
+	/**
+	 * "New project from this" on a pull request or branch of a repo block: the dialog, with the block as context, the
+	 * repository checked out at that pull request's branch (or from that branch), and the intent's instructions.
+	 */
+	projectFrom(block: Block, source: ProjectSource, intent: ProjectIntent): void {
+		const { instructions, flow } = projectRequest(source, intent);
+		this.specRequest = {
+			blocks: [{ id: block.id, label: this.titleOf(block) || source.repo, repoId: source.repoId }],
+			whole: false,
+			from: null,
+			flow,
+			instructions,
+			source,
+		};
+	}
 	/** A container block (or its sidebar row) was opened. `tab` is "files" or "git"; the canvas and spec otherwise. */
 	/** Where the conflicts of this workspace are reviewed; with `id`, that one is open. */
 	conflictsHref(id?: string): string {
@@ -818,6 +836,9 @@ export class WorkspaceSession {
 		// The branch a repository is read at is chosen on the workspace canvas; a project works in worktrees of its own.
 		loadBranches: container ? undefined : (id) => session.#repos().loadBranches(id),
 		setBranch: container ? undefined : (id, branch) => session.#repos().setBranch(id, branch),
+		// Projects start from a repository's pull requests and branches on the workspace canvas, where the repo block reads it.
+		loadPulls: container ? undefined : (id) => session.#repos().loadPulls(id),
+		projectFrom: container ? undefined : (block, source, intent) => session.projectFrom(block, source, intent),
 		selectionChanged: (blocks) => session.setSelection(blocks),
 		attach: (canvas) => session.files.attach(container, canvas),
 		fileDragType: FILE_DRAG_TYPE,

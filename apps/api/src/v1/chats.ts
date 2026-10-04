@@ -138,6 +138,8 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		// Told now, rather than as a failed turn a moment later.
 		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
+		// The first message in a project created without starting is what starts it.
+		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
 		return c.json(await chats.send(row, scope.auth.user, body, mode), 200);
 	});
 
@@ -149,6 +151,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
 		const made = await chats.fork(row, scope.auth.user);
+		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
 		const item = await chats.send(made, scope.auth.user, body, mode);
 		return c.json({ chat: await chats.state(made), item }, 200);
 	});

@@ -304,6 +304,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/processes": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/processes/kill": { policy: "ws.edit", body: { pid: 4242 } },
 	"GET /v1/workspaces/{ws}/repos/{id}/branches": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/repos/{id}/pulls": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/repos/{id}/branch": { policy: "ws.edit", body: { branch: "main" } },
 	"POST /v1/notifications/clear": { policy: "user" },
 	"POST /v1/auth/2fa/totp/setup": { policy: "user" },

@@ -21,7 +21,7 @@ describe("slugs", () => {
 		expect(slugify("Add bulk select to the asset grid!")).toBe("add-bulk-select-to-the-asset");
 		expect(containerBranch("billing-banner-copy")).toBe("ctr/billing-banner-copy");
 		expect(titleFromInstructions("Rewrite the banner. Keep it calm.")).toBe("Rewrite the banner");
-		expect(titleFromInstructions("   ")).toBe("New task");
+		expect(titleFromInstructions("   ")).toBe("New project");
 	});
 	test("a typed runner name becomes one the API accepts", () => {
 		expect(runnerName("My PC")).toBe("my-pc");
