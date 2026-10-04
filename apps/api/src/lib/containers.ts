@@ -237,7 +237,7 @@ export class Containers {
 			await this.set(row.id, { error: null });
 			const chatRow = await chats.ensure(ws.id, row.id, creator.id);
 			if (row.flow === "direct") {
-				// No spec first: the creator's own chat starts the work right away, as Start working would.
+				// No spec first: the creator's own chat starts the work right away, as Work would.
 				// The instructions are the creator's first message, so the chat shows what was asked for.
 				assertTransition(row.status, "ready");
 				const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: creator.id });

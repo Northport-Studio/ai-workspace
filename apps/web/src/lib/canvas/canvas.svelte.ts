@@ -41,7 +41,7 @@ import {
 	type OrganizeMode,
 	type OrganizePlan,
 } from "@yard/shared/canvas";
-import { applyMarkdownToFragment, fragmentToMarkdown, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
+import { applyMarkdownToFragment, docLines, docText, fragmentToMarkdown, fragmentToNode, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
 import { avatarColor, sourceEdgePath, type NotePreviewLine, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type ResizeGrip } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
@@ -133,7 +133,7 @@ export interface ProjectMenu {
 	/** The button it hangs from. */
 	anchor: HTMLElement;
 	/** Where it was opened: the action stays lit while it is. */
-	from: "block" | "selection" | "badge";
+	from: "block" | "badge";
 }
 
 /** "Organize…" is open: how it would lay the canvas out, before it is applied. */
@@ -156,25 +156,6 @@ interface SavedStep {
 }
 
 const savedLabel = (commit: TimelineCommit) => `${commit.short} · ${commit.message}`;
-
-/**
- * The expanded block's pane beside the canvas: how wide it may be, and where its width is remembered. The repository
- * explorer has a width of its own: it needs room for its tree, the file and the highlights side by side.
- */
-export const EXPAND_MIN = 340;
-export const EXPAND_MAX = 1400;
-const EXPAND_DEFAULT = { block: 560, repo: 960 };
-const EXPAND_KEY = { block: "yard.canvas.expandWidth", repo: "yard.canvas.explorerWidth" };
-export type ExpandKind = keyof typeof EXPAND_KEY;
-
-function storedExpandWidth(kind: ExpandKind): number {
-	try {
-		const value = Number(localStorage.getItem(EXPAND_KEY[kind]));
-		return value >= EXPAND_MIN && value <= EXPAND_MAX ? value : EXPAND_DEFAULT[kind];
-	} catch {
-		return EXPAND_DEFAULT[kind];
-	}
-}
 
 /** What `CanvasHost.toast` says when an edit is refused because nothing would save it. */
 export const OFFLINE_TEXT = "The runner is offline — changes cannot be saved right now";
@@ -328,8 +309,6 @@ export class CanvasState {
 	expandZoom = $state(1);
 	/** Where the repository explorer starts when it was opened from a code block. */
 	expandedFocus = $state.raw<{ path: string; from?: number; to?: number } | null>(null);
-	/** Width (px) of the expanded block's pane beside the canvas, for a repository's explorer and for everything else; remembered between visits. */
-	expandWidths = $state<Record<ExpandKind, number>>({ block: storedExpandWidth("block"), repo: storedExpandWidth("repo") });
 	/** This session's own steps: what the newest of each stack is called, and when the newest undo step was made. */
 	#local = $state.raw<{ undo: string | null; redo: string | null; undoAt: number | null }>({ undo: null, redo: null, undoAt: null });
 	/** When this session's undo stack began: commits this person made since are its steps, saved (`timeline.ts`). */
@@ -936,34 +915,27 @@ export class CanvasState {
 	/** A note's first lines as plain text, for tiles and titles: `title` is the first, `text` the second, `lines` all of the first few. */
 	notePreview(blockId: string): { title: string; text: string; lines: string[] } {
 		void this.#textRevision;
-		let markdown = "";
+		let lines: string[] = [];
 		try {
-			markdown = fragmentToMarkdown(this.noteFragment(blockId));
+			lines = docText(fragmentToNode(this.noteFragment(blockId)));
 		} catch {
 			// An empty or half-synced note has no text yet.
 		}
-		const lines = markdown.split("\n").map(plainLine).filter(Boolean);
 		return { title: lines[0] ?? "", text: lines[1] ?? "", lines: lines.slice(0, 6) };
 	}
 
-	/** A note's text as lines of a static card (headings, paragraphs, list items, to-dos), for a canvas copy of a note that is being written in the pane. */
+	/**
+	 * A note's text as lines of a static card, for a canvas copy of a note that is being written in the pane: read from
+	 * the note's document, so a numbered item keeps its number and its depth, and quotes, code, dividers and table rows stay what they are.
+	 */
 	noteLines(blockId: string): NotePreviewLine[] {
 		void this.#textRevision;
-		let markdown = "";
 		try {
-			markdown = fragmentToMarkdown(this.noteFragment(blockId));
+			return docLines(fragmentToNode(this.noteFragment(blockId)));
 		} catch {
 			// An empty or half-synced note has no text yet.
+			return [];
 		}
-		return markdown.split("\n").flatMap((raw): NotePreviewLine[] => {
-			const todo = /^\s*[-*]\s+\[([ xX])\]\s+/.exec(raw);
-			const text = plainLine(raw);
-			if (!text) return [];
-			if (todo) return [{ kind: "todo", text, done: todo[1] !== " " }];
-			if (/^\s*#{1,6}\s/.test(raw)) return [{ kind: "h", text }];
-			if (/^\s*([-*]|\d+[.)])\s/.test(raw)) return [{ kind: "li", text }];
-			return [{ kind: "p", text }];
-		});
 	}
 
 	// ── Derived views of the document ──────────────────────────────────────
@@ -1123,9 +1095,6 @@ export class CanvasState {
 	get canLink(): boolean {
 		return !this.readOnly && !this.host.container && !!this.host.linkToContainer;
 	}
-
-	/** The selected blocks "Link to project" would link. */
-	readonly linkableSelection = $derived(this.selectedBlocks.filter((block) => this.#linkable(block)));
 
 	/** Opens the projects menu for these blocks, hanging from `anchor`. Pressing its button again closes it. */
 	openProjectMenu(ids: string[], anchor: HTMLElement, from: ProjectMenu["from"]): void {
@@ -1493,12 +1462,6 @@ export class CanvasState {
 		return block;
 	}
 
-	/** Pans just far enough for a block on the canvas itself to be on screen (the expanded one, once the pane beside it took its room). */
-	revealBlock(blockId: string): void {
-		const block = this.byId.get(blockId);
-		if (block && !block.parent && this.size.w > 0) this.#reveal(this.rectOf(block));
-	}
-
 	/** Pans just far enough for a box (canvas coordinates) to be on screen, clear of the controls along the edges. */
 	#reveal(rect: Rect): void {
 		const view = this.view;
@@ -1513,22 +1476,6 @@ export class CanvasState {
 		if (rect.x + dx < left) dx = left - rect.x;
 		if (rect.y + dy < top) dy = top - rect.y;
 		if (dx || dy) this.viewport = { ...this.viewport, x: this.viewport.x + dx * zoom, y: this.viewport.y + dy * zoom };
-	}
-
-	/** Which width the expanded block's pane takes. */
-	get expandKind(): ExpandKind {
-		return this.expanded?.type === "repo" ? "repo" : "block";
-	}
-
-	/** The pane beside the canvas was resized; the width is remembered for the next block of the kind and the next visit. */
-	setExpandWidth(width: number, kind: ExpandKind = this.expandKind): void {
-		const next = Math.min(EXPAND_MAX, Math.max(EXPAND_MIN, Math.round(width)));
-		this.expandWidths = { ...this.expandWidths, [kind]: next };
-		try {
-			localStorage.setItem(EXPAND_KEY[kind], String(next));
-		} catch {
-			// Private mode: remembered for this visit only.
-		}
 	}
 
 	zoomExpanded(delta: number): void {
@@ -2308,11 +2255,6 @@ export class CanvasState {
 		const pinnable = blocks.filter(isContextual);
 		if (!this.canPin || pinnable.length === 0) return [];
 		return pinnable.every((block) => block.pinned) ? [{ id: "unpin", label: "Unpin" }] : [{ id: "pin", label: "Pin" }];
-	}
-
-	/** What the selection bar offers for the selection: Pin or Unpin. */
-	get selectionPinAction(): BlockAction | null {
-		return this.#pinAction(this.selectedBlocks.filter((block) => !block.parent))[0] ?? null;
 	}
 
 	/** Pins or unpins blocks, as one undo step. */

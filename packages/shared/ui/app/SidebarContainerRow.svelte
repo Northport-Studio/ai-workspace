@@ -31,7 +31,7 @@
 	interface Props {
 		title: string;
 		status: ContainerStatus;
-		/** The project skips the spec ("Start working →"): it reads SETTING UP while it is created. */
+		/** The project skips the spec ("Work →"): it reads SETTING UP while it is created. */
 		direct?: boolean;
 		agentRunning: boolean;
 		/** The agent is waiting on the user; replaces the status text. */
@@ -51,7 +51,7 @@
 		onselect: () => void;
 		/** Quick action, shown while the agent runs: stop it. */
 		onstop?: () => void;
-		/** Quick action, shown when starting (or going on) is the next step. `startLabel` says which: "Start working", "Resume". */
+		/** Quick action, shown when starting (or going on) is the next step. `startLabel` says which: "Work", "Resume". */
 		onstart?: () => void;
 		startLabel?: string;
 		/** Quick action: close (archive) the project. */
@@ -79,7 +79,7 @@
 		onselect,
 		onstop,
 		onstart,
-		startLabel = "Start working",
+		startLabel = "Work",
 		onclose,
 		onmenu,
 		dropId,

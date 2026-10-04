@@ -20,6 +20,7 @@ export const covers = [
 	"FooterBar",
 	"FooterButton",
 	"GitPanelRow",
+	"HealthCard",
 	"HistoryList", "HosterRow",
 	"IntegrationCard",
 	"MarketingNav",

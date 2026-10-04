@@ -136,7 +136,7 @@ ${repos}
 
 # Rules
 
-- Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec” or “Start working”: offer it as a spec action (below).
+- Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec” or “Work”: offer it as a spec action (below).
 - Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
 - In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
 ${RULES}`;

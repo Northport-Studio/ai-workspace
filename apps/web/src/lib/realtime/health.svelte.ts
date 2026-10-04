@@ -9,18 +9,8 @@ export const LAG_AFTER_MS = 12_000;
 /** The runner said nothing to the API for this long: the same. */
 export const RUNNER_QUIET_MS = 20_000;
 
-export type HealthTone = "green" | "amber" | "red" | "muted";
-
-/** Tone of a round trip: fine, slow, or bad enough to feel. */
-export function rttTone(ms: number | null): HealthTone {
-	if (ms === null) return "muted";
-	return ms < 200 ? "green" : ms < 800 ? "amber" : "red";
-}
-
-/** "24 ms", "1.2 s". */
-export function rttText(ms: number): string {
-	return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
-}
+/** How many round trips are kept for the health card's sparkline: two minutes of pings. */
+const TRIPS_KEPT = 24;
 
 /** "8 s", "2 min": how long ago something was, for the footer. */
 export function agoText(ms: number): string {
@@ -42,6 +32,8 @@ export class ConnectionHealth {
 	runnerQuietMs = $state<number | null>(null);
 	/** The socket dropped and is being opened again; over once the new connection has answered a ping. */
 	reconnecting = $state(false);
+	/** Browser ↔ API round trips of the last answered pings, oldest first. */
+	trips = $state.raw<number[]>([]);
 
 	/** When the last reply arrived; until the first one, when waiting for it began. */
 	#lastReplyAt = $state(0);
@@ -113,6 +105,7 @@ export class ConnectionHealth {
 		this.#lastReplyAt = pong.at;
 		this.reconnecting = false;
 		this.apiRttMs = pong.rttMs;
+		this.trips = [...this.trips, pong.rttMs].slice(-TRIPS_KEPT);
 		const runner = pong.runners[this.workspaceId()];
 		this.runnerRttMs = runner ? runner.rttMs : null;
 		this.runnerQuietMs = runner ? runner.quietMs : null;

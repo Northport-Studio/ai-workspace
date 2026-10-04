@@ -405,7 +405,7 @@ describe("the workspace frame", () => {
 			// The canvas says so itself, top centre (the banner above stays as it is).
 			await until("the canvas is read-only", () => canvasStatus(alex), (t) => t.includes("Runner offline · read-only"));
 			expect(await tools(alex).getByRole("button", { name: "Add", exact: true }).isDisabled()).toBe(true);
-			expect(await alex.locator("[data-footer-status]").innerText()).toContain("Runner offline · read-only");
+			expect(await alex.locator("[data-footer-status]").innerText()).toContain("Runner offline");
 			expect(await alex.locator("header").getByLabel("offline").count()).toBe(1);
 			// What was on the canvas stays on screen, and cannot be moved.
 			expect(await topCount(alex)).toBe(count);

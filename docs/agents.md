@@ -173,7 +173,7 @@ and `done → ready | draft`; anything else is refused
   project's own canvas too: blocks linked from the workspace go by their
   workspace id, blocks made in that project are copied to the workspace
   canvas first (`sync-back`, same id), and the new project links them.
-- **Start working →** (beside Create spec, or "Start right away" in its
+- **Work →** (beside Create spec, or "Start right away" in its
   dialog) makes a project with `flow: "direct"`: it is set up the same way
   but skips the spec. When the worktrees are ready it goes `creating →
   ready` and runs an `implement` turn in the creator's chat, with the
@@ -184,7 +184,7 @@ and `done → ready | draft`; anything else is refused
   log to canvas** in the chat's header, the project's menu or its sidebar
   row (`POST /v1/containers/{id}/chat-log-block`, once per project).
 - Edits on a project's canvas stay local until **Sync to workspace**.
-- **Start working** runs an `implement` turn. The agent's to-do list is its
+- **Work** runs an `implement` turn. The agent's to-do list is its
   plan; ticked checklist items in `spec.md` are the acceptance criteria
   progress. Commits are authored as the person who pressed Start.
 - **Done**: the bar under the spec always names the next step

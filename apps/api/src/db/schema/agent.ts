@@ -69,7 +69,7 @@ export const container = pgTable(
 		slug: text("slug").notNull(),
 		title: text("title").notNull(),
 		instructions: text("instructions").notNull(),
-		/** `spec`: the agent writes spec.md and waits for Start working. `direct`: it starts working as soon as the project is set up. */
+		/** `spec`: the agent writes spec.md and waits for Work. `direct`: it starts working as soon as the project is set up. */
 		flow: text("flow", { enum: ["spec", "direct"] }).notNull().default("spec"),
 		status: text("status", { enum: ["creating", "draft", "ready", "done"] }).notNull().default("creating"),
 		agentState: text("agent_state", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
@@ -88,7 +88,7 @@ export const container = pgTable(
 		additions: integer("additions").notNull().default(0),
 		deletions: integer("deletions").notNull().default(0),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
-		/** Who pressed Start working: they are told when it finishes or needs something. */
+		/** Who pressed Work: they are told when it finishes or needs something. */
 		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */
 		closedAt: ts("closed_at"),

@@ -114,8 +114,8 @@
 
 	/* Shadows */
 	--shadow-block: 0 14px 30px rgba(0, 0, 0, 0.3);
-	--shadow-selected: 0 0 0 2px #9d7cff, 0 18px 36px rgba(0, 0, 0, 0.45);
-	--shadow-card-selected: 0 0 0 2px #9d7cff, 0 12px 26px rgba(0, 0, 0, 0.35);
+	--shadow-selected: 0 0 0 2px var(--color-accent), 0 18px 36px rgba(0, 0, 0, 0.45);
+	--shadow-card-selected: 0 0 0 2px var(--color-accent), 0 12px 26px rgba(0, 0, 0, 0.35);
 	--shadow-card: 0 12px 26px rgba(0, 0, 0, 0.3);
 	--shadow-toolbar: 0 14px 30px rgba(0, 0, 0, 0.4);
 	--shadow-bar: 0 10px 24px rgba(0, 0, 0, 0.45);
@@ -165,5 +165,7 @@
 	--panel-h: 230px;
 	--canvas-dot: rgba(255, 255, 255, 0.07);
 	--canvas-dot-inner: rgba(255, 255, 255, 0.06);
+	/* The striped border of a pinned block */
+	--pinned-stripes: repeating-linear-gradient(-45deg, var(--color-accent) 0 5px, transparent 5px 9px);
 	color-scheme: dark;
 }

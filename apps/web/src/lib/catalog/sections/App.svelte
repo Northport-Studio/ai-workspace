@@ -30,6 +30,7 @@
 		FooterBar,
 		FooterButton,
 		GitPanelRow,
+		HealthCard,
 		HistoryList,
 		IconButton,
 		Icon,
@@ -59,6 +60,7 @@
 		containerStatusInfo,
 		type ActivityStep,
 		type ComposerAttachment,
+		type HealthTab,
 		type ContainerStatus,
 		type NavSwitcherItem,
 		type PickerAgent,
@@ -232,6 +234,7 @@
 
 	// Footer
 	let histOpen = $state(false);
+	let healthTab = $state<HealthTab>("connection");
 	let saveOpen = $state(false);
 	let panel = $state<"git" | "term" | null>("git");
 	let saveMessage = $state("");
@@ -788,20 +791,36 @@
 				{/if}
 			{/snippet}
 			{#snippet right()}
-				<span class="flex items-center gap-[6px]"><span class="h-[7px] w-[7px] rounded-full bg-green"></span>Persisted to R2 · runner online</span>
+				<FooterButton label="Healthy" dot="green" onclick={() => {}} />
 			{/snippet}
 		</FooterBar>
 	</div>
 </Demo>
 
-<Demo name="FooterButton" note="default, active, dots, amber unsaved chip" surface="deep">
+<Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner, Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet">
+	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<HealthCard tab={healthTab} ontab={(tab) => (healthTab = tab)} apiMs={24} runnerMs={61} lastReply="2 s ago" trips={[22, 31, 24, 28, 90, 26, 23, 41, 25, 24, 27, 24]} runner="online" persisted lastSync="3m ago" />
+	</div>
+	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<HealthCard tab="connection" ontab={() => {}} apiMs={920} runnerMs={null} lastReply="14 s ago" replyAge="late" trips={[24, 26, 180, 420, 920]} runner="online" readOnly lag="no reply from the API" persisted lastSync="3m ago" />
+	</div>
+	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<HealthCard tab="runner" ontab={() => {}} apiMs={24} runnerMs={null} lastReply="1 s ago" runner="offline" readOnly persisted lastSync="yesterday" />
+	</div>
+	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<HealthCard tab="storage" ontab={() => {}} apiMs={24} runnerMs={40} lastReply="1 s ago" runner="online" persisted={false} />
+	</div>
+</Demo>
+
+<Demo name="FooterButton" note="default, active, dots (the health status: healthy, runner offline, lagging, not set up), amber unsaved chip" surface="deep">
 	<FooterButton label="a91f2c · main ▾" dot="accent" onclick={() => {}} />
 	<FooterButton label="Git" onclick={() => {}} />
 	<FooterButton label="Terminal" active onclick={() => {}} />
 	<FooterButton label="● 3 unsaved" tone="amber" onclick={() => {}} />
-	<FooterButton label="runner online" dot="green" onclick={() => {}} />
-	<FooterButton label="runner offline" dot="red" onclick={() => {}} />
-	<FooterButton label="syncing" dot="amber" onclick={() => {}} />
+	<FooterButton label="Healthy" dot="green" onclick={() => {}} />
+	<FooterButton label="Runner offline" dot="red" onclick={() => {}} />
+	<FooterButton label="Lagging" dot="amber" onclick={() => {}} />
+	<FooterButton label="Not set up" dot="muted" onclick={() => {}} />
 </Demo>
 
 <Demo name="HistoryList" note="head row tinted; a row opens its diff; Revert on older commits; a viewer (no Revert); loading; empty">

@@ -165,8 +165,6 @@
 	const takeable = $derived(view?.canvas.takeableSelection.length ?? 0);
 	const groupable = $derived(view?.canvas.groupableSelection.length ?? 0);
 	const selectionActions = $derived(takeable > 0 ? [{ id: "take", label: "Take into workspace", title: `Copy ${takeable === 1 ? "the selected block" : `the ${takeable} selected blocks`} onto the workspace canvas` }] : []);
-	/** The canvas is too narrow for the tools and the bar side by side: the bar sits above them. */
-	const BAR_BESIDE_FROM = 1000;
 
 	function createFromCanvas(flow: "spec" | "direct" = "spec") {
 		const canvas = view?.canvas;
@@ -246,36 +244,38 @@
 		{#if view}
 			<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
 			{#key view}
-				<WorkspaceCanvas canvas={view.canvas} />
+				<!-- A project can start another: from the blocks selected here or, with none selected, from everything on this canvas. The canvas puts the bar where its own goes: bottom centre. -->
+				<WorkspaceCanvas canvas={view.canvas}>
+					{#snippet bar()}
+						{#if localEdits.length > 0 && canEdit}
+							<div class="pointer-events-auto max-w-full" data-local-edits={localEdits.length}>
+								<LocalEditsBar count={localEdits.length} busy={syncing} ondiscard={discardEdits} onsync={syncEdits} class="flex-wrap" />
+							</div>
+						{/if}
+						<div class="flex max-w-full" data-project-selection-bar>
+							<SelectionBar
+								count={selected.length}
+								total={everything.length}
+								summary={selectionSummary}
+								disabled={!canEdit || view?.canvas.readOnly || container?.status === "creating"}
+								{groupable}
+								groupKeys={GROUP_KEYS}
+								ongroup={() => view?.canvas.groupSelection()}
+								actions={selectionActions}
+								onaction={(id) => {
+									if (id === "take") view?.canvas.askTake();
+								}}
+								oncreate={() => createFromCanvas()}
+								onstart={() => createFromCanvas("direct")}
+							/>
+						</div>
+					{/snippet}
+				</WorkspaceCanvas>
 			{/key}
-			<!-- Only where the canvas controls leave the top-left corner free. -->
+			<!-- Beside the cursor mode, only where there is room for it. -->
 			{#if canvasWidth >= CAPTION_FROM}
-				<span class="pointer-events-none absolute left-[12px] right-[330px] top-[10px] z-10 truncate font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">PROJECT CANVAS · LINKED FROM WORKSPACE · DRAG TO ARRANGE</span>
+				<span class="pointer-events-none absolute left-[200px] right-[14px] top-[24px] z-10 truncate font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">PROJECT CANVAS · LINKED FROM WORKSPACE · DRAG TO ARRANGE</span>
 			{/if}
-			{@const lifted = canvasWidth < BAR_BESIDE_FROM}
-			{#if localEdits.length > 0 && canEdit}
-				<div class={["absolute right-[12px] z-20 max-w-[calc(100%-24px)]", lifted ? "bottom-[124px]" : "bottom-[70px]"]} data-local-edits={localEdits.length}>
-					<LocalEditsBar count={localEdits.length} busy={syncing} ondiscard={discardEdits} onsync={syncEdits} class="flex-wrap" />
-				</div>
-			{/if}
-			<!-- A project can start another: from the blocks selected here or, with none selected, from everything on this canvas. -->
-			<div class={["pointer-events-none absolute right-[14px] z-20 flex max-w-[calc(100%-28px)]", lifted ? "bottom-[66px]" : "bottom-[14px]"]} data-project-selection-bar>
-				<SelectionBar
-					count={selected.length}
-					total={everything.length}
-					summary={selectionSummary}
-					disabled={!canEdit || view.canvas.readOnly || container?.status === "creating"}
-					{groupable}
-					groupKeys={GROUP_KEYS}
-					ongroup={() => view?.canvas.groupSelection()}
-					actions={selectionActions}
-					onaction={(id) => {
-						if (id === "take") view?.canvas.askTake();
-					}}
-					oncreate={() => createFromCanvas()}
-					onstart={() => createFromCanvas("direct")}
-				/>
-			</div>
 		{:else}
 			<div class="canvas-dots grid h-full place-items-center bg-bg p-[24px]">
 				<div class="flex max-w-[320px] items-center gap-[10px] text-[12.5px] text-fg-4"><Spinner />Setting up the project: its directory, linked blocks and worktrees…</div>

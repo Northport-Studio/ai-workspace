@@ -70,7 +70,7 @@ read-only.
 ## Browsing and highlighting
 
 Choose **Explore files** on the block, or double-click it, to open the
-explorer beside the canvas. It has three columns:
+explorer in a panel over the canvas. It has three columns:
 
 - **Files**: the tree, with a filter. A star on a file highlights it.
 - **Code**: the open file with line numbers. Click a line number to pick it;

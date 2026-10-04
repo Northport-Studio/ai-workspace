@@ -68,7 +68,7 @@
 		{ value: "spec", label: "Spec first" },
 		{ value: "direct", label: "Start right away" },
 	];
-	const title = $derived(direct ? "Start working" : "Create spec");
+	const title = $derived(direct ? "Work" : "Create spec");
 	const what = $derived(direct ? "with its own worktrees, and starts working right away" : "with its own worktrees and spec.md");
 	let chips = $state.raw(untrack(() => blocks));
 	/** Repositories ticked, with the mode chosen for each. */
@@ -270,7 +270,7 @@
 			<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[6px]" data-spec-flow>
 				<Segmented label="How the project starts" items={FLOWS} value={chosen} onchange={(value) => (chosen = value as ContainerFlow)} />
 				<p class="m-0 min-w-[200px] flex-1 text-[11.5px] leading-[1.45] text-fg-4">
-					{direct ? "The agent starts working in the worktrees as soon as the project is set up. No spec." : "The agent writes spec.md for you to review, then you press Start working."}
+					{direct ? "The agent starts working in the worktrees as soon as the project is set up. No spec." : "The agent writes spec.md for you to review, then you press Work."}
 				</p>
 			</div>
 			<div class="flex flex-col gap-[6px]" data-spec-context={whole ? "canvas" : "selection"} data-spec-from={from?.slug}>
@@ -333,7 +333,7 @@
 			</button>
 			<div class="flex flex-none items-center gap-[8px]">
 				<Button variant="ghost" size="sm" disabled={creating} onclick={() => onclose()}>Cancel</Button>
-				<Button size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>{direct ? "Start working" : "Create project"}</Button>
+				<Button size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>{direct ? "Work" : "Create project"}</Button>
 			</div>
 		</DialogFooter>
 	</div>
