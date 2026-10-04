@@ -1,19 +1,31 @@
 import type { OrgRole } from "@yard/shared";
-import type { Invite, Member, Org, User } from "@yard/shared/contract";
+import type { Invite, Member, Org, PrimaryFactor, User } from "@yard/shared/contract";
 import type { UserRow } from "../auth/session.ts";
 import type { orgInvite } from "../db/schema/index.ts";
 import type { OrgRow } from "./scope.ts";
 
+/** The stored default when it is still set up, else the first method that is (app, passkey, email). */
+export function preferredFactor(available: PrimaryFactor[], stored: PrimaryFactor | null): PrimaryFactor | null {
+	return stored && available.includes(stored) ? stored : (available[0] ?? null);
+}
+
 /** `twoFactor` counts come from other tables; callers that show them (the account page) pass them in. */
-export const toUser = (row: UserRow, factors: { passkeys: number; recoveryCodesLeft: number } = { passkeys: 0, recoveryCodesLeft: 0 }): User => ({
-	id: row.id,
-	email: row.email,
-	name: row.name,
-	emailVerified: !!row.emailVerifiedAt,
-	isAdmin: row.isAdmin,
-	twoFactor: { totp: row.totpEnabled, ...factors },
-	createdAt: row.createdAt.toISOString(),
-});
+export const toUser = (row: UserRow, factors: { passkeys: number; recoveryCodesLeft: number } = { passkeys: 0, recoveryCodesLeft: 0 }): User => {
+	const email = row.emailTwoFactor && !!row.emailVerifiedAt;
+	const available: PrimaryFactor[] = [];
+	if (row.totpEnabled) available.push("totp");
+	if (factors.passkeys > 0) available.push("passkey");
+	if (email) available.push("email");
+	return {
+		id: row.id,
+		email: row.email,
+		name: row.name,
+		emailVerified: !!row.emailVerifiedAt,
+		isAdmin: row.isAdmin,
+		twoFactor: { totp: row.totpEnabled, email, ...factors, preferred: preferredFactor(available, row.twoFactorPreferred) },
+		createdAt: row.createdAt.toISOString(),
+	};
+};
 
 export const toOrg = (row: OrgRow, role: OrgRole, memberCount: number): Org => ({
 	id: row.id,

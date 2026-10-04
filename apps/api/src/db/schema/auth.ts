@@ -13,6 +13,10 @@ export const user = pgTable("user", {
 	isOwner: boolean("is_owner").notNull().default(false),
 	/** An authenticator app is required at sign-in. Its secret and the recovery codes are sealed secrets. */
 	totpEnabled: boolean("totp_enabled").notNull().default(false),
+	/** A 6-digit code mailed at sign-in counts as the second step. Only offered while the email is verified. */
+	emailTwoFactor: boolean("email_two_factor").notNull().default(false),
+	/** The second step sign-in offers first; ignored once that method is no longer set up. */
+	twoFactorPreferred: text("two_factor_preferred", { enum: ["totp", "passkey", "email"] }),
 	/** Set by an instance admin: sign-in is refused and the person's sessions are ended. */
 	disabledAt: ts("disabled_at"),
 	createdAt: createdAt(),
