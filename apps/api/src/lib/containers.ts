@@ -1,4 +1,5 @@
 import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
+import { resolveMirrors, sheetPlace } from "./sheets.ts";
 import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict } from "@yard/shared/contract";
@@ -221,18 +222,26 @@ export class Containers {
 		// in the sidebar, and what it links is kept on its row. The repositories those blocks name (repo and code
 		// blocks, also inside a linked group) must be checked out in the project, or the agent is told about a
 		// directory that is not there.
-		const { linkable, repoIds } = await rooms.read(docIds.workspace(ws.id), runnerId, (doc) => {
+		// The project starts from the sheet it was made on: its selected blocks and its pins.
+		const place = await sheetPlace(db, creator.id, ws.id, body.sheetId ?? null);
+		if (!place) throw new RequestError(404, "sheet_not_found");
+		const { linkable, repoIds, mirrors } = await rooms.read(place.docId, runnerId, (doc) => {
 			const blocks = readBlocks(doc);
 			// Pinned blocks go into every new project, whatever was selected.
 			const wanted = [...new Set([...body.blockIds, ...blocks.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
 			const linkable = wanted.filter((id) => {
 				const b = blocks.find((x) => x.id === id);
-				return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog";
+				return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog" && !(b.type === "mirror" && b.hidden);
 			});
 			const linked = new Set(linkable);
-			const repoIds = new Set(blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent))).flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
-			return { linkable, repoIds };
+			const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
+			const repoIds = new Set(inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
+			return { linkable, repoIds, mirrors: inside.filter((b): b is Extract<typeof b, { type: "mirror" }> => b.type === "mirror" && !b.hidden) };
 		});
+		// A mirror brings its source's content, from the source's own sheet, when the creator may open that one.
+		const resolved = await resolveMirrors(db, rooms, runnerId, creator.id, ws.id, mirrors);
+		for (const source of resolved.values()) for (const b of [source.block, ...source.members.map((m) => m.block)]) if (b.type === "repo" || b.type === "code") repoIds.add(b.repoId);
+		const sources = [...new Set(mirrors.filter((m) => resolved.has(m.id)).map((m) => m.source.doc))];
 		// Named by the context but not chosen: a worktree, like the dialog's default. One still cloning is cloned by
 		// `provision`'s sync before the project is set up; one whose clone failed is left out.
 		for (const repoId of repoIds) {
@@ -263,12 +272,12 @@ export class Containers {
 
 		const placed = { linkable };
 		const saved = await this.set(row!.id, { links: linkable });
-		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body });
+		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources });
 		return saved;
 	}
 
 	/** Builds the container on the runner, then asks the agent for the spec. Runs in the background. */
-	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice }): Promise<void> {
+	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice; sheet?: string | null; sources?: string[] }): Promise<void> {
 		const { links, repos, chats } = this.deps;
 		try {
 			const runnerId = this.runnerOf(ws);
@@ -278,7 +287,7 @@ export class Containers {
 			await links.call(
 				runnerId,
 				"container.create",
-				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: input.blockIds, attachments: input.attachments },
+				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: input.blockIds, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.sources?.length ? { sources: input.sources } : {}) },
 				{ timeoutMs: 15 * 60_000 },
 			);
 			await this.set(row.id, { error: null });
@@ -767,10 +776,11 @@ export class Containers {
 		}
 	}
 
-	async link(row: ContainerRow, blockIds: string[]): Promise<number> {
+	/** Copies blocks of a sheet (the workspace canvas unless `sheetId`) into the project. The caller has checked the sheet is the person's to read. */
+	async link(row: ContainerRow, blockIds: string[], sheetId: string | null = null): Promise<number> {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
-		const { copied } = await this.deps.links.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds });
+		const { copied } = await this.deps.links.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds, ...(sheetId ? { sheet: sheetId } : {}) });
 		const current = await this.withoutFrame(row);
 		await this.set(row.id, { links: [...new Set([...current.links, ...blockIds])] });
 		return copied;

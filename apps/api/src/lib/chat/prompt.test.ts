@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { addBlock, noteFragmentName } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { buildContext } from "./context.ts";
+import { buildContext, wantedMirrors } from "./context.ts";
 import { buildPrompt } from "./prompt.ts";
 
 function canvas() {
@@ -32,6 +32,41 @@ describe("chat context", () => {
 		const project = buildContext(doc, [], (slug) => slug, true);
 		expect(project.lines.length).toBeGreaterThan(1);
 		expect(project.notes.map((n) => n.title)).toEqual(["House rules"]);
+	});
+
+	test("a sheet's own pins are its context; a mirror is listed as its source, from its own sheet; one turned off or unresolved is left out", () => {
+		const sheet = new Y.Doc();
+		const pin = addBlock(sheet, { type: "note", x: 0, y: 0, title: "Dev rules", pinned: true });
+		applyMarkdownToFragment(sheet.getXmlFragment(noteFragmentName(pin.id)), "# Dev rules\n", "t");
+		const shown = addBlock(sheet, { type: "mirror", x: 0, y: 0, source: { doc: "ws:ws_1", block: "blk_src" }, pinned: true });
+		const off = addBlock(sheet, { type: "mirror", x: 0, y: 0, source: { doc: "ws:ws_1", block: "blk_src" }, pinned: true, hidden: true });
+		const secret = addBlock(sheet, { type: "mirror", x: 0, y: 0, source: { doc: "sheet:ws_1:sht_x", block: "blk_secret" }, pinned: true });
+		// Only the mirrors that count are handed to the caller to resolve.
+		expect(wantedMirrors(sheet, []).map((m) => m.id).sort()).toEqual([shown.id, secret.id].sort());
+		const source = { id: "blk_src", type: "note" as const, x: 0, y: 0, w: 280, title: "Bulk select" };
+		const mirrors = new Map([
+			[shown.id, { block: source, noteText: "# Bulk select\n\nSelect many.\n", prefix: "", sheet: "Canvas", members: [] }],
+			// Resolved by mistake for a turned-off mirror: still left out.
+			[off.id, { block: source, noteText: "# Bulk select\n", prefix: "", sheet: "Canvas", members: [] }],
+		]);
+		const built = buildContext(sheet, [], (slug) => `repos/${slug}`, false, { prefix: "sheets/sht_dev/", mirrors });
+		expect(built.lines).toEqual([
+			`- NOTE “Dev rules” — sheets/sht_dev/canvas/${pin.id}.md (pinned: always relevant) [block ${pin.id}]`,
+			"- NOTE “Bulk select” — canvas/blk_src.md (shown from sheet “Canvas”) (pinned: always relevant) [block blk_src]",
+		]);
+		expect(built.notes.map((n) => n.text)).toEqual(["# Dev rules\n", "# Bulk select\n\nSelect many.\n"]);
+		// Nothing of the mirror whose sheet the person may not open: not its id, not a placeholder.
+		expect(JSON.stringify(built)).not.toContain("blk_secret");
+		expect(JSON.stringify(built)).not.toContain(secret.id);
+	});
+
+	test("the prompt of a message sent from a sheet names it", () => {
+		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x" };
+		const context = { refs: [], lines: ["- NOTE “Dev rules” — sheets/sht_dev/canvas/a.md (pinned: always relevant) [block a]"], notes: [], empty: false };
+		const prompt = buildPrompt({ ...base, sheet: { name: "Dev", dir: "sheets/sht_dev/" }, context });
+		expect(prompt).toContain("<context>\nNothing was selected, so only the pinned blocks of sheet “Dev” are listed.");
+		expect(prompt).toContain("This message was sent from the sheet “Dev”: its notes are in sheets/sht_dev/canvas/");
+		expect(buildPrompt({ ...base, sheet: { name: "Dev", dir: "sheets/sht_dev/" }, context: { ...context, lines: [] } })).toContain("nothing is pinned on sheet “Dev”");
 	});
 
 	test("selected blocks are listed with paths; notes are inlined; highlights set priority", () => {

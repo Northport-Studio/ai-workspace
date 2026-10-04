@@ -90,9 +90,16 @@ export type GitStatus = z.infer<typeof GitStatus>;
 const Empty = z.object({});
 const OkResult = z.object({ ok: z.literal(true) });
 
-/** A canvas document: the workspace's, or one container's. */
-export const DocRef = z.object({ workspaceId: z.string(), container: z.string().nullable().default(null) });
-export type DocRef = z.infer<typeof DocRef>;
+/** A sheet id as it travels on the link (see `SheetId` in the canvas model): it becomes a directory name, `~/sheets/<id>/`. */
+const SheetRef = z.string().regex(/^sht_[0-9a-z]{26}$/);
+
+/**
+ * A canvas document: the workspace's (its first sheet), another sheet of the workspace canvas (`sheet`), or one
+ * container's. A runner older than 0.10.0 does not know `sheet`; the API opens sheets only on newer ones.
+ */
+export const DocRef = z.object({ workspaceId: z.string(), container: z.string().nullable().default(null), sheet: SheetRef.nullable().default(null) });
+/** `sheet` may be left out: the workspace canvas or a project. */
+export type DocRef = Omit<z.infer<typeof DocRef>, "sheet"> & { sheet?: string | null };
 
 export const BoxRef = z.object({ workspaceId: z.string(), container: z.string().optional() });
 export type BoxRef = z.infer<typeof BoxRef>;
@@ -253,6 +260,8 @@ export const runnerMethods = {
 	/** Pushes a canvas history to a branch of another git remote (the organization's "workspace history remote"). */
 	"history.push": defineMethod(DocRef.extend({ url: z.string().max(500), branch: z.string().max(200), auth: GitAuth.optional() }), OkResult),
 	"history.status": defineMethod(DocRef, z.object({ head: z.string().nullable(), dirty: z.array(z.string()) })),
+	/** A sheet was deleted: its document is closed and its directory moved under `.yard/archive/sheets/`, then committed (it stays in git history). */
+	"doc.archive": defineMethod(z.object({ workspaceId: z.string(), sheet: SheetRef, author: GitAuthor }), OkResult),
 
 	/** Refills a freshly provisioned home from the org bucket (after moving the workspace to this runner). */
 	"workspace.restore": defineMethod(z.object({ workspaceId: z.string() }), z.object({ files: z.number().int() })),
@@ -296,6 +305,10 @@ export const runnerMethods = {
 			blockIds: z.array(z.string()),
 			/** Paths (relative to the workspace home) of attachment files to copy into the container. */
 			attachments: z.array(z.string()).default([]),
+			/** The sheet `blockIds` are on; null or absent: the workspace canvas (its first sheet). */
+			sheet: SheetRef.nullable().optional(),
+			/** Documents the creator may open: mirrors among the blocks are seeded from their source only when it is one of these. */
+			sources: z.array(z.string().max(120)).max(200).optional(),
 		}),
 		z.object({ path: z.string() }),
 	),
@@ -349,7 +362,7 @@ export const runnerMethods = {
 	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
 	"container.copyBlocks": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional() }),
+		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional(), /** Linking from a sheet other than the first. */ sheet: SheetRef.nullable().optional() }),
 		z.object({ copied: z.number().int(), ...Reconciled }),
 	),
 
@@ -543,10 +556,10 @@ export const runnerEvents = {
 	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),
 	"git.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), repo: z.string().nullable() }),
-	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), changes: z.array(z.string()), blocks: z.number().int() }),
+	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), changes: z.array(z.string()), blocks: z.number().int() }),
 	/** A document changed on the runner (a file was edited on disk). Base64 Yjs update. */
-	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), update: z.string() }),
-	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), head: z.string() }),
+	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), update: z.string() }),
+	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), head: z.string() }),
 	"sync.done": z.object({ workspaceId: z.string(), at: z.string(), uploaded: z.number().int() }),
 	/** The runner found a mapped workspace whose home is gone. */
 	"workspace.homeMissing": z.object({ workspaceId: z.string() }),

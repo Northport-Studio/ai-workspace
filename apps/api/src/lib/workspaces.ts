@@ -480,12 +480,13 @@ export class Workspaces {
 
 		links.on("doc.update", async (runnerId, p) => {
 			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
-			rooms.applyFromRunner(p.container ? docIds.container(p.workspaceId, p.container) : docIds.workspace(p.workspaceId), p.update);
+			rooms.applyFromRunner(p.container ? docIds.container(p.workspaceId, p.container) : docIds.sheet(p.workspaceId, p.sheet), p.update);
 		});
 
 		links.on("canvas.dirty", async (runnerId, p) => {
 			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
-			if (!p.container) await db.update(workspace).set({ blockCount: p.blocks }).where(eq(workspace.id, p.workspaceId));
+			// The workspace's block count is its first sheet's.
+			if (!p.container && !p.sheet) await db.update(workspace).set({ blockCount: p.blocks }).where(eq(workspace.id, p.workspaceId));
 			broker.publish(`ws:${p.workspaceId}`, "canvas.dirty", p);
 		});
 

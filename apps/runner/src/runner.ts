@@ -2,7 +2,7 @@ import { isValidContainerSlug } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AgentLoginEvent } from "@yard/shared/contract";
-import type { ConflictActor, ConflictRecord, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
+import type { ConflictActor, ConflictRecord, GitAuthor, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
@@ -21,8 +21,8 @@ import { DocStore } from "./doc/store.ts";
 import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot } from "./fs/jail.ts";
-import { safeRead } from "./fs/safe.ts";
-import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot, USER_HOME_DIR } from "./fs/layout.ts";
+import { safeMkdir, safeRead, safeReadText, safeWrite } from "./fs/safe.ts";
+import { ARCHIVED_DIR, archivedSheetPath, isValidRepoSlug, repoDir, resolveRoot, sheetPath, USER_HOME_DIR, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
@@ -156,11 +156,13 @@ export class Runner {
 		this.docs = new DocStore({
 			dirFor: (ref) => {
 				const account = this.account(ref.workspaceId);
+				if (ref.sheet && !ref.container) return { account, dir: this.sheetDir(account, ref.sheet) };
 				return { account, dir: resolveRoot(account, ref.container ? { workspaceId: ref.workspaceId, scope: "container", container: ref.container } : { workspaceId: ref.workspaceId, scope: "workspace" }) };
 			},
 			chown: (path, account) => this.accounts.chownTree(path, account),
-			commit: async (ref, dir, message, author) => this.gitOps.commitAll(await this.boxFor(ref), dir, message, author),
-			restore: async (ref, dir, sha, author) => this.gitOps.restoreTo(await this.boxFor(ref), dir, sha, author),
+			// A sheet is part of the workspace's history repo: committed from the home (one lock for the repo), restored on its own directory only.
+			commit: async (ref, dir, message, author) => this.gitOps.commitAll(await this.boxFor(ref), ref.sheet ? this.account(ref.workspaceId).home : dir, message, author),
+			restore: async (ref, dir, sha, author) => (ref.sheet ? this.gitOps.restorePathTo(await this.boxFor(ref), this.account(ref.workspaceId).home, sha, sheetPath(ref.sheet), author) : this.gitOps.restoreTo(await this.boxFor(ref), dir, sha, author)),
 			head: async (ref, dir) => this.gitOps.head(await this.boxFor(ref), dir),
 			emitUpdate: (ref, update) => this.api.emit("doc.update", { ...ref, update }),
 			emitDirty: (ref, changes, blocks) => this.api.emit("canvas.dirty", { ...ref, changes, blocks }),
@@ -168,14 +170,15 @@ export class Runner {
 			touched: (account) => this.sync.schedule(account),
 			// Only the workspace's own home: a project directory vanishing is a different problem.
 			rootGone: (ref) => {
-				if (!ref.container && this.homeExpected(ref.workspaceId)) this.api.emit("workspace.homeMissing", { workspaceId: ref.workspaceId });
+				if (!ref.container && !ref.sheet && this.homeExpected(ref.workspaceId)) this.api.emit("workspace.homeMissing", { workspaceId: ref.workspaceId });
 			},
 			conflict: (ref, account, input) =>
 				void this.conflicts
 					.create({
 						account,
 						container: ref.container,
-						path: input.path,
+						// Conflicts are kept per workspace or project: a sheet's file is named from the workspace home.
+						path: ref.sheet ? `${sheetPath(ref.sheet)}/${input.path}` : input.path,
 						kind: "text",
 						source: "canvas",
 						blockId: input.blockId,
@@ -184,7 +187,7 @@ export class Runner {
 						base: input.base,
 						oursData: input.ours,
 						theirsData: input.theirs,
-						key: `canvas:${ref.container ?? ""}:${input.path}`,
+						key: `canvas:${ref.container ?? ""}:${ref.sheet ? `${sheetPath(ref.sheet)}/` : ""}${input.path}`,
 					})
 					.catch((err) => log.warn("conflict_record_failed", { path: input.path, error: String(err) })),
 			timings: options.docTimings,
@@ -291,6 +294,39 @@ export class Runner {
 	/** The running box a canvas document's git commands execute in. */
 	private boxFor(ref: { workspaceId: string; container: string | null }): Promise<BoxSpec> {
 		return this.boxes.ensure(this.boxes.spec(this.account(ref.workspaceId), ref.container));
+	}
+
+	/** Workspaces whose history repo is known to track `sheets/` (homes made before sheets existed get the new exclude list once). */
+	private readonly sheetsTracked = new Set<string>();
+
+	/**
+	 * A sheet's directory, `~/sheets/<id>`, made on first use. The id was checked by `DocRef`. The history repo of a
+	 * home made before sheets existed learns to track them here.
+	 */
+	private sheetDir(account: WorkspaceAccount, sheet: string): string {
+		const dir = safeMkdir(account.home, sheetPath(sheet));
+		this.accounts.chownTree(dir, account);
+		if (!this.sheetsTracked.has(account.workspaceId)) {
+			const current = safeReadText(account.home, ".git/info/exclude");
+			if (current !== null && !current.split("\n").includes("!/sheets")) safeWrite(account.home, ".git/info/exclude", `${WORKSPACE_EXCLUDE}\n`);
+			this.sheetsTracked.add(account.workspaceId);
+		}
+		return dir;
+	}
+
+	/** A deleted sheet: its document is closed and its directory moved under `.yard/archive/sheets/`, then committed. */
+	private async archiveSheet(workspaceId: string, sheet: string, author: GitAuthor): Promise<void> {
+		const account = this.account(workspaceId);
+		await this.docs.closeSheet(workspaceId, sheet);
+		const from = sheetPath(sheet);
+		if (statPath(account.home, from) === null) return;
+		// What only the live document needed is not kept: the files are what the history holds.
+		for (const rel of [".yard/docs", ".yard/run", ".yard/snapshot.json", ".yard/conflicts"]) removePath(account.home, `${from}/${rel}`);
+		const to = archivedSheetPath(sheet);
+		if (statPath(account.home, to) !== null) removePath(account.home, to);
+		movePath(account.home, from, to, this.owner(account));
+		const head = await this.gitOps.commitAll(await this.boxFor({ workspaceId, container: null }), account.home, "Delete sheet", author);
+		if (head) this.committed(account, { workspaceId, scope: "workspace" }, head);
 	}
 
 	/** True when a workspace's home should be there: mapped here and not being archived or removed. */
@@ -573,6 +609,10 @@ export class Runner {
 		r.method("history.save", async (p) => ({ sha: await this.docs.save(p, p.message ?? "", p.author) }));
 		r.method("history.restore", async (p) => ({ sha: await this.docs.restore(p, p.sha, p.author) }));
 		r.method("history.status", (p) => this.docs.status(p));
+		r.method("doc.archive", async (p) => {
+			await this.archiveSheet(p.workspaceId, p.sheet, p.author);
+			return { ok: true as const };
+		});
 		r.method("history.push", async (p) => {
 			const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container ?? undefined });
 			let url: URL;
@@ -816,7 +856,7 @@ export class Runner {
 			return { ok: true as const };
 		});
 		r.method("container.copyBlocks", async (p) => {
-			const result = await copyBlocks(this.containerDeps(), this.account(p.workspaceId), p.slug, p.direction, p.blockIds, p.actor);
+			const result = await copyBlocks(this.containerDeps(), this.account(p.workspaceId), p.slug, p.direction, p.blockIds, p.actor, p.sheet ?? null);
 			return { copied: result.copied, merged: result.merged, conflicts: result.conflicts };
 		});
 		r.method("container.status", (p) => containerStatus(this.containerDeps(), this.account(p.workspaceId), p.slug, p.repos));
