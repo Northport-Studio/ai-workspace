@@ -25,6 +25,13 @@ This page lists every `yard` command. To install the CLI and sign in, see
 | `yard version` | Print the version. Also `yard --version` and `yard -v`. |
 | `yard update` | Install the newest build from the API this machine is connected to as a runner, and restart the runner's service. |
 | `yard update --check` | Only say whether a newer build exists. |
+| `yard update --force` | Download, verify and install the newest build even when it is the version already running, then restart the service. Use it to repair an install. With `--check` it only reports. |
+
+When the folder `yard` is installed in is not on your `PATH`, `yard update`,
+`yard version` and `yard runner up` end with the line that adds it for your
+shell; see ["yard: command not found"](../install/cli.md#yard-command-not-found).
+A runner started from a source checkout is not updated this way, with or
+without `--force`: update the checkout.
 
 `yard update` needs a runner connected on this machine. On a machine that
 only uses the CLI, [run the install script again](../install/cli.md#updating).
