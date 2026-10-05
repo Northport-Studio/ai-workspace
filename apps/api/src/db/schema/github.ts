@@ -69,6 +69,14 @@ export const workspaceRepo = pgTable(
 		head: text("head"),
 		/** The branch this workspace reads the repository at and starts projects from. Null: the repository's default. */
 		branch: text("branch"),
+		/** A clone or fetch is running since then. */
+		syncingAt: ts("syncing_at"),
+		/** The last clone or fetch ended then, however it went. */
+		checkedAt: ts("checked_at"),
+		/** Since when `error` has been the outcome: kept while later attempts fail the same way. */
+		errorAt: ts("error_at"),
+		/** Whose GitHub access the last clone or fetch used; a retry nobody asked for (the runner is back) uses it again. */
+		syncedBy: text("synced_by").references(() => user.id, { onDelete: "set null" }),
 		/** A reference repository: never checked out as a worktree, written to or pushed from this workspace. */
 		readOnly: boolean("read_only").notNull().default(false),
 		createdAt: createdAt(),

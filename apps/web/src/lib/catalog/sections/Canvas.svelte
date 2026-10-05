@@ -638,7 +638,7 @@
 	<div class="w-[230px] self-start"><FileAttachmentBlock name="northport-asset-library-research-interviews-round-2.docx" size="412 KB" type="DOCX" /></div>
 </Demo>
 
-<Demo name="RepoBlock" note="made taller with the branch as a dropdown; a reference repository marked read-only in the workspace; cloning (still moves by its button); error; the list open; checking a branch out; dropdown disabled (read-only, runner offline); a long branch name; branch as plain text (a project's canvas)" surface="canvas">
+<Demo name="RepoBlock" note="made taller with the branch as a dropdown; a reference repository marked read-only in the workspace; cloning (still moves by its button); error with when it happened; the list open; checking a branch out; dropdown disabled (read-only, runner offline); a long branch name; branch as plain text (a project's canvas); fetching again; the runner offline" surface="canvas">
 	<div class="h-[300px] w-[280px] self-start">
 		<RepoBlock
 			name="northport/atlas"
@@ -668,8 +668,10 @@
 	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} onexplore={() => (lastAction = "explore atlas")} /></div>
 	<div class="w-[280px] self-start"><RepoBlock name="northport/design-system" branch="main" highlights={0} worktrees={0} syncing onexplore={() => {}} /></div>
 	<div class="w-[280px] self-start">
-		<RepoBlock name="northport/mobile-app" branch="main" highlights={0} worktrees={0} error="clone failed · the GitHub app has no access to this repository" onexplore={() => {}} />
+		<RepoBlock name="northport/mobile-app" branch="main" highlights={0} worktrees={0} error="clone failed · the GitHub app has no access to this repository" errorDetail="12m ago · checked just now" onexplore={() => {}} />
 	</div>
+	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} syncing syncLabel="fetching…" onexplore={() => {}} /></div>
+	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} error="The runner is offline." errorDetail="since 2m ago" onexplore={() => {}} /></div>
 </Demo>
 
 <Demo name="BranchPicker" note="the repo block's branch list: long (searchable; try “feat”, arrow keys, Enter on a single match), short, checking one out, loading, could not be read, no match" surface="canvas">

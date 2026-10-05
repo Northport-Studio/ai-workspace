@@ -4,7 +4,7 @@ slug: features/chat
 description: Talk to the workspace agent and project agents, with your own chats in tabs, context from the canvas, attachments, a queue and question forms.
 section: Features
 order: 8
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -139,6 +139,26 @@ at once** says how many turns it runs before the next ones wait; the link
 shows for people who manage the runner (organization admins, or its owner
 for a personal runner). On a runner shared by every organization, turns
 start in order and only an instance admin sees either link.
+
+When the runner's machine is overloaded (its CPU or memory is over the
+threshold set in the runner's settings), new turns wait too, and the chat
+says so: "The runner is under heavy load (CPU 94%). Your message is queued
+(position 3) and will start automatically." The line keeps your place up to
+date and changes to "Runner load is back to normal. Your message has
+started." when it starts. The queued line and the composer show **Runner
+busy** meanwhile. **Start now** still works, but asks first, because it adds
+to the load. When the runner pauses a workspace that nobody is using to free
+the machine, its chat says so, and again when it restarts by itself.
+
+If your agent account runs out of AI usage, the turn does not fail: the
+message waits (it shows as "Waiting for AI usage" in the queue), and so do
+your other messages on that account, in every chat. They start by themselves
+when the limit resets, or press **Resume** in the chat once usage is back.
+
+A reply that ended with an error has **Retry**: it sends the same message
+again, and the agent carries on from the conversation so far. Settings →
+Resources lists the workspace's turns on its runner (running, waiting,
+failed), with **Retry all failed**.
 
 The work goes on when you close the page. When the runner's connection
 drops for a moment (its machine slept, the network blinked), the agent keeps

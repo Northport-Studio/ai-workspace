@@ -12,6 +12,10 @@ covers:
   - apps/web/src/lib/canvas/repo-refs.svelte.ts
   - apps/api/src/lib/github/pulls.ts
   - apps/web/src/lib/canvas/blocks/Repo.svelte
+  - apps/web/src/lib/canvas/repo-status.svelte.ts
+  - apps/web/src/lib/code/collapsed.svelte.ts
+  - apps/web/src/lib/code/diff.ts
+  - apps/api/src/lib/repos.ts
   - apps/web/src/lib/canvas/blocks/Code.svelte
   - apps/web/src/lib/code/RepoExplorer.svelte
   - apps/web/src/lib/code/explorer.svelte.ts
@@ -69,7 +73,18 @@ your GitHub account to the organization, and **Create repository** makes a
 new private repository on GitHub and adds it.
 
 The repository block shows its name, its branch and its files once the copy
-is ready. If the copy fails, the block says why.
+is ready. It always says what is true now, without reloading the page:
+
+- **cloning…** or **fetching…** while the runner copies or updates it.
+- **The runner is offline.**, with since when, while the workspace's runner
+  is away.
+- If the last copy or update failed, why, when it happened and when it was
+  last tried (for example "4m ago · checked just now").
+
+A failure is not the last word. When the runner comes back, Yard tries the
+repository again, and it keeps trying every few minutes while the runner is
+online. The error goes away as soon as an attempt works. `yard repo list`
+in a terminal reports the same status as the block.
 
 The copy follows its branch. Where the Yard GitHub App is installed, a push
 updates it straight away; otherwise it is fetched every couple of minutes
@@ -234,6 +249,15 @@ Beside the card, choose **Uncommitted changes**, **All changes** or a single
 commit to read its diff file by file. An uncommitted change to one file can
 be discarded. Viewers, and everyone while the runner is offline, can read
 diffs but not change anything.
+
+The first few files open by themselves. Lockfiles, minified files and very
+large changes start closed, so opening the page stays fast. A file with a
+long diff shows its first 400 lines, with a button for the rest.
+
+The chevron before a repository's name collapses its card. A collapsed card
+keeps its name, branch and number of changed files, and Yard reads nothing
+from git for it until you expand it again. The browser remembers which cards
+you collapsed, per workspace, project and repository.
 
 ## The Git panel
 

@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting previews.
 section: Reference
 order: 2
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -238,7 +238,7 @@ everything it can do needs edit access to the workspace anyway.
 | Command | What it does |
 | --- | --- |
 | `yard whoami` | Who it acts as, with which role, in which workspace and project. |
-| `yard repo list` | The repositories mounted in the workspace. |
+| `yard repo list` | The repositories mounted in the workspace, with the status their block on the canvas shows (`ready`, `cloning`, `fetching`, `error`); a failure also says why and when it happened. |
 | `yard project list` | The open projects. |
 | `yard worktree list [--project <name>]` | A project's checkouts: repository, worktree or read-only, branch. |
 | `yard worktree add <repo> [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. Yard's Git view, Git panel and agents see it at once. |

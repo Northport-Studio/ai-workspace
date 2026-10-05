@@ -86,6 +86,8 @@ export interface CanvasHost {
 	 * canvas then only follows `readOnly`.
 	 */
 	readonly runnerOffline?: boolean;
+	/** Since when the runner has been offline (ISO time), when that is known. */
+	readonly runnerOfflineSince?: string | null;
 	/** Set while the runner is offline: the last synced copy, shown instead of the live document. */
 	readonly snapshot: CanvasSnapshot | null;
 	readonly user: { id: string; name: string };

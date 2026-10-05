@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentTodo } from "@yard/shared/contract";
-import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput } from "../adapter.ts";
+import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput, usageLimitOf } from "../adapter.ts";
 
 /**
  * Claude Code in print mode with `--output-format stream-json`: one JSON
@@ -93,6 +93,8 @@ export const claude: AgentAdapter = {
 
 	// Only the provider refusing the credentials. An empty balance or a usage limit is not a sign-out: marking the
 	// account expired for it would make the person sign in again for nothing.
+	usageLimit: (text) => usageLimitOf(text),
+
 	isAuthError(text) {
 		return /invalid api key|please run \/login|oauth token (has )?expired|authentication_error|not logged in/i.test(text);
 	},

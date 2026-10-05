@@ -148,12 +148,39 @@ export type ConflictResolution = z.infer<typeof ConflictResolution>;
 /** What a write that could have collided did: merged with the other writer's changes, or left a conflict. */
 const Reconciled = { merged: z.number().int().optional(), conflicts: z.array(ConflictRecord).optional() };
 
+/** Who stopped a box: a person (never started again by itself) or the runner (idle, or paused under load). */
+export const StoppedBy = z.enum(["user", "system"]);
+export type StoppedBy = z.infer<typeof StoppedBy>;
+
+/**
+ * The runner's load gate (since runner 0.12.0): above either threshold new agent turns wait in its queue; they start
+ * again once both are below `threshold - hysteresis`. Percentages of the machine's CPU and memory.
+ */
+export const LoadPolicy = z.object({
+	cpuThreshold: z.number().int().min(10).max(100),
+	memoryThreshold: z.number().int().min(10).max(100),
+	hysteresis: z.number().int().min(0).max(50),
+	/** A turn that waited this long ends with an error; null waits as long as it takes. */
+	maxQueueWaitMinutes: z.number().int().min(1).max(10_080).nullable(),
+	/** At `critical`, stop idle boxes early (and start them again once load is back to normal). */
+	autoPauseIdleBoxes: z.boolean(),
+	/** While more turns wait than may run, a box whose turn ended is stopped after this long instead of the usual idle time. */
+	busyIdleMinutes: z.number().int().min(1).max(1440),
+});
+export type LoadPolicy = z.infer<typeof LoadPolicy>;
+export const DEFAULT_LOAD_POLICY: LoadPolicy = { cpuThreshold: 90, memoryThreshold: 90, hysteresis: 10, maxQueueWaitMinutes: null, autoPauseIdleBoxes: true, busyIdleMinutes: 5 };
+
+export const LoadState = z.enum(["ok", "pressured", "critical"]);
+export type LoadState = z.infer<typeof LoadState>;
+
 export const runnerMethods = {
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
 	/** How many agent turns run at once (null: the runner's own setting). Applies at once: waiting turns that now fit start. Answers the limit in force. */
 	"runner.setConcurrency": defineMethod(z.object({ agentConcurrency: z.number().int().min(1).max(64).nullable() }), z.object({ agentConcurrency: z.number().int() })),
+	/** The load gate's settings (`load.ts`). Applies at once; answers the policy in force. Not saved on the machine: the API sends it again with every turn. */
+	"runner.setLoadPolicy": defineMethod(LoadPolicy, LoadPolicy),
 	/** Install the newest build the API serves and restart into it. Answers once the new executable is in place; the runner leaves the link a moment later. */
 	"runner.update": defineMethod(Empty, z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) })),
 
@@ -181,7 +208,7 @@ export const runnerMethods = {
 		}),
 	),
 	/** Stops the workspace's box and every project's. Each starts again, with current settings, when next used. Boxes with a terminal or an agent turn in them are left alone unless `force`. */
-	"workspace.stopBoxes": defineMethod(z.object({ workspaceId: z.string(), force: z.boolean().default(false) }), z.object({ stopped: z.number().int(), skipped: z.number().int() })),
+	"workspace.stopBoxes": defineMethod(z.object({ workspaceId: z.string(), force: z.boolean().default(false), by: StoppedBy.optional() }), z.object({ stopped: z.number().int(), skipped: z.number().int() })),
 	"box.processes": defineMethod(BoxRef, z.object({ supported: z.boolean(), processes: z.array(z.object({ pid: z.number().int(), user: z.string(), elapsed: z.string(), rssBytes: z.number(), command: z.string() })) })),
 	"box.kill": defineMethod(BoxRef.extend({ pid: z.number().int().min(2) }), OkResult),
 	/** Puts an archived workspace back: provisions it and, when this runner still has its archived home, moves that back in. */
@@ -193,8 +220,11 @@ export const runnerMethods = {
 	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable(), homeMissing: z.boolean().default(false) })),
 
 	"box.ensure": defineMethod(BoxRef.extend({ gpu: z.boolean().optional() }), z.object({ boxId: z.string(), running: z.boolean() })),
-	"box.stop": defineMethod(BoxRef, OkResult),
+	/** `by: "user"`: a person stopped it, so the runner never starts it again by itself (only the next turn or terminal does). */
+	"box.stop": defineMethod(BoxRef.extend({ by: StoppedBy.optional() }), OkResult),
 	"box.status": defineMethod(BoxRef, z.object({ boxId: z.string(), running: z.boolean() })),
+	/** A person stopped this box's work (a project's Stop): if the runner paused the box under load, it stays down until something needs it. A running box is left alone. Since 0.12.0. */
+	"box.userStopped": defineMethod(BoxRef, OkResult),
 
 	"fs.list": defineMethod(
 		z.object({ root: RootRef, path: z.string().default(""), recursive: z.boolean().default(false), includeHidden: z.boolean().default(false) }),
@@ -487,6 +517,10 @@ export const AgentTurnParams = z.object({
 	boxSession: z.string().max(2048).optional(),
 	/** How many turns this runner runs at once, when the API holds a setting for it; omitted, the runner keeps its own. */
 	concurrency: z.number().int().min(1).max(64).optional(),
+	/** The load gate's settings saved for this runner, so a runner that restarted has them again; omitted, it keeps its own. */
+	loadPolicy: LoadPolicy.optional(),
+	/** What kind of turn this is: chat turns go ahead of project spec and implement turns in the runner's queue. */
+	mode: z.enum(["chat", "spec-draft", "implement"]).optional(),
 	/** A GitHub token for `git` and `gh` in this turn's process: its environment only, never a file. */
 	github: BoxGithub.optional(),
 	/** False: the CLI runs with no tools at all (a one-shot question such as naming a project). */
@@ -584,7 +618,10 @@ export type ApiMethod = keyof typeof apiMethods;
 
 /** Events a runner emits. */
 export const runnerEvents = {
-	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean() }),
+	/** `stoppedBy` says who stopped it, and `paused` that the runner stopped it under load and starts it again once load is back to normal. */
+	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean(), stoppedBy: StoppedBy.nullable().optional(), paused: z.boolean().optional(), restarted: z.boolean().optional() }),
+	/** The load gate changed state (`load.ts`). */
+	"runner.load": z.object({ state: LoadState, cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), running: z.number().int(), queued: z.number().int() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),
 	"git.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), repo: z.string().nullable() }),
 	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), changes: z.array(z.string()), blocks: z.number().int() }),

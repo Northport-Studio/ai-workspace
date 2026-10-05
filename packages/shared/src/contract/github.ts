@@ -99,8 +99,19 @@ export const CreateRepoBody = z
 export const WorkspaceRepo = z
 	.object({
 		repo: Repo,
+		/** The outcome of the last clone or fetch (`cloning` until the first one ends). */
 		status: z.enum(["cloning", "ready", "error"]),
+		/**
+		 * What it is doing now, which is what to show: a clone or fetch running, the runner offline, else `status`. A
+		 * past error is not the state once a later attempt runs or succeeds. `yard repo list` says the same.
+		 */
+		state: z.enum(["cloning", "fetching", "ready", "error", "offline"]),
+		/** Why the last clone or fetch failed, while `status` is `error`. */
 		error: z.string().nullable(),
+		/** Since when `error` has been the outcome (ISO time). */
+		errorAt: z.string().nullable(),
+		/** When the last clone or fetch ended (ISO time). */
+		checkedAt: z.string().nullable(),
 		head: z.string().nullable(),
 		/** The branch this workspace reads it at and starts projects from. */
 		branch: z.string(),

@@ -157,6 +157,7 @@
 	let commitMsg = $state("");
 	let committing = $state(false);
 	let fileOpen = $state(true);
+	let gitCollapsed = $state(true);
 	let fullLoading = $state(false);
 	let truncated = $state(true);
 
@@ -316,13 +317,16 @@
 	</FilePathBar>
 </Demo>
 
-<Demo name="GitCard" note="with commits and PR chip · read-only · empty · without its own commit list" surface="paper" column>
+<Demo name="GitCard" note="with commits and PR chip · read-only · empty · without its own commit list · collapsible (chevron before the name)" surface="paper" column>
 	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Push branch" secondaryLabel="Pull" commits={gitCommits} onaction={() => (lastAction = "push branch")} onsecondary={() => (lastAction = "pull")} oncommit={(sha) => (lastAction = `commit ${sha}`)}>
 		<DiffLines lines={diff} />
 	</GitCard>
 	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={212} deletions={38} actionLabel="Open PR" actionDisabled commits={gitCommits} pr={{ number: 823, state: "open", url: "https://github.com/northport/atlas/pull/823" }} onaction={() => {}} />
 	<GitCard repo="northport/design-system" branch="main · read-only" additions={0} deletions={0} readonly actionLabel="Read-only" commits={[]} onaction={() => {}} />
 	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Commit" onaction={() => (lastAction = "commit")}>
+		<DiffLines lines={diff} />
+	</GitCard>
+	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Commit" onaction={() => (lastAction = "commit")} collapsed={gitCollapsed} oncollapse={() => (gitCollapsed = !gitCollapsed)} summary="3 changed files · 2 commits">
 		<DiffLines lines={diff} />
 	</GitCard>
 </Demo>

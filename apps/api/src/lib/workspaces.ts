@@ -48,6 +48,7 @@ export class Workspaces {
 						name: r.name,
 						kind: r.scope === "personal" ? "personal" : r.scope === "org" ? "org" : r.tier === "pro" ? "official-pro" : "official",
 						online: links.isOnline(r.id),
+						lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
 						gpu: (caps?.gpu.length ?? 0) > 0,
 						personal: r.scope === "personal" ? { ownerName: owner?.name ?? "", othersCanEdit: r.othersCanEdit } : null,
 					}
@@ -273,7 +274,7 @@ export class Workspaces {
 			// The target's partial copy goes to that runner's archive directory (workspace.remove never deletes on the spot).
 			await links.call(target.id, "workspace.remove", { workspaceId: row.id }).catch(() => {});
 			// Still on its old runner, untouched.
-			const updated = await this.set(row.id, { status: "ready", error: `Moving to ${target.name} did not work: ${message}`.slice(0, 300) });
+			const updated = await this.set(row.id, { status: "ready", error: `Moving to ${target.name} did not work; the workspace is still on its old runner. ${message}`.slice(0, 300) });
 			if (updated) this.announce(updated);
 		}
 	}
