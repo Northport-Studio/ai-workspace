@@ -12,7 +12,7 @@ import { toUser } from "../lib/dto.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { clientIp, requireAuth } from "../middleware/auth.ts";
-import { factorCounts, pendingSignIns, secondFactors } from "./two-factor.ts";
+import { factorCounts, startSecondStep } from "./two-factor.ts";
 
 const CODE_TTL_MS = 15 * 60_000;
 const MAX_CODE_ATTEMPTS = 5;
@@ -83,9 +83,9 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		}
 		await limiter.clear(emailKey);
 		if (row.disabledAt) throw new RequestError(403, "account_disabled", "This account was disabled by an administrator of this instance.");
-		// With an authenticator app or a passkey on the account, the password is only the first step.
-		const methods = await secondFactors(deps, row);
-		if (methods) return c.json({ twoFactor: { challengeId: pendingSignIns.issue({ userId: row.id, methods, attempts: 0 }), methods } }, 200);
+		// With an authenticator app, a passkey or email codes on the account, the password is only the first step.
+		const twoFactor = await startSecondStep(deps, row);
+		if (twoFactor) return c.json({ twoFactor }, 200);
 		await startSession(c, db, env, row.id);
 		return c.json({ user: toUser(row) }, 200);
 	});

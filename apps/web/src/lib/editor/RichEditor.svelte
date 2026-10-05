@@ -100,6 +100,7 @@
 		type BlockChange,
 		type Reference,
 		type TextKind,
+		unlinkedKey,
 	} from "@yard/shared/doc";
 	import type { DocProvider } from "@yard/shared/realtime";
 	import { cx, Icon, Popover, portal, ReferencePicker } from "@yard/shared/ui";
@@ -108,6 +109,7 @@
 	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
 	import { isPersonColor } from "./caret.ts";
+	import { githubLinkViews } from "./github-links.svelte.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
 
 	interface Props {
@@ -571,6 +573,7 @@
 						TableKeys,
 						attachmentViews(() => files, compact),
 						linkClicks(() => files),
+						githubLinkViews(() => files),
 						referenceViews(
 							() => references,
 							() => files,
@@ -1246,7 +1249,17 @@
 	function linkPressed() {
 		if (!editor) return;
 		if (marks.link) {
-			editor.chain().focus().extendMarkRange("link").unsetLink().run();
+			// The range is remembered, so the next space does not link the address again.
+			editor
+				.chain()
+				.focus()
+				.extendMarkRange("link")
+				.command(({ tr }) => {
+					tr.setMeta(unlinkedKey, { from: tr.selection.from, to: tr.selection.to });
+					return true;
+				})
+				.unsetLink()
+				.run();
 			return;
 		}
 		linkValue = "";

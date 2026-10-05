@@ -1,5 +1,5 @@
 {
-  "id": "f629ee97-804b-4eae-8cd6-4c8d9955ab95",
+  "id": "4b76ad1e-40e6-450a-a9fd-ce6afd521b61",
   "prevId": "bb396f25-eb2d-4138-a339-d9bd5c01f888",
   "version": "7",
   "dialect": "postgresql",
@@ -2254,30 +2254,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "syncing_at": {
-          "name": "syncing_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checked_at": {
-          "name": "checked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error_at": {
-          "name": "error_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "synced_by": {
-          "name": "synced_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2312,19 +2288,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "workspace_repo_synced_by_user_id_fk": {
-          "name": "workspace_repo_synced_by_user_id_fk",
-          "tableFrom": "workspace_repo",
-          "tableTo": "user",
-          "columnsFrom": [
-            "synced_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -2605,6 +2568,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

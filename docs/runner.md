@@ -208,7 +208,7 @@ services:
     environment:
       RUNNER_API_URL: ${RUNNER_API_URL:-https://api.example.com}
       RUNNER_TOKEN: ${RUNNER_TOKEN:?set RUNNER_TOKEN to the token from Yard -> Runners -> Register runner}
-      RUNNER_DATA_DIR: /var/lib/yard
+      RUNNER_DATA_DIR: ${RUNNER_DATA_DIR:-/var/lib/yard}
       RUNNER_MODE: docker
       RUNNER_POSIX_MODE: numeric
       RUNNER_AUTO_UPDATE: "1"
@@ -240,6 +240,20 @@ What to know about it:
   applied with `chown`, without adding accounts to the host. Isolation
   between workspaces is the same as `host` mode; `ls -l` on the host shows
   numbers instead of names.
+- **Two runners on one server** (say one per organization, as two Coolify
+  resources): give the second one its own `RUNNER_DATA_DIR`, a folder under
+  the mounted `/var/lib/yard` such as `/var/lib/yard/runner-2`. The volume
+  itself stays fixed, because Coolify refuses a variable in a volume's target,
+  and a folder outside `/var/lib/yard` would not be on the host at all. The
+  first runner never looks into folders of its data directory it did not make.
+  Both runners share the host's Docker daemon, which is fine: every
+  workspace container is named and labelled by its workspace id, and each
+  runner only touches its own. A runner that finds its data directory held by
+  a different runner (another token) does not take turns with it: it logs
+  `data_dir_taken` with this fix and waits. Each runner hands out uids and
+  gids from the same range (62000 and up), so files of two organizations'
+  workspaces can show the same number on the host. They stay separate,
+  because each box mounts only its own workspace's home.
 - The token is only ever in the environment: nothing is written to the
   compose file. After a token rotation the runner keeps the new token in
   `/var/lib/yard/config.json` and uses it even though `RUNNER_TOKEN` still
@@ -409,11 +423,57 @@ the POSIX account and the container id.
 <dataDir>/home/yws-<id>/        a workspace (see docs/architecture.md)
 <dataDir>/run/<boxId>/          per-box runtime directory, mounted at /run/yard
 <dataDir>/state/                uid/gid allocations, sync manifests
+<dataDir>/state/owner.json      which runner this data directory belongs to (see below)
 <dataDir>/archive/, trash/      archived workspaces, deleted containers
 ```
 
 `RUNNER_DATA_DIR` defaults to `/var/lib/yard` as root on Linux and to
 `~/.yard` everywhere else.
+
+### One data directory, one runner
+
+The first runner that connects from a data directory claims it in
+`state/owner.json`. Another runner (a different runner id) that starts
+from it logs `data_dir_owned_by_other_runner` and exits with code 78
+before it serves a single request, so it can never list, archive or
+overwrite workspaces that are not its own. Boxes carry the data
+directory's instance id as the `yard.runner` label; a runner never stops,
+removes or reuses a box labelled with another one.
+
+Two runners must never share `RUNNER_DATA_DIR` or `RUNNER_HOME_ROOT`.
+Give a second runner on one machine its own directory
+(`RUNNER_DATA_DIR=/var/lib/yard/runner-2`). When a runner really takes
+over a directory for good (the old one was deleted), stop it and run
+`yard runner adopt-data-dir --yes`; the next runner to connect claims it.
+
+### Recovering a workspace
+
+A workspace whose runner no longer has it shows "This workspace's files
+are not on runner …" and the API logs `workspace_missing_on_runner`. The
+runner itself logs `data_dir_looks_reset` at start when `state/posix.json`
+lists no workspaces but workspace homes are on the machine. Nothing is
+provisioned again by itself. Look before anything else:
+
+```sh
+ls -la <dataDir>/home <dataDir>/archive          # yws-<id>/ and yws-<id>-<ms>/
+cat <dataDir>/state/posix.json                    # which workspace ids this runner maps
+```
+
+- **The data directory changed** (a new `RUNNER_DATA_DIR`): point the
+  runner back at the old one, or stop it and move the old directory's
+  `state/`, `home/` and `archive/` into the new one. The workspaces turn
+  ready again on the next connection.
+- **A copy was archived** (`<dataDir>/archive/yws-<id>-<ms>`): Unarchive
+  (or the recovery a missing home triggers) takes the newest archived copy
+  of that workspace back.
+
+Nothing in the archive or trash is deleted by hand-off or by a failed move:
+`workspace.remove` moves the home into the archive too. The hourly sweep
+deletes archive entries after `archiveDays` (30) and trash after
+`trashHours` (24), logging `archive_swept` for each, so recover a copy
+before then. The API only lets go of a runner's stale copy of a workspace
+placed elsewhere once the runner it is placed on reports a healthy copy;
+otherwise it logs `workspace_release_deferred` and keeps it.
 
 ## Limits, usage and processes
 
@@ -466,7 +526,7 @@ yard-shot screen -o uploads/app.png                          # the whole virtual
 `yard-shot` prints one line of JSON with the size and any warnings (a blank
 page, content wider than the viewport, console errors). Pictures saved under
 `uploads/` appear on the canvas. Agents are told about both commands, and
-the **Screenshot** button in a container does the same through the API.
+**Take a screenshot…** in a project's ⋯ menu does the same through the API.
 
 `yard-display` starts Xvfb (`:99`, 1920×1080) on first use and prints the
 display name.
@@ -586,7 +646,7 @@ machine where you are the only person with workspaces.
 | `RUNNER_POSIX_MODE` | `host` as root on Linux, else `off` | see above |
 | `RUNNER_BOX_IMAGE` | `yard-box:latest` | image for boxes; `setup` pulls it when it names a registry, otherwise builds it |
 | `RUNNER_BOX_IDLE_MINUTES` | `30` | stop a box with no terminal, turn or request for this long (0 = never) |
-| `RUNNER_AGENT_CONCURRENCY` | `4` | agent turns that may run at once |
+| `RUNNER_AGENT_CONCURRENCY` | `4` | agent turns that may run at once, unless **Agents at once** is set in the runner's settings in the app |
 | `RUNNER_SHARE_HOST_DISPLAY` | off | boxes use the machine's X display (see above) |
 | `RUNNER_TRASH_HOURS` | `24` | how long a deleted container's directory stays in `trash/` (0 = keep) |
 | `RUNNER_ARCHIVE_DAYS` | `30` | how long an archived workspace's local copy stays in `archive/` (0 = keep) |
@@ -751,7 +811,16 @@ starts the new container before the old one has stopped: the lock records the
 host or container name, the running runner refreshes the file every 10 seconds,
 and a lock written elsewhere counts as held until it has gone 30 seconds
 without a refresh. The new container logs `runner_waiting` and takes over then,
-rather than two runners rewriting each other's state files. A second machine on the same token is refused by the API while the
+whether it was started with `yard runner start` or, as in the compose file,
+`yard runner up` (up to 0.9.0 `up` refused and exited instead, and
+`restart: unless-stopped` started it again in a loop, downloading the runner
+every time),
+rather than two runners rewriting each other's state files. Since 0.9.2 the
+lock also names its runner (the first 16 hex digits of its token's sha256,
+rewritten after a token rotation), so a runner whose data directory is held
+by a *different* runner, such as a second organization's runner deployed
+with the same compose file on the same server, logs `data_dir_taken`
+(`yard runner up` prints it) with the fix: its own `RUNNER_DATA_DIR`. A second machine on the same token is refused by the API while the
 first one answers (`link_duplicate` in its log, close code 4011); it asks
 again every minute and takes over once the first is gone. Give each machine
 its own runner from Runners → Register runner.

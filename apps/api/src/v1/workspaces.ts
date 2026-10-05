@@ -1,11 +1,12 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { effectiveWorkspaceRole, isOrgAdmin, RequestError } from "@yard/shared";
-import { CreateWorkspaceBody, Ok, SetShareRoleBody, Share, ShareInviteBody, ShareInviteResult, UpdateWorkspaceBody, Workspace, UnarchiveBody } from "@yard/shared/contract";
+import { CreateWorkspaceBody, Ok, SetShareRoleBody, SetWorkspaceLogoBody, Share, ShareInviteBody, ShareInviteResult, UpdateWorkspaceBody, Workspace, UnarchiveBody } from "@yard/shared/contract";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { normaliseHistoryRemote } from "../lib/history-remote.ts";
 import { provisionParams } from "../lib/workspaces.ts";
-import { orgMember, runner, user, workspace, workspaceMember } from "../db/schema/index.ts";
+import { orgMember, repo, runner, user, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { checkLogo, githubOwnerLogo } from "../lib/workspace-logo.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgMember } from "../lib/scope.ts";
@@ -21,6 +22,8 @@ const create = createRoute({ method: "post", path: "/orgs/{org}/workspaces", tag
 const bySlug = createRoute({ method: "get", path: "/orgs/{org}/workspaces/{slug}", tags, summary: "One workspace, by its URL slug", request: { params: OrgParam.extend({ slug: z.string() }) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const get = createRoute({ method: "get", path: "/workspaces/{ws}", tags, summary: "One workspace", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const update = createRoute({ method: "patch", path: "/workspaces/{ws}", tags, summary: "Update workspace settings, or move it to another runner", request: { params: WsParam, body: jsonBody(UpdateWorkspaceBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
+const setLogo = createRoute({ method: "put", path: "/workspaces/{ws}/logo", tags, summary: "Set the workspace's logo", request: { params: WsParam, body: jsonBody(SetWorkspaceLogoBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
+const clearLogo = createRoute({ method: "delete", path: "/workspaces/{ws}/logo", tags, summary: "Remove the workspace's logo (its initials show)", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const retry = createRoute({ method: "post", path: "/workspaces/{ws}/retry", tags, summary: "Retry provisioning after a failure", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const unarchive = createRoute({ method: "post", path: "/workspaces/{ws}/unarchive", tags, summary: "Bring an archived workspace back onto a runner", request: { params: WsParam, body: jsonBody(UnarchiveBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const archive = createRoute({ method: "post", path: "/workspaces/{ws}/archive", tags, summary: "Stop the runtime; files stay in storage for the retention period", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
@@ -119,6 +122,10 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const values: Partial<typeof workspace.$inferInsert> = { ...rest };
 		const limitsChanged = limits !== undefined && (limits.cpus !== ws.limitCpus || limits.memoryMb !== ws.limitMemoryMb);
 		if (limitsChanged) Object.assign(values, { limitCpus: limits!.cpus, limitMemoryMb: limits!.memoryMb });
+		// Pull requests are opened for pushed branches, so the one switch needs the other.
+		const autoPush = rest.autoOpenPr && rest.autoPush === undefined ? true : (rest.autoPush ?? ws.autoPush);
+		const autoOpenPr = autoPush && (rest.autoOpenPr ?? ws.autoOpenPr);
+		if (rest.autoPush !== undefined || rest.autoOpenPr !== undefined) Object.assign(values, { autoPush, autoOpenPr });
 		if (historyRemote !== undefined) values.historyRemote = normaliseHistoryRemote(historyRemote, deps.env);
 		if (name && name !== ws.name) {
 			values.name = name;
@@ -184,6 +191,29 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		// Name, defaults and who may open it: everyone with the workspace open reads it again.
 		if (Object.keys(values).length) deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, access: rest.orgAccess !== undefined });
 		return c.json(await workspaces.toDto(row ?? ws, scope.role), 200);
+	});
+
+	v1.openapi(setLogo, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const body = c.req.valid("json");
+		let values: Pick<typeof workspace.$inferInsert, "logo" | "logoSource" | "logoRef">;
+		if (body.source === "github") {
+			const [found] = await deps.db.select({ fullName: repo.fullName }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, body.repoId)));
+			if (!found) throw new RequestError(404, "repo_not_found", "That repository is not in this workspace.");
+			values = { logo: await githubOwnerLogo(found.fullName), logoSource: "github", logoRef: found.fullName };
+		} else values = { logo: checkLogo(body.dataUrl), logoSource: body.source, logoRef: body.ref ?? null };
+		const row = await workspaces.set(scope.workspace.id, values);
+		deps.broker.publish(`org:${scope.workspace.orgId}`, "workspace.status", { workspaceId: scope.workspace.id, logo: true });
+		deps.broker.publish(`ws:${scope.workspace.id}`, "workspace.status", { workspaceId: scope.workspace.id, logo: true });
+		return c.json(await workspaces.toDto(row ?? scope.workspace, scope.role), 200);
+	});
+
+	v1.openapi(clearLogo, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const row = await workspaces.set(scope.workspace.id, { logo: null, logoSource: null, logoRef: null });
+		deps.broker.publish(`org:${scope.workspace.orgId}`, "workspace.status", { workspaceId: scope.workspace.id, logo: true });
+		deps.broker.publish(`ws:${scope.workspace.id}`, "workspace.status", { workspaceId: scope.workspace.id, logo: true });
+		return c.json(await workspaces.toDto(row ?? scope.workspace, scope.role), 200);
 	});
 
 	v1.openapi(retry, async (c) => {

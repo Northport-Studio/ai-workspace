@@ -5,7 +5,7 @@
 	 * menu in every tree; what it offers depends on where the file lives.
 	 */
 	import { Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
-	import type { CodeRoot } from "#lib/code/roots.ts";
+	import { isImagePath, type CodeRoot } from "#lib/code/roots.ts";
 	import type { WorkspaceFiles } from "./files.svelte.ts";
 
 	interface Props {
@@ -81,6 +81,9 @@
 						<MenuItem onselect={() => void files.addToCanvas(source)}>Add to canvas as a file</MenuItem>
 					{:else}
 						<MenuItem onselect={() => void files.addToCanvas(source)}>Add to canvas</MenuItem>
+					{/if}
+					{#if isImagePath(node.path)}
+						<MenuItem onselect={() => void files.useAsLogo(root, node.path)}>Use as workspace logo</MenuItem>
 					{/if}
 					{#if ownCanvas !== null}
 						<MenuItem onselect={() => void files.addToCanvas(source, { canvas: null })}>Add to workspace canvas</MenuItem>

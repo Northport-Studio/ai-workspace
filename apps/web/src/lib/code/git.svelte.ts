@@ -9,6 +9,7 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
+import { baseName, gitStep, operationName, type GitStep } from "#lib/container/git-ladder.ts";
 import { countChanges, highlightDiff, parseDiff, splitDiff, startsClosed } from "./diff.ts";
 import { eventTouches, relativeTime, type CodeRoot } from "./roots.ts";
 
@@ -26,7 +27,8 @@ export interface FileDiff {
 	error: string | null;
 }
 
-export type GitAction = "commit" | "push" | "pr" | "merge" | "none";
+export type GitAction = "finish" | "commit" | "push" | "resolve" | "pr" | "merge" | "none";
+type Mergeable = NonNullable<components["schemas"]["PullRequestState"]["mergeable"]>;
 
 export interface WorktreeOptions {
 	workspaceId: string;
@@ -38,6 +40,8 @@ export interface WorktreeOptions {
 /** Files whose diff is opened without being asked for (lockfiles and large diffs are not). */
 const AUTO_OPEN = 3;
 const REFRESH_MS = 350;
+/** How often GitHub is asked again while it has not said whether a pull request can be merged. */
+const RECHECK_MS = 4000;
 /** Rows of one file's diff drawn until the person asks for the rest: bounds the page for a huge file. */
 export const ROW_BUDGET = 400;
 /** Diffs fetched at once when several files need theirs, so a refresh does not start a git process per file at once. */
@@ -57,6 +61,10 @@ function failure(err: unknown, what: string): string {
 	const e = err as { code?: string; status?: number; message?: string };
 	if (e.code === "github_not_connected") return "Connect GitHub under Account to do this as yourself.";
 	if (e.code === "runner_offline") return "The runner is offline.";
+	// The browser lost the response (the connection dropped, or a proxy in front answered without letting it through).
+	if (e.code === "network") return `${what} The connection to Yard dropped (it may have taken too long). Try again.`;
+	// What git refuses on purpose says itself what is in the way.
+	if (e.code === "upstream_diverged" || e.code === "git_operation_in_progress" || e.code === "uncommitted_changes" || e.code === "no_upstream" || e.code === "pr_conflicts" || e.code === "pr_checking") return e.message ?? what;
 	if (e.status === 403) return "You have view access to this workspace.";
 	return `${what} ${e.message ?? ""}`.trim();
 }
@@ -68,6 +76,10 @@ export class WorktreeGit {
 	totals = $state.raw<{ additions: number; deletions: number } | null>(null);
 	pr = $state.raw<PullRequest | null>(null);
 	pushed = $state(false);
+	/** Whether GitHub can merge the open pull request; null without one. */
+	mergeable = $state<Mergeable | null>(null);
+	/** What merging the base in would conflict on, once asked. */
+	conflicts = $state.raw<{ files: string[]; loading: boolean } | null>(null);
 	loaded = $state(false);
 	error = $state<string | null>(null);
 
@@ -81,16 +93,18 @@ export class WorktreeGit {
 	readonly full = new SvelteSet<string>();
 
 	message = $state("");
-	busy = $state<GitAction | "discard" | null>(null);
+	busy = $state<GitAction | "discard" | "fetch" | "pull" | "update" | "abort" | null>(null);
 
 	#picked = false;
 	/** The person chose what the diff shows: the first look no longer moves it. */
 	#chosen = false;
 	#filesRequest = 0;
 	#timer: ReturnType<typeof setTimeout> | null = null;
+	#recheck: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(private readonly options: WorktreeOptions) {
 		this.pushed = options.repo.pushed;
+		this.mergeable = options.repo.pr?.state === "open" ? options.repo.pr.mergeable : null;
 	}
 
 	#toast(text: string, tone: "default" | "error" = "default"): void {
@@ -120,6 +134,8 @@ export class WorktreeGit {
 			off();
 			if (this.#timer) clearTimeout(this.#timer);
 			this.#timer = null;
+			if (this.#recheck) clearTimeout(this.#recheck);
+			this.#recheck = null;
 		};
 	}
 
@@ -139,16 +155,60 @@ export class WorktreeGit {
 		return this.pushed ? (this.status?.ahead ?? 0) : this.commits.length;
 	}
 
+	/** The base as people say it: `main`. */
+	get baseLabel(): string {
+		return baseName(this.base);
+	}
+
+	/** Commits on the branch that its base does not have, and the other way round (as last fetched). */
+	get aheadBase(): number {
+		return this.status?.aheadBase ?? this.options.repo.aheadBase;
+	}
+	get behindBase(): number {
+		return this.status?.behindBase ?? this.options.repo.behindBase;
+	}
+	/** Commits on the branch's own upstream that are not here. */
+	get upstreamBehind(): number {
+		return this.pushed ? (this.status?.behind ?? this.options.repo.upstreamBehind) : 0;
+	}
+	get operation(): GitStatus["operation"] {
+		return this.status ? this.status.operation : this.options.repo.operation;
+	}
+	get conflicted(): string[] {
+		return this.status ? this.status.conflicted : this.options.repo.conflicted;
+	}
+
+	/** Where this worktree is on the ladder (`git-ladder.ts`), from what was just read. */
+	get step(): GitStep {
+		const pr = this.pr ? { number: this.pr.number, url: this.pr.url, state: this.pr.state, mergeable: this.mergeable ?? ("unknown" as const) } : null;
+		return gitStep({ commits: this.commits.length, dirty: this.dirty, pushed: this.pushed, unpushed: this.unpushed, operation: this.operation, worktreeRemoved: false, pr });
+	}
+
 	get action(): GitAction {
-		if (this.dirty > 0) return "commit";
-		if (this.unpushed > 0) return "push";
-		if (this.pr?.state === "open") return "merge";
-		if (this.pushed && !this.pr && this.commits.length > 0) return "pr";
-		return "none";
+		switch (this.step) {
+			case "operation":
+				return "finish";
+			case "commit":
+				return "commit";
+			case "push":
+				return "push";
+			case "conflict":
+				return "resolve";
+			case "open-pr":
+				return "pr";
+			case "merge":
+				return "merge";
+			default:
+				return "none";
+		}
 	}
 
 	get actionLabel(): string {
 		switch (this.action) {
+			case "finish":
+				return `Finish or abort the ${operationName(this.operation)}…`;
+			case "resolve":
+				return "Resolve conflicts";
 			case "commit":
 				return "Commit";
 			case "push":
@@ -158,7 +218,7 @@ export class WorktreeGit {
 			case "merge":
 				return this.busy === "merge" ? "Merging…" : "Merge";
 			default:
-				return this.pr?.state === "merged" ? "Merged" : this.commits.length ? "Up to date" : "No changes";
+				return this.step === "checking" ? "Checking…" : this.pr?.state === "merged" ? "Merged" : this.commits.length ? "Up to date" : "No changes";
 		}
 	}
 
@@ -197,6 +257,13 @@ export class WorktreeGit {
 			.then((result) => {
 				this.pr = result.pr;
 				this.pushed = result.pushed;
+				this.mergeable = result.mergeable;
+				// GitHub works out whether a pull request merges in the background: asked again until it says.
+				if (this.#recheck) clearTimeout(this.#recheck);
+				this.#recheck = this.pr?.state === "open" && this.mergeable === "unknown" ? setTimeout(() => void this.load(), RECHECK_MS) : null;
+				if (this.pr?.state === "open" && this.mergeable === "conflicting") {
+					if (!this.conflicts) void this.loadConflicts();
+				} else this.conflicts = null;
 			})
 			.catch(() => {});
 		const [state, log] = await Promise.allSettled([status, commits]);
@@ -342,6 +409,89 @@ export class WorktreeGit {
 		}
 	}
 
+	/** The files merging the base in would conflict on. Read from the worktree as it is: nothing is changed. */
+	async loadConflicts(): Promise<void> {
+		this.conflicts = { files: this.conflicts?.files ?? [], loading: true };
+		try {
+			const found = await unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params: this.#params }));
+			this.conflicts = { files: found.files, loading: false };
+		} catch {
+			this.conflicts = { files: [], loading: false };
+		}
+	}
+
+	/** Asks GitHub what is new. The counts against the base are current afterwards; nothing in the tree moves. */
+	async fetch(quiet = false): Promise<boolean> {
+		if (this.busy) return false;
+		this.busy = "fetch";
+		try {
+			const before = this.behindBase;
+			this.status = await unwrap(api.POST("/v1/workspaces/{ws}/git/fetch", { params: this.#params }));
+			if (!quiet) this.#toast(this.behindBase > before ? `${this.baseLabel} has ${this.behindBase} new commit(s)` : `Fetched · ${this.behindBase ? `${this.behindBase} behind ${this.baseLabel}` : `up to date with ${this.baseLabel}`}`);
+			this.conflicts = null;
+			await this.load();
+			return true;
+		} catch (err) {
+			this.#toast(failure(err, "Could not fetch."), "error");
+			return false;
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** Brings the commits of the branch on GitHub here. Only ever a fast-forward: a diverged branch is left as it is, and says so. */
+	async pull(): Promise<void> {
+		if (this.busy) return;
+		this.busy = "pull";
+		try {
+			const result = await unwrap(api.POST("/v1/workspaces/{ws}/git/pull", { params: this.#params }));
+			this.#toast(result.updated ? "Pulled" : "Already up to date");
+			await this.load();
+		} catch (err) {
+			this.#toast(failure(err, "Could not pull."), "error");
+			await this.load();
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** Merges the base into the branch. On a conflict nothing changes, and the files that conflict are listed. */
+	async update(): Promise<void> {
+		if (this.busy) return;
+		this.busy = "update";
+		try {
+			const result = await unwrap(api.POST("/v1/workspaces/{ws}/git/update", { params: this.#params }));
+			if (result.result === "conflict") {
+				this.conflicts = { files: result.files, loading: false };
+				this.#toast(`${this.baseLabel} conflicts with this branch in ${result.files.length} file(s). Nothing was changed.`, "error");
+			} else this.#toast(result.result === "merged" ? `Merged ${this.baseLabel} into the branch` : `Already up to date with ${this.baseLabel}`);
+			this.#reset();
+			await this.load();
+		} catch (err) {
+			this.#toast(failure(err, `Could not update from ${this.baseLabel}.`), "error");
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** Aborts the merge or rebase that is half done: the tree goes back to where it was. */
+	async abort(): Promise<boolean> {
+		if (this.busy) return false;
+		this.busy = "abort";
+		try {
+			const { aborted } = await unwrap(api.POST("/v1/workspaces/{ws}/git/abort", { params: this.#params }));
+			this.#toast(`Aborted the ${operationName(aborted)}`);
+			this.#reset();
+			await this.load();
+			return true;
+		} catch (err) {
+			this.#toast(failure(err, "Could not abort."), "error");
+			return false;
+		} finally {
+			this.busy = null;
+		}
+	}
+
 	async push(): Promise<void> {
 		if (this.busy) return;
 		this.busy = "push";
@@ -379,6 +529,7 @@ export class WorktreeGit {
 			this.#toast(merged ? `Merged pull request #${merged.number}` : "Merged the pull request");
 		} catch (err) {
 			this.#toast(failure(err, "Could not merge the pull request."), "error");
+			await this.load();
 		} finally {
 			this.busy = null;
 		}

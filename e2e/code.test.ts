@@ -118,6 +118,48 @@ describe("the repository explorer", () => {
 		}),
 		60_000,
 	);
+
+	test(
+		"an extracted Markdown file opens rendered and a JSON file as a tree; the tabs in the corner switch to the text, and the tree folds and filters",
+		journey("code-extract-views", pages, async () => {
+			const extract = async (file: string) => {
+				await openExplorer();
+				await page.click(`[data-explorer-tree] button:text-is('${file}')`);
+				await page.locator("[data-explorer-code]").getByRole("button", { name: "Extract this file" }).click();
+				await page.waitForSelector("[data-repo-explorer]", { state: "detached", ...T });
+				const block = page.locator(TOP, { hasText: "FILE · RO" }).filter({ hasText: file });
+				await block.locator("[data-file-view='preview']").waitFor(T);
+				return block;
+			};
+
+			const readme = await extract("README.md");
+			await readme.locator("[data-file-preview='markdown'] h1", { hasText: "atlas" }).waitFor(T);
+			expect(await readme.innerText()).not.toContain("# atlas");
+			await readme.getByRole("radio", { name: "Raw" }).click();
+			await readme.locator("[data-file-view='raw']").waitFor(T);
+			await until("the Markdown as text", () => readme.innerText(), (t) => t.includes("# atlas"));
+
+			const json = await extract("package.json");
+			const nodes = (state: string) => json.locator(`[data-json-node='${state}']`).count();
+			await until("the tree, top level open", () => json.locator("[data-json-body]").innerText(), (t) => t.includes('"atlas"') && t.includes("scripts") && !t.includes("vite dev"));
+			await json.getByRole("button", { name: "Collapse all" }).click();
+			await until("everything folded", () => json.locator("[data-json-body]").innerText(), (t) => t.includes("1 key") && !t.includes("vite dev"));
+			await json.getByRole("button", { name: "Expand all" }).click();
+			await until("everything open", () => json.locator("[data-json-body]").innerText(), (t) => t.includes("vite dev"));
+			expect(await nodes("closed")).toBe(0);
+			await json.getByLabel("Filter keys and values").fill("priv");
+			await until("only what matches", () => json.locator("[data-json-body]").innerText(), (t) => t.includes("private") && !t.includes("name"));
+			await json.getByRole("radio", { name: "Raw" }).click();
+			await until("the JSON as text", () => json.innerText(), (t) => t.includes('"private": true'));
+
+			// The choice is on the block: it is still the text after a reload.
+			await until("the runner has the views", () => runnerFiles("**/.yard/canvas/*.json"), (files) => files.filter((f) => f.includes('"view":"raw"') || f.includes('"view": "raw"')).length >= 2, 15_000);
+			await page.reload({ waitUntil: "domcontentloaded" });
+			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await page.locator(TOP, { hasText: "package.json" }).locator("[data-file-view='raw']").waitFor(T);
+		}),
+		60_000,
+	);
 });
 
 describe("the file workbench", () => {

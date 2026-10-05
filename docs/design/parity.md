@@ -97,7 +97,7 @@ its own small-window layout there.
 
 | Screen / state | Reference | Target | Status |
 | --- | --- | --- | --- |
-| Toolbar | `yard-workspace`, container open | `container-draft` | differs: a Screenshot button before Terminal and a ⋯ menu after it (chat log to canvas, take files, Close project, Delete project…) |
+| Toolbar | `yard-workspace`, container open | `container-draft` | differs: no Terminal button (the footer's Terminal opens the open project's shell); ← Workspace only while the left sidebar is hidden (its workspace row goes there); a ⋯ menu at the end (chat log to canvas, take files, Take a screenshot…, Close project, Delete project…) |
 | Project canvas | `yard-workspace`, container open | `container-draft` | differs: it is a full canvas with the linked blocks themselves, its tools, zoom and Select / Hand, where the design shows 246px `KIND · LINKED` cards under a caption. See the note below |
 | Local edit, Sync bar | `yard-workspace`, a card edited | `container-local-edit` | differs: the amber `LOCAL EDIT` tag sits on the block's corner and the bar sits above the tools; colours, type and buttons match |
 | Spec pane · creating | `yard-workspace`, right after Create container | none | not compared: the scripted agent drafts the spec too fast to capture |

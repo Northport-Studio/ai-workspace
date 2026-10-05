@@ -138,8 +138,78 @@
     {
       "idx": 19,
       "version": "7",
-      "when": 1791161070676,
-      "tag": "0019_happy_patriot",
+      "when": 1791079965530,
+      "tag": "0019_legal_sister_grimm",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1791086572529,
+      "tag": "0020_lyrical_hawkeye",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1791087853654,
+      "tag": "0021_bitter_prowler",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1791088510368,
+      "tag": "0022_rainy_kylun",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1791118580116,
+      "tag": "0023_steady_the_enforcers",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1791122337990,
+      "tag": "0024_great_the_twelve",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1791131908383,
+      "tag": "0025_illegal_ma_gnuci",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1791143907050,
+      "tag": "0026_magical_johnny_blaze",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1791152673581,
+      "tag": "0027_purple_smasher",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1791157733531,
+      "tag": "0028_nasty_the_captain",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1791165941927,
+      "tag": "0029_icy_valeria_richards",
       "breakpoints": true
     }
   ]

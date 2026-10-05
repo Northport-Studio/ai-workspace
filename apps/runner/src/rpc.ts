@@ -34,8 +34,8 @@ export interface StreamContext {
 	end(code?: number, error?: string): void;
 	/** Chunks sent by the API. */
 	onData(listener: (chunk: unknown) => void): void;
-	/** The API closed the stream, or the link dropped. */
-	onEnd(listener: () => void): void;
+	/** The API closed the stream (`dropped` false), or the link under it went away (`dropped` true). */
+	onEnd(listener: (info: { dropped: boolean }) => void): void;
 }
 
 export type StreamHandler<S extends RunnerStream> = (params: z.output<(typeof runnerStreams)[S]>, stream: StreamContext) => Promise<void> | void;

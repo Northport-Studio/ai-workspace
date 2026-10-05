@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/SpecActionBar.svelte
@@ -67,7 +67,11 @@ and a button that cannot be pressed yet says why:
    offers **Review and commit →** first, in the project's Git tab.)
 2. **Open PRs →** opens a pull request for each repository, also as you.
    Review them on GitHub or in the project's Git tab.
-3. **Merge PRs** once they are approved.
+3. **Merge PRs & close project** once they are approved: it merges, then
+   closes the project. **Merge PRs only**, in the arrow beside it, merges
+   and leaves the project open. If a pull request conflicts with its base,
+   the bar offers **Resolve conflicts** instead: the agent merges the base
+   in and commits, you push, and then it can be merged.
 4. **Close project** archives the project with its chat and files. It
    stays under **Closed** in the sidebar and can be reopened.
 

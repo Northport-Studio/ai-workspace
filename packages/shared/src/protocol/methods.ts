@@ -64,24 +64,42 @@ export const GitFileChange = z.object({
 });
 export type GitFileChange = z.infer<typeof GitFileChange>;
 
+/** A git operation left half done in a checkout: it has to be finished or aborted before anything else. */
+export const GitOperation = z.enum(["merge", "rebase", "cherry_pick", "revert"]);
+export type GitOperation = z.infer<typeof GitOperation>;
+
 export const GitStatus = z.object({
 	branch: z.string().nullable(),
 	head: z.string().nullable(),
 	dirty: z.number().int(),
+	/** Against the branch's own upstream. */
 	ahead: z.number().int(),
 	behind: z.number().int(),
 	upstream: z.string().nullable(),
 	additions: z.number().int(),
 	deletions: z.number().int(),
+	/** Against the base asked for (`origin/main`); 0 when none was. A runner from before this sends neither. */
+	aheadBase: z.number().int().default(0),
+	behindBase: z.number().int().default(0),
+	operation: GitOperation.nullable().default(null),
+	/** Files with unresolved conflicts, while an operation is half done. */
+	conflicted: z.array(z.string()).default([]),
 });
 export type GitStatus = z.infer<typeof GitStatus>;
 
 const Empty = z.object({});
 const OkResult = z.object({ ok: z.literal(true) });
 
-/** A canvas document: the workspace's, or one container's. */
-export const DocRef = z.object({ workspaceId: z.string(), container: z.string().nullable().default(null) });
-export type DocRef = z.infer<typeof DocRef>;
+/** A sheet id as it travels on the link (see `SheetId` in the canvas model): it becomes a directory name, `~/sheets/<id>/`. */
+const SheetRef = z.string().regex(/^sht_[0-9a-z]{26}$/);
+
+/**
+ * A canvas document: the workspace's (its first sheet), another sheet of the workspace canvas (`sheet`), or one
+ * container's. A runner older than 0.11.0 does not know `sheet`; the API opens sheets only on newer ones.
+ */
+export const DocRef = z.object({ workspaceId: z.string(), container: z.string().nullable().default(null), sheet: SheetRef.nullable().default(null) });
+/** `sheet` may be left out: the workspace canvas or a project. */
+export type DocRef = Omit<z.infer<typeof DocRef>, "sheet"> & { sheet?: string | null };
 
 export const BoxRef = z.object({ workspaceId: z.string(), container: z.string().optional() });
 export type BoxRef = z.infer<typeof BoxRef>;
@@ -134,6 +152,8 @@ export const runnerMethods = {
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
+	/** How many agent turns run at once (null: the runner's own setting). Applies at once: waiting turns that now fit start. Answers the limit in force. */
+	"runner.setConcurrency": defineMethod(z.object({ agentConcurrency: z.number().int().min(1).max(64).nullable() }), z.object({ agentConcurrency: z.number().int() })),
 	/** Install the newest build the API serves and restart into it. Answers once the new executable is in place; the runner leaves the link a moment later. */
 	"runner.update": defineMethod(Empty, z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) })),
 
@@ -201,7 +221,7 @@ export const runnerMethods = {
 		z.object({ matches: z.array(z.object({ path: z.string(), line: z.number().int(), text: z.string() })), truncated: z.boolean() }),
 	),
 
-	"git.status": defineMethod(z.object({ root: RootRef }), GitStatus),
+	"git.status": defineMethod(z.object({ root: RootRef, base: z.string().optional() }), GitStatus),
 	"git.log": defineMethod(z.object({ root: RootRef, limit: z.number().int().default(50), range: z.string().optional() }), z.object({ commits: z.array(GitCommit) })),
 	"git.files": defineMethod(z.object({ root: RootRef }), z.object({ files: z.array(z.string()), truncated: z.boolean() })),
 	"git.diffFiles": defineMethod(z.object({ root: RootRef, target: z.string() }), z.object({ files: z.array(GitFileChange) })),
@@ -213,6 +233,19 @@ export const runnerMethods = {
 	"git.revert": defineMethod(z.object({ root: RootRef, sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
 	"git.discard": defineMethod(z.object({ root: RootRef, paths: z.array(z.string()) }), OkResult),
 	"git.push": defineMethod(z.object({ root: RootRef, auth: GitAuth, branch: z.string().optional() }), z.object({ branch: z.string() })),
+	/** Refreshes `origin/*` of a checkout; nothing in the tree moves. */
+	"git.fetch": defineMethod(z.object({ root: RootRef, auth: GitAuth.optional() }), OkResult),
+	/** Fetches, then fast-forwards the branch to its upstream. A diverged branch is left alone (`upstream_diverged`). */
+	"git.pull": defineMethod(z.object({ root: RootRef, auth: GitAuth.optional() }), z.object({ updated: z.boolean(), head: z.string().nullable() })),
+	/** Fetches, then merges the base into the branch. On a conflict the merge is aborted and the conflicted files are answered. */
+	"git.updateFromBase": defineMethod(
+		z.object({ root: RootRef, base: z.string(), author: GitAuthor, auth: GitAuth.optional() }),
+		z.object({ result: z.enum(["merged", "up_to_date", "conflict"]), head: z.string().nullable(), files: z.array(z.string()) }),
+	),
+	/** What merging the base would conflict on, without touching the tree. */
+	"git.conflictPreview": defineMethod(z.object({ root: RootRef, base: z.string() }), z.object({ conflicts: z.boolean(), files: z.array(z.string()) })),
+	/** Aborts the merge, rebase, cherry-pick or revert that is half done. */
+	"git.abort": defineMethod(z.object({ root: RootRef }), z.object({ aborted: GitOperation })),
 
 	/** Full state of a canvas document, creating it from the files on disk when it has never been opened. */
 	"doc.load": defineMethod(DocRef, z.object({ state: z.string(), /** Built from files just now: the runner had no saved document state. */ fresh: z.boolean() })),
@@ -227,6 +260,8 @@ export const runnerMethods = {
 	/** Pushes a canvas history to a branch of another git remote (the organization's "workspace history remote"). */
 	"history.push": defineMethod(DocRef.extend({ url: z.string().max(500), branch: z.string().max(200), auth: GitAuth.optional() }), OkResult),
 	"history.status": defineMethod(DocRef, z.object({ head: z.string().nullable(), dirty: z.array(z.string()) })),
+	/** A sheet was deleted: its document is closed and its directory moved under `.yard/archive/sheets/`, then committed (it stays in git history). */
+	"doc.archive": defineMethod(z.object({ workspaceId: z.string(), sheet: SheetRef, author: GitAuthor }), OkResult),
 
 	/** Refills a freshly provisioned home from the org bucket (after moving the workspace to this runner). */
 	"workspace.restore": defineMethod(z.object({ workspaceId: z.string() }), z.object({ files: z.number().int() })),
@@ -270,6 +305,10 @@ export const runnerMethods = {
 			blockIds: z.array(z.string()),
 			/** Paths (relative to the workspace home) of attachment files to copy into the container. */
 			attachments: z.array(z.string()).default([]),
+			/** The sheet `blockIds` are on; null or absent: the workspace canvas (its first sheet). */
+			sheet: SheetRef.nullable().optional(),
+			/** Documents the creator may open: mirrors among the blocks are seeded from their source only when it is one of these. */
+			sources: z.array(z.string().max(120)).max(200).optional(),
 		}),
 		z.object({ path: z.string() }),
 	),
@@ -321,9 +360,23 @@ export const runnerMethods = {
 		z.object({ workspaceId: z.string(), slug: z.string() }),
 		z.object({ worktrees: z.array(z.object({ repo: z.string(), dir: z.string(), branch: z.string().nullable() })) }),
 	),
+	/**
+	 * A tarball of a worktree's current state, uncommitted and untracked (not ignored) files included, uploaded with a
+	 * signed PUT for a hoster (docs/hoster.md, Source and builds). `sha` is the git tree of that state: the same files
+	 * give the same sha, so a hoster can skip a rebuild. Since runner 0.10.0.
+	 */
+	"container.sourceArchive": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), url: z.string(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024) }),
+		z.object({ sha: z.string(), size: z.number() }),
+	),
+	/** Which of these paths exist in a worktree: an app whose `workdir` or `Dockerfile` is missing is not on this branch. */
+	"container.pathsExist": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), paths: z.array(z.string().max(300)).max(200) }),
+		z.object({ missing: z.array(z.string()) }),
+	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
 	"container.copyBlocks": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional() }),
+		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional(), /** Linking from a sheet other than the first. */ sheet: SheetRef.nullable().optional() }),
 		z.object({ copied: z.number().int(), ...Reconciled }),
 	),
 
@@ -369,7 +422,24 @@ export const runnerMethods = {
 	"container.status": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), base: z.string() })) }),
 		z.object({
-			repos: z.array(z.object({ slug: z.string(), branch: z.string().nullable(), additions: z.number().int(), deletions: z.number().int(), dirty: z.number().int(), commits: z.number().int(), pushed: z.boolean(), unpushed: z.number().int() })),
+			repos: z.array(
+				z.object({
+					slug: z.string(),
+					branch: z.string().nullable(),
+					additions: z.number().int(),
+					deletions: z.number().int(),
+					dirty: z.number().int(),
+					commits: z.number().int(),
+					pushed: z.boolean(),
+					unpushed: z.number().int(),
+					// Since the git actions per worktree; a runner from before sends none of these.
+					aheadBase: z.number().int().default(0),
+					behindBase: z.number().int().default(0),
+					upstreamBehind: z.number().int().default(0),
+					operation: GitOperation.nullable().default(null),
+					conflicted: z.array(z.string()).default([]),
+				}),
+			),
 		}),
 	),
 
@@ -378,6 +448,12 @@ export const runnerMethods = {
 } as const;
 
 export type RunnerMethod = keyof typeof runnerMethods;
+
+/**
+ * GitHub access for a process in a box (an agent turn, a terminal's shell): the token of the person it acts for, or
+ * the installation's for reading. It lives in that process's environment and nowhere else.
+ */
+export const BoxGithub = z.object({ token: z.string().min(8).max(4096) });
 
 /** Streams the API opens on a runner. Params are validated; chunks are free-form per stream. */
 export const AgentTurnParams = z.object({
@@ -401,11 +477,22 @@ export const AgentTurnParams = z.object({
 	author: GitAuthor.optional(),
 	/** A box session for the `yard` command in the box (`box-cli.ts`): this turn's person, workspace and project. */
 	boxSession: z.string().max(2048).optional(),
+	/** How many turns this runner runs at once, when the API holds a setting for it; omitted, the runner keeps its own. */
+	concurrency: z.number().int().min(1).max(64).optional(),
+	/** A GitHub token for `git` and `gh` in this turn's process: its environment only, never a file. */
+	github: BoxGithub.optional(),
+	/** A new stream for the running turn `turnId` after the link dropped: what it emitted meanwhile is repeated. The runner ends the stream with error `turn_gone` when it no longer has the turn. */
+	reattach: z.boolean().optional(),
+	/** A turn this one carries on from: the runner stops it first if it is still running unobserved. */
+	supersedes: z.string().optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 
 export const runnerStreams = {
-	/** Runs one agent turn inside the workspace's or container's box. Chunks out are `AgentEvent`s. */
+	/**
+	 * Runs one agent turn inside the workspace's or container's box. Chunks out are `AgentEvent`s. The turn outlives a
+	 * dropped link for a while: `reattach` attaches a new stream to it (what it emitted meanwhile is repeated).
+	 */
 	"agent.turn": AgentTurnParams,
 	/**
 	 * Signs an agent CLI in, inside a throwaway sandbox. Chunks out are `AgentLoginEvent`s. The attempt outlives a
@@ -424,6 +511,8 @@ export const runnerStreams = {
 		host: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
 		/** A box session for the `yard` command in this shell: the person who opened the terminal. */
 		boxSession: z.string().max(2048).optional(),
+		/** A GitHub token for `git` and `gh` in this shell, as of when it starts. */
+		github: BoxGithub.optional(),
 	}),
 	/**
 	 * Moving a workspace between runners without a bucket. `export` packs the
@@ -488,10 +577,10 @@ export const runnerEvents = {
 	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),
 	"git.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), repo: z.string().nullable() }),
-	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), changes: z.array(z.string()), blocks: z.number().int() }),
+	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), changes: z.array(z.string()), blocks: z.number().int() }),
 	/** A document changed on the runner (a file was edited on disk). Base64 Yjs update. */
-	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), update: z.string() }),
-	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), head: z.string() }),
+	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), update: z.string() }),
+	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), head: z.string() }),
 	"sync.done": z.object({ workspaceId: z.string(), at: z.string(), uploaded: z.number().int() }),
 	/** The runner found a mapped workspace whose home is gone. */
 	"workspace.homeMissing": z.object({ workspaceId: z.string() }),

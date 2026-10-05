@@ -53,9 +53,11 @@
 		initialAttachments?: string[];
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
+		/** The sheet the blocks are on (null: the first sheet, the workspace canvas). Its pinned blocks go in too. */
+		sheetId?: string | null;
 	}
 
-	let { session, blocks, whole = false, from = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, oncreated, onclose }: Props = $props();
+	let { session, blocks, whole = false, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
@@ -84,7 +86,12 @@
 
 	/** Repositories the context names (repo and code blocks): the project always checks them out, as a worktree unless switched to read-only. */
 	const contextRepos = $derived(new Set(chips.flatMap((chip) => (chip.repoId ? [chip.repoId] : []))));
-	const modeOf = (id: string): WorktreeMode | undefined => picked[id] ?? (contextRepos.has(id) ? "worktree" : undefined);
+	/** Repositories marked read-only in the workspace: the project only ever reads them. */
+	const readOnlyRepos = $derived(new Set(sources.repos.filter((mounted) => mounted.readOnly).map((mounted) => mounted.repo.id)));
+	const modeOf = (id: string): WorktreeMode | undefined => {
+		const mode = picked[id] ?? (contextRepos.has(id) ? "worktree" : undefined);
+		return mode && readOnlyRepos.has(id) ? "readonly" : mode;
+	};
 
 	const repos = $derived<WorktreeRepo[]>(
 		sources.repos
@@ -95,6 +102,7 @@
 				mode: modeOf(mounted.repo.id) ?? "worktree",
 				disabled: mounted.status !== "ready",
 				locked: contextRepos.has(mounted.repo.id) && mounted.status === "ready",
+				readOnly: mounted.readOnly,
 				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
 			}))
 			// The ones the context brings come first.
@@ -131,13 +139,13 @@
 	const connected = $derived(agents.catalog.filter((agent) => agents.activeFor(agent.provider, workspace.id)));
 	const provider = $derived(choice?.provider ?? (workspace.defaultAgent && connected.some((agent) => agent.provider === workspace.defaultAgent) ? workspace.defaultAgent : (connected[0]?.provider ?? null)));
 	const current = $derived(agents.catalog.find((agent) => agent.provider === provider) ?? null);
-	const model = $derived(choice?.model ?? (provider === workspace.defaultAgent ? (workspace.defaultModel ?? "") : ""));
+	const model = $derived((choice?.model ?? (provider === workspace.defaultAgent ? workspace.defaultModel : null)) || (current?.defaultModel ?? ""));
 	const effort = $derived(effortChoice ?? (provider === workspace.defaultAgent ? (workspace.defaultEffort ?? "") : ""));
 	const pickerAgents = $derived<PickerAgent[]>(
 		agents.catalog
 			// The scripted agent only shows where it is signed in (tests and demos).
 			.filter((agent) => agent.provider !== "fake" || agents.activeFor(agent.provider, workspace.id))
-			.map((agent) => ({ id: agent.provider, label: agent.name, connected: !!agents.activeFor(agent.provider, workspace.id), models: agent.models.map((m) => ({ id: m.id, label: m.name })) })),
+			.map((agent) => ({ id: agent.provider, label: agent.name, connected: !!agents.activeFor(agent.provider, workspace.id), models: agent.models.map((m) => ({ id: m.id, label: m.name, hint: m.id === agent.defaultModel ? "Default" : undefined })) })),
 	);
 	const agentLabel = $derived(
 		!agents.loaded
@@ -227,6 +235,7 @@
 			flow: chosen,
 			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
 			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
+			...(sheetId && !from ? { sheetId } : {}),
 			repos: [...ready].flatMap((repoId) => {
 				const mode = modeOf(repoId);
 				return mode ? [{ repoId, mode }] : [];

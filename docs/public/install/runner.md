@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -101,7 +101,7 @@ Windows support is experimental.
 ### A machine that already has yard
 
 ```sh
-yard runner up --api https://api.useyard.app --token <token> --service
+yard runner up --token <token> --service
 ```
 
 ## yard runner up
@@ -111,7 +111,8 @@ it again at any time: it only does what is still missing.
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` and `--token <token>` | Connect the runner with this token. Give both or neither; without them, the saved ones are used. |
+| `--token <token>` | Connect the runner with this token. Without it, the saved one is used. |
+| `--api <url>` | With `--token`: the API to connect to, for a self-hosted Yard. Default: `https://api.useyard.app`. |
 | `--service` | Install and start the background service instead of running in this terminal. |
 | `--mode docker` or `--mode direct` | How workspaces run. Asked the first time when not given; saved for later. |
 | `--yes` | With `--mode direct`: skip the confirmation. |
@@ -323,9 +324,9 @@ them into the service.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `RUNNER_DATA_DIR` | `~/.yard`, or `/var/lib/yard` as root on Linux | Where the runner keeps its settings and workspaces. |
+| `RUNNER_DATA_DIR` | `~/.yard`, or `/var/lib/yard` as root on Linux | Where the runner keeps its settings and workspaces. The first runner to connect from it owns it; any other runner refuses to start there (`yard runner adopt-data-dir --yes` hands it over). Never share one between two runners. |
 | `RUNNER_BOX_IDLE_MINUTES` | `30` | Stop a workspace container nobody has used for this long (0 = never). |
-| `RUNNER_AGENT_CONCURRENCY` | `4` | How many agent turns may run at once. |
+| `RUNNER_AGENT_CONCURRENCY` | `4` | How many agent turns may run at once. **Agents at once** in the runner's settings in the app takes precedence. |
 | `RUNNER_TRASH_HOURS` | `24` | How long a deleted project's files are kept on the machine (0 = keep). |
 | `RUNNER_ARCHIVE_DAYS` | `30` | How long an archived workspace's local copy is kept (0 = keep). |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle sleep. `0` turns it off. |

@@ -17,6 +17,7 @@ covers:
   - apps/web/src/lib/canvas/blocks/Code.svelte
   - apps/web/src/lib/code/RepoExplorer.svelte
   - apps/web/src/lib/code/explorer.svelte.ts
+  - apps/web/src/lib/code/repo-updates.svelte.ts
   - apps/web/src/lib/code/GitView.svelte
   - apps/web/src/lib/code/WorktreeCard.svelte
   - apps/web/src/lib/code/git.svelte.ts
@@ -24,9 +25,18 @@ covers:
   - apps/web/src/routes/**/git/+page.svelte
   - apps/web/src/lib/state/github.svelte.ts
   - packages/shared/ui/canvas/RepoBlock.svelte
+  - packages/shared/ui/container/WorktreeChecklist.svelte
+  - apps/web/src/lib/settings/logo.svelte.ts
+  - apps/api/src/lib/workspace-logo.ts
   - packages/shared/ui/canvas/RepoPicker.svelte
   - packages/shared/ui/canvas/BranchPicker.svelte
   - packages/shared/ui/container/GitCard.svelte
+  - packages/shared/ui/container/GitActionBar.svelte
+  - packages/shared/ui/container/ConflictCard.svelte
+  - packages/shared/ui/container/GitOperationDialog.svelte
+  - apps/web/src/lib/container/git-ladder.ts
+  - apps/api/src/v1/fs.ts
+  - apps/api/src/lib/repos.ts
   - apps/api/src/v1/github.ts
   - apps/api/src/v1/repos.ts
 ---
@@ -74,6 +84,11 @@ repository again, and it keeps trying every few minutes while the runner is
 online. The error goes away as soon as an attempt works. `yard repo list`
 in a terminal reports the same status as the block.
 
+The copy follows its branch. Where the Yard GitHub App is installed, a push
+updates it straight away; otherwise it is fetched every couple of minutes
+while the block is on screen. The block's files, its code excerpts and the
+explorer change with it.
+
 ## Choosing the branch
 
 The branch on the repository block is a dropdown. Pick another branch and the
@@ -81,6 +96,37 @@ workspace reads that one from now on: the block's files, its code excerpts
 and the explorer all follow, and new projects start from it and open their
 pull requests against it. It cannot be changed while the canvas is
 read-only.
+
+## Read-only repositories
+
+A repository that is only there for reference (a design system, another
+team's service, a spec repository) can be marked read-only in a workspace:
+**Mark as read-only** in its block's **…** menu. A lock and "read-only"
+show on the block. From then on:
+
+- New projects only read it. The **Create spec** dialog shows it as
+  read-only and cannot switch it to a worktree, and repositories the
+  context names are checked out read-only.
+- No worktree of it is made: adding one from a project (or `yard worktree
+  add` in a box) is refused, and a checkout an agent makes by hand is not
+  adopted.
+- Nothing is written to or pushed from a worktree of it made before it was
+  marked, and automatic pushes and pull requests skip it.
+- Agents are told it is a reference that must not be changed.
+
+**Allow edits** in the same menu undoes it. Fetching still works.
+
+## Workspace logo
+
+A workspace shows a small logo next to its name in the header, the
+workspace switcher and the list of workspaces; without one it shows its
+initials. When the first repository is added, the picture of its owner on
+GitHub becomes the logo. Change it under **Settings → General → Logo**:
+**From GitHub** takes it from one of the workspace's repositories,
+**Upload…** takes a picture from your computer, and **Remove** goes back to
+the initials. A picture in Files becomes the logo with **Use as workspace
+logo** in its menu. Pictures are cropped to a square and made small in the
+browser before they are saved.
 
 ## Browsing and highlighting
 
@@ -105,6 +151,18 @@ block, joined to it by a line. Right-clicking a file in the tree offers
 **Extract as code block** too, and **Add to canvas as a file** for a plain
 file block.
 
+A Markdown file opens rendered, as a page, and a JSON file as a tree. Two
+tabs in the top right corner of the block, **View** and **Raw**, switch
+between that and the file's text. The choice is kept on the block, so
+everyone sees the same; someone who can only view the workspace switches for
+themselves.
+
+The JSON tree folds: click an object or an array to open or close it.
+**Expand all** and **Collapse all** do it for the whole document, and the
+filter keeps only the keys and values that match what you type. JSON that
+does not parse, a file too large to read whole, and an excerpt of a few
+lines of JSON are shown as text.
+
 ## The Git view
 
 Each project works in a git worktree on its own branch. The Git view shows
@@ -116,8 +174,41 @@ branch, lines added and removed, and one button for the next step:
   **Commit**.
 - **Push** once there are commits GitHub does not have yet.
 - **Open PR** once the branch is pushed.
-- **Merge** while the pull request is open. Yard asks first, then squashes
-  the branch into its base on GitHub, as you.
+- **Merge** while the pull request is open and GitHub can merge it. Yard
+  asks first, then squashes the branch into its base on GitHub, as you.
+- **Resolve conflicts** when the pull request conflicts with its base, and
+  **Checking…** while GitHub is still working that out.
+- **Finish or abort the merge…** when a merge was left half done.
+
+Under the card's head, a bar shows where the branch stands: **↑** commits
+ahead of its base (for example `main`), **↓** commits behind it, the number
+of changed files, and the pull request with whether it can be merged. It
+also has the actions that move the branch:
+
+- **Fetch** asks GitHub what is new. Nothing in the worktree changes; the
+  counts are current afterwards.
+- **Pull** appears when the branch on GitHub has commits you do not have
+  here. It only ever fast-forwards: if both sides have new commits, nothing
+  changes and Yard says so.
+- **Update from main** appears when the branch is behind its base. It
+  merges the base into the branch (Yard never rebases and never
+  force-pushes). If that would conflict, the worktree is left exactly as it
+  was and the conflicting files are listed.
+
+When a pull request conflicts, a card lists the files and offers **Resolve
+with the agent**: Yard fetches the base and asks the agent, in your chat,
+to merge it, read each conflicted file, settle it, run the checks and
+commit. Nothing is pushed: when the agent is done, **Push** sends the merge
+and GitHub looks at the pull request again. A merge that stopped half way
+can be handed to the agent the same way, or undone with **Abort the
+merge**, which puts the worktree back where it was.
+
+Pushes, opened and merged pull requests and new conflicts are also
+recorded as lines in the project's chat (see [Chat](chat.md#pushes-and-pull-requests-in-the-chat)).
+
+In an agent's turn and in a project's terminal, `git fetch origin` and `gh`
+(for example `gh pr view`) work with your GitHub connection. The token is
+only in that process's environment, never in a file.
 
 A project's Git tab also lets you change which repositories it has. A
 read-only checkout has **Make writable**, which puts it on the project's

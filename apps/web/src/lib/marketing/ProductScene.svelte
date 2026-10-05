@@ -60,6 +60,7 @@
 			<ContainerBox
 				title="Bulk select in the asset library"
 				status="ready"
+				agentState="running"
 				agentText="agent · Selection state + shift-range"
 				additions={52}
 				deletions={7}

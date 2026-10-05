@@ -193,13 +193,16 @@ export function runnerCompose(apiUrl: string): string {
 # Set these where you deploy it:
 #   RUNNER_TOKEN     the token from Yard -> Runners -> Register runner
 #   RUNNER_API_URL   the Yard API to connect to (default: ${api})
+#   RUNNER_DATA_DIR  where this runner keeps workspace files (default: /var/lib/yard);
+#                    a second runner on the same server (another organization)
+#                    needs its own folder under /var/lib/yard, e.g. /var/lib/yard/runner-2
 #
 # Workspaces still run one container each: the runner starts them as
 # siblings through the host's Docker socket, which is why the socket is
 # mounted here (into the runner only, never into a workspace container).
-# Workspace files live in /var/lib/yard on the host. That path has to be the
-# same inside and outside this container, because the workspace containers
-# mount it by its host path. For a Linux host with Docker Engine.
+# Workspace files live in RUNNER_DATA_DIR on the host, under /var/lib/yard. That
+# path has to be the same inside and outside this container, because the
+# workspace containers mount it by its host path. For a Linux host with Docker Engine.
 services:
   yard-runner:
     image: buildpack-deps:bookworm-curl
@@ -207,7 +210,7 @@ services:
     environment:
       RUNNER_API_URL: \${RUNNER_API_URL:-${api}}
       RUNNER_TOKEN: \${RUNNER_TOKEN:?set RUNNER_TOKEN to the token from Yard -> Runners -> Register runner}
-      RUNNER_DATA_DIR: /var/lib/yard
+      RUNNER_DATA_DIR: \${RUNNER_DATA_DIR:-/var/lib/yard}
       RUNNER_MODE: docker
       # Workspace files are owned by per-workspace numeric ids; no accounts are created on the host.
       RUNNER_POSIX_MODE: numeric

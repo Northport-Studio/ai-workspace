@@ -77,6 +77,8 @@ export const workspaceRepo = pgTable(
 		errorAt: ts("error_at"),
 		/** Whose GitHub access the last clone or fetch used; a retry nobody asked for (the runner is back) uses it again. */
 		syncedBy: text("synced_by").references(() => user.id, { onDelete: "set null" }),
+		/** A reference repository: never checked out as a worktree, written to or pushed from this workspace. */
+		readOnly: boolean("read_only").notNull().default(false),
 		createdAt: createdAt(),
 	},
 	(t) => [primaryKey({ columns: [t.workspaceId, t.repoId] })],

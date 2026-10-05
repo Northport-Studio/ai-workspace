@@ -34,7 +34,7 @@ export class SpecFlowDemo {
 		const close: SpecDoneAction = { id: "close", label: "Close project" };
 		const pushed: SpecDoneAction = { id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." };
 		if (this.road === "pushed") return { head: "Done", text: "The branches are on GitHub. Open pull requests to get them reviewed.", actions: [pushed, { id: "prs", label: "Open PRs →", primary: true }, close] };
-		if (this.road === "prs") return { head: "PRs open", text: "northport/atlas #128 · waiting for review. Merge when it is approved.", actions: [pushed, { id: "merge", label: "Merge PRs", primary: true }, close] };
+		if (this.road === "prs") return { head: "PRs open", text: "northport/atlas #128 · waiting for review. Merge when it is approved.", actions: [pushed, { id: "merge-close", label: "Merge PRs & close project", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }, close] };
 		if (this.road === "merged") return { head: "Merged", text: "The branches are merged. Close the project to archive it; it can be reopened later.", actions: [{ ...close, primary: true }] };
 		return {
 			head: "Done",
@@ -70,6 +70,7 @@ export class SpecFlowDemo {
 		if (id === "push") (this.road = "pushed"), (this.said = "Pushed as you: agents never push.");
 		else if (id === "prs") (this.road = "prs"), (this.said = "The pull request is open, made as you. Review it on GitHub or in the Git tab.");
 		else if (id === "merge") (this.road = "merged"), (this.said = "Merged on GitHub, as you.");
+		else if (id === "merge-close") (this.road = "closed"), (this.said = "Merged on GitHub, as you, then closed: the project is archived and can be reopened. Reset to go again.");
 		else if (id === "close") (this.road = "closed"), (this.said = "Closed: the project is archived and can be reopened. Reset to go again.");
 	}
 

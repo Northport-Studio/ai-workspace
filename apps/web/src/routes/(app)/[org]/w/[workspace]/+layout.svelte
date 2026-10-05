@@ -97,7 +97,7 @@
 		socket: hub,
 		fileUrl: (path, container) => session!.fileUrl(path, container),
 		toast: (text, tone) => void toasts.show(text, tone),
-		openTerminal: (container) => session?.openTerminal(container),
+		openTerminal: () => session?.openTerminal(),
 		openGit: () => session?.openGit(),
 		openConflict: (id) => session?.openConflict(id),
 		setView: (view) => session?.setView(view),
@@ -243,6 +243,7 @@
 					<span class="flex min-w-[48px] flex-[1_1_auto]" data-nav-switcher="workspace">
 						<NavSwitcher
 							label={workspace.name}
+							logo={workspace.logo}
 							title="Switch workspace"
 							class="max-w-[260px]"
 							items={nav.workspaceItems(workspace, projectActivity === "running")}

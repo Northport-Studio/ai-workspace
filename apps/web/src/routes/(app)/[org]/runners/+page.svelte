@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
 	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, SettingRow, SettingsSection, TextField, Toggle } from "@yard/shared/ui";
+	import { page } from "$app/state";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { type CreatedRunner, fileSize, releaseLabel, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
+	import { type CreatedRunner, fileSize, releaseLabel, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -73,7 +74,7 @@
 			: platform === "windows"
 				? "Paste into PowerShell on the machine, with Docker Desktop running. Windows support is experimental."
 				: platform === "compose"
-					? "For Coolify, Portainer or plain docker compose on a Linux host: deploy the compose file below and set these two variables. Workspaces still get one container each."
+					? "For Coolify, Portainer or plain docker compose on a Linux host: deploy the compose file below and set these two variables. Workspaces still get one container each. A second runner on the same server (another organization) also needs its own RUNNER_DATA_DIR, a folder under /var/lib/yard such as /var/lib/yard/runner-2."
 					: "On a machine that already has the yard CLI. Add --service to keep it running in the background.",
 	);
 	const latest = $derived(runners.releases?.latest ?? null);
@@ -111,8 +112,33 @@
 	function openSettings(runner: Runner) {
 		settingsId = runner.id;
 		directUrl = runner.direct?.url ?? "";
+		limitText = runner.agentConcurrency === null ? "" : String(runner.agentConcurrency);
 		rotated = null;
 		confirmRotate = false;
+	}
+
+	// `?settings=<runner>` (the chat's "Change limit" link) opens that runner's settings, once, for someone who manages it.
+	let linked = false;
+	$effect(() => {
+		const wanted = page.url.searchParams.get("settings");
+		if (linked || !wanted || !runners.loaded) return;
+		linked = true;
+		const runner = runners.runners.find((r) => r.id === wanted);
+		if (runner && manages(runner)) openSettings(runner);
+	});
+
+	/** "Agents at once" being typed in a runner's Settings; empty is the runner's own setting. */
+	let limitText = $state("");
+	let limitBusy = $state(false);
+	const limitValue = $derived(parseAgentConcurrency(limitText));
+
+	async function saveLimit(runner: Runner) {
+		if (limitValue === undefined) return;
+		limitBusy = true;
+		const ok = await runners.setAgentConcurrency(runner.id, limitValue);
+		limitBusy = false;
+		if (ok) toasts.show(limitValue === null ? `${runner.name} uses its own limit again` : `${runner.name} now runs up to ${limitValue} agents at once`);
+		else toasts.show(runners.error ?? "Could not change the limit", "error");
 	}
 
 	async function update(runner: Runner) {
@@ -388,6 +414,12 @@
 							<Toggle checked={settingsRunner.othersCanEdit} label="Let others edit workspaces on this runner" disabled={accessBusy} onchange={(v) => settingsRunner && setOthersCanEdit(settingsRunner, v)} />
 						</SettingRow>
 					{/if}
+					<SettingRow label="Agents at once" description="How many agent turns this runner runs at the same time. Further ones wait in a queue (the chat shows their position). Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU.">
+						<div class="flex flex-wrap items-center gap-[6px]" data-runner-limit>
+							<TextField size="sm" mono placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} />
+							<Button variant="soft" size="sm" loading={limitBusy} disabled={limitValue === undefined || limitValue === settingsRunner.agentConcurrency} onclick={() => settingsRunner && saveLimit(settingsRunner)}>Save</Button>
+						</div>
+					</SettingRow>
 					<SettingRow label="Machine" description={deviceLine(settingsRunner)} value={settingsRunner.device?.state === "pending" ? "another machine waits" : (settingsRunner.device?.state ?? undefined)}>
 						{#if settingsRunner.device?.state === "pinned"}
 							<Button variant="soft" size="sm" onclick={() => (confirmReset = true)}>Reset device</Button>

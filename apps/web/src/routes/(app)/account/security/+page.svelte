@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Banner, Button, CodeInput, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Pill, QrCode, RecoveryCodes, SettingsHeading, SettingsListRow, Skeleton, TextField } from "@yard/shared/ui";
-	import { auth } from "#lib/state/auth.svelte.ts";
+	import { Banner, Button, CodeInput, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Pill, QrCode, RecoveryCodes, Select, SettingsHeading, SettingsListRow, Skeleton, TextField } from "@yard/shared/ui";
+	import { auth, type PrimaryFactor } from "#lib/state/auth.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
 	import { groupSecret, SecurityState } from "#lib/state/security.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -39,6 +39,20 @@
 
 	async function disable() {
 		if (await security.disable()) toasts.show("The authenticator app is turned off");
+	}
+
+	async function enableEmail(code: string) {
+		if (await security.enableEmail(code)) toasts.show("Email codes are back on as a backup");
+	}
+
+	async function disableEmail() {
+		if (await security.disableEmail()) toasts.show("Email codes are turned off");
+	}
+
+	async function choosePreferred(value: string) {
+		const method = value as PrimaryFactor;
+		if (method === security.preferred) return;
+		if (await security.setPreferred(method)) toasts.show(`Sign-in now starts with: ${security.methods.find((m) => m.value === method)?.label.toLowerCase()}`);
 	}
 
 	async function copyCodes() {
@@ -86,7 +100,7 @@
 			</div>
 		</form>
 
-		<SettingsHeading title="Two-step sign-in" description="Optional. After your password, Yard also asks for a code from an authenticator app, or for one of your passkeys." />
+		<SettingsHeading title="Two-step sign-in" description="Optional. After your password, Yard also asks for a code from an authenticator app or for one of your passkeys. A code sent to your email works as a backup for either." />
 		<div class="flex flex-col gap-[14px] rounded-[12px] border border-line bg-surface-2 p-[16px]" data-totp={security.totpOn ? "on" : security.setup ? "setup" : "off"}>
 			<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px]">
 				<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
@@ -146,6 +160,66 @@
 
 			{#if security.recoveryCodes}
 				<RecoveryCodes codes={security.recoveryCodes} oncopy={copyCodes} ondownload={downloadCodes} ondone={() => security.dismissCodes()} />
+			{/if}
+		</div>
+
+		<div class="flex flex-col gap-[14px] rounded-[12px] border border-line bg-surface-2 p-[16px]">
+			<div class="flex flex-col gap-[14px]" data-email-factor={security.emailOn ? "on" : security.emailSetup ? "setup" : "off"}>
+				<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px]">
+					<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
+						<span class="flex items-center gap-[8px] text-[14px] font-medium">
+							Email code backup
+							{#if security.emailOn}<Pill tone="green">on</Pill>{/if}
+						</span>
+						<span class="text-[12px] leading-[1.5] text-fg-4">
+							{#if !security.emailVerified}
+								Verify your email first.
+							{:else if !security.emailOn}
+								Off. Sign-in asks only for your passkey or authenticator app, with no way back in by email.
+							{:else if security.hasSecondStep}
+								If your passkey or phone is not at hand, sign-in can send a 6-digit code to <span class="break-all text-fg-3">{user.email}</span> instead.
+							{:else}
+								Once you add a passkey or an authenticator app, sign-in can also send a 6-digit code to <span class="break-all text-fg-3">{user.email}</span>, so a lost device does not lock you out.
+							{/if}
+						</span>
+					</div>
+					{#if security.emailOn}
+						<Button variant="outline" size="sm" onclick={() => security.openEmailDisable()}>Turn off</Button>
+					{:else if !security.emailSetup}
+						<Button size="sm" loading={security.busy === "email-setup"} disabled={!security.emailVerified || (security.busy !== null && security.busy !== "email-setup")} onclick={() => security.startEmailSetup()}>Turn on</Button>
+					{/if}
+				</div>
+
+				{#if security.emailSetup}
+					<form
+						class="flex flex-col gap-[10px]"
+						data-email-setup
+						onsubmit={(event) => {
+							event.preventDefault();
+							enableEmail(security.emailCode);
+						}}
+					>
+						<CodeInput label="Code from the email we just sent" value={security.emailCode} error={security.errorFor("email")} disabled={security.busy === "email-enable"} oninput={(v) => (security.emailCode = v)} oncomplete={enableEmail} />
+						<div class="flex flex-wrap gap-[8px]">
+							<Button type="submit" size="sm" loading={security.busy === "email-enable"} disabled={security.emailCode.length !== 6}>Turn on</Button>
+							<Button variant="ghost" size="sm" loading={security.busy === "email-setup"} disabled={security.busy === "email-enable"} onclick={() => security.startEmailSetup()}>Send a new code</Button>
+							<Button variant="ghost" size="sm" disabled={security.busy === "email-enable"} onclick={() => security.cancelEmailSetup()}>Cancel</Button>
+						</div>
+					</form>
+				{:else if security.errorFor("email")}
+					<Banner tone="red">{security.errorFor("email")}</Banner>
+				{/if}
+			</div>
+
+			{#if security.methods.length >= 2}
+				<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px] border-t border-line pt-[14px]" data-preferred-factor={security.preferred}>
+					<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
+						<span class="text-[14px] font-medium">Default method</span>
+						<span class="text-[12px] leading-[1.5] text-fg-4">What sign-in asks for first. The others stay available as other ways to sign in.</span>
+					</div>
+					<Select size="sm" label="Default method" hideLabel value={security.preferred ?? ""} options={security.methods} disabled={security.busy !== null} onchange={choosePreferred} />
+				</div>
+				{#if security.errorFor("preferred")}<Banner tone="red">{security.errorFor("preferred")}</Banner>{/if}
 			{/if}
 		</div>
 
@@ -217,6 +291,27 @@
 				<DialogFooter>
 					<Button variant="ghost" size="sm" disabled={security.busy === "disable"} onclick={() => security.closeDisable()}>Cancel</Button>
 					<Button type="submit" variant="danger" size="sm" loading={security.busy === "disable"} disabled={security.disableCode.trim().length < 6}>Turn off</Button>
+				</DialogFooter>
+			</form>
+		</Modal>
+	{/if}
+
+	{#if security.emailDisabling}
+		<Modal width={440} label="Turn off email codes" onclose={() => security.busy !== "email-disable" && security.closeEmailDisable()}>
+			<form
+				class="contents"
+				onsubmit={(event) => {
+					event.preventDefault();
+					disableEmail();
+				}}
+			>
+				<DialogHeader title="Turn off email codes?" description="Sign-in can then no longer send a code to your email. If you lose your passkey or phone, only a recovery code gets you back in. Enter your password to confirm." />
+				<DialogBody>
+					<TextField label="Password" type="password" name="email-disable-password" autocomplete="current-password" autofocus error={security.errorFor("email-disable")} value={security.emailPassword} oninput={(v) => (security.emailPassword = v)} />
+				</DialogBody>
+				<DialogFooter>
+					<Button variant="ghost" size="sm" disabled={security.busy === "email-disable"} onclick={() => security.closeEmailDisable()}>Cancel</Button>
+					<Button type="submit" variant="danger" size="sm" loading={security.busy === "email-disable"} disabled={!security.emailPassword}>Turn off</Button>
 				</DialogFooter>
 			</form>
 		</Modal>

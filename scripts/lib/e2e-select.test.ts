@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { RULES, type Rule } from "../../e2e/coverage.ts";
-import { e2eName, importClosure, selectE2E, uncovered, unknownTargets } from "./e2e-select.ts";
+import { e2eName, importClosure, quickFiles, selectE2E, uncovered, unknownTargets } from "./e2e-select.ts";
 
 const root = join(import.meta.dir, "..", "..");
 const E2E = readdirSync(join(root, "e2e"))
@@ -19,7 +19,7 @@ describe("the real map (e2e/coverage.ts)", () => {
 	});
 
 	test("docs-only changes run nothing", () => {
-		const s = pick("docs/todo.md", "README.md", "apps/runner/README.md", "docs/design/reference/canvas.png");
+		const s = pick("docs/roadmap.md", "README.md", "apps/runner/README.md", "docs/design/reference/canvas.png");
 		expect(s.files).toEqual([]);
 		expect(s.all).toBe(false);
 		expect(s.skipped).toHaveLength(4);
@@ -42,7 +42,7 @@ describe("the real map (e2e/coverage.ts)", () => {
 		const security = pick("apps/web/src/routes/(app)/account/security/+page.svelte");
 		expect(security.files).toEqual(["security"]);
 
-		const shot = pick("apps/web/src/lib/container/ScreenshotButton.svelte");
+		const shot = pick("apps/web/src/lib/container/ScreenshotPopover.svelte");
 		expect(shot.files).toEqual(["screenshot"]);
 
 		const canvas = pick("packages/shared/ui/canvas/LinkBlock.svelte");
@@ -74,7 +74,7 @@ describe("the real map (e2e/coverage.ts)", () => {
 	});
 
 	test("a source file nobody mapped runs everything and is reported", () => {
-		const s = pick("apps/web/src/lib/brand-new-area/Thing.svelte", "docs/todo.md");
+		const s = pick("apps/web/src/lib/brand-new-area/Thing.svelte", "docs/roadmap.md");
 		expect(s.all).toBe(true);
 		expect(s.files).toEqual(E2E);
 		expect(s.unmapped).toEqual(["apps/web/src/lib/brand-new-area/Thing.svelte"]);
@@ -119,6 +119,16 @@ describe("selection logic", () => {
 		const s = run(["helper.md"], new Map([["c", new Set(["helper.md"])]]));
 		expect(s.files).toEqual(["c"]);
 		expect(s.skipped).toEqual([]);
+	});
+
+	test("a quick run keeps the directly mapped journeys and the smoke journey, not everything", () => {
+		const withSmoke = ["a", "b", "c", "smoke"];
+		const broad = selectE2E({ changed: ["ui/special.ts", "core/link.ts"], e2e: withSmoke, rules, imports: new Map() });
+		expect(broad.all).toBe(true);
+		expect(quickFiles(broad, withSmoke)).toEqual(["b", "smoke"]);
+		const narrow = run(["ui/x.ts"]);
+		expect(quickFiles(narrow, e2e)).toEqual(["a", "b"]);
+		expect(quickFiles(run(["elsewhere/x.ts"]), e2e)).toEqual([]);
 	});
 
 	test("unmapped means everything; nothing changed means nothing", () => {

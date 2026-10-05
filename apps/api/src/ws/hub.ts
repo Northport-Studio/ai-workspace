@@ -7,7 +7,7 @@ import { and, eq } from "drizzle-orm";
 import { resolveSessionToken, sessionTokenFromCookieHeader, type UserRow } from "../auth/session.ts";
 import { orgMember } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { workspaceAccess } from "../lib/workspace-scope.ts";
+import { sheetAccess, workspaceAccess } from "../lib/workspace-scope.ts";
 import { isAllowedOrigin } from "../middleware/origin-guard.ts";
 import type { Subscriber } from "./broker.ts";
 import type { DocPeer } from "./doc-rooms.ts";
@@ -83,6 +83,12 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 		if (prefix === "doc") {
 			const ref = parseDocId(id);
 			if (!ref || (ref.container !== null && !isValidContainerSlug(ref.container))) return null;
+			// A sheet: only for people who may open that sheet, of that workspace. Anyone else gets what an unknown channel gets.
+			if (ref.sheet) {
+				const access = await sheetAccess(deps.db, user.id, ref.sheet);
+				if (!access || access.workspace.id !== ref.workspaceId || access.workspace.status !== "ready" || !access.workspace.runnerId) return null;
+				return { kind: "doc", runnerId: access.workspace.runnerId, canEdit: canEditWorkspace(access.sheetRole) };
+			}
 			const access = await workspaceAccess(deps.db, user.id, ref.workspaceId);
 			if (!access || access.workspace.status !== "ready" || !access.workspace.runnerId) return null;
 			return { kind: "doc", runnerId: access.workspace.runnerId, canEdit: canEditWorkspace(access.role) };
@@ -111,6 +117,12 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 			data.peer = {
 				send: (text) => void ws.send(text),
 				sendBinary: (frame) => void ws.send(frame),
+				// Access to a sheet was taken away while it was open: the subscription ends as a refused one would.
+				revoked: (docId) => {
+					const channel = `doc:${docId}`;
+					data.docs.delete(docId);
+					if (data.channels.delete(channel)) reply(ws, { type: "sub.error", channel, code: "forbidden" });
+				},
 			};
 			reply(ws, { type: "hello", userId: data.user.id });
 		},
@@ -139,7 +151,7 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 				case "ping": {
 					// With the pong: how the runner of each workspace this tab watches is doing, so the page can tell a
 					// slow or silent link from a healthy one before anything is declared offline.
-					const runners: Record<string, { rttMs: number | null; quietMs: number } | null> = {};
+					const runners: Record<string, ReturnType<typeof deps.links.health>> = {};
 					for (const channel of data.channels) {
 						if (!channel.startsWith("ws:")) continue;
 						const workspaceId = channel.slice(3);
@@ -163,7 +175,7 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 							// Acknowledge first: the client attaches its document handler on the ack, and sync frames follow.
 							reply(ws, { type: "sub.ok", channel });
 							data.joining.set(docId, []);
-							await rooms.join(peer, docId, granted.runnerId, { canEdit: granted.canEdit, author: { name: data.user.name, email: data.user.email } });
+							await rooms.join(peer, docId, granted.runnerId, { canEdit: granted.canEdit, author: { name: data.user.name, email: data.user.email }, userId: data.user.id });
 							const held = data.joining.get(docId) ?? [];
 							data.joining.delete(docId);
 							// Unsubscribed (or gone) while the document was opening.

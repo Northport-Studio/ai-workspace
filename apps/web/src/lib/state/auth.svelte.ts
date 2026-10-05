@@ -5,8 +5,10 @@ import { passkeyErrorText, usePasskey } from "./webauthn.ts";
 
 export type User = components["schemas"]["User"];
 export type OrgSummary = components["schemas"]["OrgSummary"];
-/** The password was right and one more step is needed: a code from the authenticator app, a recovery code or a passkey. */
+/** The password was right and one more step is needed: a code from the authenticator app or email, a recovery code or a passkey. */
 export type TwoFactorChallenge = components["schemas"]["TwoFactorChallenge"]["twoFactor"];
+export type SecondFactor = TwoFactorChallenge["methods"][number];
+export type PrimaryFactor = TwoFactorChallenge["preferred"];
 /** What GitHub said about someone signing up through it. */
 export type GithubSignupPending = components["schemas"]["GithubSignupPending"];
 
@@ -107,12 +109,12 @@ class AuthState {
 		return ok && !pending;
 	}
 
-	/** The second step with a code from the authenticator app, or a recovery code. */
+	/** The second step with a code from the authenticator app or email, or a recovery code. */
 	verifyTwoFactor(code: string): Promise<boolean> {
 		const challenge = this.challenge;
 		if (!challenge) return this.#invalid("Sign in with your password first.");
 		const value = code.replace(/\s+/g, "");
-		if (value.length < 6) return this.#invalid("Enter the 6-digit code from your authenticator app.");
+		if (value.length < 6) return this.#invalid("Enter the 6-digit code.");
 		return this.#run(async () => {
 			try {
 				await unwrap(api.POST("/v1/auth/2fa/verify", { body: { challengeId: challenge.challengeId, code: value } }));
@@ -121,6 +123,19 @@ class AuthState {
 			}
 			this.challenge = null;
 			await this.#reload();
+		});
+	}
+
+	/** Mails a sign-in code for the current challenge: switching to email, or "send a new code". */
+	sendEmailCode(): Promise<boolean> {
+		const challenge = this.challenge;
+		if (!challenge) return this.#invalid("Sign in with your password first.");
+		return this.#run(async () => {
+			try {
+				await unwrap(api.POST("/v1/auth/2fa/email/send", { body: { challengeId: challenge.challengeId } }));
+			} catch (err) {
+				throw this.#challengeError(err);
+			}
 		});
 	}
 
@@ -168,8 +183,9 @@ class AuthState {
 	}
 
 	/** A GitHub sign-in that needs the second step comes back to the sign-in page with the challenge in the URL. */
-	resumeChallenge(challengeId: string, methods: TwoFactorChallenge["methods"]): void {
-		this.challenge = { challengeId, methods };
+	resumeChallenge(challengeId: string, methods: SecondFactor[], preferred: PrimaryFactor | null): void {
+		const fallback = methods.find((m): m is PrimaryFactor => m !== "recovery") ?? "totp";
+		this.challenge = { challengeId, methods, preferred: preferred && methods.includes(preferred) ? preferred : fallback };
 		this.error = null;
 	}
 
@@ -201,7 +217,7 @@ class AuthState {
 	/** A refused second step in plain words; an expired challenge sends the person back to the password. */
 	#challengeError(err: unknown): unknown {
 		if (!(err instanceof ApiRequestError)) return err;
-		if (err.code === "code_invalid") return new ApiRequestError(err.status, err.code, "That code is not right. Check the app and try again, or use a recovery code.");
+		if (err.code === "code_invalid") return new ApiRequestError(err.status, err.code, "That code is not right. Check it and try again, or use another way to sign in.");
 		if (err.code === "challenge_expired") {
 			this.challenge = null;
 			return new ApiRequestError(err.status, err.code, "Too many tries, or the sign-in took too long. Enter your password again.");

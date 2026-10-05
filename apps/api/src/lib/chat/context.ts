@@ -1,4 +1,4 @@
-import { type Block, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { type Block, isContextual, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import type { ChatContextRef } from "@yard/shared/contract";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
@@ -6,13 +6,55 @@ import type * as Y from "yjs";
 const NOTE_LIMIT = 6000;
 /** A repository the context names that the task has no checkout of (a project made before every context repo was checked out). */
 const MISSING = "not checked out in this task (it is not one of the repositories listed above): say so instead of waiting for it, and do not read ~/workspace/repos";
-const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP" };
+const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR" };
 
 export const titleOf = (block: Block): string => {
 	if (block.type === "code") return `${block.path}${block.from ? `:${block.from}-${block.to ?? block.from}` : ""}`;
 	if (block.type === "setup") return "Setup";
+	if (block.type === "mirror") return "Shown from another sheet";
 	return block.title || (block.type === "note" ? "Untitled note" : block.type);
 };
+
+/**
+ * What a mirror on the sheet stands for: its source block, read from the source's own sheet by the caller (and only
+ * when the person asking may open that sheet; otherwise the mirror is not in the map and is left out).
+ */
+export interface ResolvedMirror {
+	block: Block;
+	/** A note's text, from the source document. */
+	noteText: string | null;
+	/** Where the source sheet's files are, from the workspace home: "" for the first sheet, `sheets/<id>/` otherwise. */
+	prefix: string;
+	/** The source sheet's name, said in the line. */
+	sheet: string;
+	/** A mirrored group's members (and theirs), from the source document. */
+	members: { block: Block; noteText: string | null }[];
+}
+
+export interface ContextOptions {
+	/** Where this sheet's files are, from the workspace home: "" for the first sheet (and a project), `sheets/<id>/` otherwise. */
+	prefix?: string;
+	/** The mirrors of this sheet that can be shown, by mirror id (see `wantedMirrors`). */
+	mirrors?: ReadonlyMap<string, ResolvedMirror>;
+}
+
+/** The blocks of a document that are the context: the selection (or, `linked`, every top-level block), the pinned ones, and what is inside groups among them. */
+function wantedIds(all: Block[], selected: string[], linked: boolean): Set<string> {
+	const whole = selected.length === 0;
+	const wanted = new Set(!whole ? selected : linked ? all.filter((b) => !b.parent).map((b) => b.id) : []);
+	// Pinned blocks are part of every request in the workspace, whatever is selected.
+	for (const b of all) if (b.pinned) wanted.add(b.id);
+	// A context brings the blocks inside it.
+	for (const b of all) if (b.parent && wanted.has(b.parent)) wanted.add(b.id);
+	return wanted;
+}
+
+/** The mirrors among the context of this document that are shown (not turned off): the caller resolves these to their sources. */
+export function wantedMirrors(doc: Y.Doc, selected: string[], linked = false): Extract<Block, { type: "mirror" }>[] {
+	const all = readBlocks(doc);
+	const wanted = wantedIds(all, selected, linked);
+	return all.filter((b): b is Extract<Block, { type: "mirror" }> => b.type === "mirror" && !b.hidden && wanted.has(b.id));
+}
 
 export interface BuiltContext {
 	refs: ChatContextRef[];
@@ -20,41 +62,59 @@ export interface BuiltContext {
 	lines: string[];
 	/** Note text, inlined so the agent does not have to open each file. */
 	notes: { title: string; path: string; text: string }[];
+	/** The canvas has no blocks at all (not only none in this context). */
+	empty: boolean;
 }
 
 /**
- * Describes canvas blocks for a prompt. `selected` empty means the whole
- * canvas is the context: everything is listed but no note text is inlined.
+ * Describes canvas blocks for a prompt. With `selected` empty only the pinned
+ * blocks are the context. A project's canvas has no pins of its own and holds
+ * what was linked to the project, so there (`linked`) everything is listed
+ * instead, without inlining note text.
  * `repoPath` says where a repository is from the agent's working directory;
  * null when it is not checked out there.
  */
-export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: string) => string | null): BuiltContext {
+export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: string) => string | null, linked = false, options: ContextOptions = {}): BuiltContext {
 	const all = readBlocks(doc);
 	const byId = new Map(all.map((b) => [b.id, b]));
 	const whole = selected.length === 0;
-	const wanted = new Set(whole ? all.filter((b) => !b.parent).map((b) => b.id) : selected);
-	// Pinned blocks are part of every request in the workspace, whatever is selected.
-	for (const b of all) if (b.pinned) wanted.add(b.id);
-	// A context brings the blocks inside it.
-	for (const b of all) if (b.parent && wanted.has(b.parent)) wanted.add(b.id);
+	const wanted = wantedIds(all, selected, linked);
 
-	const out: BuiltContext = { refs: [], lines: [], notes: [] };
+	const out: BuiltContext = { refs: [], lines: [], notes: [], empty: !all.some(isContextual) };
+	/** Each block to describe: one of this sheet, or the source of a mirror on it (and a mirrored group's members), with where its files are. */
+	const items: { id: string; block: Block; noteText: string | null; prefix: string; from: string | null; pinned: boolean; parentTitle: string | null; top: boolean }[] = [];
 	for (const id of wanted) {
 		const block = byId.get(id);
-		if (!block || block.type === "setup" || block.type === "chatlog") continue;
-		if (whole && block.type === "container") continue;
+		if (!block) continue;
+		const parentTitle = block.parent ? titleOf(byId.get(block.parent) ?? block) : null;
+		if (block.type === "mirror") {
+			// A mirror stands for its source, shown here: left out when it is turned off, gone, or on a sheet the person may not open.
+			const resolved = block.hidden ? undefined : options.mirrors?.get(block.id);
+			if (!resolved) continue;
+			items.push({ id: resolved.block.id, block: resolved.block, noteText: resolved.noteText, prefix: resolved.prefix, from: resolved.sheet, pinned: !!block.pinned, parentTitle, top: !block.parent });
+			const groupTitle = titleOf(resolved.block);
+			for (const member of resolved.members) items.push({ id: member.block.id, block: member.block, noteText: member.noteText, prefix: resolved.prefix, from: resolved.sheet, pinned: false, parentTitle: groupTitle, top: false });
+			continue;
+		}
 		// A note's title is its first line; the one stored on the block is only what it was at creation.
 		const noteText = block.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(id))) : null;
+		items.push({ id, block, noteText, prefix: options.prefix ?? "", from: null, pinned: !!block.pinned, parentTitle, top: !block.parent });
+	}
+	const listed = new Set<string>();
+	for (const { id, block, noteText, prefix, from, pinned, parentTitle, top } of items) {
+		if (listed.has(id) || block.type === "setup" || block.type === "chatlog" || block.type === "mirror") continue;
+		listed.add(id);
+		if (whole && block.type === "container") continue;
 		const title = noteText !== null ? titleFromMarkdown(noteText, "") || titleOf(block) : titleOf(block);
-		if (!whole && !block.parent) out.refs.push({ id, type: block.type, title });
+		if (!whole && top) out.refs.push({ id, type: block.type, title });
 		// The id lets the agent name the block, e.g. in a spec action.
 		const tag = ` [block ${id}]`;
-		const inside = (block.parent ? ` (in group “${titleOf(byId.get(block.parent) ?? block)}”)` : "") + (block.pinned ? " (pinned: always relevant)" : "");
+		const inside = (parentTitle !== null ? ` (in group “${parentTitle}”)` : "") + (from !== null ? ` (shown from sheet “${from}”)` : "") + (pinned ? " (pinned: always relevant)" : "");
 		switch (block.type) {
 			case "note": {
-				const path = noteFilePath(block);
+				const path = `${prefix}${noteFilePath(block)}`;
 				out.lines.push(`- ${KIND.note} “${title}” — ${path}${inside}${tag}`);
-				if (!whole || block.pinned) {
+				if (!whole || pinned) {
 					const text = noteText ?? "";
 					if (text.trim()) out.notes.push({ title, path, text: text.length > NOTE_LIMIT ? `${text.slice(0, NOTE_LIMIT)}\n…(truncated; read the file for the rest)` : text });
 				}
@@ -81,7 +141,7 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 				break;
 			}
 			case "code": {
-				const repo = all.find((b) => b.id === block.repoBlockId);
+				const repo = all.find((b) => b.id === block.repoBlockId) ?? items.find((i) => i.id === block.repoBlockId)?.block;
 				// An excerpt a project's agent made names its repository itself.
 				const dir = repo?.type === "repo" ? repoPath(repo.slug) : block.repo ? repoPath(block.repo) : "repos";
 				if (dir === null) {

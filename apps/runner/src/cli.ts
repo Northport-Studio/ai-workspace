@@ -1,16 +1,17 @@
 #!/usr/bin/env bun
 import { chmodSync, closeSync, existsSync, openSync, readSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
 import { ensureBoxImage, looksRemote } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { directToolsDir, isRoot, loadConfig, type RunnerConfig } from "./config.ts";
 import { hostExec } from "./exec.ts";
-import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
+import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, heldByOtherRunner, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { hosterCommand } from "./cli/hoster.ts";
 import { DEFAULT_API_URL } from "./cli/util.ts";
+import { readOwner, releaseOwner } from "./data-dir-owner.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, redact } from "./log.ts";
@@ -35,7 +36,7 @@ import {
 	serviceState,
 	uninstallService,
 } from "./service.ts";
-import { type AvailableUpdate, checkForUpdate, installUpdate, updateNotice } from "./update.ts";
+import { type AvailableUpdate, checkForUpdate, installUpdate, pathNotice, updateNotice } from "./update.ts";
 import { RUNNER_VERSION } from "./version.ts";
 
 const USAGE = `yard ${RUNNER_VERSION}
@@ -56,7 +57,9 @@ Usage:
   yard runner direct off                          Stop serving browsers directly
   yard runner doctor                              Check this machine can host workspaces
   yard runner status                              Show the saved configuration
-  yard update [--check]                           Install the newest build (from the API this machine is enrolled with, else api.useyard.app)
+  yard runner adopt-data-dir --yes                Let the next runner to connect claim this data directory (it belonged to another runner)
+  yard update [--check] [--force]                 Install the newest build (from the API this machine is enrolled with, else api.useyard.app)
+                                                  --force installs it again when this is already the newest
   yard version
 
 Working with Yard:
@@ -314,6 +317,22 @@ async function waitFor(check: () => boolean | Promise<boolean>, ms: number): Pro
 	}
 }
 
+/** What to do when a different runner (another token, say another organization's) holds this data directory. */
+const sharedDataDirFix = (dataDir: string) =>
+	`a different runner (another token) uses ${dataDir}, and two runners cannot share a data directory. Give each runner on this machine its own: set RUNNER_DATA_DIR, e.g. RUNNER_DATA_DIR=${dataDir}/runner-2 (with the compose file, a folder under the mounted /var/lib/yard)`;
+
+/** Says once that this runner waits for the one holding the data directory (`runner_waiting`), or that it is another runner's (`data_dir_taken`). */
+function logWaiting(dataDir: string, holder: number, token: string | null): void {
+	if (heldByOtherRunner(dataDir, token)) log.error("data_dir_taken", { pid: holder, note: `${sharedDataDirFix(dataDir)}. This one waits until that one stops.` });
+	else log.warn("runner_waiting", { pid: holder, note: "another runner is running from this data directory (two would take turns on the link); this one starts when it stops" });
+}
+
+/** Waits until no other runner holds this data directory, saying once that it does. */
+async function waitForOtherRunner(dataDir: string, holder: number, token: string | null): Promise<void> {
+	logWaiting(dataDir, holder, token);
+	while (otherInstance(dataDir) !== null) await pause(LOCK_RETRY_MS);
+}
+
 /** The service manager that started this process, or null when a person did (a terminal, a script). */
 function startedBy(): ServiceManager | null {
 	const flagged = process.env.YARD_SERVICE;
@@ -322,6 +341,9 @@ function startedBy(): ServiceManager | null {
 	if (process.env.XPC_SERVICE_NAME === serviceLabel) return "launchd";
 	return null;
 }
+
+/** Whether a runner already on this data directory is waited for rather than refused: started by launchd/systemd, or a container's pid 1 (exiting would only have Docker start it again, in a loop). */
+const waitsForLock = () => startedBy() !== null || process.pid === 1;
 
 /** Exit code for "starting again will not help" (refused token, not enrolled); see EXIT_CONFIG. */
 const configExit = () => (startedBy() === "launchd" ? 0 : EXIT_CONFIG);
@@ -338,7 +360,8 @@ async function holderKind(dataDir: string, holder: number): Promise<ServiceManag
 const linkLine = (status: RuntimeStatus) => (status.connected ? `connected to ${status.apiUrl} as ${status.runnerId} (since ${status.changedAt})` : `not connected to ${status.apiUrl ?? "the API"} since ${status.changedAt}; it keeps trying`);
 
 /** What `start` and `up` say instead of starting a second runner. */
-function alreadyRunning(holder: number, service: ServiceManager | null, status: RuntimeStatus | null): void {
+function alreadyRunning(holder: number, service: ServiceManager | null, status: RuntimeStatus | null, shared?: { dataDir: string; token: string | null }): void {
+	if (shared && heldByOtherRunner(shared.dataDir, shared.token)) say(`Not starting: ${sharedDataDirFix(shared.dataDir)}.`);
 	say(`A runner is already running on this data directory (pid ${holder}, ${service ? `the background service, ${service}` : "started in a terminal"}). Not starting a second one.`);
 	if (status) say(`  link:    ${linkLine(status)}`);
 	if (service) {
@@ -367,19 +390,19 @@ async function start(config: RunnerConfig): Promise<number> {
 		return configExit();
 	}
 	redact(config.token);
-	let holder = acquireInstanceLock(config.dataDir);
-	if (holder !== null && (by || process.pid === 1)) {
+	let holder = acquireInstanceLock(config.dataDir, config.token);
+	if (holder !== null && waitsForLock()) {
 		// Started by launchd/systemd while a runner in a terminal holds this machine, or as a container's pid 1 while another
 		// container (the one a redeploy replaces) still holds the data directory. Exiting would only have the service manager
 		// or Docker start this again every few seconds; waiting means this one takes over once that one stops.
-		log.warn("runner_waiting", { pid: holder, note: "another runner is running from this data directory (two would take turns on the link); this one starts when it stops" });
+		logWaiting(config.dataDir, holder, config.token);
 		while (holder !== null) {
 			await pause(LOCK_RETRY_MS);
-			holder = acquireInstanceLock(config.dataDir);
+			holder = acquireInstanceLock(config.dataDir, config.token);
 		}
 	} else if (holder !== null) {
 		// Two runners on one token take turns on the link, and neither stays reachable.
-		alreadyRunning(holder, await holderKind(config.dataDir, holder), readRuntimeStatus(config.dataDir));
+		alreadyRunning(holder, await holderKind(config.dataDir, holder), readRuntimeStatus(config.dataDir), { dataDir: config.dataDir, token: config.token });
 		return 0;
 	}
 	process.on("exit", () => {
@@ -387,7 +410,8 @@ async function start(config: RunnerConfig): Promise<number> {
 		releaseInstanceLock(config.dataDir);
 	});
 	// What runners in other containers read as "alive" (see `LOCK_FRESH_MS`).
-	setInterval(() => heartbeatInstanceLock(config.dataDir), 10_000).unref();
+	// The token as it is now: a rotation over the link changes `config.token`, and the lock follows.
+	setInterval(() => heartbeatInstanceLock(config.dataDir, config.token), 10_000).unref();
 	const runtime: RuntimeStatus = { pid: process.pid, startedAt: new Date().toISOString(), version: RUNNER_VERSION, service: by, apiUrl: config.apiUrl, connected: false, runnerId: null, changedAt: new Date().toISOString() };
 	writeRuntimeStatus(config.dataDir, runtime);
 	const runner = new Runner(config);
@@ -485,30 +509,43 @@ async function start(config: RunnerConfig): Promise<number> {
 	return state.outcome === "fatal" ? configExit() : state.outcome === "updated" ? 75 : 0;
 }
 
-/** `yard update`: swap the executable for the newest build and restart the service. */
+/**
+ * A `yard` the shell does not find: the line that puts its folder on `PATH`, on stderr so that what a command
+ * prints for scripts (`yard version`) stays what it was. Only an installed build has a folder of its own.
+ */
+function sayPathNotice(): void {
+	const notice = compiled ? pathNotice(dirname(process.execPath), { exe: process.execPath }) : null;
+	if (notice) fail(`\n${notice}`);
+}
+
+/** `yard update`: swap the executable for the newest build and restart the service. `--force` installs the newest build again. */
 async function update(config: RunnerConfig): Promise<number> {
 	// Builds are public: a machine that was never enrolled asks the hosted Yard.
 	const api = config.apiUrl ?? DEFAULT_API_URL;
+	const force = has("force");
 	let available: AvailableUpdate | null;
 	try {
-		available = await checkForUpdate(api);
+		available = await checkForUpdate(api, { force });
 	} catch (err) {
 		fail(`could not ask ${api} for the newest build: ${err instanceof Error ? err.message : err}`);
 		return 1;
 	}
 	if (!available) {
-		say(`yard ${RUNNER_VERSION} is up to date`);
-		return 0;
+		say(force ? `${api} serves no builds, so there is nothing to install` : `yard ${RUNNER_VERSION} is up to date`);
+		sayPathNotice();
+		return force ? 1 : 0;
 	}
+	const same = available.latest === available.current;
 	if (has("check")) {
-		say(updateNotice(available));
+		// `--check --force` only reports: nothing is downloaded.
+		say(same ? `yard ${RUNNER_VERSION} is up to date (yard update --force installs it again)` : updateNotice(available));
 		return 0;
 	}
 	if (!compiled) {
-		say(`${available.latest} is available, but this runner runs from a checkout: update the checkout instead (git pull && bun install).`);
+		say(`${same ? `${available.latest} cannot be reinstalled` : `${available.latest} is available`}, but this runner runs from a checkout: update the checkout instead (git pull && bun install).`);
 		return 1;
 	}
-	say(`updating ${available.current} → ${available.latest}…`);
+	say(same ? `reinstalling ${available.latest}…` : `updating ${available.current} → ${available.latest}…`);
 	try {
 		await installUpdate(available, process.execPath, hostExec);
 	} catch (err) {
@@ -518,6 +555,7 @@ async function update(config: RunnerConfig): Promise<number> {
 	say(`installed ${available.latest} at ${process.execPath}`);
 	if (await restartService(hostExec)) say("service restarted ✓");
 	else say("restart the runner to use it (stop the running one, then: yard runner start)");
+	sayPathNotice();
 	return 0;
 }
 
@@ -738,7 +776,7 @@ function directCommand(config: RunnerConfig): number {
 }
 
 /** Commands that belong to `yard runner`. Given on their own they still work: that is how `yard-runner` was used. */
-const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status", "direct"]);
+const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status", "direct", "adopt-data-dir"]);
 
 async function main(): Promise<number> {
 	const top = process.argv[2];
@@ -766,6 +804,7 @@ async function main(): Promise<number> {
 		case "--version":
 		case "-v":
 			say(RUNNER_VERSION);
+			sayPathNotice();
 			return 0;
 		case "doctor": {
 			const config = loadConfig();
@@ -821,6 +860,28 @@ async function main(): Promise<number> {
 			if (available) say(updateNotice(available));
 			return 0;
 		}
+		case "adopt-data-dir": {
+			const config = loadConfig();
+			const owner = readOwner(config.dataDir);
+			if (!owner?.runnerId) {
+				say(`${config.dataDir} is not claimed by any runner yet; the next one to connect claims it.`);
+				return 0;
+			}
+			const holder = runningInstance(config.dataDir);
+			if (holder !== null) {
+				fail(`a runner is running from ${config.dataDir} (pid ${holder}); stop it first.`);
+				return 1;
+			}
+			if (!has("yes")) {
+				say(`${config.dataDir} belongs to runner ${owner.runnerId} (claimed ${owner.claimedAt ?? "earlier"} on ${owner.host || "another host"}).`);
+				say("The next runner to connect from it would take over every workspace in it. Only do this when that runner is gone for good.");
+				say("Run again with --yes to go ahead.");
+				return 1;
+			}
+			releaseOwner(config.dataDir);
+			say(`Released ${config.dataDir}: the next runner to connect claims it.`);
+			return 0;
+		}
 		case "setup":
 			return (await setup(loadConfig(), has("rebuild"))) ? 0 : 1;
 		case "direct":
@@ -853,14 +914,22 @@ async function main(): Promise<number> {
 				return 1;
 			}
 			const before = loadConfig();
-			const holder = otherInstance(before.dataDir);
+			let holder = otherInstance(before.dataDir);
+			if (holder !== null && !has("service") && waitsForLock()) {
+				// A container's pid 1 (a redeploy starting the new container before the old one stops) or a service: refusing means
+				// exiting, and Docker or the service manager would start this again in a loop. Wait, then go on as on a free machine.
+				const token = arg("token") ?? before.token;
+				say(heldByOtherRunner(before.dataDir, token) ? `${sharedDataDirFix(before.dataDir)}. Waiting for it to stop…` : `another runner (pid ${holder}) still uses this data directory: waiting for it to stop…`);
+				await waitForOtherRunner(before.dataDir, holder, token);
+				holder = null;
+			}
 			/** Set when the background service was stopped here to move it to new settings; it is started again if those fail. */
 			let stoppedService = false;
 			const changes = (!!apiUrl && apiUrl !== before.apiUrl) || (!!token && token !== before.token);
 			if (holder !== null) {
 				const kind = await holderKind(before.dataDir, holder);
 				if (!has("service") || !kind) {
-					alreadyRunning(holder, kind, readRuntimeStatus(before.dataDir));
+					alreadyRunning(holder, kind, readRuntimeStatus(before.dataDir), { dataDir: before.dataDir, token: arg("token") ?? before.token });
 					if (changes) say(kind ? "The --api/--token given were not used. To move the service to them: yard runner up --token <token> [--api <url>] --service" : "The --api/--token given were not used: stop that runner first, then run this again.");
 					else if (has("service")) say("To run it as the background service instead, stop it first, then run this again.");
 					return 0;
@@ -894,6 +963,7 @@ async function main(): Promise<number> {
 			const how = config.mode === "direct" ? "direct (no containers)" : "one container per workspace";
 			say(`yard ${RUNNER_VERSION} · data in ${config.dataDir} · ${how} · ${config.posixMode === "host" ? "one POSIX user per workspace" : "files owned by this account"}`);
 			if (process.platform === "win32") say("Windows support is experimental: Linux boxes run through Docker Desktop.");
+			sayPathNotice();
 			if (!(await setup(config, has("rebuild")))) return giveBack();
 			// With the service still running on this very token a second handshake would be refused as a duplicate: it is already enrolled.
 			if (apiUrl && token && (holder === null || changes)) {

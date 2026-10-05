@@ -18,7 +18,7 @@ let home: string;
 function openStream<E>(name: "agent.turn" | "agent.login", params: unknown) {
 	const chunks: E[] = [];
 	const dataListeners: ((chunk: unknown) => void)[] = [];
-	const endListeners: (() => void)[] = [];
+	const endListeners: ((info: { dropped: boolean }) => void)[] = [];
 	let ended: number | null = null;
 	const ctx: StreamContext = {
 		sid: "s",
@@ -32,7 +32,10 @@ function openStream<E>(name: "agent.turn" | "agent.login", params: unknown) {
 		chunks,
 		opened,
 		send: (chunk: unknown) => dataListeners.forEach((l) => l(chunk)),
-		drop: () => endListeners.forEach((l) => l()),
+		/** The link went away under the stream. */
+		drop: () => endListeners.forEach((l) => l({ dropped: true })),
+		/** The API ended the stream itself. */
+		close: () => endListeners.forEach((l) => l({ dropped: false })),
 		get ended() {
 			return ended;
 		},
@@ -99,15 +102,40 @@ describe("agent turns", () => {
 		expect(text(queued.chunks)).toBe("after");
 	});
 
-	test("a queued turn can be cancelled without ever starting, and a dropped link stops a running turn", async () => {
+	test("a queued turn can be cancelled without ever starting, and a stream the API closes stops a running turn", async () => {
 		const long = turn({ prompt: "@@sleep 20000" });
 		await until(() => long.chunks.some((e) => e.type === "started"), 5000);
 		const waiting = turn({ prompt: "@@say hi" });
 		await until(() => waiting.chunks.some((e) => e.type === "queued"), 5000);
 		waiting.send({ type: "cancel" });
 		expect(waiting.chunks.at(-1)).toMatchObject({ type: "done", code: 130, cancelled: true });
-		long.drop();
-		await until(() => long.chunks.some((e) => e.type === "done"), 6000, "stopped on link drop");
+		long.close();
+		await until(() => long.chunks.some((e) => e.type === "done"), 6000, "stopped when the stream closed");
+	});
+
+	test("a queued turn starts over the limit when asked to; a higher limit starts the ones that wait", async () => {
+		const long = turn({ prompt: "@@sleep 20000" });
+		await until(() => long.chunks.some((e) => e.type === "started"), 5000);
+		const first = turn({ prompt: "@@say first\n@@sleep 20000" });
+		const second = turn({ prompt: "@@say second" });
+		await until(() => second.chunks.some((e) => e.type === "queued"), 5000);
+		expect(second.chunks[0]).toEqual({ type: "queued", position: 2 });
+
+		// Started ahead of the queue: it runs beside the long one, and the turn behind it moves up.
+		first.send({ type: "start" });
+		await until(() => first.chunks.some((e) => e.type === "text.delta"), 10_000, "started over the limit");
+		expect(long.ended).toBeNull();
+		expect(second.chunks.at(-1)).toEqual({ type: "queued", position: 1 });
+		expect(second.chunks.some((e) => e.type === "started")).toBe(false);
+
+		// Two run, the limit becomes three: the waiting turn fits. Back to the runner's own setting afterwards.
+		expect(await t.call("runner.setConcurrency", { agentConcurrency: 3 })).toEqual({ agentConcurrency: 3 });
+		await until(() => second.ended !== null, 10_000, "waiting turn ran");
+		expect(text(second.chunks)).toBe("second");
+		expect(await t.call("runner.setConcurrency", { agentConcurrency: null })).toEqual({ agentConcurrency: 1 });
+		long.send({ type: "cancel" });
+		first.send({ type: "cancel" });
+		await until(() => long.ended !== null && first.ended !== null, 6000, "stopped");
 	});
 
 	test("credentials exist in the box only during the turn; refreshed tokens come back", async () => {
@@ -140,6 +168,31 @@ describe("agent turns", () => {
 			await until(() => signedOut.ended !== null, 10_000);
 			expect(signedOut.chunks.find((e) => e.type === "error")).toMatchObject({ auth: true });
 		}
+	});
+
+	test("GitHub access is in the turn's environment only: git and gh get the token, no file and no chat line does", async () => {
+		const token = "ghu_turnOnlyToken0123456789abcdef";
+		const script = [
+			// What `gh` and git's askpass see, and the raw token printed on purpose.
+			'@@run test "$GH_TOKEN" = "$GITHUB_TOKEN" && test "$("$GIT_ASKPASS" Password)" = "$GH_TOKEN" && echo "SET-${#GH_TOKEN} user=$("$GIT_ASKPASS" Username)"',
+			"@@run echo leaked=$GH_TOKEN",
+			"@@say ok",
+		].join("\n");
+		const s = turn({ prompt: script, github: { token } });
+		await until(() => s.ended !== null, 10_000);
+		expect(s.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
+		const said = JSON.stringify(s.chunks);
+		expect(said).toContain(`SET-${token.length} user=x-access-token`);
+		// Printed by a command, it still does not reach the chat.
+		expect(said).toContain("leaked=[redacted]");
+		expect(said).not.toContain(token);
+		// Nothing of it is left in the workspace home or the runner's own directory.
+		expect(Bun.spawnSync(["grep", "-rl", token, home, t.dataDir]).stdout.toString()).toBe("");
+
+		// The next turn, without it, has none: it was this process's environment, not the box's.
+		const next = turn({ prompt: '@@run echo "GH=[${GH_TOKEN:-none}] ASKPASS=[${GIT_ASKPASS:-none}]"\n@@say ok' });
+		await until(() => next.ended !== null, 10_000);
+		expect(JSON.stringify(next.chunks)).toContain("GH=[none] ASKPASS=[none]");
 	});
 
 	test("refreshed tokens go back over an acknowledged call while the turn still runs; with the link down they wait for it", async () => {

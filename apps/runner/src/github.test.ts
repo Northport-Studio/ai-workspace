@@ -249,15 +249,18 @@ describe("repositories", () => {
 		const atlas = async () => (await alex.json<{ repos: Mounted[] }>(`/v1/workspaces/${wsId}/repos`)).repos[0]!;
 		renameSync(atlasRemote, `${atlasRemote}.gone`);
 		try {
+			// The fetch route skips a copy fetched in the last 30 s (the clone above was); a restarted API has fetched nothing.
+			await stack.restartApi();
+			await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner to reconnect");
 			const failed = await alex.json<Mounted>(`/v1/workspaces/${wsId}/repos/${atlasId}/fetch`, { method: "POST" });
 			expect(failed).toMatchObject({ status: "error", state: "error" });
 			expect(failed.error).toBeTruthy();
 			expect(failed.errorAt).toBeTruthy();
-			// The same failure again keeps the time it first happened; the time it was checked moves on.
-			await Bun.sleep(20);
-			const again = await alex.json<Mounted>(`/v1/workspaces/${wsId}/repos/${atlasId}/fetch`, { method: "POST" });
-			expect(again.errorAt).toBe(failed.errorAt);
-			expect(Date.parse(again.checkedAt!)).toBeGreaterThan(Date.parse(failed.checkedAt!));
+			// The same failure again (the runner reconnecting tries a failed copy again) keeps the time it first
+			// happened; the time it was checked moves on.
+			await stack.restartApi();
+			await until(async () => Date.parse((await atlas()).checkedAt ?? "") > Date.parse(failed.checkedAt!), 15_000, "the failed fetch tried again");
+			expect((await atlas()).errorAt).toBe(failed.errorAt);
 		} finally {
 			renameSync(`${atlasRemote}.gone`, atlasRemote);
 		}
@@ -265,7 +268,7 @@ describe("repositories", () => {
 		await stack.restartApi();
 		await until(async () => (await atlas()).state === "ready", 15_000, "the failed fetch tried again when the runner was back");
 		expect(await atlas()).toMatchObject({ status: "ready", error: null, errorAt: null });
-	}, 30_000);
+	}, 60_000);
 
 	test("files and folders are deleted from the explorer together; what Yard keeps and the reference clones are not", async () => {
 		const base = `/v1/workspaces/${wsId}`;
@@ -337,7 +340,7 @@ describe("repositories", () => {
 		expect(log.commits).toEqual([expect.objectContaining({ message: "Selection state", author: "Alex Kim", email: "alex@users.example" })]);
 		expect((await alex.json<{ files: unknown[] }>(`${base}/git/diff-files?${q}&target=${committed.sha}`)).files.length).toBe(1);
 
-		expect(await alex.json<{ pr: unknown; pushed: boolean }>(`${base}/git/pr?${q}`)).toEqual({ pr: null, pushed: false });
+		expect(await alex.json<{ pr: unknown; pushed: boolean; mergeable: unknown }>(`${base}/git/pr?${q}`)).toEqual({ pr: null, pushed: false, mergeable: null });
 		// Opening a PR before pushing is refused with a useful message.
 		expect((await alex.request(`${base}/git/pr?${q}`, { json: { title: "Bulk select" } })).status).toBe(409);
 
@@ -349,7 +352,7 @@ describe("repositories", () => {
 		expect(gh.pulls[0]).toMatchObject({ author: "alexkim", head: "ctr/bulk-select", base: "main" });
 		// Asking again returns the existing pull request.
 		expect((await alex.json<{ number: number }>(`${base}/git/pr?${q}`, { json: { title: "Bulk select" } })).number).toBe(pr.number);
-		expect(await alex.json(`${base}/git/pr?${q}`)).toMatchObject({ pushed: true, pr: { number: pr.number, state: "open" } });
+		expect(await alex.json(`${base}/git/pr?${q}`)).toMatchObject({ pushed: true, pr: { number: pr.number, state: "open" }, mergeable: "mergeable" });
 
 		// Hannah is in the org but has not been given this repo on GitHub: her token cannot push it.
 		expect((await hannah.request(`${base}/git/pr?${q}`, { json: { title: "x" } })).status).toBeGreaterThanOrEqual(400);

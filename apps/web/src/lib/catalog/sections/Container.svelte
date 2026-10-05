@@ -18,6 +18,9 @@
 		PlanCard,
 		SelectionChips,
 		ShareAccessRow,
+		ConflictCard,
+		GitActionBar,
+		GitOperationDialog,
 		SpecActionBar,
 		SpecSkeleton,
 		TerminalFrame,
@@ -38,6 +41,7 @@
 	// Toolbar
 	let tab = $state("spec");
 	let lastAction = $state("—");
+	let operationOpen = $state(false);
 	const TABS = [
 		["spec", "Canvas + spec"],
 		["files", "Files"],
@@ -73,7 +77,27 @@
 		review: {
 			head: "PRs open",
 			text: "atlas #823 · waiting for review. Merge when it is approved.",
-			actions: [{ id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "merge", label: "Merge PRs", primary: true }, CLOSE],
+			actions: [{ id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs & close project", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }, CLOSE],
+		},
+		operation: {
+			head: "A merge is half done",
+			text: "atlas is in the middle of a merge with 2 files in conflict. Finish it with the agent or abort it; nothing else can be done in that worktree until then.",
+			actions: [{ id: "finish", label: "Finish or abort…", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: the merge in atlas has to be finished or aborted first." }, CLOSE],
+		},
+		uncommitted: {
+			head: "Uncommitted changes",
+			text: "atlas · 3 files. They are not part of what was pushed: commit them (or discard them) in the Git tab before pushing or merging.",
+			actions: [{ id: "git", label: "Review and commit →", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: commit or discard the changed files first." }, CLOSE],
+		},
+		conflict: {
+			head: "PR conflicts",
+			text: "atlas #823 conflicts with main, so GitHub cannot merge it. Resolve the conflicts, push, then merge.",
+			actions: [{ id: "resolve", label: "Resolve conflicts", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: atlas #823 conflicts with main." }, CLOSE],
+		},
+		checking: {
+			head: "PRs open",
+			text: "GitHub is still working out whether atlas #823 can be merged.",
+			actions: [{ id: "merge", label: "Checking merge status…", primary: true, pending: true, reason: "Merge PRs: waiting for GitHub. This checks again by itself." }, CLOSE],
 		},
 		merged: { head: "Merged", text: "The branches are merged. Close the project to archive it; it can be reopened later.", actions: [{ id: "view-prs", label: "View merged PRs" }, { ...CLOSE, primary: true }] },
 	};
@@ -156,6 +180,7 @@
 		{ id: "r2", name: "northport/design-system", checked: true, mode: "readonly" },
 		{ id: "r3", name: "northport/billing-service", checked: false, mode: "worktree" },
 		{ id: "r4", name: "northport/mobile", checked: false, mode: "worktree", disabled: true, note: "cloning…" },
+		{ id: "r5", name: "northport/brand-reference", checked: true, mode: "readonly", readOnly: true },
 	]);
 	const toggleRepo = (id: string) => (repos = repos.map((r) => (r.id === id ? { ...r, checked: !r.checked } : r)));
 	const setMode = (id: string, mode: WorktreeMode) => (repos = repos.map((r) => (r.id === id ? { ...r, mode } : r)));
@@ -189,17 +214,21 @@
 	</div>
 {/snippet}
 
-<Demo name="ContainerToolbar" note="creating · draft · working · needs input · done with the project menu; last action: {lastAction}" surface="deep" column>
-	<ContainerToolbar title="Bulk select" status="creating" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
-	<ContainerToolbar title="Fix the header typo" status="creating" direct agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
-	<ContainerToolbar title="Bulk select" status="draft" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} ontitle={(title) => (lastAction = `rename to ${title}`)} tabs={tabSwitch} />
-	<ContainerToolbar title="Bulk select" status="ready" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch} />
-	<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" needsInput additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} tabs={tabSwitch}>
+<Demo name="ContainerToolbar" note="creating · draft · working · needs input · stopped with an error · stopped short · setup failed · done and working again · done with the project menu and, as beside the open sidebar, no ← Workspace; last action: {lastAction}" surface="deep" column>
+	<ContainerToolbar title="Bulk select" status="creating" agentState="running" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
+	<ContainerToolbar title="Fix the header typo" status="creating" direct agentState="running" agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
+	<ContainerToolbar title="Bulk select" status="draft" agentState="idle" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} ontitle={(title) => (lastAction = `rename to ${title}`)} renameHint="The folder and branch keep the name bulk-select" tabs={tabSwitch} />
+	<ContainerToolbar title="Bulk select" status="ready" agentState="running" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
+	<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" agentState="awaiting_input" additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} tabs={tabSwitch}>
 		{#snippet actions()}
 			<Button size="xs" variant="outline" onclick={() => (lastAction = "share")}>Share</Button>
 		{/snippet}
 	</ContainerToolbar>
-	<ContainerToolbar title="Bulk select" status="done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} onterminal={() => (lastAction = "terminal")} onmenu={() => (lastAction = "menu")} />
+	<ContainerToolbar title="Search index rebuild" status="ready" agentState="error" statusTitle="The runner went offline while the agent was working." additions={31} deletions={4} worktrees={["atlas @ ctr/search-index-rebuild"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
+	<ContainerToolbar title="Thumbnail cache" status="ready" agentState="idle" additions={12} deletions={3} worktrees={["atlas @ ctr/thumbnail-cache"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
+	<ContainerToolbar title="Fix the footer links" status="creating" direct agentState="error" statusTitle="The repository could not be checked out." additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-footer-links"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
+	<ContainerToolbar title="Bulk select" status="done" agentState="running" agentText="Editing done-bar.ts · was done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} />
+	<ContainerToolbar title="Bulk select" status="done" agentState="idle" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onmenu={() => (lastAction = "menu")} />
 </Demo>
 
 <Demo name="PaperPane" note="spec pane composed in the draft, working and done states; plus creating" surface="canvas">
@@ -243,8 +272,10 @@
 	</div>
 </Demo>
 
-<Demo name="SpecSkeleton" note="creating: the agent is writing spec.md" surface="paper" column>
+<Demo name="SpecSkeleton" note="creating: the agent is writing spec.md · with the live line: what it is doing now and the steps it finished" surface="paper" column>
 	<SpecSkeleton />
+	<SpecSkeleton title="Reading the repositories…" line="Reading apps/web/src/lib/container/SpecPane.svelte" steps={["Read AGENTS.md", "Searched doneBar"]} />
+	<SpecSkeleton line="Writing spec.md" steps={["Read done-bar.ts", "Searched agentLine", "Read containers.svelte.ts"]} />
 </Demo>
 
 <Demo name="CriteriaProgress" note="none, some, all" surface="paper" column>
@@ -259,7 +290,7 @@
 	<PlanCard meta="CLAUDE SONNET · MEDIUM" steps={planLong} />
 </Demo>
 
-<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / open PRs / review / merged) · busy; last action: {lastAction}" surface="paper" column>
+<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / merged) · busy; last action: {lastAction}" surface="paper" column>
 	<SpecActionBar state="draft" worktreeCount={2} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 	<SpecActionBar state="draft" worktreeCount={1} busy />
 	<SpecActionBar state="draft" worktreeCount={0} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
@@ -302,6 +333,33 @@
 	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Commit" onaction={() => (lastAction = "commit")} collapsed={gitCollapsed} oncollapse={() => (gitCollapsed = !gitCollapsed)} summary="3 changed files · 2 commits">
 		<DiffLines lines={diff} />
 	</GitCard>
+</Demo>
+
+<Demo name="GitActionBar" note="per worktree: ahead / behind the base, changed files, the PR and whether it merges; Fetch always, Pull when the upstream is ahead, Update when behind the base; with a primary step · conflicting · checking · resolving · a merge half done · read-only; last action: {lastAction}" surface="paper" column>
+	<div class="overflow-hidden rounded-[11px] border border-paper-line-2">
+		<GitActionBar base="main" ahead={3} behind={0} changed={0} pr={{ number: 823, url: "https://github.com/northport/atlas/pull/823", state: "open", mergeable: "mergeable" }} primary={{ label: "Merge" }} onprimary={() => (lastAction = "merge")} onfetch={() => (lastAction = "fetch")} onpull={() => (lastAction = "pull")} onupdate={() => (lastAction = "update")} />
+		<GitActionBar base="main" ahead={3} behind={4} changed={2} upstreamBehind={1} primary={{ label: "Commit" }} onprimary={() => (lastAction = "commit")} onfetch={() => (lastAction = "fetch")} onpull={() => (lastAction = "pull")} onupdate={() => (lastAction = "update")} onpush={() => (lastAction = "push")} />
+		<GitActionBar base="main" ahead={3} behind={2} changed={0} pr={{ number: 823, url: "https://github.com/northport/atlas/pull/823", state: "open", mergeable: "conflicting" }} primary={{ label: "Resolve conflicts" }} onprimary={() => (lastAction = "resolve")} onfetch={() => (lastAction = "fetch")} onupdate={() => (lastAction = "update")} />
+		<GitActionBar base="main" ahead={3} behind={0} changed={0} pr={{ number: 823, url: "https://github.com/northport/atlas/pull/823", state: "open", mergeable: "unknown" }} primary={{ label: "Checking…", disabled: true }} onfetch={() => (lastAction = "fetch")} />
+		<GitActionBar base="main" ahead={3} behind={2} changed={0} status="Resolving conflicts…" busy="primary" primary={{ label: "Resolve conflicts" }} onfetch={() => (lastAction = "fetch")} onupdate={() => (lastAction = "update")} />
+		<GitActionBar base="main" ahead={3} behind={2} changed={2} status="A merge is half done · 2 in conflict" statusTone="amber" primary={{ label: "Finish or abort the merge…" }} onprimary={() => (lastAction = "finish")} onfetch={() => (lastAction = "fetch")} />
+		<GitActionBar base="main" ahead={1} behind={0} changed={0} busy="fetch" onfetch={() => {}} />
+		<GitActionBar base="main" ahead={3} behind={4} changed={2} readonly />
+	</div>
+</Demo>
+
+<Demo name="ConflictCard" note="the files that conflict and the way out · working them out · the agent is resolving · read-only; last action: {lastAction}" surface="paper" column>
+	<ConflictCard title="atlas #823 conflicts with main" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} onresolve={() => (lastAction = "resolve with the agent")} />
+	<ConflictCard title="atlas #823 conflicts with main" files={[]} loading onresolve={() => {}} />
+	<ConflictCard title="atlas #823 conflicts with main" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} resolving onresolve={() => {}} />
+	<ConflictCard title="main conflicts with this branch" files={Array.from({ length: 11 }, (_, i) => `src/file-${i + 1}.ts`)} readonly onresolve={() => {}} />
+</Demo>
+
+<Demo name="GitOperationDialog" note="a merge or rebase left half done: resolve with the agent, or abort; last action: {lastAction}">
+	<Button variant="outline" size="sm" onclick={() => (operationOpen = true)}>Open the dialog</Button>
+	{#if operationOpen}
+		<GitOperationDialog repo="atlas" operation="merge" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} onresolve={() => { lastAction = "resolve with the agent"; operationOpen = false; }} onabort={() => { lastAction = "abort the merge"; operationOpen = false; }} onclose={() => (operationOpen = false)} />
+	{/if}
 </Demo>
 
 <Demo name="DiffLines" note="plain; with line numbers, hunks, highlighted html and a max height" column>
@@ -380,7 +438,7 @@
 	<SelectionChips chips={[]} onremove={() => {}} />
 </Demo>
 
-<Demo name="WorktreeChecklist" note="checked rows get the new worktree / read-only switch; a repo from the context is locked on; a repo still cloning is disabled with a note; empty" column>
+<Demo name="WorktreeChecklist" note="checked rows get the new worktree / read-only switch; a repo from the context is locked on; a repo still cloning is disabled with a note; a repo marked read-only in the workspace cannot be switched; empty" column>
 	<div class="max-w-[560px]"><WorktreeChecklist {repos} ontoggle={toggleRepo} onmode={setMode} /></div>
 	<div class="max-w-[560px]"><WorktreeChecklist repos={[]} emptyText="Add a repo block to the workspace to give the project a worktree." ontoggle={() => {}} onmode={() => {}} /></div>
 </Demo>

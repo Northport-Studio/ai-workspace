@@ -8,7 +8,7 @@ Behaviour the prototype encodes, and what the build does with it.
 | --- | --- |
 | Project branch is `ctr/<slug>`; slug is the lowercased title, non-alphanumerics → `-`, max 28 chars | `packages/shared/src/slug.ts`, runner worktree creation |
 | Project title = first sentence of the instructions, max 42 chars | API container creation |
-| Project statuses `creating → draft → ready → done`, shown as WRITING SPEC / DRAFT / WORKING / DONE in the sidebar row (the header shows no stages) | `container.status` enum, `SidebarContainerRow` |
+| Project statuses `creating → draft → ready → done`, shown as WRITING SPEC / DRAFT / WORKING / DONE in the sidebar row (the header shows no stages). The label also follows `agentState`: NEEDS INPUT while the agent asks, ERROR when a run failed, STOPPED when it stopped short, SETUP FAILED when creating failed; WORKING only while the agent runs | `container.status` and `container.agentState`, `containerStatusInfo` (`packages/shared/ui/app/container-status.ts`), read by `SidebarContainerRow`, `ContainerToolbar`, `ContainerBox` and Settings → Projects |
 | Stop returns the project to `draft` | container stage machine |
 | Done bar steps: Push changes → Open PRs → Merge PRs → Delete project | Done flow |
 | Workspace files: `canvas/`, `uploads/`, `contexts/`, `.yard/` | runner filesystem layout |
@@ -17,7 +17,7 @@ Behaviour the prototype encodes, and what the build does with it.
 | Linking a block to a project keeps it on the workspace canvas; dropping onto a group **moves** it (with a confirm), and dragging it out again asks too | canvas drop handling |
 | A chat-log block is created next to the project when the project is created, and survives its deletion | container creation |
 | Project canvas edits are local (`LOCAL EDIT`) until "Sync to workspace"; Discard drops them | container canvas |
-| Chat context: selected blocks on the workspace, selected cards in a project; with nothing selected the whole workspace/project is the context | chat context builder |
+| Chat context: selected blocks on the workspace, selected cards in a project; with nothing selected only the pinned blocks are the context on the workspace, and everything linked to it in a project | chat context builder |
 | Worktrees can be `new worktree` or `read-only` per repo in Create spec | `container_repo.mode` |
 | Highlights are `dir`, `file` or `lines` with an optional note; they set priority and never restrict | canvas model, agent prompt |
 | Runner kinds `OFFICIAL`, `OFFICIAL · PRO`, `ORG`; offline runners cannot be picked; workspaces on an offline runner are read-only | runner registry, workspace cards |
@@ -43,7 +43,7 @@ Behaviour the prototype encodes, and what the build does with it.
 | Files tab is a plain textarea on paper | Monaco editor with a file tree, on the same paper-toned pane | Syntax highlighting and real editing |
 | Spec "locks" on Start working | Spec stays editable; the agent is told when it changes | Collaborative refinement continues during work |
 | Project canvas is a column of small `KIND · LINKED` cards | The same full canvas as the workspace, on the project's own document: blocks can be edited, moved and added, with `LOCAL EDIT` until synced back | The summary asks for content that is edited inside a project and synced back on request; read-only cards could not do that |
-| No zoom control, notifications or screenshot button | Zoom / Fit control on the canvas, a notifications bell in the header, a Screenshot button in projects | Needed by features the prototype does not cover |
+| No zoom control, notifications or screenshot button | Zoom / Fit control on the canvas, a notifications bell in the header, Take a screenshot… in a project's menu | Needed by features the prototype does not cover |
 | Home / Auth copy ("approve line by line", tags) | Rewritten for canvas → spec → project → PRs | The prototype flags this copy as outdated |
 
 ## Not built yet (roadmap)

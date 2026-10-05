@@ -48,7 +48,6 @@
 		if (ok) {
 			cancel();
 			session.toast(`Deleted project "${target.title}"`);
-			session.closeTerminalTab(target.slug);
 			if (session.view === target.slug) void goto(workspaceHref());
 		} else if (containers.errorCode === "unpushed_changes" || containers.errorCode === "runner_offline") {
 			refusal = containers.error;
@@ -69,10 +68,8 @@
 		const ok = await containers.close(target.id, closeRefusal !== null);
 		if (ok) {
 			cancelClose();
-			session.closeTerminalTab(target.slug);
 			// Whoever closed it is done with it: back to the workspace canvas. The project is under "Closed" in the sidebar.
-			if (session.view === target.slug) void goto(workspaceHref());
-			session.toast(`Closed "${target.title}" · reopen it from Closed in the sidebar`);
+			session.containerClosed(target.slug, `Closed "${target.title}" · reopen it from Closed in the sidebar`);
 		} else if (containers.errorCode === "unpushed_changes") {
 			closeRefusal = containers.error;
 		} else {
@@ -83,7 +80,7 @@
 </script>
 
 {#if session.specRequest && containers}
-	<CreateSpecDialog {session} blocks={session.specRequest.blocks} whole={session.specRequest.whole} from={session.specRequest.from} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} oncreated={created} onclose={() => (session.specRequest = null)} />
+	<CreateSpecDialog {session} blocks={session.specRequest.blocks} whole={session.specRequest.whole} from={session.specRequest.from} sheetId={session.specRequest.sheetId ?? null} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} oncreated={created} onclose={() => (session.specRequest = null)} />
 {/if}
 
 {#if session.takeFilesRequest && containers}

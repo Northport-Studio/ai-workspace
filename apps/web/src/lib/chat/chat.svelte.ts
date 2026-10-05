@@ -1,4 +1,4 @@
-import { type ChatQuestion, formatAnswers } from "@yard/shared/chat";
+import { type ChatQuestion, chatTitle, formatAnswers } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
 import type { ChatDelta } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
@@ -95,6 +95,8 @@ export type QuestionAnswers = Record<string, string | string[]>;
 export interface ChatHost {
 	workspaceId(): string;
 	user(): { id: string; name: string };
+	/** The sheet of the workspace canvas that is open: a workspace message takes its context from there. Null: the first sheet. */
+	sheetId?(): string | null;
 	/** A chat of this person's own was started from another one: it is shown, with the message on its way. */
 	forked?(chat: ChatDto): void;
 }
@@ -160,6 +162,8 @@ export class ChatController {
 
 	// The question form.
 	answers = $state.raw<QuestionAnswers>({});
+	/** Free text sent after the answers. */
+	note = $state("");
 	/** Id of the message whose questions were just answered. */
 	answeredFor = $state<string | null>(null);
 	answering = $state(false);
@@ -347,6 +351,7 @@ export class ChatController {
 			// The answer is in the conversation now; the form has nothing left to show.
 			this.answeredFor = null;
 			this.answers = {};
+			this.note = "";
 		}
 	}
 
@@ -368,7 +373,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: this.host.sheetId?.() ?? null, attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -417,6 +422,24 @@ export class ChatController {
 		return ok;
 	}
 
+	/** The turn that waits in the runner's queue is being started ahead of it. */
+	startingNow = $state(false);
+
+	/** Starts the turn that waits in the runner's queue now, over the runner's limit. */
+	async startNow(): Promise<boolean> {
+		if (!this.id || this.startingNow) return false;
+		this.startingNow = true;
+		try {
+			const { started } = await unwrap(api.POST("/v1/chats/{id}/start-now", { params: { path: { id: this.id } } }));
+			return started;
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.startingNow = false;
+		}
+	}
+
 	/** Stops the running turn. */
 	async stop(): Promise<boolean> {
 		if (!this.id || this.stopping) return false;
@@ -463,23 +486,28 @@ export class ChatController {
 		this.answers = { ...this.answers, [questionId]: value };
 	}
 
+	setNote(value: string): void {
+		this.note = value;
+	}
+
 	/** Sends the filled-in form back to the agent as an ordinary message. */
-	async answer(questions: ChatQuestion[], answers: QuestionAnswers = this.answers, options: SendOptions = {}): Promise<boolean> {
+	async answer(questions: ChatQuestion[], answers: QuestionAnswers = this.answers, options: SendOptions = {}, note: string = this.note): Promise<boolean> {
 		if (this.answering) return false;
 		if (!this.mine) {
-			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "answer", choice: options, text: formatAnswers(questions, answers) };
+			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "answer", choice: options, text: formatAnswers(questions, answers, note) };
 			return false;
 		}
 		const asked = this.openQuestions?.id ?? null;
 		this.answering = true;
 		this.answeredFor = asked;
 		try {
-			const ok = await this.send(formatAnswers(questions, answers), options);
+			const ok = await this.send(formatAnswers(questions, answers, note), options);
 			if (!ok) this.answeredFor = null;
 			// The user message may have arrived before the request returned.
 			else if (this.openQuestions?.id !== asked) {
 				this.answeredFor = null;
 				this.answers = {};
+				this.note = "";
 			}
 			return ok;
 		} finally {
@@ -568,7 +596,10 @@ export class ChatController {
 			if (ask.kind === "draft") {
 				this.draft = "";
 				this.attachments = [];
-			} else this.answers = {};
+			} else {
+				this.answers = {};
+				this.note = "";
+			}
 			this.host.forked?.(chat);
 			return true;
 		} catch (err) {
@@ -588,8 +619,9 @@ export class ChatController {
 
 /**
  * Everyone's chats in the workspace, or in one container: the tabs above the
- * chat. One is this person's own ("You"); the others are read, and writing
- * into one starts a chat of their own. Kept live by the workspace channel.
+ * chat. This person can have several of their own, each a conversation the
+ * agent keeps apart; the others' are read, and writing into one starts a chat
+ * of their own. Kept live by the workspace channel.
  */
 export class ChatTabs {
 	chats = $state.raw<ChatSummaryDto[]>([]);
@@ -599,6 +631,8 @@ export class ChatTabs {
 	mineId = $state<string | null>(null);
 	loaded = $state(false);
 	error = $state<string | null>(null);
+	/** A chat is being started, closed or cleared. */
+	working = $state(false);
 	#load: Promise<boolean> | null = null;
 	#disposed = false;
 
@@ -609,10 +643,10 @@ export class ChatTabs {
 		readonly containerId: string | null,
 	) {}
 
-	/** Own chats first (newest first), then everyone else's by who was active last. */
+	/** Own chats first (in the order they were started, so a new tab opens at their end), then everyone else's by who was active last. */
 	get ordered(): ChatSummaryDto[] {
 		const me = this.host.user().id;
-		const mine = this.chats.filter((chat) => chat.owner?.id === me).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+		const mine = this.chats.filter((chat) => chat.owner?.id === me).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 		const others = this.chats.filter((chat) => chat.owner?.id !== me).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
 		return [...mine, ...others];
 	}
@@ -666,11 +700,89 @@ export class ChatTabs {
 	}
 
 	/** A chat of this person's own was started from another: it joins the tabs and is shown. */
-	add(chat: ChatDto): void {
+	add(chat: ChatDto, show = true): void {
 		this.registry.controller(chat.id, this.containerId).adopt(chat);
-		this.#upsert(summaryOf(chat));
+		// The socket may have listed it already, with when it was made.
+		const known = this.chats.find((entry) => entry.id === chat.id);
+		this.#upsert({ ...summaryOf(chat), ...(known ? { createdAt: known.createdAt } : {}) });
 		this.mineId = chat.id;
-		this.selectedId = chat.id;
+		if (show) this.selectedId = chat.id;
+	}
+
+	/** "New chat": another conversation of this person's own, in a new tab. The agent there knows nothing of the others. */
+	async create(): Promise<boolean> {
+		if (this.working) return false;
+		this.working = true;
+		try {
+			const ws = this.host.workspaceId();
+			this.add(await unwrap(api.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: this.containerId ? { container: this.containerId } : {} } })));
+			return true;
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.working = false;
+		}
+	}
+
+	/** Closes one of this person's own chats: its tab goes away. With none left, an empty one takes its place. */
+	async close(chatId: string): Promise<boolean> {
+		if (this.working) return false;
+		this.working = true;
+		try {
+			await unwrap(api.DELETE("/v1/chats/{id}", { params: { path: { id: chatId } } }));
+			this.#remove(chatId);
+			return true;
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.working = false;
+		}
+	}
+
+	/** Clears a conversation: an empty chat takes its tab, and the agent starts fresh there. */
+	async clear(chatId: string): Promise<boolean> {
+		if (this.working) return false;
+		this.working = true;
+		// Asked now: the socket may take the old tab away before the request returns.
+		const shown = this.selectedId === chatId;
+		try {
+			const fresh = await unwrap(api.POST("/v1/chats/{id}/clear", { params: { path: { id: chatId } } }));
+			this.add(fresh, shown);
+			this.#remove(chatId);
+			return true;
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.working = false;
+		}
+	}
+
+	/** A chat was closed (here or by its owner elsewhere): its tab goes, and the one beside it is shown. */
+	#remove(chatId: string): void {
+		const order = this.ordered;
+		const at = order.findIndex((chat) => chat.id === chatId);
+		if (at < 0) return;
+		const me = this.host.user().id;
+		this.chats = this.chats.filter((chat) => chat.id !== chatId);
+		this.registry.forget(chatId);
+		const own = this.chats.filter((chat) => chat.owner?.id === me).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+		if (this.mineId === chatId) this.mineId = own[0]?.id ?? null;
+		if (this.selectedId === chatId) {
+			// The tab beside it, staying among this person's own when it was one of theirs.
+			const mine = order[at]!.owner?.id === me;
+			const beside = [order[at + 1], order[at - 1]].find((chat) => chat && (!mine || chat.owner?.id === me));
+			this.selectedId = beside?.id ?? this.mineId ?? (mine ? null : this.#preferred());
+		}
+		// Everyone has a chat of their own to write in: the server makes the next one, and it is shown where the closed one was.
+		if (!this.mineId) {
+			const shown = this.selectedId === null;
+			void this.load().then(() => {
+				if (shown && this.mineId) this.selectedId = this.mineId;
+			});
+		}
 	}
 
 	#upsert(summary: ChatSummaryDto): void {
@@ -693,10 +805,17 @@ export class ChatTabs {
 			const summary = payload as ChatSummaryDto;
 			if ((summary.containerId ?? null) !== this.containerId) return;
 			// An empty chat of someone else's is not a tab until they write in it.
-			if (summary.owner?.id === this.host.user().id || summary.messages > 0) this.#upsert(summary);
+			const mine = summary.owner?.id === this.host.user().id;
+			if (mine || summary.messages > 0) this.#upsert(summary);
+			// Started in another window: it is the one this person's next work goes to here too.
+			if (mine) this.mineId = this.chats.filter((chat) => chat.owner?.id === summary.owner?.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id ?? summary.id;
 			return;
 		}
 		if (!p.chatId) return;
+		if (name === "chat.closed") {
+			this.#remove(p.chatId);
+			return;
+		}
 		if (name === "chat.status" && p.status) {
 			if (!this.#patch(p.chatId, { status: p.status }) && (p.containerId ?? null) === this.containerId && p.status === "running") void this.load();
 			// This person's own agent started (they pressed Work, or created the project): show it.
@@ -708,7 +827,7 @@ export class ChatTabs {
 			const message = payload as ChatMessageDto;
 			const known = this.chats.find((chat) => chat.id === message.chatId);
 			// A chat that is not a tab yet becomes one when its turn starts (`chat.status` says where it is).
-			if (known) this.#patch(message.chatId, { messages: Math.max(known.messages, message.seq), lastActivityAt: message.createdAt });
+			if (known) this.#patch(message.chatId, { messages: Math.max(known.messages, message.seq), lastActivityAt: message.createdAt, title: known.title ?? (message.role === "user" ? chatTitle(message.text) : null) });
 		}
 	}
 
@@ -727,12 +846,14 @@ export class ChatTabs {
 
 function summaryOf(chat: ChatDto): ChatSummaryDto {
 	const last = chat.messages[chat.messages.length - 1];
+	const first = chat.hasMore ? undefined : chat.messages.find((message) => message.role === "user");
 	return {
 		id: chat.id,
 		workspaceId: chat.workspaceId,
 		containerId: chat.containerId,
 		owner: chat.owner,
 		forkedFrom: chat.forkedFrom,
+		title: first ? chatTitle(first.text) : null,
 		status: chat.status,
 		messages: last?.seq ?? 0,
 		lastActivityAt: last?.createdAt ?? new Date().toISOString(),
@@ -779,6 +900,12 @@ export class ChatRegistry {
 		}
 		this.#listen();
 		return chat;
+	}
+
+	/** A chat was closed: nothing shows it any more. */
+	forget(chatId: string): void {
+		this.#chats.get(chatId)?.dispose();
+		this.#chats.delete(chatId);
 	}
 
 	#listen(): void {

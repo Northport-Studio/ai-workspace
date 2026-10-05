@@ -1,13 +1,13 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isValidContainerSlug, RequestError } from "@yard/shared";
 import { BlockPath } from "@yard/shared/canvas";
-import { CommitBody, DiscardBody, FileContent, FileList, FsQuery, GitCommitDto, GitDiff, GitFileChangeDto, GitStatusDto, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, RemovePathsBody, TransferBody, TransferResult, WriteFileBody, WriteFileResult } from "@yard/shared/contract";
+import { CommitBody, DiscardBody, FileContent, FileList, FsQuery, GitAbortResult, GitCommitDto, GitConflicts, GitDiff, GitFileChangeDto, GitPullResult, GitStatusDto, GitUpdateResult, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, RemovePathsBody, TransferBody, TransferResult, WriteFileBody, WriteFileResult } from "@yard/shared/contract";
 import type { RootRef } from "@yard/shared/protocol";
 import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { container, containerRepo, repo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { findPull, mergePull, openPull } from "../lib/github/pulls.ts";
+import { findPull, mergePull, openPull, pullMergeable } from "../lib/github/pulls.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireLive, requireWorkspace, type Need } from "../lib/workspace-scope.ts";
 
@@ -29,6 +29,11 @@ const diff = createRoute({ method: "get", path: "/workspaces/{ws}/git/diff", tag
 const commit = createRoute({ method: "post", path: "/workspaces/{ws}/git/commit", tags, summary: "Commit everything, as the caller", request: { params: WsParam, query: FsQuery, body: jsonBody(CommitBody) }, responses: { 200: jsonRes(z.object({ sha: z.string().nullable() })), ...errorResponses } });
 const discard = createRoute({ method: "post", path: "/workspaces/{ws}/git/discard", tags, summary: "Discard uncommitted changes", request: { params: WsParam, query: FsQuery, body: jsonBody(DiscardBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const push = createRoute({ method: "post", path: "/workspaces/{ws}/git/push", tags, summary: "Push the branch with the caller's GitHub token", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(z.object({ branch: z.string() })), ...errorResponses } });
+const fetchRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/fetch", tags, summary: "Fetch origin for a worktree: its counts against the base are current afterwards", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitStatusDto), ...errorResponses } });
+const pullRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/pull", tags, summary: "Fetch, then fast-forward the branch to its upstream (a diverged branch is refused, unchanged)", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitPullResult), ...errorResponses } });
+const updateRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/update", tags, summary: "Merge the base branch into the worktree's branch, as the caller (aborted on a conflict)", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitUpdateResult), ...errorResponses } });
+const abortRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/abort", tags, summary: "Abort the merge or rebase left half done in a worktree", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitAbortResult), ...errorResponses } });
+const conflictsRoute = createRoute({ method: "get", path: "/workspaces/{ws}/git/conflicts", tags, summary: "What merging the base into the worktree's branch would conflict on (nothing is changed)", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitConflicts), ...errorResponses } });
 const getPr = createRoute({ method: "get", path: "/workspaces/{ws}/git/pr", tags, summary: "The pull request for this branch, if any", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(PullRequestState), ...errorResponses } });
 const openPr = createRoute({ method: "post", path: "/workspaces/{ws}/git/pr", tags, summary: "Open a pull request as the caller", request: { params: WsParam, query: FsQuery, body: jsonBody(OpenPrBody) }, responses: { 200: jsonRes(PullRequest), ...errorResponses } });
 const mergePr = createRoute({ method: "post", path: "/workspaces/{ws}/git/pr/merge", tags, summary: "Merge the pull request as the caller", request: { params: WsParam, query: FsQuery, body: jsonBody(MergePrBody) }, responses: { 200: jsonRes(PullRequest), ...errorResponses } });
@@ -46,11 +51,13 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	const { links, githubUsers, repos, env } = deps;
 
 	// Every handler: workspace access first, then the runner must be online.
-	async function open(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need) {
+	async function open(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need, readOnlyOk = false) {
 		const scope = await requireWorkspace(c, ws, need);
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		// Reference clones are read-only for everyone: changes are made in a container's worktree.
 		if (need !== "view" && query.scope === "repo") throw new RequestError(403, "read_only", "Reference clones are read-only. Make changes in a project.");
+		// A repository marked read-only in the workspace: not even a worktree made before it was marked is changed.
+		if (need !== "view" && !readOnlyOk && query.scope === "worktree" && query.repo) await repos.refuseReadOnly(scope.workspace.id, { slug: query.repo });
 		return { scope, runnerId, root: rootOf(scope.workspace.id, query) };
 	}
 
@@ -133,8 +140,10 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(status, async (c) => {
 		const query = c.req.valid("query");
-		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
-		return c.json(await links.call(runnerId, "git.status", { root }), 200);
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		// A worktree is counted against the base its project started from.
+		const base = query.scope === "worktree" ? await baseOf(scope.workspace.id, query) : null;
+		return c.json({ ...(await links.call(runnerId, "git.status", { root, ...(base ? { base } : {}) })), base }, 200);
 	});
 
 	v1.openapi(commits, async (c) => {
@@ -170,18 +179,78 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ ok: true as const }, 200);
 	});
 
+	/** What a project's worktree is merged with and counted against (`origin/main`); null when the project has no such checkout. */
+	async function baseOf(workspaceId: string, query: z.infer<typeof FsQuery>): Promise<string | null> {
+		if (!query.container || !query.repo) return null;
+		const [row] = await deps.db
+			.select({ base: containerRepo.base })
+			.from(containerRepo)
+			.innerJoin(repo, eq(repo.id, containerRepo.repoId))
+			.innerJoin(container, eq(container.id, containerRepo.containerId))
+			.where(and(eq(container.workspaceId, workspaceId), eq(container.slug, query.container), eq(repo.slug, query.repo)));
+		return row?.base ?? null;
+	}
+
 	/** A worktree, the repo it belongs to, and the caller's GitHub identity: what push and PR actions need. */
-	async function worktree(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need) {
+	async function worktree(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need, readOnlyOk = false) {
 		if (query.scope !== "worktree") throw new RequestError(400, "invalid_request", "This action applies to a project worktree.");
-		const opened = await open(c, ws, query, need);
+		const opened = await open(c, ws, query, need, readOnlyOk);
 		const repoRow = await repos.mounted(opened.scope.workspace.id, query.repo!);
 		return { ...opened, repoRow };
 	}
 
 	v1.openapi(push, async (c) => {
-		const { scope, runnerId, root } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
+		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
 		const actor = await githubUsers.actor(scope.auth.user);
-		return c.json(await links.call(runnerId, "git.push", { root, auth: { token: actor.token } }, { timeoutMs: 10 * 60_000 }), 200);
+		const pushed = await links.call(runnerId, "git.push", { root, auth: { token: actor.token } }, { timeoutMs: 10 * 60_000 });
+		// The project's chats say who pushed.
+		await deps.containers.afterWorktreePush(scope.workspace.id, root.container!, repoRow.id, scope.auth.user.name).catch(() => {});
+		return c.json(pushed, 200);
+	});
+
+	/**
+	 * A token to read the remote with: the caller's own GitHub connection, else the installation's. None at all is
+	 * not an error here: a public repository (and a test remote) is fetched without one.
+	 */
+	const readAuth = async (userId: string, orgId: string, fullName: string) => {
+		const token = (await githubUsers.token(userId).catch(() => null)) ?? (await repos.readToken(orgId, userId, fullName).catch(() => null));
+		return token ? { auth: { token } } : {};
+	};
+
+	/** The worktree with its base, for the actions that move it. */
+	async function movable(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need, readOnlyOk = false) {
+		const opened = await worktree(c, ws, query, need, readOnlyOk);
+		const base = await baseOf(opened.scope.workspace.id, query);
+		if (!base) throw new RequestError(404, "worktree_not_found", "This project has no such worktree.");
+		return { ...opened, base, auth: await readAuth(opened.scope.auth.user.id, opened.scope.workspace.orgId, opened.repoRow.fullName) };
+	}
+
+	v1.openapi(fetchRoute, async (c) => {
+		// Fetching only refreshes `origin/*`: allowed for a read-only repository too.
+		const { runnerId, root, base, auth } = await movable(c, c.req.valid("param").ws, c.req.valid("query"), "edit", true);
+		await links.call(runnerId, "git.fetch", { root, ...auth }, { timeoutMs: 10 * 60_000 });
+		return c.json({ ...(await links.call(runnerId, "git.status", { root, base })), base }, 200);
+	});
+
+	v1.openapi(pullRoute, async (c) => {
+		const { runnerId, root, auth } = await movable(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
+		return c.json(await links.call(runnerId, "git.pull", { root, ...auth }, { timeoutMs: 10 * 60_000 }), 200);
+	});
+
+	v1.openapi(updateRoute, async (c) => {
+		const { scope, runnerId, root, base, auth } = await movable(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
+		const author = await githubUsers.author(scope.auth.user);
+		return c.json({ ...(await links.call(runnerId, "git.updateFromBase", { root, base, author, ...auth }, { timeoutMs: 15 * 60_000 })), base }, 200);
+	});
+
+	v1.openapi(abortRoute, async (c) => {
+		const { runnerId, root } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
+		return c.json(await links.call(runnerId, "git.abort", { root }, { timeoutMs: 60_000 }), 200);
+	});
+
+	v1.openapi(conflictsRoute, async (c) => {
+		const { runnerId, root, base } = await movable(c, c.req.valid("param").ws, c.req.valid("query"), "view");
+		return c.json({ ...(await links.call(runnerId, "git.conflictPreview", { root, base }, { timeoutMs: 60_000 })), base }, 200);
 	});
 
 	v1.openapi(getPr, async (c) => {
@@ -191,9 +260,11 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		// Without a GitHub connection the PR cannot be looked up; the branch state is still useful.
 		// Pushed means the branch has its own counterpart on the remote, not merely some upstream.
 		const pushed = !!st.branch && st.upstream === `origin/${st.branch}`;
-		if (!token || !st.branch) return c.json({ pr: null, pushed }, 200);
+		if (!token || !st.branch) return c.json({ pr: null, pushed, mergeable: null }, 200);
 		const found = await findPull(env, token, repoRow.fullName, st.branch).catch(() => null);
-		return c.json({ pr: found, pushed }, 200);
+		const mergeable = found?.state === "open" ? await pullMergeable(env, token, repoRow.fullName, found.number, 0).catch(() => "unknown" as const) : null;
+		if (found && mergeable) await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, mergeable }).catch(() => {});
+		return c.json({ pr: found, pushed, mergeable }, 200);
 	});
 
 	v1.openapi(openPr, async (c) => {
@@ -203,7 +274,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		if (!st.branch) throw new RequestError(409, "detached_head", "This worktree is not on a branch.");
 		const body = c.req.valid("json");
 		const pr = await openPull(env, actor.token, { fullName: repoRow.fullName, branch: st.branch, base: repoRow.defaultBranch, title: body.title, body: body.body });
-		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, pr);
+		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, pr, { name: scope.auth.user.name, onGitHub: false });
 		return c.json(pr, 200);
 	});
 
@@ -213,8 +284,15 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const st = await links.call(runnerId, "git.status", { root });
 		const found = st.branch ? await findPull(env, actor.token, repoRow.fullName, st.branch) : null;
 		if (!found || found.state !== "open") throw new RequestError(404, "pr_not_found", "There is no open pull request for this branch.");
+		// Asked before, so a conflict is said in Yard's words with the way out, not as GitHub's refusal.
+		const mergeable = await pullMergeable(env, actor.token, repoRow.fullName, found.number);
+		if (mergeable !== "mergeable") {
+			await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, mergeable }).catch(() => {});
+			if (mergeable === "conflicting") throw new RequestError(409, "pr_conflicts", `${repoRow.slug} #${found.number} conflicts with ${repoRow.defaultBranch}. Nothing was merged. Resolve the conflicts and push, then merge.`);
+			throw new RequestError(409, "pr_checking", `GitHub is still checking whether ${repoRow.slug} #${found.number} can be merged. Try again in a moment.`);
+		}
 		await mergePull(env, actor.token, repoRow.fullName, found.number, c.req.valid("json").method);
-		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, state: "merged" });
+		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, state: "merged" }, { name: scope.auth.user.name, onGitHub: false });
 		return c.json({ ...found, state: "merged" as const }, 200);
 	});
 }

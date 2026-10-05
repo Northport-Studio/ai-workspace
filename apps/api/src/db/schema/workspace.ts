@@ -2,6 +2,7 @@ import { boolean, index, integer, pgTable, primaryKey, real, text, unique } from
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
+import { hoster } from "./hoster.ts";
 import { runner } from "./runner.ts";
 
 export const workspace = pgTable(
@@ -26,11 +27,23 @@ export const workspace = pgTable(
 		defaultEffort: text("default_effort"),
 		useGpu: boolean("use_gpu").notNull().default(false),
 		deleteWorktreesWhenDone: boolean("delete_worktrees_when_done").notNull().default(true),
+		/** Automations (`lib/containers.ts` → `automate`): what Yard does by itself when a project's agent finishes a turn. */
+		autoApproveSpec: boolean("auto_approve_spec").notNull().default(false),
+		autoPush: boolean("auto_push").notNull().default(false),
+		autoOpenPr: boolean("auto_open_pr").notNull().default(false),
 		/** What each of this workspace's containers may use at most. Null: no limit. */
 		limitCpus: real("limit_cpus"),
 		limitMemoryMb: integer("limit_memory_mb"),
 		/** Every canvas commit is pushed here (an https git remote). */
 		historyRemote: text("history_remote"),
+		/** The hoster this workspace's apps run on; null: the org's, else an official one (docs/hoster.md). */
+		appsHosterId: text("apps_hoster_id").references(() => hoster.id, { onDelete: "set null" }),
+		/** A small picture for the workspace (`data:image/…;base64,…`, at most 128 KB); null shows its initials. */
+		logo: text("logo"),
+		/** Where the logo came from: a repository's owner on GitHub, an upload, or a file of the workspace. */
+		logoSource: text("logo_source", { enum: ["github", "upload", "file"] }),
+		/** The repository (`owner/name`) or workspace path it came from. */
+		logoRef: text("logo_ref"),
 		/** Reported by the runner, for workspace cards. */
 		blockCount: integer("block_count").notNull().default(0),
 		head: text("head"),
@@ -56,4 +69,42 @@ export const workspaceMember = pgTable(
 		createdAt: createdAt(),
 	},
 	(t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
+);
+
+/**
+ * A sheet of a workspace canvas other than the first (the first is the workspace canvas itself and has no row). Its
+ * blocks are a document of their own, `sheet:<workspaceId>:<id>`, kept on the runner under `~/sheets/<id>/`.
+ * `restricted`: only workspace owners and the people in `canvas_sheet_member` may open it.
+ */
+export const canvasSheet = pgTable(
+	"canvas_sheet",
+	{
+		id: id("sht"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		name: text("name").notNull(),
+		/** Order of the tabs, after the first sheet. */
+		position: integer("position").notNull().default(0),
+		access: text("access", { enum: ["workspace", "restricted"] }).notNull().default("workspace"),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [index("canvas_sheet_workspace_idx").on(t.workspaceId, t.position)],
+);
+
+/** Who may open a restricted sheet, and whether they may change it there. */
+export const canvasSheetMember = pgTable(
+	"canvas_sheet_member",
+	{
+		sheetId: text("sheet_id")
+			.notNull()
+			.references(() => canvasSheet.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		role: text("role", { enum: ["editor", "viewer"] }).notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [primaryKey({ columns: [t.sheetId, t.userId] })],
 );

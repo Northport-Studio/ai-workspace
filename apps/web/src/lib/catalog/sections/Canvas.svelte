@@ -22,6 +22,7 @@
 		HighlightCard,
 		HighlightComposer,
 		ImageBlock,
+		JsonTree,
 		LinkBlock,
 		LinkedCard,
 		LocalEditsBar,
@@ -38,6 +39,7 @@
 		SelectionBar,
 		SetupBlock,
 		UploadDropzone,
+		ViewSwitch,
 		WebFrame,
 		ZoomControl,
 		sourceEdgePath,
@@ -51,6 +53,7 @@
 		type CodeLinesRange,
 		type ContextBoxItem,
 		type FilePreviewText,
+		type FileView,
 		type HighlightKind,
 		type LinkedBlock,
 		type NotePreviewLine,
@@ -127,6 +130,24 @@
 		text: "",
 		lines: ['<span class="hljs-tag">&lt;<span class="hljs-name">button</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;bulk&quot;</span>&gt;</span>Delete 12<span class="hljs-tag">&lt;/<span class="hljs-name">button</span>&gt;</span>'],
 	};
+	// A repository file with a rendered view: the app hands over the Markdown as HTML and the JSON parsed.
+	const packageJson = {
+		name: "@northport/atlas",
+		version: "2.5.0",
+		private: true,
+		scripts: { dev: "vite dev", build: "vite build", test: "vitest run" },
+		dependencies: { svelte: "^5.0.0", zod: "^4.0.0" },
+		workspaces: ["apps/*", "packages/*"],
+		engines: { node: ">=22" },
+	};
+	const packageJsonHtml = JSON.stringify(packageJson, null, 2)
+		.split("\n")
+		.map((line) => line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"([^"]+)":/, '<span class="hljs-attr">&quot;$1&quot;</span>:'))
+		.join("\n");
+	const readmeRaw = ["# Asset library brief", "", "Teams with big libraries delete assets **one at a time**.", "", "- Select a batch", "- Move, tag or delete it"];
+	let readmeView = $state<FileView>("preview");
+	let jsonView = $state<FileView>("preview");
+	let switchView = $state<FileView>("preview");
 	const textPreview: FilePreviewText = { status: "ready", truncated: false, text: "Interview 4, Hannah\n- deletes 40 assets every Friday\n- wants an undo, not a confirm" };
 	const sketch =
 		"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='120'%3E%3Crect width='230' height='120' fill='%23fbfaf8'/%3E%3Crect x='16' y='18' width='90' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='16' y='42' width='198' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='84' width='64' height='20' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E";
@@ -583,7 +604,7 @@
 	<div class="w-[230px] self-start"><FileAttachmentBlock name="northport-asset-library-research-interviews-round-2.docx" size="412 KB" type="DOCX" /></div>
 </Demo>
 
-<Demo name="RepoBlock" note="made taller with the branch as a dropdown; cloning (still moves by its button); error with when it happened; the list open; checking a branch out; dropdown disabled (read-only, runner offline); a long branch name; branch as plain text (a project's canvas); fetching again; the runner offline" surface="canvas">
+<Demo name="RepoBlock" note="made taller with the branch as a dropdown; a reference repository marked read-only in the workspace; cloning (still moves by its button); error with when it happened; the list open; checking a branch out; dropdown disabled (read-only, runner offline); a long branch name; branch as plain text (a project's canvas); fetching again; the runner offline" surface="canvas">
 	<div class="h-[300px] w-[280px] self-start">
 		<RepoBlock
 			name="northport/atlas"
@@ -604,6 +625,7 @@
 			onexplore={() => (lastAction = "explore atlas")}
 		/>
 	</div>
+	<div class="w-[280px] self-start"><RepoBlock name="northport/brand-reference" branch="main" highlights={0} worktrees={0} locked onexplore={() => {}} /></div>
 	<div class="h-[200px] w-[240px] self-start"><RepoBlock name="northport/docs" branch="main" highlights={0} worktrees={0} syncing rows={[]} rowsNote="The files show once the clone is done." onexplore={() => {}} /></div>
 	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} onbranch={() => {}} branchOpen onexplore={() => (lastAction = "explore atlas")} /></div>
 	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} onbranch={() => {}} switching="release/2.5" onexplore={() => {}} /></div>
@@ -654,12 +676,34 @@
 	<div class="w-[200px] overflow-hidden"><CanvasOfflinePill class="max-w-full" /></div>
 </Demo>
 
-<Demo name="FileBlock" note="plain lines, highlighted html with a line range, long path, filling a resized block (scrolls)" surface="canvas">
+<Demo name="FileBlock" note="plain lines, highlighted html with a line range, long path, filling a resized block (scrolls); Markdown and JSON open rendered, with View and Raw tabs in the top right" surface="canvas">
 	<div class="h-[130px] w-[230px] self-start"><FileBlock path="users/BulkActionBar.tsx" repo="northport/atlas" html={bulkBarHtml.join("\n")} range=":1–6" /></div>
 	<div class="w-[290px] self-start"><FileBlock path="apps/web/src/users/BulkActionBar.tsx" repo="northport/atlas" lines={bulkBar.slice(0, 4)} /></div>
 	<div class="w-[290px] self-start"><FileBlock path="users/BulkActionBar.tsx" repo="northport/atlas" html={bulkBarHtml.slice(0, 4).join("\n")} range=":1–4" /></div>
 	<div class="w-[290px] self-start">
 		<FileBlock path="packages/design-system/src/components/forms/Checkbox.tsx" repo="northport/design-system" lines={["export const Checkbox = ({ checked, indeterminate }) =>", '  <input type="checkbox" … />']} range=":12–18" />
+	</div>
+	<div class="w-[300px] self-start">
+		<FileBlock path="docs/brief.md" repo="northport/atlas" lines={readmeRaw} preview={{ kind: "markdown", html: mdPreview.html ?? "" }} view={readmeView} onview={(v) => (readmeView = v)} />
+	</div>
+	<div class="w-[300px] self-start">
+		<FileBlock path="package.json" repo="northport/atlas" html={packageJsonHtml} preview={{ kind: "json", value: packageJson }} view={jsonView} onview={(v) => (jsonView = v)} />
+	</div>
+	<div class="h-[300px] w-[300px] self-start">
+		<FileBlock path="package.json" repo="northport/atlas" html={packageJsonHtml} preview={{ kind: "json", value: packageJson }} view={jsonView} onview={(v) => (jsonView = v)} fill />
+	</div>
+</Demo>
+
+<Demo name="ViewSwitch" note="the tabs in the top right of a file that has a rendered view; arrow keys switch">
+	<ViewSwitch view={switchView} onchange={(v) => (switchView = v)} />
+	<ViewSwitch view="raw" onchange={() => {}} />
+</Demo>
+
+<Demo name="JsonTree" note="a JSON document as a tree: fold a node, filter keys and values, Expand all, Collapse all; two levels open; a long array is paged" surface="canvas">
+	<div class="flex h-[260px] w-[300px] self-start overflow-hidden rounded-[12px] border border-line-soft bg-surface"><JsonTree value={packageJson} class="flex-1" /></div>
+	<div class="flex h-[260px] w-[300px] self-start overflow-hidden rounded-[12px] border border-line-soft bg-surface"><JsonTree value={packageJson} depth={2} class="flex-1" /></div>
+	<div class="flex h-[260px] w-[300px] self-start overflow-hidden rounded-[12px] border border-line-soft bg-surface">
+		<JsonTree value={{ assets: Array.from({ length: 240 }, (_, i) => ({ id: i + 1, name: `asset-${i + 1}.png`, archived: i % 7 === 0, folder: null })) }} depth={2} class="flex-1" />
 	</div>
 </Demo>
 
@@ -693,14 +737,15 @@
 	</div>
 </Demo>
 
-<Demo name="ContainerBox" note="a project as a card with what the workspace linked into it (the marketing scene shows one; it is not a canvas block: projects are listed in the sidebar): creating, draft, working (selected), needs input, done, nothing linked" surface="canvas">
+<Demo name="ContainerBox" note="a project as a card with what the workspace linked into it (the marketing scene shows one; it is not a canvas block: projects are listed in the sidebar): creating, draft, working (selected), needs input, stopped with an error, stopped short, setup failed, done, nothing linked" surface="canvas">
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Bulk select in the asset library" status="creating" agentText="agent writing spec" additions={0} deletions={0} worktrees={1} linked={[{ id: "n1", kind: "note", title: "Bulk select in the asset library" }]} specLine="Writing spec.md…" selected={false} />
+		<ContainerBox title="Bulk select in the asset library" status="creating" agentState="running" agentText="agent writing spec" additions={0} deletions={0} worktrees={1} linked={[{ id: "n1", kind: "note", title: "Bulk select in the asset library" }]} specLine="Writing spec.md…" selected={false} />
 	</div>
 	<div class="h-[230px] w-[440px]">
 		<ContainerBox
 			title="Bulk select in the asset library"
 			status="draft"
+			agentState="idle"
 			additions={0}
 			deletions={0}
 			worktrees={2}
@@ -717,6 +762,7 @@
 		<ContainerBox
 			title="Bulk select in the asset library"
 			status="ready"
+			agentState="running"
 			agentText="agent · Selection state + shift-range"
 			additions={52}
 			deletions={7}
@@ -730,13 +776,22 @@
 		/>
 	</div>
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Asset folders with nested permissions and an audit trail" status="ready" needsInput agentText="agent · waiting for an answer" additions={18} deletions={2} worktrees={1} {linked} specLine="spec.md · 1/4 criteria" selected={false} />
+		<ContainerBox title="Asset folders with nested permissions and an audit trail" status="ready" agentState="awaiting_input" agentText="agent · waiting for an answer" additions={18} deletions={2} worktrees={1} {linked} specLine="spec.md · 1/4 criteria" selected={false} />
 	</div>
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Billing banner copy" status="done" additions={24} deletions={9} worktrees={1} {linked} specLine="spec.md · 3/3 criteria" selected={false} />
+		<ContainerBox title="Search index rebuild" status="ready" agentState="error" additions={31} deletions={4} worktrees={1} {linked} specLine="spec.md · 1/5 criteria" selected={false} />
+	</div>
+	<div class="h-[230px] w-[440px]">
+		<ContainerBox title="Thumbnail cache" status="ready" agentState="idle" additions={12} deletions={3} worktrees={1} {linked} specLine="spec.md · 2/6 criteria" selected={false} />
+	</div>
+	<div class="h-[230px] w-[440px]">
+		<ContainerBox title="Fix the footer links" status="creating" direct agentState="error" additions={0} deletions={0} worktrees={1} linked={[]} specLine="no spec" selected={false} />
+	</div>
+	<div class="h-[230px] w-[440px]">
+		<ContainerBox title="Billing banner copy" status="done" agentState="idle" additions={24} deletions={9} worktrees={1} {linked} specLine="spec.md · 3/3 criteria" selected={false} />
 	</div>
 	<div class="h-[200px] w-[440px]">
-		<ContainerBox title="A project that links nothing" status="draft" additions={0} deletions={0} worktrees={1} linked={[]} specLine="spec.md · 0/2 criteria" selected={false} />
+		<ContainerBox title="A project that links nothing" status="draft" agentState="idle" additions={0} deletions={0} worktrees={1} linked={[]} specLine="spec.md · 0/2 criteria" selected={false} />
 	</div>
 </Demo>
 

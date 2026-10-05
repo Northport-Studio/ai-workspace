@@ -347,6 +347,9 @@ describe("the connection", () => {
 				expect(await status.getAttribute("data-lagging")).toBeNull();
 				await card.getByRole("tab", { name: "Runner" }).click();
 				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Runner\s+online\s+Canvas and files\s+editable/);
+				// The runner's machine says how busy it is with its next pong to the API.
+				await page.waitForSelector("[data-health-host] [data-meter='RAM']", { timeout: 20_000 });
+				expect(await card.locator("[data-health-host]").innerText()).toMatch(/RAM\s+[\d.]+ of [\d.]+ GB/);
 				await card.getByRole("tab", { name: "Storage" }).click();
 				expect(await card.locator("[data-health-tab='storage']").innerText()).toMatch(/Storage\s+(persisted|not synced yet)\s+Last sync/);
 				await card.getByRole("tab", { name: "Connection" }).click();

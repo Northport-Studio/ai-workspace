@@ -1,3 +1,4 @@
+import { HostStats } from "../protocol/link.ts";
 import { ClientMessage, decodeBinaryFrame, encodeBinaryFrame, ServerMessage, type ServerEventName } from "../protocol/ws.ts";
 
 export type HubStatus = "connecting" | "open" | "closed";
@@ -14,6 +15,8 @@ export interface RunnerHealth {
 	rttMs: number | null;
 	/** How long ago the runner last said anything to the API, in ms. */
 	quietMs: number;
+	/** How busy the runner's machine is; null when it does not say (an older runner or API). */
+	host: HostStats | null;
 }
 
 /** One answered ping. */
@@ -36,6 +39,8 @@ interface Subscription {
 	ready: Set<() => void>;
 	error: Set<(code: string) => void>;
 	acked: boolean;
+	/** The server turned the subscription down (`sub.error`): it holds nothing for this channel until `sub` is sent again. */
+	failed: boolean;
 }
 
 export interface HubSocketOptions {
@@ -56,9 +61,10 @@ function readRunners(value: unknown): Record<string, RunnerHealth> {
 	const out: Record<string, RunnerHealth> = {};
 	if (!value || typeof value !== "object") return out;
 	for (const [id, entry] of Object.entries(value as Record<string, unknown>)) {
-		const e = entry as { rttMs?: unknown; quietMs?: unknown } | null;
+		const e = entry as { rttMs?: unknown; quietMs?: unknown; host?: unknown } | null;
 		if (!e || typeof e !== "object" || typeof e.quietMs !== "number") continue;
-		out[id] = { rttMs: typeof e.rttMs === "number" ? e.rttMs : null, quietMs: e.quietMs };
+		const host = HostStats.safeParse(e.host);
+		out[id] = { rttMs: typeof e.rttMs === "number" ? e.rttMs : null, quietMs: e.quietMs, host: host.success ? host.data : null };
 	}
 	return out;
 }
@@ -179,6 +185,7 @@ export class HubSocket {
 			this.setStatus("open");
 			for (const [channel, sub] of this.subs) {
 				sub.acked = false;
+				sub.failed = false;
 				this.sendJson({ type: "sub", channel });
 			}
 			this.pingOutSince = 0;
@@ -219,10 +226,16 @@ export class HubSocket {
 				const sub = this.subs.get(message.channel);
 				if (sub) {
 					sub.acked = true;
+					sub.failed = false;
 					for (const ready of sub.ready) ready();
 				}
 			} else if (message.type === "sub.error") {
-				for (const onError of this.subs.get(message.channel)?.error ?? []) onError(message.code);
+				const sub = this.subs.get(message.channel);
+				if (sub) {
+					sub.acked = false;
+					sub.failed = true;
+					for (const onError of sub.error) onError(message.code);
+				}
 			}
 		});
 
@@ -249,8 +262,12 @@ export class HubSocket {
 	private ensureSub(channel: string): Subscription {
 		let sub = this.subs.get(channel);
 		if (!sub) {
-			sub = { handlers: new Set(), binary: new Set(), ready: new Set(), error: new Set(), acked: false };
+			sub = { handlers: new Set(), binary: new Set(), ready: new Set(), error: new Set(), acked: false, failed: false };
 			this.subs.set(channel, sub);
+			this.sendJson({ type: "sub", channel });
+		} else if (sub.failed) {
+			// Turned down before (the runner was away, the document did not load): this is a new try, so ask again.
+			sub.failed = false;
 			this.sendJson({ type: "sub", channel });
 		}
 		return sub;

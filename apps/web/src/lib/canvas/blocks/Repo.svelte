@@ -3,6 +3,7 @@
 	import { untrack } from "svelte";
 	import { BranchPicker, Popover, RepoBlock, type RepoBlockRow } from "@yard/shared/ui";
 	import { repoTrees } from "#lib/code/repo-tree.svelte.ts";
+	import { repoUpdates } from "#lib/code/repo-updates.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
 	import { RepoBranchState } from "../repo-branch.svelte.ts";
@@ -30,6 +31,7 @@
 	const failed = $derived(status.state === "error");
 	// "2m ago" moves on while it is on screen.
 	$effect(() => (status.detail ? clock.use() : undefined));
+	const ready = $derived(mounted?.status === "ready");
 
 	/** Asked once for a repository the loaded list does not have: every answer replaces the list, so asking again each time would never end. */
 	let asked = false;
@@ -47,6 +49,9 @@
 		const timer = setInterval(() => sources.refresh(), CLONE_POLL_MS);
 		return () => clearInterval(timer);
 	});
+
+	// A ready copy is fetched now and then while the block is on screen, so pushes made elsewhere show up.
+	$effect(() => (canvas.host.snapshot || canvas.readOnly || !ready ? undefined : repoUpdates.use(canvas.host.workspaceId, block.repoId)));
 
 	/** On a project's canvas: how that project has the repository checked out, if at all. */
 	const projectNote = $derived.by(() => {
@@ -108,6 +113,7 @@
 	{rows}
 	{rowsNote}
 	note={projectNote}
+	locked={!!mounted?.readOnly}
 	onexplore={() => canvas.openRepo(block.id)}
 />
 

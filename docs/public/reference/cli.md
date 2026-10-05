@@ -25,6 +25,13 @@ This page lists every `yard` command. To install the CLI and sign in, see
 | `yard version` | Print the version. Also `yard --version` and `yard -v`. |
 | `yard update` | Install the newest build from the API this machine is connected to as a runner, and restart the runner's service. |
 | `yard update --check` | Only say whether a newer build exists. |
+| `yard update --force` | Download, verify and install the newest build even when it is the version already running, then restart the service. Use it to repair an install. With `--check` it only reports. |
+
+When the folder `yard` is installed in is not on your `PATH`, `yard update`,
+`yard version` and `yard runner up` end with the line that adds it for your
+shell; see ["yard: command not found"](../install/cli.md#yard-command-not-found).
+A runner started from a source checkout is not updated this way, with or
+without `--force`: update the checkout.
 
 `yard update` needs a runner connected on this machine. On a machine that
 only uses the CLI, [run the install script again](../install/cli.md#updating).
@@ -42,7 +49,7 @@ only uses the CLI, [run the install script again](../install/cli.md#updating).
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | The API to sign in to. Default: `YARD_API_URL`, then the API you last signed in to. |
+| `--api <url>` | The API to sign in to. Default: `YARD_API_URL`, then the API you last signed in to, then `https://api.useyard.app`. |
 | `--scopes <list>` | Comma-separated scopes for the new key: `read`, `write`, `runners`. Default: `read,write`. |
 | `--no-browser` | Print the confirmation address without opening a browser. |
 | `--with-key` | Use a key from standard input or `YARD_API_KEY` instead of the browser. |
@@ -56,7 +63,7 @@ accept:
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | Which Yard to talk to. Default: `YARD_API_URL`, then the API you last signed in to. |
+| `--api <url>` | Which Yard to talk to. Default: `YARD_API_URL`, then the API you last signed in to, then `https://api.useyard.app`. |
 | `--org <slug>` | Which organization to use for this command, instead of the one picked with `yard org use`. |
 
 When you belong to only one organization, it is used without asking.
@@ -105,7 +112,7 @@ without `runner` (`yard up`, `yard start`, …) and under the older name
 | --- | --- |
 | `yard runner up` | Prepare this machine, connect the runner and run it. |
 | `yard runner setup` | Check Docker and build or pull the workspace image. |
-| `yard runner enroll --api <url> --token <token>` | Connect this machine to Yard with a runner token, without starting it. |
+| `yard runner enroll --token <token>` | Connect this machine to Yard with a runner token, without starting it. |
 | `yard runner start` | Run the runner in this terminal, with the saved settings. |
 | `yard runner status` | The saved settings, whether the runner is running and connected, and whether a newer build exists (JSON). |
 | `yard runner doctor` | What this machine offers for hosting workspaces: mode, Docker image, GPU and other capabilities (JSON). |
@@ -118,7 +125,7 @@ when one is already running.
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | The API to connect to. Given together with `--token`. |
+| `--api <url>` | The API to connect to, with `--token`. Default: `https://api.useyard.app`. |
 | `--token <token>` | The runner's token, from **Runners → Register runner**. |
 | `--mode docker` or `--mode direct` | How workspaces run: in a container each (default), or as processes on the machine (discouraged). Saved for later runs. |
 | `--yes` | Skip the confirmation for direct mode. |
@@ -138,7 +145,7 @@ when one is already running.
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | The API to connect to (required). |
+| `--api <url>` | The API to connect to. Default: `https://api.useyard.app`. |
 | `--token <token>` | The runner's token (required). |
 | `--insecure` | Allow a plain `http://` API address. |
 
@@ -197,15 +204,16 @@ and `yard hoster --help` print a summary.
 | `yard hoster up` | Save the hoster's settings and start serving, in this terminal. |
 | `yard hoster start` | Serve with the saved settings, in this terminal. |
 | `yard hoster status` | Show the saved settings (JSON). |
-| `yard hoster doctor` | Check DNS for `yard.<domain>` and `*.<domain>`, the TLS setting, and whether a runner runs on the same machine. |
+| `yard hoster doctor` | Check DNS for `yard.<domain>` and `*.<domain>`, the TLS setting, Docker and the proxy image, and whether a runner runs on the same machine. |
 
 `yard hoster up` flags:
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | The API to connect to (required; https unless it is this machine). |
+| `--api <url>` | The API to connect to (https unless it is this machine). Default: `https://api.useyard.app`. |
 | `--token <token>` | The hoster's token (required). |
 | `--domain <domain>` | The domain previews are served under (required). |
+| `--web <url>` | Where visitors of team apps sign in. Default: the API URL without a leading `api.`. |
 | `--listen <host:port>` | Where to listen. Default: `0.0.0.0:443`. |
 | `--tls off` or `--tls manual` | `off` (default): an https proxy in front serves TLS. `manual`: use `--cert` and `--key`. |
 | `--cert <file>` | Certificate file, with `--tls manual`. |
@@ -213,6 +221,11 @@ and `yard hoster --help` print a summary.
 
 DNS: point `yard.<domain>` at the hoster's machine and `*.<domain>` at
 `yard.<domain>`.
+
+Apps need Docker on the hoster's machine. With Docker, the hoster runs
+Traefik in a container on the `--listen` address and each app in a container
+of its own; without it, the hoster only serves its own pages. See
+[Apps](/docs/features/apps).
 
 ## Inside a Yard box
 
@@ -229,6 +242,15 @@ everything it can do needs edit access to the workspace anyway.
 | `yard project list` | The open projects. |
 | `yard worktree list [--project <name>]` | A project's checkouts: repository, worktree or read-only, branch. |
 | `yard worktree add <repo> [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. Yard's Git view, Git panel and agents see it at once. |
+| `yard worktree fetch [<repo>] [--project <name>]` | Refresh `origin/*` in a project's checkouts (one, or all of them) and print how far each is ahead of and behind its base. Yard fetches with your GitHub connection, so it works without a token in the box. |
+| `yard app list` | The project's apps: state, hosted URLs, and "not on this branch". |
+| `yard app start\|stop\|restart [<repo>/<app>\|--all]` | Start (with what it depends on), stop, or restart one app, or all of them. |
+| `yard app reset [<repo>/<app>\|--all] [--keep-data]` | Remove an app's container, image and logs; its data too, unless `--keep-data`. |
+| `yard app logs <repo>/<app> [--tail 200] [--follow]` | The build and run log. |
+| `yard app db tables\|rows\|query <repo>/<app> …` | A database app's tables, a page of rows (`<table> [--limit] [--offset]`), or a read-only query. |
+| `yard app config show [<repo>]` | The resolved app configs, with the layer each comes from. |
+| `yard app config set <repo> <file.json>` | Save an app for this project only (`{ "name", "spec" }`, or `{ "apps": [...] }`); people promote it. |
+| `yard app ticket <url>` | A short-lived `x-yard-ticket` header that opens one of the project's team apps (`yard-shot` uses it by itself). |
 
 `--project` is only needed in the workspace's own terminal. In a project it is
 always that project. `--json` prints the answer as one line of JSON. A person
@@ -238,7 +260,7 @@ adds new repositories to the workspace in Yard: the box cannot.
 
 | Variable | Used by | What it does |
 | --- | --- | --- |
-| `YARD_API_URL` | sign-in, org, workspace | The API to use when `--api` is not given. |
+| `YARD_API_URL` | sign-in, org, workspace | The API to use when `--api` is not given. Without either: the API you last signed in to, then `https://api.useyard.app`. |
 | `YARD_API_KEY` | sign-in, org, workspace | An API key to use instead of the saved one; also read by `yard login --with-key`. |
 | `YARD_CONFIG_DIR` | sign-in, org, workspace | Where the CLI keeps its settings. |
 | `YARD_CREDENTIAL_STORE` | `yard login` | `file`: keep the key in a file even where there is a keychain. |

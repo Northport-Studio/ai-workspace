@@ -4,6 +4,7 @@
  * messages: `[kind u8][docId length u8][docId utf8][payload]`.
  */
 import { z } from "zod";
+import { HostStats } from "./link.ts";
 
 export const ClientSub = z.object({ type: z.literal("sub"), channel: z.string() });
 export const ClientUnsub = z.object({ type: z.literal("unsub"), channel: z.string() });
@@ -30,6 +31,8 @@ export const ServerEventName = z.enum([
 	"chat.status",
 	"chat.queue",
 	"chat.created",
+	/** Its owner closed or cleared a chat: `{ chatId, containerId }`. */
+	"chat.closed",
 	"presence",
 	"fs.changed",
 	"git.changed",
@@ -45,6 +48,17 @@ export const ServerEventName = z.enum([
 	"conflict.resolved",
 	/** A comment thread was started, answered, edited, resolved or reopened: the `CommentThread` as it is now. */
 	"comment.thread",
+	/**
+	 * A sheet of the workspace canvas was added, renamed, moved, deleted or had its access changed: `{ workspaceId }`.
+	 * Nothing about the sheet itself: each tab reads the list again (`GET …/sheets`), which holds only what that person may see.
+	 */
+	"sheets.changed",
+	/** On a project's channel: an app instance changed state, `{ containerId, repo, name, instance }` (an `AppInstance`, null once reset). */
+	"app.status",
+	/** On a project's channel: new log lines of an app, `{ containerId, repo, name, instanceId, lines }`. */
+	"app.log",
+	/** On a workspace's channel: an app config or env value changed in some layer, `{ workspaceId, containerId }` (containerId null for the workspace layer); reload the apps. */
+	"app.config",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 
@@ -59,12 +73,13 @@ export const ServerSubError = z.object({ type: z.literal("sub.error"), channel: 
 /**
  * `runners`: for each workspace this socket is subscribed to, how its runner
  * is doing as the API sees it — the last ping round trip to it, and how long
- * since it last said anything. Null when the workspace has no runner online.
+ * since it last said anything, and how busy its machine is (`host`, from
+ * runners that report it). Null when the workspace has no runner online.
  */
 export const ServerPong = z.object({
 	type: z.literal("pong"),
 	t: z.number().optional(),
-	runners: z.record(z.string(), z.object({ rttMs: z.number().nullable(), quietMs: z.number() }).nullable()).optional(),
+	runners: z.record(z.string(), z.object({ rttMs: z.number().nullable(), quietMs: z.number(), host: HostStats.nullable().optional() }).nullable()).optional(),
 });
 export const ServerHello = z.object({ type: z.literal("hello"), userId: z.string() });
 

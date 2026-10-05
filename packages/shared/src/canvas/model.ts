@@ -11,7 +11,7 @@
  */
 import { z } from "zod";
 
-export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup"]);
+export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror"]);
 export type BlockType = z.infer<typeof BlockType>;
 
 export const Highlight = z.object({
@@ -127,6 +127,11 @@ export const CodeBlock = z.object({
 	path: BlockPath,
 	from: z.number().int().optional(),
 	to: z.number().int().optional(),
+	/**
+	 * A file with a rendered view (Markdown, JSON) shows that first; "raw" is its text instead. Stored on the block:
+	 * everyone sees the same.
+	 */
+	view: z.enum(["preview", "raw"]).optional().catch(undefined),
 });
 /** A group, as the product calls it. The type keeps its first name. */
 export const ContextBlock = z.object({ ...base, type: z.literal("context"), title: z.string(), /** Old documents: the workspace a group was once copied from. Nothing reads it; a group is only a grouping of blocks. */ source: z.string().optional() });
@@ -151,7 +156,26 @@ export const ChatLogBlock = z.object({ ...base, type: z.literal("chatlog"), cont
  */
 export const SetupBlock = z.object({ ...base, type: z.literal("setup"), kind: z.enum(["repo", "context"]) });
 
-export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock]);
+/** A sheet id: `sht_` and the 26 characters of `newId`. Sheet ids become directory names on the runner (`~/sheets/<id>/`). */
+export const SheetId = z.string().regex(/^sht_[0-9a-z]{26}$/);
+
+/**
+ * A block of another sheet, shown on this one ("Show on sheet…"). It has its own place and size here; what it shows
+ * always comes from `source`, the block on the sheet it belongs to. Editing a mirrored note edits the source; deleting
+ * the mirror only takes it off this sheet. `hidden`: turned off on this sheet (drawn faded only while "Show hidden" is on).
+ */
+export const MirrorBlock = z.object({
+	...base,
+	type: z.literal("mirror"),
+	source: z.object({
+		/** The source block's document: `ws:<workspaceId>` or `sheet:<workspaceId>:<sheetId>`, always of the same workspace. */
+		doc: z.string().max(120),
+		block: BlockId,
+	}),
+	hidden: z.boolean().optional(),
+});
+
+export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock]);
 export type Block = z.infer<typeof Block>;
 export type BlockOf<T extends BlockType> = Extract<Block, { type: T }>;
 
@@ -167,6 +191,7 @@ export const DEFAULT_WIDTH: Record<BlockType, number> = {
 	container: 440,
 	chatlog: 300,
 	setup: 300,
+	mirror: 280,
 };
 export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270 };
 
@@ -187,6 +212,7 @@ export const MIN_SIZE: Record<BlockType, { w: number; h: number }> = {
 	container: { w: 280, h: 160 },
 	chatlog: { w: 220, h: 96 },
 	setup: { w: 260, h: 160 },
+	mirror: { w: 120, h: 80 },
 };
 
 /** A box no smaller than the block type allows. */
@@ -213,16 +239,29 @@ export interface CanvasSnapshot {
 }
 export const SPEC_FRAGMENT = "spec";
 
-/** Collaborative document ids, also the realtime channel suffix: `ws:<workspaceId>` or `ctr:<workspaceId>:<slug>`. */
+/**
+ * Collaborative document ids, also the realtime channel suffix: `ws:<workspaceId>` (the workspace canvas, its first
+ * sheet), `sheet:<workspaceId>:<sheetId>` (another sheet of it) or `ctr:<workspaceId>:<slug>` (a project's canvas).
+ */
 export const docIds = {
 	workspace: (workspaceId: string) => `ws:${workspaceId}`,
 	container: (workspaceId: string, slug: string) => `ctr:${workspaceId}:${slug}`,
+	/** A sheet of the workspace canvas. The first sheet (null) is the workspace canvas itself. */
+	sheet: (workspaceId: string, sheetId: string | null) => (sheetId ? `sheet:${workspaceId}:${sheetId}` : `ws:${workspaceId}`),
 };
 
-export function parseDocId(docId: string): { workspaceId: string; container: string | null } | null {
+export interface ParsedDocId {
+	workspaceId: string;
+	container: string | null;
+	/** A sheet other than the first; null for the workspace canvas and for projects. */
+	sheet: string | null;
+}
+
+export function parseDocId(docId: string): ParsedDocId | null {
 	const parts = docId.split(":");
-	if (parts[0] === "ws" && parts.length === 2 && parts[1]) return { workspaceId: parts[1], container: null };
-	if (parts[0] === "ctr" && parts.length === 3 && parts[1] && parts[2]) return { workspaceId: parts[1], container: parts[2] };
+	if (parts[0] === "ws" && parts.length === 2 && parts[1]) return { workspaceId: parts[1], container: null, sheet: null };
+	if (parts[0] === "ctr" && parts.length === 3 && parts[1] && parts[2]) return { workspaceId: parts[1], container: parts[2], sheet: null };
+	if (parts[0] === "sheet" && parts.length === 3 && parts[1] && SheetId.safeParse(parts[2]).success) return { workspaceId: parts[1], container: null, sheet: parts[2]! };
 	return null;
 }
 
@@ -237,6 +276,8 @@ export function blockTitle(block: Block): string {
 			return block.kind === "repo" ? "Add a repository" : "Group";
 		case "chatlog":
 			return `Chat log · ${block.title}`;
+		case "mirror":
+			return "Shown from another sheet";
 		default:
 			return block.title;
 	}
@@ -256,5 +297,5 @@ export function upgradeBlock(block: Block): Block {
 /** Drawn on a canvas. A project's frame from an older document is not: projects are listed in the sidebar. */
 export const isOnCanvas = (block: Block): boolean => block.type !== "container";
 
-/** Blocks that can be selected as context for a spec or a chat message. */
-export const isContextual = (block: Block): boolean => block.type !== "container" && block.type !== "setup" && block.type !== "chatlog";
+/** Blocks that can be selected as context for a spec or a chat message. A mirror stands for its source; a hidden one for nothing. */
+export const isContextual = (block: Block): boolean => block.type !== "container" && block.type !== "setup" && block.type !== "chatlog" && !(block.type === "mirror" && block.hidden);

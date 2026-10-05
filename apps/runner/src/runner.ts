@@ -1,14 +1,15 @@
 import { isValidContainerSlug } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { AgentLoginEvent } from "@yard/shared/contract";
-import type { ConflictActor, ConflictRecord, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
+import type { AgentEvent, AgentLoginEvent } from "@yard/shared/contract";
+import type { ConflictActor, ConflictRecord, GitAuthor, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
 import { BoxManager } from "./box/manager.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
+import { HostSampler } from "./host-stats.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
 import { TurnRunner } from "./agent/turn.ts";
@@ -19,31 +20,49 @@ import { ConflictStore } from "./conflicts/store.ts";
 import { DocStore } from "./doc/store.ts";
 import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
 import { hostExec, type HostExec } from "./exec.ts";
-import { assertChildOfRoot } from "./fs/jail.ts";
-import { safeRead } from "./fs/safe.ts";
-import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot, USER_HOME_DIR } from "./fs/layout.ts";
+import { assertChildOfRoot, assertUnderRoot } from "./fs/jail.ts";
+import { safeMkdir, safeRead, safeReadText, safeWrite } from "./fs/safe.ts";
+import { ARCHIVED_DIR, archivedSheetPath, isValidRepoSlug, repoDir, resolveRoot, sheetPath, USER_HOME_DIR, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
+import { gitToolingEnv } from "./git/tooling-env.ts";
 import { loadDevice } from "./device.ts";
 import { RUNNER_VERSION } from "./version.ts";
 import { startDirectServer } from "./direct/server.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { saveRotatedToken } from "./persist.ts";
+import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
 import { boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { BoxCliRelay } from "./box/cli-relay.ts";
-import { type ApiChannel, RpcError, RpcRegistry } from "./rpc.ts";
+import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rpc.ts";
 import { type StateFile, stateFile } from "./state.ts";
 import { SyncEngine } from "./sync/engine.ts";
 import { sweepDirectory } from "./trash.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
 import { exportWorkspace, importWorkspace } from "./workspace/transfer.ts";
+
+/** How long an agent turn whose link dropped keeps working for the API to attach again. */
+const TURN_DETACHED_GRACE_MS = 5 * 60_000;
+/** Events a detached turn keeps for the next stream; past it, streamed text goes first (each finished block repeats it). */
+const TURN_MISSED_MAX = 2_000;
+
+/** An agent turn on this runner, and the stream of the API following it (none while the link is down). */
+interface LiveTurn {
+	sink: StreamContext | null;
+	missed: AgentEvent[];
+	grace: ReturnType<typeof setTimeout> | null;
+	/** The exit code, once the turn is over and only its result waits for a stream. */
+	ended: number | null;
+	cancel(): void;
+	startNow(): void;
+}
 
 export interface RunnerOptions {
 	/** Host command runner; replaced in tests. */
@@ -61,6 +80,8 @@ export class Runner {
 	private readonly exec: HostExec;
 	readonly driver: BoxDriver;
 	readonly boxes: BoxManager;
+	/** How busy this machine is, for the health card of every workspace it holds. */
+	private readonly hostSampler: HostSampler;
 	readonly accounts: PosixAccounts;
 	readonly git: Git;
 	readonly gitOps: GitOps;
@@ -97,13 +118,14 @@ export class Runner {
 
 		this.driver =
 			config.driver === "docker"
-				? new DockerDriver(config.boxImage, exec)
+				? new DockerDriver(config.boxImage, exec, ensureOwner(config.dataDir).instanceId)
 				: new ProcessDriver(config.unsafeNoIsolation, {
 						asWorkspaceUser: config.mode === "direct" && config.posixMode === "host",
 						// A runner installed in direct mode has no checkout next to it: `up` unpacks the helpers into the data directory.
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 					});
 		this.boxes = new BoxManager(config, this.driver);
+		this.hostSampler = new HostSampler(config.homeRoot);
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
 		const bundled = stateFile(dirs.state, "bundles", { heads: {} as Record<string, string> });
 		this.recovery = stateFile(dirs.state, "recovery", { held: {} as Record<string, string> });
@@ -112,7 +134,9 @@ export class Runner {
 		this.sync = new SyncEngine({
 			stateDir: dirs.state,
 			held: (workspaceId) => !!this.recovery.get().held[workspaceId],
-			homeMissing: (workspaceId) => this.api.emit("workspace.homeMissing", { workspaceId }),
+			homeMissing: (workspaceId) => {
+				if (this.homeExpected(workspaceId)) this.api.emit("workspace.homeMissing", { workspaceId });
+			},
 			sign: (workspaceId, items) => this.api.call("storage.sign", { workspaceId, items }),
 			bundle: async (account) => {
 				const spec = await this.boxes.ensure(this.boxes.spec(account, null));
@@ -149,11 +173,13 @@ export class Runner {
 		this.docs = new DocStore({
 			dirFor: (ref) => {
 				const account = this.account(ref.workspaceId);
+				if (ref.sheet && !ref.container) return { account, dir: this.sheetDir(account, ref.sheet) };
 				return { account, dir: resolveRoot(account, ref.container ? { workspaceId: ref.workspaceId, scope: "container", container: ref.container } : { workspaceId: ref.workspaceId, scope: "workspace" }) };
 			},
 			chown: (path, account) => this.accounts.chownTree(path, account),
-			commit: async (ref, dir, message, author) => this.gitOps.commitAll(await this.boxFor(ref), dir, message, author),
-			restore: async (ref, dir, sha, author) => this.gitOps.restoreTo(await this.boxFor(ref), dir, sha, author),
+			// A sheet is part of the workspace's history repo: committed from the home (one lock for the repo), restored on its own directory only.
+			commit: async (ref, dir, message, author) => this.gitOps.commitAll(await this.boxFor(ref), ref.sheet ? this.account(ref.workspaceId).home : dir, message, author),
+			restore: async (ref, dir, sha, author) => (ref.sheet ? this.gitOps.restorePathTo(await this.boxFor(ref), this.account(ref.workspaceId).home, sha, sheetPath(ref.sheet), author) : this.gitOps.restoreTo(await this.boxFor(ref), dir, sha, author)),
 			head: async (ref, dir) => this.gitOps.head(await this.boxFor(ref), dir),
 			emitUpdate: (ref, update) => this.api.emit("doc.update", { ...ref, update }),
 			emitDirty: (ref, changes, blocks) => this.api.emit("canvas.dirty", { ...ref, changes, blocks }),
@@ -161,14 +187,15 @@ export class Runner {
 			touched: (account) => this.sync.schedule(account),
 			// Only the workspace's own home: a project directory vanishing is a different problem.
 			rootGone: (ref) => {
-				if (!ref.container) this.api.emit("workspace.homeMissing", { workspaceId: ref.workspaceId });
+				if (!ref.container && !ref.sheet && this.homeExpected(ref.workspaceId)) this.api.emit("workspace.homeMissing", { workspaceId: ref.workspaceId });
 			},
 			conflict: (ref, account, input) =>
 				void this.conflicts
 					.create({
 						account,
 						container: ref.container,
-						path: input.path,
+						// Conflicts are kept per workspace or project: a sheet's file is named from the workspace home.
+						path: ref.sheet ? `${sheetPath(ref.sheet)}/${input.path}` : input.path,
 						kind: "text",
 						source: "canvas",
 						blockId: input.blockId,
@@ -177,7 +204,7 @@ export class Runner {
 						base: input.base,
 						oursData: input.ours,
 						theirsData: input.theirs,
-						key: `canvas:${ref.container ?? ""}:${input.path}`,
+						key: `canvas:${ref.container ?? ""}:${ref.sheet ? `${sheetPath(ref.sheet)}/` : ""}${input.path}`,
 					})
 					.catch((err) => log.warn("conflict_record_failed", { path: input.path, error: String(err) })),
 			timings: options.docTimings,
@@ -220,6 +247,13 @@ export class Runner {
 			if (workspaceId === "ws_agentlogin") continue;
 			const account = this.accounts.lookup(workspaceId);
 			if (account && !existsSync(account.home)) log.error("workspace_home_missing", { workspaceId, home: account.home, note: "the account is mapped but its files are gone; check <dataDir>/archive and <dataDir>/trash before re-provisioning" });
+		}
+		// No workspace mapped, but workspace files on the machine: this data directory was reset, copied or swapped.
+		if (!this.accounts.workspaceIds().some((id) => id !== "ws_agentlogin")) {
+			const count = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith("yws-")).length : 0);
+			const homes = count(config.homeRoot);
+			const archived = count(dirs.archive);
+			if (homes || archived) log.error("data_dir_looks_reset", { dataDir: config.dataDir, homes, archived, note: "state/posix.json lists no workspaces but workspace homes exist; do not re-provision them. See docs/runner.md → Recovering a workspace" });
 		}
 	}
 
@@ -269,6 +303,15 @@ export class Runner {
 	/** Agent turns running now, by `<workspace>:<container slug>`: who else changed a file on disk. */
 	private readonly turnsIn = new Map<string, number>();
 
+	/** Cancel functions of agent turns running now, by `<workspace>:<container slug>`. */
+	private readonly turnCancels = new Map<string, Set<() => void>>();
+
+	/** Agent turns by turn id, from their start until a stream has their end (or nobody came back for it). */
+	private readonly liveTurns = new Map<string, LiveTurn>();
+
+	/** Workspaces being archived or removed right now: their homes are going away on purpose. */
+	private readonly leaving = new Set<string>();
+
 	/** Who changed a file on disk in this workspace or project, as well as can be told: its agent when a turn is running. */
 	diskActor(workspaceId: string, container: string | null): ConflictActor {
 		const busy = (this.turnsIn.get(`${workspaceId}:${container ?? ""}`) ?? 0) > 0;
@@ -280,8 +323,56 @@ export class Runner {
 		return this.boxes.ensure(this.boxes.spec(this.account(ref.workspaceId), ref.container));
 	}
 
-	/** Stops and removes every box of a workspace. */
+	/** Workspaces whose history repo is known to track `sheets/` (homes made before sheets existed get the new exclude list once). */
+	private readonly sheetsTracked = new Set<string>();
+
+	/**
+	 * A sheet's directory, `~/sheets/<id>`, made on first use. The id was checked by `DocRef`. The history repo of a
+	 * home made before sheets existed learns to track them here.
+	 */
+	private sheetDir(account: WorkspaceAccount, sheet: string): string {
+		const dir = safeMkdir(account.home, sheetPath(sheet));
+		this.accounts.chownTree(dir, account);
+		if (!this.sheetsTracked.has(account.workspaceId)) {
+			const current = safeReadText(account.home, ".git/info/exclude");
+			if (current !== null && !current.split("\n").includes("!/sheets")) safeWrite(account.home, ".git/info/exclude", `${WORKSPACE_EXCLUDE}\n`);
+			this.sheetsTracked.add(account.workspaceId);
+		}
+		return dir;
+	}
+
+	/** A deleted sheet: its document is closed and its directory moved under `.yard/archive/sheets/`, then committed. */
+	private async archiveSheet(workspaceId: string, sheet: string, author: GitAuthor): Promise<void> {
+		const account = this.account(workspaceId);
+		await this.docs.closeSheet(workspaceId, sheet);
+		const from = sheetPath(sheet);
+		if (statPath(account.home, from) === null) return;
+		// What only the live document needed is not kept: the files are what the history holds.
+		for (const rel of [".yard/docs", ".yard/run", ".yard/snapshot.json", ".yard/conflicts"]) removePath(account.home, `${from}/${rel}`);
+		const to = archivedSheetPath(sheet);
+		if (statPath(account.home, to) !== null) removePath(account.home, to);
+		movePath(account.home, from, to, this.owner(account));
+		const head = await this.gitOps.commitAll(await this.boxFor({ workspaceId, container: null }), account.home, "Delete sheet", author);
+		if (head) this.committed(account, { workspaceId, scope: "workspace" }, head);
+	}
+
+	/** True when a workspace's home should be there: mapped here and not being archived or removed. */
+	private homeExpected(workspaceId: string): boolean {
+		return !this.leaving.has(workspaceId) && !!this.accounts.lookup(workspaceId);
+	}
+
+	/** Cancels running agent turns (all of a workspace, or one container's) and waits a moment for them to end as cancelled. */
+	private async stopTurns(workspaceId: string, container?: string | null): Promise<void> {
+		const keys = [...this.turnCancels.keys()].filter((k) => (container === undefined ? k.startsWith(`${workspaceId}:`) : k === `${workspaceId}:${container ?? ""}`));
+		for (const k of keys) for (const cancel of this.turnCancels.get(k) ?? []) cancel();
+		// cancel() sends SIGTERM, then SIGKILL after 2s; give it that long plus a margin.
+		const deadline = Date.now() + 4_000;
+		while (keys.some((k) => (this.turnsIn.get(k) ?? 0) > 0) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+	}
+
+	/** Stops and removes every box of a workspace. Agents at work there are cancelled first, so their turns end as stopped rather than killed. */
 	private async removeBoxes(workspaceId: string): Promise<void> {
+		await this.stopTurns(workspaceId);
 		for (const id of await this.driver.list()) {
 			if (id === `ws-${workspaceId}` || id.startsWith(`ctr-${workspaceId}-`)) await this.boxes.remove(id).catch((err) => log.warn("box_remove_failed", { id, error: String(err) }));
 		}
@@ -309,6 +400,13 @@ export class Runner {
 		r.method("runner.update", () => {
 			if (!this.selfUpdate) throw new RpcError("update_unavailable", "This runner cannot update itself (it runs from a checkout). Update the checkout: git pull && bun install.");
 			return this.selfUpdate();
+		});
+
+		// Not saved on the machine: the API keeps the setting and sends it again with every turn.
+		r.method("runner.setConcurrency", (p) => {
+			this.turns.setConcurrency(p.agentConcurrency);
+			log.info("agent_concurrency_set", { limit: this.turns.concurrency });
+			return { agentConcurrency: this.turns.concurrency };
 		});
 
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
@@ -449,7 +547,7 @@ export class Runner {
 
 		r.method("git.status", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
-			return this.gitOps.status(spec, root);
+			return this.gitOps.status(spec, root, p.base);
 		});
 		r.method("git.log", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
@@ -476,7 +574,8 @@ export class Runner {
 		});
 		r.method("git.commit", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR);
+			// A half-done merge is not committed from the Git tab by accident: it is finished or aborted on purpose.
+			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR, { refuseMidOperation: p.root.scope === "worktree" });
 			if (sha) this.committed(account, p.root, sha);
 			return { sha };
 		});
@@ -496,6 +595,34 @@ export class Runner {
 			const { root, spec } = await this.rooted(p.root);
 			return { branch: await this.gitOps.push(spec, root, p.auth, p.branch) };
 		});
+		r.method("git.fetch", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			await this.gitOps.fetch(spec, root, { auth: p.auth });
+			this.gitMoved(account, p.root);
+			return { ok: true as const };
+		});
+		r.method("git.pull", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const result = await this.gitOps.pull(spec, root, { auth: p.auth });
+			this.gitMoved(account, p.root);
+			return result;
+		});
+		r.method("git.updateFromBase", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const result = await this.gitOps.updateFromBase(spec, root, p.base, p.author, { auth: p.auth });
+			this.gitMoved(account, p.root);
+			return result;
+		});
+		r.method("git.conflictPreview", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return this.gitOps.conflictPreview(spec, root, p.base);
+		});
+		r.method("git.abort", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const aborted = await this.gitOps.abort(spec, root);
+			this.gitMoved(account, p.root);
+			return { aborted };
+		});
 
 		r.method("doc.load", (p) => this.docs.state(p));
 		r.method("doc.apply", async (p) => {
@@ -509,6 +636,10 @@ export class Runner {
 		r.method("history.save", async (p) => ({ sha: await this.docs.save(p, p.message ?? "", p.author) }));
 		r.method("history.restore", async (p) => ({ sha: await this.docs.restore(p, p.sha, p.author) }));
 		r.method("history.status", (p) => this.docs.status(p));
+		r.method("doc.archive", async (p) => {
+			await this.archiveSheet(p.workspaceId, p.sheet, p.author);
+			return { ok: true as const };
+		});
 		r.method("history.push", async (p) => {
 			const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container ?? undefined });
 			let url: URL;
@@ -588,25 +719,39 @@ export class Runner {
 		});
 		r.method("workspace.archive", async (p) => {
 			const account = this.account(p.workspaceId);
-			await this.docs.closeWorkspace(p.workspaceId);
-			// One last upload so the bucket holds the final state; a failure must not block archiving.
-			if (!p.moved) await this.sync.sync(account).catch((err) => log.warn("archive_sync_failed", { workspaceId: p.workspaceId, error: String(err) }));
-			this.sync.forget(p.workspaceId);
-			await this.removeBoxes(p.workspaceId);
-			await this.accounts.removeWorkspace(p.workspaceId);
-			const target = join(paths(this.config).archive, `${account.user}-${Date.now()}`);
-			if (existsSync(account.home)) renameSync(account.home, target);
-			return { ok: true as const };
+			this.leaving.add(p.workspaceId);
+			try {
+				await this.docs.closeWorkspace(p.workspaceId);
+				// One last upload so the bucket holds the final state; a failure must not block archiving.
+				if (!p.moved) await this.sync.sync(account).catch((err) => log.warn("archive_sync_failed", { workspaceId: p.workspaceId, error: String(err) }));
+				this.sync.forget(p.workspaceId);
+				await this.removeBoxes(p.workspaceId);
+				await this.accounts.removeWorkspace(p.workspaceId);
+				// Anything reopened while the upload ran is written out too, so the archived copy is the latest.
+				await this.docs.closeWorkspace(p.workspaceId);
+				const target = join(paths(this.config).archive, `${account.user}-${Date.now()}`);
+				if (existsSync(account.home)) renameSync(account.home, target);
+				return { ok: true as const };
+			} finally {
+				this.leaving.delete(p.workspaceId);
+			}
 		});
 		r.method("workspace.remove", async (p) => {
 			const account = this.accounts.lookup(p.workspaceId);
 			if (!account) return { ok: true as const };
-			await this.docs.closeWorkspace(p.workspaceId);
-			this.sync.forget(p.workspaceId);
-			await this.removeBoxes(p.workspaceId);
-			await this.accounts.removeWorkspace(p.workspaceId);
-			rmSync(account.home, { recursive: true, force: true });
-			return { ok: true as const };
+			this.leaving.add(p.workspaceId);
+			try {
+				await this.docs.closeWorkspace(p.workspaceId);
+				this.sync.forget(p.workspaceId);
+				await this.removeBoxes(p.workspaceId);
+				await this.accounts.removeWorkspace(p.workspaceId);
+				// Never deleted on the spot: the home goes to the archive directory and is swept after `archiveDays`, so a
+				// removal that was wrong (a failed move pointed at the wrong copy, a data directory shared by mistake) can be undone.
+				if (existsSync(account.home)) renameSync(account.home, join(paths(this.config).archive, `${account.user}-${Date.now()}`));
+				return { ok: true as const };
+			} finally {
+				this.leaving.delete(p.workspaceId);
+			}
 		});
 
 		r.method("repo.ensure", async (p) => {
@@ -735,14 +880,60 @@ export class Runner {
 		r.method("container.remove", async (p) => {
 			const account = this.account(p.workspaceId);
 			await this.sync.sync(account).catch(() => {});
+			await this.stopTurns(p.workspaceId, p.slug);
 			await removeContainer(this.containerDeps(), account, p);
 			return { ok: true as const };
 		});
 		r.method("container.copyBlocks", async (p) => {
-			const result = await copyBlocks(this.containerDeps(), this.account(p.workspaceId), p.slug, p.direction, p.blockIds, p.actor);
+			const result = await copyBlocks(this.containerDeps(), this.account(p.workspaceId), p.slug, p.direction, p.blockIds, p.actor, p.sheet ?? null);
 			return { copied: result.copied, merged: result.merged, conflicts: result.conflicts };
 		});
 		r.method("container.status", (p) => containerStatus(this.containerDeps(), this.account(p.workspaceId), p.slug, p.repos));
+		r.method("container.sourceArchive", async (p) => {
+			const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
+			const url = new URL(p.url);
+			if (url.protocol !== "https:" && url.protocol !== "http:") throw new RpcError("invalid_url", "invalid url");
+			// The worktree's state as a tree, without touching its index: a copy of the index takes every file git does
+			// not ignore, changed or new, and `write-tree` names the result. The same files give the same sha.
+			const indexPath = (await this.git.run(spec, root, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).stdout.trim();
+			const scratch = `${indexPath}.yard-archive-${process.pid}-${Date.now()}`;
+			try {
+				await this.git.exec(spec, root, ["cp", indexPath, scratch]);
+				const env = { GIT_INDEX_FILE: scratch };
+				await this.git.run(spec, root, ["add", "-A"], { env, timeoutMs: 5 * 60_000 });
+				const sha = (await this.git.run(spec, root, ["write-tree"], { env })).stdout.trim();
+				if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new RpcError("git_failed", "git write-tree gave no tree");
+				const handle = this.git.stream(spec, root, ["archive", "--format=tar.gz", sha]);
+				const chunks: Uint8Array[] = [];
+				let size = 0;
+				for await (const chunk of handle.stdout) {
+					size += chunk.byteLength;
+					if (size > p.maxBytes) {
+						handle.kill();
+						throw new RpcError("too_large", `The source is larger than ${Math.round(p.maxBytes / 1048576)} MB.`);
+					}
+					chunks.push(chunk);
+				}
+				const err = await new Response(handle.stderr).text();
+				if ((await handle.exited) !== 0) throw new RpcError("git_failed", `git archive failed: ${err.trim().slice(0, 300)}`);
+				const res = await fetch(url, { method: "PUT", body: Buffer.concat(chunks), headers: { "content-type": "application/gzip" } });
+				if (!res.ok) throw new RpcError("upload_failed", `upload failed with ${res.status}`);
+				return { sha, size };
+			} finally {
+				await this.git.exec(spec, root, ["rm", "-f", scratch]).catch(() => {});
+			}
+		});
+		r.method("container.pathsExist", async (p) => {
+			const { root } = this.located({ workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
+			const missing = p.paths.filter((path) => {
+				try {
+					return !existsSync(assertUnderRoot(root, path));
+				} catch {
+					return true;
+				}
+			});
+			return { missing };
+		});
 		r.method("container.worktrees", async (p) => ({ worktrees: await scanWorktrees(this.containerDeps(), this.account(p.workspaceId), p.slug) }));
 
 		r.method("screen.capture", async (p) => {
@@ -771,6 +962,62 @@ export class Runner {
 		});
 
 		r.stream("agent.turn", async (p, stream) => {
+			// Commands from the API come on whichever stream is attached; a dropped link leaves the turn running for a while.
+			const follow = (turn: LiveTurn) => {
+				turn.sink = stream;
+				stream.onData((chunk) => {
+					const type = (chunk as { type?: string }).type;
+					if (type === "cancel") turn.cancel();
+					else if (type === "start") turn.startNow();
+				});
+				stream.onEnd((info) => {
+					if (turn.sink !== stream) return;
+					if (turn.ended !== null) return void this.liveTurns.delete(p.turnId);
+					// The API ended the stream itself: stop the agent rather than let it run unobserved. The stream stays
+					// its sink (writes to it go nowhere), so the turn is forgotten when it ends.
+					if (!info.dropped) return turn.cancel();
+					turn.sink = null;
+					log.info("turn_detached", { turn: p.turnId, note: "the agent keeps working until the API attaches again" });
+					if (turn.grace) clearTimeout(turn.grace);
+					turn.grace = setTimeout(() => {
+						if (this.liveTurns.get(p.turnId) !== turn || turn.sink) return;
+						this.liveTurns.delete(p.turnId);
+						if (turn.ended !== null) return;
+						log.info("turn_abandoned", { turn: p.turnId, note: "the API did not come back for this turn" });
+						turn.cancel();
+					}, TURN_DETACHED_GRACE_MS);
+					turn.grace.unref?.();
+				});
+			};
+
+			if (p.reattach) {
+				const turn = this.liveTurns.get(p.turnId);
+				if (!turn) return stream.end(1, "turn_gone");
+				if (turn.grace) clearTimeout(turn.grace);
+				turn.grace = null;
+				follow(turn);
+				// After the stream is open, so the API is listening: it keeps only a few chunks that come before.
+				setTimeout(() => {
+					if (turn.sink !== stream) return;
+					for (const event of turn.missed.splice(0)) stream.write(event);
+					if (turn.ended === null) return;
+					this.liveTurns.delete(p.turnId);
+					stream.end(turn.ended);
+				}, 0);
+				return;
+			}
+
+			// Carrying on from a turn that was cut off: if that one still runs here unobserved, it stops first.
+			const before = p.supersedes ? this.liveTurns.get(p.supersedes) : undefined;
+			if (p.supersedes && before) {
+				if (before.grace) clearTimeout(before.grace);
+				before.cancel();
+				// cancel() sends SIGTERM, then SIGKILL after 2s; give it that long plus a margin.
+				const deadline = Date.now() + 5_000;
+				while (before.ended === null && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+				if (this.liveTurns.get(p.supersedes) === before) this.liveTurns.delete(p.supersedes);
+			}
+
 			const account = this.account(p.workspaceId);
 			const container = p.container ?? null;
 			if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
@@ -780,35 +1027,50 @@ export class Runner {
 			const ref = { workspaceId: p.workspaceId, container };
 			const turnKey = `${p.workspaceId}:${container ?? ""}`;
 			this.turnsIn.set(turnKey, (this.turnsIn.get(turnKey) ?? 0) + 1);
+			const cancels = this.turnCancels.get(turnKey) ?? new Set<() => void>();
+			this.turnCancels.set(turnKey, cancels);
+			const stop = () => turn.cancel();
+			cancels.add(stop);
 			let counted = true;
 			const uncount = () => {
 				if (!counted) return;
 				counted = false;
 				this.turnsIn.set(turnKey, Math.max(0, (this.turnsIn.get(turnKey) ?? 1) - 1));
+				cancels.delete(stop);
+				if (!cancels.size && this.turnCancels.get(turnKey) === cancels) this.turnCancels.delete(turnKey);
 			};
-			const cancel = this.turns.run(spec, spec.workdir, p, (event) => {
-				stream.write(event);
+			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {} };
+			this.liveTurns.set(p.turnId, turn);
+			const send = (event: AgentEvent) => {
+				if (turn.sink) return turn.sink.write(event);
+				turn.missed.push(event);
+				if (turn.missed.length <= TURN_MISSED_MAX) return;
+				const delta = turn.missed.findIndex((e) => e.type === "text.delta");
+				turn.missed.splice(delta === -1 ? 0 : delta, 1);
+			};
+			follow(turn);
+			const { cancel, startNow } = this.turns.run(spec, spec.workdir, p, (event) => {
+				send(event);
 				if (event.type !== "done") return;
 				release();
+				// A home being archived or removed is left alone: reopening its canvas now would report it missing.
+				const gone = !this.homeExpected(p.workspaceId);
 				// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
-				void this.docs
-					.rescan(ref)
-					.catch(() => {})
-					.then(() => {
-						uncount();
+				void (gone ? Promise.resolve() : this.docs.rescan(ref).catch(() => {})).then(() => {
+					uncount();
+					if (!gone) {
 						this.api.emit("git.changed", { workspaceId: p.workspaceId, container, repo: null });
 						this.sync.schedule(account);
-						stream.end(event.code);
-					});
+					}
+					turn.ended = event.code;
+					// No stream: the result waits for the API to attach again (or for the grace to run out).
+					if (!turn.sink) return;
+					this.liveTurns.delete(p.turnId);
+					turn.sink.end(event.code);
+				});
 			});
-			stream.onData((chunk) => {
-				if ((chunk as { type?: string }).type === "cancel") cancel();
-			});
-			// The API went away mid-turn: stop the agent rather than let it run unobserved.
-			stream.onEnd(() => {
-				uncount();
-				cancel();
-			});
+			turn.cancel = cancel;
+			turn.startNow = startNow;
 		});
 
 		r.stream("agent.login", async (p, stream) => {
@@ -860,7 +1122,8 @@ export class Runner {
 			const existing = this.ptys.get(p.terminalId);
 			const fresh = !existing || existing.exited;
 			const releaseCli = fresh && p.boxSession ? this.boxCli.hold(spec) : undefined;
-			const env = fresh && p.boxSession ? { YARD_BOX_SESSION: p.boxSession, YARD_RUN_DIR: this.driver.runPath(spec) } : undefined;
+			// GitHub for `git` and `gh` in the shell, as of when it starts: its environment only.
+			const env = fresh ? { ...(p.boxSession ? { YARD_BOX_SESSION: p.boxSession, YARD_RUN_DIR: this.driver.runPath(spec) } : {}), ...gitToolingEnv(this.driver, p.github) } : undefined;
 			const session = this.ptys.open(p.terminalId, this.driver, spec, spec.workdir, p.cols, p.rows, () => releaseCli?.(), p.user || p.host ? { user: p.user ?? spec.user, host: p.host ?? spec.hostname ?? "yard" } : undefined, env);
 			const detach = session.attach((chunk) => {
 				stream.write(chunk);
@@ -944,6 +1207,12 @@ export class Runner {
 		this.sync.schedule(account);
 	}
 
+	/** Refs or the branch of a checkout moved (a fetch, a pull, a merge): what is shown about it is read again. */
+	private gitMoved(account: WorkspaceAccount, ref: RootRef): void {
+		this.api.emit("git.changed", { workspaceId: account.workspaceId, container: ref.container ?? null, repo: ref.repo ?? null });
+		this.sync.schedule(account);
+	}
+
 	committed(account: WorkspaceAccount, ref: RootRef, head: string): void {
 		this.api.emit("history.changed", { workspaceId: account.workspaceId, container: ref.container ?? null, head });
 		this.sync.schedule(account);
@@ -974,12 +1243,15 @@ export class Runner {
 	/** Connects to the API and serves until stopped. */
 	connect(apiUrl: string, token: string, options: { onFatal?: (reason: string) => void; backoffMinMs?: number; onLink?: (connected: boolean, runnerId: string | null) => void } = {}): Link {
 		const { onLink, ...rest } = options;
-		const link = new Link({
+		const link: Link = new Link({
 			apiUrl,
 			token,
 			registry: this.registry,
 			capabilities: () => this.capabilities(),
+			hostStats: () => this.hostSampler.sample(),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
+			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
+			verifyOwner: (runnerId): string | null => verifyOwner(this.config.dataDir, runnerId, token),
 			onConnected: (runnerId) => {
 				this.api = link;
 				this.credentialReturns.flush();

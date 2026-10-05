@@ -50,6 +50,8 @@ export interface FakeGithub {
 	installCallback: string;
 	nextInstallationId: number;
 	pulls: FakePull[];
+	/** Numbers of the pull requests that were merged through the API, in order. */
+	merges: number[];
 	/** Refresh grants served so far. */
 	refreshes: number;
 	git(repo: string, ...args: string[]): Promise<string>;
@@ -76,7 +78,12 @@ export function startFakeGithub(): FakeGithub {
 	const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 	const notFound = () => json({ message: "Not Found" }, 404);
 	const repoJson = (r: FakeRepo) => ({ full_name: r.fullName, description: r.description, private: r.private, default_branch: r.defaultBranch, clone_url: `file://${r.dir}`, permissions: { push: true } });
-	const pullJson = (p: FakePull) => ({ number: p.number, html_url: `${fake.url}/${p.repo}/pull/${p.number}`, title: p.title, state: p.state, draft: false, merged_at: p.mergedAt, user: { login: p.author } });
+	/** Whether the pull request's head merges into its base without a conflict. */
+	const canMerge = async (dir: string, p: FakePull): Promise<boolean> => {
+		const proc = Bun.spawn(["git", "merge-tree", "--write-tree", `refs/heads/${p.base}`, `refs/heads/${p.head}`], { cwd: dir, stdout: "ignore", stderr: "ignore" });
+		return (await proc.exited) === 0;
+	};
+	const pullJson = (p: FakePull) => ({ number: p.number, html_url: `${fake.url}/${p.repo}/pull/${p.number}`, title: p.title, state: p.state, body: p.body, draft: false, merged_at: p.mergedAt, user: { login: p.author } });
 
 	function userFor(req: Request): FakeUser | null {
 		const token = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
@@ -172,15 +179,37 @@ export function startFakeGithub(): FakeGithub {
 				return json(repoJson(created), 201);
 			}
 
-			m = path.match(/^\/repos\/([^/]+\/[^/]+)(\/pulls(?:\/(\d+)\/merge)?)?$/);
+			// One pull request: like GitHub, only this (not the list) says whether it can be merged.
+			m = path.match(/^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/);
+			if (m && req.method === "GET") {
+				const repo = repos.get(m[1]!);
+				const pull = repo ? pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![2])) : undefined;
+				if (!repo || !pull) return notFound();
+				const mergeable = pull.state === "open" ? await canMerge(repo.dir, pull) : null;
+				return json({ ...pullJson(pull), mergeable, mergeable_state: mergeable === null ? "unknown" : mergeable ? "clean" : "dirty" });
+			}
+
+			m = path.match(/^\/repos\/([^/]+\/[^/]+)(\/pulls(?:\/(\d+)(\/merge)?)?)?$/);
 			if (m) {
 				const repo = repos.get(m[1]!);
 				const viaInstallation = (req.headers.get("authorization") ?? "").includes("ghs_");
 				if (!repo || (!viaInstallation && !canSee(user, repo))) return notFound();
 				if (!m[2]) return json(repoJson(repo));
+				if (m[3] && !m[4]) {
+					const pull = pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![3]));
+					if (!pull) return notFound();
+					if (req.method === "PATCH") {
+						if (!user) return json({ message: "Bad credentials" }, 401);
+						if (typeof body?.body === "string") pull.body = body.body;
+						if (typeof body?.title === "string") pull.title = body.title;
+					}
+					return json(pullJson(pull));
+				}
 				if (m[3]) {
 					const pull = pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![3]));
 					if (!pull || pull.state !== "open") return json({ message: "Pull Request is not mergeable" }, 405);
+					if (!(await canMerge(repo.dir, pull))) return json({ message: "Pull Request has merge conflicts" }, 405);
+					fake.merges.push(pull.number);
 					const head = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`);
 					await run(repo.dir, "update-ref", `refs/heads/${pull.base}`, head);
 					pull.state = "closed";
@@ -209,6 +238,7 @@ export function startFakeGithub(): FakeGithub {
 		installCallback: "",
 		nextInstallationId: 1,
 		pulls,
+		merges: [],
 		refreshes: 0,
 		addUser(login, options = {}) {
 			const user: FakeUser = { id: ++userSeq, login, name: options.name ?? login, email: options.email ?? `${login}@example.com`, repos: new Set(options.repos ?? []) };

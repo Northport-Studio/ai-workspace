@@ -1,9 +1,10 @@
 import { canEditWorkspace, RequestError } from "@yard/shared";
 import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, eq, isNull } from "drizzle-orm";
-import { container, repo, user, workspaceRepo } from "../db/schema/index.ts";
+import { appConfig, container, containerRepo, repo, user, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { repoState } from "./repos.ts";
+import { checkSpec } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 
 /** How long `box.call` waits for a slow operation before telling the box it goes on (the link gives a call 30 s). */
@@ -83,6 +84,8 @@ export class BoxCli {
 				const row = await projectOf(request.project);
 				const [mounted] = await db.select({ id: repo.id }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(repo.slug, request.repo)));
 				if (!mounted) throw new RequestError(404, "repo_not_found", `No repository ${request.repo} is mounted in this workspace (yard repo list shows them; a person adds new ones in Yard).`);
+				// Said straight away, not after the answer timeout: a read-only repository gets no worktree.
+				if (!request.readonly) await this.deps.repos.refuseReadOnly(ws.id, { repoId: mounted.id });
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
 				const work = containers.attachRepos(row, me!, [{ repoId: mounted.id, mode: request.readonly ? "readonly" : "worktree" }]).then(async (next) => {
 					const dto = await containers.toDto(next);
@@ -96,6 +99,84 @@ export class BoxCli {
 				});
 				work.catch((err) => console.error(JSON.stringify({ tag: "box_worktree_add_failed", containerId: row.id, repo: request.repo, error: String(err instanceof Error ? err.message : err) })));
 				return Promise.race([work, late]);
+			}
+			case "apps.list":
+			case "apps.config.show": {
+				const row = await projectOf(request.project);
+				const view = await this.deps.apps.view(row);
+				return request.op === "apps.config.show" && request.repo ? { ...view, apps: view.apps.filter((a) => a.repo === request.repo) } : view;
+			}
+			case "apps.start":
+			case "apps.restart":
+			case "apps.stop":
+			case "apps.reset": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change its apps.");
+				const row = await projectOf(request.project);
+				const target = request.app ?? null;
+				const apps = this.deps.apps;
+				const work =
+					request.op === "apps.stop"
+						? apps.stop(row, target)
+						: request.op === "apps.reset"
+							? apps.reset(row, target, { keepData: !!request.keepData }).then((v) => v!)
+							: apps.start(row, target, { id: claims.userId }, { restart: request.op === "apps.restart" });
+				// Packing a worktree and handing it over can outlast the link's call: the box is told it goes on and
+				// reads `apps.list` until the states settle.
+				const late = new Promise<{ pending: true }>((resolve) => {
+					const timer = setTimeout(() => resolve({ pending: true }), ANSWER_WITHIN_MS);
+					void work.finally(() => clearTimeout(timer)).catch(() => {});
+				});
+				work.catch((err) => console.error(JSON.stringify({ tag: "box_apps_failed", containerId: row.id, op: request.op, error: String(err instanceof Error ? err.message : err) })));
+				return Promise.race([work, late]);
+			}
+			case "apps.logs": {
+				const row = await projectOf(request.project);
+				return this.deps.apps.logs(row, request.app, request.since ?? 0, request.tail ?? 200);
+			}
+			case "apps.db.tables":
+			case "apps.db.rows":
+			case "apps.db.query": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot browse its databases.");
+				const row = await projectOf(request.project);
+				if (request.op === "apps.db.tables") return this.deps.apps.dbTables(row, request.app);
+				if (request.op === "apps.db.rows") return this.deps.apps.dbRows(row, request.app, request.table, request.offset ?? 0, request.limit ?? 50);
+				return this.deps.apps.dbQuery(row, request.app, request.sql);
+			}
+			case "apps.config.set": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot set up its apps.");
+				const row = await projectOf(request.project);
+				const [mounted] = await db.select({ id: repo.id }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(and(eq(containerRepo.containerId, row.id), eq(repo.slug, request.repo)));
+				if (!mounted) throw new RequestError(404, "repo_not_found", `The project ${row.slug} has no checkout of ${request.repo} (yard worktree list shows them).`);
+				checkSpec(request.spec);
+				const values = { spec: request.spec, disabled: request.spec.disabled, updatedBy: claims.userId, updatedAt: new Date() };
+				const [existing] = await db.select({ id: appConfig.id }).from(appConfig).where(and(eq(appConfig.scope, "container"), eq(appConfig.containerId, row.id), eq(appConfig.repoId, mounted.id), eq(appConfig.name, request.name)));
+				if (existing) await db.update(appConfig).set(values).where(eq(appConfig.id, existing.id));
+				else await db.insert(appConfig).values({ scope: "container", orgId: ws.orgId, workspaceId: ws.id, containerId: row.id, repoId: mounted.id, name: request.name, ...values });
+				this.deps.apps.configChanged(ws.id, row.id);
+				return { project: row.slug, repo: request.repo, name: request.name, layer: "project" };
+			}
+			case "apps.ticket": {
+				// Only this project's apps: a box never gets into another project's.
+				const row = await projectOf(request.project);
+				return this.deps.apps.mintTicket(claims.userId, request.url, row.id);
+			}
+			case "worktrees.fetch": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot fetch into a worktree.");
+				const row = await projectOf(request.project);
+				const dto = await containers.toDto(row);
+				const wanted = dto.repos.filter((r) => !r.worktreeRemoved && (!request.repo || r.slug === request.repo));
+				if (wanted.length === 0) throw new RequestError(404, "worktree_not_found", request.repo ? `The project ${dto.slug} has no checkout of ${request.repo} (yard worktree list shows them).` : `The project ${dto.slug} has no checkouts to fetch.`);
+				const fetched = [];
+				for (const r of wanted) {
+					const root = { workspaceId: ws.id, scope: "worktree" as const, container: dto.slug, repo: r.slug };
+					// The person's own GitHub, else the installation's: the token is used for this one fetch on the runner.
+					const token = await this.deps.repos.readToken(ws.orgId, claims.userId, r.fullName).catch(() => null);
+					await this.deps.links.call(runnerId, "git.fetch", { root, ...(token ? { auth: { token } } : {}) }, { timeoutMs: ANSWER_WITHIN_MS });
+					const status = await this.deps.links.call(runnerId, "git.status", { root, base: r.base });
+					fetched.push({ repo: r.slug, base: r.base, ahead: status.aheadBase, behind: status.behindBase });
+				}
+				void containers.refresh(row).catch(() => {});
+				return { project: dto.slug, fetched };
 			}
 		}
 	}

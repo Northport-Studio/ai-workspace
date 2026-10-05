@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { acquireInstanceLock, heartbeatInstanceLock, lockPath, otherInstance, readRuntimeStatus, releaseInstanceLock, runningInstance, runtimeStatusPath, writeRuntimeStatus } from "./instance-lock.ts";
+import { acquireInstanceLock, heartbeatInstanceLock, heldByOtherRunner, lockPath, otherInstance, readRuntimeStatus, releaseInstanceLock, runningInstance, runtimeStatusPath, tokenFingerprint, writeRuntimeStatus } from "./instance-lock.ts";
 
 const dirs: string[] = [];
 const fresh = () => {
@@ -101,6 +101,28 @@ describe("a data directory shared by containers", () => {
 		expect(existsSync(lockPath(dir))).toBe(false);
 	});
 
+	test("two runners (two tokens, say two organizations) on one data directory: the lock says it is another runner, not this one's old container", () => {
+		const dir = fresh();
+		writeFileSync(lockPath(dir), `1 - other-container ${tokenFingerprint("yrn_org_a")}\n`);
+		expect(heldByOtherRunner(dir, "yrn_org_b")).toBe(true);
+		// The same runner's earlier container (a redeploy) is waited for, not reported.
+		expect(heldByOtherRunner(dir, "yrn_org_a")).toBe(false);
+		// A lock written before the lock named its runner says nothing either way.
+		writeFileSync(lockPath(dir), "1 - other-container\n");
+		expect(heldByOtherRunner(dir, "yrn_org_b")).toBe(false);
+	});
+
+	test("the lock names the holder's runner, and follows a token rotation", () => {
+		const dir = fresh();
+		expect(acquireInstanceLock(dir, "yrn_old")).toBeNull();
+		expect(readFileSync(lockPath(dir), "utf8").trim().split(" ")[3]).toBe(tokenFingerprint("yrn_old"));
+		heartbeatInstanceLock(dir, "yrn_new");
+		expect(readFileSync(lockPath(dir), "utf8").trim().split(" ")[3]).toBe(tokenFingerprint("yrn_new"));
+		// Not the secret itself.
+		expect(readFileSync(lockPath(dir), "utf8")).not.toContain("yrn_new");
+		releaseInstanceLock(dir);
+	});
+
 	test("a lock from this host whose pid is gone is taken over", async () => {
 		const dir = fresh();
 		const gone = Bun.spawn(["true"]);
@@ -139,6 +161,48 @@ describe("starting a runner where one already runs", () => {
 			holder.kill();
 		}
 	});
+
+	test("`up` in a terminal: it says so and exits 0 without starting", async () => {
+		const { dir, holder, env } = setup();
+		try {
+			const proc = Bun.spawn(["bun", cli, "runner", "up"], { env, stdout: "pipe", stderr: "pipe" });
+			const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+			expect(code).toBe(0);
+			expect(out).toContain(`already running on this data directory (pid ${holder.pid}, started in a terminal)`);
+			expect(runningInstance(dir)).toBe(holder.pid);
+		} finally {
+			holder.kill();
+		}
+	});
+
+	test("`up` where another organization's runner holds the data directory: it says to give this one its own RUNNER_DATA_DIR", async () => {
+		const { dir, holder, env } = setup();
+		try {
+			writeFileSync(lockPath(dir), `${holder.pid} - ${hostname()} ${tokenFingerprint("yrn_another_org_token")}\n`);
+			const proc = Bun.spawn(["bun", cli, "runner", "up"], { env, stdout: "pipe", stderr: "pipe" });
+			const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+			expect(code).toBe(0);
+			expect(out).toContain(`a different runner (another token) uses ${dir}`);
+			expect(out).toContain(`RUNNER_DATA_DIR=${dir}/runner-2`);
+		} finally {
+			holder.kill();
+		}
+	});
+
+	test("`up` as the service or a container's pid 1: it waits for the other one instead of exiting (no restart loop)", async () => {
+		const { dir, holder, env } = setup();
+		const proc = Bun.spawn(["bun", cli, "runner", "up"], { env: { ...env, YARD_SERVICE: "systemd" }, stdout: "pipe", stderr: "pipe" });
+		try {
+			await new Promise((resolve) => setTimeout(resolve, 1500));
+			expect(proc.exitCode).toBeNull();
+			expect(runningInstance(dir)).toBe(holder.pid);
+		} finally {
+			holder.kill();
+			proc.kill();
+			await Promise.race([proc.exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
+			proc.kill(9);
+		}
+	}, 30_000);
 
 	test("as the service: it waits for the other one instead of exiting (no crash loop), then takes over", async () => {
 		const { dir, holder, env } = setup();

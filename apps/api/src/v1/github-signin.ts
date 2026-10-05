@@ -16,7 +16,7 @@ import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { clientIp } from "../middleware/auth.ts";
 import { issueVerificationCode } from "./auth.ts";
-import { pendingSignIns, secondFactors } from "./two-factor.ts";
+import { startSecondStep } from "./two-factor.ts";
 
 const tags = ["auth"];
 
@@ -49,11 +49,8 @@ export async function finishGithubSignin(c: Context<AppEnv>, deps: AppDeps, code
 		if (!row) return `${web}/signin?github=failed`;
 		// The fresh tokens replace the stored ones; GitHub stands in for the password, not for the second step.
 		await githubUsers.link(userId, tokens, profile);
-		const methods = await secondFactors(deps, row);
-		if (methods) {
-			const challengeId = pendingSignIns.issue({ userId, methods, attempts: 0 });
-			return `${web}/signin?challenge=${encodeURIComponent(challengeId)}&methods=${methods.join(",")}&next=${encodeURIComponent(next)}`;
-		}
+		const twoFactor = await startSecondStep(deps, row);
+		if (twoFactor) return `${web}/signin?challenge=${encodeURIComponent(twoFactor.challengeId)}&methods=${twoFactor.methods.join(",")}&preferred=${twoFactor.preferred}&next=${encodeURIComponent(next)}`;
 		await startSession(c, db, env, userId);
 		return `${web}${next}`;
 	} catch {

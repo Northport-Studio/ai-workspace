@@ -16,9 +16,13 @@
 		author?: string;
 		/** Blinking caret after the text while the reply is still arriving. */
 		streaming?: boolean;
+		/** A log line's link, opened in a new tab (a pull request on GitHub). */
+		href?: string;
+		/** What the link says, e.g. `#12`. */
+		linkLabel?: string;
 	}
 
-	let { role, text = "", html, time, tone = "muted", author, streaming = false }: Props = $props();
+	let { role, text = "", html, time, tone = "muted", author, streaming = false, href, linkLabel }: Props = $props();
 
 	const TONES: Record<ChatLogTone, string> = { muted: "text-fg-4", accent: "text-accent-text", green: "text-green", red: "text-red" };
 </script>
@@ -32,6 +36,7 @@
 	<div class="flex gap-[8px] font-mono text-[11px] text-fg-5">
 		{#if time}<span class="flex-none">{time}</span>{/if}
 		<span class="min-w-0 break-words {TONES[tone]}">{text}</span>
+		{#if href}<a {href} target="_blank" rel="noopener noreferrer" class="flex-none text-accent-link underline-offset-2 transition-colors duration-100 hover:text-accent-link-hover hover:underline">{linkLabel ?? "open"}</a>{/if}
 	</div>
 {:else if html !== undefined}
 	<div class="chat-md min-w-0 break-words text-[12.5px] leading-[1.55] text-fg-2" class:streaming>

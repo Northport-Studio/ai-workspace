@@ -1,0 +1,202 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { buildConflictPrompt } from "@yard/shared/chat";
+import type { AgentEvent } from "@yard/shared/contract";
+import { RpcError, type StreamContext } from "../rpc.ts";
+import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { until } from "../testing/stack.ts";
+
+/*
+ * The git actions of a project worktree against a real remote: a bare repository, a second clone standing in for
+ * "someone else pushed to main", and the project's branch `ctr/<slug>` in a worktree made by the runner.
+ */
+const WS = "ws_gitactions0000000000000000";
+const SLUG = "git-actions";
+const AUTHOR = { name: "Alex Kim", email: "alex@northport.dev" };
+let t: TestRunner;
+let home: string;
+let remote: string;
+/** A clone outside Yard: what other people push from. */
+let other: string;
+let tree: string;
+const root = { workspaceId: WS, scope: "worktree" as const, container: SLUG, repo: "atlas" };
+const BASE = "origin/main";
+
+const status = () => t.call("git.status", { root, base: BASE });
+const failure = async (run: () => Promise<unknown>): Promise<string> => {
+	try {
+		await run();
+	} catch (err) {
+		return err instanceof RpcError ? err.code : `not an RpcError: ${String(err)}`;
+	}
+	return "no error";
+};
+
+/** Someone else changes a file on main and pushes it. */
+async function pushToMain(file: string, content: string, message: string): Promise<void> {
+	await git(other, "checkout", "-q", "main");
+	await git(other, "pull", "-q", "--ff-only", "origin", "main");
+	writeFileSync(join(other, file), content);
+	await git(other, "add", "-A");
+	await git(other, "commit", "-q", "-m", message);
+	await git(other, "push", "-q", "origin", "main");
+}
+
+/** A commit on the project's branch, made in the worktree the way the Git tab does. */
+async function commitHere(file: string, content: string, message: string): Promise<void> {
+	writeFileSync(join(tree, file), content);
+	await t.call("git.commit", { root, message, author: AUTHOR });
+}
+
+beforeAll(async () => {
+	t = createTestRunner();
+	home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
+	const base = mkdtempSync(join(tmpdir(), "yard-git-actions-"));
+	remote = join(base, "atlas.git");
+	other = join(base, "other");
+	mkdirSync(remote);
+	await git(remote, "init", "--bare", "-q", "-b", "main");
+	await git(base, "clone", "-q", remote, other);
+	writeFileSync(join(other, "README.md"), "# atlas\n");
+	writeFileSync(join(other, "config.txt"), "colour = blue\n");
+	await git(other, "add", "-A");
+	await git(other, "commit", "-q", "-m", "init");
+	await git(other, "push", "-q", "origin", "HEAD:main");
+	await t.call("repo.ensure", { workspaceId: WS, slug: "atlas", url: `file://${remote}` });
+	await t.call("container.create", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", mode: "worktree", branch: `ctr/${SLUG}`, base: BASE }], blockIds: [], attachments: [] });
+	tree = join(home, SLUG, "atlas");
+});
+afterAll(() => t.stop());
+
+describe("git actions of a worktree", () => {
+	test("status counts the branch against its base and says nothing is half done", async () => {
+		expect(await status()).toMatchObject({ branch: `ctr/${SLUG}`, aheadBase: 0, behindBase: 0, operation: null, conflicted: [], dirty: 0 });
+		await commitHere("feature.txt", "one\n", "Add the feature");
+		expect(await status()).toMatchObject({ aheadBase: 1, behindBase: 0 });
+	});
+
+	test("fetch refreshes origin/* and moves nothing in the tree", async () => {
+		await pushToMain("docs.md", "docs\n", "Add docs");
+		// Nothing is known about it until someone fetches.
+		expect((await status()).behindBase).toBe(0);
+		const head = (await status()).head;
+		await t.call("git.fetch", { root });
+		expect(await status()).toMatchObject({ aheadBase: 1, behindBase: 1, head, dirty: 0 });
+		expect(existsSync(join(tree, "docs.md"))).toBe(false);
+		// The project's numbers say the same.
+		const project = await t.call("container.status", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", base: BASE }] });
+		expect(project.repos[0]).toMatchObject({ aheadBase: 1, behindBase: 1, upstreamBehind: 0, operation: null, conflicted: [] });
+	});
+
+	test("update from the base merges it in when nothing conflicts", async () => {
+		expect(await t.call("git.conflictPreview", { root, base: BASE })).toEqual({ conflicts: false, files: [] });
+		const merged = await t.call("git.updateFromBase", { root, base: BASE, author: AUTHOR });
+		expect(merged.result).toBe("merged");
+		expect(existsSync(join(tree, "docs.md"))).toBe(true);
+		expect(await status()).toMatchObject({ aheadBase: 2, behindBase: 0, dirty: 0, operation: null });
+		// The merge commit is the person's, like every commit made from Yard.
+		expect((await t.call("git.log", { root, limit: 1 })).commits[0]).toMatchObject({ author: "Alex Kim" });
+		expect((await t.call("git.updateFromBase", { root, base: BASE, author: AUTHOR })).result).toBe("up_to_date");
+	});
+
+	test("update refuses a tree with uncommitted files", async () => {
+		writeFileSync(join(tree, "scratch.txt"), "wip\n");
+		expect(await failure(() => t.call("git.updateFromBase", { root, base: BASE, author: AUTHOR }))).toBe("uncommitted_changes");
+		await t.call("git.discard", { root, paths: [] });
+	});
+
+	test("pull fast-forwards to the branch's upstream, and leaves a diverged branch alone", async () => {
+		expect(await failure(() => t.call("git.pull", { root }))).toBe("no_upstream");
+		// The process driver has no askpass and a file:// remote needs no token.
+		await t.call("git.push", { root, auth: { token: "unused" } });
+		expect((await t.call("git.pull", { root })).updated).toBe(false);
+
+		// Someone pushes to the project's branch from elsewhere: the worktree is behind its upstream.
+		await git(other, "fetch", "-q", "origin");
+		await git(other, "checkout", "-q", "-B", `ctr/${SLUG}`, `origin/ctr/${SLUG}`);
+		writeFileSync(join(other, "remote-only.txt"), "from elsewhere\n");
+		await git(other, "add", "-A");
+		await git(other, "commit", "-q", "-m", "A commit made elsewhere");
+		await git(other, "push", "-q", "origin", `ctr/${SLUG}`);
+		await t.call("git.fetch", { root });
+		const project = await t.call("container.status", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", base: BASE }] });
+		expect(project.repos[0]).toMatchObject({ upstreamBehind: 1, unpushed: 0 });
+		expect(await t.call("git.pull", { root })).toMatchObject({ updated: true });
+		expect(readFileSync(join(tree, "remote-only.txt"), "utf8")).toBe("from elsewhere\n");
+
+		// Diverged: a commit here and another one there.
+		writeFileSync(join(other, "remote-only.txt"), "changed elsewhere\n");
+		await git(other, "commit", "-q", "-am", "Another commit elsewhere");
+		await git(other, "push", "-q", "origin", `ctr/${SLUG}`);
+		await commitHere("local-only.txt", "local\n", "A commit made here");
+		const before = await status();
+		expect(await failure(() => t.call("git.pull", { root }))).toBe("upstream_diverged");
+		expect(await status()).toMatchObject({ head: before.head, dirty: 0, operation: null, ahead: 1, behind: 1 });
+		expect(readFileSync(join(tree, "remote-only.txt"), "utf8")).toBe("from elsewhere\n");
+		// Put the branch back in step for what follows: the other clone takes this side.
+		await git(other, "fetch", "-q", "origin");
+		await git(tree, "merge", "-q", "--no-edit", `origin/ctr/${SLUG}`);
+		await t.call("git.push", { root, auth: { token: "unused" } });
+	});
+
+	test("a conflict with the base is previewed without touching the tree, and an update that hits it leaves the worktree as it was", async () => {
+		await pushToMain("config.txt", "colour = green\n", "Main picks green");
+		await commitHere("config.txt", "colour = red\n", "The branch picks red");
+		await t.call("git.fetch", { root });
+		const before = await status();
+		expect(await t.call("git.conflictPreview", { root, base: BASE })).toEqual({ conflicts: true, files: ["config.txt"] });
+		expect(await status()).toMatchObject({ head: before.head, dirty: 0, operation: null });
+
+		const update = await t.call("git.updateFromBase", { root, base: BASE, author: AUTHOR });
+		expect(update).toMatchObject({ result: "conflict", files: ["config.txt"], head: before.head });
+		expect(await status()).toMatchObject({ head: before.head, dirty: 0, operation: null, conflicted: [] });
+		expect(readFileSync(join(tree, "config.txt"), "utf8")).toBe("colour = red\n");
+	});
+
+	test("a merge left half done is reported with its files; commit, pull and update refuse; abort restores the tree", async () => {
+		const before = await status();
+		// What an agent or a terminal leaves behind when it stops in the middle.
+		await git(tree, "merge", "--no-edit", BASE).catch(() => {});
+		const stuck = await status();
+		expect(stuck).toMatchObject({ operation: "merge", conflicted: ["config.txt"] });
+		expect(stuck.dirty).toBeGreaterThan(0);
+		const project = await t.call("container.status", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", base: BASE }] });
+		expect(project.repos[0]).toMatchObject({ operation: "merge", conflicted: ["config.txt"] });
+
+		expect(await failure(() => t.call("git.commit", { root, message: "by accident", author: AUTHOR }))).toBe("git_operation_in_progress");
+		expect(await failure(() => t.call("git.pull", { root }))).toBe("git_operation_in_progress");
+		expect(await failure(() => t.call("git.updateFromBase", { root, base: BASE, author: AUTHOR }))).toBe("git_operation_in_progress");
+
+		expect(await t.call("git.abort", { root })).toEqual({ aborted: "merge" });
+		expect(await status()).toMatchObject({ head: before.head, dirty: 0, operation: null, conflicted: [] });
+		expect(readFileSync(join(tree, "config.txt"), "utf8")).toBe("colour = red\n");
+		expect(await failure(() => t.call("git.abort", { root }))).toBe("nothing_to_abort");
+	});
+
+	test("the agent resolves the conflict: a merge commit of the base on the project's branch, a clean tree, and after the push nothing conflicts", async () => {
+		const prompt = `<!-- yard:mode=chat -->\n\nAlex says:\n\n<message>\n${buildConflictPrompt({ dir: "atlas", branch: `ctr/${SLUG}`, base: BASE, files: ["config.txt"] })}\n</message>`;
+		const chunks: AgentEvent[] = [];
+		let ended: number | null = null;
+		const ctx: StreamContext = { sid: "s", write: (chunk) => chunks.push(chunk as AgentEvent), end: (code) => (ended = code ?? 0), onData: () => {}, onEnd: () => {} };
+		await t.runner.registry.openStream("agent.turn", { workspaceId: WS, turnId: "t_resolve", provider: "fake", container: SLUG, prompt, author: AUTHOR }, ctx);
+		await until(() => ended !== null, 30_000, "the resolving turn");
+		expect(chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
+
+		const after = await status();
+		expect(after).toMatchObject({ dirty: 0, operation: null, conflicted: [], behindBase: 0 });
+		// The newest commit is a merge whose second parent is the base's tip.
+		expect(await git(tree, "rev-parse", "HEAD^2")).toBe(await git(tree, "rev-parse", BASE));
+		expect(readFileSync(join(tree, "config.txt"), "utf8")).not.toMatch(/^(<<<<<<<|=======|>>>>>>>)/m);
+		expect((await t.call("git.log", { root, limit: 1 })).commits[0]).toMatchObject({ author: "Alex Kim" });
+
+		// Pushed, the branch on the remote merges into main without a conflict: what GitHub calls mergeable.
+		await t.call("git.push", { root, auth: { token: "unused" } });
+		expect(await t.call("git.conflictPreview", { root, base: BASE })).toEqual({ conflicts: false, files: [] });
+		await git(other, "fetch", "-q", "origin");
+		await git(other, "checkout", "-q", "main");
+		await git(other, "pull", "-q", "--ff-only", "origin", "main");
+		await git(other, "merge", "-q", "--no-edit", `origin/ctr/${SLUG}`);
+	});
+});

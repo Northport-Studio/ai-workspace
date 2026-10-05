@@ -12,7 +12,7 @@ import { boxOf, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } 
  * edited together, a block linked and synced back, the agent working to
  * Done, the branch pushed, reviewed, merged, its chat log put on the canvas
  * on request, and the project closed, reopened and deleted. Then the side
- * paths: Stop, a question, failures, a delete that would lose work, what a
+ * paths: Stop, a question, failures, the runner going offline, a delete that would lose work, what a
  * viewer may do, a project without a repository, and a project started from
  * another project's canvas.
  */
@@ -220,7 +220,9 @@ describe("a project from selection to merged pull request, then closed, reopened
 	test(
 		"a block dropped on the project's row in the sidebar is linked without moving; edited in the container it is a LOCAL EDIT until synced; Discard drops later edits",
 		journey("spec-link-sync", pages, async () => {
-			await alex.getByRole("button", { name: "← Workspace" }).click();
+			// Beside the open sidebar the toolbar has no "← Workspace": the sidebar's workspace row goes there.
+			expect(await alex.getByRole("button", { name: "← Workspace" }).count()).toBe(0);
+			await alex.locator("[data-sidebar='left'] [data-workspace-row]").getByRole("button").click();
 			await alex.waitForSelector(CANVAS_READY, T);
 			await fit(alex);
 			const source = note(alex, "Open questions").first();
@@ -396,8 +398,11 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await alex.locator("footer").getByText("Git", { exact: true }).click();
 			const gitRow = alex.locator("[data-git-panel]").filter({ hasText: `northport/atlas · ${TITLE_A}` });
 			await gitRow.waitFor(T);
-			await specAction(alex, "Merge PRs").click();
-			await alex.locator("[role='dialog']").getByRole("button", { name: "Merge PRs" }).click();
+			// Merging and closing is the main button; merging alone is in its dropdown.
+			expect(await bar.locator("[data-primary]").innerText()).toBe("Merge PRs & close project");
+			await bar.locator("[data-done-more='merge-close']").click();
+			await alex.getByRole("menu", { name: "More ways to finish" }).getByRole("menuitem", { name: "Merge PRs only" }).click();
+			await alex.locator("[role='dialog']").getByRole("button", { name: "Merge PRs", exact: true }).click();
 			await alex.locator("[data-pr-link='merged']").waitFor(T);
 			// Merged: closing is what is left, and it is the main button. Deleting is in the menu.
 			await alex.locator("[data-done-bar='merged']").waitFor(T);
@@ -580,12 +585,17 @@ describe("the other ways a project can go", () => {
 			expect(await row(alex, slugB).innerText()).toContain("WORKING");
 			expect(await alex.locator("[data-view='container']").innerText()).toContain("agent running");
 
-			// The bottom panel has a terminal tab for each container next to the workspace's.
-			await alex.locator("[data-view='container']").getByRole("button", { name: "Terminal" }).click();
+			// On a project's page the bottom panel shows that project's terminal only, and another can be opened next to it.
+			await alex.locator("footer").getByRole("button", { name: "Terminal" }).click();
 			const tabs = alex.locator("[data-panel='terminal'] [role='tablist'][aria-label='Terminals'] [role='tab']");
-			await until("terminal tabs", () => tabs.allInnerTexts(), (names) => names.includes("workspace") && names.includes(slugB));
-			expect(await alex.locator("[data-panel='terminal'] [role='tab'][aria-selected='true']").innerText()).toBe(slugB);
+			await until("the project's terminal tab", () => tabs.allInnerTexts(), (names) => names.length === 1 && names[0] === slugB);
 			await alex.locator(`[data-terminal='${slugB}'] .xterm-rows`).waitFor(T);
+			await alex.locator("[data-panel='terminal']").getByRole("button", { name: "New terminal" }).click();
+			await until("a second terminal", () => tabs.allInnerTexts(), (names) => names.length === 2 && names[1] === `${slugB} 2`);
+			expect(await alex.locator("[data-panel='terminal'] [role='tab'][aria-selected='true']").innerText()).toBe(`${slugB} 2`);
+			await alex.locator(`[data-terminal='${slugB}'] .xterm-rows`).waitFor(T);
+			await alex.locator("[data-panel='terminal']").getByRole("button", { name: `Close ${slugB} 2` }).click();
+			await until("one terminal again", () => tabs.allInnerTexts(), (names) => names.length === 1 && names[0] === slugB);
 			await alex.locator("[data-panel='terminal'] [aria-label='Close panel']").click();
 
 			// It really is a long turn: still running after all that.
@@ -667,6 +677,55 @@ describe("the other ways a project can go", () => {
 			await until("its row goes", () => row(alex, failing.slug).count(), (n) => n === 0);
 		}),
 		90_000,
+	);
+
+	test(
+		"the runner going offline while the agent works: the chat says so and the row reads ERROR, not WORKING; Resume brings WORKING back",
+		journey("spec-runner-offline", pages, async () => {
+			const created = await createContainer("Offline task", "A task that takes a while, to lose the runner under.");
+			await until("the spec draft", () => containerOf(created.id), (c) => c.status === "draft");
+			await openContainer(alex, created.slug);
+			await specEditor(alex).locator(".paper-doc h1").waitFor(T);
+			await addSpecLine(alex, "@@sleep 20000");
+			await specAction(alex, "Work →").click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='ready'][data-container-agent='running']", T);
+			const mine = row(alex, created.slug);
+			const label = mine.locator("[data-status-label]");
+			const pill = alex.locator("[data-view='container'] [data-status-pill]");
+			expect(await label.innerText()).toBe("WORKING");
+			expect(await pill.innerText()).toBe("WORKING");
+
+			try {
+				await e2e.stack.runner.stop();
+				// Without a reload: the chat has the reason, and the row, the toolbar and the other person's row say the same.
+				const OFFLINE = "The runner went offline while the agent was working.";
+				await alex.locator("[data-sidebar='right'] [data-chat-error='failed']").filter({ hasText: OFFLINE }).waitFor(T);
+				await alex.waitForSelector(`[data-sidebar='left'] [data-container-row='${created.slug}'][data-agent='error']`, T);
+				await until("the row says ERROR", () => mine.innerText(), (text) => text.includes("ERROR") && !text.includes("WORKING"));
+				expect(await label.getAttribute("title")).toBe(OFFLINE);
+				expect(await mine.getByLabel("agent stopped with an error").count()).toBe(1);
+				expect(await mine.getByLabel("agent running").count()).toBe(0);
+				await until("the toolbar says ERROR", () => pill.innerText(), (text) => text === "ERROR");
+				expect(await pill.getAttribute("title")).toBe(OFFLINE);
+				await until("the other person's row says ERROR", () => row(hannah, created.slug).innerText(), (text) => text.includes("ERROR") && !text.includes("WORKING"));
+				const failed = await containerOf(created.id);
+				expect([failed.status, failed.agentState, failed.error]).toEqual(["ready", "error", OFFLINE]);
+			} finally {
+				await e2e.stack.runner.start();
+			}
+
+			// Back online, Resume on the row starts the turn again and the label follows.
+			await until("the runner is back", () => alex.locator("header").getByLabel("online").count(), (n) => n === 1, 30_000);
+			await mine.hover();
+			await mine.getByRole("button", { name: "Resume: Offline task" }).click();
+			await alex.waitForSelector(`[data-sidebar='left'] [data-container-row='${created.slug}'][data-agent='running']`, T);
+			await until("the row says WORKING again", () => label.innerText(), (text) => text === "WORKING");
+			expect(await mine.getByLabel("agent stopped with an error").count()).toBe(0);
+			await until("the toolbar says WORKING again", () => pill.innerText(), (text) => text === "WORKING");
+			await e2e.api("alex", `/v1/containers/${created.id}?force=true`, { method: "DELETE" });
+			await until("its row goes", () => row(alex, created.slug).count(), (n) => n === 0);
+		}),
+		120_000,
 	);
 
 	test(

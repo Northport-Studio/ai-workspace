@@ -4,7 +4,7 @@ slug: tutorials/canvas-basics
 description: A five-minute tour of the canvas: add blocks, select them, group them and move around, with a demo to try on this page.
 section: Tutorials
 order: 1
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -62,6 +62,15 @@ contexts](../features/groups-and-contexts.md).
 - `Enter` opens the selected block: a note to write in, a group, a picture.
 
 Every key is listed on the [hotkeys](../reference/hotkeys.md) page.
+
+## 5. Sheets
+
+The tabs under the canvas are its **sheets**, like a spreadsheet's. Each
+sheet has its own blocks, and the chat takes its context from the sheet that
+is open. **+** adds one; a tab's menu renames, moves or deletes it and sets
+who may open it. **Show on sheet…** in a block's menu puts the same block on
+another sheet at a place of its own, where it can also be turned off. More in
+[sharing and roles](../features/sharing-and-roles.md).
 
 ## Next
 

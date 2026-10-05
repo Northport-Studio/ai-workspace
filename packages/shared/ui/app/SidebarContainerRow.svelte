@@ -1,25 +1,5 @@
 <script lang="ts" module>
-	export type ContainerStatus = "creating" | "draft" | "ready" | "done";
-
-	export interface ContainerStatusInfo {
-		label: string;
-		tone: "accent" | "amber" | "green";
-		/** Position in Explore → Draft → Working → Done (0–3). */
-		stageIndex: number;
-	}
-
-	const STATUS: Record<ContainerStatus, ContainerStatusInfo> = {
-		creating: { label: "WRITING SPEC", tone: "accent", stageIndex: 0 },
-		draft: { label: "DRAFT", tone: "amber", stageIndex: 1 },
-		ready: { label: "WORKING", tone: "accent", stageIndex: 2 },
-		done: { label: "DONE", tone: "green", stageIndex: 3 },
-	};
-
-	/** Label, tone and stage for a container status. `direct`: the project skips the spec, so while it is created it is being set up. */
-	export function containerStatusInfo(status: ContainerStatus, direct = false): ContainerStatusInfo {
-		if (status === "creating" && direct) return { ...STATUS.creating, label: "SETTING UP" };
-		return STATUS[status];
-	}
+	export { containerStatusInfo, type ContainerAgentState, type ContainerStatus, type ContainerStatusInfo } from "./container-status.ts";
 </script>
 
 <script lang="ts">
@@ -27,15 +7,17 @@
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
 	import StatusDot from "../StatusDot.svelte";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerStatus } from "./container-status.ts";
 
 	interface Props {
 		title: string;
 		status: ContainerStatus;
 		/** The project skips the spec ("Work →"): it reads SETTING UP while it is created. */
 		direct?: boolean;
-		agentRunning: boolean;
-		/** The agent is waiting on the user; replaces the status text. */
-		needsInput?: boolean;
+		/** What the agent is doing: with the status it decides the label and the dot (running, needs input, stopped with an error). A done project whose agent is at it again reads WORKING · was done. */
+		agentState: ContainerAgentState;
+		/** Tooltip on the status label: why the agent stopped. */
+		statusTitle?: string;
 		additions: number;
 		deletions: number;
 		active: boolean;
@@ -58,6 +40,12 @@
 		onclose?: () => void;
 		/** Shows a "⋯" button on the row; the parent hangs the project's menu (close, delete…) off the anchor. */
 		onmenu?: (anchor: HTMLElement) => void;
+		/** The title is being renamed: an input lies over it. Enter or leaving it calls `onrename`, Escape `onrenamecancel`. */
+		renaming?: boolean;
+		onrename?: (title: string) => void;
+		onrenamecancel?: () => void;
+		/** Under the rename field: what does not change, e.g. "The folder and branch keep the name bulk-select". */
+		renameHint?: string;
 		/** The project's id as `data-project-drop`: a block dragged off the canvas onto the row is linked into the project. */
 		dropId?: string;
 		/** A block is being dragged over the row. */
@@ -68,8 +56,8 @@
 		title,
 		status,
 		direct = false,
-		agentRunning,
-		needsInput = false,
+		agentState,
+		statusTitle,
 		additions,
 		deletions,
 		active,
@@ -82,16 +70,46 @@
 		startLabel = "Work",
 		onclose,
 		onmenu,
+		renaming = false,
+		onrename,
+		onrenamecancel,
+		renameHint,
 		dropId,
 		dropActive = false,
 	}: Props = $props();
 
-	const info = $derived(containerStatusInfo(status, direct));
-	const TONES = { accent: "text-accent-text", amber: "text-amber", green: "text-green" };
+	const info = $derived(containerStatusInfo(status, { direct, agentState }));
+	const needsInput = $derived(info.kind === "needs_input");
+	const TONES = { accent: "text-accent-text", amber: "text-amber", green: "text-green", red: "text-red", muted: "text-fg-3" };
 
 	const total = $derived(progress ? Math.max(0, progress.total) : 0);
 	const done = $derived(progress ? Math.min(total, Math.max(0, progress.done)) : 0);
 	const percent = $derived(total > 0 ? Math.round((done / total) * 100) : 0);
+
+	/** What is typed into the rename field. */
+	let draft = $state("");
+	let cancelled = false;
+	function startRename(input: HTMLInputElement) {
+		draft = title;
+		cancelled = false;
+		input.value = title;
+		input.focus();
+		input.select();
+	}
+	function finishRename() {
+		if (cancelled) return;
+		const next = draft.trim();
+		if (next && next !== title) onrename?.(next);
+		else onrenamecancel?.();
+	}
+	function renameKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+		event.stopPropagation();
+		if (event.key === "Enter") event.currentTarget.blur();
+		else if (event.key === "Escape") {
+			cancelled = true;
+			onrenamecancel?.();
+		}
+	}
 
 	interface Action {
 		id: string;
@@ -125,7 +143,9 @@
 		<span class="flex items-center gap-[7px]">
 			{#if needsInput}
 				<StatusDot tone="amber" size={7} halo label="agent needs input" />
-			{:else if agentRunning}
+			{:else if info.tone === "red"}
+				<StatusDot tone="red" size={7} label="agent stopped with an error" />
+			{:else if agentState === "running"}
 				<StatusDot tone="accent" size={7} halo label="agent running" />
 			{/if}
 			<!-- The title makes room for the actions only while they show. -->
@@ -146,11 +166,8 @@
 			</span>
 		{/if}
 		<span class="flex items-center gap-[8px] whitespace-nowrap font-mono text-[10.5px] text-fg-4">
-			{#if needsInput}
-				<span class="text-amber">needs input</span>
-			{:else}
-				<span class={TONES[info.tone]}>{info.label}</span>
-			{/if}
+			<span class={TONES[info.tone]} title={statusTitle} data-status-label>{info.label}</span>
+			{#if status === "done" && info.kind === "working"}<span class="text-fg-5">was done</span>{/if}
 			{#if total > 0}
 				<span class="min-w-0 truncate text-fg-3" title={`${done} of ${total} tasks done`} data-progress-text>{done}/{total} · {percent}%</span>
 			{/if}
@@ -165,7 +182,22 @@
 			</span>
 		{/if}
 	</button>
-	{#if actions.length > 0}
+	{#if renaming}
+		<!-- Over the title: a button cannot hold an input. -->
+		<div class="absolute inset-x-[7px] top-[5px] z-10 flex flex-col gap-[4px] rounded-[7px] border border-accent/50 bg-surface-2 p-[4px] shadow-lg" data-row-rename>
+			<input
+				aria-label="Project title"
+				maxlength="80"
+				class="w-full min-w-0 rounded-[4px] border-none bg-input px-[6px] py-[4px] text-[12.5px] font-medium text-fg outline-none"
+				oninput={(e) => (draft = e.currentTarget.value)}
+				onblur={finishRename}
+				onkeydown={renameKey}
+				{@attach startRename}
+			/>
+			{#if renameHint}<span class="px-[4px] pb-[2px] text-[10.5px] leading-[1.4] text-fg-4">{renameHint}</span>{/if}
+		</div>
+	{/if}
+	{#if actions.length > 0 && !renaming}
 		<div
 			class="absolute right-[5px] top-[6px] flex items-center gap-px opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
 			data-row-actions

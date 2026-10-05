@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chat, comment, commentThread, container, fileConflict, githubInstallation, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasSheet, chat, comment, commentThread, container, fileConflict, githubInstallation, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
@@ -52,6 +52,7 @@ interface Route {
 }
 
 const fs = "scope=workspace";
+const appSpec = { kind: "service", start: "bun run start", ports: [{ port: 3000 }] };
 const wt = "scope=worktree&container=bulk-select&repo=atlas";
 
 const ROUTES: Record<string, Route> = {
@@ -130,6 +131,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/admin/runners": { policy: "instance.admin", body: { name: "official-01" } },
 	"POST /v1/admin/runners/{id}/rotate-token": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/update": { policy: "instance.admin" },
+	"PATCH /v1/admin/runners/{id}": { policy: "instance.admin", body: { agentConcurrency: 6 } },
 	"POST /v1/admin/runners/{id}/device/approve": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/device/reject": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/device/reset": { policy: "instance.admin" },
@@ -184,6 +186,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
 	// The runner is offline: an admin gets past the gate and is told so (409).
 	"POST /v1/orgs/{org}/runners/{id}/update": { policy: "org.admin" },
+	"PATCH /v1/orgs/{org}/runners/{id}": { policy: "org.admin", body: { agentConcurrency: 6 } },
 	// No machine waits for a decision: an admin gets past the gate and is told so (409).
 	"POST /v1/orgs/{org}/runners/{id}/device/approve": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/runners/{id}/device/reject": { policy: "org.admin" },
@@ -242,6 +245,10 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/workspaces/{ws}/terminals/{id}": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/repos": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/repos": { policy: "ws.edit", body: { repoId: "rpo_none" } },
+	"PUT /v1/workspaces/{ws}/repos/{id}/read-only": { policy: "ws.edit", body: { readOnly: true } },
+	"PUT /v1/workspaces/{ws}/logo": { policy: "ws.edit", body: { source: "upload", dataUrl: "data:image/png;base64,iVBORw0KGgo=" } },
+	"DELETE /v1/workspaces/{ws}/logo": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/github/peek": { policy: "ws.view", query: "url=https%3A%2F%2Fgithub.com%2Fnorthport%2Fatlas%2Fpull%2F1", skipAllowed: true },
 	"POST /v1/workspaces/{ws}/repos/{id}/fetch": { policy: "ws.edit" },
 	"DELETE /v1/workspaces/{ws}/repos/{id}": { policy: "ws.edit", skipAllowed: true },
 	"GET /v1/workspaces/{ws}/fs/files": { policy: "ws.view", query: fs },
@@ -258,6 +265,11 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/link-preview": { policy: "ws.edit", body: { url: "https://example.com/" } },
 	"POST /v1/workspaces/{ws}/fs/transfer": { policy: "ws.edit", body: { from: { scope: "workspace", path: "canvas/a.md" }, to: { scope: "workspace" } } },
 	"POST /v1/workspaces/{ws}/git/push": { policy: "ws.edit", query: wt, body: {} },
+	"POST /v1/workspaces/{ws}/git/fetch": { policy: "ws.edit", query: wt, body: {} },
+	"POST /v1/workspaces/{ws}/git/pull": { policy: "ws.edit", query: wt, body: {} },
+	"POST /v1/workspaces/{ws}/git/update": { policy: "ws.edit", query: wt, body: {} },
+	"POST /v1/workspaces/{ws}/git/abort": { policy: "ws.edit", query: wt, body: {} },
+	"GET /v1/workspaces/{ws}/git/conflicts": { policy: "ws.view", query: wt },
 	"GET /v1/workspaces/{ws}/git/pr": { policy: "ws.view", query: wt },
 	"POST /v1/workspaces/{ws}/git/pr": { policy: "ws.edit", query: wt, body: { title: "Bulk select" } },
 	"POST /v1/workspaces/{ws}/git/pr/merge": { policy: "ws.edit", query: wt, body: {} },
@@ -273,8 +285,12 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/chats/{id}/messages": { policy: "ws.view", query: "before=10" },
 	"POST /v1/chats/{id}/messages": { policy: "ws.edit", body: { text: "hello" } },
 	"POST /v1/chats/{id}/fork": { policy: "ws.edit", body: { text: "hello" } },
+	"POST /v1/workspaces/{ws}/chats": { policy: "ws.edit" },
+	"DELETE /v1/chats/{id}": { policy: "ws.edit" },
+	"POST /v1/chats/{id}/clear": { policy: "ws.edit" },
 	"DELETE /v1/chats/{id}/queue/{item}": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/cancel": { policy: "ws.edit" },
+	"POST /v1/chats/{id}/start-now": { policy: "ws.edit" },
 
 	"GET /v1/containers/{id}": { policy: "ws.view" },
 	"PATCH /v1/containers/{id}": { policy: "ws.edit", body: { title: "Bulk select v2" } },
@@ -297,6 +313,11 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/auth/2fa/totp/enable": { policy: "user", body: { code: "000000" }, skipAllowed: true },
 	"POST /v1/auth/2fa/totp/disable": { policy: "user", body: { code: "000000" } },
 	"POST /v1/auth/2fa/verify": { policy: "public", body: { challengeId: "nope", code: "000000" }, skipAllowed: true },
+	"POST /v1/auth/2fa/email/send": { policy: "public", body: { challengeId: "nope" }, skipAllowed: true },
+	"POST /v1/auth/2fa/email/setup": { policy: "user", skipAllowed: true },
+	"POST /v1/auth/2fa/email/enable": { policy: "user", body: { code: "000000" }, skipAllowed: true },
+	"POST /v1/auth/2fa/email/disable": { policy: "user", body: { password: "wrong-password" }, skipAllowed: true },
+	"PUT /v1/auth/2fa/preferred": { policy: "user", body: { method: "email" }, skipAllowed: true },
 	"GET /v1/auth/passkeys": { policy: "user" },
 	"POST /v1/auth/passkeys/register/options": { policy: "user" },
 	"POST /v1/auth/passkeys/register/verify": { policy: "user", body: { name: "Laptop", response: {} }, skipAllowed: true },
@@ -324,10 +345,52 @@ const ROUTES: Record<string, Route> = {
 	// Only the author changes a comment and only the author or a workspace owner deletes it (comments.test.ts): here only strangers are checked.
 	"PATCH /v1/comments/{id}": { policy: "ws.view", body: { body: "Edited" }, skipAllowed: true },
 	"DELETE /v1/comments/{id}": { policy: "ws.view", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/sheets": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/sheets": { policy: "ws.edit", body: { name: "Dev" } },
+	// The sample sheet is open to the whole workspace: renaming it takes edit rights; access, members and deleting take an owner (or its creator).
+	"PATCH /v1/sheets/{id}": { policy: "ws.edit", body: { name: "Dev" } },
+	"DELETE /v1/sheets/{id}": { policy: "ws.own" },
+	"GET /v1/sheets/{id}/members": { policy: "ws.view" },
+	"PUT /v1/sheets/{id}/members/{user}": { policy: "ws.own", body: { role: "viewer" } },
+	"DELETE /v1/sheets/{id}/members/{user}": { policy: "ws.own" },
 	"GET /v1/workspaces/{ws}/conflicts": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/conflicts/{id}": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/conflicts/{id}/resolve": { policy: "ws.edit", body: { pick: "ours" } },
 	"POST /v1/workspaces/{ws}/conflicts/{id}/ask-agent": { policy: "ws.edit" },
+
+	// Apps (docs/hoster.md). No hoster or runner is connected: a call past the gate ends in 404 (no such app) or 409.
+	"GET /v1/containers/{id}/apps": { policy: "ws.view" },
+	"POST /v1/containers/{id}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/apps/{repo}/{name}/stop": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/apps/{repo}/{name}/restart": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/apps/{repo}/{name}/reset": { policy: "ws.edit", body: { keepData: true } },
+	"POST /v1/containers/{id}/apps/start": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/apps/stop": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/apps/reset": { policy: "ws.edit", body: {} },
+	"GET /v1/containers/{id}/apps/{repo}/{name}/logs": { policy: "ws.view" },
+	"GET /v1/containers/{id}/apps/{repo}/{name}/db/tables": { policy: "ws.edit" },
+	"GET /v1/containers/{id}/apps/{repo}/{name}/db/rows": { policy: "ws.edit", query: "table=users" },
+	"POST /v1/containers/{id}/apps/{repo}/{name}/db/query": { policy: "ws.edit", body: { sql: "select 1" } },
+	"GET /v1/containers/{id}/apps/config/{repo}/{name}": { policy: "ws.view" },
+	"PUT /v1/containers/{id}/apps/config/{repo}/{name}": { policy: "ws.edit", body: { spec: appSpec } },
+	"DELETE /v1/containers/{id}/apps/config/{repo}/{name}": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/apps/config/{repo}/{name}/promote": { policy: "ws.edit" },
+	"GET /v1/containers/{id}/apps/env": { policy: "ws.view" },
+	"PUT /v1/containers/{id}/apps/env": { policy: "ws.edit", body: { entries: [{ name: "LOG_LEVEL", value: "debug" }] } },
+	"GET /v1/workspaces/{ws}/apps": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/apps/{repo}/{name}": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/apps/{repo}/{name}": { policy: "ws.edit", body: { spec: appSpec } },
+	"DELETE /v1/workspaces/{ws}/apps/{repo}/{name}": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/apps/{repo}/save-as-default": { policy: "org.admin" },
+	"GET /v1/workspaces/{ws}/apps/settings": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/apps/settings": { policy: "ws.edit", body: { hosterId: null } },
+	"GET /v1/workspaces/{ws}/apps/env": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/apps/env": { policy: "ws.edit", body: { entries: [{ name: "API_KEY", value: "s3cret-value", secret: true }] } },
+	"GET /v1/orgs/{org}/repos/{repo}/apps": { policy: "org.member" },
+	"PUT /v1/orgs/{org}/repos/{repo}/apps/{name}": { policy: "org.admin", body: { spec: appSpec } },
+	"DELETE /v1/orgs/{org}/repos/{repo}/apps/{name}": { policy: "org.admin" },
+	// Any signed-in person may ask; a host with no app of theirs is "not found".
+	"POST /v1/hosted/auth/ticket": { policy: "user", body: { url: "https://web-bulk-select-atlas.preview.example.net/" } },
 
 	// Routes that answer with something other than JSON are not in the OpenAPI document; they are listed here by hand.
 	"GET /v1/workspaces/{ws}/file": { policy: "ws.view", query: "path=uploads/a.png" },
@@ -344,7 +407,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "not_found"]);
+const HIDDEN = new Set(["sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -386,6 +449,7 @@ beforeAll(async () => {
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
 	const [thread] = await db.insert(commentThread).values({ workspaceId: ws!.id, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id }).returning();
 	const [note] = await db.insert(comment).values({ threadId: thread!.id, userId: owner.id, body: "First" }).returning();
+	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, name: "Creative", createdBy: owner.id }).returning();
 
 	Object.assign(ids, {
 		org: org.id,
@@ -407,8 +471,12 @@ beforeAll(async () => {
 		"id@hosters": "hst_none",
 		"id@comment-threads": thread!.id,
 		"id@comments": note!.id,
+		"id@sheets": sheet!.id,
+		user: spare.id,
 		"id@feedback": "fbk_none",
 		code: "ABCD-EFGH",
+		repo: "atlas",
+		name: "web",
 		provider: "mistral",
 		"id@notifications": ntf!.id,
 		"id@passkeys": "pky_not_a_real_one",

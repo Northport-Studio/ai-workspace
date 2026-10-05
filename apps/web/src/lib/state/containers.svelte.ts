@@ -27,10 +27,29 @@ export const STAGE_OF: Record<ContainerDto["status"], number> = { creating: 0, d
 const REFETCH_MS = 350;
 const CHAT_LOG_MS = 600;
 
+type PlanStep = ContainerDto["plan"][number];
+/** A step's words. The agent's task list calls them `content`; the API has also sent them as `text`. */
+const stepText = (step: PlanStep): string => ((step as { text?: string }).text ?? (step as { content?: string }).content ?? "").trim();
+
+/**
+ * What the agent is doing right now, as one line: the step it is on, else the task of its plan it works at,
+ * else nothing. The spec page, the toolbar, the sidebar row and the canvas block all show this line.
+ */
+export function activityLine(container: ContainerDto): string | null {
+	if (container.agentState !== "running") return null;
+	if (container.activity?.text) return container.activity.text;
+	const plan = container.plan ?? [];
+	const at = plan.find((step) => step.status === "in_progress");
+	return (at && stepText(at)) || null;
+}
+
 /** What the agent is doing, in the words the toolbar and the canvas block use. Null when it is idle. */
 export function agentLine(container: ContainerDto): string | null {
 	if (container.agentState !== "running") return null;
-	if (container.status === "creating") return container.flow === "direct" ? "setting up" : "agent writing spec.md";
+	const live = activityLine(container);
+	if (container.status === "creating") return live ?? (container.flow === "direct" ? "setting up" : "agent writing spec.md");
+	if (container.status === "done") return live ? `${live} · was done` : "agent working · was done";
+	if (live) return live;
 	if (container.status !== "ready") return "agent running";
 	const plan = container.plan;
 	if (plan.length === 0) return "agent running";
@@ -50,9 +69,6 @@ export interface ContainerProgress {
 	current: string | null;
 }
 
-type PlanStep = ContainerDto["plan"][number];
-/** A step's words. The agent's task list calls them `content`; the API has also sent them as `text`. */
-const stepText = (step: PlanStep): string => ((step as { text?: string }).text ?? (step as { content?: string }).content ?? "").trim();
 
 /**
  * Progress of a project that is being worked on (or is done): the agent's task list as completed/total, falling back
@@ -83,6 +99,10 @@ export class ContainersState {
 	/** Closed ones (archived, reopenable), most recently closed first. */
 	closed = $state.raw<ContainerDto[]>([]);
 	chatLogs = $state.raw<ChatLogDto[]>([]);
+	/** Project id → the worktree (repository slug) whose conflicts its agent is resolving, from "Resolve with the agent" until that turn ends. */
+	resolving = $state.raw<Record<string, string>>({});
+	/** Projects in `resolving` whose agent has been seen running: the turn ending is what clears them. */
+	#resolvingSeen = new Set<string>();
 	/** The list has been read at least once. */
 	loaded = $state(false);
 	/** `<action>:<containerId>` while a request is in flight. */
@@ -126,12 +146,13 @@ export class ContainersState {
 		if (!container) return null;
 		return {
 			status: container.status,
-			agentText: container.status === "creating" && container.agentState === "running" ? (container.flow === "direct" ? "setting up" : "agent writing spec") : agentLine(container),
-			needsInput: container.agentState === "awaiting_input",
+			agentText: agentLine(container),
+			agentState: container.agentState,
+			direct: container.flow === "direct",
 			additions: container.additions,
 			deletions: container.deletions,
 			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
-			specLine: container.status === "creating" ? (container.flow === "direct" ? "Setting up…" : "Writing spec.md…") : container.flow === "direct" && !container.criteria.total ? "no spec" : container.criteria.total ? `spec.md · ${container.criteria.done}/${container.criteria.total} criteria` : "spec.md",
+			specLine: container.status === "creating" ? (container.flow === "direct" ? "Setting up…" : container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…") : container.flow === "direct" && !container.criteria.total ? "no spec" : container.criteria.total ? `spec.md · ${container.criteria.done}/${container.criteria.total} criteria` : "spec.md",
 		};
 	}
 
@@ -227,6 +248,7 @@ export class ContainersState {
 
 	/** Files a container where it belongs: among the open ones, or among the closed ones. */
 	#put(container: ContainerDto): void {
+		this.#trackResolving(container);
 		if (container.closedAt) {
 			this.#drop(container.id);
 			this.closed = [container, ...this.closed.filter((item) => item.id !== container.id)].sort(byClosed);
@@ -235,6 +257,28 @@ export class ContainersState {
 		if (this.closed.some((item) => item.id === container.id)) this.closed = this.closed.filter((item) => item.id !== container.id);
 		const known = this.items.some((item) => item.id === container.id);
 		this.items = known ? this.items.map((item) => (item.id === container.id ? container : item)) : [...this.items, container].sort(byAge);
+	}
+
+	/** "Resolve with the agent" was sent for this worktree: it reads "Resolving conflicts…" until the agent's turn ends. */
+	markResolving(id: string, repo: string): void {
+		this.#resolvingSeen.delete(id);
+		this.resolving = { ...this.resolving, [id]: repo };
+		// A turn that never starts (the send was refused later, the runner went away) must not leave it resolving for ever.
+		setTimeout(() => {
+			if (!this.#disposed && this.resolving[id] === repo && !this.#resolvingSeen.has(id)) this.#clearResolving(id);
+		}, 30_000);
+	}
+
+	#clearResolving(id: string): void {
+		this.#resolvingSeen.delete(id);
+		const { [id]: _gone, ...rest } = this.resolving;
+		this.resolving = rest;
+	}
+
+	#trackResolving(container: ContainerDto): void {
+		if (!(container.id in this.resolving)) return;
+		if (container.agentState === "running") this.#resolvingSeen.add(container.id);
+		else if (this.#resolvingSeen.has(container.id)) this.#clearResolving(container.id);
 	}
 
 	#patch(id: string, patch: Partial<ContainerDto>): boolean {
@@ -256,7 +300,12 @@ export class ContainersState {
 	handle(name: string, payload: unknown): void {
 		if (this.#disposed) return;
 		if (name === "container.status") {
-			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; deleted?: boolean; closed?: boolean };
+			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; activity?: ContainerDto["activity"]; tick?: boolean; deleted?: boolean; closed?: boolean };
+			if (event.tick) {
+				// Only the live line moved: nothing is read again.
+				this.#patch(event.containerId, { activity: event.activity ?? null });
+				return;
+			}
 			this.#touch(event.containerId);
 			if (event.deleted) {
 				this.#drop(event.containerId);
@@ -272,7 +321,7 @@ export class ContainersState {
 				return;
 			}
 			// What the event says shows at once; the numbers behind it follow.
-			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error })) this.#soon(event.containerId);
+			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, ...(event.activity !== undefined ? { activity: event.activity } : {}) })) this.#soon(event.containerId);
 			else void this.load();
 			this.#logsSoon();
 		} else if (name === "container.plan") {
@@ -425,9 +474,9 @@ export class ContainersState {
 		return blockId;
 	}
 
-	/** Copies workspace blocks into the container's canvas and records the link. */
-	link(id: string, blockIds: string[]): Promise<boolean> {
-		return this.#run(`link:${id}`, () => unwrap(api.POST("/v1/containers/{id}/links", { params: { path: { id } }, body: { blockIds } })));
+	/** Copies workspace blocks (of a sheet other than the first, with `sheetId`) into the container's canvas and records the link. */
+	link(id: string, blockIds: string[], sheetId: string | null = null): Promise<boolean> {
+		return this.#run(`link:${id}`, () => unwrap(api.POST("/v1/containers/{id}/links", { params: { path: { id } }, body: { blockIds, ...(sheetId ? { sheetId } : {}) } })));
 	}
 
 	unlink(id: string, blockId: string): Promise<boolean> {
