@@ -4,7 +4,7 @@ slug: features/projects-and-specs
 description: Turn a selection on the canvas into a spec, let an agent build it in its own container, and finish with pull requests.
 section: Features
 order: 6
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ContainersSidebar.svelte
@@ -128,6 +128,10 @@ When the agent cannot go on without a decision, it asks in the chat. The
 bar says **Needs your input**, the sidebar row turns amber and the person
 who started the work is notified. Answer the questions in the chat and the
 agent carries on.
+
+To hear about it by email too, turn on **Agent needs my input** (and **Agent
+finished or failed**, for a finished spec or an error) in **Account → Email**.
+Both are off until you do.
 
 ## Done: push, pull requests, merge
 
