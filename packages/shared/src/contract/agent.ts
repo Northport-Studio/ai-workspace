@@ -360,6 +360,16 @@ export type ContainerRepo = z.infer<typeof ContainerRepo>;
 export const ContainerActivity = z.object({ text: z.string(), steps: z.array(z.string()), writingSpec: z.boolean() }).meta({ id: "ContainerActivity" });
 export type ContainerActivity = z.infer<typeof ContainerActivity>;
 
+/**
+ * Where a project is in its workspace's merge queue. `queued`: waiting its turn. `preparing`: pushing, opening pull
+ * requests, merging the base in. `resolving`: the agent fixes conflicts. `waiting`: GitHub is still working out
+ * whether it can merge. `checks`: waiting for CI (only with the workspace's setting on). `merging`, then `merged`.
+ * `failed` stays in the list (Retry, Remove); `removed` was taken out.
+ */
+export const MergeQueueState = z.enum(["queued", "preparing", "resolving", "waiting", "checks", "merging", "merged", "failed", "removed"]).meta({ id: "MergeQueueState" });
+export type MergeQueueState = z.infer<typeof MergeQueueState>;
+export const MergeMethod = z.enum(["merge", "squash", "rebase"]).meta({ id: "MergeMethod" });
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -387,6 +397,8 @@ export const Container = z
 		closedAt: z.string().nullable(),
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
+		/** Its place in the workspace's merge queue, while it is in it (failed included); null otherwise. */
+		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable() }).nullable(),
 		additions: z.number().int(),
 		deletions: z.number().int(),
 		createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -423,7 +435,42 @@ export const AttachContainerReposBody = z
 export const ContainerBlocksBody = z.object({ blockIds: z.array(z.string()).min(1).max(100), /** Linking from a sheet other than the first. */ sheetId: z.string().max(40).nullable().optional() }).meta({ id: "ContainerBlocksBody" });
 export const StartContainerBody = AgentChoice.meta({ id: "StartContainerBody" });
 export const ContainerPrsBody = z.object({ title: z.string().max(200).optional(), body: z.string().max(20_000).optional() }).meta({ id: "ContainerPrsBody" });
-export const ContainerMergeBody = z.object({ method: z.enum(["merge", "squash", "rebase"]).default("squash") }).meta({ id: "ContainerMergeBody" });
+export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash") }).meta({ id: "ContainerMergeBody" });
+
+export const MergeQueueItem = z
+	.object({
+		id: z.string(),
+		containerId: z.string(),
+		slug: z.string(),
+		title: z.string(),
+		state: MergeQueueState,
+		/** 1 for the item being worked on or next, counting only active items; null once it is finished or failed. */
+		position: z.number().int().nullable(),
+		method: MergeMethod,
+		closeAfter: z.boolean(),
+		attempts: z.number().int(),
+		error: z.string().nullable(),
+		queuedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		createdAt: z.string(),
+		updatedAt: z.string(),
+		finishedAt: z.string().nullable(),
+	})
+	.meta({ id: "MergeQueueItem" });
+export type MergeQueueItem = z.infer<typeof MergeQueueItem>;
+/** The active items in order, then failed ones, then the most recently finished. */
+export const MergeQueue = z.object({ items: z.array(MergeQueueItem), waitForChecks: z.boolean() }).meta({ id: "MergeQueue" });
+export type MergeQueue = z.infer<typeof MergeQueue>;
+export const EnqueueMergeBody = z
+	.object({
+		/** In the order they should be merged. */
+		containerIds: z.array(z.string()).min(1).max(50),
+		method: MergeMethod.default("squash"),
+		/** Close each project after its pull requests are merged. */
+		closeAfter: z.boolean().default(true),
+	})
+	.meta({ id: "EnqueueMergeBody" });
+/** What was queued, and why the others were not. */
+export const EnqueueMergeResult = z.object({ queue: MergeQueue, skipped: z.array(z.object({ containerId: z.string(), reason: z.string() })) }).meta({ id: "EnqueueMergeResult" });
 
 /** What `container.status` carries. */
 export interface ContainerStatusEvent {

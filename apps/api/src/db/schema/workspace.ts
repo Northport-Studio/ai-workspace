@@ -31,6 +31,8 @@ export const workspace = pgTable(
 		autoApproveSpec: boolean("auto_approve_spec").notNull().default(false),
 		autoPush: boolean("auto_push").notNull().default(false),
 		autoOpenPr: boolean("auto_open_pr").notNull().default(false),
+		/** The merge queue (`lib/merge-queue.ts`) waits for every CI check of a pull request to pass before it merges it. */
+		mergeQueueWaitForChecks: boolean("merge_queue_wait_for_checks").notNull().default(false),
 		/** What each of this workspace's containers may use at most. Null: no limit. */
 		limitCpus: real("limit_cpus"),
 		limitMemoryMb: integer("limit_memory_mb"),

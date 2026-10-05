@@ -54,6 +54,10 @@ export interface FakeGithub {
 	merges: number[];
 	/** Refresh grants served so far. */
 	refreshes: number;
+	/** CI results by commit sha (`/commits/{sha}/check-runs` and `/status`). A commit with none has no checks. */
+	checks: Map<string, { runs: { name: string; status: "queued" | "in_progress" | "completed"; conclusion: string | null }[]; statuses: { context: string; state: "pending" | "success" | "failure" | "error" }[] }>;
+	/** Answer 403 to the checks endpoints, as GitHub does when the App lacks the permission. */
+	checksForbidden: boolean;
 	git(repo: string, ...args: string[]): Promise<string>;
 	stop(): void;
 }
@@ -186,7 +190,20 @@ export function startFakeGithub(): FakeGithub {
 				const pull = repo ? pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![2])) : undefined;
 				if (!repo || !pull) return notFound();
 				const mergeable = pull.state === "open" ? await canMerge(repo.dir, pull) : null;
-				return json({ ...pullJson(pull), mergeable, mergeable_state: mergeable === null ? "unknown" : mergeable ? "clean" : "dirty" });
+				const sha = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`).catch(() => "");
+				return json({ ...pullJson(pull), head: { ref: pull.head, sha }, mergeable, mergeable_state: mergeable === null ? "unknown" : mergeable ? "clean" : "dirty" });
+			}
+
+			m = path.match(/^\/repos\/([^/]+\/[^/]+)\/commits\/([0-9a-f]+)\/(check-runs|status)$/);
+			if (m && req.method === "GET") {
+				const repo = repos.get(m[1]!);
+				if (!repo || !canSee(user, repo)) return notFound();
+				if (fake.checksForbidden) return json({ message: "Resource not accessible by integration" }, 403);
+				const found = fake.checks.get(m[2]!) ?? { runs: [], statuses: [] };
+				if (m[3] === "check-runs") return json({ total_count: found.runs.length, check_runs: found.runs });
+				const states = found.statuses.map((x) => x.state);
+				const state = states.some((x) => x === "failure" || x === "error") ? "failure" : states.every((x) => x === "success") && states.length ? "success" : "pending";
+				return json({ state, total_count: found.statuses.length, statuses: found.statuses });
 			}
 
 			m = path.match(/^\/repos\/([^/]+\/[^/]+)(\/pulls(?:\/(\d+)(\/merge)?)?)?$/);
@@ -240,6 +257,8 @@ export function startFakeGithub(): FakeGithub {
 		pulls,
 		merges: [],
 		refreshes: 0,
+		checks: new Map(),
+		checksForbidden: false,
 		addUser(login, options = {}) {
 			const user: FakeUser = { id: ++userSeq, login, name: options.name ?? login, email: options.email ?? `${login}@example.com`, repos: new Set(options.repos ?? []) };
 			users.set(login, user);

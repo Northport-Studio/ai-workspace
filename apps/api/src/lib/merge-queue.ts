@@ -1,0 +1,633 @@
+import { RequestError } from "@yard/shared";
+import { buildConflictPrompt } from "@yard/shared/chat";
+import type { MergeQueue as MergeQueueDto, MergeQueueItem as MergeQueueItemDto, MergeQueueState } from "@yard/shared/contract";
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { container, containerRepo, mergeQueueItem, repo, user, workspace } from "../db/schema/index.ts";
+import type { AppDeps } from "../deps.ts";
+import type { TurnEnd } from "./chat/engine.ts";
+import type { ContainerRow } from "./containers.ts";
+import { pullChecks, pullHeadSha, pullMergeable } from "./github/pulls.ts";
+import { notify } from "./notify.ts";
+import type { WorkspaceRow } from "./workspace-scope.ts";
+
+type ItemRow = typeof mergeQueueItem.$inferSelect;
+type UserRef = { id: string; name: string; email: string };
+type Method = ItemRow["method"];
+
+/** Items the queue still works on, in `position` order. Only the first is worked on at a time. */
+const ACTIVE: MergeQueueState[] = ["queued", "preparing", "resolving", "waiting", "checks", "merging"];
+/** Items that still hold their project: it cannot be queued a second time (a failed one is retried instead). */
+const HELD: MergeQueueState[] = [...ACTIVE, "failed"];
+/** Turns the agent gets to resolve one project's conflicts. */
+const MAX_ATTEMPTS = 2;
+/** Errors in a row (GitHub or the runner not answering) before an item is given up. */
+const MAX_ERRORS = 3;
+/** How many finished items `list` shows. */
+const HISTORY = 10;
+
+/** What one step of the front item did: it finished (the next one can start), or it waits for something to wake it. */
+type Step = "next" | "again" | "wait";
+
+/**
+ * The merge queue: Done projects whose pull requests Yard merges one project at a time, in the order they were
+ * queued, as the person who queued them. A project that conflicts with its base gets the base merged in (on the
+ * runner), and when that conflicts too, a conflict-resolution turn of its agent. All of it runs here, on the
+ * server: nobody has to keep a page open.
+ *
+ * Each workspace's queue is advanced by `advance`, on one API process at a time (`cluster.leader`). It is woken by
+ * whatever can move it on: queuing, a turn ending in a queued project, a pull request webhook, a timer while GitHub
+ * computes, a runner coming back, start-up, and a sweep every minute for what another process heard.
+ */
+export class MergeQueue {
+	/** Workspaces whose `advance` runs in this process, and those asked to run again once it is done. */
+	private readonly running = new Set<string>();
+	private readonly again = new Set<string>();
+	private readonly timers = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
+	/** Per item, in memory: how many times it waited in a row (for the backoff), and how many errors in a row. */
+	private readonly waits = new Map<string, number>();
+	private readonly errors = new Map<string, number>();
+	/** How the queue's own resolving turn ended, by item, until its next step reads it. */
+	private readonly ended = new Map<string, TurnEnd>();
+	private sweep: ReturnType<typeof setInterval> | null = null;
+	private stopped = false;
+
+	/** Waits while GitHub computes whether a pull request can merge, or while CI runs. Tests shorten them. */
+	backoffMs = [5_000, 15_000, 30_000, 60_000, 120_000];
+	/** CI checks still running after this long fail the item. */
+	checksTimeoutMs = 60 * 60_000;
+
+	constructor(private readonly deps: AppDeps) {}
+
+	// ---- reading ---------------------------------------------------------------------
+
+	private async item(workspaceId: string, containerId: string, states: MergeQueueState[] = HELD): Promise<ItemRow | null> {
+		const [row] = await this.deps.db
+			.select()
+			.from(mergeQueueItem)
+			.where(and(eq(mergeQueueItem.workspaceId, workspaceId), eq(mergeQueueItem.containerId, containerId), inArray(mergeQueueItem.state, states)))
+			.limit(1);
+		return row ?? null;
+	}
+
+	private active(workspaceId: string): Promise<ItemRow[]> {
+		return this.deps.db.select().from(mergeQueueItem).where(and(eq(mergeQueueItem.workspaceId, workspaceId), inArray(mergeQueueItem.state, ACTIVE))).orderBy(asc(mergeQueueItem.position));
+	}
+
+	/** Where a project is in its queue, for its `Container`: null when it is not in it (or no longer). */
+	async placeOf(row: ContainerRow): Promise<{ state: MergeQueueState; position: number; error: string | null } | null> {
+		const item = await this.item(row.workspaceId, row.id);
+		if (!item) return null;
+		if (item.state === "failed") return { state: "failed", position: 0, error: item.error };
+		const ahead = await this.deps.db
+			.select({ n: sql<number>`count(*)::int` })
+			.from(mergeQueueItem)
+			.where(and(eq(mergeQueueItem.workspaceId, row.workspaceId), inArray(mergeQueueItem.state, ACTIVE), sql`${mergeQueueItem.position} < ${item.position}`));
+		return { state: item.state, position: (ahead[0]?.n ?? 0) + 1, error: item.error };
+	}
+
+	/** The active items in order, then the failed ones, then the most recently finished. */
+	async list(workspaceId: string): Promise<MergeQueueDto> {
+		const { db } = this.deps;
+		const columns = { item: mergeQueueItem, slug: container.slug, title: container.title, by: { id: user.id, name: user.name } };
+		const base = () => db.select(columns).from(mergeQueueItem).innerJoin(container, eq(container.id, mergeQueueItem.containerId)).leftJoin(user, eq(user.id, mergeQueueItem.queuedBy));
+		const held = await base()
+			.where(and(eq(mergeQueueItem.workspaceId, workspaceId), inArray(mergeQueueItem.state, HELD)))
+			.orderBy(asc(mergeQueueItem.position));
+		const done = await base()
+			.where(and(eq(mergeQueueItem.workspaceId, workspaceId), notInArray(mergeQueueItem.state, HELD)))
+			.orderBy(desc(mergeQueueItem.finishedAt))
+			.limit(HISTORY);
+		const [ws] = await db.select({ wait: workspace.mergeQueueWaitForChecks }).from(workspace).where(eq(workspace.id, workspaceId));
+		let place = 0;
+		const dto = (r: (typeof held)[number]): MergeQueueItemDto => ({
+			id: r.item.id,
+			containerId: r.item.containerId,
+			slug: r.slug,
+			title: r.title,
+			state: r.item.state,
+			position: ACTIVE.includes(r.item.state) ? ++place : null,
+			method: r.item.method,
+			closeAfter: r.item.closeAfter,
+			attempts: r.item.attempts,
+			error: r.item.error,
+			queuedBy: r.by?.id ? { id: r.by.id, name: r.by.name } : null,
+			createdAt: r.item.createdAt.toISOString(),
+			updatedAt: r.item.updatedAt.toISOString(),
+			finishedAt: r.item.finishedAt?.toISOString() ?? null,
+		});
+		const active = held.filter((r) => ACTIVE.includes(r.item.state)).map(dto);
+		const failed = held.filter((r) => r.item.state === "failed").map(dto);
+		return { items: [...active, ...failed, ...done.map(dto)], waitForChecks: !!ws?.wait };
+	}
+
+	// ---- changing ----------------------------------------------------------------------
+
+	/**
+	 * Adds Done projects to the end of the queue, in the given order, acting as `actor`. Ids of another workspace (or
+	 * of nothing) are 404; projects that cannot be merged (not done, closed, nothing to merge, already queued) are
+	 * skipped with the reason. A failed one is retried: it moves to the end.
+	 */
+	async enqueue(ws: WorkspaceRow, containerIds: string[], actor: UserRef, options: { method: Method; closeAfter: boolean }): Promise<{ skipped: { containerId: string; reason: string }[] }> {
+		const { db, containers } = this.deps;
+		const ids = [...new Set(containerIds)];
+		const rows = await db.select().from(container).where(and(eq(container.workspaceId, ws.id), inArray(container.id, ids), isNull(container.deletedAt)));
+		if (rows.length !== ids.length) throw new RequestError(404, "container_not_found");
+		const skipped: { containerId: string; reason: string }[] = [];
+		for (const id of ids) {
+			const row = rows.find((r) => r.id === id)!;
+			const reason = row.closedAt
+				? "It is closed."
+				: row.status !== "done"
+					? "It is not done."
+					: !(await containers.reposOf(row.id)).some(({ link }) => link.mode === "worktree" && ((link.stats?.commits ?? 0) > 0 || (link.stats?.dirty ?? 0) > 0 || !!link.prNumber))
+						? "It has no changes to merge."
+						: null;
+			if (reason) {
+				skipped.push({ containerId: id, reason });
+				continue;
+			}
+			const held = await this.item(ws.id, id);
+			if (held && held.state !== "failed") {
+				skipped.push({ containerId: id, reason: "It is already queued." });
+				continue;
+			}
+			const position = await this.nextPosition(ws.id);
+			if (held) await this.update(held, { state: "queued", position, error: null, attempts: 0, chatId: null, turnId: null, checksSince: null, method: options.method, closeAfter: options.closeAfter, queuedBy: actor.id, finishedAt: null });
+			else {
+				const inserted = await db
+					.insert(mergeQueueItem)
+					.values({ workspaceId: ws.id, containerId: id, position, method: options.method, closeAfter: options.closeAfter, queuedBy: actor.id })
+					.onConflictDoNothing()
+					.returning();
+				if (!inserted.length) {
+					skipped.push({ containerId: id, reason: "It is already queued." });
+					continue;
+				}
+			}
+			await this.say(row, `${actor.name} queued this project for merge.`);
+		}
+		await this.announceAll(ws.id);
+		this.kick(ws.id);
+		return { skipped };
+	}
+
+	private async nextPosition(workspaceId: string): Promise<number> {
+		const [last] = await this.deps.db.select({ n: sql<number>`coalesce(max(${mergeQueueItem.position}), 0)::int` }).from(mergeQueueItem).where(eq(mergeQueueItem.workspaceId, workspaceId));
+		return (last?.n ?? 0) + 1;
+	}
+
+	/**
+	 * Takes a project out of the queue. An item whose agent is resolving conflicts, or that is being merged, stops
+	 * after that step: the agent's turn is not stopped, and a merge already sent to GitHub stands.
+	 */
+	async remove(ws: WorkspaceRow, containerId: string, actor: UserRef): Promise<void> {
+		const row = await this.containerOf(ws.id, containerId);
+		const item = await this.item(ws.id, row.id);
+		if (!item) throw new RequestError(409, "merge_queue_not_queued", "This project is not in the merge queue.");
+		await this.finish(item, row, "removed", `Removed from the merge queue by ${actor.name}.`);
+		this.kick(ws.id);
+	}
+
+	/** A failed item goes to the end of the queue again, with its attempts counted afresh. */
+	async retry(ws: WorkspaceRow, containerId: string, actor: UserRef): Promise<void> {
+		const row = await this.containerOf(ws.id, containerId);
+		const item = await this.item(ws.id, row.id, ["failed"]);
+		if (!item) throw new RequestError(409, "merge_queue_not_failed", "Only a project whose merge failed can be retried.");
+		if (row.closedAt || row.status !== "done") throw new RequestError(409, "container_not_done", "Only a Done project can be merged by the queue.");
+		await this.update(item, { state: "queued", position: await this.nextPosition(ws.id), error: null, attempts: 0, chatId: null, turnId: null, checksSince: null, queuedBy: actor.id, finishedAt: null });
+		await this.say(row, `${actor.name} put this project back in the merge queue.`);
+		await this.announceAll(ws.id);
+		this.kick(ws.id);
+	}
+
+	/** The project left Done (reopened), was stopped, closed or deleted: it leaves the queue, saying why. Never throws. */
+	async drop(row: ContainerRow, reason: string): Promise<void> {
+		try {
+			const item = await this.item(row.workspaceId, row.id);
+			if (!item) return;
+			await this.finish(item, row, "removed", reason);
+			this.kick(row.workspaceId);
+		} catch (err) {
+			console.error(JSON.stringify({ tag: "merge_queue_drop_failed", containerId: row.id, error: String(err) }));
+		}
+	}
+
+	private async containerOf(workspaceId: string, containerId: string): Promise<ContainerRow> {
+		const row = await this.deps.containers.byId(containerId);
+		if (!row || row.workspaceId !== workspaceId) throw new RequestError(404, "container_not_found");
+		return row;
+	}
+
+	private async update(item: ItemRow, values: Partial<ItemRow>): Promise<ItemRow> {
+		if (values.state && values.state !== item.state) this.waits.delete(item.id);
+		// Removed meanwhile (by a person, while a step ran): it stays removed.
+		const [next] = await this.deps.db
+			.update(mergeQueueItem)
+			.set(values)
+			.where(and(eq(mergeQueueItem.id, item.id), ne(mergeQueueItem.state, "removed")))
+			.returning();
+		return next ?? { ...item, state: "removed" };
+	}
+
+	/** Moves an item to a state that is shown, telling everyone in the workspace. */
+	private async move(item: ItemRow, row: ContainerRow, state: MergeQueueState, line?: string): Promise<ItemRow> {
+		if (item.state === state) return item;
+		const next = await this.update(item, { state });
+		if (line) await this.say(row, line);
+		await this.announceAll(row.workspaceId);
+		return next;
+	}
+
+	/** Ends an item: merged, failed (it stays listed until retried or removed) or removed. */
+	private async finish(item: ItemRow, row: ContainerRow, state: "merged" | "failed" | "removed", line: string): Promise<void> {
+		this.waits.delete(item.id);
+		this.errors.delete(item.id);
+		this.ended.delete(item.id);
+		await this.update(item, { state, error: state === "merged" ? null : line, finishedAt: new Date(), chatId: null, turnId: null });
+		await this.say(row, state === "failed" ? `Merge queue: ${line}` : line);
+		if (state === "failed") {
+			const href = await this.deps.containers.href(row).catch(() => "/app");
+			await notify(this.deps, { userId: item.queuedBy, workspaceId: row.workspaceId, kind: "error", title: `“${row.title}” could not be merged`, body: line, href }).catch(() => {});
+		}
+		await this.announceAll(row.workspaceId);
+	}
+
+	/** Every open project of the workspace that is (or just was) in the queue reads its place again: positions moved. */
+	private async announceAll(workspaceId: string): Promise<void> {
+		const { db, containers } = this.deps;
+		const touched = await db
+			.selectDistinct({ id: mergeQueueItem.containerId })
+			.from(mergeQueueItem)
+			.where(and(eq(mergeQueueItem.workspaceId, workspaceId), sql`(${inArray(mergeQueueItem.state, HELD)} or ${mergeQueueItem.updatedAt} > now() - interval '1 minute')`));
+		for (const { id } of touched) {
+			const row = await containers.byId(id);
+			if (row) containers.announceRow(row);
+		}
+	}
+
+	/** A line in the project's chats: the open ones that have messages, or its first chat. */
+	private async say(row: ContainerRow, text: string): Promise<void> {
+		const { chats } = this.deps;
+		try {
+			const open = (await chats.ofContainer(row.id)).filter((c) => !c.closedAt && c.nextSeq > 1);
+			const targets = open.length ? open : [await chats.primary(row.workspaceId, row.id, row.createdBy)];
+			for (const chatRow of targets) if (!chatRow.closedAt) await chats.post(chatRow, { role: "system", text });
+		} catch (err) {
+			console.warn(JSON.stringify({ tag: "merge_queue_say_failed", containerId: row.id, error: String(err) }));
+		}
+	}
+
+	// ---- advancing ---------------------------------------------------------------------
+
+	/** Advances the workspace's queue after `delayMs` (at once by default). A sooner wake replaces a later one. */
+	kick(workspaceId: string, delayMs = 0): void {
+		if (this.stopped) return;
+		const at = Date.now() + delayMs;
+		const existing = this.timers.get(workspaceId);
+		if (existing && existing.at <= at) return;
+		if (existing) clearTimeout(existing.timer);
+		const timer = setTimeout(() => {
+			this.timers.delete(workspaceId);
+			void this.advance(workspaceId);
+		}, delayMs);
+		timer.unref?.();
+		this.timers.set(workspaceId, { at, timer });
+	}
+
+	/** Works through the front of the workspace's queue until it has to wait. One run per workspace at a time. */
+	async advance(workspaceId: string): Promise<void> {
+		if (this.stopped) return;
+		if (this.running.has(workspaceId)) {
+			this.again.add(workspaceId);
+			return;
+		}
+		this.running.add(workspaceId);
+		try {
+			do {
+				this.again.delete(workspaceId);
+				await this.deps.cluster.leader(`merge-queue:${workspaceId}`, () => this.run(workspaceId));
+			} while (this.again.has(workspaceId) && !this.stopped);
+		} catch (err) {
+			console.error(JSON.stringify({ tag: "merge_queue_advance_failed", workspaceId, error: String(err) }));
+		} finally {
+			this.running.delete(workspaceId);
+		}
+	}
+
+	private async run(workspaceId: string): Promise<void> {
+		for (let guard = 0; guard < 100 && !this.stopped; guard++) {
+			const [item] = await this.active(workspaceId);
+			if (!item) return;
+			let step: Step;
+			try {
+				step = await this.step(item);
+				this.errors.delete(item.id);
+			} catch (err) {
+				step = await this.failed(item, err);
+			}
+			if (step === "wait") return;
+		}
+	}
+
+	/** An unexpected error in a step: a refusal fails the item at once, a hiccup (GitHub, the runner) is tried again a few times. */
+	private async failed(item: ItemRow, err: unknown): Promise<Step> {
+		const row = await this.deps.containers.byId(item.containerId);
+		const message = (err instanceof Error ? err.message : String(err)).slice(0, 400);
+		const refused = err instanceof RequestError && err.status >= 400 && err.status < 500 && err.code !== "runner_offline";
+		const count = (this.errors.get(item.id) ?? 0) + 1;
+		this.errors.set(item.id, count);
+		console.warn(JSON.stringify({ tag: "merge_queue_step_failed", itemId: item.id, state: item.state, error: message, refused, count }));
+		if (row && (refused || count >= MAX_ERRORS)) {
+			await this.finish(item, row, "failed", message);
+			return "next";
+		}
+		this.kick(item.workspaceId, this.backoff(item));
+		return "wait";
+	}
+
+	private backoff(item: ItemRow): number {
+		const n = this.waits.get(item.id) ?? 0;
+		this.waits.set(item.id, n + 1);
+		return this.backoffMs[Math.min(n, this.backoffMs.length - 1)]!;
+	}
+
+	/** Waits a little longer each time, then looks again. */
+	private wait(item: ItemRow): Step {
+		this.kick(item.workspaceId, this.backoff(item));
+		return "wait";
+	}
+
+	/** One step of the item at the front of the queue. */
+	private async step(item: ItemRow): Promise<Step> {
+		const { db, containers, chats, links, githubUsers, env } = this.deps;
+		const row = await containers.byId(item.containerId);
+		if (!row) {
+			await this.update(item, { state: "removed", error: "The project was deleted.", finishedAt: new Date() });
+			return "next";
+		}
+		if (row.closedAt) {
+			await this.finish(item, row, "removed", "Merge queue: the project was closed, so it left the queue.");
+			return "next";
+		}
+		if (row.status !== "done") {
+			await this.finish(item, row, "removed", "Merge queue: the project is no longer done, so it left the queue.");
+			return "next";
+		}
+		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
+		// The runner comes back by itself, and its return wakes the queue.
+		if (!ws || ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) return "wait";
+		const [actor] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.queuedBy));
+		if (!actor) {
+			await this.finish(item, row, "failed", "The person who queued it is no longer here. Queue it again.");
+			return "next";
+		}
+
+		if (item.state === "resolving") return this.whileResolving(item, row, this.ended.get(item.id) ?? null);
+		// An agent at work in the project (someone's chat, or Work): its turn ending wakes the queue.
+		if (chats.busy(row.id)) return "wait";
+
+		// 1. Refresh: merged by hand (here or on GitHub) means there is nothing left to do.
+		await containers.syncPrs(row, actor.id).catch(() => {});
+		await containers.refresh(row).catch(() => row);
+		const locked = await containers.readOnlyRepos(ws.id);
+		const trees = async () => (await containers.reposOf(row.id)).filter(({ link, repo: r }) => link.mode === "worktree" && !locked.has(r.id) && ((link.stats?.commits ?? 0) > 0 || (link.stats?.dirty ?? 0) > 0 || !!link.prNumber));
+		let repos = await trees();
+		const unpushed = (l: (typeof repos)[number]["link"]) => !!l.stats && !l.stats.removed && l.stats.commits > 0 && !(l.stats.pushed && l.stats.unpushed === 0);
+		const needsWork = (l: (typeof repos)[number]["link"]) => l.prState !== "merged" && (unpushed(l) || l.prState !== "open");
+		if (repos.some((r) => r.link.prState === "merged") && !repos.some((r) => r.link.prState === "open") && !repos.some((r) => needsWork(r.link) && r.link.stats?.commits)) {
+			return this.merged(item, row, "Merged by hand; the merge queue moves on.");
+		}
+
+		// 2. Prepare: everything pushed, every branch with a pull request.
+		const dirty = repos.filter((r) => (r.link.stats?.dirty ?? 0) > 0 && !r.link.stats?.removed);
+		if (dirty.length) {
+			await this.finish(item, row, "failed", `${dirty.map((r) => r.repo.slug).join(", ")} ${dirty.length === 1 ? "has" : "have"} uncommitted changes. Commit or discard them, then Retry.`);
+			return "next";
+		}
+		if (repos.some((r) => unpushed(r.link)) || repos.some((r) => r.link.stats?.pushed && !r.link.prState)) {
+			item = await this.move(item, row, "preparing");
+			if (repos.some((r) => unpushed(r.link))) await containers.push(row, actor);
+			repos = await trees();
+			if (repos.some((r) => r.link.stats?.pushed && r.link.prState !== "open" && r.link.prState !== "merged")) await containers.openPrs(row, actor, {});
+			repos = await trees();
+		}
+		const open = repos.filter((r) => r.link.prState === "open" && r.link.prNumber);
+		if (!open.length) {
+			if (repos.some((r) => r.link.prState === "merged")) return this.merged(item, row, "Merged by hand; the merge queue moves on.");
+			await this.finish(item, row, "failed", "There is no open pull request to merge.");
+			return "next";
+		}
+
+		// 3. Check: can GitHub merge every one of them?
+		const { token, author } = await githubUsers.actor(actor);
+		const states = [];
+		for (const r of open) states.push({ ...r, mergeable: await pullMergeable(env, token, r.repo.fullName, r.link.prNumber!, 0) });
+		const conflicting = states.filter((s) => s.mergeable === "conflicting");
+
+		// 4. Conflicts: the base is merged in on the runner; what git cannot merge goes to the agent.
+		if (conflicting.length) {
+			item = await this.move(item, row, "preparing", `Merge queue: ${conflicting.map((s) => s.repo.slug).join(", ")} ${conflicting.length === 1 ? "conflicts" : "conflict"} with the base. Merging the base in.`);
+			if (conflicting.some((s) => s.link.stats?.removed)) await containers.restoreWorktrees(row);
+			const stuck: { slug: string; branch: string; base: string; files: string[] }[] = [];
+			let merged = false;
+			for (const s of conflicting) {
+				const root = { workspaceId: ws.id, scope: "worktree" as const, container: row.slug, repo: s.repo.slug };
+				const result = await links.call(ws.runnerId, "git.updateFromBase", { root, base: s.link.base, author, auth: { token } }, { timeoutMs: 15 * 60_000 });
+				if (result.result === "conflict") stuck.push({ slug: s.repo.slug, branch: s.link.branch, base: s.link.base, files: result.files });
+				else merged ||= result.result === "merged";
+			}
+			if (merged) await containers.push(await containers.refresh(row).catch(() => row), actor);
+			if (!stuck.length) {
+				// Pushed: GitHub works out again whether it merges.
+				await this.move(item, row, "waiting");
+				return this.wait(item);
+			}
+			return this.resolve(item, row, actor, stuck[0]!, false);
+		}
+		if (states.some((s) => s.mergeable === "unknown")) {
+			item = await this.move(item, row, "waiting");
+			return this.wait(item);
+		}
+
+		// 4b. CI checks, when the workspace waits for them.
+		if (ws.mergeQueueWaitForChecks) {
+			if (item.state !== "checks") item = await this.update(item, { checksSince: new Date() });
+			item = await this.move(item, row, "checks", item.state === "checks" ? undefined : "Merge queue: waiting for CI checks.");
+			const failing: string[] = [];
+			let pending = false;
+			for (const s of open) {
+				const sha = await pullHeadSha(env, token, s.repo.fullName, s.link.prNumber!);
+				const checks = await pullChecks(env, token, s.repo.fullName, sha);
+				if (checks.state === "failed") failing.push(`${s.repo.slug}: ${checks.failing.join(", ")}`);
+				pending ||= checks.state === "pending";
+			}
+			if (failing.length) {
+				await this.finish(item, row, "failed", `CI failed in ${failing.join("; ")}.`);
+				return "next";
+			}
+			if (pending) {
+				if (Date.now() - (item.checksSince ?? new Date()).getTime() > this.checksTimeoutMs) {
+					await this.finish(item, row, "failed", `CI checks did not finish in ${Math.round(this.checksTimeoutMs / 60_000)} minutes.`);
+					return "next";
+				}
+				return this.wait(item);
+			}
+		}
+
+		// 5. Merge.
+		item = await this.move(item, row, "merging");
+		try {
+			await containers.mergePrs(row, actor, item.method);
+		} catch (err) {
+			const code = err instanceof RequestError ? err.code : null;
+			// The base moved between asking and merging (someone merged by hand): looked at again.
+			if (code === "pr_conflicts" || code === "pr_checking" || code === "pr_not_mergeable") {
+				const refusals = (this.errors.get(item.id) ?? 0) + 1;
+				if (code === "pr_not_mergeable" && refusals >= MAX_ERRORS) throw err;
+				this.errors.set(item.id, refusals);
+				await this.move(item, row, "waiting");
+				this.kick(item.workspaceId, this.backoff(item));
+				return "wait";
+			}
+			throw err;
+		}
+		return this.merged(item, row, "Merged by the merge queue.");
+	}
+
+	/** The project's pull requests are merged: the item is done, and the project closed when that was asked. */
+	private async merged(item: ItemRow, row: ContainerRow, line: string): Promise<Step> {
+		await this.finish(item, row, "merged", line);
+		if (item.closeAfter) {
+			const fresh = (await this.deps.containers.byId(row.id)) ?? row;
+			await this.deps.containers.close(fresh, { force: false }).catch(async (err) => {
+				await this.say(fresh, `Merge queue: the project could not be closed: ${(err instanceof Error ? err.message : String(err)).slice(0, 300)}`);
+			});
+		}
+		return "next";
+	}
+
+	/** Gives the agent a turn to resolve the conflicts of one worktree, in the project's first chat, as the person who queued it. */
+	private async resolve(item: ItemRow, row: ContainerRow, actor: UserRef, stuck: { slug: string; branch: string; base: string; files: string[] }, inProgress: boolean): Promise<Step> {
+		const { chats } = this.deps;
+		if (item.attempts >= MAX_ATTEMPTS) {
+			await this.finish(item, row, "failed", `Conflicts in ${stuck.slug} could not be resolved after ${MAX_ATTEMPTS} attempts${stuck.files.length ? ` (${stuck.files.slice(0, 5).join(", ")}${stuck.files.length > 5 ? ", …" : ""})` : ""}. Resolve them in the project, then Retry.`);
+			return "next";
+		}
+		let chatRow = await chats.primary(row.workspaceId, row.id, row.createdBy);
+		if (chatRow.closedAt) chatRow = await chats.ensure(row.workspaceId, row.id, actor.id);
+		const text = `${buildConflictPrompt({ dir: stuck.slug, branch: stuck.branch, base: stuck.base, files: stuck.files, inProgress })}\n\nThis turn was started by Yard's merge queue, for ${actor.name}. Commit the merge when it is resolved: Yard pushes it and merges the pull request.`;
+		const queued = await chats.send(chatRow, actor, { text }, "chat");
+		await this.update(item, { state: "resolving", attempts: item.attempts + 1, chatId: chatRow.id, turnId: queued.id });
+		await this.say(row, `Merge queue: resolving conflicts in ${stuck.slug} (attempt ${item.attempts + 1} of ${MAX_ATTEMPTS}).`);
+		await this.announceAll(row.workspaceId);
+		return "wait";
+	}
+
+	/**
+	 * The item's agent was resolving conflicts. Once its chat has nothing running or waiting, the worktrees are
+	 * looked at: no merge left half done and nothing uncommitted means it worked, and the item goes on (its fix is
+	 * pushed at the next step). `end` is the turn that just ended, when it is the queue's own.
+	 */
+	private async whileResolving(item: ItemRow, row: ContainerRow, end: TurnEnd | null): Promise<Step> {
+		const { chats, containers, db } = this.deps;
+		if (item.chatId && (chats.isRunning(item.chatId) || (await chats.queue(item.chatId)).length)) return "wait";
+		this.ended.delete(item.id);
+		const fresh = await containers.refresh(row).catch(() => row);
+		const trees = (await containers.reposOf(fresh.id)).filter(({ link }) => link.mode === "worktree" && link.stats && !link.stats.removed);
+		const half = trees.find(({ link }) => link.stats!.operation);
+		const dirty = trees.find(({ link }) => link.stats!.dirty > 0);
+		if (end?.questions.length) {
+			await this.finish(item, row, "failed", `The agent asked a question while resolving conflicts: ${end.questions[0]!.question.slice(0, 200)} Answer it in the chat, then Retry.`);
+			return "next";
+		}
+		if (!half && !dirty && (!end || end.ok)) {
+			await this.update(item, { state: "preparing", chatId: null, turnId: null });
+			await this.say(row, "Merge queue: the conflicts are resolved. Pushing and merging.");
+			await this.announceAll(row.workspaceId);
+			return "again";
+		}
+		const why = end?.error?.message ?? (half ? `a ${half.link.stats!.operation} is still half done in ${half.repo.slug}` : dirty ? `${dirty.repo.slug} has uncommitted changes` : "the agent stopped");
+		if (item.attempts >= MAX_ATTEMPTS) {
+			await this.finish(item, row, "failed", `Conflicts in ${(half ?? dirty)?.repo.slug ?? "the project"} could not be resolved: ${why}. Resolve them in the project, then Retry.`);
+			return "next";
+		}
+		// Once more. A merge the agent left half done is finished, not started again.
+		if (half && half.link.stats!.operation === "merge") {
+			const [actor] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.queuedBy));
+			if (actor) return this.resolve(item, row, actor, { slug: half.repo.slug, branch: half.link.branch, base: half.link.base, files: half.link.stats!.conflicted ?? [] }, true);
+		}
+		if (dirty || half) {
+			await this.finish(item, row, "failed", `Conflicts in ${(half ?? dirty)!.repo.slug} could not be resolved: ${why}. Resolve them in the project, then Retry.`);
+			return "next";
+		}
+		await this.update(item, { state: "preparing", chatId: null, turnId: null });
+		return "again";
+	}
+
+	/**
+	 * A turn ended in a project. The end of the queue's own resolving turn is kept for the item's next step (which
+	 * runs in `advance`, never beside it); any turn ending may free the front item, so the queue looks again.
+	 */
+	private async onTurnEnd(end: TurnEnd): Promise<void> {
+		if (!end.chat.containerId) return;
+		if (!end.held && !end.continues) {
+			const item = await this.item(end.chat.workspaceId, end.chat.containerId, ["resolving"]);
+			if (item && item.chatId === end.chat.id && item.turnId === end.itemId) this.ended.set(item.id, end);
+		}
+		this.kick(end.chat.workspaceId);
+	}
+
+	// ---- wiring ------------------------------------------------------------------------
+
+	install(): void {
+		const { chats, links, db, githubWebhook } = this.deps;
+		chats.turnEnded.push((end) => this.onTurnEnd(end));
+		this.deps.containerClosing.push((row) => this.drop(row, "Merge queue: the project was closed, so it left the queue."));
+		this.deps.containerRemoving.push((row) => this.drop(row, "Merge queue: the project was deleted, so it left the queue."));
+		// A runner coming back: the queues of its workspaces carry on.
+		links.onStatus(async (runnerId, online) => {
+			if (!online) return;
+			const rows = await db
+				.selectDistinct({ id: mergeQueueItem.workspaceId })
+				.from(mergeQueueItem)
+				.innerJoin(workspace, eq(workspace.id, mergeQueueItem.workspaceId))
+				.where(and(eq(workspace.runnerId, runnerId), inArray(mergeQueueItem.state, ACTIVE)));
+			for (const r of rows) this.kick(r.id, 1_000);
+		});
+		// GitHub says a pull request changed, or CI finished: the queues with that repository look again.
+		githubWebhook.push(async (event, payload) => {
+			if (event !== "pull_request" && event !== "check_suite" && event !== "check_run" && event !== "status") return;
+			const fullName = (payload as { repository?: { full_name?: string } }).repository?.full_name;
+			if (!fullName) return;
+			const rows = await db
+				.selectDistinct({ id: mergeQueueItem.workspaceId })
+				.from(mergeQueueItem)
+				.innerJoin(containerRepo, eq(containerRepo.containerId, mergeQueueItem.containerId))
+				.innerJoin(repo, eq(repo.id, containerRepo.repoId))
+				.where(and(eq(repo.fullName, fullName), inArray(mergeQueueItem.state, ACTIVE)));
+			for (const r of rows) this.kick(r.id, 2_000);
+		});
+	}
+
+	/** After `recover()` at start-up: every queue with active items picks up where it was. Then a sweep, for what another process heard. */
+	async start(): Promise<void> {
+		await this.resumeAll();
+		if (this.deps.env.NODE_ENV !== "test") {
+			this.sweep = setInterval(() => void this.resumeAll().catch(() => {}), 60_000);
+			this.sweep.unref?.();
+		}
+	}
+
+	private async resumeAll(): Promise<void> {
+		const rows = await this.deps.db.selectDistinct({ id: mergeQueueItem.workspaceId }).from(mergeQueueItem).where(inArray(mergeQueueItem.state, ACTIVE));
+		for (const r of rows) if (!this.timers.has(r.id) && !this.running.has(r.id)) this.kick(r.id);
+	}
+
+	shutdown(): void {
+		this.stopped = true;
+		for (const { timer } of this.timers.values()) clearTimeout(timer);
+		this.timers.clear();
+		if (this.sweep) clearInterval(this.sweep);
+		this.sweep = null;
+	}
+}
