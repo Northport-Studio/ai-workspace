@@ -6,6 +6,7 @@ import { docPending, githubInstallation, org, orgMember, runner, user, workspace
 import type { AppDeps } from "../deps.ts";
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
+import { assertPlacement } from "./private-content.ts";
 
 type RunnerRow = typeof runner.$inferSelect;
 
@@ -86,6 +87,7 @@ export class Workspaces {
 			const [o] = await db.select({ plan: org.plan }).from(org).where(eq(org.id, orgId));
 			if (!o || o.plan === "free") throw new RequestError(403, "plan_required", "This runner is part of a paid plan.");
 		}
+		await assertPlacement(db, orgId, row);
 		return row;
 	}
 

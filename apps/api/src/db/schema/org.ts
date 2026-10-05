@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
 
@@ -17,6 +17,8 @@ export const org = pgTable("org", {
 	historyRemote: text("history_remote"),
 	/** Email domains allowed to join; empty means any. */
 	allowedEmailDomains: jsonb("allowed_email_domains").$type<string[]>().notNull().default([]),
+	/** Private content: workspaces go only on private runners, and content stays between browsers and the runner (docs/security.md). */
+	privateContent: boolean("private_content").notNull().default(false),
 	createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 	createdAt: createdAt(),
 });

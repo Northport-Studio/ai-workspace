@@ -56,6 +56,8 @@ export const Runner = z
 		othersCanEdit: z.boolean(),
 		/** How many agent turns run at once before the next ones queue; null: the runner's own setting (4 unless the machine says otherwise). */
 		agentConcurrency: z.number().int().nullable(),
+		/** Private content mode, as the runner reports it: it refuses content calls from the API (`yard runner private on`). */
+		private: z.boolean(),
 	})
 	.meta({ id: "Runner" });
 export type Runner = z.infer<typeof Runner>;

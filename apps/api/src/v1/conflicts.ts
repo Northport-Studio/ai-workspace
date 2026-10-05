@@ -8,6 +8,7 @@ import { mimeFor, safeFileName } from "../lib/files.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
+import { refusePrivateContent } from "../lib/private-content.ts";
 
 const tags = ["conflicts"];
 const WsParam = z.object({ ws: z.string() });
@@ -53,6 +54,7 @@ export function registerConflictRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(get, async (c) => {
 		const { ws, id } = c.req.valid("param");
 		const scope = await requireWorkspace(c, ws);
+		await refusePrivateContent(deps.db, scope.workspace);
 		const row = await conflicts.get(scope.workspace.id, id);
 		const dto = toFileConflict(row);
 		if (row.status !== "open" || row.kind !== "text") return c.json({ ...dto, text: null, proposal: null }, 200);
@@ -64,6 +66,7 @@ export function registerConflictRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(resolve, async (c) => {
 		const { ws, id } = c.req.valid("param");
 		const scope = await requireWorkspace(c, ws, "edit");
+		await refusePrivateContent(deps.db, scope.workspace);
 		const row = await conflicts.get(scope.workspace.id, id);
 		if (row.status !== "open") throw new RequestError(409, "conflict_resolved", "This conflict was already settled.");
 		const runnerId = requireLive(scope, (rid) => links.isOnline(rid));
@@ -75,6 +78,7 @@ export function registerConflictRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(askAgent, async (c) => {
 		const { ws, id } = c.req.valid("param");
 		const scope = await requireWorkspace(c, ws, "edit");
+		await refusePrivateContent(deps.db, scope.workspace);
 		const row = await conflicts.get(scope.workspace.id, id);
 		if (row.status !== "open") throw new RequestError(409, "conflict_resolved", "This conflict was already settled.");
 		if (row.kind !== "text") throw new RequestError(400, "invalid_request", "An agent can only merge text. Pick one version or keep both.");
@@ -101,6 +105,7 @@ export function registerConflictRoutes(v1: App, deps: AppDeps): void {
 	// One version of a conflicting file as bytes, for pictures and downloads. Plain route: the response is not JSON.
 	v1.get("/workspaces/:ws/conflicts/:id/file", async (c) => {
 		const scope = await requireWorkspace(c, c.req.param("ws"));
+		await refusePrivateContent(deps.db, scope.workspace);
 		const side = c.req.query("side");
 		if (side !== "base" && side !== "ours" && side !== "theirs") throw new RequestError(400, "invalid_request", "side must be base, ours or theirs");
 		const row = await conflicts.get(scope.workspace.id, c.req.param("id"));

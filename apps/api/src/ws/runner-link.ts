@@ -59,7 +59,7 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 			return ws.close(LinkCloseCode.duplicate, `another runner with this token is connected (${attached.heldBy})`.slice(0, 120));
 		}
 		data.greeted = true;
-		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
+		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, privateContent: message.private === true, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
 		data.socket!.send({ type: "welcome", runnerId: data.runnerId, serverTime: new Date().toISOString(), directKeys: await deps.direct.publicKeys(), webOrigins: deps.env.WEB_ORIGINS });
 		startPings(ws, data);
 	};

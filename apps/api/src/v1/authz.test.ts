@@ -138,6 +138,9 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/orgs/{org}": { policy: "org.member" },
 	"PATCH /v1/orgs/{org}": { policy: "org.admin", body: { retentionDays: 90 } },
 	"DELETE /v1/orgs/{org}": { policy: "org.owner" },
+	"GET /v1/orgs/{org}/private": { policy: "org.admin" },
+	// Turning it off always passes the checks; turning it on is covered in orgs.test.ts.
+	"PUT /v1/orgs/{org}/private": { policy: "org.admin", body: { enabled: false } },
 	"GET /v1/orgs/{org}/members": { policy: "org.member" },
 	"PATCH /v1/orgs/{org}/members/{userId}": { policy: "org.admin", body: { role: "member" } },
 	"DELETE /v1/orgs/{org}/members/{userId}": { policy: "org.admin" },

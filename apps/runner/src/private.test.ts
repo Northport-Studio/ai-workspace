@@ -12,6 +12,7 @@ import { classify, methodPolicy, streamPolicy } from "./direct/policy.ts";
 import { savePersistedConfig } from "./persist.ts";
 import { RpcError, type StreamContext } from "./rpc.ts";
 import { createTestRunner } from "./testing/harness.ts";
+import { bootStack } from "./testing/stack.ts";
 
 const priv = createTestRunner({ RUNNER_PRIVATE: "1" });
 const open = createTestRunner();
@@ -78,6 +79,22 @@ describe("private content mode", () => {
 			expect(loadConfig({ ...env, RUNNER_PRIVATE: "0" }).privateContent).toBe(false);
 		} finally {
 			rmSync(dataDir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("private content mode over a real link", () => {
+	test("the runner says it is private in hello, and the Runners page shows it", async () => {
+		const stack = await bootStack();
+		try {
+			const alex = await stack.signUp("alex@northport.dev", "Alex Kim");
+			const orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
+			const created = await alex.json<{ runner: { id: string }; token: string }>(`/v1/orgs/${orgId}/runners`, { json: { name: "vault-01" } });
+			await priv.runner.connect(stack.url, created.token, { backoffMinMs: 40 }).waitUntilConnected(10_000);
+			const { runners } = await alex.json<{ runners: { id: string; private: boolean }[] }>(`/v1/orgs/${orgId}/runners`);
+			expect(runners.find((r) => r.id === created.runner.id)?.private).toBe(true);
+		} finally {
+			await stack.stop();
 		}
 	});
 });

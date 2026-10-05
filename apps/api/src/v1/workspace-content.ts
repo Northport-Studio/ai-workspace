@@ -36,6 +36,7 @@ import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { keys } from "../lib/storage.ts";
 import type { TerminalRecord } from "../lib/terminals.ts";
 import { requireLive, requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
+import { refusePrivateContent } from "../lib/private-content.ts";
 
 const tags = ["workspace content"];
 const WsParam = z.object({ ws: z.string() });
@@ -197,6 +198,8 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 	// Raw bytes of a workspace file (images on the canvas, attachments). Plain route: the response is not JSON.
 	v1.get("/workspaces/:ws/file", async (c) => {
 		const scope = await requireWorkspace(c, c.req.param("ws"));
+		// A private workspace's files go from the runner to the browser over the direct session, never through here.
+		await refusePrivateContent(deps.db, scope.workspace);
 		const path = c.req.query("path");
 		if (!path) throw new RequestError(400, "invalid_request", "path is required");
 		const container = containerOf(c.req.query("container"));

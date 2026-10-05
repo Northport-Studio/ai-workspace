@@ -38,6 +38,7 @@ export const toOrg = (row: OrgRow, role: OrgRole, memberCount: number): Org => (
 	defaultModel: row.defaultModel,
 	defaultEffort: row.defaultEffort,
 	allowedEmailDomains: row.allowedEmailDomains,
+	privateContent: row.privateContent,
 	role,
 	memberCount,
 	createdAt: row.createdAt.toISOString(),
