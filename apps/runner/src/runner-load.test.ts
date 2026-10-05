@@ -176,7 +176,7 @@ describe("AI usage limits and retry", () => {
 		await say(alex, chatId, "@@failonce .fail-a A failed.\n@@say a again");
 		await say(hannah, hannahChat, "@@failonce .fail-b B failed.\n@@say b again");
 		await until(async () => (await chatOf(alex, chatId)).status === "error" && (await chatOf(hannah, hannahChat)).status === "error", 20_000, "both failed");
-		expect(await alex.json(`/v1/orgs/${orgId}/runners/${runner.runnerId}/retry-failed`, { json: {} })).toEqual({ chats: 2, projects: 0 });
+		expect(await alex.json<unknown>(`/v1/orgs/${orgId}/runners/${runner.runnerId}/retry-failed`, { json: {} })).toEqual({ chats: 2, projects: 0 });
 		expect(lastAgent(await settled(alex, chatId))!.text).toBe("a again");
 		expect(lastAgent(await settled(hannah, hannahChat))!.text).toBe("b again");
 	}, 120_000);
