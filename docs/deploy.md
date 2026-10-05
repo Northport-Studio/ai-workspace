@@ -209,7 +209,10 @@ workspace over and has the runner sync. A failure leaves it where it was;
 the old copy is kept. A bucket that workspaces still use cannot be removed.
 
 A move between two runners that are both online never needs the bucket; the
-files go straight across. When the old runner of an offline move comes back,
+files go straight across, relayed by the API. If either runner's link drops
+during the copy, the move waits up to fifteen minutes for both to be back and
+copies again from the start (three tries at most); until it finishes the
+workspace stays on its old runner. When the old runner of an offline move comes back,
 the API tells it to let go of its stale copy (kept in that runner's
 `archive/` for `RUNNER_ARCHIVE_DAYS`).
 

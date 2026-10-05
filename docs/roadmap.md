@@ -358,6 +358,16 @@ board (engineering, design, leads) and not only as a place to start agents.
 - Copying objects between buckets reads each one whole into memory (a
   presigned PUT needs its length); files deleted during a move are not
   deleted in the new bucket.
+- A move between two online runners that is cut short copies again from the
+  start; a large home over a link that keeps dropping never finishes. Resume
+  from the last acknowledged chunk instead (the source would have to keep the
+  archive it packed, since `tar` does not repack byte for byte).
+- During one move (2026-10-05) both runners lost the API for about eight
+  minutes ("Expected 101 status code", each attempt hanging some 90 s) while
+  the source machine was at 99% CPU. Find out whether the API or its proxy
+  stalls under the copy relay (every chunk is base64 in JSON through the API)
+  or under load on a shared host, and consider packing at a lower priority
+  (`nice`) on the source.
 
 ## Later: worth taking from Eye of Horus
 
@@ -408,6 +418,10 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-10-05 — moves that survive a link drop
+
+- **Two real runners:** move a workspace of a few hundred MB, and restart the target runner (or cut its network for a minute) while it copies. The workspace stays "setting up", the API logs `workspace_move_interrupted`, and once the runner is back the copy starts again and the move finishes with no error. Keep it offline for more than fifteen minutes and the move gives up: the workspace is ready on its old runner with "Moving to … did not work (tried 2 times)". Covered by the full-stack test with the process driver only.
 
 ### Round of 2026-10-05 — the guided runner setup
 
