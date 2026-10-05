@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* One worktree in the git view: the card, its commits and the diff of what is selected. */
 	import { tick, untrack } from "svelte";
-	import { CommitBox, CommitList, ConfirmDialog, cx, DiffFileCard, DiffLines, GitCard, Spinner, type DiffFileStatus } from "@yard/shared/ui";
+	import { Button, CommitBox, CommitList, ConfirmDialog, cx, DiffFileCard, DiffLines, GitCard, Spinner, type DiffFileStatus } from "@yard/shared/ui";
 	import { WorktreeGit, type GitFileChange } from "./git.svelte.ts";
 	import "./highlight.css";
 	import type { ContainerRepo } from "./sources.svelte.ts";
@@ -99,7 +99,14 @@
 							<p class="m-0 px-[12px] py-[10px] text-[12px] text-fg-4">Binary file</p>
 						{:else if diff && !diff.loading}
 							{#if diff.lines.length}
-								<DiffLines lines={diff.lines} numbers maxHeight={420} />
+								{@const rows = git.rowsOf(file.path, diff.lines)}
+								<DiffLines lines={rows} numbers maxHeight={420} />
+								{#if rows.length < diff.lines.length}
+									<div class="flex items-center gap-[10px] border-t border-line px-[12px] py-[8px] text-[12px] text-fg-4" data-diff-budget>
+										<span class="flex-1">Showing {rows.length} of {diff.lines.length} lines.</span>
+										<Button size="xs" variant="outline" onclick={() => git.showAll(file.path)}>Show the remaining {diff.lines.length - rows.length}</Button>
+									</div>
+								{/if}
 							{:else}
 								<p class="m-0 px-[12px] py-[10px] text-[12px] text-fg-4">No text changes.</p>
 							{/if}
