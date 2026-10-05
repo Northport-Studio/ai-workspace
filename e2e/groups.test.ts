@@ -6,7 +6,7 @@ import { $, Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc, type OpenCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, snapshotFailure, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, toast, topCount, viewOf, WIDE } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, toast, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
  * Groups, projects without a frame on the canvas (linked into from a block's
@@ -470,6 +470,104 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// Opening the project was not what the drop did.
 			expect(new URL(alex.url()).pathname).not.toContain("/c/");
 			await alex.keyboard.press("Escape");
+		}),
+		180_000,
+	);
+
+	test(
+		"the badge follows a block to its projects; once they are done it says DONE IN, and Archive puts the block away until the Archived list restores it",
+		journey("groups-project-done", both, async () => {
+			const { containers } = await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${workspaceId}/containers`);
+			const shift = containers.find((c) => c.title === "Shift range")!;
+			expect(shift.links).toContain(ids.research);
+			const fitView = (page: Page) => page.locator("[data-view='canvas']").getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+
+			// On a page of its own (the journey's pages keep their view): the badge's menu lists the projects with their status, and a row opens one.
+			const follower = await openCanvas(e2e, "hannah", WIDE);
+			try {
+				await fitView(follower);
+				await byId(follower, ids.thread).locator("button[data-block-badge]").click();
+				await projectsMenu(follower).waitFor({ timeout: 5000 });
+				expect(await projectsMenu(follower).innerText()).toContain("IN PROJECTS");
+				expect(await projectsMenu(follower).locator("[data-project-open]").allInnerTexts()).toEqual([expect.stringContaining(SEEDED_TITLE), expect.stringContaining("Shift range")]);
+				await projectsMenu(follower).locator(`[data-project-open='${shift.id}']`).click();
+				await follower.waitForURL(new RegExp(`/c/${shift.slug}$`), { timeout: 15_000 });
+			} finally {
+				await follower.close();
+			}
+
+			// Closed: its blocks keep a badge that says where they went, in the done tone. A block one active project still links counts only that one.
+			await e2e.api("alex", `/v1/containers/${shift.id}/close?force=true`, { method: "POST" });
+			for (const page of both()) {
+				await until("the done badge", () => badge(page, ids.research), (t) => t === 'DONE IN "SHIFT RANGE"', 15_000);
+				expect(await byId(page, ids.research).locator("[data-block-badge]").getAttribute("data-badge-tone")).toBe("green");
+				await until("the other block counts the active project only", () => badge(page, ids.thread), (t) => t === "IN 1 PROJECT", 15_000);
+			}
+			await byId(alex, ids.thread).locator("button[data-block-badge]").click();
+			await projectsMenu(alex).waitFor({ timeout: 5000 });
+			const mixed = await projectsMenu(alex).innerText();
+			expect(mixed).toContain("IN PROJECTS");
+			expect(mixed).toContain("DONE IN");
+			expect(mixed).toContain("Closed");
+			// Still linked to an active project: nothing to archive yet.
+			expect(await projectsMenu(alex).locator("[data-block-archive]").count()).toBe(0);
+			await alex.keyboard.press("Escape");
+			await projectsMenu(alex).waitFor({ state: "detached", timeout: 5000 });
+
+			// A viewer follows the block too, but cannot archive or unlink it.
+			await setRole(e2e, "hannah", "viewer");
+			await hannah.reload({ waitUntil: "domcontentloaded" });
+			await hannah.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await until("the viewer sees the done badge", () => badge(hannah, ids.research), (t) => t === 'DONE IN "SHIFT RANGE"', 15_000);
+			await byId(hannah, ids.research).locator("button[data-block-badge]").click();
+			await projectsMenu(hannah).waitFor({ timeout: 5000 });
+			expect(await projectsMenu(hannah).locator(`[data-project-open='${shift.id}']`).count()).toBe(1);
+			expect(await projectsMenu(hannah).locator("[data-block-archive], [data-project-unlink]").count()).toBe(0);
+			await hannah.keyboard.press("Escape");
+
+			// Archive: gone from the canvas at once, for everyone, with no dialog; the toast's Undo brings it back.
+			const start = await posOf(alex, ids.research);
+			await byId(alex, ids.research).locator("button[data-block-badge]").click();
+			await projectsMenu(alex).waitFor({ timeout: 5000 });
+			await projectsMenu(alex).locator("[data-block-archive]").click();
+			for (const page of both()) await until("archived", () => byId(page, ids.research).count(), (n) => n === 0, 15_000);
+			expect(await alex.getByRole("dialog").count()).toBe(0);
+			await toast(alex, "Archived").getByRole("button", { name: "Undo" }).click();
+			for (const page of both()) await until("back", () => byId(page, ids.research).count(), (n) => n === 1, 15_000);
+
+			// Archived again: the toolbar lists it, kept in the document (so a reload keeps it away), and Restore puts it back where it was.
+			await byId(alex, ids.research).locator("button[data-block-badge]").click();
+			await projectsMenu(alex).waitFor({ timeout: 5000 });
+			await projectsMenu(alex).locator("[data-block-archive]").click();
+			await until("archived in the document", async () => workspaceDoc.blocks().find((b) => b.id === ids.research) as { archived?: { at: string }; pinned?: boolean } | undefined, (b) => !!b?.archived && !b.pinned, 15_000);
+			await hannah.reload({ waitUntil: "domcontentloaded" });
+			await hannah.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			for (const page of both()) {
+				await tools(page).locator("[data-tool='archived']").filter({ hasText: "Archived (1)" }).waitFor({ timeout: 15_000 });
+				expect(await byId(page, ids.research).count()).toBe(0);
+			}
+			// The viewer sees the list, without Restore.
+			await tools(hannah).locator("[data-tool='archived']").click();
+			const viewerList = hannah.locator("[data-archived-list]");
+			await viewerList.waitFor({ timeout: 5000 });
+			expect(await viewerList.innerText()).toContain("Done in Shift range");
+			expect(await viewerList.locator("[data-archived-restore]").count()).toBe(0);
+			await hannah.keyboard.press("Escape");
+			await setRole(e2e, "hannah", "editor");
+
+			await tools(alex).locator("[data-tool='archived']").click();
+			const list = alex.locator("[data-archived-list]");
+			await list.waitFor({ timeout: 5000 });
+			expect(await list.locator(`[data-archived-item='${ids.research}']`).innerText()).toContain("Done in Shift range");
+			await list.locator(`[data-archived-restore='${ids.research}'] button`).click();
+			await toast(alex, "Restored").waitFor({ timeout: 15_000 });
+			for (const page of both()) {
+				await until("restored", () => byId(page, ids.research).count(), (n) => n === 1, 15_000);
+				await until("the tool is gone with nothing archived", () => tools(page).locator("[data-tool='archived']").count(), (n) => n === 0, 15_000);
+			}
+			expect(await posOf(alex, ids.research)).toEqual(start);
+			await hannah.reload({ waitUntil: "domcontentloaded" });
+			await hannah.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 		}),
 		180_000,
 	);

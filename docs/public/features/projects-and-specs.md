@@ -21,9 +21,10 @@ are listed in the left sidebar under **Projects**.
 ## Create a spec
 
 Select the blocks that describe the task on the canvas and choose
-**Create spec →** in the selection bar. With nothing selected, the whole
-canvas is used. You can also start one from **+ New** beside Projects in the
-sidebar.
+**Create spec →** in the selection bar. With nothing selected, only the
+pinned blocks are used: the dialog lists them under **ALWAYS INCLUDED ·
+PINNED**, and pinned blocks go into every new project anyway. You can also
+start one from **+ New** beside Projects in the sidebar.
 
 The **Create spec** dialog has:
 
@@ -104,7 +105,14 @@ project can be copied out with **Take into workspace**, in its action bar.
 
 To add more context later, use **Link to project** on a workspace block, or
 drag the block onto the project's row in the sidebar. Linked blocks carry an
-`IN N PROJECTS` badge that lists the projects and offers **Unlink from …**.
+`IN N PROJECTS` badge. Pressing it lists the projects with their status;
+choose one to open it. Editors also find **Unlink from …** there.
+
+Once every project that links a block is done (closed, or all its pull
+requests merged or closed), the badge turns green and reads
+`DONE IN "<project>"` (or `DONE IN N PROJECTS`). Its menu links each pull
+request on GitHub and offers **Archive note**, which puts the block away. See
+[archived blocks](canvas.md#archived-blocks).
 
 ## Work
 
