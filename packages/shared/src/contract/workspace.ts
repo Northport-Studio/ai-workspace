@@ -13,7 +13,17 @@ export const WorkspaceStatus = z.enum(["provisioning", "ready", "error", "archiv
 export type WorkspaceStatus = z.infer<typeof WorkspaceStatus>;
 
 export const WorkspaceRunner = z
-	.object({ id: z.string(), name: z.string(), kind: RunnerKind, online: z.boolean(), gpu: z.boolean(), personal: z.object({ ownerName: z.string(), othersCanEdit: z.boolean() }).nullable() }).meta({ id: "WorkspaceRunner" });
+	.object({
+		id: z.string(),
+		name: z.string(),
+		kind: RunnerKind,
+		online: z.boolean(),
+		/** How close this workspace is to a limit: its runner's machine, or its own CPU and memory. Null when the runner is offline or connected to another API process. */
+		load: z.enum(["normal", "high", "critical"]).nullable(),
+		gpu: z.boolean(),
+		personal: z.object({ ownerName: z.string(), othersCanEdit: z.boolean() }).nullable(),
+	})
+	.meta({ id: "WorkspaceRunner" });
 
 export const Workspace = z
 	.object({

@@ -89,8 +89,11 @@ export function boxLoad(boxes: BoxStats[] | null | undefined, slack = 0): Runner
 
 /** The worse of the machine and the workspace's limits, with the reasons of both. */
 export function workspaceLoad(host: HostStats | null | undefined, cpus: number | null | undefined, boxes: BoxStats[] | null | undefined, slack = 0): RunnerLoad {
-	const machine = hostLoad(host, cpus, slack);
-	const limits = boxLoad(boxes, slack);
+	return combineLoad(hostLoad(host, cpus, slack), boxLoad(boxes, slack));
+}
+
+/** A machine's load and a workspace's limits' load, as one. */
+export function combineLoad(machine: RunnerLoad, limits: RunnerLoad): RunnerLoad {
 	if (limits.level === "normal") return machine;
 	return { level: worseLevel(machine.level, limits.level), reasons: [...machine.reasons, ...limits.reasons], box: limits.box ?? null };
 }

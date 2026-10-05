@@ -2352,6 +2352,18 @@
 					"online": {
 						"type": "boolean"
 					},
+					"load": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"normal",
+							"high",
+							"critical",
+							null
+						]
+					},
 					"gpu": {
 						"type": "boolean"
 					},
@@ -2379,6 +2391,7 @@
 					"name",
 					"kind",
 					"online",
+					"load",
 					"gpu",
 					"personal"
 				]
