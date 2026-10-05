@@ -360,6 +360,10 @@ export type ContainerRepo = z.infer<typeof ContainerRepo>;
 export const ContainerActivity = z.object({ text: z.string(), steps: z.array(z.string()), writingSpec: z.boolean() }).meta({ id: "ContainerActivity" });
 export type ContainerActivity = z.infer<typeof ContainerActivity>;
 
+/** An acceptance criterion of the spec that is not ticked, with the reason the agent gave (`Open: …` under it). */
+export const OpenCriterion = z.object({ text: z.string(), reason: z.string().nullable() }).meta({ id: "OpenCriterion" });
+export type OpenCriterion = z.infer<typeof OpenCriterion>;
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -374,8 +378,11 @@ export const Container = z
 		activity: ContainerActivity.nullable(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
-		/** Spec acceptance criteria: ticked / total. */
-		criteria: z.object({ done: z.number().int(), total: z.number().int() }),
+		/**
+		 * Spec acceptance criteria: ticked / total, the unticked ones (the first 20), and when someone accepted the
+		 * project as it is with criteria still open ("Accept as is"; cleared when the criteria change).
+		 */
+		criteria: z.object({ done: z.number().int(), total: z.number().int(), open: z.array(OpenCriterion), acceptedAt: z.string().nullable() }),
 		chatId: z.string(),
 		/** The container's block on the workspace canvas. */
 		blockId: z.string().nullable(),
@@ -421,7 +428,10 @@ export const AttachContainerReposBody = z
 	.object({ repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).min(1).max(20) })
 	.meta({ id: "AttachContainerReposBody" });
 export const ContainerBlocksBody = z.object({ blockIds: z.array(z.string()).min(1).max(100), /** Linking from a sheet other than the first. */ sheetId: z.string().max(40).nullable().optional() }).meta({ id: "ContainerBlocksBody" });
-export const StartContainerBody = AgentChoice.meta({ id: "StartContainerBody" });
+export const StartContainerBody = AgentChoice.extend({
+	/** `open-criteria`: a done project's agent works on the acceptance criteria that are still unticked. */
+	focus: z.enum(["open-criteria"]).optional(),
+}).meta({ id: "StartContainerBody" });
 export const ContainerPrsBody = z.object({ title: z.string().max(200).optional(), body: z.string().max(20_000).optional() }).meta({ id: "ContainerPrsBody" });
 export const ContainerMergeBody = z.object({ method: z.enum(["merge", "squash", "rebase"]).default("squash") }).meta({ id: "ContainerMergeBody" });
 

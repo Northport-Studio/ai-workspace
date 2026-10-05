@@ -20953,6 +20953,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/containers/{id}/accept-criteria": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept a done project as it is, with acceptance criteria still unticked */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Container"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/containers/{id}/push": {
         parameters: {
             query?: never;
@@ -30330,6 +30422,8 @@ export interface components {
             criteria: {
                 done: number;
                 total: number;
+                open: components["schemas"]["OpenCriterion"][];
+                acceptedAt: string | null;
             };
             chatId: string;
             blockId: string | null;
@@ -30357,6 +30451,10 @@ export interface components {
             steps: string[];
             writingSpec: boolean;
         } | null;
+        OpenCriterion: {
+            text: string;
+            reason: string | null;
+        };
         ContainerRepo: {
             repoId: string;
             slug: string;
@@ -30434,6 +30532,8 @@ export interface components {
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
             effort?: string;
+            /** @enum {string} */
+            focus?: "open-criteria";
         };
         ContainerPrsBody: {
             title?: string;

@@ -310,6 +310,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/start": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/stop": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/done": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/accept-criteria": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/close": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/containers/purge-closed": { policy: "ws.own" },
 	"GET /v1/workspaces/{ws}/usage": { policy: "ws.view" },
