@@ -668,6 +668,23 @@
 			onpickmodel={() => {}}
 		/>
 	</div>
+	<div class="w-[340px] self-start rounded-[9px] bg-surface p-[12px]">
+		<Composer
+			value=""
+			placeholder="Ask about the workspace or the open project…"
+			working
+			busy="Runner busy"
+			modelLabel="Claude Opus · High"
+			attachments={[]}
+			queued={[{ id: "q1", text: "Waiting for AI usage · Add bulk select to the asset grid" }]}
+			oninput={() => {}}
+			onsend={() => {}}
+			onstop={() => {}}
+			onattach={() => {}}
+			onremoveattachment={() => {}}
+			onpickmodel={() => {}}
+		/>
+	</div>
 </Demo>
 
 <Demo name="ModelPicker" note="panel content only; the page positions it above the model pill">
@@ -849,7 +866,7 @@
 
 <Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner (with the machine's CPU, memory and disk when it reports them), Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet, a busy machine">
 	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
-		<HealthCard tab={healthTab} ontab={(tab) => (healthTab = tab)} apiMs={24} runnerMs={61} lastReply="2 s ago" trips={[22, 31, 24, 28, 90, 26, 23, 41, 25, 24, 27, 24]} runner="online" host={{ cpuPercent: 12.4, load1: 0.82, memUsedBytes: 5.1 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 212 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }} persisted lastSync="3m ago" />
+		<HealthCard tab={healthTab} ontab={(tab) => (healthTab = tab)} apiMs={24} runnerMs={61} lastReply="2 s ago" trips={[22, 31, 24, 28, 90, 26, 23, 41, 25, 24, 27, 24]} runner="online" host={{ cpuPercent: 93.4, load1: 7.82, memUsedBytes: 12.1 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 212 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3, load: "pressured", queueLength: 12, runningTurns: 4 }} persisted lastSync="3m ago" />
 	</div>
 	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
 		<HealthCard tab="connection" ontab={() => {}} apiMs={920} runnerMs={null} lastReply="14 s ago" replyAge="late" trips={[24, 26, 180, 420, 920]} runner="online" readOnly lag="no reply from the API" persisted lastSync="3m ago" />

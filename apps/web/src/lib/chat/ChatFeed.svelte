@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
-	import { Banner, Button, ChatActivity, ChatMessage, FilePeek, QuestionsCard, Spinner } from "@yard/shared/ui";
+	import { Badge, Banner, Button, ChatActivity, ChatMessage, FilePeek, QuestionsCard, Spinner } from "@yard/shared/ui";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto } from "./chat.svelte.ts";
@@ -57,6 +57,15 @@
 	let pinned = true;
 
 	const live = $derived(chat.live);
+	/** The last agent reply: a failed one offers Retry (to the chat's owner). */
+	const lastAgentId = $derived(chat.messages.findLast((m) => m.role === "agent")?.id ?? null);
+	const canRetry = $derived(chat.mine && chat.status === "error" && !live);
+	/** "CPU 94%, memory 61%": what the runner was at when it held the turn. */
+	const loadText = $derived.by(() => {
+		const load = live?.load;
+		if (!load) return "";
+		return [load.cpuPercent !== null ? `CPU ${Math.round(load.cpuPercent)}%` : null, load.memPercent !== null ? `memory ${Math.round(load.memPercent)}%` : null].filter(Boolean).join(", ");
+	});
 	const asking = $derived(chat.openQuestions);
 	/** Changes whenever there is something new at the end. */
 	const tail = $derived(`${chat.messages[chat.messages.length - 1]?.id ?? ""}:${live ? `${live.text.length}:${live.activity.length}` : ""}`);
@@ -236,15 +245,18 @@
 						<ChatMessage role="log" time={clockTime(message.createdAt)} text="attached: {message.attachments.map(fileName).join(', ')}" />
 					{/if}
 				{:else if message.role === "system"}
-					<div data-chat-message="system" data-chat-git={message.git?.kind}>
+					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined}>
 						<ChatMessage
 							role="log"
 							time={clockTime(message.createdAt)}
 							text={message.text}
-							tone={message.git ? gitTone(message.git.kind) : "muted"}
+							tone={message.git ? gitTone(message.git.kind) : message.load?.state === "queued" || message.usage?.held ? "accent" : "muted"}
 							href={message.git?.url}
 							linkLabel={message.git?.number ? `#${message.git.number}` : undefined}
 						/>
+						{#if message.usage?.held && chat.mine}
+							<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.resuming} title="Usage is available again: put the waiting messages back in the queue" data-chat-resume onclick={() => void chat.resumeUsage()}>{chat.resuming ? "Resuming…" : "Resume"}</button>
+						{/if}
 					</div>
 				{:else}
 					{#if stripChatActions(stripChatQuestions(message.text))}
@@ -267,7 +279,8 @@
 								{message.error.auth ? "The agent account needs signing in again." : "The agent stopped with an error."}
 								<span class="mt-[2px] block break-words font-mono text-[11px] opacity-80">{message.error.message}</span>
 								{#snippet action()}
-									{#if message.error?.auth}<Button size="xs" variant="outline" href="/account#agents">Sign in again</Button>{/if}
+									{#if message.error?.auth}<Button size="xs" variant="outline" href="/account#agents">Sign in again</Button>
+									{:else if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="xs" variant="outline" loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>{/if}
 								{/snippet}
 							</Banner>
 						</div>
@@ -292,15 +305,27 @@
 			{#if live}
 				<div class="flex flex-col gap-[11px]" data-chat-live>
 					{#if live.queuedPosition !== null}
-						<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-waiting>
-							<ChatMessage role="log" tone="accent" text="Queued · position {live.queuedPosition} on the runner" />
-							{#if canStartNow}
+						<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-waiting={live.queuedReason ?? "concurrency"}>
+							{#if live.queuedReason === "load"}<Badge size="xs" tone="amber">Runner busy</Badge>{/if}
+							<ChatMessage role="log" tone="accent" text="Queued · position {live.queuedPosition} on the runner{live.queuedReason === 'load' && loadText ? ` · ${loadText}` : ''}" />
+							{#if canStartNow && !(chat.confirmingStart && live.queuedReason === "load")}
 								<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the runner is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
 							{/if}
 							{#if limitHref}
-								<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this runner runs at once" data-chat-limit>Change limit</a>
+								<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this runner runs at once, and when they wait for its load" data-chat-limit>Change limit</a>
 							{/if}
 						</div>
+						{#if canStartNow && chat.confirmingStart && live.queuedReason === "load"}
+							<div data-chat-start-warning>
+								<Banner tone="amber">
+									The runner is overloaded{loadText ? ` (${loadText})` : ""}. Starting now may slow down other workspaces. Start anyway?
+									{#snippet action()}
+										<Button size="xs" variant="ghost" onclick={() => (chat.confirmingStart = false)}>Keep waiting</Button>
+										<span data-chat-start-confirm><Button size="xs" variant="outline" loading={chat.startingNow} onclick={() => void chat.startNow(true)}>Start anyway</Button></span>
+									{/snippet}
+								</Banner>
+							</div>
+						{/if}
 					{/if}
 					{#if live.text}
 						<div data-chat-streaming><AgentReply text={live.text} streaming {fileHref} {fileSrc} {githubPill} {referencePill} /></div>

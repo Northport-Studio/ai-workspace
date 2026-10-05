@@ -21,6 +21,11 @@
 		memTotalBytes: number | null;
 		diskUsedBytes: number | null;
 		diskTotalBytes: number | null;
+		/** The runner's load gate: `ok`, or new agent turns wait for the load to come down. Absent on older runners. */
+		load?: "ok" | "pressured" | "critical";
+		/** Agent turns waiting in the runner's queue, and running. */
+		queueLength?: number;
+		runningTurns?: number;
 	}
 
 	const GB = 1024 ** 3;
@@ -119,6 +124,11 @@
 					{/if}
 					{#if host.diskUsedBytes !== null && host.diskTotalBytes}
 						<Meter label="Disk" showLabel value={host.diskUsedBytes / host.diskTotalBytes} text={usedOfText(host.diskUsedBytes, host.diskTotalBytes)} stale={lag !== null} />
+					{/if}
+					{#if host.load}
+						<div data-health-agents={host.load}>
+							{@render row("Agents", `${host.runningTurns ?? 0} running · ${host.queueLength ?? 0} queued${host.load === "ok" ? "" : " · busy, new turns wait"}`, host.load === "ok" ? "green" : host.load === "pressured" ? "amber" : "red")}
+						</div>
 					{/if}
 				</div>
 			{/if}
