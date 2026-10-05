@@ -27,12 +27,15 @@ export function installSh(apiUrl: string): string {
 #   --install-docker  Linux, as root: install Docker Engine (get.docker.com) without asking when it is missing
 #   --no-install-docker
 #                     never offer to install Docker
-#   --yes             take the defaults without asking (and with --mode direct: skip the confirmation)
+#   --yes             take the defaults without asking: add the folder to PATH in the shell's profile, and (with
+#                     --mode direct) skip the confirmation
 #   --no-service      run in the foreground instead of installing a launchd/systemd service
 #   --wait <seconds>  how long to wait for the runner to come online (default 90)
 #   --replace         a runner with another token already uses the data directory: move it to this token
 #   --insecure        allow a plain-http API URL
 #
+# The executable's folder is added to PATH in the shell's profile when you say yes (Enter), or with --yes; another
+# yard that comes first on PATH is named, with how to remove it.
 # The setup asks for what is missing, installs and starts the service, and follows it until the runner is online.
 # Run again with the same token, it updates the executable and restarts the runner. With another runner's token on a
 # machine that has a runner, it offers to add a second runner in its own data directory (or use --data-dir).
@@ -86,7 +89,9 @@ URL="$API/v1/runner/releases/latest/$FILE"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "Downloading $URL"
+# The version, for the first line only: a build without it installs the same.
+VERSION="$(curl -fsSL "$API/v1/runner/releases" 2>/dev/null | grep -o '"version":"[^"]*"' | head -n 1 | cut -d'"' -f4 || true)"
+echo "Downloading yard\${VERSION:+ $VERSION} for $OS-$ARCH…"
 curl -fsSL "$URL" -o "$TMP/$FILE"
 EXPECTED="$(curl -fsSL "$URL.sha256" 2>/dev/null | cut -d' ' -f1 || true)"
 if [ -n "$EXPECTED" ]; then
@@ -100,40 +105,66 @@ chmod 755 "$DIR/yard.new"
 mv -f "$DIR/yard.new" "$DIR/yard"
 # The old name keeps working for scripts and services made before the CLI was called yard.
 ln -sf yard "$DIR/yard-runner"
-echo "Installed $DIR/yard ($("$DIR/yard" version))"
-
-# A directory that is not on PATH: print the command that adds it, for the person's shell.
+# Its stderr is silenced: an older build prints a PATH notice there, and this script says that once, below.
+"$DIR/yard" version >/dev/null 2>&1 || { echo "the downloaded yard does not run on this machine" >&2; exit 1; }
 BIN="$(cd "$DIR" && pwd)"
+tilde() { case "$1" in "$HOME"/*) printf '~%s' "\${1#"$HOME"}" ;; *) printf '%s' "$1" ;; esac; }
+echo "Installed $(tilde "$BIN")/yard"
+
+# A person can be asked: a terminal, also behind "curl … | sh" (stdin is the pipe, /dev/tty is still there).
+can_ask() { [ -t 1 ] && { : </dev/tty; } 2>/dev/null; }
+
+# Not on PATH: offer to add it to the shell's profile (Enter is yes; --yes does it without asking), else say how.
 case ":$PATH:" in
 	*":$BIN:"*) ;;
 	*)
+		LINE="export PATH=\\"$BIN:\\$PATH\\""
 		case "\${SHELL:-}" in
-			*/fish)
-				echo "$BIN is not on your PATH. Add it with:"
-				printf '  fish_add_path "%s"\\n' "$BIN"
-				;;
-			*/bash|*/zsh)
-				case "$SHELL" in
-					*/zsh) PROFILE="~/.zshrc" ;;
-					*) if [ "$OS" = darwin ]; then PROFILE="~/.bash_profile"; else PROFILE="~/.bashrc"; fi ;;
-				esac
-				echo "$BIN is not on your PATH. Add this line to $PROFILE, and run it here to use yard in this terminal:"
-				printf '  export PATH="%s:$PATH"\\n' "$BIN"
-				;;
-			*)
-				echo "$BIN is not on your PATH. Add it with (put the line in your shell's profile to keep it):"
-				printf '  export PATH="%s:$PATH"\\n' "$BIN"
-				;;
+			*/fish) PROFILE=""; LINE="fish_add_path \\"$BIN\\"" ;;
+			*/zsh) PROFILE="$HOME/.zshrc" ;;
+			*/bash) if [ "$OS" = darwin ]; then PROFILE="$HOME/.bash_profile"; else PROFILE="$HOME/.bashrc"; fi ;;
+			*) PROFILE="$HOME/.profile" ;;
 		esac
+		ADD=0
+		if [ -n "$PROFILE" ]; then
+			case " $EXTRA " in
+				*" --yes "*) ADD=1 ;;
+				*)
+					if can_ask; then
+						printf 'Add %s to PATH in %s? (Enter for yes, n for no): ' "$(tilde "$BIN")" "$(tilde "$PROFILE")"
+						read -r ANSWER </dev/tty || ANSWER=n
+						case "$ANSWER" in ""|y|Y|yes|YES) ADD=1 ;; esac
+					fi
+					;;
+			esac
+		fi
+		if [ "$ADD" -eq 1 ]; then
+			# Once: a line that is there already is not added again.
+			grep -qsF "$LINE" "$PROFILE" || printf '\\n# yard\\n%s\\n' "$LINE" >> "$PROFILE"
+			echo "Added to $(tilde "$PROFILE"). New shells find yard; in this one run: $LINE"
+		else
+			echo "$(tilde "$BIN") is not on your PATH. Add this line to \${PROFILE:+$(tilde "$PROFILE")}\${PROFILE:-your shell's config}, and run it here to use yard in this terminal:"
+			echo "  $LINE"
+		fi
 		;;
 esac
+
+# Another yard the shell finds before this one (an older install in /usr/local/bin, say): one warning, with the rm.
+WARNING="$("$DIR/yard" version --json 2>/dev/null | grep -o '"warning":"[^"]*"' | cut -d'"' -f4 || true)"
+if [ -n "$WARNING" ]; then echo "! $WARNING"; fi
+# The setup below runs this yard, whatever the shell finds.
+PATH="$BIN:$PATH"
+export PATH
 
 if [ -z "$TOKEN" ]; then
 	echo "Next: $DIR/yard runner up --api $API --token <token>\${DATA_DIR:+ --data-dir $DATA_DIR}   (the token is in Yard -> Runners -> Register runner)"
 	exit 0
 fi
 if [ "$SERVICE" -eq 1 ]; then EXTRA="--service $EXTRA"; else EXTRA="--no-service $EXTRA"; fi
-# Handed over: the setup's exit code is this script's, so a failed setup fails "curl … | sh" visibly.
+# Handed over: the setup's exit code is this script's, so a failed setup fails "curl … | sh" visibly. The setup does
+# not repeat the PATH notice or the warning above.
+YARD_INSTALLER=1
+export YARD_INSTALLER
 if [ -n "$DATA_DIR" ]; then
 	exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" --data-dir "$DATA_DIR" $EXTRA
 fi
@@ -161,7 +192,7 @@ $Url = "$Api/v1/runner/releases/latest/$File"
 $Tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("yard-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $Tmp | Out-Null
 try {
-	Write-Host "Downloading $Url"
+	Write-Host "Downloading yard for windows-$Arch…"
 	Invoke-WebRequest -Uri $Url -OutFile (Join-Path $Tmp $File) -UseBasicParsing
 	$Expected = $null
 	try { $Expected = ((Invoke-RestMethod -Uri "$Url.sha256" -UseBasicParsing) -split " ")[0] } catch {}
@@ -180,7 +211,8 @@ $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if (-not ($UserPath -split ";" | Where-Object { $_ -eq $Dir })) {
 	[Environment]::SetEnvironmentVariable("Path", "$UserPath;$Dir", "User")
 }
-Write-Host "Installed $Exe ($(& $Exe version))"
+$null = & $Exe version 2>$null
+Write-Host "Installed $Exe"
 # The user Path set above only reaches terminals opened from now on; the running one needs the line below.
 if (-not ($env:Path -split ";" | Where-Object { $_ -eq $Dir })) {
 	Write-Host "$Dir is on your Path in new terminals. To use yard in this one, run:"
