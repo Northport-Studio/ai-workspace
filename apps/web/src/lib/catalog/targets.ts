@@ -1197,6 +1197,15 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-app-row]" }, { click: "[data-apps-view] button:text-is('Env')" }],
 	},
 	{ id: "workspace-settings-apps", path: "/:org/w/:workspace?settings=apps", waitFor: "[data-settings-apps] [data-env-editor]", needsStack: true, as: "alex", mocks: APPS_MOCKS(DEMO_PROJECT_APPS) },
+	// The git page with its worktree collapsed from the chevron before the repository's name.
+	{
+		id: "workspace-git-collapsed",
+		path: "/:org/w/:workspace/git",
+		waitFor: "[data-worktree][data-collapsed='true'] [data-git-summary]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-git-view] [data-worktree] [role='listbox']" }, { click: "[data-worktree] button[aria-expanded='true'] >> nth=0" }],
+	},
 ];
 
 /** The apps routes, answered from the demo data; `apps` is what the project's list says. */

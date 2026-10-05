@@ -2674,6 +2674,12 @@
 					"online": {
 						"type": "boolean"
 					},
+					"lastSeenAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"gpu": {
 						"type": "boolean"
 					},
@@ -2701,6 +2707,7 @@
 					"name",
 					"kind",
 					"online",
+					"lastSeenAt",
 					"gpu",
 					"personal"
 				]
@@ -4195,7 +4202,29 @@
 							"error"
 						]
 					},
+					"state": {
+						"type": "string",
+						"enum": [
+							"cloning",
+							"fetching",
+							"ready",
+							"error",
+							"offline"
+						]
+					},
 					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"errorAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"checkedAt": {
 						"type": [
 							"string",
 							"null"
@@ -4217,7 +4246,10 @@
 				"required": [
 					"repo",
 					"status",
+					"state",
 					"error",
+					"errorAt",
+					"checkedAt",
 					"head",
 					"branch",
 					"readOnly"

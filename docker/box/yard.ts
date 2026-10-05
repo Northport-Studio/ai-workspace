@@ -98,6 +98,16 @@ async function ask(request: Record<string, unknown>, waitMs = 60_000): Promise<{
 	fail("Yard did not answer. Is the runner connected? Try again in a moment.");
 }
 
+/** "3 min ago" for an ISO time. */
+function ago(iso: string): string {
+	const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+	if (!Number.isFinite(s)) return "";
+	if (s < 60) return "just now";
+	if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+	if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
+	return `${Math.floor(s / 86_400)} d ago`;
+}
+
 function done(result: { ok: boolean; data?: any; code?: string; error?: string }, print: (data: any) => void): never {
 	if (json) {
 		console.log(JSON.stringify(result));
@@ -127,7 +137,13 @@ if (group === "whoami") {
 
 if (group === "repo" || group === "repos") {
 	if ((command ?? "list") !== "list") fail("usage: yard repo list");
-	done(await ask({ op: "repos.list" }), (d) => (d.repos.length ? table([["REPO", "STATUS", "BRANCH", "NAME"], ...d.repos.map((r) => [r.repo, r.status, r.branch, r.fullName])]) : console.log("No repositories are mounted in this workspace.")));
+	// STATUS is what the repository's block on the canvas shows; an error says what failed and since when.
+	const note = (r) => (r.status === "error" && r.error ? `${r.error}${r.errorAt ? ` · ${ago(r.errorAt)}` : ""}` : "");
+	done(await ask({ op: "repos.list" }), (d) => {
+		if (!d.repos.length) return console.log("No repositories are mounted in this workspace.");
+		const notes = d.repos.some((r) => note(r));
+		table([["REPO", "STATUS", "BRANCH", "NAME", ...(notes ? ["ERROR"] : [])], ...d.repos.map((r) => [r.repo, r.status, r.branch, r.fullName, ...(notes ? [note(r)] : [])])]);
+	});
 }
 
 if (group === "project" || group === "projects") {
