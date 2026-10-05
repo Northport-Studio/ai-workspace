@@ -219,7 +219,7 @@ describe("the sidebar", () => {
 			viewer = await e2e.open("alex", `/:org/w/:workspace/c/${slow.slug}`);
 			await viewer.locator("[data-spec-editor] .paper-doc h1").waitFor(T);
 			const spec = [...new Glob(`**/${slow.slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
-			appendFileSync(join(dirname(spec), "spec.md"), ["", "@@todo Read the spec | Sketch the change | Write the code | Run the tests", "@@sleep 1500", "@@step 1", "@@sleep 1500", "@@step 2", "@@sleep 30000", ""].join("\n\n"));
+			appendFileSync(join(dirname(spec), "spec.md"), ["", "@@todo Read the spec | Sketch the change | Write the code | Run the tests", "@@sleep 1500", "@@step 1", "@@run echo first-task", "@@sleep 1500", "@@step 2", "@@run echo second-task", "@@sleep 30000", ""].join("\n\n"));
 			await viewer.locator("[data-spec-editor]").filter({ hasText: "@@sleep 30000" }).waitFor(T);
 
 			// From the workspace canvas: the project itself is not open.
@@ -247,6 +247,10 @@ describe("the sidebar", () => {
 			expect(await item.getAttribute("data-progress-source")).toBe("plan");
 			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 · 50%");
 			expect(await item.locator("[data-progress-caption]").innerText()).toContain("Write the code");
+			// Under the task: the steps the agent took in it, not those of the task before.
+			const steps = await until("the row lists the task's steps", () => item.locator("[data-row-steps] [data-row-step]").allInnerTexts(), (lines) => lines.some((line) => line.includes("second-task")), 10_000);
+			expect(steps.every((line) => line.startsWith("✓"))).toBe(true);
+			expect(steps.some((line) => line.includes("first-task"))).toBe(false);
 			expect(await item.locator("[data-progress-bar] > span").evaluate((el) => (el as HTMLElement).style.width)).toBe("50%");
 			// While it runs the quick action is Stop; Show sidebar would say an agent is at work.
 			await rowButton(alex, slow.slug).hover();
