@@ -25,7 +25,7 @@
 		active: boolean;
 		/**
 		 * How far the work is: the agent's own task list (`plan`) or the spec's criteria, as done of total. The bar fills
-		 * to that share and the numbers follow the status, saying what they count ("3/5 tasks · 60%", "9/10 criteria · 90%").
+		 * to that share and the numbers follow the status, saying what they count ("3/5 tasks · 60%"; a done project's "9/10 criteria").
 		 * Without it the bar shows the stage.
 		 */
 		progress?: { done: number; total: number; source?: "plan" | "criteria" } | null;
@@ -174,7 +174,7 @@
 			<span class={TONES[info.tone]} title={statusTitle} data-status-label>{info.label}</span>
 			{#if status === "done" && info.kind === "working"}<span class="text-fg-5">was done</span>{/if}
 			{#if total > 0}
-				<span class="min-w-0 truncate text-fg-3" title={unit === "criteria" ? `${done} of ${total} acceptance criteria ticked` : `${done} of ${total} tasks done`} data-progress-text>{done}/{total} {unit} · {percent}%</span>
+				<span class="min-w-0 truncate text-fg-3" title={unit === "criteria" ? `${done} of ${total} acceptance criteria ticked` : `${done} of ${total} tasks done`} data-progress-text>{done}/{total} {unit}{status === "done" ? "" : ` · ${percent}%`}</span>
 			{/if}
 			<span class="flex-1"></span>
 			<span class="text-green">+{additions}</span>
