@@ -86,7 +86,11 @@
 		} else if (event.key === "Tab") {
 			// Nothing else to reach in here: Tab stays in the field.
 			event.preventDefault();
-		} else if (onshortcut?.(event)) event.preventDefault();
+		} else if (onshortcut?.(event)) {
+			// Taken here: the same key must not reach the page's own shortcuts once the palette has closed.
+			event.preventDefault();
+			event.stopPropagation();
+		}
 	}
 </script>
 

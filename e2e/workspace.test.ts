@@ -488,9 +488,9 @@ describe("the workspace frame", () => {
 
 			// Settings tabs, the account pages, runners and hosters are all there.
 			await openPalette();
-			await search.fill("settings");
+			await search.fill("workspace settings");
 			const titles = await palette.locator("[role='option']").allInnerTexts();
-			expect(titles.some((title) => title.includes("Workspace settings · General"))).toBe(true);
+			for (const tab of ["General", "Runner", "Resources", "Processes", "Projects", "Access", "Apps"]) expect(titles.some((title) => title.includes(`Workspace settings · ${tab}`))).toBe(true);
 			await search.fill("workspace settings runner");
 			expect(await selectedRow()).toContain("Workspace settings · Runner");
 			await alex.keyboard.press("Enter");
@@ -542,7 +542,7 @@ describe("the workspace frame", () => {
 			await spec.waitFor({ state: "detached", ...T });
 
 			// In the chat composer too.
-			await alex.getByRole("textbox", { name: "Message composer" }).first().click();
+			await alex.locator("[data-sidebar='right']").getByRole("textbox", { name: "Message" }).click();
 			await openPalette();
 			await alex.keyboard.press("Escape");
 			await palette.waitFor({ state: "detached", ...T });
