@@ -57,7 +57,7 @@ function usageText(resetsAt: Date | null): string {
 }
 
 /** What the agent is told when it carries on a turn that was cut off. */
-const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the runner lost its connection). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work.";
+const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the runner lost its connection, or the workspace moved to another runner). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work.";
 
 interface LiveTurn {
 	turnId: string;
@@ -99,6 +99,8 @@ interface LiveTurn {
 	startedAt: number;
 	error: { message: string; auth: boolean; usageLimit?: boolean; resetsAt?: string } | null;
 	cancelled: boolean;
+	/** Stopped because its workspace moves to another runner: it carries on there, so it is neither stopped nor failed. */
+	pausedForMove: boolean;
 	finished: boolean;
 }
 
@@ -139,6 +141,8 @@ export class ChatEngine {
 	/** Turns stopped while their runner was away: the runner is told to stop them too when it is back. */
 	private readonly orphans = new Map<string, LiveTurn>();
 	private readonly starting = new Set<string>();
+	/** The workspace of each chat in `starting`. */
+	private readonly startingWs = new Map<string, string>();
 	/** The container of each chat in `starting`. */
 	private readonly startingIn = new Map<string, string | null>();
 	/** Called after a turn's result is stored (container stages hang off this). */
@@ -500,9 +504,9 @@ export class ChatEngine {
 	 * Queues the continuation of a turn that was cut off, ahead of what was sent meanwhile (it sorts by the cut-off
 	 * turn's start). False when the chat is closed, or its turns were carried on too many times in a row.
 	 */
-	private async queueResume(row: ChatRow, input: { userId: string; mode: TurnMode; turnId: string; provider?: QueueRow["provider"]; model?: string | null; effort?: string | null; at: Date }): Promise<boolean> {
+	private async queueResume(row: ChatRow, input: { userId: string; mode: TurnMode; turnId: string; provider?: QueueRow["provider"]; model?: string | null; effort?: string | null; at: Date }, always = false): Promise<boolean> {
 		const count = this.resumes.get(row.id) ?? 0;
-		if (count >= MAX_AUTO_RESUMES || row.closedAt) return false;
+		if ((count >= MAX_AUTO_RESUMES && !always) || row.closedAt) return false;
 		const { db } = this.deps;
 		await db.insert(chatQueue).values({ chatId: row.id, userId: input.userId, text: "", mode: input.mode, resumesTurnId: input.turnId, provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, createdAt: input.at });
 		this.resumes.set(row.id, count + 1);
@@ -544,6 +548,7 @@ export class ChatEngine {
 			const row = await this.byId(chatId);
 			if (!row) return;
 			this.startingIn.set(chatId, row.containerId);
+			this.startingWs.set(chatId, row.workspaceId);
 			// Messages wait for an offline runner rather than failing: `resume` runs them when it is back.
 			const [ws] = await db.select({ runnerId: workspace.runnerId, status: workspace.status }).from(workspace).where(eq(workspace.id, row.workspaceId));
 			if (!ws?.runnerId || ws.status !== "ready" || !links.isOnline(ws.runnerId)) return;
@@ -558,12 +563,13 @@ export class ChatEngine {
 		} finally {
 			this.starting.delete(chatId);
 			this.startingIn.delete(chatId);
+			this.startingWs.delete(chatId);
 		}
 	}
 
 	private async startTurn(row: ChatRow, item: QueueRow): Promise<void> {
 		const { db, links, rooms, agents, githubUsers } = this.deps;
-		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, runnerId: null, runnerVersion: null, params: null, reconnect: null, interrupted: false, blocks: [], partial: "", text: "", activity: [], toolText: 0, todos: [], queuedPosition: null, queuedReason: null, queuedLoad: null, item, loadNotice: null, holdForUsage: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, finished: false };
+		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, runnerId: null, runnerVersion: null, params: null, reconnect: null, interrupted: false, blocks: [], partial: "", text: "", activity: [], toolText: 0, todos: [], queuedPosition: null, queuedReason: null, queuedLoad: null, item, loadNotice: null, holdForUsage: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, pausedForMove: false, finished: false };
 		const [sender] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.userId));
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
@@ -813,7 +819,8 @@ export class ChatEngine {
 		turn.stream?.close();
 		const { agents } = this.deps;
 		const row = turn.chat;
-		const cancelled = turn.cancelled || !!cancelledByRunner;
+		const paused = turn.pausedForMove;
+		const cancelled = !paused && (turn.cancelled || !!cancelledByRunner);
 		if (turn.loadNotice?.timer) clearTimeout(turn.loadNotice.timer);
 		// Ended before it ever started: its "queued for load" line says so rather than still counting places.
 		if (turn.loadNotice && turn.queuedPosition !== null && !turn.holdForUsage) this.noteLoad(turn, { state: "expired" }, true);
@@ -829,13 +836,14 @@ export class ChatEngine {
 			const text = redact(turn.blocks.join("\n\n")).trim();
 			const questions = cancelled ? [] : parseChatQuestions(text);
 			const actions = cancelled ? [] : parseChatActions(text);
-			let error = cancelled ? null : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit." : `The agent exited with code ${code}.`, auth: false } : null));
+			let error = cancelled ? null : paused ? { message: "Paused for the move to another runner.", auth: false } : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit." : `The agent exited with code ${code}.`, auth: false } : null));
 			// Cut off by its runner going away (not stopped): it carries on by itself, unless that keeps happening.
 			const continues =
 				!!error &&
-				turn.interrupted &&
-				(await this.queueResume(row, { userId: turn.userId, mode: turn.mode, turnId: turn.turnId, provider: turn.agent?.provider, model: turn.agent?.model, effort: turn.agent?.effort, at: new Date(turn.startedAt) }).catch(() => false));
-			if (continues) error = { message: "The runner lost its connection while the agent was working. It carries on where it left off once the runner is back.", auth: false };
+				(turn.interrupted || paused) &&
+				(await this.queueResume(row, { userId: turn.userId, mode: turn.mode, turnId: turn.turnId, provider: turn.agent?.provider, model: turn.agent?.model, effort: turn.agent?.effort, at: new Date(turn.startedAt) }, paused).catch(() => false));
+			if (continues && paused) error = { message: "Paused while the workspace moves to another runner. The agent carries on where it left off once the move is done.", auth: false };
+			else if (continues) error = { message: "The runner lost its connection while the agent was working. It carries on where it left off once the runner is back.", auth: false };
 			else if (!turn.interrupted) this.resumes.delete(row.id);
 			if (turn.agent?.accountId) {
 				await agents.touch(turn.agent.accountId);
@@ -1128,6 +1136,31 @@ export class ChatEngine {
 			durationMs: Date.now() - turn.startedAt,
 			ok,
 		});
+	}
+
+	/**
+	 * Pauses the chats of a workspace that is about to move to another runner: running turns stop, and each is queued to
+	 * carry on where it left off once the workspace is ready on its new runner; what was queued waits for that too.
+	 * The workspace must already be out of "ready", so nothing new starts. Resolves once nothing of it runs any more.
+	 */
+	async pauseWorkspace(workspaceId: string, waitMs = 20_000): Promise<number> {
+		const paused = new Set<string>();
+		const deadline = Date.now() + waitMs;
+		for (;;) {
+			let busy = false;
+			for (const turn of this.live.values()) {
+				if (turn.chat.workspaceId !== workspaceId || turn.finished) continue;
+				busy = true;
+				if (paused.has(turn.turnId)) continue;
+				paused.add(turn.turnId);
+				turn.pausedForMove = true;
+				this.cancel(turn.chat.id);
+			}
+			for (const ws of this.startingWs.values()) if (ws === workspaceId) busy = true;
+			if (!busy || Date.now() >= deadline) break;
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		}
+		return paused.size;
 	}
 
 	/** Stops every chat of a workspace that is being archived. */

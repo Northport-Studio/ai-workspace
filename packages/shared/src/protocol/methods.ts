@@ -298,6 +298,19 @@ export const runnerMethods = {
 	/** `moved`: the workspace now lives on another runner, which backs it up from there; this one only lets go. */
 	"workspace.archive": defineMethod(z.object({ workspaceId: z.string(), moved: z.boolean().optional() }), OkResult),
 	"workspace.remove": defineMethod(z.object({ workspaceId: z.string() }), OkResult),
+	/**
+	 * `frozen`: the workspace is about to be copied to another runner. Agents, shells and boxes stop, the canvas is
+	 * written to disk, and every call that could change its files is refused until it is thawed (`frozen: false`).
+	 */
+	"workspace.freeze": defineMethod(z.object({ workspaceId: z.string(), frozen: z.boolean() }), OkResult),
+	/**
+	 * What a move copies, summed up: every file's path and content hash, symlinks and directories, in one digest. Two
+	 * runners holding the same home give the same digest. `list`: also the entries, to name what differs.
+	 */
+	"workspace.manifest": defineMethod(
+		z.object({ workspaceId: z.string(), list: z.boolean().optional() }),
+		z.object({ files: z.number().int(), dirs: z.number().int(), symlinks: z.number().int(), bytes: z.number(), digest: z.string(), entries: z.array(z.string()).optional() }),
+	),
 
 	/** Clones a repository under `~/repos/<slug>`, or fetches it when it is already there. */
 	"repo.ensure": defineMethod(

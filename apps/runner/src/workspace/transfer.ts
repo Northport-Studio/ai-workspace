@@ -1,4 +1,5 @@
-import type { BoxDriver, BoxSpec } from "../box/driver.ts";
+import { createHash } from "node:crypto";
+import type { BoxDriver, BoxSpec, ExecHandle } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { log } from "../log.ts";
@@ -125,23 +126,108 @@ done
 exit 0
 `;
 
+/**
+ * Lists what an export packs, NUL-separated: directories, symlinks and files (with size and mode), then `H`, then the
+ * files' sha256 sums. The same things are left out as by `exportArgs`. Run in the box, as the workspace user.
+ */
+const MANIFEST = `
+cd "$1" || exit 2
+skip() { find . \\( -path ./${USER_HOME_DIR}/workspace ${TRANSFER_EXCLUDES.map((name) => `-o -name '${name}'`).join(" ")} \\) -prune -o "$@"; }
+skip -type d -printf 'd\\t%P\\0' -o -type l -printf 'l\\t%P\\t%l\\0' -o -type f -printf 'f\\t%P\\t%s\\t%m\\0' || exit 3
+printf 'H\\0'
+skip -type f -print0 | xargs -0 -r sha256sum -z || exit 4
+`;
+
+/**
+ * Files that `git worktree repair` rewrites after unpacking, because they hold the home's absolute path: a worktree's
+ * `.git` pointer and its `gitdir` in the primary clone. They must exist on both sides; their contents may differ.
+ */
+const rewrittenOnImport = (path: string) => path === ".git" || path.endsWith("/.git") || /^repos\/[^/]+\/\.git\/worktrees\/[^/]+\/gitdir$/.test(path);
+
+export interface Manifest {
+	files: number;
+	dirs: number;
+	symlinks: number;
+	bytes: number;
+	digest: string;
+	entries?: string[];
+}
+
+/** Sums up a home as a move copies it (see `MANIFEST`). Throws when it cannot be read whole. */
+export async function manifestOf(driver: BoxDriver, spec: BoxSpec, home: string, list = false): Promise<Manifest> {
+	const res = await runInBox(driver, spec, ["sh", "-c", MANIFEST, "sh", home], { timeoutMs: 30 * 60_000, maxBytes: 512 * 1024 * 1024 });
+	if (res.code !== 0) throw new Error(`listing the files failed (exit ${res.code}): ${res.stderr.trim().split("\n")[0]?.slice(0, 300) ?? ""}`);
+	if (res.truncated) throw new Error("too many files to compare");
+	const parts = res.stdout.split("\0");
+	const split = parts.indexOf("H");
+	if (split < 0) throw new Error("listing the files ended early");
+	const hashes = new Map<string, string>();
+	for (const line of parts.slice(split + 1)) {
+		// "<sha256>  ./<path>"
+		if (line.length > 68) hashes.set(line.slice(68), line.slice(0, 64));
+	}
+	const entries: string[] = [];
+	let files = 0;
+	let dirs = 0;
+	let symlinks = 0;
+	let bytes = 0;
+	for (const line of parts.slice(0, split)) {
+		const [kind, path, a, b] = line.split("\t");
+		if (!kind || !path) continue;
+		const at = JSON.stringify(path);
+		if (kind === "d") {
+			dirs++;
+			entries.push(`d ${at}`);
+		} else if (kind === "l") {
+			symlinks++;
+			entries.push(`l ${at} -> ${JSON.stringify(a ?? "")}`);
+		} else if (kind === "f") {
+			files++;
+			const size = Number(a);
+			bytes += size;
+			const executable = (Number.parseInt(b ?? "0", 8) & 0o100) !== 0;
+			const hash = rewrittenOnImport(path) ? "-" : (hashes.get(path) ?? "?");
+			entries.push(`f ${at} ${rewrittenOnImport(path) ? "-" : size}${executable ? " x" : ""} ${hash}`);
+		}
+	}
+	entries.sort();
+	const digest = createHash("sha256").update(entries.join("\n")).digest("hex");
+	return { files, dirs, symlinks, bytes, digest, ...(list ? { entries } : {}) };
+}
+
+/**
+ * Empties a home before an import unpacks into it, so it ends up holding exactly what the other runner packed: `tar`
+ * only adds, and what provisioning made here (a fresh canvas history, starter files) would otherwise stay next to it,
+ * bringing back what was deleted over there. The mount point stays, and so do the directories it hangs from.
+ */
+const CLEAR_HOME = `
+[ -n "$1" ] && [ "$1" != / ] && cd "$1" || exit 2
+find . -mindepth 1 -depth ! -path ./.yard ! -path ./${USER_HOME_DIR} ! -path ./${USER_HOME_DIR}/workspace ! -path './${USER_HOME_DIR}/workspace/*' -delete
+`;
+
 /** Unpacks what an export sends. Chunks in are `{ type: "data", data }` then `{ type: "end" }`. */
 export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void): void {
-	const handle = driver.exec(spec, importArgs(home), { interactive: true });
+	let handle: ExecHandle | null = null;
 	let written = 0;
 	let bytes = 0;
 	let finished = false;
 	let stderr = "";
-	let queue: Promise<void> = Promise.resolve();
 
-	void (async () => {
-		for await (const part of handle.stderr as unknown as AsyncIterable<Uint8Array>) if (stderr.length < 2000) stderr += Buffer.from(part).toString("utf8");
-	})();
-	void (async () => {
-		for await (const _ of handle.stdout as unknown as AsyncIterable<Uint8Array>) {
-			// tar prints nothing here; the pipe is drained so it can never block.
-		}
-	})();
+	const start = async () => {
+		const cleared = await runInBox(driver, spec, ["sh", "-c", CLEAR_HOME, "sh", home], { timeoutMs: 10 * 60_000 });
+		if (cleared.code !== 0) throw new Error(`could not empty the new home before unpacking: ${cleared.stderr.trim().split("\n")[0]?.slice(0, 300) ?? ""}`);
+		if (finished) return;
+		const tar = driver.exec(spec, importArgs(home), { interactive: true });
+		handle = tar;
+		void (async () => {
+			for await (const part of tar.stderr as unknown as AsyncIterable<Uint8Array>) if (stderr.length < 2000) stderr += Buffer.from(part).toString("utf8");
+		})();
+		void (async () => {
+			for await (const _ of tar.stdout as unknown as AsyncIterable<Uint8Array>) {
+				// tar prints nothing here; the pipe is drained so it can never block.
+			}
+		})();
+	};
 
 	const finish = (result: ImportChunk) => {
 		if (finished) return;
@@ -150,6 +236,7 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 		stream.end(0);
 		onDone?.();
 	};
+	let queue: Promise<void> = start().catch((err) => finish({ type: "error", message: err instanceof Error ? err.message : String(err) }));
 
 	stream.onData((chunk) => {
 		const c = chunk as { type?: string; data?: unknown };
@@ -157,6 +244,7 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 		if (c.type === "data" && typeof c.data === "string") {
 			const data = Buffer.from(c.data, "base64");
 			queue = queue.then(async () => {
+				if (!handle) return;
 				handle.write?.(data);
 				await handle.drain?.();
 				bytes += data.length;
@@ -164,6 +252,7 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 			});
 		} else if (c.type === "end") {
 			queue = queue.then(async () => {
+				if (!handle) return;
 				handle.closeStdin?.();
 				const code = await handle.exited;
 				if (code !== 0) return finish({ type: "error", message: `unpacking failed (tar exit ${code}): ${tarError(stderr)}` });
@@ -176,6 +265,6 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 	stream.onEnd(() => {
 		if (finished) return;
 		finished = true;
-		handle.kill();
+		handle?.kill();
 	});
 }
