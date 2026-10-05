@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
-	import { isContextual, organizeSummary } from "@yard/shared/canvas";
+	import { organizeSummary } from "@yard/shared/canvas";
 	import {
+		ArchivedList,
 		CanvasOfflinePill,
 		CanvasToolbar,
 		ConfirmDialog,
@@ -21,6 +22,7 @@
 		Spinner,
 		UploadDropzone,
 		ZoomControl,
+		type ArchivedItem,
 		type CanvasTool,
 		type OrganizeDistanceChoice,
 	} from "@yard/shared/ui";
@@ -86,6 +88,16 @@
 
 	const undoTitle = $derived(canvas.history.undo ? `Undo ${canvas.history.undo} (${UNDO_KEYS})` : "Nothing to undo");
 	const redoTitle = $derived(canvas.history.redo ? `Redo ${canvas.history.redo} (${REDO_KEYS})` : "Nothing to redo");
+	/** The toolbar's "Archived (N)" list. */
+	let archivedOpen = $state(false);
+	let archivedAnchor = $state<HTMLElement | null>(null);
+	const KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", mirror: "Shown from another sheet", chatlog: "Chat log", setup: "Setup", container: "Project" };
+	const archivedItems = $derived<ArchivedItem[]>(
+		canvas.host.container ? [] : canvas.archived.map((block) => ({ id: block.id, title: canvas.titleOf(block), kind: KIND[block.type] ?? block.type, project: block.archived?.project, when: relativeTime(block.archived?.at) })),
+	);
+	$effect(() => {
+		if (archivedItems.length === 0) archivedOpen = false;
+	});
 	/** The toolbar's "Add" menu: a note, a link, a repository or a group. */
 	let addOpen = $state(false);
 	let addAnchor = $state<HTMLElement | null>(null);
@@ -96,6 +108,8 @@
 		{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, title: undoTitle, divider: true, disabled: canvas.readOnly || !canvas.history.undo },
 		{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: redoTitle, disabled: canvas.readOnly || !canvas.history.redo },
 		// Mirrors turned off on this sheet are not drawn; this shows them, faded, to turn one on again.
+		// Blocks archived once their projects were done: listed here to restore. Gone when there are none.
+		...(archivedItems.length > 0 ? [{ id: "archived", label: `Archived (${archivedItems.length})`, icon: "archive", divider: true, expanded: archivedOpen, title: "The blocks archived once their projects were done" } satisfies CanvasTool] : []),
 		...(canvas.host.setShowHidden && (canvas.hasHidden || canvas.host.showHidden) ? [{ id: "hidden", label: canvas.host.showHidden ? "Hide again" : "Show hidden", icon: "eye", divider: true, title: canvas.host.showHidden ? "Stop drawing the blocks turned off on this sheet" : "Draw the blocks turned off on this sheet, faded" } satisfies CanvasTool] : []),
 	]);
 
@@ -115,6 +129,11 @@
 		if (id === "add") {
 			addAnchor = root?.querySelector<HTMLElement>("[data-tool='add']") ?? null;
 			addOpen = !addOpen;
+			return;
+		}
+		if (id === "archived") {
+			archivedAnchor = root?.querySelector<HTMLElement>("[data-tool='archived']") ?? null;
+			archivedOpen = !archivedOpen;
 			return;
 		}
 		if (id === "undo") canvas.undo();
@@ -170,13 +189,12 @@
 	}
 
 	const selected = $derived(canvas.contextualSelection);
-	/** With nothing selected a spec starts from the whole canvas: every block that can be context (a context brings its own blocks along). */
-	const everything = $derived(canvas.topLevel.filter(isContextual));
 	/** "Show on sheet" for what is selected, when there is another sheet this person may change. */
 	const sheetActions = $derived(!canvas.readOnly && canvas.selection.size > 0 && canvas.otherSheets.length > 0 ? [{ id: "show-on-sheet", label: "Show on sheet", menu: true, expanded: !!canvas.sheetMenu }] : []);
-	const pinnedCount = $derived(canvas.pinned.length);
+	/** With nothing selected a spec, a project and a chat message start from the pinned blocks alone (the API adds them). */
+	const pinnedCount = $derived(canvas.pinned.filter((block) => !block.parent).length);
 	const summary = $derived(
-		(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : everything.length ? "No selection · uses every block" : "Start from instructions alone") +
+		(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : pinnedCount ? `No selection · uses ${pinnedCount} pinned` : "Start from instructions alone") +
 			(selected.length && pinnedCount ? ` · ${pinnedCount} pinned` : ""),
 	);
 
@@ -368,13 +386,13 @@
 					{:else}
 						<SelectionBar
 							count={selected.length}
-							total={everything.length}
+							total={pinnedCount}
 							{summary}
 							disabled={canvas.readOnly}
 							actions={sheetActions}
 							onaction={(id, anchor) => id === "show-on-sheet" && canvas.openSheetMenu([...canvas.selection], anchor)}
-							oncreate={() => (selected.length ? canvas.host.createSpec(selected) : canvas.host.createSpec(everything, true))}
-							onstart={() => (selected.length ? canvas.host.createSpec(selected, false, "direct") : canvas.host.createSpec(everything, true, "direct"))}
+							oncreate={() => (selected.length ? canvas.host.createSpec(selected) : canvas.host.createSpec([], true))}
+							onstart={() => (selected.length ? canvas.host.createSpec(selected, false, "direct") : canvas.host.createSpec([], true, "direct"))}
 						/>
 					{/if}
 				</div>
@@ -572,7 +590,55 @@
 
 {#if menu}
 	<Menu anchor={menu?.anchor ?? null} placement="bottom-start" width={264} label="Projects" onclose={() => canvas.closeProjectMenu()}>
-		{#if canvas.projects.length === 0}
+		{#if menu.from === "badge"}
+			<!-- From the badge: where the block went. Each project opens; a done one also links its pull requests. -->
+			{#if choices.active.length}
+				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">IN PROJECTS</span>
+				{#each choices.active as project (project.id)}
+					<MenuItem onselect={() => canvas.host.openContainer(project.id, project.slug)}>
+						<span class="flex min-w-0 flex-1 items-baseline gap-[8px]" data-project-open={project.id}>
+							<span class="min-w-0 flex-1 truncate">{project.title}</span>
+							<span class="shrink-0 text-[11.5px] text-fg-4" data-project-status>{project.statusLabel}</span>
+						</span>
+					</MenuItem>
+				{/each}
+			{/if}
+			{#if choices.done.length}
+				{#if choices.active.length}<MenuDivider />{/if}
+				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">DONE IN</span>
+				{#each choices.done as project (project.id)}
+					<MenuItem onselect={() => canvas.host.openContainer(project.id, project.slug)}>
+						<span class="flex min-w-0 flex-1 items-baseline gap-[8px]" data-project-open={project.id}>
+							<span class="min-w-0 flex-1 truncate">{project.title}</span>
+							<span class="shrink-0 text-[11.5px] text-green" data-project-status>{project.statusLabel}</span>
+						</span>
+					</MenuItem>
+					{#each project.prs as pr (pr.url)}
+						<a
+							role="menuitem"
+							href={pr.url}
+							target="_blank"
+							rel="noopener noreferrer"
+							class="flex items-center gap-[9px] rounded-[7px] py-[6px] pl-[20px] pr-[8px] text-[12px] text-accent-link outline-none hover:bg-hover-3 focus-visible:bg-hover-3"
+							data-project-pr={pr.number}
+						>
+							<span class="min-w-0 flex-1 truncate">PR #{pr.number} · {pr.state}</span>
+							<span aria-hidden="true">↗</span>
+						</a>
+					{/each}
+				{/each}
+			{/if}
+			{#if choices.archive}
+				<MenuDivider />
+				<MenuItem onselect={() => canvas.archive(menu.ids[0]!)}><span class="block truncate" data-block-archive>Archive note</span></MenuItem>
+			{/if}
+			{#if choices.unlink.length}
+				<MenuDivider />
+				{#each choices.unlink as project (project.id)}
+					<MenuItem disabled={canvas.linkBusy} onselect={() => void canvas.unlinkFrom(project.id, menu.ids)}><span class="block truncate" data-project-unlink={project.id}>Unlink from {project.title}</span></MenuItem>
+				{/each}
+			{/if}
+		{:else if canvas.projects.every((project) => project.closed)}
 			<span class="px-[8px] py-[7px] text-[12px] leading-[1.45] text-fg-4" data-project-menu-empty>No project yet. “Create spec →” or “Work →” starts one from the blocks you select.</span>
 		{:else}
 			{#if choices.link.length}
@@ -590,6 +656,12 @@
 			{/if}
 		{/if}
 	</Menu>
+{/if}
+
+{#if archivedOpen && archivedItems.length}
+	<Popover anchor={archivedAnchor} placement="top-start" width={320} padding={8} maxHeight={360} label="Archived blocks" onclose={() => (archivedOpen = false)}>
+		<ArchivedList items={archivedItems} onrestore={canvas.readOnly ? undefined : (id) => canvas.restore(id)} />
+	</Popover>
 {/if}
 
 {#if canvas.pendingDelete}

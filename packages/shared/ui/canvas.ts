@@ -1,3 +1,4 @@
+export { default as ArchivedList, type ArchivedItem } from "./canvas/ArchivedList.svelte";
 export { default as BlockActionBar, type BlockAction } from "./canvas/BlockActionBar.svelte";
 export { default as BlockTile, type BlockTileItem } from "./canvas/BlockTile.svelte";
 export { default as BranchPicker } from "./canvas/BranchPicker.svelte";

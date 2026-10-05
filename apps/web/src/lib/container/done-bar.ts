@@ -3,6 +3,7 @@
  * decided from the project's worktrees alone, so it can be tested on its own.
  */
 import type { components } from "@yard/shared/client";
+import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { baseName, fileCount, firstStep, gitStep, hasUnpushed, operationName } from "./git-ladder.ts";
 
 type ContainerDto = components["schemas"]["Container"];
@@ -36,6 +37,37 @@ export interface DoneBar {
 	/** What to do next, in a sentence. */
 	text: string;
 	actions: DoneAction[];
+}
+
+/** Where a project stands for the blocks it links: still going, or done with them. */
+export interface ProjectState {
+	state: "active" | "done";
+	/** A short status for a menu row: "Working", "Draft", "PR #12 merged", "Closed". */
+	label: string;
+	/** Its worktrees' pull requests, in the order of its repositories. */
+	prs: { url: string; number: number; state: "open" | "closed" | "merged" }[];
+	closed: boolean;
+}
+
+/**
+ * Whether a project is done with the blocks it links: it is closed, or it has at least one pull request from a
+ * worktree and every one of them is merged or closed. Anything else (a draft, work in progress, one PR still open,
+ * no PR yet) is active.
+ */
+export function projectState(container: ContainerDto): ProjectState {
+	const prs = container.repos.flatMap((repo) => (repo.mode === "worktree" && repo.pr ? [{ url: repo.pr.url, number: repo.pr.number, state: repo.pr.state }] : []));
+	const closed = !!container.closedAt;
+	const finished = prs.length > 0 && prs.every((pr) => pr.state !== "open");
+	if (closed || finished) return { state: "done", label: finished ? prsLabel(prs) : "Closed", prs, closed };
+	const info = containerStatusInfo(container.status, { direct: container.flow === "direct", agentState: container.agentState });
+	return { state: "active", label: info.label.charAt(0) + info.label.slice(1).toLowerCase(), prs, closed };
+}
+
+/** "PR #12 merged", "PR #12 closed", "2 PRs merged", "2 PRs merged or closed": for pull requests none of which is open. */
+function prsLabel(prs: ProjectState["prs"]): string {
+	const states = new Set(prs.map((pr) => pr.state));
+	const how = states.size === 1 ? [...states][0]! : "merged or closed";
+	return prs.length === 1 ? `PR #${prs[0]!.number} ${how}` : `${prs.length} PRs ${how}`;
 }
 
 const names = (repos: ContainerRepoDto[]) => repos.map((repo) => repo.slug).join(", ");
