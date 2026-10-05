@@ -1278,6 +1278,7 @@ async function up(): Promise<number> {
 	let asService: boolean;
 	if (!serviceManager(t) || has("no-service")) asService = false;
 	else if (has("service") || holder !== null || skips.includes("Service") || has("yes")) asService = true;
+	else if (saved?.service !== undefined) asService = saved.service;
 	else if (tty) asService = yes(ask("Run this runner as a background service, started at boot? [Y/n] "));
 	// No terminal and no flag: a container, or a script that wants the runner in the foreground, as before.
 	else asService = false;
@@ -1309,6 +1310,8 @@ async function up(): Promise<number> {
 		fail(stepLine("Token", "failed", "no API URL. Run: yard runner up --token <token> [--api <url>]   (or set RUNNER_API_URL and RUNNER_TOKEN)"));
 		return 1;
 	}
+
+	if (serviceManager(t) && (tty || has("service") || has("no-service")) && loadPersistedConfig(before.dataDir)?.service !== asService) updatePersistedConfig(before.dataDir, { service: asService });
 
 	// 3. Mode
 	if (!(await chooseMode(loadConfig()))) return 1;
