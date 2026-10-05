@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
+import { installSh } from "./install-scripts.ts";
 
 const sha = "a".repeat(64);
 let t: TestApp;
@@ -86,5 +87,46 @@ describe("runner downloads", () => {
 		expect(text).not.toMatch(/yrn_/);
 		// The copy in the repository (what docs/runner.md points at) is this file, for the example API.
 		expect(await Bun.file(join(import.meta.dir, "..", "..", "..", "..", "deploy", "runner-compose.yml")).text()).toBe(text);
+	});
+});
+
+describe("install.sh", () => {
+	/**
+	 * Runs the script against a stand-in for the API that serves a `yard` which records how it was called: what the
+	 * script hands over to `yard runner up`, and that its exit code is the script's.
+	 */
+	async function install(args: string[], env: Record<string, string> = {}) {
+		const work = mkdtempSync(join(tmpdir(), "yard-install-"));
+		const pkg = join(work, "pkg");
+		mkdirSync(pkg);
+		writeFileSync(join(pkg, "yard"), `#!/bin/sh\nif [ "$1" = version ]; then echo 0.0.0-test; exit 0; fi\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${work}/args"\nexit 3\n`, { mode: 0o755 });
+		const tarball = Bun.spawnSync(["tar", "-czf", "-", "-C", pkg, "yard"]).stdout;
+		const server = Bun.serve({ port: 0, fetch: (req) => (new URL(req.url).pathname.endsWith(".tar.gz") ? new Response(tarball) : new Response("", { status: 404 })) });
+		try {
+			const proc = Bun.spawn(["sh", "-s", "--", "--dir", join(work, "bin"), ...args], { stdin: new Blob([installSh(`http://127.0.0.1:${server.port}`)]), stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH!, HOME: work, ...env } });
+			const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+			const file = Bun.file(join(work, "args"));
+			return { code, stdout, args: (await file.exists()) ? (await file.text()).trim().split("\n") : null };
+		} finally {
+			server.stop(true);
+		}
+	}
+
+	test("hands over to the guided setup with the data directory and the Docker choice, and exits with its code", async () => {
+		const run = await install(["--token", "yrn_test", "--data-dir", "/srv/yard a", "--install-docker", "--wait", "30"]);
+		expect(run.code).toBe(3);
+		expect(run.args).toEqual(["runner", "up", "--api", expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/), "--token", "yrn_test", "--data-dir", "/srv/yard a", "--service", "--install-docker", "--wait", "30"]);
+		// Handed over: no "Next:" hint after it.
+		expect(run.stdout).not.toContain("Next:");
+	});
+
+	test("YARD_DATA_DIR, --no-service and --no-install-docker are passed on too; without a token it only installs", async () => {
+		const run = await install(["--token", "yrn_test", "--no-service", "--no-install-docker", "--replace"], { YARD_DATA_DIR: "/srv/yard-b" });
+		expect(run.args).toEqual(["runner", "up", "--api", expect.any(String), "--token", "yrn_test", "--data-dir", "/srv/yard-b", "--no-service", "--no-install-docker", "--replace"]);
+		const bare = await install([]);
+		expect(bare.code).toBe(0);
+		expect(bare.args).toBeNull();
+		expect(bare.stdout).toContain("Next:");
+		expect((await install(["--wait", "soon"])).code).toBe(1);
 	});
 });

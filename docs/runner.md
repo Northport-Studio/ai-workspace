@@ -100,10 +100,20 @@ to be on the machine.
      2) Directly on this machine (discouraged): no containers
    ```
 
-   Docker is the default (press Enter, or pass `--mode docker`). It then
-   checks Docker, builds the box image (a few minutes the first time),
-   enrols the runner and, on macOS and Linux, installs it as a service that
-   starts at login or boot.
+   Docker is the default (press Enter, or pass `--mode docker`). The setup
+   runs as numbered steps (data directory, token, mode, Docker, box image,
+   service, online), each marked done or failed. The token is checked with
+   a handshake and saved first, before anything that can fail, so a refused
+   token fails in seconds and a failed install is carried on with a plain
+   `yard runner up`. When Docker is missing on Linux it offers, as root, to
+   install Docker Engine with `get.docker.com` (`--install-docker` without
+   asking, `--no-install-docker` never); a non-root account gets the `sudo`
+   and `usermod` commands. It then builds the box image, installs the
+   service, starts it and follows its log until the runner reports a
+   connection in `runner.status.json` (or fails, or 90 s pass: `--wait`).
+   Only then does it print `Setup complete.`; otherwise it names the cause
+   (exit 78: token refused or not enrolled), shows the last 30 log lines and
+   the fix, and exits non-zero. `install.sh` exits with that code.
 
 3. The runner turns **online** in Yard.
 
@@ -119,20 +129,38 @@ Everything the installer does is a subcommand, so each step can be repeated
 on its own:
 
 ```sh
-yard runner up --token <token> [--api <url>] [--mode docker|direct] [--service]   # setup + enroll + start (or install the service)
-yard runner setup [--rebuild]      # check Docker, build or pull the box image
+yard runner up [--token <token>] [--api <url>] [--mode docker|direct] [--service|--no-service]
+               [--install-docker|--no-install-docker] [--wait <s>] [--replace] [--yes]   # the guided setup
+yard runner setup [--rebuild]      # check Docker (offers to install it on Linux), build or pull the box image
 yard runner enroll --token <token> [--api <url>]
 yard runner start                  # run in the foreground
-yard runner service install        # launchd (macOS) or systemd (Linux); `service uninstall` removes it
+yard runner service install        # launchd (macOS) or systemd (Linux), then wait until online; `service uninstall` removes it
 yard runner service status [--json]  # installed? running (pid, since)? link up? last log lines
-yard runner service start | stop | restart
+yard runner service start | stop | restart [--no-wait]
 yard runner service logs [-f] [-n <lines>]
+yard runner list [--json]          # every runner service on this machine: data directory, service, state
+yard runner config show [--json]   # token (masked), API, mode, data directory, service, and where each comes from
+yard runner config set token|mode|api|data-dir <value> [--no-restart]
 yard runner doctor                 # what this machine offers: docker, GPU, posix mode, box image
 yard runner status                 # where it is enrolled, what runs, and whether a newer build exists
-yard update [--check]       # install the newest build and restart the service (no enrolment needed)
+yard update [--check]       # install the newest build and restart every runner service (no enrolment needed)
 ```
 
-The older `yard-runner <command>` (without `runner`) still works.
+Every runner command takes `--data-dir <path>` (the same as
+`RUNNER_DATA_DIR`) to pick the runner. It must be absolute after resolving,
+and either new, empty, or a Yard data directory already (`config.json` or
+`state/owner.json`); a folder with other files in it is refused. The older
+`yard-runner <command>` (without `runner`) still works.
+
+`yard runner config set token` and `set api` check the token with a
+handshake before saving it, so a refused one leaves the old token and the
+running service alone; `set mode` runs the Docker and box image steps (or
+the direct-mode confirmation) first and is refused while workspaces run;
+`set data-dir` points the service at another Yard data directory without
+moving anything. Each then installs the service again (its unit carries
+the mode) and follows it until online. A value the environment sets
+(`RUNNER_TOKEN`, `RUNNER_MODE`, `RUNNER_API_URL`) wins; `set` refuses and
+says to change it there.
 
 ### The background service
 
@@ -162,11 +190,25 @@ Logs: `yard runner service logs -f`. That is `tail -f
 <dataDir>/logs/runner.log` on macOS and `journalctl [--user] -u yard-runner
 -f` on Linux.
 
+**One service per data directory.** The service of the default data
+directory keeps the names every install had (`yard-runner`,
+`app.useyard.runner`), so existing installs need no migration. Any other
+data directory gets `yard-runner-<slug>` / `app.useyard.runner.<slug>`, the
+slug made from its folder name (`/var/lib/yard/runner-2` →
+`yard-runner-runner-2`), with a short hash of the path added when two
+directories share a folder name. The unit carries `RUNNER_DATA_DIR` and
+`YARD_SERVICE_NAME`; `yard runner list` finds the machine's runners from the
+unit and plist files, and every `service` command addresses the one of its
+`--data-dir`. `service install` and `start` refuse on a runner that is not
+enrolled (its service would only exit with 78), and `install`, `start` and
+`restart` follow the service until it is online (`--no-wait` returns at
+once).
+
 The service is restarted after a crash and after an update (exit 75), but
 not when restarting cannot help: when the API refused the token or the
 runner is not enrolled it exits 78 (systemd has `RestartPreventExitStatus=78`)
 or, under launchd, 0 (the job's `KeepAlive` is `SuccessfulExit = false`).
-Its log says why; fix it with `yard runner up --api … --token … --service`.
+Its log says why; fix it with `yard runner config set token <token>` (or `yard runner up --api … --token …`).
 A service installed by an earlier build restarts on every exit until it is
 installed again (`yard runner service install`).
 
@@ -246,6 +288,9 @@ What to know about it:
   itself stays fixed, because Coolify refuses a variable in a volume's target,
   and a folder outside `/var/lib/yard` would not be on the host at all. The
   first runner never looks into folders of its data directory it did not make.
+  Installed natively (the install script), the same works without compose:
+  run the script with the second token and choose "Add a second runner", or
+  pass `--data-dir`. Each runner gets its own service (see above).
   Both runners share the host's Docker daemon, which is fine: every
   workspace container is named and labelled by its workspace id, and each
   runner only touches its own. A runner that finds its data directory held by
@@ -442,9 +487,18 @@ removes or reuses a box labelled with another one.
 
 Two runners must never share `RUNNER_DATA_DIR` or `RUNNER_HOME_ROOT`.
 Give a second runner on one machine its own directory
-(`RUNNER_DATA_DIR=/var/lib/yard/runner-2`). When a runner really takes
-over a directory for good (the old one was deleted), stop it and run
-`yard runner adopt-data-dir --yes`; the next runner to connect claims it.
+(`--data-dir /var/lib/yard/runner-2`, or `RUNNER_DATA_DIR`). `yard runner
+up` does that for you: with a token that is not the one saved in the data
+directory (a saved token or a claimed `owner.json` there), it first checks
+the token without the device key (so another runner's token is never pinned
+to this directory's key) and, when it is another runner's, asks whether to
+add a second runner in the first free `runner-N` under the default
+directory or to replace the one there. Without a terminal it changes
+nothing and prints both commands; `--replace` chooses the second up front.
+When a runner really takes over a directory for good (the old one was
+deleted), stop it and run `yard runner adopt-data-dir --yes`; the next
+runner to connect claims it. The setup refuses a token whose runner is not
+the directory's owner rather than ending in a refused handshake.
 
 ### Recovering a workspace
 
@@ -690,7 +744,7 @@ their own workspace's part of it under Settings → Resources.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `RUNNER_DATA_DIR` | `/var/lib/yard` (root on Linux) or `~/.yard` | everything the runner owns |
+| `RUNNER_DATA_DIR` | `/var/lib/yard` (root on Linux) or `~/.yard` | everything the runner owns; `--data-dir` on every runner command sets it |
 | `RUNNER_MODE` | the choice saved at install, else `docker` | `docker`: one container per workspace. `direct`: no containers (see above) |
 | `RUNNER_DRIVER` | follows the mode | low-level switch used by tests: `process` needs `RUNNER_UNSAFE_NO_ISOLATION=1` |
 | `RUNNER_POSIX_MODE` | `host` as root on Linux, else `off` | see above |
@@ -706,6 +760,14 @@ their own workspace's part of it under Settings → Resources.
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle-sleeping while the runner runs |
 | `RUNNER_AUTO_UPDATE` | off | install newer builds without being asked, between jobs |
 | `RUNNER_API_URL`, `RUNNER_TOKEN` | — | the enrolment, for a runner configured only by its environment (the compose install); they override a saved one |
+
+`yard runner up` flags and the settings they save: `--data-dir` (which
+runner), `--token`/`--api` (`config.json`: `token`, `apiUrl`, and
+`enrolledAt` once Yard confirmed it), `--mode` (`mode`), `--service` /
+`--no-service`, `--install-docker` / `--no-install-docker`, `--wait`,
+`--replace`, `--yes`. To change a saved one later: `yard runner config set
+token|mode|api|data-dir`, which shows the same in `yard runner config
+show`.
 
 ## Trust model
 

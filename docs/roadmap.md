@@ -409,6 +409,12 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-10-05 — the guided runner setup
+
+- **On a fresh Debian or Ubuntu server without Docker, as root:** `curl -fsSL <api>/install.sh | sh -s -- --token <token>`. Enter at the Docker question installs Docker Engine from get.docker.com, starts it, and the setup goes on to the box image, the service and `Setup complete.` once the runner is online. Then without a terminal: `… | sh -s -- --token <token> --install-docker < /dev/null` installs without asking, and without `--install-docker` it stops with the hint. Unit-tested (`docker-install.test.ts`); Docker's script itself has not run in CI.
+- **A second runner on the same server:** run the one-liner again with another organization's token, choose 1. Check `systemctl status yard-runner yard-runner-runner-2`, `yard runner list`, both online in Yard, and that `yard update` restarts both. Checked against a local API in the foreground (`--no-service`); the systemd units only by unit tests.
+- **The Online step on a real service:** a refused token (rotate it in Yard, then `yard runner service restart`) ends in "✗ the runner did not come online" with the cause and the journal lines; Ctrl-C while following leaves the service running. The same on macOS (launchd, the log file).
+
 ### Round of 2026-10-04 — tests in proportion to the step
 
 - **Failing journeys found by `e2e:step` on `ctr/now-implememt-the-apps-h`.** Seven tests in `e2e/spec-flow.test.ts` fail with or without this round's prompt edits ("Work: the plan advances, criteria fill…", the chat log on the canvas, Close project, Delete…, Stop while the agent works, a question while drafting, the runner going offline), and `e2e/frame.test.ts` "the frame's quick ways logged no errors" fails too. They are not caused by the testing guidance; check them against `main` in the pull request's checks.

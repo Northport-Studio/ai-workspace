@@ -283,6 +283,9 @@ describe("organization", () => {
 			await page.click("text=Create runner");
 			await page.waitForSelector("[data-runner-command]", T);
 			await page.waitForSelector("[role='dialog'] >> text=Start build-box-02", T);
+			// The steps of the platform, and the waiting step that has seen nothing from the machine yet.
+			expect(await page.locator("[data-runner-step]").evaluateAll((els) => els.map((el) => el.getAttribute("data-runner-step")))).toEqual(["docker", "install", "wait"]);
+			await page.waitForSelector("[data-runner-wait='waiting'] >> text=Waiting for the installer to check the token", T);
 			await page.click("[role='dialog'] button:has-text('Done')");
 			await page.waitForSelector("[data-runner='build-box-02']", T);
 

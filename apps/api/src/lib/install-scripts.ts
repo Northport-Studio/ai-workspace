@@ -1,9 +1,10 @@
 /**
  * The public install scripts (`GET /install.sh`, `GET /install.ps1`). They
  * download the newest runner build from this API, verify its checksum, put
- * it in place and hand over to `yard runner up`, which does the rest
- * (Docker check, box image, enrolment, service). The API URL is baked in,
- * so the one-liner needs nothing but the token.
+ * it in place and hand over to `yard runner up`, the guided setup (data
+ * directory, token, mode, Docker, box image, service, until the runner is
+ * online). The API URL is baked in, so the one-liner needs nothing but the
+ * token; the script exits with the setup's exit code.
  */
 
 const safeUrl = (url: string) => url.replace(/[^A-Za-z0-9:/._-]/g, "");
@@ -19,19 +20,29 @@ export function installSh(apiUrl: string): string {
 #   --token <token>   from Yard -> Runners -> Register runner (or YARD_TOKEN)
 #   --api <url>       another API than the one this script came from
 #   --dir <path>      where to put the executable (default: /usr/local/bin as root, ~/.yard/bin otherwise)
+#   --data-dir <path> where this runner keeps its data (or YARD_DATA_DIR; default: /var/lib/yard as root on Linux,
+#                     ~/.yard otherwise). A new or empty directory, or one a runner already uses.
 #   --mode <mode>     docker (default, recommended: one container per workspace) or direct (no containers;
 #                     discouraged). Without it the runner asks, and explains what direct mode gives up.
-#   --yes             with --mode direct: skip the confirmation
+#   --install-docker  Linux, as root: install Docker Engine (get.docker.com) without asking when it is missing
+#   --no-install-docker
+#                     never offer to install Docker
+#   --yes             take the defaults without asking (and with --mode direct: skip the confirmation)
 #   --no-service      run in the foreground instead of installing a launchd/systemd service
+#   --wait <seconds>  how long to wait for the runner to come online (default 90)
+#   --replace         a runner with another token already uses the data directory: move it to this token
 #   --insecure        allow a plain-http API URL
 #
-# Run again where the service already runs, it updates the executable and moves the service to the given token;
-# it never starts a second runner. Afterwards: yard runner service status | logs -f | stop | start | restart
+# The setup asks for what is missing, installs and starts the service, and follows it until the runner is online.
+# Run again with the same token, it updates the executable and restarts the runner. With another runner's token on a
+# machine that has a runner, it offers to add a second runner in its own data directory (or use --data-dir).
+# Afterwards: yard runner list · yard runner service status | logs -f | restart · yard runner config show
 set -eu
 
 API="\${YARD_API:-${api}}"
 TOKEN="\${YARD_TOKEN:-}"
 DIR=""
+DATA_DIR="\${YARD_DATA_DIR:-}"
 SERVICE=1
 EXTRA=""
 while [ $# -gt 0 ]; do
@@ -39,9 +50,14 @@ while [ $# -gt 0 ]; do
 		--token) TOKEN="$2"; shift 2 ;;
 		--api) API="$2"; shift 2 ;;
 		--dir) DIR="$2"; shift 2 ;;
+		--data-dir) DATA_DIR="$2"; shift 2 ;;
 		--no-service) SERVICE=0; shift ;;
 		--mode) case "$2" in docker|direct) EXTRA="$EXTRA --mode $2" ;; *) echo "unknown mode: $2 (docker or direct)" >&2; exit 1 ;; esac; shift 2 ;;
 		--yes) EXTRA="$EXTRA --yes"; shift ;;
+		--install-docker) EXTRA="$EXTRA --install-docker"; shift ;;
+		--no-install-docker) EXTRA="$EXTRA --no-install-docker"; shift ;;
+		--replace) EXTRA="$EXTRA --replace"; shift ;;
+		--wait) case "$2" in *[!0-9]*|"") echo "--wait takes a number of seconds" >&2; exit 1 ;; *) EXTRA="$EXTRA --wait $2" ;; esac; shift 2 ;;
 		--insecure) EXTRA="$EXTRA --insecure"; shift ;;
 		*) echo "unknown option: $1" >&2; exit 1 ;;
 	esac
@@ -113,14 +129,15 @@ case ":$PATH:" in
 esac
 
 if [ -z "$TOKEN" ]; then
-	echo "Next: $DIR/yard runner up --api $API --token <token>   (the token is in Yard -> Runners -> Register runner)"
+	echo "Next: $DIR/yard runner up --api $API --token <token>\${DATA_DIR:+ --data-dir $DATA_DIR}   (the token is in Yard -> Runners -> Register runner)"
 	exit 0
 fi
-if [ "$SERVICE" -eq 1 ]; then
-	exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" --service $EXTRA
-else
-	exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" $EXTRA
+if [ "$SERVICE" -eq 1 ]; then EXTRA="--service $EXTRA"; else EXTRA="--no-service $EXTRA"; fi
+# Handed over: the setup's exit code is this script's, so a failed setup fails "curl … | sh" visibly.
+if [ -n "$DATA_DIR" ]; then
+	exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" --data-dir "$DATA_DIR" $EXTRA
 fi
+exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" $EXTRA
 `;
 }
 

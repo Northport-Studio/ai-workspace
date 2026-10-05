@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import type { HostExec } from "./exec.ts";
 
 /**
@@ -60,16 +61,120 @@ export const serviceLabel = "app.useyard.runner";
 const UNIT = "yard-runner";
 
 /**
+ * One service per data directory, so several runners (say one per organization) can run on one machine. The default
+ * data directory keeps the names every install had before (`yard-runner`, `app.useyard.runner`); any other directory
+ * gets `yard-runner-<slug>` / `app.useyard.runner.<slug>`, the slug made from its folder name.
+ */
+export interface ServiceInstance {
+	dataDir: string;
+	/** systemd unit name, without `.service`. */
+	unit: string;
+	/** launchd label. */
+	label: string;
+	/** The default data directory's service, named as before. */
+	isDefault: boolean;
+}
+
+/** The data directory a runner uses when nothing names another (see `defaultDataDir` in config.ts), for a target. */
+export const defaultDataDirFor = (t: ServiceTarget): string => (t.platform === "linux" && t.root ? "/var/lib/yard" : join(t.home, ".yard"));
+
+/** A folder name made safe for a unit name and a launchd label. */
+export function instanceSlug(dataDir: string): string {
+	const slug = basename(dataDir)
+		.toLowerCase()
+		.replace(/[^a-z0-9-]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 40);
+	return slug || "data";
+}
+
+const pathHash = (dataDir: string) => createHash("sha256").update(dataDir).digest("hex").slice(0, 6);
+
+/**
+ * The service names for a data directory. `installed` are the services already on this machine: a directory with the
+ * same folder name as one of theirs (`/srv/a/yard` and `/srv/b/yard`) gets a short hash of its path added.
+ */
+export function serviceInstance(dataDir: string, t: ServiceTarget = currentTarget(), installed: InstalledService[] = []): ServiceInstance {
+	const dir = resolve(dataDir);
+	const own = installed.find((s) => s.instance.dataDir === dir);
+	if (own) return own.instance;
+	if (dir === resolve(defaultDataDirFor(t))) return { dataDir: dir, unit: UNIT, label: serviceLabel, isDefault: true };
+	let slug = instanceSlug(dir);
+	if (installed.some((s) => s.instance.unit === `${UNIT}-${slug}`)) slug = `${slug}-${pathHash(dir)}`;
+	return { dataDir: dir, unit: `${UNIT}-${slug}`, label: `${serviceLabel}.${slug}`, isDefault: false };
+}
+
+/** A runner service found on this machine. */
+export interface InstalledService {
+	instance: ServiceInstance;
+	file: string;
+}
+
+/** Where the service files of this target live. */
+const serviceDir = (t: ServiceTarget) =>
+	t.platform === "darwin" ? (t.root ? "/Library/LaunchDaemons" : join(t.home, "Library", "LaunchAgents")) : t.root ? "/etc/systemd/system" : join(t.home, ".config", "systemd", "user");
+
+/** The data directory a unit file or plist was written for (its RUNNER_DATA_DIR). */
+export function serviceDataDir(text: string): string | null {
+	const unit = text.match(/^Environment=RUNNER_DATA_DIR=(.+)$/m);
+	if (unit) return unit[1]!.trim();
+	const plist = text.match(/<key>RUNNER_DATA_DIR<\/key>\s*<string>([^<]+)<\/string>/);
+	return plist ? plist[1]!.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : null;
+}
+
+/** Every Yard runner service installed for this target (system or user), by its file. */
+export function installedServices(t: ServiceTarget = currentTarget()): InstalledService[] {
+	const manager = serviceManager(t);
+	if (!manager) return [];
+	const dir = serviceDir(t);
+	let names: string[];
+	try {
+		names = readdirSync(dir);
+	} catch {
+		return [];
+	}
+	const pattern = manager === "systemd" ? /^(yard-runner(?:-[a-z0-9-]+)?)\.service$/ : /^(app\.useyard\.runner(?:\.[a-z0-9-]+)?)\.plist$/;
+	const out: InstalledService[] = [];
+	for (const name of names.sort()) {
+		const m = name.match(pattern);
+		if (!m) continue;
+		const file = join(dir, name);
+		let dataDir: string | null = null;
+		try {
+			dataDir = serviceDataDir(readFileSync(file, "utf8"));
+		} catch {
+			// Unreadable: skipped.
+		}
+		const isDefault = m[1] === UNIT || m[1] === serviceLabel;
+		// A default service without RUNNER_DATA_DIR in its file used the default directory.
+		const dirOf = dataDir ? resolve(dataDir) : isDefault ? resolve(defaultDataDirFor(t)) : null;
+		if (!dirOf) continue;
+		const suffix = manager === "systemd" ? m[1]!.slice(UNIT.length) : m[1]!.slice(serviceLabel.length);
+		const slug = suffix.slice(1);
+		out.push({ file, instance: { dataDir: dirOf, unit: slug ? `${UNIT}-${slug}` : UNIT, label: slug ? `${serviceLabel}.${slug}` : serviceLabel, isDefault: !slug } });
+	}
+	// The default runner first, then the others by name.
+	return out.sort((a, b) => Number(b.instance.isDefault) - Number(a.instance.isDefault) || a.instance.unit.localeCompare(b.instance.unit));
+}
+
+/** The service of a data directory: the installed one when there is one, else the names a new one gets. */
+export const findInstance = (dataDir: string, t: ServiceTarget = currentTarget()): ServiceInstance => serviceInstance(dataDir, t, installedServices(t));
+
+const defaultInstance = (t: ServiceTarget) => serviceInstance(defaultDataDirFor(t), t);
+
+/**
  * How the runner tells the service manager "restarting will not help" (the token was refused, it is not enrolled):
  * systemd is told not to restart on this code. launchd cannot tell exit codes apart, so under launchd that exit is 0,
  * which its `SuccessfulExit = false` keep-alive leaves alone.
  */
 export const EXIT_CONFIG = 78;
 
-export function serviceFile(t: ServiceTarget = currentTarget()): string {
-	if (t.platform === "darwin") return t.root ? `/Library/LaunchDaemons/${serviceLabel}.plist` : join(t.home, "Library", "LaunchAgents", `${serviceLabel}.plist`);
-	return t.root ? `/etc/systemd/system/${UNIT}.service` : join(t.home, ".config", "systemd", "user", `${UNIT}.service`);
+export function serviceFile(t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): string {
+	return join(serviceDir(t), t.platform === "darwin" ? `${inst.label}.plist` : `${inst.unit}.service`);
 }
+
+/** The name people see: the unit on Linux, the label on macOS. */
+export const serviceName = (inst: ServiceInstance, t: ServiceTarget = currentTarget()) => (t.platform === "darwin" ? inst.label : inst.unit);
 
 export function logFile(dataDir: string): string {
 	return join(dataDir, "logs", "runner.log");
@@ -77,7 +182,7 @@ export function logFile(dataDir: string): string {
 
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-function envPairs(env: ServiceEnv, t: ServiceTarget, manager: ServiceManager): Record<string, string> {
+function envPairs(env: ServiceEnv, t: ServiceTarget, manager: ServiceManager, inst: ServiceInstance): Record<string, string> {
 	return {
 		PATH: servicePath(t.home),
 		HOME: t.home,
@@ -87,13 +192,15 @@ function envPairs(env: ServiceEnv, t: ServiceTarget, manager: ServiceManager): R
 		RUNNER_BOX_IMAGE: env.boxImage,
 		// How the runner knows it is the service: it then waits for a runner started in a terminal instead of exiting.
 		YARD_SERVICE: manager,
+		// Which of this machine's runner services it is.
+		YARD_SERVICE_NAME: manager === "launchd" ? inst.label : inst.unit,
 		...env.extra,
 	};
 }
 
-export function launchdPlist(env: ServiceEnv, t: ServiceTarget = currentTarget()): string {
+export function launchdPlist(env: ServiceEnv, t: ServiceTarget = currentTarget(), inst: ServiceInstance = serviceInstance(env.dataDir, t)): string {
 	const log = logFile(env.dataDir);
-	const vars = Object.entries(envPairs(env, t, "launchd"))
+	const vars = Object.entries(envPairs(env, t, "launchd", inst))
 		.map(([k, v]) => `\t\t<key>${xml(k)}</key>\n\t\t<string>${xml(v)}</string>`)
 		.join("\n");
 	return `<?xml version="1.0" encoding="UTF-8"?>
@@ -101,7 +208,7 @@ export function launchdPlist(env: ServiceEnv, t: ServiceTarget = currentTarget()
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>${serviceLabel}</string>
+	<string>${xml(inst.label)}</string>
 	<key>ProgramArguments</key>
 	<array>
 ${env.argv.map((a) => `\t\t<string>${xml(a)}</string>`).join("\n")}
@@ -133,12 +240,12 @@ ${vars}
 `;
 }
 
-export function systemdUnit(env: ServiceEnv, t: ServiceTarget = currentTarget()): string {
-	const vars = Object.entries(envPairs(env, t, "systemd"))
+export function systemdUnit(env: ServiceEnv, t: ServiceTarget = currentTarget(), inst: ServiceInstance = serviceInstance(env.dataDir, t)): string {
+	const vars = Object.entries(envPairs(env, t, "systemd", inst))
 		.map(([k, v]) => `Environment=${k}=${v}`)
 		.join("\n");
 	return `[Unit]
-Description=Yard runner
+Description=Yard runner${inst.isDefault ? "" : ` (${env.dataDir})`}
 After=network-online.target${t.root ? " docker.service" : ""}
 Wants=network-online.target
 
@@ -161,9 +268,10 @@ const domain = (t: ServiceTarget) => (t.root ? "system" : `gui/${t.uid}`);
 const systemctl = (t: ServiceTarget) => (t.root ? ["systemctl"] : ["systemctl", "--user"]);
 
 /** How to follow the runner's output. */
-export function logsCommand(dataDir: string, t: ServiceTarget = currentTarget(), options: { follow?: boolean; lines?: number } = {}): string[] {
+export function logsCommand(dataDir: string, t: ServiceTarget = currentTarget(), options: { follow?: boolean; lines?: number; since?: Date } = {}, inst: ServiceInstance = serviceInstance(dataDir, t)): string[] {
 	const lines = String(options.lines ?? 50);
-	if (serviceManager(t) === "systemd") return ["journalctl", ...(t.root ? [] : ["--user"]), "-u", UNIT, "-n", lines, "--no-pager", "-o", "cat", ...(options.follow ? ["-f"] : [])];
+	if (serviceManager(t) === "systemd")
+		return ["journalctl", ...(t.root ? [] : ["--user"]), "-u", inst.unit, ...(options.since ? ["--since", `@${Math.floor(options.since.getTime() / 1000)}`] : ["-n", lines]), "--no-pager", "-o", "cat", ...(options.follow ? ["-f"] : [])];
 	return ["tail", "-n", lines, ...(options.follow ? ["-f"] : []), logFile(dataDir)];
 }
 
@@ -173,24 +281,24 @@ export interface ServiceOutcome {
 	logs: string;
 }
 
-export async function installService(env: ServiceEnv, exec: HostExec, t: ServiceTarget = currentTarget()): Promise<ServiceOutcome> {
-	const file = serviceFile(t);
+export async function installService(env: ServiceEnv, exec: HostExec, t: ServiceTarget = currentTarget(), inst: ServiceInstance = serviceInstance(env.dataDir, t)): Promise<ServiceOutcome> {
+	const file = serviceFile(t, inst);
 	mkdirSync(join(env.dataDir, "logs"), { recursive: true });
-	const logs = logsCommand(env.dataDir, t, { follow: true, lines: 20 }).join(" ");
+	const logs = logsCommand(env.dataDir, t, { follow: true, lines: 20 }, inst).join(" ");
 	if (t.platform === "darwin") {
 		mkdirSync(join(file, ".."), { recursive: true });
 		// Replace a job that is already loaded so the new settings take.
 		await exec(["launchctl", "bootout", domain(t), file]);
-		writeFileSync(file, launchdPlist(env, t), { mode: 0o644 });
+		writeFileSync(file, launchdPlist(env, t, inst), { mode: 0o644 });
 		const res = await exec(["launchctl", "bootstrap", domain(t), file]);
 		if (res.code !== 0) throw new Error(`launchctl bootstrap failed: ${res.stderr.trim() || res.stdout.trim()}`);
-		await exec(["launchctl", "kickstart", "-k", `${domain(t)}/${serviceLabel}`]);
+		await exec(["launchctl", "kickstart", "-k", `${domain(t)}/${inst.label}`]);
 		return { file, logs };
 	}
 	if (t.platform === "linux") {
 		mkdirSync(join(file, ".."), { recursive: true });
-		writeFileSync(file, systemdUnit(env, t), { mode: 0o644 });
-		for (const args of [["daemon-reload"], ["enable", UNIT], ["restart", UNIT]]) {
+		writeFileSync(file, systemdUnit(env, t, inst), { mode: 0o644 });
+		for (const args of [["daemon-reload"], ["enable", inst.unit], ["restart", inst.unit]]) {
 			const res = await exec([...systemctl(t), ...args]);
 			if (res.code !== 0) throw new Error(`${[...systemctl(t), ...args].join(" ")} failed: ${res.stderr.trim() || res.stdout.trim()}`);
 		}
@@ -201,15 +309,16 @@ export async function installService(env: ServiceEnv, exec: HostExec, t: Service
 	throw new Error(`installing a service is not supported on ${t.platform} yet; run "yard runner start" in a terminal`);
 }
 
-export async function uninstallService(exec: HostExec, t: ServiceTarget = currentTarget()): Promise<string | null> {
-	const file = serviceFile(t);
+export async function uninstallService(exec: HostExec, t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): Promise<string | null> {
+	const file = serviceFile(t, inst);
 	if (!existsSync(file)) return null;
 	if (t.platform === "darwin") {
 		await exec(["launchctl", "bootout", domain(t), file]);
 	} else if (t.platform === "linux") {
-		await exec([...systemctl(t), "disable", "--now", UNIT]);
+		await exec([...systemctl(t), "disable", "--now", inst.unit]);
 	}
 	rmSync(file, { force: true });
+	if (t.platform === "linux") await exec([...systemctl(t), "daemon-reload"]);
 	return file;
 }
 
@@ -284,16 +393,16 @@ export function parseSystemctlShow(text: string): ServiceState {
 	};
 }
 
-export function statusCommand(t: ServiceTarget = currentTarget()): string[] {
-	if (serviceManager(t) === "launchd") return ["launchctl", "print", `${domain(t)}/${serviceLabel}`];
-	return [...systemctl(t), "show", UNIT, "--no-pager", `--property=${SYSTEMD_PROPERTIES.join(",")}`];
+export function statusCommand(t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): string[] {
+	if (serviceManager(t) === "launchd") return ["launchctl", "print", `${domain(t)}/${inst.label}`];
+	return [...systemctl(t), "show", inst.unit, "--no-pager", `--property=${SYSTEMD_PROPERTIES.join(",")}`];
 }
 
 /** What the service manager knows about the service. Not loaded (and not running) when there is none. */
-export async function serviceState(exec: HostExec, t: ServiceTarget = currentTarget()): Promise<ServiceState> {
+export async function serviceState(exec: HostExec, t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): Promise<ServiceState> {
 	const manager = serviceManager(t);
 	if (!manager) return NOT_LOADED;
-	const res = await exec(statusCommand(t), { timeoutMs: 10_000 });
+	const res = await exec(statusCommand(t, inst), { timeoutMs: 10_000 });
 	// launchctl: 113 "Could not find service … in domain". systemctl show answers 0 with LoadState=not-found.
 	if (res.code !== 0) return NOT_LOADED;
 	if (manager === "systemd") return parseSystemctlShow(res.stdout);
@@ -308,40 +417,47 @@ export type ServiceAction = "start" | "stop" | "restart";
  * The commands for one action. launchd has no "stop but keep loaded" for a job that is kept alive, so `stop`
  * unloads it (`bootout`); the plist stays, and `start` (or the next login or boot) loads it again.
  */
-export function controlCommands(action: ServiceAction, loaded: boolean, t: ServiceTarget = currentTarget()): string[][] {
-	if (serviceManager(t) === "systemd") return [[...systemctl(t), action, UNIT]];
-	const job = `${domain(t)}/${serviceLabel}`;
+export function controlCommands(action: ServiceAction, loaded: boolean, t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): string[][] {
+	if (serviceManager(t) === "systemd") return [[...systemctl(t), action, inst.unit]];
+	const job = `${domain(t)}/${inst.label}`;
 	if (action === "stop") return loaded ? [["launchctl", "bootout", job]] : [];
-	if (!loaded) return [["launchctl", "bootstrap", domain(t), serviceFile(t)]];
+	if (!loaded) return [["launchctl", "bootstrap", domain(t), serviceFile(t, inst)]];
 	return [action === "restart" ? ["launchctl", "kickstart", "-k", job] : ["launchctl", "kickstart", job]];
 }
 
 /** Starts, stops or restarts the installed service. Throws with what the service manager said when it refuses. */
-export async function controlService(action: ServiceAction, exec: HostExec, t: ServiceTarget = currentTarget()): Promise<void> {
+export async function controlService(action: ServiceAction, exec: HostExec, t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): Promise<void> {
 	if (!serviceManager(t)) throw new Error(`no service manager on ${t.platform}`);
-	if (!existsSync(serviceFile(t))) throw new Error("no service is installed. Install one with: yard runner service install");
-	const { loaded } = await serviceState(exec, t);
-	for (const argv of controlCommands(action, loaded, t)) {
+	if (!existsSync(serviceFile(t, inst))) throw new Error("no service is installed. Install one with: yard runner service install");
+	const { loaded } = await serviceState(exec, t, inst);
+	for (const argv of controlCommands(action, loaded, t, inst)) {
 		const res = await exec(argv, { timeoutMs: 30_000 });
 		if (res.code !== 0) throw new Error(`${argv.join(" ")} failed: ${res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`}`);
 	}
 }
 
 /** Restarts the installed service so it runs the executable that is on disk now. False when no service is installed. */
-export async function restartService(exec: HostExec, t: ServiceTarget = currentTarget()): Promise<boolean> {
-	if (!existsSync(serviceFile(t)) || !serviceManager(t)) return false;
+export async function restartService(exec: HostExec, t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): Promise<boolean> {
+	if (!existsSync(serviceFile(t, inst)) || !serviceManager(t)) return false;
 	try {
-		await controlService("restart", exec, t);
+		await controlService("restart", exec, t, inst);
 		return true;
 	} catch {
 		return false;
 	}
 }
 
+/** `yard update`: every runner service on this machine runs the same executable, so all of them are restarted. */
+export async function restartAllServices(exec: HostExec, t: ServiceTarget = currentTarget()): Promise<{ instance: ServiceInstance; restarted: boolean }[]> {
+	const out: { instance: ServiceInstance; restarted: boolean }[] = [];
+	for (const { instance } of installedServices(t)) out.push({ instance, restarted: await restartService(exec, t, instance) });
+	return out;
+}
+
 /** The last `lines` lines the runner logged, from its log file (launchd) or the journal (systemd). */
-export async function recentLogs(exec: HostExec, dataDir: string, t: ServiceTarget = currentTarget(), lines = 10): Promise<string[]> {
+export async function recentLogs(exec: HostExec, dataDir: string, t: ServiceTarget = currentTarget(), lines = 10, inst: ServiceInstance = serviceInstance(dataDir, t)): Promise<string[]> {
 	if (serviceManager(t) === "launchd" && !existsSync(logFile(dataDir))) return [];
-	const res = await exec(logsCommand(dataDir, t, { lines }), { timeoutMs: 10_000 });
+	const res = await exec(logsCommand(dataDir, t, { lines }, inst), { timeoutMs: 10_000 });
 	if (res.code !== 0) return [];
 	return res.stdout.split("\n").filter((l) => l.trim() !== "" && !/^-- (No entries|Logs begin|Journal begins)/.test(l));
 }
