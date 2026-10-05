@@ -335,7 +335,7 @@ async function chooseMode(config: RunnerConfig): Promise<boolean> {
 		const posixUsers = loadConfig({ ...process.env, RUNNER_MODE: "direct" }).posixMode === "host";
 		say(DIRECT_WARNING(posixUsers));
 		if (!has("yes")) {
-			const answer = ask('Type "direct" to continue without containers, or anything else to use Docker: ');
+			const answer = ask(prompt('Type "direct" to run without containers', "Enter for Docker"));
 			if (answer === null) {
 				failStep("Mode", "direct mode needs confirmation", ["There is no terminal to ask on."], `${upCommand} --mode direct --yes`);
 				return false;
@@ -1322,8 +1322,9 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 		}
 		fail(detailLine(problem));
 		for (let tries = 0; tries < 3; tries++) {
-			const answer = ask(prompt("Data directory", "type a path"));
-			const checked = answer ? validateDataDir(answer) : { error: "no path given" };
+			const answer = ask(prompt("Data directory", "type a path, or Enter to stop"));
+			if (!answer) break;
+			const checked = validateDataDir(answer);
 			const why = "error" in checked ? checked.error : dataDirProblem(checked.dir);
 			if ("dir" in checked && !why) return { dir: checked.dir };
 			fail(detailLine(why ?? "not usable"));
@@ -1462,7 +1463,7 @@ async function up(): Promise<number> {
 	// 2. Token: checked and saved before anything that can fail, so it is never asked for twice.
 	let token = tokenArg ?? null;
 	if (!token && !before.token) {
-		token = tty ? askSecret("Runner token (Yard → Runners → Register runner): ") : null;
+		token = tty ? askSecret(prompt("Runner token", "from Yard → Runners → Register runner; typing is hidden")) : null;
 		if (!token) {
 			failStep("Token", "no token given", ["The token is shown in Yard → Runners → Register runner."], `yard runner up --token <token>${d}`);
 			return 1;
@@ -1628,7 +1629,7 @@ async function configCommand(): Promise<number> {
 		if (mode === "direct") {
 			say(DIRECT_WARNING(next.posixMode === "host"));
 			if (!has("yes")) {
-				const answer = ask('Type "direct" to run without containers: ');
+				const answer = ask(prompt('Type "direct" to run without containers', "Enter changes nothing"));
 				if (answer === null) {
 					fail("direct mode needs confirmation: run this in a terminal, or pass --yes.");
 					return 1;
@@ -1671,7 +1672,7 @@ async function configCommand(): Promise<number> {
 		return 1;
 	}
 	say(`Pointing the service at ${target}. ${config.dataDir} is left as it is: no data is moved.`);
-	if (!has("yes") && hasTerminal() && !yes(ask("Go ahead? [Y/n] "))) {
+	if (!has("yes") && hasTerminal() && !yes(ask(yesNoPrompt("Go ahead?")))) {
 		say("not changed.");
 		return 1;
 	}
