@@ -8,9 +8,10 @@
 	import { untrack } from "svelte";
 	import { isContextual } from "@yard/shared/canvas";
 	import { modelFor } from "@yard/shared/contract";
-	import { Banner, Button, CommentThread, ConfirmDialog, ConflictCard, CriteriaProgress, GitOperationDialog, Menu, MenuDivider, MenuItem, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
+	import { Banner, Button, CommentThread, ConfirmDialog, ConflictCard, CriteriaProgress, GitOperationDialog, Menu, MenuDivider, MenuItem, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanPhase, type PlanStep } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import { summarizeProgress } from "@yard/shared";
 	import { activityLine, doneBar, prStage, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
@@ -100,11 +101,30 @@
 			kind: i === 0 ? "read" : i === 1 ? "plan" : i === container.plan.length - 1 ? "verify" : "edit",
 		})),
 	);
-	const stepText = $derived(container.status === "done" ? (live ?? "working on your message") : container.plan.length === 0 ? (live ?? "reading the spec") : `step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length} · ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`);
+	// The agent's progress file, when it keeps one: its steps by phase, kept across turns. The CLI's to-do list is the fallback.
+	const file = $derived(container.progress && summarizeProgress(container.progress).total > 0 ? container.progress : null);
+	const fileSummary = $derived(file ? summarizeProgress(file) : null);
+	const phased = $derived(!!file?.phases.some((phase) => phase.title));
+	const filePhases = $derived<PlanPhase[]>(
+		(file?.phases ?? []).map((phase, p) => ({
+			id: `p${p}`,
+			title: phase.title ?? "Steps",
+			commit: phase.steps.findLast((step) => step.commit)?.commit ?? null,
+			current: fileSummary?.phase?.current === p + 1 && fileSummary.done < fileSummary.total,
+			steps: phase.steps.map((step, i) => ({
+				id: `p${p}s${i}`,
+				text: step.n !== null ? `${step.n}. ${step.text}` : step.text,
+				state: step.status === "done" ? "done" : step.status === "blocked" ? "blocked" : working && step === fileSummary?.current ? "running" : "pending",
+				note: step.note,
+			})),
+		})),
+	);
+	const fileStepText = $derived(fileSummary ? `${fileSummary.phase ? `phase ${fileSummary.phase.current}/${fileSummary.phase.total} · ` : ""}step ${Math.min(fileSummary.total, fileSummary.done + 1)}/${fileSummary.total} · ${live ?? fileSummary.current?.text ?? ""}` : null);
+	const stepText = $derived(fileStepText ?? (container.status === "done" ? (live ?? "working on your message") : container.plan.length === 0 ? (live ?? "reading the spec") : `step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length} · ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`));
 	// The open document knows which to-dos are ticked right now; the server's numbers are the fallback until it is read.
 	const criteria = $derived(view && canvas?.sync === "synced" && view.criteria && view.criteria.total > 0 ? view.criteria : container.criteria);
 	const showProgress = $derived((container.status === "ready" || container.status === "done") && criteria.total > 0);
-	const showPlan = $derived((container.status === "ready" || container.status === "done") && steps.length > 0);
+	const showPlan = $derived((container.status === "ready" || container.status === "done") && (filePhases.length > 0 || steps.length > 0));
 
 	// ── Done ────────────────────────────────────────────────────────────
 	const pr = $derived(prStage(container));
@@ -293,7 +313,7 @@
 			{/if}
 		{:else}
 			{#if showProgress}<div data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaProgress done={criteria.done} total={criteria.total} /></div>{/if}
-			{#if showPlan}<div data-plan-card><PlanCard meta={planMeta} {steps} /></div>{/if}
+			{#if showPlan}<div data-plan-card data-plan-source={file ? "file" : "plan"}>{#if file}<PlanCard meta={planMeta} label="PROGRESS" steps={phased ? [] : (filePhases[0]?.steps ?? [])} phases={phased ? filePhases : []} />{:else}<PlanCard meta={planMeta} {steps} />{/if}</div>{/if}
 			{#if container.status === "draft" && container.agentState === "error"}
 				<Banner tone="red">The agent stopped before the spec was finished: {container.error ?? "unknown error"}. Write it by hand, or ask the agent again in the chat.</Banner>
 			{:else if container.status === "draft" && container.agentState === "awaiting_input"}

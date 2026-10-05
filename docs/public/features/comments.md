@@ -4,7 +4,7 @@ slug: features/comments
 description: Discuss blocks and passages of a spec in comment threads, mention people, and resolve threads when done.
 section: Features
 order: 13
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
@@ -344,8 +344,40 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// The other person sees it finished too.
 			expect(await projectFrames(hannah).count()).toBe(0);
 			await until("DONE in the other person's sidebar", () => row(hannah, slugA).innerText(), (t) => t.includes("DONE"));
+
+			// The scripted agent kept `.yard/progress.md` in two phases: the row counts its steps, the plan card groups them.
+			for (const page of [alex, hannah]) await page.locator(`[data-sidebar='left'] [data-container-row='${slugA}'][data-progress-source='file'][data-progress='100']`).waitFor(T);
+			const card = alex.locator("[data-plan-card][data-plan-source='file']");
+			await card.waitFor(T);
+			expect(await card.locator("[data-plan-phase]").count()).toBe(2);
+			expect(await card.locator("[data-plan-phase='2']").innerText()).toMatch(/IMPLEMENT AND VERIFY[\s\S]*[0-9a-f]{7}/i);
 		}),
 		120_000,
+	);
+
+	test(
+		"the progress file edited in a terminal moves the sidebar row for everyone: phase and step in the caption, amber when blocked",
+		journey("spec-progress-file", pages, async () => {
+			const spec = [...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
+			const file = join(dirname(spec), ".yard", "progress.md");
+			const before = readFileSync(file, "utf8");
+			try {
+				writeFileSync(file, ["---", "state: blocked", "current_phase: 2", "last_action: Which grid gets bulk select?", "---", "", "## Phase 1: Understand", "- [x] 1. Read the spec", "", "## Phase 2: Build", "- [x] 2. Selection state", "- [!] 3. Pick the grid", "- [ ] 4. Run the tests", ""].join("\n"));
+				for (const page of [alex, hannah]) {
+					const item = page.locator(`[data-sidebar='left'] [data-container-row='${slugA}'][data-progress-source='file'][data-progress='50'][data-progress-blocked]`);
+					await item.waitFor({ timeout: 10_000 });
+					expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 · 50%");
+					expect(await item.locator("[data-progress-caption]").innerText()).toContain("Phase 2/2 · Pick the grid");
+					expect(await item.locator("[data-progress-bar][data-blocked]").count()).toBe(1);
+				}
+				await alex.locator("[data-plan-card] [data-plan-step='blocked']").waitFor(T);
+			} finally {
+				// Put back what the agent wrote, whatever happened: the next journeys read this project.
+				writeFileSync(file, before);
+			}
+			await row(alex, slugA).and(alex.locator("[data-progress='100']")).waitFor({ timeout: 10_000 });
+		}),
+		60_000,
 	);
 
 	test(

@@ -472,7 +472,7 @@
 
 <Demo
 	name="SidebarContainerRow"
-	note="creating, draft, working (the agent's task list as done/total · %, the task it is on under it), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done; quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over ({rowMenu})"
+	note="creating, draft, working (the agent's progress file, else its task list, as done/total · %, the step it is on under it, with the phase when the file has phases), blocked (bar and caption in amber), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done; quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over ({rowMenu})"
 	surface="deep"
 >
 	<div class="flex w-[230px] flex-col gap-[6px]">
@@ -502,6 +502,8 @@
 		<SidebarContainerRow title="Being renamed" status="draft" agentState="idle" additions={0} deletions={0} active={false} renaming renameHint="The folder and branch keep the name being-renamed" onrename={() => {}} onselect={() => {}} />
 		<div class="h-[26px]"></div>
 		<SidebarContainerRow title="Done, and the agent is at it again" status="done" agentState="running" additions={212} deletions={38} active={false} progress={{ done: 6, total: 6 }} caption="Editing done-bar.ts" onselect={() => {}} />
+		<SidebarContainerRow title="Progress file, in phases" status="ready" agentState="running" additions={148} deletions={12} active={false} progress={{ done: 3, total: 9 }} phase={{ current: 2, total: 4, title: "Runner and API" }} caption="Runner reads .yard/progress.md" onselect={() => {}} />
+		<SidebarContainerRow title="Blocked on a question" status="ready" agentState="awaiting_input" additions={64} deletions={3} active={false} progress={{ done: 4, total: 9 }} phase={{ current: 2, total: 3 }} blocked caption="Migration: which column type?" onselect={() => {}} />
 	</div>
 	<div class="flex flex-col gap-[6px] self-start">
 		<span class="font-mono text-[10px] text-fg-5">containerStatusInfo()</span>

@@ -28,6 +28,10 @@
 		progress?: { done: number; total: number } | null;
 		/** One line under the numbers while the agent works: the task it is on. */
 		caption?: string;
+		/** The phase the work is in, from the agent's progress file: the caption reads "Phase 2/4 · <caption>". */
+		phase?: { current: number; total: number; title?: string } | null;
+		/** The agent is blocked on a question: the bar and the caption turn amber. */
+		blocked?: boolean;
 		/** A request for this project is in flight: its quick actions wait. */
 		busy?: boolean;
 		onselect: () => void;
@@ -63,6 +67,8 @@
 		active,
 		progress = null,
 		caption,
+		phase = null,
+		blocked = false,
 		busy = false,
 		onselect,
 		onstop,
@@ -85,6 +91,7 @@
 	const total = $derived(progress ? Math.max(0, progress.total) : 0);
 	const done = $derived(progress ? Math.min(total, Math.max(0, progress.done)) : 0);
 	const percent = $derived(total > 0 ? Math.round((done / total) * 100) : 0);
+	const phaseText = $derived(phase && phase.total > 0 ? `Phase ${Math.min(phase.current, phase.total)}/${phase.total}` : null);
 
 	/** What is typed into the rename field. */
 	let draft = $state("");
@@ -155,8 +162,8 @@
 			>
 		</span>
 		{#if total > 0}
-			<span class="block h-[3px] overflow-hidden rounded-[2px] bg-line-soft" aria-hidden="true" data-progress-bar>
-				<span class={cx("block h-full rounded-[2px] transition-[width] duration-300", percent === 100 ? "bg-green" : "bg-accent")} style="width:{percent}%"></span>
+			<span class="block h-[3px] overflow-hidden rounded-[2px] bg-line-soft" aria-hidden="true" data-progress-bar data-blocked={blocked || undefined}>
+				<span class={cx("block h-full rounded-[2px] transition-[width] duration-300", blocked ? "bg-amber" : percent === 100 ? "bg-green" : "bg-accent")} style="width:{percent}%"></span>
 			</span>
 		{:else}
 			<span class="flex gap-[2px]" aria-hidden="true">
@@ -169,16 +176,16 @@
 			<span class={TONES[info.tone]} title={statusTitle} data-status-label>{info.label}</span>
 			{#if status === "done" && info.kind === "working"}<span class="text-fg-5">was done</span>{/if}
 			{#if total > 0}
-				<span class="min-w-0 truncate text-fg-3" title={`${done} of ${total} tasks done`} data-progress-text>{done}/{total} · {percent}%</span>
+				<span class="min-w-0 truncate text-fg-3" title={`${done} of ${total} ${phase ? "steps" : "tasks"} done`} data-progress-text>{done}/{total} · {percent}%</span>
 			{/if}
 			<span class="flex-1"></span>
 			<span class="text-green">+{additions}</span>
 			<span class="text-red">−{deletions}</span>
 		</span>
 		{#if caption}
-			<span class="-mt-[2px] flex min-w-0 items-center gap-[6px] text-[11px] text-fg-4" data-progress-caption>
-				<span class="flex-none text-fg-6" aria-hidden="true">↳</span>
-				<span class="min-w-0 truncate" title={caption}>{caption}</span>
+			<span class={cx("-mt-[2px] flex min-w-0 items-center gap-[6px] text-[11px]", blocked ? "text-amber" : "text-fg-4")} data-progress-caption data-blocked={blocked || undefined}>
+				<span class={cx("flex-none", blocked ? "text-amber" : "text-fg-6")} aria-hidden="true">{blocked ? "!" : "↳"}</span>
+				<span class="min-w-0 truncate" title={phase?.title ? `${phaseText}: ${phase.title} · ${caption}` : caption}>{#if phaseText}<span class={blocked ? undefined : "text-fg-3"} data-progress-phase>{phaseText}</span>{" · "}{/if}{caption}</span>
 			</span>
 		{/if}
 	</button>

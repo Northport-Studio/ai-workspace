@@ -140,7 +140,7 @@
 						{@const progress = containerProgress(container)}
 						{@const starts = canEdit ? startLabel(container) : null}
 						{@const busy = !!projects?.isBusy(container.id)}
-						<div class="flex flex-none flex-col" data-container-row={container.slug} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source}>
+						<div class="flex flex-none flex-col" data-container-row={container.slug} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
 							<SidebarContainerRow
 								title={container.title}
 								status={container.status}
@@ -151,6 +151,8 @@
 								deletions={container.deletions}
 								active={session.view === container.slug}
 								{progress}
+								phase={progress?.phase}
+								blocked={progress?.blocked}
 								caption={activityLine(container) ?? progress?.current ?? (container.status === "creating" && container.agentState === "running" ? (container.flow === "direct" ? "setting up" : "writing spec.md") : undefined)}
 								{busy}
 								dropId={container.id}

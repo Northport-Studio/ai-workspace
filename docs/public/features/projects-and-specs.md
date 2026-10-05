@@ -12,6 +12,7 @@ covers:
   - packages/shared/ui/container/**
   - apps/api/src/v1/containers.ts
   - apps/api/src/lib/containers.ts
+  - packages/shared/src/progress.ts
 ---
 
 A **project** is one piece of work handed to an agent. It starts from a
@@ -110,9 +111,21 @@ drag the block onto the project's row in the sidebar. Linked blocks carry an
 
 **Work →** hands the spec to the agent. While it works:
 
-- the **Agent plan** card shows its task list, step by step;
+- the agent keeps its steps in a progress file, `.yard/progress.md` in the
+  project: each step is pending, in progress, done or blocked, with notes
+  for whoever goes on. Bigger work is split into **phases**, and each phase
+  is committed on its own. The file is kept across turns, so Stop and Start
+  (or Retry, or a follow-up in the chat) continue where the work stopped,
+  and another agent can pick it up;
+- the **Progress** card shows those steps grouped by phase, with each
+  phase's count and the commit that finished it (without a progress file,
+  the **Agent plan** card shows the agent's own task list);
 - a progress bar counts the acceptance criteria ticked in `spec.md`;
-- the sidebar row shows how far it is and what it is doing: **WORKING**
+- the sidebar row's bar counts the steps done across all phases, and its
+  caption reads **Phase 2/4 · <the step it is on>**. A blocked step turns
+  the bar and caption amber. Without a progress file the bar counts the
+  agent's task list, then the ticked criteria. The row says what the agent
+  is doing: **WORKING**
   while the agent runs, **STOPPED** if it stopped before finishing, and
   **ERROR** in red if it stopped with an error (for example when the runner
   went offline). Hover the label to read the reason. A project that could
