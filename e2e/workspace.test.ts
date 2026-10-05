@@ -541,11 +541,76 @@ describe("the workspace frame", () => {
 			await alex.keyboard.press("Escape");
 			await spec.waitFor({ state: "detached", ...T });
 
+			// The other quick actions, each by its dialog or page.
+			for (const [query, opened] of [
+				["connect repository", "[role='dialog'][aria-label='Connect a repository']"],
+				["new workspace", "[data-dialog='new-workspace']"],
+				["share workspace", "[data-dialog='share']"],
+			] as const) {
+				await openPalette();
+				await search.fill(query);
+				await alex.keyboard.press("Enter");
+				await alex.locator(opened).waitFor(T);
+				await alex.keyboard.press("Escape");
+				await alex.locator(opened).waitFor({ state: "detached", ...T });
+			}
+			await openPalette();
+			await search.fill("open terminal");
+			await alex.keyboard.press("Enter");
+			await alex.waitForSelector("[data-panel='terminal'] [data-terminal='workspace'] .xterm-rows", T);
+			await alex.locator("[data-panel='terminal']").getByRole("button", { name: "Close panel" }).click();
+			await alex.waitForSelector("[data-panel]", { state: "detached", ...T });
+
+			// In a note being written.
+			await blockWith(alex, "Bulk select in the asset library").locator("h2").dblclick();
+			const notePane = alex.locator("[data-canvas] [data-expand-pane] [role='dialog']");
+			await notePane.waitFor(T);
+			await until("the note is editable", () => notePane.locator(".ProseMirror").getAttribute("contenteditable"), (v) => v === "true");
+			await notePane.locator(".ProseMirror h2").click();
+			await openPalette();
+			await alex.keyboard.press("Escape");
+			await palette.waitFor({ state: "detached", ...T });
+			await alex.keyboard.press("Escape");
+
 			// In the chat composer too.
 			await alex.locator("[data-sidebar='right']").getByRole("textbox", { name: "Message" }).click();
 			await openPalette();
 			await alex.keyboard.press("Escape");
 			await palette.waitFor({ state: "detached", ...T });
+
+			// On the Files and Git views; not in the code editor, whose Ctrl+K is its own.
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
+			const editor = alex.locator("[data-file-workbench] [data-code-editor][data-ready='true'] .view-line").first();
+			await editor.waitFor({ timeout: 20_000 });
+			await alex.locator("[data-file-workbench]").click({ position: { x: 5, y: 5 } });
+			await openPalette();
+			await alex.keyboard.press("Escape");
+			await palette.waitFor({ state: "detached", ...T });
+			await editor.click();
+			await until("the editor has the focus", () => alex.evaluate(() => !!document.activeElement?.closest(".monaco-editor")), Boolean);
+			await alex.keyboard.press("Control+K");
+			await alex.waitForTimeout(300);
+			expect(await palette.count()).toBe(0);
+			await alex.keyboard.press("Escape");
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/git`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector("[data-view='git'] h2, [data-view='git'] [data-git-view]", { timeout: 20_000 });
+			await openPalette();
+			// Keyboard shortcuts: the hotkeys page of the docs.
+			await search.fill("keyboard shortcuts");
+			await alex.keyboard.press("Enter");
+			await alex.waitForURL((url) => url.pathname === "/docs/reference/hotkeys", T);
+			expect(await alex.locator("article").innerText()).toContain("Command palette");
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+
+			// A member who is not an admin of the organization finds no organization settings.
+			await hannah.keyboard.press("Control+K");
+			const hers = hannah.getByRole("dialog", { name: "Command palette" });
+			await hers.waitFor(T);
+			await hers.getByRole("combobox", { name: "Search commands" }).fill("organization settings");
+			expect((await hers.locator("[role='option']").allInnerTexts()).some((title) => title.includes("Organization settings"))).toBe(false);
+			await hannah.keyboard.press("Escape");
+			await hers.waitFor({ state: "detached", ...T });
 
 			// Not in a terminal: Ctrl+K is the shell's there.
 			await footer(alex, "Terminal").click();
