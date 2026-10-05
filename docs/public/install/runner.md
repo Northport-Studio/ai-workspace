@@ -4,12 +4,13 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
   - apps/runner/src/update.ts
   - apps/runner/src/device.ts
+  - apps/runner/src/box/slice.ts
   - apps/api/src/v1/runners.ts
   - apps/api/src/lib/install-scripts.ts
   - apps/web/src/routes/(app)/[org]/runners/+page.svelte
@@ -241,6 +242,13 @@ Things to know:
   sets `RUNNER_AUTO_UPDATE=1`, so it also updates itself between jobs.
 - The file mounts the host's `/etc/machine-id`, so a recreated container
   still counts as the same machine (see below).
+- The containers never take the whole server. A share of the cores and
+  memory (15% by default) stays free for the server's other services, and
+  all workspace containers together run in one systemd slice,
+  `yard.slice`, which the runner installs on the host through a short-lived
+  helper container (the Docker socket it already has allows that). Set
+  `RUNNER_MANAGE_HOST_SLICE=0` to install it yourself: the runner then logs
+  the file and the command. See [Settings](#settings).
 
 ## The runner's machine
 
@@ -331,3 +339,6 @@ them into the service.
 | `RUNNER_ARCHIVE_DAYS` | `30` | How long an archived workspace's local copy is kept (0 = keep). |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle sleep. `0` turns it off. |
 | `RUNNER_AUTO_UPDATE` | off | Install newer builds by itself, between jobs. |
+| `RUNNER_HOST_RESERVE_CPUS` | 15% of the cores, at least 1 | Cores kept free for the machine's own services. All workspace containers together get the rest. `0` turns the reserve off. |
+| `RUNNER_HOST_RESERVE_MEMORY_MB` | 15% of the memory, at least 1024 | Memory kept free for the machine's own services, in MB. `0` turns the reserve off. |
+| `RUNNER_MANAGE_HOST_SLICE` | on | On Linux with systemd: put all workspace containers in `yard.slice`, which holds them to the rest together. From a container the runner installs it through a short-lived helper container. `0`: the runner logs the unit and the command to install it instead. |

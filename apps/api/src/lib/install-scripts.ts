@@ -216,6 +216,19 @@ services:
       RUNNER_POSIX_MODE: numeric
       # Installs a newer runner build by itself, between jobs. Restarting the container also fetches the newest one.
       RUNNER_AUTO_UPDATE: "1"
+      # All workspace containers together run in yard.slice on the host, which keeps a share of the machine free for
+      # its other services. The runner installs the unit through a one-shot helper container (the Docker socket
+      # already gives it that power). 0: it logs the unit and the command to install it by hand instead.
+      RUNNER_MANAGE_HOST_SLICE: "1"
+      # Kept free for the host: cores and MB of memory. Unset: 15% of the machine (at least 1 core, 1 GB); 0: none.
+      # RUNNER_HOST_RESERVE_CPUS: "2"
+      # RUNNER_HOST_RESERVE_MEMORY_MB: "4096"
+    # Ahead of the workspace containers when the machine is busy, so the link to Yard keeps running; the last to be
+    # ended when memory runs out. The runner is not in yard.slice: the containers' budget does not apply to it.
+    cpu_shares: 2048
+    blkio_config:
+      weight: 1000
+    oom_score_adj: -500
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /var/lib/yard:/var/lib/yard

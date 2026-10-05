@@ -486,6 +486,75 @@ A container keeps what it was started with: new limits take effect the next
 time it starts, which the runner arranges by stopping the workspace's idle
 containers when the setting changes.
 
+### The host keeps its share
+
+Agents can keep every core and the disk busy for minutes. Whatever else
+runs on the machine — other services, the runner itself and its link to
+the API — must keep working, so by default, with nothing to configure:
+
+- **A reserve for the host.** `RUNNER_HOST_RESERVE_CPUS` cores and
+  `RUNNER_HOST_RESERVE_MEMORY_MB` of memory stay out of every box's reach.
+  The default is 15% of the machine: `max(1, round(cores × 0.15))` cores
+  and `max(1024, 15% of RAM)` MB. What is left is the **box budget**
+  (`cores − reserve`, at least one core; `RAM − reserve`). The machine's
+  size is read from `docker info` (`NCPU`, `MemTotal`), so it is the
+  host's also when the runner runs in a container. `0` turns that reserve
+  off and leaves the resource uncapped, as before.
+- **One slice for all boxes.** On Linux with systemd, cgroup v2 and
+  Docker's `systemd` cgroup driver, the runner writes
+  `/etc/systemd/system/yard.slice` (`CPUQuota` = budget × 100%,
+  `MemoryHigh` = the memory budget, `MemoryMax` a little above it,
+  `CPUWeight=50`, `IOWeight=50`), runs `systemctl daemon-reload`, and
+  starts every box with `--cgroup-parent yard.slice`. The kernel then holds
+  all boxes of every workspace and project together to the budget. The
+  file is rewritten (and systemd reloaded) only when the reserve or the
+  machine changed. Code: `apps/runner/src/box/slice.ts`.
+  - As a **root systemd service** the runner writes the file itself.
+  - **In a container** (`docker-compose.runner.yml`,
+    `deploy/runner-compose.yml`; detected by `/.dockerenv`) it cannot
+    reach the host's systemd, so it runs a one-shot helper on the host
+    daemon from the box image:
+    `docker run --rm --privileged --pid host --network none <box image> nsenter -t 1 -m -- sh -c '<write the unit; systemctl daemon-reload>'`.
+    The Docker socket the runner holds already gives it this power over
+    the host; the helper adds no new access. `RUNNER_MANAGE_HOST_SLICE=0`
+    stops it: the runner then logs `box_slice_unavailable` with the unit
+    text and a one-line command to install it, and boxes run without the
+    slice.
+  - Anywhere else (a user service, Docker Desktop, macOS, the `cgroupfs`
+    driver, cgroup v1, a failed helper) the runner logs
+    `box_slice_unavailable` once with the reason and goes on with the
+    per-box settings below. `box_slice_ready` says when the slice is in
+    use.
+- **Every box, always:** `--cpu-shares 512` (half an ordinary process's
+  weight), `--blkio-weight 300` and `--oom-score-adj 500`, so the host's
+  own processes win when the CPU or the disk is contended, and a runaway
+  process in a box is the first the kernel ends when memory runs out. A
+  box with no limit of its own gets `--cpus` and `--memory` at the budget,
+  so even without the slice one box never takes the reserved share. A
+  workspace's own limit above the budget is clamped to it.
+- **Agents below people.** An agent CLI runs as
+  `nice -n 10 ionice -c 2 -n 7 <cli>`; the builds, tests and searches it
+  starts inherit that. Terminals and the dev servers people start keep
+  normal priority, so they stay responsive while an agent works. Raising
+  one's own niceness needs no capability, so `--cap-drop ALL` stays.
+  Directly on a machine (process driver) each tool is used where it
+  exists.
+- **The runner ahead of the boxes.** Its systemd unit has `CPUWeight=200`,
+  `IOWeight=200` and, as root, `Nice=-5`; the compose files give its
+  container `cpu_shares: 2048`, `blkio_config.weight: 1000` and
+  `oom_score_adj: -500`. The runner's container is not in `yard.slice`.
+- **Pressure is reported.** Every pong carries `cpuPressure` and
+  `ioPressure` (`some avg10` of `/proc/pressure/cpu` and `/io`, the whole
+  machine's also inside a container; null elsewhere). Above 50% for a
+  minute the runner logs `host_pressure_high`, and Settings → Resources
+  says the runner is under heavy load. `runner.info` reports the budget as
+  `boxBudget` (`cpus`, `memoryMb`, `slice`), which the same tab shows.
+
+Boxes made before this (layout 4) are replaced the next time they start; a
+running box keeps going until it stops (the idle sweeper stops unused ones
+after `RUNNER_BOX_IDLE_MINUTES`). Per-directory disk quotas and absolute
+I/O bandwidth caps (`--device-write-bps`) are not set: weights only.
+
 - **Storage is reported, not capped.** A workspace home is a directory on
   the host, mounted into its containers; Docker has no per-directory quota.
   Put the data directory on a filesystem with project quotas (XFS, ext4) if
