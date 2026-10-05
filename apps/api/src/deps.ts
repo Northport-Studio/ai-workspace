@@ -17,6 +17,7 @@ import { StorageMigrations } from "./lib/storage-migration.ts";
 import { HosterLinks } from "./ws/hoster-link.ts";
 import { Cluster } from "./lib/cluster/cluster.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
+import { unsubscribeKey } from "./lib/email-preferences.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
 import { Retention } from "./lib/retention.ts";
@@ -38,6 +39,8 @@ export interface AppDeps {
 	env: Env;
 	db: Db;
 	mailer: Mailer;
+	/** Signs the unsubscribe links in optional email (`lib/email-preferences.ts`). */
+	emailKey: Buffer;
 	limiter: RateLimiter;
 	secrets: SecretStore;
 	storage: Storage;
@@ -104,6 +107,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		env,
 		db,
 		mailer: new Mailer(env),
+		emailKey: unsubscribeKey(masterKey),
 		limiter: new RateLimiter(db),
 		secrets,
 		storage: new Storage(db, env, secrets),

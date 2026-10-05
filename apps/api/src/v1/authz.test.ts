@@ -64,11 +64,15 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/auth/github/signup": { policy: "public", body: { ticket: "nope", email: "x@y.dev", password: "long enough password", name: "X" }, skipAllowed: true },
 	"POST /v1/auth/signout": { policy: "public" },
 	"GET /v1/invites/{token}": { policy: "public" },
+	// The signed link is the credential; a wrong one is refused with 400 (email-preferences.test.ts).
+	"POST /v1/email/unsubscribe": { policy: "public", query: "u=usr_x&c=comments&t=nope", skipAllowed: true },
 	"GET /v1/runner/releases": { policy: "public" },
 	"GET /v1/runner/releases/{version}/{file}": { policy: "public" },
 
 	"GET /v1/auth/me": { policy: "user" },
 	"PATCH /v1/auth/me": { policy: "user", body: { name: "Renamed" } },
+	"GET /v1/auth/email-preferences": { policy: "user" },
+	"PUT /v1/auth/email-preferences": { policy: "user", body: { comments: true } },
 	// These three answer a signed-in caller with a business error for the sample input (wrong code, wrong password, bad token).
 	"POST /v1/auth/verify": { policy: "user", body: { code: "000000" }, skipAllowed: true },
 	"POST /v1/auth/verify/resend": { policy: "user" },

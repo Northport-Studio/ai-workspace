@@ -176,6 +176,13 @@
       "when": 1791122337990,
       "tag": "0024_great_the_twelve",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1791238317230,
+      "tag": "0025_even_hulk",
+      "breakpoints": true
     }
   ]
 }
