@@ -66,7 +66,7 @@
 				{:else if tab === "runner"}
 					<RunnerTab {session} {form} runner={settings.runner} onmoved={onsaved} />
 				{:else if tab === "resources"}
-					<ResourcesTab {session} resources={settings.resources} runner={settings.runner} />
+					<ResourcesTab {session} resources={settings.resources} runner={settings.runner} queue={settings.queue} />
 				{:else if tab === "processes"}
 					<ProcessesTab processes={settings.processes} />
 				{:else if tab === "projects"}

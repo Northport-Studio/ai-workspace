@@ -7,6 +7,9 @@
 	import { type CreatedRunner, fileSize, releaseLabel, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "#lib/runners/load.svelte.ts";
+	import RunnerLoadSettings from "#lib/runners/RunnerLoadSettings.svelte";
+	import RunnerQueueList from "#lib/runners/RunnerQueueList.svelte";
 
 	const org = getOrgState();
 	const runners = new RunnersState(() => org.org?.id);
@@ -109,8 +112,33 @@
 		else toasts.show("Copy failed. Select the file and copy it by hand.", "error");
 	}
 
+	/** The load settings being typed, and the queue, of the runner whose Settings are open. */
+	let loadForm = $state<LoadForm | null>(null);
+	let loadBusy = $state(false);
+	let queue = $state<RunnerQueueState | null>(null);
+
+	async function saveLoad(runner: Runner, value: LoadSettings) {
+		loadBusy = true;
+		const ok = await runners.setLoad(runner.id, value);
+		loadBusy = false;
+		if (ok) {
+			loadForm?.reset(value);
+			toasts.show(`${runner.name}: new agent turns wait above ${value.cpuThreshold}% CPU or ${value.memoryThreshold}% memory`);
+		} else toasts.show(runners.error ?? "Could not change the load settings", "error");
+	}
+
+	async function retryAll() {
+		const result = await queue?.retryAll();
+		if (result) toasts.show(retriedText(result));
+		else if (queue?.error) toasts.show(queue.error, "error");
+	}
+
 	function openSettings(runner: Runner) {
 		settingsId = runner.id;
+		loadForm = new LoadForm(runner.load);
+		const scope = runners.queueScope(runner.id);
+		queue = scope ? new RunnerQueueState(scope) : null;
+		void queue?.load();
 		directUrl = runner.direct?.url ?? "";
 		limitText = runner.agentConcurrency === null ? "" : String(runner.agentConcurrency);
 		rotated = null;
@@ -420,6 +448,14 @@
 							<Button variant="soft" size="sm" loading={limitBusy} disabled={limitValue === undefined || limitValue === settingsRunner.agentConcurrency} onclick={() => settingsRunner && saveLimit(settingsRunner)}>Save</Button>
 						</div>
 					</SettingRow>
+					{#if loadForm}
+						<SettingRow label="Load" description="Above either threshold, new agent turns wait in this runner's queue (the chat says why and where they are) and start one at a time once the load is down. Turns already running finish." />
+						<RunnerLoadSettings form={loadForm} busy={loadBusy} onsave={(value) => settingsRunner && saveLoad(settingsRunner, value)} />
+					{/if}
+					{#if queue}
+						<SettingRow label="Queue" description="What runs and waits on this runner, what waits for an account's AI usage, and what failed. Retried turns go through the queue like any other." />
+						<RunnerQueueList queue={queue.queue} loading={queue.loading} error={queue.error} retrying={queue.retrying} onrefresh={() => void queue?.load()} onretryall={() => void retryAll()} />
+					{/if}
 					<SettingRow label="Machine" description={deviceLine(settingsRunner)} value={settingsRunner.device?.state === "pending" ? "another machine waits" : (settingsRunner.device?.state ?? undefined)}>
 						{#if settingsRunner.device?.state === "pinned"}
 							<Button variant="soft" size="sm" onclick={() => (confirmReset = true)}>Reset device</Button>

@@ -2,7 +2,7 @@ import { isValidContainerSlug } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AgentEvent, AgentLoginEvent } from "@yard/shared/contract";
-import type { ConflictActor, ConflictRecord, GitAuthor, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
+import type { ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
@@ -10,6 +10,7 @@ import { BoxManager } from "./box/manager.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { HostSampler } from "./host-stats.ts";
+import { CgroupReader, combine, LoadMonitor } from "./load.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
 import { TurnRunner } from "./agent/turn.ts";
@@ -82,6 +83,8 @@ export class Runner {
 	readonly boxes: BoxManager;
 	/** How busy this machine is, for the health card of every workspace it holds. */
 	private readonly hostSampler: HostSampler;
+	/** Holds new agent turns while the machine is overloaded (`load.ts`). */
+	readonly load: LoadMonitor;
 	readonly accounts: PosixAccounts;
 	readonly git: Git;
 	readonly gitOps: GitOps;
@@ -126,6 +129,8 @@ export class Runner {
 					});
 		this.boxes = new BoxManager(config, this.driver);
 		this.hostSampler = new HostSampler(config.homeRoot);
+		const cgroup = new CgroupReader();
+		this.load = new LoadMonitor({ read: () => combine(this.hostSampler.load(), cgroup.sample()) });
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
 		const bundled = stateFile(dirs.state, "bundles", { heads: {} as Record<string, string> });
 		this.recovery = stateFile(dirs.state, "recovery", { held: {} as Record<string, string> });
@@ -228,7 +233,17 @@ export class Runner {
 			enableFake: config.enableFakeAgent,
 			returnCredentials: (accountId, from, bundle, turnId) => this.credentialReturns.deliver(accountId, from, bundle, turnId),
 			boxCli: this.boxCli,
+			load: this.load,
+			settleMs: config.agentSettleMs,
+			loadSettleMs: config.agentLoadSettleMs,
 		});
+		this.load.onChange((reading) => {
+			this.turns.loadChanged();
+			this.api.emit("runner.load", { ...reading, running: this.turns.runningCount, queued: this.turns.queueLength });
+		});
+		// Every reading: pause idle boxes while critical, start the paused ones again once load is back to normal.
+		this.load.onTick((reading) => void this.boxes.balance(reading.state, this.load.settings, this.turns.queueLength).catch((err) => log.warn("box_balance_failed", { error: String(err) })));
+		this.boxes.busyIdle = () => (this.turns.queueLength > this.turns.concurrency ? this.load.settings.busyIdleMinutes : null);
 		this.logins = new LoginManager({
 			driver: this.driver,
 			// Sign-ins run in a box of their own, under an account that belongs to no workspace.
@@ -237,8 +252,8 @@ export class Runner {
 			enableFake: config.enableFakeAgent,
 			timeScale: options.loginTimeScale,
 		});
-		this.boxes.onStatus = (spec, running) =>
-			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running });
+		this.boxes.onStatus = (spec, running, info) =>
+			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running, ...info });
 
 		this.registerHandlers();
 
@@ -279,6 +294,14 @@ export class Runner {
 
 	/** Ownership for files under a box's run directory, by the box they belong to. */
 	private readonly runOwners = new Map<string, WorkspaceAccount>();
+
+	/** The load gate's settings, from `runner.setLoadPolicy` or a turn. Not saved on the machine: the API sends them with every turn. */
+	setLoadPolicy(policy: LoadPolicy): void {
+		const before = JSON.stringify(this.load.settings);
+		this.load.setPolicy(policy);
+		this.turns.setMaxQueueWait(policy.maxQueueWaitMinutes);
+		if (JSON.stringify(policy) !== before) log.info("load_policy_set", { ...policy });
+	}
 
 	private chownAsRoot(path: string): void {
 		for (const [runDir, account] of this.runOwners) if (path.startsWith(runDir)) return this.accounts.chownTree(path, account);
@@ -409,6 +432,11 @@ export class Runner {
 			return { agentConcurrency: this.turns.concurrency };
 		});
 
+		r.method("runner.setLoadPolicy", (p) => {
+			this.setLoadPolicy(p);
+			return this.load.settings;
+		});
+
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
 		// The sign-in sandbox has an account too, but it is not a workspace.
 		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => id !== "ws_agentlogin") }));
@@ -422,7 +450,11 @@ export class Runner {
 			return { boxId: spec.id, running: true };
 		});
 		r.method("box.stop", async (p) => {
-			await this.boxes.stop(this.boxes.spec(this.account(p.workspaceId), p.container ?? null).id);
+			await this.boxes.stop(this.boxes.spec(this.account(p.workspaceId), p.container ?? null).id, { by: p.by ?? "system" });
+			return { ok: true as const };
+		});
+		r.method("box.userStopped", async (p) => {
+			await this.boxes.userStopped(this.boxes.spec(this.account(p.workspaceId), p.container ?? null).id);
 			return { ok: true as const };
 		});
 		r.method("box.status", async (p) => {
@@ -812,7 +844,7 @@ export class Runner {
 		r.method("workspace.stopBoxes", async (p) => {
 			this.account(p.workspaceId);
 			// Forced: terminals and turns in those boxes end with them.
-			return this.boxes.stopWorkspace(p.workspaceId, p.force);
+			return this.boxes.stopWorkspace(p.workspaceId, p.force, p.by ?? "system");
 		});
 		r.method("box.processes", async (p) => {
 			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
@@ -1021,9 +1053,16 @@ export class Runner {
 			const account = this.account(p.workspaceId);
 			const container = p.container ?? null;
 			if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
-			const spec = await this.boxes.ensure(this.boxes.spec(account, container));
-			this.runOwners.set(spec.runDir, account);
-			const release = this.boxes.hold(spec.id);
+			if (p.loadPolicy) this.setLoadPolicy(p.loadPolicy);
+			// Only the spec now: the box starts (and is held) once the turn leaves the queue, so a waiting turn costs no container.
+			const spec = this.boxes.spec(account, container);
+			let release = () => {};
+			const prepare = async () => {
+				await this.boxes.ensure(spec);
+				this.runOwners.set(spec.runDir, account);
+				release = this.boxes.hold(spec.id);
+				return { spec, cwd: spec.workdir, release: () => release() };
+			};
 			const ref = { workspaceId: p.workspaceId, container };
 			const turnKey = `${p.workspaceId}:${container ?? ""}`;
 			this.turnsIn.set(turnKey, (this.turnsIn.get(turnKey) ?? 0) + 1);
@@ -1049,10 +1088,9 @@ export class Runner {
 				turn.missed.splice(delta === -1 ? 0 : delta, 1);
 			};
 			follow(turn);
-			const { cancel, startNow } = this.turns.run(spec, spec.workdir, p, (event) => {
+			const { cancel, startNow } = this.turns.run(prepare, p, (event) => {
 				send(event);
 				if (event.type !== "done") return;
-				release();
 				// A home being archived or removed is left alone: reopening its canvas now would report it missing.
 				const gone = !this.homeExpected(p.workspaceId);
 				// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
@@ -1248,7 +1286,7 @@ export class Runner {
 			token,
 			registry: this.registry,
 			capabilities: () => this.capabilities(),
-			hostStats: () => this.hostSampler.sample(),
+			hostStats: () => ({ ...this.hostSampler.sample(), load: this.load.state, queueLength: this.turns.queueLength, runningTurns: this.turns.runningCount }),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
 			verifyOwner: (runnerId): string | null => verifyOwner(this.config.dataDir, runnerId, token),
@@ -1272,6 +1310,7 @@ export class Runner {
 			);
 		}
 		this.boxes.startIdleSweeper();
+		if (this.config.loadGate) this.load.start();
 		this.startHousekeeping();
 		return link;
 	}
@@ -1281,6 +1320,7 @@ export class Runner {
 		this.direct?.stop(true);
 		this.direct = null;
 		this.boxes.stopSweeper();
+		this.load.stop();
 		if (this.housekeeping) clearInterval(this.housekeeping);
 		this.housekeeping = null;
 		this.logins.stop();

@@ -7,6 +7,9 @@
 	import { DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, runnerSpec, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "#lib/runners/load.svelte.ts";
+	import RunnerLoadSettings from "#lib/runners/RunnerLoadSettings.svelte";
+	import RunnerQueueList from "#lib/runners/RunnerQueueList.svelte";
 
 	onMount(() => {
 		void admin.loadRunners();
@@ -34,9 +37,28 @@
 	const limitRunner = $derived(limitId ? (admin.runners?.find((r) => r.id === limitId) ?? null) : null);
 	const limitValue = $derived(parseAgentConcurrency(limitText));
 
+	let loadForm = $state<LoadForm | null>(null);
+	let queue = $state<RunnerQueueState | null>(null);
+
 	function openLimit(runner: AdminRunner) {
 		limitId = runner.id;
 		limitText = runner.agentConcurrency === null ? "" : String(runner.agentConcurrency);
+		loadForm = new LoadForm(runner.load);
+		queue = new RunnerQueueState({ kind: "admin", id: runner.id });
+		void queue.load();
+	}
+
+	async function saveLoad(runner: AdminRunner, value: LoadSettings) {
+		if (await admin.setLoad(runner, value)) {
+			loadForm?.reset(value);
+			toasts.show(`${runner.name}: new agent turns wait above ${value.cpuThreshold}% CPU or ${value.memoryThreshold}% memory`);
+		} else toasts.show(admin.error ?? "Could not change the load settings", "error");
+	}
+
+	async function retryAll() {
+		const result = await queue?.retryAll();
+		if (result) toasts.show(retriedText(result));
+		else if (queue?.error) toasts.show(queue.error, "error");
 	}
 
 	// `?settings=<runner>` (the chat's "Change limit" link) opens that runner's limit, once.
@@ -84,7 +106,7 @@
 				notice={runnerUpdateNotice(runner, admin.latestRunner) ?? undefined}
 			>
 				{#snippet trailing()}
-					<Button variant="ghost" size="xs" onclick={() => openLimit(runner)}>{runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY} at once</Button>
+					<Button variant="ghost" size="xs" onclick={() => openLimit(runner)}>{runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY} at once · {runner.load.cpuThreshold}% load</Button>
 					{#if runner.online && runnerUpdateNotice(runner, admin.latestRunner)}
 						<Button size="xs" loading={admin.busy === `update:${runner.id}`} onclick={() => update(runner)}>Update</Button>
 					{/if}
@@ -107,16 +129,24 @@
 {/if}
 
 {#if limitRunner}
-	<Modal label="Agents at once" width={480} onclose={() => (limitId = null)}>
-		<DialogHeader title="Agents at once on {limitRunner.name}" description="How many agent turns this runner runs at the same time. Further ones wait in a queue; the chat shows their position." />
+	<Modal label="Agents and load" width={600} onclose={() => (limitId = null)}>
+		<DialogHeader title="Agents and load on {limitRunner.name}" description="How many agent turns this runner runs at the same time, and when new ones wait for its load. Waiting turns show their place in the chat." />
 		<DialogBody>
-			<div class="flex flex-col gap-[8px]" data-runner-limit>
-				<TextField label="Limit" mono placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} hint="Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU." />
+			<div class="flex flex-col gap-[14px]">
+				<div class="flex flex-col gap-[8px]" data-runner-limit>
+					<TextField label="Agents at once" mono placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} hint="Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU." />
+				</div>
+				{#if loadForm}
+					<RunnerLoadSettings form={loadForm} busy={admin.busy === `load:${limitRunner.id}`} onsave={(value) => limitRunner && saveLoad(limitRunner, value)} />
+				{/if}
+				{#if queue}
+					<RunnerQueueList queue={queue.queue} loading={queue.loading} error={queue.error} retrying={queue.retrying} onrefresh={() => void queue?.load()} onretryall={() => void retryAll()} />
+				{/if}
 			</div>
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="ghost" size="sm" onclick={() => (limitId = null)}>Cancel</Button>
-			<Button size="sm" loading={admin.busy === `limit:${limitRunner.id}`} disabled={limitValue === undefined || limitValue === limitRunner.agentConcurrency} onclick={() => limitRunner && saveLimit(limitRunner)}>Save</Button>
+			<Button size="sm" loading={admin.busy === `limit:${limitRunner.id}`} disabled={limitValue === undefined || limitValue === limitRunner.agentConcurrency} onclick={() => limitRunner && saveLimit(limitRunner)}>Save limit</Button>
 		</DialogFooter>
 	</Modal>
 {/if}

@@ -258,7 +258,7 @@
 	const queued = $derived(
 		(chat?.queue ?? []).map((item) => ({
 			id: item.id,
-			text: item.author.id === me ? item.text : `${item.author.name}: ${item.text}`,
+			text: `${item.held ? "Waiting for AI usage · " : ""}${item.author.id === me ? item.text : `${item.author.name}: ${item.text}`}`,
 			// People take back their own; owners can clear anyone's.
 			removable: item.author.id === me || session.isOwner,
 		})),
@@ -391,6 +391,7 @@
 			placeholder={blocked ? "Chat is read-only" : chat.mine ? "Ask about the workspace or the open project…" : `Reply to ${chat.owner?.name ?? "them"}: starts your own chat…`}
 			working={chat.running && blocked === null}
 			disabled={blocked !== null}
+			busy={chat.live?.queuedReason === "load" ? "Runner busy" : null}
 			modelLabel={agent.label}
 			attachments={chat.attachments}
 			{queued}
