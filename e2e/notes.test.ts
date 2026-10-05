@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boxOf, byId, caretToEnd, journey, openCanvas, setRole, TOP, topCount, WIDE } from "./helpers.ts";
+import { boxOf, byId, caretToEnd, journey, openCanvas, posOf, setRole, toast, TOP, topCount, WIDE } from "./helpers.ts";
 
 /**
  * A note as a list of blocks: each has a handle to move it by and a menu to
@@ -84,14 +84,20 @@ async function handleOf(page: Page, target: Locator, root: Locator = host(page))
 }
 
 /** Drags from a handle (or any point) to another point, the way a hand does: press, travel, let go. */
-async function dragTo(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, during?: () => Promise<void>) {
+/** `alt`: Alt is held once the drag is under way (a canvas block goes into a note only then) and let go after the drop. */
+async function dragTo(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, during?: () => Promise<void>, alt = false) {
 	await page.mouse.move(from.x, from.y);
 	await page.mouse.down();
 	await page.mouse.move(from.x + 4, from.y + 6, { steps: 2 });
+	if (alt) await page.keyboard.down("Alt");
 	await page.mouse.move(to.x, to.y, { steps: 10 });
 	await during?.();
 	await page.mouse.up();
+	if (alt) await page.keyboard.up("Alt");
 }
+
+/** The label by the pointer while a canvas block is held over a note or the spec. */
+const carried = (page: Page) => page.locator("[data-block-ghost='carried']");
 
 async function openMenu(page: Page, target: Locator, root?: Locator) {
 	const grip = await handleOf(page, target, root);
@@ -322,9 +328,22 @@ describe("a note is a list of blocks", () => {
 			// Back in: the canvas block is dragged over the note; a line shows where it would go; let go, it is part of the note.
 			const block = await boxOf(onCanvas(alex));
 			const todo = await boxOf(doc(alex).locator("ul[data-type='taskList']"));
-			await dragTo(alex, { x: block.x + block.width / 2, y: block.y + 30 }, { x: todo.x + 50, y: todo.y - 3 }, async () => {
-				await until("the drop line in the note", () => pane(alex).locator("[data-drop-line]").count(), (n) => n === 1);
-			});
+			await dragTo(
+				alex,
+				{ x: block.x + block.width / 2, y: block.y + 30 },
+				{ x: todo.x + 50, y: todo.y - 3 },
+				async () => {
+					await until("the drop line in the note", () => pane(alex).locator("[data-drop-line]").count(), (n) => n === 1);
+					expect(await carried(alex).textContent()).toContain("Put into");
+					// Alt let go without moving: the line goes at once, and the label says how to bring it back.
+					await alex.keyboard.up("Alt");
+					await until("no drop line without Alt", () => pane(alex).locator("[data-drop-line]").count(), (n) => n === 0);
+					await until("the label says to hold Alt", () => carried(alex).textContent(), (t) => !!t?.includes("Hold Alt to put it into"));
+					await alex.keyboard.down("Alt");
+					await until("the drop line again with Alt", () => pane(alex).locator("[data-drop-line]").count(), (n) => n === 1);
+				},
+				true,
+			);
 			const index = without.findIndex((line) => line.startsWith("todo:"));
 			const inside = [...without.slice(0, index), "image:attached.png", ...without.slice(index)];
 			for (const page of both()) {
@@ -343,11 +362,34 @@ describe("a note is a list of blocks", () => {
 				await until("a new note holds the heading", () => page.locator(TOP).filter({ has: page.locator("h3", { hasText: "Typed heading" }) }).count(), (n) => n === 1);
 				await until("the brief no longer has it", () => doc(page).locator("h3").count(), (n) => n === 0);
 			}
-			// And a note dragged onto a note merges into it.
+			// A note dragged onto a note without Alt is only moved: Hannah lets it go over the brief on her canvas.
 			const made = alex.locator(TOP).filter({ has: alex.locator("h3", { hasText: "Typed heading" }) }).filter({ hasNot: alex.locator(`[data-bid="${brief}"]`) });
+			const madeId = (await made.getAttribute("data-bid"))!;
+			const briefBefore = await outline(alex);
+			const was = await posOf(hannah, madeId);
+			const theirs = await boxOf(byId(hannah, madeId));
+			const body = await boxOf(shownDoc(hannah).locator("h2"));
+			await dragTo(hannah, { x: theirs.x + theirs.width - 30, y: theirs.y + 10 }, { x: body.x + 60, y: body.y + body.height + 3 }, async () => {
+				await until("the label says to hold Alt", () => carried(hannah).textContent(), (t) => !!t?.includes("Hold Alt to put it into"));
+				expect(await note(hannah).locator("[data-drop-line]").count()).toBe(0);
+			});
+			for (const page of both()) {
+				await until("the note is moved, not merged", () => posOf(page, madeId), (at) => at.x !== was.x || at.y !== was.y);
+				expect(await byId(page, madeId).locator("h3", { hasText: "Typed heading" }).count()).toBe(1);
+				expect(await outline(page)).toEqual(briefBefore);
+				expect(await topCount(page)).toBe(before + 1);
+			}
+			expect(await carried(hannah).count()).toBe(0);
+			expect(await toast(hannah, /Moved into/).count()).toBe(0);
+			// Put back where it was (Hannah's own step), so Alex finds it there.
+			await hannah.keyboard.press("Control+z");
+			await until("undo put the note back", () => posOf(alex, madeId), (at) => at.x === was.x && at.y === was.y);
+
+			// With Alt held, a note dragged onto a note merges into it.
 			const card = await boxOf(made);
 			const top = await boxOf(doc(alex).locator("h2"));
-			await dragTo(alex, { x: card.x + card.width - 30, y: card.y + 10 }, { x: top.x + 60, y: top.y + top.height + 3 });
+			await dragTo(alex, { x: card.x + card.width - 30, y: card.y + 10 }, { x: top.x + 60, y: top.y + top.height + 3 }, undefined, true);
+			await toast(alex, /Moved into "[^"]{1,40}"\. Undo brings it back/).waitFor({ timeout: 5000 });
 			for (const page of both()) {
 				await until("the heading is back in the brief, under its first heading", () => outline(page), (o) => o[1] === "h3:Typed heading");
 				await until("and its note is gone", () => topCount(page), (n) => n === before);
