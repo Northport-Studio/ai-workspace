@@ -40,7 +40,7 @@
 
 <span bind:this={anchor} hidden></span>
 {#if block}
-	<ExpandShell kind={KIND[block.type] ?? block.type.toUpperCase()} title={canvas.titleOf(block)} {variant} oncollapse={() => canvas.collapse()}>
+	<ExpandShell kind={KIND[block.type] ?? block.type.toUpperCase()} title={canvas.titleOf(block)} {variant} oncollapse={() => canvas.collapse()} data-expand-pane={variant === "overlay" ? "overlay" : undefined}>
 		{#snippet tools()}
 			{@const usage = canvas.badgeFor(block)}
 			{#if usage}<span class="flex flex-none" title={canvas.badgeTitle(block)} data-expand-badge><Badge tone="accent-solid" size="xs">{usage}</Badge></span>{/if}

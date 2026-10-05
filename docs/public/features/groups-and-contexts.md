@@ -4,8 +4,10 @@ slug: features/groups-and-contexts
 description: Gather blocks into named groups, nest them, and decide what an agent sees as context.
 section: Features
 order: 10
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
+  - apps/web/src/lib/canvas/GroupCanvas.svelte
+  - apps/web/src/lib/canvas/group-view.svelte.ts
   - apps/web/src/lib/canvas/blocks/Context.svelte
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/canvas/ExpandOverlay.svelte
@@ -17,7 +19,8 @@ covers:
 
 A **group** gathers blocks that belong together, such as "UI rules" or
 "Customer feedback", into one named card on the [canvas](canvas.md). The
-blocks inside show as small tiles. A group is handy on its own, and it is a
+card shows a small, read-only map of the blocks inside, each where you put it.
+A group is handy on its own, and it is a
 quick way to hand a whole topic to an agent. Agents make groups too: when
 one puts several notes, code excerpts and pictures on the canvas, it gathers
 each topic into a titled group.
@@ -37,9 +40,11 @@ Either way the name field opens straight away: type a name and press
 
 - **Drag blocks onto a group** to move them in. Yard asks first, since they
   leave the canvas and live inside the group.
-- **Drag a tile out of a group** and let go on the canvas to take it out.
-  Yard asks first here too. Let go over another group and it moves there
-  instead.
+- **Drag a block out of an opened group's window** and let go on the canvas
+  to take it out. Yard asks first here too. Let go over another group and it
+  moves there instead.
+- **Drag a block from the canvas into an opened group's window** to move it
+  in at the spot where you let go.
 - In an opened group, **Move out to canvas** puts a block back beside the
   group.
 
@@ -49,8 +54,11 @@ group.
 ## Opening, renaming and ungrouping
 
 - **Open**: double-click the group, press `Enter`, or choose **Expand**. The
-  panel that opens over the canvas lists its blocks; click one to read it, or to edit a
-  note right there.
+  group opens in a window with a canvas of its own: move its blocks around,
+  click one to read it, or edit a note right there. Drag the window by its
+  header and resize it from its edges; several can be open at once.
+- A block linked to a project shows **In 1 project** inside the group too,
+  and so does every block in a group that a project links.
 - **Rename**: double-click the group's name, or choose **Rename** from its
   **…** menu. `Esc` keeps the old name.
 - **Ungroup**: press `⌘/Ctrl+Shift+G` with the group selected, or choose
@@ -66,7 +74,7 @@ A group can hold another group. Because nested groups are harder to follow,
 Yard warns first and asks you to **Nest anyway**. A group can never go inside
 itself or one of its own members.
 
-Inside a group, a nested group is a single tile. Open the outer group, pick
+Inside a group, a nested group is a single block. Open the outer group, pick
 the inner one to see its contents, and choose **Open this group** to go one
 level in.
 
@@ -95,4 +103,4 @@ See [chat](chat.md) for how context shows in a conversation, and
 
 Groups belong to one canvas. Contexts shared across an entire organization,
 such as a "Branding" set every workspace can use, are planned but not built
-yet. Neither are groups that open as a canvas of their own.
+yet.

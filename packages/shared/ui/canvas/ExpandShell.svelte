@@ -18,9 +18,11 @@
 		/** Header extras between the title and Close: zoom buttons, a hint. */
 		tools?: Snippet;
 		children: Snippet;
+		/** `data-*` attributes for the window (`overlay`), which is moved to the end of `<body>`. */
+		[data: `data-${string}`]: string | undefined;
 	}
 
-	let { kind, title, oncollapse, variant = "overlay", tools, children }: Props = $props();
+	let { kind, title, oncollapse, variant = "overlay", tools, children, ...data }: Props = $props();
 </script>
 
 {#snippet panel()}
@@ -64,7 +66,7 @@
 
 {#if variant === "overlay"}
 	<!-- A window: fixed to the page, not the canvas, so panning leaves it where it is. -->
-	<Modal label="{kind} · {title}" modal={false} draggable resizable width={1100} height={780} minWidth={360} minHeight={240} onclose={oncollapse}>
+	<Modal label="{kind} · {title}" modal={false} draggable resizable width={1100} height={780} minWidth={360} minHeight={240} onclose={oncollapse} {...data}>
 		{@render panel()}
 	</Modal>
 {:else}

@@ -4,10 +4,12 @@ slug: tutorials/canvas-basics
 description: A five-minute tour of the canvas: add blocks, select them, group them and move around, with a demo to try on this page.
 section: Tutorials
 order: 1
-updated: 2026-10-03
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
+  - apps/web/src/lib/canvas/toolbar.svelte.ts
+  - apps/web/src/lib/canvas/snap.ts
   - apps/web/src/lib/docs/demos/canvas-select.svelte.ts
 ---
 
@@ -22,11 +24,15 @@ The quickest ways to add a block:
   with a preview, and plain text becomes a note.
 - **Drop.** Drag files from your computer onto the canvas: images, PDFs,
   spreadsheets, anything. They upload into the workspace.
-- **The toolbar.** Add a note, a link or a repository from the toolbar at
-  the top of the canvas.
+- **The toolbar.** The column of buttons at the bottom left adds blocks
+  (`Shift+A`), a note (`N`) or an upload (`U`), tidies the canvas
+  (`Shift+O`), undoes and redoes, and opens the canvas settings. Hover a
+  button to see its key; `?` lists them all.
 
 Blocks can be grabbed anywhere to move them and resized from their corners
-and edges.
+and edges. While you drag, guide lines show when a block lines up with
+another one's edge or centre, and it snaps there; hold `Alt` to place it
+freely. Grid and snapping can be turned off in the canvas settings.
 
 ## 2. Select
 

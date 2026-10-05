@@ -23,9 +23,11 @@
 		/** Clicking the scrim or pressing Escape calls this. Omit to make the dialog modal-only. */
 		onclose?: () => void;
 		children: Snippet;
+		/** `data-*` attributes for the outermost element. It is moved to the end of `<body>`, so markers on a parent do not reach it. */
+		[data: `data-${string}`]: string | undefined;
 	}
 
-	let { width = 520, height, sheet = false, draggable = false, resizable = false, modal = true, minWidth = 320, minHeight = 200, label, onclose, children }: Props = $props();
+	let { width = 520, height, sheet = false, draggable = false, resizable = false, modal = true, minWidth = 320, minHeight = 200, label, onclose, children, ...data }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
 	let id = $state<symbol | null>(null);
@@ -152,6 +154,7 @@
 	]}
 	style="z-index:{z}"
 	data-window={windowed ? "" : undefined}
+	{...data}
 	onclick={() => modal && onclose?.()}
 >
 	<div

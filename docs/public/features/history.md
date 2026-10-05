@@ -4,7 +4,7 @@ slug: features/history
 description: How a workspace saves every change to git, and how to save by hand, look back and revert.
 section: Features
 order: 11
-updated: 2026-10-03
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/workspace/WorkspaceFooter.svelte
   - apps/web/src/lib/workspace/CommitDiffOverlay.svelte

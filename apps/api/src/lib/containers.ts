@@ -260,6 +260,8 @@ export class Containers {
 		}
 
 		const instructions = body.instructions ?? "";
+		// With no text the agent works from the context alone, so there has to be some.
+		if (start && !instructions.trim() && linkable.length === 0 && chosen.length === 0) throw new RequestError(400, "nothing_to_work_from", "Write what the project is for, or link at least one block or repository.");
 		const title = body.title ?? titleFromInstructions(instructions);
 		const slug = await this.freeSlug(ws.id, title);
 		const [row] = await db

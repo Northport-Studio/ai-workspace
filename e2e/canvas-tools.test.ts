@@ -29,7 +29,7 @@ const both = () => [alex, hannah];
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFUlEQVR4nGP8z8Dwn4EIwESMolGFAGzbAhHVVrBXAAAAAElFTkSuQmCC";
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
 const tool = (page: Page, id: string) => page.locator(`[aria-label='Canvas tools'] [data-tool='${id}']`);
-const pane = (page: Page) => page.locator("[data-canvas] [data-expand-pane] [role='dialog']");
+const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
 const canvasDoc = (page: Page, id: string) => byId(page, id).locator(".ProseMirror");
 const paneDoc = (page: Page) => pane(page).locator(".ProseMirror");
 /** A tool's tooltip (what it would do, then its keys). */

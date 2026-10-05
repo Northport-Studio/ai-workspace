@@ -30,7 +30,7 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFUlEQVR4nGP8z8Dwn4E
 
 const note = (page: Page) => byId(page, brief);
 /** The expanded block's pane beside the canvas. */
-const pane = (page: Page) => page.locator("[data-canvas] [data-expand-pane] [role='dialog']");
+const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
 /** Where each person's copy of the brief is: Alex's in the pane he writes in, Hannah's on her canvas. */
 const host = (page: Page) => (page === alex ? pane(alex) : note(page));
 const doc = (page: Page) => host(page).locator(".ProseMirror");

@@ -938,7 +938,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ waitFor: "[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
 			{ click: "[data-container-canvas] [data-canvas-layer] > [data-bid]:has(.paper-doc)" },
 			{ click: "[data-container-canvas] [aria-label='Block actions'] >> text=Edit" },
-			{ fill: ["[data-container-canvas] [data-expand-pane] .paper-doc[contenteditable='true']", "Bulk select in the asset library, v2"] },
+			{ fill: ["[data-expand-pane] .paper-doc[contenteditable='true']", "Bulk select in the asset library, v2"] },
 			{ press: "Escape" },
 			{ click: "[data-container-canvas] [data-canvas-layer] > [data-bid]:has(.paper-doc)" },
 		],

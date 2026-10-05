@@ -260,7 +260,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			const edit = async (text: string) => {
 				// A note is written in the pane a double-click opens beside the canvas (over it, where the canvas is narrow).
 				await card.locator("h2").dblclick();
-				const pane = alex.locator("[data-container-canvas] [data-expand-pane] [role='dialog']");
+				const pane = alex.locator("[data-expand-pane] [role='dialog']");
 				await pane.waitFor(T);
 				await caretToEnd(alex, pane.locator(".ProseMirror h2"));
 				await alex.keyboard.type(` ${text}`);
@@ -1111,7 +1111,7 @@ describe("the spec is a block editor that points at the canvas", () => {
 			expect(await noteBlock.count()).toBe(1);
 			await until("spec.md has the block reference", () => specOf(slug), (text) => text.includes(`[[block:${briefId}]](Bulk select in the asset library)`), 15_000);
 			await noteCard.locator("[data-reference-card]").click();
-			await alex.locator("[data-container-canvas] [data-expand-pane] [data-expand-close]").first().waitFor(T);
+			await alex.locator("[data-expand-pane] [data-expand-close]").first().waitFor(T);
 			await alex.keyboard.press("Escape");
 
 			// After a reload both are still references, and the picture still shows.
@@ -1398,6 +1398,8 @@ test(
 		const atlas = e2e.seeded.repos!.atlas!.id;
 		// The scripted agent answers the naming question with what `@@name` says.
 		const make = () => e2e.api<Idle>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { instructions: "Idle task.\n@@name Fix the idle login | fix/idle-login", start: false, blockIds: [], repos: [{ repoId: atlas, mode: "worktree" }] } });
+		// No text and nothing linked leaves the agent nothing to work from.
+		await expect(e2e.api("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { instructions: "", blockIds: [], repos: [] } })).rejects.toThrow(/nothing_to_work_from|link at least one/);
 		const first = await make();
 		expect(first.unstarted).toBe(true);
 		const named = await until("set up, named and idle", () => containerOf(first.id) as Promise<Idle>, (c) => c.status === "draft" && c.title === "Fix the idle login" && c.repos[0]?.branch === "ctr/fix-idle-login", 60_000);

@@ -46,7 +46,7 @@ const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" }
 const selectionBar = (page: Page) => page.locator("[data-canvas]").innerText();
 const editable = (page: Page, id: string) => byId(page, id).locator(".ProseMirror").getAttribute("contenteditable");
 /** The expanded block's pane beside the canvas: where a note is written. */
-const pane = (page: Page) => page.locator("[data-canvas] [data-expand-pane] [role='dialog']");
+const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
 const tiles = (page: Page, id: string) => byId(page, id).locator("[data-context-item]").allInnerTexts();
 /** The size a block's frame is held at, as written on it: `auto` while its content decides the height. */
 const frameOf = (page: Page, id: string) => byId(page, id).evaluate((el) => ({ w: (el as HTMLElement).style.width, h: (el as HTMLElement).style.height }));
