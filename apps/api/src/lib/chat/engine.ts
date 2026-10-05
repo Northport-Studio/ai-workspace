@@ -910,8 +910,18 @@ export class ChatEngine {
 	/** Wires the chats to what runners report. Called once at boot. */
 	install(): void {
 		this.deps.links.on("box.status", (runnerId, p) => this.onBoxStatus(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_status_failed", error: String(err) }))));
-		const sweep = setInterval(() => void this.resumeDue().catch((err) => console.error(JSON.stringify({ tag: "usage_sweep_failed", error: String(err) }))), USAGE_SWEEP_MS);
-		sweep.unref?.();
+		this.usageSweep = setInterval(() => void this.resumeDue().catch((err) => console.error(JSON.stringify({ tag: "usage_sweep_failed", error: String(err) }))), USAGE_SWEEP_MS);
+		this.usageSweep.unref?.();
+	}
+
+	private usageSweep: ReturnType<typeof setInterval> | null = null;
+
+	/** Drops pending work at shutdown. */
+	shutdown(): void {
+		if (this.usageSweep) clearInterval(this.usageSweep);
+		this.usageSweep = null;
+		for (const timer of this.resumeTimers.values()) clearTimeout(timer);
+		this.resumeTimers.clear();
 	}
 
 	/** A box the runner paused under load, or started again: its chats say so. A box a person stopped says nothing. */
