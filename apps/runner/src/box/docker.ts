@@ -161,6 +161,9 @@ export class DockerDriver implements BoxDriver {
 		// `$HOME` inside the box. Made through the jail (the home belongs to the workspace user, who could have put a
 		// link where it goes) and given to that user, or Docker would create it as root.
 		ensureDir(spec.home, USER_HOME_DIR, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
+		// The workspace is mounted at `~/workspace` inside that home: made here for the same reason, or Docker creates the
+		// mount point as root and a move of this workspace to another runner cannot unpack it there.
+		ensureDir(spec.home, `${USER_HOME_DIR}/workspace`, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
 		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}|{{.Image}}|{{index .Config.Labels "yard.runner"}}', containerName(spec.id)]);
 		if (state.code === 0) {
 			const [running, layout, shape, image, owner] = state.stdout.trim().split("|");

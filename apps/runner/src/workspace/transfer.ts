@@ -1,5 +1,6 @@
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
+import { USER_HOME_DIR } from "../fs/layout.ts";
 import { log } from "../log.ts";
 import type { StreamContext } from "../rpc.ts";
 
@@ -15,6 +16,26 @@ import type { StreamContext } from "../rpc.ts";
  */
 export const TRANSFER_EXCLUDES = ["node_modules", ".cache", ".venv", "__pycache__"];
 
+/**
+ * Where Docker mounts the workspace inside the box user's home (`~/workspace`). Docker creates this mount point as
+ * root when it is missing, so a box on either end may hold a root-owned empty directory here that the workspace user
+ * cannot set times on. It holds nothing of the workspace, so it is left out when packing and when unpacking: the
+ * latter also covers archives from runners that still pack it.
+ */
+export const MOUNT_POINT_EXCLUDE = `--exclude=./${USER_HOME_DIR}/workspace`;
+
+/** What a failed `tar` said: its first line that is not the closing "Exiting with failure status". */
+export function tarError(stderr: string): string {
+	const lines = stderr.split("\n").map((l) => l.trim()).filter(Boolean);
+	return (lines.find((l) => !/Exiting with failure status/i.test(l)) ?? lines[0] ?? "").slice(0, 300);
+}
+
+/** The `tar` that packs a home: everything but what is rebuilt by installing, and the mount point. */
+export const exportArgs = (home: string) => ["tar", "-czf", "-", "-C", home, MOUNT_POINT_EXCLUDE, ...TRANSFER_EXCLUDES.flatMap((name) => ["--exclude", name]), "."];
+
+/** The `tar` that unpacks one. `-o`: files belong to the workspace user here, whoever owned them on the other machine. */
+export const importArgs = (home: string) => ["tar", "-xzf", "-", "-C", home, "-o", MOUNT_POINT_EXCLUDE];
+
 const CHUNK_BYTES = 192 * 1024;
 /** How many chunks may be on their way before the source waits for the target to catch up. */
 const WINDOW = 16;
@@ -24,7 +45,7 @@ export type ImportChunk = { type: "ack"; n: number } | { type: "done"; bytes: nu
 
 /** Streams the home out. Chunks in are `{ type: "ack", n }`: how many data chunks the target has written. */
 export function exportWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void): void {
-	const handle = driver.exec(spec, ["tar", "-czf", "-", "-C", home, ...TRANSFER_EXCLUDES.flatMap((name) => ["--exclude", name]), "."]);
+	const handle = driver.exec(spec, exportArgs(home));
 	let sent = 0;
 	let acked = 0;
 	let bytes = 0;
@@ -75,7 +96,7 @@ export function exportWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 			const code = await handle.exited;
 			if (ended) return;
 			// GNU tar exits 1 for "file changed as we read it": the archive is complete.
-			if (code !== 0 && code !== 1) throw new Error(`packing failed (tar exit ${code}): ${stderr.trim().slice(0, 300)}`);
+			if (code !== 0 && code !== 1) throw new Error(`packing failed (tar exit ${code}): ${tarError(stderr)}`);
 			stream.write({ type: "end", bytes } satisfies ExportChunk);
 		} catch (err) {
 			log.warn("workspace_export_failed", { workspaceId: spec.workspaceId, error: String(err) });
@@ -106,8 +127,7 @@ exit 0
 
 /** Unpacks what an export sends. Chunks in are `{ type: "data", data }` then `{ type: "end" }`. */
 export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void): void {
-	// `-o`: files belong to the workspace user here, whoever owned them on the other machine.
-	const handle = driver.exec(spec, ["tar", "-xzf", "-", "-C", home, "-o"], { interactive: true });
+	const handle = driver.exec(spec, importArgs(home), { interactive: true });
 	let written = 0;
 	let bytes = 0;
 	let finished = false;
@@ -146,7 +166,7 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 			queue = queue.then(async () => {
 				handle.closeStdin?.();
 				const code = await handle.exited;
-				if (code !== 0) return finish({ type: "error", message: `unpacking failed (tar exit ${code}): ${stderr.trim().slice(0, 300)}` });
+				if (code !== 0) return finish({ type: "error", message: `unpacking failed (tar exit ${code}): ${tarError(stderr)}` });
 				await runInBox(driver, spec, ["sh", "-c", REPAIR_WORKTREES, "sh", home], { timeoutMs: 120_000 });
 				finish({ type: "done", bytes });
 			});
