@@ -3,8 +3,8 @@ import { Glob } from "bun";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
-import { boxOf, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } from "./helpers.ts";
+import { type E2E, startE2E, until, blockAction, blockActionNames } from "./harness.ts";
+import { boxOf, byId, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } from "./helpers.ts";
 
 /**
  * A project (a "container" in code, routes and the API) from start to
@@ -819,7 +819,7 @@ describe("the other ways a project can go", () => {
 	);
 });
 
-describe("a spec from the whole canvas, and the chat that opens when the agent starts", () => {
+describe("a spec from the pinned blocks alone, and the chat that opens when the agent starts", () => {
 	interface Meta {
 		id: string;
 		type: string;
@@ -841,26 +841,35 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 	let created: Ctr;
 
 	test(
-		"with nothing selected Create spec takes the whole canvas: every block that can be context is linked, and the chat opens on the new container",
-		journey("spec-whole-canvas", pages, async () => {
+		"with nothing selected Create spec starts from the pinned blocks alone: no context chips, the pinned row, only the pinned block is linked, and the chat opens on the new container",
+		journey("spec-pinned-only", pages, async () => {
 			await backToCanvas(alex);
-			const head = alex.getByText(/^WHOLE CANVAS · \d+ BLOCKS?$/);
-			await head.waitFor(T);
-			const total = Number((await head.innerText()).match(/\d+/)![0]);
-			expect(total).toBeGreaterThan(3);
+			await fit(alex);
+			// One block is pinned; nothing is selected.
+			const pinned = note(alex, "Open questions").first();
+			const pinnedId = (await pinned.getAttribute("data-bid"))!;
+			await pinned.click({ position: { x: 120, y: 10 } });
+			await blockAction(byId(alex, pinnedId).getByRole("toolbar", { name: "Block actions" }), "Pin");
+			await byId(alex, pinnedId).locator("[data-pin-marker]").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await alex.getByText("NO SELECTION · 1 PINNED", { exact: true }).waitFor(T);
+			const bar = await alex.locator("[data-canvas-selection-bar]").innerText();
+			expect(bar).toContain("No selection · pinned blocks only");
+			expect(bar).not.toContain("uses every block");
 			// The chat is closed, to see it open by itself.
 			await hideChat(alex);
 
 			await alex.getByRole("button", { name: "Create spec →" }).click();
 			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
-			await dialog.locator("[data-spec-context='canvas']").waitFor(T);
+			await dialog.locator("[data-spec-context='selection']").waitFor(T);
 			const text = await dialog.innerText();
-			expect(text).toContain(`CONTEXT · WHOLE CANVAS · ${total} BLOCKS`);
-			expect(text).toContain("every block on the canvas is linked as context");
-			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(total);
-			await dialog.locator("textarea").fill("Whole canvas task. Use everything on the canvas.");
+			expect(text).toContain("No blocks selected. Pinned blocks and the instructions will be used.");
+			expect(text).not.toContain("WHOLE CANVAS");
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(0);
+			expect(await dialog.locator("[data-spec-pinned]").innerText()).toContain("Open questions");
+			await dialog.locator("textarea").fill("Pinned only task. Start from what is pinned.");
 			await dialog.getByRole("button", { name: "Create project" }).click();
-			await alex.waitForURL(/\/c\/whole-canvas-task[^/?]*$/, T);
+			await alex.waitForURL(/\/c\/pinned-only-task[^/?]*$/, T);
 			slugC = new URL(alex.url()).pathname.split("/").pop()!;
 			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
 
@@ -869,19 +878,26 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 			expect(await alex.locator("[data-chat-scope]").innerText()).toContain("project agent");
 			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
 
-			// On the runner: everything on the workspace canvas that can be context (a context with what is in it) is in the container.
+			// On the runner: the pinned block is the only one in the container.
 			const dir = containerDir(slugC);
-			const workspace = blocksIn(dirname(dir));
-			const contextual = workspace.filter((block) => !block.parent && !["container", "setup", "chatlog"].includes(block.type));
-			expect(contextual.length).toBe(total);
-			const wanted = [...contextual, ...workspace.filter((block) => block.parent && contextual.some((top) => top.id === block.parent))].map((block) => block.id).sort();
-			expect(wanted.length).toBeGreaterThan(total);
-			const linked = await until("the container's blocks", () => blocksIn(dir).map((block) => block.id).sort(), (ids) => ids.length >= wanted.length);
-			expect(linked).toEqual(wanted);
-			// And on its canvas: one card for each.
+			const linked = await until("the container's blocks", () => blocksIn(dir).map((block) => block.id), (ids) => ids.length >= 1);
+			expect(linked).toEqual([pinnedId]);
+			// And on its canvas: one card.
 			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
 			await fit(alex, "[data-container-canvas]");
-			await until("a card for every block", () => top(alex, CTR_CANVAS).count(), (n) => n === total);
+			await until("a card for the pinned block", () => top(alex, CTR_CANVAS).count(), (n) => n === 1);
+
+			// Unpinned again for what follows, from another window: this one stays on the new project.
+			const canvasPage = await e2e.open("alex", "/:org/w/:workspace");
+			try {
+				await canvasPage.waitForSelector(CANVAS_READY, T);
+				await fit(canvasPage);
+				await byId(canvasPage, pinnedId).click({ position: { x: 120, y: 10 } });
+				await blockAction(byId(canvasPage, pinnedId).getByRole("toolbar", { name: "Block actions" }), "Unpin");
+				await until("unpinned", () => byId(canvasPage, pinnedId).locator("[data-pin-marker]").count(), (n) => n === 0);
+			} finally {
+				await canvasPage.close();
+			}
 		}),
 		90_000,
 	);

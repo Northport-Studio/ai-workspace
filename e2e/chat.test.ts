@@ -521,6 +521,94 @@ describe("the workspace chat", () => {
 	);
 
 	test(
+		"spec cards: Create spec opens the card's own blocks without touching the selection, and only that card says it was created, live and after a reload; Create again makes another",
+		journey("chat-spec-cards", pages, async () => {
+			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
+			const notes = await alex.locator(`${TOP}:has(.paper-doc)`).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!));
+			expect(notes.length).toBeGreaterThanOrEqual(3);
+			const [a, b, other] = notes as [string, string, string];
+			const fence = JSON.stringify([
+				{ kind: "spec", title: "Fix the chat cards", instructions: "Fix the chat cards. One step, and remember what was made.", blocks: [a, b, "blk_gone"] },
+				{ kind: "spec", title: "Pinned only", instructions: "Pinned only. Nothing selected means the pinned blocks.", blocks: [other] },
+			]);
+			await send(alex, ["@@say Two projects.", "@@say ```json chat-actions", `@@say ${fence}`, "@@say ```"].join("\n"));
+			const cards = alex.locator("[data-chat-action-kind='spec']");
+			await status(alex, "idle");
+			const first = cards.nth(-2);
+			const second = cards.last();
+			await first.waitFor(T);
+			// One button each, and the blocks each names: a missing one says so.
+			expect(await first.getByRole("button", { name: "Select on canvas" }).count()).toBe(0);
+			expect(await first.locator("[data-chat-action]").allInnerTexts()).toEqual(["Create spec…"]);
+			expect(await first.locator("[data-chat-action-item]").count()).toBe(3);
+			expect(await first.locator("[data-chat-action-item][data-missing]").innerText()).toBe("missing");
+			expect(await second.locator("[data-chat-action-item]").count()).toBe(1);
+
+			// Something else is selected on the canvas. Pressing a block on a card shows it, and the selection stays.
+			await alex.locator("[data-view='canvas']").getByRole("button", { name: "Fit" }).click();
+			await alex.locator(`${TOP}[data-bid="${other}"]`).click({ position: { x: 40, y: 12 } });
+			const bar = alex.locator("[data-canvas-selection-bar]");
+			await until("one block selected", () => bar.innerText(), (t) => t.includes("SELECTION · 1 BLOCK"));
+			const selection = await bar.innerText();
+			await first.locator(`[data-chat-action-item='${a}']`).click();
+			expect(await bar.innerText()).toBe(selection);
+
+			// Create spec… on card 1: its own blocks, the selection unchanged.
+			await first.getByRole("button", { name: "Create spec…" }).click();
+			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
+			await dialog.locator("[data-spec-context='proposal']").waitFor(T);
+			expect(await dialog.innerText()).toContain("CONTEXT FROM THE AGENT'S PROPOSAL");
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
+			expect(await first.locator("[data-chat-action-error]").innerText()).toContain("1 named block is not on the workspace canvas");
+			expect(await bar.innerText()).toBe(selection);
+
+			// Another window of the same chat sees the card change without a reload.
+			const watcher = await open("alex");
+			try {
+				await watcher.locator("[data-chat-action-kind='spec']").nth(-2).waitFor(T);
+				await dialog.getByRole("button", { name: "Create project" }).click();
+				await alex.waitForURL(/\/c\/fix-the-chat-cards[^/?]*$/, T);
+				const watched = watcher.locator("[data-chat-action-kind='spec']");
+				await watched.nth(-2).locator("[data-chat-action-state='created']").waitFor(T);
+				expect(await watched.nth(-2).innerText()).toContain("SPEC CREATED");
+				expect(await watched.last().locator("[data-chat-action-state='offer']").count()).toBe(1);
+			} finally {
+				await watcher.close();
+			}
+			const message = (await chatState()).messages.filter((m) => m.role === "agent").pop() as unknown as { specsCreated: { index: number; containerId: string }[] };
+			expect(message.specsCreated.map((entry) => entry.index)).toEqual([0]);
+
+			// After a reload, back on the workspace: card 1 is created, card 2 still an offer.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+			await first.locator("[data-chat-action-state='created']").waitFor(T);
+			expect(await first.locator("[data-chat-action-created]").innerText()).toContain('Project "Fix the chat cards" created');
+			expect(await first.getByRole("button", { name: "Open project →" }).count()).toBe(1);
+			expect(await second.locator("[data-chat-action-state='offer']").count()).toBe(1);
+			expect(await second.getByRole("button", { name: "Create spec…" }).count()).toBe(1);
+
+			// Create again… opens the same dialog; a second project is counted on card 1 only.
+			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
+			await first.getByRole("button", { name: "Create again…" }).click();
+			await dialog.locator("[data-spec-context='proposal']").waitFor(T);
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
+			await dialog.locator("textarea").fill("Fix the chat cards again. Second try.");
+			await dialog.getByRole("button", { name: "Create project" }).click();
+			await alex.waitForURL(/\/c\/fix-the-chat-cards-again[^/?]*$/, T);
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+			await until("both projects on card 1", () => first.locator("[data-chat-action-created]").innerText().catch(() => ""), (t) => t.includes('"Fix the chat cards again"') && t.includes("2 projects"));
+			expect(await second.locator("[data-chat-action-state='offer']").count()).toBe(1);
+			// Open project → goes to the latest one.
+			await first.getByRole("button", { name: "Open project →" }).click();
+			await alex.waitForURL(/\/c\/fix-the-chat-cards-again[^/?]*$/, T);
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+		}),
+		120_000,
+	);
+
+	test(
 		"in a long conversation Load earlier brings the older page in without moving what is being read",
 		journey("chat-load-earlier", pages, async () => {
 			// Sixty messages fit a page: make the conversation longer than that, through the API.
