@@ -36,7 +36,7 @@ import { saveRotatedToken } from "./persist.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
-import { boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
+import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { BoxCliRelay } from "./box/cli-relay.ts";
 import { type ApiChannel, RpcError, RpcRegistry } from "./rpc.ts";
@@ -65,6 +65,7 @@ export class Runner {
 	readonly boxes: BoxManager;
 	/** How busy this machine is, for the health card of every workspace it holds. */
 	private readonly hostSampler: HostSampler;
+	private readonly boxLoad: BoxLoadSampler;
 	readonly accounts: PosixAccounts;
 	readonly git: Git;
 	readonly gitOps: GitOps;
@@ -109,6 +110,7 @@ export class Runner {
 					});
 		this.boxes = new BoxManager(config, this.driver);
 		this.hostSampler = new HostSampler(config.homeRoot);
+		this.boxLoad = new BoxLoadSampler({ driver: this.driver, exec, running: () => this.boxes.runningSpecs(), limitsOf: (id) => this.boxes.limitsOf(id) });
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
 		const bundled = stateFile(dirs.state, "bundles", { heads: {} as Record<string, string> });
 		this.recovery = stateFile(dirs.state, "recovery", { held: {} as Record<string, string> });
@@ -1073,6 +1075,8 @@ export class Runner {
 			registry: this.registry,
 			capabilities: () => this.capabilities(),
 			hostStats: () => this.hostSampler.sample(),
+			// Without Docker there is no container to measure: send nothing rather than an empty reading.
+			...(this.driver.name === "docker" ? { boxStats: () => this.boxLoad.latest } : {}),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			onConnected: (runnerId) => {
 				this.api = link;
@@ -1094,6 +1098,7 @@ export class Runner {
 			);
 		}
 		this.boxes.startIdleSweeper();
+		this.boxLoad.start();
 		this.startHousekeeping();
 		return link;
 	}
@@ -1103,6 +1108,7 @@ export class Runner {
 		this.direct?.stop(true);
 		this.direct = null;
 		this.boxes.stopSweeper();
+		this.boxLoad.stop();
 		if (this.housekeeping) clearInterval(this.housekeeping);
 		this.housekeeping = null;
 		this.logins.stop();

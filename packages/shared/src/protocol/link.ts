@@ -170,7 +170,29 @@ export const HostStats = z.object({
 });
 export type HostStats = z.infer<typeof HostStats>;
 
-export const LinkPong = z.object({ type: z.literal("pong"), t: z.number(), host: HostStats.optional() });
+/**
+ * What one of a workspace's boxes uses against the limits its workspace
+ * set, sampled with `docker stats` in the background since runner 0.9.3.
+ * `cpuPercent` is Docker's figure (100 = one core); `cpuLimit` is in cores.
+ * A limit is null when the workspace has none for that resource.
+ */
+export const BoxStats = z.object({
+	/** The project's container slug; null for the workspace's own box. */
+	container: z.string().nullable(),
+	cpuPercent: z.number().min(0).nullable(),
+	cpuLimit: z.number().min(0).nullable(),
+	memBytes: z.number().min(0).nullable(),
+	memLimitBytes: z.number().min(0).nullable(),
+});
+export type BoxStats = z.infer<typeof BoxStats>;
+
+export const LinkPong = z.object({
+	type: z.literal("pong"),
+	t: z.number(),
+	host: HostStats.optional(),
+	/** The running boxes' numbers, by workspace id. Absent on the process driver and before runner 0.9.3. */
+	boxes: z.record(z.string(), z.array(BoxStats)).optional(),
+});
 
 export const LinkMessage = z.discriminatedUnion("type", [
 	LinkHello,
