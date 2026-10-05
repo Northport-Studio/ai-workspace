@@ -358,6 +358,23 @@ board (engineering, design, leads) and not only as a place to start agents.
 - Copying objects between buckets reads each one whole into memory (a
   presigned PUT needs its length); files deleted during a move are not
   deleted in the new bucket.
+- A move between two online runners that is cut short copies again from the
+  start; a large home over a link that keeps dropping never finishes. Resume
+  from the last acknowledged chunk instead (the source would have to keep the
+  archive it packed, since `tar` does not repack byte for byte).
+- During one move (2026-10-05) both runners lost the API for about eight
+  minutes ("Expected 101 status code", each attempt hanging some 90 s) while
+  the source machine was at 99% CPU. Find out whether the API or its proxy
+  stalls under the copy relay (every chunk is base64 in JSON through the API)
+  or under load on a shared host, and consider packing at a lower priority
+  (`nice`) on the source.
+- A workspace being moved shows as "setting up"; say "moving to <runner>,
+  read-only" instead, with the canvas and files still readable from the old
+  runner (it serves reads while frozen; the API refuses them because the
+  workspace is not ready).
+- The check after a move reads every file on both runners for its sha256, so
+  a large home takes about as long to check as to copy. Hash while packing and
+  unpacking instead (the target can hash what it writes).
 
 ## Later: worth taking from Eye of Horus
 
@@ -408,6 +425,14 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-10-05 — moves that freeze, then check what arrived
+
+- **Two real runners on 0.13.0 (Docker):** start an agent on a long task in a project and open a terminal, then move the workspace. The chat says "Paused while the workspace moves to another runner", the terminal ends, `docker ps` on the old machine shows no box of the workspace, and once it is "ready" on the new runner the agent carries on in the same chat on its own. The API logs `workspace_move_verified` with the file count and digest. Delete a note before moving and check it does not come back. With the old runner still on 0.12.x the move works as before and logs `workspace_move_not_frozen` and `workspace_move_unverified`. Covered by the full-stack tests with the process driver only.
+
+### Round of 2026-10-05 — moves that survive a link drop
+
+- **Two real runners:** move a workspace of a few hundred MB, and restart the target runner (or cut its network for a minute) while it copies. The workspace stays "setting up", the API logs `workspace_move_interrupted`, and once the runner is back the copy starts again and the move finishes with no error. Keep it offline for more than fifteen minutes and the move gives up: the workspace is ready on its old runner with "Moving to … did not work (tried 2 times)". Covered by the full-stack test with the process driver only.
 
 ### Round of 2026-10-05 — the guided runner setup
 

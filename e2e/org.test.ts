@@ -206,7 +206,8 @@ describe("organization", () => {
 			// One runner is online, so Recover goes straight to it; the page follows the workspace to ready.
 			await page.click("[data-archived-banner] button:has-text('Recover')");
 			await page.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 60_000 });
-			expect((await e2e.api<Ws>("alex", `/v1/workspaces/${ws.id}`)).status).toBe("ready");
+			// The canvas can sync a moment before the row says ready.
+			await until("the recovered workspace to be ready", () => e2e.api<Ws>("alex", `/v1/workspaces/${ws.id}`), (w) => w.status === "ready", 30_000);
 		} catch (err) {
 			await snapshotFailure("org-archived-view", [page]);
 			throw err;

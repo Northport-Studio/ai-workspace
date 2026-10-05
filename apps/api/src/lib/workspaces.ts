@@ -12,6 +12,35 @@ const MISSING_ON_RUNNER = "This workspace's files are not on runner";
 
 type RunnerRow = typeof runner.$inferSelect;
 
+/** How many times a move copies the home before it gives up, when a runner's link keeps dropping during the copy. */
+const MOVE_ATTEMPTS = 3;
+/** How long a move whose copy was cut short waits for both runners to be connected again. */
+const MOVE_RECONNECT_WAIT_MS = 15 * 60_000;
+
+/** A copy cut short because a runner's link dropped; nothing was wrong with the files. */
+class CopyInterrupted extends Error {}
+
+/** The copy or a call around it failed because a runner went away, not because of what it was asked: worth another try. */
+const interrupted = (err: unknown) => err instanceof CopyInterrupted || ["runner_offline", "timeout"].includes((err as { code?: string }).code ?? "");
+
+/** The paths whose entries differ between two manifests (see `workspace.manifest`), sorted, at most `limit`. */
+export function manifestDiff(source: string[], target: string[], limit = 50): string[] {
+	const pathOf = (entry: string) => {
+		const m = /^[dfl] ("(?:[^"\\]|\\.)*")/.exec(entry);
+		try {
+			return m ? (JSON.parse(m[1]!) as string) : entry;
+		} catch {
+			return entry;
+		}
+	};
+	const theirs = new Set(target);
+	const ours = new Set(source);
+	const paths = new Set<string>();
+	for (const e of source) if (!theirs.has(e)) paths.add(pathOf(e));
+	for (const e of target) if (!ours.has(e)) paths.add(pathOf(e));
+	return [...paths].sort().slice(0, limit);
+}
+
 const RESERVED = new Set(["settings", "runners", "new"]);
 
 export const limitsOf = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb">) => ({ cpus: row.limitCpus, memoryMb: row.limitMemoryMb });
@@ -249,34 +278,120 @@ export class Workspaces {
 	}
 
 	/**
-	 * Moves a workspace to another runner while its current one is online: the
-	 * home is copied straight across (no bucket involved), and only once the
-	 * new runner has all of it does the workspace switch over. Until then it
-	 * stays where it is, so a failed copy loses nothing. Runs in the
-	 * background; the row's status says how it went.
+	 * Moves a workspace to another runner while its current one is online. Nothing may change the files while they are
+	 * copied: running agents pause (each carries on where it left off on the new runner, and what was queued waits),
+	 * and the old runner freezes the workspace (its boxes stop and every write is refused). The home is then copied
+	 * straight across (no bucket involved), and both runners list what they hold, file by file with content hashes,
+	 * and every project's worktrees: only when the two match does the workspace switch over. Until then it stays where
+	 * it is, so a failed copy loses nothing, and the old copy is thawed again. A copy cut short by either runner's link
+	 * dropping starts again once both are back, a few times at most. Runs in the background; the row's status says how
+	 * it went.
 	 */
 	async move(row: WorkspaceRow, target: Pick<RunnerRow, "id" | "name">): Promise<void> {
-		const { links } = this.deps;
+		const { links, chats } = this.deps;
 		const sourceId = row.runnerId;
 		if (!sourceId) return;
+		let attempt = 1;
+		let frozen = false;
 		try {
-			await links.call(target.id, "workspace.provision", { ...provisionParams(row), gpu: row.useGpu && (links.capabilities(target.id)?.gpu.length ?? 0) > 0 }, { timeoutMs: 180_000 });
-			await this.copy(row.id, sourceId, target.id);
+			await chats.pauseWorkspace(row.id);
+			frozen = await this.freeze(sourceId, row.id, true);
+			for (;; attempt++) {
+				try {
+					await links.call(target.id, "workspace.provision", { ...provisionParams(row), gpu: row.useGpu && (links.capabilities(target.id)?.gpu.length ?? 0) > 0 }, { timeoutMs: 180_000 });
+					await this.copy(row.id, sourceId, target.id);
+					await this.verify(row.id, sourceId, target.id);
+					break;
+				} catch (err) {
+					if (!interrupted(err) || attempt >= MOVE_ATTEMPTS || this.archiving.has(row.id)) throw err;
+					const message = err instanceof Error ? err.message : String(err);
+					console.warn(JSON.stringify({ tag: "workspace_move_interrupted", workspaceId: row.id, from: sourceId, to: target.id, attempt, error: message }));
+					if (!(await this.online([sourceId, target.id], this.deps.env.NODE_ENV === "test" ? 3_000 : MOVE_RECONNECT_WAIT_MS))) throw err;
+					// A runner that restarted has forgotten the freeze.
+					if (frozen) await this.freeze(sourceId, row.id, true);
+					// The partial copy goes to the target's archive directory; the next try unpacks into a fresh home.
+					await links.call(target.id, "workspace.remove", { workspaceId: row.id }, { timeoutMs: 10 * 60_000 });
+				}
+			}
 			const updated = await this.set(row.id, { runnerId: target.id, status: "ready", error: null, archivedAt: null });
 			if (updated) this.announce(updated);
+			// Paused agents and waiting messages run on the new runner.
+			await chats.resume([row.id]);
 			// The old machine lets go last. Its copy stays in that runner's archive directory for a while.
 			await links.call(sourceId, "workspace.archive", { workspaceId: row.id, moved: true }, { timeoutMs: 10 * 60_000 }).catch((err) => {
 				console.error(JSON.stringify({ tag: "workspace_move_cleanup_failed", workspaceId: row.id, runnerId: sourceId, error: String(err instanceof Error ? err.message : err) }));
 			});
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
-			console.error(JSON.stringify({ tag: "workspace_move_failed", workspaceId: row.id, from: sourceId, to: target.id, error: message }));
+			console.error(JSON.stringify({ tag: "workspace_move_failed", workspaceId: row.id, from: sourceId, to: target.id, attempts: attempt, error: message }));
 			// The target's partial copy goes to that runner's archive directory (workspace.remove never deletes on the spot).
 			await links.call(target.id, "workspace.remove", { workspaceId: row.id }).catch(() => {});
-			// Still on its old runner, untouched.
-			const updated = await this.set(row.id, { status: "ready", error: `Moving to ${target.name} did not work; the workspace is still on its old runner. ${message}`.slice(0, 300) });
+			// Still on its old runner, untouched, and writable again. A runner that is away has forgotten the freeze by the time it is back.
+			if (frozen) await this.freeze(sourceId, row.id, false).catch(() => {});
+			const tries = attempt > 1 ? ` (tried ${attempt} times)` : "";
+			const updated = await this.set(row.id, { status: "ready", error: `Moving to ${target.name} did not work${tries}; the workspace is still on its old runner. ${message}`.slice(0, 300) });
 			if (updated) this.announce(updated);
+			await chats.resume([row.id]).catch(() => {});
 		}
+	}
+
+	/** Freezes a workspace on its runner for a move, or thaws it. False when the runner is too old to know how. */
+	private async freeze(runnerId: string, workspaceId: string, frozen: boolean): Promise<boolean> {
+		try {
+			await this.deps.links.call(runnerId, "workspace.freeze", { workspaceId, frozen }, { timeoutMs: 120_000 });
+			return true;
+		} catch (err) {
+			if ((err as { code?: string }).code !== "unknown_method") throw err;
+			console.warn(JSON.stringify({ tag: "workspace_move_not_frozen", workspaceId, runnerId, note: "the runner is too old to freeze a workspace; it is copied while it can still change" }));
+			return false;
+		}
+	}
+
+	/**
+	 * Checks that the target holds what the source does: the same files with the same contents, symlinks and
+	 * directories, and every open project's worktrees on the same branches. Throws, naming what differs, when not.
+	 * Skipped (and logged) when either runner is too old to list its files.
+	 */
+	private async verify(workspaceId: string, sourceId: string, targetId: string): Promise<void> {
+		const { links } = this.deps;
+		const manifest = (runnerId: string, list = false) => links.call(runnerId, "workspace.manifest", { workspaceId, list }, { timeoutMs: 35 * 60_000 });
+		let source: Awaited<ReturnType<typeof manifest>>;
+		let target: Awaited<ReturnType<typeof manifest>>;
+		try {
+			[source, target] = await Promise.all([manifest(sourceId), manifest(targetId)]);
+		} catch (err) {
+			if ((err as { code?: string }).code !== "unknown_method") throw err;
+			console.warn(JSON.stringify({ tag: "workspace_move_unverified", workspaceId, from: sourceId, to: targetId, note: "a runner is too old to list its files" }));
+			return;
+		}
+		if (source.digest !== target.digest) {
+			const [a, b] = await Promise.all([manifest(sourceId, true), manifest(targetId, true)]).catch(() => [null, null] as const);
+			const differs = a?.entries && b?.entries ? manifestDiff(a.entries, b.entries) : [];
+			const files = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
+			throw new Error(
+				`The copy does not match the original (${files(source.files)} there, ${files(target.files)} here)${differs.length ? `; differs at ${differs.slice(0, 3).join(", ")}${differs.length > 3 ? ` and ${differs.length - 3} more` : ""}` : ""}.`,
+			);
+		}
+		for (const ctr of await this.deps.containers.list(workspaceId)) {
+			const worktrees = (runnerId: string) =>
+				links.call(runnerId, "container.worktrees", { workspaceId, slug: ctr.slug }).then(
+					(r) => r.worktrees.map((w) => `${w.repo}@${w.branch ?? "?"}`).sort().join(","),
+					() => null,
+				);
+			const [before, after] = await Promise.all([worktrees(sourceId), worktrees(targetId)]);
+			if (before !== null && before !== after) throw new Error(`Project ${ctr.slug} did not come across whole: its worktrees are ${after ?? "unreadable"} on the new runner, ${before} on the old one.`);
+		}
+		console.log(JSON.stringify({ tag: "workspace_move_verified", workspaceId, from: sourceId, to: targetId, files: source.files, dirs: source.dirs, symlinks: source.symlinks, bytes: source.bytes, digest: source.digest }));
+	}
+
+	/** Resolves true once every one of these runners is connected, false when they are not all back within `ms`. */
+	private async online(runnerIds: string[], ms: number): Promise<boolean> {
+		const deadline = Date.now() + ms;
+		while (!runnerIds.every((id) => this.deps.links.isOnline(id))) {
+			if (Date.now() >= deadline) return false;
+			await new Promise((resolve) => setTimeout(resolve, 250));
+		}
+		return true;
 	}
 
 	/**
@@ -350,11 +465,11 @@ export class Workspaces {
 			});
 			// A stream that ends without its last word means the runner went away.
 			out.onEnd((info) => {
-				if (info.error) settle(new Error("the current runner disconnected during the copy"));
+				if (info.error) settle(new CopyInterrupted("the current runner disconnected during the copy"));
 			});
 			into.onEnd((info) => {
 				// The final chunk and the end arrive together; let the chunk win.
-				setTimeout(() => settle(new Error(info.error ? "the new runner disconnected during the copy" : "the copy ended early")), 50);
+				setTimeout(() => settle(info.error ? new CopyInterrupted("the new runner disconnected during the copy") : new Error("the copy ended early")), 50);
 			});
 		});
 	}

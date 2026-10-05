@@ -494,6 +494,29 @@ describe("moving to another runner", () => {
 		await until(() => second.test.runner.accounts.lookup(wsId) === null, 10_000, "the second runner to let go");
 	}, 120_000);
 
+	test("a copy cut short by a link drop starts again once the runner is back", async () => {
+		const blip = await stack.startRunner(alex, orgId, "northport-blip-04");
+		const registry = blip.test.runner.registry as unknown as { streams: Map<string, (p: unknown, stream: unknown) => unknown> };
+		const unpack = registry.streams.get("workspace.import")!;
+		let tries = 0;
+		// The first time it is asked to unpack, its link drops (it reconnects by itself); after that it unpacks as usual.
+		registry.streams.set("workspace.import", async (p, stream) => {
+			if (++tries === 1) return stack.api.deps.links.drop(blip.runnerId, "test: link blip mid-copy");
+			return unpack(p, stream);
+		});
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { runnerId: blip.runnerId } });
+		await until(async () => (await workspace()).status === "ready", 60_000, "the move");
+		const moved = await alex.json<{ runner: { id: string } | null; error: string | null }>(`/v1/workspaces/${wsId}`);
+		expect(moved).toMatchObject({ runner: { id: blip.runnerId }, error: null });
+		expect(tries).toBe(2);
+		expect(readFileSync(join(blip.test.runner.account(wsId).home, "uploads", "moved.txt"), "utf8")).toBe("travels with the workspace");
+
+		// Back again, so the rest of this file finds it where it was.
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { runnerId: runner.runnerId } });
+		await until(async () => (await alex.json<{ status: string; runner: { id: string } | null }>(`/v1/workspaces/${wsId}`)).runner?.id === runner.runnerId && (await workspace()).status === "ready", 30_000, "the move back");
+		expect(readFileSync(join(home, "uploads", "moved.txt"), "utf8")).toBe("travels with the workspace");
+	}, 120_000);
+
 	test("a move that cannot finish leaves the workspace where it was", async () => {
 		const third = await stack.startRunner(alex, orgId, "northport-flaky-03");
 		// The target dies as soon as it is asked to unpack.
