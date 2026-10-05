@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
 import type { HostExec } from "./exec.ts";
 
@@ -30,14 +30,26 @@ export interface ServiceTarget {
 	uid: number;
 	home: string;
 	user?: string;
+	/** Where systemd puts user runtime directories (`/run/user`); tests point it elsewhere. */
+	runtimeBase?: string;
 }
+
+/** The account's name: `$USER`, which a shell from `su` may not have set, else the password database's. */
+const userName = () => {
+	if (process.env.USER) return process.env.USER;
+	try {
+		return userInfo().username;
+	} catch {
+		return undefined;
+	}
+};
 
 export const currentTarget = (): ServiceTarget => ({
 	platform: process.platform,
 	root: process.platform !== "win32" && process.getuid?.() === 0,
 	uid: process.getuid?.() ?? 501,
 	home: homedir(),
-	user: process.env.USER,
+	user: userName(),
 });
 
 export type ServiceManager = "launchd" | "systemd";
@@ -263,6 +275,78 @@ WantedBy=${t.root ? "multi-user.target" : "default.target"}
 `;
 }
 
+/** `/run/user/<uid>`: the account's runtime directory, where its systemd user manager listens (`bus`). */
+export const runtimeDir = (t: ServiceTarget) => join(t.runtimeBase ?? "/run/user", String(t.uid));
+
+/**
+ * What a `systemctl --user` / `journalctl --user` call needs to find the account's user manager. A shell from `su`
+ * sets no `XDG_RUNTIME_DIR`; when the user manager runs anyway (linger is on), its bus is at `/run/user/<uid>/bus`
+ * and pointing there is enough. Empty for root, and when the environment already says where it is.
+ */
+export function userBusEnv(t: ServiceTarget = currentTarget(), env: Record<string, string | undefined> = process.env, exists: (path: string) => boolean = existsSync): Record<string, string> {
+	if (t.root || t.platform !== "linux" || env.XDG_RUNTIME_DIR || env.DBUS_SESSION_BUS_ADDRESS) return {};
+	return exists(join(runtimeDir(t), "bus")) ? { XDG_RUNTIME_DIR: runtimeDir(t) } : {};
+}
+
+/** A user manager can be reached: from the environment, or at `/run/user/<uid>/bus`. */
+export function hasUserBus(t: ServiceTarget = currentTarget(), env: Record<string, string | undefined> = process.env, exists: (path: string) => boolean = existsSync): boolean {
+	if (t.root || t.platform !== "linux") return true;
+	if (env.DBUS_SESSION_BUS_ADDRESS) return true;
+	return exists(join(env.XDG_RUNTIME_DIR || runtimeDir(t), "bus"));
+}
+
+/** Options for host commands that talk to this target's service manager. */
+const managerEnv = (t: ServiceTarget) => {
+	const env = userBusEnv(t);
+	return Object.keys(env).length ? { env } : {};
+};
+
+/** No systemd user session for the account, and none could be started: the Service step says what root runs. */
+export class NoUserSessionError extends Error {
+	constructor(
+		readonly user: string,
+		/** What systemd or loginctl said, for --verbose. */
+		readonly raw: string,
+	) {
+		super(`no systemd user session for ${user} (this shell came from su)`);
+	}
+}
+
+export interface UserSession {
+	ok: boolean;
+	/** Linger was on already, or was turned on now. */
+	linger: boolean;
+	/** What `loginctl enable-linger` said when it was refused. */
+	raw: string;
+}
+
+/**
+ * Makes sure the account's systemd user manager runs before any `systemctl --user` call. Linger first: it starts
+ * `user@<uid>.service` and creates `/run/user/<uid>`, and keeps it running from boot. It is skipped when it is on
+ * already, and otherwise run with `--no-ask-password` and its output captured, so no polkit agent is started and
+ * nothing reaches the terminal. Then up to `waitMs` for the bus to appear. Not root on Linux only.
+ */
+export async function ensureUserSession(exec: HostExec, t: ServiceTarget = currentTarget(), options: { env?: Record<string, string | undefined>; exists?: (path: string) => boolean; waitMs?: number; enable?: boolean } = {}): Promise<UserSession> {
+	const env = options.env ?? process.env;
+	const exists = options.exists ?? existsSync;
+	if (t.root || t.platform !== "linux") return { ok: true, linger: true, raw: "" };
+	const user = t.user ?? "";
+	const shown = await exec(["loginctl", "show-user", user, "-p", "Linger"], { timeoutMs: 10_000 });
+	let linger = /^Linger=yes/m.test(shown.stdout);
+	let raw = "";
+	if (!linger && options.enable !== false) {
+		const res = await exec(["loginctl", "--no-ask-password", "enable-linger", user], { timeoutMs: 15_000 });
+		linger = res.code === 0;
+		if (!linger) raw = (res.stderr || res.stdout).trim();
+	}
+	const deadline = Date.now() + (options.waitMs ?? 3_000);
+	for (;;) {
+		if (hasUserBus(t, env, exists)) return { ok: true, linger, raw };
+		if (!linger || Date.now() >= deadline) return { ok: false, linger, raw };
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+}
+
 /** launchd domain: the system for root, the logged-in user's GUI session otherwise. */
 const domain = (t: ServiceTarget) => (t.root ? "system" : `gui/${t.uid}`);
 const systemctl = (t: ServiceTarget) => (t.root ? ["systemctl"] : ["systemctl", "--user"]);
@@ -296,14 +380,22 @@ export async function installService(env: ServiceEnv, exec: HostExec, t: Service
 		return { file, logs };
 	}
 	if (t.platform === "linux") {
+		// A user unit needs the account's user manager, which a shell from `su` does not start; linger starts it (and
+		// keeps the runner running after the person logs out).
+		if (!t.root) {
+			const session = await ensureUserSession(exec, t);
+			if (!session.ok) throw new NoUserSessionError(t.user ?? "this account", session.raw);
+		}
 		mkdirSync(join(file, ".."), { recursive: true });
 		writeFileSync(file, systemdUnit(env, t, inst), { mode: 0o644 });
 		for (const args of [["daemon-reload"], ["enable", inst.unit], ["restart", inst.unit]]) {
-			const res = await exec([...systemctl(t), ...args]);
-			if (res.code !== 0) throw new Error(`${[...systemctl(t), ...args].join(" ")} failed: ${res.stderr.trim() || res.stdout.trim()}`);
+			const res = await exec([...systemctl(t), ...args], managerEnv(t));
+			if (res.code !== 0) {
+				const said = res.stderr.trim() || res.stdout.trim();
+				if (!t.root && /Failed to connect to (user scope )?bus|XDG_RUNTIME_DIR/i.test(said)) throw new NoUserSessionError(t.user ?? "this account", said);
+				throw new Error(`${[...systemctl(t), ...args].join(" ")} failed: ${said}`);
+			}
 		}
-		// A user unit stops when the person logs out unless lingering is on.
-		if (!t.root) await exec(["loginctl", "enable-linger", t.user ?? ""]);
 		return { file, logs };
 	}
 	throw new Error(`installing a service is not supported on ${t.platform} yet; run "yard runner start" in a terminal`);
@@ -315,10 +407,10 @@ export async function uninstallService(exec: HostExec, t: ServiceTarget = curren
 	if (t.platform === "darwin") {
 		await exec(["launchctl", "bootout", domain(t), file]);
 	} else if (t.platform === "linux") {
-		await exec([...systemctl(t), "disable", "--now", inst.unit]);
+		await exec([...systemctl(t), "disable", "--now", inst.unit], managerEnv(t));
 	}
 	rmSync(file, { force: true });
-	if (t.platform === "linux") await exec([...systemctl(t), "daemon-reload"]);
+	if (t.platform === "linux") await exec([...systemctl(t), "daemon-reload"], managerEnv(t));
 	return file;
 }
 
@@ -402,7 +494,7 @@ export function statusCommand(t: ServiceTarget = currentTarget(), inst: ServiceI
 export async function serviceState(exec: HostExec, t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): Promise<ServiceState> {
 	const manager = serviceManager(t);
 	if (!manager) return NOT_LOADED;
-	const res = await exec(statusCommand(t, inst), { timeoutMs: 10_000 });
+	const res = await exec(statusCommand(t, inst), { timeoutMs: 10_000, ...managerEnv(t) });
 	// launchctl: 113 "Could not find service … in domain". systemctl show answers 0 with LoadState=not-found.
 	if (res.code !== 0) return NOT_LOADED;
 	if (manager === "systemd") return parseSystemctlShow(res.stdout);
@@ -431,7 +523,7 @@ export async function controlService(action: ServiceAction, exec: HostExec, t: S
 	if (!existsSync(serviceFile(t, inst))) throw new Error("no service is installed. Install one with: yard runner service install");
 	const { loaded } = await serviceState(exec, t, inst);
 	for (const argv of controlCommands(action, loaded, t, inst)) {
-		const res = await exec(argv, { timeoutMs: 30_000 });
+		const res = await exec(argv, { timeoutMs: 30_000, ...managerEnv(t) });
 		if (res.code !== 0) throw new Error(`${argv.join(" ")} failed: ${res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`}`);
 	}
 }
@@ -457,7 +549,7 @@ export async function restartAllServices(exec: HostExec, t: ServiceTarget = curr
 /** The last `lines` lines the runner logged, from its log file (launchd) or the journal (systemd). */
 export async function recentLogs(exec: HostExec, dataDir: string, t: ServiceTarget = currentTarget(), lines = 10, inst: ServiceInstance = serviceInstance(dataDir, t)): Promise<string[]> {
 	if (serviceManager(t) === "launchd" && !existsSync(logFile(dataDir))) return [];
-	const res = await exec(logsCommand(dataDir, t, { lines }, inst), { timeoutMs: 10_000 });
+	const res = await exec(logsCommand(dataDir, t, { lines }, inst), { timeoutMs: 10_000, ...managerEnv(t) });
 	if (res.code !== 0) return [];
 	return res.stdout.split("\n").filter((l) => l.trim() !== "" && !/^-- (No entries|Logs begin|Journal begins)/.test(l));
 }

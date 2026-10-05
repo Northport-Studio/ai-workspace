@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { failureCause, lastErrorLine, resumeSkips, stepLine } from "./setup-steps.ts";
+import { failureCause, headerLine, lastErrorLine, type PreflightInput, preflight, prompt, resumeSkips, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
 
 describe("the guided setup", () => {
 	test("steps are numbered and aligned, marked done, failed or waiting", () => {
@@ -42,5 +42,54 @@ describe("why a service did not come online", () => {
 		const late = failureCause({ exitCode: null, logs: journal({ level: "warn", tag: "link_closed", reason: "Failed to connect" }), timedOut: true, waitSeconds: 90 });
 		expect(late.cause).toBe("it did not connect within 90 s");
 		expect(late.fix).toContain("yard runner service logs -f");
+	});
+});
+
+describe("questions and the header", () => {
+	test("every question shows its default and says what Enter does, in one style", () => {
+		expect(prompt("Data directory  ~/.yard", "Enter to keep, or type a path")).toBe("Data directory  ~/.yard  (Enter to keep, or type a path): ");
+		expect(prompt("Mode  1) Docker   2) Direct", "Enter for 1")).toBe("Mode  1) Docker   2) Direct  (Enter for 1): ");
+		expect(yesNoPrompt("Run as a background service, started at boot?")).toBe("Run as a background service, started at boot? (Enter for yes, n for no): ");
+	});
+
+	test("paths under the home directory are shown as ~/…, and the header names the build and the account", () => {
+		expect(tildePath("/home/runner-nps/.yard", "/home/runner-nps")).toBe("~/.yard");
+		expect(tildePath("/home/runner-nps", "/home/runner-nps/")).toBe("~");
+		expect(tildePath("/home/runner-npsx/.yard", "/home/runner-nps")).toBe("/home/runner-npsx/.yard");
+		expect(tildePath("/var/lib/yard", "/")).toBe("/var/lib/yard");
+		expect(headerLine({ version: "0.12.2", exe: "/home/runner-nps/.yard/bin/yard", user: "runner-nps", host: "debian-server-hel-1", home: "/home/runner-nps" })).toBe("Setting up a Yard runner · yard 0.12.2 (~/.yard/bin/yard) · runner-nps@debian-server-hel-1");
+	});
+});
+
+describe("the pre-flight, before the token is asked for", () => {
+	const fine: PreflightInput = { user: "runner-nps", home: "/home/runner-nps", cwd: "/home/runner-nps", cwdEnterable: true, dockerGroup: { listed: true, active: true }, docker: true, userSession: { ok: true, service: true } };
+
+	test("a session that is fine says nothing", () => {
+		expect(preflight(fine)).toEqual([]);
+		expect(preflight({ ...fine, dockerGroup: null, userSession: null })).toEqual([]);
+	});
+
+	test("su from /root: the directory it cannot enter is named, and that it works in the home directory instead", () => {
+		const notes = preflight({ ...fine, cwd: "/root", cwdEnterable: false });
+		expect(notes).toHaveLength(1);
+		expect(notes[0]![0]).toBe("runner-nps cannot enter /root: working in ~ instead.");
+	});
+
+	test("in the docker group, but this shell predates it: log in again (only in Docker mode)", () => {
+		const notes = preflight({ ...fine, dockerGroup: { listed: true, active: false } });
+		expect(notes[0]!.join("\n")).toContain("su - runner-nps");
+		expect(notes[0]!.join("\n")).not.toContain("usermod");
+		expect(preflight({ ...fine, dockerGroup: { listed: true, active: false }, docker: false })).toEqual([]);
+		expect(preflight({ ...fine, dockerGroup: { listed: false, active: false } })).toEqual([]);
+	});
+
+	test("no systemd user session that could be started: the root command, up front; with --no-service only a note", () => {
+		const notes = preflight({ ...fine, userSession: { ok: false, service: true } });
+		expect(notes[0]![0]).toContain("No systemd user session for runner-nps");
+		expect(notes[0]!.join("\n")).toContain("loginctl enable-linger runner-nps");
+		const note = preflight({ ...fine, userSession: { ok: false, service: false } });
+		expect(note).toHaveLength(1);
+		expect(note[0]).toHaveLength(1);
+		expect(note[0]![0]).toStartWith("(");
 	});
 });
