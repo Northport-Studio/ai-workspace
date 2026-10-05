@@ -15,6 +15,11 @@ Environment=RUNNER_BOX_IMAGE=yard-box:latest
 ExecStart=/usr/local/bin/bun /opt/yard-runner/apps/runner/src/cli.ts start
 Restart=always
 RestartSec=5
+# Ahead of the boxes (yard.slice) and the host's ordinary services when the machine is busy, so the link to the API,
+# file sync and RPC keep running while agents work.
+CPUWeight=200
+IOWeight=200
+Nice=-5
 
 [Install]
 WantedBy=multi-user.target

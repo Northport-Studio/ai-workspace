@@ -17,6 +17,19 @@ services:
       # Ids only: the runner container has no business editing the host's /etc/passwd.
       RUNNER_POSIX_MODE: numeric
       RUNNER_BOX_IMAGE: ${RUNNER_BOX_IMAGE:-yard-box:latest}
+      # All boxes together run in yard.slice on the host, which keeps a share of the machine free for its other
+      # services. The runner installs the unit through a one-shot helper container (the Docker socket below already
+      # gives it that power). 0: it logs the unit and the command to install it by hand instead.
+      RUNNER_MANAGE_HOST_SLICE: "1"
+      # Kept free for the host: cores and MB of memory. Unset: 15% of the machine (at least 1 core, 1 GB); 0: none.
+      # RUNNER_HOST_RESERVE_CPUS: "2"
+      # RUNNER_HOST_RESERVE_MEMORY_MB: "4096"
+    # Ahead of the boxes when the machine is busy, so the link to the API keeps running; the last to be ended when
+    # memory runs out. The runner is not in yard.slice: the box budget does not apply to it.
+    cpu_shares: 2048
+    blkio_config:
+      weight: 1000
+    oom_score_adj: -500
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # Same path inside and outside: box mounts are resolved by the host daemon.

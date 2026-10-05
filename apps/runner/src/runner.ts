@@ -10,6 +10,7 @@ import { BoxManager } from "./box/manager.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { HostSampler } from "./host-stats.ts";
+import { setupBoxBudget, type HostMachine } from "./box/slice.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
 import { TurnRunner } from "./agent/turn.ts";
@@ -82,6 +83,8 @@ export class Runner {
 	readonly boxes: BoxManager;
 	/** How busy this machine is, for the health card of every workspace it holds. */
 	private readonly hostSampler: HostSampler;
+	/** The host's cores and memory as Docker sees them, once the box budget is worked out. */
+	private hostMachine: HostMachine | null = null;
 	readonly accounts: PosixAccounts;
 	readonly git: Git;
 	readonly gitOps: GitOps;
@@ -125,6 +128,13 @@ export class Runner {
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 					});
 		this.boxes = new BoxManager(config, this.driver);
+		// All boxes together keep off a share of the machine for the host's own services (box/slice.ts).
+		if (config.driver === "docker")
+			this.boxes.budgetSource = async () => {
+				const found = await setupBoxBudget({ config, exec });
+				this.hostMachine = found.machine;
+				return found;
+			};
 		this.hostSampler = new HostSampler(config.homeRoot);
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
 		const bundled = stateFile(dirs.state, "bundles", { heads: {} as Record<string, string> });
@@ -1150,9 +1160,10 @@ export class Runner {
 
 	/** What this machine offers. Boxes only ask for the GPU when there is one Docker can hand over. */
 	private async capabilities() {
-		const found = await detectCapabilities(this.config);
+		const budget = await this.boxes.budget();
+		const found = await detectCapabilities(this.config, this.hostMachine);
 		this.boxes.gpuAvailable = found.gpu.length > 0;
-		return found;
+		return { ...found, boxBudget: this.config.driver === "docker" ? { cpus: budget.cpus, memoryMb: budget.memoryMb, slice: budget.slice } : null };
 	}
 
 	/** Connects to the API and serves until stopped. */

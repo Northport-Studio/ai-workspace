@@ -47,6 +47,12 @@ describe("runner config", () => {
 		expect(loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_KEEP_AWAKE: "0" }).keepAwake).toBe(false);
 	});
 
+	test("the host reserve is the default share unless set; 0 turns it off; the slice is managed unless told not to", () => {
+		expect(loadConfig({ RUNNER_DATA_DIR: tmp() })).toMatchObject({ hostReserveCpus: null, hostReserveMemoryMb: null, manageHostSlice: true });
+		expect(loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_HOST_RESERVE_CPUS: "0", RUNNER_HOST_RESERVE_MEMORY_MB: "2048", RUNNER_MANAGE_HOST_SLICE: "0" })).toMatchObject({ hostReserveCpus: 0, hostReserveMemoryMb: 2048, manageHostSlice: false });
+		expect(() => loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_HOST_RESERVE_CPUS: "lots" })).toThrow(/RUNNER_HOST_RESERVE_CPUS/);
+	});
+
 	test("in direct mode with POSIX users, commands are dropped to the workspace user before they run", () => {
 		expect(dropPrivileges(62001, 61001)).toEqual(["setpriv", "--reuid=62001", "--regid=61001", "--clear-groups", "--no-new-privs", "--"]);
 	});

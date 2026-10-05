@@ -24760,6 +24760,11 @@ export interface components {
                 driver: "docker" | "process";
                 /** @enum {string} */
                 posixMode: "host" | "numeric" | "off";
+                boxBudget?: {
+                    cpus: number | null;
+                    memoryMb: number | null;
+                    slice: boolean;
+                } | null;
             } | null;
             version: string | null;
             lastSeenAt: string | null;
@@ -26246,6 +26251,11 @@ export interface components {
                 driver: "docker" | "process";
                 /** @enum {string} */
                 posixMode: "host" | "numeric" | "off";
+                boxBudget?: {
+                    cpus: number | null;
+                    memoryMb: number | null;
+                    slice: boolean;
+                } | null;
             } | null;
             version: string | null;
             lastSeenAt: string | null;

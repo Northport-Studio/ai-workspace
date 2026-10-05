@@ -67,9 +67,22 @@ export interface RunnerConfig {
 	directListen: string | null;
 	directCert: string | null;
 	directKey: string | null;
+	/** Cores and MB of memory kept free for the host's own services, out of every box's reach. Null: the default share of the machine; 0: none kept. */
+	hostReserveCpus: number | null;
+	hostReserveMemoryMb: number | null;
+	/** Install `yard.slice` on the host (through a helper container when the runner itself runs in one). Off: the unit is logged for a person to install. */
+	manageHostSlice: boolean;
 }
 
 const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true";
+
+/** A reserve setting: unset or empty is the default, otherwise a number of at least 0. */
+function reserve(v: string | undefined, name: string): number | null {
+	if (v === undefined || v.trim() === "") return null;
+	const n = Number(v);
+	if (!Number.isFinite(n) || n < 0) throw new Error(`${name} must be a number of 0 or more, not "${v}"`);
+	return n;
+}
 
 /** Environment first, then the config persisted by `enroll`. */
 export function loadConfig(env: Record<string, string | undefined> = process.env): RunnerConfig {
@@ -102,6 +115,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,
 		directCert: env.RUNNER_DIRECT_CERT ?? persisted?.direct?.cert ?? null,
 		directKey: env.RUNNER_DIRECT_KEY ?? persisted?.direct?.key ?? null,
+		hostReserveCpus: reserve(env.RUNNER_HOST_RESERVE_CPUS, "RUNNER_HOST_RESERVE_CPUS"),
+		hostReserveMemoryMb: reserve(env.RUNNER_HOST_RESERVE_MEMORY_MB, "RUNNER_HOST_RESERVE_MEMORY_MB"),
+		manageHostSlice: env.RUNNER_MANAGE_HOST_SLICE === undefined ? true : flag(env.RUNNER_MANAGE_HOST_SLICE),
 	};
 	if (config.driver === "process" && !config.unsafeNoIsolation) {
 		throw new Error(

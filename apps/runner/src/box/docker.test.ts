@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { boxShape, buildExecArgs, buildRunArgs, toBoxPath } from "./docker.ts";
+import { BOX_LAYOUT, boxShape, buildExecArgs, buildRunArgs, toBoxPath } from "./docker.ts";
 import type { BoxSpec } from "./driver.ts";
+import { limitsFor } from "./manager.ts";
 
 const spec: BoxSpec = {
 	id: "ws-ws_1",
@@ -79,6 +80,45 @@ describe("limits and names", () => {
 		expect(boxShape({ ...spec, gpu: true })).not.toBe(boxShape(spec));
 		expect(boxShape({ ...spec, hostname: "renamed" })).not.toBe(boxShape(spec));
 		expect(buildRunArgs(spec, "yard-box:latest").join(" ")).toContain(`--label yard.shape=${boxShape(spec)}`);
+	});
+});
+
+describe("the host keeps its share", () => {
+	const valueOf = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
+
+	test("every box runs below the host: half the CPU weight, a low disk weight, first for the OOM killer", () => {
+		const args = buildRunArgs(spec, "yard-box:latest");
+		expect(valueOf(args, "--cpu-shares")).toBe("512");
+		expect(valueOf(args, "--blkio-weight")).toBe("300");
+		expect(valueOf(args, "--oom-score-adj")).toBe("500");
+		// No slice without one in the spec.
+		expect(args).not.toContain("--cgroup-parent");
+		expect(BOX_LAYOUT).toBe("5");
+	});
+
+	test("a box without limits of its own is held to the runner's budget", () => {
+		const limits = limitsFor(undefined, { cpus: 7, memoryMb: 26624, slice: true });
+		expect(limits).toEqual({ cpus: "7", memory: "26624m" });
+		const joined = buildRunArgs({ ...spec, limits, cgroupParent: "yard.slice" }, "yard-box:latest").join(" ");
+		expect(joined).toContain("--cpus 7");
+		expect(joined).toContain("--memory 26624m --memory-swap 26624m");
+		expect(joined).toContain("--cgroup-parent yard.slice");
+	});
+
+	test("a workspace's limit above the budget is clamped to it; one below is used as is", () => {
+		const budget = { cpus: 7, memoryMb: 26624, slice: false };
+		expect(limitsFor({ cpus: 16, memoryMb: 65536 }, budget)).toEqual({ cpus: "7", memory: "26624m" });
+		expect(limitsFor({ cpus: 2, memoryMb: 4096 }, budget)).toEqual({ cpus: "2", memory: "4096m" });
+		expect(limitsFor({ cpus: 2, memoryMb: null }, budget)).toEqual({ cpus: "2", memory: "26624m" });
+	});
+
+	test("with no reserve nothing is capped, as before", () => {
+		expect(limitsFor(undefined, { cpus: null, memoryMb: null, slice: false })).toEqual({});
+		expect(limitsFor({ cpus: 4, memoryMb: null })).toEqual({ cpus: "4" });
+	});
+
+	test("moving a box into the slice replaces it", () => {
+		expect(boxShape({ ...spec, cgroupParent: "yard.slice" })).not.toBe(boxShape(spec));
 	});
 });
 

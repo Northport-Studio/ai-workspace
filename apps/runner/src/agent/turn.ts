@@ -24,6 +24,17 @@ export interface TurnDeps {
 /** CLIs refresh their tokens as they start; a look every couple of seconds catches that long before the turn ends. */
 const CREDENTIALS_CHECK_MS = 2_000;
 
+/**
+ * An agent CLI runs below the people using the same box: lower CPU priority and the lowest best-effort disk
+ * priority, inherited by every build, test and search it starts, so terminals and dev servers stay responsive.
+ * Raising one's own niceness needs no capability. The box image has both tools; directly on a machine (process
+ * driver) each is used only where it exists.
+ */
+export function agentArgv(driver: Pick<BoxDriver, "name">, argv: string[]): string[] {
+	const has = (tool: string) => driver.name === "docker" || !!Bun.which(tool);
+	return [...(has("nice") ? ["nice", "-n", "10"] : []), ...(has("ionice") ? ["ionice", "-c", "2", "-n", "7"] : []), ...argv];
+}
+
 /** Exit 137 is SIGKILL: nearly always the box hitting its memory limit, or the box being stopped under the agent. */
 const KILLED_MESSAGE = "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit.";
 
@@ -155,7 +166,7 @@ export class TurnRunner {
 					env.GIT_COMMITTER_NAME = params.author.name;
 					env.GIT_COMMITTER_EMAIL = params.author.email;
 				}
-				const handle = this.deps.driver.exec(spec, adapter.argv(request), { cwd: this.deps.driver.boxPath(spec, cwd), env, stdin: params.prompt });
+				const handle = this.deps.driver.exec(spec, agentArgv(this.deps.driver, adapter.argv(request)), { cwd: this.deps.driver.boxPath(spec, cwd), env, stdin: params.prompt });
 				kill = () => {
 					handle.kill(15);
 					// A CLI that ignores SIGTERM does not get to keep running.
