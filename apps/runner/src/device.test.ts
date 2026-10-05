@@ -6,7 +6,7 @@ import { machineIdHash, parseIoreg, parseRegQuery } from "./device.ts";
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "__fixtures__", "device", name), "utf8");
 
 describe("machine ids", () => {
-	// Written from Apple's and Microsoft's documented output, not captured: see docs/todo.md → Needs a manual check (135).
+	// Written from Apple's and Microsoft's documented output, not captured: see docs/roadmap.md → Needs a manual check (135).
 	test("macOS IOPlatformUUID and Windows MachineGuid are read from their tools' output", () => {
 		expect(parseIoreg(fixture("ioreg.txt"))).toBe("4D7C5A9E-2B1F-5C3A-9E8D-7F6A5B4C3D2E");
 		expect(parseRegQuery(fixture("reg-query.txt"))).toBe("8f3c2a1b-6d4e-4f5a-9b8c-7e6d5c4b3a29");

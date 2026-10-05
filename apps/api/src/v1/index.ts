@@ -1,6 +1,9 @@
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { registerAdminRoutes } from "./admin.ts";
+import { registerAppConfigRoutes } from "./app-config.ts";
+import { registerAppEnvRoutes } from "./app-env.ts";
+import { registerAppRoutes } from "./apps.ts";
 import { registerAgentAccountRoutes } from "./agent-accounts.ts";
 import { registerBucketRoutes } from "./buckets.ts";
 import { registerCommentRoutes } from "./comments.ts";
@@ -26,6 +29,7 @@ import { registerOrgRoutes } from "./orgs.ts";
 import { registerRunnerReleaseRoutes } from "./runner-releases.ts";
 import { registerRunnerRoutes } from "./runners.ts";
 import { registerScreenRoutes } from "./screens.ts";
+import { registerSheetRoutes } from "./sheets.ts";
 import { registerStorageRoutes } from "./storage.ts";
 import { registerTestSupportRoutes } from "./test-support.ts";
 import { registerWorkspaceContentRoutes } from "./workspace-content.ts";
@@ -47,6 +51,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerBucketRoutes(v1, deps);
 	registerWorkspaceRoutes(v1, deps);
 	registerWorkspaceContentRoutes(v1, deps);
+	registerSheetRoutes(v1, deps);
 	registerGithubRoutes(v1, deps);
 	registerGithubSigninRoutes(v1, deps);
 	registerRepoRoutes(v1, deps);
@@ -54,6 +59,10 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerAgentAccountRoutes(v1, deps);
 	registerChatRoutes(v1, deps);
 	registerContainerRoutes(v1, deps);
+	// Static segments (`env`, `settings`, `config`) before the `{repo}/{name}` routes they would otherwise look like.
+	registerAppEnvRoutes(v1, deps);
+	registerAppConfigRoutes(v1, deps);
+	registerAppRoutes(v1, deps);
 	registerConflictRoutes(v1, deps);
 	registerCommentRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);

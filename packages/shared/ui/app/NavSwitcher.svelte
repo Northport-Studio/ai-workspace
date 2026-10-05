@@ -6,6 +6,8 @@
 		href?: string;
 		/** A status dot before the name: the workspace's runner is online (green) or not (red). Omit for none. */
 		online?: boolean;
+		/** A small picture before the name (a workspace's logo); the status dot then sits on its corner. */
+		logo?: string | null;
 		/** An agent is at work there: a small marker after the name. */
 		working?: boolean;
 		/** A few words after the name: "setting up", "archived". */
@@ -51,11 +53,13 @@
 		loading?: boolean;
 		/** Said when the list is empty. */
 		empty?: string;
+		/** A picture before the label on the button (the open workspace's logo). */
+		logo?: string | null;
 		/** Extra classes for the button: the widths it may take in the header. */
 		class?: string;
 	}
 
-	let { label, title, items, currentId, actions = [], open, ontoggle, onselect, onaction, tone = "strong", tiles = false, searchAbove = 8, loading = false, empty = "Nothing here yet.", class: klass = "" }: Props = $props();
+	let { label, title, items, currentId, actions = [], open, ontoggle, onselect, onaction, tone = "strong", tiles = false, searchAbove = 8, loading = false, empty = "Nothing here yet.", logo = null, class: klass = "" }: Props = $props();
 
 	let trigger = $state<HTMLButtonElement>();
 	let panel = $state<HTMLDivElement>();
@@ -173,6 +177,7 @@
 		klass,
 	)}
 >
+	{#if logo}<Avatar name={label} src={logo} square size={18} class="mr-[2px]" />{/if}
 	<span class="min-w-0 truncate">{label}</span>
 	<Icon name="chevron-down" size={11} class={cx("flex-none transition-transform duration-100", tone === "strong" ? "text-fg-4" : "text-fg-5", open && "rotate-180")} />
 </button>
@@ -220,6 +225,11 @@
 				>
 					{#if tiles}
 						<Avatar name={item.name} seed={item.id} accent square letters={1} size={20} class={cx("!text-[10px]", tile(item.id))} />
+					{:else if item.logo}
+						<span class="relative flex-none">
+							<Avatar name={item.name} seed={item.id} src={item.logo} square size={18} />
+							{#if item.online !== undefined}<span class="absolute -bottom-[2px] -right-[2px] grid place-items-center rounded-full bg-surface-3 p-[1px]"><StatusDot tone={item.online ? "green" : "red"} size={5} label={item.online ? "runner online" : "runner offline"} /></span>{/if}
+						</span>
 					{:else if item.online !== undefined}
 						<span class="grid w-[10px] flex-none place-items-center"><StatusDot tone={item.online ? "green" : "red"} size={6} label={item.online ? "runner online" : "runner offline"} /></span>
 					{/if}

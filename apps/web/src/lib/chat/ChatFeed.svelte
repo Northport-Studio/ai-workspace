@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
-	import { Banner, Button, ChatActivity, ChatMessage, FilePeek, QuestionsCard, Spinner } from "@yard/shared/ui";
+	import { Badge, Banner, Button, ChatActivity, ChatMessage, FilePeek, QuestionsCard, Spinner } from "@yard/shared/ui";
+	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 	import { activitySummary, clockTime, fileName, gitTone } from "./feed.ts";
@@ -24,6 +25,10 @@
 		onfileopen?: () => void;
 		/** Shows a short preview of a file link while the pointer rests on it. */
 		peek?: FilePeeks;
+		/** Links to the workspace's repositories on GitHub: chips, and a card while the pointer rests on one. */
+		github?: GithubLinks;
+		/** Where this chat is, for where a linked file opens. */
+		githubPlace?: LinkPlace;
 		/** The cards under an agent message that offers something (`actions`): suggest it, connect what is missing. */
 		actions?: Snippet<[ChatMessageDto]>;
 		/** The person may start a turn that waits in the runner's queue right away, over the runner's limit. */
@@ -34,7 +39,10 @@
 		notice?: Snippet;
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, actions, notice, canStartNow = false, limitHref = null }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null }: Props = $props();
+
+	const githubPill = $derived(github && githubPlace ? (url: string, text: string | null) => github.pill(url, text, githubPlace) : undefined);
+	const referencePill = $derived(github && githubPlace ? (source: string) => github.referencePill(source, githubPlace) : undefined);
 
 	/** How close to the end still counts as "at the bottom". */
 	const NEAR = 40;
@@ -49,6 +57,15 @@
 	let pinned = true;
 
 	const live = $derived(chat.live);
+	/** The last agent reply: a failed one offers Retry (to the chat's owner). */
+	const lastAgentId = $derived(chat.messages.findLast((m) => m.role === "agent")?.id ?? null);
+	const canRetry = $derived(chat.mine && chat.status === "error" && !live);
+	/** "CPU 94%, memory 61%": what the runner was at when it held the turn. */
+	const loadText = $derived.by(() => {
+		const load = live?.load;
+		if (!load) return "";
+		return [load.cpuPercent !== null ? `CPU ${Math.round(load.cpuPercent)}%` : null, load.memPercent !== null ? `memory ${Math.round(load.memPercent)}%` : null].filter(Boolean).join(", ");
+	});
 	const asking = $derived(chat.openQuestions);
 	/** Changes whenever there is something new at the end. */
 	const tail = $derived(`${chat.messages[chat.messages.length - 1]?.id ?? ""}:${live ? `${live.text.length}:${live.activity.length}` : ""}`);
@@ -140,10 +157,21 @@
 		});
 
 	const fileLink = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-file-link]") : null);
+	/** A GitHub chip that is not a file the app opens (those show the file card): a pull request, an issue, a commit. */
+	const githubLink = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-gh-link]:not([data-file-link])") : null);
 
 	function clicked(event: MouseEvent) {
 		peek?.hide();
-		if (fileLink(event)) onfileopen?.();
+		github?.hide();
+		const link = fileLink(event);
+		// ⌘/Ctrl-click on a file chip opens it on GitHub instead of in the app.
+		const remote = link?.dataset.ghLink;
+		if (remote && (event.metaKey || event.ctrlKey)) {
+			event.preventDefault();
+			window.open(remote, "_blank", "noopener,noreferrer");
+			return;
+		}
+		if (link) onfileopen?.();
 	}
 
 	/** Only a mouse or a pen rests on a link; a tap opens it. */
@@ -151,25 +179,37 @@
 		if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
 		const link = fileLink(event);
 		if (link) peek?.hover(link);
+		const remote = githubLink(event);
+		if (remote) github?.hover(remote);
 	}
 
 	function out(event: PointerEvent) {
 		const link = fileLink(event);
 		if (link && !link.contains(event.relatedTarget as Node | null)) peek?.leave();
+		const remote = githubLink(event);
+		if (remote && !remote.contains(event.relatedTarget as Node | null)) github?.leave();
 	}
 
 	function focused(event: FocusEvent) {
 		const link = fileLink(event);
 		if (link?.matches(":focus-visible")) peek?.focus(link);
+		const remote = githubLink(event);
+		if (remote?.matches(":focus-visible")) github?.focus(remote);
 	}
 </script>
 
-<svelte:window onkeydown={(event) => event.key === "Escape" && peek?.anchor && peek.hide()} />
+<svelte:window
+	onkeydown={(event) => {
+		if (event.key !== "Escape") return;
+		if (peek?.anchor) peek.hide();
+		if (github?.anchor) github.hide();
+	}}
+/>
 
 <div class="relative flex min-h-0 flex-1 flex-col">
 	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-auto [overflow-anchor:none]" data-chat-feed>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the links inside are what is pressed; this only hears about it) -->
-		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" onclick={clicked} onpointerover={over} onpointerout={out} onfocusin={focused} onfocusout={() => peek?.hide()}>
+		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" onclick={clicked} onpointerover={over} onpointerout={out} onfocusin={focused} onfocusout={() => (peek?.hide(), github?.hide())}>
 			{#if chat.hasMore}
 				<button
 					type="button"
@@ -205,19 +245,22 @@
 						<ChatMessage role="log" time={clockTime(message.createdAt)} text="attached: {message.attachments.map(fileName).join(', ')}" />
 					{/if}
 				{:else if message.role === "system"}
-					<div data-chat-message="system" data-chat-git={message.git?.kind}>
+					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined}>
 						<ChatMessage
 							role="log"
 							time={clockTime(message.createdAt)}
 							text={message.text}
-							tone={message.git ? gitTone(message.git.kind) : "muted"}
+							tone={message.git ? gitTone(message.git.kind) : message.load?.state === "queued" || message.usage?.held ? "accent" : "muted"}
 							href={message.git?.url}
 							linkLabel={message.git?.number ? `#${message.git.number}` : undefined}
 						/>
+						{#if message.usage?.held && chat.mine}
+							<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.resuming} title="Usage is available again: put the waiting messages back in the queue" data-chat-resume onclick={() => void chat.resumeUsage()}>{chat.resuming ? "Resuming…" : "Resume"}</button>
+						{/if}
 					</div>
 				{:else}
 					{#if stripChatActions(stripChatQuestions(message.text))}
-						<div data-chat-message="agent"><AgentReply text={message.text} {fileHref} {fileSrc} /></div>
+						<div data-chat-message="agent"><AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
 					{/if}
 					{#if message.activity.length > 0}
 						<div data-chat-activity>
@@ -236,7 +279,8 @@
 								{message.error.auth ? "The agent account needs signing in again." : "The agent stopped with an error."}
 								<span class="mt-[2px] block break-words font-mono text-[11px] opacity-80">{message.error.message}</span>
 								{#snippet action()}
-									{#if message.error?.auth}<Button size="xs" variant="outline" href="/account#agents">Sign in again</Button>{/if}
+									{#if message.error?.auth}<Button size="xs" variant="outline" href="/account#agents">Sign in again</Button>
+									{:else if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="xs" variant="outline" loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>{/if}
 								{/snippet}
 							</Banner>
 						</div>
@@ -246,9 +290,11 @@
 							<QuestionsCard
 								questions={message.questions}
 								answers={chat.answers}
+								note={chat.note}
 								answered={chat.answeredFor === message.id && !chat.answering}
 								busy={chat.answering}
 								onanswer={(id, value) => chat.setAnswer(id, value)}
+								onnote={(value) => chat.setNote(value)}
 								onsubmit={onanswer}
 							/>
 						</div>
@@ -259,18 +305,30 @@
 			{#if live}
 				<div class="flex flex-col gap-[11px]" data-chat-live>
 					{#if live.queuedPosition !== null}
-						<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-waiting>
-							<ChatMessage role="log" tone="accent" text="Queued · position {live.queuedPosition} on the runner" />
-							{#if canStartNow}
+						<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-waiting={live.queuedReason ?? "concurrency"}>
+							{#if live.queuedReason === "load"}<Badge size="xs" tone="amber">Runner busy</Badge>{/if}
+							<ChatMessage role="log" tone="accent" text="Queued · position {live.queuedPosition} on the runner{live.queuedReason === 'load' && loadText ? ` · ${loadText}` : ''}" />
+							{#if canStartNow && !(chat.confirmingStart && live.queuedReason === "load")}
 								<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the runner is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
 							{/if}
 							{#if limitHref}
-								<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this runner runs at once" data-chat-limit>Change limit</a>
+								<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this runner runs at once, and when they wait for its load" data-chat-limit>Change limit</a>
 							{/if}
 						</div>
+						{#if canStartNow && chat.confirmingStart && live.queuedReason === "load"}
+							<div data-chat-start-warning>
+								<Banner tone="amber">
+									The runner is overloaded{loadText ? ` (${loadText})` : ""}. Starting now may slow down other workspaces. Start anyway?
+									{#snippet action()}
+										<Button size="xs" variant="ghost" onclick={() => (chat.confirmingStart = false)}>Keep waiting</Button>
+										<span data-chat-start-confirm><Button size="xs" variant="outline" loading={chat.startingNow} onclick={() => void chat.startNow(true)}>Start anyway</Button></span>
+									{/snippet}
+								</Banner>
+							</div>
+						{/if}
 					{/if}
 					{#if live.text}
-						<div data-chat-streaming><AgentReply text={live.text} streaming {fileHref} {fileSrc} /></div>
+						<div data-chat-streaming><AgentReply text={live.text} streaming {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
 					{/if}
 					{#if live.todos.length > 0}
 						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 font-mono text-[11px]" aria-label="The agent's plan">
@@ -310,4 +368,5 @@
 	{#if peek?.anchor && peek.view}
 		<FilePeek anchor={peek.anchor} {...peek.view} onenter={() => peek.keep()} onleave={() => peek.leave()} />
 	{/if}
+
 </div>

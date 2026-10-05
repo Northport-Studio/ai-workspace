@@ -51,11 +51,13 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	const { links, githubUsers, repos, env } = deps;
 
 	// Every handler: workspace access first, then the runner must be online.
-	async function open(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need) {
+	async function open(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need, readOnlyOk = false) {
 		const scope = await requireWorkspace(c, ws, need);
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		// Reference clones are read-only for everyone: changes are made in a container's worktree.
 		if (need !== "view" && query.scope === "repo") throw new RequestError(403, "read_only", "Reference clones are read-only. Make changes in a project.");
+		// A repository marked read-only in the workspace: not even a worktree made before it was marked is changed.
+		if (need !== "view" && !readOnlyOk && query.scope === "worktree" && query.repo) await repos.refuseReadOnly(scope.workspace.id, { slug: query.repo });
 		return { scope, runnerId, root: rootOf(scope.workspace.id, query) };
 	}
 
@@ -190,9 +192,9 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	}
 
 	/** A worktree, the repo it belongs to, and the caller's GitHub identity: what push and PR actions need. */
-	async function worktree(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need) {
+	async function worktree(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need, readOnlyOk = false) {
 		if (query.scope !== "worktree") throw new RequestError(400, "invalid_request", "This action applies to a project worktree.");
-		const opened = await open(c, ws, query, need);
+		const opened = await open(c, ws, query, need, readOnlyOk);
 		const repoRow = await repos.mounted(opened.scope.workspace.id, query.repo!);
 		return { ...opened, repoRow };
 	}
@@ -216,15 +218,16 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	};
 
 	/** The worktree with its base, for the actions that move it. */
-	async function movable(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need) {
-		const opened = await worktree(c, ws, query, need);
+	async function movable(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need, readOnlyOk = false) {
+		const opened = await worktree(c, ws, query, need, readOnlyOk);
 		const base = await baseOf(opened.scope.workspace.id, query);
 		if (!base) throw new RequestError(404, "worktree_not_found", "This project has no such worktree.");
 		return { ...opened, base, auth: await readAuth(opened.scope.auth.user.id, opened.scope.workspace.orgId, opened.repoRow.fullName) };
 	}
 
 	v1.openapi(fetchRoute, async (c) => {
-		const { runnerId, root, base, auth } = await movable(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
+		// Fetching only refreshes `origin/*`: allowed for a read-only repository too.
+		const { runnerId, root, base, auth } = await movable(c, c.req.valid("param").ws, c.req.valid("query"), "edit", true);
 		await links.call(runnerId, "git.fetch", { root, ...auth }, { timeoutMs: 10 * 60_000 });
 		return c.json({ ...(await links.call(runnerId, "git.status", { root, base })), base }, 200);
 	});

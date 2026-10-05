@@ -76,6 +76,18 @@ export function selectE2E({ changed, e2e, rules, imports = new Map() }: SelectIn
 	return { files: all ? [...e2e].sort() : [...reasons.keys()].sort(), all, reasons, everything, unmapped, skipped };
 }
 
+/**
+ * The short run for one work step (`e2e:changed --quick`): when shared infrastructure or an unmapped file
+ * would run everything, run only the journeys the changed files map to directly, plus the smoke journey.
+ * The full selection is left to the pull request's checks.
+ */
+export function quickFiles(selection: Selection, e2e: string[], smoke = "smoke"): string[] {
+	if (!selection.all) return selection.files;
+	const files = new Set(selection.reasons.keys());
+	if (e2e.includes(smoke)) files.add(smoke);
+	return [...files].sort();
+}
+
 /** Rule targets that name no e2e file (a renamed or deleted test). */
 export function unknownTargets(rules: readonly Rule[], e2e: string[]): string[] {
 	const known = new Set(e2e);

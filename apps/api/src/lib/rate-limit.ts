@@ -53,7 +53,8 @@ export const LIMITS = {
 	/** Per person. Generous for real use; they stop a script (or a stolen session) from burning a runner or an agent account. */
 	agentLogin: { max: 12, windowMs: 60 * 60_000 },
 	chatSend: { max: 120, windowMs: 10 * 60_000 },
-	containerCreate: { max: 40, windowMs: 60 * 60_000 },
+	/** Hundreds of projects may be started at once: they wait in the runner's queue (its load gate) rather than load it. */
+	containerCreate: { max: 250, windowMs: 60 * 60_000 },
 	screenshot: { max: 120, windowMs: 60 * 60_000 },
 	linkPreview: { max: 120, windowMs: 10 * 60_000 },
 	/** Each connect checks the key with the service. */

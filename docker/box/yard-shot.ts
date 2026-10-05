@@ -61,6 +61,24 @@ if (mode === "url") {
 	const browser = await chromium.launch({ headless: true, executablePath, args: ["--disable-dev-shm-usage", "--no-sandbox"] }).catch((err: Error) => fail(`could not start the browser: ${err.message.split("\n")[0]}`));
 	try {
 		const page = await browser.newPage({ viewport: { width: w!, height: h! } });
+		// A `team` app of this project needs a Yard sign-in: in a Yard box, `yard app ticket` gives a short-lived one,
+		// sent to that app's host only. Anything else (a public app, a page that is not an app) loads as it is.
+		if (process.env.YARD_BOX_SESSION) {
+			const asked = Bun.spawnSync(["yard", "app", "ticket", url, "--json"], { stdout: "pipe", stderr: "ignore" });
+			let ticket: string | null = null;
+			try {
+				const answer = JSON.parse(new TextDecoder().decode(asked.stdout));
+				ticket = answer.ok ? answer.data.ticket : null;
+			} catch {}
+			if (ticket) {
+				const host = new URL(url).host;
+				await page.route("**/*", (route) => {
+					const req = route.request();
+					if (new URL(req.url()).host !== host) return route.continue();
+					return route.continue({ headers: { ...req.headers(), "x-yard-ticket": ticket } });
+				});
+			}
+		}
 		const consoleErrors: string[] = [];
 		page.on("console", (msg) => {
 			if (msg.type() === "error") consoleErrors.push(msg.text());

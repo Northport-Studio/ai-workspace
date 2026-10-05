@@ -16,6 +16,8 @@ const PersistedConfig = z.object({
 	boxImage: z.string().optional(),
 	/** Chosen at install. `direct` was confirmed by a person who read that it is not containerized. */
 	mode: RunnerMode.optional(),
+	/** The setup's answer to "run as a background service", so `yard runner up` run again does not ask it again. */
+	service: z.boolean().optional(),
 	/**
 	 * sha256 of tokens this runner was given a replacement for over the link. A runner configured with RUNNER_TOKEN
 	 * (a compose file) still has the old token in its environment after a rotation: when that token is one of these,

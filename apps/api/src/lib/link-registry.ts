@@ -125,7 +125,12 @@ export class LinkRegistry {
 		return this.connections.get(runnerId)?.capabilities ?? null;
 	}
 
-	onStatus(listener: (runnerId: string, online: boolean) => void | Promise<void>): void {
+	/** The version of the runner connected to this process, or null when it is not. */
+	version(runnerId: string): string | null {
+		return this.connections.get(runnerId)?.version ?? null;
+	}
+
+	onStatus(listener:(runnerId: string, online: boolean) => void | Promise<void>): void {
 		this.statusListeners.push(listener);
 	}
 

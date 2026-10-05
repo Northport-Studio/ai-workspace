@@ -1,5 +1,7 @@
 import type { Component } from "svelte";
 import App from "./sections/App.svelte";
+import Apps from "./sections/Apps.svelte";
+import { covers as appsCovers } from "./sections/apps.covers.ts";
 import { covers as appCovers } from "./sections/app.covers.ts";
 import Canvas from "./sections/Canvas.svelte";
 import { covers as canvasCovers } from "./sections/canvas.covers.ts";
@@ -36,4 +38,5 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "files", title: "Files", blurb: "The file tree of the sidebar and the Files views, with what a row can do.", component: Files, covers: filesCovers },
 	{ id: "conflicts", title: "Conflicts", blurb: "Two changes to one file that could not be merged: the list, a clash shown against where both started, and pictures side by side.", component: Conflicts, covers: conflictsCovers },
 	{ id: "settings", title: "Settings", blurb: "The workspace settings dialog: its tab rail, live usage (tiles, meters, sparklines, the storage bar), limits, the process table and project rows.", component: Settings, covers: settingsCovers },
+	{ id: "apps", title: "Apps", blurb: "A project's apps on a hoster: a row per app, its logs, the data browser and env values.", component: Apps, covers: appsCovers },
 ];

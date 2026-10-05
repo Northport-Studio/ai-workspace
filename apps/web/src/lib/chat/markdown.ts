@@ -9,8 +9,10 @@
  * `fileHref`, which says where a name leads or null when it is not a file.
  * This module only asks; it knows nothing about which files exist.
  */
-import MarkdownIt from "markdown-it";
+import MarkdownIt, { type StateCore, type StateInline } from "markdown-it";
 import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
+import { readReference } from "@yard/shared/doc";
+import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
 import { escapeHtml, highlightLines, languageFor } from "#lib/code/highlight.ts";
 import { previewKind } from "#lib/files/preview-kind.ts";
 
@@ -54,6 +56,13 @@ export interface RenderOptions {
 	 * workspace.
 	 */
 	workspaceUrl?: (path: string) => string | null;
+	/**
+	 * The chip for a link to GitHub, given its address and its text, or null when the address is not one of the
+	 * workspace's repositories (it stays a plain link). See `lib/github/links.svelte.ts`.
+	 */
+	githubPill?: (url: string, text: string | null) => GithubPillProps | null;
+	/** The chip for a `[[code:…]]` or `[[repo:…]]` reference at the start of `source`, or its label when there is no chip. */
+	referencePill?: (source: string) => { pill: GithubPillProps | null; text: string; length: number } | null;
 }
 
 /** Marks a link that opens a file in the app. */
@@ -155,9 +164,60 @@ md.renderer.rules.image = (tokens, idx, _options, env) => {
 	return file ? `<a href="${escapeHtml(file)}" ${FILE_LINK} class="chat-media">${img}</a>` : `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" data-workspace-file class="chat-media">${img}</a>`;
 };
 
+md.renderer.rules.gh_pill = (tokens, idx) => githubPillHtml(tokens[idx]!.meta as GithubPillProps);
+
+/** Links to the workspace's repositories on GitHub become chips: the whole link, its text included, is one token. */
+function githubLinks(state: StateCore): void {
+	const pill = (state.env as RenderOptions | undefined)?.githubPill;
+	if (!pill) return;
+	for (const block of state.tokens) {
+		const kids = block.type === "inline" ? block.children : null;
+		if (!kids) continue;
+		for (let i = 0; i < kids.length; i++) {
+			if (kids[i]!.type !== "link_open") continue;
+			const close = kids.findIndex((token, at) => at > i && token.type === "link_close");
+			if (close < 0) continue;
+			const inner = kids.slice(i + 1, close);
+			// A link around a picture or code keeps its own rendering.
+			if (inner.some((token) => token.type !== "text")) continue;
+			const props = pill(kids[i]!.attrGet("href") ?? "", inner.map((token) => token.content).join("") || null);
+			if (!props) continue;
+			const token = new state.Token("gh_pill", "", 0);
+			token.meta = props;
+			kids.splice(i, close - i + 1, token);
+		}
+	}
+}
+
+/**
+ * `[[code:…]]` and `[[repo:…]]`, written before repository files were linked on GitHub: a chip when the caller can
+ * tell which repository it is, else its label. The other kinds read as their label too: never as a broken link.
+ */
+function references(state: StateInline, silent: boolean): boolean {
+	if (state.src.charCodeAt(state.pos) !== 0x5b || state.src.charCodeAt(state.pos + 1) !== 0x5b) return false;
+	const source = state.src.slice(state.pos, state.posMax);
+	const resolved = (state.env as RenderOptions | undefined)?.referencePill?.(source) ?? null;
+	const found = resolved ?? (() => {
+		const read = readReference(source);
+		return read ? { pill: null, text: read.ref.title || read.ref.target, length: read.length } : null;
+	})();
+	if (!found) return false;
+	if (!silent) {
+		if (found.pill) state.push("gh_pill", "", 0).meta = found.pill;
+		else state.push("text", "", 0).content = found.text;
+	}
+	state.pos += found.length;
+	return true;
+}
+
+md.core.ruler.push("github_links", githubLinks);
+md.inline.ruler.before("link", "yard_reference", references);
+
 /** The same rules with images read: only used when the caller says where images load from. */
 const withImages = new MarkdownIt({ html: false, linkify: true, breaks: false });
 withImages.renderer.rules = md.renderer.rules;
+withImages.core.ruler.push("github_links", githubLinks);
+withImages.inline.ruler.before("link", "yard_reference", references);
 
 /** The reply without the fences the chat draws as a form or as cards. */
 const prose = (text: string) => stripChatActions(stripChatQuestions(text));

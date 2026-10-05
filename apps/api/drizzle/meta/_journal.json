@@ -176,6 +176,48 @@
       "when": 1791122337990,
       "tag": "0024_great_the_twelve",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1791131908383,
+      "tag": "0025_illegal_ma_gnuci",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1791143907050,
+      "tag": "0026_magical_johnny_blaze",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1791152673581,
+      "tag": "0027_purple_smasher",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1791157733531,
+      "tag": "0028_nasty_the_captain",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1791169347045,
+      "tag": "0029_giant_dagger",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1791194361758,
+      "tag": "0030_salty_titania",
+      "breakpoints": true
     }
   ]
 }
