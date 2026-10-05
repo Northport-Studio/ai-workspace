@@ -1,9 +1,11 @@
 import type { components } from "@yard/shared/client";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { ContainerInfo } from "#lib/canvas/host.ts";
+import { stepText } from "#lib/container/working-steps.ts";
 import { errorText } from "./nav.ts";
 
 export { doneBar, prStage, type DoneAction, type DoneBar } from "#lib/container/done-bar.ts";
+export { workingSteps, type WorkingSteps } from "#lib/container/working-steps.ts";
 
 export type ContainerDto = components["schemas"]["Container"];
 export type ContainerRepoDto = components["schemas"]["ContainerRepo"];
@@ -27,13 +29,10 @@ export const STAGE_OF: Record<ContainerDto["status"], number> = { creating: 0, d
 const REFETCH_MS = 350;
 const CHAT_LOG_MS = 600;
 
-type PlanStep = ContainerDto["plan"][number];
-/** A step's words. The agent's task list calls them `content`; the API has also sent them as `text`. */
-const stepText = (step: PlanStep): string => ((step as { text?: string }).text ?? (step as { content?: string }).content ?? "").trim();
 
 /**
  * What the agent is doing right now, as one line: the step it is on, else the task of its plan it works at,
- * else nothing. The spec page, the toolbar, the sidebar row and the canvas block all show this line.
+ * else nothing. The spec page, the toolbar and the canvas block show this line; the sidebar row lists `workingSteps()`.
  */
 export function activityLine(container: ContainerDto): string | null {
 	if (container.agentState !== "running") return null;

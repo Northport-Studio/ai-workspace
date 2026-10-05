@@ -4,7 +4,7 @@
 	 * and, folded away under them, the projects that were closed (each can be reopened, or deleted for good).
 	 */
 	import { Menu, MenuDivider, MenuItem, ResizeHandle, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
-	import { activityLine, containerProgress, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { containerProgress, workingSteps, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import FilesPanel from "#lib/files/FilesPanel.svelte";
 	import { filesPanel } from "#lib/files/panel.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
@@ -138,6 +138,7 @@
 				<div class={BODY}>
 					{#each containers as container (container.id)}
 						{@const progress = containerProgress(container)}
+						{@const working = workingSteps(container)}
 						{@const starts = canEdit ? startLabel(container) : null}
 						{@const busy = !!projects?.isBusy(container.id)}
 						<div class="flex flex-none flex-col" data-container-row={container.slug} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source}>
@@ -151,7 +152,9 @@
 								deletions={container.deletions}
 								active={session.view === container.slug}
 								{progress}
-								caption={activityLine(container) ?? progress?.current ?? (container.status === "creating" && container.agentState === "running" ? (container.flow === "direct" ? "setting up" : "writing spec.md") : undefined)}
+								caption={working.caption ?? undefined}
+								steps={working.steps}
+								live={working.live}
 								{busy}
 								dropId={container.id}
 								onselect={() => session.openContainer(container.id, container.slug)}
