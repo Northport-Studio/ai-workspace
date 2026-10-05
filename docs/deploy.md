@@ -209,10 +209,19 @@ workspace over and has the runner sync. A failure leaves it where it was;
 the old copy is kept. A bucket that workspaces still use cannot be removed.
 
 A move between two runners that are both online never needs the bucket; the
-files go straight across, relayed by the API. If either runner's link drops
-during the copy, the move waits up to fifteen minutes for both to be back and
-copies again from the start (three tries at most); until it finishes the
-workspace stays on its old runner. When the old runner of an offline move comes back,
+files go straight across, relayed by the API. First the workspace is frozen:
+agents at work pause (each carries on where it left off on the new runner, and
+messages sent meanwhile wait), the old runner stops the workspace's boxes and
+shells, and refuses every change to its files. The new runner unpacks into an
+empty home, then both runners list what they hold (every file with its sha256,
+symlinks, directories, and each project's worktrees) and the workspace switches
+over only when the two lists match; otherwise the move fails and names what
+differs. Chats, projects and their settings live in the API's database and
+need no copying. If either runner's link drops during the copy, the move waits
+up to fifteen minutes for both to be back and copies again from the start
+(three tries at most); until it finishes the workspace stays on its old runner,
+which is thawed again if the move fails. Freezing and checking need runner
+0.13.0 on both ends; with an older one the move copies without them. When the old runner of an offline move comes back,
 the API tells it to let go of its stale copy (kept in that runner's
 `archive/` for `RUNNER_ARCHIVE_DAYS`).
 

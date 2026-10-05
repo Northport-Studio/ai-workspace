@@ -47,9 +47,38 @@ import { SyncEngine } from "./sync/engine.ts";
 import { sweepDirectory } from "./trash.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
-import { exportWorkspace, importWorkspace } from "./workspace/transfer.ts";
+import { exportWorkspace, importWorkspace, manifestOf } from "./workspace/transfer.ts";
 
 /** How long an agent turn whose link dropped keeps working for the API to attach again. */
+/** What may still be called for a workspace frozen for a move: reading it, copying it out, and letting it go. */
+const WHILE_FROZEN = new Set([
+	"workspace.status",
+	"workspace.list",
+	"workspace.freeze",
+	"workspace.manifest",
+	"workspace.export",
+	"workspace.archive",
+	"workspace.remove",
+	"workspace.usage",
+	"fs.list",
+	"fs.stat",
+	"fs.read",
+	"fs.grep",
+	"git.status",
+	"git.log",
+	"git.files",
+	"git.diff",
+	"history.status",
+	"conflict.list",
+	"conflict.read",
+	"conflict.blob",
+	"box.status",
+	"container.status",
+	"container.worktrees",
+	"container.pathsExist",
+	"repo.branches",
+]);
+
 const TURN_DETACHED_GRACE_MS = 5 * 60_000;
 /** Events a detached turn keeps for the next stream; past it, streamed text goes first (each finished block repeats it). */
 const TURN_MISSED_MAX = 2_000;
@@ -335,6 +364,18 @@ export class Runner {
 	/** Workspaces being archived or removed right now: their homes are going away on purpose. */
 	private readonly leaving = new Set<string>();
 
+	/** Workspaces frozen for a move to another runner: their files must stay as they are while they are copied. */
+	private readonly frozen = new Set<string>();
+
+	/** Refuses a call that could change a frozen workspace's files or start something in it. */
+	private refuseFrozen(name: string, params: unknown): void {
+		if (!this.frozen.size || WHILE_FROZEN.has(name)) return;
+		const p = params as { workspaceId?: unknown; root?: { workspaceId?: unknown }; from?: { workspaceId?: unknown }; to?: { workspaceId?: unknown } };
+		for (const id of [p.workspaceId, p.root?.workspaceId, p.from?.workspaceId, p.to?.workspaceId]) {
+			if (typeof id === "string" && this.frozen.has(id)) throw new RpcError("workspace_frozen", "This workspace is being moved to another runner and is read-only until the move is done.");
+		}
+	}
+
 	/** Who changed a file on disk in this workspace or project, as well as can be told: its agent when a turn is running. */
 	diskActor(workspaceId: string, container: string | null): ConflictActor {
 		const busy = (this.turnsIn.get(`${workspaceId}:${container ?? ""}`) ?? 0) > 0;
@@ -409,6 +450,7 @@ export class Runner {
 
 	private registerHandlers(): void {
 		const r = this.registry;
+		r.guard = (name, params) => this.refuseFrozen(name, params);
 
 		r.method("runner.info", () => this.capabilities());
 		// Saved before answering: the API revokes the old token as soon as this returns.
@@ -766,6 +808,32 @@ export class Runner {
 				return { ok: true as const };
 			} finally {
 				this.leaving.delete(p.workspaceId);
+				this.frozen.delete(p.workspaceId);
+			}
+		});
+		r.method("workspace.freeze", async (p) => {
+			if (!p.frozen) {
+				this.frozen.delete(p.workspaceId);
+				return { ok: true as const };
+			}
+			this.account(p.workspaceId);
+			this.frozen.add(p.workspaceId);
+			// Agents and shells stop and every box goes (a server left running could still write), then the canvas
+			// in memory is written out: what is on disk now is what the move copies.
+			await this.removeBoxes(p.workspaceId);
+			await this.docs.closeWorkspace(p.workspaceId);
+			return { ok: true as const };
+		});
+		r.method("workspace.manifest", async (p) => {
+			const account = this.account(p.workspaceId);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			const release = this.boxes.hold(spec.id);
+			try {
+				return await manifestOf(this.driver, spec, account.home, p.list);
+			} catch (err) {
+				throw new RpcError("manifest_failed", err instanceof Error ? err.message : String(err));
+			} finally {
+				release();
 			}
 		});
 		r.method("workspace.remove", async (p) => {
@@ -783,6 +851,7 @@ export class Runner {
 				return { ok: true as const };
 			} finally {
 				this.leaving.delete(p.workspaceId);
+				this.frozen.delete(p.workspaceId);
 			}
 		});
 

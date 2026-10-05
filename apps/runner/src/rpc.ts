@@ -52,6 +52,8 @@ export class RpcRegistry {
 	private readonly methods = new Map<string, (params: any) => unknown>();
 	// biome-ignore lint/suspicious/noExplicitAny: as above
 	private readonly streams = new Map<string, (params: any, stream: StreamContext) => unknown>();
+	/** Runs before every method and stream with its validated params; throws to refuse the call. */
+	guard: ((name: string, params: unknown) => void) | null = null;
 
 	method<M extends RunnerMethod>(name: M, handler: MethodHandler<M>): void {
 		this.methods.set(name, handler);
@@ -71,6 +73,7 @@ export class RpcRegistry {
 		if (!def || !handler) throw new RpcError("unknown_method", `unknown method ${name}`);
 		const params = def.params.safeParse(rawParams);
 		if (!params.success) throw new RpcError("invalid_params", params.error.issues[0]?.message ?? "invalid params");
+		this.guard?.(name, params.data);
 		return handler(params.data);
 	}
 
@@ -80,6 +83,7 @@ export class RpcRegistry {
 		if (!schema || !handler) throw new RpcError("unknown_method", `unknown stream ${name}`);
 		const params = schema.safeParse(rawParams);
 		if (!params.success) throw new RpcError("invalid_params", params.error.issues[0]?.message ?? "invalid params");
+		this.guard?.(name, params.data);
 		await handler(params.data, stream);
 	}
 }

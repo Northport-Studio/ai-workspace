@@ -1106,3 +1106,55 @@ describe("sheets", () => {
 		await settled(alex, (await container(made.id)).chatId!, 30_000);
 	}, 90_000);
 });
+
+describe("moving the workspace to another runner", () => {
+	test("its agents pause and carry on over there, the old copy is frozen meanwhile, and chats and projects come along", async () => {
+		const second = await stack.startRunner(alex, orgId, "debian-runner-hel-1");
+		const projects = await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`);
+		expect(projects.containers.length).toBeGreaterThan(0);
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		await settled(alex, chat.id);
+		await say(alex, chat.id, "@@say working before the move\n@@sleep 20000\n@@say never");
+		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");
+		const before = (await chatOf(alex, chat.id)).messages.length;
+
+		// The new runner waits before it unpacks, so the old copy can be looked at while it is frozen.
+		const registry = second.test.runner.registry as unknown as { streams: Map<string, (p: unknown, stream: unknown) => unknown> };
+		const unpack = registry.streams.get("workspace.import")!;
+		let reached = false;
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		registry.streams.set("workspace.import", async (p, stream) => {
+			reached = true;
+			await held;
+			return unpack(p, stream);
+		});
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { runnerId: second.runnerId } });
+		await until(() => reached, 20_000, "the copy to start");
+		// The agent stopped: its turn is paused, not failed.
+		expect((await chatOf(alex, chat.id)).status).not.toBe("running");
+		const old = runner.test.runner.registry;
+		const root = { workspaceId: wsId, scope: "workspace" as const };
+		await expect(old.dispatch("fs.write", { root, path: "uploads/late.txt", content: "too late" })).rejects.toMatchObject({ code: "workspace_frozen" });
+		await expect(old.dispatch("fs.list", { root, path: "" })).resolves.toBeTruthy();
+		release();
+
+		await until(async () => {
+			const ws = await alex.json<{ status: string; runner: { id: string } | null; error: string | null }>(`/v1/workspaces/${wsId}`);
+			if (ws.error) throw new Error(ws.error);
+			return ws.status === "ready" && ws.runner?.id === second.runnerId;
+		}, 60_000, "the move");
+		const after = await settled(alex, chat.id, 30_000);
+		// The whole conversation is there, the pause says why, and the agent carried on on the new runner.
+		expect(after.messages.length).toBeGreaterThan(before);
+		expect(after.messages.some((m) => m.role === "user" && m.text.includes("working before the move"))).toBe(true);
+		expect(after.messages.some((m) => m.error?.message.includes("moves to another runner"))).toBe(true);
+		expect(lastAgent(after).error).toBeNull();
+		expect(after.status).toBe("idle");
+		// Every project is there, with its worktrees, on the new runner.
+		const there = second.test.runner.account(wsId).home;
+		for (const c of projects.containers) expect(existsSync(join(there, c.slug))).toBe(true);
+		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers.map((c) => c.id)).toEqual(projects.containers.map((c) => c.id));
+		await until(() => runner.test.runner.accounts.lookup(wsId) === null, 10_000, "the old runner to let go");
+	}, 120_000);
+});
