@@ -68,12 +68,22 @@ it says what to run on the machine.
 curl -fsSL https://api.useyard.app/install.sh | sh -s -- --token <token>
 ```
 
-The script installs the `yard` CLI (see [Install the yard CLI](cli.md))
-and then runs `yard runner up`, the guided setup. It goes through numbered
-steps, asks only for what is missing, and marks each step done or failed:
+Run it as the account that will run the runner, in a real login (SSH, or
+`su - <user>` with the dash). That account must be able to run `docker
+version`. See [Running as a dedicated account](#dedicated-account).
+
+The script installs the `yard` CLI (see [Install the yard CLI](cli.md)).
+When its folder is not on your `PATH` it asks whether to add it to your
+shell's profile (Enter adds it, once; `--yes` adds it without asking). When
+another, older `yard` comes first on your `PATH` it names it and how to
+remove it. Then it runs `yard runner up`, the guided setup. It goes through
+numbered steps, asks only for what is missing, and marks each step done or
+failed:
 
 ```
-Setting up a Yard runner (yard 0.12.2)
+Downloading yard 0.12.2 for linux-x64…
+Installed /usr/local/bin/yard
+Setting up a Yard runner · yard 0.12.2 (/usr/local/bin/yard) · root@server
   1. Data directory ✓ /var/lib/yard
   2. Token          ✓ checked and saved (runner rnr_…)
   3. Mode           ✓ docker: one container per workspace
@@ -81,16 +91,18 @@ Setting up a Yard runner (yard 0.12.2)
   5. Box image      ✓ yard-box:latest built
   6. Service        ✓ yard-runner installed, enabled at boot, started
   7. Online         … waiting for the runner to connect
-       runner_starting version=0.12.2 …
-                    ✓ connected to https://api.useyard.app as rnr_…
+  7. Online         ✓ connected to https://api.useyard.app as rnr_…
 Setup complete. This runner shows as online under Yard → Runners.
 ```
 
-1. **Data directory.** Where the runner keeps its settings and workspaces.
-   Press Enter for the default (`/var/lib/yard` as root on Linux, `~/.yard`
-   otherwise), or give `--data-dir`. A directory with other files in it is
-   refused. If this machine already has a runner, see
-   [Several runners on one machine](#several-runners).
+Every question says what Enter does, for example `Run as a background
+service, started at boot? (Enter for yes, n for no)`.
+
+1. **Data directory.** Where the runner keeps its settings and workspaces:
+   `/var/lib/yard` as root on Linux, `~/.yard` otherwise. It is not asked
+   for unless that cannot be used; give `--data-dir` for another one. A
+   directory with other files in it is refused. If this machine already
+   has a runner, see [Several runners on one machine](#several-runners).
 2. **Token.** Checked with Yard and saved straight away, before anything
    that can fail. A token Yard refuses fails here, in seconds. Without
    `--token` the setup asks for it (what you type is not shown).
@@ -100,22 +112,28 @@ Setup complete. This runner shows as online under Yard → Runners.
    it asks whether to install Docker Engine with Docker's own install script
    (`get.docker.com`). Press Enter to install it; the setup then enables and
    starts it and carries on. A stopped Docker is offered `systemctl enable
-   --now docker`. As an ordinary user it prints the commands to run instead
-   (`curl -fsSL https://get.docker.com | sudo sh`, then `sudo usermod -aG
-   docker $USER` and log in again). On macOS and Windows, install and start
-   Docker Desktop first.
+   --now docker`. As an ordinary user it prints the commands to run instead,
+   for your account by name, "as root" or with `sudo` when sudo works for
+   you. It tells apart a Docker that is not installed, one whose daemon is
+   not running, a `docker` that could not be started at all, an account not
+   in the `docker` group, and one added to the group after this shell
+   started (log in again: `su - <user>`, a new SSH session or `newgrp
+   docker`). Anything else is shown as Docker said it. On macOS and
+   Windows, install and start Docker Desktop first.
 5. **Box image.** Builds the workspace image (a few minutes the first time).
 6. **Service.** Installs the background service, enables it at login or
-   boot, and starts it.
-7. **Online.** Prints the service's log lines as they come and waits until
-   the runner is connected to Yard. Only then does it print `Setup
-   complete.` If the service stops (for example because the token was
-   refused) or does not connect within 90 seconds, it prints why, the last
-   log lines and what to run, and exits with an error. Ctrl-C while it
-   waits stops only the waiting: the service keeps running.
+   boot, and starts it. For an ordinary account on Linux it first turns on
+   lingering (so the service runs without a login) and finds the account's
+   systemd user session, also from a shell that came from `su`.
+7. **Online.** Waits until the runner is connected to Yard. Only then does
+   it print `Setup complete.` If the service stops (for example because the
+   token was refused) or does not connect within 90 seconds, it prints why,
+   the runner's last log lines and what to run, and exits with an error.
+   `--verbose` shows the log lines as they come. Ctrl-C while it waits stops
+   only the waiting: the service keeps running.
 
-**Carrying on.** When a step fails, the last line says what to run, which
-is usually just `yard runner up`. The token, mode and data directory are
+**Carrying on.** When a step fails, the last line starts with `Next:` and
+says what to do, which usually ends in `yard runner up`. The token, mode and data directory are
 saved, so it is not asked for again and the steps already done are quick.
 
 Script options, after `sh -s --`:
@@ -129,7 +147,7 @@ Script options, after `sh -s --`:
 | `--mode docker` or `--mode direct` | Choose the mode up front instead of being asked. |
 | `--install-docker` | Linux, as root: install Docker Engine without asking when it is missing. For unattended installs. |
 | `--no-install-docker` | Never offer to install Docker. |
-| `--yes` | Take the defaults without asking (and with `--mode direct`: skip the confirmation). |
+| `--yes` | Take the defaults without asking: add `yard`'s folder to `PATH` in your shell's profile, and with `--mode direct` skip the confirmation. |
 | `--no-service` | Run the runner in this terminal instead of installing a service. |
 | `--wait <seconds>` | How long to wait for the runner to come online (default 90). |
 | `--replace` | Another runner uses the data directory: move it to this token (see below). |
@@ -275,8 +293,8 @@ yard runner service install
 | `yard runner service restart` | Restart it, and wait until the runner is online. |
 | `yard runner service logs` | Show its log. `-f` follows it; `-n <lines>` sets how many lines (default 50). |
 
-`install`, `start` and `restart` print the runner's log lines while they
-wait, and fail with the reason when it does not come online; `--no-wait`
+`install`, `start` and `restart` wait, and fail with the reason and the
+runner's last log lines when it does not come online; `--no-wait`
 returns at once. Every command takes `--data-dir` to pick the runner (see
 [Several runners on one machine](#several-runners)).
 
@@ -288,6 +306,30 @@ As root on Linux the service is system-wide; otherwise it belongs to your
 user. On macOS the runner keeps the Mac from going to sleep while idle,
 because a sleeping Mac takes its workspaces offline. Closing the lid still
 puts it to sleep; the runner reconnects when it wakes.
+
+### Running as a dedicated account {#dedicated-account}
+
+On a Linux server a runner can run as an account of its own instead of
+root, say one per organization. As root, once:
+
+```sh
+useradd -m runner-nps                 # the account
+usermod -aG docker runner-nps         # it may use Docker
+loginctl enable-linger runner-nps     # its services run from boot, with no login
+```
+
+Then log in as that account over SSH, with `machinectl shell runner-nps@`,
+or with `su - runner-nps` (with the dash), check that `id` lists `docker`
+and `docker version` shows a server version, and run the install command
+there.
+
+A plain `su runner-nps` (without the dash) keeps root's directory and
+`PATH`. The setup works around the directory, and warns when an older
+`yard` comes first on `PATH`. A shell from `su` also has no systemd user
+session; the setup finds the account's session by itself once lingering is
+on. When it is off and the account may not turn it on, the setup says so
+before it asks for the token, and its last line is the command root runs:
+`loginctl enable-linger runner-nps`.
 
 To run the runner in a terminal instead, without a service:
 
