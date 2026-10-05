@@ -807,8 +807,18 @@ describe("the other ways a project can go", () => {
 			await actions.waitFor(T);
 			expect(await blockActionNames(actions)).toEqual(["Expand", "Ask AI"]);
 			expect(await hannah.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
-			expect(await hannah.locator("[data-canvas-layer] button[data-block-badge]").count()).toBe(0);
 			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
+			// A badge still follows the block to its projects, but its menu neither links, unlinks nor archives.
+			await hannah.keyboard.press("Escape");
+			const badged = hannah.locator("[data-canvas-layer] button[data-block-badge]").first();
+			if (await badged.count()) {
+				await badged.click();
+				const menu = hannah.getByRole("menu", { name: "Projects" });
+				await menu.waitFor(T);
+				expect(await menu.locator("[data-project-open]").count()).toBeGreaterThan(0);
+				expect(await menu.locator("[data-project-link], [data-project-unlink], [data-block-archive]").count()).toBe(0);
+				await hannah.keyboard.press("Escape");
+			}
 			// The API agrees.
 			for (const path of [`/v1/containers/${idB}/start`, `/v1/containers/${idB}/stop`]) {
 				const res = await fetch(`${e2e.apiUrl}${path}`, { method: "POST", headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.hannah, "content-type": "application/json" }, body: "{}" });
