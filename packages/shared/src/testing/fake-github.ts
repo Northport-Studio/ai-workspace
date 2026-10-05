@@ -54,7 +54,7 @@ export interface FakeGithub {
 	merges: number[];
 	/** Refresh grants served so far. */
 	refreshes: number;
-	/** CI results by commit sha (`/commits/{sha}/check-runs` and `/status`). A commit with none has no checks. */
+	/** CI results by commit sha (`/commits/{sha}/check-runs` and `/status`), `*` for every other commit. A commit with none has no checks. */
 	checks: Map<string, { runs: { name: string; status: "queued" | "in_progress" | "completed"; conclusion: string | null }[]; statuses: { context: string; state: "pending" | "success" | "failure" | "error" }[] }>;
 	/** Answer 403 to the checks endpoints, as GitHub does when the App lacks the permission. */
 	checksForbidden: boolean;
@@ -199,7 +199,7 @@ export function startFakeGithub(): FakeGithub {
 				const repo = repos.get(m[1]!);
 				if (!repo || !canSee(user, repo)) return notFound();
 				if (fake.checksForbidden) return json({ message: "Resource not accessible by integration" }, 403);
-				const found = fake.checks.get(m[2]!) ?? { runs: [], statuses: [] };
+				const found = fake.checks.get(m[2]!) ?? fake.checks.get("*") ?? { runs: [], statuses: [] };
 				if (m[3] === "check-runs") return json({ total_count: found.runs.length, check_runs: found.runs });
 				const states = found.statuses.map((x) => x.state);
 				const state = states.some((x) => x === "failure" || x === "error") ? "failure" : states.every((x) => x === "success") && states.length ? "success" : "pending";

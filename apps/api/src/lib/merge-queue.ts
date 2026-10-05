@@ -48,6 +48,8 @@ export class MergeQueue {
 	private readonly errors = new Map<string, number>();
 	/** How the queue's own resolving turn ended, by item, until its next step reads it. */
 	private readonly ended = new Map<string, TurnEnd>();
+	/** Why the agent's last attempt did not resolve the conflicts, for the message when the attempts run out. */
+	private readonly why = new Map<string, string>();
 	private sweep: ReturnType<typeof setInterval> | null = null;
 	private stopped = false;
 
@@ -243,6 +245,7 @@ export class MergeQueue {
 		this.waits.delete(item.id);
 		this.errors.delete(item.id);
 		this.ended.delete(item.id);
+		this.why.delete(item.id);
 		await this.update(item, { state, error: state === "merged" ? null : line, finishedAt: new Date(), chatId: null, turnId: null });
 		await this.say(row, state === "failed" ? `Merge queue: ${line}` : line);
 		if (state === "failed") {
@@ -510,7 +513,9 @@ export class MergeQueue {
 	private async resolve(item: ItemRow, row: ContainerRow, actor: UserRef, stuck: { slug: string; branch: string; base: string; files: string[] }, inProgress: boolean): Promise<Step> {
 		const { chats } = this.deps;
 		if (item.attempts >= MAX_ATTEMPTS) {
-			await this.finish(item, row, "failed", `Conflicts in ${stuck.slug} could not be resolved after ${MAX_ATTEMPTS} attempts${stuck.files.length ? ` (${stuck.files.slice(0, 5).join(", ")}${stuck.files.length > 5 ? ", …" : ""})` : ""}. Resolve them in the project, then Retry.`);
+			const why = this.why.get(item.id);
+			const files = stuck.files.length ? ` (${stuck.files.slice(0, 5).join(", ")}${stuck.files.length > 5 ? ", …" : ""})` : "";
+			await this.finish(item, row, "failed", `Conflicts in ${stuck.slug}${files} could not be resolved after ${MAX_ATTEMPTS} attempts${why ? `: ${why.replace(/[.\s]+$/, "")}` : ""}. Resolve them in the project, then Retry.`);
 			return "next";
 		}
 		let chatRow = await chats.primary(row.workspaceId, row.id, row.createdBy);
@@ -547,19 +552,19 @@ export class MergeQueue {
 			return "again";
 		}
 		const why = end?.error?.message ?? (half ? `a ${half.link.stats!.operation} is still half done in ${half.repo.slug}` : dirty ? `${dirty.repo.slug} has uncommitted changes` : "the agent stopped");
-		if (item.attempts >= MAX_ATTEMPTS) {
-			await this.finish(item, row, "failed", `Conflicts in ${(half ?? dirty)?.repo.slug ?? "the project"} could not be resolved: ${why}. Resolve them in the project, then Retry.`);
+		this.why.set(item.id, why);
+		if (half || dirty) {
+			const where = (half ?? dirty)!;
+			// Once more, while attempts are left: a merge the agent left half done is finished, not started again.
+			if (item.attempts < MAX_ATTEMPTS && half?.link.stats!.operation === "merge") {
+				const [actor] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.queuedBy));
+				if (actor) return this.resolve(item, row, actor, { slug: half.repo.slug, branch: half.link.branch, base: half.link.base, files: half.link.stats!.conflicted ?? [] }, true);
+			}
+			await this.finish(item, row, "failed", `Conflicts in ${where.repo.slug} could not be resolved: ${why.replace(/[.\s]+$/, "")}. Resolve them in the project, then Retry.`);
 			return "next";
 		}
-		// Once more. A merge the agent left half done is finished, not started again.
-		if (half && half.link.stats!.operation === "merge") {
-			const [actor] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.queuedBy));
-			if (actor) return this.resolve(item, row, actor, { slug: half.repo.slug, branch: half.link.branch, base: half.link.base, files: half.link.stats!.conflicted ?? [] }, true);
-		}
-		if (dirty || half) {
-			await this.finish(item, row, "failed", `Conflicts in ${(half ?? dirty)!.repo.slug} could not be resolved: ${why}. Resolve them in the project, then Retry.`);
-			return "next";
-		}
+		// The tree is clean: whether the conflict is gone is for GitHub to say. Still conflicting, the next step tries
+		// again (or, with no attempts left, fails naming the repository and this reason).
 		await this.update(item, { state: "preparing", chatId: null, turnId: null });
 		return "again";
 	}
