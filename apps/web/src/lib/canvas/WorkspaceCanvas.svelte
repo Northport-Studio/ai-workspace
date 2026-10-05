@@ -96,8 +96,9 @@
 	/** The toolbar's Add button, which the repository menu hangs from. */
 	const repoAnchor = $derived(toolbar.anchor);
 	const settings = $derived(toolbar.settings);
-	/** Guides a drag or a resize lines up with, in canvas px. */
-	const guides = $derived(snapGuides(canvas).guides);
+	/** Guides a drag or a resize lines up with, in canvas px. Read in a derived of its own: one does not track state it created itself. */
+	const snap = $derived(snapGuides(canvas));
+	const guides = $derived(snap.guides);
 
 	/** After the menu put a block on the canvas the keys belong to the canvas again (Delete, the arrows). */
 	async function fromRepoMenu(work: Promise<void>) {

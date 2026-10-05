@@ -49,7 +49,10 @@ export class AccountPreferences {
 	#listeners = new Set<(value: Preferences) => void>();
 
 	constructor() {
-		if (typeof window !== "undefined") this.value = readCache();
+		if (typeof window === "undefined") return;
+		this.value = readCache();
+		// Leaving or reloading the page before the debounced send: send it now, in a request that outlives the page.
+		window.addEventListener("pagehide", () => void this.flush({ keepalive: true }));
 	}
 
 	/** Reads the account copy once; later calls wait for the same read. Changes made meanwhile win over it. */
@@ -84,15 +87,15 @@ export class AccountPreferences {
 		this.#timer = setTimeout(() => void this.flush(), SEND_AFTER_MS);
 	}
 
-	/** Sends what has not been saved yet. */
-	async flush(): Promise<void> {
+	/** Sends what has not been saved yet. `keepalive`: the request is finished even when the page goes away. */
+	async flush({ keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
 		if (this.#timer) clearTimeout(this.#timer);
 		this.#timer = null;
 		const change = this.#pending;
 		if (!SECTIONS.some((key) => change[key])) return;
 		this.#pending = {};
 		try {
-			await unwrap(api.PATCH("/v1/auth/me/preferences", { body: change }));
+			await unwrap(api.PATCH("/v1/auth/me/preferences", { body: change, keepalive }));
 		} catch {
 			// Offline or signed out: kept in this browser, and sent with the next change.
 			this.#pending = merge(change, this.#pending);

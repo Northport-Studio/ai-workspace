@@ -77,7 +77,7 @@ async function settle(page: Page) {
 
 describe("canvas tools", () => {
 	test(
-		"a note is not edited on the canvas: a second click only selects, a double-click opens it in a panel over the canvas, which a press outside, Esc and Close put away",
+		"a note is not edited on the canvas: a second click only selects, a double-click opens it in a window over the canvas, which stays open while the canvas is used and Esc and Close put away",
 		journey("tools-note-pane", both, async () => {
 			const heading = canvasDoc(alex, brief).locator("h2");
 			await heading.click();
@@ -123,12 +123,13 @@ describe("canvas tools", () => {
 			// Nothing of it reached the canvas's own history: its Undo still names no text.
 			expect(await titleOf(alex, "undo")).not.toContain("note");
 
-			// A press outside the panel (on the scrim over the canvas) closes it; nothing on the canvas under it was pressed.
-			const before = await selectionOf(alex);
+			// It is a window, not modal: a press on the canvas beside it reaches the canvas and leaves the window open.
 			await alex.mouse.click(canvasBox.x + 4, canvasBox.y + canvasBox.height / 2);
-			await until("a press outside closed it", () => pane(alex).count(), (n) => n === 0);
-			expect(await selectionOf(alex)).toEqual(before);
+			await until("the press reached the canvas", () => selectionOf(alex), (ids) => ids.length === 0);
+			expect(await pane(alex).count()).toBe(1);
 			expect(await boxOf(alex.locator("[data-canvas-area]"))).toEqual(canvasBox);
+			await pane(alex).locator("[data-expand-close]").click();
+			await until("Close closed it", () => pane(alex).count(), (n) => n === 0);
 
 			// Esc closes it too.
 			await heading.dblclick();
@@ -492,8 +493,11 @@ describe("canvas tools", () => {
 		journey("tools-snap", both, async () => {
 			await alex.keyboard.press("Escape");
 			const { zoom } = await viewOf(alex);
-			const other = await posOf(alex, brief);
-			// A place for the thread with its left edge 3px (on screen) right of the brief's, clear of every other block.
+			// The questions note has open canvas below it (the brief's column ends at the tools).
+			const questions = (await alex.locator("[data-canvas-layer] > [data-bid]", { hasText: "Open questions" }).getAttribute("data-bid"))!;
+			const other = await posOf(alex, questions);
+			// A place for the thread with its left edge 3px (on screen) left of the questions note's, clear of every other block.
+			// Left, not right: the thread is narrower, so 3px right would bring the two centres closer than the edges.
 			const plan = await alex.evaluate(
 				({ moving, target }) => {
 					const area = document.querySelector("[data-canvas-surface]")!.getBoundingClientRect();
@@ -501,16 +505,16 @@ describe("canvas tools", () => {
 					const self = box(document.querySelector(`[data-canvas-layer] > [data-bid="${moving}"]`)!);
 					const line = box(document.querySelector(`[data-canvas-layer] > [data-bid="${target}"]`)!).left;
 					const others = [...document.querySelectorAll(`[data-canvas-layer] > [data-bid]:not([data-bid="${moving}"]), [data-canvas-toolbar], [data-canvas-zoom]`)].map(box);
-					const left = line + 3;
+					const left = line - 3;
 					for (let top = area.top + 60; top + self.height < area.bottom - 20; top += 10) {
 						const clear = others.every((r) => left + self.width + 16 < r.left || left - 16 > r.right || top + self.height + 16 < r.top || top - 16 > r.bottom);
 						if (clear) return { from: { x: self.right - 30, y: self.top + 14 }, to: { x: left + self.width - 30, y: top + 14 } };
 					}
 					return null;
 				},
-				{ moving: thread, target: brief },
+				{ moving: thread, target: questions },
 			);
-			if (!plan) throw new Error("no room below the brief for the thread");
+			if (!plan) throw new Error("no room below the questions note for the thread");
 			const start = await posOf(alex, thread);
 			const guide = alex.locator("[data-snap-guide='x']");
 
@@ -518,10 +522,10 @@ describe("canvas tools", () => {
 			await alex.mouse.down();
 			await alex.mouse.move(plan.from.x + 8, plan.from.y + 8, { steps: 2 });
 			await alex.mouse.move(plan.to.x, plan.to.y, { steps: 12 });
-			await until("a guide at the brief's left edge", () => guide.count(), (n) => n >= 1);
+			await until("a guide at the questions note's left edge", () => guide.count(), (n) => n >= 1);
 			await alex.mouse.up();
 			await until("the guide is gone", () => guide.count(), (n) => n === 0);
-			for (const page of both()) await until("lined up with the brief", () => posOf(page, thread), (p) => p.x === other.x);
+			for (const page of both()) await until("lined up with the questions note", () => posOf(page, thread), (p) => p.x === other.x);
 			await tool(alex, "undo").click();
 			for (const page of both()) await until("undone", () => posOf(page, thread), (p) => p.x === start.x && p.y === start.y);
 
@@ -539,7 +543,7 @@ describe("canvas tools", () => {
 				await alex.keyboard.up("Alt");
 			}
 			const free = await until("moved", () => posOf(alex, thread), (p) => p.x !== start.x || p.y !== start.y);
-			expect(Math.abs(free.x - (other.x + 3 / zoom))).toBeLessThanOrEqual(1);
+			expect(Math.abs(free.x - (other.x - 3 / zoom))).toBeLessThanOrEqual(1);
 			await tool(alex, "undo").click();
 			for (const page of both()) await until("undone again", () => posOf(page, thread), (p) => p.x === start.x && p.y === start.y);
 		}),
