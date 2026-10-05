@@ -349,7 +349,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/workspace/ChatSidebar.svelte",
 			"apps/web/src/lib/canvas/blocks/ChatLog.svelte",
 			"packages/shared/ui/canvas/ChatLogBlock.svelte",
-			"packages/shared/ui/app/{Chat*,Composer,ContextChips,QuestionsCard,ModelPicker}.svelte",
+			"packages/shared/ui/app/{Chat*,Composer,ContextChips,QuestionsCard,ModelPicker,Subagent*}.svelte",
 			"packages/shared/src/chat/**",
 			"apps/api/src/lib/chat/**",
 			"apps/api/src/v1/chats.ts",

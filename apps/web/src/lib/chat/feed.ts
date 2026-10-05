@@ -2,6 +2,7 @@
 
 import type { ChatLogTone } from "@yard/shared/ui";
 import type { ChatGitEvent } from "@yard/shared/contract";
+import { previewKind } from "#lib/files/preview-kind.ts";
 
 export type StepKind = "read" | "edit" | "run" | "search" | "other";
 
@@ -58,4 +59,20 @@ export function gitTone(kind: ChatGitEvent["kind"]): ChatLogTone {
 	if (kind === "pr_conflicting") return "red";
 	if (kind === "pr_opened" || kind === "pr_reopened") return "accent";
 	return "muted";
+}
+
+/** "Running agents (2)" while any runs, else "Agents (3)". */
+export function subagentsTitle(subagents: { status: string }[]): string {
+	const running = subagents.filter((s) => s.status === "running").length;
+	return running ? `Running agents (${running})` : `Agents (${subagents.length})`;
+}
+
+/** Steps that read or changed a file carry its path: those open the file, and a picture that was read is shown. */
+export function linkSteps<T extends { kind: string; detail?: string }>(steps: T[], fileHref?: (text: string) => string | null, fileSrc?: (path: string) => string | null): (T & { href?: string; image?: string })[] {
+	return steps.map((step) => {
+		if ((step.kind !== "read" && step.kind !== "edit") || !step.detail) return step;
+		const href = fileHref?.(step.detail) ?? undefined;
+		const image = step.kind === "read" && previewKind(step.detail) === "image" ? (fileSrc?.(step.detail) ?? undefined) : undefined;
+		return href || image ? { ...step, href, image } : step;
+	});
 }
