@@ -216,7 +216,7 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/lib/github/**",
 			"apps/api/src/lib/repos.ts",
 		],
-		run: ["connections", "spec-flow", "groups", "code"],
+		run: ["connections", "spec-flow", "groups", "code", "repo-status"],
 	},
 	{
 		why: "API keys and the CLI sign-in page (their settings frames are what the org and security journeys open)",
@@ -348,7 +348,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "the runner's workspace homes, sync and transfer", paths: ["apps/runner/src/workspace/**", "apps/runner/src/sync/**", "apps/runner/src/doc/**"], run: ["workspace", "org", "files", "settings", "groups", "offline-edits", "canvas", "notes"] },
 	{ why: "the canvas going read-only and local edits", paths: ["apps/web/src/lib/state/offline-edits.ts", "packages/shared/ui/canvas/LocalEditsBar.svelte", "packages/shared/ui/canvas/CanvasOfflinePill.svelte", "packages/shared/ui/app/OfflineBanner.svelte"], run: ["offline-edits", "groups", "frame", "workspace"] },
 	{ why: "organizing the canvas", paths: ["packages/shared/ui/canvas/OrganizeDialog.svelte"], run: ["canvas-tools"] },
-	{ why: "repositories and groups on the canvas", paths: ["apps/web/src/lib/canvas/repo-*.svelte.ts", "apps/web/src/lib/canvas/blocks/{Repo,Context,Setup}.svelte", "apps/web/src/lib/canvas/setup.svelte.ts", "packages/shared/ui/canvas/{BranchPicker,ContextBox}.svelte"], run: ["groups", "code", "canvas", "connections"] },
+	{ why: "repositories and groups on the canvas", paths: ["apps/web/src/lib/canvas/repo-*.svelte.ts", "apps/web/src/lib/canvas/blocks/{Repo,Context,Setup}.svelte", "apps/web/src/lib/canvas/setup.svelte.ts", "packages/shared/ui/canvas/{BranchPicker,ContextBox,RepoBlock}.svelte"], run: ["groups", "code", "canvas", "connections", "repo-status"] },
 	{
 		why: "notes and the block editor",
 		paths: ["apps/web/src/lib/editor/**", "apps/web/src/lib/canvas/blocks/Note.svelte", "apps/web/src/lib/canvas/note-dnd.ts", "packages/shared/ui/canvas/{Note*,Reference*,Highlight*}.svelte", "packages/shared/src/doc/**"],

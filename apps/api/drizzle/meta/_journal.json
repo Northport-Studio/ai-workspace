@@ -134,6 +134,13 @@
       "when": 1791064892972,
       "tag": "0018_ordinary_goblin_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1791161070676,
+      "tag": "0019_happy_patriot",
+      "breakpoints": true
     }
   ]
 }

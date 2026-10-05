@@ -23198,6 +23198,7 @@ export interface components {
             /** @enum {string} */
             kind: "official" | "official-pro" | "org" | "personal";
             online: boolean;
+            lastSeenAt: string | null;
             gpu: boolean;
             personal: {
                 ownerName: string;
@@ -23497,7 +23498,11 @@ export interface components {
             repo: components["schemas"]["Repo"];
             /** @enum {string} */
             status: "cloning" | "ready" | "error";
+            /** @enum {string} */
+            state: "cloning" | "fetching" | "ready" | "error" | "offline";
             error: string | null;
+            errorAt: string | null;
+            checkedAt: string | null;
             head: string | null;
             branch: string;
         };

@@ -6,6 +6,7 @@
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
 	import { RepoBranchState } from "../repo-branch.svelte.ts";
+	import { clock, repoStatus } from "../repo-status.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -14,7 +15,7 @@
 
 	let { canvas, block }: Props = $props();
 
-	/** How often a clone in progress is looked at again. */
+	/** How often a clone or fetch in progress is looked at again. */
 	const CLONE_POLL_MS = 1500;
 
 	// The workspace's mounted repos and containers: clone status and the worktree count come from there.
@@ -23,13 +24,18 @@
 	$effect(() => (canvas.host.snapshot ? undefined : sources.use()));
 
 	const mounted = $derived(sources.repo(block.repoId));
-	const cloning = $derived(mounted?.status === "cloning");
-	const failed = $derived(mounted?.status === "error");
+	// From what is true now: the runner going away shows at once, and an error goes as soon as a retry starts or works.
+	const status = $derived(repoStatus(mounted, { offline: canvas.host.runnerOffline === true, since: canvas.host.runnerOfflineSince }, clock.now));
+	const cloning = $derived(status.state === "cloning");
+	const failed = $derived(status.state === "error");
+	// "2m ago" moves on while it is on screen.
+	$effect(() => (status.detail ? clock.use() : undefined));
 
 	/** Asked once for a repository the loaded list does not have: every answer replaces the list, so asking again each time would never end. */
 	let asked = false;
 
-	// The block goes on the canvas as soon as the runner starts cloning; nothing announces the end of a clone, so it is asked.
+	// The block goes on the canvas as soon as the runner starts cloning; the end of a clone or fetch is announced, but
+	// an announcement can be missed, so it is asked too.
 	$effect(() => {
 		if (canvas.host.snapshot) return;
 		// A repository added a moment ago may not be in the list that was loaded before it.
@@ -37,7 +43,7 @@
 			asked = true;
 			sources.refresh();
 		}
-		if (!cloning) return;
+		if (!status.busy) return;
 		const timer = setInterval(() => sources.refresh(), CLONE_POLL_MS);
 		return () => clearInterval(timer);
 	});
@@ -86,8 +92,10 @@
 	branch={block.branch}
 	highlights={block.highlights.length}
 	worktrees={sources.worktreesOf(block.repoId)}
-	syncing={cloning}
-	error={failed ? (mounted?.error ?? "The repository could not be cloned.") : null}
+	syncing={status.busy !== null}
+	syncLabel={status.busy ?? undefined}
+	error={status.error}
+	errorDetail={status.detail}
 	onbranch={branches.available && !canvas.host.snapshot
 		? (anchor) => {
 				branchAnchor = anchor;

@@ -22,10 +22,14 @@
 		highlights: number;
 		/** Number of project worktrees made from this repo. */
 		worktrees: number;
-		/** The runner is still cloning. */
+		/** The runner is cloning or fetching. */
 		syncing?: boolean;
-		/** Clone or fetch error, shown instead of the branch line. */
+		/** What `syncing` says: `cloning…` (the default) or `fetching…`. */
+		syncLabel?: string;
+		/** Clone or fetch error, or the runner being offline, shown instead of the branch line. */
 		error?: string | null;
+		/** Under the error: when it happened and when it was last checked, e.g. "2m ago · checked just now". */
+		errorDetail?: string | null;
 		/**
 		 * The branch name was pressed: it is then a small dropdown button, and the branch list hangs from `anchor`.
 		 * Without it the branch is plain text.
@@ -46,7 +50,7 @@
 		onexplore: () => void;
 	}
 
-	let { name, branch, highlights, worktrees, syncing = false, error = null, onbranch, branchDisabled = false, branchOpen = false, switching = null, rows, rowsNote, note = "read-only here; edit it in a project", onexplore }: Props = $props();
+	let { name, branch, highlights, worktrees, syncing = false, syncLabel = "cloning…", error = null, errorDetail = null, onbranch, branchDisabled = false, branchOpen = false, switching = null, rows, rowsNote, note = "read-only here; edit it in a project", onexplore }: Props = $props();
 </script>
 
 <div class="relative flex h-full flex-col overflow-hidden rounded-[12px] border border-line-soft bg-surface-3 leading-[normal]">
@@ -56,9 +60,10 @@
 	</div>
 	<div class="flex flex-none flex-col gap-[4px] px-[12px] py-[9px] font-mono text-[11px] text-fg-4">
 		{#if error}
-			<span class="break-words text-red-text">{error}</span>
+			<span class="break-words text-red-text" role="status" data-repo-error>{error}</span>
+			{#if errorDetail}<span class="text-fg-5" data-repo-error-detail>{errorDetail}</span>{/if}
 		{:else if syncing}
-			<span class="flex items-center gap-[7px]"><Spinner size={10} />cloning…</span>
+			<span class="flex items-center gap-[7px]" role="status" data-repo-syncing><Spinner size={10} />{syncLabel}</span>
 		{:else if switching}
 			<span class="flex items-center gap-[7px]" role="status" data-repo-switching={switching}><Spinner size={10} /><span class="min-w-0 truncate">checking out {switching}…</span></span>
 		{:else}

@@ -45,6 +45,7 @@ export class Workspaces {
 						name: r.name,
 						kind: r.scope === "personal" ? "personal" : r.scope === "org" ? "org" : r.tier === "pro" ? "official-pro" : "official",
 						online: links.isOnline(r.id),
+						lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
 						gpu: (caps?.gpu.length ?? 0) > 0,
 						personal: r.scope === "personal" ? { ownerName: owner?.name ?? "", othersCanEdit: r.othersCanEdit } : null,
 					}

@@ -3,6 +3,7 @@ import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, eq, isNull } from "drizzle-orm";
 import { container, repo, user, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { repoState } from "./repos.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 
 /** How long `box.call` waits for a slow operation before telling the box it goes on (the link gives a call 30 s). */
@@ -59,8 +60,15 @@ export class BoxCli {
 				return { user: me?.name ?? null, email: me?.email ?? null, workspace: ws.slug, workspaceName: ws.name, project: params.container, role: access.role };
 			}
 			case "repos.list": {
-				const rows = await db.select({ repo, status: workspaceRepo.status, branch: workspaceRepo.branch }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id)).orderBy(repo.slug);
-				return { repos: rows.map((r) => ({ repo: r.repo.slug, fullName: r.repo.fullName, status: r.status, branch: r.branch ?? r.repo.defaultBranch })) };
+				const rows = await db.select({ repo, mount: workspaceRepo }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id)).orderBy(repo.slug);
+				const online = !!ws.runnerId && this.deps.links.isOnline(ws.runnerId);
+				// `status` is the state the canvas repo block shows, so the two always agree.
+				return {
+					repos: rows.map((r) => {
+						const status = repoState(r.mount, online);
+						return { repo: r.repo.slug, fullName: r.repo.fullName, status, branch: r.mount.branch ?? r.repo.defaultBranch, error: status === "error" ? r.mount.error : null, errorAt: status === "error" ? (r.mount.errorAt?.toISOString() ?? null) : null, checkedAt: r.mount.checkedAt?.toISOString() ?? null };
+					}),
+				};
 			}
 			case "projects.list": {
 				const rows = await db.select().from(container).where(and(eq(container.workspaceId, ws.id), isNull(container.deletedAt), isNull(container.closedAt))).orderBy(container.createdAt);

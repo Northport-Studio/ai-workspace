@@ -1,5 +1,5 @@
 import { createHmac, generateKeyPairSync } from "node:crypto";
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
@@ -15,6 +15,8 @@ let mallory: Person;
 let orgId: string;
 let wsId: string;
 let runner: { runnerId: string; test: TestRunner };
+/** Where the stand-in GitHub keeps atlas: moved away, fetching it fails. */
+let atlasRemote: string;
 const WEBHOOK_SECRET = "whsec_test";
 
 /** Follows one redirect by hand, the way a browser would, without sending cookies to GitHub. */
@@ -37,7 +39,7 @@ beforeAll(async () => {
 	gh.addUser("alexkim", { name: "Alex Kim", email: "alex@users.example", repos: ["northport/atlas", "northport/design-system"] });
 	gh.addUser("hannahlee", { name: "Hannah Lee", repos: ["northport/design-system"] });
 	gh.addUser("mallory", { repos: [] });
-	await gh.addRepo("northport/atlas", { files: { "README.md": "# atlas\n", "apps/web/src/users/BulkActionBar.tsx": "export function BulkActionBar() {\n  return null\n}\n" } });
+	atlasRemote = (await gh.addRepo("northport/atlas", { files: { "README.md": "# atlas\n", "apps/web/src/users/BulkActionBar.tsx": "export function BulkActionBar() {\n  return null\n}\n" } })).dir;
 	await gh.addRepo("northport/design-system", { description: "Components" });
 	gh.addInstallation(1, "northport");
 
@@ -241,6 +243,29 @@ describe("repositories", () => {
 		// Another org's repo id cannot be mounted here, and outsiders cannot read.
 		expect((await mallory.request(`/v1/workspaces/${wsId}/fs/files?${q}`)).status).toBe(404);
 	});
+
+	test("a failed fetch is shown with when it happened, and goes once the runner is back and a fetch works", async () => {
+		type Mounted = { status: string; state: string; error: string | null; errorAt: string | null; checkedAt: string | null };
+		const atlas = async () => (await alex.json<{ repos: Mounted[] }>(`/v1/workspaces/${wsId}/repos`)).repos[0]!;
+		renameSync(atlasRemote, `${atlasRemote}.gone`);
+		try {
+			const failed = await alex.json<Mounted>(`/v1/workspaces/${wsId}/repos/${atlasId}/fetch`, { method: "POST" });
+			expect(failed).toMatchObject({ status: "error", state: "error" });
+			expect(failed.error).toBeTruthy();
+			expect(failed.errorAt).toBeTruthy();
+			// The same failure again keeps the time it first happened; the time it was checked moves on.
+			await Bun.sleep(20);
+			const again = await alex.json<Mounted>(`/v1/workspaces/${wsId}/repos/${atlasId}/fetch`, { method: "POST" });
+			expect(again.errorAt).toBe(failed.errorAt);
+			expect(Date.parse(again.checkedAt!)).toBeGreaterThan(Date.parse(failed.checkedAt!));
+		} finally {
+			renameSync(`${atlasRemote}.gone`, atlasRemote);
+		}
+		// Nobody fetches again by hand: the runner reconnecting (here, after the API restarted) is enough.
+		await stack.restartApi();
+		await until(async () => (await atlas()).state === "ready", 15_000, "the failed fetch tried again when the runner was back");
+		expect(await atlas()).toMatchObject({ status: "ready", error: null, errorAt: null });
+	}, 30_000);
 
 	test("files and folders are deleted from the explorer together; what Yard keeps and the reference clones are not", async () => {
 		const base = `/v1/workspaces/${wsId}`;

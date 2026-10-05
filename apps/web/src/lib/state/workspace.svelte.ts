@@ -284,6 +284,15 @@ export class WorkspaceSession {
 		return this.workspace?.runner?.online ?? false;
 	}
 
+	/** When this tab heard the runner go away: the server may not have written its `lastSeenAt` yet. */
+	#runnerOfflineAt = $state<string | null>(null);
+
+	/** Since when the runner has been offline (ISO time); null while it is online or nobody knows. */
+	get runnerOfflineSince(): string | null {
+		if (this.runnerOnline) return null;
+		return this.#runnerOfflineAt ?? this.workspace?.runner?.lastSeenAt ?? null;
+	}
+
 	get lastSyncedAt(): string | null {
 		return this.workspace?.lastSyncedAt ?? null;
 	}
@@ -474,7 +483,10 @@ export class WorkspaceSession {
 			else void this.refresh();
 		} else if (name === "runner.status") {
 			const p = payload as { runnerId: string; online: boolean };
-			if (ws.runner && p.runnerId === ws.runner.id && ws.runner.online !== p.online) this.#apply({ ...ws, runner: { ...ws.runner, online: p.online } });
+			if (ws.runner && p.runnerId === ws.runner.id && ws.runner.online !== p.online) {
+				this.#runnerOfflineAt = p.online ? null : new Date().toISOString();
+				this.#apply({ ...ws, runner: { ...ws.runner, online: p.online } });
+			}
 			void this.refresh();
 		} else if (name === "canvas.dirty") {
 			const p = payload as { container: string | null; changes: string[]; blocks: number };
@@ -751,6 +763,9 @@ export class WorkspaceSession {
 		// The canvas goes read-only on this at once, and reads its document again (see `CanvasState`).
 		get runnerOffline() {
 			return session.workspace !== null && !session.runnerOnline;
+		},
+		get runnerOfflineSince() {
+			return session.runnerOfflineSince;
 		},
 		get snapshot() {
 			return snapshot();

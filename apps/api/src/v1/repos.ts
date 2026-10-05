@@ -7,7 +7,7 @@ import { githubInstallation, repo, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { githubRest } from "../lib/github/rest.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { type GithubRepoInfo, toRepo } from "../lib/repos.ts";
+import { type GithubRepoInfo, repoState, toRepo } from "../lib/repos.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 
@@ -34,17 +34,22 @@ interface GithubListedRepo extends GithubRepoInfo {
 export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 	const { db, env, githubUsers, links, repos } = deps;
 
-	const describe = (row: { repo: typeof repo.$inferSelect; status: "cloning" | "ready" | "error"; error: string | null; head: string | null; branch: string | null }) => ({
+	const columns = { repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch, syncingAt: workspaceRepo.syncingAt, checkedAt: workspaceRepo.checkedAt, errorAt: workspaceRepo.errorAt };
+	type Row = { repo: typeof repo.$inferSelect; status: "cloning" | "ready" | "error"; error: string | null; head: string | null; branch: string | null; syncingAt: Date | null; checkedAt: Date | null; errorAt: Date | null };
+	const describe = (row: Row, runnerId: string | null) => ({
 		repo: toRepo(row.repo),
 		status: row.status,
+		state: repoState(row, !!runnerId && links.isOnline(runnerId)),
 		error: row.error,
+		errorAt: row.errorAt?.toISOString() ?? null,
+		checkedAt: row.checkedAt?.toISOString() ?? null,
 		head: row.head,
 		branch: row.branch ?? row.repo.defaultBranch,
 	});
 
 	async function mountedRow(workspaceId: string, repoId: string) {
 		const [row] = await db
-			.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch })
+			.select(columns)
 			.from(workspaceRepo)
 			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
 			.where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(workspaceRepo.repoId, repoId)));
@@ -125,12 +130,12 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(mounted, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		const rows = await db
-			.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch })
+			.select(columns)
 			.from(workspaceRepo)
 			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
 			.where(eq(workspaceRepo.workspaceId, scope.workspace.id))
 			.orderBy(workspaceRepo.createdAt);
-		return c.json({ repos: rows.map(describe) }, 200);
+		return c.json({ repos: rows.map((row) => describe(row, scope.workspace.runnerId)) }, 200);
 	});
 
 	v1.openapi(mount, async (c) => {
@@ -139,9 +144,9 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		// The repo must belong to the workspace's own org.
 		const [row] = await db.select().from(repo).where(and(eq(repo.id, c.req.valid("json").repoId), eq(repo.orgId, scope.org.id)));
 		if (!row) throw new RequestError(404, "repo_not_found");
-		await db.insert(workspaceRepo).values({ workspaceId: scope.workspace.id, repoId: row.id }).onConflictDoUpdate({ target: [workspaceRepo.workspaceId, workspaceRepo.repoId], set: { status: "cloning", error: null } });
+		await db.insert(workspaceRepo).values({ workspaceId: scope.workspace.id, repoId: row.id }).onConflictDoUpdate({ target: [workspaceRepo.workspaceId, workspaceRepo.repoId], set: { status: "cloning", error: null, errorAt: null } });
 		void repos.sync(scope.workspace, row, scope.auth.user.id);
-		return c.json(describe((await mountedRow(scope.workspace.id, row.id))!), 200);
+		return c.json(describe((await mountedRow(scope.workspace.id, row.id))!, scope.workspace.runnerId), 200);
 	});
 
 	v1.openapi(fetchRepo, async (c) => {
@@ -151,7 +156,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const current = await mountedRow(scope.workspace.id, id);
 		if (!current) throw new RequestError(404, "repo_not_found");
 		await repos.sync(scope.workspace, current.repo, scope.auth.user.id);
-		return c.json(describe((await mountedRow(scope.workspace.id, id))!), 200);
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId), 200);
 	});
 
 	v1.openapi(branches, async (c) => {
@@ -175,9 +180,9 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const token = await repos.readToken(scope.org.id, scope.auth.user.id, current.repo.fullName);
 		// The runner refuses a name that is not a branch of the remote, so nothing is stored for one that does not exist.
 		const result = await links.call(runnerId, "repo.checkout", { workspaceId: scope.workspace.id, slug: current.repo.slug, branch, auth: token ? { token } : undefined }, { timeoutMs: 15 * 60_000 });
-		await db.update(workspaceRepo).set({ branch: branch === current.repo.defaultBranch ? null : branch, head: result.head, status: "ready", error: null }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
+		await db.update(workspaceRepo).set({ branch: branch === current.repo.defaultBranch ? null : branch, head: result.head, status: "ready", error: null, errorAt: null, checkedAt: new Date() }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
 		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
-		return c.json(describe((await mountedRow(scope.workspace.id, id))!), 200);
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId), 200);
 	});
 
 	v1.openapi(unmount, async (c) => {
