@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting previews.
 section: Reference
 order: 2
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -184,6 +184,8 @@ Settings on the Runners page. Restart the runner after changing this. See
 | `yard runner direct set --listen <host:port>` | Listen on this address, behind a proxy or tunnel that serves https. |
 | `yard runner direct set --listen <host:port> --cert <file> --key <file>` | Listen on this address with your own certificate and key. |
 | `yard runner direct off` | Stop serving browsers directly. |
+| `yard runner private on` | Private content: refuse every call from Yard that carries content (restart the runner after). |
+| `yard runner private off` | Turn private content off again. |
 
 Flags of `direct set`:
 

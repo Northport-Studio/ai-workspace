@@ -200,4 +200,6 @@ period.
 | Paths | symlink-aware jail on every wire path |
 | Secrets | sealed at rest (AES-256-GCM), passed per call, redacted from logs |
 
-More in [security.md](security.md).
+| Content, private orgs | the runner refuses content calls on the link (`apps/runner/src/direct/policy.ts`); browsers get content on the runner's own address |
+
+More in [security.md](security.md) (Private mode: what the API still sees and the caveats).

@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -13,6 +13,8 @@ covers:
   - apps/api/src/v1/runners.ts
   - apps/api/src/lib/install-scripts.ts
   - apps/web/src/routes/(app)/[org]/runners/+page.svelte
+  - apps/runner/src/direct/policy.ts
+  - apps/api/src/lib/private-content.ts
   - docs/runner.md
 ---
 
@@ -316,6 +318,38 @@ yard runner service restart
 
 Then remove the address in the runner's Settings.
 
+## Private content (preview) {#private}
+
+Private content keeps your files, documents, terminals and prompts on your
+own runner. The runner itself refuses to hand them to Yard's API; browsers
+get them from the runner's own address. Yard still sees names, paths,
+status, timing and usage.
+
+1. Give the runner [its own address](#own-address) and make sure it is
+   pinned.
+2. On the machine:
+
+   ```sh
+   yard runner private on
+   yard runner service restart
+   ```
+
+   The Runners page then shows **PRIVATE** next to it.
+3. An organization admin turns on **Private content** on the Runners page.
+   Yard refuses while something is missing and says what: a private runner
+   that is pinned and has a verified address, a bucket of your own (or
+   none), and the Yard GitHub App installed on your GitHub account. From then
+   on new workspaces can only go on private runners.
+
+This is a preview. The runner's refusal is in place, but the web app does
+not yet fetch files, documents, chats and terminals from the runner
+directly, so a private workspace's content does not open in the browser
+yet. Browsers that cannot reach the runner's address will never see its
+content: there is no fallback through Yard.
+
+Yard still serves the web app itself, and the agent provider sees what an
+agent reads. See the security notes for the full list.
+
 ## Settings
 
 The runner reads a few settings from its environment. Set them before
@@ -327,6 +361,7 @@ them into the service.
 | `RUNNER_DATA_DIR` | `~/.yard`, or `/var/lib/yard` as root on Linux | Where the runner keeps its settings and workspaces. |
 | `RUNNER_BOX_IDLE_MINUTES` | `30` | Stop a workspace container nobody has used for this long (0 = never). |
 | `RUNNER_AGENT_CONCURRENCY` | `4` | How many agent turns may run at once. **Agents at once** in the runner's settings in the app takes precedence. |
+| `RUNNER_PRIVATE` | off | `1` turns on [private content](#private) and wins over what `yard runner private` saved. |
 | `RUNNER_TRASH_HOURS` | `24` | How long a deleted project's files are kept on the machine (0 = keep). |
 | `RUNNER_ARCHIVE_DAYS` | `30` | How long an archived workspace's local copy is kept (0 = keep). |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle sleep. `0` turns it off. |
