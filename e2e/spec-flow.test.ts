@@ -157,7 +157,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await rowEl.innerText()).toContain("WRITING SPEC");
 			slugA = (await rowEl.getAttribute("data-container-row")) ?? "";
 			expect(slugA).not.toBe("");
-			await alex.waitForURL(new RegExp(`/c/${slugA}$`), T);
+			// A project made to write a spec opens on its Spec tab.
+			await alex.waitForURL(new RegExp(`/c/${slugA}\\?tab=spec$`), T);
 			await toast(alex, "the agent is writing spec.md").waitFor(T);
 			idA = (await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugA}`)).id;
 
@@ -177,7 +178,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await stage(alex, slugA)).toContain("Draft");
 			expect(await alex.locator("header").innerText()).toContain(TITLE_A);
 			expect(await row(alex, slugA).innerText()).toContain("DRAFT");
-			// The two selected blocks are cards on the container's canvas; its worktree is in the toolbar.
+			// The two selected blocks are cards on the container's canvas (its own tab); its worktree is in the toolbar.
+			await alex.locator("[data-view-tab='canvas']").click();
 			await top(alex, CTR_CANVAS).filter({ hasText: "Bulk select in the asset library" }).first().waitFor(T);
 			await top(alex, CTR_CANVAS).filter({ hasText: "Support thread #4471" }).first().waitFor(T);
 			expect(await alex.locator("[data-view='container']").innerText()).toContain(`atlas @ ctr/${slugA}`);
@@ -861,7 +863,7 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(total);
 			await dialog.locator("textarea").fill("Whole canvas task. Use everything on the canvas.");
 			await dialog.getByRole("button", { name: "Create project" }).click();
-			await alex.waitForURL(/\/c\/whole-canvas-task[^/?]*$/, T);
+			await alex.waitForURL(/\/c\/whole-canvas-task[^/?]*\?tab=spec$/, T);
 			slugC = new URL(alex.url()).pathname.split("/").pop()!;
 			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
 
@@ -891,7 +893,7 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 		"Start opens the chat for the person who pressed it, once: closed again it stays closed, it does not open for anyone watching, and a phone shows activity on Show chat instead",
 		journey("spec-chat-opens", pages, async () => {
 			// Someone else is watching the container with their chat closed.
-			await hannah.goto(`${wsUrl}/c/${slugC}`, { waitUntil: "domcontentloaded" });
+			await hannah.goto(`${wsUrl}/c/${slugC}?tab=spec`, { waitUntil: "domcontentloaded" });
 			await specEditor(hannah).locator(".paper-doc h1").waitFor(T);
 			await hideChat(hannah);
 			// A turn long enough to look at: the line is written to spec.md the way an agent would, and shows in the editor once it is in the document.
@@ -1316,7 +1318,7 @@ describe("a project without a repository, and a project started from another pro
 			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(1);
 			await dialog.locator("textarea").fill("Next step project. Build on the findings.");
 			await dialog.getByRole("button", { name: "Create project" }).click();
-			await alex.waitForURL(/\/c\/next-step-project[^/?]*$/, T);
+			await alex.waitForURL(/\/c\/next-step-project[^/?]*\?tab=spec$/, T);
 			const next = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
 			expect(next.links).toEqual([brief]);
 			await until("its draft", () => containerOf(next.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);

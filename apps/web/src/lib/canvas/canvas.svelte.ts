@@ -1735,6 +1735,9 @@ export class CanvasState {
 		this.viewport = zoomAbout(this.viewport, 1, this.center);
 	}
 
+	/** Screen px along the right edge that a panel over the canvas covers (the project's spec.md): Fit keeps blocks out of it. */
+	coverRight = $state(0);
+
 	/** Shows every block, zooming out as far as needed (never in past 100%). */
 	fit(): void {
 		const rects = this.topLevel.map((block) => this.rectOf(block));
@@ -1746,7 +1749,9 @@ export class CanvasState {
 		const top = Math.min(...rects.map((r) => r.y));
 		const right = Math.max(...rects.map((r) => r.x + r.w));
 		const bottom = Math.max(...rects.map((r) => r.y + r.h));
-		const { w, h } = this.size;
+		const { h } = this.size;
+		// Beside a panel over the canvas, unless that would leave too little room to show anything.
+		const w = this.size.w - this.coverRight >= 320 ? this.size.w - this.coverRight : this.size.w;
 		// Room for the mode switch above and the toolbars below.
 		const padX = 40;
 		const padTop = 64;

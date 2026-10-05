@@ -142,6 +142,12 @@
 	// ── Canvas ──────────────────────────────────────────────────────────
 	/** spec.md lies over the right of the canvas (it never resizes the canvas); the Spec tab shows it on its own. */
 	let specOverlay = $state(false);
+	let specOverlayWidth = $state(0);
+	// Fit on the canvas keeps the blocks clear of spec.md lying over its right side.
+	$effect(() => {
+		const canvas = view?.canvas;
+		if (canvas) canvas.coverRight = specOverlay && tab === "canvas" ? specOverlayWidth + 14 : 0;
+	});
 	/** The project the overlay was last set up for: a spec project opens with its spec over the canvas where there is room for both. */
 	let overlayFor: string | null = null;
 	$effect(() => {
@@ -312,7 +318,7 @@
 					{/key}
 					{#if specOverlay}
 						<!-- Over the canvas, never beside it: the canvas keeps its size. It ends above the zoom controls in the corner below it. -->
-						<div class="absolute bottom-[64px] right-[calc(14px+var(--edge-right,0px))] top-[64px] z-30 flex w-[min(480px,calc(100%-28px))] flex-col overflow-hidden rounded-[12px] border border-line-2 bg-surface-2 shadow-popover" data-spec-overlay>
+						<div class="absolute bottom-[64px] right-[calc(14px+var(--edge-right,0px))] top-[64px] z-30 flex w-[min(480px,calc(100%-28px))] flex-col overflow-hidden rounded-[12px] border border-line-2 bg-surface-2 shadow-popover" bind:clientWidth={specOverlayWidth} data-spec-overlay>
 							{@render specPane(true)}
 						</div>
 					{/if}
