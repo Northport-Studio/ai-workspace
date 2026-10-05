@@ -536,7 +536,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
 	{ id: "workspace-files-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/files", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
 	{ id: "workspace-git-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/git", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-git-view] [data-worktree] [role='listbox']" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
-	{ id: "container-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/c/:container", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
+	{ id: "container-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/c/:container?tab=spec", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
 	{ id: "container-files-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/c/:container?tab=files", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
 
 	// Chat with the scripted agent, and the notifications menu. On a small window the chat starts closed: the first
@@ -827,7 +827,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	{
 		id: "container-terminal",
-		path: "/:org/w/:workspace/c/:container",
+		path: "/:org/w/:workspace/c/:container?tab=spec",
 		waitFor: "[data-panel='terminal'] .xterm-rows",
 		needsStack: true,
 		as: "alex",
@@ -853,11 +853,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "text=Create spec →" }],
 	},
-	{ id: "container-draft", path: "/:org/w/:workspace/c/:container", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex" },
+	{ id: "container-draft", path: "/:org/w/:workspace/c/:container?tab=spec", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex" },
 	// Someone else's project: its chat is Alex's, shown live; Hannah's own is the "You" tab beside it.
 	{
 		id: "container-chat-tabs",
-		path: "/:org/w/:workspace/c/:container",
+		path: "/:org/w/:workspace/c/:container?tab=spec",
 		waitFor: "[data-sidebar='right'] [data-chat-tabs] [aria-selected='true']:not([data-chat-tab-mine])",
 		needsStack: true,
 		as: "hannah",
@@ -866,7 +866,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// Writing into it asks first: the message starts a chat of Hannah's own that quotes Alex's.
 	{
 		id: "container-chat-fork",
-		path: "/:org/w/:workspace/c/:container",
+		path: "/:org/w/:workspace/c/:container?tab=spec",
 		waitFor: "[data-sidebar='right'] [data-chat-fork]",
 		needsStack: true,
 		as: "hannah",
@@ -915,7 +915,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "container-git", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox']", needsStack: true, as: "alex" },
 	{
 		id: "container-working",
-		path: "/:org/w/:workspace/c/:container",
+		path: "/:org/w/:workspace/c/:container?tab=spec",
 		waitFor: "[data-spec-pane] [data-plan-card]",
 		needsStack: true,
 		as: "alex",
