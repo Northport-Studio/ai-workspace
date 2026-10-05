@@ -46,6 +46,8 @@ export class MergeQueue {
 	/** Per item, in memory: how many times it waited in a row (for the backoff), and how many errors in a row. */
 	private readonly waits = new Map<string, number>();
 	private readonly errors = new Map<string, number>();
+	/** Merges GitHub refused in a row (branch protection, a review still required): the item fails after `MAX_ERRORS`. */
+	private readonly refusals = new Map<string, number>();
 	/** How the queue's own resolving turn ended, by item, until its next step reads it. */
 	private readonly ended = new Map<string, TurnEnd>();
 	/** Why the agent's last attempt did not resolve the conflicts, for the message when the attempts run out. */
@@ -244,6 +246,7 @@ export class MergeQueue {
 	private async finish(item: ItemRow, row: ContainerRow, state: "merged" | "failed" | "removed", line: string): Promise<void> {
 		this.waits.delete(item.id);
 		this.errors.delete(item.id);
+		this.refusals.delete(item.id);
 		this.ended.delete(item.id);
 		this.why.delete(item.id);
 		await this.update(item, { state, error: state === "merged" ? null : line, finishedAt: new Date(), chatId: null, turnId: null });
@@ -485,9 +488,12 @@ export class MergeQueue {
 			const code = err instanceof RequestError ? err.code : null;
 			// The base moved between asking and merging (someone merged by hand): looked at again.
 			if (code === "pr_conflicts" || code === "pr_checking" || code === "pr_not_mergeable") {
-				const refusals = (this.errors.get(item.id) ?? 0) + 1;
-				if (code === "pr_not_mergeable" && refusals >= MAX_ERRORS) throw err;
-				this.errors.set(item.id, refusals);
+				const refusals = (this.refusals.get(item.id) ?? 0) + 1;
+				if (code === "pr_not_mergeable" && refusals >= MAX_ERRORS) {
+					await this.finish(item, row, "failed", `GitHub refused to merge: ${(err as Error).message.slice(0, 300)}`);
+					return "next";
+				}
+				this.refusals.set(item.id, refusals);
 				await this.move(item, row, "waiting");
 				this.kick(item.workspaceId, this.backoff(item));
 				return "wait";

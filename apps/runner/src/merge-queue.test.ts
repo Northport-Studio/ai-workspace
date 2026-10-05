@@ -254,6 +254,17 @@ describe("the merge queue", () => {
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: false } });
 	}, 300_000);
 
+	test("a merge GitHub keeps refusing (a review is required) fails the item with GitHub's reason", async () => {
+		const r = await project("Review needed", "review.md", "- needs a review");
+		await alex.json(`/v1/containers/${r.id}/push`, { method: "POST" });
+		const opened = await alex.json<Container>(`/v1/containers/${r.id}/prs`, { json: {} });
+		gh.refuseMerge.add(opened.repos[0]!.pr!.number);
+		await enqueue([r.id]);
+		await until(async () => (await state(r.id)) === "failed", 60_000, "the refusal to fail the item");
+		expect((await itemOf(r.id))!.error).toBe("GitHub refused to merge: At least 1 approving review is required by reviewers with write access.");
+		gh.refuseMerge.clear();
+	}, 120_000);
+
 	test("an item left resolving by an API restart is looked at again, and the queue carries on with nobody watching", async () => {
 		const j = await project("Tooltips", "tooltips.md", "- tooltips");
 		// What a restart in the middle of a conflict turn leaves behind: the row says resolving, and no turn runs.

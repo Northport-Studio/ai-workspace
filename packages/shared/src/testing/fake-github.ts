@@ -62,6 +62,8 @@ export interface FakeGithub {
 	checkReads: number;
 	/** Pull request numbers GitHub calls conflicting, whatever git says, until their branch moves (a push). */
 	conflictUntilPush: Map<number, string | null>;
+	/** Pull request numbers whose merge is refused, as branch protection does while a review is required. */
+	refuseMerge: Set<number>;
 	git(repo: string, ...args: string[]): Promise<string>;
 	stop(): void;
 }
@@ -234,6 +236,7 @@ export function startFakeGithub(): FakeGithub {
 					const pull = pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![3]));
 					if (!pull || pull.state !== "open") return json({ message: "Pull Request is not mergeable" }, 405);
 					if (!(await canMerge(repo.dir, pull))) return json({ message: "Pull Request has merge conflicts" }, 405);
+					if (fake.refuseMerge.has(pull.number)) return json({ message: "At least 1 approving review is required by reviewers with write access." }, 405);
 					fake.merges.push(pull.number);
 					const head = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`);
 					await run(repo.dir, "update-ref", `refs/heads/${pull.base}`, head);
@@ -269,6 +272,7 @@ export function startFakeGithub(): FakeGithub {
 		checksForbidden: false,
 		checkReads: 0,
 		conflictUntilPush: new Map(),
+		refuseMerge: new Set(),
 		addUser(login, options = {}) {
 			const user: FakeUser = { id: ++userSeq, login, name: options.name ?? login, email: options.email ?? `${login}@example.com`, repos: new Set(options.repos ?? []) };
 			users.set(login, user);
