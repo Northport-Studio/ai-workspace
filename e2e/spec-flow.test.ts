@@ -906,6 +906,9 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 			await blockAction(again.getByRole("toolbar", { name: "Block actions" }), "Unpin");
 			await until("unpinned", () => again.locator("[data-pin-marker]").count(), (n) => n === 0);
 			await alex.keyboard.press("Escape");
+			// Back on the new project, where the next steps pick it up.
+			await alex.goto(`${wsUrl}/c/${slugC}`, { waitUntil: "domcontentloaded" });
+			await specEditor(alex).locator(".paper-doc").first().waitFor(T);
 		}),
 		90_000,
 	);
