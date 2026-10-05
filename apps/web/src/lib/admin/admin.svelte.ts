@@ -165,6 +165,14 @@ export class AdminState {
 		});
 	}
 
+	/** The load gate's settings of any runner (audited). They apply on the runner at once. */
+	async setLoad(runner: AdminRunner, load: S["RunnerLoadSettings"]): Promise<boolean> {
+		return this.#run(`load:${runner.id}`, async () => {
+			await unwrap(api.PATCH("/v1/admin/runners/{id}", { params: { path: { id: runner.id } }, body: { load } }));
+			await this.loadRunners();
+		});
+	}
+
 	/** Asks an online runner to install the newest build. It drops off for a moment; the list is read again as it comes back. */
 	async updateRunner(runner: AdminRunner): Promise<S["RunnerUpdateStarted"] | null> {
 		let started: S["RunnerUpdateStarted"] | null = null;

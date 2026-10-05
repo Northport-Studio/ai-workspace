@@ -79,6 +79,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		async stop() {
 			deps.containers.shutdown();
 			deps.repos.shutdown();
+			deps.chats.shutdown();
 			deps.retention.stop();
 			await deps.cluster.stop();
 			// Force-closing can wait on sockets whose close handlers are still running; do not let shutdown hang on them.

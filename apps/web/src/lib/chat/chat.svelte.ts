@@ -55,8 +55,11 @@ export interface LiveTurn {
 	text: string;
 	activity: ChatActivityDto[];
 	todos: Todo[];
-	/** Waiting for a free slot on the runner. */
+	/** Waiting in the runner's queue: its place, and why (every slot taken, or the runner overloaded). */
 	queuedPosition: number | null;
+	queuedReason: "concurrency" | "load" | null;
+	/** The runner's CPU and memory when it held the turn for load. */
+	load: { cpuPercent: number | null; memPercent: number | null } | null;
 }
 
 /** A message waiting for the agent. `pending` ones have not reached the server yet. */
@@ -65,6 +68,8 @@ export interface QueueEntry {
 	text: string;
 	author: { id: string; name: string };
 	pending: boolean;
+	/** Waiting for the agent account's AI usage to come back. */
+	held: boolean;
 }
 
 export interface ChatAttachment {
@@ -107,7 +112,7 @@ interface Buffered {
 	payload: unknown;
 }
 
-const emptyLive = (turnId = ""): LiveTurn => ({ turnId, text: "", activity: [], todos: [], queuedPosition: null });
+const emptyLive = (turnId = ""): LiveTurn => ({ turnId, text: "", activity: [], todos: [], queuedPosition: null, queuedReason: null, load: null });
 let counter = 0;
 
 function problemOf(err: unknown): SendProblem {
@@ -197,7 +202,7 @@ export class ChatController {
 
 	/** Waiting messages, oldest first: the server's, then the ones on their way there. */
 	get queue(): QueueEntry[] {
-		return [...this.#queue.map((item) => ({ id: item.id, text: item.text, author: item.author, pending: false })), ...this.#pending];
+		return [...this.#queue.map((item) => ({ id: item.id, text: item.text, author: item.author, pending: false, held: item.held })), ...this.#pending];
 	}
 
 	get running(): boolean {
@@ -267,7 +272,7 @@ export class ChatController {
 		for (const item of chat.queue) this.#seen.add(item.id);
 		this.status = chat.status;
 
-		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, todos: chat.live.todos, queuedPosition: chat.live.queuedPosition } : null;
+		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load } : null;
 		if (live) {
 			const deltas = during.filter((event) => event.name === "chat.delta").map((event) => event.payload as ChatDelta).filter((delta) => delta.turnId === live!.turnId);
 			live = { ...live, text: mergeLiveText(live.text, deltas.flatMap((delta) => (delta.kind === "text" ? [delta.text] : []))) };
@@ -335,8 +340,8 @@ export class ChatController {
 			return { ...next, activity: at < 0 ? [...next.activity, delta.activity] : next.activity.map((step, i) => (i === at ? delta.activity : step)) };
 		}
 		if (delta.kind === "todos") return { ...next, todos: delta.todos };
-		if (delta.kind === "queued") return { ...next, queuedPosition: delta.position };
-		return { ...next, queuedPosition: null };
+		if (delta.kind === "queued") return { ...next, queuedPosition: delta.position, queuedReason: delta.reason, load: delta.reason === "load" ? { cpuPercent: delta.cpuPercent, memPercent: delta.memPercent } : null };
+		return { ...next, queuedPosition: null, queuedReason: null, load: null };
 	}
 
 	#message(message: ChatMessageDto): void {
@@ -366,7 +371,7 @@ export class ChatController {
 			return false;
 		}
 		const user = this.host.user();
-		const entry: QueueEntry = { id: `pending-${++counter}`, text: body, author: { id: user.id, name: user.name }, pending: true };
+		const entry: QueueEntry = { id: `pending-${++counter}`, text: body, author: { id: user.id, name: user.name }, pending: true, held: false };
 		this.#pending = [...this.#pending, entry];
 		this.problem = null;
 		try {
@@ -424,19 +429,63 @@ export class ChatController {
 
 	/** The turn that waits in the runner's queue is being started ahead of it. */
 	startingNow = $state(false);
+	/** Start now was pressed while the turn waits for the runner's load: the warning is up, waiting for a yes. */
+	confirmingStart = $state(false);
 
-	/** Starts the turn that waits in the runner's queue now, over the runner's limit. */
-	async startNow(): Promise<boolean> {
+	/**
+	 * Starts the turn that waits in the runner's queue now, over the runner's limit. While it waits for the runner's
+	 * load, the first press only raises the warning; `confirmed` is the person's yes to it.
+	 */
+	async startNow(confirmed = false): Promise<boolean> {
 		if (!this.id || this.startingNow) return false;
+		if (this.live?.queuedReason === "load" && !confirmed) {
+			this.confirmingStart = true;
+			return false;
+		}
+		this.confirmingStart = false;
 		this.startingNow = true;
 		try {
-			const { started } = await unwrap(api.POST("/v1/chats/{id}/start-now", { params: { path: { id: this.id } } }));
+			const { started } = await unwrap(api.POST("/v1/chats/{id}/start-now", { params: { path: { id: this.id }, query: confirmed ? { confirmLoad: "true" } : {} } }));
 			return started;
 		} catch (err) {
 			toasts.show(errorText(err), "error");
 			return false;
 		} finally {
 			this.startingNow = false;
+		}
+	}
+
+	/** The failed turn, or the messages held for AI usage, are being sent again. */
+	retrying = $state(false);
+	resuming = $state(false);
+
+	/** Sends again what the last turn was asked, after it ended in an error. */
+	async retry(): Promise<boolean> {
+		if (!this.id || this.retrying) return false;
+		this.retrying = true;
+		try {
+			await unwrap(api.POST("/v1/chats/{id}/retry", { params: { path: { id: this.id } } }));
+			return true;
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.retrying = false;
+		}
+	}
+
+	/** Usage is available again: the messages held for the agent account go back into the queue. */
+	async resumeUsage(): Promise<boolean> {
+		if (!this.id || this.resuming) return false;
+		this.resuming = true;
+		try {
+			await unwrap(api.POST("/v1/chats/{id}/resume-usage", { params: { path: { id: this.id } } }));
+			return true;
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.resuming = false;
 		}
 	}
 

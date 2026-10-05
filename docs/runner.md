@@ -636,6 +636,56 @@ windows on the real monitor instead of the virtual display. This lets code
 in a box read and control everything on that screen, so only use it on a
 machine where you are the only person with workspaces.
 
+## Load gate
+
+The runner watches its machine's CPU and memory (`apps/runner/src/load.ts`)
+and holds new agent turns while either is too high, so a busy runner slows
+down instead of falling over. A runner in a container also reads its own
+cgroup (`cpu.stat`, `memory.current`) and counts whichever is fuller.
+
+- Readings are taken every 3 s and smoothed; a value must stay over its
+  threshold for about 10 s more before anything happens, so a spike of under
+  15 s does nothing.
+- **ok**: turns start as slots free up. **pressured**: CPU or memory is over
+  its threshold: new turns wait in the queue (with reason `load`); turns
+  already running finish. **critical**: 5 points over, or memory at 97%:
+  idle boxes are also paused, longest idle first, one per reading (never one
+  used in the last minute).
+- Back to **ok** only once both are below threshold − hysteresis. Waiting
+  turns then start one at a time, 5 s apart, and paused boxes start again
+  (one per reading, once no turn waits). Each pause and restart is said in
+  the chats of that workspace or project.
+- A box a **person** stopped (a project's Stop, Stop runtime) is recorded as
+  `stoppedBy: "user"` in `state/boxes.json` and is never started by the
+  runner; the next turn or terminal that needs it starts it, as always.
+- While more turns wait than may run, a box whose turn ended is stopped
+  after **busy idle minutes** (5) instead of `RUNNER_BOX_IDLE_MINUTES`, so
+  finished projects free their memory for the next ones.
+- `runner.load` is emitted on every change of state, and each pong carries
+  `load`, `queueLength` and `runningTurns`: the workspace's health card
+  shows how many agents run and wait.
+
+The settings are per runner, next to **Agents at once**, for the same people
+(an organization admin, an instance admin, the owner of a personal runner):
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| CPU threshold | 90 % | over this (smoothed), new turns wait |
+| Memory threshold | 90 % | the same for memory in use |
+| Hysteresis | 10 points | turns start again only below threshold − this |
+| Longest wait | none | a turn that waited this many minutes ends with an error; empty waits as long as it takes |
+| Pause idle workspaces | on | at critical, stop idle boxes early and start them again afterwards |
+| Stop finished boxes after | 5 min | while more turns wait than may run |
+
+They are saved in the `runner` row, sent with `runner.setLoadPolicy` when
+changed (no restart) and with every turn, so a restarted runner has them
+again. Runners older than 0.12.0 have no load gate.
+
+The settings dialog also lists the runner's **queue**: what runs, what waits
+(for a slot or for load, with its position), what waits for an account's AI
+usage, and what failed, with **Retry all failed**. Workspace members see
+their own workspace's part of it under Settings → Resources.
+
 ## Settings
 
 | Variable | Default | Meaning |
@@ -647,6 +697,9 @@ machine where you are the only person with workspaces.
 | `RUNNER_BOX_IMAGE` | `yard-box:latest` | image for boxes; `setup` pulls it when it names a registry, otherwise builds it |
 | `RUNNER_BOX_IDLE_MINUTES` | `30` | stop a box with no terminal, turn or request for this long (0 = never) |
 | `RUNNER_AGENT_CONCURRENCY` | `4` | agent turns that may run at once, unless **Agents at once** is set in the runner's settings in the app |
+| `RUNNER_AGENT_SETTLE_MS` | `1000` | pause between two queued turns starting |
+| `RUNNER_AGENT_LOAD_SETTLE_MS` | `5000` | the same once load came back down (see [Load gate](#load-gate)) |
+| `RUNNER_LOAD_GATE` | on | `0`: the load monitor does not read the machine (tests and the demo, so the host's own load never holds their turns) |
 | `RUNNER_SHARE_HOST_DISPLAY` | off | boxes use the machine's X display (see above) |
 | `RUNNER_TRASH_HOURS` | `24` | how long a deleted container's directory stays in `trash/` (0 = keep) |
 | `RUNNER_ARCHIVE_DAYS` | `30` | how long an archived workspace's local copy stays in `archive/` (0 = keep) |

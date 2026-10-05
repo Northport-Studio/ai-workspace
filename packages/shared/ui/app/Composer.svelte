@@ -16,6 +16,7 @@
 
 <script lang="ts">
 	import { tick } from "svelte";
+	import Badge from "../Badge.svelte";
 	import Icon from "../Icon.svelte";
 	import { cx } from "../cx.ts";
 	import ComposerSuggest from "./ComposerSuggest.svelte";
@@ -49,6 +50,8 @@
 		onmention?: (path: string) => void;
 		/** The mic button; left out, there is none. */
 		dictation?: { listening: boolean; supported: boolean; busy?: boolean; ontoggle: () => void };
+		/** Said above the box while the agent's turn waits for the runner's load: `Runner busy`. */
+		busy?: string | null;
 	}
 
 	let {
@@ -70,6 +73,7 @@
 		files = [],
 		onmention,
 		dictation,
+		busy = null,
 	}: Props = $props();
 
 	// 12.5px × 1.5 line height, plus 10px + 4px padding.
@@ -185,6 +189,12 @@
 </script>
 
 <div class="flex flex-col gap-[6px]">
+	{#if busy}
+		<div class="flex items-center gap-[6px] text-[11.5px] text-fg-3" data-composer-busy>
+			<Badge size="xs" tone="amber">{busy}</Badge>
+			<span class="min-w-0 truncate">Your message waits until the runner's load comes down.</span>
+		</div>
+	{/if}
 	{#if queued.length > 0}
 		<div class="flex flex-col gap-[4px]" aria-label="Queued messages">
 			<span class="font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">QUEUED · {queued.length}</span>

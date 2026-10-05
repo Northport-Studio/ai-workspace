@@ -188,6 +188,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.chats = new ChatEngine(deps);
 	deps.containers = new Containers(deps);
 	deps.containers.install();
+	deps.chats.install();
 	deps.apps = new Apps(deps, masterKey);
 	deps.apps.install();
 	new BoxCli(deps).install();

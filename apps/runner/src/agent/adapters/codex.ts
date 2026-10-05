@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentTodo } from "@yard/shared/contract";
-import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput } from "../adapter.ts";
+import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput, usageLimitOf } from "../adapter.ts";
 
 /**
  * `codex exec --json`: one JSON event per line (`thread.started`,
@@ -82,6 +82,8 @@ export const codex: AgentAdapter = {
 		}
 		return events;
 	},
+
+	usageLimit: (text) => usageLimitOf(text),
 
 	isAuthError(text) {
 		return /not logged in|401 unauthorized|please (run )?`?codex login|token (is )?expired|refresh token/i.test(text);

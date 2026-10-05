@@ -1,5 +1,5 @@
 {
-  "id": "ca0684b3-9b3e-4db0-93bf-739e8b399436",
+  "id": "32857701-f00a-443c-9d99-420b4088e507",
   "prevId": "d6fd5988-b07a-46e9-9943-647d0228137f",
   "version": "7",
   "dialect": "postgresql",
@@ -1122,6 +1122,47 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "cpu_threshold": {
+          "name": "cpu_threshold",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 90
+        },
+        "memory_threshold": {
+          "name": "memory_threshold",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 90
+        },
+        "load_hysteresis": {
+          "name": "load_hysteresis",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 10
+        },
+        "max_queue_wait_minutes": {
+          "name": "max_queue_wait_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "auto_pause_idle_boxes": {
+          "name": "auto_pause_idle_boxes",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "busy_idle_minutes": {
+          "name": "busy_idle_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 5
         },
         "created_by": {
           "name": "created_by",
@@ -2511,30 +2552,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "syncing_at": {
-          "name": "syncing_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checked_at": {
-          "name": "checked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error_at": {
-          "name": "error_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "synced_by": {
-          "name": "synced_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "read_only": {
           "name": "read_only",
           "type": "boolean",
@@ -2576,19 +2593,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "workspace_repo_synced_by_user_id_fk": {
-          "name": "workspace_repo_synced_by_user_id_fk",
-          "tableFrom": "workspace_repo",
-          "tableTo": "user",
-          "columnsFrom": [
-            "synced_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -2812,6 +2816,64 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.agent_usage_limit": {
+      "name": "agent_usage_limit",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resets_at": {
+          "name": "resets_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "agent_usage_limit_user_id_user_id_fk": {
+          "name": "agent_usage_limit_user_id_user_id_fk",
+          "tableFrom": "agent_usage_limit",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -3157,6 +3219,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "held_by": {
+          "name": "held_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3177,6 +3245,21 @@
             },
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "chat_queue_held_idx": {
+          "name": "chat_queue_held_idx",
+          "columns": [
+            {
+              "expression": "held_by",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
