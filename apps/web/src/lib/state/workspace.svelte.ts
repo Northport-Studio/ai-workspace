@@ -77,6 +77,19 @@ export interface SpecRequest {
 	sheetId?: string | null;
 }
 
+/** A block of the workspace canvas and what it is called there (a note by its first line). */
+export interface CanvasEntry {
+	block: Block;
+	title: string;
+}
+
+const entries = (canvas: CanvasBinding): CanvasEntry[] => canvas.blocks().map((block) => ({ block, title: canvas.titleOf(block) }));
+/** A note's first line of text, without its Markdown marks. */
+const firstLine = (markdown: string): string =>
+	(markdown.split("\n").find((line) => line.trim()) ?? "")
+		.replace(/^[\s#>*\-]+|[*_`]/g, "")
+		.trim();
+
 const CANVAS_VIEW = "canvas";
 /** How often provisioning is polled, in case its event was published before this tab subscribed. */
 const PROVISION_POLL_MS = 1500;
@@ -168,7 +181,7 @@ export class WorkspaceSession {
 	#snapshotFor: string | null = null;
 	#canvas: CanvasBinding | null = null;
 	/** The blocks of the first sheet of the workspace canvas, as it last showed them: what the command palette finds from another view. */
-	#canvasBlocks = $state.raw<Block[] | null>(null);
+	#canvasBlocks = $state.raw<CanvasEntry[] | null>(null);
 	#disposed = false;
 	#presence: { cursor: { x: number; y: number } | null; selection: string[] } = { cursor: null, selection: [] };
 
@@ -711,7 +724,7 @@ export class WorkspaceSession {
 		const firstSheet = this.view === CANVAS_VIEW && this.sheetId === null;
 		return () => {
 			// Leaving the first sheet of the workspace canvas: what was on it stays findable from the other views.
-			if (firstSheet) this.#canvasBlocks = binding.blocks();
+			if (firstSheet) this.#canvasBlocks = entries(binding);
 			if (this.#canvas !== binding) return;
 			this.#canvas = null;
 			this.selection = [];
@@ -722,10 +735,12 @@ export class WorkspaceSession {
 	 * The blocks of the workspace canvas, for the command palette: the canvas itself while it is the page shown, else the
 	 * first sheet as it was last seen in this tab, else the last synced copy. Null when there is none of these.
 	 */
-	get canvasBlocks(): Block[] | null {
+	get canvasBlocks(): CanvasEntry[] | null {
 		const canvas = this.#workspaceCanvas;
-		if (canvas) return canvas.blocks();
-		return this.#canvasBlocks ?? this.snapshot?.blocks ?? null;
+		if (canvas) return entries(canvas);
+		if (this.#canvasBlocks) return this.#canvasBlocks;
+		const snapshot = this.snapshot;
+		return snapshot ? snapshot.blocks.map((block) => ({ block, title: block.type === "note" ? firstLine(snapshot.notes[block.id] ?? "") || blockTitle(block) : blockTitle(block) })) : null;
 	}
 
 	/** "New note": an empty note in the middle of the workspace canvas; from another view, once the canvas is on screen. */

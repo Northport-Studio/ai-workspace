@@ -91,8 +91,8 @@ export class CommandPalette {
 		}
 
 		// ── Blocks of the workspace canvas ─────────────────────────────
-		for (const block of session.canvasBlocks ?? []) {
-			const title = titled(block, session);
+		for (const { block, title: name } of session.canvasBlocks ?? []) {
+			const title = titled(block, name);
 			if (title) commands.push({ id: `block:${block.id}`, section: "Blocks", title, hint: block.type, keywords: `block ${block.type}`, run: () => session.showOnCanvas(block.id) });
 		}
 
@@ -134,16 +134,16 @@ export class CommandPalette {
 	#createSpec(session: WorkspaceSession): void {
 		const selected = session.contextBlocks;
 		if (selected.length > 0) return session.createSpec(selected, false, session.openContainerDto?.slug ?? null);
-		const byId = new Map((session.canvasBlocks ?? []).map((block) => [block.id, block]));
+		const byId = new Map((session.canvasBlocks ?? []).map(({ block }) => [block.id, block]));
 		const pinned = session.pinned.map((entry) => byId.get(entry.id)).filter((block): block is Block => !!block);
 		session.createSpec(pinned, false);
 	}
 }
 
-/** What a block is found by, or null for one without a title of its own (an untitled note, a placeholder). */
-function titled(block: Block, session: WorkspaceSession): string | null {
+/** What a block is found by, or null for one without a title of its own (an empty note, a placeholder). */
+function titled(block: Block, title: string): string | null {
 	if (block.type === "setup" || (block.type === "mirror" && block.hidden)) return null;
-	if (block.type === "note" && !block.title.trim()) return null;
-	const title = session.titleOf(block).trim();
-	return title || null;
+	const name = title.trim();
+	if (block.type === "note" && name === "Note" && !block.title.trim()) return null;
+	return name || null;
 }
