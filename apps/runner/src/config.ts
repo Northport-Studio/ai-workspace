@@ -50,6 +50,8 @@ export interface RunnerConfig {
 	/** Pause between two agent turns starting, and after load came back down (`agent/turn.ts`). */
 	agentSettleMs: number;
 	agentLoadSettleMs: number;
+	/** Whether the load monitor reads the machine (`load.ts`). Off in tests and the demo, so the host's own load never holds their turns. */
+	loadGate: boolean;
 	apiUrl: string | null;
 	token: string | null;
 	/** The token came from RUNNER_TOKEN (a container), not from the saved config. */
@@ -93,6 +95,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		agentConcurrency: Number(env.RUNNER_AGENT_CONCURRENCY ?? 4),
 		agentSettleMs: Number(env.RUNNER_AGENT_SETTLE_MS ?? 1000),
 		agentLoadSettleMs: Number(env.RUNNER_AGENT_LOAD_SETTLE_MS ?? 5000),
+		loadGate: env.RUNNER_LOAD_GATE !== "0",
 		apiUrl: env.RUNNER_API_URL?.replace(/\/$/, "") ?? persisted?.apiUrl ?? null,
 		token: resolveToken(env.RUNNER_TOKEN, persisted),
 		tokenFromEnv: !!env.RUNNER_TOKEN,

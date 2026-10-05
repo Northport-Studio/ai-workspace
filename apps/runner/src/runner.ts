@@ -1310,7 +1310,7 @@ export class Runner {
 			);
 		}
 		this.boxes.startIdleSweeper();
-		this.load.start();
+		if (this.config.loadGate) this.load.start();
 		this.startHousekeeping();
 		return link;
 	}

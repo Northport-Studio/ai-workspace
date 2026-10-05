@@ -699,6 +699,7 @@ their own workspace's part of it under Settings → Resources.
 | `RUNNER_AGENT_CONCURRENCY` | `4` | agent turns that may run at once, unless **Agents at once** is set in the runner's settings in the app |
 | `RUNNER_AGENT_SETTLE_MS` | `1000` | pause between two queued turns starting |
 | `RUNNER_AGENT_LOAD_SETTLE_MS` | `5000` | the same once load came back down (see [Load gate](#load-gate)) |
+| `RUNNER_LOAD_GATE` | on | `0`: the load monitor does not read the machine (tests and the demo, so the host's own load never holds their turns) |
 | `RUNNER_SHARE_HOST_DISPLAY` | off | boxes use the machine's X display (see above) |
 | `RUNNER_TRASH_HOURS` | `24` | how long a deleted container's directory stays in `trash/` (0 = keep) |
 | `RUNNER_ARCHIVE_DAYS` | `30` | how long an archived workspace's local copy stays in `archive/` (0 = keep) |
