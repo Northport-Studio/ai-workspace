@@ -72,10 +72,10 @@ below (the number in brackets is how those checks refer to it).
 
 ### Hosters, the rest
 
-- **(144)** Hosters 2: source tarballs from the runner, the `service`, `static` and `dockerfile` app kinds, a preview per project, the Apps tab with logs, `team` visibility, and the Traefik proxy in front of app containers; `dns01` and `http01` TLS; `yard hoster service`; an approval queue for a hoster on a new machine (as runners have)
+- **(144)** Hosters 2, the rest: `dns01` and `http01` TLS; `yard hoster service`; an approval queue for a hoster on a new machine (as runners have); sources without a bucket. Built: app config in three layers (org default, workspace, project) with promote, env layers with sealed secrets, `hosted_instance`, the hoster link's RPC (protocol 2), source tarballs from the runner (runner 0.10.0), the `service`, `static` and `dockerfile` kinds in Docker behind Traefik with forward-auth, logs, preflight, the Apps tab, workspace and org settings, `/open-app`, and `yard app …` in boxes
 - **(145)** Hosters 3: sockets, dev servers with file sync, Expo, raw TCP/UDP ports
 - **(146)** Hosters 4: sleeping and waking, org caps, disk care
-- **(147)** Hosters 5: databases and volumes, `compose` apps
+- **(147)** Hosters 5, the rest: `compose` apps, MongoDB and SQLite. Built: `database` apps (Postgres, MySQL, Redis) with a named volume, credentials sealed once (`hosted_db_credential`), bound by `databases`, reset with or without data, and a read-only data browser
 - **(148)** Hosters 6: app settings drafted by an agent for several repositories at once, with prompt templates
 - **(149)** Hosters 7: branch environments
 
@@ -226,6 +226,16 @@ what is still open.
   how an agent CLI is told to pause and re-read (a tool result, or ending
   the turn with a "waiting" state that resumes), and whether the queue also
   covers repository worktrees or only workspace files.
+- **Sheets (186)** — done: spreadsheet-style tabs under the workspace
+  canvas, each sheet a document of its own (Creative, Dev, Leadership…). A
+  block can be shown on other sheets as a mirror (same block, its own place,
+  turned off per sheet), the chat and Create spec take their context from the
+  sheet that is open, and a sheet can be restricted to some people. Sheets
+  are the workspace canvas's only: a project keeps one canvas. They are meant
+  to fit Nested canvases (122) and Org contexts (130): an org context could
+  be a sheet shared by many workspaces. *Open:* keeping a restricted sheet's
+  files from the workspace's own agent and terminals (separate box users per
+  sheet), history and undo per sheet, comments anchored to a sheet.
 - **Org contexts (130)** — the global, org-scoped contexts come back: a
   canvas of blocks and files kept by the organization, added to any number
   of workspaces as a nested canvas, kept in step everywhere (also across
@@ -349,6 +359,23 @@ board (engineering, design, leads) and not only as a place to start agents.
 - Copying objects between buckets reads each one whole into memory (a
   presigned PUT needs its length); files deleted during a move are not
   deleted in the new bucket.
+- A move between two online runners that is cut short copies again from the
+  start; a large home over a link that keeps dropping never finishes. Resume
+  from the last acknowledged chunk instead (the source would have to keep the
+  archive it packed, since `tar` does not repack byte for byte).
+- During one move (2026-10-05) both runners lost the API for about eight
+  minutes ("Expected 101 status code", each attempt hanging some 90 s) while
+  the source machine was at 99% CPU. Find out whether the API or its proxy
+  stalls under the copy relay (every chunk is base64 in JSON through the API)
+  or under load on a shared host, and consider packing at a lower priority
+  (`nice`) on the source.
+- A workspace being moved shows as "setting up"; say "moving to <runner>,
+  read-only" instead, with the canvas and files still readable from the old
+  runner (it serves reads while frozen; the API refuses them because the
+  workspace is not ready).
+- The check after a move reads every file on both runners for its sha256, so
+  a large home takes about as long to check as to copy. Hash while packing and
+  unpacking instead (the target can hash what it writes).
 
 ## Later: worth taking from Eye of Horus
 
@@ -399,6 +426,25 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-10-05 — moves that freeze, then check what arrived
+
+- **Two real runners on 0.13.0 (Docker):** start an agent on a long task in a project and open a terminal, then move the workspace. The chat says "Paused while the workspace moves to another runner", the terminal ends, `docker ps` on the old machine shows no box of the workspace, and once it is "ready" on the new runner the agent carries on in the same chat on its own. The API logs `workspace_move_verified` with the file count and digest. Delete a note before moving and check it does not come back. With the old runner still on 0.12.x the move works as before and logs `workspace_move_not_frozen` and `workspace_move_unverified`. Covered by the full-stack tests with the process driver only.
+
+### Round of 2026-10-05 — moves that survive a link drop
+
+- **Two real runners:** move a workspace of a few hundred MB, and restart the target runner (or cut its network for a minute) while it copies. The workspace stays "setting up", the API logs `workspace_move_interrupted`, and once the runner is back the copy starts again and the move finishes with no error. Keep it offline for more than fifteen minutes and the move gives up: the workspace is ready on its old runner with "Moving to … did not work (tried 2 times)". Covered by the full-stack test with the process driver only.
+
+### Round of 2026-10-05 — the guided runner setup
+
+- **On a fresh Debian or Ubuntu server without Docker, as root:** `curl -fsSL <api>/install.sh | sh -s -- --token <token>`. Enter at the Docker question installs Docker Engine from get.docker.com, starts it, and the setup goes on to the box image, the service and `Setup complete.` once the runner is online. Then without a terminal: `… | sh -s -- --token <token> --install-docker < /dev/null` installs without asking, and without `--install-docker` it stops with the hint. Unit-tested (`docker-install.test.ts`); Docker's script itself has not run in CI.
+- **A second runner on the same server:** run the one-liner again with another organization's token, choose 1. Check `systemctl status yard-runner yard-runner-runner-2`, `yard runner list`, both online in Yard, and that `yard update` restarts both. Checked against a local API in the foreground (`--no-service`); the systemd units only by unit tests.
+- **The Online step on a real service:** a refused token (rotate it in Yard, then `yard runner service restart`) ends in "✗ the runner did not come online" with the cause and the journal lines; Ctrl-C while following leaves the service running. The same on macOS (launchd, the log file).
+
+### Round of 2026-10-04 — tests in proportion to the step
+
+- **Failing journeys found by `e2e:step` on `ctr/now-implememt-the-apps-h`.** Seven tests in `e2e/spec-flow.test.ts` fail with or without this round's prompt edits ("Work: the plan advances, criteria fill…", the chat log on the canvas, Close project, Delete…, Stop while the agent works, a question while drafting, the runner going offline), and `e2e/frame.test.ts` "the frame's quick ways logged no errors" fails too. They are not caused by the testing guidance; check them against `main` in the pull request's checks.
+- **Agents testing less often.** `AGENTS.md` → Tests and the Yard agent prompt now ask for fast checks per step and one `e2e:changed --quick` before finishing. Watch a few agent sessions to confirm they follow it and that pull requests do not start failing more often in CI.
 
 ### Round of 2026-10-04 — runner data safety, links, logos
 
@@ -474,6 +520,7 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
 - **Comments in a browser (141).** Two people on one workspace: comment on a block from its "…" menu, see the badge appear for the other, answer, resolve; select a sentence in a project's spec and "Comment on the selected text"; mention someone with `@first-name` and check their bell and email. Also check that a viewer sees the threads without an answer box. Not run here (no browser).
 - **The workspace rework in a browser (116, 117, 119, 120).** None of it could be looked at here (no browser). Run `bun run e2e:changed --base main` (it runs canvas, canvas-tools, groups, webview, spec-flow, workspace, frame, files and org, whose selectors were changed for the Add menu and the "…" menu without being run) and `bun run capture --stack` for the canvas targets; by hand: the icons' tooltips, the "…" menu next to the bar on a narrow window, Hide preview on a PDF, copying a group with a note into another workspace and pasting it, and Ctrl+C on selected text in a note's preview still copying the text.
 - **A hoster on a public host (140).** A VPS with a public IP, DNS `yard.<domain>` → it and `*.<domain>` → `yard.<domain>`: `yard hoster up --api … --token … --domain <domain> --tls manual --cert … --key …` with a real wildcard certificate (or `--tls off` behind Caddy), then `yard hoster doctor` (both names resolve to the machine), `https://hello.<domain>` shows "It works" with a valid certificate in a browser, and the Hosters page shows it online and pinned. Here only `127.0.0.1` with a `Host` header was possible.
+- **Apps on a real hoster with Docker (144, 147).** Here the hoster's Docker paths ran only against a fake Docker. On a hoster with Docker: add a `service` app and a Postgres `database` to a repository, start it from the Apps tab, open its URL (sign-in through `/open-app`, then the app), watch the logs, browse the tables, change an env value and restart, reset the database with and without data.
 - **`yard` CLI on real machines (139).** On macOS: `yard login --api <real API>` opens the browser, the key lands in Keychain Access under "yard-cli" (not in `~/.config/yard/credentials.json`), `yard logout` removes it. On a Linux desktop the same with `secret-tool` (GNOME Keyring), and on a server without a desktop session the 0600 file. On Windows (the file store). `yard workspace shell <ws>` in a real terminal: colours, resizing the window, Ctrl-C to the shell, `exit` returns to the local prompt. None of these exist here (no keychain, no TTY).
 - **The Feedback button in a browser (138).** Capture the workspace header and the organization page at both sizes with the button (`bun run capture --stack --target workspace` and the organization page), open the dialog on a phone, send one of each kind and see it on `/admin/feedback` with the page it came from. No browser runs here.
 - **Bucket registry and moves with real buckets (132).** With a Cloudflare R2 and an AWS S3 bucket (and a GCS bucket with HMAC keys): add both on `/admin/storage` and in Settings → Storage & git, Test each, make a workspace in each, then move a workspace with a few hundred files from R2 to S3 while someone uploads into it: the move finishes, the upload made during the catch-up is retried and lands, the files open, and the old bucket still has its copy. Check the bucket CORS rule allows the web origin for both. Only in-memory buckets were available here.

@@ -29,6 +29,8 @@ export interface PromptInput {
 		autoOpenPr?: boolean;
 	};
 	repos: PromptRepo[];
+	/** Workspace turns sent from a sheet other than the first: its name and its directory (`sheets/<id>/`). */
+	sheet?: { name: string; dir: string };
 	context: BuiltContext;
 	attachments: string[];
 	/** Earlier messages of this chat, oldest first. */
@@ -114,6 +116,17 @@ const WORKTREES = `# Repositories in this project
 - \`yard repo list\` shows the repositories mounted in the workspace. One that is not there must be added by a person in Yard: say so.
 - \`git fetch origin\` and \`gh\` (reading: \`gh pr view\`, \`gh pr checks\`) work in a checkout when the person has connected GitHub. If they fail for lack of access, \`yard worktree fetch [<repo>]\` refreshes \`origin/*\` through Yard. Pushing and opening pull requests stay with people.
 
+# Running apps
+
+This project's apps (a web front end, an API, a database) run on a hoster, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.
+
+- \`yard app list\` shows them: state, hosted URLs, and "not on this branch" when this branch lacks an app's folder.
+- \`yard app start|stop|restart [<repo>/<app>|--all]\`, and \`yard app reset [<repo>/<app>|--all] [--keep-data]\` (without \`--keep-data\` a database starts empty again).
+- \`yard app logs <repo>/<app> [--tail 200] [--follow]\` reads the build and run log.
+- \`yard app db tables|rows|query <repo>/<app> …\` reads a database app's data. Queries are read only.
+- \`yard app config show\` prints the resolved config. To set up an app, write \`{ "name": "web", "spec": { "kind": "service", … } }\` to a file and run \`yard app config set <repo> <file.json>\`: it is saved for this project only, and people promote it to the workspace.
+- \`yard-shot url <app url>\` signs in to a team app by itself; for curl, \`yard app ticket <url>\` prints the header to send.
+
 # Merging the base branch and conflicts
 
 When you are asked to bring a worktree up to date or to resolve conflicts:
@@ -122,7 +135,7 @@ When you are asked to bring a worktree up to date or to resolve conflicts:
 - In a merge, \`HEAD\` is this project's branch and \`MERGE_HEAD\` is the base. For every conflicted file (\`git diff --name-only --diff-filter=U\`) read the whole file, not only the markers, and keep what both sides wanted. When they cannot both hold, keep what the base does and re-apply this branch's change on top.
 - Never take one side wholesale (\`git checkout --ours .\`, \`--theirs .\`, \`-X ours\`): that throws work away silently.
 - Generated files (lockfiles, generated clients, snapshots, migration journals) are regenerated with the repository's own command after the sources are resolved, not merged by hand.
-- No conflict marker may remain. Run the repository's checks, then \`git add\` and \`git commit --no-edit\` (no attribution). Do not push: say which files conflicted and how each was settled, and that it is ready to push.
+- No conflict marker may remain. Run the repository's fast checks (type check, unit tests, linters) and the tests for the files that conflicted, then \`git add\` and \`git commit --no-edit\` (no attribution). Do not push: say which files conflicted and how each was settled, and that it is ready to push.
 - If you cannot settle a file with confidence, stop with the merge in place and ask; do not guess and do not abort work a person has not seen.`;
 
 /** The first message in a workspace whose canvas is empty. */
@@ -150,11 +163,11 @@ const quote = (text: string) =>
 
 const NO_CONTEXT = "Nothing was selected and nothing is pinned, so no block of the canvas is given as context. Open canvas/ or run `yard-canvas list` when the message is about something on it.";
 
-function contextSection(context: BuiltContext, attachments: string[], whole: string): string {
+function contextSection(context: BuiltContext, attachments: string[], whole: string, noContext = NO_CONTEXT): string {
 	const parts: string[] = [];
 	if (context.lines.length) parts.push(`<context>\n${context.refs.length ? "" : `${whole}\n`}${context.lines.join("\n")}\n</context>`);
 	// Nothing selected and nothing pinned on a canvas that has blocks: said, so the agent does not take the canvas for empty.
-	else if (!context.empty) parts.push(`<context>\n${NO_CONTEXT}\n</context>`);
+	else if (!context.empty) parts.push(`<context>\n${noContext}\n</context>`);
 	if (context.notes.length) parts.push(`<notes>\n${context.notes.map((n) => `### ${n.title} (${n.path})\n\n${n.text.trim()}`).join("\n\n")}\n</notes>`);
 	if (attachments.length) parts.push(`<attachments>\n${attachments.map((a) => `- ${a}`).join("\n")}\n</attachments>`);
 	return parts.join("\n\n");
@@ -173,6 +186,7 @@ You are the agent for the Yard workspace “${input.workspaceName}”, running i
 
 - canvas/ — the notes on the workspace canvas, one Markdown file each. A new \`.md\` file you create here appears on the canvas as a note; editing a file edits the note live.
 - uploads/ — images and files people attached.
+- sheets/<id>/ — the other sheets of the workspace canvas, each with a canvas/ of its own. canvas/ above is the first sheet.${input.sheet ? ` This message was sent from the sheet “${input.sheet.name}”: its notes are in ${input.sheet.dir}canvas/, and a note about it belongs there.` : ""}
 - repos/ — read-only reference clones of the workspace's repositories:
 ${repos}
 - Every other directory in the workspace is a project with its own agent. Leave those alone.
@@ -214,12 +228,20 @@ ${lines.length ? lines.join("\n") : "- (no repositories are attached to this tas
 ${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 }
 
+/** How much to test: a long browser suite rerun on every step costs more than the pull request's checks save. */
+const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase.";
+
 /** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */
 export function buildPrompt(input: PromptInput): string {
 	const head = `<!-- yard:mode=${input.mode} -->`;
 	const layout = input.container ? containerLayout(input) : workspaceLayout(input);
-	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
-	const context = contextSection(input.context, input.attachments, whole);
+	const whole = input.container
+		? "Nothing was selected, so everything linked to this project is listed."
+		: input.sheet
+			? `Nothing was selected, so only the pinned blocks of sheet “${input.sheet.name}” are listed. The sheet has more: open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something else on it.`
+			: "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
+	const noContext = !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
+	const context = contextSection(input.context, input.attachments, whole, noContext);
 	const history = historySection(input.history);
 	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS, SPEC_ACTION];
 
@@ -260,7 +282,7 @@ ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable wo
 
 - Keep a to-do list of your plan and update it as you go: it is shown to the team as your progress.${criteria}
 - Commit in each worktree as you complete a step, with a clear message. Leave nothing uncommitted when you finish.
-- Run the project's tests and linters where they exist, and fix what you broke.
+- ${TESTING}
 - When everything is done, finish with a short summary: what changed in each repository and anything a reviewer should look at.
 
 ${QUESTIONS}`);
@@ -276,7 +298,7 @@ ${QUESTIONS}`);
 	if (input.container) {
 		const stage =
 			input.container.status === "ready" || input.container.status === "done"
-				? "The spec is being implemented (or already is). You may change code in the worktrees; commit what you change."
+				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When you do: ${TESTING}`
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
 	} else {

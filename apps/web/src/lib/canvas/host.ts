@@ -3,6 +3,16 @@ import type { HubSocket } from "@yard/shared/realtime";
 import type { CanvasState } from "./canvas.svelte.ts";
 import type { TimelineCommit } from "./timeline.ts";
 
+/** A sheet of the workspace canvas this person may open. The first one (the workspace canvas itself) has no id. */
+export interface CanvasSheet {
+	id: string | null;
+	name: string;
+	/** Its document: `ws:<workspaceId>` or `sheet:<workspaceId>:<id>`. */
+	docId: string;
+	/** The person may change it (not a viewer there). */
+	canEdit: boolean;
+}
+
 /** Someone else looking at the same canvas. */
 export interface CanvasPerson {
 	socketId: string;
@@ -21,8 +31,19 @@ export interface CanvasHost {
 	readonly workspaceId: string;
 	/** Container slug when this is a container's canvas; null for the workspace canvas. */
 	readonly container: string | null;
-	/** Collaborative document id: `ws:<workspaceId>` or `ctr:<workspaceId>:<slug>`. */
+	/** Collaborative document id: `ws:<workspaceId>`, `sheet:<workspaceId>:<id>` or `ctr:<workspaceId>:<slug>`. */
 	readonly docId: string;
+	/**
+	 * The sheets of the workspace canvas this person may open, the first one first: "Show on sheet…" offers them, and a
+	 * mirror is drawn from its source only when its sheet is among them. Absent on a project's canvas.
+	 */
+	readonly sheets?: readonly CanvasSheet[];
+	/** Mirrors turned off on this sheet are drawn, faded ("Show hidden" in the toolbar). */
+	readonly showHidden?: boolean;
+	/** "Show hidden" was toggled. Absent: the toggle is not offered. */
+	setShowHidden?(on: boolean): void;
+	/** "Go to original" on a mirror: the sheet the source is on opens with that block in view. */
+	openSheet?(sheetId: string | null, blockId?: string): void;
 	readonly socket: HubSocket;
 	/** View-only: the person is a viewer, or the runner is offline. */
 	readonly readOnly: boolean;
@@ -49,6 +70,8 @@ export interface CanvasHost {
 	 * canvas then only follows `readOnly`.
 	 */
 	readonly runnerOffline?: boolean;
+	/** Since when the runner has been offline (ISO time), when that is known. */
+	readonly runnerOfflineSince?: string | null;
 	/** Set while the runner is offline: the last synced copy, shown instead of the live document. */
 	readonly snapshot: CanvasSnapshot | null;
 	readonly user: { id: string; name: string };

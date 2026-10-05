@@ -25,7 +25,8 @@ export interface TestStack {
 	url: string;
 	signUp(email: string, name?: string): Promise<Person>;
 	/** Registers an org runner through the API and connects a real runner process-driver instance to it. */
-	startRunner(owner: Person, orgId: string, name?: string): Promise<{ runnerId: string; token: string; test: TestRunner }>;
+	/** `env`: the runner's own settings (`RUNNER_*`). */
+	startRunner(owner: Person, orgId: string, name?: string, env?: Record<string, string>): Promise<{ runnerId: string; token: string; test: TestRunner }>;
 	/** Stops the HTTP server and starts a new one on the same port and database, as a deploy would. */
 	restartApi(): Promise<void>;
 	/** Boots another API process on the same database (several processes behind one load balancer). */
@@ -84,9 +85,9 @@ export async function bootStack(extraEnv: Record<string, string> = {}): Promise<
 				},
 			};
 		},
-		async startRunner(owner, orgId, name = `runner-${runners.length + 1}`) {
+		async startRunner(owner, orgId, name = `runner-${runners.length + 1}`, env = {}) {
 			const created = await owner.json<{ runner: { id: string }; token: string }>(`/v1/orgs/${orgId}/runners`, { json: { name } });
-			const test = createTestRunner();
+			const test = createTestRunner(env);
 			runners.push(test);
 			const link = test.runner.connect(api.url, created.token, { backoffMinMs: 40 });
 			await link.waitUntilConnected(10_000);

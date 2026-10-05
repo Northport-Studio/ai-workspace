@@ -4,6 +4,8 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Segmented, Select, Spinner, SplitPane, type SelectOption } from "@yard/shared/ui";
+	import AppsPanel from "#lib/apps/AppsPanel.svelte";
+	import { AppsView, askInProjectChat } from "#lib/apps/apps.svelte.ts";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import GitView from "#lib/code/GitView.svelte";
@@ -122,10 +124,11 @@
 		{ value: "spec", label: "Canvas + spec" },
 		{ value: "files", label: "Files" },
 		{ value: "git", label: "Git" },
+		{ value: "apps", label: "Apps" },
 	];
 	const tab = $derived.by(() => {
 		const wanted = page.url.searchParams.get("tab");
-		return wanted === "files" || wanted === "git" ? wanted : "spec";
+		return wanted === "files" || wanted === "git" || wanted === "apps" ? wanted : "spec";
 	});
 	const hrefFor = (next: string, root?: string) => {
 		const query = new URLSearchParams();
@@ -134,6 +137,19 @@
 		const text = query.toString();
 		return `${base}/c/${slug}${text ? `?${text}` : ""}`;
 	};
+
+	// ── Apps ────────────────────────────────────────────────────────────
+	// One state per project while its Apps tab shows; it follows the project's and the workspace's realtime channels.
+	const appsTarget = $derived(tab === "apps" && container ? { id: container.id, workspaceId: container.workspaceId } : null);
+	const appsKey = $derived(appsTarget ? `${appsTarget.workspaceId}/${appsTarget.id}` : null);
+	let apps = $state.raw<AppsView | null>(null);
+	$effect(() => {
+		void appsKey;
+		const target = untrack(() => appsTarget);
+		if (!target) return;
+		apps = untrack(() => new AppsView({ containerId: target.id, workspaceId: target.workspaceId, toast: (text, tone) => session.toast(text, tone), ask: (text) => askInProjectChat(session, target.id, text) }));
+		return () => (apps = null);
+	});
 
 	// ── Canvas + spec ───────────────────────────────────────────────────
 	/** Below this width the canvas and the spec take turns instead of sitting side by side. */
@@ -338,6 +354,12 @@
 				{#if root}
 					{#key rootKey(root.root)}
 						<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit || !!root.readonly} {readOnlyReason} {toast} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
+					{/key}
+				{/if}
+			{:else if tab === "apps"}
+				{#if apps}
+					{#key apps}
+						<AppsPanel view={apps} repos={container.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => repo.slug)} readOnly={!canEdit} />
 					{/key}
 				{/if}
 			{:else}

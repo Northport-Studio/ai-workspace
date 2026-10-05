@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { hostExec } from "./exec.ts";
-import { checkForUpdate, installUpdate, pathNotice, type ReleaseFile } from "./update.ts";
+import { checkForUpdate, installUpdate, pathNotice, type ReleaseFile, shadowingYard, shadowWarning } from "./update.ts";
 
 const platform = process.platform === "win32" ? "windows" : process.platform;
 const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");
@@ -96,5 +96,33 @@ describe("the notice when yard is not on PATH", () => {
 		const env = { PATH: `${join(base, "local-bin")}:/usr/bin`, SHELL: "/bin/bash" };
 		expect(pathNotice(join(base, "install"), { env, platform: "linux", exe: join(base, "install", "yard") })).toBeNull();
 		expect(pathNotice(join(base, "install"), { env: { ...env, PATH: "/usr/bin" }, platform: "linux", exe: join(base, "install", "yard") })).toContain("is not on your PATH");
+	});
+});
+
+describe("another yard earlier on PATH", () => {
+	const setup = () => {
+		const base = mkdtempSync(join(tmpdir(), "yard-shadow-"));
+		for (const dir of ["home-bin", "usr-local-bin", "links"]) mkdirSync(join(base, dir));
+		for (const dir of ["home-bin", "usr-local-bin"]) {
+			writeFileSync(join(base, dir, "yard"), "#!/bin/sh\n");
+			chmodSync(join(base, dir, "yard"), 0o755);
+		}
+		symlinkSync(join(base, "home-bin", "yard"), join(base, "links", "yard"));
+		return { mine: join(base, "home-bin", "yard"), old: join(base, "usr-local-bin", "yard"), dir: (name: string) => join(base, name) };
+	};
+
+	test("an older install that comes first is named, with how to remove it", () => {
+		const { mine, old, dir } = setup();
+		// The incident: ~/.yard/bin is not on PATH (lost with a new shell), /usr/local/bin has a yard from a root install.
+		expect(shadowingYard(mine, { env: { PATH: `${dir("usr-local-bin")}:/usr/bin` }, platform: "linux" })).toBe(old);
+		expect(shadowingYard(mine, { env: { PATH: `${dir("usr-local-bin")}:${dir("home-bin")}` }, platform: "linux" })).toBe(old);
+		expect(shadowWarning(old, "0.12.1")).toBe(`Another yard (0.12.1) at ${old} comes first on PATH. Remove it: rm ${old}`);
+	});
+
+	test("this executable first, also through a link, or no yard on PATH at all: nothing to say", () => {
+		const { mine, dir } = setup();
+		expect(shadowingYard(mine, { env: { PATH: `${dir("home-bin")}:${dir("usr-local-bin")}` }, platform: "linux" })).toBeNull();
+		expect(shadowingYard(mine, { env: { PATH: `${dir("links")}:${dir("usr-local-bin")}` }, platform: "linux" })).toBeNull();
+		expect(shadowingYard(mine, { env: { PATH: "/nonexistent" }, platform: "linux" })).toBeNull();
 	});
 });

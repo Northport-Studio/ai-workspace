@@ -2,7 +2,7 @@ import { isValidContainerSlug } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AgentEvent, AgentLoginEvent } from "@yard/shared/contract";
-import type { ConflictActor, ConflictRecord, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
+import type { ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
@@ -11,6 +11,7 @@ import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { HostSampler } from "./host-stats.ts";
 import { setupBoxBudget, type HostMachine } from "./box/slice.ts";
+import { CgroupReader, combine, LoadMonitor } from "./load.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
 import { TurnRunner } from "./agent/turn.ts";
@@ -21,9 +22,9 @@ import { ConflictStore } from "./conflicts/store.ts";
 import { DocStore } from "./doc/store.ts";
 import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
 import { hostExec, type HostExec } from "./exec.ts";
-import { assertChildOfRoot } from "./fs/jail.ts";
-import { safeRead } from "./fs/safe.ts";
-import { ARCHIVED_DIR, isValidRepoSlug, repoDir, resolveRoot, USER_HOME_DIR } from "./fs/layout.ts";
+import { assertChildOfRoot, assertUnderRoot } from "./fs/jail.ts";
+import { safeMkdir, safeRead, safeReadText, safeWrite } from "./fs/safe.ts";
+import { ARCHIVED_DIR, archivedSheetPath, isValidRepoSlug, repoDir, resolveRoot, sheetPath, USER_HOME_DIR, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
@@ -47,9 +48,38 @@ import { SyncEngine } from "./sync/engine.ts";
 import { sweepDirectory } from "./trash.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
-import { exportWorkspace, importWorkspace } from "./workspace/transfer.ts";
+import { exportWorkspace, importWorkspace, manifestOf } from "./workspace/transfer.ts";
 
 /** How long an agent turn whose link dropped keeps working for the API to attach again. */
+/** What may still be called for a workspace frozen for a move: reading it, copying it out, and letting it go. */
+const WHILE_FROZEN = new Set([
+	"workspace.status",
+	"workspace.list",
+	"workspace.freeze",
+	"workspace.manifest",
+	"workspace.export",
+	"workspace.archive",
+	"workspace.remove",
+	"workspace.usage",
+	"fs.list",
+	"fs.stat",
+	"fs.read",
+	"fs.grep",
+	"git.status",
+	"git.log",
+	"git.files",
+	"git.diff",
+	"history.status",
+	"conflict.list",
+	"conflict.read",
+	"conflict.blob",
+	"box.status",
+	"container.status",
+	"container.worktrees",
+	"container.pathsExist",
+	"repo.branches",
+]);
+
 const TURN_DETACHED_GRACE_MS = 5 * 60_000;
 /** Events a detached turn keeps for the next stream; past it, streamed text goes first (each finished block repeats it). */
 const TURN_MISSED_MAX = 2_000;
@@ -85,6 +115,8 @@ export class Runner {
 	private readonly hostSampler: HostSampler;
 	/** The host's cores and memory as Docker sees them, once the box budget is worked out. */
 	private hostMachine: HostMachine | null = null;
+	/** Holds new agent turns while the machine is overloaded (`load.ts`). */
+	readonly load: LoadMonitor;
 	readonly accounts: PosixAccounts;
 	readonly git: Git;
 	readonly gitOps: GitOps;
@@ -136,6 +168,8 @@ export class Runner {
 				return found;
 			};
 		this.hostSampler = new HostSampler(config.homeRoot);
+		const cgroup = new CgroupReader();
+		this.load = new LoadMonitor({ read: () => combine(this.hostSampler.load(), cgroup.sample()) });
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
 		const bundled = stateFile(dirs.state, "bundles", { heads: {} as Record<string, string> });
 		this.recovery = stateFile(dirs.state, "recovery", { held: {} as Record<string, string> });
@@ -183,11 +217,13 @@ export class Runner {
 		this.docs = new DocStore({
 			dirFor: (ref) => {
 				const account = this.account(ref.workspaceId);
+				if (ref.sheet && !ref.container) return { account, dir: this.sheetDir(account, ref.sheet) };
 				return { account, dir: resolveRoot(account, ref.container ? { workspaceId: ref.workspaceId, scope: "container", container: ref.container } : { workspaceId: ref.workspaceId, scope: "workspace" }) };
 			},
 			chown: (path, account) => this.accounts.chownTree(path, account),
-			commit: async (ref, dir, message, author) => this.gitOps.commitAll(await this.boxFor(ref), dir, message, author),
-			restore: async (ref, dir, sha, author) => this.gitOps.restoreTo(await this.boxFor(ref), dir, sha, author),
+			// A sheet is part of the workspace's history repo: committed from the home (one lock for the repo), restored on its own directory only.
+			commit: async (ref, dir, message, author) => this.gitOps.commitAll(await this.boxFor(ref), ref.sheet ? this.account(ref.workspaceId).home : dir, message, author),
+			restore: async (ref, dir, sha, author) => (ref.sheet ? this.gitOps.restorePathTo(await this.boxFor(ref), this.account(ref.workspaceId).home, sha, sheetPath(ref.sheet), author) : this.gitOps.restoreTo(await this.boxFor(ref), dir, sha, author)),
 			head: async (ref, dir) => this.gitOps.head(await this.boxFor(ref), dir),
 			emitUpdate: (ref, update) => this.api.emit("doc.update", { ...ref, update }),
 			emitDirty: (ref, changes, blocks) => this.api.emit("canvas.dirty", { ...ref, changes, blocks }),
@@ -195,14 +231,15 @@ export class Runner {
 			touched: (account) => this.sync.schedule(account),
 			// Only the workspace's own home: a project directory vanishing is a different problem.
 			rootGone: (ref) => {
-				if (!ref.container && this.homeExpected(ref.workspaceId)) this.api.emit("workspace.homeMissing", { workspaceId: ref.workspaceId });
+				if (!ref.container && !ref.sheet && this.homeExpected(ref.workspaceId)) this.api.emit("workspace.homeMissing", { workspaceId: ref.workspaceId });
 			},
 			conflict: (ref, account, input) =>
 				void this.conflicts
 					.create({
 						account,
 						container: ref.container,
-						path: input.path,
+						// Conflicts are kept per workspace or project: a sheet's file is named from the workspace home.
+						path: ref.sheet ? `${sheetPath(ref.sheet)}/${input.path}` : input.path,
 						kind: "text",
 						source: "canvas",
 						blockId: input.blockId,
@@ -211,7 +248,7 @@ export class Runner {
 						base: input.base,
 						oursData: input.ours,
 						theirsData: input.theirs,
-						key: `canvas:${ref.container ?? ""}:${input.path}`,
+						key: `canvas:${ref.container ?? ""}:${ref.sheet ? `${sheetPath(ref.sheet)}/` : ""}${input.path}`,
 					})
 					.catch((err) => log.warn("conflict_record_failed", { path: input.path, error: String(err) })),
 			timings: options.docTimings,
@@ -235,7 +272,17 @@ export class Runner {
 			enableFake: config.enableFakeAgent,
 			returnCredentials: (accountId, from, bundle, turnId) => this.credentialReturns.deliver(accountId, from, bundle, turnId),
 			boxCli: this.boxCli,
+			load: this.load,
+			settleMs: config.agentSettleMs,
+			loadSettleMs: config.agentLoadSettleMs,
 		});
+		this.load.onChange((reading) => {
+			this.turns.loadChanged();
+			this.api.emit("runner.load", { ...reading, running: this.turns.runningCount, queued: this.turns.queueLength });
+		});
+		// Every reading: pause idle boxes while critical, start the paused ones again once load is back to normal.
+		this.load.onTick((reading) => void this.boxes.balance(reading.state, this.load.settings, this.turns.queueLength).catch((err) => log.warn("box_balance_failed", { error: String(err) })));
+		this.boxes.busyIdle = () => (this.turns.queueLength > this.turns.concurrency ? this.load.settings.busyIdleMinutes : null);
 		this.logins = new LoginManager({
 			driver: this.driver,
 			// Sign-ins run in a box of their own, under an account that belongs to no workspace.
@@ -244,8 +291,8 @@ export class Runner {
 			enableFake: config.enableFakeAgent,
 			timeScale: options.loginTimeScale,
 		});
-		this.boxes.onStatus = (spec, running) =>
-			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running });
+		this.boxes.onStatus = (spec, running, info) =>
+			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running, ...info });
 
 		this.registerHandlers();
 
@@ -287,6 +334,14 @@ export class Runner {
 	/** Ownership for files under a box's run directory, by the box they belong to. */
 	private readonly runOwners = new Map<string, WorkspaceAccount>();
 
+	/** The load gate's settings, from `runner.setLoadPolicy` or a turn. Not saved on the machine: the API sends them with every turn. */
+	setLoadPolicy(policy: LoadPolicy): void {
+		const before = JSON.stringify(this.load.settings);
+		this.load.setPolicy(policy);
+		this.turns.setMaxQueueWait(policy.maxQueueWaitMinutes);
+		if (JSON.stringify(policy) !== before) log.info("load_policy_set", { ...policy });
+	}
+
 	private chownAsRoot(path: string): void {
 		for (const [runDir, account] of this.runOwners) if (path.startsWith(runDir)) return this.accounts.chownTree(path, account);
 	}
@@ -319,6 +374,18 @@ export class Runner {
 	/** Workspaces being archived or removed right now: their homes are going away on purpose. */
 	private readonly leaving = new Set<string>();
 
+	/** Workspaces frozen for a move to another runner: their files must stay as they are while they are copied. */
+	private readonly frozen = new Set<string>();
+
+	/** Refuses a call that could change a frozen workspace's files or start something in it. */
+	private refuseFrozen(name: string, params: unknown): void {
+		if (!this.frozen.size || WHILE_FROZEN.has(name)) return;
+		const p = params as { workspaceId?: unknown; root?: { workspaceId?: unknown }; from?: { workspaceId?: unknown }; to?: { workspaceId?: unknown } };
+		for (const id of [p.workspaceId, p.root?.workspaceId, p.from?.workspaceId, p.to?.workspaceId]) {
+			if (typeof id === "string" && this.frozen.has(id)) throw new RpcError("workspace_frozen", "This workspace is being moved to another runner and is read-only until the move is done.");
+		}
+	}
+
 	/** Who changed a file on disk in this workspace or project, as well as can be told: its agent when a turn is running. */
 	diskActor(workspaceId: string, container: string | null): ConflictActor {
 		const busy = (this.turnsIn.get(`${workspaceId}:${container ?? ""}`) ?? 0) > 0;
@@ -328,6 +395,39 @@ export class Runner {
 	/** The running box a canvas document's git commands execute in. */
 	private boxFor(ref: { workspaceId: string; container: string | null }): Promise<BoxSpec> {
 		return this.boxes.ensure(this.boxes.spec(this.account(ref.workspaceId), ref.container));
+	}
+
+	/** Workspaces whose history repo is known to track `sheets/` (homes made before sheets existed get the new exclude list once). */
+	private readonly sheetsTracked = new Set<string>();
+
+	/**
+	 * A sheet's directory, `~/sheets/<id>`, made on first use. The id was checked by `DocRef`. The history repo of a
+	 * home made before sheets existed learns to track them here.
+	 */
+	private sheetDir(account: WorkspaceAccount, sheet: string): string {
+		const dir = safeMkdir(account.home, sheetPath(sheet));
+		this.accounts.chownTree(dir, account);
+		if (!this.sheetsTracked.has(account.workspaceId)) {
+			const current = safeReadText(account.home, ".git/info/exclude");
+			if (current !== null && !current.split("\n").includes("!/sheets")) safeWrite(account.home, ".git/info/exclude", `${WORKSPACE_EXCLUDE}\n`);
+			this.sheetsTracked.add(account.workspaceId);
+		}
+		return dir;
+	}
+
+	/** A deleted sheet: its document is closed and its directory moved under `.yard/archive/sheets/`, then committed. */
+	private async archiveSheet(workspaceId: string, sheet: string, author: GitAuthor): Promise<void> {
+		const account = this.account(workspaceId);
+		await this.docs.closeSheet(workspaceId, sheet);
+		const from = sheetPath(sheet);
+		if (statPath(account.home, from) === null) return;
+		// What only the live document needed is not kept: the files are what the history holds.
+		for (const rel of [".yard/docs", ".yard/run", ".yard/snapshot.json", ".yard/conflicts"]) removePath(account.home, `${from}/${rel}`);
+		const to = archivedSheetPath(sheet);
+		if (statPath(account.home, to) !== null) removePath(account.home, to);
+		movePath(account.home, from, to, this.owner(account));
+		const head = await this.gitOps.commitAll(await this.boxFor({ workspaceId, container: null }), account.home, "Delete sheet", author);
+		if (head) this.committed(account, { workspaceId, scope: "workspace" }, head);
 	}
 
 	/** True when a workspace's home should be there: mapped here and not being archived or removed. */
@@ -360,6 +460,7 @@ export class Runner {
 
 	private registerHandlers(): void {
 		const r = this.registry;
+		r.guard = (name, params) => this.refuseFrozen(name, params);
 
 		r.method("runner.info", () => this.capabilities());
 		// Saved before answering: the API revokes the old token as soon as this returns.
@@ -383,6 +484,11 @@ export class Runner {
 			return { agentConcurrency: this.turns.concurrency };
 		});
 
+		r.method("runner.setLoadPolicy", (p) => {
+			this.setLoadPolicy(p);
+			return this.load.settings;
+		});
+
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
 		// The sign-in sandbox has an account too, but it is not a workspace.
 		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => id !== "ws_agentlogin") }));
@@ -396,7 +502,11 @@ export class Runner {
 			return { boxId: spec.id, running: true };
 		});
 		r.method("box.stop", async (p) => {
-			await this.boxes.stop(this.boxes.spec(this.account(p.workspaceId), p.container ?? null).id);
+			await this.boxes.stop(this.boxes.spec(this.account(p.workspaceId), p.container ?? null).id, { by: p.by ?? "system" });
+			return { ok: true as const };
+		});
+		r.method("box.userStopped", async (p) => {
+			await this.boxes.userStopped(this.boxes.spec(this.account(p.workspaceId), p.container ?? null).id);
 			return { ok: true as const };
 		});
 		r.method("box.status", async (p) => {
@@ -610,6 +720,10 @@ export class Runner {
 		r.method("history.save", async (p) => ({ sha: await this.docs.save(p, p.message ?? "", p.author) }));
 		r.method("history.restore", async (p) => ({ sha: await this.docs.restore(p, p.sha, p.author) }));
 		r.method("history.status", (p) => this.docs.status(p));
+		r.method("doc.archive", async (p) => {
+			await this.archiveSheet(p.workspaceId, p.sheet, p.author);
+			return { ok: true as const };
+		});
 		r.method("history.push", async (p) => {
 			const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container ?? undefined });
 			let url: URL;
@@ -704,6 +818,32 @@ export class Runner {
 				return { ok: true as const };
 			} finally {
 				this.leaving.delete(p.workspaceId);
+				this.frozen.delete(p.workspaceId);
+			}
+		});
+		r.method("workspace.freeze", async (p) => {
+			if (!p.frozen) {
+				this.frozen.delete(p.workspaceId);
+				return { ok: true as const };
+			}
+			this.account(p.workspaceId);
+			this.frozen.add(p.workspaceId);
+			// Agents and shells stop and every box goes (a server left running could still write), then the canvas
+			// in memory is written out: what is on disk now is what the move copies.
+			await this.removeBoxes(p.workspaceId);
+			await this.docs.closeWorkspace(p.workspaceId);
+			return { ok: true as const };
+		});
+		r.method("workspace.manifest", async (p) => {
+			const account = this.account(p.workspaceId);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			const release = this.boxes.hold(spec.id);
+			try {
+				return await manifestOf(this.driver, spec, account.home, p.list);
+			} catch (err) {
+				throw new RpcError("manifest_failed", err instanceof Error ? err.message : String(err));
+			} finally {
+				release();
 			}
 		});
 		r.method("workspace.remove", async (p) => {
@@ -721,6 +861,7 @@ export class Runner {
 				return { ok: true as const };
 			} finally {
 				this.leaving.delete(p.workspaceId);
+				this.frozen.delete(p.workspaceId);
 			}
 		});
 
@@ -782,7 +923,7 @@ export class Runner {
 		r.method("workspace.stopBoxes", async (p) => {
 			this.account(p.workspaceId);
 			// Forced: terminals and turns in those boxes end with them.
-			return this.boxes.stopWorkspace(p.workspaceId, p.force);
+			return this.boxes.stopWorkspace(p.workspaceId, p.force, p.by ?? "system");
 		});
 		r.method("box.processes", async (p) => {
 			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
@@ -855,10 +996,55 @@ export class Runner {
 			return { ok: true as const };
 		});
 		r.method("container.copyBlocks", async (p) => {
-			const result = await copyBlocks(this.containerDeps(), this.account(p.workspaceId), p.slug, p.direction, p.blockIds, p.actor);
+			const result = await copyBlocks(this.containerDeps(), this.account(p.workspaceId), p.slug, p.direction, p.blockIds, p.actor, p.sheet ?? null);
 			return { copied: result.copied, merged: result.merged, conflicts: result.conflicts };
 		});
 		r.method("container.status", (p) => containerStatus(this.containerDeps(), this.account(p.workspaceId), p.slug, p.repos));
+		r.method("container.sourceArchive", async (p) => {
+			const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
+			const url = new URL(p.url);
+			if (url.protocol !== "https:" && url.protocol !== "http:") throw new RpcError("invalid_url", "invalid url");
+			// The worktree's state as a tree, without touching its index: a copy of the index takes every file git does
+			// not ignore, changed or new, and `write-tree` names the result. The same files give the same sha.
+			const indexPath = (await this.git.run(spec, root, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).stdout.trim();
+			const scratch = `${indexPath}.yard-archive-${process.pid}-${Date.now()}`;
+			try {
+				await this.git.exec(spec, root, ["cp", indexPath, scratch]);
+				const env = { GIT_INDEX_FILE: scratch };
+				await this.git.run(spec, root, ["add", "-A"], { env, timeoutMs: 5 * 60_000 });
+				const sha = (await this.git.run(spec, root, ["write-tree"], { env })).stdout.trim();
+				if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new RpcError("git_failed", "git write-tree gave no tree");
+				const handle = this.git.stream(spec, root, ["archive", "--format=tar.gz", sha]);
+				const chunks: Uint8Array[] = [];
+				let size = 0;
+				for await (const chunk of handle.stdout) {
+					size += chunk.byteLength;
+					if (size > p.maxBytes) {
+						handle.kill();
+						throw new RpcError("too_large", `The source is larger than ${Math.round(p.maxBytes / 1048576)} MB.`);
+					}
+					chunks.push(chunk);
+				}
+				const err = await new Response(handle.stderr).text();
+				if ((await handle.exited) !== 0) throw new RpcError("git_failed", `git archive failed: ${err.trim().slice(0, 300)}`);
+				const res = await fetch(url, { method: "PUT", body: Buffer.concat(chunks), headers: { "content-type": "application/gzip" } });
+				if (!res.ok) throw new RpcError("upload_failed", `upload failed with ${res.status}`);
+				return { sha, size };
+			} finally {
+				await this.git.exec(spec, root, ["rm", "-f", scratch]).catch(() => {});
+			}
+		});
+		r.method("container.pathsExist", async (p) => {
+			const { root } = this.located({ workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
+			const missing = p.paths.filter((path) => {
+				try {
+					return !existsSync(assertUnderRoot(root, path));
+				} catch {
+					return true;
+				}
+			});
+			return { missing };
+		});
 		r.method("container.worktrees", async (p) => ({ worktrees: await scanWorktrees(this.containerDeps(), this.account(p.workspaceId), p.slug) }));
 
 		r.method("screen.capture", async (p) => {
@@ -946,9 +1132,16 @@ export class Runner {
 			const account = this.account(p.workspaceId);
 			const container = p.container ?? null;
 			if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
-			const spec = await this.boxes.ensure(this.boxes.spec(account, container));
-			this.runOwners.set(spec.runDir, account);
-			const release = this.boxes.hold(spec.id);
+			if (p.loadPolicy) this.setLoadPolicy(p.loadPolicy);
+			// Only the spec now: the box starts (and is held) once the turn leaves the queue, so a waiting turn costs no container.
+			const spec = this.boxes.spec(account, container);
+			let release = () => {};
+			const prepare = async () => {
+				await this.boxes.ensure(spec);
+				this.runOwners.set(spec.runDir, account);
+				release = this.boxes.hold(spec.id);
+				return { spec, cwd: spec.workdir, release: () => release() };
+			};
 			const ref = { workspaceId: p.workspaceId, container };
 			const turnKey = `${p.workspaceId}:${container ?? ""}`;
 			this.turnsIn.set(turnKey, (this.turnsIn.get(turnKey) ?? 0) + 1);
@@ -974,10 +1167,9 @@ export class Runner {
 				turn.missed.splice(delta === -1 ? 0 : delta, 1);
 			};
 			follow(turn);
-			const { cancel, startNow } = this.turns.run(spec, spec.workdir, p, (event) => {
+			const { cancel, startNow } = this.turns.run(prepare, p, (event) => {
 				send(event);
 				if (event.type !== "done") return;
-				release();
 				// A home being archived or removed is left alone: reopening its canvas now would report it missing.
 				const gone = !this.homeExpected(p.workspaceId);
 				// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
@@ -1174,7 +1366,7 @@ export class Runner {
 			token,
 			registry: this.registry,
 			capabilities: () => this.capabilities(),
-			hostStats: () => this.hostSampler.sample(),
+			hostStats: () => ({ ...this.hostSampler.sample(), load: this.load.state, queueLength: this.turns.queueLength, runningTurns: this.turns.runningCount }),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
 			verifyOwner: (runnerId): string | null => verifyOwner(this.config.dataDir, runnerId, token),
@@ -1198,6 +1390,7 @@ export class Runner {
 			);
 		}
 		this.boxes.startIdleSweeper();
+		if (this.config.loadGate) this.load.start();
 		this.startHousekeeping();
 		return link;
 	}
@@ -1207,6 +1400,7 @@ export class Runner {
 		this.direct?.stop(true);
 		this.direct = null;
 		this.boxes.stopSweeper();
+		this.load.stop();
 		if (this.housekeeping) clearInterval(this.housekeeping);
 		this.housekeeping = null;
 		this.logins.stop();

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { isValidContainerSlug } from "@yard/shared";
-import type { WorkspaceAccount } from "@yard/shared/protocol";
+import type { LoadPolicy, LoadState, StoppedBy, WorkspaceAccount } from "@yard/shared/protocol";
 import { RpcError } from "../rpc.ts";
 import type { RunnerConfig } from "../config.ts";
 import { log } from "../log.ts";
@@ -9,6 +9,22 @@ import type { BoxDriver, BoxSpec } from "./driver.ts";
 import { BOX_SLICE, NO_BUDGET, type BoxBudget } from "./slice.ts";
 
 const SEEN_RUNNING_MS = 10_000;
+/** A box used this recently is not paused under load: the chat it serves is most likely about to send its next turn. */
+const PAUSE_GRACE_MS = 60_000;
+
+/** Who stopped a box that is down, and whether the runner starts it again by itself once load is back to normal. */
+interface Stopped {
+	by: StoppedBy;
+	/** Paused under load: started again when load is `ok`. Never set for a box a person stopped. */
+	paused: boolean;
+}
+
+/** What `box.status` says besides running: who stopped it, and why it started. */
+export interface BoxStatusInfo {
+	stoppedBy?: StoppedBy | null;
+	paused?: boolean;
+	restarted?: boolean;
+}
 
 /** The lower of a workspace's own ceiling and the runner's budget; either can be unset. */
 const clamp = (own: number | null | undefined, cap: number | null): number | null => (!own ? cap : cap === null ? own : Math.min(own, cap));
@@ -40,9 +56,17 @@ export class BoxManager {
 	private readonly starting = new Map<string, Promise<void>>();
 	private readonly specs = new Map<string, BoxSpec>();
 	private sweeper: ReturnType<typeof setInterval> | null = null;
-	onStatus?: (spec: BoxSpec, running: boolean) => void;
-	/** Which workspaces asked for the GPU. Kept on disk so a box restarted after an idle stop comes back the same. */
-	private readonly prefs: StateFile<{ gpu: Record<string, boolean>; limits?: Record<string, { cpus: number | null; memoryMb: number | null }>; hostnames?: Record<string, string> }>;
+	onStatus?: (spec: BoxSpec, running: boolean, info?: BoxStatusInfo) => void;
+	/**
+	 * Which workspaces asked for the GPU. Kept on disk so a box restarted after an idle stop comes back the same.
+	 * `stopped`: who stopped each box that is down, so a box a person stopped is never started again by the runner.
+	 */
+	private readonly prefs: StateFile<{ gpu: Record<string, boolean>; limits?: Record<string, { cpus: number | null; memoryMb: number | null }>; hostnames?: Record<string, string>; stopped?: Record<string, Stopped> }>;
+	/** While many turns wait: how soon (minutes) a box whose turn ended is stopped, instead of `boxIdleMinutes`. Null: the usual. */
+	busyIdle: () => number | null = () => null;
+	private balancing = false;
+	/** A box used this recently is not paused (tests shorten it). */
+	pauseGraceMs = PAUSE_GRACE_MS;
 	/** Set once the machine's capabilities are known; without a usable GPU the preference is ignored. */
 	gpuAvailable = false;
 	/** Works out what all boxes may use together (and sets up `yard.slice`). Unset: nothing is capped (the process driver). */
@@ -125,7 +149,7 @@ export class BoxManager {
 	}
 
 	/** Stops every running box of a workspace; each starts again, with current settings, when next needed. Boxes in use are left alone unless `force`. */
-	async stopWorkspace(workspaceId: string, force = false): Promise<{ stopped: number; skipped: number }> {
+	async stopWorkspace(workspaceId: string, force = false, by: StoppedBy = "system"): Promise<{ stopped: number; skipped: number }> {
 		let stopped = 0;
 		let skipped = 0;
 		for (const spec of [...this.specs.values()].filter((s) => s.workspaceId === workspaceId)) {
@@ -133,8 +157,12 @@ export class BoxManager {
 				skipped++;
 				continue;
 			}
-			if (!(await this.driver.running(spec.id).catch(() => false))) continue;
-			await this.stop(spec.id).then(
+			if (!(await this.driver.running(spec.id).catch(() => false))) {
+				// Already down (idle, or paused under load): a person stopping it still means it stays down.
+				if (by === "user") this.recordStop(spec.id, { by, paused: false });
+				continue;
+			}
+			await this.stop(spec.id, { by }).then(
 				() => stopped++,
 				(err) => log.warn("box_stop_failed", { boxId: spec.id, error: String(err) }),
 			);
@@ -166,8 +194,8 @@ export class BoxManager {
 		};
 	}
 
-	/** Makes sure the box is running. Concurrent callers share one start. */
-	async ensure(given: BoxSpec): Promise<BoxSpec> {
+	/** Makes sure the box is running. Concurrent callers share one start. `restart`: the runner starting a box it paused. */
+	async ensure(given: BoxSpec, restart = false): Promise<BoxSpec> {
 		// A spec made before the budget was known gets it now.
 		const spec = this.budgetSource ? { ...given, ...this.shapeOf(given.workspaceId, await this.budget()) } : given;
 		this.specs.set(spec.id, spec);
@@ -179,7 +207,10 @@ export class BoxManager {
 			starting = (async () => {
 				const wasRunning = await this.driver.running(spec.id);
 				await this.driver.ensure(spec);
-				if (!wasRunning) this.onStatus?.(spec, true);
+				// Something needed it (a turn, a terminal): whoever stopped it, it runs now.
+				const was = this.prefs.get().stopped?.[spec.id];
+				if (was) this.prefs.update((v) => void delete v.stopped?.[spec.id]);
+				if (!wasRunning) this.onStatus?.(spec, true, { restarted: !!restart && !!was?.paused });
 				this.seenRunning.set(spec.id, Date.now());
 			})().finally(() => this.starting.delete(spec.id));
 			this.starting.set(spec.id, starting);
@@ -210,11 +241,69 @@ export class BoxManager {
 		};
 	}
 
-	async stop(boxId: string): Promise<void> {
+	/** Who stopped this box, while it is down; null when it runs or nobody recorded it. */
+	stoppedBy(boxId: string): StoppedBy | null {
+		return this.prefs.get().stopped?.[boxId]?.by ?? null;
+	}
+
+	private recordStop(boxId: string, stopped: Stopped): void {
+		this.prefs.update((v) => {
+			v.stopped ??= {};
+			// A person's stop is never turned into the runner's: the box stays down until someone needs it.
+			if (v.stopped[boxId]?.by === "user" && stopped.by !== "user") return;
+			v.stopped[boxId] = stopped;
+		});
+	}
+
+	/** A person stopped this box's work: a box that is down stays down (never restarted by the runner); a running one is left alone. */
+	async userStopped(boxId: string): Promise<void> {
+		if (await this.driver.running(boxId).catch(() => false)) return;
+		this.recordStop(boxId, { by: "user", paused: false });
+	}
+
+	async stop(boxId: string, options: { by?: StoppedBy; paused?: boolean } = {}): Promise<void> {
 		this.seenRunning.delete(boxId);
 		await this.driver.stop(boxId);
+		const by = options.by ?? "system";
+		const paused = by === "system" && !!options.paused;
+		this.recordStop(boxId, { by, paused });
 		const spec = this.specs.get(boxId);
-		if (spec) this.onStatus?.(spec, false);
+		if (spec) this.onStatus?.(spec, false, { stoppedBy: this.stoppedBy(boxId), paused });
+	}
+
+	/**
+	 * Called with every load reading. At `critical` (when allowed) it pauses one idle box per reading, the one idle
+	 * longest; once load is `ok` and no turn waits, it starts one paused box again per reading. Boxes a person stopped
+	 * are never started here.
+	 */
+	async balance(state: LoadState, policy: Pick<LoadPolicy, "autoPauseIdleBoxes">, waiting: number): Promise<void> {
+		if (this.balancing) return;
+		this.balancing = true;
+		try {
+			if (state === "critical" && policy.autoPauseIdleBoxes) {
+				const now = Date.now();
+				const idle = [...this.lastUsed].filter(([id, last]) => (this.busy.get(id) ?? 0) === 0 && now - last >= this.pauseGraceMs && this.specs.has(id)).sort((a, b) => a[1] - b[1]);
+				for (const [boxId] of idle) {
+					if (!(await this.driver.running(boxId).catch(() => false))) continue;
+					log.info("box_load_pause", { boxId });
+					await this.stop(boxId, { by: "system", paused: true });
+					this.lastUsed.delete(boxId);
+					return;
+				}
+			} else if (state === "ok" && waiting === 0) {
+				const paused = Object.entries(this.prefs.get().stopped ?? {}).find(([id, s]) => s.by === "system" && s.paused && this.specs.has(id));
+				if (!paused) return;
+				const spec = this.specs.get(paused[0])!;
+				log.info("box_load_restart", { boxId: spec.id });
+				await this.ensure(spec, true).catch((err) => {
+					log.warn("box_restart_failed", { boxId: spec.id, error: String(err) });
+					// Not again and again: it starts when it is next needed, as any stopped box does.
+					this.prefs.update((v) => void (v.stopped && v.stopped[spec.id] && (v.stopped[spec.id]!.paused = false)));
+				});
+			}
+		} finally {
+			this.balancing = false;
+		}
 	}
 
 	async remove(boxId: string): Promise<void> {
@@ -224,6 +313,7 @@ export class BoxManager {
 		if (spec) this.onStatus?.(spec, false);
 		this.specs.delete(boxId);
 		this.lastUsed.delete(boxId);
+		if (this.prefs.get().stopped?.[boxId]) this.prefs.update((v) => void delete v.stopped?.[boxId]);
 		this.busy.delete(boxId);
 	}
 
@@ -232,11 +322,14 @@ export class BoxManager {
 		if (idleMs <= 0 || this.sweeper) return;
 		this.sweeper = setInterval(async () => {
 			const now = Date.now();
+			// Many turns waiting: finished projects give their memory to the next ones sooner.
+			const busyIdle = this.busyIdle();
+			const limit = busyIdle === null ? idleMs : Math.min(idleMs, busyIdle * 60_000);
 			for (const [boxId, last] of this.lastUsed) {
-				if ((this.busy.get(boxId) ?? 0) > 0 || now - last < idleMs) continue;
+				if ((this.busy.get(boxId) ?? 0) > 0 || now - last < limit) continue;
 				if (!(await this.driver.running(boxId))) continue;
-				log.info("box_idle_stop", { boxId });
-				await this.stop(boxId).catch((err) => log.warn("box_stop_failed", { boxId, error: String(err) }));
+				log.info("box_idle_stop", { boxId, busy: limit < idleMs || undefined });
+				await this.stop(boxId, { by: "system" }).catch((err) => log.warn("box_stop_failed", { boxId, error: String(err) }));
 				this.lastUsed.delete(boxId);
 			}
 		}, 60_000);

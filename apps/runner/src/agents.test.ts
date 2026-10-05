@@ -1051,3 +1051,110 @@ describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", 
 		expect((await stack.api.deps.agents.resolve(alex.id, { provider: "fake" })).accountId).toBe(accountId);
 	});
 });
+
+describe("sheets", () => {
+	test("a message sent from a sheet takes its context from that sheet: its pins, and mirrors as their sources", async () => {
+		const dev = await alex.json<{ id: string; docId: string }>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Dev" } });
+		// The first sheet has a pin of its own, which is not Dev's business.
+		const firstPin = await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => {
+			const pin = addBlock(doc, { type: "note", x: 400, y: 60, title: "Workspace house rules", pinned: true });
+			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pin.id)), "# Workspace house rules\n", "test");
+			return pin.id;
+		});
+		const devPin = await rooms().edit(dev.docId, runner.runnerId, (doc) => {
+			const pin = addBlock(doc, { type: "note", x: 0, y: 0, title: "Dev rules", pinned: true });
+			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pin.id)), "# Dev rules\n\nTests first.\n", "test");
+			// The workspace note "Bulk select", shown on Dev and pinned there.
+			addBlock(doc, { type: "mirror", x: 300, y: 0, source: { doc: docIds.workspace(wsId), block: noteId }, pinned: true });
+			// Turned off on Dev: not part of its context.
+			addBlock(doc, { type: "mirror", x: 600, y: 0, source: { doc: docIds.workspace(wsId), block: noteId }, pinned: true, hidden: true });
+			return pin.id;
+		});
+		const prompts: string[] = [];
+		const links = stack.api.deps.links;
+		const open = links.openStream.bind(links);
+		links.openStream = ((runnerId, method, params, options) => {
+			if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
+			return open(runnerId, method, params, options);
+		}) as typeof links.openStream;
+		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+		try {
+			await say(alex, chatId, "@@say ok", { sheetId: dev.id });
+			await settled(alex, chatId);
+		} finally {
+			links.openStream = open;
+		}
+		const context = prompts.at(-1)!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
+		expect(context).toStartWith("Nothing was selected, so only the pinned blocks of sheet “Dev” are listed.");
+		expect(context).toContain(`- NOTE “Dev rules” — sheets/${dev.id}/canvas/${devPin}.md (pinned: always relevant) [block ${devPin}]`);
+		expect(context).toContain(`- NOTE “Bulk select” — canvas/${noteId}.md (shown from sheet “Canvas”) (pinned: always relevant) [block ${noteId}]`);
+		expect(context.split("\n").filter((l) => l.includes("Bulk select"))).toHaveLength(1);
+		expect(context).not.toContain("Workspace house rules");
+		expect(prompts.at(-1)).toContain("Select many assets at once");
+
+		// Create spec from Dev: the project starts from Dev's blocks, the mirrored note as its source's content.
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Ship Dev rules", sheetId: dev.id } });
+		expect([...made.links].sort()).toContain(devPin);
+		await until(async () => { const c = await container(made.id); if (c.error) throw new Error(c.error); return existsSync(join(runner.test.runner.account(wsId).home, made.slug, "canvas", `${noteId}.md`)); }, 20_000, "seeded from the sheet");
+		const projectDir = join(runner.test.runner.account(wsId).home, made.slug);
+		expect(readFileSync(join(projectDir, "canvas", `${devPin}.md`), "utf8")).toContain("Tests first.");
+		expect(readFileSync(join(projectDir, "canvas", `${noteId}.md`), "utf8")).toContain("Select many assets at once");
+		expect(existsSync(join(projectDir, "canvas"))).toBe(true);
+		// A sheet that is not the caller's is refused like one that does not exist.
+		expect((await alex.request(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "x", sheetId: "sht_0000000000000000000000000z" } })).status).toBe(404);
+		expect(made.links).not.toContain(firstPin);
+		await settled(alex, (await container(made.id)).chatId!, 30_000);
+	}, 90_000);
+});
+
+describe("moving the workspace to another runner", () => {
+	test("its agents pause and carry on over there, the old copy is frozen meanwhile, and chats and projects come along", async () => {
+		const second = await stack.startRunner(alex, orgId, "debian-runner-hel-1");
+		const projects = await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`);
+		expect(projects.containers.length).toBeGreaterThan(0);
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		await settled(alex, chat.id);
+		await say(alex, chat.id, "@@say working before the move\n@@sleep 20000\n@@say never");
+		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");
+		const before = (await chatOf(alex, chat.id)).messages.length;
+
+		// The new runner waits before it unpacks, so the old copy can be looked at while it is frozen.
+		const registry = second.test.runner.registry as unknown as { streams: Map<string, (p: unknown, stream: unknown) => unknown> };
+		const unpack = registry.streams.get("workspace.import")!;
+		let reached = false;
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		registry.streams.set("workspace.import", async (p, stream) => {
+			reached = true;
+			await held;
+			return unpack(p, stream);
+		});
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { runnerId: second.runnerId } });
+		await until(() => reached, 20_000, "the copy to start");
+		// The agent stopped: its turn is paused, not failed.
+		expect((await chatOf(alex, chat.id)).status).not.toBe("running");
+		const old = runner.test.runner.registry;
+		const root = { workspaceId: wsId, scope: "workspace" as const };
+		await expect(old.dispatch("fs.write", { root, path: "uploads/late.txt", content: "too late" })).rejects.toMatchObject({ code: "workspace_frozen" });
+		await expect(old.dispatch("fs.list", { root, path: "" })).resolves.toBeTruthy();
+		release();
+
+		await until(async () => {
+			const ws = await alex.json<{ status: string; runner: { id: string } | null; error: string | null }>(`/v1/workspaces/${wsId}`);
+			if (ws.error) throw new Error(ws.error);
+			return ws.status === "ready" && ws.runner?.id === second.runnerId;
+		}, 60_000, "the move");
+		const after = await settled(alex, chat.id, 30_000);
+		// The whole conversation is there, the pause says why, and the agent carried on on the new runner.
+		expect(after.messages.length).toBeGreaterThan(before);
+		expect(after.messages.some((m) => m.role === "user" && m.text.includes("working before the move"))).toBe(true);
+		expect(after.messages.some((m) => m.error?.message.includes("moves to another runner"))).toBe(true);
+		expect(lastAgent(after).error).toBeNull();
+		expect(after.status).toBe("idle");
+		// Every project is there, with its worktrees, on the new runner.
+		const there = second.test.runner.account(wsId).home;
+		for (const c of projects.containers) expect(existsSync(join(there, c.slug))).toBe(true);
+		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers.map((c) => c.id)).toEqual(projects.containers.map((c) => c.id));
+		await until(() => runner.test.runner.accounts.lookup(wsId) === null, 10_000, "the old runner to let go");
+	}, 120_000);
+});

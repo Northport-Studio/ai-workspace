@@ -29,13 +29,13 @@ export interface Rule {
 }
 
 /** Everything that happens inside a workspace: the canvas page and what hangs off it. */
-const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "smoke", "spec-flow", "webview", "workspace"] as const;
+const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "sheets", "smoke", "spec-flow", "webview", "workspace"] as const;
 /** Everything that draws or edits blocks on a canvas. */
-const CANVAS = ["canvas", "canvas-tools", "notes", "groups", "offline-edits", "files", "workspace", "spec-flow", "code", "webview"] as const;
+const CANVAS = ["canvas", "canvas-tools", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace"] as const;
 /** The agent answering, in a chat or a project. */
-const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups"] as const;
+const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load"] as const;
 
 export const RULES: readonly Rule[] = [
 	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
@@ -200,6 +200,22 @@ export const RULES: readonly Rule[] = [
 		run: ["connections", "chat", "chat-people", "spec-flow"],
 	},
 	{
+		why: "apps in projects: the Apps tab, app settings, the team-app sign-in page, and their API",
+		paths: [
+			"apps/web/src/lib/apps/**",
+			"apps/web/src/routes/(app)/open-app/**",
+			"packages/shared/ui/app/AppRow.svelte",
+			"packages/shared/ui/app/LogView.svelte",
+			"packages/shared/ui/app/DbTableView.svelte",
+			"packages/shared/ui/app/EnvEditor.svelte",
+			"apps/api/src/v1/apps.ts",
+			"apps/api/src/v1/app-config.ts",
+			"apps/api/src/v1/app-env.ts",
+			"apps/api/src/lib/apps/**",
+		],
+		run: ["apps", "settings"],
+	},
+	{
 		why: "GitHub, repositories and pull requests",
 		paths: [
 			"apps/web/src/routes/(app)/account/github/**",
@@ -216,7 +232,7 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/lib/github/**",
 			"apps/api/src/lib/repos.ts",
 		],
-		run: ["connections", "spec-flow", "groups", "code"],
+		run: ["connections", "spec-flow", "groups", "code", "repo-status"],
 	},
 	{
 		why: "API keys and the CLI sign-in page (their settings frames are what the org and security journeys open)",
@@ -242,7 +258,12 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "runners",
 		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
-		run: ["org", "settings"],
+		run: ["org", "settings", "runner-load"],
+	},
+	{
+		why: "the runner's load gate: its settings, the queue view, and what the chat says while a turn waits for load",
+		paths: ["apps/web/src/lib/runners/**", "apps/web/src/routes/(app)/admin/runners/**", "apps/runner/src/load.ts", "apps/runner/src/host-stats.ts", "apps/runner/src/box/manager.ts"],
+		run: ["runner-load", "settings", "org"],
 	},
 	{ why: "archived workspaces and recovering them", paths: ["apps/web/src/lib/archived/**", "apps/web/src/lib/workspace/RecoverDialog.svelte", "apps/web/src/lib/workspace/recover.svelte.ts"], run: ["org", "workspace"] },
 	{ why: "history (the workspace's own remote)", paths: ["apps/web/src/lib/state/history.svelte.ts", "packages/shared/ui/app/HistoryList.svelte", "apps/api/src/lib/history-remote.ts"], run: ["org", "workspace"] },
@@ -348,11 +369,16 @@ export const RULES: readonly Rule[] = [
 	{ why: "the runner's workspace homes, sync and transfer", paths: ["apps/runner/src/workspace/**", "apps/runner/src/sync/**", "apps/runner/src/doc/**"], run: ["workspace", "org", "files", "settings", "groups", "offline-edits", "canvas", "notes"] },
 	{ why: "the canvas going read-only and local edits", paths: ["apps/web/src/lib/state/offline-edits.ts", "packages/shared/ui/canvas/LocalEditsBar.svelte", "packages/shared/ui/canvas/CanvasOfflinePill.svelte", "packages/shared/ui/app/OfflineBanner.svelte"], run: ["offline-edits", "groups", "frame", "workspace"] },
 	{ why: "organizing the canvas", paths: ["packages/shared/ui/canvas/OrganizeDialog.svelte"], run: ["canvas-tools"] },
-	{ why: "repositories and groups on the canvas", paths: ["apps/web/src/lib/canvas/repo-*.svelte.ts", "apps/web/src/lib/canvas/blocks/{Repo,Context,Setup}.svelte", "apps/web/src/lib/canvas/setup.svelte.ts", "packages/shared/ui/canvas/{BranchPicker,ContextBox}.svelte"], run: ["groups", "code", "canvas", "connections"] },
+	{ why: "repositories and groups on the canvas", paths: ["apps/web/src/lib/canvas/repo-*.svelte.ts", "apps/web/src/lib/canvas/blocks/{Repo,Context,Setup}.svelte", "apps/web/src/lib/canvas/setup.svelte.ts", "packages/shared/ui/canvas/{BranchPicker,ContextBox,RepoBlock}.svelte"], run: ["groups", "code", "canvas", "connections", "repo-status"] },
 	{
 		why: "notes and the block editor",
 		paths: ["apps/web/src/lib/editor/**", "apps/web/src/lib/canvas/blocks/Note.svelte", "apps/web/src/lib/canvas/note-dnd.ts", "packages/shared/ui/canvas/{Note*,Reference*,Highlight*}.svelte", "packages/shared/src/doc/**"],
 		run: ["notes", "canvas-tools", "spec-flow", "canvas"],
+	},
+	{
+		why: "sheets of the workspace canvas: the tabs, who may open one, and blocks shown on another",
+		paths: ["apps/web/src/lib/canvas/{SheetTabs,SheetAccessDialog}.svelte", "apps/web/src/lib/canvas/mirrors.svelte.ts", "apps/web/src/lib/canvas/blocks/Mirror.svelte", "apps/web/src/lib/state/sheets.svelte.ts", "apps/api/src/v1/sheets.ts", "apps/api/src/lib/sheets.ts", "packages/shared/src/contract/sheet.ts"],
+		run: ["sheets", "canvas"],
 	},
 	{ why: "the canvas", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts"], run: CANVAS },
 	{

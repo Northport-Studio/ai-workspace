@@ -97,6 +97,17 @@ for (const target of targets) {
 		});
 		page.on("pageerror", (err) => consoleErrors.push(String(err)));
 		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "");
+		// Stand-in API answers (see `mocks` in targets.ts), with the CORS headers a credentialed cross-origin call needs.
+		for (const mock of target.mocks ?? []) {
+			const pattern = new RegExp(mock.path);
+			await page.route(
+				(url) => pattern.test(url.pathname),
+				(route) =>
+					route.request().method() === (mock.method ?? "GET")
+						? route.fulfill({ status: mock.status ?? 200, contentType: "application/json", body: JSON.stringify(mock.body), headers: { "access-control-allow-origin": new URL(baseUrl!).origin, "access-control-allow-credentials": "true" } })
+						: route.fallback(),
+			);
+		}
 		await page.goto(baseUrl + path, { waitUntil: "networkidle" });
 		for (const step of target.steps ?? []) {
 			if (step.click) await page.click(step.click.replace("{viewport}", viewport.id));

@@ -231,6 +231,7 @@
 		{ id: "limit", question: "Is there a maximum number of assets a user can select at once?", type: "text" },
 	];
 	let answers = $state<Record<string, QuestionAnswer>>({ scope: "Grid and list", actions: ["Move", "Delete"] });
+	let note = $state("");
 	let submitting = $state(false);
 	let submitted = $state(false);
 	// Chat action cards: a suggestion for the Yard team, and connecting what is missing.
@@ -667,6 +668,23 @@
 			onpickmodel={() => {}}
 		/>
 	</div>
+	<div class="w-[340px] self-start rounded-[9px] bg-surface p-[12px]">
+		<Composer
+			value=""
+			placeholder="Ask about the workspace or the open project…"
+			working
+			busy="Runner busy"
+			modelLabel="Claude Opus · High"
+			attachments={[]}
+			queued={[{ id: "q1", text: "Waiting for AI usage · Add bulk select to the asset grid" }]}
+			oninput={() => {}}
+			onsend={() => {}}
+			onstop={() => {}}
+			onattach={() => {}}
+			onremoveattachment={() => {}}
+			onpickmodel={() => {}}
+		/>
+	</div>
 </Demo>
 
 <Demo name="ModelPicker" note="panel content only; the page positions it above the model pill">
@@ -687,14 +705,16 @@
 	</div>
 </Demo>
 
-<Demo name="QuestionsCard" note="choice, multi and text; busy; answered summary">
+<Demo name="QuestionsCard" note="choice, multi and text, then an optional note (⌘/Ctrl+Enter sends); busy; answered summary with the note">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<QuestionsCard
 			{questions}
 			{answers}
+			{note}
 			answered={submitted}
 			busy={submitting}
 			onanswer={(id, value) => (answers = { ...answers, [id]: value })}
+			onnote={(value) => (note = value)}
 			onsubmit={() => {
 				submitting = true;
 				setTimeout(() => {
@@ -706,7 +726,7 @@
 		{#if submitted}<Button size="xs" variant="outline" onclick={() => (submitted = false)}>Reset</Button>{/if}
 	</div>
 	<div class="w-[340px] self-start">
-		<QuestionsCard {questions} answers={{ scope: "Grid only", actions: ["Move", "Tag", "Delete"], limit: "500, then show “Select all 1,204”" }} answered onanswer={() => {}} onsubmit={() => {}} />
+		<QuestionsCard {questions} answers={{ scope: "Grid only", actions: ["Move", "Tag", "Delete"], limit: "500, then show “Select all 1,204”" }} note="Keep the toolbar where it is today." answered onanswer={() => {}} onsubmit={() => {}} />
 	</div>
 </Demo>
 
@@ -844,7 +864,7 @@
 	</div>
 </Demo>
 
-<Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner (with the machine's CPU, memory and disk when it reports them), Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet, a busy machine">
+<Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner (with the machine's CPU, memory and disk when it reports them), Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet, a busy machine whose new agent turns wait">
 	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
 		<HealthCard tab={healthTab} ontab={(tab) => (healthTab = tab)} apiMs={24} runnerMs={61} lastReply="2 s ago" trips={[22, 31, 24, 28, 90, 26, 23, 41, 25, 24, 27, 24]} runner="online" host={{ cpuPercent: 12.4, load1: 0.82, memUsedBytes: 5.1 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 212 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }} persisted lastSync="3m ago" />
 	</div>
@@ -858,7 +878,7 @@
 		<HealthCard tab="storage" ontab={() => {}} apiMs={24} runnerMs={40} lastReply="1 s ago" runner="online" persisted={false} />
 	</div>
 	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
-		<HealthCard tab="runner" ontab={() => {}} apiMs={31} runnerMs={58} lastReply="1 s ago" runner="online" host={{ cpuPercent: 83, load1: 7.4, memUsedBytes: 14.9 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 96 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }} persisted lastSync="1m ago" />
+		<HealthCard tab="runner" ontab={() => {}} apiMs={31} runnerMs={58} lastReply="1 s ago" runner="online" host={{ cpuPercent: 83, load1: 7.4, memUsedBytes: 14.9 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 96 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3, load: "pressured", queueLength: 12, runningTurns: 4 }} persisted lastSync="1m ago" />
 	</div>
 </Demo>
 

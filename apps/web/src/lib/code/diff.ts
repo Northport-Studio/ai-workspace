@@ -62,3 +62,57 @@ export async function highlightDiff(lines: DiffLine[], path: string): Promise<Di
 	}
 	return out;
 }
+
+/** The path in `diff --git a/<p> b/<p>`. Diffs here never rename, so both halves name the same file. */
+function headerPath(line: string): string | null {
+	const rest = line.slice("diff --git ".length);
+	const half = (rest.length - 1) / 2;
+	if (!Number.isInteger(half) || rest[half] !== " ") return null;
+	const a = rest.slice(0, half);
+	const b = rest.slice(half + 1);
+	return a.startsWith("a/") && b === `b/${a.slice(2)}` ? a.slice(2) : null;
+}
+
+/**
+ * Splits the diff of a whole tree into the diff of each file, by path. A file
+ * whose header cannot be read (a quoted path) is left out: it is fetched on
+ * its own when it is opened.
+ */
+export function splitDiff(diff: string): Map<string, string> {
+	const files = new Map<string, string>();
+	let path: string | null = null;
+	let start = 0;
+	const lines = diff.split("\n");
+	const flush = (end: number) => {
+		if (path !== null) files.set(path, lines.slice(start, end).join("\n"));
+	};
+	lines.forEach((line, i) => {
+		if (!line.startsWith("diff --git ")) return;
+		flush(i);
+		path = headerPath(line);
+		start = i;
+	});
+	flush(lines.length);
+	return files;
+}
+
+/** Added and removed lines of parsed diff rows: equal to the file's numstat when the diff is complete. */
+export function countChanges(lines: DiffLine[]): { additions: number; deletions: number } {
+	let additions = 0;
+	let deletions = 0;
+	for (const line of lines) {
+		if (line.type === "add") additions++;
+		else if (line.type === "del") deletions++;
+	}
+	return { additions, deletions };
+}
+
+/** Lockfiles, minified bundles and source maps: written by tools, rarely read in a diff. */
+const GENERATED = /(^|\/)(bun\.lockb?|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|Gemfile\.lock|poetry\.lock|uv\.lock|composer\.lock|go\.sum|flake\.lock|[^/]+\.min\.(js|css)|[^/]+\.map)$/;
+/** Changed lines above which a file's diff is not opened without being asked for. */
+export const LARGE_DIFF_LINES = 800;
+
+/** A file whose diff starts closed: generated, or too large to read at a glance. */
+export function startsClosed(file: { path: string; additions: number; deletions: number }): boolean {
+	return GENERATED.test(file.path) || file.additions + file.deletions > LARGE_DIFF_LINES;
+}

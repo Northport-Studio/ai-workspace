@@ -90,9 +90,16 @@ export type GitStatus = z.infer<typeof GitStatus>;
 const Empty = z.object({});
 const OkResult = z.object({ ok: z.literal(true) });
 
-/** A canvas document: the workspace's, or one container's. */
-export const DocRef = z.object({ workspaceId: z.string(), container: z.string().nullable().default(null) });
-export type DocRef = z.infer<typeof DocRef>;
+/** A sheet id as it travels on the link (see `SheetId` in the canvas model): it becomes a directory name, `~/sheets/<id>/`. */
+const SheetRef = z.string().regex(/^sht_[0-9a-z]{26}$/);
+
+/**
+ * A canvas document: the workspace's (its first sheet), another sheet of the workspace canvas (`sheet`), or one
+ * container's. A runner older than 0.11.0 does not know `sheet`; the API opens sheets only on newer ones.
+ */
+export const DocRef = z.object({ workspaceId: z.string(), container: z.string().nullable().default(null), sheet: SheetRef.nullable().default(null) });
+/** `sheet` may be left out: the workspace canvas or a project. */
+export type DocRef = Omit<z.infer<typeof DocRef>, "sheet"> & { sheet?: string | null };
 
 export const BoxRef = z.object({ workspaceId: z.string(), container: z.string().optional() });
 export type BoxRef = z.infer<typeof BoxRef>;
@@ -141,12 +148,39 @@ export type ConflictResolution = z.infer<typeof ConflictResolution>;
 /** What a write that could have collided did: merged with the other writer's changes, or left a conflict. */
 const Reconciled = { merged: z.number().int().optional(), conflicts: z.array(ConflictRecord).optional() };
 
+/** Who stopped a box: a person (never started again by itself) or the runner (idle, or paused under load). */
+export const StoppedBy = z.enum(["user", "system"]);
+export type StoppedBy = z.infer<typeof StoppedBy>;
+
+/**
+ * The runner's load gate (since runner 0.12.0): above either threshold new agent turns wait in its queue; they start
+ * again once both are below `threshold - hysteresis`. Percentages of the machine's CPU and memory.
+ */
+export const LoadPolicy = z.object({
+	cpuThreshold: z.number().int().min(10).max(100),
+	memoryThreshold: z.number().int().min(10).max(100),
+	hysteresis: z.number().int().min(0).max(50),
+	/** A turn that waited this long ends with an error; null waits as long as it takes. */
+	maxQueueWaitMinutes: z.number().int().min(1).max(10_080).nullable(),
+	/** At `critical`, stop idle boxes early (and start them again once load is back to normal). */
+	autoPauseIdleBoxes: z.boolean(),
+	/** While more turns wait than may run, a box whose turn ended is stopped after this long instead of the usual idle time. */
+	busyIdleMinutes: z.number().int().min(1).max(1440),
+});
+export type LoadPolicy = z.infer<typeof LoadPolicy>;
+export const DEFAULT_LOAD_POLICY: LoadPolicy = { cpuThreshold: 90, memoryThreshold: 90, hysteresis: 10, maxQueueWaitMinutes: null, autoPauseIdleBoxes: true, busyIdleMinutes: 5 };
+
+export const LoadState = z.enum(["ok", "pressured", "critical"]);
+export type LoadState = z.infer<typeof LoadState>;
+
 export const runnerMethods = {
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
 	/** How many agent turns run at once (null: the runner's own setting). Applies at once: waiting turns that now fit start. Answers the limit in force. */
 	"runner.setConcurrency": defineMethod(z.object({ agentConcurrency: z.number().int().min(1).max(64).nullable() }), z.object({ agentConcurrency: z.number().int() })),
+	/** The load gate's settings (`load.ts`). Applies at once; answers the policy in force. Not saved on the machine: the API sends it again with every turn. */
+	"runner.setLoadPolicy": defineMethod(LoadPolicy, LoadPolicy),
 	/** Install the newest build the API serves and restart into it. Answers once the new executable is in place; the runner leaves the link a moment later. */
 	"runner.update": defineMethod(Empty, z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) })),
 
@@ -174,7 +208,7 @@ export const runnerMethods = {
 		}),
 	),
 	/** Stops the workspace's box and every project's. Each starts again, with current settings, when next used. Boxes with a terminal or an agent turn in them are left alone unless `force`. */
-	"workspace.stopBoxes": defineMethod(z.object({ workspaceId: z.string(), force: z.boolean().default(false) }), z.object({ stopped: z.number().int(), skipped: z.number().int() })),
+	"workspace.stopBoxes": defineMethod(z.object({ workspaceId: z.string(), force: z.boolean().default(false), by: StoppedBy.optional() }), z.object({ stopped: z.number().int(), skipped: z.number().int() })),
 	"box.processes": defineMethod(BoxRef, z.object({ supported: z.boolean(), processes: z.array(z.object({ pid: z.number().int(), user: z.string(), elapsed: z.string(), rssBytes: z.number(), command: z.string() })) })),
 	"box.kill": defineMethod(BoxRef.extend({ pid: z.number().int().min(2) }), OkResult),
 	/** Puts an archived workspace back: provisions it and, when this runner still has its archived home, moves that back in. */
@@ -186,8 +220,11 @@ export const runnerMethods = {
 	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable(), homeMissing: z.boolean().default(false) })),
 
 	"box.ensure": defineMethod(BoxRef.extend({ gpu: z.boolean().optional() }), z.object({ boxId: z.string(), running: z.boolean() })),
-	"box.stop": defineMethod(BoxRef, OkResult),
+	/** `by: "user"`: a person stopped it, so the runner never starts it again by itself (only the next turn or terminal does). */
+	"box.stop": defineMethod(BoxRef.extend({ by: StoppedBy.optional() }), OkResult),
 	"box.status": defineMethod(BoxRef, z.object({ boxId: z.string(), running: z.boolean() })),
+	/** A person stopped this box's work (a project's Stop): if the runner paused the box under load, it stays down until something needs it. A running box is left alone. Since 0.12.0. */
+	"box.userStopped": defineMethod(BoxRef, OkResult),
 
 	"fs.list": defineMethod(
 		z.object({ root: RootRef, path: z.string().default(""), recursive: z.boolean().default(false), includeHidden: z.boolean().default(false) }),
@@ -253,12 +290,27 @@ export const runnerMethods = {
 	/** Pushes a canvas history to a branch of another git remote (the organization's "workspace history remote"). */
 	"history.push": defineMethod(DocRef.extend({ url: z.string().max(500), branch: z.string().max(200), auth: GitAuth.optional() }), OkResult),
 	"history.status": defineMethod(DocRef, z.object({ head: z.string().nullable(), dirty: z.array(z.string()) })),
+	/** A sheet was deleted: its document is closed and its directory moved under `.yard/archive/sheets/`, then committed (it stays in git history). */
+	"doc.archive": defineMethod(z.object({ workspaceId: z.string(), sheet: SheetRef, author: GitAuthor }), OkResult),
 
 	/** Refills a freshly provisioned home from the org bucket (after moving the workspace to this runner). */
 	"workspace.restore": defineMethod(z.object({ workspaceId: z.string() }), z.object({ files: z.number().int() })),
 	/** `moved`: the workspace now lives on another runner, which backs it up from there; this one only lets go. */
 	"workspace.archive": defineMethod(z.object({ workspaceId: z.string(), moved: z.boolean().optional() }), OkResult),
 	"workspace.remove": defineMethod(z.object({ workspaceId: z.string() }), OkResult),
+	/**
+	 * `frozen`: the workspace is about to be copied to another runner. Agents, shells and boxes stop, the canvas is
+	 * written to disk, and every call that could change its files is refused until it is thawed (`frozen: false`).
+	 */
+	"workspace.freeze": defineMethod(z.object({ workspaceId: z.string(), frozen: z.boolean() }), OkResult),
+	/**
+	 * What a move copies, summed up: every file's path and content hash, symlinks and directories, in one digest. Two
+	 * runners holding the same home give the same digest. `list`: also the entries, to name what differs.
+	 */
+	"workspace.manifest": defineMethod(
+		z.object({ workspaceId: z.string(), list: z.boolean().optional() }),
+		z.object({ files: z.number().int(), dirs: z.number().int(), symlinks: z.number().int(), bytes: z.number(), digest: z.string(), entries: z.array(z.string()).optional() }),
+	),
 
 	/** Clones a repository under `~/repos/<slug>`, or fetches it when it is already there. */
 	"repo.ensure": defineMethod(
@@ -296,6 +348,10 @@ export const runnerMethods = {
 			blockIds: z.array(z.string()),
 			/** Paths (relative to the workspace home) of attachment files to copy into the container. */
 			attachments: z.array(z.string()).default([]),
+			/** The sheet `blockIds` are on; null or absent: the workspace canvas (its first sheet). */
+			sheet: SheetRef.nullable().optional(),
+			/** Documents the creator may open: mirrors among the blocks are seeded from their source only when it is one of these. */
+			sources: z.array(z.string().max(120)).max(200).optional(),
 		}),
 		z.object({ path: z.string() }),
 	),
@@ -347,9 +403,23 @@ export const runnerMethods = {
 		z.object({ workspaceId: z.string(), slug: z.string() }),
 		z.object({ worktrees: z.array(z.object({ repo: z.string(), dir: z.string(), branch: z.string().nullable() })) }),
 	),
+	/**
+	 * A tarball of a worktree's current state, uncommitted and untracked (not ignored) files included, uploaded with a
+	 * signed PUT for a hoster (docs/hoster.md, Source and builds). `sha` is the git tree of that state: the same files
+	 * give the same sha, so a hoster can skip a rebuild. Since runner 0.10.0.
+	 */
+	"container.sourceArchive": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), url: z.string(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024) }),
+		z.object({ sha: z.string(), size: z.number() }),
+	),
+	/** Which of these paths exist in a worktree: an app whose `workdir` or `Dockerfile` is missing is not on this branch. */
+	"container.pathsExist": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), paths: z.array(z.string().max(300)).max(200) }),
+		z.object({ missing: z.array(z.string()) }),
+	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
 	"container.copyBlocks": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional() }),
+		z.object({ workspaceId: z.string(), slug: z.string(), direction: z.enum(["link", "syncBack"]), blockIds: z.array(z.string()), actor: ConflictActor.optional(), /** Linking from a sheet other than the first. */ sheet: SheetRef.nullable().optional() }),
 		z.object({ copied: z.number().int(), ...Reconciled }),
 	),
 
@@ -452,6 +522,10 @@ export const AgentTurnParams = z.object({
 	boxSession: z.string().max(2048).optional(),
 	/** How many turns this runner runs at once, when the API holds a setting for it; omitted, the runner keeps its own. */
 	concurrency: z.number().int().min(1).max(64).optional(),
+	/** The load gate's settings saved for this runner, so a runner that restarted has them again; omitted, it keeps its own. */
+	loadPolicy: LoadPolicy.optional(),
+	/** What kind of turn this is: chat turns go ahead of project spec and implement turns in the runner's queue. */
+	mode: z.enum(["chat", "spec-draft", "implement"]).optional(),
 	/** A GitHub token for `git` and `gh` in this turn's process: its environment only, never a file. */
 	github: BoxGithub.optional(),
 	/** A new stream for the running turn `turnId` after the link dropped: what it emitted meanwhile is repeated. The runner ends the stream with error `turn_gone` when it no longer has the turn. */
@@ -547,13 +621,16 @@ export type ApiMethod = keyof typeof apiMethods;
 
 /** Events a runner emits. */
 export const runnerEvents = {
-	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean() }),
+	/** `stoppedBy` says who stopped it, and `paused` that the runner stopped it under load and starts it again once load is back to normal. */
+	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean(), stoppedBy: StoppedBy.nullable().optional(), paused: z.boolean().optional(), restarted: z.boolean().optional() }),
+	/** The load gate changed state (`load.ts`). */
+	"runner.load": z.object({ state: LoadState, cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), running: z.number().int(), queued: z.number().int() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),
 	"git.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), repo: z.string().nullable() }),
-	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), changes: z.array(z.string()), blocks: z.number().int() }),
+	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), changes: z.array(z.string()), blocks: z.number().int() }),
 	/** A document changed on the runner (a file was edited on disk). Base64 Yjs update. */
-	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), update: z.string() }),
-	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), head: z.string() }),
+	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), update: z.string() }),
+	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), head: z.string() }),
 	"sync.done": z.object({ workspaceId: z.string(), at: z.string(), uploaded: z.number().int() }),
 	/** The runner found a mapped workspace whose home is gone. */
 	"workspace.homeMissing": z.object({ workspaceId: z.string() }),

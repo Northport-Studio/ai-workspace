@@ -33,6 +33,19 @@ export const DirectTicketBody = z
 	.meta({ id: "DirectTicketBody" });
 export const DirectTicket = z.object({ url: z.string(), ticket: z.string(), expiresAt: z.string() }).meta({ id: "DirectTicket" });
 
+/** The load gate's settings (`LoadPolicy` on the wire): percentages of the runner's machine. */
+export const RunnerLoadSettings = z
+	.object({
+		cpuThreshold: z.number().int().min(10).max(100),
+		memoryThreshold: z.number().int().min(10).max(100),
+		hysteresis: z.number().int().min(0).max(50),
+		maxQueueWaitMinutes: z.number().int().min(1).max(10_080).nullable(),
+		autoPauseIdleBoxes: z.boolean(),
+		busyIdleMinutes: z.number().int().min(1).max(1440),
+	})
+	.meta({ id: "RunnerLoadSettings" });
+export type RunnerLoadSettings = z.infer<typeof RunnerLoadSettings>;
+
 export const Runner = z
 	.object({
 		id: z.string(),
@@ -56,6 +69,8 @@ export const Runner = z
 		othersCanEdit: z.boolean(),
 		/** How many agent turns run at once before the next ones queue; null: the runner's own setting (4 unless the machine says otherwise). */
 		agentConcurrency: z.number().int().nullable(),
+		/** When new turns wait for the machine's load to come down. */
+		load: RunnerLoadSettings,
 	})
 	.meta({ id: "Runner" });
 export type Runner = z.infer<typeof Runner>;
@@ -73,9 +88,46 @@ export const CreateRunnerBody = z
 /** Agent turns a runner runs at once: a number, or null for the runner's own setting. */
 export const RunnerAgentConcurrency = z.number().int().min(1).max(64).nullable();
 
-export const UpdateRunnerBody = z.object({ agentConcurrency: RunnerAgentConcurrency }).meta({ id: "UpdateRunnerBody" });
+/** Changes to the load gate; what is left out stays as it is. */
+export const RunnerLoadPatch = RunnerLoadSettings.partial().meta({ id: "RunnerLoadPatch" });
 
-export const UpdatePersonalRunnerBody = z.object({ othersCanEdit: z.boolean().optional(), agentConcurrency: RunnerAgentConcurrency.optional() }).meta({ id: "UpdatePersonalRunnerBody" });
+export const UpdateRunnerBody = z.object({ agentConcurrency: RunnerAgentConcurrency.optional(), load: RunnerLoadPatch.optional() }).meta({ id: "UpdateRunnerBody" });
+
+export const UpdatePersonalRunnerBody = z.object({ othersCanEdit: z.boolean().optional(), agentConcurrency: RunnerAgentConcurrency.optional(), load: RunnerLoadPatch.optional() }).meta({ id: "UpdatePersonalRunnerBody" });
+
+/** One turn on a runner, as its queue view lists it. */
+export const RunnerQueueEntry = z
+	.object({
+		/** Null for a project that failed while it was being created (before it had a turn). */
+		chatId: z.string().nullable(),
+		workspace: z.object({ id: z.string(), name: z.string() }),
+		/** The project, or null for the workspace chat. */
+		container: z.object({ id: z.string(), slug: z.string(), title: z.string() }).nullable(),
+		owner: z.object({ id: z.string(), name: z.string() }).nullable(),
+		state: z.enum(["running", "queued", "held", "failed"]),
+		/** Queued: why, and its place in the runner's queue. */
+		reason: z.enum(["concurrency", "load", "usage"]).nullable(),
+		position: z.number().int().nullable(),
+		mode: z.enum(["chat", "spec-draft", "implement"]).nullable(),
+		/** Failed: what went wrong. */
+		error: z.string().nullable(),
+		since: z.string().nullable(),
+	})
+	.meta({ id: "RunnerQueueEntry" });
+export type RunnerQueueEntry = z.infer<typeof RunnerQueueEntry>;
+
+export const RunnerQueue = z
+	.object({
+		/** The machine as the runner last said: null while it is offline or too old to say. */
+		host: z.object({ state: z.enum(["ok", "pressured", "critical"]), cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), queueLength: z.number().int(), runningTurns: z.number().int() }).nullable(),
+		entries: z.array(RunnerQueueEntry),
+	})
+	.meta({ id: "RunnerQueue" });
+export type RunnerQueue = z.infer<typeof RunnerQueue>;
+
+/** What "Retry all failed" queued again. */
+export const RetryFailedBody = z.object({ workspaceId: z.string().optional() }).meta({ id: "RetryFailedBody" });
+export const RetryFailedResult = z.object({ chats: z.number().int(), projects: z.number().int() }).meta({ id: "RetryFailedResult" });
 
 export const CreatedRunner = z
 	.object({

@@ -37,6 +37,7 @@ Postgres.
 | `bun run check` | typecheck, tests, codegen, docs and catalog checks |
 | `bun run demo` | the whole product on this machine with seeded data, a stand-in GitHub and a scripted agent (needs `bun run build:web` first) |
 | `bun run e2e:changed` | the browser journeys (`e2e/`) the changes on this branch can break; see [Browser tests](#browser-tests-e2e) |
+| `bun run e2e:step` | the journeys the uncommitted work can break, without fanning out to every journey (one work step) |
 | `bun run e2e` | every browser journey against the built app (CI on `main`, before a release, infrastructure changes) |
 
 ## Running a runner locally
@@ -117,6 +118,8 @@ bun run build:web                  # the tests run the built app, not the dev se
 bun run e2e:changed                # what this branch can break (rebuilds the web app if it is older than its sources)
 bun run e2e:changed --dry-run      # only print what would run and why
 bun run e2e:changed --base HEAD    # only uncommitted and new files
+bun run e2e:changed --quick        # shared infrastructure changed: only the journeys mapped directly, plus smoke
+bun run e2e:step                   # one work step: --base HEAD --quick
 bun test ./e2e/notes.test.ts --timeout 180000   # one file
 bun run e2e                        # every file (10 to 20 minutes)
 ```
@@ -134,7 +137,11 @@ file and any tracked file that is not mapped. The selection is unit-tested
 in `scripts/lib/e2e-select.test.ts`.
 
 CI runs `e2e:changed` against the base branch on a pull request and every
-file on a push to `main`.
+file on a push to `main`. Since the pull request is the gate, work in
+progress does not rerun the whole selection on every step: `--quick` keeps
+the journeys a change maps to directly plus `smoke` when infrastructure
+would pull in everything, and `e2e:step` (`--base HEAD --quick`) checks only
+the uncommitted step. `AGENTS.md` → Tests says what to run when.
 
 When a test fails, `test-results/e2e-failures/` gets, per failure,
 `<file>-<test>-<n>.png` (each page), `<file>-<test>-<n>.console.txt` (its
