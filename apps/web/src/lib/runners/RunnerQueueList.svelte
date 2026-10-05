@@ -16,7 +16,8 @@
 
 	const STATE = { running: "Running", queued: "Queued", held: "Out of AI usage", failed: "Failed" } as const;
 	const TONE = { running: "accent", queued: "muted", held: "amber", failed: "amber" } as const;
-	const failed = $derived(queue?.entries.filter((e) => e.state === "failed").length ?? 0);
+	const count = (state: RunnerQueueEntry["state"]) => queue?.entries.filter((e) => e.state === state).length ?? 0;
+	const failed = $derived(count("failed"));
 
 	function detail(e: RunnerQueueEntry): string {
 		if (e.state === "queued") return `position ${e.position ?? "?"} · ${e.reason === "load" ? "waits for load" : "waits for a slot"}`;
@@ -30,7 +31,7 @@
 	<div class="flex flex-wrap items-center gap-[8px] text-[12px] text-fg-3">
 		{#if queue?.host}
 			<Badge size="xs" tone={queue.host.state === "ok" ? "muted" : "amber"}>{queue.host.state === "ok" ? "Load normal" : queue.host.state === "pressured" ? "Runner busy" : "Load critical"}</Badge>
-			<span class="font-mono text-[11px]">CPU {queue.host.cpuPercent === null ? "?" : Math.round(queue.host.cpuPercent)}% · memory {queue.host.memPercent ?? "?"}% · {queue.host.runningTurns} running · {queue.host.queueLength} queued</span>
+			<span class="font-mono text-[11px]">CPU {queue.host.cpuPercent === null ? "?" : Math.round(queue.host.cpuPercent)}% · memory {queue.host.memPercent ?? "?"}% · {count("running")} running · {count("queued")} queued</span>
 		{:else if queue}
 			<span>The runner does not report its load (offline, or older than 0.12.0).</span>
 		{/if}

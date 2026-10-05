@@ -127,7 +127,7 @@
 					{/if}
 					{#if host.load}
 						<div data-health-agents={host.load}>
-							{@render row("Agents", `${host.runningTurns ?? 0} running · ${host.queueLength ?? 0} queued${host.load === "ok" ? "" : " · busy, new turns wait"}`, host.load === "ok" ? "green" : host.load === "pressured" ? "amber" : "red")}
+							{@render row("Agents", host.load === "ok" ? `${host.runningTurns ?? 0} running · ${host.queueLength ?? 0} waiting` : `busy · ${host.queueLength ?? 0} waiting`, host.load === "ok" ? "green" : host.load === "pressured" ? "amber" : "red")}
 						</div>
 					{/if}
 				</div>
