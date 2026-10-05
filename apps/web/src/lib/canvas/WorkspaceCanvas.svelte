@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
-	import { isContextual, organizeSummary } from "@yard/shared/canvas";
+	import { organizeSummary } from "@yard/shared/canvas";
 	import {
 		CanvasOfflinePill,
 		CanvasToolbar,
@@ -170,13 +170,12 @@
 	}
 
 	const selected = $derived(canvas.contextualSelection);
-	/** With nothing selected a spec starts from the whole canvas: every block that can be context (a context brings its own blocks along). */
-	const everything = $derived(canvas.topLevel.filter(isContextual));
 	/** "Show on sheet" for what is selected, when there is another sheet this person may change. */
 	const sheetActions = $derived(!canvas.readOnly && canvas.selection.size > 0 && canvas.otherSheets.length > 0 ? [{ id: "show-on-sheet", label: "Show on sheet", menu: true, expanded: !!canvas.sheetMenu }] : []);
 	const pinnedCount = $derived(canvas.pinned.length);
 	const summary = $derived(
-		(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : everything.length ? "No selection · uses every block" : "Start from instructions alone") +
+		// With nothing selected a spec starts from the pinned blocks alone (the API adds them to every new project).
+		(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : pinnedCount ? "No selection · pinned blocks only" : "Start from instructions alone") +
 			(selected.length && pinnedCount ? ` · ${pinnedCount} pinned` : ""),
 	);
 
@@ -368,13 +367,13 @@
 					{:else}
 						<SelectionBar
 							count={selected.length}
-							total={everything.length}
+							pinned={pinnedCount}
 							{summary}
 							disabled={canvas.readOnly}
 							actions={sheetActions}
 							onaction={(id, anchor) => id === "show-on-sheet" && canvas.openSheetMenu([...canvas.selection], anchor)}
-							oncreate={() => (selected.length ? canvas.host.createSpec(selected) : canvas.host.createSpec(everything, true))}
-							onstart={() => (selected.length ? canvas.host.createSpec(selected, false, "direct") : canvas.host.createSpec(everything, true, "direct"))}
+							oncreate={() => canvas.host.createSpec(selected)}
+							onstart={() => canvas.host.createSpec(selected, "direct")}
 						/>
 					{/if}
 				</div>

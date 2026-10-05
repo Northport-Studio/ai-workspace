@@ -101,7 +101,7 @@
 	/** "+ New project": the Create spec dialog, with the blocks selected on the canvas on screen (if any) as context. */
 	function newProject() {
 		const blocks = session.contextBlocks;
-		session.createSpec(blocks, false, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
+		session.createSpec(blocks, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
 	}
 
 	async function reopen(container: ContainerDto) {

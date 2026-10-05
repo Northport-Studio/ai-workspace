@@ -288,7 +288,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("everything selected", () => selectionOf(alex), (s) => s.length === all);
 			await alex.keyboard.press("Escape");
 			await until("selection cleared", () => selectionOf(alex), (s) => s.length === 0);
-			expect(await selectionBar(alex)).toContain("WHOLE CANVAS");
+			expect(await selectionBar(alex)).toContain("NO SELECTION");
 
 			// A marquee from empty canvas over the brief and the context below it.
 			const brief = await boxOf(byId(alex, ids.brief));
@@ -940,7 +940,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.press("Escape");
 			await until("Esc closed Expand", () => overlay.count(), (n) => n === 0);
 			await alex.keyboard.press("Escape");
-			await until("selection cleared", () => selectionBar(alex), (t) => t.includes("WHOLE CANVAS"));
+			await until("selection cleared", () => selectionBar(alex), (t) => t.includes("NO SELECTION"));
 		}),
 		60_000,
 	);

@@ -956,8 +956,8 @@
 	{/if}
 </Demo>
 
-<Demo name="SelectionBar" note="nothing selected (whole canvas), empty canvas, with “Work →” (a project that skips the spec), one block, many blocks (truncated, with Group), disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
-	<SelectionBar count={0} total={9} summary="No selection · uses every block" oncreate={() => (lastAction = "create spec from the whole canvas")} />
+<Demo name="SelectionBar" note="nothing selected with pinned blocks (a spec from the pinned blocks alone), nothing selected or pinned, with “Work →” (a project that skips the spec), one block, many blocks (truncated, with Group), disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
+	<SelectionBar count={0} pinned={2} summary="No selection · pinned blocks only" oncreate={() => (lastAction = "create spec from the pinned blocks")} />
 	<SelectionBar count={0} summary="Start from instructions alone" oncreate={() => (lastAction = "create spec")} />
 	<SelectionBar count={2} summary="Header typo, UI rules" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />
 	<SelectionBar count={1} summary="hannah-sketch.png" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />
@@ -1242,8 +1242,7 @@
 			<CanvasToolbar {tools} ontool={(id) => (miniNote = `Tool: ${id}`)} />
 			<SelectionBar
 				count={selectedBlocks.length}
-				total={Object.keys(titles).length}
-				summary={selectedBlocks.length ? selectedBlocks.map((id) => titles[id]).join(", ") : "No selection · uses every block"}
+				summary={selectedBlocks.length ? selectedBlocks.map((id) => titles[id]).join(", ") : "Start from instructions alone"}
 				oncreate={() => (miniNote = `Create spec from ${selectedBlocks.length} block(s)`)}
 			/>
 		</div>

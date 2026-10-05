@@ -2595,6 +2595,12 @@ export class CanvasState {
 		this.#reveal(this.rectOf(block));
 	}
 
+	/** Pans a block into view, leaving the selection as it is. */
+	revealBlock(blockId: string): void {
+		const block = this.byId.get(blockId);
+		if (block && !block.parent) this.#reveal(this.rectOf(block));
+	}
+
 	/**
 	 * Puts a mounted repository on the canvas: its block goes into the first
 	 * free place and is brought into view. A repository that already has a

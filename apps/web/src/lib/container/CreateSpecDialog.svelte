@@ -37,10 +37,10 @@
 
 	interface Props {
 		session: WorkspaceSession;
-		/** The blocks that were selected when "Create spec" was pressed or, with `whole`, every block of the canvas that can be context. */
+		/** The blocks that were selected when "Create spec" was pressed, or that an agent's spec card named. None when nothing was selected: the pinned blocks still go in. */
 		blocks: SpecRequest["blocks"];
-		/** Nothing was selected: the spec starts from the whole canvas. */
-		whole?: boolean;
+		/** The agent's spec card this was opened from: the API records the project on it. */
+		fromChat?: SpecRequest["fromChat"];
 		/** The project whose canvas the selection was made on; null for the workspace canvas. */
 		from?: SpecRequest["from"];
 		/** The blocks are the ones `from` linked from the workspace ("Start a new project…" on a finished project). */
@@ -57,7 +57,7 @@
 		sheetId?: string | null;
 	}
 
-	let { session, blocks, whole = false, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, oncreated, onclose }: Props = $props();
+	let { session, blocks, fromChat, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
@@ -213,10 +213,9 @@
 	const uploading = $derived(attachments.some((item) => !item.path));
 	const canCreate = $derived(instructions.trim().length > 0 && !uploading && !creating);
 
-	// What the chips are, said above them: the selection, or the whole canvas when nothing was selected.
+	// What the chips are, said above them: the selection, or the blocks the agent's proposal named.
 	const total = untrack(() => blocks.length);
-	const count = (n: number) => `${n} BLOCK${n === 1 ? "" : "S"}`;
-	const chipsLabel = $derived(linked ? "CONTEXT · LINKED FROM THE WORKSPACE" : !whole ? (total === 0 ? "CONTEXT" : "CONTEXT FROM SELECTION") : chips.length === total ? `CONTEXT · WHOLE CANVAS · ${count(total)}` : `CONTEXT · ${chips.length} OF ${count(total)} ON THE CANVAS`);
+	const chipsLabel = $derived(linked ? "CONTEXT · LINKED FROM THE WORKSPACE" : fromChat ? "CONTEXT FROM THE AGENT'S PROPOSAL" : total === 0 ? "CONTEXT" : "CONTEXT FROM SELECTION");
 	/** Blocks that exist only on the other project's canvas: they are copied to the workspace canvas before the new project links them. */
 	const local = $derived(chips.filter((chip) => chip.local));
 
@@ -241,6 +240,7 @@
 				return mode ? [{ repoId, mode }] : [];
 			}),
 			attachments: attachments.flatMap((item) => item.path ?? []),
+			...(fromChat ? { fromChat } : {}),
 			// Only what was picked here is sent; otherwise the workspace's defaults apply.
 			...((choice || effortChoice) && provider ? { provider: provider as NonNullable<ContainerDto["agent"]["provider"]>, model: model || undefined, effort: effort || undefined } : {}),
 		});
@@ -282,22 +282,16 @@
 					{direct ? "The agent starts working in the worktrees as soon as the project is set up. No spec." : "The agent writes spec.md for you to review, then you press Work."}
 				</p>
 			</div>
-			<div class="flex flex-col gap-[6px]" data-spec-context={whole ? "canvas" : "selection"} data-spec-from={from?.slug}>
-				<!-- A whole canvas can be many blocks: the list scrolls instead of pushing the rest of the dialog away. -->
-				<div class={[whole && "max-h-[124px] overflow-auto"]}>
-					<SelectionChips
-						{chips}
-						label={chipsLabel}
-						emptyText={linked ? "No blocks are linked into it. The instructions alone will be used." : !whole && total === 0 ? "No blocks selected. Select some on a canvas first, or use the instructions alone." : whole && total > 0 ? "Every block was removed. The instructions alone will be used." : whole ? "The canvas has no blocks yet. The instructions alone will be used." : undefined}
-						onremove={(id) => (chips = chips.filter((chip) => chip.id !== id))}
-					/>
-				</div>
-				{#if whole && total > 0}
-					<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4">Nothing was selected, so every block on the canvas is linked as context. Remove the ones this task does not need.</p>
-				{/if}
-				{#if from && !(linked && total === 0)}
+			<div class="flex flex-col gap-[6px]" data-spec-context={fromChat ? "proposal" : "selection"} data-spec-from={from?.slug}>
+				<SelectionChips
+					{chips}
+					label={chipsLabel}
+					emptyText={linked ? "No blocks are linked into it. The instructions alone will be used." : total === 0 ? "No blocks selected. Pinned blocks and the instructions will be used." : "Every block was removed. Pinned blocks and the instructions will be used."}
+					onremove={(id) => (chips = chips.filter((chip) => chip.id !== id))}
+				/>
+				{#if from && total > 0}
 					<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" data-spec-from-note>
-						{linked ? `These are the blocks "${from.title}" linked from the workspace.` : `${whole ? "The canvas is" : "The selection is"} from the project "${from.title}".`}
+						{linked ? `These are the blocks "${from.title}" linked from the workspace.` : `The selection is from the project "${from.title}".`}
 						{#if local.length > 0}
 							{local.length === 1 ? "1 block was" : `${local.length} blocks were`} made there and {local.length === 1 ? "is" : "are"} copied to the workspace canvas first, so the new project can link {local.length === 1 ? "it" : "them"}.
 						{/if}
