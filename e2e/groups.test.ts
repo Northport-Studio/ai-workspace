@@ -416,7 +416,9 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await projectsMenu(alex).waitFor({ state: "detached", timeout: 5000 });
 			await byId(alex, ids.rules).locator("button[data-block-badge]").click();
 			await projectsMenu(alex).waitFor({ timeout: 5000 });
-			expect(await projectsMenu(alex).innerText()).toContain("LINKED INTO");
+			// From the badge it lists where the block went, with each project's status, and Unlink below.
+			expect(await projectsMenu(alex).innerText()).toContain("IN PROJECTS");
+			expect(await projectsMenu(alex).locator(`[data-project-open='${seededProject.id}']`).count()).toBe(1);
 			await projectsMenu(alex).getByRole("menuitem", { name: `Unlink from ${SEEDED_TITLE}`, exact: true }).click();
 			await toast(alex, `Unlinked from ${SEEDED_TITLE}. Still on the workspace canvas.`).waitFor({ timeout: 15_000 });
 			for (const page of both()) {
@@ -518,6 +520,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await setRole(e2e, "hannah", "viewer");
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await fitView(hannah);
 			await until("the viewer sees the done badge", () => badge(hannah, ids.research), (t) => t === 'DONE IN "SHIFT RANGE"', 15_000);
 			await byId(hannah, ids.research).locator("button[data-block-badge]").click();
 			await projectsMenu(hannah).waitFor({ timeout: 5000 });
@@ -542,6 +545,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("archived in the document", async () => workspaceDoc.blocks().find((b) => b.id === ids.research) as { archived?: { at: string }; pinned?: boolean } | undefined, (b) => !!b?.archived && !b.pinned, 15_000);
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await fitView(hannah);
 			for (const page of both()) {
 				await tools(page).locator("[data-tool='archived']").filter({ hasText: "Archived (1)" }).waitFor({ timeout: 15_000 });
 				expect(await byId(page, ids.research).count()).toBe(0);
@@ -568,6 +572,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await posOf(alex, ids.research)).toEqual(start);
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await fitView(hannah);
 		}),
 		180_000,
 	);
@@ -986,12 +991,17 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await byId(alex, ids.thread).count()).toBe(1);
 			for (const name of ["Add", "Upload"]) expect(await tools(alex).getByRole("button", { name }).isDisabled()).toBe(true);
 			expect(await alex.getByRole("button", { name: /^Resize from/ }).count()).toBe(0);
-			// Nothing that changes a project is on offer: no "Link to project", the badge is not a button, the branch cannot be chosen.
+			// Nothing that changes a project is on offer: no "Link to project", the badge's menu only follows the projects, the branch cannot be chosen.
 			await pick(alex, ids.thread);
 			expect(await blockActionNames(byId(alex, ids.thread).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI"]);
 			expect(await alex.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
-			expect(await badge(alex, ids.thread)).toBe("IN 2 PROJECTS");
-			expect(await byId(alex, ids.thread).locator("button[data-block-badge]").count()).toBe(0);
+			expect(await badge(alex, ids.thread)).toBe("IN 1 PROJECT");
+			await byId(alex, ids.thread).locator("button[data-block-badge]").click();
+			await projectsMenu(alex).waitFor({ timeout: 5000 });
+			expect(await projectsMenu(alex).locator("[data-project-open]").count()).toBeGreaterThan(0);
+			expect(await projectsMenu(alex).locator("[data-project-link], [data-project-unlink], [data-block-archive]").count()).toBe(0);
+			await alex.keyboard.press("Escape");
+			await pick(alex, ids.thread);
 			expect(await byId(alex, ids.repo).locator("[data-repo-branch]").isDisabled()).toBe(true);
 			await alex.keyboard.press("Escape");
 			// Looking around still works: the wheel pans, and the zoom buttons zoom.
