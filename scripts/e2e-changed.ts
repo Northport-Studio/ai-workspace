@@ -3,6 +3,9 @@
  *
  *   bun run e2e:changed                    changes since the branch left main, plus uncommitted and new files
  *   bun run e2e:changed --base origin/main  compare with another ref (its merge-base with HEAD)
+ *   bun run e2e:changed --quick             when shared infrastructure would run everything, run only the journeys
+ *                                           the changes map to directly, plus smoke (the pull request runs the rest)
+ *   bun run e2e:step                        the check for one work step: --base HEAD --quick
  *   bun run e2e:changed --dry-run           print what would run and why, run nothing
  *   bun run e2e:changed --list              print the map: which areas run each e2e file, and unmapped files
  *   bun run e2e:changed --no-build          do not rebuild the web app when it is older than its sources
@@ -15,7 +18,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { RULES } from "../e2e/coverage.ts";
-import { e2eName, importClosure, selectE2E, uncovered, unknownTargets } from "./lib/e2e-select.ts";
+import { e2eName, importClosure, quickFiles, selectE2E, uncovered, unknownTargets } from "./lib/e2e-select.ts";
 
 const root = join(import.meta.dir, "..");
 const argv = process.argv.slice(2);
@@ -81,7 +84,8 @@ const changed = base
 	? [...new Set([...lines(git("diff", "--name-only", "--no-renames", base.sha).out), ...lines(git("ls-files", "--others", "--exclude-standard").out)])]
 	: [];
 const selection = base ? selectE2E({ changed, e2e: e2eFiles, rules: RULES, imports }) : null;
-const files = selection ? selection.files : e2eFiles;
+const quick = flag("quick") && !!selection?.all;
+const files = selection ? (flag("quick") ? quickFiles(selection, e2eFiles) : selection.files) : e2eFiles;
 
 // --- say what will run and why -----------------------------------------------------------------------------
 if (base && selection) {
@@ -90,9 +94,10 @@ if (base && selection) {
 		console.log(`\nNot in e2e/coverage.ts, so everything runs (add them to the map):\n  ${selection.unmapped.join("\n  ")}`);
 	}
 	if (selection.everything.length) console.log(`\nEverything runs because of:\n  ${selection.everything.slice(0, 15).join("\n  ")}${selection.everything.length > 15 ? `\n  … and ${selection.everything.length - 15} more` : ""}`);
-	if (!selection.all) {
-		for (const name of selection.files) {
-			const why = selection.reasons.get(name) ?? [];
+	if (quick) console.log(`\n--quick: running only the journeys the changes map to directly, plus smoke. The other ${e2eFiles.length - files.length} run in the pull request's checks (or drop --quick).`);
+	if (!selection.all || quick) {
+		for (const name of files) {
+			const why = selection.reasons.get(name) ?? ["the smoke journey (--quick)"];
 			console.log(`\n${name}\n  ${why.slice(0, 6).join("\n  ")}${why.length > 6 ? `\n  … and ${why.length - 6} more` : ""}`);
 		}
 	}
@@ -101,7 +106,7 @@ if (base && selection) {
 	if (never.length) console.log(`\nNote: no area in e2e/coverage.ts names ${never.join(", ")}; they run only when they change or with everything.`);
 }
 if (files.length === 0) {
-	console.log("\nNo e2e file to run.");
+	console.log(`\nNo e2e file to run.${opt("base") === "HEAD" && changed.length === 0 ? " Nothing is uncommitted: --base HEAD~1 checks the last commit." : ""}`);
 	process.exit(0);
 }
 console.log(`\nRunning ${files.length === e2eFiles.length ? `all ${files.length} e2e files` : `${files.length} of ${e2eFiles.length} e2e files`}: ${files.join(", ")}`);

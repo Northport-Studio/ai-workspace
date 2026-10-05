@@ -104,8 +104,11 @@ export const WorkspaceRepo = z
 		head: z.string().nullable(),
 		/** The branch this workspace reads it at and starts projects from. */
 		branch: z.string(),
+		/** A reference repository: no worktree of it, no writes, no pushes in this workspace. */
+		readOnly: z.boolean(),
 	})
 	.meta({ id: "WorkspaceRepo" });
+export const SetRepoReadOnlyBody = z.object({ readOnly: z.boolean() }).meta({ id: "SetRepoReadOnlyBody" });
 export const RepoBranches = z.object({ branches: z.array(z.string()), current: z.string() }).meta({ id: "RepoBranches" });
 /** An open pull request of a mounted repository, as the repo block's list shows it. */
 export const RepoPull = z
@@ -224,3 +227,33 @@ export const GitConflicts = z.object({ conflicts: z.boolean(), files: z.array(z.
 export const GitAbortResult = z.object({ aborted: z.enum(["merge", "rebase", "cherry_pick", "revert"]) }).meta({ id: "GitAbortResult" });
 export const OpenPrBody = z.object({ title: z.string().trim().min(1).max(200), body: z.string().max(20000).default("") }).meta({ id: "OpenPrBody" });
 export const MergePrBody = z.object({ method: z.enum(["merge", "squash", "rebase"]).default("squash") }).meta({ id: "MergePrBody" });
+
+/**
+ * What a GitHub address of a repository mounted in the workspace is about, for the card shown when hovering a link to
+ * it. A file is answered without asking GitHub: its lines are read from the workspace's clone (`scope: "repo"`).
+ */
+export const GithubPeek = z
+	.discriminatedUnion("kind", [
+		z.object({ kind: z.literal("repo"), url: z.string(), fullName: z.string(), repoSlug: z.string(), description: z.string().nullable(), defaultBranch: z.string(), private: z.boolean() }),
+		z.object({ kind: z.enum(["file", "tree"]), url: z.string(), fullName: z.string(), repoSlug: z.string(), ref: z.string(), path: z.string(), from: z.number().int().optional(), to: z.number().int().optional() }),
+		z.object({
+			kind: z.literal("pull"),
+			url: z.string(),
+			fullName: z.string(),
+			number: z.number().int(),
+			title: z.string(),
+			state: z.enum(["open", "closed", "merged"]),
+			draft: z.boolean(),
+			author: z.string().nullable(),
+			headRef: z.string(),
+			baseRef: z.string(),
+			additions: z.number().int().nullable(),
+			deletions: z.number().int().nullable(),
+			comments: z.number().int().nullable(),
+			updatedAt: z.string(),
+		}),
+		z.object({ kind: z.literal("issue"), url: z.string(), fullName: z.string(), number: z.number().int(), title: z.string(), state: z.enum(["open", "closed"]), author: z.string().nullable(), labels: z.array(z.string()), comments: z.number().int(), updatedAt: z.string() }),
+		z.object({ kind: z.literal("commit"), url: z.string(), fullName: z.string(), sha: z.string(), message: z.string(), author: z.string().nullable(), date: z.string().nullable() }),
+	])
+	.meta({ id: "GithubPeek" });
+export type GithubPeek = z.infer<typeof GithubPeek>;

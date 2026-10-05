@@ -5,7 +5,7 @@ import { projectTabs, projectViewHref, projectViewOf, workspaceTabs } from "./vi
 const BASE = "/acme/w/atlas";
 
 describe("view tabs", () => {
-	test("a workspace has Canvas · Files · Git, a project Canvas · Spec · Files · Git, keyed 1–4 in that order", () => {
+	test("a workspace has Canvas · Files · Git, a project Canvas · Spec · Files · Git · Apps, the first four keyed 1–4 in that order", () => {
 		expect(workspaceTabs(BASE).map((tab) => [tab.id, tab.href, tab.key])).toEqual([
 			["canvas", BASE, "1"],
 			["files", `${BASE}/files`, "2"],
@@ -16,6 +16,7 @@ describe("view tabs", () => {
 			["Spec", `${BASE}/c/bulk?tab=spec`, "2"],
 			["Files", `${BASE}/c/bulk?tab=files`, "3"],
 			["Git", `${BASE}/c/bulk?tab=git`, "4"],
+			["Apps", `${BASE}/c/bulk?tab=apps`, ""],
 		]);
 	});
 
@@ -24,6 +25,7 @@ describe("view tabs", () => {
 		expect(projectViewHref(BASE, "bulk", "spec", "repo:atlas")).toBe(`${BASE}/c/bulk?tab=spec`);
 		expect(projectViewOf(new URLSearchParams("tab=spec"))).toBe("spec");
 		expect(projectViewOf(new URLSearchParams("tab=git"))).toBe("git");
+		expect(projectViewOf(new URLSearchParams("tab=apps"))).toBe("apps");
 		// Old links to the canvas-and-spec split, and anything unknown, land on the canvas.
 		expect(projectViewOf(new URLSearchParams(""))).toBe("canvas");
 		expect(projectViewOf(new URLSearchParams("tab=nope"))).toBe("canvas");

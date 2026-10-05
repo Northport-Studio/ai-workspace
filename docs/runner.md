@@ -423,11 +423,57 @@ the POSIX account and the container id.
 <dataDir>/home/yws-<id>/        a workspace (see docs/architecture.md)
 <dataDir>/run/<boxId>/          per-box runtime directory, mounted at /run/yard
 <dataDir>/state/                uid/gid allocations, sync manifests
+<dataDir>/state/owner.json      which runner this data directory belongs to (see below)
 <dataDir>/archive/, trash/      archived workspaces, deleted containers
 ```
 
 `RUNNER_DATA_DIR` defaults to `/var/lib/yard` as root on Linux and to
 `~/.yard` everywhere else.
+
+### One data directory, one runner
+
+The first runner that connects from a data directory claims it in
+`state/owner.json`. Another runner (a different runner id) that starts
+from it logs `data_dir_owned_by_other_runner` and exits with code 78
+before it serves a single request, so it can never list, archive or
+overwrite workspaces that are not its own. Boxes carry the data
+directory's instance id as the `yard.runner` label; a runner never stops,
+removes or reuses a box labelled with another one.
+
+Two runners must never share `RUNNER_DATA_DIR` or `RUNNER_HOME_ROOT`.
+Give a second runner on one machine its own directory
+(`RUNNER_DATA_DIR=/var/lib/yard/runner-2`). When a runner really takes
+over a directory for good (the old one was deleted), stop it and run
+`yard runner adopt-data-dir --yes`; the next runner to connect claims it.
+
+### Recovering a workspace
+
+A workspace whose runner no longer has it shows "This workspace's files
+are not on runner …" and the API logs `workspace_missing_on_runner`. The
+runner itself logs `data_dir_looks_reset` at start when `state/posix.json`
+lists no workspaces but workspace homes are on the machine. Nothing is
+provisioned again by itself. Look before anything else:
+
+```sh
+ls -la <dataDir>/home <dataDir>/archive          # yws-<id>/ and yws-<id>-<ms>/
+cat <dataDir>/state/posix.json                    # which workspace ids this runner maps
+```
+
+- **The data directory changed** (a new `RUNNER_DATA_DIR`): point the
+  runner back at the old one, or stop it and move the old directory's
+  `state/`, `home/` and `archive/` into the new one. The workspaces turn
+  ready again on the next connection.
+- **A copy was archived** (`<dataDir>/archive/yws-<id>-<ms>`): Unarchive
+  (or the recovery a missing home triggers) takes the newest archived copy
+  of that workspace back.
+
+Nothing in the archive or trash is deleted by hand-off or by a failed move:
+`workspace.remove` moves the home into the archive too. The hourly sweep
+deletes archive entries after `archiveDays` (30) and trash after
+`trashHours` (24), logging `archive_swept` for each, so recover a copy
+before then. The API only lets go of a runner's stale copy of a workspace
+placed elsewhere once the runner it is placed on reports a healthy copy;
+otherwise it logs `workspace_release_deferred` and keeps it.
 
 ## Limits, usage and processes
 

@@ -7,6 +7,7 @@
 	import File from "./blocks/File.svelte";
 	import Image from "./blocks/Image.svelte";
 	import Link from "./blocks/Link.svelte";
+	import Mirror from "./blocks/Mirror.svelte";
 	import Note from "./blocks/Note.svelte";
 	import Repo from "./blocks/Repo.svelte";
 	import Setup from "./blocks/Setup.svelte";
@@ -92,5 +93,7 @@
 		<Code {canvas} {block} />
 	{:else if block.type === "setup"}
 		<Setup {canvas} {block} />
+	{:else if block.type === "mirror"}
+		<Mirror {canvas} {block} {selected} />
 	{/if}
 </BlockFrame>

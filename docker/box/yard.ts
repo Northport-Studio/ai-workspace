@@ -10,6 +10,7 @@
  *   yard worktree list [--project <name>]
  *   yard worktree add <repo> [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
+ *   yard app list | start | stop | restart | reset | logs | db | config | ticket
  *
  * It holds no API key and makes no network call. It leaves a request in
  * `$YARD_RUN_DIR/cli/`, the runner relays it to Yard over its own link
@@ -32,6 +33,17 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard worktree fetch [<repo>] [--project <name>]
                                                  refresh origin/* in a project's checkouts (Yard fetches for you)
 
+  yard app list                                  apps of this project: state, URLs, "not on this branch"
+  yard app start|stop|restart [<repo>/<app>|--all]
+  yard app reset [<repo>/<app>|--all] [--keep-data]
+  yard app logs <repo>/<app> [--tail 200] [--follow]
+  yard app db tables <repo>/<app>
+  yard app db rows <repo>/<app> <table> [--limit 50] [--offset 0]
+  yard app db query <repo>/<app> "<select …>"    read only; writes are refused
+  yard app config show [<repo>]                  the resolved config, with the layer each app comes from
+  yard app config set <repo> <file.json>         write a project-layer app ({ "name", "spec" } or { "apps": [...] }); people promote it
+  yard app ticket <url>                          a short-lived header for curl / yard-shot to open a team app
+
 In a project's box the project is always that one. Options: --json.`;
 
 const args = process.argv.slice(2);
@@ -40,7 +52,7 @@ const flag = (name: string) => {
 	const i = args.indexOf(name);
 	return i > -1 ? args[i + 1] : undefined;
 };
-const VALUED = new Set(["--project"]);
+const VALUED = new Set(["--project", "--tail", "--limit", "--offset"]);
 const positional = args.filter((a, i) => !a.startsWith("--") && !VALUED.has(args[i - 1]));
 
 function fail(message: string, code = 1): never {
@@ -151,6 +163,116 @@ if (group === "worktree" || group === "worktrees") {
 		);
 	}
 	fail("usage: yard worktree list | add <repo> | fetch [<repo>]");
+}
+
+if (group === "app" || group === "apps") {
+	const scoped = project ? { project } : {};
+	/** `<repo>/<app>` → the request's `app`. */
+	const appRef = (ref: string | undefined, usage: string) => {
+		const m = ref?.match(/^([A-Za-z0-9._-]+)\/([a-z0-9-]+)$/);
+		if (!m) fail(`usage: ${usage}  (<repo>/<app>, as yard app list shows)`);
+		return { repo: m[1], name: m[2] };
+	};
+	const showApps = (d) => {
+		if (d.blocked) console.log(`! ${d.blocked}`);
+		if (!d.apps.length) return console.log("This project has no apps yet. Propose one: yard app config set <repo> <file.json>.");
+		table([
+			["APP", "KIND", "FROM", "STATE", "URLS"],
+			...d.apps.map((a) => [`${a.repo}/${a.name}`, a.spec.kind, a.source, a.missing.length ? "not on this branch" : (a.instance?.state ?? "not started"), (a.instance?.urls ?? []).map((u) => u.url).join(" ") || "-"]),
+		]);
+		for (const a of d.apps) if (a.instance?.error) console.log(`${a.repo}/${a.name}: ${a.instance.error}`);
+	};
+	const nInt = (v: string | undefined) => (v === undefined ? undefined : Number.parseInt(v, 10));
+	if ((command ?? "list") === "list") done(await ask({ op: "apps.list", ...scoped }), showApps);
+	if (command === "start" || command === "stop" || command === "restart" || command === "reset") {
+		const all = args.includes("--all") || !target;
+		const request = { op: `apps.${command}`, ...scoped, ...(all ? {} : { app: appRef(target, `yard app ${command} [<repo>/<app>|--all]`) }), ...(command === "reset" && args.includes("--keep-data") ? { keepData: true } : {}) };
+		// Packing and building can take a while: Yard answers `pending` and the states are read until they settle.
+		const result = await ask(request, 10 * 60_000);
+		if (result.ok && result.data?.pending) {
+			console.log("Working on it (packing the source and handing it to the hoster)…");
+			const until = Date.now() + 10 * 60_000;
+			for (;;) {
+				await Bun.sleep(3000);
+				const list = await ask({ op: "apps.list", ...scoped });
+				const busy = list.ok && list.data.apps.some((a) => ["pending", "fetching", "building", "starting"].includes(a.instance?.state));
+				if (!list.ok || !busy || Date.now() > until) done(list, showApps);
+			}
+		}
+		done(result, showApps);
+	}
+	if (command === "logs") {
+		const app = appRef(target, "yard app logs <repo>/<app> [--tail 200] [--follow]");
+		const print = (lines) => {
+			for (const l of lines) console.log(l.stream === "run" ? l.text : `[${l.stream}] ${l.text}`);
+		};
+		const first = await ask({ op: "apps.logs", ...scoped, app, tail: nInt(flag("--tail")) ?? 200 });
+		if (!first.ok || !args.includes("--follow")) done(first, (d) => print(d.lines));
+		print(first.data.lines);
+		let since = first.data.lines.at(-1)?.seq ?? 0;
+		for (;;) {
+			await Bun.sleep(1500);
+			const next = await ask({ op: "apps.logs", ...scoped, app, since, tail: 2000 });
+			if (!next.ok) fail(next.error ?? "refused");
+			const fresh = next.data.lines.filter((l) => l.seq > since);
+			print(fresh);
+			since = fresh.at(-1)?.seq ?? since;
+		}
+	}
+	if (command === "db") {
+		const [, , sub, ref, extra] = positional;
+		const printRows = (d) => {
+			if (!d.rows.length) console.log("(no rows)");
+			else table([d.columns, ...d.rows.map((r) => r.map((v) => (v === null ? "NULL" : String(v).replace(/\s+/g, " ").slice(0, 80))))]);
+			if (d.truncated) console.log("… more rows: use --offset / --limit, or a narrower query");
+		};
+		if (sub === "tables") done(await ask({ op: "apps.db.tables", ...scoped, app: appRef(ref, "yard app db tables <repo>/<app>") }), (d) => table([["SCHEMA", "TABLE", "ROWS"], ...d.tables.map((t) => [t.schema, t.name, t.rows === null ? "?" : String(t.rows)])]));
+		if (sub === "rows") {
+			if (!extra) fail("usage: yard app db rows <repo>/<app> <table> [--limit 50] [--offset 0]");
+			done(await ask({ op: "apps.db.rows", ...scoped, app: appRef(ref, "yard app db rows <repo>/<app> <table>"), table: extra, limit: nInt(flag("--limit")) ?? 50, offset: nInt(flag("--offset")) ?? 0 }), printRows);
+		}
+		if (sub === "query") {
+			if (!extra) fail('usage: yard app db query <repo>/<app> "<select …>"');
+			done(await ask({ op: "apps.db.query", ...scoped, app: appRef(ref, "yard app db query <repo>/<app> <sql>"), sql: extra }, 30_000), printRows);
+		}
+		fail("usage: yard app db tables | rows | query");
+	}
+	if (command === "config") {
+		const [, , sub, repo, file] = positional;
+		if ((sub ?? "show") === "show") {
+			done(await ask({ op: "apps.config.show", ...scoped, ...(repo ? { repo } : {}) }), (d) => {
+				for (const a of d.apps) {
+					console.log(`# ${a.repo}/${a.name} — from the ${a.source} layer${a.overrides ? ` (replaces the ${a.overrides} one)` : ""}${a.missing.length ? ` — not on this branch: ${a.missing.join(", ")} missing` : ""}`);
+					console.log(JSON.stringify(a.spec, null, 2));
+				}
+				if (!d.apps.length) console.log("No apps.");
+			});
+		}
+		if (sub === "set") {
+			if (!repo || !file) fail("usage: yard app config set <repo> <file.json>");
+			let parsed;
+			try {
+				parsed = JSON.parse(readFileSync(file, "utf8"));
+			} catch (err) {
+				fail(`cannot read ${file}: ${err.message}`);
+			}
+			const list = Array.isArray(parsed?.apps) ? parsed.apps : [parsed];
+			const saved = [];
+			for (const entry of list) {
+				if (!entry?.name || !entry?.spec) fail('each app is { "name": "web", "spec": { "kind": "service", … } }');
+				const result = await ask({ op: "apps.config.set", ...scoped, repo, name: entry.name, spec: entry.spec });
+				if (!result.ok) done(result, () => {});
+				saved.push(`${repo}/${entry.name}`);
+			}
+			done({ ok: true, data: { saved } }, (d) => console.log(`Saved ${d.saved.join(", ")} in this project. A person can Promote to workspace in the Apps tab.`));
+		}
+		fail("usage: yard app config show [<repo>] | set <repo> <file.json>");
+	}
+	if (command === "ticket") {
+		if (!target) fail("usage: yard app ticket <url>");
+		done(await ask({ op: "apps.ticket", ...scoped, url: target }), (d) => console.log(`x-yard-ticket: ${d.ticket}`));
+	}
+	fail("usage: yard app list | start | stop | restart | reset | logs | db | config | ticket");
 }
 
 fail(`unknown command ${group}\n\n${USAGE}`);

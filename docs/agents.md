@@ -137,8 +137,12 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
   into a note, and how to lay out what it adds: `yard-canvas size`,
   `yard-canvas group` (one titled group per topic) and `yard-canvas list`;
 - the selected blocks (with note text inlined) or, with nothing selected,
-  a listing of the whole canvas; repository highlights as "pay particular
-  attention to";
+  the pinned ones; repository highlights as "pay particular attention to".
+  A workspace message takes its context from the sheet that was open
+  (`sheetId` on `POST /v1/chats/{id}/messages`): its own pins, its notes'
+  paths under `sheets/<id>/`, and the sheet named in the prompt. A mirror on
+  it is listed as its source block, read from the source's sheet, and only
+  when the sender may open that sheet; otherwise it is left out;
 - the question contract below;
 - the recent conversation, quoted, and the new message.
 
@@ -175,7 +179,8 @@ agent is doing within a status. The only status changes that exist are
 and `done → ready | draft`; anything else is refused
 (`apps/api/src/lib/containers.ts`).
 
-- **Create spec** copies the selected blocks into the project's own canvas
+- **Create spec** copies the selected blocks (and the pinned ones of the
+  sheet it was pressed on; mirrors as their source blocks) into the project's own canvas
   (each remembers the workspace block it came from), adds worktrees
   (`new worktree` or `read-only` per repository), places a project block
   on the workspace canvas, and starts a `spec-draft` turn. The bar is on a
@@ -244,5 +249,5 @@ the screenshot stack use it.
 
 ## Not verified against the real services yet
 
-Listed with commands in [todo.md](todo.md): signing in to real Claude,
+Listed with commands under "Needs a manual check" in the [roadmap](roadmap.md): signing in to real Claude,
 Codex and Cursor accounts, and one real turn with each.

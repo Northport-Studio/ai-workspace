@@ -57,9 +57,11 @@
 		source?: ProjectSource;
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
+		/** The sheet the blocks are on (null: the first sheet, the workspace canvas). Its pinned blocks go in too. */
+		sheetId?: string | null;
 	}
 
-	let { session, blocks, whole = false, from = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, source, oncreated, onclose }: Props = $props();
+	let { session, blocks, whole = false, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, source, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
@@ -90,7 +92,13 @@
 	const contextRepos = $derived(new Set(chips.flatMap((chip) => (chip.repoId ? [chip.repoId] : []))));
 	/** A pull request is worked on in a worktree on its own branch: never read-only. */
 	const pinnedWorktree = (id: string) => !!source?.pull && source.repoId === id;
-	const modeOf = (id: string): WorktreeMode | undefined => (pinnedWorktree(id) ? "worktree" : (picked[id] ?? (contextRepos.has(id) || source?.repoId === id ? "worktree" : undefined)));
+	/** Repositories marked read-only in the workspace: the project only ever reads them. */
+	const readOnlyRepos = $derived(new Set(sources.repos.filter((mounted) => mounted.readOnly).map((mounted) => mounted.repo.id)));
+	const modeOf = (id: string): WorktreeMode | undefined => {
+		if (pinnedWorktree(id)) return "worktree";
+		const mode = picked[id] ?? (contextRepos.has(id) || source?.repoId === id ? "worktree" : undefined);
+		return mode && readOnlyRepos.has(id) ? "readonly" : mode;
+	};
 	/** Where the source repository's worktree starts, said next to it. */
 	const sourceNote = $derived(source ? (source.pull ? `PR #${source.pull.number} · on ${source.branch}` : `from ${source.branch}`) : undefined);
 
@@ -103,6 +111,7 @@
 				mode: modeOf(mounted.repo.id) ?? "worktree",
 				disabled: mounted.status !== "ready",
 				locked: (contextRepos.has(mounted.repo.id) || source?.repoId === mounted.repo.id) && mounted.status === "ready",
+				readOnly: mounted.readOnly,
 				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : source?.repoId === mounted.repo.id ? sourceNote : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
 			}))
 			// The ones the context brings come first.
@@ -243,6 +252,7 @@
 			flow: chosen,
 			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
 			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
+			...(sheetId && !from ? { sheetId } : {}),
 			repos: [...ready].flatMap((repoId) => {
 				const mode = modeOf(repoId);
 				if (!mode) return [];

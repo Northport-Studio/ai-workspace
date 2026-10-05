@@ -19,6 +19,16 @@ export interface RepoPullInfo {
 	updatedAt: string;
 }
 
+/** A sheet of the workspace canvas this person may open. The first one (the workspace canvas itself) has no id. */
+export interface CanvasSheet {
+	id: string | null;
+	name: string;
+	/** Its document: `ws:<workspaceId>` or `sheet:<workspaceId>:<id>`. */
+	docId: string;
+	/** The person may change it (not a viewer there). */
+	canEdit: boolean;
+}
+
 /** Someone else looking at the same canvas. */
 export interface CanvasPerson {
 	socketId: string;
@@ -37,8 +47,19 @@ export interface CanvasHost {
 	readonly workspaceId: string;
 	/** Container slug when this is a container's canvas; null for the workspace canvas. */
 	readonly container: string | null;
-	/** Collaborative document id: `ws:<workspaceId>` or `ctr:<workspaceId>:<slug>`. */
+	/** Collaborative document id: `ws:<workspaceId>`, `sheet:<workspaceId>:<id>` or `ctr:<workspaceId>:<slug>`. */
 	readonly docId: string;
+	/**
+	 * The sheets of the workspace canvas this person may open, the first one first: "Show on sheet…" offers them, and a
+	 * mirror is drawn from its source only when its sheet is among them. Absent on a project's canvas.
+	 */
+	readonly sheets?: readonly CanvasSheet[];
+	/** Mirrors turned off on this sheet are drawn, faded ("Show hidden" in the toolbar). */
+	readonly showHidden?: boolean;
+	/** "Show hidden" was toggled. Absent: the toggle is not offered. */
+	setShowHidden?(on: boolean): void;
+	/** "Go to original" on a mirror: the sheet the source is on opens with that block in view. */
+	openSheet?(sheetId: string | null, blockId?: string): void;
 	readonly socket: HubSocket;
 	/** View-only: the person is a viewer, or the runner is offline. */
 	readonly readOnly: boolean;
@@ -127,6 +148,11 @@ export interface CanvasHost {
 	 * block as context and the instructions and flow of the intent filled in.
 	 */
 	projectFrom?(block: Block, source: ProjectSource, intent: ProjectIntent): void;
+	/**
+	 * Marks a mounted repository read-only in the workspace (a reference: no worktree, no writes, no pushes), or allows
+	 * edits again (`PUT …/repos/{id}/read-only`). Rejects with a readable message. Absent: not offered.
+	 */
+	setRepoReadOnly?(repoId: string, readOnly: boolean): Promise<void>;
 	/** The selection changed (the chat uses it as context). */
 	selectionChanged(blocks: Block[]): void;
 	/**

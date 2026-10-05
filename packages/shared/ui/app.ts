@@ -18,6 +18,9 @@ export { default as ContextChips, type ContextChip } from "./app/ContextChips.sv
 export { default as DictationButton } from "./app/DictationButton.svelte";
 export { default as FeedbackDialog, type FeedbackKind } from "./app/FeedbackDialog.svelte";
 export { default as FilePeek, type FilePeekLine } from "./app/FilePeek.svelte";
+export { default as GithubPill } from "./app/GithubPill.svelte";
+export { default as GithubPeek } from "./app/GithubPeek.svelte";
+export { githubPillHtml, githubPillIcon, GITHUB_PILL_ICONS, type GithubPillKind, type GithubPillProps, type GithubPillState } from "./github-pill.ts";
 export { default as FeatureCard } from "./app/FeatureCard.svelte";
 export { default as FooterBar } from "./app/FooterBar.svelte";
 export { default as FooterButton } from "./app/FooterButton.svelte";
@@ -47,4 +50,8 @@ export { default as SidebarPin } from "./app/SidebarPin.svelte";
 export { default as SidebarWorkspaceRow } from "./app/SidebarWorkspaceRow.svelte";
 export { default as UserBadge } from "./app/UserBadge.svelte";
 export { default as WorkspaceCard } from "./app/WorkspaceCard.svelte";
+export { default as AppRow, appStateInfo, type AppRowBusy, type AppRowLayer, type AppRowState, type AppRowUrl } from "./app/AppRow.svelte";
+export { default as DbTableView, type DbRowsView, type DbTableItem } from "./app/DbTableView.svelte";
+export { default as EnvEditor, envProblem, type EnvRow } from "./app/EnvEditor.svelte";
+export { default as LogView, type LogLine } from "./app/LogView.svelte";
 export { default as ViewTabs, type ViewTab } from "./app/ViewTabs.svelte";

@@ -45,4 +45,6 @@ export const covers = [
 	"ViewTabs",
 	"WorkspaceCard",
 	"FilePeek",
+	"GithubPill",
+	"GithubPeek",
 ];

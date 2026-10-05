@@ -136,12 +136,14 @@
 	<Spinner size={16} />
 </Demo>
 
-<Demo name="Avatar" note="people are circles, orgs and workspaces are squares">
+<Demo name="Avatar" note="people are circles, orgs and workspaces are squares; a workspace's logo, and its initials when the picture does not load">
 	<Avatar name="Alex Kim" />
 	<Avatar name="Hannah Lee" />
 	<Avatar name="Sam Ortiz" size={22} />
 	<Avatar name="Northport" square accent letters={1} />
 	<Avatar name="Halcyon Labs" square letters={1} size={20} />
+	<Avatar name="Asset library" square src="/icon-192.png" size={28} />
+	<Avatar name="Broken logo" square src="/missing-logo.png" size={28} />
 </Demo>
 
 <Demo name="AvatarStack" note="presence in the header" surface="deep">

@@ -4,6 +4,8 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Banner, Button, ConfirmDialog, ContainerToolbar, Icon, IconButton, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Select, Spinner, ViewTabs, type SelectOption } from "@yard/shared/ui";
+	import AppsPanel from "#lib/apps/AppsPanel.svelte";
+	import { AppsView, askInProjectChat } from "#lib/apps/apps.svelte.ts";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import GitView from "#lib/code/GitView.svelte";
@@ -119,10 +121,23 @@
 	});
 
 	// ── Tabs ────────────────────────────────────────────────────────────
-	// Canvas · Spec · Files · Git, the same bar as the workspace's; the address says which one is open.
+	// Canvas · Spec · Files · Git · Apps, the same bar as the workspace's; the address says which one is open.
 	const tabs = $derived(projectTabs(base, slug));
 	const tab = $derived(projectViewOf(page.url.searchParams));
 	const hrefFor = (next: ProjectViewId, root?: string) => projectViewHref(base, slug, next, root);
+
+	// ── Apps ────────────────────────────────────────────────────────────
+	// One state per project while its Apps tab shows; it follows the project's and the workspace's realtime channels.
+	const appsTarget = $derived(tab === "apps" && container ? { id: container.id, workspaceId: container.workspaceId } : null);
+	const appsKey = $derived(appsTarget ? `${appsTarget.workspaceId}/${appsTarget.id}` : null);
+	let apps = $state.raw<AppsView | null>(null);
+	$effect(() => {
+		void appsKey;
+		const target = untrack(() => appsTarget);
+		if (!target) return;
+		apps = untrack(() => new AppsView({ containerId: target.id, workspaceId: target.workspaceId, toast: (text, tone) => session.toast(text, tone), ask: (text) => askInProjectChat(session, target.id, text) }));
+		return () => (apps = null);
+	});
 
 	// ── Canvas ──────────────────────────────────────────────────────────
 	/** spec.md lies over the right of the canvas (it never resizes the canvas); the Spec tab shows it on its own. */
@@ -324,6 +339,12 @@
 					{#if root}
 						{#key rootKey(root.root)}
 							<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit || !!root.readonly} {readOnlyReason} {toast} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
+						{/key}
+					{/if}
+				{:else if tab === "apps"}
+					{#if apps}
+						{#key apps}
+							<AppsPanel view={apps} repos={container.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => repo.slug)} readOnly={!canEdit} />
 						{/key}
 					{/if}
 				{:else}

@@ -324,7 +324,7 @@ them into the service.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `RUNNER_DATA_DIR` | `~/.yard`, or `/var/lib/yard` as root on Linux | Where the runner keeps its settings and workspaces. |
+| `RUNNER_DATA_DIR` | `~/.yard`, or `/var/lib/yard` as root on Linux | Where the runner keeps its settings and workspaces. The first runner to connect from it owns it; any other runner refuses to start there (`yard runner adopt-data-dir --yes` hands it over). Never share one between two runners. |
 | `RUNNER_BOX_IDLE_MINUTES` | `30` | Stop a workspace container nobody has used for this long (0 = never). |
 | `RUNNER_AGENT_CONCURRENCY` | `4` | How many agent turns may run at once. **Agents at once** in the runner's settings in the app takes precedence. |
 | `RUNNER_TRASH_HOURS` | `24` | How long a deleted project's files are kept on the machine (0 = keep). |

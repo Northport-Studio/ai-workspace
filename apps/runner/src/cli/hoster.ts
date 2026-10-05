@@ -4,24 +4,29 @@ import { resolve } from "node:path";
 import { loadConfig } from "../config.ts";
 import { loadDevice } from "../device.ts";
 import { hostExec } from "../exec.ts";
+import { defaultWebUrl } from "../hoster/auth.ts";
 import { hosterDir, HosterConfig, loadHosterConfig, saveHosterConfig, startHoster } from "../hoster/daemon.ts";
+import { dockerAvailable, dockerCli, imageExists } from "../hoster/docker.ts";
+import { PROXY_IMAGE } from "../hoster/proxy.ts";
 import { runningInstance } from "../instance-lock.ts";
 import { arg, DEFAULT_API_URL, fail, say } from "./util.ts";
 
 const USAGE = `yard hoster — serve previews under a domain of your own
 
-  yard hoster up --token <token> --domain <domain> [--api <url>] [--listen <host:port>] [--tls off|manual --cert <f> --key <f>]
+  yard hoster up --token <token> --domain <domain> [--api <url>] [--web <url>] [--listen <host:port>] [--tls off|manual --cert <f> --key <f>]
   yard hoster start        Serve with the saved settings (in this terminal)
   yard hoster status       The saved settings
-  yard hoster doctor       DNS for yard.<domain> and *.<domain>, the port, a runner on the same machine
+  yard hoster doctor       DNS for yard.<domain> and *.<domain>, Docker and the proxy image, a runner on the same machine
 
-DNS: yard.<domain> → this machine, *.<domain> → yard.<domain>. --tls off expects an https proxy in front.`;
+DNS: yard.<domain> → this machine, *.<domain> → yard.<domain>. --tls off expects an https proxy in front.
+--web is where visitors of team apps sign in (default: the API URL without a leading "api.").
+Apps need Docker on this machine; the hoster then runs Traefik (${PROXY_IMAGE}) on the --listen address.`;
 
 const dir = () => hosterDir(loadConfig().dataDir);
 
 function serve(config: HosterConfig): Promise<number> {
 	const dataDir = dir();
-	const daemon = startHoster(config, { device: () => loadDevice(dataDir, hostExec) });
+	const daemon = startHoster(config, { device: () => loadDevice(dataDir, hostExec), dataDir });
 	say(`hoster serving ${config.domain} on ${config.listen} (tls ${config.tls}). Ctrl-C to stop.`);
 	return new Promise((done) => {
 		const check = setInterval(() => {
@@ -61,6 +66,7 @@ export async function hosterCommand(): Promise<number> {
 	if (action === "up") {
 		const parsed = HosterConfig.safeParse({
 			apiUrl: (arg("api") ?? DEFAULT_API_URL).replace(/\/$/, ""),
+			webUrl: arg("web") ? arg("web")!.replace(/\/$/, "") : undefined,
 			token: arg("token"),
 			domain: arg("domain"),
 			listen: arg("listen") ?? undefined,
@@ -95,7 +101,7 @@ export async function hosterCommand(): Promise<number> {
 	}
 	if (action === "start") return serve(config);
 	if (action === "status") {
-		say(JSON.stringify({ api: config.apiUrl, domain: config.domain, listen: config.listen, tls: config.tls, dataDir: dir() }, null, 2));
+		say(JSON.stringify({ api: config.apiUrl, web: config.webUrl ?? defaultWebUrl(config.apiUrl), domain: config.domain, listen: config.listen, tls: config.tls, dataDir: dir() }, null, 2));
 		return 0;
 	}
 	if (action === "doctor") {
@@ -109,6 +115,11 @@ export async function hosterCommand(): Promise<number> {
 		ok &&= own.length > 0 && same;
 		const runner = runningInstance(loadConfig().dataDir);
 		if (runner !== null) say(`! a runner runs on this machine too (pid ${runner}): previews and workspace files share a machine. Fine for a small install; keep them apart where you can.`);
+		const docker = dockerCli();
+		const hasDocker = await dockerAvailable(docker);
+		say(hasDocker ? "✓ docker answers" : "✗ docker is not available (docker version): this hoster serves its own pages but cannot run apps");
+		ok &&= hasDocker;
+		if (hasDocker) say((await imageExists(docker, PROXY_IMAGE)) ? `✓ ${PROXY_IMAGE} is present` : `! ${PROXY_IMAGE} is not pulled yet; yard hoster start pulls it`);
 		say(config.tls === "off" ? "! tls off: put an https proxy (or tunnel) in front of this port" : `✓ tls with ${config.cert}`);
 		return ok ? 0 : 1;
 	}

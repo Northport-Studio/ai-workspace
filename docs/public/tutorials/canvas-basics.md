@@ -69,6 +69,15 @@ contexts](../features/groups-and-contexts.md).
 
 Every key is listed on the [hotkeys](../reference/hotkeys.md) page.
 
+## 5. Sheets
+
+The tabs under the canvas are its **sheets**, like a spreadsheet's. Each
+sheet has its own blocks, and the chat takes its context from the sheet that
+is open. **+** adds one; a tab's menu renames, moves or deletes it and sets
+who may open it. **Show on sheet…** in a block's menu puts the same block on
+another sheet at a place of its own, where it can also be turned off. More in
+[sharing and roles](../features/sharing-and-roles.md).
+
 ## Next
 
 - [The canvas](../features/canvas.md) in full.

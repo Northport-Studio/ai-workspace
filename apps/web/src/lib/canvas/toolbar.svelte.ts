@@ -55,6 +55,8 @@ export class CanvasToolbarState {
 			{ id: "organize", label: "Organize…", icon: "broom", primary: false, title: "Organize the canvas", disabled: !editable || canvas.topLevel.length === 0, keys: keys(KEYS.organize) },
 			{ id: "undo", label: "Undo", icon: "undo", primary: false, divider: true, title: canvas.history.undo ? `Undo ${canvas.history.undo}` : "Nothing to undo", disabled: !editable || !canvas.history.undo, keys: keys(KEYS.undo) },
 			{ id: "redo", label: "Redo", icon: "redo", primary: false, title: canvas.history.redo ? `Redo ${canvas.history.redo}` : "Nothing to redo", disabled: !editable || !canvas.history.redo, keys: keys(KEYS.redo) },
+			// Mirrors turned off on this sheet are not drawn; this shows them, faded, to turn one on again.
+			...(canvas.host.setShowHidden && (canvas.hasHidden || canvas.host.showHidden) ? [{ id: "hidden", label: canvas.host.showHidden ? "Hide again" : "Show hidden", icon: "eye", primary: false, divider: true, title: canvas.host.showHidden ? "Stop drawing the blocks turned off on this sheet" : "Draw the blocks turned off on this sheet, faded" } satisfies CanvasTool] : []),
 			{ id: "settings", label: "Canvas settings", icon: "sliders", primary: false, divider: true, expanded: this.settingsOpen, title: "Canvas settings", keys: keys(KEYS.settings) },
 		];
 	}
@@ -73,6 +75,7 @@ export class CanvasToolbarState {
 		else if (id === "organize") canvas.openOrganize();
 		else if (id === "undo") canvas.undo();
 		else if (id === "redo") canvas.redo();
+		else if (id === "hidden") canvas.host.setShowHidden?.(!canvas.host.showHidden);
 	}
 
 	toggleAdd(): void {

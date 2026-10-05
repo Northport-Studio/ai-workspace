@@ -141,6 +141,8 @@
 	const selected = $derived(canvas.contextualSelection);
 	/** With nothing selected a spec starts from the whole canvas: every block that can be context (a context brings its own blocks along). */
 	const everything = $derived(canvas.topLevel.filter(isContextual));
+	/** "Show on sheet" for what is selected, when there is another sheet this person may change. */
+	const sheetActions = $derived(!canvas.readOnly && canvas.selection.size > 0 && canvas.otherSheets.length > 0 ? [{ id: "show-on-sheet", label: "Show on sheet", menu: true, expanded: !!canvas.sheetMenu }] : []);
 	const pinnedCount = $derived(canvas.pinned.length);
 	const summary = $derived(
 		(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : everything.length ? "No selection · uses every block" : "Start from instructions alone") +
@@ -344,6 +346,8 @@
 							total={everything.length}
 							{summary}
 							disabled={canvas.readOnly}
+							actions={sheetActions}
+							onaction={(id, anchor) => id === "show-on-sheet" && canvas.openSheetMenu([...canvas.selection], anchor)}
 							oncreate={() => (selected.length ? canvas.host.createSpec(selected) : canvas.host.createSpec(everything, true))}
 							onstart={() => (selected.length ? canvas.host.createSpec(selected, false, "direct") : canvas.host.createSpec(everything, true, "direct"))}
 						/>
@@ -552,6 +556,16 @@
 		onconfirm={() => canvas.confirmExtract()}
 		oncancel={() => canvas.cancelExtract()}
 	/>
+{/if}
+
+{#if canvas.sheetMenu}
+	{@const count = canvas.sheetMenu?.ids.length ?? 0}
+	<Menu anchor={canvas.sheetMenu?.anchor ?? null} placement="bottom-start" width={236} label="Show on sheet" onclose={() => (canvas.sheetMenu = null)}>
+		<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">SHOW {count === 1 ? "IT" : `${count} BLOCKS`} ON</span>
+		{#each canvas.otherSheets as sheet (sheet.docId)}
+			<MenuItem onselect={() => void canvas.showOnSheet(sheet, canvas.sheetMenu?.ids ?? [])}><span class="block truncate" data-show-on-sheet={sheet.id ?? "first"}>{sheet.name}</span></MenuItem>
+		{/each}
+	</Menu>
 {/if}
 
 {#if menu}

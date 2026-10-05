@@ -4,7 +4,7 @@ slug: features/files
 description: Upload files, preview them on the canvas, browse and edit a workspace's files, and download them.
 section: Features
 order: 3
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -57,7 +57,7 @@ back.
 
 **Files** is one of the view tabs at the top left of the canvas, next to the
 cursor picker: **Canvas · Files · Git** in a workspace, **Canvas · Spec ·
-Files · Git** on a project's page. Press `2` on a workspace (`3` on a
+Files · Git · Apps** on a project's page. Press `2` on a workspace (`3` on a
 project) to get there. **Open in Files** on a file or image block, and a
 file name in a chat reply, open it too.
 

@@ -2,8 +2,9 @@
 // @ts-nocheck — runs inside the box image, not in any workspace tsconfig; the runner embeds it as a file.
 /**
  * Puts things on the canvas from inside a box, so an agent does not copy a
- * file into a note by hand. Works in the workspace (`~/workspace`) and in a
- * project (`~/workspace/<project>`), on that directory's own canvas.
+ * file into a note by hand. Works in the workspace (`~/workspace`, its first
+ * sheet), in another sheet of it (`~/workspace/sheets/<id>`) and in a project
+ * (`~/workspace/<project>`), on that directory's own canvas.
  *
  *   yard-canvas extract <repo> <path> [--lines A-B]
  *   yard-canvas size <target> <W>[x<H>]
@@ -48,14 +49,17 @@ const isDir = (p: string) => existsSync(p) && statSync(p).isDirectory();
 
 /**
  * The directory whose canvas this changes: the nearest one up from here that is the workspace (`repos/` and
- * `.yard/`) or a project (`spec.md` and `.yard/`). A project sits inside the workspace, so it is found first.
+ * `.yard/`), a sheet of it (`sheets/<id>/` with `.yard/`) or a project (`spec.md` and `.yard/`). Sheets and projects
+ * sit inside the workspace, so they are found first.
  */
-function canvasRoot(): { dir: string; kind: "workspace" | "project" } | null {
+function canvasRoot(): { dir: string; kind: "workspace" | "sheet" | "project"; workspace: string } | null {
 	let dir = resolve(process.cwd());
 	for (;;) {
 		if (isDir(join(dir, ".yard"))) {
-			if (isDir(join(dir, "repos"))) return { dir, kind: "workspace" };
-			if (existsSync(join(dir, "spec.md"))) return { dir, kind: "project" };
+			if (isDir(join(dir, "repos"))) return { dir, kind: "workspace", workspace: dir };
+			const parent = dirname(dir);
+			if (/^sht_[0-9a-z]{26}$/.test(dir.slice(parent.length + 1)) && parent.endsWith("/sheets") && isDir(join(dirname(parent), "repos"))) return { dir, kind: "sheet", workspace: dirname(parent) };
+			if (existsSync(join(dir, "spec.md"))) return { dir, kind: "project", workspace: dirname(dir) };
 		}
 		const up = dirname(dir);
 		if (up === dir) return null;
@@ -64,11 +68,12 @@ function canvasRoot(): { dir: string; kind: "workspace" | "project" } | null {
 }
 
 const root = canvasRoot();
-if (!root) fail("run this from the workspace (~/workspace) or a project directory in it");
+if (!root) fail("run this from the workspace (~/workspace), a sheet of it (~/workspace/sheets/<id>) or a project directory in it");
 
 /** Where repositories are checked out here, and the names of those there are. */
-const reposDir = root.kind === "workspace" ? join(root.dir, "repos") : root.dir;
-const repoNames = () => readdirSync(reposDir).filter((name) => isDir(join(reposDir, name)) && (root.kind === "workspace" || existsSync(join(reposDir, name, ".git"))));
+const onWorkspace = root.kind !== "project";
+const reposDir = onWorkspace ? join(root.workspace, "repos") : root.dir;
+const repoNames = () => readdirSync(reposDir).filter((name) => isDir(join(reposDir, name)) && (onWorkspace || existsSync(join(reposDir, name, ".git"))));
 
 /** Leaves a request for the runner and prints its answer. */
 async function send(request: Record<string, unknown>): Promise<never> {
@@ -103,10 +108,10 @@ async function send(request: Record<string, unknown>): Promise<never> {
 
 async function extract(): Promise<never> {
 	const [, repo, rawPath] = positional;
-	const where = root.kind === "workspace" ? "the directory name under repos/" : "the repository's directory in this project";
+	const where = onWorkspace ? "the directory name under repos/" : "the repository's directory in this project";
 	if (!repo || !rawPath) fail(`usage: yard-canvas extract <repo> <path> [--lines A-B]   (<repo> is ${where})`);
 	if (!/^[A-Za-z0-9._-]{1,100}$/.test(repo) || repo === "." || repo === ".." || !repoNames().includes(repo)) {
-		fail(`no repository ${repo} ${root.kind === "workspace" ? "under repos/" : "in this project"}. There: ${repoNames().join(", ") || "none"}`);
+		fail(`no repository ${repo} ${onWorkspace ? "under repos/" : "in this project"}. There: ${repoNames().join(", ") || "none"}`);
 	}
 
 	// Accept `repos/<repo>/…`, `./…` and the like: what is stored is the path inside the repository.

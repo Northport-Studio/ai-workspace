@@ -4,4 +4,6 @@ CREATE TABLE "user_preference" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "container" ADD COLUMN "unstarted" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "container" ADD COLUMN "named_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "user_preference" ADD CONSTRAINT "user_preference_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;

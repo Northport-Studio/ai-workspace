@@ -17,6 +17,7 @@ import { hub } from "#lib/realtime/hub.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
+import { SheetsState } from "./sheets.svelte.ts";
 import { HistoryState } from "./history.svelte.ts";
 import { announceOfflineApplied } from "./offline-edits.ts";
 import { OVERLAY_BELOW, WorkspaceLayout } from "./layout.svelte.ts";
@@ -71,6 +72,8 @@ export interface SpecRequest {
 	attachments?: string[];
 	/** "New project from this" on a repo block's pull request or branch: the project's worktree of that repository starts there. */
 	source?: ProjectSource;
+	/** The sheet the blocks are on, when it is not the first. */
+	sheetId?: string | null;
 }
 
 const CANVAS_VIEW = "canvas";
@@ -130,7 +133,13 @@ export class WorkspaceSession {
 	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
 	chatScope = $state.raw<ChatScope | null>(null);
 	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
-	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user });
+	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user, sheetId: () => this.sheetId });
+	/** The sheets of the workspace canvas this person may open. Set once the row is known. */
+	sheets = $state.raw<SheetsState | null>(null);
+	/** The sheet the workspace canvas shows (`?sheet=<id>`); null is the first sheet, the workspace canvas itself. */
+	sheetId = $state<string | null>(null);
+	/** "Show hidden" in the canvas toolbar: mirrors turned off on a sheet are drawn faded instead of not at all. */
+	showHidden = $state(false);
 	retrying = $state(false);
 
 	history = $state.raw<HistoryState | null>(null);
@@ -182,6 +191,7 @@ export class WorkspaceSession {
 	createSpec: (blocks: Block[], whole?: boolean, from?: string | null, childrenOf?: (block: Block) => string[], flow?: ContainerFlow) => void = (blocks, whole = false, from = null, childrenOf, flow = "spec") => {
 		const source = from ? (this.containerState?.bySlug(from) ?? null) : null;
 		this.specRequest = {
+			sheetId: source ? null : this.sheetId,
 			blocks: blocks.filter(isContextual).map((block) => {
 				const repo = block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {};
 				if (!source) return { id: block.id, label: this.titleOf(block) || "Untitled", ...repo };
@@ -236,7 +246,7 @@ export class WorkspaceSession {
 		this.containerState?.clearError();
 		this.closeRequest = { id: containerId, slug, title: this.containerState?.byId(containerId)?.title ?? slug };
 	};
-	/** A project was just closed from this tab: whoever had it open is back on the workspace canvas. */
+	/** A project was just closed from this tab: whoever had it open is back on the workspace canvas (the terminal panel shows that view's terminals). */
 	containerClosed(slug: string, toast: string): void {
 		if (this.view === slug) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
 		this.toast(toast);
@@ -310,6 +320,26 @@ export class WorkspaceSession {
 
 	get isOwner(): boolean {
 		return this.workspace?.role === "owner";
+	}
+
+	/** The open sheet, as the list has it; undefined while the list is not read. */
+	get sheet() {
+		return this.sheets?.byId(this.sheetId);
+	}
+
+	/** The open sheet can be looked at, not changed: the person views it, even if they edit the workspace. */
+	get sheetReadOnly(): boolean {
+		return this.sheetId !== null && this.sheet?.role === "viewer";
+	}
+
+	/** Shows another sheet. Its id goes in the address, so a link opens it. */
+	openSheet(sheetId: string | null): void {
+		if (sheetId === this.sheetId) return;
+		this.sheetId = sheetId;
+		const url = new URL(window.location.href);
+		if (sheetId) url.searchParams.set("sheet", sheetId);
+		else url.searchParams.delete("sheet");
+		void goto(`${url.pathname}${url.search}${url.hash}`, { replaceState: true });
 	}
 
 	/** View-only: the person is a viewer, the runner is offline, or the workspace is not set up. */
@@ -396,6 +426,7 @@ export class WorkspaceSession {
 		this.#id = ws.id;
 		this.history = new HistoryState(ws.id);
 		this.containerState = new ContainersState(ws.id);
+		this.sheets = new SheetsState(ws.id);
 		this.conflicts = new ConflictsState(ws.id);
 		this.#disposers.push(this.conflicts.start());
 		this.containerState.onagentstart = (container) => {
@@ -444,6 +475,7 @@ export class WorkspaceSession {
 			if (!wasLive) {
 				void this.history?.load();
 				void this.loadContainers();
+				void this.sheets?.load();
 			}
 		} else if (ws.status === "ready") {
 			void this.#loadSnapshot(ws.id);
@@ -496,13 +528,17 @@ export class WorkspaceSession {
 			const p = payload as { runnerId: string; online: boolean };
 			if (ws.runner && p.runnerId === ws.runner.id && ws.runner.online !== p.online) this.#apply({ ...ws, runner: { ...ws.runner, online: p.online } });
 			void this.refresh();
+		} else if (name === "sheets.changed") {
+			void this.sheets?.load();
 		} else if (name === "canvas.dirty") {
-			const p = payload as { container: string | null; changes: string[]; blocks: number };
-			if (p.container) return;
+			const p = payload as { container: string | null; sheet?: string | null; changes: string[]; blocks: number };
+			// The history panel and the block count are the workspace canvas's: the first sheet's.
+			if (p.container || p.sheet) return;
 			this.history?.setDirty(p.changes);
 			this.blockCount = p.blocks;
 		} else if (name === "history.changed") {
 			const p = payload as { container: string | null; head: string | null };
+			// A sheet's commit is a commit of the workspace history too.
 			if (!p.container) this.history?.setHead(p.head);
 		} else if (name === "doc.offline") {
 			// Edits held while the runner was away were applied: say so, with Undo (see `offline-edits.ts`).
@@ -769,18 +805,42 @@ export class WorkspaceSession {
 	}
 
 	/** What `CanvasState` is built with. Getters read this session's state, so the canvas follows it. `container` is a slug, or null for the workspace canvas. */
-	readonly #host = (session: WorkspaceSession, container: string | null, snapshot: () => CanvasSnapshot | null): CanvasHost => ({
+	readonly #host = (session: WorkspaceSession, container: string | null, snapshot: () => CanvasSnapshot | null): CanvasHost => {
+		const workspaceHistory = {
+			get commits() {
+				return session.history?.commits ?? [];
+			},
+			restore: async (sha: string) => {
+				if (!session.history) throw new Error("The history is not loaded.");
+				await session.history.revert(sha);
+			},
+		};
+		return {
 		get workspaceId() {
 			return session.#id;
 		},
 		container,
 		get docId() {
-			return container ? docIds.container(session.#id, container) : docIds.workspace(session.#id);
+			return container ? docIds.container(session.#id, container) : docIds.sheet(session.#id, session.sheetId);
 		},
 		socket: hub,
 		get readOnly() {
-			return session.readOnly || session.lagging;
+			return session.readOnly || session.lagging || (!container && session.sheetReadOnly);
 		},
+		// The sheets this person may open, for "Show on sheet…" and for drawing mirrors. A project's canvas has none.
+		get sheets() {
+			return container ? undefined : (session.sheets?.items ?? []).map((sheet) => ({ id: sheet.id, name: sheet.name, docId: sheet.docId, canEdit: sheet.role !== "viewer" }));
+		},
+		get showHidden() {
+			return !container && session.showHidden;
+		},
+		setShowHidden: container ? undefined : (on: boolean) => (session.showHidden = on),
+		openSheet: container
+			? undefined
+			: (sheetId: string | null, blockId?: string) => {
+					if (blockId) session.focusRequest = blockId;
+					session.openSheet(sheetId);
+				},
 		// The connection is lagging: the canvas says so (and is read-only, see above) until pings are healthy again.
 		get lagging() {
 			return session.lagging;
@@ -839,6 +899,7 @@ export class WorkspaceSession {
 		// Projects start from a repository's pull requests and branches on the workspace canvas, where the repo block reads it.
 		loadPulls: container ? undefined : (id) => session.#repos().loadPulls(id),
 		projectFrom: container ? undefined : (block, source, intent) => session.projectFrom(block, source, intent),
+		setRepoReadOnly: container ? undefined : (id, readOnly) => session.#repos().setReadOnly(id, readOnly),
 		selectionChanged: (blocks) => session.setSelection(blocks),
 		attach: (canvas) => session.files.attach(container, canvas),
 		fileDragType: FILE_DRAG_TYPE,
@@ -846,7 +907,7 @@ export class WorkspaceSession {
 		openFile: (path) => session.files.showFile(container ? { scope: "container", container } : { scope: "workspace" }, path),
 		linkToContainer: async (id, blockIds) => {
 			const containers = session.containerState;
-			if (!containers || !(await containers.link(id, blockIds))) throw new Error(containers?.error ?? "The blocks could not be linked.");
+			if (!containers || !(await containers.link(id, blockIds, container ? null : session.sheetId))) throw new Error(containers?.error ?? "The blocks could not be linked.");
 			// What the project links now, for the badges: read at once, not when the event about it arrives.
 			await containers.refresh(id);
 		},
@@ -865,17 +926,10 @@ export class WorkspaceSession {
 			}
 		},
 		// The workspace canvas's commits: Undo goes on into them once this session's own steps are older (`timeline.ts`).
-		savedHistory: container
-			? undefined
-			: {
-					get commits() {
-						return session.history?.commits ?? [];
-					},
-					restore: async (sha) => {
-						if (!session.history) throw new Error("The history is not loaded.");
-						await session.history.revert(sha);
-					},
-				},
+		// Other sheets undo their own steps only: the history is the first sheet's.
+		get savedHistory() {
+			return container || session.sheetId ? undefined : workspaceHistory;
+		},
 		// "Take into workspace" on a project's own canvas: the runner writes those blocks into the workspace.
 		takeIntoWorkspace: container
 			? async (blockIds) => {
@@ -893,10 +947,11 @@ export class WorkspaceSession {
 					if (!containers || !target || !(await containers.unlink(target.id, blockId))) throw new Error(containers?.error ?? "The block could not be unlinked.");
 				}
 			: undefined,
-	});
+		};
+	};
 
-	/** The host of the workspace canvas. */
-	readonly canvasHost: CanvasHost = this.#host(this, null, () => this.snapshot);
+	/** The host of the workspace canvas. The stored copy shown while the runner is offline is the first sheet's. */
+	readonly canvasHost: CanvasHost = this.#host(this, null, () => (this.sheetId ? null : this.snapshot));
 
 	/** The host of a container's canvas. `snapshot` supplies the last synced copy while the runner is offline. */
 	containerHost(slug: string, snapshot: () => CanvasSnapshot | null = () => null): CanvasHost {

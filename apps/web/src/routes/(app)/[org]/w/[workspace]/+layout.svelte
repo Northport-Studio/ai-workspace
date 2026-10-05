@@ -271,6 +271,7 @@
 					<span class="flex min-w-[48px] flex-[1_1_auto]" data-nav-switcher="workspace">
 						<NavSwitcher
 							label={workspace.name}
+							logo={workspace.logo}
 							title="Switch workspace"
 							class="max-w-[260px]"
 							items={nav.workspaceItems(workspace, projectActivity === "running")}

@@ -255,8 +255,10 @@ export type Chat = z.infer<typeof Chat>;
 export const SendChatBody = z
 	.object({
 		text: z.string().trim().min(1).max(20_000),
-		/** Canvas blocks to use as context. Empty means only what is pinned on the workspace canvas, or everything linked to the container. */
+		/** Canvas blocks to use as context. Empty means only what is pinned on the sheet, or everything linked to the container. */
 		contextBlockIds: z.array(z.string()).max(50).default([]),
+		/** The sheet of the workspace canvas that is open: the blocks above, and the pinned ones, are its. Null or absent: the first sheet. Ignored in a project. */
+		sheetId: z.string().max(40).nullable().optional(),
 		/** Paths under the workspace home (`.yard/attachments/…`, `uploads/…`), or `~/workspace/…` paths picked in the explorer. */
 		attachments: z.array(z.string().max(1100)).max(100).default([]),
 		...AgentChoice.shape,
@@ -372,6 +374,8 @@ export const CreateContainerBody = z
 		flow: ContainerFlow.default("spec"),
 		title: z.string().trim().min(1).max(80).optional(),
 		blockIds: z.array(z.string()).max(100).default([]),
+		/** The sheet `blockIds` are on, whose pinned blocks also go in. Null or absent: the first sheet (the workspace canvas). */
+		sheetId: z.string().max(40).nullable().optional(),
 		repos: z
 			.array(
 				z.object({
@@ -404,7 +408,7 @@ export const UpdateContainerBody = z.object({ title: z.string().trim().min(1).ma
 export const AttachContainerReposBody = z
 	.object({ repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).min(1).max(20) })
 	.meta({ id: "AttachContainerReposBody" });
-export const ContainerBlocksBody = z.object({ blockIds: z.array(z.string()).min(1).max(100) }).meta({ id: "ContainerBlocksBody" });
+export const ContainerBlocksBody = z.object({ blockIds: z.array(z.string()).min(1).max(100), /** Linking from a sheet other than the first. */ sheetId: z.string().max(40).nullable().optional() }).meta({ id: "ContainerBlocksBody" });
 export const StartContainerBody = AgentChoice.meta({ id: "StartContainerBody" });
 export const ContainerPrsBody = z.object({ title: z.string().max(200).optional(), body: z.string().max(20_000).optional() }).meta({ id: "ContainerPrsBody" });
 export const ContainerMergeBody = z.object({ method: z.enum(["merge", "squash", "rebase"]).default("squash") }).meta({ id: "ContainerMergeBody" });

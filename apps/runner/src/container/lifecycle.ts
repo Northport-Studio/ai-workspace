@@ -1,7 +1,7 @@
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isValidContainerSlug } from "@yard/shared";
-import { Block, blocksMap, emptySpot, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { Block, blocksMap, emptySpot, noteFilePath, noteFragmentName, parseDocId, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { ConflictActor, ConflictRecord, WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
@@ -69,8 +69,10 @@ export async function copyBlocks(
 	direction: "link" | "syncBack",
 	blockIds: string[],
 	actor?: ConflictActor,
+	/** Linking: the sheet the blocks are on (null: the workspace canvas). Taking back always goes to the workspace canvas. */
+	sheet: string | null = null,
 ): Promise<{ copied: number; merged: number; conflicts: ConflictRecord[] }> {
-	const workspaceRef = { workspaceId: account.workspaceId, container: null };
+	const workspaceRef = { workspaceId: account.workspaceId, container: null, sheet: direction === "link" ? sheet : null };
 	const containerRef = { workspaceId: account.workspaceId, container: slug };
 	const from = await deps.docs.open(direction === "link" ? workspaceRef : containerRef);
 	const to = await deps.docs.open(direction === "link" ? containerRef : workspaceRef);
@@ -97,7 +99,8 @@ export async function copyBlocks(
 	let slot = existing.filter((b) => !b.parent).length;
 	for (const id of wanted) {
 		const block = source.get(id);
-		if (!block || block.type === "container" || block.type === "setup" || block.type === "chatlog") continue;
+		// A mirror is not linked: what it shows belongs to another sheet.
+		if (!block || block.type === "container" || block.type === "setup" || block.type === "chatlog" || block.type === "mirror") continue;
 		const markdown = block.type === "note" ? fragmentToMarkdown(from.doc.getXmlFragment(noteFragmentName(id))) : null;
 
 		// Files the block points at (an image, an attachment) are copied too, so each side is self-contained.
@@ -244,26 +247,79 @@ async function outcomeConflict(deps: Pick<ContainerDeps, "conflicts">, account: 
 	});
 }
 
+/**
+ * The blocks a new project may be seeded from: those of the sheet it was made from (the workspace canvas when
+ * `sheet` is null), with each mirror there replaced by its source block (and, for a group, the source's members),
+ * read from the source's own sheet. Only sources in `sources` (the documents the creator may open, decided by the
+ * API) are read; any other mirror is left out. `alias` maps a mirror's id to its source block's id.
+ */
+async function seedSource(deps: Pick<ContainerDeps, "docs">, account: WorkspaceAccount, sheet: string | null, ids: string[], sources: string[]) {
+	const home = await deps.docs.open({ workspaceId: account.workspaceId, container: null, sheet });
+	const source = new Map<string, Block>();
+	const docOf = Object.assign(new Map<string, CanvasDocLike>(), { alias: new Map<string, string>() });
+	for (const block of readBlocks(home.doc)) {
+		source.set(block.id, block);
+		docOf.set(block.id, home);
+	}
+	const mirrors = [...source.values()].filter((b): b is Extract<Block, { type: "mirror" }> => b.type === "mirror" && !b.hidden);
+	for (const mirror of mirrors) {
+		const ref = parseDocId(mirror.source.doc);
+		if (!ref || ref.container || ref.workspaceId !== account.workspaceId || !sources.includes(mirror.source.doc)) continue;
+		// Only mirrors that are asked for, or sit in a group that is, are read.
+		if (!ids.includes(mirror.id) && !(mirror.parent && ids.includes(mirror.parent))) continue;
+		const other = await deps.docs.open({ workspaceId: account.workspaceId, container: null, sheet: ref.sheet });
+		const blocks = readBlocks(other.doc);
+		const original = blocks.find((b) => b.id === mirror.source.block);
+		if (!original || source.has(original.id)) continue;
+		// The source as this sheet shows it: in the mirror's place, in the mirror's group.
+		const { parent: _parent, ...rest } = original;
+		source.set(original.id, Block.parse({ ...rest, x: mirror.x, y: mirror.y, ...(mirror.parent ? { parent: mirror.parent } : {}) }));
+		docOf.set(original.id, other);
+		docOf.alias.set(mirror.id, original.id);
+		if (mirror.parent && ids.includes(mirror.parent)) ids.push(original.id);
+		// A mirrored group brings its own members along.
+		const inside = new Set([original.id]);
+		for (let grew = true; grew; ) {
+			grew = false;
+			for (const b of blocks) {
+				if (b.parent && inside.has(b.parent) && !inside.has(b.id) && !source.has(b.id)) {
+					inside.add(b.id);
+					source.set(b.id, b);
+					docOf.set(b.id, other);
+					grew = true;
+				}
+			}
+		}
+	}
+	return { source, docOf };
+}
+
+type CanvasDocLike = Awaited<ReturnType<DocStore["open"]>>;
+
 /** Creates a container: directory, history repo, linked blocks, worktrees and box. Safe to call again after a partial failure. */
 export async function createContainer(
 	deps: ContainerDeps,
 	account: WorkspaceAccount,
-	input: { slug: string; repos: ContainerRepo[]; blockIds: string[]; attachments: string[]; gpu?: boolean },
+	input: { slug: string; repos: ContainerRepo[]; blockIds: string[]; attachments: string[]; gpu?: boolean; sheet?: string | null; sources?: string[] },
 ): Promise<{ path: string; spec: BoxSpec }> {
 	assertSlug(input.slug);
 	const owner = deps.owner(account);
 	const dir = containerDir(account, input.slug);
 	for (const sub of ["", "canvas", ".yard", ".yard/canvas", ".yard/docs", ".yard/attachments"]) ensureDir(account.home, join(input.slug, sub), owner);
 
-	// Seed the container's canvas files from the workspace blocks before the document is first opened.
-	const workspace = await deps.docs.open({ workspaceId: account.workspaceId, container: null });
-	const source = new Map(readBlocks(workspace.doc).map((b) => [b.id, b]));
-	const wanted = new Set(input.blockIds);
-	for (const block of source.values()) if (block.parent && wanted.has(block.parent)) wanted.add(block.id);
+	// Seed the container's canvas files from the blocks of the sheet it was made from before the document is first opened.
+	const { source, docOf } = await seedSource(deps, account, input.sheet ?? null, input.blockIds, input.sources ?? []);
+	// A mirror asked for stands for its source.
+	const wanted = new Set(input.blockIds.map((id) => docOf.alias.get(id) ?? id));
+	for (let grew = true; grew; ) {
+		grew = false;
+		for (const block of source.values()) if (block.parent && wanted.has(block.parent) && !wanted.has(block.id)) grew = !!wanted.add(block.id);
+	}
 	let slot = 0;
 	for (const id of wanted) {
 		const block = source.get(id);
-		if (!block || block.type === "container" || block.type === "setup" || block.type === "chatlog") continue;
+		if (!block || block.type === "container" || block.type === "setup" || block.type === "chatlog" || block.type === "mirror") continue;
+		const workspace = docOf.get(id)!;
 		const metaFile = `.yard/canvas/${id}.json`;
 		if (safeRead(dir, metaFile, 1) !== null) continue;
 		// A block inside a group keeps its place in the group's own space (`groupLayout`).

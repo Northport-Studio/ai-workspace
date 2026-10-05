@@ -164,6 +164,8 @@ export const chat = pgTable(
 		forkedFromId: text("forked_from_id").references((): AnyPgColumn => chat.id, { onDelete: "set null" }),
 		forkedSeq: integer("forked_seq"),
 		status: text("status", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
+		/** The turn running in this chat, while one runs: after an API restart it is carried on from here. */
+		turnId: text("turn_id"),
 		nextSeq: integer("next_seq").notNull().default(1),
 		/** Its owner closed it (or cleared it, which starts a fresh one): no tab, nothing more is written in it. The messages stay. */
 		closedAt: ts("closed_at"),
@@ -222,10 +224,14 @@ export const chatQueue = pgTable(
 		text: text("text").notNull(),
 		mode: text("mode", { enum: ["chat", "spec-draft", "implement"] }).notNull().default("chat"),
 		contextBlockIds: jsonb("context_block_ids").$type<string[]>().notNull().default([]),
+		/** The sheet the message was sent from (its context comes from there); null: the workspace canvas, or a project. */
+		sheetId: text("sheet_id"),
 		attachments: jsonb("attachments").$type<string[]>().notNull().default([]),
 		provider: text("provider", { enum: PROVIDERS }),
 		model: text("model"),
 		effort: text("effort"),
+		/** Set on an item Yard queued itself to carry on a turn that was cut off: the turn it continues. */
+		resumesTurnId: text("resumes_turn_id"),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt)],

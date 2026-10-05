@@ -918,6 +918,20 @@ describe("work goes on with nobody watching", () => {
 		expect(await container(setup.id)).toMatchObject({ status: "draft", agentState: "idle", error: null });
 		await alex.json(`/v1/containers/${setup.id}?force=true`, { method: "DELETE" });
 	}, 120_000);
+
+	test("a turn cut off by an API restart carries on by itself", async () => {
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		await settled(alex, chat.id, 60_000);
+		await say(alex, chat.id, "@@say working on it\n@@sleep 20000");
+		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");
+		// As in the test before: the old process keeps running here, so its turn-end hooks are cut.
+		stack.api.deps.chats.turnEnded.length = 0;
+		await stack.restartApi();
+		await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner to reconnect");
+		const after = await settled(alex, chat.id, 40_000);
+		expect(after.messages.some((m) => m.role === "system" && m.text.includes("carries on"))).toBe(true);
+		expect(lastAgent(after)).toMatchObject({ error: null, cancelled: false });
+	}, 120_000);
 });
 
 describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", () => {
@@ -968,7 +982,7 @@ describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", 
 		expect(runner.test.runner.logins.size).toBe(0);
 	}, 60_000);
 
-	test("tokens a turn refreshes are stored even when the link drops before the turn ends", async () => {
+	test("a turn survives the runner's link dropping, and tokens it refreshes are stored", async () => {
 		const before = (await stored(accountId))!;
 		expect(unpack(before).refreshedAt).toBeUndefined();
 		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
@@ -978,9 +992,13 @@ describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", 
 		await Bun.sleep(3500);
 		stack.api.deps.links.drop(runner.runnerId, "test: link blip mid-turn");
 		await linkBack();
-		await settled(alex, chat.id);
+		const after = await settled(alex, chat.id);
+		// The agent kept working through the drop, and the chat picked it up again.
+		expect(after.status).toBe("idle");
+		const reply = after.messages.filter((m) => m.role === "agent").at(-1)!;
+		expect(reply.error).toBeNull();
+		expect(reply.text).toContain("done");
 		await until(async () => unpack((await stored(accountId))!).refreshedAt !== undefined, 10_000, "the refreshed tokens to be stored");
-		// The turn was cut off by the link, not refused: the account is still signed in.
 		expect((await accounts()).find((a) => a.id === accountId)!.status).toBe("active");
 	}, 60_000);
 
@@ -1032,4 +1050,59 @@ describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", 
 		expect((await accounts()).find((a) => a.id === accountId)!.status).toBe("active");
 		expect((await stack.api.deps.agents.resolve(alex.id, { provider: "fake" })).accountId).toBe(accountId);
 	});
+});
+
+describe("sheets", () => {
+	test("a message sent from a sheet takes its context from that sheet: its pins, and mirrors as their sources", async () => {
+		const dev = await alex.json<{ id: string; docId: string }>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Dev" } });
+		// The first sheet has a pin of its own, which is not Dev's business.
+		const firstPin = await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => {
+			const pin = addBlock(doc, { type: "note", x: 400, y: 60, title: "Workspace house rules", pinned: true });
+			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pin.id)), "# Workspace house rules\n", "test");
+			return pin.id;
+		});
+		const devPin = await rooms().edit(dev.docId, runner.runnerId, (doc) => {
+			const pin = addBlock(doc, { type: "note", x: 0, y: 0, title: "Dev rules", pinned: true });
+			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pin.id)), "# Dev rules\n\nTests first.\n", "test");
+			// The workspace note "Bulk select", shown on Dev and pinned there.
+			addBlock(doc, { type: "mirror", x: 300, y: 0, source: { doc: docIds.workspace(wsId), block: noteId }, pinned: true });
+			// Turned off on Dev: not part of its context.
+			addBlock(doc, { type: "mirror", x: 600, y: 0, source: { doc: docIds.workspace(wsId), block: noteId }, pinned: true, hidden: true });
+			return pin.id;
+		});
+		const prompts: string[] = [];
+		const links = stack.api.deps.links;
+		const open = links.openStream.bind(links);
+		links.openStream = ((runnerId, method, params, options) => {
+			if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
+			return open(runnerId, method, params, options);
+		}) as typeof links.openStream;
+		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+		try {
+			await say(alex, chatId, "@@say ok", { sheetId: dev.id });
+			await settled(alex, chatId);
+		} finally {
+			links.openStream = open;
+		}
+		const context = prompts.at(-1)!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
+		expect(context).toStartWith("Nothing was selected, so only the pinned blocks of sheet “Dev” are listed.");
+		expect(context).toContain(`- NOTE “Dev rules” — sheets/${dev.id}/canvas/${devPin}.md (pinned: always relevant) [block ${devPin}]`);
+		expect(context).toContain(`- NOTE “Bulk select” — canvas/${noteId}.md (shown from sheet “Canvas”) (pinned: always relevant) [block ${noteId}]`);
+		expect(context.split("\n").filter((l) => l.includes("Bulk select"))).toHaveLength(1);
+		expect(context).not.toContain("Workspace house rules");
+		expect(prompts.at(-1)).toContain("Select many assets at once");
+
+		// Create spec from Dev: the project starts from Dev's blocks, the mirrored note as its source's content.
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Ship Dev rules", sheetId: dev.id } });
+		expect([...made.links].sort()).toContain(devPin);
+		await until(async () => { const c = await container(made.id); if (c.error) throw new Error(c.error); return existsSync(join(runner.test.runner.account(wsId).home, made.slug, "canvas", `${noteId}.md`)); }, 20_000, "seeded from the sheet");
+		const projectDir = join(runner.test.runner.account(wsId).home, made.slug);
+		expect(readFileSync(join(projectDir, "canvas", `${devPin}.md`), "utf8")).toContain("Tests first.");
+		expect(readFileSync(join(projectDir, "canvas", `${noteId}.md`), "utf8")).toContain("Select many assets at once");
+		expect(existsSync(join(projectDir, "canvas"))).toBe(true);
+		// A sheet that is not the caller's is refused like one that does not exist.
+		expect((await alex.request(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "x", sheetId: "sht_0000000000000000000000000z" } })).status).toBe(404);
+		expect(made.links).not.toContain(firstPin);
+		await settled(alex, (await container(made.id)).chatId!, 30_000);
+	}, 90_000);
 });

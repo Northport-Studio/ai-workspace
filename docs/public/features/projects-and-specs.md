@@ -4,7 +4,7 @@ slug: features/projects-and-specs
 description: Turn a selection on the canvas into a spec, let an agent build it in its own container, and finish with pull requests.
 section: Features
 order: 6
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ContainersSidebar.svelte
@@ -82,8 +82,9 @@ the project's canvas a repo block says how that project has it. The
 blocks you selected are copied onto the project's own canvas and stay on
 the workspace canvas as well.
 
-The project page has the view tabs **Canvas · Spec · Files · Git** at the
-top left, next to the cursor picker (keys `1`–`4`); the project's title,
+The project page has the view tabs **Canvas · Spec · Files · Git · Apps**
+at the top left, next to the cursor picker (keys `1`–`4` for the first
+four; [Apps](apps.md) runs the project's apps); the project's title,
 stage, changed lines and `⋯` menu sit in the same row. The canvas always
 keeps its full size: **Spec** shows `spec.md` on its own, and the page
 button beside the title lays `spec.md` over the right of the canvas (a spec
@@ -150,7 +151,9 @@ and returns the project to draft. If the agent stops before finishing, choose
 When the agent cannot go on without a decision, it asks in the chat. The
 bar says **Needs your input**, the sidebar row turns amber and the person
 who started the work is notified. Answer the questions in the chat and the
-agent carries on.
+agent carries on. The field under the questions takes anything else the agent
+should know, a correction or a constraint, and goes with your answers in the
+same message.
 
 ## Done: push, pull requests, merge
 

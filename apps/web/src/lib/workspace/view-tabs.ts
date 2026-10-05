@@ -1,9 +1,9 @@
 import type { ViewTab } from "@yard/shared/ui";
 import { KEYS } from "#lib/hotkey-match.ts";
 
-/** The views of a workspace and of a project, in the order of the tab bar (and of the keys 1–4). */
+/** The views of a workspace and of a project, in the order of the tab bar (the first four also on the keys 1–4). */
 export type WorkspaceViewId = "canvas" | "files" | "git";
-export type ProjectViewId = "canvas" | "spec" | "files" | "git";
+export type ProjectViewId = "canvas" | "spec" | "files" | "git" | "apps";
 
 const key = (index: number): string => KEYS.views[index] ?? "";
 
@@ -25,13 +25,13 @@ export function projectViewHref(base: string, slug: string, view: ProjectViewId,
 	return `${base}/c/${slug}${text ? `?${text}` : ""}`;
 }
 
-/** The view a project's address asks for: `?tab=spec|files|git`, the canvas otherwise. */
+/** The view a project's address asks for: `?tab=spec|files|git|apps`, the canvas otherwise. */
 export function projectViewOf(params: Pick<URLSearchParams, "get">): ProjectViewId {
 	const wanted = params.get("tab");
-	return wanted === "spec" || wanted === "files" || wanted === "git" ? wanted : "canvas";
+	return wanted === "spec" || wanted === "files" || wanted === "git" || wanted === "apps" ? wanted : "canvas";
 }
 
-/** Canvas · Spec · Files · Git of the project `slug`. */
+/** Canvas · Spec · Files · Git · Apps of the project `slug`. */
 export function projectTabs(base: string, slug: string): ViewTab[] {
-	return (["canvas", "spec", "files", "git"] as const).map((id, index) => ({ id, label: id === "canvas" ? "Canvas" : id[0]!.toUpperCase() + id.slice(1), href: projectViewHref(base, slug, id), key: key(index) }));
+	return (["canvas", "spec", "files", "git", "apps"] as const).map((id, index) => ({ id, label: id === "canvas" ? "Canvas" : id[0]!.toUpperCase() + id.slice(1), href: projectViewHref(base, slug, id), key: key(index) }));
 }
