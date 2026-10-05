@@ -4,7 +4,7 @@ slug: tutorials/canvas-basics
 description: A five-minute tour of the canvas: add blocks, select them, group them and move around, with a demo to try on this page.
 section: Tutorials
 order: 1
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -24,6 +24,9 @@ The quickest ways to add a block:
   spreadsheets, anything. They upload into the workspace.
 - **The toolbar.** Add a note, a link or a repository from the toolbar at
   the top of the canvas.
+- **Right-click.** Right-click an empty spot and pick Add note, Add link…,
+  Add repository…, Add group or Upload files…. The block lands where you
+  clicked.
 
 Blocks can be grabbed anywhere to move them and resized from their corners
 and edges.
