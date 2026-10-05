@@ -429,6 +429,16 @@ describe("load gate", () => {
 			await boxes.balance("critical", { autoPauseIdleBoxes: true }, 0);
 			await boxes.balance("ok", { autoPauseIdleBoxes: true }, 0);
 			expect(await boxes.driver.running(spec.id)).toBe(false);
+			// A project's Stop while its box is paused keeps it down; a running box is left alone.
+			await boxes.ensure(spec);
+			await boxes.stop(spec.id, { by: "system", paused: true });
+			await t.call("box.userStopped", { workspaceId: WS2 });
+			await boxes.balance("ok", { autoPauseIdleBoxes: true }, 0);
+			expect(await boxes.driver.running(spec.id)).toBe(false);
+			await boxes.ensure(spec);
+			await t.call("box.userStopped", { workspaceId: WS2 });
+			expect(await boxes.driver.running(spec.id)).toBe(true);
+			expect(boxes.stoppedBy(spec.id)).toBeNull();
 			// Stopping a workspace's runtime counts as a person's stop too.
 			await boxes.ensure(spec);
 			await t.call("workspace.stopBoxes", { workspaceId: WS2, force: true, by: "user" });
