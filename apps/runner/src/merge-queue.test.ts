@@ -136,7 +136,28 @@ describe("the merge queue", () => {
 		expect(lines).toContain("Merged by the merge queue.");
 		// Everyone in the workspace heard about it as it happened.
 		expect(events.some((e) => e.name === "container.status" && (e.payload as { containerId: string }).containerId === b.id)).toBe(true);
+		// "Wait for CI checks" is off: the checks were never read.
+		expect(gh.checkReads).toBe(0);
 	}, 240_000);
+
+	test("GitHub says it conflicts but the base merges cleanly: pushed and merged without the agent", async () => {
+		const e = await project("Empty state", "empty.md", "- empty state");
+		// The base moves on after the project branched off (another project merged by hand).
+		const before = await project("Loading state", "loading.md", "- loading state");
+		await alex.json(`/v1/containers/${before.id}/push`, { method: "POST" });
+		await alex.json(`/v1/containers/${before.id}/prs`, { json: {} });
+		await alex.json(`/v1/containers/${before.id}/merge`, { json: { method: "merge" } });
+		// Pushed and with a pull request already, opened by hand; GitHub calls it conflicting until it is pushed again.
+		await alex.json(`/v1/containers/${e.id}/push`, { method: "POST" });
+		const opened = await alex.json<Container>(`/v1/containers/${e.id}/prs`, { json: {} });
+		gh.conflictUntilPush.set(opened.repos[0]!.pr!.number, null);
+		await enqueue([e.id]);
+		await until(async () => (await state(e.id)) === "merged", 60_000, "merged");
+		expect((await itemOf(e.id))!.attempts).toBe(0);
+		const lines = await chatLines(e);
+		expect(lines.some((t) => t.startsWith("Merge queue: atlas conflicts with the base. Merging the base in."))).toBe(true);
+		expect(lines.some((t) => t.startsWith("Merge queue: resolving conflicts"))).toBe(false);
+	}, 120_000);
 
 	test("conflicts the agent cannot resolve fail the project after 2 attempts, the next one goes on, and Retry puts it back at the end", async () => {
 		// The menu project merges first; the sidebar project, on the same file, then conflicts with it.
@@ -191,6 +212,16 @@ describe("the merge queue", () => {
 		await alex.json(`/v1/containers/${g.id}/stop`, { method: "POST" });
 		expect((await container(g.id)).mergeQueue).toBeNull();
 		expect((await chatLines(g)).some((t) => t.includes("the agent was stopped, so the project left the queue"))).toBe(true);
+		// Deleting a queued project takes it out too.
+		await enqueue([g.id]);
+		await alex.json(`/v1/containers/${g.id}?force=true`, { method: "DELETE" });
+		expect(await state(g.id)).toBe("removed");
+
+		// Another project is merged by hand meanwhile: nothing stops it, and the queue goes on from the moved base.
+		const other = await project("Breadcrumbs", "breadcrumbs.md", "- breadcrumbs");
+		await alex.json(`/v1/containers/${other.id}/push`, { method: "POST" });
+		await alex.json(`/v1/containers/${other.id}/prs`, { json: {} });
+		expect((await alex.json<Container>(`/v1/containers/${other.id}/merge`, { json: { method: "squash" } })).repos[0]!.pr).toMatchObject({ state: "merged" });
 
 		// A check fails: the item fails with the names of the failing checks.
 		gh.checks.set("*", { runs: [{ name: "build", status: "completed", conclusion: "failure" }, { name: "unit", status: "completed", conclusion: "success" }], statuses: [{ context: "lint", state: "error" }] });

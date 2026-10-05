@@ -58,6 +58,10 @@ export interface FakeGithub {
 	checks: Map<string, { runs: { name: string; status: "queued" | "in_progress" | "completed"; conclusion: string | null }[]; statuses: { context: string; state: "pending" | "success" | "failure" | "error" }[] }>;
 	/** Answer 403 to the checks endpoints, as GitHub does when the App lacks the permission. */
 	checksForbidden: boolean;
+	/** How many times the checks endpoints were read. */
+	checkReads: number;
+	/** Pull request numbers GitHub calls conflicting, whatever git says, until their branch moves (a push). */
+	conflictUntilPush: Map<number, string | null>;
 	git(repo: string, ...args: string[]): Promise<string>;
 	stop(): void;
 }
@@ -189,8 +193,11 @@ export function startFakeGithub(): FakeGithub {
 				const repo = repos.get(m[1]!);
 				const pull = repo ? pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![2])) : undefined;
 				if (!repo || !pull) return notFound();
-				const mergeable = pull.state === "open" ? await canMerge(repo.dir, pull) : null;
 				const sha = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`).catch(() => "");
+				if (fake.conflictUntilPush.has(pull.number) && (fake.conflictUntilPush.get(pull.number) ?? sha) !== sha) fake.conflictUntilPush.delete(pull.number);
+				else if (fake.conflictUntilPush.has(pull.number)) fake.conflictUntilPush.set(pull.number, sha);
+				const forced = pull.state === "open" && fake.conflictUntilPush.has(pull.number);
+				const mergeable = pull.state === "open" ? !forced && (await canMerge(repo.dir, pull)) : null;
 				return json({ ...pullJson(pull), head: { ref: pull.head, sha }, mergeable, mergeable_state: mergeable === null ? "unknown" : mergeable ? "clean" : "dirty" });
 			}
 
@@ -198,6 +205,7 @@ export function startFakeGithub(): FakeGithub {
 			if (m && req.method === "GET") {
 				const repo = repos.get(m[1]!);
 				if (!repo || !canSee(user, repo)) return notFound();
+				fake.checkReads++;
 				if (fake.checksForbidden) return json({ message: "Resource not accessible by integration" }, 403);
 				const found = fake.checks.get(m[2]!) ?? fake.checks.get("*") ?? { runs: [], statuses: [] };
 				if (m[3] === "check-runs") return json({ total_count: found.runs.length, check_runs: found.runs });
@@ -259,6 +267,8 @@ export function startFakeGithub(): FakeGithub {
 		refreshes: 0,
 		checks: new Map(),
 		checksForbidden: false,
+		checkReads: 0,
+		conflictUntilPush: new Map(),
 		addUser(login, options = {}) {
 			const user: FakeUser = { id: ++userSeq, login, name: options.name ?? login, email: options.email ?? `${login}@example.com`, repos: new Set(options.repos ?? []) };
 			users.set(login, user);
