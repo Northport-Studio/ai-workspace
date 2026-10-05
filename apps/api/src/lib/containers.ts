@@ -398,6 +398,10 @@ export class Containers {
 			await chats.close(chatRow.id);
 			stopping = true;
 		}
+		// A person stopped it: a box the runner paused under load is not started again by itself.
+		void this.workspaceOf(row)
+			.then((ws) => (ws.runnerId && this.deps.links.isOnline(ws.runnerId) ? this.deps.links.call(ws.runnerId, "box.userStopped", { workspaceId: ws.id, container: row.slug }, { timeoutMs: 15_000 }) : null))
+			.catch(() => {});
 		if (stopping) return row;
 		// Nothing was running: only the stage needs putting back.
 		if (row.status === "ready") return this.set(row.id, { status: "draft", agentState: "idle" });
@@ -506,6 +510,11 @@ export class Containers {
 		if (!end.chat.containerId) return;
 		const row = await this.byId(end.chat.containerId);
 		if (!row) return;
+		// Out of AI usage: the work waits for the account and carries on by itself, in the same stage.
+		if (end.held) {
+			if (!this.deps.chats.busy(row.id)) await this.set(row.id, { agentState: "idle", error: null });
+			return;
+		}
 		const who = end.mode === "implement" ? (row.startedBy ?? end.userId) : end.userId;
 		const href = await this.href(row);
 		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href });

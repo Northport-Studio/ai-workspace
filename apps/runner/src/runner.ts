@@ -453,6 +453,10 @@ export class Runner {
 			await this.boxes.stop(this.boxes.spec(this.account(p.workspaceId), p.container ?? null).id, { by: p.by ?? "system" });
 			return { ok: true as const };
 		});
+		r.method("box.userStopped", async (p) => {
+			await this.boxes.userStopped(this.boxes.spec(this.account(p.workspaceId), p.container ?? null).id);
+			return { ok: true as const };
+		});
 		r.method("box.status", async (p) => {
 			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
 			return { boxId: spec.id, running: await this.driver.running(spec.id) };

@@ -223,6 +223,8 @@ export const runnerMethods = {
 	/** `by: "user"`: a person stopped it, so the runner never starts it again by itself (only the next turn or terminal does). */
 	"box.stop": defineMethod(BoxRef.extend({ by: StoppedBy.optional() }), OkResult),
 	"box.status": defineMethod(BoxRef, z.object({ boxId: z.string(), running: z.boolean() })),
+	/** A person stopped this box's work (a project's Stop): if the runner paused the box under load, it stays down until something needs it. A running box is left alone. Since 0.12.0. */
+	"box.userStopped": defineMethod(BoxRef, OkResult),
 
 	"fs.list": defineMethod(
 		z.object({ root: RootRef, path: z.string().default(""), recursive: z.boolean().default(false), includeHidden: z.boolean().default(false) }),

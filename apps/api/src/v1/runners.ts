@@ -1,14 +1,16 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, randomToken, RequestError, sha256Hex } from "@yard/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, RotatedRunnerToken, Runner, RunnerUpdateStarted, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
-import { and, eq, or } from "drizzle-orm";
+import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerQueue, type RunnerLoadSettings, RunnerUpdateStarted, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
+import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { runner, user, workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, chatQueue, container, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
 import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { loadPolicyOf } from "../lib/chat/engine.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
+import { requireWorkspace } from "../lib/workspace-scope.ts";
 import { requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
 
 const tags = ["runners"];
@@ -33,8 +35,8 @@ const rotateOfficial = createRoute({
 	request: { params: z.object({ id: z.string() }) },
 	responses: { 200: jsonRes(RotatedRunnerToken), ...errorResponses },
 });
-const patchOrg = createRoute({ method: "patch", path: "/orgs/{org}/runners/{id}", tags, summary: "Change how many agent turns an organization's runner runs at once (org admins)", request: { params: OrgParam.extend({ id: z.string() }), body: jsonBody(UpdateRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
-const patchAny = createRoute({ method: "patch", path: "/admin/runners/{id}", tags, summary: "Change how many agent turns any runner runs at once (instance admins)", request: { params: z.object({ id: z.string() }), body: jsonBody(UpdateRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
+const patchOrg = createRoute({ method: "patch", path: "/orgs/{org}/runners/{id}", tags, summary: "Change how many agent turns an organization's runner runs at once, and when they wait for its load (org admins)", request: { params: OrgParam.extend({ id: z.string() }), body: jsonBody(UpdateRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
+const patchAny = createRoute({ method: "patch", path: "/admin/runners/{id}", tags, summary: "Change how many agent turns any runner runs at once, and when they wait for its load (instance admins)", request: { params: z.object({ id: z.string() }), body: jsonBody(UpdateRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const updateOrg = createRoute({
 	method: "post",
 	path: "/orgs/{org}/runners/{id}/update",
@@ -70,6 +72,15 @@ const setDirect = createRoute({ method: "put", path: "/orgs/{org}/runners/{id}/d
 const clearDirect = createRoute({ method: "delete", path: "/orgs/{org}/runners/{id}/direct", tags, summary: "Stop using the runner's own address (org admins)", request: { params: DeviceParams }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const verifyDirect = createRoute({ method: "post", path: "/orgs/{org}/runners/{id}/direct/verify", tags, summary: "Check now that the runner's address answers as this runner (org admins)", request: { params: DeviceParams }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 
+const queueOrg = createRoute({ method: "get", path: "/orgs/{org}/runners/{id}/queue", tags, summary: "What runs and waits on an organization's runner, and what failed (org admins)", request: { params: OrgParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
+const queueAny = createRoute({ method: "get", path: "/admin/runners/{id}/queue", tags, summary: "What runs and waits on any runner, and what failed (instance admins)", request: { params: z.object({ id: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
+const queueMe = createRoute({ method: "get", path: "/me/runners/{id}/queue", tags, summary: "What runs and waits on a personal runner, and what failed", request: { params: z.object({ id: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
+const queueWorkspace = createRoute({ method: "get", path: "/workspaces/{ws}/runner-queue", tags, summary: "This workspace's turns on its runner, and how busy the runner is (read only)", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
+const retryOrg = createRoute({ method: "post", path: "/orgs/{org}/runners/{id}/retry-failed", tags, summary: "Queue every failed project and chat on an organization's runner again (org admins)", request: { params: OrgParam.extend({ id: z.string() }), body: jsonBody(RetryFailedBody) }, responses: { 200: jsonRes(RetryFailedResult), ...errorResponses } });
+const retryAny = createRoute({ method: "post", path: "/admin/runners/{id}/retry-failed", tags, summary: "Queue every failed project and chat on any runner again (instance admins)", request: { params: z.object({ id: z.string() }), body: jsonBody(RetryFailedBody) }, responses: { 200: jsonRes(RetryFailedResult), ...errorResponses } });
+const retryMe = createRoute({ method: "post", path: "/me/runners/{id}/retry-failed", tags, summary: "Queue every failed project and chat on a personal runner again", request: { params: z.object({ id: z.string() }), body: jsonBody(RetryFailedBody) }, responses: { 200: jsonRes(RetryFailedResult), ...errorResponses } });
+const retryWorkspace = createRoute({ method: "post", path: "/workspaces/{ws}/retry-failed", tags, summary: "Queue every failed project and chat of this workspace again", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(RetryFailedResult), ...errorResponses } });
+
 const MeParam = z.object({ id: z.string() });
 const meList = createRoute({ method: "get", path: "/me/runners", tags, summary: "The caller's personal runners", responses: { 200: jsonRes(z.object({ runners: z.array(Runner) })), ...errorResponses } });
 const meCreate = createRoute({ method: "post", path: "/me/runners", tags, summary: "Register a personal runner: only the caller can put workspaces on it", request: { body: jsonBody(CreateRunnerBody) }, responses: { 200: jsonRes(CreatedRunner), ...errorResponses } });
@@ -101,6 +112,8 @@ type RunnerRow = typeof runner.$inferSelect;
 
 /** The first runner that takes its turn limit from the API (`runner.setConcurrency`, and a waiting turn started on request). */
 export const MIN_CONCURRENCY_VERSION = "0.9.0";
+/** The first runner with a load gate (`runner.setLoadPolicy`). */
+export const MIN_LOAD_VERSION = "0.12.0";
 
 /**
  * A runner's own address: an https origin (plain http only for localhost, for development), never the web app's or
@@ -153,6 +166,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		mine: row.scope === "personal" && !!viewerId && row.ownerId === viewerId,
 		othersCanEdit: row.scope === "personal" && row.othersCanEdit,
 		agentConcurrency: row.agentConcurrency,
+		load: loadPolicyOf(row),
 	});
 
 	const newToken = () => `yrn_${randomToken(32)}`;
@@ -222,6 +236,102 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (row.version && compareVersions(row.version, MIN_CONCURRENCY_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This runner (${row.version}) is too old to take this setting. Update it to ${MIN_CONCURRENCY_VERSION} or later first.`);
 		await db.update(runner).set({ agentConcurrency }).where(eq(runner.id, row.id));
 		if (links.isOnline(row.id)) await links.call(row.id, "runner.setConcurrency", { agentConcurrency }, { timeoutMs: 15_000 }).catch((err) => console.error(JSON.stringify({ tag: "runner_concurrency_failed", runnerId: row.id, error: String(err) })));
+	}
+
+	/**
+	 * Saves the load gate's settings and tells an online runner, so they apply at once. They also travel with every
+	 * turn, which covers a runner that was offline or restarted.
+	 */
+	async function setLoad(row: RunnerRow, patch: Partial<RunnerLoadSettings>) {
+		if (row.version && compareVersions(row.version, MIN_LOAD_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This runner (${row.version}) has no load gate. Update it to ${MIN_LOAD_VERSION} or later first.`);
+		const next = { ...loadPolicyOf(row), ...patch };
+		await db
+			.update(runner)
+			.set({ cpuThreshold: next.cpuThreshold, memoryThreshold: next.memoryThreshold, loadHysteresis: next.hysteresis, maxQueueWaitMinutes: next.maxQueueWaitMinutes, autoPauseIdleBoxes: next.autoPauseIdleBoxes, busyIdleMinutes: next.busyIdleMinutes })
+			.where(eq(runner.id, row.id));
+		if (links.isOnline(row.id)) await links.call(row.id, "runner.setLoadPolicy", next, { timeoutMs: 15_000 }).catch((err) => console.error(JSON.stringify({ tag: "runner_load_policy_failed", runnerId: row.id, error: String(err) })));
+	}
+
+	/** The settings a PATCH carries: the turn limit and the load gate, each only when sent. */
+	async function applySettings(row: RunnerRow, body: { agentConcurrency?: number | null; load?: Partial<RunnerLoadSettings> }) {
+		if (body.agentConcurrency !== undefined) await setConcurrency(row, body.agentConcurrency);
+		if (body.load && Object.keys(body.load).length) await setLoad(row, body.load);
+	}
+
+	/**
+	 * Turns on a runner: running and waiting (from the chats' live turns), held for an account's AI usage, and failed
+	 * (chats whose last turn failed, projects that failed while being created). `workspaceId` narrows it to one.
+	 */
+	async function queueOf(row: RunnerRow, workspaceId?: string): Promise<z.infer<typeof RunnerQueue>> {
+		const host = links.health(row.id)?.host ?? null;
+		const memPercent = host?.memUsedBytes != null && host.memTotalBytes ? Math.round((host.memUsedBytes / host.memTotalBytes) * 100) : null;
+		const hostOut = host?.load ? { state: host.load, cpuPercent: host.cpuPercent, memPercent, queueLength: host.queueLength ?? 0, runningTurns: host.runningTurns ?? 0 } : null;
+		const spaces = await db
+			.select({ id: workspace.id, name: workspace.name })
+			.from(workspace)
+			.where(and(eq(workspace.runnerId, row.id), workspaceId ? eq(workspace.id, workspaceId) : undefined));
+		if (!spaces.length) return { host: hostOut, entries: [] };
+		const wsName = new Map(spaces.map((w) => [w.id, w.name]));
+		const ids = spaces.map((w) => w.id);
+		const chats = await db.select().from(chat).where(and(inArray(chat.workspaceId, ids), isNull(chat.closedAt)));
+		// Chats with a message waiting for its account's AI usage, since when.
+		const heldSince = new Map<string, Date>();
+		const heldRows = await db.select({ chatId: chatQueue.chatId, at: chatQueue.createdAt }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(and(inArray(chat.workspaceId, ids), isNotNull(chatQueue.heldBy))).orderBy(chatQueue.createdAt);
+		for (const r of heldRows) if (!heldSince.has(r.chatId)) heldSince.set(r.chatId, r.at);
+		const ctrs = await db.select({ id: container.id, slug: container.slug, title: container.title, workspaceId: container.workspaceId, status: container.status, agentState: container.agentState, error: container.error, createdBy: container.createdBy, updatedAt: container.updatedAt, deletedAt: container.deletedAt }).from(container).where(and(inArray(container.workspaceId, ids), isNull(container.deletedAt)));
+		const ctrOf = new Map(ctrs.map((x) => [x.id, x]));
+		const owners = new Map((await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ["", ...new Set(chats.map((c) => c.userId).filter((x): x is string => !!x))]))).map((u) => [u.id, u.name]));
+		const entries: z.infer<typeof RunnerQueue>["entries"] = [];
+		const base = (c: typeof chat.$inferSelect) => {
+			const ctr = c.containerId ? ctrOf.get(c.containerId) : undefined;
+			return { chatId: c.id, workspace: { id: c.workspaceId, name: wsName.get(c.workspaceId) ?? "" }, container: ctr ? { id: ctr.id, slug: ctr.slug, title: ctr.title } : null, owner: c.userId ? { id: c.userId, name: owners.get(c.userId) ?? "Someone" } : null };
+		};
+		for (const c of chats) {
+			if (c.containerId && !ctrOf.has(c.containerId)) continue;
+			const live = deps.chats.liveState(c.id);
+			if (live) entries.push({ ...base(c), state: live.state, reason: live.reason, position: live.position, mode: live.mode, error: null, since: live.since.toISOString() });
+			else if (heldSince.has(c.id)) entries.push({ ...base(c), state: "held", reason: "usage", position: null, mode: null, error: null, since: heldSince.get(c.id)?.toISOString() ?? null });
+			else if (c.status === "error") {
+				const [last] = await db.select({ meta: chatMessage.meta, at: chatMessage.createdAt }).from(chatMessage).where(and(eq(chatMessage.chatId, c.id), eq(chatMessage.role, "agent"))).orderBy(desc(chatMessage.seq)).limit(1);
+				entries.push({ ...base(c), state: "failed", reason: null, position: null, mode: last?.meta?.mode ?? null, error: last?.meta?.error?.message ?? null, since: last?.at.toISOString() ?? null });
+			}
+		}
+		for (const x of ctrs) {
+			if (x.status !== "creating" || x.agentState !== "error") continue;
+			entries.push({ chatId: null, workspace: { id: x.workspaceId, name: wsName.get(x.workspaceId) ?? "" }, container: { id: x.id, slug: x.slug, title: x.title }, owner: null, state: "failed", reason: null, position: null, mode: null, error: x.error, since: x.updatedAt.toISOString() });
+		}
+		const rank = { running: 0, queued: 1, held: 2, failed: 3 } as const;
+		entries.sort((a, b) => rank[a.state] - rank[b.state] || (a.position ?? 0) - (b.position ?? 0) || (a.since ?? "").localeCompare(b.since ?? ""));
+		return { host: hostOut, entries };
+	}
+
+	/**
+	 * Queues every failed chat and project on the runner again (or in one of its workspaces). They run in queue order
+	 * like any turn, so this cannot overload the runner. A chat runs again as its owner, on their agent account.
+	 */
+	async function retryFailed(row: RunnerRow, actor: { id: string; name: string; email: string }, workspaceId?: string): Promise<z.infer<typeof RetryFailedResult>> {
+		const spaces = await db.select({ id: workspace.id }).from(workspace).where(and(eq(workspace.runnerId, row.id), workspaceId ? eq(workspace.id, workspaceId) : undefined));
+		const ids = spaces.map((w) => w.id);
+		let chats = 0;
+		let projects = 0;
+		for (const c of await deps.chats.failedChats(ids)) {
+			const [owner] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, c.userId!));
+			if (!owner) continue;
+			await deps.chats.retry(c, owner).then(
+				() => chats++,
+				(err) => console.warn(JSON.stringify({ tag: "retry_failed_skipped", chatId: c.id, error: String(err instanceof Error ? err.message : err) })),
+			);
+		}
+		if (ids.length) {
+			for (const x of await db.select().from(container).where(and(inArray(container.workspaceId, ids), eq(container.status, "creating"), eq(container.agentState, "error"), isNull(container.deletedAt)))) {
+				const [creator] = x.createdBy ? await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, x.createdBy)) : [];
+				await deps.containers.retry(x, creator ?? actor).then(
+					() => projects++,
+					(err) => console.warn(JSON.stringify({ tag: "retry_failed_skipped", containerId: x.id, error: String(err instanceof Error ? err.message : err) })),
+				);
+			}
+		}
+		return { chats, projects };
 	}
 
 	v1.openapi(list, async (c) => {
@@ -375,8 +485,8 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(meUpdate, async (c) => {
 		const { row, me } = await myRunner(c, c.req.valid("param").id);
-		const { othersCanEdit, agentConcurrency } = c.req.valid("json");
-		if (agentConcurrency !== undefined) await setConcurrency(row, agentConcurrency);
+		const { othersCanEdit, agentConcurrency, load } = c.req.valid("json");
+		await applySettings(row, { agentConcurrency, load });
 		if (othersCanEdit !== undefined) await db.update(runner).set({ othersCanEdit }).where(eq(runner.id, row.id));
 		// Open editors follow: everyone's role on what this runner hosts just changed.
 		if (othersCanEdit !== undefined && othersCanEdit !== row.othersCanEdit) {
@@ -424,7 +534,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(patchOrg, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param");
 		const row = await orgRunner(c, orgRef, id);
-		await setConcurrency(row, c.req.valid("json").agentConcurrency);
+		await applySettings(row, c.req.valid("json"));
 		return c.json(await fresh(row.id), 200);
 	});
 
@@ -432,10 +542,57 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireInstanceAdmin(c);
 		const [row] = await db.select().from(runner).where(eq(runner.id, c.req.valid("param").id));
 		if (!row) throw new RequestError(404, "runner_not_found");
-		const { agentConcurrency } = c.req.valid("json");
-		await setConcurrency(row, agentConcurrency);
-		await audit(deps, c, { actorId: auth.user.id, action: "runner.concurrency", targetKind: "runner", targetId: row.id, payload: { agentConcurrency } });
+		const { agentConcurrency, load } = c.req.valid("json");
+		await applySettings(row, { agentConcurrency, load });
+		if (agentConcurrency !== undefined) await audit(deps, c, { actorId: auth.user.id, action: "runner.concurrency", targetKind: "runner", targetId: row.id, payload: { agentConcurrency } });
+		if (load && Object.keys(load).length) await audit(deps, c, { actorId: auth.user.id, action: "runner.load", targetKind: "runner", targetId: row.id, payload: load });
 		return c.json(await fresh(row.id), 200);
+	});
+
+	const anyRunner = async (id: string) => {
+		const [row] = await db.select().from(runner).where(eq(runner.id, id));
+		if (!row) throw new RequestError(404, "runner_not_found");
+		return row;
+	};
+	const userRow = async (id: string) => (await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, id)))[0]!;
+
+	v1.openapi(queueOrg, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		return c.json(await queueOf(await orgRunner(c, orgRef, id)), 200);
+	});
+	v1.openapi(queueAny, async (c) => {
+		requireInstanceAdmin(c);
+		return c.json(await queueOf(await anyRunner(c.req.valid("param").id)), 200);
+	});
+	v1.openapi(queueMe, async (c) => {
+		const { row } = await myRunner(c, c.req.valid("param").id);
+		return c.json(await queueOf(row), 200);
+	});
+	v1.openapi(queueWorkspace, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "view");
+		if (!scope.workspace.runnerId) return c.json({ host: null, entries: [] }, 200);
+		return c.json(await queueOf(await anyRunner(scope.workspace.runnerId), scope.workspace.id), 200);
+	});
+	v1.openapi(retryOrg, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const row = await orgRunner(c, orgRef, id);
+		return c.json(await retryFailed(row, await userRow(requireAuth(c).user.id), c.req.valid("json").workspaceId), 200);
+	});
+	v1.openapi(retryAny, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const row = await anyRunner(c.req.valid("param").id);
+		const result = await retryFailed(row, await userRow(auth.user.id), c.req.valid("json").workspaceId);
+		await audit(deps, c, { actorId: auth.user.id, action: "runner.retry_failed", targetKind: "runner", targetId: row.id, payload: result });
+		return c.json(result, 200);
+	});
+	v1.openapi(retryMe, async (c) => {
+		const { row, me } = await myRunner(c, c.req.valid("param").id);
+		return c.json(await retryFailed(row, await userRow(me), c.req.valid("json").workspaceId), 200);
+	});
+	v1.openapi(retryWorkspace, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		if (!scope.workspace.runnerId) return c.json({ chats: 0, projects: 0 }, 200);
+		return c.json(await retryFailed(await anyRunner(scope.workspace.runnerId), await userRow(scope.auth.user.id), scope.workspace.id), 200);
 	});
 
 	v1.openapi(updateOrg, async (c) => {

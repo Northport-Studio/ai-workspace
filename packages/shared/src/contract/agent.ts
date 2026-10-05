@@ -169,6 +169,25 @@ export const ChatGitEvent = z
 	.meta({ id: "ChatGitEvent" });
 export type ChatGitEvent = z.infer<typeof ChatGitEvent>;
 
+/** Why a turn waits in its runner's queue: every slot is taken, or the runner is overloaded. */
+export const QueueReason = z.enum(["concurrency", "load"]);
+export type QueueReason = z.infer<typeof QueueReason>;
+
+/** A system line about the runner's load: the turn waits for it (`queued`), it started, or the project's box was paused or restarted. */
+export const ChatLoadNotice = z
+	.object({
+		state: z.enum(["queued", "started", "paused", "restarted", "expired"]),
+		position: z.number().int().optional(),
+		cpuPercent: z.number().nullable().optional(),
+		memPercent: z.number().nullable().optional(),
+	})
+	.meta({ id: "ChatLoadNotice" });
+export type ChatLoadNotice = z.infer<typeof ChatLoadNotice>;
+
+/** A system line saying the agent account ran out of AI usage. `held`: messages wait for it (Resume puts them back in the queue); false once usage is back. */
+export const ChatUsageNotice = z.object({ resetsAt: z.string().nullable(), held: z.boolean() }).meta({ id: "ChatUsageNotice" });
+export type ChatUsageNotice = z.infer<typeof ChatUsageNotice>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -194,19 +213,34 @@ export const ChatMessage = z
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
 		/** System lines about the project's branches. */
 		git: ChatGitEvent.nullable(),
+		/** System lines about the runner's load. */
+		load: ChatLoadNotice.nullable(),
+		/** System lines about the agent account running out of AI usage. */
+		usage: ChatUsageNotice.nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "ChatMessage" });
 export type ChatMessage = z.infer<typeof ChatMessage>;
 
 export const ChatQueueItem = z
-	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), createdAt: z.string() })
+	/** `held`: waiting for the agent account's AI usage to come back. */
+	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), held: z.boolean(), createdAt: z.string() })
 	.meta({ id: "ChatQueueItem" });
 export type ChatQueueItem = z.infer<typeof ChatQueueItem>;
 
 /** The turn in progress: enough to draw the streaming reply after a reload. */
 export const ChatLive = z
-	.object({ turnId: z.string(), text: z.string(), activity: z.array(ChatActivity), todos: z.array(AgentTodo), queuedPosition: z.number().int().nullable(), startedBy: z.string() })
+	.object({
+		turnId: z.string(),
+		text: z.string(),
+		activity: z.array(ChatActivity),
+		todos: z.array(AgentTodo),
+		queuedPosition: z.number().int().nullable(),
+		/** Why it waits, while it does; with the runner's CPU and memory when it waits for load. */
+		queuedReason: QueueReason.nullable(),
+		load: z.object({ cpuPercent: z.number().nullable(), memPercent: z.number().nullable() }).nullable(),
+		startedBy: z.string(),
+	})
 	.meta({ id: "ChatLive" });
 export type ChatLive = z.infer<typeof ChatLive>;
 
@@ -270,7 +304,7 @@ export type ChatDelta =
 	| { chatId: string; turnId: string; kind: "text"; text: string }
 	| { chatId: string; turnId: string; kind: "tool"; activity: ChatActivity }
 	| { chatId: string; turnId: string; kind: "todos"; todos: AgentTodo[] }
-	| { chatId: string; turnId: string; kind: "queued"; position: number }
+	| { chatId: string; turnId: string; kind: "queued"; position: number; reason: QueueReason; cpuPercent: number | null; memPercent: number | null }
 	| { chatId: string; turnId: string; kind: "started" };
 
 // ---- containers ----------------------------------------------------------------------

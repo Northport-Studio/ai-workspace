@@ -212,6 +212,12 @@ export class BoxManager {
 		});
 	}
 
+	/** A person stopped this box's work: a box that is down stays down (never restarted by the runner); a running one is left alone. */
+	async userStopped(boxId: string): Promise<void> {
+		if (await this.driver.running(boxId).catch(() => false)) return;
+		this.recordStop(boxId, { by: "user", paused: false });
+	}
+
 	async stop(boxId: string, options: { by?: StoppedBy; paused?: boolean } = {}): Promise<void> {
 		this.seenRunning.delete(boxId);
 		await this.driver.stop(boxId);

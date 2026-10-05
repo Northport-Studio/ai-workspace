@@ -1,5 +1,5 @@
 import type { ChatAction } from "@yard/shared/contract";
-import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent } from "@yard/shared/contract";
+import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatUsageNotice } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
@@ -185,6 +185,10 @@ export interface ChatMessageMeta {
 	mode?: TurnMode;
 	/** A system line about the project's branches: a push, a pull request opened, merged or closed. */
 	git?: ChatGitEvent;
+	/** A system line about the runner's load: the turn waits for it, it started, or the workspace was paused or restarted. */
+	load?: ChatLoadNotice;
+	/** A system line saying the agent account ran out of AI usage: its turns wait until `resetsAt`, or until resumed. */
+	usage?: ChatUsageNotice;
 }
 
 export type TurnMode = "chat" | "spec-draft" | "implement";
@@ -228,10 +232,28 @@ export const chatQueue = pgTable(
 		effort: text("effort"),
 		/** Set on an item Yard queued itself to carry on a turn that was cut off: the turn it continues. */
 		resumesTurnId: text("resumes_turn_id"),
+		/** Held while its agent account is out of AI usage: the `agent_usage_limit` key. Nothing after it in its chat runs meanwhile. */
+		heldBy: text("held_by"),
 		createdAt: createdAt(),
 	},
-	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt)],
+	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],
 );
+
+/**
+ * An agent account that ran out of AI usage: its turns wait (`chat_queue.held_by`) instead of failing one after
+ * another. `key` is the account id, or `<userId>:<provider>` for an agent without one. Removed when usage is back:
+ * at `resetsAt`, or when its person presses Resume.
+ */
+export const agentUsageLimit = pgTable("agent_usage_limit", {
+	key: text("key").primaryKey(),
+	userId: text("user_id")
+		.notNull()
+		.references(() => user.id, { onDelete: "cascade" }),
+	provider: text("provider", { enum: PROVIDERS }).notNull(),
+	/** When the provider said usage comes back; null: it did not say, so a person resumes it. */
+	resetsAt: ts("resets_at"),
+	createdAt: createdAt(),
+});
 
 export const notification = pgTable(
 	"notification",
