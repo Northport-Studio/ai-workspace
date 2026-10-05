@@ -99,6 +99,13 @@ describe("files over RPC", () => {
 		expect(pending.files.find((f) => f.path === "canvas/todo.md")).toMatchObject({ status: "A", additions: 1 });
 		const diff = await t.call("git.diff", { root, target: "uncommitted", path: "canvas/todo.md" });
 		expect(diff.diff).toContain("+- [ ] one");
+		// New files are read side by side; the whole diff keeps them in path order, as the browser splits it per file.
+		for (const n of [1, 2, 3]) await t.call("fs.write", { root, path: `canvas/new-${n}.md`, content: `new ${n}\n` });
+		const all = await t.call("git.diff", { root, target: "uncommitted" });
+		const order = ["canvas/new-1.md", "canvas/new-2.md", "canvas/new-3.md", "canvas/todo.md"].map((p) => all.diff.indexOf(`diff --git a/${p} b/${p}`));
+		expect(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1]!))).toBe(true);
+		expect((await t.call("git.diffFiles", { root, target: "uncommitted" })).files.filter((f) => f.path.startsWith("canvas/new-")).map((f) => f.additions)).toEqual([1, 1, 1]);
+		for (const n of [1, 2, 3]) await t.call("fs.remove", { root, path: `canvas/new-${n}.md` });
 
 		const { sha } = await t.call("git.commit", { root, message: "Added todo", author });
 		await t.call("git.revert", { root, sha: sha!, author });
