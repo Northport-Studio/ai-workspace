@@ -129,6 +129,7 @@
 						title={w.name}
 						runner={w.runner?.name ?? "no runner"}
 						runnerOnline={w.runner?.online ?? false}
+						runnerLoad={w.runner?.load ?? null}
 						blocks={w.blockCount}
 						repos={w.repoCount}
 						containers={w.containerCount}

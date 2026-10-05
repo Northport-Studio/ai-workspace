@@ -818,7 +818,7 @@
 	</div>
 </Demo>
 
-<Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner (with the machine's CPU, memory and disk when it reports them), Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet, a busy machine">
+<Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner (with the machine's CPU, memory and disk when it reports them), Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet, a busy machine, a workspace at its own CPU limit (with its used / limit meters and the link to Settings → Resources)">
 	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
 		<HealthCard tab={healthTab} ontab={(tab) => (healthTab = tab)} apiMs={24} runnerMs={61} lastReply="2 s ago" trips={[22, 31, 24, 28, 90, 26, 23, 41, 25, 24, 27, 24]} runner="online" host={{ cpuPercent: 12.4, load1: 0.82, memUsedBytes: 5.1 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 212 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }} persisted lastSync="3m ago" />
 	</div>
@@ -832,7 +832,23 @@
 		<HealthCard tab="storage" ontab={() => {}} apiMs={24} runnerMs={40} lastReply="1 s ago" runner="online" persisted={false} />
 	</div>
 	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
-		<HealthCard tab="runner" ontab={() => {}} apiMs={31} runnerMs={58} lastReply="1 s ago" runner="online" host={{ cpuPercent: 83, load1: 7.4, memUsedBytes: 14.9 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 96 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }} persisted lastSync="1m ago" />
+		<HealthCard tab="runner" ontab={() => {}} apiMs={31} runnerMs={58} lastReply="1 s ago" runner="online" host={{ cpuPercent: 94, load1: 7.4, memUsedBytes: 14.9 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 96 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }} load={{ level: "high", reasons: ["cpu", "memory"] }} persisted lastSync="1m ago" />
+	</div>
+	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover" data-demo-limits>
+		<HealthCard
+			tab="runner"
+			ontab={() => {}}
+			apiMs={28}
+			runnerMs={44}
+			lastReply="1 s ago"
+			runner="online"
+			host={{ cpuPercent: 31, load1: 2.1, memUsedBytes: 6.2 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 96 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }}
+			load={{ level: "critical", reasons: ["cpu-limit"], box: null }}
+			boxes={[{ container: null, cpuPercent: 195, cpuLimit: 2, memBytes: 1.1 * 1024 ** 3, memLimitBytes: 2 * 1024 ** 3 }]}
+			onlimits={() => {}}
+			persisted
+			lastSync="1m ago"
+		/>
 	</div>
 </Demo>
 
@@ -962,9 +978,10 @@
 	<PageHeader title="Settings" />
 </Demo>
 
-<Demo name="WorkspaceCard" note="online, agent working, read-only (75%), long title, being set up, setup failed" column>
+<Demo name="WorkspaceCard" note="online, agent working, busy (under high load), read-only (75%), long title, being set up, setup failed" column>
 	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
 		<WorkspaceCard href="#WorkspaceCard" title="Asset library" runner="northport-gpu-01" runnerOnline blocks={14} repos={3} containers={2} agentWorking updated="Edited 2m ago" />
+		<WorkspaceCard href="#WorkspaceCard" title="Data pipeline" runner="northport-gpu-01" runnerOnline runnerLoad="high" blocks={11} repos={2} containers={3} agentWorking updated="Edited just now" />
 		<WorkspaceCard href="#WorkspaceCard" title="Billing" runner="yard-standard" runnerOnline blocks={9} repos={2} containers={1} agentWorking={false} updated="Edited 1h ago" />
 		<WorkspaceCard href="#WorkspaceCard" title="Marketing site" runner="yard-server-01" runnerOnline={false} blocks={6} repos={1} containers={0} agentWorking={false} updated="Last week" />
 		<WorkspaceCard

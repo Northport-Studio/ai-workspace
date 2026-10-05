@@ -10,6 +10,8 @@
 		runner: string;
 		/** Offline runners make the workspace read-only. */
 		runnerOnline: boolean;
+		/** How close the workspace is to a limit (its runner's machine, or its own CPU and memory): `busy` instead of `online` when not normal. */
+		runnerLoad?: "normal" | "high" | "critical" | null;
 		blocks: number;
 		repos: number;
 		containers: number;
@@ -20,7 +22,7 @@
 		state?: "ready" | "provisioning" | "error";
 	}
 
-	let { href, title, runner, runnerOnline, blocks, repos, containers, agentWorking, updated, state = "ready" }: Props = $props();
+	let { href, title, runner, runnerOnline, runnerLoad = null, blocks, repos, containers, agentWorking, updated, state = "ready" }: Props = $props();
 
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 	const containerText = $derived(containers > 0 ? plural(containers, "project") + (agentWorking ? " · agent working" : "") : "no projects");
@@ -40,6 +42,8 @@
 			<Pill tone="accent">setting up</Pill>
 		{:else if state === "error"}
 			<Pill tone="red">setup failed</Pill>
+		{:else if runnerOnline && runnerLoad && runnerLoad !== "normal"}
+			<span class="contents" title="Under high load" data-card-load={runnerLoad}><Pill tone="amber">busy</Pill></span>
 		{:else}
 			<Pill tone={runnerOnline ? "green" : "amber"}>{runnerOnline ? "online" : "read-only"}</Pill>
 		{/if}

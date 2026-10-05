@@ -1,4 +1,7 @@
 <script lang="ts" module>
+	import type { BoxStats } from "../../src/protocol/link.ts";
+	import { loadSource, loadText, type RunnerLoad } from "../../src/runner-load.ts";
+
 	export type HealthTab = "connection" | "runner" | "storage";
 	export type HealthTone = "green" | "amber" | "red" | "muted";
 
@@ -22,6 +25,11 @@
 		diskUsedBytes: number | null;
 		diskTotalBytes: number | null;
 	}
+
+	/** How close the workspace is to a limit; see `runner-load.ts`. */
+	export type HealthLoad = RunnerLoad;
+	/** One of the workspace's boxes against its limits. */
+	export type HealthBox = BoxStats;
 
 	const GB = 1024 ** 3;
 	const inGb = (bytes: number): string => (bytes / GB).toFixed(bytes < 10 * GB ? 1 : 0);
@@ -62,6 +70,12 @@
 		runner: "online" | "offline" | "none";
 		/** CPU, memory and disk of the runner's machine; null while unknown (offline, or a runner that does not report it). */
 		host?: HealthHost | null;
+		/** How close the workspace is to a limit, the machine's or its own; null or normal when it is not. */
+		load?: HealthLoad | null;
+		/** The workspace's boxes against its limits; null when they are not measured. */
+		boxes?: HealthBox[] | null;
+		/** Opens Settings → Resources, offered when the workspace is at its own limits. */
+		onlimits?: () => void;
 		/** Nothing can be changed right now. */
 		readOnly?: boolean;
 		/** Why the connection counts as lagging, in words; null while it does not. */
@@ -72,9 +86,15 @@
 		lastSync?: string | null;
 	}
 
-	let { tab, ontab, apiMs, runnerMs, lastReply = null, replyAge = "fresh", trips = [], runner, host = null, readOnly = false, lag = null, persisted, lastSync = null }: Props = $props();
+	let { tab, ontab, apiMs, runnerMs, lastReply = null, replyAge = "fresh", trips = [], runner, host = null, load = null, boxes = null, onlimits, readOnly = false, lag = null, persisted, lastSync = null }: Props = $props();
 
 	const replyTone = $derived<HealthTone>(replyAge === "late" ? "red" : replyAge === "stale" ? "amber" : "green");
+	const loaded = $derived(runner === "online" && !!load && load.level !== "normal");
+	const source = $derived(loaded ? loadSource(load) : null);
+	/** The box closest to its limits, of those that have one: what the "This workspace" meters show. */
+	const share = (b: HealthBox) => Math.max(b.cpuLimit && b.cpuPercent !== null ? b.cpuPercent / (b.cpuLimit * 100) : 0, b.memLimitBytes && b.memBytes !== null ? b.memBytes / b.memLimitBytes : 0);
+	const worstBox = $derived((boxes ?? []).filter((b) => b.cpuLimit || b.memLimitBytes).reduce<HealthBox | null>((worst, b) => (!worst || share(b) > share(worst) ? b : worst), null));
+	const cores = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(n < 10 ? 2 : 1).replace(/0$/, ""));
 </script>
 
 {#snippet row(label: string, value: string, tone: HealthTone, dot = false)}
@@ -108,6 +128,9 @@
 			{#if lag}
 				{@render row("Lag", lag, "amber")}
 			{/if}
+			{#if loaded}
+				<span class="contents" data-health-load={load?.level} data-load-source={source}>{@render row("Load", loadText(load), "amber", true)}</span>
+			{/if}
 			{#if host && runner === "online"}
 				<!-- The whole machine, not this workspace alone: what is left for everything that runs on it. -->
 				<div class="flex flex-col gap-[7px] border-t border-line-dim pt-[9px]" data-health-host>
@@ -122,6 +145,18 @@
 					{/if}
 				</div>
 			{/if}
+			{#if worstBox && runner === "online"}
+				<!-- What this workspace may use, set in Settings → Resources: its busiest box against it. -->
+				<div class="flex flex-col gap-[7px] border-t border-line-dim pt-[9px]" data-health-limits>
+					<span class="text-[10px] text-fg-5">This workspace{worstBox.container ? ` · ${worstBox.container}` : ""}</span>
+					{#if worstBox.cpuLimit && worstBox.cpuPercent !== null}
+						<Meter label="CPU" showLabel value={worstBox.cpuPercent / (worstBox.cpuLimit * 100)} text={`${cores(worstBox.cpuPercent / 100)} / ${cores(worstBox.cpuLimit)} cores`} stale={lag !== null} />
+					{/if}
+					{#if worstBox.memLimitBytes && worstBox.memBytes !== null}
+						<Meter label="RAM" showLabel value={worstBox.memBytes / worstBox.memLimitBytes} text={`${inGb(worstBox.memBytes)} / ${inGb(worstBox.memLimitBytes)} GB`} stale={lag !== null} />
+					{/if}
+				</div>
+			{/if}
 			<p class="m-0 font-sans text-[12px] leading-[1.45] text-fg-4">
 				{#if runner === "offline"}
 					Nothing can be changed until the runner is back. What you see is the last synced copy.
@@ -129,6 +164,11 @@
 					The workspace is still being set up.
 				{:else if lag}
 					Editing is paused until the connection answers again.
+				{:else if source === "limits" || source === "both"}
+					This workspace is using nearly all the CPU or memory it is allowed. Raise its limits in
+					{#if onlimits}<button type="button" class="cursor-pointer border-none bg-transparent p-0 font-sans text-[12px] text-accent-link underline-offset-2 hover:text-accent-link-hover hover:underline" data-health-limits-link onclick={onlimits}>Settings → Resources</button>{:else}Settings → Resources{/if}, or stop what is running.
+				{:else if source === "machine"}
+					The runner's machine is busy. Agents, terminals and builds may be slower until it frees up.
 				{:else}
 					The runner holds this workspace's files, containers and agents.
 				{/if}
