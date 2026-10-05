@@ -408,8 +408,8 @@
 		</BlockFrame>
 		<BlockFrame
 			id="fr9"
-			x={960}
-			y={215}
+			x={500}
+			y={200}
 			width={200}
 			selected={false}
 			badge={'DONE IN "BULK SELECT IN THE ASSET LI…"'}
