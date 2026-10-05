@@ -4,7 +4,7 @@ slug: tutorials/canvas-basics
 description: A five-minute tour of the canvas: add blocks, select them, group them and move around, with a demo to try on this page.
 section: Tutorials
 order: 1
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
