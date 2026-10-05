@@ -19208,6 +19208,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chats/{id}/subagents/{subagentId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop one subagent of the running turn (by the id of the tool call that launched it); the turn goes on. `stopped` is false when it does not run, or its agent CLI cannot stop it alone. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    subagentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            stopped: boolean;
+                        };
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chats/{id}/start-now": {
         parameters: {
             query?: never;
@@ -30170,6 +30265,7 @@ export interface components {
             }[];
             attachments: string[];
             activity: components["schemas"]["ChatActivity"][];
+            subagents: components["schemas"]["ChatSubagent"][];
             questions: {
                 id: string;
                 question: string;
@@ -30227,6 +30323,25 @@ export interface components {
             done: boolean;
             input?: string;
             output?: string;
+            parent?: string;
+        };
+        ChatSubagent: {
+            id: string;
+            taskId?: string;
+            description: string;
+            agentType?: string;
+            background?: boolean;
+            /** @enum {string} */
+            status: "running" | "completed" | "failed" | "stopped";
+            prompt?: string;
+            lastStep?: string;
+            summary?: string;
+            toolUses?: number;
+            durationMs?: number;
+            startedAt: string;
+            endedAt?: string;
+            text?: string;
+            canStop: boolean;
         };
         ChatGitEvent: {
             /** @enum {string} */
@@ -30266,6 +30381,7 @@ export interface components {
             turnId: string;
             text: string;
             activity: components["schemas"]["ChatActivity"][];
+            subagents: components["schemas"]["ChatSubagent"][];
             todos: {
                 text: string;
                 /** @enum {string} */
