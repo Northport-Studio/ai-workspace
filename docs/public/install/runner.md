@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -327,6 +327,20 @@ them into the service.
 | `RUNNER_DATA_DIR` | `~/.yard`, or `/var/lib/yard` as root on Linux | Where the runner keeps its settings and workspaces. The first runner to connect from it owns it; any other runner refuses to start there (`yard runner adopt-data-dir --yes` hands it over). Never share one between two runners. |
 | `RUNNER_BOX_IDLE_MINUTES` | `30` | Stop a workspace container nobody has used for this long (0 = never). |
 | `RUNNER_AGENT_CONCURRENCY` | `4` | How many agent turns may run at once. **Agents at once** in the runner's settings in the app takes precedence. |
+
+### When the machine is busy
+
+In the runner's settings in the app, **Load** says when new agent turns wait
+for the machine: above the CPU threshold or the memory threshold (90% each
+by default), new turns wait in the runner's queue and start one at a time
+once both are 10 points below. Turns already running finish. A spike of a
+few seconds does nothing. When the load is critical, the runner also pauses
+workspaces nobody is using and starts them again once it is back to normal;
+a workspace someone stopped stays stopped. Changes apply at once, without a
+restart. The same dialog lists the runner's queue, with **Retry all
+failed**. Organization admins, instance admins and the owner of a personal
+runner can change these settings. Runners before 0.12.0 have no load gate:
+update them first.
 | `RUNNER_TRASH_HOURS` | `24` | How long a deleted project's files are kept on the machine (0 = keep). |
 | `RUNNER_ARCHIVE_DAYS` | `30` | How long an archived workspace's local copy is kept (0 = keep). |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle sleep. `0` turns it off. |
