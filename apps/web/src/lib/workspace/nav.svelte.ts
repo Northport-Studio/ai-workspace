@@ -57,7 +57,7 @@ export class WorkspaceNav {
 			// The open workspace is the fresher copy of its own row.
 			const ws = item.id === current.id ? current : item;
 			const note = NOTE[ws.status];
-			return { id: ws.id, name: ws.name, href: `/${this.orgSlug()}/w/${ws.slug}`, online: ws.runner?.online ?? false, working: ws.id === current.id ? currentWorking : ws.agentWorking, ...(note ? { note } : {}) };
+			return { id: ws.id, name: ws.name, href: `/${this.orgSlug()}/w/${ws.slug}`, online: ws.runner?.online ?? false, logo: ws.logo, working: ws.id === current.id ? currentWorking : ws.agentWorking, ...(note ? { note } : {}) };
 		});
 	}
 

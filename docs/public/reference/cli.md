@@ -206,7 +206,7 @@ and `yard hoster --help` print a summary.
 | `yard hoster up` | Save the hoster's settings and start serving, in this terminal. |
 | `yard hoster start` | Serve with the saved settings, in this terminal. |
 | `yard hoster status` | Show the saved settings (JSON). |
-| `yard hoster doctor` | Check DNS for `yard.<domain>` and `*.<domain>`, the TLS setting, and whether a runner runs on the same machine. |
+| `yard hoster doctor` | Check DNS for `yard.<domain>` and `*.<domain>`, the TLS setting, Docker and the proxy image, and whether a runner runs on the same machine. |
 
 `yard hoster up` flags:
 
@@ -215,6 +215,7 @@ and `yard hoster --help` print a summary.
 | `--api <url>` | The API to connect to (https unless it is this machine). Default: `https://api.useyard.app`. |
 | `--token <token>` | The hoster's token (required). |
 | `--domain <domain>` | The domain previews are served under (required). |
+| `--web <url>` | Where visitors of team apps sign in. Default: the API URL without a leading `api.`. |
 | `--listen <host:port>` | Where to listen. Default: `0.0.0.0:443`. |
 | `--tls off` or `--tls manual` | `off` (default): an https proxy in front serves TLS. `manual`: use `--cert` and `--key`. |
 | `--cert <file>` | Certificate file, with `--tls manual`. |
@@ -222,6 +223,11 @@ and `yard hoster --help` print a summary.
 
 DNS: point `yard.<domain>` at the hoster's machine and `*.<domain>` at
 `yard.<domain>`.
+
+Apps need Docker on the hoster's machine. With Docker, the hoster runs
+Traefik in a container on the `--listen` address and each app in a container
+of its own; without it, the hoster only serves its own pages. See
+[Apps](/docs/features/apps).
 
 ## Inside a Yard box
 
@@ -234,11 +240,19 @@ everything it can do needs edit access to the workspace anyway.
 | Command | What it does |
 | --- | --- |
 | `yard whoami` | Who it acts as, with which role, in which workspace and project. |
-| `yard repo list` | The repositories mounted in the workspace. |
+| `yard repo list` | The repositories mounted in the workspace, with the status their block on the canvas shows (`ready`, `cloning`, `fetching`, `error`); a failure also says why and when it happened. |
 | `yard project list` | The open projects. |
 | `yard worktree list [--project <name>]` | A project's checkouts: repository, worktree or read-only, branch. |
 | `yard worktree add <repo> [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. Yard's Git view, Git panel and agents see it at once. |
 | `yard worktree fetch [<repo>] [--project <name>]` | Refresh `origin/*` in a project's checkouts (one, or all of them) and print how far each is ahead of and behind its base. Yard fetches with your GitHub connection, so it works without a token in the box. |
+| `yard app list` | The project's apps: state, hosted URLs, and "not on this branch". |
+| `yard app start\|stop\|restart [<repo>/<app>\|--all]` | Start (with what it depends on), stop, or restart one app, or all of them. |
+| `yard app reset [<repo>/<app>\|--all] [--keep-data]` | Remove an app's container, image and logs; its data too, unless `--keep-data`. |
+| `yard app logs <repo>/<app> [--tail 200] [--follow]` | The build and run log. |
+| `yard app db tables\|rows\|query <repo>/<app> …` | A database app's tables, a page of rows (`<table> [--limit] [--offset]`), or a read-only query. |
+| `yard app config show [<repo>]` | The resolved app configs, with the layer each comes from. |
+| `yard app config set <repo> <file.json>` | Save an app for this project only (`{ "name", "spec" }`, or `{ "apps": [...] }`); people promote it. |
+| `yard app ticket <url>` | A short-lived `x-yard-ticket` header that opens one of the project's team apps (`yard-shot` uses it by itself). |
 
 `--project` is only needed in the workspace's own terminal. In a project it is
 always that project. `--json` prints the answer as one line of JSON. A person

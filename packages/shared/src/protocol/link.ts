@@ -169,6 +169,11 @@ export const HostStats = z.object({
 	/** The disk the workspaces' homes are on. */
 	diskUsedBytes: z.number().min(0).nullable(),
 	diskTotalBytes: z.number().min(0).nullable(),
+	/** The load gate (since runner 0.12.0): `ok`, or turns wait for load to come down. */
+	load: z.enum(["ok", "pressured", "critical"]).optional(),
+	/** Agent turns waiting in the runner's queue, and running. */
+	queueLength: z.number().int().min(0).optional(),
+	runningTurns: z.number().int().min(0).optional(),
 });
 export type HostStats = z.infer<typeof HostStats>;
 

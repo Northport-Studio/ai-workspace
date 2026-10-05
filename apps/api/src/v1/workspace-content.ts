@@ -282,7 +282,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		// Agents working in those containers are stopped first, so their turns end cleanly rather than by losing their box.
 		for (const project of await deps.containers.list(scope.workspace.id)) await deps.containers.stop(project).catch(() => {});
-		return c.json(await links.call(runnerId, "workspace.stopBoxes", { workspaceId: scope.workspace.id, force: true }, { timeoutMs: 120_000 }), 200);
+		return c.json(await links.call(runnerId, "workspace.stopBoxes", { workspaceId: scope.workspace.id, force: true, by: "user" }, { timeoutMs: 120_000 }), 200);
 	});
 
 	v1.openapi(killProcess, async (c) => {

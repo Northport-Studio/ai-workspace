@@ -19,6 +19,7 @@ export const methodPolicy: Record<RunnerMethod, ContentClass> = {
 	"runner.info": "control",
 	"runner.rotateToken": "control",
 	"runner.setConcurrency": "control",
+	"runner.setLoadPolicy": "control",
 	"runner.update": "control",
 
 	"workspace.provision": "control",
@@ -31,6 +32,9 @@ export const methodPolicy: Record<RunnerMethod, ContentClass> = {
 	"workspace.restore": "control",
 	"workspace.archive": "control",
 	"workspace.remove": "control",
+	"workspace.freeze": "control",
+	// Paths and content hashes, no contents.
+	"workspace.manifest": "control",
 
 	"box.ensure": "control",
 	"box.stop": "control",
@@ -38,6 +42,7 @@ export const methodPolicy: Record<RunnerMethod, ContentClass> = {
 	// Command lines: arguments can hold anything a person typed.
 	"box.processes": "content",
 	"box.kill": "control",
+	"box.userStopped": "control",
 
 	// Paths are metadata; bytes and matches are not.
 	"fs.list": "control",
@@ -69,6 +74,7 @@ export const methodPolicy: Record<RunnerMethod, ContentClass> = {
 	"doc.load": "content",
 	"doc.apply": "content",
 	"doc.adopt": "content",
+	"doc.archive": "control",
 	"history.save": "content",
 	"history.restore": "control",
 	"history.push": "control",
@@ -92,6 +98,9 @@ export const methodPolicy: Record<RunnerMethod, ContentClass> = {
 	"container.worktrees": "control",
 	"container.copyBlocks": "control",
 	"container.status": "control",
+	// The tarball goes to the org's own bucket with a signed PUT (private mode requires one); the API gets its sha.
+	"container.sourceArchive": "control",
+	"container.pathsExist": "control",
 
 	"conflict.list": "control",
 	"conflict.read": "content",

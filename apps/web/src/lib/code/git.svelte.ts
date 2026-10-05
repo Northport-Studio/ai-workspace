@@ -10,7 +10,7 @@ import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { baseName, gitStep, operationName, type GitStep } from "#lib/container/git-ladder.ts";
-import { highlightDiff, parseDiff } from "./diff.ts";
+import { countChanges, highlightDiff, parseDiff, splitDiff, startsClosed } from "./diff.ts";
 import { eventTouches, relativeTime, type CodeRoot } from "./roots.ts";
 
 type GitStatus = components["schemas"]["GitStatus"];
@@ -18,6 +18,7 @@ type GitCommit = components["schemas"]["GitCommit"];
 export type GitFileChange = components["schemas"]["GitFileChange"];
 type PullRequest = NonNullable<components["schemas"]["PullRequest"]>;
 type ContainerRepo = components["schemas"]["ContainerRepo"];
+type GitDiff = components["schemas"]["GitDiff"];
 
 export interface FileDiff {
 	lines: DiffLine[];
@@ -36,17 +37,32 @@ export interface WorktreeOptions {
 	toast?: (text: string, tone?: "default" | "error") => void;
 }
 
-/** Files whose diff is opened without being asked for. */
+/** Files whose diff is opened without being asked for (lockfiles and large diffs are not). */
 const AUTO_OPEN = 3;
 const REFRESH_MS = 350;
 /** How often GitHub is asked again while it has not said whether a pull request can be merged. */
 const RECHECK_MS = 4000;
+/** Rows of one file's diff drawn until the person asks for the rest: bounds the page for a huge file. */
+export const ROW_BUDGET = 400;
+/** Diffs fetched at once when several files need theirs, so a refresh does not start a git process per file at once. */
+const PARALLEL = 4;
+
+/** `fn` over `items`, at most `PARALLEL` at a time. */
+async function inParallel<T>(items: T[], fn: (item: T) => Promise<void>): Promise<void> {
+	let next = 0;
+	const work = async () => {
+		while (next < items.length) await fn(items[next++]!);
+	};
+	await Promise.all(Array.from({ length: Math.min(PARALLEL, items.length) }, work));
+}
 
 /** What the API says, in the words the person can act on. */
 function failure(err: unknown, what: string): string {
 	const e = err as { code?: string; status?: number; message?: string };
 	if (e.code === "github_not_connected") return "Connect GitHub under Account to do this as yourself.";
 	if (e.code === "runner_offline") return "The runner is offline.";
+	// The browser lost the response (the connection dropped, or a proxy in front answered without letting it through).
+	if (e.code === "network") return `${what} The connection to Yard dropped (it may have taken too long). Try again.`;
 	// What git refuses on purpose says itself what is in the way.
 	if (e.code === "upstream_diverged" || e.code === "git_operation_in_progress" || e.code === "uncommitted_changes" || e.code === "no_upstream" || e.code === "pr_conflicts" || e.code === "pr_checking") return e.message ?? what;
 	if (e.status === 403) return "You have view access to this workspace.";
@@ -73,11 +89,15 @@ export class WorktreeGit {
 	filesLoading = $state(false);
 	readonly open = new SvelteSet<string>();
 	readonly diffs = new SvelteMap<string, FileDiff>();
+	/** Files whose diff is drawn in full, past `ROW_BUDGET`. */
+	readonly full = new SvelteSet<string>();
 
 	message = $state("");
 	busy = $state<GitAction | "discard" | "fetch" | "pull" | "update" | "abort" | null>(null);
 
 	#picked = false;
+	/** The person chose what the diff shows: the first look no longer moves it. */
+	#chosen = false;
 	#filesRequest = 0;
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#recheck: ReturnType<typeof setTimeout> | null = null;
@@ -210,44 +230,61 @@ export class WorktreeGit {
 		return this.selected === "all" ? `base:${this.base}` : this.selected;
 	}
 
-	/** Status, commits and totals; then the files of whatever is selected. */
+	/**
+	 * Status, commits, totals and the pull request, and beside them the files
+	 * of whatever is selected: nothing waits on anything it does not need. The
+	 * first look also fetches the whole diff in one call, so the files opened
+	 * first are drawn without a request each (as Eye of Horus does).
+	 */
 	async load(): Promise<void> {
 		const params = this.#params;
-		const [status, commits, all, pr] = await Promise.allSettled([
-			unwrap(api.GET("/v1/workspaces/{ws}/git/status", { params })),
-			unwrap(api.GET("/v1/workspaces/{ws}/git/commits", { params: { path: params.path, query: { ...params.query, base: this.base } } })),
-			unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: params.path, query: { ...params.query, target: `base:${this.base}` } } })),
-			unwrap(api.GET("/v1/workspaces/{ws}/git/pr", { params })),
-		]);
-		if (status.status === "fulfilled") this.status = status.value;
-		if (commits.status === "fulfilled") this.commits = commits.value.commits;
-		if (all.status === "fulfilled") this.totals = { additions: all.value.files.reduce((sum, file) => sum + file.additions, 0), deletions: all.value.files.reduce((sum, file) => sum + file.deletions, 0) };
-		if (pr.status === "fulfilled") {
-			this.pr = pr.value.pr;
-			this.pushed = pr.value.pushed;
-			this.mergeable = pr.value.mergeable;
+		const first = !this.#picked;
+		// The first look goes to what needs attention, by what the project last knew; the status corrects it below.
+		if (first) {
+			this.#picked = true;
+			this.selected = this.options.repo.dirty > 0 ? "uncommitted" : "all";
 		}
-		// GitHub works out whether a pull request merges in the background: asked again until it says.
-		if (this.#recheck) clearTimeout(this.#recheck);
-		this.#recheck = this.pr?.state === "open" && this.mergeable === "unknown" ? setTimeout(() => void this.load(), RECHECK_MS) : null;
-		if (this.pr?.state === "open" && this.mergeable === "conflicting") {
-			if (!this.conflicts) void this.loadConflicts();
-		} else this.conflicts = null;
-		this.error = status.status === "rejected" ? failure(status.reason, "Could not read this worktree.") : null;
+		const target = this.#target;
+		const status = unwrap(api.GET("/v1/workspaces/{ws}/git/status", { params }));
+		const commits = unwrap(api.GET("/v1/workspaces/{ws}/git/commits", { params: { path: params.path, query: { ...params.query, base: this.base } } }));
+		const all = unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: params.path, query: { ...params.query, target: `base:${this.base}` } } })).then((result) => result.files);
+		const pr = unwrap(api.GET("/v1/workspaces/{ws}/git/pr", { params }));
+		const preview = first ? unwrap(api.GET("/v1/workspaces/{ws}/git/diff", { params: { path: params.path, query: { ...params.query, target } } })).catch(() => null) : null;
+		const files = this.loadFiles(target === `base:${this.base}` ? all : undefined, preview);
+
+		void all.then((list) => (this.totals = { additions: list.reduce((sum, file) => sum + file.additions, 0), deletions: list.reduce((sum, file) => sum + file.deletions, 0) })).catch(() => {});
+		void pr
+			.then((result) => {
+				this.pr = result.pr;
+				this.pushed = result.pushed;
+				this.mergeable = result.mergeable;
+				// GitHub works out whether a pull request merges in the background: asked again until it says.
+				if (this.#recheck) clearTimeout(this.#recheck);
+				this.#recheck = this.pr?.state === "open" && this.mergeable === "unknown" ? setTimeout(() => void this.load(), RECHECK_MS) : null;
+				if (this.pr?.state === "open" && this.mergeable === "conflicting") {
+					if (!this.conflicts) void this.loadConflicts();
+				} else this.conflicts = null;
+			})
+			.catch(() => {});
+		const [state, log] = await Promise.allSettled([status, commits]);
+		if (state.status === "fulfilled") this.status = state.value;
+		if (log.status === "fulfilled") this.commits = log.value.commits;
+		this.error = state.status === "rejected" ? failure(state.reason, "Could not read this worktree.") : null;
 		this.loaded = true;
 
-		// The first look goes to what needs attention; later a selection that no longer exists falls back.
-		if (!this.#picked) {
-			this.#picked = true;
-			this.selected = this.dirty > 0 ? "uncommitted" : "all";
-		} else if ((this.selected === "uncommitted" && this.dirty === 0) || (this.selected !== "all" && this.selected !== "uncommitted" && !this.commits.some((commit) => commit.sha === this.selected))) {
-			this.selected = "all";
-			this.#reset();
-		}
-		await this.loadFiles(all.status === "fulfilled" && this.selected === "all" ? all.value.files : undefined);
+		// A selection that no longer exists falls back; on the first look the status has the last word.
+		const wanted = this.dirty > 0 ? "uncommitted" : "all";
+		if (first && !this.#chosen && state.status === "fulfilled" && this.selected !== wanted) this.#show(wanted);
+		else if ((this.selected === "uncommitted" && this.dirty === 0) || (this.selected !== "all" && this.selected !== "uncommitted" && !this.commits.some((commit) => commit.sha === this.selected))) this.#show("all");
+		await files;
 	}
 
 	select(value: string): void {
+		this.#chosen = true;
+		this.#show(value);
+	}
+
+	#show(value: string): void {
 		if (value === this.selected) return;
 		this.selected = value;
 		this.#reset();
@@ -258,24 +295,39 @@ export class WorktreeGit {
 	#reset(): void {
 		this.open.clear();
 		this.diffs.clear();
+		this.full.clear();
 		this.files = [];
 	}
 
-	async loadFiles(known?: GitFileChange[]): Promise<void> {
+	/**
+	 * The files of the selection, then the diffs of the open ones. `known` is
+	 * a file list already on its way; `preview` the whole diff, whose complete
+	 * files need no request of their own.
+	 */
+	async loadFiles(known?: Promise<GitFileChange[]>, preview?: Promise<GitDiff | null> | null): Promise<void> {
 		const request = ++this.#filesRequest;
 		const target = this.#target;
 		this.filesLoading = this.files.length === 0;
 		try {
-			const files = known ?? (await unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: this.#params.path, query: { ...this.#params.query, target } } }))).files;
+			const files = await (known ?? unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: this.#params.path, query: { ...this.#params.query, target } } })).then((result) => result.files));
 			if (request !== this.#filesRequest) return;
 			const first = this.files.length === 0 && this.open.size === 0;
 			this.files = files;
 			const paths = new Set(files.map((file) => file.path));
 			for (const path of [...this.open]) if (!paths.has(path)) this.open.delete(path);
 			for (const path of [...this.diffs.keys()]) if (!paths.has(path)) this.diffs.delete(path);
-			if (first) for (const file of files.slice(0, AUTO_OPEN)) this.open.add(file.path);
+			if (first) for (const file of files.filter((file) => !startsClosed(file)).slice(0, AUTO_OPEN)) this.open.add(file.path);
 			// Diffs on screen are fetched again: this runs after every change on the runner.
-			await Promise.all([...this.open].map((path) => this.#loadDiff(path, target)));
+			const bodies = splitDiff((await preview)?.diff ?? "");
+			if (request !== this.#filesRequest) return;
+			const fetch: string[] = [];
+			for (const path of this.open) {
+				const file = files.find((f) => f.path === path)!;
+				const body = bodies.get(path);
+				if (file.binary) this.diffs.set(path, { lines: [], truncated: false, loading: false, error: null });
+				else if (!body || !(await this.#fromPreview(file, body, target))) fetch.push(path);
+			}
+			await inParallel(fetch, (path) => this.#loadDiff(path, target));
 		} catch (err) {
 			if (request === this.#filesRequest) this.error = failure(err, "Could not load the changes.");
 		} finally {
@@ -283,10 +335,32 @@ export class WorktreeGit {
 		}
 	}
 
+	/** Uses a file's part of the whole diff when it is all there: its lines add up to the file's numstat. */
+	async #fromPreview(file: GitFileChange, body: string, target: string): Promise<boolean> {
+		const parsed = parseDiff(body);
+		const counted = countChanges(parsed);
+		if (counted.additions !== file.additions || counted.deletions !== file.deletions) return false;
+		const lines = await highlightDiff(parsed, file.path);
+		if (target === this.#target) this.diffs.set(file.path, { lines, truncated: false, loading: false, error: null });
+		return true;
+	}
+
 	toggleFile(path: string): void {
 		if (this.open.delete(path)) return;
 		this.open.add(path);
-		if (!this.diffs.has(path)) void this.#loadDiff(path, this.#target);
+		if (this.diffs.has(path)) return;
+		if (this.files.find((file) => file.path === path)?.binary) this.diffs.set(path, { lines: [], truncated: false, loading: false, error: null });
+		else void this.#loadDiff(path, this.#target);
+	}
+
+	/** Draws the rest of a file's diff, past `ROW_BUDGET`. */
+	showAll(path: string): void {
+		this.full.add(path);
+	}
+
+	/** The rows of a file's diff to draw now. */
+	rowsOf(path: string, lines: DiffLine[]): DiffLine[] {
+		return this.full.has(path) || lines.length <= ROW_BUDGET ? lines : lines.slice(0, ROW_BUDGET);
 	}
 
 	async #loadDiff(path: string, target: string): Promise<void> {

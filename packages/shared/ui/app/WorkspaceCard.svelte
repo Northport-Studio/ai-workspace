@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Avatar from "../Avatar.svelte";
 	import { cx } from "../cx.ts";
 	import Pill from "../Pill.svelte";
 	import Spinner from "../Spinner.svelte";
@@ -18,9 +19,13 @@
 		updated: string;
 		/** `provisioning`: the runner is still setting it up. `error`: that failed. */
 		state?: "ready" | "provisioning" | "error";
+		/** The workspace's logo; without one its initials show. */
+		logo?: string | null;
+		/** Seed for the initials' colour (the workspace id). */
+		seed?: string;
 	}
 
-	let { href, title, runner, runnerOnline, blocks, repos, containers, agentWorking, updated, state = "ready" }: Props = $props();
+	let { href, title, runner, runnerOnline, blocks, repos, containers, agentWorking, updated, state = "ready", logo = null, seed }: Props = $props();
 
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 	const containerText = $derived(containers > 0 ? plural(containers, "project") + (agentWorking ? " · agent working" : "") : "no projects");
@@ -35,6 +40,7 @@
 	)}
 >
 	<span class="flex items-center gap-[8px]">
+		<Avatar name={title} {seed} src={logo} size={24} square />
 		<span class="min-w-0 flex-1 truncate text-[15.5px] font-semibold" {title}>{title}</span>
 		{#if state === "provisioning"}
 			<Pill tone="accent">setting up</Pill>

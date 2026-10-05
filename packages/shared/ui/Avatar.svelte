@@ -29,14 +29,29 @@
 		/** Ring in the surrounding surface colour, for overlapping stacks. */
 		ring?: boolean;
 		letters?: 1 | 2;
+		/** A picture (a workspace's logo) instead of the initials; they come back if it does not load. */
+		src?: string | null;
 		class?: string;
 	}
 
-	let { name, seed, size = 26, square = false, accent = false, ring = false, letters = 2, class: klass = "" }: Props = $props();
+	let { name, seed, size = 26, square = false, accent = false, ring = false, letters = 2, src = null, class: klass = "" }: Props = $props();
 
 	const text = $derived(letters === 1 ? (name.trim()[0] ?? "?").toUpperCase() : initials(name));
+	/** The picture that did not load, so the initials show instead of a broken image. */
+	let broken = $state<string | null>(null);
+	const picture = $derived(src && src !== broken ? src : null);
 </script>
 
+{#if picture}
+	<img
+		{src}
+		alt={name}
+		title={name}
+		onerror={() => (broken = src)}
+		class={cx("inline-block flex-none bg-surface-3 object-cover", square ? "" : "rounded-full", ring && "box-content border-2 border-header", klass)}
+		style="width:{size}px;height:{size}px;{square ? `border-radius:${Math.round(size * 0.27)}px` : ''}"
+	/>
+{:else}
 <span
 	title={name}
 	class={cx(
@@ -50,3 +65,4 @@
 >
 	{text}
 </span>
+{/if}

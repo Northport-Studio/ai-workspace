@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { AgentAdapter } from "../adapter.ts";
+import { type AgentAdapter, usageLimitOf } from "../adapter.ts";
 import { claude } from "./claude.ts";
 
 /**
@@ -16,4 +16,5 @@ export const fake: AgentAdapter = {
 	},
 	parse: claude.parse,
 	isAuthError: (text) => /fake-agent: not signed in/.test(text),
+	usageLimit: (text) => usageLimitOf(text),
 };

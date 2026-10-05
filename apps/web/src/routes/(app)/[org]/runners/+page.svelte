@@ -7,6 +7,10 @@
 	import { type CreatedRunner, fileSize, releaseLabel, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "#lib/runners/load.svelte.ts";
+	import RunnerLoadSettings from "#lib/runners/RunnerLoadSettings.svelte";
+	import RunnerQueueList from "#lib/runners/RunnerQueueList.svelte";
+	import { type Platform, type RegisterStep, registerSteps, STUCK_COMMANDS, stillNotOnline, waitPhase, waitText } from "#lib/runners/register-steps.ts";
 
 	const org = getOrgState();
 	const runners = new RunnersState(() => org.org?.id);
@@ -77,7 +81,6 @@
 	/** Set once the token is rotated: the new one is shown this one time. */
 	let rotated = $state<RotatedRunnerToken | null>(null);
 
-	type Platform = "unix" | "windows" | "compose" | "installed";
 	const PLATFORMS = [
 		{ value: "unix", label: "macOS / Linux" },
 		{ value: "windows", label: "Windows" },
@@ -87,16 +90,19 @@
 	/** Guess the person's own machine; they can switch. */
 	let platform = $state<Platform>(typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix");
 
-	const createdOnline = $derived(created ? (runners.runners.find((r) => r.id === created!.runner.id)?.online ?? false) : false);
+	const createdRunner = $derived(created ? runners.runners.find((r) => r.id === created!.runner.id) : undefined);
+	const createdPhase = $derived(waitPhase(createdRunner));
+	const createdStuck = $derived(stillNotOnline(createdRunner, now));
+	/** The rotate dialog keeps a single command: the machine is set up already. */
 	const commandFor = (result: CreatedRunner) => (platform === "unix" ? result.installCommand : platform === "windows" ? result.installCommandWindows : platform === "compose" ? result.compose.env : result.command);
 	const commandHint = $derived(
 		platform === "unix"
-			? "Paste into a terminal on the machine. It downloads the runner and asks how to run workspaces: in Docker containers (recommended, one per workspace) or directly on the machine (not containerized). Then it connects and keeps running as a service."
+			? "Paste into a terminal on the machine. It downloads the runner and connects it with the new token."
 			: platform === "windows"
 				? "Paste into PowerShell on the machine, with Docker Desktop running. Windows support is experimental."
 				: platform === "compose"
-					? "For Coolify, Portainer or plain docker compose on a Linux host: deploy the compose file below and set these two variables. Workspaces still get one container each. A second runner on the same server (another organization) also needs its own RUNNER_DATA_DIR, a folder under /var/lib/yard such as /var/lib/yard/runner-2."
-					: "On a machine that already has the yard CLI. Add --service to keep it running in the background.",
+					? "Set these two variables where the compose file is deployed, and redeploy it."
+					: "On a machine that already has the yard CLI.",
 	);
 	const latest = $derived(runners.releases?.latest ?? null);
 
@@ -125,13 +131,48 @@
 		else toasts.show("Copy failed. Select the command and copy it by hand.", "error");
 	}
 
+	async function copyStep(code: NonNullable<RegisterStep["code"]>) {
+		if (await copyText(code.text)) toasts.show(code.copied);
+		else toasts.show("Copy failed. Select it and copy it by hand.", "error");
+	}
+
+	async function copyLine(text: string) {
+		if (await copyText(text)) toasts.show("Command copied");
+		else toasts.show("Copy failed. Select the command and copy it by hand.", "error");
+	}
+
 	async function copyCompose(result: CreatedRunner) {
 		if (await copyText(result.compose.file)) toasts.show("Compose file copied");
 		else toasts.show("Copy failed. Select the file and copy it by hand.", "error");
 	}
 
+	/** The load settings being typed, and the queue, of the runner whose Settings are open. */
+	let loadForm = $state<LoadForm | null>(null);
+	let loadBusy = $state(false);
+	let queue = $state<RunnerQueueState | null>(null);
+
+	async function saveLoad(runner: Runner, value: LoadSettings) {
+		loadBusy = true;
+		const ok = await runners.setLoad(runner.id, value);
+		loadBusy = false;
+		if (ok) {
+			loadForm?.reset(value);
+			toasts.show(`${runner.name}: new agent turns wait above ${value.cpuThreshold}% CPU or ${value.memoryThreshold}% memory`);
+		} else toasts.show(runners.error ?? "Could not change the load settings", "error");
+	}
+
+	async function retryAll() {
+		const result = await queue?.retryAll();
+		if (result) toasts.show(retriedText(result));
+		else if (queue?.error) toasts.show(queue.error, "error");
+	}
+
 	function openSettings(runner: Runner) {
 		settingsId = runner.id;
+		loadForm = new LoadForm(runner.load);
+		const scope = runners.queueScope(runner.id);
+		queue = scope ? new RunnerQueueState(scope) : null;
+		void queue?.load();
 		directUrl = runner.direct?.url ?? "";
 		limitText = runner.agentConcurrency === null ? "" : String(runner.agentConcurrency);
 		rotated = null;
@@ -369,6 +410,54 @@
 		</div>
 {/snippet}
 
+{#snippet registerBlock(result: CreatedRunner)}
+	<div class="flex min-w-0 flex-col gap-[12px]" data-runner-command>
+		<div class="max-w-full overflow-x-auto"><Segmented items={PLATFORMS} value={platform} onchange={(v) => (platform = v as Platform)} label="How to run it" /></div>
+		<ol class="m-0 flex list-none flex-col gap-[14px] p-0">
+			{#each registerSteps(platform, result) as step, i (step.id)}
+				<li class="flex min-w-0 gap-[10px]" data-runner-step={step.id}>
+					<span class="flex h-[20px] w-[20px] flex-none items-center justify-center rounded-full border border-line text-[11px] font-medium text-fg-3">{i + 1}</span>
+					<div class="flex min-w-0 flex-1 flex-col gap-[7px]">
+						<span class="text-[13px] font-medium leading-[20px] text-fg">{step.title}</span>
+						{#if step.id === "wait"}
+							<div class="flex items-start gap-[9px] rounded-[9px] bg-input px-[12px] py-[10px] text-[12.5px]" data-runner-wait={createdPhase}>
+								<span class="mt-[5px] h-[8px] w-[8px] flex-none rounded-full {createdPhase === 'online' ? 'bg-green' : createdPhase === 'checked' ? 'bg-amber' : 'border border-fg-4'}"></span>
+								<span class="leading-[1.5] {createdPhase === 'online' ? 'text-fg' : 'text-fg-3'}">{waitText(createdPhase, createdRunner)}</span>
+							</div>
+							{#if createdStuck}
+								<div class="flex flex-col gap-[7px] text-[12px] leading-[1.5] text-fg-4" data-runner-stuck>
+									<span>Still not online? On the machine run <code class="font-mono text-fg-3">yard runner up</code> to carry on, or <code class="font-mono text-fg-3">yard runner service logs</code> to see why.</span>
+									<div class="flex flex-wrap gap-[8px]">
+										{#each STUCK_COMMANDS as line (line)}
+											<Button variant="soft" size="sm" onclick={() => copyLine(line)}>Copy {line}</Button>
+										{/each}
+									</div>
+								</div>
+							{/if}
+						{:else}
+							{#if step.body}<span class="text-[12.5px] leading-[1.5] text-fg-3">{step.body}</span>{/if}
+							{#if step.code}
+								{#if step.code.kind === "file"}
+									<code class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-[9px] border border-line bg-input p-[12px] font-mono text-[11.5px] leading-[1.55] text-fg-3" data-runner-compose>{step.code.text}</code>
+								{:else}
+									<code class="select-all whitespace-pre-wrap break-all rounded-[9px] border border-line bg-input p-[12px] font-mono text-[12px] leading-[1.6] text-fg">{step.code.text}</code>
+								{/if}
+							{/if}
+							{#if step.code || step.link}
+								<div class="flex min-w-0 flex-wrap items-center gap-[10px]">
+									{#if step.code}<Button variant="soft" size="sm" class="flex-none" onclick={() => copyStep(step.code!)}>{step.code.copyLabel}</Button>{/if}
+									{#if step.link}<a class="min-w-0 truncate font-mono text-[11.5px] text-accent-text underline-offset-2 hover:underline" href={step.link.href} target="_blank" rel="noreferrer">{step.link.label}</a>{/if}
+								</div>
+							{/if}
+							{#if step.note}<span class="text-[12px] leading-[1.5] text-fg-4">{step.note}</span>{/if}
+						{/if}
+					</div>
+				</li>
+			{/each}
+		</ol>
+	</div>
+{/snippet}
+
 {#snippet commandBlock(result: CreatedRunner)}
 	<div class="flex flex-col gap-[10px]" data-runner-command>
 		<div class="max-w-full overflow-x-auto"><Segmented items={PLATFORMS} value={platform} onchange={(v) => (platform = v as Platform)} label="How to run it" /></div>
@@ -407,13 +496,9 @@
 				<Button size="sm" loading={registering} onclick={register}>Create runner</Button>
 			</DialogFooter>
 		{:else}
-			<DialogHeader title="Start {created.runner.name}" description="Run this on the machine. The token is shown only now." />
+			<DialogHeader title="Start {created.runner.name}" description="Follow these steps on the machine. The token is in the commands below and is shown only now." />
 			<DialogBody>
-				{@render commandBlock(created)}
-				<div class="flex items-center gap-[9px] rounded-[9px] bg-input px-[12px] py-[10px] text-[12.5px]" data-runner-wait>
-					<span class="h-[8px] w-[8px] flex-none rounded-full {createdOnline ? 'bg-green' : 'bg-amber'}"></span>
-					<span class={createdOnline ? "text-fg" : "text-fg-3"}>{createdOnline ? "Connected. This runner can host workspaces now." : "Waiting for the runner to connect…"}</span>
-				</div>
+				{@render registerBlock(created)}
 			</DialogBody>
 			<DialogFooter>
 				<Button variant="light" size="sm" onclick={() => (registerOpen = false)}>Done</Button>
@@ -452,6 +537,14 @@
 							<Button variant="soft" size="sm" loading={limitBusy} disabled={limitValue === undefined || limitValue === settingsRunner.agentConcurrency} onclick={() => settingsRunner && saveLimit(settingsRunner)}>Save</Button>
 						</div>
 					</SettingRow>
+					{#if loadForm}
+						<SettingRow label="Load" description="Above either threshold, new agent turns wait in this runner's queue (the chat says why and where they are) and start one at a time once the load is down. Turns already running finish." />
+						<RunnerLoadSettings form={loadForm} busy={loadBusy} onsave={(value) => settingsRunner && saveLoad(settingsRunner, value)} />
+					{/if}
+					{#if queue}
+						<SettingRow label="Queue" description="What runs and waits on this runner, what waits for an account's AI usage, and what failed. Retried turns go through the queue like any other." />
+						<RunnerQueueList queue={queue.queue} loading={queue.loading} error={queue.error} retrying={queue.retrying} onrefresh={() => void queue?.load()} onretryall={() => void retryAll()} />
+					{/if}
 					<SettingRow label="Machine" description={deviceLine(settingsRunner)} value={settingsRunner.device?.state === "pending" ? "another machine waits" : (settingsRunner.device?.state ?? undefined)}>
 						{#if settingsRunner.device?.state === "pinned"}
 							<Button variant="soft" size="sm" onclick={() => (confirmReset = true)}>Reset device</Button>

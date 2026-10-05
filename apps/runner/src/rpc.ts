@@ -35,8 +35,8 @@ export interface StreamContext {
 	end(code?: number, error?: string): void;
 	/** Chunks sent by the API. */
 	onData(listener: (chunk: unknown) => void): void;
-	/** The API closed the stream, or the link dropped. */
-	onEnd(listener: () => void): void;
+	/** The API closed the stream (`dropped` false), or the link under it went away (`dropped` true). */
+	onEnd(listener: (info: { dropped: boolean }) => void): void;
 }
 
 export type StreamHandler<S extends RunnerStream> = (params: z.output<(typeof runnerStreams)[S]>, stream: StreamContext) => Promise<void> | void;
@@ -55,6 +55,8 @@ export class RpcRegistry {
 	private readonly streams = new Map<string, (params: any, stream: StreamContext) => unknown>();
 	/** Private content mode (`direct/policy.ts`): content calls are refused on the link. Set from the runner's own config. */
 	privateMode = false;
+	/** Runs before every method and stream with its validated params; throws to refuse the call. */
+	guard: ((name: string, params: unknown) => void) | null = null;
 
 	method<M extends RunnerMethod>(name: M, handler: MethodHandler<M>): void {
 		this.methods.set(name, handler);
@@ -73,27 +75,29 @@ export class RpcRegistry {
 		return [...this.methods.keys(), ...this.streams.keys()];
 	}
 
-	private guard(name: string, origin: CallOrigin): void {
+	private refusePrivate(name: string, origin: CallOrigin): void {
 		if (!allowed(name, origin, this.privateMode)) throw new RpcError("private_runner", `${name} carries content and this runner is private: it is served only to browsers on the runner's own address`);
 	}
 
 	async dispatch(name: string, rawParams: unknown, origin: CallOrigin = "link"): Promise<unknown> {
-		this.guard(name, origin);
+		this.refusePrivate(name, origin);
 		const def = (runnerMethods as Record<string, { params: z.ZodType; result: z.ZodType }>)[name];
 		const handler = this.methods.get(name);
 		if (!def || !handler) throw new RpcError("unknown_method", `unknown method ${name}`);
 		const params = def.params.safeParse(rawParams);
 		if (!params.success) throw new RpcError("invalid_params", params.error.issues[0]?.message ?? "invalid params");
+		this.guard?.(name, params.data);
 		return handler(params.data);
 	}
 
 	async openStream(name: string, rawParams: unknown, stream: StreamContext, origin: CallOrigin = "link"): Promise<void> {
-		this.guard(name, origin);
+		this.refusePrivate(name, origin);
 		const schema = (runnerStreams as Record<string, z.ZodType>)[name];
 		const handler = this.streams.get(name);
 		if (!schema || !handler) throw new RpcError("unknown_method", `unknown stream ${name}`);
 		const params = schema.safeParse(rawParams);
 		if (!params.success) throw new RpcError("invalid_params", params.error.issues[0]?.message ?? "invalid params");
+		this.guard?.(name, params.data);
 		await handler(params.data, stream);
 	}
 }

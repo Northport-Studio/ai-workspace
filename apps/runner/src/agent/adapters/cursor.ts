@@ -1,5 +1,5 @@
 import type { AgentEvent } from "@yard/shared/contract";
-import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput } from "../adapter.ts";
+import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput, usageLimitOf } from "../adapter.ts";
 
 /**
  * Cursor's CLI in print mode with `--output-format stream-json`. Its events
@@ -56,6 +56,8 @@ export const cursor: AgentAdapter = {
 		}
 		return events;
 	},
+
+	usageLimit: (text) => usageLimitOf(text),
 
 	isAuthError(text) {
 		return /not (logged|signed) in|authentication (failed|required)|please (log|sign) in|cursor-agent login/i.test(text);

@@ -3,6 +3,7 @@ import { hub } from "#lib/realtime/hub.ts";
 import { updateKind } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import { errorText } from "./nav.ts";
+import type { QueueScope, RunnerLoadSettings } from "#lib/runners/load.svelte.ts";
 
 export type Runner = components["schemas"]["Runner"];
 export type CreatedRunner = components["schemas"]["CreatedRunner"];
@@ -297,6 +298,30 @@ export class RunnersState {
 			this.error = errorText(err);
 			return false;
 		}
+	}
+
+	/** The load gate's settings (when turns wait for the machine's load). They apply on the runner at once. */
+	async setLoad(id: string, load: RunnerLoadSettings): Promise<boolean> {
+		const org = this.orgId();
+		if (!org) return false;
+		this.error = null;
+		try {
+			const updated = this.#personal(id)
+				? await unwrap(api.PATCH("/v1/me/runners/{id}", { params: { path: { id } }, body: { load } }))
+				: await unwrap(api.PATCH("/v1/orgs/{org}/runners/{id}", { params: { path: { org, id } }, body: { load } }));
+			this.runners = this.runners.map((r) => (r.id === id ? updated : r));
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		}
+	}
+
+	/** Where a runner's queue is read from by its manager: their own personal runner, or the organization's. */
+	queueScope(id: string): QueueScope | null {
+		const org = this.orgId();
+		if (this.#personal(id)) return { kind: "me", id };
+		return org ? { kind: "org", org, id } : null;
 	}
 
 	async remove(id: string): Promise<boolean> {

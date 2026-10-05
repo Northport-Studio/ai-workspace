@@ -41,7 +41,7 @@ export interface DirectOptions {
 
 interface SocketData {
 	ticket: DirectTicketPayload;
-	stream: { data: ((chunk: unknown) => void)[]; end: (() => void)[] } | null;
+	stream: { data: ((chunk: unknown) => void)[]; end: ((info: { dropped: boolean }) => void)[] } | null;
 	closed: boolean;
 }
 
@@ -170,7 +170,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 		websocket: {
 			async open(ws: ServerWebSocket<SocketData>) {
 				const { ticket } = ws.data;
-				const listeners = { data: [] as ((chunk: unknown) => void)[], end: [] as (() => void)[] };
+				const listeners = { data: [] as ((chunk: unknown) => void)[], end: [] as ((info: { dropped: boolean }) => void)[] };
 				ws.data.stream = listeners;
 				const stream: StreamContext = {
 					sid: `direct-${ticket.tid}`,
@@ -199,7 +199,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 			close(ws) {
 				ws.data.closed = true;
 				// Detaches this viewer; the shell stays for the next attach, as through the relay.
-				for (const listener of ws.data.stream?.end ?? []) listener();
+				for (const listener of ws.data.stream?.end ?? []) listener({ dropped: true });
 			},
 		},
 	});

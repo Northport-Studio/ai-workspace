@@ -42,6 +42,19 @@ export const runner = pgTable(
 		othersCanEdit: boolean("others_can_edit").notNull().default(false),
 		/** How many agent turns the runner runs at once; null leaves it to the runner's own setting (`RUNNER_AGENT_CONCURRENCY`, 4 by default). */
 		agentConcurrency: integer("agent_concurrency"),
+		/**
+		 * The load gate (runner 0.12.0+): above either threshold (percent of the machine) new agent turns wait in the
+		 * runner's queue, until both are below `threshold - loadHysteresis`.
+		 */
+		cpuThreshold: integer("cpu_threshold").notNull().default(90),
+		memoryThreshold: integer("memory_threshold").notNull().default(90),
+		loadHysteresis: integer("load_hysteresis").notNull().default(10),
+		/** A turn that waited this long in the runner's queue ends with an error; null: no limit. */
+		maxQueueWaitMinutes: integer("max_queue_wait_minutes"),
+		/** At critical load, stop idle boxes early and start them again once load is back to normal. */
+		autoPauseIdleBoxes: boolean("auto_pause_idle_boxes").notNull().default(true),
+		/** While more turns wait than may run, a box whose turn ended is stopped after this many minutes. */
+		busyIdleMinutes: integer("busy_idle_minutes").notNull().default(5),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},

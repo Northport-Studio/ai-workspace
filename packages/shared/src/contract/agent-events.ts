@@ -33,11 +33,17 @@ export const AgentEvent = z.discriminatedUnion("type", [
 	 * taken out).
 	 */
 	z.object({ type: z.literal("usage"), inputTokens: z.number().optional(), outputTokens: z.number().optional(), cacheReadTokens: z.number().optional(), cacheWriteTokens: z.number().optional(), costUsd: z.number().optional() }),
-	/** The turn is waiting for a free slot on the runner. */
-	z.object({ type: z.literal("queued"), position: z.number().int() }),
+	/**
+	 * The turn is waiting in the runner's queue: for a free slot (`concurrency`), or for the machine's load to come down
+	 * (`load`, with the CPU and memory it is at). Repeated when its place or its reason changes.
+	 */
+	z.object({ type: z.literal("queued"), position: z.number().int(), reason: z.enum(["concurrency", "load"]).optional(), cpuPercent: z.number().nullable().optional(), memPercent: z.number().nullable().optional() }),
 	z.object({ type: z.literal("started") }),
-	/** `auth` marks failures caused by the agent account (expired sign-in, no subscription). */
-	z.object({ type: z.literal("error"), message: z.string(), auth: z.boolean().optional() }),
+	/**
+	 * `auth` marks failures caused by the agent account (expired sign-in, no subscription). `usageLimit`: the account ran
+	 * out of AI usage, until `resetsAt` (ISO) when the provider said.
+	 */
+	z.object({ type: z.literal("error"), message: z.string(), auth: z.boolean().optional(), usageLimit: z.boolean().optional(), resetsAt: z.string().optional() }),
 	/** The agent account's credential files changed during the turn (tokens were refreshed). Base64 tar.gz. */
 	z.object({ type: z.literal("credentials"), bundle: z.string() }),
 	z.object({ type: z.literal("done"), code: z.number().int(), cancelled: z.boolean().optional() }),

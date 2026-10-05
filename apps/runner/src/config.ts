@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
 
 /** Root on a Unix host: real accounts and /var/lib are available. */
@@ -10,6 +10,35 @@ export const isRoot = () => process.platform !== "win32" && process.getuid?.() =
 /** `/var/lib/yard` as root on Linux, `~/.yard` for a person's own machine (macOS, Windows, unprivileged Linux). */
 export function defaultDataDir(): string {
 	return process.platform === "linux" && isRoot() ? "/var/lib/yard" : join(homedir(), ".yard");
+}
+
+/** A data directory a runner has used: it holds the saved settings or the owner record. */
+export const isYardDataDir = (dir: string) => existsSync(join(dir, "config.json")) || existsSync(join(dir, "state", "owner.json"));
+
+/** Entries a fresh filesystem or volume comes with; a directory holding only these counts as empty. */
+const IGNORABLE = new Set(["lost+found", ".DS_Store"]);
+
+/**
+ * `--data-dir <path>`: the absolute path a runner may use, or why not. It must not exist yet, be empty, or already be
+ * a Yard data directory; a folder with other things in it is refused, so a typo never mixes a runner into it.
+ */
+export function validateDataDir(input: string, cwd = process.cwd()): { dir: string } | { error: string } {
+	if (!input.trim()) return { error: "--data-dir needs a path" };
+	const expanded = input.startsWith("~/") ? join(homedir(), input.slice(2)) : input;
+	const dir = resolve(cwd, expanded);
+	if (!isAbsolute(dir)) return { error: `--data-dir must be an absolute path (got ${input})` };
+	if (!existsSync(dir)) return { dir };
+	let entries: string[];
+	try {
+		if (!statSync(dir).isDirectory()) return { error: `${dir} is a file, not a directory` };
+		entries = readdirSync(dir);
+	} catch (err) {
+		return { error: `cannot read ${dir}: ${err instanceof Error ? err.message : err}` };
+	}
+	if (entries.every((e) => IGNORABLE.has(e)) || isYardDataDir(dir)) return { dir };
+	return {
+		error: `${dir} already has other files in it (${entries.slice(0, 3).join(", ")}${entries.length > 3 ? ", …" : ""}) and is not a Yard data directory. Choose a new or empty directory, e.g. ${join(dir, "yard")}`,
+	};
 }
 
 /** `setpriv` (util-linux) is how a directly-run command becomes the workspace's own user. */
@@ -47,6 +76,11 @@ export interface RunnerConfig {
 	boxImage: string;
 	boxIdleMinutes: number;
 	agentConcurrency: number;
+	/** Pause between two agent turns starting, and after load came back down (`agent/turn.ts`). */
+	agentSettleMs: number;
+	agentLoadSettleMs: number;
+	/** Whether the load monitor reads the machine (`load.ts`). Off in tests and the demo, so the host's own load never holds their turns. */
+	loadGate: boolean;
 	apiUrl: string | null;
 	token: string | null;
 	/** The token came from RUNNER_TOKEN (a container), not from the saved config. */
@@ -93,6 +127,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		boxImage: env.RUNNER_BOX_IMAGE ?? persisted?.boxImage ?? "yard-box:latest",
 		boxIdleMinutes: Number(env.RUNNER_BOX_IDLE_MINUTES ?? 30),
 		agentConcurrency: Number(env.RUNNER_AGENT_CONCURRENCY ?? 4),
+		agentSettleMs: Number(env.RUNNER_AGENT_SETTLE_MS ?? 1000),
+		agentLoadSettleMs: Number(env.RUNNER_AGENT_LOAD_SETTLE_MS ?? 5000),
+		loadGate: env.RUNNER_LOAD_GATE !== "0",
 		apiUrl: env.RUNNER_API_URL?.replace(/\/$/, "") ?? persisted?.apiUrl ?? null,
 		token: resolveToken(env.RUNNER_TOKEN, persisted),
 		tokenFromEnv: !!env.RUNNER_TOKEN,
