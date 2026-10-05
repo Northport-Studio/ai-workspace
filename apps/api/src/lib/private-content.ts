@@ -22,7 +22,7 @@ export function runnerRefusal(row: Pick<RunnerRow, "privateContent" | "devicePub
 }
 
 const MESSAGES: Record<NonNullable<PrivateContentCheck["reason"]>, string> = {
-	no_private_runner: "None of this organization's runners is private. Run `yard runner private on` on the machine and restart it.",
+	no_private_runner: "None of this organization's runners is private. Run yard runner private on, on the machine, and restart it.",
 	runner_unpinned: "The private runner is not pinned to its machine yet. Reconnect it with a current runner so it proves its device.",
 	runner_no_direct: "The private runner has no verified https address, so browsers cannot reach it. Set one on the Runners page.",
 	platform_bucket: "Workspace files would go to Yard's bucket. Add your own bucket and make it the default, or use none.",
