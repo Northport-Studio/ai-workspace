@@ -1,0 +1,70 @@
+/*
+ * How a project's place in the merge queue reads: in its sidebar row (a few words) and in its Done bar (a head, a
+ * sentence). Plain logic from the `Container` alone.
+ */
+import type { components } from "@yard/shared/client";
+
+type ContainerDto = components["schemas"]["Container"];
+export type MergeQueuePlace = NonNullable<ContainerDto["mergeQueue"]>;
+export type MergeQueueTone = "accent" | "amber" | "red";
+
+/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st. */
+export function ordinal(n: number): string {
+	const tens = n % 100;
+	const suffix = tens >= 11 && tens <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
+	return `${n}${suffix}`;
+}
+
+/** The worktrees the queue is merging the base into: those whose pull request conflicts, or with a merge half done. */
+export function conflictedRepos(container: ContainerDto): string[] {
+	return container.repos.filter((repo) => repo.mode === "worktree" && (repo.operation || (repo.pr?.state === "open" && repo.pr.mergeable === "conflicting"))).map((repo) => repo.slug);
+}
+
+/** The few words on the project's sidebar row, and their tone. Null when the project is not in the queue. */
+export function queueCaption(container: ContainerDto): { label: string; tone: MergeQueueTone } | null {
+	const place = container.mergeQueue;
+	if (!place) return null;
+	switch (place.state) {
+		case "queued":
+			return { label: `queued #${place.position}`, tone: "accent" };
+		case "resolving":
+			return { label: "resolving conflicts", tone: "amber" };
+		case "checks":
+			return { label: "waiting for CI", tone: "accent" };
+		case "failed":
+			return { label: "merge failed", tone: "red" };
+		case "merged":
+		case "removed":
+			return null;
+		default:
+			return { label: "merging", tone: "accent" };
+	}
+}
+
+/** What the Done bar says while the project is in the queue: a head, a sentence, and the label of its waiting button. */
+export function queueStatus(container: ContainerDto): { head: string; text: string; button: string } | null {
+	const place = container.mergeQueue;
+	if (!place || place.state === "merged" || place.state === "removed") return null;
+	const repos = conflictedRepos(container);
+	const where = repos.length ? ` in ${repos.join(", ")}` : "";
+	switch (place.state) {
+		case "queued":
+			return {
+				head: `Queued for merge · ${ordinal(place.position)}`,
+				text: place.position === 1 ? "Next in the merge queue. Yard pushes, opens pull requests and merges them by itself." : `${place.position - 1} ${place.position === 2 ? "project is" : "projects are"} ahead of it in the merge queue. Yard merges them one at a time.`,
+				button: "Queued…",
+			};
+		case "preparing":
+			return { head: "Merge queue: preparing", text: "Pushing, opening pull requests and merging the base branch in where they conflict.", button: "Preparing…" };
+		case "resolving":
+			return { head: `Merge queue: resolving conflicts${where}`, text: "The agent is resolving the conflicts with the base branch. When it has committed the merge, Yard pushes it and merges.", button: "Resolving…" };
+		case "waiting":
+			return { head: "Merge queue: checking", text: "GitHub is working out whether the pull requests can be merged. This checks again by itself.", button: "Checking…" };
+		case "checks":
+			return { head: "Merge queue: waiting for CI", text: "The workspace waits for every CI check to pass before merging. A failing check stops this project and the queue goes on.", button: "Waiting for CI…" };
+		case "merging":
+			return { head: "Merge queue: merging", text: "Merging the pull requests on GitHub.", button: "Merging…" };
+		case "failed":
+			return { head: "Merge queue failed", text: place.error ?? "The merge queue could not merge this project.", button: "Retry" };
+	}
+}

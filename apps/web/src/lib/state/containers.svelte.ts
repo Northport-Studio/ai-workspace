@@ -432,6 +432,39 @@ export class ContainersState {
 		return this.#act("merge", id, () => unwrap(api.POST("/v1/containers/{id}/merge", { params: { path: { id } }, body: { method } })));
 	}
 
+	// ── Merge queue ─────────────────────────────────────────────────────
+
+	/**
+	 * Queues Done projects for merge, in this order, at the end of the workspace's queue. Resolves to the projects the
+	 * API skipped (with why), or null with `error` set. The rows show their place once the API announces it.
+	 */
+	async enqueueMerge(ids: string[], options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }): Promise<{ containerId: string; reason: string }[] | null> {
+		let skipped: { containerId: string; reason: string }[] | null = null;
+		await this.#run(
+			`queue:${ids[0] ?? ""}`,
+			() => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue", { params: { path: { ws: this.workspaceId } }, body: { containerIds: ids, ...options } })),
+			(result) => {
+				skipped = result.skipped;
+				for (const id of ids) this.#soon(id);
+			},
+		);
+		return skipped;
+	}
+
+	/** Takes a project out of the merge queue. */
+	dequeueMerge(id: string): Promise<boolean> {
+		return this.#run(
+			`dequeue:${id}`,
+			() => unwrap(api.DELETE("/v1/workspaces/{ws}/merge-queue/{containerId}", { params: { path: { ws: this.workspaceId, containerId: id } } })),
+			() => this.#patch(id, { mergeQueue: null }),
+		);
+	}
+
+	/** Puts a project whose merge failed back at the end of the queue. */
+	retryMerge(id: string): Promise<boolean> {
+		return this.#run(`queue-retry:${id}`, () => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue/{containerId}/retry", { params: { path: { ws: this.workspaceId, containerId: id } } })), () => this.#soon(id));
+	}
+
 	/** Deletes a container. Without `force` the API refuses to lose unpushed work (`errorCode` is then `unpushed_changes`). */
 	remove(id: string, force = false): Promise<boolean> {
 		return this.#run(

@@ -476,7 +476,7 @@
 
 <Demo
 	name="SidebarContainerRow"
-	note="creating, draft, working (the agent's task list as done/total · %, the task it is on under it), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done; quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over ({rowMenu})"
+	note="creating, draft, working (the agent's task list as done/total · %, the task it is on under it), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done; quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
 	surface="deep"
 >
 	<div class="flex w-[230px] flex-col gap-[6px]">
@@ -506,6 +506,14 @@
 		<SidebarContainerRow title="Being renamed" status="draft" agentState="idle" additions={0} deletions={0} active={false} renaming renameHint="The folder and branch keep the name being-renamed" onrename={() => {}} onselect={() => {}} />
 		<div class="h-[26px]"></div>
 		<SidebarContainerRow title="Done, and the agent is at it again" status="done" agentState="running" additions={212} deletions={38} active={false} progress={{ done: 6, total: 6 }} caption="Editing done-bar.ts" onselect={() => {}} />
+		<div class="h-[26px]"></div>
+		<!-- Selected with ⌘/Ctrl- or Shift-click, and the merge queue's states. -->
+		<SidebarContainerRow title="Selected (⌘-click)" status="done" agentState="idle" additions={40} deletions={6} active={false} selected onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue · queued" status="done" agentState="idle" additions={40} deletions={6} active={false} queue={{ label: "queued #2", tone: "accent" }} onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue · merging" status="done" agentState="idle" additions={88} deletions={12} active={false} queue={{ label: "merging", tone: "accent" }} onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue · resolving" status="done" agentState="running" additions={88} deletions={12} active={false} queue={{ label: "resolving conflicts", tone: "amber" }} caption="Merging origin/main into ctr/search" onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue · waiting for CI" status="done" agentState="idle" additions={12} deletions={3} active={false} queue={{ label: "waiting for CI", tone: "accent" }} onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue · failed" status="done" agentState="idle" additions={12} deletions={3} active={false} queue={{ label: "merge failed", tone: "red" }} onselect={() => {}} />
 	</div>
 	<div class="flex flex-col gap-[6px] self-start">
 		<span class="font-mono text-[10px] text-fg-5">containerStatusInfo()</span>

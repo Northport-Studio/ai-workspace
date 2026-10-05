@@ -18,6 +18,8 @@
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { api, unwrap } from "#lib/api.ts";
 	import { baseName, operationName } from "./git-ladder.ts";
+	import QueueMergeDialog from "#lib/workspace/QueueMergeDialog.svelte";
+	import { openSettings } from "#lib/settings/tabs.ts";
 
 	let specRoot = $state<HTMLElement | null>(null);
 
@@ -70,6 +72,8 @@
 	let failure = $state.raw<{ text: string; code: string | null } | null>(null);
 	/** The merge waiting for its confirm: merging alone, or merging and then closing the project. */
 	let confirmMerge = $state<"merge" | "merge-close" | null>(null);
+	/** "Queue for merge" waits for its confirm. */
+	let confirmQueue = $state(false);
 
 	async function act(run: () => Promise<boolean>, done?: string): Promise<boolean> {
 		failure = null;
@@ -198,6 +202,18 @@
 		else if (action === "view-prs") ongit();
 		else if (action === "take-files") session.takeFiles(container.id);
 		else if (action === "close") session.closeContainer(container.id, container.slug);
+		else if (action === "queue") confirmQueue = true;
+		else if (action === "dequeue") void act(() => containers.dequeueMerge(container.id), "Removed from the merge queue");
+		else if (action === "queue-retry") void act(() => containers.retryMerge(container.id), "Back in the merge queue");
+	}
+
+	async function queue(options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }) {
+		failure = null;
+		const skipped = await containers.enqueueMerge([container.id], options);
+		confirmQueue = false;
+		if (!skipped) failure = { text: containers.error ?? "It could not be queued.", code: containers.errorCode };
+		else if (skipped.length) failure = { text: `Not queued: ${skipped[0]!.reason}`, code: null };
+		else session.toast("Queued for merge");
 	}
 
 	/** "Start a new project…": the Create spec dialog, from this project, with the blocks it linked from the workspace. */
@@ -398,6 +414,20 @@
 
 {#if finishingRepo}
 	<GitOperationDialog repo={finishingRepo.slug} operation={operationName(finishingRepo.operation)} files={finishingRepo.conflicted} busy={gitBusy} onresolve={() => void resolve(finishingRepo)} onabort={() => void abort(finishingRepo)} onclose={() => (finishing = null)} />
+{/if}
+
+{#if confirmQueue}
+	<QueueMergeDialog
+		titles={[container.title]}
+		waitForChecks={!!session.workspace?.mergeQueueWaitForChecks}
+		busy={containers.isBusy(container.id, "queue")}
+		onconfirm={(options) => void queue(options)}
+		oncancel={() => (confirmQueue = false)}
+		onsettings={() => {
+			confirmQueue = false;
+			void openSettings("general");
+		}}
+	/>
 {/if}
 
 {#if confirmMerge}
