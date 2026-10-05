@@ -67,6 +67,19 @@ describe("agent adapters", () => {
 		expect(ADAPTERS.claude.closesInputWhen!(state)).toBe(false);
 	});
 
+	test("claude: with stream-json input, stdin stays open until the follow-up turn after a background subagent; its shell is not a subagent", () => {
+		const state = newParseState();
+		const closes: boolean[] = [];
+		const events: AgentEvent[] = [];
+		for (const line of readFileSync(join(import.meta.dir, "__fixtures__", "claude-background-open.jsonl"), "utf8").split("\n")) {
+			events.push(...ADAPTERS.claude.parse(line, state));
+			if (line.includes('"type":"result"')) closes.push(ADAPTERS.claude.closesInputWhen!(state));
+		}
+		expect(closes).toEqual([false, true]);
+		expect(new Set(subagentEvents(events).map((e) => e.description))).toEqual(new Set(["Count files"]));
+		expect(subagentEvents(events).at(-1)).toMatchObject({ status: "completed", background: true });
+	});
+
 	test("claude: the prompt goes in as a stream-json user line, and a stop is a control request", () => {
 		expect(ADAPTERS.claude.argv({ credsDir: null, toolsDir: "/opt/yard" }).join(" ")).toContain("--input-format stream-json --output-format stream-json");
 		expect(JSON.parse(ADAPTERS.claude.stdin!("Hello\nthere"))).toEqual({ type: "user", message: { role: "user", content: "Hello\nthere" } });
