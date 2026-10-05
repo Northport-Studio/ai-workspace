@@ -1483,16 +1483,16 @@
 	</div>
 {/if}
 
-{#if canReference && line && drags.carried}
-	<!-- A canvas block held over this document: it will be referenced here. -->
+{#if drags.carried?.zone === zone}
+	<!-- A canvas block held over this document: what letting go would do with it here. -->
 	<div
 		use:portal
-		data-block-ghost="reference"
+		data-block-ghost="carried"
 		class="pointer-events-none fixed z-[70] flex max-w-[260px] items-center gap-[6px] rounded-[8px] border border-paper-line-3 bg-paper px-[10px] py-[6px] text-[12.5px] leading-[normal] text-ink shadow-bar"
 		style="left:{drags.carried.x + 12}px;top:{drags.carried.y + 10}px"
 	>
-		<Icon name="link" size={12} class="flex-none text-ink-4" />
-		<span class="min-w-0 truncate">Reference {drags.carried.label}</span>
+		<Icon name={drags.carried.icon} size={12} class="flex-none text-ink-4" />
+		<span class="min-w-0 truncate">{drags.carried.text}</span>
 	</div>
 {/if}
 

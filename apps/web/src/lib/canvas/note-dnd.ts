@@ -6,9 +6,11 @@
  *                   a link block for an attachment, a new note for text.
  *   between notes   Let go over another note, it moves into that note.
  *   into a note     An image, file, link or note block dragged over a note
- *                   shows a line where it would go; let go there, it becomes
- *                   part of that note (a note's whole text is merged in) and
- *                   leaves the canvas.
+ *                   while Alt (Option) is held shows a line where it would
+ *                   go; let go there, it becomes part of that note (a note's
+ *                   whole text is merged in) and leaves the canvas. Without
+ *                   the key it is only moved: a label by the pointer says
+ *                   how to put it in.
  *   into a spec     A spec points at things instead of holding them. A block
  *                   dragged over the spec beside the canvas shows the same
  *                   line; let go there, a reference to it is put in and the
@@ -29,12 +31,21 @@ import { toScreen, type Point } from "./geometry.ts";
 
 /** What `CanvasState` asks while a canvas block is dragged, so the drag can end inside a note. */
 export interface NoteDropHook {
-	/** The dragged blocks are held at `pointer` (canvas px). True while letting go would put them into a note. */
-	aim(ids: ReadonlySet<string>, pointer: Point): boolean;
+	/**
+	 * The dragged blocks are held at `pointer` (canvas px). True while letting go would put them into a note
+	 * (only with `into`, the Alt key, held) or reference them in a spec (with or without it).
+	 */
+	aim(ids: ReadonlySet<string>, pointer: Point, into: boolean): boolean;
 	/** The drag ended. True when the blocks went into a note (and are gone from the canvas) or were referenced in a spec (and are back where they were): either way they are not moved. */
 	drop(ids: string[]): boolean;
 	cancel(): void;
 }
+
+/** Alt as the person's keyboard names it. */
+const ALT = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌥" : "Alt";
+/** A note's title in a toast or a label: its first line can be a whole paragraph. */
+const TITLE_MAX = 40;
+export const clip = (title: string): string => (title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX - 1).trimEnd()}…` : title);
 
 const shortUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -173,11 +184,17 @@ function create(canvas: CanvasState): BlockDnd {
 
 	const dnd = new BlockDnd({ transfer, outside });
 
+	const noteOf = (fragment: BlockSource["fragment"]): Block | undefined => canvas.blocks.find((block) => block.type === "note" && canvas.noteFragment(block.id) === fragment);
+	const noteTitle = (fragment: BlockSource["fragment"]): string => {
+		const note = noteOf(fragment);
+		return note ? canvas.titleOf(note) : "";
+	};
+
 	/** The note (or spec) the dragged canvas block would go into, and where. */
 	let aimed: BlockTarget | null = null;
 
 	const hook: NoteDropHook = {
-		aim(ids, pointer) {
+		aim(ids, pointer, into) {
 			aimed = null;
 			dnd.carried = null;
 			const id = ids.size === 1 ? [...ids][0]! : null;
@@ -198,9 +215,21 @@ function create(canvas: CanvasState): BlockDnd {
 				dnd.clear();
 				return false;
 			}
+			if (target.zone.references) {
+				aimed = target;
+				// Over the spec the block is out of sight (the canvas ends where the spec begins): its name is shown instead.
+				if (point && block) dnd.carried = { ...point, zone: target.zone, icon: "link", text: `Reference ${canvas.titleOf(block)}` };
+				return true;
+			}
+			// Into a note only on purpose: a block merely moved across a note would otherwise vanish into it.
+			const name = noteTitle(target.zone.fragment);
+			const quoted = name ? `“${clip(name)}”` : "the note";
+			if (point) dnd.carried = { ...point, zone: target.zone, icon: "note", text: into ? `Put into ${quoted}` : `Hold ${ALT} to put it into ${quoted}` };
+			if (!into) {
+				dnd.clear();
+				return false;
+			}
 			aimed = target;
-			// Over the spec the block is out of sight (the canvas ends where the spec begins): its name is shown instead.
-			if (target.zone.references && point && block) dnd.carried = { ...point, label: canvas.titleOf(block) };
 			return true;
 		},
 		drop(ids) {
@@ -234,10 +263,10 @@ function create(canvas: CanvasState): BlockDnd {
 				done = true;
 			}, "move into note");
 			if (!done) return false;
-			const into = canvas.blocks.find((block) => block.type === "note" && canvas.noteFragment(block.id) === fragment);
+			const into = noteOf(fragment);
 			canvas.select(into ? [into.id] : []);
-			// A block that was only meant to be moved past a note would otherwise vanish without a word.
-			canvas.host.toast(`Moved into ${into ? `"${canvas.titleOf(into)}"` : "the note"}. Undo brings it back.`);
+			// Said even though it was asked for: the block is gone from where it was.
+			canvas.host.toast(`Moved into ${into ? `"${clip(canvas.titleOf(into))}"` : "the note"}. Undo brings it back.`);
 			return true;
 		},
 		cancel() {
