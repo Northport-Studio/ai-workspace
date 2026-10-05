@@ -88,6 +88,8 @@ export class Link implements ApiChannel {
 	runnerId: string | null = null;
 	/** Connected, but held by the API until an admin approves this machine. */
 	pendingApproval = false;
+	/** The API knows this token, but another process of the same runner holds the link (see `LinkCloseCode.duplicate`). */
+	duplicate = false;
 	/** From `welcome`: the keys browsers' direct tickets are signed with, and the web app's origins. */
 	directKeys: { kid: string; publicKey: string }[] = [];
 	webOrigins: string[] = [];
@@ -143,6 +145,11 @@ export class Link implements ApiChannel {
 	}
 
 	private fatal: string | null = null;
+
+	/** Why the API refused this runner for good (token, device, protocol), or null. */
+	get refusal(): string | null {
+		return this.fatal;
+	}
 	/** Requests that came before the welcome on this connection. */
 	private early: [string, string, unknown][] = [];
 
@@ -181,6 +188,7 @@ export class Link implements ApiChannel {
 				return;
 			}
 			if (code === LinkCloseCode.duplicate) {
+				this.duplicate = true;
 				// Another process with this token holds the link and answers: wait for it to go, never push it off.
 				log.error("link_duplicate", { reason, retryInMs: DUPLICATE_RETRY_MS, note: "another runner uses this token; stop one of them (yard runner status shows this machine's)" });
 				this.reconnectTimer = setTimeout(() => this.connect(), DUPLICATE_RETRY_MS);

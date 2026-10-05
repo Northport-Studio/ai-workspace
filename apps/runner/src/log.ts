@@ -17,7 +17,14 @@ export function scrub(text: string): string {
 
 type Fields = Record<string, unknown>;
 
+let muted = false;
+/** Silences the log for a while: the setup's token check prints its own outcome, not the link's reconnect lines. */
+export function muteLog(on: boolean): void {
+	muted = on;
+}
+
 function write(level: "info" | "warn" | "error", tag: string, fields: Fields): void {
+	if (muted) return;
 	const line = scrub(JSON.stringify({ t: new Date().toISOString(), level, tag, ...fields }));
 	if (level === "error") console.error(line);
 	else console.log(line);
