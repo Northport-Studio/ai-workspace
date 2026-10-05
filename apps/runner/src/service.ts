@@ -153,7 +153,8 @@ export function installedServices(t: ServiceTarget = currentTarget()): Installed
 		const slug = suffix.slice(1);
 		out.push({ file, instance: { dataDir: dirOf, unit: slug ? `${UNIT}-${slug}` : UNIT, label: slug ? `${serviceLabel}.${slug}` : serviceLabel, isDefault: !slug } });
 	}
-	return out;
+	// The default runner first, then the others by name.
+	return out.sort((a, b) => Number(b.instance.isDefault) - Number(a.instance.isDefault) || a.instance.unit.localeCompare(b.instance.unit));
 }
 
 /** The service of a data directory: the installed one when there is one, else the names a new one gets. */

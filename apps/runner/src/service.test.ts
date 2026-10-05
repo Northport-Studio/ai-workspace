@@ -7,6 +7,8 @@ import {
 	controlCommands,
 	controlService,
 	EXIT_CONFIG,
+	installedServices,
+	installService,
 	launchdPlist,
 	logsCommand,
 	parseLaunchctlPrint,
@@ -14,6 +16,7 @@ import {
 	recentLogs,
 	type ServiceTarget,
 	serviceFile,
+	serviceInstance,
 	serviceState,
 	statusCommand,
 	systemdUnit,
@@ -151,5 +154,63 @@ describe("what gets installed", () => {
 		expect(unit).toContain("After=network-online.target docker.service");
 		expect(unit).toContain("WantedBy=multi-user.target");
 		expect(systemdUnit(env, linuxUser())).toContain("WantedBy=default.target");
+	});
+});
+
+describe("several runners on one machine: one service per data directory", () => {
+	test("the default data directory keeps the names every install had, so updating one needs no migration", () => {
+		expect(serviceInstance("/var/lib/yard", linuxRoot)).toEqual({ dataDir: "/var/lib/yard", unit: "yard-runner", label: "app.useyard.runner", isDefault: true });
+		expect(serviceInstance("/Users/alex/.yard", macUser())).toMatchObject({ unit: "yard-runner", label: "app.useyard.runner", isDefault: true });
+		expect(serviceFile(linuxRoot, serviceInstance("/var/lib/yard", linuxRoot))).toBe("/etc/systemd/system/yard-runner.service");
+	});
+
+	test("any other directory gets a unit and a label of its own, from its folder name", () => {
+		const second = serviceInstance("/var/lib/yard/runner-2", linuxRoot);
+		expect(second).toEqual({ dataDir: "/var/lib/yard/runner-2", unit: "yard-runner-runner-2", label: "app.useyard.runner.runner-2", isDefault: false });
+		expect(serviceFile(linuxRoot, second)).toBe("/etc/systemd/system/yard-runner-runner-2.service");
+		expect(serviceFile(macRoot, serviceInstance("/srv/Yard A", macRoot))).toBe("/Library/LaunchDaemons/app.useyard.runner.yard-a.plist");
+		expect(statusCommand(linuxRoot, second).slice(0, 3)).toEqual(["systemctl", "show", "yard-runner-runner-2"]);
+		expect(controlCommands("restart", true, linuxRoot, second)).toEqual([["systemctl", "restart", "yard-runner-runner-2"]]);
+		expect(controlCommands("restart", true, macRoot, serviceInstance("/srv/b", macRoot))).toEqual([["launchctl", "kickstart", "-k", "system/app.useyard.runner.b"]]);
+		expect(logsCommand("/var/lib/yard/runner-2", linuxRoot, { lines: 5 })).toEqual(["journalctl", "-u", "yard-runner-runner-2", "-n", "5", "--no-pager", "-o", "cat"]);
+	});
+
+	test("two directories with the same folder name get a short hash of the path", async () => {
+		const h = home();
+		const t = linuxUser(h);
+		const env = { mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/usr/local/bin/yard", "runner"], extra: {} };
+		await installService({ ...env, dataDir: join(h, "a", "yard") }, fakeExec(() => ({})), t);
+		const other = serviceInstance(join(h, "b", "yard"), t, installedServices(t));
+		expect(other.unit).toMatch(/^yard-runner-yard-[0-9a-f]{6}$/);
+		// The one installed is found again by its data directory.
+		expect(serviceInstance(join(h, "a", "yard"), t, installedServices(t)).unit).toBe("yard-runner-yard");
+	});
+
+	test("each unit and plist carries its own data directory and name; the machine's runners are found from them", async () => {
+		const h = home();
+		const t = linuxUser(h);
+		const env = { mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/usr/local/bin/yard", "runner"], extra: {} };
+		const exec = fakeExec(() => ({}));
+		await installService({ ...env, dataDir: join(h, ".yard") }, exec, t);
+		const a = join(h, "yard-a");
+		await installService({ ...env, dataDir: a }, exec, t);
+		expect(exec.ran.filter((a) => a[2] === "enable")).toEqual([
+			["systemctl", "--user", "enable", "yard-runner"],
+			["systemctl", "--user", "enable", "yard-runner-yard-a"],
+		]);
+		const unit = readFileSync(join(h, ".config/systemd/user/yard-runner-yard-a.service"), "utf8");
+		expect(unit).toContain(`Environment=RUNNER_DATA_DIR=${a}`);
+		expect(unit).toContain("Environment=YARD_SERVICE_NAME=yard-runner-yard-a");
+		expect(unit).toContain(`Description=Yard runner (${a})`);
+		expect(installedServices(t).map((s) => [s.instance.unit, s.instance.dataDir])).toEqual([
+			["yard-runner", join(h, ".yard")],
+			["yard-runner-yard-a", a],
+		]);
+
+		const mac = macUser(home());
+		const plist = launchdPlist({ ...env, dataDir: a }, mac);
+		expect(plist).toContain("<key>Label</key>\n\t<string>app.useyard.runner.yard-a</string>");
+		await installService({ ...env, dataDir: a }, fakeExec(() => ({})), mac);
+		expect(installedServices(mac).map((s) => s.instance.label)).toEqual(["app.useyard.runner.yard-a"]);
 	});
 });
