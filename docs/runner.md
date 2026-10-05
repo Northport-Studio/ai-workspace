@@ -92,28 +92,78 @@ to be on the machine.
 
    The script downloads the newest build from the API, checks its SHA-256,
    puts `yard` in `~/.yard/bin` (`/usr/local/bin` as root) and runs
-   `yard runner up`. That asks once how workspaces should run:
+   `yard runner up`. Before that it says two lines, and two more only when
+   they apply:
 
    ```
-   How should this runner run workspaces?
-     1) Docker (recommended): every workspace in its own container, isolated from this machine
-     2) Directly on this machine (discouraged): no containers
+   Downloading yard 0.12.2 for linux-x64…
+   Installed ~/.yard/bin/yard
+   Add ~/.yard/bin to PATH in ~/.bashrc? (Enter for yes, n for no):
+   ! Another yard (0.12.1) at /usr/local/bin/yard comes first on PATH. Remove it: rm /usr/local/bin/yard
    ```
 
-   Docker is the default (press Enter, or pass `--mode docker`). The setup
-   runs as numbered steps (data directory, token, mode, Docker, box image,
-   service, online), each marked done or failed. The token is checked with
-   a handshake and saved first, before anything that can fail, so a refused
-   token fails in seconds and a failed install is carried on with a plain
-   `yard runner up`. When Docker is missing on Linux it offers, as root, to
-   install Docker Engine with `get.docker.com` (`--install-docker` without
-   asking, `--no-install-docker` never); a non-root account gets the `sudo`
-   and `usermod` commands. It then builds the box image, installs the
-   service, starts it and follows its log until the runner reports a
-   connection in `runner.status.json` (or fails, or 90 s pass: `--wait`).
-   Only then does it print `Setup complete.`; otherwise it names the cause
-   (exit 78: token refused or not enrolled), shows the last 30 log lines and
-   the fix, and exits non-zero. `install.sh` exits with that code.
+   The PATH question appears only when the folder is not on `PATH` and
+   there is a terminal; Enter adds the line once (never twice), `--yes`
+   adds it without asking, and without either the script prints the line
+   to add instead. The warning names another `yard` that the shell would
+   find first (`yard version --json`), say an older root install. The
+   setup it hands over to (with `YARD_INSTALLER=1`) does not repeat either.
+
+   `yard runner up` prints one header line, then numbered steps (data
+   directory, token, mode, Docker, box image, service, online), each marked
+   done or failed:
+
+   ```
+   Setting up a Yard runner · yard 0.12.2 (~/.yard/bin/yard) · runner-nps@debian-server-hel-1
+     1. Data directory ✓ ~/.yard
+   Run as a background service, started at boot? (Enter for yes, n for no):
+   Mode  1) Docker, recommended: a container per workspace   2) Direct, no containers  (Enter for 1):
+     2. Token          ✓ checked and saved (runner rnr_…)
+     3. Mode           ✓ docker: one container per workspace
+     4. Docker         ✓ docker 29.8.2
+     5. Box image      ✓ yard-box:latest present
+     6. Service        ✓ yard-runner installed, enabled at boot, started
+     7. Online         … waiting for the runner to connect
+     7. Online         ✓ connected to https://api.example.com as rnr_…
+   Setup complete. This runner shows as online under Yard → Runners.
+   ```
+
+   Every question says what Enter does. The data directory is taken
+   without asking (`--data-dir` picks another) unless the default cannot be
+   used. The token is checked with a handshake and saved first, before
+   anything that can fail, so a refused token fails in seconds and a failed
+   install is carried on with a plain `yard runner up`.
+
+   Before the token is asked for, a short pre-flight warns about what would
+   fail later: a working directory the account cannot enter (a plain `su
+   <user>` from `/root`: the setup moves to the home directory), an account
+   that is in the `docker` group in `/etc/group` while this shell started
+   before that, and a Linux user service with no systemd user session (see
+   [Running as a dedicated account](#running-as-a-dedicated-account)).
+
+   **Docker.** The step says what actually failed, with one headline, the
+   commands for whoever runs them, and one `Next:` line:
+
+   | What `docker version` said | What the setup says |
+   | --- | --- |
+   | no `docker` on PATH | Not installed. As root on Linux it offers to install Docker Engine with `get.docker.com` (`--install-docker` without asking, `--no-install-docker` never); otherwise the commands, "as root" or with `sudo` when sudo works for the account |
+   | the program could not be started (spawn `EACCES`) | `could not start docker at <path>`, with its permissions to check and, when the shell sits in a directory the account cannot enter, `cd ~` or `su - <user>` |
+   | "Cannot connect to the Docker daemon" | The daemon is not running: as root it offers `systemctl enable --now docker` |
+   | socket permission denied | `usermod -aG docker <user>` (the real name), as root or with sudo, then a new login |
+   | socket refused, but the account is in the docker group | This shell started before the group was given: `su - <user>`, a new SSH session, or `newgrp docker` |
+   | anything else | docker's own words, with no guessed fix |
+
+   Host commands run the program by its absolute path from a directory the
+   account can enter, so a shell's working directory never breaks them.
+
+   It then builds the box image, installs the service, starts it and waits
+   until the runner reports a connection in `runner.status.json` (or fails,
+   or 90 s pass: `--wait`). Only then does it print `Setup complete.`. The
+   runner's log lines are shown only when it does not come online (or with
+   `--verbose`), without systemd's own unit messages. A failed run names the
+   cause (exit 78: token refused or not enrolled) and ends with exactly one
+   `Next: <what to do>` line, and exits non-zero. `install.sh` exits with
+   that code.
 
 3. The runner turns **online** in Yard.
 
@@ -231,6 +281,47 @@ workspace (`host` mode) and installs a system-wide systemd unit. As an
 ordinary user it behaves like the desktop install. The older checkout-based
 installer (`deploy/install-runner.sh`) and the container install below still
 work.
+
+### Running as a dedicated account
+
+A runner can run as an account of its own instead of root (one per
+organization, say). Its workspaces then run under that account's user
+unit, in Docker containers. As root, once:
+
+```sh
+useradd -m runner-nps                 # the account
+usermod -aG docker runner-nps         # it may use Docker
+loginctl enable-linger runner-nps     # its user manager runs from boot, with no login
+```
+
+Then log in as that account properly, over SSH, with `machinectl shell
+runner-nps@` (package `systemd-container`), or with `su - runner-nps` (with
+the dash), and run the installer there:
+
+```sh
+id                                    # must list docker
+docker version                        # must show a Server version
+curl -fsSL https://api.example.com/install.sh | sh -s -- --token <token>
+```
+
+A plain `su runner-nps` (no dash) keeps root's working directory, which the
+account cannot enter, and the old `PATH`. A shell from `su` (with or without
+the dash) starts no systemd user session: no `XDG_RUNTIME_DIR` and no user
+bus. The Service step handles that by itself where it can. It turns linger
+on first (skipped when it is on already, and without a polkit prompt), and
+when `XDG_RUNTIME_DIR` is unset but `/run/user/<uid>/bus` exists it points
+`systemctl --user` there. When there is still no user manager (linger is
+off and the account may not turn it on), the setup says so before asking
+for the token, and the step fails with what root runs:
+
+```
+  6. Service        ✗ no systemd user session for runner-nps (this shell came from su)
+       As root:  loginctl enable-linger runner-nps
+       Then:     yard runner up   (or log in over SSH / machinectl shell runner-nps@)
+Next: run "loginctl enable-linger runner-nps" as root, then "yard runner up"
+```
+
+`--verbose` adds what systemd said.
 
 ### Install with Docker Compose (Coolify, Portainer, a server)
 

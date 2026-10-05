@@ -36,19 +36,26 @@ The script downloads the newest build for your system (Intel or ARM),
 checks its SHA-256 checksum and puts `yard` in `~/.yard/bin`, or in
 `/usr/local/bin` when you run it as root. It needs `curl` and `tar`.
 
-The script does not change your `PATH`. When the folder it installed to is
-not on it, the script ends by printing the command that adds it, for the
-shell you use:
+When the folder it installed to is not on your `PATH`, the script asks
+whether to add it to your shell's profile, for example `Add ~/.yard/bin to
+PATH in ~/.bashrc? (Enter for yes, n for no)`. Enter adds the line once (it
+is never added twice); `--yes` adds it without asking. Without a terminal
+to ask on and without `--yes` it changes nothing and prints the line
+instead:
 
-| Shell | What it prints |
-| --- | --- |
-| bash | `export PATH="<folder>:$PATH"`, to put in `~/.bashrc` (`~/.bash_profile` on macOS) |
-| zsh | The same line, to put in `~/.zshrc` |
-| fish | `fish_add_path "<folder>"` |
-| Any other | The `export` line, to put in your shell's profile |
+| Shell | The profile | The line |
+| --- | --- | --- |
+| bash | `~/.bashrc` (`~/.bash_profile` on macOS) | `export PATH="<folder>:$PATH"` |
+| zsh | `~/.zshrc` | The same line |
+| fish | (printed only) | `fish_add_path "<folder>"` |
+| Any other | `~/.profile` | The `export` line |
 
-Run the line in the terminal you are in to use `yard` there straight away.
-For the default folder it is:
+When another `yard` comes first on your `PATH` (an older install in
+`/usr/local/bin` from a root install, say), the script says so once, with
+its version and the `rm` that removes it.
+
+A new profile line reaches new terminals. Run it in the terminal you are in
+to use `yard` there straight away. For the default folder it is:
 
 ```sh
 export PATH="$HOME/.yard/bin:$PATH"
@@ -195,8 +202,8 @@ restarts every runner on it; see [Connect a runner](runner.md#updating).
 ## yard: command not found
 
 Your shell looks for commands in the folders listed in `PATH`. The install
-script puts `yard` in `~/.yard/bin` and does not change `PATH`, so a new
-terminal may not find it. Run it once by its full path:
+script puts `yard` in `~/.yard/bin` and changes `PATH` only when you say
+yes, so a new terminal may not find it. Run it once by its full path:
 
 ```sh
 ~/.yard/bin/yard version
@@ -206,8 +213,10 @@ It prints the version and then the line that adds its folder to `PATH` for
 your shell, with the file to put it in: `~/.bashrc` for bash
 (`~/.bash_profile` on macOS), `~/.zshrc` for zsh, `fish_add_path` for fish,
 and for PowerShell on Windows the command that adds it to your user `Path`.
-`yard update` and `yard runner up` end with the same line. Nothing is
-printed once the folder is on `PATH`.
+`yard update` and `yard runner up` print the same line (the setup started
+by the install script leaves it to the script). Nothing is printed once the
+folder is on `PATH`. `yard runner up` also names another `yard` that comes
+first on `PATH`, and its header line shows which `yard` runs.
 
 In a Yard project's terminal `yard`, `yard-canvas`, `yard-shot` and
 `yard-display` are always found: they are part of the box. If one is

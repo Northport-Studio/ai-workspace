@@ -28,7 +28,7 @@ export function registerSteps(platform: Platform, result: CreatedRunner): Regist
 			{
 				id: "docker",
 				title: "Docker",
-				body: "Needs Docker. On Linux the installer offers to install it; on macOS install and start Docker Desktop first.",
+				body: "Needs Docker. On Linux the installer offers to install it when it runs as root; on macOS install and start Docker Desktop first. Run the installer as the account that will run the runner, in a real login (SSH or su - <user>). That account must be able to run docker version.",
 				note: "A runner in direct mode (no containers) does not need it.",
 				link: { href: DOCKER_DOCS, label: "Get Docker" },
 			},
@@ -36,7 +36,7 @@ export function registerSteps(platform: Platform, result: CreatedRunner): Regist
 				id: "install",
 				title: "Run the installer",
 				code: { text: result.installCommand, kind: "command", copyLabel: "Copy command", copied: "Command copied" },
-				body: "Paste it into a terminal on the machine. It asks how to run workspaces (Docker or directly on the machine) and where to keep its data, then installs the service and waits until the runner is online.",
+				body: "Paste it into a terminal on the machine. It asks how to run workspaces (Docker or directly on the machine), installs the service and waits until the runner is online. Every question says what Enter does.",
 				note: "A machine that already has a runner gets this one next to it, in its own data directory.",
 			},
 			wait,

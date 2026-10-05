@@ -1,14 +1,15 @@
 #!/usr/bin/env bun
-import { chmodSync, closeSync, existsSync, openSync, readdirSync, readSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants, existsSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
+import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
 import { ensureBoxImage, looksRemote } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, type RunnerConfig, validateDataDir } from "./config.ts";
 import { configView, envWinsNotice, formatConfigView, isConfigKey, CONFIG_KEYS, setToken, type TokenCheck } from "./config-command.ts";
-import { dockerPlan, dockerProblem, yes } from "./docker-install.ts";
-import { detailLine, failureCause, resumeSkips, stepLine } from "./setup-steps.ts";
-import { hostExec } from "./exec.ts";
+import { type DockerGroup, dockerGroup, dockerPlan, dockerProblem, yes } from "./docker-install.ts";
+import { detailLine, failureCause, headerLine, type SetupStep, nextLine, noUserSessionLines, preflight, prompt, resumeSkips, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
+import { hostCwd, hostExec, resolveProgram, spawnError, unrunnableOnPath } from "./exec.ts";
 import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, heldByOtherRunner, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
@@ -24,12 +25,14 @@ import { Runner } from "./runner.ts";
 import {
 	controlService,
 	currentTarget,
+	ensureUserSession,
 	EXIT_CONFIG,
 	findInstance,
 	installedServices,
 	installService,
 	logFile,
 	logsCommand,
+	NoUserSessionError,
 	recentLogs,
 	restartAllServices,
 	type ServiceAction,
@@ -42,17 +45,19 @@ import {
 	serviceName,
 	serviceState,
 	uninstallService,
+	userBusEnv,
 } from "./service.ts";
-import { type AvailableUpdate, checkForUpdate, installUpdate, pathNotice, updateNotice } from "./update.ts";
+import { type AvailableUpdate, checkForUpdate, installUpdate, pathNotice, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
 import { RUNNER_VERSION } from "./version.ts";
 
 const USAGE = `yard ${RUNNER_VERSION}
 
 Usage:
   yard runner up [--token <token>] [--api <url>] [--mode docker|direct] [--service | --no-service]
-                 [--install-docker | --no-install-docker] [--wait <seconds>] [--yes]
+                 [--install-docker | --no-install-docker] [--wait <seconds>] [--yes] [--verbose]
                                                   Set up this machine step by step, enrol, and start the runner.
                                                   Asks for what is missing; run it again to carry on after a failure.
+                                                  --verbose also shows the runner's log and what host commands said.
   yard runner setup [--rebuild]                   Check Docker (offers to install it on Linux) and build or pull the box image
   yard runner enroll --token <token> [--api <url>]
                                                   Register this machine with an API
@@ -121,6 +126,10 @@ const selfArgv = () => [...(compiled ? [process.execPath] : [process.execPath, i
 
 const say = (line: string) => console.log(line);
 const fail = (line: string) => console.error(line);
+/** `--verbose`: also what host commands said when the setup has its own words for it. */
+const verbose = () => has("verbose");
+/** Started by the install script, which has said where yard is and what else is on PATH already. */
+const fromInstaller = () => process.env.YARD_INSTALLER === "1";
 
 /** `--data-dir` named the data directory (main() moves it into RUNNER_DATA_DIR). */
 let dataDirGiven = false;
@@ -143,11 +152,17 @@ function hasTerminal(): boolean {
 /** Runs a command with its output shown, indented, as it comes (installing Docker, starting it). */
 async function streamCommand(argv: string[], onLine: (line: string) => void): Promise<number> {
 	let proc: ReturnType<typeof Bun.spawn>;
-	try {
-		proc = Bun.spawn(argv, { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-	} catch (err) {
-		onLine(err instanceof Error ? err.message : String(err));
+	const path = resolveProgram(argv[0] ?? "");
+	if (!path) {
+		onLine(`${argv[0]} not found in $PATH`);
 		return 127;
+	}
+	const cwd = hostCwd();
+	try {
+		proc = Bun.spawn([path, ...argv.slice(1)], { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+	} catch (err) {
+		onLine(spawnError(err, path, cwd));
+		return 126;
 	}
 	const pump = async (stream: ReadableStream<Uint8Array>) => {
 		const decoder = new TextDecoder();
@@ -307,27 +322,23 @@ async function chooseMode(config: RunnerConfig): Promise<boolean> {
 	if (flagged) {
 		const parsed = RunnerMode.safeParse(flagged);
 		if (!parsed.success) {
-			fail(`unknown mode "${flagged}". Use --mode docker or --mode direct.`);
+			failStep("Mode", `unknown mode "${flagged}"`, [], `${upCommand} --mode docker   (or --mode direct)`);
 			return false;
 		}
 		mode = parsed.data;
 	} else if (saved) {
 		mode = saved;
 	} else {
-		say("How should this runner run workspaces?");
-		say("  1) Docker (recommended): every workspace in its own container, isolated from this machine");
-		say("  2) Directly on this machine (discouraged): no containers");
-		const answer = ask("Choose 1 or 2 [1]: ");
+		const answer = ask(prompt("Mode  1) Docker, recommended: a container per workspace   2) Direct, no containers", "Enter for 1"));
 		mode = answer === "2" || answer?.toLowerCase() === "direct" ? "direct" : "docker";
-		if (answer === null) say("No terminal to ask on: using Docker. Pass --mode to choose.");
 	}
 	if (mode === "direct" && saved !== "direct") {
 		const posixUsers = loadConfig({ ...process.env, RUNNER_MODE: "direct" }).posixMode === "host";
 		say(DIRECT_WARNING(posixUsers));
 		if (!has("yes")) {
-			const answer = ask('Type "direct" to continue without containers, or anything else to use Docker: ');
+			const answer = ask(prompt('Type "direct" to run without containers', "Enter for Docker"));
 			if (answer === null) {
-				fail("direct mode needs confirmation: run this in a terminal, or pass --yes.");
+				failStep("Mode", "direct mode needs confirmation", ["There is no terminal to ask on."], `${upCommand} --mode direct --yes`);
 				return false;
 			}
 			if (answer.toLowerCase() !== "direct") mode = "docker";
@@ -343,7 +354,7 @@ async function setupDirect(config: RunnerConfig): Promise<boolean> {
 	const missing: string[] = [];
 	for (const tool of ["git", "python3", "bash", "tar"]) if (!(await present(tool))) missing.push(tool);
 	if (missing.length) {
-		fail(stepLine("Box image", "failed", `direct mode needs these on this machine: ${missing.join(", ")}`));
+		failStep("Box image", `direct mode needs these on this machine: ${missing.join(", ")}`, [], `install ${missing.join(", ")}, then run "${upCommand}"`);
 		return false;
 	}
 	const agents: string[] = [];
@@ -359,28 +370,108 @@ async function setupDirect(config: RunnerConfig): Promise<boolean> {
 
 const dockerVersion = () => hostExec(["docker", "version", "--format", "{{.Server.Version}}"], { timeoutMs: 15_000 });
 
+/** A failed step: its line, what to do under it, and the one `Next:` line every failed run ends with. */
+function failStep(step: SetupStep, headline: string, details: string[], next: string): void {
+	fail(stepLine(step, "failed", headline));
+	for (const line of details) fail(detailLine(line));
+	fail(nextLine(next));
+}
+
+/** The account the runner runs as, by name: `$USER`, which a shell from `su` may not have, else the password database's. */
+function accountName(): string {
+	if (process.env.USER) return process.env.USER;
+	try {
+		return userInfo().username;
+	} catch {
+		return "this account";
+	}
+}
+
+/** This account may enter `dir`. */
+function enterable(dir: string): boolean {
+	try {
+		accessSync(dir, constants.R_OK | constants.X_OK);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** The `docker` group of /etc/group for this account, against the groups this process has. Null off Linux or without one. */
+function accountDockerGroup(): DockerGroup | null {
+	if (process.platform !== "linux") return null;
+	try {
+		return dockerGroup(readFileSync("/etc/group", "utf8"), accountName(), process.getgroups?.() ?? []);
+	} catch {
+		return null;
+	}
+}
+
+/** Whether `sudo` works for this account: without a password now, or it is in the sudo/wheel group. */
+async function canSudo(): Promise<boolean> {
+	if (isRoot() || !resolveProgram("sudo")) return false;
+	if ((await hostExec(["sudo", "-n", "true"], { timeoutMs: 5_000 })).code === 0) return true;
+	const groups = await hostExec(["id", "-Gn"], { timeoutMs: 5_000 });
+	return /(^|\s)(sudo|wheel|admin)(\s|$)/.test(groups.stdout);
+}
+
+/** What runs the setup again: `yard runner up`, with `--data-dir` for a runner outside the default data directory. */
+let upCommand = "yard runner up";
+
+/** The working directory the setup started in, when this account could not enter it (the setup then moved out of it). */
+let startCwd: string | null = null;
+
+/** Out of a working directory this account cannot enter (`su <user>` from `/root`), into the home directory. */
+function leaveUnenterableCwd(): void {
+	let cwd: string | null = null;
+	try {
+		cwd = process.cwd();
+	} catch {
+		// Removed under us.
+	}
+	if (cwd && enterable(cwd)) return;
+	startCwd = cwd ?? "(removed)";
+	try {
+		process.chdir(hostCwd());
+	} catch {
+		// hostCwd() passes the directory to every host command anyway.
+	}
+}
+
 /**
  * Docker is there and running, or made so: on Linux as root it offers to install Docker Engine (get.docker.com) or to
  * start a stopped daemon; `--install-docker` does it without asking, `--no-install-docker` never offers. Everywhere
- * else it says what to run.
+ * else it says what to run, and who runs it.
  */
 async function checkDocker(): Promise<boolean> {
 	let res = await dockerVersion();
-	let problem = dockerProblem(res);
+	let problem = dockerProblem(res, accountDockerGroup());
 	let did: string | null = null;
 	if (problem !== "ok") {
 		const flag = has("install-docker") ? "install" : has("no-install-docker") ? "never" : undefined;
-		const plan = dockerPlan({ problem, platform: process.platform, root: isRoot(), tty: hasTerminal(), flag });
+		const error = res.stderr.trim().split("\n")[0] || undefined;
+		const cwd = startCwd ?? hostCwd();
+		const plan = dockerPlan({
+			problem,
+			platform: process.platform,
+			root: isRoot(),
+			tty: hasTerminal(),
+			flag,
+			user: accountName(),
+			sudo: problem === "no-permission" || problem === "cli-missing" || problem === "daemon-down" ? await canSudo() : false,
+			dockerPath: resolveProgram("docker") ?? unrunnableOnPath("docker"),
+			cwd,
+			cwdEnterable: enterable(cwd),
+			error,
+			upCommand,
+		});
 		if (plan.action === "fail") {
-			fail(stepLine("Docker", "failed", "Docker is not available"));
-			for (const line of plan.lines) fail(line);
-			if (res.stderr.trim()) fail(`  (${res.stderr.trim().split("\n")[0]})`);
+			const shown = problem === "unknown" || problem === "cannot-exec" || !verbose() || !error ? plan.lines : [...plan.lines, `(docker said: ${error})`];
+			failStep("Docker", plan.headline, shown, plan.next);
 			return false;
 		}
 		if (plan.action === "ask" && !yes(ask(plan.question))) {
-			fail(stepLine("Docker", "failed", `not changed. To ${plan.what} yourself, run:`));
-			for (const argv of plan.commands) fail(`  ${argv[0] === "sh" ? argv[2] : argv.join(" ")}`);
-			fail("Then run: yard runner up");
+			failStep("Docker", `not changed. To ${plan.what} yourself, run:`, plan.commands.map((argv) => `  ${argv[0] === "sh" ? argv[2] : argv.join(" ")}`), `run those, then "${upCommand}"`);
 			return false;
 		}
 		for (const argv of plan.commands) {
@@ -388,18 +479,16 @@ async function checkDocker(): Promise<boolean> {
 			say(detailLine(`$ ${shown}`));
 			const code = await streamCommand(argv, (line) => say(detailLine(`  ${line}`)));
 			if (code !== 0) {
-				fail(stepLine("Docker", "failed", `${shown} exited with code ${code}`));
-				fail("Install Docker Engine by hand (https://docs.docker.com/engine/install/), then run: yard runner up");
+				failStep("Docker", `${shown} exited with code ${code}`, ["Install Docker Engine by hand: https://docs.docker.com/engine/install/"], `install Docker Engine, then run "${upCommand}"`);
 				return false;
 			}
 		}
 		did = problem === "cli-missing" ? "installed just now" : "started just now";
 		res = await dockerVersion();
-		problem = dockerProblem(res);
+		problem = dockerProblem(res, accountDockerGroup());
 		if (problem !== "ok") {
-			fail(stepLine("Docker", "failed", `still not running after trying to ${plan.what}`));
-			if (res.stderr.trim()) fail(`  (${res.stderr.trim().split("\n")[0]})`);
-			fail("Look at: systemctl status docker, then run: yard runner up");
+			const error = res.stderr.trim().split("\n")[0];
+			failStep("Docker", `still not running after trying to ${plan.what}`, error ? [`(${error})`] : [], `look at "systemctl status docker", then run "${upCommand}"`);
 			return false;
 		}
 	}
@@ -425,7 +514,7 @@ async function setup(config: RunnerConfig, force: boolean): Promise<boolean> {
 		}
 		return true;
 	} catch (err) {
-		fail(stepLine("Box image", "failed", err instanceof Error ? err.message : String(err)));
+		failStep("Box image", err instanceof Error ? err.message : String(err), [], `fix that, then run "${upCommand}" (yard runner setup --rebuild builds the image again)`);
 		return false;
 	}
 }
@@ -672,6 +761,16 @@ function sayPathNotice(): void {
 	if (notice) fail(`\n${notice}`);
 }
 
+/** The path and version of another `yard` that the shell finds before this one, or null. */
+async function shadowedBy(): Promise<{ path: string; version: string | null } | null> {
+	if (!compiled) return null;
+	const path = shadowingYard(process.execPath);
+	if (!path) return null;
+	const res = await hostExec([path, "version"], { timeoutMs: 5_000 });
+	const version = res.code === 0 ? (res.stdout.trim().split("\n")[0] ?? "").replace(/^yard\s+/, "") || null : null;
+	return { path, version };
+}
+
 /** `yard update`: swap the executable for the newest build and restart the service. `--force` installs the newest build again. */
 async function update(config: RunnerConfig): Promise<number> {
 	// Builds are public: a machine that was never enrolled asks the hosted Yard.
@@ -732,8 +831,11 @@ function manageLines(config: RunnerConfig): string[] {
 async function service(config: RunnerConfig, options: { guided?: boolean } = {}): Promise<number> {
 	const d = dataDirFlag(config.dataDir);
 	if (!config.apiUrl || !config.token) {
-		fail(options.guided ? stepLine("Service", "failed", "not enrolled") : "not enrolled yet: the service would only stop again at once.");
-		fail(`Run: yard runner up --token <token>${d}`);
+		if (options.guided) failStep("Service", "not enrolled", [], `yard runner up --token <token>${d}`);
+		else {
+			fail("not enrolled yet: the service would only stop again at once.");
+			fail(`Run: yard runner up --token <token>${d}`);
+		}
 		return 1;
 	}
 	const extra: Record<string, string> = {};
@@ -747,7 +849,19 @@ async function service(config: RunnerConfig, options: { guided?: boolean } = {})
 	try {
 		await installService({ dataDir: config.dataDir, mode: config.mode, posixMode: config.posixMode, boxImage: config.boxImage, argv: selfArgv(), extra }, hostExec, t, inst);
 	} catch (err) {
-		fail(options.guided ? stepLine("Service", "failed", err instanceof Error ? err.message : String(err)) : err instanceof Error ? err.message : String(err));
+		if (err instanceof NoUserSessionError) {
+			// A shell from `su`: no user manager, and linger could not be turned on from here. Root can.
+			const details = [...noUserSessionLines(err.user), ...(verbose() && err.raw ? [`(${err.raw})`] : [])];
+			if (options.guided) failStep("Service", err.message, details, `run "loginctl enable-linger ${err.user}" as root, then "yard runner up${d}"`);
+			else {
+				fail(err.message);
+				for (const line of details) fail(`  ${line}`);
+			}
+			return 1;
+		}
+		const message = err instanceof Error ? err.message : String(err);
+		if (options.guided) failStep("Service", message, [], `fix that, then run "yard runner up${d}" (or add --no-service to run it in this terminal)`);
+		else fail(message);
 		return 1;
 	}
 	const name = serviceName(inst, t);
@@ -772,6 +886,11 @@ function logSize(dataDir: string): number {
 	} catch {
 		return 0;
 	}
+}
+
+/** systemd's own lines about the unit (`Stopping yard-runner.service…`, `Consumed 1.161s CPU time`), not the runner's. */
+function isServiceManagerLine(line: string): boolean {
+	return /^-- (No entries|Logs begin|Journal begins)/.test(line) || /^(Stopping|Stopped|Starting|Started) yard-runner/.test(line) || /^yard-runner[\w.-]*\.service: /.test(line);
 }
 
 /** A runner log line for a person: its tag and what it says, not the JSON. */
@@ -799,18 +918,27 @@ async function followService(config: RunnerConfig, inst: ServiceInstance, from: 
 	const waitSeconds = Math.max(5, Number(arg("wait") ?? 90) || 90);
 	say(stepLine("Online", "waiting", "waiting for the runner to connect"));
 	const argv = serviceManager(t) === "systemd" ? logsCommand(config.dataDir, t, { follow: true, since: from.since }, inst) : ["tail", "-c", `+${from.logOffset + 1}`, "-F", logFile(config.dataDir)];
+	// The runner's own lines since the restart: shown only when it does not come online (or with --verbose).
+	const seen: string[] = [];
 	let follower: ReturnType<typeof Bun.spawn> | null = null;
 	try {
-		follower = Bun.spawn(argv, { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
-		void (async () => {
-			const decoder = new TextDecoder();
-			let rest = "";
-			for await (const chunk of follower!.stdout as ReadableStream<Uint8Array>) {
-				const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
-				rest = lines.pop() ?? "";
-				for (const line of lines) if (line.trim() && !/^-- (No entries|Logs begin|Journal begins)/.test(line)) say(detailLine(readableLog(line)));
-			}
-		})().catch(() => {});
+		const program = resolveProgram(argv[0]!);
+		if (program) follower = Bun.spawn([program, ...argv.slice(1)], { cwd: hostCwd(), env: { ...process.env, ...userBusEnv(t) }, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+		const out = follower?.stdout as ReadableStream<Uint8Array> | undefined;
+		if (out)
+			void (async () => {
+				const decoder = new TextDecoder();
+				let rest = "";
+				for await (const chunk of out) {
+					const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+					rest = lines.pop() ?? "";
+					for (const line of lines) {
+						if (!line.trim() || isServiceManagerLine(line)) continue;
+						seen.push(line);
+						if (verbose()) say(detailLine(readableLog(line)));
+					}
+				}
+			})().catch(() => {});
 	} catch {
 		// No journalctl or tail: the state is still followed, only without log lines.
 	}
@@ -862,13 +990,15 @@ async function followService(config: RunnerConfig, inst: ServiceInstance, from: 
 	}
 	const logs = await recentLogs(hostExec, config.dataDir, t, 30, inst);
 	const failure = failureCause({ exitCode: state.lastExitCode, logs, timedOut: outcome === "timeout", waitSeconds, dataDirFlag: d });
+	// What it logged since the restart, else the journal's last lines; systemd's own unit messages left out either way.
+	const shown = (seen.length ? seen : logs).filter((line) => !isServiceManagerLine(line)).slice(-20);
 	fail(stepLine("Online", "failed", "the runner did not come online"));
-	fail(`  why:  ${failure.cause}`);
-	if (logs.length) {
-		fail("  last log lines:");
-		for (const line of logs) fail(detailLine(readableLog(line)));
+	fail(detailLine(`why: ${failure.cause}`));
+	if (shown.length && !verbose()) {
+		fail(detailLine("last log lines:"));
+		for (const line of shown) fail(detailLine(`  ${readableLog(line)}`));
 	}
-	fail(`  fix:  ${failure.fix}`);
+	fail(nextLine(failure.fix));
 	return 1;
 }
 
@@ -1159,6 +1289,20 @@ function secondRunnerDir(base: string, token: string): { dir: string; existing: 
 
 type DataDirChoice = { dir: string; note?: string };
 
+/** Why a new runner cannot keep its data in `dir`, or null: it must be valid, and this account must be able to write there. */
+function dataDirProblem(dir: string): string | null {
+	const checked = validateDataDir(dir);
+	if ("error" in checked) return checked.error;
+	let at = checked.dir;
+	while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
+	try {
+		accessSync(at, constants.W_OK | constants.X_OK);
+		return null;
+	} catch {
+		return `${accountName()} cannot write to ${at}`;
+	}
+}
+
 /**
  * Step 1 of the setup. `--data-dir` (or RUNNER_DATA_DIR) decides. A fresh machine asks, with the default shown. A
  * data directory that already has another runner (a different token) is never taken over silently: the person
@@ -1170,14 +1314,23 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 	const saved = loadPersistedConfig(current);
 	const owner = readOwner(current);
 	if (!holdsRunner(current)) {
-		if (!tty || has("yes")) return { dir: current };
-		for (let tries = 0; tries < 3; tries++) {
-			const answer = ask(`Where should this runner keep its data? [${current}]: `);
-			if (!answer) return { dir: current };
-			const checked = validateDataDir(answer);
-			if ("dir" in checked) return { dir: checked.dir };
-			fail(checked.error);
+		// Almost everyone keeps the default: it is asked for only when it cannot be used (--data-dir picks another).
+		const problem = dataDirProblem(current);
+		if (!problem) return { dir: current };
+		if (!tty || has("yes")) {
+			failStep("Data directory", problem, [], `${upCommand} --data-dir <path>`);
+			return 1;
 		}
+		fail(detailLine(problem));
+		for (let tries = 0; tries < 3; tries++) {
+			const answer = ask(prompt("Data directory", "type a path, or Enter to stop"));
+			if (!answer) break;
+			const checked = validateDataDir(answer);
+			const why = "error" in checked ? checked.error : dataDirProblem(checked.dir);
+			if ("dir" in checked && !why) return { dir: checked.dir };
+			fail(detailLine(why ?? "not usable"));
+		}
+		failStep("Data directory", "no usable data directory given", [], `${upCommand} --data-dir <path>`);
 		return 1;
 	}
 	if (!token || token === saved?.token) return { dir: current };
@@ -1192,7 +1345,7 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 		if (!check.ok && check.refused && /refused this machine/.test(check.reason)) check = await checkToken(loadConfig(), api, token);
 		if (check.ok && check.runnerId === owner.runnerId) return { dir: current, note: "a new token for the runner that is here" };
 		if (!check.ok && check.refused) {
-			fail(stepLine("Token", "failed", check.reason));
+			failStep("Token", check.reason, [], "check the token in Yard → Runners (Register runner makes a new one), then run this again");
 			return 1;
 		}
 	}
@@ -1210,19 +1363,16 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 	let answer: string | null;
 	if (has("yes")) answer = "1";
 	else {
-		answer = ask("Choose 1 or 2 [1]: ");
+		answer = ask(prompt("Choose 1 or 2", "Enter for 1"));
 		if (answer === null) {
-			fail("Nothing was changed: there is no terminal to ask on. Run one of:");
-			fail(`  add a second runner:  yard runner up --token <token> --data-dir ${second.dir}   (the install script takes --data-dir too)`);
-			fail(`  replace that runner:  ${replaceSteps}`);
+			failStep("Data directory", "nothing was changed: there is no terminal to ask on", [`to replace that runner instead:  ${replaceSteps}`], `to add a second runner: yard runner up --token <token> --data-dir ${second.dir}   (the install script takes --data-dir too)`);
 			return 1;
 		}
 	}
 	if (answer.trim() === "2") {
 		if (owner?.runnerId) {
 			// Its workspaces belong to that runner: the new one would be refused the data directory at its first connection.
-			fail(`The workspaces in ${current} belong to runner ${owner.runnerId}. Release them first, only if that runner is gone for good:`);
-			fail(`  ${replaceSteps}`);
+			failStep("Data directory", `the workspaces in ${current} belong to runner ${owner.runnerId}`, ["Release them first, only if that runner is gone for good."], replaceSteps);
 			return 1;
 		}
 		return { dir: current, note: "replacing the runner that was here" };
@@ -1236,11 +1386,13 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
  * carries on from what was saved. "Setup complete" only once the runner is connected.
  */
 async function up(): Promise<number> {
+	leaveUnenterableCwd();
 	const tokenArg = arg("token");
 	const tty = hasTerminal();
 	let before = loadConfig();
 	if (arg("api") && !tokenArg && before.token) {
-		fail("usage: yard runner up --token <token> [--api <url>]   (--api goes with a token; to change only the API: yard runner config set api <url>)");
+		fail("--api goes with a token: yard runner up --token <token> --api <url>");
+		fail(nextLine("yard runner config set api <url>   (to change only the API)"));
 		return 1;
 	}
 	let holder = otherInstance(before.dataDir);
@@ -1251,9 +1403,15 @@ async function up(): Promise<number> {
 		say(heldByOtherRunner(before.dataDir, token) ? `${sharedDataDirFix(before.dataDir)}. Waiting for it to stop…` : `another runner (pid ${holder}) still uses this data directory: waiting for it to stop…`);
 		await waitForOtherRunner(before.dataDir, holder, token);
 	}
-	say(`Setting up a Yard runner (yard ${RUNNER_VERSION})`);
+	const user = accountName();
+	say(headerLine({ version: RUNNER_VERSION, exe: compiled ? process.execPath : null, user, host: hostname().split(".")[0] ?? "", home: homedir() }));
 	if (process.platform === "win32") say("Windows support is experimental: Linux boxes run through Docker Desktop.");
-	sayPathNotice();
+	// The install script has said both already.
+	if (!fromInstaller()) {
+		sayPathNotice();
+		const shadow = await shadowedBy();
+		if (shadow) fail(`! ${shadowWarning(shadow.path, shadow.version)}`);
+	}
 
 	// 1. Data directory
 	const chosen = await chooseDataDir(tokenArg, tty);
@@ -1261,7 +1419,8 @@ async function up(): Promise<number> {
 	process.env.RUNNER_DATA_DIR = chosen.dir;
 	before = loadConfig();
 	const d = dataDirFlag(before.dataDir);
-	say(stepLine("Data directory", "done", `${before.dataDir}${chosen.note ? ` (${chosen.note})` : ""}`));
+	upCommand = `yard runner up${d}`;
+	say(stepLine("Data directory", "done", `${tildePath(before.dataDir, homedir())}${chosen.note ? ` (${chosen.note})` : ""}`));
 
 	const t = currentTarget();
 	const inst = findInstance(before.dataDir, t);
@@ -1279,17 +1438,35 @@ async function up(): Promise<number> {
 	if (!serviceManager(t) || has("no-service")) asService = false;
 	else if (has("service") || holder !== null || skips.includes("Service") || has("yes")) asService = true;
 	else if (saved?.service !== undefined) asService = saved.service;
-	else if (tty) asService = yes(ask("Run this runner as a background service, started at boot? [Y/n] "));
+	else if (tty) asService = yes(ask(yesNoPrompt("Run as a background service, started at boot?")));
 	// No terminal and no flag: a container, or a script that wants the runner in the foreground, as before.
 	else asService = false;
+
+	// Before the token is asked for: what would otherwise fail later, in one short block.
+	const mode = arg("mode") ?? (has("direct") ? "direct" : (process.env.RUNNER_MODE ?? saved?.mode ?? "docker"));
+	// A user unit needs a user manager; only where systemd runs at all (not in a container).
+	const needsSession = t.platform === "linux" && !t.root && existsSync("/run/systemd/system");
+	const session = needsSession ? (asService ? await ensureUserSession(hostExec, t) : await ensureUserSession(hostExec, t, { enable: false, waitMs: 0 })) : null;
+	const checks = preflight({
+		user,
+		home: homedir(),
+		cwd: startCwd ?? process.cwd(),
+		cwdEnterable: startCwd === null,
+		dockerGroup: accountDockerGroup(),
+		docker: mode !== "direct",
+		userSession: session ? { ok: session.ok, service: asService } : null,
+	});
+	for (const note of checks) {
+		fail(`! ${note[0]}`);
+		for (const line of note.slice(1)) fail(`  ${line}`);
+	}
 
 	// 2. Token: checked and saved before anything that can fail, so it is never asked for twice.
 	let token = tokenArg ?? null;
 	if (!token && !before.token) {
-		token = tty ? askSecret("Runner token (Yard → Runners → Register runner): ") : null;
+		token = tty ? askSecret(prompt("Runner token", "from Yard → Runners → Register runner; typing is hidden")) : null;
 		if (!token) {
-			fail(stepLine("Token", "failed", "no token given"));
-			fail(`usage: yard runner up --token <token> [--api <url>]${d}   (the token is shown in Yard → Runners → Register runner)`);
+			failStep("Token", "no token given", ["The token is shown in Yard → Runners → Register runner."], `yard runner up --token <token>${d}`);
 			return 1;
 		}
 	}
@@ -1299,15 +1476,14 @@ async function up(): Promise<number> {
 		else {
 			const enrolled = await enroll(before, apiUrl, token);
 			if (!enrolled.ok) {
-				fail(stepLine("Token", "failed", enrolled.reason));
-				fail("Nothing else was changed. Check the token in Yard → Runners (a new one is made with Register runner), then run this again.");
+				failStep("Token", enrolled.reason, ["Nothing else was changed."], `check the token in Yard → Runners (Register runner makes a new one), then: yard runner up --token <token>${d}`);
 				return 1;
 			}
 			say(stepLine("Token", "done", enrolled.confirmed ? `checked and saved (runner ${enrolled.runnerId})` : `saved, not confirmed yet: ${enrolled.reason}. It is confirmed when the runner connects.`));
 		}
 	} else say(stepLine("Token", "done", before.tokenFromEnv ? "from the environment (RUNNER_TOKEN)" : `saved earlier${saved?.enrolledAt ? "" : ", not confirmed yet"}`));
 	if (!loadConfig().apiUrl) {
-		fail(stepLine("Token", "failed", "no API URL. Run: yard runner up --token <token> [--api <url>]   (or set RUNNER_API_URL and RUNNER_TOKEN)"));
+		failStep("Token", "no API URL", ["(or set RUNNER_API_URL and RUNNER_TOKEN)"], `yard runner up --token <token> --api <url>${d}`);
 		return 1;
 	}
 
@@ -1319,10 +1495,8 @@ async function up(): Promise<number> {
 	say(stepLine("Mode", "done", config.mode === "direct" ? `direct: no containers${config.posixMode === "host" ? ", one POSIX user per workspace" : ", everything runs as this account"}` : `docker: one container per workspace${config.posixMode === "host" ? ", one POSIX user per workspace" : ""}`));
 
 	// 4, 5. Docker and the box image
-	if (!(await setup(config, has("rebuild")))) {
-		fail(`Fix that, then run: yard runner up${d}   (the token is saved and not asked for again)`);
-		return 1;
-	}
+	// A failed step has said what to do next; the token is saved and not asked for again.
+	if (!(await setup(config, has("rebuild")))) return 1;
 	config = loadConfig();
 	const available = await checkForUpdate(config.apiUrl!, { timeoutMs: 4_000 }).catch(() => null);
 	if (available) say(updateNotice(available));
@@ -1456,7 +1630,7 @@ async function configCommand(): Promise<number> {
 		if (mode === "direct") {
 			say(DIRECT_WARNING(next.posixMode === "host"));
 			if (!has("yes")) {
-				const answer = ask('Type "direct" to run without containers: ');
+				const answer = ask(prompt('Type "direct" to run without containers', "Enter changes nothing"));
 				if (answer === null) {
 					fail("direct mode needs confirmation: run this in a terminal, or pass --yes.");
 					return 1;
@@ -1499,7 +1673,7 @@ async function configCommand(): Promise<number> {
 		return 1;
 	}
 	say(`Pointing the service at ${target}. ${config.dataDir} is left as it is: no data is moved.`);
-	if (!has("yes") && hasTerminal() && !yes(ask("Go ahead? [Y/n] "))) {
+	if (!has("yes") && hasTerminal() && !yes(ask(yesNoPrompt("Go ahead?")))) {
 		say("not changed.");
 		return 1;
 	}
@@ -1552,10 +1726,17 @@ async function main(): Promise<number> {
 	switch (command) {
 		case "version":
 		case "--version":
-		case "-v":
+		case "-v": {
+			if (has("json")) {
+				// For the install script: this build, and another yard that would run instead of it.
+				const shadow = await shadowedBy();
+				say(JSON.stringify({ version: RUNNER_VERSION, path: compiled ? process.execPath : null, shadowedBy: shadow, warning: shadow ? shadowWarning(shadow.path, shadow.version) : null }));
+				return 0;
+			}
 			say(RUNNER_VERSION);
 			sayPathNotice();
 			return 0;
+		}
 		case "doctor": {
 			const config = loadConfig();
 			const image = config.driver === "docker" ? await hostExec(["docker", "image", "inspect", "--format", "{{.Id}}", config.boxImage]) : null;

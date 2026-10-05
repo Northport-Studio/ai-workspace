@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -6,11 +6,13 @@ import type { HostExec } from "./exec.ts";
 import {
 	controlCommands,
 	controlService,
+	ensureUserSession,
 	EXIT_CONFIG,
 	installedServices,
 	installService,
 	launchdPlist,
 	logsCommand,
+	NoUserSessionError,
 	parseLaunchctlPrint,
 	parseSystemctlShow,
 	recentLogs,
@@ -20,6 +22,7 @@ import {
 	serviceState,
 	statusCommand,
 	systemdUnit,
+	userBusEnv,
 } from "./service.ts";
 
 /**
@@ -41,7 +44,27 @@ const home = () => {
 
 const macUser = (h = "/Users/alex"): ServiceTarget => ({ platform: "darwin", root: false, uid: 501, home: h, user: "alex" });
 const macRoot: ServiceTarget = { platform: "darwin", root: true, uid: 0, home: "/var/root" };
-const linuxUser = (h = "/home/alex"): ServiceTarget => ({ platform: "linux", root: false, uid: 1000, home: h, user: "alex" });
+const linuxUser = (h = "/home/alex", runtimeBase?: string): ServiceTarget => ({ platform: "linux", root: false, uid: 1000, home: h, user: "alex", ...(runtimeBase ? { runtimeBase } : {}) });
+
+/** A `/run/user` of the test's own, with (or without) uid 1000's user bus in it. */
+const runtimeBase = (bus: boolean) => {
+	const base = home();
+	if (bus) {
+		mkdirSync(join(base, "1000"), { recursive: true });
+		writeFileSync(join(base, "1000", "bus"), "");
+	}
+	return base;
+};
+
+// What this machine's own session sets must not decide the tests.
+const saved = { XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS };
+beforeEach(() => {
+	delete process.env.XDG_RUNTIME_DIR;
+	delete process.env.DBUS_SESSION_BUS_ADDRESS;
+});
+afterEach(() => {
+	for (const [k, v] of Object.entries(saved)) if (v !== undefined) process.env[k] = v;
+});
 const linuxRoot: ServiceTarget = { platform: "linux", root: true, uid: 0, home: "/root" };
 
 /** A stand-in for launchctl/systemctl: answers by the command, records what was run. */
@@ -177,7 +200,7 @@ describe("several runners on one machine: one service per data directory", () =>
 
 	test("two directories with the same folder name get a short hash of the path", async () => {
 		const h = home();
-		const t = linuxUser(h);
+		const t = linuxUser(h, runtimeBase(true));
 		const env = { mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/usr/local/bin/yard", "runner"], extra: {} };
 		await installService({ ...env, dataDir: join(h, "a", "yard") }, fakeExec(() => ({})), t);
 		const other = serviceInstance(join(h, "b", "yard"), t, installedServices(t));
@@ -188,7 +211,7 @@ describe("several runners on one machine: one service per data directory", () =>
 
 	test("each unit and plist carries its own data directory and name; the machine's runners are found from them", async () => {
 		const h = home();
-		const t = linuxUser(h);
+		const t = linuxUser(h, runtimeBase(true));
 		const env = { mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/usr/local/bin/yard", "runner"], extra: {} };
 		const exec = fakeExec(() => ({}));
 		await installService({ ...env, dataDir: join(h, ".yard") }, exec, t);
@@ -212,5 +235,58 @@ describe("several runners on one machine: one service per data directory", () =>
 		expect(plist).toContain("<key>Label</key>\n\t<string>app.useyard.runner.yard-a</string>");
 		await installService({ ...env, dataDir: a }, fakeExec(() => ({})), mac);
 		expect(installedServices(mac).map((s) => s.instance.label)).toEqual(["app.useyard.runner.yard-a"]);
+	});
+});
+
+describe("a user service from a shell without a login session (su - <user>)", () => {
+	const env = { mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/home/alex/.yard/bin/yard", "runner"], extra: {} };
+	const lingerOff = (argv: string[]) => (argv[1] === "show-user" ? { stdout: "Linger=no\n" } : {});
+	const lingerOn = (argv: string[]) => (argv[1] === "show-user" ? { stdout: "Linger=yes\n" } : {});
+
+	test("linger is turned on before any systemctl --user call, without a polkit prompt", async () => {
+		const h = home();
+		const t = linuxUser(h, runtimeBase(true));
+		const exec = fakeExec(lingerOff);
+		await installService({ ...env, dataDir: join(h, ".yard") }, exec, t);
+		const linger = exec.ran.findIndex((a) => a.includes("enable-linger"));
+		const reload = exec.ran.findIndex((a) => a.includes("daemon-reload"));
+		expect(exec.ran[linger]).toEqual(["loginctl", "--no-ask-password", "enable-linger", "alex"]);
+		expect(linger).toBeGreaterThan(-1);
+		expect(linger).toBeLessThan(reload);
+	});
+
+	test("linger already on: loginctl enable-linger is not run at all (no pkttyagent error)", async () => {
+		const h = home();
+		const exec = fakeExec(lingerOn);
+		await installService({ ...env, dataDir: join(h, ".yard") }, exec, linuxUser(h, runtimeBase(true)));
+		expect(exec.ran.some((a) => a.includes("enable-linger"))).toBe(false);
+	});
+
+	test("no XDG_RUNTIME_DIR, but the user bus exists: every systemctl --user call is pointed at it", async () => {
+		const h = home();
+		const base = runtimeBase(true);
+		const t = linuxUser(h, base);
+		expect(userBusEnv(t)).toEqual({ XDG_RUNTIME_DIR: join(base, "1000") });
+		expect(userBusEnv(t, { XDG_RUNTIME_DIR: "/run/user/1000" })).toEqual({});
+		const envs: (Record<string, string> | undefined)[] = [];
+		const exec = (async (argv: string[], options?: { env?: Record<string, string> }) => {
+			if (argv[0] === "systemctl") envs.push(options?.env);
+			return { code: 0, stdout: lingerOn(argv).stdout ?? "", stderr: "" };
+		}) as HostExec;
+		await installService({ ...env, dataDir: join(h, ".yard") }, exec, t);
+		expect(envs).toHaveLength(3);
+		for (const e of envs) expect(e).toEqual({ XDG_RUNTIME_DIR: join(base, "1000") });
+	});
+
+	test("no bus and linger refused: one clear error naming the account, and nothing else is tried", async () => {
+		const h = home();
+		const exec = fakeExec((argv) => (argv.includes("enable-linger") ? { code: 1, stderr: "Could not enable linger: Access denied" } : lingerOff(argv)));
+		const t = linuxUser(h, runtimeBase(false));
+		const error = await installService({ ...env, dataDir: join(h, ".yard") }, exec, t).catch((e) => e);
+		expect(error).toBeInstanceOf(NoUserSessionError);
+		expect((error as NoUserSessionError).message).toBe("no systemd user session for alex (this shell came from su)");
+		expect((error as NoUserSessionError).raw).toContain("Access denied");
+		expect(exec.ran.some((a) => a[0] === "systemctl")).toBe(false);
+		expect(await ensureUserSession(exec, t, { waitMs: 0 })).toMatchObject({ ok: false, linger: false });
 	});
 });
