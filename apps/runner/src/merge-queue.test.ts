@@ -6,6 +6,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { AgentAccount, AgentLoginState, Chat, Container, MergeQueue } from "@yard/shared/contract";
+
+type Enqueued = { queue: MergeQueue; skipped: { containerId: string; reason: string }[] };
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
@@ -105,12 +107,12 @@ describe("the merge queue", () => {
 		const merges = gh.merges.length;
 		expect((await enqueue([a.id])).status).toBe(200);
 		// Queued while the queue runs: at the end.
-		const second = await (await enqueue([b.id])).json();
+		const second = (await (await enqueue([b.id])).json()) as Enqueued;
 		expect(second.skipped).toEqual([]);
 		expect((await queue()).items.filter((i) => i.state !== "merged").map((i) => i.containerId)).toEqual([a.id, b.id]);
 		expect((await container(b.id)).mergeQueue).toMatchObject({ position: 2 });
 		// Queued twice is skipped, with the reason.
-		expect((await (await enqueue([b.id])).json()).skipped).toEqual([{ containerId: b.id, reason: "It is already queued." }]);
+		expect(((await (await enqueue([b.id])).json()) as Enqueued).skipped).toEqual([{ containerId: b.id, reason: "It is already queued." }]);
 
 		await until(async () => (await state(b.id)) === "merged", 90_000, "both merged");
 		expect(await state(a.id)).toBe("merged");
