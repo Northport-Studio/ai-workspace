@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentTodo } from "@yard/shared/contract";
+import type { AgentEvent, AgentLimitWindow, AgentTodo } from "@yard/shared/contract";
 import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput, usageLimitOf } from "../adapter.ts";
 
 /**
@@ -9,6 +9,31 @@ import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput, usage
  * headless turn; the box and the workspace uid are the real boundary.
  * Never `--permission-mode plan`: it waits for interactive approval.
  */
+/** Claude Code's window names, as Yard calls them. Others pass through as they are. */
+const WINDOW_KINDS: Record<string, string> = { five_hour: "five_hour", seven_day: "weekly", seven_day_opus: "weekly_opus", seven_day_sonnet: "weekly_sonnet" };
+
+/**
+ * A `rate_limit_event`'s windows (see the captured one in `__fixtures__/claude.jsonl`): `utilization` is 0–1 and
+ * `resetsAt` Unix seconds. `unifiedWindows` lists every window; the event's own `status` is about `rateLimitType`.
+ * Older CLIs send that one window only. Accounts on an API key send no such event.
+ */
+function limitWindows(info: unknown): AgentLimitWindow[] {
+	if (!info || typeof info !== "object") return [];
+	const i = info as { status?: unknown; rateLimitType?: unknown; utilization?: unknown; resetsAt?: unknown; unifiedWindows?: unknown };
+	const status = i.status === "rejected" ? "rejected" : i.status === "allowed_warning" ? "warning" : i.status === "allowed" ? "allowed" : undefined;
+	const window = (name: string, w: { utilization?: unknown; resetsAt?: unknown }): AgentLimitWindow => ({
+		kind: WINDOW_KINDS[name] ?? name,
+		usedPercent: typeof w.utilization === "number" ? Math.round(w.utilization * 1000) / 10 : null,
+		resetsAt: typeof w.resetsAt === "number" ? new Date(w.resetsAt * 1000).toISOString() : null,
+		...(status && name === i.rateLimitType ? { status } : {}),
+	});
+	if (i.unifiedWindows && typeof i.unifiedWindows === "object") {
+		const all = Object.entries(i.unifiedWindows as Record<string, unknown>).filter((e): e is [string, Record<string, unknown>] => !!e[1] && typeof e[1] === "object");
+		if (all.length) return all.map(([name, w]) => window(name, w));
+	}
+	return typeof i.rateLimitType === "string" ? [window(i.rateLimitType, i)] : [];
+}
+
 export const claude: AgentAdapter = {
 	argv(request) {
 		const argv = ["claude", "--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "bypassPermissions"];
@@ -67,6 +92,9 @@ export const claude: AgentAdapter = {
 					if (started) events.push({ type: "tool", id: block.tool_use_id, phase: "end", ...started, ok: !block.is_error, output: toolOutput(block.content) });
 				}
 			}
+		} else if (msg.type === "rate_limit_event") {
+			const windows = limitWindows(msg.rate_limit_info);
+			if (windows.length) events.push({ type: "limits", windows });
 		} else if (msg.type === "result") {
 			state.sawResult = true;
 			const usage = msg.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | undefined;
