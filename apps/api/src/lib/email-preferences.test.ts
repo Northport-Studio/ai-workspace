@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import type { ChatRow } from "./chat/engine.ts";
-import { container, notification, user, workspace } from "../db/schema/index.ts";
+import { container, notification, orgMember, user, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import type { EmailMessage } from "./email.ts";
 import { unsubscribeToken } from "./email-preferences.ts";
@@ -205,6 +205,17 @@ describe("email preferences", () => {
 		expect(await res.json()).toEqual({ category: "comments" });
 		expect(await prefs(alex)).toMatchObject({ comments: false, conflicts: true });
 		await alex.put("/v1/auth/email-preferences", ALL_OFF);
+	});
+
+	test("someone in a thread who has since left the organization is not emailed about a reply", async () => {
+		const kai = await t.signUp("kai@northport.dev", "Kai");
+		const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "kai@northport.dev", role: "member" })).json()) as { url: string };
+		await kai.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
+		await kai.put("/v1/auth/email-preferences", { comments: true });
+		const thread = (await (await kai.post(`/v1/workspaces/${wsId}/comments`, { anchor: { kind: "block", blockId: "blk_f" }, body: "Kai's thread" })).json()) as { id: string };
+		expect((await mailDuring(kai, () => alex.post(`/v1/comment-threads/${thread.id}/comments`, { body: "First answer" }))).length).toBe(1);
+		await t.deps.db.delete(orgMember).where(and(eq(orgMember.orgId, orgId), eq(orgMember.userId, kai.id)));
+		expect(await mailDuring(kai, () => alex.post(`/v1/comment-threads/${thread.id}/comments`, { body: "Second answer" }))).toEqual([]);
 	});
 
 	test("verification codes and invites ignore preferences; only account holders get the preferences link", async () => {
