@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, on the canvas, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/editor/RichEditor.svelte
