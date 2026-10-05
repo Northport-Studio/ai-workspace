@@ -1,5 +1,5 @@
 import type { ChatAction } from "@yard/shared/contract";
-import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatUsageNotice } from "@yard/shared/contract";
+import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatTurnUsage, ChatUsageNotice } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
@@ -178,8 +178,15 @@ export interface ChatMessageMeta {
 	actions?: ChatAction[];
 	/** Feedback ids sent from this message's actions. */
 	feedbackSent?: string[];
-	error?: { message: string; auth: boolean };
+	/** `interrupted`: cut off by its runner going away and not carried on by itself; Resume continues it. */
+	error?: { message: string; auth: boolean; interrupted?: boolean };
 	cancelled?: boolean;
+	/** Agent messages: the turn they came from (a continuation points its `resumesTurnId` at it). */
+	turnId?: string;
+	/** Agent messages: what the turn used, as its CLI reported it. */
+	turnUsage?: ChatTurnUsage;
+	/** Agent messages: the `agent_limit_snapshot` key of the account the turn ran with (never shown). */
+	limitsKey?: string;
 	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };
 	/** What kind of turn produced or was asked for by this message. */
 	mode?: TurnMode;
@@ -253,6 +260,20 @@ export const agentUsageLimit = pgTable("agent_usage_limit", {
 	/** When the provider said usage comes back; null: it did not say, so a person resumes it. */
 	resetsAt: ts("resets_at"),
 	createdAt: createdAt(),
+});
+
+/**
+ * The latest plan-limit windows an agent account reported during a turn (Claude Code's 5-hour and weekly windows).
+ * `key` is the same as `agent_usage_limit`'s. Only seen during turns: `observedAt` says how old they are.
+ */
+export const agentLimitSnapshot = pgTable("agent_limit_snapshot", {
+	key: text("key").primaryKey(),
+	userId: text("user_id")
+		.notNull()
+		.references(() => user.id, { onDelete: "cascade" }),
+	provider: text("provider", { enum: PROVIDERS }).notNull(),
+	windows: jsonb("windows").$type<AgentLimitWindow[]>().notNull().default([]),
+	observedAt: ts("observed_at").notNull(),
 });
 
 export const notification = pgTable(

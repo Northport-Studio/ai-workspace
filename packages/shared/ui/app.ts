@@ -47,6 +47,7 @@ export { default as SidebarContainerRow, containerStatusInfo, type ContainerAgen
 export { default as SidebarSectionLabel } from "./app/SidebarSectionLabel.svelte";
 export { default as SidebarToggle } from "./app/SidebarToggle.svelte";
 export { default as SidebarWorkspaceRow } from "./app/SidebarWorkspaceRow.svelte";
+export { default as UsageMeter, costText, resetText, tokensText, windowName, type UsageTotals, type UsageWindow } from "./app/UsageMeter.svelte";
 export { default as UserBadge } from "./app/UserBadge.svelte";
 export { default as WorkspaceCard } from "./app/WorkspaceCard.svelte";
 export { default as AppRow, appStateInfo, type AppRowBusy, type AppRowLayer, type AppRowState, type AppRowUrl } from "./app/AppRow.svelte";

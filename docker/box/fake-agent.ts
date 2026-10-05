@@ -21,6 +21,7 @@
  *   @@usagelimit [seconds]       fail as if the account ran out of usage (resetting in that many seconds)
  *   @@usagelimitonce <flag> [s]  the same, the first time only: it leaves the file <flag> behind and goes on next time
  *   @@failonce <flag> <message>  fail the first time only (as above)
+ *   @@limits <5h %> <week %>     report plan limits as Claude Code's rate_limit_event does
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -135,6 +136,12 @@ for (let i = 0; i < lines.length; i++) {
 		// Claude Code's own words, with the reset time as Unix seconds when there is one.
 		const message = rest ? `Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + Number(rest)}` : "You've hit your usage limit.";
 		finish(message, true);
+	} else if (cmd === "limits") {
+		// The shape of a captured event (apps/runner/src/agent/adapters/__fixtures__/claude.jsonl).
+		const [five, week] = rest.split(" ").map(Number);
+		const now = Math.floor(Date.now() / 1000);
+		const unifiedWindows = { five_hour: { utilization: (five ?? 0) / 100, resetsAt: now + 2 * 3600 }, seven_day: { utilization: (week ?? 0) / 100, resetsAt: now + 3 * 86400 } };
+		emit({ type: "rate_limit_event", rate_limit_info: { status: (five ?? 0) >= 100 ? "rejected" : "allowed", resetsAt: now + 2 * 3600, rateLimitType: "five_hour", unifiedWindows }, session_id: session });
 	} else if (cmd === "authfail") {
 		process.stderr.write("Invalid API key · Please run /login\n");
 		finish("Invalid API key · Please run /login", true);

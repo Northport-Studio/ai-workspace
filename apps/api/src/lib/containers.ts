@@ -376,6 +376,15 @@ export class Containers {
 		// Whoever presses Start runs the work in their own chat, on their own agent account.
 		const chatRow = await chats.ensure(row.workspaceId, row.id, actor.id);
 		if (chats.isRunning(chatRow.id) || chats.busy(row.id, ["implement", "spec-draft"])) throw new RequestError(409, "agent_busy", "The agent is already working. Stop it first.");
+		// Resume after the runner went offline mid-turn: the cut-off turn carries on where it left off (once the runner
+		// is back, if it is not yet) rather than starting the work again.
+		if (row.status === "ready" && row.agentState === "error") {
+			for (const own of (await chats.ofContainer(row.id)).filter((c) => c.userId === actor.id && !c.closedAt)) {
+				if (!(await chats.interrupted(own))) continue;
+				await chats.resumeInterrupted(own);
+				return (await this.byId(row.id)) ?? row;
+			}
+		}
 		const ws = await this.workspaceOf(row);
 		this.runnerOf(ws);
 		await agents.resolve(actor.id, choice, await agents.defaultsFor(ws, row));
@@ -1246,9 +1255,12 @@ export class Containers {
 
 		chats.turnEnded.push((end) => this.onTurnEnd(end));
 		chats.statusChanged.push(async (row, status) => {
-			if (!row.containerId || status !== "running") return;
+			if (!row.containerId || (status !== "running" && status !== "idle")) return;
 			const current = await this.byId(row.containerId);
-			if (current && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
+			if (!current) return;
+			if (status === "running" && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
+			// A cut-off turn queued to carry on (it may wait for the runner): no longer the project's error.
+			else if (status === "idle" && current.agentState === "error" && (await chats.resuming(row.id))) await this.set(current.id, { agentState: "idle", error: null });
 		});
 		chats.activityChanged.push((row, step) => {
 			if (row.containerId) this.onActivity(row.containerId, step);

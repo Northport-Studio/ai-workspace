@@ -299,6 +299,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/chats/{id}/start-now": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/retry": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/resume-usage": { policy: "ws.edit" },
+	"POST /v1/chats/{id}/resume": { policy: "ws.edit" },
+	"GET /v1/chats/{id}/usage": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/runner-queue": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/retry-failed": { policy: "ws.edit" },
 
