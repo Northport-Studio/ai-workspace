@@ -97,7 +97,9 @@ function finish(text: string, isError = false): never {
 // When the prompt carries a new message, only that message is the script: instructions and
 // history repeated around it were already acted on in an earlier turn.
 const latest = prompt.match(/<message>\n?([\s\S]*?)\n?<\/message>/)?.[1];
-const lines = (latest ?? prompt).split("\n");
+// Told to carry on a cut-off turn in a project: the work is the spec's, as a real agent would pick it up again.
+const resumedSpec = latest?.startsWith("Your previous turn was cut off") ? prompt.match(/<spec>\n?([\s\S]*?)\n?<\/spec>/)?.[1] : undefined;
+const lines = (resumedSpec ?? latest ?? prompt).split("\n");
 let scripted = false;
 for (let i = 0; i < lines.length; i++) {
 	const line = lines[i]!.trim();

@@ -18,6 +18,8 @@ export class SettingsForm {
 	autoApproveSpec = $state(false);
 	autoPush = $state(false);
 	autoOpenPr = $state(false);
+	/** A turn the runner going offline cut off carries on by itself when the runner is back. */
+	autoResume = $state(true);
 	useGpu = $state(false);
 	/** Where every commit of this workspace's history is pushed: the https address of a picked repository (or an older address typed in by hand), or null for none. */
 	historyRemote = $state<string | null>(null);
@@ -50,6 +52,7 @@ export class SettingsForm {
 		this.autoApproveSpec = workspace.autoApproveSpec;
 		this.autoPush = workspace.autoPush;
 		this.autoOpenPr = workspace.autoOpenPr;
+		this.autoResume = workspace.autoResume;
 		this.useGpu = workspace.useGpu;
 		this.historyRemote = workspace.historyRemote ?? null;
 		this.repos = new ReposState(() => session.workspace?.orgId);
@@ -214,6 +217,7 @@ export class SettingsForm {
 		if (this.autoApproveSpec !== workspace.autoApproveSpec) patch.autoApproveSpec = this.autoApproveSpec;
 		if (this.autoPush !== workspace.autoPush) patch.autoPush = this.autoPush;
 		if (this.autoOpenPr !== workspace.autoOpenPr) patch.autoOpenPr = this.autoOpenPr;
+		if (this.autoResume !== workspace.autoResume) patch.autoResume = this.autoResume;
 		if (this.useGpu !== workspace.useGpu) patch.useGpu = this.useGpu;
 		if (this.historyRemote !== (workspace.historyRemote ?? null)) patch.historyRemote = this.historyRemote;
 		const defaults = this.agentDefaults;

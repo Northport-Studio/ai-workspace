@@ -45,4 +45,5 @@ export const covers = [
 	"FilePeek",
 	"GithubPill",
 	"GithubPeek",
+	"UsageMeter",
 ];

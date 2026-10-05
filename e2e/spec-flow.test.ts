@@ -680,7 +680,7 @@ describe("the other ways a project can go", () => {
 	);
 
 	test(
-		"the runner going offline while the agent works: the chat says so and the row reads ERROR, not WORKING; Resume brings WORKING back",
+		"the runner going offline while the agent works: the chat says so and the row reads ERROR; Resume in the chat, pressed while the runner is still away, carries the turn on once it is back; Resume → in the spec pane carries it on too",
 		journey("spec-runner-offline", pages, async () => {
 			const created = await createContainer("Offline task", "A task that takes a while, to lose the runner under.");
 			await until("the spec draft", () => containerOf(created.id), (c) => c.status === "draft");
@@ -694,12 +694,18 @@ describe("the other ways a project can go", () => {
 			const pill = alex.locator("[data-view='container'] [data-status-pill]");
 			expect(await label.innerText()).toBe("WORKING");
 			expect(await pill.innerText()).toBe("WORKING");
+			const OFFLINE = "The runner went offline while the agent was working.";
+			const chatError = alex.locator("[data-sidebar='right'] [data-chat-error='failed'][data-chat-interrupted]").filter({ hasText: OFFLINE });
+			// A runner that stays away is waited for five minutes, and the turn is carried on by itself a few times; this
+			// test hook skips both: the turn ends as one Yard no longer carries on by itself.
+			const loseTurn = () => e2e.api("alex", `/v1/test/chats/lose-turns?workspace=${workspaceId}`, { method: "POST" });
 
+			await e2e.stack.runner.stop();
+			let back = false;
 			try {
-				await e2e.stack.runner.stop();
+				await loseTurn();
 				// Without a reload: the chat has the reason, and the row, the toolbar and the other person's row say the same.
-				const OFFLINE = "The runner went offline while the agent was working.";
-				await alex.locator("[data-sidebar='right'] [data-chat-error='failed']").filter({ hasText: OFFLINE }).waitFor(T);
+				await chatError.waitFor(T);
 				await alex.waitForSelector(`[data-sidebar='left'] [data-container-row='${created.slug}'][data-agent='error']`, T);
 				await until("the row says ERROR", () => mine.innerText(), (text) => text.includes("ERROR") && !text.includes("WORKING"));
 				expect(await label.getAttribute("title")).toBe(OFFLINE);
@@ -710,22 +716,42 @@ describe("the other ways a project can go", () => {
 				await until("the other person's row says ERROR", () => row(hannah, created.slug).innerText(), (text) => text.includes("ERROR") && !text.includes("WORKING"));
 				const failed = await containerOf(created.id);
 				expect([failed.status, failed.agentState, failed.error]).toEqual(["ready", "error", OFFLINE]);
-			} finally {
+
+				// Resume in the chat while the runner is still away: the continuation waits for it, and nothing is sent again.
+				expect(await chatError.locator("[data-chat-resume-hint]").innerText()).toBe("Resume starts when the runner is back.");
+				await chatError.locator("[data-chat-resume-turn] button").click();
+				// The message keeps saying what happened; the chat is no longer in error, so Resume goes.
+				await chatError.locator("[data-chat-resume-turn]").waitFor({ state: "detached", ...T });
+				await alex.locator("[data-sidebar='right']").getByText("Carry on after the interruption").waitFor(T);
+				await until("the project is no longer in error", () => containerOf(created.id), (c) => c.agentState !== "error");
+				// The other person sees the error, but no Resume: it would run on Alex's account.
+				expect(await hannah.locator("[data-chat-resume-turn]").count()).toBe(0);
+
 				await e2e.stack.runner.start();
+				back = true;
+			} finally {
+				if (!back) await e2e.stack.runner.start();
 			}
 
-			// Back online, Resume on the row starts the turn again and the label follows.
-			await until("the runner is back", () => alex.locator("header").getByLabel("online").count(), (n) => n === 1, 30_000);
-			await mine.hover();
-			await mine.getByRole("button", { name: "Resume: Offline task" }).click();
+			// Back online, the queued continuation starts by itself and the label follows.
+			await alex.waitForSelector(`[data-sidebar='left'] [data-container-row='${created.slug}'][data-agent='running']`, { timeout: 30_000 });
+			await until("the row says WORKING again", () => label.innerText(), (text) => text === "WORKING");
+			await until("the toolbar says WORKING again", () => pill.innerText(), (text) => text === "WORKING");
+			await alex.locator("[data-sidebar='right'] [data-chat-message='system']").filter({ hasText: "The agent was interrupted and carries on where it left off." }).first().waitFor(T);
+
+			// Cut off once more: Resume → in the spec pane carries the turn on too, rather than starting the work again.
+			await loseTurn();
+			await chatError.last().locator("[data-chat-resume-turn]").waitFor(T);
+			const stopped = alex.locator("[data-spec-stopped]");
+			await stopped.getByRole("button", { name: "Resume →" }).click();
 			await alex.waitForSelector(`[data-sidebar='left'] [data-container-row='${created.slug}'][data-agent='running']`, T);
 			await until("the row says WORKING again", () => label.innerText(), (text) => text === "WORKING");
 			expect(await mine.getByLabel("agent stopped with an error").count()).toBe(0);
-			await until("the toolbar says WORKING again", () => pill.innerText(), (text) => text === "WORKING");
+			await until("two continuations, no new start", () => alex.locator("[data-sidebar='right'] [data-chat-message='system']").filter({ hasText: "The agent was interrupted and carries on where it left off." }).count(), (n) => n === 2);
 			await e2e.api("alex", `/v1/containers/${created.id}?force=true`, { method: "DELETE" });
 			await until("its row goes", () => row(alex, created.slug).count(), (n) => n === 0);
 		}),
-		120_000,
+		150_000,
 	);
 
 	test(
