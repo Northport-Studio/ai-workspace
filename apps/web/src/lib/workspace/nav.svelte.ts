@@ -6,13 +6,13 @@ import { BucketsState } from "#lib/state/buckets.svelte.ts";
 import { handOver, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
 
-type MenuName = "org" | "workspace";
+type MenuName = "org" | "workspace" | "account";
 
 /** What a workspace's row in the switcher says after its name while it cannot be worked in. */
 const NOTE: Partial<Record<WorkspaceDto["status"], string>> = { provisioning: "setting up", error: "setup failed" };
 
 /**
- * The header's two switchers (organization, workspace) of an open workspace: which menu is open, the organization's
+ * The header's menus of an open workspace (the organization and workspace switchers, the account menu): which one is open, the organization's
  * workspaces (kept live while the header is on screen) and the "New workspace…" dialog. The layout owns one.
  */
 export class WorkspaceNav {

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import IconButton from "../IconButton.svelte";
 	import Logo from "../Logo.svelte";
 	import StatusDot from "../StatusDot.svelte";
 
@@ -19,12 +18,13 @@
 		/** Title of the open project, shown as "/ title" after the runner pill. */
 		containerTitle?: string;
 		onshare: () => void;
-		onsettings: () => void;
 		/** Centered content: the stage tracker. */
 		center?: Snippet;
 		presence?: Snippet;
 		/** Extra controls before Share (notifications…). */
 		actions?: Snippet;
+		/** The signed-in person's menu (an `AccountMenu`), last in the row. */
+		account?: Snippet;
 	}
 
 	let {
@@ -38,10 +38,10 @@
 		runnerOnline,
 		containerTitle,
 		onshare,
-		onsettings,
 		center,
 		presence,
 		actions,
+		account,
 	}: Props = $props();
 </script>
 
@@ -82,5 +82,5 @@
 	>
 		Share
 	</button>
-	<IconButton label="Workspace settings" onclick={onsettings}><span class="font-sans text-[14px] leading-[16px]">⚙</span></IconButton>
+	{@render account?.()}
 </header>

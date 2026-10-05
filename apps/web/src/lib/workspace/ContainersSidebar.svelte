@@ -3,7 +3,7 @@
 	 * The left sidebar: the workspace canvas row, one row per project with its stage and what its agent is doing,
 	 * and, folded away under them, the projects that were closed (each can be reopened, or deleted for good).
 	 */
-	import { Menu, MenuDivider, MenuItem, ResizeHandle, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
+	import { Menu, MenuDivider, MenuItem, ResizeHandle, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarSettingsRow, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
 	import { activityLine, containerProgress, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import FilesPanel from "#lib/files/FilesPanel.svelte";
 	import { filesPanel } from "#lib/files/panel.svelte.ts";
@@ -20,9 +20,13 @@
 		onworkspace: () => void;
 		/** The button at the top was pressed: the sidebar goes away. */
 		onhide: () => void;
+		/** "Settings" at the foot was pressed: the workspace settings dialog opens. */
+		onsettings: () => void;
+		/** The workspace settings dialog is open. */
+		settingsOpen?: boolean;
 	}
 
-	let { session, width, onworkspace, onhide }: Props = $props();
+	let { session, width, onworkspace, onhide, onsettings, settingsOpen = false }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containers);
@@ -206,6 +210,11 @@
 			{@render divider("files")}
 			<FilesPanel {session} />
 		</div>
+	</div>
+
+	<!-- The foot: stays put under the sections, whatever they scroll. Viewers get it too: the dialog shows them its read-only view. -->
+	<div class="-mx-[10px] flex flex-none flex-col border-t border-line-faint px-[6px] py-[6px]" data-sidebar-footer>
+		<SidebarSettingsRow active={settingsOpen} onselect={onsettings} />
 	</div>
 </aside>
 

@@ -1,5 +1,9 @@
 <script lang="ts">
 	import {
+		AccountMenu,
+		CommandPalette,
+		type CommandPaletteSection,
+		SidebarSettingsRow,
 		AgentAccountRow,
 		FeedbackDialog,
 		FilePeek,
@@ -86,6 +90,37 @@
 	let rightOpen = $state(true);
 	// AppHeader
 	let headerEvent = $state("—");
+
+	// AccountMenu
+	const accountItems = [
+		{ id: "settings", label: "Workspace settings" },
+		{ id: "org-settings", label: "Organization settings", href: "#AccountMenu" },
+		{ id: "account", label: "Account settings", href: "#AccountMenu" },
+		{ id: "runners", label: "Runners", href: "#AccountMenu", divider: true },
+		{ id: "hosters", label: "Hosters", href: "#AccountMenu" },
+		{ id: "signout", label: "Sign out", divider: true },
+	];
+	let accountEvent = $state("—");
+
+	// SidebarSettingsRow
+	let settingsRowOpen = $state(false);
+
+	// CommandPalette
+	let paletteOpen = $state(false);
+	let paletteQuery = $state("");
+	let paletteSelected = $state(0);
+	let paletteEvent = $state("—");
+	const paletteAll: CommandPaletteSection[] = [
+		{ section: "Projects", items: [{ id: "p1", title: "Asset grid keyboard navigation", hint: "asset-grid" }, { id: "p2", title: "Billing banner copy", hint: "billing-banner" }, { id: "p3", title: "Old onboarding flow", hint: "closed" }] },
+		{ section: "Blocks", items: [{ id: "b1", title: "Release notes", hint: "note" }, { id: "b2", title: "figma.com/file/asset-grid", hint: "link" }] },
+		{ section: "Settings", items: [{ id: "s1", title: "Workspace settings · General" }, { id: "s2", title: "Runners" }] },
+		{ section: "Actions", items: [{ id: "a1", title: "New note" }, { id: "a2", title: "Connect repository" }, { id: "a3", title: "Command palette", shortcut: "⌘K" }] },
+	];
+	const paletteSections = $derived.by(() => {
+		const q = paletteQuery.trim().toLowerCase();
+		return q ? paletteAll.map((section) => ({ ...section, items: section.items.filter((item) => item.title.toLowerCase().includes(q)) })).filter((section) => section.items.length > 0) : paletteAll;
+	});
+	const paletteCount = $derived(paletteSections.reduce((sum, section) => sum + section.items.length, 0));
 
 	// NavSwitcher
 	let navOpen = $state<string | null>(null);
@@ -338,10 +373,10 @@
 			orgSwitcher={headerOrg}
 			workspaceSwitcher={headerWorkspace}
 			onshare={() => (headerEvent = "share")}
-			onsettings={() => (headerEvent = "settings")}
 		>
 			{#snippet center()}<span class="text-[11.5px] text-fg-4">Explore — Draft — Working — Done</span>{/snippet}
 			{#snippet presence()}<AvatarStack {people} />{/snippet}
+			{#snippet account()}{@render accountDemo("header-account")}{/snippet}
 		</AppHeader>
 	</div>
 	<div class="overflow-hidden rounded-[9px] border border-line">
@@ -353,7 +388,6 @@
 			runnerOnline={false}
 			containerTitle="Asset grid keyboard navigation and focus rings across every view"
 			onshare={() => (headerEvent = "share")}
-			onsettings={() => (headerEvent = "settings")}
 		>
 			{#snippet center()}<span class="text-[11.5px] text-fg-4">Explore — Draft — Working — Done</span>{/snippet}
 			{#snippet presence()}<AvatarStack {people} />{/snippet}
@@ -368,10 +402,52 @@
 			runnerName="northport-gpu-01"
 			runnerOnline
 			onshare={() => (headerEvent = "share")}
-			onsettings={() => (headerEvent = "settings")}
-		/>
+		>
+			{#snippet account()}{@render accountDemo("header-account-narrow")}{/snippet}
+		</AppHeader>
 	</div>
 	<span class="font-mono text-[11px] text-fg-5">last: {headerEvent}</span>
+</Demo>
+
+{#snippet accountDemo(key: string)}
+	<AccountMenu name="Alex Kim" email="alex@northport.dev" seed="u3" open={navOpen === key} ontoggle={(open) => (navOpen = open ? key : null)} items={accountItems} onselect={(id) => (accountEvent = id)} />
+{/snippet}
+
+<Demo name="AccountMenu" note="the signed-in person at the far right of the workspace header: name and email, then settings, the organization's machines and Sign out; one header menu open at a time (last: {accountEvent})">
+	<div class="flex items-center gap-[14px] rounded-[9px] bg-header px-[14px] py-[10px]">
+		<span class="text-[12px] text-fg-4">Header ·</span>
+		{@render accountDemo("account")}
+	</div>
+</Demo>
+
+<Demo name="CommandPalette" note="⌘K / Ctrl+K in a workspace: one search over projects, canvas blocks, settings and quick actions; ↑↓ move, Enter runs, Esc or a click outside closes (last: {paletteEvent})">
+	<Button
+		size="sm"
+		variant="outline"
+		onclick={() => {
+			paletteQuery = "";
+			paletteSelected = 0;
+			paletteOpen = true;
+		}}>Open the command palette</Button
+	>
+	{#if paletteOpen}
+		<CommandPalette
+			query={paletteQuery}
+			sections={paletteSections}
+			selected={paletteSelected}
+			shortcut="⌘K"
+			oninput={(query) => {
+				paletteQuery = query;
+				paletteSelected = 0;
+			}}
+			onmove={(delta) => (paletteSelected = paletteCount ? (paletteSelected + delta + paletteCount) % paletteCount : 0)}
+			onpick={(index) => {
+				paletteEvent = paletteSections.flatMap((section) => section.items)[index]?.title ?? "—";
+				paletteOpen = false;
+			}}
+			onclose={() => (paletteOpen = false)}
+		/>
+	{/if}
 </Demo>
 
 <Demo name="NavSwitcher" note="a crumb that is a menu: current row checked, runner dot, 'working' marker, actions under the list; arrows, Enter, Esc and type-ahead; a search field once there are more than 8 ({navEvent})">
@@ -452,6 +528,13 @@
 	<div class="flex w-[230px] flex-col gap-[6px]">
 		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={sidebarView === "ws"} onselect={() => (sidebarView = "ws")} />
 		<SidebarWorkspaceRow name="Marketing site redesign and launch plan" blockCount={1} active={false} onselect={() => (sidebarView = "ws")} />
+	</div>
+</Demo>
+
+<Demo name="SidebarSettingsRow" note="the foot of the left sidebar: opens the workspace settings, highlighted while they are open" surface="deep">
+	<div class="flex w-[230px] flex-col gap-[6px]">
+		<SidebarSettingsRow active={settingsRowOpen} onselect={() => (settingsRowOpen = !settingsRowOpen)} />
+		<SidebarSettingsRow active onselect={() => {}} />
 	</div>
 </Demo>
 

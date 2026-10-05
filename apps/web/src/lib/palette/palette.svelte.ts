@@ -1,0 +1,149 @@
+/**
+ * The command palette of an open workspace (⌘K / Ctrl+K): one search over its projects, the blocks of its canvas, the
+ * settings pages and the quick actions. It searches only what this tab already has. The workspace layout owns one and
+ * draws it with the shared `CommandPalette`.
+ */
+import { goto } from "$app/navigation";
+import type { Block } from "@yard/shared/canvas";
+import { openConnectRepos } from "#lib/repos/connect.ts";
+import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
+import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import { openSettings, SETTINGS_TABS } from "#lib/settings/tabs.ts";
+import { flatten, rank, type PaletteCommand, type PaletteSection } from "./rank.ts";
+
+/** What the palette acts through: the session and the frame around it. */
+export interface PaletteContext {
+	session: () => WorkspaceSession | null;
+	orgSlug: () => string;
+	orgAdmin: () => boolean;
+	/** The person may open a terminal here (not a viewer, the workspace is ready). */
+	canTerminal: () => boolean;
+	newWorkspace: () => void;
+	share: () => void;
+	signOut: () => void;
+}
+
+/** How many projects are suggested before anything is typed. */
+const RECENT_PROJECTS = 5;
+export const HOTKEYS_DOCS = "/docs/reference/hotkeys";
+
+export class CommandPalette {
+	open = $state(false);
+	query = $state("");
+	/** The row the selection is on, in the order the rows are shown. */
+	selected = $state(0);
+
+	constructor(private readonly context: PaletteContext) {}
+
+	readonly commands: PaletteCommand[] = $derived.by(() => this.#build());
+	readonly sections: PaletteSection[] = $derived(rank(this.commands, this.query));
+	readonly rows: PaletteCommand[] = $derived(flatten(this.sections));
+
+	show(): void {
+		this.query = "";
+		this.selected = 0;
+		this.open = true;
+	}
+
+	close(): void {
+		this.open = false;
+	}
+
+	toggle(): void {
+		if (this.open) this.close();
+		else this.show();
+	}
+
+	search(query: string): void {
+		this.query = query;
+		this.selected = 0;
+	}
+
+	/** Moves the selection by `delta` rows, round the ends. */
+	move(delta: number): void {
+		const count = this.rows.length;
+		if (count === 0) return;
+		this.selected = (((this.selected + delta) % count) + count) % count;
+	}
+
+	/** Runs the row at `index` (the selected one by default); the palette closes first. */
+	pick(index = this.selected): void {
+		const command = this.rows[index];
+		if (!command) return;
+		this.close();
+		command.run();
+	}
+
+	#build(): PaletteCommand[] {
+		const session = this.context.session();
+		const orgSlug = this.context.orgSlug();
+		const workspace = session?.workspace;
+		if (!session || !workspace) return [];
+		const base = `/${orgSlug}/w/${workspace.slug}`;
+		const commands: PaletteCommand[] = [];
+
+		// ── Projects ───────────────────────────────────────────────────
+		session.containers.forEach((container, i) => {
+			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: container.slug, keywords: "project", suggested: i < RECENT_PROJECTS, run: () => session.openContainer(container.id, container.slug) });
+		});
+		for (const container of session.containerState?.closed ?? []) {
+			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: "closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
+		}
+
+		// ── Blocks of the workspace canvas ─────────────────────────────
+		for (const block of session.canvasBlocks ?? []) {
+			const title = titled(block, session);
+			if (title) commands.push({ id: `block:${block.id}`, section: "Blocks", title, hint: block.type, keywords: `block ${block.type}`, run: () => session.showOnCanvas(block.id) });
+		}
+
+		// ── Settings ───────────────────────────────────────────────────
+		for (const tab of SETTINGS_TABS) {
+			commands.push({ id: `settings:${tab.value}`, section: "Settings", title: `Workspace settings · ${tab.label}`, keywords: "workspace settings", run: () => void openSettings(tab.value) });
+		}
+		if (this.context.orgAdmin()) {
+			for (const page of SETTINGS_SECTIONS) {
+				commands.push({ id: `org-settings:${page.id}`, section: "Settings", title: `Organization settings · ${page.label}`, keywords: "organization org settings", run: () => void goto(`/${orgSlug}/settings/${page.id}`) });
+			}
+		}
+		for (const page of ACCOUNT_SECTIONS) {
+			commands.push({ id: `account:${page.id}`, section: "Settings", title: `Account settings · ${page.label}`, keywords: "account profile", run: () => void goto(page.path) });
+		}
+		commands.push({ id: "runners", section: "Settings", title: "Runners", keywords: "organization machines", run: () => void goto(`/${orgSlug}/runners`) });
+		commands.push({ id: "hosters", section: "Settings", title: "Hosters", keywords: "organization apps hosting", run: () => void goto(`/${orgSlug}/hosters`) });
+
+		// ── Actions ────────────────────────────────────────────────────
+		const action = (id: string, title: string, run: () => void, extra: Partial<PaletteCommand> = {}) => commands.push({ id: `action:${id}`, section: "Actions", title, suggested: true, run, ...extra });
+		if (session.canEdit) {
+			action("new-note", "New note", () => session.addNote(), { keywords: "add block canvas" });
+			action("create-spec", "Create spec", () => this.#createSpec(session), { keywords: "new project" });
+		}
+		action("connect-repo", "Connect repository", () => void openConnectRepos(), { keywords: "github git repo" });
+		action("new-workspace", "New workspace", () => this.context.newWorkspace());
+		action("share", "Share workspace", () => this.context.share(), { keywords: "invite people access" });
+		if (this.context.canTerminal()) action("terminal", "Open terminal", () => session.openTerminal(), { keywords: "shell console" });
+		const layout = session.layout;
+		action("sidebar", layout.leftOpen ? "Hide sidebar" : "Show sidebar", () => layout.toggleLeft(), { keywords: "projects panel left", suggested: false });
+		action("chat", layout.rightOpen ? "Hide chat" : "Show chat", () => layout.setRightOpen(!layout.rightOpen), { keywords: "agent panel right", suggested: false });
+		action("canvas", "Go to the workspace canvas", () => void goto(base), { keywords: "home", suggested: false });
+		action("shortcuts", "Keyboard shortcuts", () => void goto(HOTKEYS_DOCS), { keywords: "hotkeys keys help", suggested: false });
+		action("signout", "Sign out", () => this.context.signOut(), { keywords: "log out logout", suggested: false });
+		return commands;
+	}
+
+	/** "Create spec": from the selected blocks, or from the pinned ones when nothing is selected. */
+	#createSpec(session: WorkspaceSession): void {
+		const selected = session.contextBlocks;
+		if (selected.length > 0) return session.createSpec(selected, false, session.openContainerDto?.slug ?? null);
+		const byId = new Map((session.canvasBlocks ?? []).map((block) => [block.id, block]));
+		const pinned = session.pinned.map((entry) => byId.get(entry.id)).filter((block): block is Block => !!block);
+		session.createSpec(pinned, false);
+	}
+}
+
+/** What a block is found by, or null for one without a title of its own (an untitled note, a placeholder). */
+function titled(block: Block, session: WorkspaceSession): string | null {
+	if (block.type === "setup" || (block.type === "mirror" && block.hidden)) return null;
+	if (block.type === "note" && !block.title.trim()) return null;
+	const title = session.titleOf(block).trim();
+	return title || null;
+}

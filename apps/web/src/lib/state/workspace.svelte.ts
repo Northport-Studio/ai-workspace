@@ -45,6 +45,10 @@ export interface CanvasBinding {
 	titleOf(block: Block): string;
 	/** The block with this id on that canvas, if it has one. */
 	block(id: string): Block | undefined;
+	/** Every block on that canvas. */
+	blocks(): Block[];
+	/** Adds an empty note in the middle of the view, selected. */
+	addNote(): void;
 }
 
 type MountedRepo = { repoId: string; slug: string; title: string; branch: string };
@@ -127,6 +131,8 @@ export class WorkspaceSession {
 	takeFilesRequest = $state.raw<{ id: string; slug: string; title: string } | null>(null);
 	/** A block the workspace canvas should select and bring into view as soon as it has it. */
 	focusRequest = $state<string | null>(null);
+	/** "New note" was asked for away from the workspace canvas: it adds one as soon as it is on screen. */
+	noteRequest = $state(false);
 	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
 	chatScope = $state.raw<ChatScope | null>(null);
 	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
@@ -161,6 +167,8 @@ export class WorkspaceSession {
 	#greeting: ReturnType<typeof setTimeout> | null = null;
 	#snapshotFor: string | null = null;
 	#canvas: CanvasBinding | null = null;
+	/** The blocks of the first sheet of the workspace canvas, as it last showed them: what the command palette finds from another view. */
+	#canvasBlocks = $state.raw<Block[] | null>(null);
 	#disposed = false;
 	#presence: { cursor: { x: number; y: number } | null; selection: string[] } = { cursor: null, selection: [] };
 
@@ -699,11 +707,34 @@ export class WorkspaceSession {
 	/** The canvas page registers itself so the frame can change the selection. Returns the release function. */
 	bindCanvas(binding: CanvasBinding): () => void {
 		this.#canvas = binding;
+		// The page binds after saying which view it is: the first sheet of the workspace canvas, or not.
+		const firstSheet = this.view === CANVAS_VIEW && this.sheetId === null;
 		return () => {
+			// Leaving the first sheet of the workspace canvas: what was on it stays findable from the other views.
+			if (firstSheet) this.#canvasBlocks = binding.blocks();
 			if (this.#canvas !== binding) return;
 			this.#canvas = null;
 			this.selection = [];
 		};
+	}
+
+	/**
+	 * The blocks of the workspace canvas, for the command palette: the canvas itself while it is the page shown, else the
+	 * first sheet as it was last seen in this tab, else the last synced copy. Null when there is none of these.
+	 */
+	get canvasBlocks(): Block[] | null {
+		const canvas = this.#workspaceCanvas;
+		if (canvas) return canvas.blocks();
+		return this.#canvasBlocks ?? this.snapshot?.blocks ?? null;
+	}
+
+	/** "New note": an empty note in the middle of the workspace canvas; from another view, once the canvas is on screen. */
+	addNote(): void {
+		if (!this.canEdit) return;
+		const canvas = this.#workspaceCanvas;
+		if (canvas) return canvas.addNote();
+		this.noteRequest = true;
+		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
 	}
 
 	/** A context chip was removed in the chat: that block leaves the canvas selection. */

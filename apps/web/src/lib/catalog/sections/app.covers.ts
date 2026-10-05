@@ -1,4 +1,7 @@
 export const covers = [
+	"AccountMenu",
+	"CommandPalette",
+	"SidebarSettingsRow",
 	"AgentAccountRow",
 	"AgentAddPanel",
 	"AgentLoginPanel",
