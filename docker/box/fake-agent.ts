@@ -18,6 +18,7 @@
  *   @@sleep <ms>                 wait
  *   @@fail <message>             end the turn with an error
  *   @@authfail                   fail as if the account were signed out
+ *   @@usagelimit [seconds]       fail as if the account ran out of usage (resetting in that many seconds)
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -121,7 +122,11 @@ for (let i = 0; i < lines.length; i++) {
 		await say(`I need one thing before I continue.\n\n\`\`\`json chat-questions\n${fence}\n\`\`\``);
 		finish("Waiting for an answer.");
 	} else if (cmd === "fail") finish(rest || "Something went wrong.", true);
-	else if (cmd === "authfail") {
+	else if (cmd === "usagelimit") {
+		// Claude Code's own words, with the reset time as Unix seconds when there is one.
+		const message = rest ? `Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + Number(rest)}` : "You've hit your usage limit.";
+		finish(message, true);
+	} else if (cmd === "authfail") {
 		process.stderr.write("Invalid API key · Please run /login\n");
 		finish("Invalid API key · Please run /login", true);
 	}
