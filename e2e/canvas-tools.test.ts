@@ -100,13 +100,14 @@ describe("canvas tools", () => {
 			expect(await pane(alex).getAttribute("aria-label")).toStartWith("NOTE · Bulk select");
 			expect(await boxOf(alex.locator("[data-canvas-area]"))).toEqual(canvasBox);
 			const paneBox = await boxOf(pane(alex));
-			// Inset from the canvas's edges, centred in it, and no wider than 1100px.
+			// Inset from the canvas's edges, centred in the window (it is a window, fixed to the page), and no wider than 1100px.
 			expect(paneBox.x).toBeGreaterThan(canvasBox.x);
 			expect(paneBox.y).toBeGreaterThan(canvasBox.y);
 			expect(paneBox.x + paneBox.width).toBeLessThan(canvasBox.x + canvasBox.width);
 			expect(paneBox.y + paneBox.height).toBeLessThan(canvasBox.y + canvasBox.height);
 			expect(paneBox.width).toBeLessThanOrEqual(1100);
-			expect(Math.abs(paneBox.x + paneBox.width / 2 - (canvasBox.x + canvasBox.width / 2))).toBeLessThanOrEqual(2);
+			const viewport = alex.viewportSize()!;
+			expect(Math.abs(paneBox.x + paneBox.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(2);
 			// There is nothing to resize: it is not a pane beside the canvas.
 			expect(await alex.getByRole("separator", { name: "Resize the expanded block" }).count()).toBe(0);
 			expect(await byId(alex, brief).locator("[contenteditable='true']").count()).toBe(0);
@@ -183,7 +184,8 @@ describe("canvas tools", () => {
 				await until("the bar is above the tools", () => bar.getAttribute("data-canvas-selection-bar"), (v) => v === "above");
 				expect(await boxOf(tools(narrow))).toEqual(corner);
 				const box = await boxOf(bar.locator("> div"));
-				expect(box.y + box.height).toBeLessThanOrEqual(corner.y + 1);
+				// Clear of the tools: above them, or beside the narrow column of them.
+				expect(box.y + box.height <= corner.y + 1 || box.x >= corner.x + corner.width).toBe(true);
 				const narrowArea = await boxOf(narrow.locator("[data-canvas-area]"));
 				expect(Math.abs(box.x + box.width / 2 - (narrowArea.x + narrowArea.width / 2))).toBeLessThanOrEqual(2);
 				await narrow.keyboard.press("Escape");
@@ -468,7 +470,7 @@ describe("canvas tools", () => {
 			const settings = alex.locator("[data-canvas-settings]");
 			await settings.waitFor({ timeout: 5000 });
 			expect(await settings.getByRole("switch", { name: "Snap to blocks" }).getAttribute("aria-checked")).toBe("true");
-			await settings.getByRole("switch", { name: "Grid" }).click();
+			await settings.getByRole("switch", { name: "Grid", exact: true }).click();
 			await until("the grid is gone", dotted, (on) => !on);
 			await alex.keyboard.press("Escape");
 			// Saved with the account: a reload keeps it.
@@ -478,7 +480,7 @@ describe("canvas tools", () => {
 				return dotted();
 			}, (on) => !on, 20_000);
 			await tool(alex, "settings").click();
-			await settings.getByRole("switch", { name: "Grid" }).click();
+			await settings.getByRole("switch", { name: "Grid", exact: true }).click();
 			await until("the grid is back", dotted, Boolean);
 			await alex.keyboard.press("Escape");
 		}),

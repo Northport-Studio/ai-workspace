@@ -15,6 +15,8 @@ import type { SpecifierHit } from "./navigation.ts";
 import { ancestors, eventTouches, isImagePath, rootLabel, rootQuery, treeRows, type CodeRoot } from "./roots.ts";
 import { addTab, closeTab } from "./search.ts";
 
+const INTERNAL = /^\.yard(\/|$)/;
+
 export interface OpenFile {
 	path: string;
 	kind: "text" | "image" | "binary" | "large";
@@ -149,7 +151,8 @@ export class WorkbenchState {
 			});
 		try {
 			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: this.#params }));
-			this.files = list.files;
+			// The runner's own bookkeeping is never shown, hidden files on or off.
+			this.files = list.files.filter((file) => !INTERNAL.test(file));
 			this.truncated = list.truncated;
 			this.listError = null;
 		} catch (err) {

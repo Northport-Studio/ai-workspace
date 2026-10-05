@@ -125,6 +125,12 @@
 
 	// What a row can do besides being opened: onto a canvas, or between a project and the workspace.
 	const files = useFiles();
+	// The Files tab shows instead of the canvas: follow the canvas's blocks so the tree can mark the files on it.
+	$effect(() => {
+		if (!files || root.scope === "repo" || root.scope === "worktree") return;
+		if (files.liveCanvas(root.scope === "container" ? (root.container ?? null) : null)) return;
+		return files.watchCanvas(root);
+	});
 	const nodes = $derived(files ? bench.nodes.map((node) => (node.dir ? node : { ...node, onCanvas: files.onCanvas(root, node.path) })) : bench.nodes);
 	const busy = $derived.by(() => {
 		const key = files?.busy;

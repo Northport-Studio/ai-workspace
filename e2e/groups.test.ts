@@ -941,7 +941,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const from = await grip(byId(alex, ids.thread));
 			// Mid-drag: the block is off its place and has not been let go.
 			const { zoom } = await viewOf(alex);
+			// Alt held: the block goes exactly where the pointer puts it, not to a nearby block's edge.
+			await alex.keyboard.down("Alt");
 			await carry(alex, from, { x: from.x + 90, y: from.y + 60 });
+			await alex.keyboard.up("Alt");
 			await until("the block is being dragged", () => posOf(alex, ids.thread), (p) => Math.abs(p.x - (start.x + 90 / zoom)) < 1 && Math.abs(p.y - (start.y + 60 / zoom)) < 1);
 			expect(await byId(alex, ids.thread).getAttribute("data-dragging")).toBe("");
 

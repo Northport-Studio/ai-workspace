@@ -260,11 +260,12 @@ describe("previews of files on the canvas", () => {
 	const fileBlock = (name: string) => page.locator(TOP).filter({ has: page.locator("[data-file-kind]") }).filter({ hasText: name }).first();
 	const preview = (name: string) => fileBlock(name).locator("[data-file-preview]");
 
-	async function addFromPanel(name: string) {
+	/** Adds a file to the workspace canvas from the Files view's tree; the canvas is not on screen, so a toast says so. */
+	async function addFromTree(name: string) {
 		await row(name).waitFor(T);
 		await row(name).hover();
 		await row(name).getByRole("button", { name: `Add ${name} to canvas` }).click();
-		await fileBlock(name).waitFor(T);
+		await row(name).locator("[title='On the canvas']").waitFor(T);
 	}
 
 	test(
@@ -280,10 +281,13 @@ describe("previews of files on the canvas", () => {
 			writeFileSync(join(home, "brief.pdf"), "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
 			writeFileSync(join(home, "long.txt"), `${"A line of a long log file.\n".repeat(4000)}THE END\n`);
 			writeFileSync(join(home, "blob.bin"), Buffer.from([0, 1, 2, 3, 0, 0, 255, 254]));
-			// Written straight to the disk (as an agent would): the page lists them when it opens.
+			// Written straight to the disk (as an agent would): the Files view lists them when it opens.
+			const names = ["preview.md", "main.rs", "App.svelte", "data.json", "page.html", "clip.webm", "sound.mp3", "brief.pdf", "long.txt", "blob.bin"];
+			await openFiles();
+			for (const name of names) await addFromTree(name);
 			await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
-			for (const name of ["preview.md", "main.rs", "App.svelte", "data.json", "page.html", "clip.webm", "sound.mp3", "brief.pdf", "long.txt", "blob.bin"]) await addFromPanel(name);
+			for (const name of names) await fileBlock(name).waitFor(T);
 			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 
 			// Markdown is rendered; HTML in it is shown as text, never as markup.

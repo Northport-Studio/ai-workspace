@@ -88,6 +88,9 @@ export class WorkspaceFiles {
 
 	/** Canvases that are open in this tab, by project slug ("" for the workspace canvas). */
 	readonly #canvases = new SvelteMap<string, CanvasState>();
+	/** The blocks of canvases a Files view watches while the canvas itself is not open here (`watchCanvas`). */
+	readonly #watched = new SvelteMap<string, readonly Block[]>();
+	readonly #watchers = new Map<string, { count: number; stop: () => void }>();
 	/** Files that were copied onto a canvas from elsewhere in this session, so asking again shows the block instead of copying again. */
 	readonly #copies = new Map<string, { blockId: string; path: string }>();
 	readonly #trees = new Map<string, FileTreeState>();
@@ -182,11 +185,48 @@ export class WorkspaceFiles {
 		return typeof document !== "undefined" && document.querySelector("[data-canvas]") !== null;
 	}
 
-	/** Whether the file has a block on its canvas, as far as this tab knows (the canvas has to be open). Read reactively. */
+	/** Whether the file has a block on its canvas: the open one, or the one a Files view watches (`watchCanvas`). Read reactively. */
 	onCanvas(root: CodeRoot, path: string): boolean {
 		if (root.scope !== "workspace" && root.scope !== "container") return false;
-		const live = this.#live(root.scope === "container" ? (root.container ?? null) : null);
-		return !!live && blockFor(live.blocks, path) !== null;
+		const canvas = root.scope === "container" ? (root.container ?? null) : null;
+		const blocks = this.#live(canvas)?.blocks ?? this.#watched.get(canvas ?? "");
+		return !!blocks && blockFor(blocks, path) !== null;
+	}
+
+	/**
+	 * Follows the blocks of a root's canvas while it is not open in this tab (the Files tab shows instead of it), so
+	 * `onCanvas` can still mark the files that are on it. Returns what stops following; the document is left when the
+	 * last view that follows it stops.
+	 */
+	watchCanvas(root: CodeRoot): () => void {
+		if (root.scope !== "workspace" && root.scope !== "container") return () => {};
+		const key = root.scope === "container" ? (root.container ?? "") : "";
+		const unwatch = () => {
+			const watcher = this.#watchers.get(key);
+			if (!watcher || --watcher.count > 0) return;
+			watcher.stop();
+			this.#watchers.delete(key);
+			this.#watched.delete(key);
+		};
+		const found = this.#watchers.get(key);
+		if (found) {
+			found.count += 1;
+			return unwatch;
+		}
+		const doc = new Y.Doc();
+		const provider = new DocProvider(hub, key ? docIds.container(this.#ws, key) : docIds.workspace(this.#ws), doc);
+		const read = () => this.#watched.set(key, readBlocks(doc));
+		doc.on("update", read);
+		this.#watchers.set(key, {
+			count: 1,
+			stop: () => {
+				doc.off("update", read);
+				provider.destroy();
+				doc.destroy();
+			},
+		});
+		void provider.whenSynced().then(read, () => {});
+		return unwatch;
 	}
 
 	canvasName(container: string | null): string {

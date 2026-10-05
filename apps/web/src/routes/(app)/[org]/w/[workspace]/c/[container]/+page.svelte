@@ -296,8 +296,8 @@
 						</WorkspaceCanvas>
 					{/key}
 					{#if specOverlay}
-						<!-- Over the canvas, never beside it: the canvas keeps its size. -->
-						<div class="absolute bottom-[14px] right-[calc(14px+var(--edge-right,0px))] top-[64px] z-30 flex w-[min(480px,calc(100%-28px))] flex-col overflow-hidden rounded-[12px] border border-line-2 bg-surface-2 shadow-popover" data-spec-overlay>
+						<!-- Over the canvas, never beside it: the canvas keeps its size. It ends above the zoom controls in the corner below it. -->
+						<div class="absolute bottom-[64px] right-[calc(14px+var(--edge-right,0px))] top-[64px] z-30 flex w-[min(480px,calc(100%-28px))] flex-col overflow-hidden rounded-[12px] border border-line-2 bg-surface-2 shadow-popover" data-spec-overlay>
 							{@render specPane(true)}
 						</div>
 					{/if}
