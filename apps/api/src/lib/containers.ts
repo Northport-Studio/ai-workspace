@@ -278,6 +278,8 @@ export class Containers {
 
 		const placed = { linkable };
 		const saved = await this.set(row!.id, { links: linkable });
+		// The chat card it was proposed on says so. A source that is not a spec action of this workspace changes nothing.
+		if (body.fromChat) await chats.specCreated(ws.id, body.fromChat, row!.id).catch((err) => console.error(JSON.stringify({ tag: "spec_created_mark_failed", error: String(err) })));
 		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources });
 		return saved;
 	}

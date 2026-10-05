@@ -397,6 +397,7 @@ export class ChatEngine {
 			questions: meta.questions ?? [],
 			actions: meta.actions ?? [],
 			feedbackSent: meta.feedbackSent ?? [],
+			specsCreated: meta.specsCreated ?? [],
 			error: meta.error ?? null,
 			load: meta.load ?? null,
 			usage: meta.usage ?? null,
@@ -465,6 +466,25 @@ export class ChatEngine {
 		const message = this.toMessage(updated, await this.names([updated.userId]));
 		this.publish(row, "chat.message", message);
 		return message;
+	}
+
+	/**
+	 * Records that a project was made from the spec action at `index` of a message, when that message is in a chat
+	 * of this workspace and the action is a spec; anything else is ignored. Appended in one statement, so two
+	 * people creating at once both stay on the list; then every open chat is told.
+	 */
+	async specCreated(workspaceId: string, from: { chatId: string; messageId: string; index: number }, containerId: string): Promise<void> {
+		const row = await this.byId(from.chatId);
+		if (!row || row.workspaceId !== workspaceId) return;
+		const [found] = await this.deps.db.select({ meta: chatMessage.meta }).from(chatMessage).where(and(eq(chatMessage.id, from.messageId), eq(chatMessage.chatId, row.id)));
+		if (found?.meta?.actions?.[from.index]?.kind !== "spec") return;
+		const entry = JSON.stringify([{ index: from.index, containerId }]);
+		const [updated] = await this.deps.db
+			.update(chatMessage)
+			.set({ meta: sql`jsonb_set(coalesce(${chatMessage.meta}, '{}'::jsonb), '{specsCreated}', coalesce(${chatMessage.meta}->'specsCreated', '[]'::jsonb) || ${entry}::jsonb)` })
+			.where(eq(chatMessage.id, from.messageId))
+			.returning();
+		if (updated) this.publish(row, "chat.message", this.toMessage(updated, await this.names([updated.userId])));
 	}
 
 	private async setStatus(row: ChatRow, status: ChatStatus): Promise<void> {

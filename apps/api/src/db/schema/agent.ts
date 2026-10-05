@@ -178,6 +178,8 @@ export interface ChatMessageMeta {
 	actions?: ChatAction[];
 	/** Feedback ids sent from this message's actions. */
 	feedbackSent?: string[];
+	/** Projects created from this message's spec actions, oldest first. */
+	specsCreated?: { index: number; containerId: string }[];
 	error?: { message: string; auth: boolean };
 	cancelled?: boolean;
 	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };

@@ -5850,6 +5850,24 @@
 							"type": "string"
 						}
 					},
+					"specsCreated": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"index": {
+									"type": "integer"
+								},
+								"containerId": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"index",
+								"containerId"
+							]
+						}
+					},
 					"error": {
 						"type": [
 							"object",
@@ -5924,6 +5942,7 @@
 					"questions",
 					"actions",
 					"feedbackSent",
+					"specsCreated",
 					"error",
 					"cancelled",
 					"agent",
@@ -6801,6 +6820,29 @@
 					},
 					"y": {
 						"type": "number"
+					},
+					"fromChat": {
+						"type": "object",
+						"properties": {
+							"chatId": {
+								"type": "string",
+								"maxLength": 64
+							},
+							"messageId": {
+								"type": "string",
+								"maxLength": 64
+							},
+							"index": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 50
+							}
+						},
+						"required": [
+							"chatId",
+							"messageId",
+							"index"
+						]
 					},
 					"provider": {
 						"type": "string",
