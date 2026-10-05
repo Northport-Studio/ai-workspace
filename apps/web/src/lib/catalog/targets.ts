@@ -1133,4 +1133,13 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Work →" }],
 	},
+	// The git page with its worktree collapsed from the chevron before the repository's name.
+	{
+		id: "workspace-git-collapsed",
+		path: "/:org/w/:workspace/git",
+		waitFor: "[data-worktree][data-collapsed='true'] [data-git-summary]",
+		needsStack: true,
+		as: "alex",
+		steps: [{ waitFor: "[data-git-view] [data-worktree] [role='listbox']" }, { click: "[data-worktree] button[aria-expanded='true'] >> nth=0" }],
+	},
 ];
