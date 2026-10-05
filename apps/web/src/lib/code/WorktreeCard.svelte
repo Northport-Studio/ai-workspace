@@ -2,6 +2,7 @@
 	/* One worktree in the git view: the card, its commits and the diff of what is selected. */
 	import { tick, untrack } from "svelte";
 	import { Button, CommitBox, CommitList, ConfirmDialog, cx, DiffFileCard, DiffLines, GitCard, Spinner, type DiffFileStatus } from "@yard/shared/ui";
+	import { collapsedWorktrees } from "./collapsed.svelte.ts";
 	import { WorktreeGit, type GitFileChange } from "./git.svelte.ts";
 	import "./highlight.css";
 	import type { ContainerRepo } from "./sources.svelte.ts";
@@ -17,7 +18,15 @@
 	let { workspaceId, container, repo, readOnly, toast }: Props = $props();
 
 	const git = untrack(() => new WorktreeGit({ workspaceId, container, repo, toast }));
-	$effect(() => untrack(() => git.start()));
+	const collapseKey = $derived(collapsedWorktrees.key(workspaceId, container.slug, repo.slug));
+	const collapsed = $derived(collapsedWorktrees.has(collapseKey));
+	// Git is read only while the worktree is expanded; expanding it again reads it afresh.
+	$effect(() => {
+		if (!collapsed) return untrack(() => git.start());
+	});
+	const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+	// Collapsed, git is not read: the header follows what the project knows, which stays live.
+	const summary = $derived([plural(repo.dirty, "changed file"), ...(repo.commits ? [plural(repo.commits, "commit")] : [])].join(" · "));
 
 	/** Below this width the commit list sits above the diff instead of beside it. */
 	const NARROW = 640;
@@ -53,17 +62,20 @@
 	}
 </script>
 
-<div bind:clientWidth={width} data-worktree={repo.slug} data-git-selected={git.selected}>
+<div bind:clientWidth={width} data-worktree={repo.slug} data-git-selected={git.selected} data-collapsed={collapsed}>
 	<GitCard
 		repo={repo.fullName}
 		branch={git.status?.branch ?? repo.branch}
-		additions={git.totals?.additions ?? repo.additions}
-		deletions={git.totals?.deletions ?? repo.deletions}
+		additions={collapsed ? repo.additions : (git.totals?.additions ?? repo.additions)}
+		deletions={collapsed ? repo.deletions : (git.totals?.deletions ?? repo.deletions)}
 		readonly={readOnly}
 		actionLabel={git.actionLabel}
 		actionDisabled={git.action === "none" || (git.busy !== null && git.busy !== "commit")}
 		pr={git.pr ? { number: git.pr.number, state: git.pr.state, url: git.pr.url } : (repo.pr ?? undefined)}
 		onaction={act}
+		{collapsed}
+		oncollapse={() => collapsedWorktrees.toggle(collapseKey)}
+		{summary}
 	>
 		<div bind:this={body} class={cx("bg-paper-panel text-fg", width >= NARROW && "grid grid-cols-[240px_minmax(0,1fr)]")}>
 			<div class={cx("max-h-[320px] overflow-auto border-line p-[8px]", width >= NARROW ? "border-r" : "border-b")}>
