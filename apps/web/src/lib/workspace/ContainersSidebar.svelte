@@ -232,22 +232,22 @@
 				{#if picked.length > 0}
 					{@const notDone = picked.filter((container) => container.status !== "done").length}
 					<!-- What can be done with the selected rows: for now, queue them for merge. -->
-					<div class="mb-[8px] flex flex-none flex-col gap-[6px] rounded-[9px] border border-accent/40 bg-surface-2 px-[10px] py-[8px]" data-selection-bar={picked.length}>
+					<div class="mb-[8px] flex flex-none flex-col gap-[7px] rounded-[9px] border border-accent/40 bg-surface-2 px-[10px] py-[8px]" data-selection-bar={picked.length}>
 						<div class="flex items-center gap-[8px]">
 							<span class="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-2">{picked.length} selected</span>
-							<button type="button" class="rounded-[5px] border-none bg-transparent px-[6px] py-[3px] text-[11.5px] text-fg-4 hover:bg-hover hover:text-fg" data-selection-clear onclick={() => selection.clear()}>Clear</button>
-							{#if canEdit}
-								<button
-									type="button"
-									class="rounded-[6px] border-none bg-fg px-[9px] py-[4px] text-[11.5px] font-semibold text-bg hover:brightness-95 disabled:opacity-45"
-									disabled={pickedDone.length === 0 || !!projects?.busy?.startsWith("queue:")}
-									data-queue-selected
-									onclick={() => askQueue(pickedDone, picked.length - pickedDone.length)}>Queue for merge</button
-								>
-							{/if}
+							<button type="button" class="-mr-[4px] rounded-[5px] border-none bg-transparent px-[6px] py-[2px] text-[11.5px] text-fg-4 hover:bg-hover hover:text-fg" data-selection-clear onclick={() => selection.clear()}>Clear</button>
 						</div>
 						{#if notDone > 0}
 							<span class="text-[11px] leading-[1.4] text-fg-4" data-selection-note>{notDone === picked.length ? "None of them is done: only Done projects can be queued." : `${notDone} ${notDone === 1 ? "is" : "are"} not done and ${notDone === 1 ? "is" : "are"} left out.`}</span>
+						{/if}
+						{#if canEdit}
+							<button
+								type="button"
+								class="w-full rounded-[6px] border-none bg-fg px-[9px] py-[6px] text-[12px] font-semibold text-bg hover:brightness-95 disabled:opacity-45"
+								disabled={pickedDone.length === 0 || !!projects?.busy?.startsWith("queue:")}
+								data-queue-selected
+								onclick={() => askQueue(pickedDone, picked.length - pickedDone.length)}>Queue {pickedDone.length || ""} for merge</button
+							>
 						{/if}
 					</div>
 				{/if}

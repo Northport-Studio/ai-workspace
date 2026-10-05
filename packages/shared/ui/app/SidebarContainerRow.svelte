@@ -182,15 +182,16 @@
 			{#if total > 0}
 				<span class="min-w-0 truncate text-fg-3" title={`${done} of ${total} tasks done`} data-progress-text>{done}/{total} · {percent}%</span>
 			{/if}
-			{#if queue}
-				<span class={cx("flex min-w-0 items-center gap-[4px] truncate", TONES[queue.tone])} title="Merge queue" data-merge-queue={queue.label}>
-					<Icon name="pull-request" size={10} class="flex-none" />{queue.label}
-				</span>
-			{/if}
 			<span class="flex-1"></span>
 			<span class="text-green">+{additions}</span>
 			<span class="text-red">−{deletions}</span>
 		</span>
+		{#if queue}
+			<span class={cx("-mt-[2px] flex min-w-0 items-center gap-[6px] font-mono text-[10.5px]", TONES[queue.tone])} title="Merge queue" data-merge-queue={queue.label}>
+				<Icon name="pull-request" size={11} class="flex-none" />
+				<span class="min-w-0 truncate">merge queue · {queue.label}</span>
+			</span>
+		{/if}
 		{#if caption}
 			<span class="-mt-[2px] flex min-w-0 items-center gap-[6px] text-[11px] text-fg-4" data-progress-caption>
 				<span class="flex-none text-fg-6" aria-hidden="true">↳</span>
