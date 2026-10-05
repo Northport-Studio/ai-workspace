@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/SpecActionBar.svelte
@@ -24,8 +24,8 @@ You need a workspace on a runner, an agent account connected under
 
 On the canvas, select the blocks the agent should start from: the note
 that describes the change, the mockup, the link to the research, the
-repository. With nothing selected, the whole canvas is the context. Pinned
-blocks always go along.
+repository. Pinned blocks always go along; with nothing selected, they are
+the whole context.
 
 ## 2. Create spec
 

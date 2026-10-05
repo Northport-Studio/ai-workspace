@@ -210,12 +210,16 @@ An agent can also end with an action card:
   integration Yard does not have yet ("Suggest it"). See
   [feedback](feedback.md).
 - **Create spec** cards come from the workspace agent when the work needs
-  a project, for example a change to a repository. **Select on canvas**
-  selects the blocks it names; **Create spec…** opens the Create spec
-  dialog already filled in with its instructions, those blocks, the
-  repositories to work in and any files to attach. Check it and choose
+  a project, for example a change to a repository. The card lists the
+  blocks it names; press one to see it on the canvas. **Create spec…**
+  opens the Create spec dialog already filled in with its instructions,
+  those blocks, the repositories to work in and any files to attach,
+  without changing what is selected on the canvas. Check it and choose
   **Create project**. A block that is no longer on the canvas is left out,
-  and the card says so.
+  and the card says so. Once a project is made from it, the card says
+  **Spec created** with the project's name and **Open project →**, for
+  everyone in the chat and after a reload. **Create again…** makes another
+  one. A reply can hold several of these cards, each on its own.
 
 ## Keeping a conversation
 

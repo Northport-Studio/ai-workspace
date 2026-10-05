@@ -21,8 +21,8 @@ are listed in the left sidebar under **Projects**.
 ## Create a spec
 
 Select the blocks that describe the task on the canvas and choose
-**Create spec →** in the selection bar. With nothing selected, the whole
-canvas is used. You can also start one from **+ New** beside Projects in the
+**Create spec →** in the selection bar. With nothing selected, only the
+pinned blocks go in, and the instructions do the rest. You can also start one from **+ New** beside Projects in the
 sidebar.
 
 The **Create spec** dialog has:

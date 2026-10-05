@@ -93,8 +93,9 @@ blocks onto a project's row in the sidebar does the same.
 
 ## The selection bar
 
-The bar centred at the bottom says what is selected (`SELECTION · 3 BLOCKS`),
-or that the whole canvas will be used when nothing is.
+The bar centred at the bottom says what is selected (`SELECTION · 3 BLOCKS`).
+With nothing selected it says `NO SELECTION`, and a new project starts from
+the pinned blocks alone.
 
 - **Create spec →** starts a project from the selection. See
   [projects and specs](projects-and-specs.md).
