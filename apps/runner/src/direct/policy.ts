@@ -1,0 +1,130 @@
+import type { RunnerMethod, RunnerStream } from "@yard/shared/protocol";
+
+/**
+ * Private content mode: which link RPCs carry customer content.
+ *
+ * `content` means the call returns or accepts file contents, diffs, document state, chat or prompt text, terminal
+ * I/O or commit messages. With private mode on (`yard runner private on`, `RUNNER_PRIVATE=1`) the runner refuses
+ * these on the link to the API with `private_runner`; they are served only to browsers on the direct server.
+ *
+ * `control` is everything the API may still see: names, ids, paths, status, counts and timing (docs/security.md →
+ * Private mode lists what is metadata). A call that returns a path to a file instead of the file is control.
+ *
+ * Every method and stream must be listed: the `Record` makes a missing one a type error, and `policy.test.ts` fails on
+ * a handler registered without a class.
+ */
+export type ContentClass = "control" | "content";
+
+export const methodPolicy: Record<RunnerMethod, ContentClass> = {
+	"runner.info": "control",
+	"runner.rotateToken": "control",
+	"runner.setConcurrency": "control",
+	"runner.update": "control",
+
+	"workspace.provision": "control",
+	"workspace.usage": "control",
+	"workspace.stopBoxes": "control",
+	"workspace.unarchive": "control",
+	"workspace.recover": "control",
+	"workspace.list": "control",
+	"workspace.status": "control",
+	"workspace.restore": "control",
+	"workspace.archive": "control",
+	"workspace.remove": "control",
+
+	"box.ensure": "control",
+	"box.stop": "control",
+	"box.status": "control",
+	// Command lines: arguments can hold anything a person typed.
+	"box.processes": "content",
+	"box.kill": "control",
+
+	// Paths are metadata; bytes and matches are not.
+	"fs.list": "control",
+	"fs.stat": "control",
+	"fs.read": "content",
+	"fs.write": "content",
+	"fs.mkdir": "control",
+	"fs.move": "control",
+	"fs.remove": "control",
+	"fs.grep": "content",
+	"fs.transfer": "control",
+
+	"git.status": "control",
+	// Commit subjects and bodies.
+	"git.log": "content",
+	"git.files": "control",
+	"git.diffFiles": "control",
+	"git.diff": "content",
+	"git.commit": "content",
+	"git.revert": "control",
+	"git.discard": "control",
+	"git.push": "control",
+	"git.fetch": "control",
+	"git.pull": "control",
+	"git.updateFromBase": "control",
+	"git.conflictPreview": "control",
+	"git.abort": "control",
+
+	"doc.load": "content",
+	"doc.apply": "content",
+	"doc.adopt": "content",
+	"history.save": "content",
+	"history.restore": "control",
+	"history.push": "control",
+	"history.status": "control",
+
+	"repo.ensure": "control",
+	"repo.branches": "control",
+	"repo.checkout": "control",
+	"repo.remove": "control",
+
+	// The URL comes from a note or a chat; the answer is what the page says.
+	"link.preview": "content",
+
+	"container.create": "control",
+	"container.remove": "control",
+	"container.close": "control",
+	"container.reopen": "control",
+	"container.dropWorktrees": "control",
+	"container.restoreWorktrees": "control",
+	"container.attachRepos": "control",
+	"container.worktrees": "control",
+	"container.copyBlocks": "control",
+	"container.status": "control",
+
+	"conflict.list": "control",
+	"conflict.read": "content",
+	"conflict.blob": "content",
+	// A merged resolution carries the merged text.
+	"conflict.resolve": "content",
+
+	// Returns the path of the PNG, not the picture.
+	"screen.capture": "control",
+
+	"storage.pull": "control",
+	"sync.now": "control",
+};
+
+export const streamPolicy: Record<RunnerStream, ContentClass> = {
+	// The prompt: note text, spec, chat history. Phase 2 replaces it with references.
+	"agent.turn": "content",
+	"agent.login": "control",
+	"workspace.export": "content",
+	"workspace.import": "content",
+	"pty.open": "content",
+};
+
+/** Where a call came from: the link to the API, or a browser on the direct server. */
+export type CallOrigin = "link" | "direct";
+
+/** The class of a method or stream; `undefined` for a name the runner does not know. */
+export function classify(name: string): ContentClass | undefined {
+	return (methodPolicy as Record<string, ContentClass>)[name] ?? (streamPolicy as Record<string, ContentClass>)[name];
+}
+
+/** Whether a call may run: content on the link is refused when the runner is private. Unknown names are content. */
+export function allowed(name: string, origin: CallOrigin, privateMode: boolean): boolean {
+	if (!privateMode || origin === "direct") return true;
+	return classify(name) === "control";
+}

@@ -54,6 +54,7 @@ Usage:
   yard runner direct set --listen <host:port> [--cert <file> --key <file>]
                                                   Serve browsers on this runner's own address (an org admin sets the URL on the Runners page)
   yard runner direct off                          Stop serving browsers directly
+  yard runner private on|off                      Private content: refuse content calls from the API (needs direct)
   yard runner doctor                              Check this machine can host workspaces
   yard runner status                              Show the saved configuration
   yard update [--check] [--force]                 Install the newest build (from the API this machine is enrolled with, else api.useyard.app)
@@ -773,8 +774,32 @@ function directCommand(config: RunnerConfig): number {
 	return 0;
 }
 
+/**
+ * `yard runner private on|off`: private content mode. Set on this machine only, never by the API: with it on, the
+ * runner refuses every link call that carries content (`direct/policy.ts`) and serves those only to browsers on its
+ * own address. RUNNER_PRIVATE in the environment overrides the saved choice.
+ */
+function privateCommand(config: RunnerConfig): number {
+	const action = process.argv[3];
+	if (action !== "on" && action !== "off") {
+		fail("usage: yard runner private on | yard runner private off");
+		return 1;
+	}
+	const on = action === "on";
+	updatePersistedConfig(config.dataDir, { private: on ? true : undefined });
+	if (process.env.RUNNER_PRIVATE !== undefined) say(`note: RUNNER_PRIVATE=${process.env.RUNNER_PRIVATE} is set in this environment and wins over the saved choice.`);
+	if (on) {
+		say("private content is on: the API can no longer read files, diffs, documents, terminals or prompts on this runner.");
+		if (!config.directListen) say("This runner does not serve browsers directly yet, so nobody can reach its content: set that up with yard runner direct set.");
+		say("Restart the runner (yard runner service restart), then an org admin turns on Private content in the org's settings → Runners.");
+	} else {
+		say("private content is off. Restart the runner (yard runner service restart) to apply it.");
+	}
+	return 0;
+}
+
 /** Commands that belong to `yard runner`. Given on their own they still work: that is how `yard-runner` was used. */
-const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status", "direct"]);
+const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status", "direct", "private"]);
 
 async function main(): Promise<number> {
 	const top = process.argv[2];
@@ -824,6 +849,7 @@ async function main(): Promise<number> {
 						enrolled: !!(config.apiUrl && config.token),
 						service: serviceFile(),
 						direct: config.directListen ? { listen: config.directListen, tls: !!(config.directCert && config.directKey) ? "certificate files" : "none here (a proxy or tunnel in front must terminate https)" } : null,
+						private: config.privateContent,
 						capabilities: await detectCapabilities(config),
 					},
 					null,
@@ -862,6 +888,8 @@ async function main(): Promise<number> {
 			return (await setup(loadConfig(), has("rebuild"))) ? 0 : 1;
 		case "direct":
 			return directCommand(loadConfig());
+		case "private":
+			return privateCommand(loadConfig());
 		case "enroll": {
 			const token = arg("token");
 			const apiUrl = (arg("api") ?? DEFAULT_API_URL).replace(/\/$/, "");

@@ -72,6 +72,8 @@ export const LinkHello = z.object({
 	instance: z.string().max(64).optional(),
 	/** Protocol 2: the machine, proven by the `challenge` / `proof` exchange that follows. */
 	device: LinkDevice.optional(),
+	/** Private content mode is on: this runner refuses content calls on the link (set on the machine, not by the API). */
+	private: z.boolean().optional(),
 });
 
 /** API → runner after a protocol-2 hello: sign this nonce with the device key. */

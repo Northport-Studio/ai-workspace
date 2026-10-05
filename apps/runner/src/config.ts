@@ -67,6 +67,11 @@ export interface RunnerConfig {
 	directListen: string | null;
 	directCert: string | null;
 	directKey: string | null;
+	/**
+	 * Private content mode, set on this machine and never by the API: link calls that carry content are refused
+	 * (`direct/policy.ts`). `RUNNER_PRIVATE=1`, or `yard runner private on`.
+	 */
+	privateContent: boolean;
 }
 
 const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true";
@@ -102,6 +107,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,
 		directCert: env.RUNNER_DIRECT_CERT ?? persisted?.direct?.cert ?? null,
 		directKey: env.RUNNER_DIRECT_KEY ?? persisted?.direct?.key ?? null,
+		privateContent: env.RUNNER_PRIVATE !== undefined ? flag(env.RUNNER_PRIVATE) : persisted?.private === true,
 	};
 	if (config.driver === "process" && !config.unsafeNoIsolation) {
 		throw new Error(

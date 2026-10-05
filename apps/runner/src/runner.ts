@@ -220,6 +220,7 @@ export class Runner {
 		this.boxes.onStatus = (spec, running) =>
 			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running });
 
+		this.registry.privateMode = this.config.privateContent;
 		this.registerHandlers();
 
 		// A workspace still mapped here whose files are gone is said out loud once, instead of as a stream of refused writes.
@@ -1071,6 +1072,7 @@ export class Runner {
 			apiUrl,
 			token,
 			registry: this.registry,
+			privateContent: this.config.privateContent,
 			capabilities: () => this.capabilities(),
 			hostStats: () => this.hostSampler.sample(),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),

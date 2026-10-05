@@ -146,7 +146,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 				const path = url.searchParams.get("path") ?? "";
 				const root = ticket.ctr ? { workspaceId: ticket.ws, scope: "container" as const, container: ticket.ctr } : { workspaceId: ticket.ws, scope: "workspace" as const };
 				try {
-					const file = (await ctx.registry.dispatch("fs.read", { root, path, encoding: "base64", maxBytes: 512 * 1024 * 1024 })) as { content: string };
+					const file = (await ctx.registry.dispatch("fs.read", { root, path, encoding: "base64", maxBytes: 512 * 1024 * 1024 }, "direct")) as { content: string };
 					const type = mimeFor(path);
 					return new Response(Buffer.from(file.content, "base64"), {
 						headers: {
@@ -180,7 +180,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 					onEnd: (listener) => listeners.end.push(listener),
 				};
 				try {
-					await ctx.registry.openStream("pty.open", { workspaceId: ticket.ws, container: ticket.ctr ?? undefined, terminalId: ticket.terminalId!, cols: 80, rows: 24 }, stream);
+					await ctx.registry.openStream("pty.open", { workspaceId: ticket.ws, container: ticket.ctr ?? undefined, terminalId: ticket.terminalId!, cols: 80, rows: 24 }, stream, "direct");
 				} catch (err) {
 					ws.send(JSON.stringify({ type: "system", message: err instanceof Error ? err.message : "Could not start the terminal." }));
 					ws.close(1011, "error");

@@ -24,6 +24,8 @@ const PersistedConfig = z.object({
 	replacedTokens: z.array(z.string()).optional(),
 	/** Direct runner domain: where this runner listens for browsers (`yard runner direct set`). */
 	direct: z.object({ listen: z.string(), cert: z.string().optional(), key: z.string().optional() }).optional(),
+	/** Private content mode (`yard runner private on`): content RPCs are refused on the link, served only directly. */
+	private: z.boolean().optional(),
 });
 export type PersistedConfig = z.infer<typeof PersistedConfig>;
 
