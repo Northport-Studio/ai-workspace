@@ -4,7 +4,7 @@
 	 * and, folded away under them, the projects that were closed (each can be reopened, or deleted for good).
 	 */
 	import { Menu, MenuDivider, MenuItem, ResizeHandle, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
-	import { activityLine, containerProgress, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { activityLine, containerProgress, statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import FilesPanel from "#lib/files/FilesPanel.svelte";
 	import { filesPanel } from "#lib/files/panel.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
@@ -146,6 +146,7 @@
 								status={container.status}
 								direct={container.flow === "direct"}
 								agentState={container.agentState}
+								criteria={statusCriteria(container)}
 								statusTitle={container.agentState === "error" ? (container.error ?? undefined) : undefined}
 								additions={container.additions}
 								deletions={container.deletions}

@@ -3,11 +3,24 @@ export type ContainerAgentState = "idle" | "running" | "awaiting_input" | "error
 
 export interface ContainerStatusInfo {
 	/** Which case this is, for what a caller styles or words differently per case. */
-	kind: "needs_input" | "setup_failed" | "error" | "stopped" | "creating" | "draft" | "working" | "done";
+	kind: "needs_input" | "setup_failed" | "error" | "stopped" | "creating" | "draft" | "working" | "done" | "done_open";
 	label: string;
 	tone: "accent" | "amber" | "green" | "red" | "muted";
 	/** Position in Explore → Draft → Working → Done (0–3). */
 	stageIndex: number;
+}
+
+/** A project's spec criteria: ticked of total, and whether someone accepted it with some still open ("Accept as is"). */
+export interface ContainerStatusCriteria {
+	done: number;
+	total: number;
+	accepted?: boolean;
+}
+
+/** How many criteria a done project still has open that nobody accepted: 0 when it is fully ticked, has none, or was accepted. */
+export function openCriteriaCount(criteria: ContainerStatusCriteria | null | undefined): number {
+	if (!criteria || criteria.accepted) return 0;
+	return Math.max(0, criteria.total - criteria.done);
 }
 
 const STAGE: Record<ContainerStatus, number> = { creating: 0, draft: 1, ready: 2, done: 3 };
@@ -18,11 +31,17 @@ const STAGE: Record<ContainerStatus, number> = { creating: 0, draft: 1, ready: 2
  * An in-progress label (WRITING SPEC, WORKING) is only given while a turn can still move: a turn that failed reads
  * ERROR, one that stopped short reads STOPPED. `direct`: the project skips the spec, so while it is created it is being set up.
  * A done project whose agent is at work again reads WORKING (it stays at the Done stage, which it falls back to).
+ * A done project with spec criteria still unticked reads DONE · N OPEN (amber) until they are ticked or someone
+ * accepts it as it is; without criteria (no spec) it reads DONE.
  */
-export function containerStatusInfo(status: ContainerStatus, options: { direct?: boolean; agentState: ContainerAgentState }): ContainerStatusInfo {
-	const { direct = false, agentState } = options;
+export function containerStatusInfo(status: ContainerStatus, options: { direct?: boolean; agentState: ContainerAgentState; criteria?: ContainerStatusCriteria | null }): ContainerStatusInfo {
+	const { direct = false, agentState, criteria } = options;
 	const stageIndex = STAGE[status];
-	if (status === "done") return agentState === "running" ? { kind: "working", label: "WORKING", tone: "accent", stageIndex } : { kind: "done", label: "DONE", tone: "green", stageIndex };
+	if (status === "done") {
+		if (agentState === "running") return { kind: "working", label: "WORKING", tone: "accent", stageIndex };
+		const open = openCriteriaCount(criteria);
+		return open > 0 ? { kind: "done_open", label: `DONE · ${open} OPEN`, tone: "amber", stageIndex } : { kind: "done", label: "DONE", tone: "green", stageIndex };
+	}
 	if (agentState === "awaiting_input") return { kind: "needs_input", label: "NEEDS INPUT", tone: "amber", stageIndex };
 	if (status === "creating") {
 		if (agentState === "error") return { kind: "setup_failed", label: "SETUP FAILED", tone: "red", stageIndex };

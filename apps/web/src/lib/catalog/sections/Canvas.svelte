@@ -790,6 +790,9 @@
 	<div class="h-[230px] w-[440px]">
 		<ContainerBox title="Billing banner copy" status="done" agentState="idle" additions={24} deletions={9} worktrees={1} {linked} specLine="spec.md · 3/3 criteria" selected={false} />
 	</div>
+	<div class="h-[230px] w-[440px]">
+		<ContainerBox title="Share links that expire" status="done" agentState="idle" criteria={{ done: 9, total: 10 }} additions={141} deletions={20} worktrees={1} {linked} specLine="spec.md · 9/10 criteria" selected={false} />
+	</div>
 	<div class="h-[200px] w-[440px]">
 		<ContainerBox title="A project that links nothing" status="draft" agentState="idle" additions={0} deletions={0} worktrees={1} linked={[]} specLine="spec.md · 0/2 criteria" selected={false} />
 	</div>
