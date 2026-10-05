@@ -1,3 +1,4 @@
+import { newId } from "../ids.ts";
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
 import { addBlock, ancestorsOf, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, groupBlocks, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, noteSizeFor, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
@@ -153,10 +154,19 @@ describe("canvas operations", () => {
 	});
 
 	test("document ids identify the workspace and container", () => {
-		expect(parseDocId(docIds.workspace("ws_1"))).toEqual({ workspaceId: "ws_1", container: null });
-		expect(parseDocId(docIds.container("ws_1", "bulk-select"))).toEqual({ workspaceId: "ws_1", container: "bulk-select" });
+		expect(parseDocId(docIds.workspace("ws_1"))).toEqual({ workspaceId: "ws_1", container: null, sheet: null });
+		expect(parseDocId(docIds.container("ws_1", "bulk-select"))).toEqual({ workspaceId: "ws_1", container: "bulk-select", sheet: null });
 		expect(parseDocId("ws:")).toBeNull();
 		expect(parseDocId("nope:ws_1")).toBeNull();
+	});
+
+	test("sheet document ids name the workspace and the sheet; the first sheet is the workspace canvas", () => {
+		const sheet = newId("sht");
+		expect(docIds.sheet("ws_1", sheet)).toBe(`sheet:ws_1:${sheet}`);
+		expect(parseDocId(docIds.sheet("ws_1", sheet))).toEqual({ workspaceId: "ws_1", container: null, sheet });
+		expect(docIds.sheet("ws_1", null)).toBe(docIds.workspace("ws_1"));
+		// The sheet id becomes a directory name on the runner: anything but a real id is refused.
+		for (const bad of ["sheet:ws_1:", "sheet:ws_1:../x", "sheet:ws_1:sht_ABC", `sheet:ws_1:${sheet}:x`, "sheet::sht_x", `sheet:ws_1:${sheet}/..`]) expect(parseDocId(bad)).toBeNull();
 	});
 });
 

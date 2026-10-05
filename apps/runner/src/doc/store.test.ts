@@ -326,3 +326,48 @@ describe("hostile paths", () => {
 		}
 	});
 });
+
+describe("sheets", () => {
+	const SHEET = "sht_0123456789abcdefghijklmnop";
+	const sheetRef = { workspaceId: WS, container: null, sheet: SHEET };
+
+	test("a sheet is its own document, with its files under ~/sheets/<id>/", async () => {
+		const loaded = await t.call("doc.load", sheetRef);
+		expect(loaded.fresh).toBe(true);
+		const sheet = new Y.Doc();
+		Y.applyUpdate(sheet, Buffer.from(loaded.state, "base64"));
+		const note = addBlock(sheet, { type: "note", x: 10, y: 10 });
+		applyMarkdownToFragment(sheet.getXmlFragment(noteFragmentName(note.id)), "# Dev only\n", "user");
+		await t.call("doc.apply", { ...sheetRef, update: Buffer.from(Y.encodeStateAsUpdate(sheet)).toString("base64"), author });
+
+		const dir = join(home, "sheets", SHEET);
+		await until(() => existsSync(join(dir, "canvas", `${note.id}.md`)), 4000, "sheet materialize");
+		expect(existsSync(join(dir, ".yard", "canvas", `${note.id}.json`))).toBe(true);
+		// Nothing of it reaches the workspace canvas (the first sheet), on disk or in its document.
+		expect(existsSync(join(home, "canvas", `${note.id}.md`))).toBe(false);
+		expect(readBlocks(replica).some((b) => b.id === note.id)).toBe(false);
+		// What the runner says about it names the sheet, so the API routes it to that document.
+		expect(events.some((e) => e.name === "canvas.dirty" && e.payload.sheet === SHEET)).toBe(true);
+
+		// Saved into the workspace's history like the first sheet, without its live state.
+		const saved = await t.call("history.save", { ...sheetRef, message: "Dev sheet", author });
+		expect(saved.sha).toMatch(/^[0-9a-f]{40}$/);
+		const files = (await t.call("git.diffFiles", { root, target: saved.sha! })).files.map((f) => f.path);
+		expect(files).toContain(`sheets/${SHEET}/canvas/${note.id}.md`);
+		expect(files.some((f) => f.startsWith(`sheets/${SHEET}/.yard/docs/`))).toBe(false);
+	});
+
+	test("an id that is not a sheet id never becomes a path", async () => {
+		expect(t.call("doc.load", { workspaceId: WS, container: null, sheet: "../../etc" } as never)).rejects.toThrow();
+	});
+
+	test("deleting a sheet archives its directory and commits", async () => {
+		await t.call("doc.archive", { workspaceId: WS, sheet: SHEET, author });
+		expect(existsSync(join(home, "sheets", SHEET))).toBe(false);
+		const archived = join(home, ".yard", "archive", "sheets", SHEET);
+		expect(existsSync(join(archived, "canvas"))).toBe(true);
+		expect(existsSync(join(archived, ".yard", "docs"))).toBe(false);
+		const log = await t.call("git.log", { root, limit: 1 });
+		expect(log.commits[0]).toMatchObject({ message: "Delete sheet", author: "Alex Kim" });
+	});
+});

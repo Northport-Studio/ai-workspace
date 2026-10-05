@@ -29,6 +29,8 @@ export interface PromptInput {
 		autoOpenPr?: boolean;
 	};
 	repos: PromptRepo[];
+	/** Workspace turns sent from a sheet other than the first: its name and its directory (`sheets/<id>/`). */
+	sheet?: { name: string; dir: string };
 	context: BuiltContext;
 	attachments: string[];
 	/** Earlier messages of this chat, oldest first. */
@@ -161,11 +163,11 @@ const quote = (text: string) =>
 
 const NO_CONTEXT = "Nothing was selected and nothing is pinned, so no block of the canvas is given as context. Open canvas/ or run `yard-canvas list` when the message is about something on it.";
 
-function contextSection(context: BuiltContext, attachments: string[], whole: string): string {
+function contextSection(context: BuiltContext, attachments: string[], whole: string, noContext = NO_CONTEXT): string {
 	const parts: string[] = [];
 	if (context.lines.length) parts.push(`<context>\n${context.refs.length ? "" : `${whole}\n`}${context.lines.join("\n")}\n</context>`);
 	// Nothing selected and nothing pinned on a canvas that has blocks: said, so the agent does not take the canvas for empty.
-	else if (!context.empty) parts.push(`<context>\n${NO_CONTEXT}\n</context>`);
+	else if (!context.empty) parts.push(`<context>\n${noContext}\n</context>`);
 	if (context.notes.length) parts.push(`<notes>\n${context.notes.map((n) => `### ${n.title} (${n.path})\n\n${n.text.trim()}`).join("\n\n")}\n</notes>`);
 	if (attachments.length) parts.push(`<attachments>\n${attachments.map((a) => `- ${a}`).join("\n")}\n</attachments>`);
 	return parts.join("\n\n");
@@ -184,6 +186,7 @@ You are the agent for the Yard workspace “${input.workspaceName}”, running i
 
 - canvas/ — the notes on the workspace canvas, one Markdown file each. A new \`.md\` file you create here appears on the canvas as a note; editing a file edits the note live.
 - uploads/ — images and files people attached.
+- sheets/<id>/ — the other sheets of the workspace canvas, each with a canvas/ of its own. canvas/ above is the first sheet.${input.sheet ? ` This message was sent from the sheet “${input.sheet.name}”: its notes are in ${input.sheet.dir}canvas/, and a note about it belongs there.` : ""}
 - repos/ — read-only reference clones of the workspace's repositories:
 ${repos}
 - Every other directory in the workspace is a project with its own agent. Leave those alone.
@@ -232,8 +235,13 @@ const TESTING = "Test in proportion to the step, following the repository's own 
 export function buildPrompt(input: PromptInput): string {
 	const head = `<!-- yard:mode=${input.mode} -->`;
 	const layout = input.container ? containerLayout(input) : workspaceLayout(input);
-	const whole = input.container ? "Nothing was selected, so everything linked to this project is listed." : "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
-	const context = contextSection(input.context, input.attachments, whole);
+	const whole = input.container
+		? "Nothing was selected, so everything linked to this project is listed."
+		: input.sheet
+			? `Nothing was selected, so only the pinned blocks of sheet “${input.sheet.name}” are listed. The sheet has more: open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something else on it.`
+			: "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
+	const noContext = !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
+	const context = contextSection(input.context, input.attachments, whole, noContext);
 	const history = historySection(input.history);
 	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS, SPEC_ACTION];
 

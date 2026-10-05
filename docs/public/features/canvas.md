@@ -117,6 +117,33 @@ block's **…** menu. Yard asks first and names what goes, including what is
 inside a group. Undo brings it back, and the [history](history.md) keeps every
 saved version.
 
+## Sheets
+
+A workspace canvas can have several **sheets**, like a spreadsheet: one for
+Creative, one for Dev, one for Leadership. The tabs run along the bottom of
+the canvas. The first one, **Canvas**, is the canvas the workspace always had.
+
+- **+** adds a sheet. Double-click a tab to rename it; its **▾** menu moves
+  it left or right, sets who can open it (**Access…**) and deletes it.
+- Each sheet has its own blocks and its own pins. The chat and **Create
+  spec** take their context from the sheet that is open.
+- The open sheet is in the page's address, so a link opens that sheet.
+- **Show on sheet…** in a block's **…** menu (or in the selection bar)
+  shows the same block on another sheet, at a place and size of its own
+  there, with a `FROM <SHEET>` marker. Text written in a note shown this way
+  changes it on every sheet. Deleting it there only takes it off that sheet;
+  if the original is deleted, a **Removed** placeholder stays until you
+  delete it too.
+- **Turn off on this sheet** hides such a block on one sheet only.
+  **Show hidden** in the toolbar draws hidden blocks, faded, so you can turn
+  one back on.
+- A sheet can be limited to some people (see [Sharing and
+  roles](sharing-and-roles.md#sheets)). A block of it shown on a sheet
+  someone else can open reads **No access** to them, without its title.
+
+Deleting a sheet removes it for everyone; its files stay in the workspace's
+[history](history.md).
+
 ## When the runner is offline
 
 The canvas lives on the workspace's runner. When the runner goes offline, or

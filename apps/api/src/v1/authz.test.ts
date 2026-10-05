@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chat, comment, commentThread, container, fileConflict, githubInstallation, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasSheet, chat, comment, commentThread, container, fileConflict, githubInstallation, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
@@ -345,6 +345,14 @@ const ROUTES: Record<string, Route> = {
 	// Only the author changes a comment and only the author or a workspace owner deletes it (comments.test.ts): here only strangers are checked.
 	"PATCH /v1/comments/{id}": { policy: "ws.view", body: { body: "Edited" }, skipAllowed: true },
 	"DELETE /v1/comments/{id}": { policy: "ws.view", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/sheets": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/sheets": { policy: "ws.edit", body: { name: "Dev" } },
+	// The sample sheet is open to the whole workspace: renaming it takes edit rights; access, members and deleting take an owner (or its creator).
+	"PATCH /v1/sheets/{id}": { policy: "ws.edit", body: { name: "Dev" } },
+	"DELETE /v1/sheets/{id}": { policy: "ws.own" },
+	"GET /v1/sheets/{id}/members": { policy: "ws.view" },
+	"PUT /v1/sheets/{id}/members/{user}": { policy: "ws.own", body: { role: "viewer" } },
+	"DELETE /v1/sheets/{id}/members/{user}": { policy: "ws.own" },
 	"GET /v1/workspaces/{ws}/conflicts": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/conflicts/{id}": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/conflicts/{id}/resolve": { policy: "ws.edit", body: { pick: "ours" } },
@@ -399,7 +407,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "not_found"]);
+const HIDDEN = new Set(["sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -441,6 +449,7 @@ beforeAll(async () => {
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
 	const [thread] = await db.insert(commentThread).values({ workspaceId: ws!.id, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id }).returning();
 	const [note] = await db.insert(comment).values({ threadId: thread!.id, userId: owner.id, body: "First" }).returning();
+	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, name: "Creative", createdBy: owner.id }).returning();
 
 	Object.assign(ids, {
 		org: org.id,
@@ -462,6 +471,8 @@ beforeAll(async () => {
 		"id@hosters": "hst_none",
 		"id@comment-threads": thread!.id,
 		"id@comments": note!.id,
+		"id@sheets": sheet!.id,
+		user: spare.id,
 		"id@feedback": "fbk_none",
 		code: "ABCD-EFGH",
 		repo: "atlas",

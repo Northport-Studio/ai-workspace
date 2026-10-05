@@ -11,7 +11,8 @@ import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
 import type { RunnerStreamHandle } from "../link-registry.ts";
 import { redact } from "../redact.ts";
-import { buildContext } from "./context.ts";
+import { sheetPlace, resolveMirrors } from "../sheets.ts";
+import { buildContext, wantedMirrors } from "./context.ts";
 import { buildPrompt, type PromptRepo } from "./prompt.ts";
 
 export type ChatRow = typeof chat.$inferSelect;
@@ -86,6 +87,8 @@ export interface TurnEnd {
 export interface SendInput extends AgentChoice {
 	text: string;
 	contextBlockIds?: string[];
+	/** The sheet the message was sent from; its blocks (and pins) are the context. Null or absent: the workspace canvas. */
+	sheetId?: string | null;
 	attachments?: string[];
 }
 
@@ -427,7 +430,7 @@ export class ChatEngine {
 		if (n >= 20) throw new RequestError(409, "queue_full", "Too many messages are waiting. Let the agent catch up first.");
 		const [item] = await db
 			.insert(chatQueue)
-			.values({ chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null })
+			.values({ chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], sheetId: row.containerId ? null : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null })
 			.returning();
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 		void this.drain(row.id);
@@ -546,9 +549,14 @@ export class ChatEngine {
 				const rows = await db.select({ slug: repo.slug, fullName: repo.fullName, branch: repo.defaultBranch, readOnly: workspaceRepo.readOnly }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.status, "ready")));
 				repos = rows;
 			}
-			const docId = ctr ? docIds.container(ws.id, ctr.slug) : docIds.workspace(ws.id);
-			const { context, spec } = await rooms.read(docId, ws.runnerId, (doc) => ({
-				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`), !!ctr),
+			// A workspace message takes its context from the sheet it was sent from (the first sheet when that one is gone or no longer theirs).
+			const place = ctr ? null : ((item.sheetId ? await sheetPlace(db, sender.id, ws.id, item.sheetId) : null) ?? (await sheetPlace(db, sender.id, ws.id, null)));
+			const docId = ctr ? docIds.container(ws.id, ctr.slug) : (place?.docId ?? docIds.workspace(ws.id));
+			const runnerId = ws.runnerId;
+			// Mirrors stand for blocks of other sheets: those are read from their own sheets, if this person may open them.
+			const mirrors = ctr ? new Map() : await resolveMirrors(db, rooms, runnerId, sender.id, ws.id, await rooms.read(docId, runnerId, (doc) => wantedMirrors(doc, item.contextBlockIds)));
+			const { context, spec } = await rooms.read(docId, runnerId, (doc) => ({
+				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`), !!ctr, { prefix: place?.prefix ?? "", mirrors }),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
 			}));
 			// Git lines (a push, a merged pull request) are told to the agent too; other system lines are not.
@@ -573,6 +581,7 @@ export class ChatEngine {
 				workspaceName: ws.name,
 				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr } : undefined,
 				repos,
+				sheet: place?.sheetId ? { name: place.name, dir: place.prefix } : undefined,
 				context,
 				attachments: item.attachments,
 				history,

@@ -307,6 +307,26 @@ export class GitOps {
 		});
 	}
 
+	/**
+	 * Like `restoreTo`, for one directory of the repo only (a sheet of the workspace canvas): its files become what
+	 * they were at `sha`, files added since are removed, and everything else in the repo stays as it is.
+	 */
+	restorePathTo(spec: BoxSpec, dir: string, sha: string, path: string, author: GitAuthor): Promise<string> {
+		return withLock(dir, async () => {
+			const target = assertSha(sha);
+			if (path.startsWith("-") || path.startsWith("/") || path.includes("\0") || path.split("/").includes("..")) throw new RpcError("invalid_path", "invalid path");
+			// Files tracked now go first, so what did not exist at `sha` is gone afterwards; then the old ones come back.
+			await this.git.run(spec, dir, ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", path]);
+			await this.git.run(spec, dir, ["checkout", "-q", target, "--", path], { allowFail: true });
+			// Whatever is left in the directory that the commit did not have is removed from the tree as well.
+			await this.git.run(spec, dir, ["clean", "-qfd", "--", path], { allowFail: true });
+			await this.git.run(spec, dir, ["add", "-A", "--", path]);
+			const staged = await this.git.run(spec, dir, ["diff", "--cached", "--quiet"], { allowFail: true });
+			if (staged.code !== 0) await this.git.run(spec, dir, ["commit", "-q", "-m", `Revert sheet to ${target.slice(0, 7)}`], { author });
+			return (await this.head(spec, dir))!;
+		});
+	}
+
 	async discard(spec: BoxSpec, dir: string, paths: string[]): Promise<void> {
 		if (paths.length === 0) {
 			await this.git.run(spec, dir, ["reset", "-q", "--hard", "HEAD"]);

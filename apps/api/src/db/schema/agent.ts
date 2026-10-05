@@ -220,6 +220,8 @@ export const chatQueue = pgTable(
 		text: text("text").notNull(),
 		mode: text("mode", { enum: ["chat", "spec-draft", "implement"] }).notNull().default("chat"),
 		contextBlockIds: jsonb("context_block_ids").$type<string[]>().notNull().default([]),
+		/** The sheet the message was sent from (its context comes from there); null: the workspace canvas, or a project. */
+		sheetId: text("sheet_id"),
 		attachments: jsonb("attachments").$type<string[]>().notNull().default([]),
 		provider: text("provider", { enum: PROVIDERS }),
 		model: text("model"),

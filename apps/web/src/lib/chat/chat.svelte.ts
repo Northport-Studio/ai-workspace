@@ -95,6 +95,8 @@ export type QuestionAnswers = Record<string, string | string[]>;
 export interface ChatHost {
 	workspaceId(): string;
 	user(): { id: string; name: string };
+	/** The sheet of the workspace canvas that is open: a workspace message takes its context from there. Null: the first sheet. */
+	sheetId?(): string | null;
 	/** A chat of this person's own was started from another one: it is shown, with the message on its way. */
 	forked?(chat: ChatDto): void;
 }
@@ -371,7 +373,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: this.host.sheetId?.() ?? null, attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);

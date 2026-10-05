@@ -38,6 +38,9 @@ workspace home mounted at `/home/<workspace user>`.
   canvas/                           block files: notes (.md), link (.json)
   uploads/                          uploaded files and images
   .yard/                           block metadata, Yjs state, attachments
+  sheets/<sheet-id>/                another sheet of the workspace canvas, laid out like ~
+    canvas/  .yard/                 (its notes, block metadata, Yjs state)
+  .yard/archive/sheets/<sheet-id>/  a deleted sheet, kept in the history
   repos/<repo>/                     primary clones (reference only)
   <container-slug>/                 one per project, its own git repo
     spec.md
@@ -49,9 +52,10 @@ workspace home mounted at `/home/<workspace user>`.
 <dataDir>/archive/  trash/          archived workspaces, deleted projects
 ```
 
-The home's git history tracks only `canvas/`, `uploads/`, `contexts/` and
-`.yard/`. Edits are committed in batches: 20 seconds after the last change,
-or on Save.
+The home's git history tracks only `canvas/`, `uploads/`, `contexts/`,
+`sheets/` and `.yard/` (each sheet's live Yjs state and snapshot are left
+out, as the home's are). Edits are committed in batches: 20 seconds after the
+last change, or on Save.
 
 ## Protocols
 
@@ -70,7 +74,26 @@ or on Save.
 
 ## Collaboration
 
-Canvas, notes and specs are Yjs documents. The API keeps an in-memory replica
+Canvas, notes and specs are Yjs documents. Each has an id, which is also its
+realtime channel (`doc:<id>`): `ws:<workspaceId>` for the workspace canvas
+(its first sheet), `sheet:<workspaceId>:<sheetId>` for another sheet of it,
+and `ctr:<workspaceId>:<slug>` for a project's canvas (`docIds` and
+`parseDocId` in `packages/shared/src/canvas/model.ts`).
+
+**Sheets.** A workspace canvas has tabs: the first sheet is the canvas it
+always had (no row, no migration); every other sheet is a `canvas_sheet` row
+and a document of its own, kept by the runner under `~/sheets/<id>/`. A
+document is synced to its subscribers whole, so a sheet restricted to some
+people (`access = restricted`, the list in `canvas_sheet_member`) is a
+separate document: the hub subscribes only people `sheetAccess` lets in
+(`apps/api/src/lib/workspace-scope.ts`: workspace owners always; everyone
+else needs a row, and gets the lower of their workspace role and their sheet
+role), `DocRooms.recheck` drops or downgrades whoever has it open when that
+changes, and `GET /v1/workspaces/{ws}/sheets` lists only what the caller may
+see. A block shown on another sheet is a `mirror` block there: its own place
+and size, its content read live from `source` (the source block in its own
+document). Restriction stops at the API and the UI: the agent and anyone with
+a terminal in the workspace box can read `~/sheets/<id>/` on disk. The API keeps an in-memory replica
 per open document and relays updates; the runner holds the authoritative copy,
 writes it to plain files, and commits. When an agent edits one of those files,
 the runner diffs the change back into the document so open editors follow.

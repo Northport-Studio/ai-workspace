@@ -70,3 +70,41 @@ export const workspaceMember = pgTable(
 	},
 	(t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
 );
+
+/**
+ * A sheet of a workspace canvas other than the first (the first is the workspace canvas itself and has no row). Its
+ * blocks are a document of their own, `sheet:<workspaceId>:<id>`, kept on the runner under `~/sheets/<id>/`.
+ * `restricted`: only workspace owners and the people in `canvas_sheet_member` may open it.
+ */
+export const canvasSheet = pgTable(
+	"canvas_sheet",
+	{
+		id: id("sht"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		name: text("name").notNull(),
+		/** Order of the tabs, after the first sheet. */
+		position: integer("position").notNull().default(0),
+		access: text("access", { enum: ["workspace", "restricted"] }).notNull().default("workspace"),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [index("canvas_sheet_workspace_idx").on(t.workspaceId, t.position)],
+);
+
+/** Who may open a restricted sheet, and whether they may change it there. */
+export const canvasSheetMember = pgTable(
+	"canvas_sheet_member",
+	{
+		sheetId: text("sheet_id")
+			.notNull()
+			.references(() => canvasSheet.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		role: text("role", { enum: ["editor", "viewer"] }).notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [primaryKey({ columns: [t.sheetId, t.userId] })],
+);
