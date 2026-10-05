@@ -54,9 +54,10 @@ const USAGE = `yard ${RUNNER_VERSION}
 
 Usage:
   yard runner up [--token <token>] [--api <url>] [--mode docker|direct] [--service | --no-service]
-                 [--install-docker | --no-install-docker] [--wait <seconds>] [--yes]
+                 [--install-docker | --no-install-docker] [--wait <seconds>] [--yes] [--verbose]
                                                   Set up this machine step by step, enrol, and start the runner.
                                                   Asks for what is missing; run it again to carry on after a failure.
+                                                  --verbose also shows the runner's log and what host commands said.
   yard runner setup [--rebuild]                   Check Docker (offers to install it on Linux) and build or pull the box image
   yard runner enroll --token <token> [--api <url>]
                                                   Register this machine with an API
