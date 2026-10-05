@@ -735,8 +735,9 @@ export class CanvasState {
 
 	/**
 	 * Places the view once per canvas, the first moment its size and its blocks are both known: back where it was
-	 * left when that still shows a block, otherwise fitted around every block. An empty canvas keeps the view it
-	 * starts with. A live document that replaces the snapshot shown first does not move the view again.
+	 * left when that still shows a block, else the view it starts with when that shows one, otherwise fitted around
+	 * every block (or, when they are too far apart for that, on the block nearest the middle). An empty canvas keeps
+	 * the view it starts with. A live document that replaces the snapshot shown first does not move the view again.
 	 */
 	#placeInitial(): void {
 		const shown = this.#shown;
@@ -746,15 +747,23 @@ export class CanvasState {
 		this.#placed = shown.docId;
 		const rects = this.topLevel.map((block) => this.rectOf(block));
 		if (rects.length === 0) return;
+		const shows = ({ x, y, zoom }: Viewport) => {
+			const view = { x: -x / zoom, y: -y / zoom, w: this.size.w / zoom, h: this.size.h / zoom };
+			return rects.some((rect) => intersects(rect, view));
+		};
 		const saved = loadViewport(shown.docId, this.size);
-		if (saved) {
-			const view = { x: -saved.x / saved.zoom, y: -saved.y / saved.zoom, w: this.size.w / saved.zoom, h: this.size.h / saved.zoom };
-			if (rects.some((rect) => intersects(rect, view))) {
-				this.viewport = saved;
-				return;
+		if (saved && shows(saved)) this.viewport = saved;
+		// Nothing remembered (or nothing left in it): the view it starts with, when that shows a block.
+		else if (!shows(this.viewport)) {
+			this.fit();
+			// Blocks too far apart to fit at the smallest zoom can leave only the empty middle in view: the block nearest it then.
+			if (!shows(this.viewport)) {
+				const { x, y, w, h } = this.view;
+				const mid = { x: x + w / 2, y: y + h / 2 };
+				const distance = (rect: Rect) => Math.hypot(rect.x + rect.w / 2 - mid.x, rect.y + rect.h / 2 - mid.y);
+				this.#reveal(rects.reduce((best, rect) => (distance(rect) < distance(best) ? rect : best)));
 			}
 		}
-		this.fit();
 	}
 
 	/**
