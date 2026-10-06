@@ -1170,6 +1170,8 @@ export class Containers {
 		const { env } = this.deps;
 		const all = (await this.repoRows(row.id)).filter(({ link }) => link.mode === "worktree" && link.prNumber && link.prUrl && link.prState !== "closed");
 		if (!all.some(({ link }) => link.prState === "open")) return;
+		// Just opened, alone: its description was written with the criteria a moment ago, and has no others to list.
+		if (all.length < 2 && !criteria) return;
 		const now = criteria ?? (await this.criteriaNow(row));
 		const open = now.open.map((c) => ({ text: c.text, blocked: isBlockedCriterion(c) }));
 		for (const { link, repo: r } of all) {
