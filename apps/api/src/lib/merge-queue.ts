@@ -5,7 +5,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzl
 import { chatMessage, container, containerRepo, mergeQueueItem, repo, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
-import type { ContainerRow } from "./containers.ts";
+import { type ContainerRow, isBlockedCriterion } from "./containers.ts";
 import { type Mergeable, pullChecks, pullState, type PullState } from "./github/pulls.ts";
 import { budgetOf, GithubRateLimitError } from "./github/rate-limit.ts";
 import { notify } from "./notify.ts";
@@ -162,13 +162,22 @@ export class MergeQueue {
 	/**
 	 * Adds Done projects to the end of the queue, in the given order, acting as `actor`. Ids of another workspace (or
 	 * of nothing) are 404; projects that cannot be merged (not done, closed, nothing to merge, already queued) are
-	 * skipped with the reason. A failed one is retried: it moves to the end.
+	 * skipped with the reason. A failed one is retried: it moves to the end. A Done project whose spec still has open
+	 * criteria (other than those blocked by the base branch, and unless someone accepted it as it is) is refused, as the
+	 * Done bar holds it back, unless `force`.
 	 */
-	async enqueue(ws: WorkspaceRow, containerIds: string[], actor: UserRef, options: { method: Method; closeAfter: boolean }): Promise<{ skipped: { containerId: string; reason: string }[] }> {
+	async enqueue(ws: WorkspaceRow, containerIds: string[], actor: UserRef, options: { method: Method; closeAfter: boolean; force?: boolean }): Promise<{ skipped: { containerId: string; reason: string }[] }> {
 		const { db, containers } = this.deps;
 		const ids = [...new Set(containerIds)];
 		const rows = await db.select().from(container).where(and(eq(container.workspaceId, ws.id), inArray(container.id, ids), isNull(container.deletedAt)));
 		if (rows.length !== ids.length) throw new RequestError(404, "container_not_found");
+		if (!options.force) {
+			const unfinished = rows.filter((row) => !row.closedAt && row.status === "done" && openUnblocked(row) > 0);
+			if (unfinished.length) {
+				const named = unfinished.map((row) => `“${row.title}” (${openUnblocked(row)} of ${row.criteriaTotal} open)`).join(", ");
+				throw new RequestError(409, "criteria_open", `${named} still ${unfinished.length === 1 ? "has" : "have"} open acceptance criteria. Continue working, accept ${unfinished.length === 1 ? "it" : "them"} as ${unfinished.length === 1 ? "it is" : "they are"}, or queue with force.`);
+			}
+		}
 		const skipped: { containerId: string; reason: string }[] = [];
 		for (const id of ids) {
 			const row = rows.find((r) => r.id === id)!;
@@ -895,6 +904,13 @@ export class MergeQueue {
 		if (this.sweep) clearInterval(this.sweep);
 		this.sweep = null;
 	}
+}
+
+/** Criteria a project's spec still has open that are not blocked by the base branch: 0 once someone accepted it as it is. */
+function openUnblocked(row: ContainerRow): number {
+	if (row.criteriaAcceptedAt) return 0;
+	const open = Math.max(0, row.criteriaTotal - row.criteriaDone);
+	return Math.max(0, open - row.criteriaOpen.filter(isBlockedCriterion).length);
 }
 
 interface PullRef {

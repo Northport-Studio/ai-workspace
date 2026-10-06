@@ -372,7 +372,7 @@ ${QUESTIONS}`);
 	if (input.mode === "implement") {
 		// A project started without a spec is worked on from its instructions alone.
 		const specless = !input.container!.spec.trim();
-		const criteria = specless ? "" : `\n- Work through the acceptance criteria. Tick one in spec.md (\`- [x]\`) only once it is met and verified. ${OPEN_CRITERIA}`;
+		const criteria = specless ? "" : `\n- Work through the acceptance criteria. Tick one in spec.md (\`- [x]\`) only once it is met and verified, and tick it right then, one at a time, not all at the end: the team follows the count while you work. ${OPEN_CRITERIA}`;
 		parts.push(PROGRESS);
 		parts.push(`# What to do now
 

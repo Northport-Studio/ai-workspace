@@ -224,6 +224,9 @@ export const ChatGitEvent = z
 		url: z.string().optional(),
 		/** The pull request's head commit, when it was known (a conflict is said once per head). */
 		sha: z.string().optional(),
+		/** A push: the spec's criteria still open then, and how many there are (left out when none is open). */
+		criteriaOpen: z.number().int().optional(),
+		criteriaTotal: z.number().int().optional(),
 		/** A Yard name, or a GitHub login when `onGitHub`. Null: not known (an agent's or a terminal's push). */
 		by: z.string().nullable(),
 		onGitHub: z.boolean(),
@@ -652,6 +655,8 @@ export const EnqueueMergeBody = z
 		method: MergeMethod.default("squash"),
 		/** Close each project after its pull requests are merged. */
 		closeAfter: z.boolean().default(true),
+		/** Queue projects whose spec still has open criteria (not blocked by the base branch) all the same: "Merge anyway". */
+		force: z.boolean().default(false),
 	})
 	.meta({ id: "EnqueueMergeBody" });
 /** What was queued, and why the others were not. */

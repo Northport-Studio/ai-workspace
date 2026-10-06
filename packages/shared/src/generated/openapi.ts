@@ -32122,6 +32122,8 @@ export interface components {
             number?: number;
             url?: string;
             sha?: string;
+            criteriaOpen?: number;
+            criteriaTotal?: number;
             by: string | null;
             onGitHub: boolean;
         } | null;
@@ -32496,6 +32498,8 @@ export interface components {
             method?: components["schemas"]["MergeMethod"];
             /** @default true */
             closeAfter: boolean;
+            /** @default false */
+            force: boolean;
         };
         AppEnvList: {
             entries: components["schemas"]["AppEnvEntry"][];

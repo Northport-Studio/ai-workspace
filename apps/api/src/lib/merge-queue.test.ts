@@ -153,3 +153,29 @@ describe("conflict lines", () => {
 		expect(await conflictLines()).toBe(2);
 	});
 });
+
+describe("queueing", () => {
+	test("a project with open criteria not blocked by the base branch is refused with criteria_open, unless forced", async () => {
+		const { row } = await project();
+		await t.deps.db.delete(mergeQueueItem).where(eq(mergeQueueItem.containerId, row.id));
+		const [wsRow] = await t.deps.db.select().from(workspace).where(eq(workspace.id, ws.id));
+		const blocked = { text: "`bun run check` passes", reason: "blocked by base branch", blocked: null };
+		const open = { text: "Docs updated", reason: null, blocked: null };
+		await t.deps.db.update(container).set({ criteriaDone: 1, criteriaTotal: 3, criteriaOpen: [blocked, open] }).where(eq(container.id, row.id));
+		const options = { method: "squash" as const, closeAfter: false };
+		const refused = await mq.enqueue(wsRow!, [row.id], actor, options).catch((err) => err);
+		expect(refused).toMatchObject({ status: 409, code: "criteria_open" });
+		expect(String(refused.message)).toContain("1 of 3 open");
+		expect(await t.deps.db.select().from(mergeQueueItem).where(eq(mergeQueueItem.containerId, row.id))).toHaveLength(0);
+
+		// Only blocked ones left: queued.
+		await t.deps.db.update(container).set({ criteriaDone: 2, criteriaOpen: [blocked] }).where(eq(container.id, row.id));
+		expect((await mq.enqueue(wsRow!, [row.id], actor, options)).skipped).toEqual([]);
+		await t.deps.db.delete(mergeQueueItem).where(eq(mergeQueueItem.containerId, row.id));
+
+		// An open one again: refused, then queued with force.
+		await t.deps.db.update(container).set({ criteriaDone: 1, criteriaOpen: [blocked, open] }).where(eq(container.id, row.id));
+		await expect(mq.enqueue(wsRow!, [row.id], actor, options)).rejects.toMatchObject({ code: "criteria_open" });
+		expect((await mq.enqueue(wsRow!, [row.id], actor, { ...options, force: true })).skipped).toEqual([]);
+	});
+});

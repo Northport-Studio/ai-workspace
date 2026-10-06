@@ -5,7 +5,8 @@ export function gitEventText(e: ChatGitEvent): string {
 	if (e.kind === "pushed") {
 		const n = e.commits ?? 0;
 		const commits = `${n} ${n === 1 ? "commit" : "commits"}`;
-		return e.by ? `${e.by} pushed ${commits} to ${e.branch} (${e.repo})` : `${commits} pushed to ${e.branch} (${e.repo})`;
+		const open = e.criteriaOpen ? ` · ${e.criteriaOpen} of ${e.criteriaTotal ?? e.criteriaOpen} criteria open` : "";
+		return (e.by ? `${e.by} pushed ${commits} to ${e.branch} (${e.repo})` : `${commits} pushed to ${e.branch} (${e.repo})`) + open;
 	}
 	const pr = `PR #${e.number ?? "?"} in ${e.repo}`;
 	if (e.kind === "pr_conflicting") return `${pr} has conflicts with ${e.base ?? "its base"}`;

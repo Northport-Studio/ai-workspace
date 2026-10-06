@@ -6340,6 +6340,12 @@
 					"sha": {
 						"type": "string"
 					},
+					"criteriaOpen": {
+						"type": "integer"
+					},
+					"criteriaTotal": {
+						"type": "integer"
+					},
 					"by": {
 						"type": [
 							"string",
@@ -8029,6 +8035,10 @@
 					"closeAfter": {
 						"type": "boolean",
 						"default": true
+					},
+					"force": {
+						"type": "boolean",
+						"default": false
 					}
 				},
 				"required": [

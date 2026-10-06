@@ -464,6 +464,7 @@ each with the command to run.
 ### Round of 2026-10-06 — merge queue, honest status, box resources and tools, sandboxed Docker, canvas structure
 
 - **The merge queue with a real agent.** Queue two projects that change the same line, answer nothing, and let a real agent (Claude Code, Codex) resolve the second one: its item never reads "asked a question" unless that turn's own reply has a `chat-questions` block, also when an earlier question in the project's chat was left unanswered. The chat has one "PR #N … has conflicts" line per head commit, not one per GitHub recheck. Covered by `apps/api/src/lib/merge-queue.test.ts` with stubs, and the full-stack `merge-queue.test.ts` with the scripted agent. The conflict prompt gained a paragraph on numbered migrations; the captured CLI samples were not refreshed for it (no signed-in CLI where this was built).
+- **Open criteria on real GitHub.** Open a pull request from a project with two of five criteria open (one marked `Open: blocked by base branch`): its description ends with **Open criteria** listing both, the blocked one marked; tick one in the spec and the section shows one within a refresh. The push line in the chat ends "· 2 of 5 criteria open". Covered by unit tests of `withOpenCriteria` and `gitEventText`, not against GitHub itself.
 
 ### Round of 2026-10-06 — memory kills named, check runs borrow memory, node_modules kept
 

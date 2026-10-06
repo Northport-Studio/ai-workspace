@@ -62,6 +62,22 @@ export function withRelatedPulls(body: string, related: { fullName: string; numb
 	return section ? `${body.trim()}\n\n${section}`.trim() : body;
 }
 
+const CRITERIA = /\n*<!-- yard:criteria -->[\s\S]*?<!-- \/yard:criteria -->\n*/;
+
+/**
+ * A description with its "Open criteria" section set to the spec's criteria still unticked (or taken out when none
+ * is): `open` is the listed ones, `count` how many are open in all, `total` how many the spec has. Like the related
+ * pull requests, it sits between markers and is replaced in place.
+ */
+export function withOpenCriteria(body: string, open: { text: string; blocked: boolean }[], count: number, total: number): string {
+	const more = count > open.length ? `\n- … and ${count - open.length} more` : "";
+	const section = count > 0
+		? `<!-- yard:criteria -->\n## Open criteria\n\n${count} of ${total} acceptance ${total === 1 ? "criterion is" : "criteria are"} not ticked in the spec yet:\n\n${open.map((c) => `- [ ] ${c.text}${c.blocked ? " (blocked by base branch)" : ""}`).join("\n")}${more}\n<!-- /yard:criteria -->`
+		: "";
+	if (CRITERIA.test(body)) return body.replace(CRITERIA, section ? `\n\n${section}\n\n` : "\n\n").trim();
+	return section ? `${body.trim()}\n\n${section}`.trim() : body;
+}
+
 export type Mergeable = "mergeable" | "conflicting" | "unknown";
 
 /** GitHub's own words for it: `mergeable` is null while it is still computing, and `dirty` is a conflict. */

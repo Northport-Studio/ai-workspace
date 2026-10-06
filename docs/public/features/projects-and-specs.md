@@ -220,8 +220,17 @@ criterion with the agent's reason, and offers two ways on:
 - **Accept as is** keeps them unticked and lets the project go on to merge.
   A later change to the criteria takes the acceptance back.
 
-Until one of them is chosen, **Merge PRs** waits and says why. **Push
-changes** and **Open PRs →** stay available.
+Until one of them is chosen, **Merge PRs** and **Queue for merge** wait and
+say why. **Push changes** and **Open PRs →** stay available. Criteria left
+open only because the base branch fails too (**blocked by base branch**)
+do not hold the merge queue back. Through the API, queueing a project with
+other open criteria is refused (`409 criteria_open`) unless the request
+sets `force`.
+
+While criteria are open, each push line in the chat ends with how many
+(**· 3 of 8 criteria open**), and the project's pull requests list them
+under **Open criteria**, the blocked ones marked. That section is updated
+whenever the criteria change.
 
 When this card and a merge conflict card show together, both start
 collapsed: each keeps its headline and its buttons, and **Show criteria** or
@@ -305,12 +314,16 @@ For each project, in turn, the queue:
    clean merge is pushed and the project goes on without an agent. When git
    cannot merge it, the project's agent gets a turn to resolve the
    conflicts in the project's chat; once it has committed the merge, the
-   queue pushes it. The agent gets two tries.
+   queue pushes it. The agent gets two tries. The item fails with "asked a
+   question" only when that turn's own reply asks one; a turn that stops
+   with the merge still half done fails as "stopped without resolving the
+   conflicts", with **Retry**.
 5. with **wait for CI checks** on, waits until every check of every pull
    request has passed.
 6. merges the pull requests, then closes the project if that was asked.
 
-Each step is a line in the project's chat, and each row in the sidebar
+Each step is a line in the project's chat (a conflict is said once per
+pull request and head commit, not again by the queue), and each row in the sidebar
 shows where its project is (**queued #2**, **merging**, **resolving
 conflicts**, **waiting for CI**, **merge failed**) for everyone in the
 workspace. The bar under the spec says the same, with **Remove from

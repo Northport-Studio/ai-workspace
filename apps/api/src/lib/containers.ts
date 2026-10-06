@@ -13,7 +13,7 @@ import { readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
-import { findPull, mergePull, openPull, pullBody, pullMergeable, setPullBody, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
+import { findPull, mergePull, openPull, pullBody, pullMergeable, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { notify } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
@@ -93,6 +93,9 @@ export function countCriteria(spec: string): { done: number; total: number; open
 	}
 	return { done, total, open, openKeys };
 }
+
+/** A criterion left open only because the base branch fails too: recorded by `yard tests compare --for`, or said in its `Open:` reason. */
+export const isBlockedCriterion = (item: OpenCriterion) => !!item.blocked || /blocked by (the )?base branch/i.test(item.reason ?? "");
 
 /** How a criterion blocked by its base branch is named: `blocked by base branch (3 failures on main)`. */
 export const blockedText = (b: { count: number; branch: string }) => `blocked by base branch (${b.count} ${b.count === 1 ? "failure" : "failures"} on ${b.branch})`;
@@ -852,9 +855,11 @@ export class Containers {
 				.set({ stats: { additions: s.additions, deletions: s.deletions, commits: s.commits, dirty: s.dirty, pushed: s.pushed, unpushed: s.unpushed, aheadBase: s.aheadBase, behindBase: s.behindBase, upstreamBehind: s.upstreamBehind, operation: s.operation, conflicted: s.conflicted.slice(0, 200) } })
 				.where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, match.repo.id)));
 		}
-		for (const event of pushes) await this.gitEvent(row, event);
 		const criteria = countCriteria(await rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
 		await this.attachBlocks(row.id, criteria);
+		// A push says how many criteria are still open, so "pushed" is not read as "finished".
+		const open = criteria.total - criteria.done;
+		for (const event of pushes) await this.gitEvent(row, open > 0 ? { ...event, criteriaOpen: open, criteriaTotal: criteria.total } : event);
 		// What the git actions show (behind the base, a merge half done) has no column of its own to compare: the stored measure is.
 		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
 		// "Accept as is" was about the criteria as they were: once they change, it no longer holds.
@@ -865,6 +870,7 @@ export class Containers {
 		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}) }, { quiet: true });
 		if (progress !== undefined) this.publishProgress(next);
 		if (changed || adopted) this.announce(next);
+		if (criteriaChanged && rows.some((r) => r.link.prState === "open")) void this.refreshPullBodies(next, criteria);
 		return next;
 	}
 
@@ -1112,7 +1118,9 @@ export class Containers {
 					.filter(Boolean)
 					.join("\n\n");
 			}
-			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body: referencesToGithub(body, linked) });
+			const criteria = await this.criteriaNow(row);
+			body = withOpenCriteria(referencesToGithub(body, linked), criteria.open.map((c) => ({ text: c.text, blocked: isBlockedCriterion(c) })), criteria.total - criteria.done, criteria.total);
+			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body });
 			await this.setPr(row, r, link, pr, { name: actor.name, onGitHub: false });
 			opened.push({ fullName: r.fullName, number: pr.number, url: pr.url });
 		}
@@ -1137,20 +1145,33 @@ export class Containers {
 	}
 
 	/**
-	 * A project that changes several repositories has one pull request in each: every open one lists the others in
-	 * its description, so a reviewer finds the rest of the change. Run again whenever one is opened.
+	 * Refreshes the parts of the project's open pull requests' descriptions that Yard keeps: a project that changes
+	 * several repositories has one pull request in each, and every open one lists the others, so a reviewer finds the
+	 * rest of the change; and each lists the spec's criteria still open. Run again whenever one is opened, and when
+	 * the criteria change.
 	 */
-	private async linkPulls(row: ContainerRow, token: string): Promise<void> {
+	private async linkPulls(row: ContainerRow, token: string, criteria?: { done: number; total: number; open: OpenCriterion[] }): Promise<void> {
 		const { env } = this.deps;
 		const all = (await this.repoRows(row.id)).filter(({ link }) => link.mode === "worktree" && link.prNumber && link.prUrl && link.prState !== "closed");
-		if (all.length < 2) return;
+		if (!all.some(({ link }) => link.prState === "open")) return;
+		const now = criteria ?? (await this.criteriaNow(row));
+		const open = now.open.map((c) => ({ text: c.text, blocked: isBlockedCriterion(c) }));
 		for (const { link, repo: r } of all) {
 			if (link.prState !== "open") continue;
 			const related = all.filter((o) => o.repo.id !== r.id).map((o) => ({ fullName: o.repo.fullName, number: o.link.prNumber!, url: o.link.prUrl! }));
 			const body = await pullBody(env, token, r.fullName, link.prNumber!);
-			const next = withRelatedPulls(body, related);
+			const next = withOpenCriteria(all.length > 1 ? withRelatedPulls(body, related) : body, open, now.total - now.done, now.total);
 			if (next !== body) await setPullBody(env, token, r.fullName, link.prNumber!, next);
 		}
+	}
+
+	/** The criteria changed in a project with open pull requests: their descriptions say so, as the project's creator. */
+	private async refreshPullBodies(row: ContainerRow, criteria: { done: number; total: number; open: OpenCriterion[] }): Promise<void> {
+		const by = row.createdBy;
+		if (!by) return;
+		const token = await this.deps.githubUsers.token(by).catch(() => null);
+		if (!token) return;
+		await this.linkPulls(row, token, criteria).catch((err) => console.warn(JSON.stringify({ tag: "pr_body_refresh_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
 	}
 
 	/**
