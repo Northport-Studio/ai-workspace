@@ -300,7 +300,7 @@ describe("the workspace frame", () => {
 				await other.locator("[data-content]").getByRole("button", { name: "Show sidebar" }).click();
 				await pin(other, "left").click();
 				await until("docked", () => other!.locator("[data-sidebar-frame='left']").getAttribute("data-floating"), (v) => v === null);
-				await until("saved with the account", () => e2e.api<{ layout?: { leftPinned?: boolean; rightPinned?: boolean } }>("alex", "/v1/auth/me/preferences"), (p) => p.layout?.leftPinned === true && p.layout?.rightPinned === true);
+				await until("saved with the account", () => e2e.api<{ preferences: { layout?: { leftPinned?: boolean; rightPinned?: boolean } } }>("alex", "/v1/auth/me/preferences"), ({ preferences: { layout } }) => layout?.leftPinned === true && layout?.rightPinned === true);
 				await reload(page);
 				for (const side of ["left", "right"] as const) await until(`${side} pinned again`, () => pin(page, side).getAttribute("data-pinned"), (v) => v === "true");
 				// Back to how a new browser has them, for the tests that follow.
