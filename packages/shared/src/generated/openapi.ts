@@ -31299,6 +31299,15 @@ export interface components {
                 kind: "feedback";
                 title: string;
                 summary: string;
+                /** @enum {string} */
+                area?: "environment";
+            } | {
+                /** @enum {string} */
+                kind: "configure";
+                /** @enum {string} */
+                target: "workspace-runner" | "workspace-resources";
+                label: string;
+                text: string;
             } | {
                 /** @enum {string} */
                 kind: "connect";

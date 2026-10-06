@@ -5,7 +5,7 @@ import { and, count, eq, inArray, ne, or } from "drizzle-orm";
 import { docPending, githubInstallation, org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
-import type { WorkspaceRow } from "./workspace-scope.ts";
+import { runnerKind, type WorkspaceRow } from "./workspace-scope.ts";
 
 /** How the error of a workspace its runner does not know starts; such a workspace turns ready again once the runner has it back. */
 const MISSING_ON_RUNNER = "This workspace's files are not on runner";
@@ -87,7 +87,7 @@ export class Workspaces {
 				? {
 						id: r.id,
 						name: r.name,
-						kind: r.scope === "personal" ? "personal" : r.scope === "org" ? "org" : r.tier === "pro" ? "official-pro" : "official",
+						kind: runnerKind(r),
 						online: links.isOnline(r.id),
 						load: links.load(r.id, row.id)?.level ?? null,
 						lastSeenAt: r.lastSeenAt?.toISOString() ?? null,

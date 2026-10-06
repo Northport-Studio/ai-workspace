@@ -5878,12 +5878,50 @@
 										"summary": {
 											"type": "string",
 											"maxLength": 2000
+										},
+										"area": {
+											"type": "string",
+											"enum": [
+												"environment"
+											]
 										}
 									},
 									"required": [
 										"kind",
 										"title",
 										"summary"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"kind": {
+											"type": "string",
+											"enum": [
+												"configure"
+											]
+										},
+										"target": {
+											"type": "string",
+											"enum": [
+												"workspace-runner",
+												"workspace-resources"
+											]
+										},
+										"label": {
+											"type": "string",
+											"maxLength": 140
+										},
+										"text": {
+											"type": "string",
+											"maxLength": 500
+										}
+									},
+									"required": [
+										"kind",
+										"target",
+										"label",
+										"text"
 									]
 								},
 								{

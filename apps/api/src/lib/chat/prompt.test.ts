@@ -199,4 +199,39 @@ describe("prompts", () => {
 		// The spec groups bigger work into phases, so the progress file can follow them.
 		expect(buildPrompt({ ...base, repos, container: { ...container, status: "creating", spec: "" }, mode: "spec-draft", context: none, history: [], message: "Add bulk select." })).toContain('"### Phase N: <title>" sections');
 	});
+
+	test("every prompt says what the box is, the ladder when it falls short, and never advice that needs the runner's machine", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: true, canManageWorkspace: true };
+		const prompts = [
+			buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: env }),
+			buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "x", environment: env }),
+			buildPrompt({ ...base, container: { ...container, status: "creating" }, mode: "spec-draft", context: none, history: [], message: "x", environment: env }),
+			buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: env }),
+			// Without the facts (an older caller), the section is still there.
+			buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" }),
+		];
+		for (const prompt of prompts) {
+			expect(prompt).toContain("# When the environment cannot do something");
+			expect(prompt).toContain("there is no root and no `sudo`");
+			expect(prompt).toMatch(/GPU is attached to this box/);
+			expect(prompt).toContain("1. Fix it in user space");
+			expect(prompt).toContain('"kind": "configure"');
+			expect(prompt).toContain('"area": "environment"');
+			expect(prompt).toContain("Never tell people to SSH into or log in to the runner machine, to change its Docker setup or the box image, to use `sudo`, or to switch the runner to direct mode.");
+			// Beyond saying there is none, and forbidding it, none of that is mentioned: so it is never offered as a fix.
+			const rest = prompt.replace(/Never tell people to SSH[^\n]*/, "").replace("there is no root and no `sudo`", "");
+			expect(rest).not.toMatch(/\bssh\b|\bsudo\b|direct mode|docker\.sock|Dockerfile/i);
+		}
+		// An environment gap left open points to the card that was offered.
+		expect(prompts[3]).toContain("say in the `Open:` note which card you offered for it");
+
+		const gpuOff = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: env });
+		expect(gpuOff).toContain("No GPU is attached to this box, but the runner has one: it can be turned on in the workspace's Runner settings");
+		expect(gpuOff).not.toContain("cannot change it");
+		const noGpu = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, gpuOnRunner: false, canManageWorkspace: false } });
+		expect(noGpu).toContain("the runner it runs on has none. The workspace can be moved to another runner");
+		expect(noGpu).toContain("a workspace owner or admin can");
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, gpu: true } })).toContain("A GPU is attached to this box.");
+	});
 });

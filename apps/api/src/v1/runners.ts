@@ -10,7 +10,7 @@ import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { loadPolicyOf } from "../lib/chat/engine.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import { requireWorkspace, runnerKind } from "../lib/workspace-scope.ts";
 import { requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
 
 const tags = ["runners"];
@@ -153,7 +153,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	const toRunner = async (row: RunnerRow, withDevice = true, viewerId: string | null = null): Promise<z.infer<typeof Runner>> => ({
 		id: row.id,
 		name: row.name,
-		kind: row.scope === "personal" ? "personal" : row.scope === "org" ? "org" : row.tier === "pro" ? "official-pro" : "official",
+		kind: runnerKind(row),
 		online: links.isOnline(row.id),
 		capabilities: links.capabilities(row.id) ?? row.capabilities ?? null,
 		version: row.version,
