@@ -743,7 +743,8 @@ describe("canvas tools", () => {
 			await tool(alex, "undo").click();
 			for (const page of both()) await until("undone", () => topCount(page), (n) => n === count);
 
-			// While typing in a note none of them does anything.
+			// While typing in a note none of them does anything. (N panned to the note it made: Fit brings the brief back.)
+			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			await canvasDoc(alex, brief).locator("h2").dblclick();
 			await pane(alex).waitFor({ timeout: 5000 });
 			await caretToEnd(alex, paneDoc(alex).locator("h2"));
@@ -917,6 +918,8 @@ describe("canvas tools", () => {
 			// A phone: under the mode switch, inside the 14px gutters.
 			const phone = await openCanvas(e2e, "alex", { width: 390, height: 844 });
 			try {
+				// At 100% the blocks fill a phone: zoomed out there is open canvas to wheel from.
+				await phone.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Zoom out" }).click();
 				await panAway(phone);
 				await lostPill(phone).waitFor({ timeout: 5000 });
 				const box = await boxOf(lostPill(phone));
