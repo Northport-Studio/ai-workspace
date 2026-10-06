@@ -485,8 +485,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-dialog='workspace-settings'] input[name='workspace-name']",
 		needsStack: true,
 		as: "alex",
-		// The account menu has it at every size; the sidebar's Settings row is hidden with the sidebar on a phone.
-		steps: [{ waitFor: "[data-bid]" }, { click: "header [aria-label='Account menu']" }, { click: "[role='menu'] >> text=Workspace settings" }],
+		steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Workspace settings']" }],
 	},
 	// The other tabs, each by its address (`?settings=<tab>`). The test stack's runner works in direct mode: Resources shows the disk and says why the rest is missing.
 	{ id: "workspace-settings-runner", path: "/:org/w/:workspace?settings=runner", waitFor: "[data-dialog='workspace-settings'] [data-runner-spec]", needsStack: true, as: "alex" },
@@ -1224,11 +1223,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-git-view] [data-worktree] [role='listbox']" }, { click: "[data-worktree] button[aria-expanded='true'] >> nth=0" }],
 	},
-	// The account menu at the top right of the workspace header.
-	{ id: "workspace-account-menu", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='Account'] [data-account-who]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "header [aria-label='Account menu']" }] },
-	// ⌘K / Ctrl+K: the command palette, before anything is typed and searching.
-	{ id: "workspace-palette", path: "/:org/w/:workspace", waitFor: "[data-command-palette] [data-palette-item]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { press: "Control+k" }] },
-	{ id: "workspace-palette-search", path: "/:org/w/:workspace", waitFor: "[data-command-palette] [data-palette-section='Settings']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { press: "Control+k" }, { fill: ["[data-command-palette] input", "runner"] }] },
 	// The merge queue: Done projects queued in the sidebar, at each state (stand-in container list: the stack seeds one draft).
 	{ id: "workspace-merge-queue", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS },
 	{ id: "workspace-merge-queue", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[aria-label='Show sidebar']" }] },

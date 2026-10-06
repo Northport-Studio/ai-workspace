@@ -5,7 +5,6 @@
  */
 import type { ResizeGrip } from "@yard/shared/ui";
 import { normalizeUrl, type CanvasState } from "./canvas.svelte.ts";
-import { isTyping } from "#lib/hotkey-match.ts";
 import { rectFromPoints, intersects, type Point, type Rect, type Viewport } from "./geometry.ts";
 
 /** Blocks on the clipboard: what one canvas copies and another (or the same) pastes. */
@@ -54,6 +53,14 @@ function onScrollbar(event: PointerEvent): boolean {
 	const x = (event.clientX - box.left) / scale - el.clientLeft;
 	const y = (event.clientY - box.top) / scale - el.clientTop;
 	return x >= el.clientWidth || y >= el.clientHeight;
+}
+
+/** True when keystrokes on `target` are text input and must not act on the canvas. */
+export function isTyping(target: EventTarget | null): boolean {
+	if (!(target instanceof HTMLElement)) return false;
+	if (target.isContentEditable) return true;
+	if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+	return target instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "range", "file"].includes(target.type);
 }
 
 const modalOpen = () => document.querySelector("[aria-modal='true']") !== null;

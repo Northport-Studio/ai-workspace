@@ -4,9 +4,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { AccountMenu, AppHeader, AvatarStack, Button, CommandPalette, NavSwitcher, OfflineBanner, ResizeHandle, SidebarToggle, Spinner } from "@yard/shared/ui";
-	import { formatKeys, hotkeys, KEYS, matches } from "#lib/hotkeys.svelte.ts";
-	import { CommandPalette as Palette } from "#lib/palette/palette.svelte.ts";
+	import { AppHeader, AvatarStack, Button, NavSwitcher, OfflineBanner, ResizeHandle, SidebarToggle, Spinner } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
@@ -21,7 +19,6 @@
 	import BottomArea from "#lib/workspace/BottomArea.svelte";
 	import ChatSidebar from "#lib/workspace/ChatSidebar.svelte";
 	import ContainersSidebar from "#lib/workspace/ContainersSidebar.svelte";
-	import { accountMenuItems } from "#lib/workspace/account-menu.ts";
 	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
 	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
@@ -154,52 +151,6 @@
 		return list.some((container) => container.agentState === "running") ? ("running" as const) : null;
 	});
 
-	// ── Account menu ────────────────────────────────────────────────────
-	const accountItems = $derived(accountMenuItems({ orgSlug, orgAdmin }));
-
-	async function signOut() {
-		if (await auth.signOut()) await goto("/signin");
-	}
-
-	function accountSelect(id: string) {
-		nav.toggle("account", false);
-		if (id === "settings") return void openSettings("general");
-		if (id === "signout") return void signOut();
-		const href = accountItems.find((item) => item.id === id)?.href;
-		if (href) void goto(href);
-	}
-
-	// ── Command palette (⌘K / Ctrl+K) ───────────────────────────────────
-	const palette = new Palette({
-		session: () => session,
-		orgSlug: () => orgSlug,
-		orgAdmin: () => orgAdmin,
-		canTerminal: () => canTerminal,
-		newWorkspace: () => nav.openNew(),
-		share: () => (shareOpen = true),
-		signOut: () => void signOut(),
-	});
-	const paletteSections = $derived(palette.sections.map((section) => ({ section: section.section, items: section.items.map((item) => ({ id: item.id, title: item.title, hint: item.hint, shortcut: item.keys ? formatKeys(item.keys) : undefined })) })));
-	/** The frame is drawn (not loading, missing or archived): the palette has something to act on. */
-	const framed = $derived(!!session && !session.loading && !!workspace && !!layout && workspace.status !== "archived");
-	/** A terminal and the code editor keep their own Ctrl+K. */
-	const OWN_KEYS = "[data-panel='terminal'], .xterm, .monaco-editor";
-	$effect(() => {
-		return hotkeys.register([
-			{
-				keys: KEYS.palette,
-				label: "Command palette",
-				group: "Workspace",
-				whileTyping: true,
-				when: (event) => framed && !(event.target instanceof Element && event.target.closest(OWN_KEYS)) && !document.activeElement?.closest(OWN_KEYS),
-				run: () => {
-					nav.menu = null;
-					palette.toggle();
-				},
-			},
-		]);
-	});
-
 	async function createWorkspace(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null) {
 		const href = await nav.create(name, runnerId, useGpu, storageBucketId);
 		if (href) await goto(href);
@@ -267,20 +218,10 @@
 				runnerOnline={session.runnerOnline}
 				containerTitle={session.openContainerDto?.title}
 				onshare={() => (shareOpen = true)}
+				onsettings={() => openSettings("general")}
 			>
 				{#snippet presence()}<span data-presence><AvatarStack people={session!.everyone} /></span>{/snippet}
 				{#snippet actions()}<FeedbackButton where={{ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id }} /><NotificationsMenu />{/snippet}
-				{#snippet account()}
-					<AccountMenu
-						name={session!.user.name}
-						email={session!.user.email}
-						seed={session!.user.id}
-						open={nav.menu === "account"}
-						ontoggle={(open) => nav.toggle("account", open)}
-						items={accountItems}
-						onselect={accountSelect}
-					/>
-				{/snippet}
 				{#snippet orgSwitcher()}
 					<span class="flex min-w-0 flex-[0_1_auto]" data-nav-switcher="org">
 						<NavSwitcher
@@ -326,7 +267,7 @@
 			<div class="relative flex min-h-0 flex-1">
 				{#if leftOpen}
 					<div class={["flex min-h-0 flex-none", overlay.current && "absolute inset-y-0 left-0 z-30 shadow-popover"]}>
-						<ContainersSidebar {session} width={sideWidth(layout.leftWidth)} onworkspace={() => goto(`/${orgSlug}/w/${workspace.slug}`)} onhide={() => layout.toggleLeft()} onsettings={() => openSettings("general")} settingsOpen={settingsTab !== null} />
+						<ContainersSidebar {session} width={sideWidth(layout.leftWidth)} onworkspace={() => goto(`/${orgSlug}/w/${workspace.slug}`)} onhide={() => layout.toggleLeft()} />
 						<ResizeHandle direction="horizontal" side="right" label="Resize sidebar" ondragstart={() => layout.startResize("left")} ondrag={(delta) => layout.resize("left", delta)} ondragend={() => layout.endResize()} />
 					</div>
 				{/if}
@@ -402,24 +343,6 @@
 					onclose={async () => {
 						await closeConnectRepos();
 						session?.connectReposClosed();
-					}}
-				/>
-			{/if}
-			{#if palette.open}
-				<CommandPalette
-					query={palette.query}
-					sections={paletteSections}
-					selected={palette.selected}
-					shortcut={formatKeys(KEYS.palette)}
-					oninput={(query) => palette.search(query)}
-					onmove={(delta) => palette.move(delta)}
-					onpick={(index) => palette.pick(index)}
-					onclose={() => palette.close()}
-					onshortcut={(event) => {
-						// The registry leaves key presses alone while a modal is open: the palette's own shortcut closes it here.
-						if (!matches(KEYS.palette, event)) return false;
-						palette.close();
-						return true;
 					}}
 				/>
 			{/if}
