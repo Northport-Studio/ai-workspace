@@ -101,9 +101,11 @@ the visual contract: `docs/design/`.
 
 - `bun run typecheck`, `bun run test`, the browser tests and the `check:*`
   scripts must stay green. The pull request's checks are the gate: they run
-  all of them, with the browser journeys the branch can break
-  (`e2e:changed`), and `main` runs every journey. You do not have to repeat
-  that work on every step. **Test in proportion to the step:**
+  all of them except the browser journeys, which are temporarily off on
+  pull requests (`main` still runs every journey), so the
+  `e2e:changed --quick` below is the only browser check before merge. You
+  do not have to repeat that work on every step. **Test in proportion to
+  the step:**
 
   | When | Run |
   | --- | --- |

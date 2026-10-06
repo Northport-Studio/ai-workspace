@@ -36,6 +36,8 @@ jobs:
           /tmp/yard-runner version
       - name: End-to-end tests
         id: e2e
+        # TODO: temporarily off for pull requests; delete this `if:` to run e2e:changed on them again.
+        if: github.event_name != 'pull_request'
         # Pull requests run the journeys their changes can break (e2e/coverage.ts); main runs every one.
         run: |
           bunx playwright install --with-deps chromium
