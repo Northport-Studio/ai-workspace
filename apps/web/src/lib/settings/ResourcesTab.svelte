@@ -46,7 +46,18 @@
 	const maxGb = $derived(machine ? Math.max(1, Math.floor(machine.memBytes / 2 ** 30)) : 512);
 
 	const CPU_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "No limit" }, ...[1, 2, 4, 8, 16].filter((n) => n <= maxCpus).map((n) => ({ value: n, label: String(n) }))]);
-	const MEMORY_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "No limit" }, ...[2, 4, 8, 16, 32, 64].filter((n) => n <= maxGb).map((n) => ({ value: n, label: `${n} GB` }))]);
+	// A repository-wide type check needs about this much (docs/development.md → Memory a check needs): no preset offers less.
+	const CHECK_NEEDS_GB = 4;
+	const MEMORY_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "No limit" }, ...[4, 8, 16, 32, 64].filter((n) => n >= CHECK_NEEDS_GB && n <= maxGb).map((n) => ({ value: n, label: `${n} GB` }))]);
+	const memoryHint = $derived(
+		[
+			resources.memoryGb !== null && resources.memoryGb < CHECK_NEEDS_GB ? `Type checks of larger repositories need about ${CHECK_NEEDS_GB} GB.` : null,
+			"A process that needs more is stopped by the kernel.",
+			machine ? `This runner has ${bytes(machine.memBytes)}.` : null,
+		]
+			.filter(Boolean)
+			.join(" "),
+	);
 	// What a check run may borrow: off, or a size above the memory limit.
 	const CHECK_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "Off" }, ...[4, 8, 16, 32, 64].filter((n) => n <= maxGb && n > (resources.memoryGb ?? Infinity)).map((n) => ({ value: n, label: `${n} GB` }))]);
 </script>
@@ -124,7 +135,7 @@
 	<div class="flex min-w-0 flex-col gap-[12px] rounded-[10px] border border-line px-[12px] py-[12px]" data-limits bind:this={limits}>
 		<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={maxCpus} value={resources.cpus} presets={CPU_PRESETS} hint={machine ? `Beyond its share a container is slowed down, not stopped. This runner has ${cores(machine.cpus)}.` : "Beyond its share a container is slowed down, not stopped."} disabled={!resources.canLimit} onchange={(value) => (resources.cpus = value)} />
 		<div data-limit-memory>
-		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={maxGb} value={resources.memoryGb} presets={MEMORY_PRESETS} hint={machine ? `A process that needs more is stopped by the kernel. This runner has ${bytes(machine.memBytes)}.` : "A process that needs more is stopped by the kernel."} disabled={!resources.canLimit} onchange={(value) => (resources.memoryGb = value)} />
+		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={maxGb} value={resources.memoryGb} presets={MEMORY_PRESETS} hint={memoryHint} disabled={!resources.canLimit} onchange={(value) => (resources.memoryGb = value)} />
 		</div>
 		<div data-limit-check>
 			<LimitField

@@ -131,7 +131,7 @@
 		</StatTile>
 	</div>
 	<div class="w-full max-w-[720px]">
-		<StatTile label="Memory kills (24 h)" value="2" detail="last: bun run check · Bulk select for assets · 4 min ago">
+		<StatTile label="Memory kills (24 h)" value="2" detail="last: bun run check · Bulk select for assets · 4m ago">
 			<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg">Raise the memory limit</button>
 		</StatTile>
 	</div>
