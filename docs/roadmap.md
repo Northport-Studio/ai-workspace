@@ -416,6 +416,15 @@ service; they are listed so they are picked up where those exist.
   uploads into tables. Needs a multi-instance deployment with a real
   Postgres to prove.
 
+- **Merge queue against real GitHub** — built and tested with the stand-in
+  GitHub (`apps/runner/src/merge-queue.test.ts`). Still to prove on a real
+  App: the queue's CI wait with the new `Checks: read` and `Commit statuses:
+  read` permissions (and the `check_suite` / `status` webhooks waking it),
+  and a pull request GitHub calls conflicting while `git merge` of the base
+  is clean (pushed without an agent; the stand-in cannot produce that case).
+  Left for later on purpose: reordering the queue, letting the agent fix a
+  failing build, and choosing which checks count.
+
 ## Still to verify from earlier phases
 
 Docker driver and box image, host POSIX mode, a real bucket, a real GitHub

@@ -2542,6 +2542,9 @@
 					"autoOpenPr": {
 						"type": "boolean"
 					},
+					"mergeQueueWaitForChecks": {
+						"type": "boolean"
+					},
 					"limits": {
 						"$ref": "#/components/schemas/WorkspaceLimits"
 					},
@@ -2633,6 +2636,7 @@
 					"autoApproveSpec",
 					"autoPush",
 					"autoOpenPr",
+					"mergeQueueWaitForChecks",
 					"limits",
 					"historyRemote",
 					"logo",
@@ -2813,6 +2817,9 @@
 						"type": "boolean"
 					},
 					"autoOpenPr": {
+						"type": "boolean"
+					},
+					"mergeQueueWaitForChecks": {
 						"type": "boolean"
 					},
 					"limits": {
@@ -6511,6 +6518,35 @@
 							"$ref": "#/components/schemas/ContainerRepo"
 						}
 					},
+					"mergeQueue": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"state": {
+								"$ref": "#/components/schemas/MergeQueueState"
+							},
+							"position": {
+								"type": "integer"
+							},
+							"error": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"paused": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"state",
+							"position",
+							"error",
+							"paused"
+						]
+					},
 					"additions": {
 						"type": "integer"
 					},
@@ -6562,6 +6598,7 @@
 					"closedAt",
 					"agent",
 					"repos",
+					"mergeQueue",
 					"additions",
 					"deletions",
 					"createdBy",
@@ -6725,6 +6762,20 @@
 					"conflicted",
 					"worktreeRemoved",
 					"pr"
+				]
+			},
+			"MergeQueueState": {
+				"type": "string",
+				"enum": [
+					"queued",
+					"preparing",
+					"resolving",
+					"waiting",
+					"checks",
+					"merging",
+					"merged",
+					"failed",
+					"removed"
 				]
 			},
 			"CreateContainerBody": {
@@ -6908,15 +6959,18 @@
 				"type": "object",
 				"properties": {
 					"method": {
-						"type": "string",
-						"enum": [
-							"merge",
-							"squash",
-							"rebase"
-						],
-						"default": "squash"
+						"$ref": "#/components/schemas/MergeMethod"
 					}
 				}
+			},
+			"MergeMethod": {
+				"type": "string",
+				"enum": [
+					"merge",
+					"squash",
+					"rebase"
+				],
+				"default": "squash"
 			},
 			"ContainerBlocksBody": {
 				"type": "object",
@@ -6961,6 +7015,198 @@
 					"copied",
 					"merged",
 					"conflicts"
+				]
+			},
+			"MergeQueue": {
+				"type": "object",
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MergeQueueItem"
+						}
+					},
+					"waitForChecks": {
+						"type": "boolean"
+					},
+					"paused": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"at": {
+								"type": "string"
+							},
+							"by": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							}
+						},
+						"required": [
+							"at",
+							"by"
+						]
+					}
+				},
+				"required": [
+					"items",
+					"waitForChecks",
+					"paused"
+				]
+			},
+			"MergeQueueItem": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"containerId": {
+						"type": "string"
+					},
+					"slug": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"state": {
+						"$ref": "#/components/schemas/MergeQueueState"
+					},
+					"position": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"method": {
+						"$ref": "#/components/schemas/MergeMethod"
+					},
+					"closeAfter": {
+						"type": "boolean"
+					},
+					"attempts": {
+						"type": "integer"
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"queuedBy": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"finishedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"containerId",
+					"slug",
+					"title",
+					"state",
+					"position",
+					"method",
+					"closeAfter",
+					"attempts",
+					"error",
+					"queuedBy",
+					"createdAt",
+					"updatedAt",
+					"finishedAt"
+				]
+			},
+			"EnqueueMergeResult": {
+				"type": "object",
+				"properties": {
+					"queue": {
+						"$ref": "#/components/schemas/MergeQueue"
+					},
+					"skipped": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"containerId": {
+									"type": "string"
+								},
+								"reason": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"containerId",
+								"reason"
+							]
+						}
+					}
+				},
+				"required": [
+					"queue",
+					"skipped"
+				]
+			},
+			"EnqueueMergeBody": {
+				"type": "object",
+				"properties": {
+					"containerIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"minItems": 1,
+						"maxItems": 50
+					},
+					"method": {
+						"$ref": "#/components/schemas/MergeMethod"
+					},
+					"closeAfter": {
+						"type": "boolean",
+						"default": true
+					}
+				},
+				"required": [
+					"containerIds"
 				]
 			},
 			"AppEnvList": {
@@ -33287,6 +33533,570 @@
 									"required": [
 										"copied"
 									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/merge-queue": {
+			"get": {
+				"tags": [
+					"containers"
+				],
+				"summary": "The workspace's merge queue: active items in order, failed ones, recently finished ones",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MergeQueue"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Queue Done projects for merge, at the end and in the given order; the others are skipped with the reason",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EnqueueMergeBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/EnqueueMergeResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/merge-queue/{containerId}": {
+			"delete": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Take a project out of the merge queue",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "containerId",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/merge-queue/{containerId}/retry": {
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Put a project whose merge failed back at the end of the queue",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "containerId",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MergeQueue"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/merge-queue/pause": {
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Pause the merge queue: nothing in it moves on until it is resumed",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MergeQueue"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/merge-queue/resume": {
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Resume a paused merge queue where it stopped",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MergeQueue"
 								}
 							}
 						}

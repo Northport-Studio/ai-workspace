@@ -33,7 +33,7 @@ const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "con
 /** Everything that draws or edits blocks on a canvas. */
 const CANVAS = ["canvas", "canvas-tools", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
 /** A project (a "container" in code) and its page. */
-const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace"] as const;
+const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue"] as const;
 /** The agent answering, in a chat or a project. */
 const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load"] as const;
 
@@ -316,6 +316,12 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/routes/(app)/*/w/*/git/**", "apps/web/src/lib/code/**", "apps/web/src/lib/canvas/blocks/Code.svelte", "packages/shared/ui/canvas/{CodeLines,FileBlock,JsonTree,ViewSwitch}.svelte", "packages/shared/ui/container/{CodeView,CommitBox,CommitList,Diff*,GitCard,GitActionBar,ConflictCard,GitOperationDialog,FilePathBar,PaperFileTree,PaperPane,WorktreeChecklist}.svelte", "packages/shared/ui/app/GitPanelRow.svelte", "apps/runner/src/git/**", "docker/box/askpass.sh"],
 		run: ["code", "files", "spec-flow", "groups", "workspace"],
 	},
+	{
+		why: "the merge queue: queuing from the sidebar's selection, and the server merging one project at a time",
+		paths: ["apps/web/src/lib/workspace/project-selection.svelte.ts", "apps/web/src/lib/workspace/QueueMergeDialog.svelte", "apps/web/src/lib/container/merge-queue.ts", "apps/api/src/lib/merge-queue.ts", "apps/api/src/v1/merge-queue.ts"],
+		run: ["merge-queue", "spec-flow"],
+	},
+	{ why: "the sidebar's project list (and its multi-select)", paths: ["apps/web/src/lib/workspace/ContainersSidebar.svelte"], run: [...WORKSPACE, "merge-queue"] },
 	{
 		why: "projects",
 		paths: [

@@ -54,6 +54,16 @@ export interface FakeGithub {
 	merges: number[];
 	/** Refresh grants served so far. */
 	refreshes: number;
+	/** CI results by commit sha (`/commits/{sha}/check-runs` and `/status`), `*` for every other commit. A commit with none has no checks. */
+	checks: Map<string, { runs: { name: string; status: "queued" | "in_progress" | "completed"; conclusion: string | null }[]; statuses: { context: string; state: "pending" | "success" | "failure" | "error" }[] }>;
+	/** Answer 403 to the checks endpoints, as GitHub does when the App lacks the permission. */
+	checksForbidden: boolean;
+	/** How many times the checks endpoints were read. */
+	checkReads: number;
+	/** Pull request numbers GitHub calls conflicting, whatever git says, until their branch moves (a push). */
+	conflictUntilPush: Map<number, string | null>;
+	/** Pull request numbers whose merge is refused, as branch protection does while a review is required. */
+	refuseMerge: Set<number>;
 	git(repo: string, ...args: string[]): Promise<string>;
 	stop(): void;
 }
@@ -185,8 +195,25 @@ export function startFakeGithub(): FakeGithub {
 				const repo = repos.get(m[1]!);
 				const pull = repo ? pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![2])) : undefined;
 				if (!repo || !pull) return notFound();
-				const mergeable = pull.state === "open" ? await canMerge(repo.dir, pull) : null;
-				return json({ ...pullJson(pull), mergeable, mergeable_state: mergeable === null ? "unknown" : mergeable ? "clean" : "dirty" });
+				const sha = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`).catch(() => "");
+				if (fake.conflictUntilPush.has(pull.number) && (fake.conflictUntilPush.get(pull.number) ?? sha) !== sha) fake.conflictUntilPush.delete(pull.number);
+				else if (fake.conflictUntilPush.has(pull.number)) fake.conflictUntilPush.set(pull.number, sha);
+				const forced = pull.state === "open" && fake.conflictUntilPush.has(pull.number);
+				const mergeable = pull.state === "open" ? !forced && (await canMerge(repo.dir, pull)) : null;
+				return json({ ...pullJson(pull), head: { ref: pull.head, sha }, mergeable, mergeable_state: mergeable === null ? "unknown" : mergeable ? "clean" : "dirty" });
+			}
+
+			m = path.match(/^\/repos\/([^/]+\/[^/]+)\/commits\/([0-9a-f]+)\/(check-runs|status)$/);
+			if (m && req.method === "GET") {
+				const repo = repos.get(m[1]!);
+				if (!repo || !canSee(user, repo)) return notFound();
+				fake.checkReads++;
+				if (fake.checksForbidden) return json({ message: "Resource not accessible by integration" }, 403);
+				const found = fake.checks.get(m[2]!) ?? fake.checks.get("*") ?? { runs: [], statuses: [] };
+				if (m[3] === "check-runs") return json({ total_count: found.runs.length, check_runs: found.runs });
+				const states = found.statuses.map((x) => x.state);
+				const state = states.some((x) => x === "failure" || x === "error") ? "failure" : states.every((x) => x === "success") && states.length ? "success" : "pending";
+				return json({ state, total_count: found.statuses.length, statuses: found.statuses });
 			}
 
 			m = path.match(/^\/repos\/([^/]+\/[^/]+)(\/pulls(?:\/(\d+)(\/merge)?)?)?$/);
@@ -209,6 +236,7 @@ export function startFakeGithub(): FakeGithub {
 					const pull = pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![3]));
 					if (!pull || pull.state !== "open") return json({ message: "Pull Request is not mergeable" }, 405);
 					if (!(await canMerge(repo.dir, pull))) return json({ message: "Pull Request has merge conflicts" }, 405);
+					if (fake.refuseMerge.has(pull.number)) return json({ message: "At least 1 approving review is required by reviewers with write access." }, 405);
 					fake.merges.push(pull.number);
 					const head = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`);
 					await run(repo.dir, "update-ref", `refs/heads/${pull.base}`, head);
@@ -240,6 +268,11 @@ export function startFakeGithub(): FakeGithub {
 		pulls,
 		merges: [],
 		refreshes: 0,
+		checks: new Map(),
+		checksForbidden: false,
+		checkReads: 0,
+		conflictUntilPush: new Map(),
+		refuseMerge: new Set(),
 		addUser(login, options = {}) {
 			const user: FakeUser = { id: ++userSeq, login, name: options.name ?? login, email: options.email ?? `${login}@example.com`, repos: new Set(options.repos ?? []) };
 			users.set(login, user);
