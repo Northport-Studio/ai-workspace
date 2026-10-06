@@ -101,7 +101,7 @@ for (const target of targets) {
 		for (const mock of target.mocks ?? []) {
 			const pattern = new RegExp(mock.path);
 			await page.route(
-				(url) => pattern.test(url.pathname),
+				(url) => pattern.test(url.pathname) && (mock.query === undefined || (mock.query === "" ? url.search === "" : url.search.includes(mock.query))),
 				(route) =>
 					route.request().method() === (mock.method ?? "GET")
 						? route.fulfill({ status: mock.status ?? 200, contentType: "application/json", body: JSON.stringify(mock.body), headers: { "access-control-allow-origin": new URL(baseUrl!).origin, "access-control-allow-credentials": "true" } })
@@ -112,6 +112,7 @@ for (const target of targets) {
 		for (const step of target.steps ?? []) {
 			if (step.click) await page.click(step.click.replace("{viewport}", viewport.id));
 			if (step.shiftClick) await page.click(step.shiftClick.replace("{viewport}", viewport.id), { modifiers: ["Shift"] });
+			if (step.ctrlClick) await page.click(step.ctrlClick.replace("{viewport}", viewport.id), { modifiers: ["Control"] });
 			if (step.rightClick) await page.click(step.rightClick, { button: "right" });
 			if (step.press) await page.keyboard.press(step.press);
 			if (step.hover) await page.hover(step.hover);

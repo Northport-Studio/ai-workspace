@@ -136,6 +136,15 @@
 			disabled={!canManage}
 			onchange={(checked) => form.setAutoOpenPr(checked)}
 		/>
+		<div data-merge-queue-checks>
+			<ToggleRow
+				title="Merge queue: wait for CI checks before merging"
+				description="Off: Yard merges as soon as GitHub allows it. On: every check run and commit status of a pull request must pass first; a failing check, or checks still running after 60 minutes, stop that project and the queue goes on."
+				checked={form.mergeQueueWaitForChecks}
+				disabled={!canManage}
+				onchange={(checked) => (form.mergeQueueWaitForChecks = checked)}
+			/>
+		</div>
 	</div>
 </SettingsSection>
 

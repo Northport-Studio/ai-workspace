@@ -118,6 +118,10 @@ export interface TurnEnd {
 	continues: boolean;
 	/** The agent account ran out of AI usage: the turn waits (held) and runs again once usage is back. Not an error. */
 	held: boolean;
+	/** The turn's own id, the queued message it ran (the id `send` answered), and the turn it carried on, if it did. */
+	turnId: string;
+	itemId: string | null;
+	resumesTurnId: string | null;
 }
 
 export interface SendInput extends AgentChoice {
@@ -881,7 +885,7 @@ export class ChatEngine {
 			await this.setStatus(row, error && !continues ? "error" : questions.length ? "awaiting_input" : "idle");
 
 			if (turn.agent) await this.recordUsage(turn, error ? "error" : cancelled ? "cancelled" : "ok").catch((err) => console.error(JSON.stringify({ tag: "usage_record_failed", chatId: row.id, error: String(err) })));
-			const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: !error && !cancelled, cancelled, questions, error, todos: turn.todos, continues, held: false };
+			const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: !error && !cancelled, cancelled, questions, error, todos: turn.todos, continues, held: false, ...this.turnRef(turn) };
 			for (const hook of this.turnEnded) await hook(end).catch((err) => console.error(JSON.stringify({ tag: "turn_end_hook_failed", chatId: row.id, error: String(err) })));
 		} catch (err) {
 			console.error(JSON.stringify({ tag: "turn_finish_failed", chatId: row.id, error: String(err) }));
@@ -1007,6 +1011,10 @@ export class ChatEngine {
 	 * is marked limited, the turn's message waits for it, and the account's other turns still waiting on a runner are
 	 * taken back to wait too. Turns of other accounts carry on.
 	 */
+	private turnRef(turn: LiveTurn): Pick<TurnEnd, "turnId" | "itemId" | "resumesTurnId"> {
+		return { turnId: turn.turnId, itemId: turn.item?.id ?? null, resumesTurnId: turn.item?.resumesTurnId ?? null };
+	}
+
 	private async held(turn: LiveTurn, key: string): Promise<void> {
 		const { db } = this.deps;
 		const row = turn.chat;
@@ -1035,7 +1043,7 @@ export class ChatEngine {
 		this.live.delete(row.id);
 		await this.setStatus(row, "idle");
 		if (turn.agent && turn.error?.usageLimit) await this.recordUsage(turn, "error").catch(() => {});
-		const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: false, cancelled: false, questions: [], error: null, todos: turn.todos, continues: false, held: true };
+		const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: false, cancelled: false, questions: [], error: null, todos: turn.todos, continues: false, held: true, ...this.turnRef(turn) };
 		for (const hook of this.turnEnded) await hook(end).catch((err) => console.error(JSON.stringify({ tag: "turn_end_hook_failed", chatId: row.id, error: String(err) })));
 	}
 

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, blocksMap, getBlock, moveBlocks, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { addBlock, type Block, blocksMap, boxOf, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
@@ -162,7 +162,7 @@ describe("yard-canvas requests", () => {
 			expect(block).toMatchObject({ id: first.blockId, repoBlockId: repo.id, repoId: "rpo_1", path: "docs/roadmap.md", by: "Agent" });
 			expect(block.x).toBeGreaterThanOrEqual(repo.x + repo.w);
 
-			expect(await ask("r2", { op: "extract", repo: "app", path: "docs/roadmap.md" })).toEqual({ ok: true, blockId: first.blockId, existing: true });
+			expect(await ask("r2", { op: "extract", repo: "app", path: "docs/roadmap.md" })).toMatchObject({ ok: true, blockId: first.blockId, existing: true, x: block.x, y: block.y });
 			expect(await ask("r3", { op: "extract", repo: "app", path: "docs/roadmap.md", from: 1, to: 1 })).toMatchObject({ ok: true, existing: false });
 			expect(codes()).toHaveLength(2);
 
@@ -209,7 +209,7 @@ describe("yard-canvas requests in a project", () => {
 			const first = await ask("p1", { op: "extract", repo: "app", path: "src/tokens.ts" });
 			expect(first).toMatchObject({ ok: true, existing: false });
 			expect(codes()[0]).toMatchObject({ id: first.blockId, repoBlockId: "", repo: "app", path: "src/tokens.ts", by: "Agent" });
-			expect(await ask("p2", { op: "extract", repo: "app", path: "src/tokens.ts" })).toEqual({ ok: true, blockId: first.blockId, existing: true });
+			expect(await ask("p2", { op: "extract", repo: "app", path: "src/tokens.ts" })).toMatchObject({ ok: true, blockId: first.blockId, existing: true });
 			// Not a checkout (no .git), traversal, a missing file.
 			expect((await ask("p3", { op: "extract", repo: "notes", path: "a.md" })).error).toContain("no repository");
 			expect((await ask("p4", { op: "extract", repo: "app", path: "../spec.md" })).ok).toBe(false);
@@ -253,7 +253,7 @@ describe("yard-canvas size and group", () => {
 				await t.runner.docs.rescan(ref);
 				return JSON.parse(read(join(dir, `${name}.result.json`), "utf8"));
 			};
-			expect(await ask("s1", { op: "size", target: "canvas/short.md", w: 400 })).toEqual({ ok: true, blockId: short.id });
+			expect(await ask("s1", { op: "size", target: "canvas/short.md", w: 400 })).toMatchObject({ ok: true, blockId: short.id, w: 400 });
 			expect(notes().find((b) => b.id === short.id)).toMatchObject({ w: 400 });
 			expect((await ask("s2", { op: "size", target: short.id, w: 99999 })).ok).toBe(false);
 			expect((await ask("s3", { op: "size", target: "canvas/none.md", w: 300 })).error).toContain("nothing on this canvas");
@@ -268,6 +268,137 @@ describe("yard-canvas size and group", () => {
 			expect((await ask("g3", { op: "group", title: "x", targets: [short.id], into: short.id })).error).toContain("not a group");
 		} finally {
 			await t.stop();
+		}
+	});
+});
+
+describe("agent layout keeps blocks apart", () => {
+	const { mkdirSync: mkdir, writeFileSync: write, readFileSync: read } = require("node:fs") as typeof import("node:fs");
+
+	/** A canvas with an agent's request helper, and the boxes of its top-level blocks as the runner sees them. */
+	async function canvas(ws: string) {
+		const ref = { workspaceId: ws, container: null };
+		const t = createTestRunner();
+		const home = (await t.call("workspace.provision", { workspaceId: ws, orgId: "org_x" })).home;
+		const entry = await t.runner.docs.open(ref);
+		mkdir(join(home, "canvas"), { recursive: true });
+		const dir = join(home, ".yard", "run", "canvas");
+		mkdir(dir, { recursive: true });
+		let n = 0;
+		const note = (name: string, text: string) => write(join(home, "canvas", `${name}.md`), text);
+		const ask = async (body: unknown) => {
+			const name = `r${n++}`;
+			write(join(dir, `${name}.json`), JSON.stringify(body));
+			await t.runner.docs.rescan(ref);
+			return JSON.parse(read(join(dir, `${name}.result.json`), "utf8"));
+		};
+		const measure = (b: Block) => (b.type === "note" ? noteHeightFor(read(join(home, b.file ?? `canvas/${b.id}.md`), "utf8"), b.w) : undefined);
+		const boxes = () => readBlocks(entry.doc).filter((b) => !b.parent && b.type !== "container").map((b) => ({ id: b.id, ...boxOf(b, measure) }));
+		const byFile = (file: string) => readBlocks(entry.doc).find((b) => b.type === "note" && b.file === file)!;
+		return { t, ref, entry, note, ask, boxes, byFile, rescan: () => t.runner.docs.rescan(ref) };
+	}
+
+	type Box = { id: string; x: number; y: number; w: number; h: number };
+	/** Pairs of boxes closer than `gap` (overlapping when gap is 0). */
+	const crowded = (boxes: Box[], gap = 0) => {
+		const out: string[] = [];
+		for (const [i, a] of boxes.entries())
+			for (const b of boxes.slice(i + 1)) if (a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y) out.push(`${a.id}~${b.id}`);
+		return out;
+	};
+	const positions = (boxes: Box[], except: string[]) => boxes.filter((b) => !except.includes(b.id)).map(({ id, x, y }) => ({ id, x, y }));
+
+	test("size: a note widened over its neighbour moves clear of it; the neighbour stays", async () => {
+		const c = await canvas("ws_layoutsize0000000000000000");
+		try {
+			c.note("a", "# A\n\nShort.\n");
+			c.note("b", "# B\n\nShort too.\n");
+			await c.rescan();
+			const a = c.byFile("canvas/a.md");
+			const b = c.byFile("canvas/b.md");
+			// B right beside A, as an agent's notes often end up.
+			moveBlocks(c.entry.doc, [{ id: b.id, x: a.x + a.w + 40, y: a.y }]);
+			const before = positions(c.boxes(), [a.id]);
+			const result = await c.ask({ op: "size", target: "canvas/a.md", w: 520 });
+			expect(result).toMatchObject({ ok: true, blockId: a.id, w: 520, relocated: true });
+			const moved = c.byFile("canvas/a.md");
+			expect({ x: moved.x, y: moved.y }).toEqual({ x: result.x, y: result.y });
+			expect(crowded(c.boxes(), 20)).toEqual([]);
+			expect(positions(c.boxes(), [a.id])).toEqual(before);
+			// Room enough: it stays where it is and says nothing about moving.
+			const again = await c.ask({ op: "size", target: "canvas/a.md", w: 480 });
+			expect(again).toMatchObject({ ok: true, x: result.x, y: result.y, w: 480 });
+			expect(again.relocated).toBeUndefined();
+		} finally {
+			await c.t.stop();
+		}
+	});
+
+	test("group: the new group covers no block beside it, and the blocks left out keep their places", async () => {
+		const c = await canvas("ws_layoutgroup000000000000000");
+		try {
+			for (const name of ["n1", "n2", "n3", "n4", "n5"]) c.note(name, `# ${name}\n\nA line about ${name}.\n`);
+			await c.rescan();
+			// n1 and n4 apart, n2 between them: a group at n1's corner would cover n2.
+			const result = await c.ask({ op: "group", title: "Two", targets: ["canvas/n1.md", "canvas/n4.md", "canvas/n5.md"] });
+			expect(result).toMatchObject({ ok: true, moved: 3 });
+			const group = getBlock(c.entry.doc, result.blockId)!;
+			expect({ x: group.x, y: group.y, w: group.w, h: group.h }).toEqual({ x: result.x, y: result.y, w: result.w, h: result.h });
+			expect(crowded(c.boxes(), 20)).toEqual([]);
+			const before = positions(c.boxes(), [result.blockId]);
+			// A second group beside the first.
+			const second = await c.ask({ op: "group", title: "Rest", targets: ["canvas/n2.md", "canvas/n3.md"] });
+			expect(second.ok).toBe(true);
+			expect(crowded(c.boxes(), 20)).toEqual([]);
+			expect(positions(c.boxes(), [second.blockId]).filter((b) => before.some((o) => o.id === b.id))).toEqual(before.filter((o) => !["canvas/n2.md", "canvas/n3.md"].some((f) => c.byFile(f).id === o.id)));
+		} finally {
+			await c.t.stop();
+		}
+	});
+
+	test("a note an agent extends grows clear of the block below it", async () => {
+		const c = await canvas("ws_layoutgrow0000000000000000");
+		try {
+			c.note("top", "# Top\n\nOne line.\n");
+			c.note("below", "# Below\n\nAnother.\n");
+			await c.rescan();
+			const top = c.byFile("canvas/top.md");
+			const below = c.byFile("canvas/below.md");
+			moveBlocks(c.entry.doc, [{ id: below.id, x: top.x, y: top.y + 160 }]);
+			await c.rescan();
+			c.note("top", ["# Top", "", ...Array.from({ length: 20 }, (_, i) => `Line ${i} of a note that keeps growing as the agent writes.`)].join("\n"));
+			await c.rescan();
+			expect(crowded(c.boxes())).toEqual([]);
+			expect(c.byFile("canvas/below.md")).toMatchObject({ x: top.x, y: top.y + 160 });
+		} finally {
+			await c.t.stop();
+		}
+	});
+
+	test("the screenshot's scenario: notes, widened, then four topic groups leave nothing overlapping", async () => {
+		const c = await canvas("ws_layoutscenario000000000000");
+		try {
+			const topics = ["Workspace UX", "Canvas", "Runner", "Agents"];
+			const files: string[][] = topics.map(() => []);
+			for (const [t, topic] of topics.entries()) {
+				for (let i = 0; i < 3; i++) {
+					const name = `${topic.toLowerCase().replace(/\s+/g, "-")}-${i}`;
+					c.note(name, [`# ${topic} ${i}`, "", ...Array.from({ length: 3 + i * 2 }, (_, k) => `- Finding ${k} about ${topic.toLowerCase()} and what it means for the workspace.`)].join("\n"));
+					files[t]!.push(`canvas/${name}.md`);
+				}
+			}
+			await c.rescan();
+			for (const group of files) expect((await c.ask({ op: "size", target: group[0], w: 520 })).ok).toBe(true);
+			const widened = c.boxes().map((b) => ({ ...b, title: (getBlock(c.entry.doc, b.id) as { title?: string }).title ?? "" }));
+			expect(crowded(widened)).toEqual([]);
+			for (const [t, topic] of topics.entries()) expect((await c.ask({ op: "group", title: topic, targets: files[t] })).ok).toBe(true);
+			const boxes = c.boxes();
+			expect(boxes.length).toBe(4);
+			expect(crowded(boxes, 20)).toEqual([]);
+			// For a picture of the result: YARD_LAYOUT_OUT=<file.json>.
+			if (process.env.YARD_LAYOUT_OUT) write(process.env.YARD_LAYOUT_OUT, JSON.stringify({ widened, grouped: boxes.map((b) => ({ ...b, title: (getBlock(c.entry.doc, b.id) as { title?: string }).title ?? "" })) }));
+		} finally {
+			await c.t.stop();
 		}
 	});
 });

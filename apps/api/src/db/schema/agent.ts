@@ -1,7 +1,8 @@
 import type { ChatAction } from "@yard/shared/contract";
-import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatUsageNotice } from "@yard/shared/contract";
+import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatUsageNotice, OpenCriterion } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
-import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
@@ -77,6 +78,10 @@ export const container = pgTable(
 		plan: jsonb("plan").$type<AgentTodo[]>().notNull().default([]),
 		criteriaDone: integer("criteria_done").notNull().default(0),
 		criteriaTotal: integer("criteria_total").notNull().default(0),
+		/** The unticked criteria, with the agent's `Open:` reasons. */
+		criteriaOpen: jsonb("criteria_open").$type<OpenCriterion[]>().notNull().default([]),
+		/** Someone pressed "Accept as is" on a done project with open criteria. Cleared when the criteria change. */
+		criteriaAcceptedAt: ts("criteria_accepted_at"),
 		/** A frame block older versions put on the workspace canvas. Removed the next time the container is read. */
 		blockId: text("block_id"),
 		/** Ids of the workspace blocks linked into it. */
@@ -138,6 +143,53 @@ export const containerRepo = pgTable(
 		prMergeable: text("pr_mergeable", { enum: ["mergeable", "conflicting", "unknown"] }),
 	},
 	(t) => [primaryKey({ columns: [t.containerId, t.repoId] })],
+);
+
+export const MERGE_QUEUE_STATES = ["queued", "preparing", "resolving", "waiting", "checks", "merging", "merged", "failed", "removed"] as const;
+
+/**
+ * A Done project waiting in its workspace's merge queue (`lib/merge-queue.ts`). The queue merges one project at a
+ * time, in `position` order, acting as `queuedBy`. A `failed` item stays until it is retried or removed; `merged`
+ * and `removed` ones are history.
+ */
+export const mergeQueueItem = pgTable(
+	"merge_queue_item",
+	{
+		id: id("mqi"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		containerId: text("container_id")
+			.notNull()
+			.references(() => container.id, { onDelete: "cascade" }),
+		/** Order in the queue: one more than the last when it was queued (or retried). */
+		position: integer("position").notNull(),
+		state: text("state", { enum: MERGE_QUEUE_STATES }).notNull().default("queued"),
+		method: text("method", { enum: ["merge", "squash", "rebase"] }).notNull().default("squash"),
+		/** Close the project once its pull requests are merged. */
+		closeAfter: boolean("close_after").notNull().default(true),
+		/** The queue acts as this person: their GitHub token, their agent account. */
+		queuedBy: text("queued_by")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		/** Turns the agent was given to resolve conflicts. */
+		attempts: integer("attempts").notNull().default(0),
+		/** Why it stopped (failed, removed), in words people can act on. */
+		error: text("error"),
+		/** The conflict-resolution turn: its chat and its queue entry, so its end is recognised. */
+		chatId: text("chat_id"),
+		turnId: text("turn_id"),
+		/** When the CI checks of the current head started to be waited for. */
+		checksSince: ts("checks_since"),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+		finishedAt: ts("finished_at"),
+	},
+	(t) => [
+		index("merge_queue_item_workspace_idx").on(t.workspaceId, t.position),
+		// One item per project, until it is merged or removed.
+		uniqueIndex("merge_queue_item_active_idx").on(t.containerId).where(sql`${t.state} not in ('merged', 'removed')`),
+	],
 );
 
 /**

@@ -27,13 +27,17 @@ Repository permissions:
 | --- | --- | --- |
 | Contents | Read and write | clone, push branches |
 | Pull requests | Read and write | open and merge PRs |
+| Checks | Read | the merge queue's "wait for CI checks" setting |
+| Commit statuses | Read | the same, for CI services that report statuses |
 | Metadata | Read | list repositories |
 | Administration | Read and write | only if people should be able to create repositories from the canvas |
 
 Account permissions: **Email addresses: Read** (used for the commit author
 email; without it Yard uses the `…@users.noreply.github.com` address).
 
-Subscribe to events: Installation, Pull request, Push.
+Subscribe to events: Installation, Pull request, Push, Check suite, Status
+(the last two wake the merge queue when CI finishes; without them it looks
+again by itself).
 
 After creating it, generate a private key and a client secret.
 
