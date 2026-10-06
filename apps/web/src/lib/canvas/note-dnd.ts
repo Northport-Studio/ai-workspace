@@ -137,9 +137,12 @@ function create(canvas: CanvasState): BlockDnd {
 
 	/** A block let go outside every note: on this canvas's open surface it becomes a canvas block. */
 	const outside = (from: BlockSource, point: ScreenPoint): boolean => {
+		console.warn("DBG outside", point, from.fragment.doc === canvas.doc, document.elementFromPoint(point.x, point.y)?.outerHTML.slice(0, 120));
 		if (from.fragment.doc !== canvas.doc) return false;
 		const under = document.elementFromPoint(point.x, point.y);
-		const surface = under?.closest<HTMLElement>("[data-canvas-surface]");
+		// The scrim around an expanded note covers the canvas: let go there, the block lands on the canvas under it.
+		const scrim = under?.closest("[data-expand-scrim]")?.closest("[data-canvas]");
+		const surface = under?.closest<HTMLElement>("[data-canvas-surface]") ?? scrim?.querySelector<HTMLElement>("[data-canvas-surface]");
 		// Open canvas: not on another block (or the note's own card), and the canvas the note is on, not another one on the page.
 		if (!under || !surface || under.closest("[data-bid]") || !surface.closest("[data-canvas]")?.contains(from.element)) return false;
 		const frame = surface.getBoundingClientRect();

@@ -981,6 +981,7 @@
 		}
 		const point = { x: event.clientX, y: event.clientY };
 		const target = drags.aim(point);
+		console.warn("DBG gripUp", point, !!target, !!held, !!editor, !!wrapper);
 		const instance = editor;
 		release();
 		if (!block || !instance) return;
