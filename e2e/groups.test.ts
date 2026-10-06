@@ -516,6 +516,33 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await alex.keyboard.press("Escape");
 			await projectsMenu(alex).waitFor({ state: "detached", timeout: 5000 });
 
+			// A done project's pull requests are links to GitHub, in a new tab. This project has no repository, so its closed row gets a merged one here.
+			const PR = { number: 12, url: "https://github.com/northport/atlas/pull/12", state: "merged", mergeable: "unknown" } as const;
+			const withPr = await openCanvas(e2e, "alex", WIDE);
+			try {
+				await withPr.route(/\/v1\/workspaces\/[^/]+\/containers\?(.*&)?closed=true/, async (route) => {
+					const res = await route.fetch();
+					const body = (await res.json()) as { containers: Ctr[] };
+					for (const c of body.containers) {
+						if (c.id !== shift.id) continue;
+						Object.assign(c, { repos: [{ repoId: "rep_e2e", slug: "atlas", fullName: "northport/atlas", mode: "worktree", branch: `ctr/${shift.slug}`, base: "main", additions: 0, deletions: 0, commits: 1, dirty: 0, pushed: true, unpushed: 0, aheadBase: 0, behindBase: 0, upstreamBehind: 0, operation: null, conflicted: [], worktreeRemoved: true, pr: PR }] });
+					}
+					await route.fulfill({ response: res, json: body });
+				});
+				await withPr.reload({ waitUntil: "domcontentloaded" });
+				await withPr.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+				await fitView(withPr);
+				await until("the done badge", () => badge(withPr, ids.research), (t) => t === 'DONE IN "SHIFT RANGE"', 15_000);
+				await byId(withPr, ids.research).locator("button[data-block-badge]").click();
+				const prLink = projectsMenu(withPr).locator(`a[data-project-pr='${PR.number}']`);
+				await prLink.waitFor({ timeout: 5000 });
+				expect(await prLink.getAttribute("href")).toBe(PR.url);
+				expect(await prLink.getAttribute("target")).toBe("_blank");
+				expect(await prLink.innerText()).toContain("PR #12 · merged");
+			} finally {
+				await withPr.close();
+			}
+
 			// A viewer follows the block too, but cannot archive or unlink it.
 			await setRole(e2e, "hannah", "viewer");
 			await hannah.reload({ waitUntil: "domcontentloaded" });
