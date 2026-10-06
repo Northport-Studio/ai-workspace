@@ -1,5 +1,5 @@
 import type { ChatAction } from "@yard/shared/contract";
-import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatUsageNotice, OpenCriterion } from "@yard/shared/contract";
+import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatSubagent, ChatUsageNotice, OpenCriterion } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
@@ -230,6 +230,8 @@ export interface ChatMessageMeta {
 	context?: ChatContextRef[];
 	attachments?: string[];
 	activity?: ChatActivity[];
+	/** The subagents an agent message's turn handed work to. */
+	subagents?: ChatSubagent[];
 	questions?: ChatQuestion[];
 	actions?: ChatAction[];
 	/** Feedback ids sent from this message's actions. */

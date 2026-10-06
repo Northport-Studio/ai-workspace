@@ -1,7 +1,7 @@
 import { compareVersions, newId, RequestError } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
-import type { AgentChoice, AgentEvent, AgentTodo, Chat, ChatActivity, ChatDelta, ChatGitEvent, ChatLive, ChatLoadNotice, ChatMessage, ChatQueueItem, ChatStatus, ChatSummary, QueueReason } from "@yard/shared/contract";
+import { type AgentChoice, type AgentEvent, type AgentTodo, type Chat, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMessage, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
@@ -26,6 +26,10 @@ const HISTORY_CHARS = 1500;
 const MAX_ACTIVITY = 300;
 /** Characters of tool input and output one turn keeps, in all; past it, steps are kept without them. */
 const MAX_TOOL_TEXT = 200_000;
+/** Subagents one turn keeps track of. */
+const MAX_SUBAGENTS = 50;
+/** The agent CLIs that can stop one subagent without stopping the turn. */
+const STOPS_SUBAGENTS: ReadonlySet<string> = new Set(["claude", "fake"]);
 /** How long a turn whose runner dropped off waits for it to come back before it ends as interrupted. */
 const TURN_RECONNECT_MS = 5 * 60_000;
 /** Runners from this version keep a turn running through a dropped link and let a new stream attach to it. */
@@ -80,6 +84,8 @@ interface LiveTurn {
 	/** Everything published so far, exactly as a browser accumulating deltas has it. */
 	text: string;
 	activity: ChatActivity[];
+	/** Subagents the agent handed work to; their steps are in `activity` with a `parent`, their text in their own `text`. */
+	subagents: ChatSubagent[];
 	/** Characters of tool input and output kept so far, against `MAX_TOOL_TEXT`. */
 	toolText: number;
 	todos: AgentTodo[];
@@ -398,6 +404,7 @@ export class ChatEngine {
 			context: meta.context ?? [],
 			attachments: meta.attachments ?? [],
 			activity: meta.activity ?? [],
+			subagents: meta.subagents ?? [],
 			questions: meta.questions ?? [],
 			actions: meta.actions ?? [],
 			feedbackSent: meta.feedbackSent ?? [],
@@ -425,7 +432,7 @@ export class ChatEngine {
 	}
 
 	private toLive(turn: LiveTurn): ChatLive {
-		return { turnId: turn.turnId, text: turn.text, activity: turn.activity, todos: turn.todos, queuedPosition: turn.queuedPosition, queuedReason: turn.queuedPosition === null ? null : turn.queuedReason, load: turn.queuedPosition === null ? null : turn.queuedLoad, startedBy: turn.userId };
+		return { turnId: turn.turnId, text: turn.text, activity: turn.activity, subagents: turn.subagents, todos: turn.todos, queuedPosition: turn.queuedPosition, queuedReason: turn.queuedPosition === null ? null : turn.queuedReason, load: turn.queuedPosition === null ? null : turn.queuedLoad, startedBy: turn.userId };
 	}
 
 	async queue(chatId: string): Promise<ChatQueueItem[]> {
@@ -553,6 +560,19 @@ export class ChatEngine {
 		return true;
 	}
 
+	/**
+	 * Stops one subagent of the running turn (by the id of the tool call that launched it); the turn goes on. Returns
+	 * false when there is no running turn, or the subagent is not one that runs and can be stopped.
+	 */
+	stopSubagent(chatId: string, id: string): boolean {
+		const turn = this.live.get(chatId);
+		if (!turn || turn.finished || turn.cancelled || !turn.stream) return false;
+		const subagent = turn.subagents.find((s) => s.id === id);
+		if (!subagent?.canStop) return false;
+		turn.stream.write({ type: "stop_task", id });
+		return true;
+	}
+
 	private async drain(chatId: string): Promise<void> {
 		if (this.isRunning(chatId)) return;
 		this.starting.add(chatId);
@@ -583,7 +603,7 @@ export class ChatEngine {
 
 	private async startTurn(row: ChatRow, item: QueueRow): Promise<void> {
 		const { db, links, rooms, agents, githubUsers } = this.deps;
-		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, runnerId: null, runnerVersion: null, params: null, reconnect: null, interrupted: false, blocks: [], partial: "", text: "", activity: [], toolText: 0, todos: [], queuedPosition: null, queuedReason: null, queuedLoad: null, item, loadNotice: null, holdForUsage: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, pausedForMove: false, finished: false };
+		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, runnerId: null, runnerVersion: null, params: null, reconnect: null, interrupted: false, blocks: [], partial: "", text: "", activity: [], subagents: [], toolText: 0, todos: [], queuedPosition: null, queuedReason: null, queuedLoad: null, item, loadNotice: null, holdForUsage: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, pausedForMove: false, finished: false };
 		const [sender] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.userId));
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
@@ -763,11 +783,14 @@ export class ChatEngine {
 				if (turn.loadNotice) this.noteLoad(turn, { state: "started" }, true);
 				return this.delta(turn, { ...ids, kind: "started" });
 			case "text.delta":
+				// A subagent's text is its own, not part of the reply: it arrives whole as `message`.
+				if (event.parent) return;
 				// A new block of the reply starts on its own paragraph.
 				if (!turn.partial && turn.blocks.length) this.appendText(turn, "\n\n");
 				turn.partial += event.text;
 				return this.appendText(turn, event.text);
 			case "message":
+				if (event.parent) return this.subagentText(turn, event.parent, event.text);
 				// When the block was streamed, its text is already out; the finished block is the authoritative copy.
 				if (!turn.partial) this.appendText(turn, `${turn.blocks.length ? "\n\n" : ""}${event.text}`);
 				turn.blocks.push(event.text);
@@ -783,7 +806,7 @@ export class ChatEngine {
 				let entry = turn.activity.find((a) => a.id === event.id);
 				if (!entry) {
 					if (turn.activity.length >= MAX_ACTIVITY) return;
-					entry = { id: event.id, kind: event.kind, label: event.label, detail: event.detail, done: false };
+					entry = { id: event.id, kind: event.kind, label: event.label, detail: event.detail, done: false, ...(event.parent ? { parent: event.parent } : {}) };
 					const input = kept(event.input);
 					if (input) entry.input = input;
 					turn.activity.push(entry);
@@ -795,6 +818,19 @@ export class ChatEngine {
 				}
 				for (const hook of this.activityChanged) hook(turn.chat, entry);
 				return this.delta(turn, { ...ids, kind: "tool", activity: entry });
+			}
+			case "subagent": {
+				const { type: _, ...fields } = event;
+				let entry = turn.subagents.find((s) => s.id === event.id);
+				if (!entry) {
+					if (turn.subagents.length >= MAX_SUBAGENTS) return;
+					entry = { ...fields, startedAt: new Date().toISOString(), canStop: false };
+					turn.subagents.push(entry);
+				} else Object.assign(entry, fields);
+				if (entry.summary) entry.summary = redact(entry.summary);
+				if (entry.status !== "running") entry.endedAt ??= new Date().toISOString();
+				entry.canStop = entry.status === "running" && !!entry.taskId && STOPS_SUBAGENTS.has(turn.agent?.provider ?? "");
+				return this.delta(turn, { ...ids, kind: "subagent", subagent: entry });
 			}
 			case "todos":
 				turn.todos = event.items;
@@ -819,6 +855,24 @@ export class ChatEngine {
 				return this.finish(turn, event.code, event.cancelled);
 			default:
 				return;
+		}
+	}
+
+	/** A block a subagent wrote: kept with it (its last `TOOL_TEXT_MAX` characters), never in the reply. */
+	private subagentText(turn: LiveTurn, id: string, text: string): void {
+		const subagent = turn.subagents.find((s) => s.id === id);
+		if (!subagent) return;
+		const joined = redact(subagent.text ? `${subagent.text}\n\n${text}` : text);
+		subagent.text = joined.length > TOOL_TEXT_MAX ? `…${joined.slice(-(TOOL_TEXT_MAX - 1))}` : joined;
+		this.delta(turn, { chatId: turn.chat.id, turnId: turn.turnId, kind: "subagent", subagent });
+	}
+
+	/** Subagents still running when the turn ends ended with it. */
+	private endSubagents(turn: LiveTurn, failed: boolean): void {
+		const now = new Date().toISOString();
+		for (const s of turn.subagents) {
+			if (s.status === "running") Object.assign(s, { status: failed ? "failed" : "stopped", endedAt: now });
+			s.canStop = false;
 		}
 	}
 
@@ -865,11 +919,12 @@ export class ChatEngine {
 				if (error?.auth) await agents.rejected(turn.turnId, turn.agent, turn.userId);
 			}
 			for (const a of turn.activity) if (!a.done) Object.assign(a, { done: true, ok: false });
+			this.endSubagents(turn, !!error);
 
 			await this.post(row, {
 				role: "agent",
 				text,
-				meta: { activity: turn.activity, questions, ...(actions.length ? { actions } : {}), ...(error ? { error } : {}), ...(cancelled ? { cancelled: true } : {}), ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {}), mode: turn.mode },
+				meta: { activity: turn.activity, ...(turn.subagents.length ? { subagents: turn.subagents } : {}), questions, ...(actions.length ? { actions } : {}), ...(error ? { error } : {}), ...(cancelled ? { cancelled: true } : {}), ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {}), mode: turn.mode },
 			});
 			this.live.delete(row.id);
 			await this.setStatus(row, error && !continues ? "error" : questions.length ? "awaiting_input" : "idle");
@@ -1027,8 +1082,9 @@ export class ChatEngine {
 		if (turn.partial) turn.blocks.push(turn.partial);
 		const text = redact(turn.blocks.join("\n\n")).trim();
 		for (const a of turn.activity) if (!a.done) Object.assign(a, { done: true, ok: false });
+		this.endSubagents(turn, true);
 		// What the agent did get done before the limit is kept; the limit itself is not shown as its error.
-		if (text || turn.activity.length) await this.post(row, { role: "agent", text, meta: { activity: turn.activity, questions: [], ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {}), mode: turn.mode } });
+		if (text || turn.activity.length) await this.post(row, { role: "agent", text, meta: { activity: turn.activity, ...(turn.subagents.length ? { subagents: turn.subagents } : {}), questions: [], ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {}), mode: turn.mode } });
 		if (turn.item) await this.holdItem(row, turn.item, key, resetsAt);
 		this.live.delete(row.id);
 		await this.setStatus(row, "idle");

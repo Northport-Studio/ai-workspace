@@ -29,6 +29,12 @@ export interface TurnDeps {
 /** CLIs refresh their tokens as they start; a look every couple of seconds catches that long before the turn ends. */
 const CREDENTIALS_CHECK_MS = 2_000;
 
+/**
+ * After the main agent's turn ended with stdin still open (a subagent the parser thinks is running), the longest
+ * the CLI may stay silent before stdin is closed anyway. Closing it only gives up stopping subagents one by one.
+ */
+const INPUT_IDLE_MS = 10 * 60_000;
+
 /** Exit 137 is SIGKILL: nearly always the box hitting its memory limit, or the box being stopped under the agent. */
 const KILLED_MESSAGE = "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit.";
 
@@ -201,16 +207,19 @@ export class TurnRunner {
 	/**
 	 * Starts a turn. `prepare` makes its box ready, once the turn leaves the
 	 * queue. `emit` receives every event, ending with exactly one `done`.
-	 * Returns the cancel function, and `startNow`, which takes a waiting turn
-	 * out of the queue and runs it over the limit (and whatever the load).
+	 * Returns the cancel function, `startNow`, which takes a waiting turn
+	 * out of the queue and runs it over the limit (and whatever the load),
+	 * and `stopTask`, which stops one subagent (by the id of the tool call
+	 * that launched it) when the CLI can do that.
 	 */
-	run(prepare: () => Promise<TurnBox>, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(): void; startNow(): void } {
+	run(prepare: () => Promise<TurnBox>, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(): void; startNow(): void; stopTask(id: string): void } {
 		const adapter = ADAPTERS[params.provider];
 		// The GitHub token is in the agent's environment: should a command print it, it does not reach the chat.
 		const secret = params.github?.token;
 		const emit = (event: AgentEvent) => send(secret && event.type !== "credentials" ? (JSON.parse(JSON.stringify(event).split(secret).join("[redacted]")) as AgentEvent) : event);
 		let cancelled = false;
 		let kill: (() => void) | null = null;
+		let stopOne: ((id: string) => void) | null = null;
 		let finished = false;
 		const done = (code: number) => {
 			if (finished) return;
@@ -221,7 +230,7 @@ export class TurnRunner {
 		if (params.provider === "fake" && !this.deps.enableFake) {
 			emit({ type: "error", message: "The fake agent is not enabled on this runner." });
 			done(1);
-			return { cancel: () => {}, startNow: () => {} };
+			return { cancel: () => {}, startNow: () => {}, stopTask: () => {} };
 		}
 
 		const workspaceId = params.workspaceId;
@@ -294,8 +303,32 @@ export class TurnRunner {
 					env.GIT_COMMITTER_NAME = params.author.name;
 					env.GIT_COMMITTER_EMAIL = params.author.email;
 				}
-				const handle = this.deps.driver.exec(spec, adapter.argv(request), { cwd: this.deps.driver.boxPath(spec, cwd), env, stdin: params.prompt });
+				// A CLI that takes commands during the turn keeps stdin open until it is done; the others get the prompt and EOF.
+				const interactive = !!adapter.stdin;
+				const handle = this.deps.driver.exec(spec, adapter.argv(request), { cwd: this.deps.driver.boxPath(spec, cwd), env, ...(interactive ? { interactive: true } : { stdin: params.prompt }) });
+				let inputOpen = interactive;
+				let idle: ReturnType<typeof setTimeout> | null = null;
+				const closeInput = () => {
+					if (idle) clearTimeout(idle);
+					idle = null;
+					if (!inputOpen) return;
+					inputOpen = false;
+					try {
+						handle.closeStdin?.();
+					} catch {
+						// Already gone with the process.
+					}
+				};
+				const write = (data: string) => {
+					try {
+						handle.write?.(data);
+					} catch (err) {
+						log.warn("turn_stdin_failed", { turn: params.turnId, error: String(err) });
+					}
+				};
+				if (interactive) write(adapter.stdin!(params.prompt));
 				kill = () => {
+					closeInput();
 					handle.kill(15);
 					// A CLI that ignores SIGTERM does not get to keep running.
 					setTimeout(() => handle.kill(9), 2_000);
@@ -303,6 +336,12 @@ export class TurnRunner {
 				if (cancelled) kill();
 
 				const state = newParseState();
+				let requests = 0;
+				stopOne = (id) => {
+					const subagent = state.subagents.get(id);
+					if (!inputOpen || !adapter.stopTask || !subagent?.taskId || subagent.status !== "running") return;
+					write(adapter.stopTask(subagent.taskId, `yard_stop_${++requests}`));
+				};
 				let stderrTail = "";
 				const readLines = async (stream: ReadableStream<Uint8Array>, onLine: (line: string) => void) => {
 					const reader = stream.getReader();
@@ -334,11 +373,17 @@ export class TurnRunner {
 								emit({ ...event, auth: event.auth || adapter.isAuthError(event.message), ...limitOf(event.message) });
 							} else emit(event);
 						}
+						if (!inputOpen) return;
+						if (adapter.closesInputWhen?.(state)) return closeInput();
+						// The main agent is done but something still seems to run: wait for it, though not for ever.
+						if (idle) clearTimeout(idle);
+						idle = state.sawResult ? setTimeout(closeInput, INPUT_IDLE_MS) : null;
+						idle?.unref?.();
 					}),
 					readLines(handle.stderr, (line) => {
 						stderrTail = `${stderrTail}${line}\n`.slice(-2000);
 					}),
-					handle.exited,
+					handle.exited.finally(closeInput),
 				]);
 
 				// Tokens the CLI refreshed during the turn go back to the API before the turn is reported done, so the next
@@ -431,6 +476,10 @@ export class TurnRunner {
 			entry.start();
 			this.announce();
 		};
-		return { cancel, startNow };
+		const stopTask = (id: string) => {
+			if (finished || cancelled) return;
+			stopOne?.(id);
+		};
+		return { cancel, startNow, stopTask };
 	}
 }

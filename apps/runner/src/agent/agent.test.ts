@@ -75,6 +75,32 @@ describe("agent turns", () => {
 		expect(readBlocks(doc.doc).some((b) => b.type === "note" && b.file === "canvas/summary.md")).toBe(true);
 	});
 
+	test("a background subagent keeps the turn open until it is done, which ends once; its work is filed under it", async () => {
+		const s = turn({ prompt: "@@subagent Count files | 300 | background\n@@say Launched." });
+		await until(() => s.ended !== null, 15_000, "turn end");
+		expect(s.chunks.filter((e) => e.type === "done")).toEqual([{ type: "done", code: 0 }]);
+		const subagents = s.chunks.filter((e) => e.type === "subagent") as Extract<AgentEvent, { type: "subagent" }>[];
+		expect(subagents.at(-1)).toMatchObject({ description: "Count files", background: true, status: "completed", summary: "Count files: finished" });
+		const id = subagents[0]!.id;
+		expect(s.chunks).toContainEqual(expect.objectContaining({ type: "tool", phase: "end", kind: "run", parent: id }));
+		expect(text(s.chunks.filter((e) => e.type !== "message" || !e.parent))).toBe("Launched.\nBackground work finished: Count files: finished.");
+	});
+
+	test("stopping one subagent ends only that one; the main agent finishes its turn", async () => {
+		const s = turn({ prompt: "@@subagent Slow count | 20000\n@@say Carried on." });
+		await until(() => s.chunks.some((e) => e.type === "subagent" && e.taskId && e.status === "running"), 10_000, "subagent started");
+		const id = (s.chunks.find((e) => e.type === "subagent") as { id: string }).id;
+		// Unknown ids are ignored.
+		s.send({ type: "stop_task", id: "toolu_nope" });
+		const startedAt = Date.now();
+		s.send({ type: "stop_task", id });
+		await until(() => s.ended !== null, 10_000, "turn end");
+		expect(Date.now() - startedAt).toBeLessThan(5000);
+		expect(s.chunks.filter((e) => e.type === "subagent").at(-1)).toMatchObject({ id, status: "stopped" });
+		expect(s.chunks.at(-1)).toEqual({ type: "done", code: 0 });
+		expect(text(s.chunks)).toContain("Carried on.");
+	});
+
 	test("a failing turn reports the error; an account problem is flagged as such", async () => {
 		const failed = turn({ prompt: "@@fail The tests do not pass." });
 		await until(() => failed.ended !== null, 10_000);

@@ -5,12 +5,12 @@ import type { AgentEvent } from "@yard/shared/contract";
 import { newParseState } from "../adapter.ts";
 import { ADAPTERS } from "./index.ts";
 
-const parseFixture = (provider: "claude" | "codex" | "cursor", file: string = provider): AgentEvent[] => {
-	const state = newParseState();
-	return readFileSync(join(import.meta.dir, "__fixtures__", `${file}.jsonl`), "utf8")
+const parseFixture = (provider: "claude" | "codex" | "cursor", file: string = provider, state = newParseState()): AgentEvent[] =>
+	readFileSync(join(import.meta.dir, "__fixtures__", `${file}.jsonl`), "utf8")
 		.split("\n")
 		.flatMap((line) => ADAPTERS[provider].parse(line, state));
-};
+
+const subagentEvents = (events: AgentEvent[]) => events.filter((e): e is Extract<AgentEvent, { type: "subagent" }> => e.type === "subagent");
 
 describe("agent adapters", () => {
 	test("claude: session, streamed text, tools with results, the plan, usage", () => {
@@ -38,6 +38,63 @@ describe("agent adapters", () => {
 		const events = parseFixture("claude", "claude-name");
 		expect(events.some((e) => e.type === "tool")).toBe(false);
 		expect(events.filter((e) => e.type === "message")).toEqual([{ type: "message", text: '```json\n{"title": "Fix login redirect loop on expiry", "branch": "fix/login-redirect-loop-expiry"}\n```' }]);
+	});
+
+	test("claude: a background subagent is followed from launch to its answer, and its work stays out of the reply", () => {
+		const state = newParseState();
+		const events = parseFixture("claude", "claude-subagent", state);
+		const id = "toolu_01AqkvWc3a7iYhPUvVm74KEk";
+		const updates = subagentEvents(events);
+		expect(updates[0]).toMatchObject({ id, status: "running", description: "Count files", agentType: "general-purpose" });
+		expect(updates.map((u) => u.status)).toEqual(["running", "running", "running", "completed", "completed"]);
+		expect(updates.at(-1)).toMatchObject({ id, taskId: "ad6dc10aa4a731a11", description: "Count files", agentType: "general-purpose", background: true, status: "completed", summary: "104", toolUses: 1 });
+		expect(updates.at(-1)!.prompt).toContain("ls /etc | wc -l");
+		// The subagent's own step is filed under it; the main agent's is not.
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_01K3icqBqoUxJfCoZKccVt2m", phase: "start", kind: "run", parent: id }));
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "toolu_01K3icqBqoUxJfCoZKccVt2m", phase: "end", output: "104", parent: id }));
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id, phase: "start", label: "Delegated: Count files" }));
+		expect(events.find((e) => e.type === "tool" && e.id === id && e.phase === "start")).not.toHaveProperty("parent");
+		const top = events.filter((e) => e.type === "message" && !e.parent).map((e) => (e as { text: string }).text);
+		expect(top).toEqual(["I've launched the agent. It's working in the background now—I'll report the result once it completes.", "104"]);
+		expect(events).toContainEqual({ type: "message", text: "104", parent: id });
+		// Nothing runs any more after the last result: stdin can be closed.
+		expect(ADAPTERS.claude.closesInputWhen!(state)).toBe(true);
+	});
+
+	test("claude: a stopped subagent ends as stopped, and stdin stays open while a background one runs", () => {
+		const events = parseFixture("claude", "claude-stop-task");
+		const last = subagentEvents(events).at(-1)!;
+		expect(last).toMatchObject({ id: "toolu_01SZmzy2HqHvAqWDXw5Xjbn8", taskId: "ab53f4ea4750df0cc", description: "Slow count", background: false, status: "stopped" });
+		// Its "summary" was only its description again.
+		expect(last.summary).toBeUndefined();
+
+		const state = newParseState();
+		const lines = readFileSync(join(import.meta.dir, "__fixtures__", "claude-subagent.jsonl"), "utf8").split("\n");
+		const started = lines.findIndex((l) => l.includes('"task_started"'));
+		for (const line of lines.slice(0, started + 1)) ADAPTERS.claude.parse(line, state);
+		ADAPTERS.claude.parse('{"type":"result","subtype":"success","is_error":false,"result":"launched"}', state);
+		expect(ADAPTERS.claude.closesInputWhen!(state)).toBe(false);
+	});
+
+	test("claude: with stream-json input, stdin stays open until the follow-up turn after a background subagent; its shell is not a subagent", () => {
+		const state = newParseState();
+		const closes: boolean[] = [];
+		const events: AgentEvent[] = [];
+		for (const line of readFileSync(join(import.meta.dir, "__fixtures__", "claude-background-open.jsonl"), "utf8").split("\n")) {
+			events.push(...ADAPTERS.claude.parse(line, state));
+			if (line.includes('"type":"result"')) closes.push(ADAPTERS.claude.closesInputWhen!(state));
+		}
+		expect(closes).toEqual([false, true]);
+		expect(new Set(subagentEvents(events).map((e) => e.description))).toEqual(new Set(["Count files"]));
+		expect(subagentEvents(events).at(-1)).toMatchObject({ status: "completed", background: true });
+	});
+
+	test("claude: the prompt goes in as a stream-json user line, and a stop is a control request", () => {
+		expect(ADAPTERS.claude.argv({ credsDir: null, toolsDir: "/opt/yard" }).join(" ")).toContain("--input-format stream-json --output-format stream-json");
+		expect(JSON.parse(ADAPTERS.claude.stdin!("Hello\nthere"))).toEqual({ type: "user", message: { role: "user", content: "Hello\nthere" } });
+		expect(JSON.parse(ADAPTERS.claude.stopTask!("t1", "r1"))).toEqual({ type: "control_request", request_id: "r1", request: { subtype: "stop_task", task_id: "t1" } });
+		// Codex and Cursor read the prompt as plain stdin and cannot stop a subagent.
+		for (const other of [ADAPTERS.codex, ADAPTERS.cursor]) expect([other.stdin, other.stopTask]).toEqual([undefined, undefined]);
 	});
 
 	test("codex: thread id, commands, file changes, plan and final message", () => {

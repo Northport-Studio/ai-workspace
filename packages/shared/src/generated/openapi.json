@@ -6061,6 +6061,12 @@
 							"$ref": "#/components/schemas/ChatActivity"
 						}
 					},
+					"subagents": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatSubagent"
+						}
+					},
 					"questions": {
 						"type": "array",
 						"items": {
@@ -6287,6 +6293,7 @@
 					"context",
 					"attachments",
 					"activity",
+					"subagents",
 					"questions",
 					"actions",
 					"feedbackSent",
@@ -6332,6 +6339,9 @@
 					},
 					"output": {
 						"type": "string"
+					},
+					"parent": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -6339,6 +6349,69 @@
 					"kind",
 					"label",
 					"done"
+				]
+			},
+			"ChatSubagent": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"taskId": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"agentType": {
+						"type": "string"
+					},
+					"background": {
+						"type": "boolean"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"running",
+							"completed",
+							"failed",
+							"stopped"
+						]
+					},
+					"prompt": {
+						"type": "string"
+					},
+					"lastStep": {
+						"type": "string"
+					},
+					"summary": {
+						"type": "string"
+					},
+					"toolUses": {
+						"type": "integer"
+					},
+					"durationMs": {
+						"type": "number"
+					},
+					"startedAt": {
+						"type": "string"
+					},
+					"endedAt": {
+						"type": "string"
+					},
+					"text": {
+						"type": "string"
+					},
+					"canStop": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"description",
+					"status",
+					"startedAt",
+					"canStop"
 				]
 			},
 			"ChatGitEvent": {
@@ -6512,6 +6585,12 @@
 							"$ref": "#/components/schemas/ChatActivity"
 						}
 					},
+					"subagents": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatSubagent"
+						}
+					},
 					"todos": {
 						"type": "array",
 						"items": {
@@ -6584,6 +6663,7 @@
 					"turnId",
 					"text",
 					"activity",
+					"subagents",
 					"todos",
 					"queuedPosition",
 					"queuedReason",
@@ -31976,6 +32056,113 @@
 						},
 						"required": true,
 						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"stopped": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"stopped"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/subagents/{subagentId}/stop": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Stop one subagent of the running turn (by the id of the tool call that launched it); the turn goes on. `stopped` is false when it does not run, or its agent CLI cannot stop it alone.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"required": true,
+						"name": "subagentId",
 						"in": "path"
 					}
 				],

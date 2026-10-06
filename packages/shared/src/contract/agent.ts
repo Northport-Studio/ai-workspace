@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentProvider, AgentTodo, ToolKind } from "./agent-events.ts";
+import { AgentProvider, AgentTodo, SubagentFields, ToolKind } from "./agent-events.ts";
 
 /** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
@@ -73,8 +73,20 @@ export const ChatStatus = z.enum(["idle", "running", "awaiting_input", "error"])
 export type ChatStatus = z.infer<typeof ChatStatus>;
 
 /** `input` and `output`: the tool call as the agent sent it and what came back, clipped; absent on older messages. */
-export const ChatActivity = z.object({ id: z.string(), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), done: z.boolean(), input: z.string().optional(), output: z.string().optional() }).meta({ id: "ChatActivity" });
+/** `parent`: the subagent (its launching tool call's id) that took this step; absent for the main agent's own steps. */
+export const ChatActivity = z
+	.object({ id: z.string(), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), done: z.boolean(), input: z.string().optional(), output: z.string().optional(), parent: z.string().optional() })
+	.meta({ id: "ChatActivity" });
 export type ChatActivity = z.infer<typeof ChatActivity>;
+
+/**
+ * A subagent of a turn. Its steps are the turn's activity with `parent` = `id`. `text`: what it wrote, clipped.
+ * `canStop`: it runs and its agent CLI can stop it alone.
+ */
+export const ChatSubagent = z
+	.object({ ...SubagentFields.shape, startedAt: z.string(), endedAt: z.string().optional(), text: z.string().optional(), canStop: z.boolean() })
+	.meta({ id: "ChatSubagent" });
+export type ChatSubagent = z.infer<typeof ChatSubagent>;
 
 export const ChatQuestionDto = z.object({ id: z.string(), question: z.string(), type: z.enum(["choice", "multi", "text"]), options: z.array(z.string()).optional() });
 
@@ -206,6 +218,8 @@ export const ChatMessage = z
 		attachments: z.array(z.string()),
 		/** Agent messages: what it did while writing this. */
 		activity: z.array(ChatActivity),
+		/** Agent messages: the subagents it handed work to. */
+		subagents: z.array(ChatSubagent),
 		questions: z.array(ChatQuestionDto),
 		/** Offers the agent made instead of doing something itself. */
 		actions: z.array(ChatAction),
@@ -238,6 +252,7 @@ export const ChatLive = z
 		turnId: z.string(),
 		text: z.string(),
 		activity: z.array(ChatActivity),
+		subagents: z.array(ChatSubagent),
 		todos: z.array(AgentTodo),
 		queuedPosition: z.number().int().nullable(),
 		/** Why it waits, while it does; with the runner's CPU and memory when it waits for load. */
@@ -307,6 +322,7 @@ export const SendChatBody = z
 export type ChatDelta =
 	| { chatId: string; turnId: string; kind: "text"; text: string }
 	| { chatId: string; turnId: string; kind: "tool"; activity: ChatActivity }
+	| { chatId: string; turnId: string; kind: "subagent"; subagent: ChatSubagent }
 	| { chatId: string; turnId: string; kind: "todos"; todos: AgentTodo[] }
 	| { chatId: string; turnId: string; kind: "queued"; position: number; reason: QueueReason; cpuPercent: number | null; memPercent: number | null }
 	| { chatId: string; turnId: string; kind: "started" };
