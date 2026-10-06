@@ -22,6 +22,7 @@ import { announceOfflineApplied } from "./offline-edits.ts";
 import { OVERLAY_BELOW, WorkspaceLayout } from "./layout.svelte.ts";
 import { errorText } from "./nav.ts";
 import { toasts, type ToastAction } from "./toasts.svelte.ts";
+import { projectState } from "#lib/container/done-bar.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
 export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
@@ -871,7 +872,7 @@ export class WorkspaceSession {
 			return { href: `${base}?${query}`, worktree: !!own };
 		},
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
-		toast: (text, tone) => session.toast(text, tone),
+		toast: (text, tone, action) => session.toast(text, tone, action),
 		createSpec: (blocks, whole, flow) => session.createSpec(blocks, whole, container, undefined, flow),
 		openContainer: (id, slug) => session.openContainer(id, slug),
 		askAbout: (ids) => session.askAbout(ids),
@@ -880,9 +881,13 @@ export class WorkspaceSession {
 			return new Map([...(session.conflicts?.blocksOf(container) ?? new Map()).entries()].map(([blockId, conflict]) => [blockId, { id: conflict.id, path: conflict.path }]));
 		},
 		openConflict: (id) => session.openConflict(id),
-		// The open projects and what each links: the workspace canvas counts its "IN N PROJECTS" badges from these.
+		// The projects, open and closed, and what each links: the workspace canvas draws its "IN N PROJECTS" and "DONE IN" badges from these.
 		get projects() {
-			return session.containers.map((item) => ({ id: item.id, slug: item.slug, title: item.title, links: item.links ?? [] }));
+			const state = session.containerState;
+			return [...(state?.items ?? []), ...(state?.closed ?? [])].map((item) => {
+				const { state: done, label, prs, closed } = projectState(item);
+				return { id: item.id, slug: item.slug, title: item.title, links: item.links ?? [], state: done, statusLabel: label, prs, closed };
+			});
 		},
 		loadRepos: () => session.loadRepos(),
 		addRepo: (id, options) => session.addRepo(id, options),

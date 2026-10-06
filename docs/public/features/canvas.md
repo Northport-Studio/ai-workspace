@@ -4,7 +4,7 @@ slug: features/canvas
 description: Add, select, move and arrange blocks on a workspace's canvas, and what happens when the runner goes offline.
 section: Features
 order: 1
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
@@ -102,8 +102,10 @@ blocks onto a project's row in the sidebar does the same.
 
 ## The selection bar
 
-The bar centred at the bottom says what is selected (`SELECTION · 3 BLOCKS`),
-or that the whole canvas will be used when nothing is.
+The bar centred at the bottom says what is selected (`SELECTION · 3 BLOCKS`).
+With nothing selected, it reads `PINNED · N BLOCKS`: a new project or a chat
+message then uses only the pinned blocks. It reads `NO SELECTION` when
+nothing is pinned either.
 
 - **Create spec →** starts a project from the selection. See
   [projects and specs](projects-and-specs.md).
@@ -125,6 +127,18 @@ To delete, press `Delete` or `Backspace`, or choose **Delete…** from the
 block's **…** menu. Yard asks first and names what goes, including what is
 inside a group. Undo brings it back, and the [history](history.md) keeps every
 saved version.
+
+## Archived blocks
+
+When every project that links a block is done, its badge reads
+`DONE IN "<project>"`. Press the badge and choose **Archive note** to put the
+block away: it leaves the canvas at once, is unpinned, and is no longer part
+of chat context or of new projects. The toast's **Undo** brings it back.
+
+While anything is archived, the toolbar shows **Archived (N)**. It lists each
+archived block with the project it was done in and when it was archived.
+**Restore** puts the block back where it was. Viewers see the list but cannot
+restore or archive.
 
 ## Sheets
 

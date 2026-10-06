@@ -4,6 +4,7 @@ import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBl
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
+import { projectLinks } from "./chat/context.ts";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
 import type { CreateContainerBody } from "@yard/shared/contract";
@@ -325,12 +326,7 @@ export class Containers {
 		if (!place) throw new RequestError(404, "sheet_not_found");
 		const { linkable, repoIds, mirrors } = await rooms.read(place.docId, runnerId, (doc) => {
 			const blocks = readBlocks(doc);
-			// Pinned blocks go into every new project, whatever was selected.
-			const wanted = [...new Set([...body.blockIds, ...blocks.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
-			const linkable = wanted.filter((id) => {
-				const b = blocks.find((x) => x.id === id);
-				return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog" && !(b.type === "mirror" && b.hidden);
-			});
+			const linkable = projectLinks(blocks, body.blockIds);
 			const linked = new Set(linkable);
 			const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
 			const repoIds = new Set(inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
