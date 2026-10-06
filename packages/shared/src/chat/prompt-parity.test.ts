@@ -1,7 +1,8 @@
 /**
  * Prompts from references build exactly what the API built before prompts moved to shared code (the golden file was
- * recorded from that code). The runner's own path is checked against the same file in
- * `apps/runner/src/private-chat.test.ts`.
+ * recorded from that code, and changes to the prompt's wording since are recorded into it). A private runner builds
+ * with the same `assemblePrompt` from its own documents and chat files (`apps/runner/src/chat/private-turn.ts`);
+ * `apps/runner/src/private-chat.test.ts` checks what it is told on a real turn.
  */
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
