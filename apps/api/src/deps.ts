@@ -1,7 +1,8 @@
 import type { Db } from "./db/client.ts";
 import type { Runner } from "@yard/shared/contract";
 import type { z } from "zod";
-import { emailEvent, type orgInvite, type runner } from "./db/schema/index.ts";
+import { type container, emailEvent, type orgInvite, type runner } from "./db/schema/index.ts";
+import { Apps } from "./lib/apps/lifecycle.ts";
 import type { Env } from "./env.ts";
 import { Agents } from "./lib/agents.ts";
 import { ChatEngine } from "./lib/chat/engine.ts";
@@ -78,6 +79,11 @@ export interface AppDeps {
 	runnerDist: RunnerDist;
 	/** Throw to stop a repository being removed from a workspace (e.g. containers still use it). */
 	repoUnmountGuards: ((workspaceId: string, repoId: string) => Promise<void>)[];
+	/** Apps of projects on hosters. */
+	apps: Apps;
+	/** Called before a project is closed, and before it is deleted (best effort: they must not throw). */
+	containerClosing: ((row: typeof container.$inferSelect) => Promise<void>)[];
+	containerRemoving: ((row: typeof container.$inferSelect) => Promise<void>)[];
 	/** Called for every verified GitHub webhook delivery. */
 	githubWebhook: ((event: string, payload: unknown) => Promise<void> | void)[];
 	terminals: Terminals;
@@ -133,6 +139,9 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		retention: null as never,
 		runnerDist: new RunnerDist(env.RUNNER_DIST_DIR),
 		repoUnmountGuards: [],
+		apps: null as never,
+		containerClosing: [],
+		containerRemoving: [],
 		terminals: new Terminals(),
 		boxSessions: new BoxSessions(masterKey),
 		terminalClosed: [],
@@ -183,6 +192,9 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.chats = new ChatEngine(deps);
 	deps.containers = new Containers(deps);
 	deps.containers.install();
+	deps.chats.install();
+	deps.apps = new Apps(deps, masterKey);
+	deps.apps.install();
 	new BoxCli(deps).install();
 	deps.conflicts = new Conflicts(deps);
 	deps.conflicts.install();

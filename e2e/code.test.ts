@@ -280,6 +280,40 @@ describe("git", () => {
 	);
 
 	test(
+		"a worktree collapses from the chevron before its name, stays collapsed after a reload and reads no git until expanded",
+		journey("code-git-collapse", pages, async () => {
+			await page.goto(`${wsUrl}/git`, { waitUntil: "domcontentloaded" });
+			const toggle = worktree().locator("button[aria-expanded]").first();
+			await page.waitForSelector("[data-worktree='atlas'] [data-git-diff]", T);
+			expect(await toggle.innerText()).toContain("atlas");
+			expect(await toggle.getAttribute("aria-expanded")).toBe("true");
+			await toggle.click();
+			await page.waitForSelector("[data-worktree='atlas'][data-collapsed='true']", T);
+			expect(await worktree().locator("[data-git-diff]").count()).toBe(0);
+			expect(await worktree().locator("[data-git-summary]").innerText()).toMatch(/\d+ changed files?/);
+			expect(await page.locator(`#${await toggle.getAttribute("aria-controls")}`).count()).toBe(1);
+
+			// After a reload it is still collapsed, and nothing asks git about its worktree.
+			const gitCalls: string[] = [];
+			const onRequest = (r: { url(): string }) => void (r.url().includes("/git/") && r.url().includes("scope=worktree") && gitCalls.push(r.url()));
+			page.on("request", onRequest);
+			await page.reload({ waitUntil: "domcontentloaded" });
+			await page.waitForSelector("[data-worktree='atlas'][data-collapsed='true'] [data-git-summary]", T);
+			await page.waitForTimeout(1000);
+			expect(gitCalls).toEqual([]);
+
+			// The keyboard opens it again, and only then is the diff read.
+			await toggle.focus();
+			await page.keyboard.press("Enter");
+			await page.waitForSelector("[data-worktree='atlas'][data-collapsed='false'] [data-git-diff]", T);
+			expect(await toggle.getAttribute("aria-expanded")).toBe("true");
+			await until("git is read", () => gitCalls.length, (n) => n > 0);
+			page.off("request", onRequest);
+		}),
+		60_000,
+	);
+
+	test(
 		"the commit is pushed, a pull request opened and merged from the worktree card",
 		journey("code-git-pr", pages, async () => {
 			await page.click("[data-worktree='atlas'] button:has-text('Push')");

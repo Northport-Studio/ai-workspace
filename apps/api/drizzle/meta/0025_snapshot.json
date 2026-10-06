@@ -1,5 +1,5 @@
 {
-  "id": "4d50b808-8195-4963-a7bf-a7a222a49f82",
+  "id": "8b2263ab-004f-4ee6-81fb-ac4218924536",
   "prevId": "2c2bea10-721f-4ef0-99fd-f792335a0128",
   "version": "7",
   "dialect": "postgresql",
@@ -437,41 +437,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "email_security_notices": {
-          "name": "email_security_notices",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "email_comments": {
-          "name": "email_comments",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "email_agent_input": {
-          "name": "email_agent_input",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "email_agent_result": {
-          "name": "email_agent_result",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "email_conflicts": {
-          "name": "email_conflicts",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "disabled_at": {
           "name": "disabled_at",
@@ -1803,6 +1768,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "logo": {
+          "name": "logo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "logo_source": {
+          "name": "logo_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "logo_ref": {
+          "name": "logo_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "block_count": {
           "name": "block_count",
           "type": "integer",
@@ -2328,6 +2311,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "read_only": {
+          "name": "read_only",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

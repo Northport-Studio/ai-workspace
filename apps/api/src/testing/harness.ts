@@ -92,7 +92,10 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
 			if (!message) throw new Error(`no email was sent to ${to}`);
 			return message.text;
 		},
-		close: () => dbHandle.close(),
+		close: () => {
+			deps.chats.shutdown();
+			return dbHandle.close();
+		},
 	};
 }
 

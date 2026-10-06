@@ -1,5 +1,7 @@
-import type { BoxDriver, BoxSpec } from "../box/driver.ts";
+import { createHash } from "node:crypto";
+import type { BoxDriver, BoxSpec, ExecHandle } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
+import { USER_HOME_DIR } from "../fs/layout.ts";
 import { log } from "../log.ts";
 import type { StreamContext } from "../rpc.ts";
 
@@ -15,6 +17,26 @@ import type { StreamContext } from "../rpc.ts";
  */
 export const TRANSFER_EXCLUDES = ["node_modules", ".cache", ".venv", "__pycache__"];
 
+/**
+ * Where Docker mounts the workspace inside the box user's home (`~/workspace`). Docker creates this mount point as
+ * root when it is missing, so a box on either end may hold a root-owned empty directory here that the workspace user
+ * cannot set times on. It holds nothing of the workspace, so it is left out when packing and when unpacking: the
+ * latter also covers archives from runners that still pack it.
+ */
+export const MOUNT_POINT_EXCLUDE = `--exclude=./${USER_HOME_DIR}/workspace`;
+
+/** What a failed `tar` said: its first line that is not the closing "Exiting with failure status". */
+export function tarError(stderr: string): string {
+	const lines = stderr.split("\n").map((l) => l.trim()).filter(Boolean);
+	return (lines.find((l) => !/Exiting with failure status/i.test(l)) ?? lines[0] ?? "").slice(0, 300);
+}
+
+/** The `tar` that packs a home: everything but what is rebuilt by installing, and the mount point. */
+export const exportArgs = (home: string) => ["tar", "-czf", "-", "-C", home, MOUNT_POINT_EXCLUDE, ...TRANSFER_EXCLUDES.flatMap((name) => ["--exclude", name]), "."];
+
+/** The `tar` that unpacks one. `-o`: files belong to the workspace user here, whoever owned them on the other machine. */
+export const importArgs = (home: string) => ["tar", "-xzf", "-", "-C", home, "-o", MOUNT_POINT_EXCLUDE];
+
 const CHUNK_BYTES = 192 * 1024;
 /** How many chunks may be on their way before the source waits for the target to catch up. */
 const WINDOW = 16;
@@ -24,7 +46,7 @@ export type ImportChunk = { type: "ack"; n: number } | { type: "done"; bytes: nu
 
 /** Streams the home out. Chunks in are `{ type: "ack", n }`: how many data chunks the target has written. */
 export function exportWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void): void {
-	const handle = driver.exec(spec, ["tar", "-czf", "-", "-C", home, ...TRANSFER_EXCLUDES.flatMap((name) => ["--exclude", name]), "."]);
+	const handle = driver.exec(spec, exportArgs(home));
 	let sent = 0;
 	let acked = 0;
 	let bytes = 0;
@@ -75,7 +97,7 @@ export function exportWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 			const code = await handle.exited;
 			if (ended) return;
 			// GNU tar exits 1 for "file changed as we read it": the archive is complete.
-			if (code !== 0 && code !== 1) throw new Error(`packing failed (tar exit ${code}): ${stderr.trim().slice(0, 300)}`);
+			if (code !== 0 && code !== 1) throw new Error(`packing failed (tar exit ${code}): ${tarError(stderr)}`);
 			stream.write({ type: "end", bytes } satisfies ExportChunk);
 		} catch (err) {
 			log.warn("workspace_export_failed", { workspaceId: spec.workspaceId, error: String(err) });
@@ -104,24 +126,108 @@ done
 exit 0
 `;
 
+/**
+ * Lists what an export packs, NUL-separated: directories, symlinks and files (with size and mode), then `H`, then the
+ * files' sha256 sums. The same things are left out as by `exportArgs`. Run in the box, as the workspace user.
+ */
+const MANIFEST = `
+cd "$1" || exit 2
+skip() { find . \\( -path ./${USER_HOME_DIR}/workspace ${TRANSFER_EXCLUDES.map((name) => `-o -name '${name}'`).join(" ")} \\) -prune -o "$@"; }
+skip -type d -printf 'd\\t%P\\0' -o -type l -printf 'l\\t%P\\t%l\\0' -o -type f -printf 'f\\t%P\\t%s\\t%m\\0' || exit 3
+printf 'H\\0'
+skip -type f -print0 | xargs -0 -r sha256sum -z || exit 4
+`;
+
+/**
+ * Files that `git worktree repair` rewrites after unpacking, because they hold the home's absolute path: a worktree's
+ * `.git` pointer and its `gitdir` in the primary clone. They must exist on both sides; their contents may differ.
+ */
+const rewrittenOnImport = (path: string) => path === ".git" || path.endsWith("/.git") || /^repos\/[^/]+\/\.git\/worktrees\/[^/]+\/gitdir$/.test(path);
+
+export interface Manifest {
+	files: number;
+	dirs: number;
+	symlinks: number;
+	bytes: number;
+	digest: string;
+	entries?: string[];
+}
+
+/** Sums up a home as a move copies it (see `MANIFEST`). Throws when it cannot be read whole. */
+export async function manifestOf(driver: BoxDriver, spec: BoxSpec, home: string, list = false): Promise<Manifest> {
+	const res = await runInBox(driver, spec, ["sh", "-c", MANIFEST, "sh", home], { timeoutMs: 30 * 60_000, maxBytes: 512 * 1024 * 1024 });
+	if (res.code !== 0) throw new Error(`listing the files failed (exit ${res.code}): ${res.stderr.trim().split("\n")[0]?.slice(0, 300) ?? ""}`);
+	if (res.truncated) throw new Error("too many files to compare");
+	const parts = res.stdout.split("\0");
+	const split = parts.indexOf("H");
+	if (split < 0) throw new Error("listing the files ended early");
+	const hashes = new Map<string, string>();
+	for (const line of parts.slice(split + 1)) {
+		// "<sha256>  ./<path>"
+		if (line.length > 68) hashes.set(line.slice(68), line.slice(0, 64));
+	}
+	const entries: string[] = [];
+	let files = 0;
+	let dirs = 0;
+	let symlinks = 0;
+	let bytes = 0;
+	for (const line of parts.slice(0, split)) {
+		const [kind, path, a, b] = line.split("\t");
+		if (!kind || !path) continue;
+		const at = JSON.stringify(path);
+		if (kind === "d") {
+			dirs++;
+			entries.push(`d ${at}`);
+		} else if (kind === "l") {
+			symlinks++;
+			entries.push(`l ${at} -> ${JSON.stringify(a ?? "")}`);
+		} else if (kind === "f") {
+			files++;
+			const size = Number(a);
+			bytes += size;
+			const executable = (Number.parseInt(b ?? "0", 8) & 0o100) !== 0;
+			const hash = rewrittenOnImport(path) ? "-" : (hashes.get(path) ?? "?");
+			entries.push(`f ${at} ${rewrittenOnImport(path) ? "-" : size}${executable ? " x" : ""} ${hash}`);
+		}
+	}
+	entries.sort();
+	const digest = createHash("sha256").update(entries.join("\n")).digest("hex");
+	return { files, dirs, symlinks, bytes, digest, ...(list ? { entries } : {}) };
+}
+
+/**
+ * Empties a home before an import unpacks into it, so it ends up holding exactly what the other runner packed: `tar`
+ * only adds, and what provisioning made here (a fresh canvas history, starter files) would otherwise stay next to it,
+ * bringing back what was deleted over there. The mount point stays, and so do the directories it hangs from.
+ */
+const CLEAR_HOME = `
+[ -n "$1" ] && [ "$1" != / ] && cd "$1" || exit 2
+find . -mindepth 1 -depth ! -path ./.yard ! -path ./${USER_HOME_DIR} ! -path ./${USER_HOME_DIR}/workspace ! -path './${USER_HOME_DIR}/workspace/*' -delete
+`;
+
 /** Unpacks what an export sends. Chunks in are `{ type: "data", data }` then `{ type: "end" }`. */
 export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void): void {
-	// `-o`: files belong to the workspace user here, whoever owned them on the other machine.
-	const handle = driver.exec(spec, ["tar", "-xzf", "-", "-C", home, "-o"], { interactive: true });
+	let handle: ExecHandle | null = null;
 	let written = 0;
 	let bytes = 0;
 	let finished = false;
 	let stderr = "";
-	let queue: Promise<void> = Promise.resolve();
 
-	void (async () => {
-		for await (const part of handle.stderr as unknown as AsyncIterable<Uint8Array>) if (stderr.length < 2000) stderr += Buffer.from(part).toString("utf8");
-	})();
-	void (async () => {
-		for await (const _ of handle.stdout as unknown as AsyncIterable<Uint8Array>) {
-			// tar prints nothing here; the pipe is drained so it can never block.
-		}
-	})();
+	const start = async () => {
+		const cleared = await runInBox(driver, spec, ["sh", "-c", CLEAR_HOME, "sh", home], { timeoutMs: 10 * 60_000 });
+		if (cleared.code !== 0) throw new Error(`could not empty the new home before unpacking: ${cleared.stderr.trim().split("\n")[0]?.slice(0, 300) ?? ""}`);
+		if (finished) return;
+		const tar = driver.exec(spec, importArgs(home), { interactive: true });
+		handle = tar;
+		void (async () => {
+			for await (const part of tar.stderr as unknown as AsyncIterable<Uint8Array>) if (stderr.length < 2000) stderr += Buffer.from(part).toString("utf8");
+		})();
+		void (async () => {
+			for await (const _ of tar.stdout as unknown as AsyncIterable<Uint8Array>) {
+				// tar prints nothing here; the pipe is drained so it can never block.
+			}
+		})();
+	};
 
 	const finish = (result: ImportChunk) => {
 		if (finished) return;
@@ -130,6 +236,7 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 		stream.end(0);
 		onDone?.();
 	};
+	let queue: Promise<void> = start().catch((err) => finish({ type: "error", message: err instanceof Error ? err.message : String(err) }));
 
 	stream.onData((chunk) => {
 		const c = chunk as { type?: string; data?: unknown };
@@ -137,6 +244,7 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 		if (c.type === "data" && typeof c.data === "string") {
 			const data = Buffer.from(c.data, "base64");
 			queue = queue.then(async () => {
+				if (!handle) return;
 				handle.write?.(data);
 				await handle.drain?.();
 				bytes += data.length;
@@ -144,9 +252,10 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 			});
 		} else if (c.type === "end") {
 			queue = queue.then(async () => {
+				if (!handle) return;
 				handle.closeStdin?.();
 				const code = await handle.exited;
-				if (code !== 0) return finish({ type: "error", message: `unpacking failed (tar exit ${code}): ${stderr.trim().slice(0, 300)}` });
+				if (code !== 0) return finish({ type: "error", message: `unpacking failed (tar exit ${code}): ${tarError(stderr)}` });
 				await runInBox(driver, spec, ["sh", "-c", REPAIR_WORKTREES, "sh", home], { timeoutMs: 120_000 });
 				finish({ type: "done", bytes });
 			});
@@ -156,6 +265,6 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 	stream.onEnd(() => {
 		if (finished) return;
 		finished = true;
-		handle.kill();
+		handle?.kill();
 	});
 }

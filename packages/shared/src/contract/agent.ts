@@ -169,6 +169,25 @@ export const ChatGitEvent = z
 	.meta({ id: "ChatGitEvent" });
 export type ChatGitEvent = z.infer<typeof ChatGitEvent>;
 
+/** Why a turn waits in its runner's queue: every slot is taken, or the runner is overloaded. */
+export const QueueReason = z.enum(["concurrency", "load"]);
+export type QueueReason = z.infer<typeof QueueReason>;
+
+/** A system line about the runner's load: the turn waits for it (`queued`), it started, or the project's box was paused or restarted. */
+export const ChatLoadNotice = z
+	.object({
+		state: z.enum(["queued", "started", "paused", "restarted", "expired"]),
+		position: z.number().int().optional(),
+		cpuPercent: z.number().nullable().optional(),
+		memPercent: z.number().nullable().optional(),
+	})
+	.meta({ id: "ChatLoadNotice" });
+export type ChatLoadNotice = z.infer<typeof ChatLoadNotice>;
+
+/** A system line saying the agent account ran out of AI usage. `held`: messages wait for it (Resume puts them back in the queue); false once usage is back. */
+export const ChatUsageNotice = z.object({ resetsAt: z.string().nullable(), held: z.boolean() }).meta({ id: "ChatUsageNotice" });
+export type ChatUsageNotice = z.infer<typeof ChatUsageNotice>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -194,19 +213,34 @@ export const ChatMessage = z
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
 		/** System lines about the project's branches. */
 		git: ChatGitEvent.nullable(),
+		/** System lines about the runner's load. */
+		load: ChatLoadNotice.nullable(),
+		/** System lines about the agent account running out of AI usage. */
+		usage: ChatUsageNotice.nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "ChatMessage" });
 export type ChatMessage = z.infer<typeof ChatMessage>;
 
 export const ChatQueueItem = z
-	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), createdAt: z.string() })
+	/** `held`: waiting for the agent account's AI usage to come back. */
+	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), held: z.boolean(), createdAt: z.string() })
 	.meta({ id: "ChatQueueItem" });
 export type ChatQueueItem = z.infer<typeof ChatQueueItem>;
 
 /** The turn in progress: enough to draw the streaming reply after a reload. */
 export const ChatLive = z
-	.object({ turnId: z.string(), text: z.string(), activity: z.array(ChatActivity), todos: z.array(AgentTodo), queuedPosition: z.number().int().nullable(), startedBy: z.string() })
+	.object({
+		turnId: z.string(),
+		text: z.string(),
+		activity: z.array(ChatActivity),
+		todos: z.array(AgentTodo),
+		queuedPosition: z.number().int().nullable(),
+		/** Why it waits, while it does; with the runner's CPU and memory when it waits for load. */
+		queuedReason: QueueReason.nullable(),
+		load: z.object({ cpuPercent: z.number().nullable(), memPercent: z.number().nullable() }).nullable(),
+		startedBy: z.string(),
+	})
 	.meta({ id: "ChatLive" });
 export type ChatLive = z.infer<typeof ChatLive>;
 
@@ -255,8 +289,10 @@ export type Chat = z.infer<typeof Chat>;
 export const SendChatBody = z
 	.object({
 		text: z.string().trim().min(1).max(20_000),
-		/** Canvas blocks to use as context. Empty means only what is pinned on the workspace canvas, or everything linked to the container. */
+		/** Canvas blocks to use as context. Empty means only what is pinned on the sheet, or everything linked to the container. */
 		contextBlockIds: z.array(z.string()).max(50).default([]),
+		/** The sheet of the workspace canvas that is open: the blocks above, and the pinned ones, are its. Null or absent: the first sheet. Ignored in a project. */
+		sheetId: z.string().max(40).nullable().optional(),
 		/** Paths under the workspace home (`.yard/attachments/…`, `uploads/…`), or `~/workspace/…` paths picked in the explorer. */
 		attachments: z.array(z.string().max(1100)).max(100).default([]),
 		...AgentChoice.shape,
@@ -268,7 +304,7 @@ export type ChatDelta =
 	| { chatId: string; turnId: string; kind: "text"; text: string }
 	| { chatId: string; turnId: string; kind: "tool"; activity: ChatActivity }
 	| { chatId: string; turnId: string; kind: "todos"; todos: AgentTodo[] }
-	| { chatId: string; turnId: string; kind: "queued"; position: number }
+	| { chatId: string; turnId: string; kind: "queued"; position: number; reason: QueueReason; cpuPercent: number | null; memPercent: number | null }
 	| { chatId: string; turnId: string; kind: "started" };
 
 // ---- containers ----------------------------------------------------------------------
@@ -368,6 +404,8 @@ export const CreateContainerBody = z
 		flow: ContainerFlow.default("spec"),
 		title: z.string().trim().min(1).max(80).optional(),
 		blockIds: z.array(z.string()).max(100).default([]),
+		/** The sheet `blockIds` are on, whose pinned blocks also go in. Null or absent: the first sheet (the workspace canvas). */
+		sheetId: z.string().max(40).nullable().optional(),
 		repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).max(20).default([]),
 		attachments: z.array(z.string().max(500)).max(20).default([]),
 		/** Where to put the container block on the workspace canvas. */
@@ -382,7 +420,7 @@ export const UpdateContainerBody = z.object({ title: z.string().trim().min(1).ma
 export const AttachContainerReposBody = z
 	.object({ repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).min(1).max(20) })
 	.meta({ id: "AttachContainerReposBody" });
-export const ContainerBlocksBody = z.object({ blockIds: z.array(z.string()).min(1).max(100) }).meta({ id: "ContainerBlocksBody" });
+export const ContainerBlocksBody = z.object({ blockIds: z.array(z.string()).min(1).max(100), /** Linking from a sheet other than the first. */ sheetId: z.string().max(40).nullable().optional() }).meta({ id: "ContainerBlocksBody" });
 export const StartContainerBody = AgentChoice.meta({ id: "StartContainerBody" });
 export const ContainerPrsBody = z.object({ title: z.string().max(200).optional(), body: z.string().max(20_000).optional() }).meta({ id: "ContainerPrsBody" });
 export const ContainerMergeBody = z.object({ method: z.enum(["merge", "squash", "rebase"]).default("squash") }).meta({ id: "ContainerMergeBody" });

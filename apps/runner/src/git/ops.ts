@@ -9,6 +9,22 @@ export const YARD_AUTHOR: GitAuthor = { name: "Yard", email: "yard@localhost" };
 
 const FIELD = "\x1f";
 const RECORD = "\x1e";
+/** Git processes run at once for one listing: each is a process in the box, so one after another adds up. */
+const PARALLEL = 8;
+
+/** `fn` over `items`, at most `PARALLEL` at a time, results in order. */
+async function inParallel<T, R>(items: T[], fn: (item: T) => Promise<R>): Promise<R[]> {
+	const out = new Array<R>(items.length);
+	let next = 0;
+	const work = async () => {
+		while (next < items.length) {
+			const i = next++;
+			out[i] = await fn(items[i]!);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(PARALLEL, items.length) }, work));
+	return out;
+}
 
 /** Serialises operations per repository so two commits or worktree changes never interleave. */
 const locks = new Map<string, Promise<unknown>>();
@@ -236,9 +252,10 @@ export class GitOps {
 	async diffFiles(spec: BoxSpec, dir: string, target: string): Promise<GitFileChange[]> {
 		const { args, untracked } = this.diffArgs(target);
 		const base = args[0] === "HEAD" || args[0]!.endsWith("...") ? await this.workingTreeBase(spec, dir, args[0]!) : args;
-		const [numstat, names] = await Promise.all([
+		const [numstat, names, others] = await Promise.all([
 			this.git.run(spec, dir, ["diff", "--numstat", "-z", "--no-renames", ...base], { allowFail: true }),
 			this.git.run(spec, dir, ["diff", "--name-status", "-z", "--no-renames", ...base], { allowFail: true }),
+			untracked ? this.git.run(spec, dir, ["ls-files", "-o", "--exclude-standard", "-z"], { allowFail: true }) : null,
 		]);
 		const status = new Map<string, GitFileChange["status"]>();
 		const nameParts = names.stdout.split("\0").filter(Boolean);
@@ -249,13 +266,13 @@ export class GitOps {
 			const path = rest.join("\t");
 			files.push({ path, status: status.get(path) ?? "M", additions: add === "-" ? 0 : Number(add), deletions: del === "-" ? 0 : Number(del), binary: add === "-" });
 		}
-		if (untracked) {
-			const others = await this.git.run(spec, dir, ["ls-files", "-o", "--exclude-standard", "-z"], { allowFail: true });
-			for (const path of others.stdout.split("\0").filter(Boolean)) {
-				const lines = await this.git.run(spec, dir, ["diff", "--no-index", "--numstat", "/dev/null", path], { allowFail: true });
-				const add = lines.stdout.split("\t")[0] ?? "0";
+		if (others) {
+			const paths = others.stdout.split("\0").filter(Boolean);
+			const counts = await inParallel(paths, (path) => this.git.run(spec, dir, ["diff", "--no-index", "--numstat", "/dev/null", path], { allowFail: true }));
+			paths.forEach((path, i) => {
+				const add = counts[i]!.stdout.split("\t")[0] ?? "0";
 				files.push({ path, status: "A", additions: add === "-" ? 0 : Number(add), deletions: 0, binary: add === "-" });
-			}
+			});
 		}
 		return files.sort((a, b) => a.path.localeCompare(b.path));
 	}
@@ -273,12 +290,15 @@ export class GitOps {
 		const base = args[0] === "HEAD" || args[0]!.endsWith("...") ? await this.workingTreeBase(spec, dir, args[0]!) : args;
 		const gitArgs = ["diff", "--no-color", "--no-renames", ...base];
 		if (path) gitArgs.push("--", path);
-		let out = (await this.git.run(spec, dir, gitArgs, { allowFail: true, maxBytes: 4 * 1024 * 1024 })).stdout;
-		if (untracked) {
-			const others = await this.git.run(spec, dir, ["ls-files", "-o", "--exclude-standard", "-z", ...(path ? ["--", path] : [])], { allowFail: true });
-			for (const file of others.stdout.split("\0").filter(Boolean).slice(0, 200)) {
-				out += (await this.git.run(spec, dir, ["diff", "--no-color", "--no-index", "/dev/null", file], { allowFail: true, maxBytes: 1024 * 1024 })).stdout;
-			}
+		const [tracked, others] = await Promise.all([
+			this.git.run(spec, dir, gitArgs, { allowFail: true, maxBytes: 4 * 1024 * 1024 }),
+			untracked ? this.git.run(spec, dir, ["ls-files", "-o", "--exclude-standard", "-z", ...(path ? ["--", path] : [])], { allowFail: true }) : null,
+		]);
+		let out = tracked.stdout;
+		if (others) {
+			const files = others.stdout.split("\0").filter(Boolean).slice(0, 200);
+			const added = await inParallel(files, (file) => this.git.run(spec, dir, ["diff", "--no-color", "--no-index", "/dev/null", file], { allowFail: true, maxBytes: 1024 * 1024 }));
+			out += added.map((res) => res.stdout).join("");
 		}
 		const lines = out.split("\n");
 		const truncated = lines.length > maxLines;
@@ -303,6 +323,26 @@ export class GitOps {
 			await this.git.run(spec, dir, ["read-tree", "--reset", "-u", target]);
 			const staged = await this.git.run(spec, dir, ["diff", "--cached", "--quiet"], { allowFail: true });
 			if (staged.code !== 0) await this.git.run(spec, dir, ["commit", "-q", "-m", `Revert to ${target.slice(0, 7)}`], { author });
+			return (await this.head(spec, dir))!;
+		});
+	}
+
+	/**
+	 * Like `restoreTo`, for one directory of the repo only (a sheet of the workspace canvas): its files become what
+	 * they were at `sha`, files added since are removed, and everything else in the repo stays as it is.
+	 */
+	restorePathTo(spec: BoxSpec, dir: string, sha: string, path: string, author: GitAuthor): Promise<string> {
+		return withLock(dir, async () => {
+			const target = assertSha(sha);
+			if (path.startsWith("-") || path.startsWith("/") || path.includes("\0") || path.split("/").includes("..")) throw new RpcError("invalid_path", "invalid path");
+			// Files tracked now go first, so what did not exist at `sha` is gone afterwards; then the old ones come back.
+			await this.git.run(spec, dir, ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", path]);
+			await this.git.run(spec, dir, ["checkout", "-q", target, "--", path], { allowFail: true });
+			// Whatever is left in the directory that the commit did not have is removed from the tree as well.
+			await this.git.run(spec, dir, ["clean", "-qfd", "--", path], { allowFail: true });
+			await this.git.run(spec, dir, ["add", "-A", "--", path]);
+			const staged = await this.git.run(spec, dir, ["diff", "--cached", "--quiet"], { allowFail: true });
+			if (staged.code !== 0) await this.git.run(spec, dir, ["commit", "-q", "-m", `Revert sheet to ${target.slice(0, 7)}`], { author });
 			return (await this.head(spec, dir))!;
 		});
 	}

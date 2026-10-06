@@ -10,6 +10,8 @@ import type { NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
 import { baseName, isWebUrl, isWorkspacePath, notePath } from "@yard/shared/doc";
 import { NoteAttachment } from "@yard/shared/ui";
+import { goto } from "$app/navigation";
+import type { GithubLinks } from "#lib/github/links.svelte.ts";
 
 /** What the editor needs from its host to show and add workspace files. */
 export interface EditorFiles {
@@ -24,6 +26,10 @@ export interface EditorFiles {
 	 * workspace's read-only clone. `known` is false when neither is attached here. Absent where nothing opens.
 	 */
 	codeHref?(repo: string, path: string, line?: number): { href: string; known: boolean };
+	/** Links to the workspace's repositories on GitHub: drawn as chips, with a card on hover. Absent where there are none. */
+	github?: GithubLinks;
+	/** Where a GitHub link to a file of the workspace's repositories opens here, or null to open it on GitHub. */
+	githubInApp?(url: string): string | null;
 }
 
 export function formatSize(bytes: unknown): string {
@@ -129,7 +135,11 @@ export const linkClicks = (files: () => EditorFiles | null) =>
 								// The attribute as written: `link.href` is already resolved against the page.
 								const href = link.getAttribute("href") ?? "";
 								const path = notePath(href);
-								if (isWebUrl(href)) window.open(href, "_blank", "noopener,noreferrer");
+								// A file of the workspace's repositories opens in the app; ⌘/Ctrl-click opens it on GitHub.
+								const inApp = !event.metaKey && !event.ctrlKey ? (files()?.githubInApp?.(href) ?? null) : null;
+								files()?.github?.hide();
+								if (inApp) void goto(inApp);
+								else if (isWebUrl(href)) window.open(href, "_blank", "noopener,noreferrer");
 								else if (isWorkspacePath(path) && files()) window.open(files()!.url(path), "_blank", "noopener,noreferrer");
 								return true;
 							},

@@ -18,6 +18,8 @@ export function sweepDirectory(dir: string, olderThanMs: number, now = Date.now(
 			if (now - stamp < olderThanMs) continue;
 			rmSync(path, { recursive: true, force: true });
 			removed.push(name);
+			// Said for every entry, so a copy that is gone for good can be traced in the logs.
+			log.warn("archive_swept", { dir, entry: name, ageDays: Math.round(((now - stamp) / 86_400_000) * 10) / 10 });
 		} catch (err) {
 			log.warn("sweep_failed", { path, error: String(err) });
 		}

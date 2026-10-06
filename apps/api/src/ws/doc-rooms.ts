@@ -1,4 +1,4 @@
-import { parseDocId } from "@yard/shared/canvas";
+import { type ParsedDocId, parseDocId } from "@yard/shared/canvas";
 import { BinaryKind, encodeBinaryFrame, type GitAuthor } from "@yard/shared/protocol";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
@@ -18,18 +18,22 @@ class ApiEdit {
 /** A browser connection, as far as document rooms care. */
 export interface DocPeer {
 	sendBinary(frame: Uint8Array): void;
+	/** This peer may no longer open the document (`recheck`): the connection forgets it and tells the browser. */
+	revoked?(docId: string): void;
 }
 
 interface Member {
 	canEdit: boolean;
 	author: GitAuthor;
+	/** Who this is, for `recheck`. Absent for peers that joined without saying. */
+	userId?: string;
 	/** Awareness client ids this peer announced, removed when it leaves. */
 	clients: Set<number>;
 }
 
 interface Room {
 	docId: string;
-	ref: { workspaceId: string; container: string | null };
+	ref: ParsedDocId;
 	runnerId: string;
 	doc: Y.Doc;
 	awareness: Awareness;
@@ -161,6 +165,11 @@ export class DocRooms {
 		return read(room.doc);
 	}
 
+	/** Waits until every edit of an open document has reached the runner (before the document is archived). */
+	async settle(docId: string): Promise<void> {
+		await this.rooms.get(docId)?.toRunner;
+	}
+
 	/** Forgets a document (its container was deleted). */
 	drop(docId: string): void {
 		const room = this.rooms.get(docId);
@@ -170,8 +179,33 @@ export class DocRooms {
 		this.rooms.delete(docId);
 	}
 
+	/**
+	 * Access to a document changed (a sheet was restricted, someone left its list): everyone in its room is asked
+	 * again. Those who may no longer open it leave the room and their connection is told (`revoked`); for the rest
+	 * `canEdit` follows the answer at once, so a new viewer's next edit is already dropped.
+	 */
+	async recheck(docId: string, decide: (userId: string) => Promise<{ canEdit: boolean } | null>): Promise<void> {
+		const room = this.rooms.get(docId);
+		if (!room) return;
+		const answers = new Map<string, { canEdit: boolean } | null>();
+		for (const [peer, member] of [...room.members]) {
+			const userId = member.userId;
+			let answer: { canEdit: boolean } | null = null;
+			if (userId) {
+				if (!answers.has(userId)) answers.set(userId, await decide(userId));
+				answer = answers.get(userId) ?? null;
+			}
+			if (answer) {
+				member.canEdit = answer.canEdit;
+				continue;
+			}
+			this.leave(peer, docId);
+			peer.revoked?.(docId);
+		}
+	}
+
 	/** Adds a peer to a document and starts syncing it. */
-	async join(peer: DocPeer, docId: string, runnerId: string, access: { canEdit: boolean; author: GitAuthor }): Promise<void> {
+	async join(peer: DocPeer, docId: string, runnerId: string, access: { canEdit: boolean; author: GitAuthor; userId?: string }): Promise<void> {
 		const room = await this.open(docId, runnerId);
 		if (room.evictTimer) clearTimeout(room.evictTimer);
 		room.evictTimer = null;
