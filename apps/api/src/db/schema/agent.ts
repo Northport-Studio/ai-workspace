@@ -75,6 +75,8 @@ export const container = pgTable(
 		status: text("status", { enum: ["creating", "draft", "ready", "done"] }).notNull().default("creating"),
 		agentState: text("agent_state", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
 		error: text("error"),
+		/** The error was the agent account's sign-in being refused: it needs signing in again, not a retry. */
+		errorAuth: boolean("error_auth").notNull().default(false),
 		plan: jsonb("plan").$type<AgentTodo[]>().notNull().default([]),
 		criteriaDone: integer("criteria_done").notNull().default(0),
 		criteriaTotal: integer("criteria_total").notNull().default(0),

@@ -784,7 +784,13 @@ describe("containers", () => {
 		expect(after.status).toBe("error");
 		expect(lastAgent(after).error).toMatchObject({ auth: true });
 		expect((await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts[0]!.status).toBe("expired");
-	});
+
+		// A project's run refused the same way says so too, so it offers signing in rather than only Resume.
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Signed out\n@@authfail", flow: "direct" } });
+		await until(async () => (await container(made.id)).agentState === "error", 40_000, "the refused run");
+		expect(await container(made.id)).toMatchObject({ status: "ready", errorAuth: true });
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 60_000);
 });
 
 describe("one chat per person", () => {

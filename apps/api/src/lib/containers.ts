@@ -151,6 +151,7 @@ export class Containers {
 			status: row.status,
 			agentState: row.agentState,
 			error: row.error,
+			errorAuth: row.errorAuth,
 			activity: this.activityOf(row),
 			plan: row.plan,
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null },
@@ -196,7 +197,7 @@ export class Containers {
 	}
 
 	private announce(row: ContainerRow, deleted = false, tick = false): void {
-		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, activity: this.activityOf(row), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
+		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, activity: this.activityOf(row), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
 	}
 
@@ -250,6 +251,8 @@ export class Containers {
 	}
 
 	private async set(id: string, values: Partial<ContainerRow>, options: { quiet?: boolean } = {}): Promise<ContainerRow> {
+		// A new error (or none) is not a sign-in problem unless it says so.
+		if ("error" in values && !("errorAuth" in values)) values = { ...values, errorAuth: false };
 		const [row] = await this.deps.db.update(container).set(values).where(eq(container.id, id)).returning();
 		if (!row) throw new RequestError(404, "container_not_found");
 		if (!options.quiet) this.announce(row);
@@ -627,7 +630,7 @@ export class Containers {
 
 		// A turn that was cut off and carries on by itself is not an error of the project's.
 		const failed = end.continues ? null : end.error;
-		let next: Partial<ContainerRow> = { agentState: failed ? "error" : end.questions.length ? "awaiting_input" : "idle", error: failed?.message ?? null };
+		let next: Partial<ContainerRow> = { agentState: failed ? "error" : end.questions.length ? "awaiting_input" : "idle", error: failed?.message ?? null, errorAuth: !!failed?.auth };
 		// Someone's side conversation ended while the agent is still at work in another chat: the project is still busy.
 		if (end.mode === "chat" && this.deps.chats.busy(row.id)) next = {};
 		else this.clearActivity(row.id);
@@ -1468,7 +1471,7 @@ export class Containers {
 		const { db } = this.deps;
 		await db
 			.update(container)
-			.set({ agentState: "error", error: INTERRUPTED })
+			.set({ agentState: "error", error: INTERRUPTED, errorAuth: false })
 			.where(and(eq(container.status, "creating"), isNull(container.deletedAt), isNull(container.closedAt), inArray(container.agentState, ["idle", "running"])));
 		await db.update(container).set({ agentState: "idle" }).where(eq(container.agentState, "running"));
 	}

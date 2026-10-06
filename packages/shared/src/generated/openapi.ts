@@ -31332,6 +31332,7 @@ export interface components {
             /** @enum {string} */
             agentState: "idle" | "running" | "awaiting_input" | "error";
             error: string | null;
+            errorAuth: boolean;
             activity: components["schemas"]["ContainerActivity"];
             plan: {
                 text: string;
