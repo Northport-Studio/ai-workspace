@@ -6,6 +6,20 @@ export type AgentProvider = z.infer<typeof AgentProvider>;
 export const AgentTodo = z.object({ text: z.string(), status: z.enum(["pending", "in_progress", "completed"]) });
 export type AgentTodo = z.infer<typeof AgentTodo>;
 
+/**
+ * One plan-limit window of an agent account, as the CLI reported it during a turn: Claude Code's 5-hour and weekly
+ * windows. `usedPercent` is 0–100; `resetsAt` ISO. Accounts on an API key report none.
+ */
+export const AgentLimitWindow = z
+	.object({
+		kind: z.string(),
+		usedPercent: z.number().nullable(),
+		resetsAt: z.string().nullable(),
+		status: z.enum(["allowed", "warning", "rejected"]).optional(),
+	})
+	.meta({ id: "AgentLimitWindow" });
+export type AgentLimitWindow = z.infer<typeof AgentLimitWindow>;
+
 export const ToolKind = z.enum(["read", "edit", "run", "search", "other"]);
 export type ToolKind = z.infer<typeof ToolKind>;
 
@@ -30,6 +44,26 @@ export const SubagentFields = z.object({
 	durationMs: z.number().optional(),
 });
 export type SubagentFields = z.infer<typeof SubagentFields>;
+
+/**
+ * A process an agent turn left running in its box when the CLI exited, or a background shell the CLI itself keeps
+ * (Claude Code's `run_in_background`). `id` is `<turnId>:<pid>`, so a reused pid is never taken for another process,
+ * or `<turnId>:task:<taskId>` for a CLI's shell (its `pid` is then 0). `startedAt` and `endedAt` are ISO times.
+ * Nothing says how it exited: it is not the runner's child, so its exit code is not known.
+ */
+export const BackgroundProcess = z
+	.object({
+		id: z.string(),
+		pid: z.number().int(),
+		command: z.string(),
+		startedAt: z.string(),
+		state: z.enum(["running", "exited", "stopped"]),
+		endedAt: z.string().optional(),
+		/** Who stopped it, when a person did: their name; "Yard" when it was stopped with its project's work. */
+		stoppedBy: z.string().optional(),
+	})
+	.meta({ id: "BackgroundProcess" });
+export type BackgroundProcess = z.infer<typeof BackgroundProcess>;
 
 /** How many characters of a tool call's input, and of its result, are kept to show in the chat. */
 export const TOOL_TEXT_MAX = 4000;
@@ -60,6 +94,8 @@ export const AgentEvent = z.discriminatedUnion("type", [
 	 * taken out).
 	 */
 	z.object({ type: z.literal("usage"), inputTokens: z.number().optional(), outputTokens: z.number().optional(), cacheReadTokens: z.number().optional(), cacheWriteTokens: z.number().optional(), costUsd: z.number().optional() }),
+	/** The account's plan-limit windows (`five_hour`, `weekly`, `weekly_opus`, …), each time the CLI reports them. */
+	z.object({ type: z.literal("limits"), windows: z.array(AgentLimitWindow) }),
 	/**
 	 * The turn is waiting in the runner's queue: for a free slot (`concurrency`), or for the machine's load to come down
 	 * (`load`, with the CPU and memory it is at). Repeated when its place or its reason changes.
@@ -73,15 +109,30 @@ export const AgentEvent = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("error"), message: z.string(), auth: z.boolean().optional(), usageLimit: z.boolean().optional(), resetsAt: z.string().optional() }),
 	/** The agent account's credential files changed during the turn (tokens were refreshed). Base64 tar.gz. */
 	z.object({ type: z.literal("credentials"), bundle: z.string() }),
-	z.object({ type: z.literal("done"), code: z.number().int(), cancelled: z.boolean().optional() }),
+	/**
+	 * The answer to a `user_message` sent into the turn (by its `id`). `ok:false`: it was not delivered (the turn had
+	 * ended, stdin was closed, or the CLI cannot take messages while it works).
+	 */
+	z.object({ type: z.literal("steered"), id: z.string(), ok: z.boolean() }),
+	/**
+	 * Background shells the CLI keeps while its turn stays open (Claude Code's `run_in_background`), the whole list
+	 * each time it changes. `idle`: the main agent has finished its reply and only these are still at work.
+	 */
+	z.object({ type: z.literal("background"), processes: z.array(BackgroundProcess), idle: z.boolean() }),
+	/** Before the turn started, processes left in the box by earlier sessions were stopped: every one of them. */
+	z.object({ type: z.literal("cleanup"), stopped: z.array(z.object({ command: z.string() })) }),
+	/** `background`: processes the turn started that were still running when the CLI exited. */
+	z.object({ type: z.literal("done"), code: z.number().int(), cancelled: z.boolean().optional(), background: z.array(BackgroundProcess).optional() }),
 ]);
 export type AgentEvent = z.infer<typeof AgentEvent>;
 
 /** What the API sends into a running turn. */
 export const AgentTurnInput = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("cancel") }),
-	/** Stops one subagent (by the id of the tool call that launched it); the turn goes on. */
+	/** Stops one subagent (by the id of the tool call that launched it), or one background shell (`task:<taskId>`); the turn goes on. */
 	z.object({ type: z.literal("stop_task"), id: z.string() }),
+	/** A message for the agent to read at its next step, without stopping the turn. Answered by a `steered` event. */
+	z.object({ type: z.literal("user_message"), id: z.string(), text: z.string() }),
 ]);
 
 /** What a login stream emits. */

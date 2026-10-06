@@ -2,12 +2,20 @@ import { ChatAction } from "../contract/agent.ts";
 
 /**
  * Offers an agent makes instead of doing something: send a request to the
- * Yard team, or connect what is missing. The agent ends its reply with a
- * fenced block the chat renders as cards:
+ * Yard team, connect what is missing, or change a workspace setting. The
+ * agent ends its reply with a fenced block the chat renders as cards:
  *
  *   ```json chat-actions
  *   [{ "kind": "feedback", "title": "Generate videos with Luma", "summary": "…" },
  *    { "kind": "connect", "target": "integration", "integration": "luma", "label": "Connect Luma" }]
+ *   ```
+ *
+ * When the box itself falls short, the agent points to a setting, or
+ * suggests the missing piece as an environment gap:
+ *
+ *   ```json chat-actions
+ *   [{ "kind": "configure", "target": "workspace-runner", "label": "Turn on the GPU", "text": "…" },
+ *    { "kind": "feedback", "area": "environment", "title": "ffmpeg is missing", "summary": "…" }]
  *   ```
  */
 const FENCE_RE = /```json\s+chat-actions\s*\n([\s\S]*?)\n```/i;

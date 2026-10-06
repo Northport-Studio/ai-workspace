@@ -31,6 +31,9 @@
 	const workspaceHref = () => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`;
 
 	function created(container: ContainerDto) {
+		// Proposed on a chat's spec card: that card (and only that one) says it was created.
+		const source = session.specRequest?.fromChat;
+		if (source) session.specCreated(source, container);
 		session.specRequest = null;
 		session.toast(`Project "${container.title}" created · ${container.flow === "direct" ? "the agent starts working once it is set up" : "the agent is writing spec.md"}`);
 		session.openContainer(container.id, container.slug);
@@ -80,7 +83,7 @@
 </script>
 
 {#if session.specRequest && containers}
-	<CreateSpecDialog {session} blocks={session.specRequest.blocks} whole={session.specRequest.whole} from={session.specRequest.from} sheetId={session.specRequest.sheetId ?? null} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} oncreated={created} onclose={() => (session.specRequest = null)} />
+	<CreateSpecDialog {session} blocks={session.specRequest.blocks} fromChat={session.specRequest.fromChat} from={session.specRequest.from} sheetId={session.specRequest.sheetId ?? null} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} oncreated={created} onclose={() => (session.specRequest = null)} />
 {/if}
 
 {#if session.takeFilesRequest && containers}

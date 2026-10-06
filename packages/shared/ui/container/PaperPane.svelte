@@ -9,7 +9,10 @@
 		flush?: boolean;
 		class?: string;
 		children: Snippet;
-		/** Sticky bottom area with a fade into the paper (the spec action bar). */
+		/**
+		 * Bottom area below the scrolling body, with a fade into the paper (the spec action bar).
+		 * It takes at most half the pane and scrolls on its own, so the body always stays readable.
+		 */
 		footer?: Snippet;
 	}
 
@@ -23,11 +26,14 @@
 	{#if flush}
 		<div class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
 	{:else}
-		<div class="flex min-h-0 flex-1 flex-col overflow-auto">
+		<div class="flex min-h-0 flex-1 flex-col overflow-auto" data-paper-body>
 			<div class="flex flex-1 flex-col gap-[8px] px-[26px] py-[22px]">{@render children()}</div>
-			{#if footer}
-				<div class="sticky bottom-0 bg-gradient-to-b from-paper/0 to-paper to-30% px-[16px] pt-[10px] pb-[14px]">{@render footer()}</div>
-			{/if}
 		</div>
+		{#if footer}
+			<div class="relative flex max-h-[50%] min-h-0 flex-none flex-col" data-paper-footer>
+				<div class="pointer-events-none absolute inset-x-0 -top-[18px] h-[18px] bg-gradient-to-b from-paper/0 to-paper" aria-hidden="true"></div>
+				<div class="min-h-0 overflow-auto bg-paper px-[16px] pt-[4px] pb-[14px]">{@render footer()}</div>
+			</div>
+		{/if}
 	{/if}
 </div>

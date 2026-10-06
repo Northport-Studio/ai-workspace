@@ -1,6 +1,6 @@
-import { type ChatQuestion, chatTitle, formatAnswers } from "@yard/shared/chat";
+import { activityText, type ChatQuestion, chatTitle, formatAnswers } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
-import type { ChatDelta } from "@yard/shared/contract";
+import type { ChatDelta, ChatLimitsEvent } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -13,7 +13,9 @@ export type ChatSummaryDto = components["schemas"]["ChatSummary"];
 export type ChatMessageDto = components["schemas"]["ChatMessage"];
 export type ChatQueueItemDto = components["schemas"]["ChatQueueItem"];
 export type ChatActivityDto = components["schemas"]["ChatActivity"];
+export type ChatUsageDto = components["schemas"]["ChatUsage"];
 export type ChatSubagentDto = components["schemas"]["ChatSubagent"];
+export type ChatBackgroundDto = components["schemas"]["ChatBackgroundProcess"];
 export type ChatStatus = ChatDto["status"];
 export type AgentProvider = NonNullable<components["schemas"]["SendChatBody"]["provider"]>;
 type Todo = NonNullable<ChatDto["live"]>["todos"][number];
@@ -63,6 +65,8 @@ export interface LiveTurn {
 	queuedReason: "concurrency" | "load" | null;
 	/** The runner's CPU and memory when it held the turn for load. */
 	load: { cpuPercent: number | null; memPercent: number | null } | null;
+	/** A queued message can be pushed into this turn now (steered). */
+	canSteer: boolean;
 }
 
 /** A message waiting for the agent. `pending` ones have not reached the server yet. */
@@ -73,6 +77,10 @@ export interface QueueEntry {
 	pending: boolean;
 	/** Waiting for the agent account's AI usage to come back. */
 	held: boolean;
+	/** A chat message that may be pushed into a running turn (see `LiveTurn.canSteer` for whether the turn takes one). */
+	steerable: boolean;
+	/** On its way into the running turn. */
+	steering: boolean;
 }
 
 export interface ChatAttachment {
@@ -115,7 +123,7 @@ interface Buffered {
 	payload: unknown;
 }
 
-const emptyLive = (turnId = ""): LiveTurn => ({ turnId, text: "", activity: [], subagents: [], todos: [], queuedPosition: null, queuedReason: null, load: null });
+const emptyLive = (turnId = ""): LiveTurn => ({ turnId, text: "", activity: [], subagents: [], todos: [], queuedPosition: null, queuedReason: null, load: null, canSteer: false });
 let counter = 0;
 
 function problemOf(err: unknown): SendProblem {
@@ -162,8 +170,14 @@ export class ChatController {
 	/** The container is gone: the chat can be read, not written. */
 	deleted = $state(false);
 	stopping = $state(false);
+	/** The conversation's AI usage, and (for its owner) their account's plan limits. Null until read. */
+	usage = $state.raw<ChatUsageDto | null>(null);
 	/** Subagents asked to stop whose status has not changed yet. */
 	stoppingSubagents = $state.raw<string[]>([]);
+	/** Work the agent left running in the box (ended and stopped ones stay until it picks up the result). */
+	background = $state.raw<ChatBackgroundDto[]>([]);
+	/** Background processes asked to stop whose state has not changed yet. */
+	stoppingBackground = $state.raw<string[]>([]);
 	/** The subagent whose thread is open in place of the feed. */
 	openSubagent = $state<string | null>(null);
 
@@ -186,6 +200,8 @@ export class ChatController {
 	#seen = new Set<string>();
 	/** Unsent messages taken back before the server answered. */
 	#withdrawn = new Set<string>();
+	/** Queue ids on their way into the running turn. */
+	#steering = $state.raw<string[]>([]);
 	/** Turns whose final message has arrived: a late delta must not reopen them. */
 	#ended = new Set<string>();
 	/** Events that arrived while a load was out. */
@@ -209,7 +225,7 @@ export class ChatController {
 
 	/** Waiting messages, oldest first: the server's, then the ones on their way there. */
 	get queue(): QueueEntry[] {
-		return [...this.#queue.map((item) => ({ id: item.id, text: item.text, author: item.author, pending: false, held: item.held })), ...this.#pending];
+		return [...this.#queue.map((item) => ({ id: item.id, text: item.text, author: item.author, pending: false, held: item.held, steerable: item.steerable, steering: this.#steering.includes(item.id) })), ...this.#pending];
 	}
 
 	get running(): boolean {
@@ -245,6 +261,7 @@ export class ChatController {
 			this.#buffer = null;
 			this.#apply(chat, during);
 			this.error = null;
+			void this.loadUsage();
 			// Something other than a piece of the reply changed while the request was out: the copy may already be old.
 			if (during.some((event) => event.name !== "chat.delta") && attempt < 2) return this.#fetch(attempt + 1);
 			return true;
@@ -263,6 +280,23 @@ export class ChatController {
 		if (this.loaded || this.#disposed) return;
 		this.#apply(chat, []);
 		this.loaded = true;
+		void this.loadUsage();
+	}
+
+	/** Reads the conversation's AI usage. A failure leaves what was shown: the meter is not worth an error. */
+	async loadUsage(): Promise<boolean> {
+		if (!this.id || this.#disposed) return false;
+		const { data } = await api.GET("/v1/chats/{id}/usage", { params: { path: { id: this.id } } }).catch(() => ({ data: undefined }));
+		if (!data || this.#disposed || data.chatId !== this.id) return false;
+		this.usage = data;
+		return true;
+	}
+
+	/** Its owner's plan limits changed during a turn of this chat (their own channel; never someone else's). */
+	limitsChanged(event: ChatLimitsEvent): void {
+		if (event.chatId !== this.id || this.#disposed) return;
+		const totals = this.usage?.totals ?? { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null, turns: 0 };
+		this.usage = { chatId: event.chatId, totals, limits: event.limits };
 	}
 
 	#apply(chat: ChatDto, during: Buffered[]): void {
@@ -278,8 +312,9 @@ export class ChatController {
 		this.#queue = chat.queue;
 		for (const item of chat.queue) this.#seen.add(item.id);
 		this.status = chat.status;
+		this.background = chat.background ?? [];
 
-		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, subagents: chat.live.subagents ?? [], todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load } : null;
+		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, subagents: chat.live.subagents ?? [], todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load, canSteer: chat.live.canSteer } : null;
 		if (live) {
 			const deltas = during.filter((event) => event.name === "chat.delta").map((event) => event.payload as ChatDelta).filter((delta) => delta.turnId === live!.turnId);
 			live = { ...live, text: mergeLiveText(live.text, deltas.flatMap((delta) => (delta.kind === "text" ? [delta.text] : []))) };
@@ -326,11 +361,16 @@ export class ChatController {
 		} else if (name === "chat.status") {
 			const { status } = payload as { status: ChatStatus };
 			this.status = status;
+			// A turn kept open only for its CLI's background shells is still the same turn: what it wrote stays.
+			if (status === "background" && this.live) return;
 			if (status !== "running") {
 				this.live = null;
 				this.stopping = false;
 				this.stoppingSubagents = [];
 			} else if (!this.live) this.live = emptyLive();
+		} else if (name === "chat.background") {
+			this.background = (payload as { background: ChatBackgroundDto[] }).background;
+			this.stoppingBackground = this.stoppingBackground.filter((id) => this.background.some((p) => p.id === id && p.state === "running"));
 		} else if (name === "chat.delta") {
 			const delta = payload as ChatDelta;
 			if (this.#ended.has(delta.turnId)) return;
@@ -353,15 +393,24 @@ export class ChatController {
 			return { ...next, subagents: at < 0 ? [...next.subagents, delta.subagent] : next.subagents.map((s, i) => (i === at ? delta.subagent : s)) };
 		}
 		if (delta.kind === "todos") return { ...next, todos: delta.todos };
-		if (delta.kind === "queued") return { ...next, queuedPosition: delta.position, queuedReason: delta.reason, load: delta.reason === "load" ? { cpuPercent: delta.cpuPercent, memPercent: delta.memPercent } : null };
-		return { ...next, queuedPosition: null, queuedReason: null, load: null };
+		if (delta.kind === "queued") return { ...next, queuedPosition: delta.position, queuedReason: delta.reason, load: delta.reason === "load" ? { cpuPercent: delta.cpuPercent, memPercent: delta.memPercent } : null, canSteer: false };
+		// A message was steered in: the reply so far arrives as a message of its own, and the live one starts again.
+		if (delta.kind === "split") return { ...next, text: "", activity: next.activity.filter((step) => !step.done) };
+		return { ...next, queuedPosition: null, queuedReason: null, load: null, canSteer: delta.canSteer };
 	}
 
 	#message(message: ChatMessageDto): void {
 		const at = this.messages.findIndex((existing) => existing.id === message.id);
 		if (at >= 0) this.messages = this.messages.map((existing, i) => (i === at ? message : existing));
 		else this.messages = [...this.messages, message].sort((a, b) => a.seq - b.seq);
-		if (message.role === "agent") {
+		if (message.role === "agent" && at < 0 && message.turnUsage && this.usage) {
+			// What the turn used counts in the conversation's total at once, without another read.
+			const t = this.usage.totals;
+			const u = message.turnUsage;
+			const costUsd = u.costUsd === null ? t.costUsd : (t.costUsd ?? 0) + u.costUsd;
+			this.usage = { ...this.usage, totals: { inputTokens: t.inputTokens + u.inputTokens, outputTokens: t.outputTokens + u.outputTokens, cacheReadTokens: t.cacheReadTokens + u.cacheReadTokens, cacheWriteTokens: t.cacheWriteTokens + u.cacheWriteTokens, costUsd, turns: t.turns + 1 } };
+		} else if (message.role === "agent" && at < 0 && message.turnUsage) void this.loadUsage();
+		if (message.role === "agent" && !message.continued) {
 			// The finished reply takes the place of the one being streamed.
 			if (this.live?.turnId) this.#ended.add(this.live.turnId);
 			this.live = null;
@@ -377,14 +426,19 @@ export class ChatController {
 
 	/** Queues a message. It shows in the queue at once and starts when the agent is free. */
 	async send(text: string, options: SendOptions = {}): Promise<boolean> {
+		return (await this.#send(text, options)) !== null;
+	}
+
+	/** `send`, answering with the queued item (null when it was not queued). */
+	async #send(text: string, options: SendOptions): Promise<ChatQueueItemDto | null> {
 		const body = text.trim();
-		if (!body) return false;
+		if (!body) return null;
 		if (!this.id && !(await this.load())) {
 			this.problem = { code: "error", message: this.error ?? "The chat could not be loaded." };
-			return false;
+			return null;
 		}
 		const user = this.host.user();
-		const entry: QueueEntry = { id: `pending-${++counter}`, text: body, author: { id: user.id, name: user.name }, pending: true, held: false };
+		const entry: QueueEntry = { id: `pending-${++counter}`, text: body, author: { id: user.id, name: user.name }, pending: true, held: false, steerable: false, steering: false };
 		this.#pending = [...this.#pending, entry];
 		this.problem = null;
 		try {
@@ -397,47 +451,61 @@ export class ChatController {
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
 			if (this.#withdrawn.delete(entry.id)) {
 				void this.unqueue(item.id);
-				return false;
+				return null;
 			}
 			// The socket usually says so first. When it has not yet, show the item until it does.
 			if (!this.#seen.has(item.id)) {
 				this.#seen.add(item.id);
 				this.#queue = [...this.#queue, item];
 			}
-			return true;
+			return item;
 		} catch (err) {
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
 			this.#withdrawn.delete(entry.id);
 			this.problem = problemOf(err);
 			if (this.problem.code === "container_deleted") this.deleted = true;
-			return false;
+			return null;
 		}
 	}
 
 	/** Sends what is in the composer with the chosen agent. The draft comes back if the send is refused. */
 	async submit(choice: AgentChoice = {}): Promise<boolean> {
+		return (await this.#submit(choice)) !== null;
+	}
+
+	/**
+	 * Sends what is in the composer straight into the running turn: it is queued, then steered. When the turn cannot
+	 * take it now, it stays queued and runs next.
+	 */
+	async steerDraft(choice: AgentChoice = {}): Promise<boolean> {
+		const item = await this.#submit(choice);
+		return item ? this.steer(item.id) : false;
+	}
+
+	/** `submit`, answering with the queued item (null when nothing was queued). */
+	async #submit(choice: AgentChoice): Promise<ChatQueueItemDto | null> {
 		if (this.uploading) {
 			toasts.show("Wait for the upload to finish.");
-			return false;
+			return null;
 		}
 		if (!this.mine) {
-			if (!this.draft.trim() && !this.attachments.length) return false;
+			if (!this.draft.trim() && !this.attachments.length) return null;
 			// Someone else's chat: asked first, because it starts a chat of this person's own.
 			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "draft", choice };
-			return false;
+			return null;
 		}
 		const draft = this.draft;
 		const files = this.attachments;
 		const text = draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
-		if (!text) return false;
+		if (!text) return null;
 		this.draft = "";
 		this.attachments = [];
-		const ok = await this.send(text, { ...choice, contextBlockIds: this.context.map((block) => block.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
-		if (!ok && this.problem) {
+		const item = await this.#send(text, { ...choice, contextBlockIds: this.context.map((block) => block.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		if (!item && this.problem) {
 			if (!this.draft) this.draft = draft;
 			this.attachments = [...files, ...this.attachments];
 		}
-		return ok;
+		return item;
 	}
 
 	/** The turn that waits in the runner's queue is being started ahead of it. */
@@ -471,6 +539,29 @@ export class ChatController {
 	/** The failed turn, or the messages held for AI usage, are being sent again. */
 	retrying = $state(false);
 	resuming = $state(false);
+	/** The turn the runner going offline cut off is being carried on. */
+	resumingTurn = $state(false);
+
+	/**
+	 * Carries on the turn the runner going offline cut off: the agent picks up where it left off; nothing is sent again.
+	 * While the runner is offline it waits in the queue and starts when the runner is back.
+	 */
+	async resumeInterrupted(): Promise<boolean> {
+		if (!this.id || this.resumingTurn) return false;
+		this.resumingTurn = true;
+		try {
+			const { queue } = await unwrap(api.POST("/v1/chats/{id}/resume", { params: { path: { id: this.id } } }));
+			for (const item of queue) this.#seen.add(item.id);
+			this.#queue = queue;
+			if (this.status === "error") this.status = "idle";
+			return true;
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.resumingTurn = false;
+		}
+	}
 
 	/** Sends again what the last turn was asked, after it ended in an error. */
 	async retry(): Promise<boolean> {
@@ -534,6 +625,22 @@ export class ChatController {
 		}
 	}
 
+	/** Stops one process the agent left running; the others go on. It shows as stopping until its state changes. */
+	async stopBackground(processId: string): Promise<boolean> {
+		if (!this.id || this.stoppingBackground.includes(processId)) return false;
+		this.stoppingBackground = [...this.stoppingBackground, processId];
+		const done = () => (this.stoppingBackground = this.stoppingBackground.filter((id) => id !== processId));
+		try {
+			const { stopped } = await unwrap(api.POST("/v1/chats/{id}/background/{processId}/stop", { params: { path: { id: this.id, processId } } }));
+			if (!stopped) done();
+			return stopped;
+		} catch (err) {
+			done();
+			toasts.show(errorText(err), "error");
+			return false;
+		}
+	}
+
 	/** A subagent of the live turn or of a message, with its own steps; null when it is in neither. */
 	subagent(subagentId: string): { subagent: ChatSubagentDto; steps: ChatActivityDto[]; live: boolean } | null {
 		const live = this.live?.subagents.find((s) => s.id === subagentId);
@@ -568,6 +675,27 @@ export class ChatController {
 			if (!this.#queue.some((item) => item.id === itemId) && before.some((item) => item.id === itemId)) this.#queue = before;
 			toasts.show(errorText(err), "error");
 			return false;
+		}
+	}
+
+	/**
+	 * Pushes a waiting message into the running turn: the agent reads it at its next step, without stopping. When the
+	 * runner cannot take it now, it stays queued and runs next, and a toast says so.
+	 */
+	async steer(itemId: string): Promise<boolean> {
+		if (!this.id || this.#steering.includes(itemId)) return false;
+		this.#steering = [...this.#steering, itemId];
+		try {
+			const { steered } = await unwrap(api.POST("/v1/chats/{id}/queue/{item}/steer", { params: { path: { id: this.id, item: itemId } } }));
+			if (!steered) toasts.show("The agent could not take it now; it stays queued.");
+			return steered;
+		} catch (err) {
+			if (err instanceof ApiRequestError && err.status === 404) toasts.show("That message has already started.");
+			else if (err instanceof ApiRequestError && err.code === "cannot_steer") toasts.show(`${err.message || "It cannot go into this turn."} It stays queued.`);
+			else toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.#steering = this.#steering.filter((id) => id !== itemId);
 		}
 	}
 
@@ -758,6 +886,19 @@ export class ChatTabs {
 		const mine = this.chats.filter((chat) => chat.owner?.id === me).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 		const others = this.chats.filter((chat) => chat.owner?.id !== me).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
 		return [...mine, ...others];
+	}
+
+	/**
+	 * The agents at work here: how many chats run a turn, and the step the newest of them is on (or finished last),
+	 * when this tab has followed its turn. For the workspace row in the left sidebar.
+	 */
+	get agents(): { running: number; activity: string | null } {
+		const running = this.chats.filter((chat) => chat.status === "running").sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+		for (const chat of running) {
+			const step = this.registry.peek(chat.id)?.live?.activity.findLast((entry) => !entry.parent);
+			if (step) return { running: running.length, activity: activityText(step) };
+		}
+		return { running: running.length, activity: null };
 	}
 
 	load(): Promise<boolean> {
@@ -979,6 +1120,8 @@ export class ChatRegistry {
 	#chats = new Map<string, ChatController>();
 	#tabs = new Map<string, ChatTabs>();
 	#off: (() => void) | null = null;
+	/** The person's own channel: their agent account's plan limits. */
+	#offUser: (() => void) | null = null;
 	/** The subscription has been confirmed once; later confirmations are reconnects. */
 	#joined = false;
 	#disposed = false;
@@ -1011,6 +1154,11 @@ export class ChatRegistry {
 		return chat;
 	}
 
+	/** The controller of one chat if something made it already; never makes one. */
+	peek(chatId: string): ChatController | undefined {
+		return this.#chats.get(chatId);
+	}
+
 	/** A chat was closed: nothing shows it any more. */
 	forget(chatId: string): void {
 		this.#chats.get(chatId)?.dispose();
@@ -1020,6 +1168,13 @@ export class ChatRegistry {
 	#listen(): void {
 		const workspaceId = this.#host.workspaceId();
 		if (this.#off || this.#disposed || !workspaceId) return;
+		const userId = this.#host.user().id;
+		if (userId)
+			this.#offUser = hub.subscribe(`user:${userId}`, (event) => {
+				if (event.name !== "agent.limits") return;
+				const payload = event.payload as ChatLimitsEvent;
+				this.#chats.get(payload.chatId)?.limitsChanged(payload);
+			});
 		this.#off = hub.subscribe(
 			`ws:${workspaceId}`,
 			(event) => {
@@ -1044,6 +1199,8 @@ export class ChatRegistry {
 		this.#disposed = true;
 		this.#off?.();
 		this.#off = null;
+		this.#offUser?.();
+		this.#offUser = null;
 		for (const chat of this.#chats.values()) chat.dispose();
 		for (const tabs of this.#tabs.values()) tabs.dispose();
 		this.#chats.clear();

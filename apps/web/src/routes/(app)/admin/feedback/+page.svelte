@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { Button, EmptyState, Pill, Segmented, SettingsHeading, Skeleton } from "@yard/shared/ui";
+	import { feedbackRunnerLine } from "@yard/shared";
 	import { admin } from "#lib/admin/admin.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -30,12 +31,16 @@
 			<article class="flex flex-col gap-[6px] rounded-[10px] border border-line bg-surface-2 px-[14px] py-[12px]" data-feedback={f.status} data-feedback-archived={f.archivedAt ? "" : undefined}>
 				<div class="flex flex-wrap items-center gap-[8px]">
 					<Pill tone={TONE[f.status]}>{f.status}</Pill>
+					{#if f.context?.area === "environment"}<Pill tone="amber">environment</Pill>{/if}
 					<span class="text-[11.5px] text-fg-5">{KIND[f.kind] ?? f.kind} · {f.author ? `${f.author.name} <${f.author.email}>` : "someone who left"} · {relativeTime(f.createdAt)}{f.context?.path ? ` · from ${f.context.path}` : ""}{f.archivedAt ? ` · archived ${relativeTime(f.archivedAt)}` : ""}</span>
 				</div>
 				<span class="text-[14px] font-medium text-fg">{f.title}</span>
 				{#if f.body}<p class="m-0 whitespace-pre-wrap text-[13px] leading-[1.55] text-fg-3">{f.body}</p>{/if}
 				{#if f.context?.appVersion || f.context?.viewport}
 					<span class="font-mono text-[11px] text-fg-5">{f.context?.appVersion ? `app ${f.context.appVersion}` : ""}{f.context?.viewport ? ` · ${f.context.viewport.w}×${f.context.viewport.h}` : ""}</span>
+				{/if}
+				{#if f.context?.runner}
+					<span class="font-mono text-[11px] text-fg-5" data-feedback-runner>{feedbackRunnerLine(f.context.runner)}</span>
 				{/if}
 				<div class="flex flex-wrap gap-[6px]">
 					{#each ["new", "seen", "done"] as const as status (status)}

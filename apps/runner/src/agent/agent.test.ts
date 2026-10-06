@@ -10,6 +10,9 @@ import { type ApiChannel, RpcError, type StreamContext } from "../rpc.ts";
 import { DEFAULT_LOAD_POLICY } from "@yard/shared/protocol";
 import { LoadMonitor, type LoadSample } from "../load.ts";
 import { usageLimitOf } from "./adapter.ts";
+import { ADAPTERS } from "./adapters/index.ts";
+import { listTurnProcesses } from "./background.ts";
+import type { Runner } from "../runner.ts";
 import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
 import { until } from "../testing/stack.ts";
 
@@ -99,6 +102,48 @@ describe("agent turns", () => {
 		expect(s.chunks.filter((e) => e.type === "subagent").at(-1)).toMatchObject({ id, status: "stopped" });
 		expect(s.chunks.at(-1)).toEqual({ type: "done", code: 0 });
 		expect(text(s.chunks)).toContain("Carried on.");
+	});
+
+	test("a message sent into a running turn is answered within it, and stdin stays open until it is", async () => {
+		const s = turn({ prompt: "@@say Working.\n@@sleep 600\n@@say Finished." });
+		await until(() => s.chunks.some((e) => e.type === "text.delta"), 10_000, "first output");
+		s.send({ type: "user_message", id: "q1", text: "<message>\nAlso check the README.\n</message>" });
+		await until(() => s.ended !== null, 10_000, "turn end");
+		expect(s.chunks).toContainEqual({ type: "steered", id: "q1", ok: true });
+		expect(text(s.chunks)).toBe("Working.\nFinished.\nSteered: Also check the README.");
+		expect(s.chunks.filter((e) => e.type === "done")).toEqual([{ type: "done", code: 0 }]);
+	});
+
+	test("a message is refused once input closed, while the turn waits in the queue, and by a CLI that takes none", async () => {
+		const long = turn({ prompt: "@@sleep 1500" });
+		await until(() => long.chunks.some((e) => e.type === "started"), 5000);
+		const waiting = turn({ prompt: "@@say hi" });
+		await until(() => waiting.chunks.some((e) => e.type === "queued"), 5000);
+		waiting.send({ type: "user_message", id: "w1", text: "too early" });
+		expect(waiting.chunks).toContainEqual({ type: "steered", id: "w1", ok: false });
+		await until(() => waiting.ended !== null, 10_000, "queued turn ran");
+		expect(text(waiting.chunks)).toBe("hi");
+
+		// The fake agent waits a moment after its result before the runner closes stdin and it exits.
+		const ending = turn({ prompt: "@@say Done here." });
+		await until(() => ending.chunks.some((e) => e.type === "usage"), 10_000, "result");
+		await Bun.sleep(50);
+		ending.send({ type: "user_message", id: "late", text: "too late" });
+		await until(() => ending.ended !== null, 10_000, "turn end");
+		expect(ending.chunks.filter((e) => e.type === "steered")).toEqual(ending.chunks.some((e) => e.type === "steered") ? [{ type: "steered", id: "late", ok: false }] : []);
+		expect(text(ending.chunks)).toBe("Done here.");
+
+		const fake = ADAPTERS.fake;
+		ADAPTERS.fake = { ...fake, userMessage: undefined };
+		try {
+			const plain = turn({ prompt: "@@say Working.\n@@sleep 600" });
+			await until(() => plain.chunks.some((e) => e.type === "text.delta"), 10_000, "first output");
+			plain.send({ type: "user_message", id: "p1", text: "ignored" });
+			expect(plain.chunks).toContainEqual({ type: "steered", id: "p1", ok: false });
+			await until(() => plain.ended !== null, 10_000, "turn end");
+		} finally {
+			ADAPTERS.fake = fake;
+		}
 	});
 
 	test("a failing turn reports the error; an account problem is flagged as such", async () => {
@@ -267,6 +312,88 @@ describe("agent turns", () => {
 			t.runner.api = before;
 		}
 	}, 30_000);
+});
+
+describe("background work", () => {
+	const reports: { turnId: string; processes: { id: string; command: string; state: string; stoppedBy?: string }[] }[] = [];
+	let before: ApiChannel;
+	beforeAll(() => {
+		before = t.runner.api;
+		t.runner.api = { call: before.call, emit: (name, payload) => void (name === "agent.background" && reports.push(payload as (typeof reports)[number])) };
+	});
+	afterAll(() => {
+		t.runner.api = before;
+	});
+	const box = () => t.runner.boxes.spec((t.runner as unknown as { account(id: string): Parameters<Runner["boxes"]["spec"]>[0] }).account(WS), null);
+	/** Whether the `sleep <seconds>` a turn started in the background (or its `sh -c`) runs on the machine. */
+	const running = (seconds: string) => Bun.spawnSync(["ps", "-eo", "args="], { stdout: "pipe" }).stdout.toString().split("\n").some((line) => [`sleep ${seconds}`, `sh -c sleep ${seconds}`].includes(line.trim()));
+	const ended = async (s: ReturnType<typeof turn>) => {
+		await until(() => s.ended !== null, 15_000, "turn end");
+		return s.chunks.at(-1) as Extract<AgentEvent, { type: "done" }>;
+	};
+
+	test("a process the turn leaves running is on `done`, and the watcher reports it once it exited", async () => {
+		const turnId = "tbg_exits";
+		const startedAt = Date.now();
+		const done = await ended(turn({ turnId, prompt: "@@bg sleep 2.1\n@@say It runs in the background." }));
+		expect(done).toMatchObject({ type: "done", code: 0 });
+		expect(done.background).toHaveLength(1);
+		const [left] = done.background!;
+		expect(left).toMatchObject({ state: "running" });
+		expect(left!.id).toBe(`${turnId}:${left!.pid}`);
+		expect(left!.command).toContain("sleep 2.1");
+		expect(Date.parse(left!.startedAt)).toBeGreaterThanOrEqual(startedAt - 2_000);
+		expect(Date.parse(left!.startedAt)).toBeLessThanOrEqual(Date.now());
+		await until(() => reports.some((r) => r.turnId === turnId && r.processes.every((p) => p.state === "exited")), 15_000, "the exit reported");
+		expect(reports.filter((r) => r.turnId === turnId).at(-1)!.processes).toEqual([expect.objectContaining({ id: left!.id, state: "exited", endedAt: expect.any(String) })]);
+		expect(running("2.1")).toBe(false);
+	}, 30_000);
+
+	test("a cancelled turn leaves none of its processes running", async () => {
+		const s = turn({ prompt: "@@bg sleep 31.5\n@@sleep 20000" });
+		await until(() => running("31.5"), 10_000, "the background process");
+		s.send({ type: "cancel" });
+		const done = await ended(s);
+		expect(done).toMatchObject({ code: 130, cancelled: true });
+		expect(done.background).toBeUndefined();
+		expect(running("31.5")).toBe(false);
+	}, 30_000);
+
+	test("a new turn stops what earlier sessions left, except the work it collects; one process can be stopped by itself", async () => {
+		await ended(turn({ turnId: "tbg_kept", prompt: "@@bg sleep 41.5\n@@bg sleep 41.6" }));
+		// Another chat's work is kept by the API passing it along, as here.
+		await ended(turn({ turnId: "tbg_left", prompt: "@@bg sleep 42.5", keepBackground: ["tbg_kept"] }));
+		expect(running("41.5") && running("41.6") && running("42.5")).toBe(true);
+
+		const next = turn({ prompt: "@@say Fresh start.", keepBackground: ["tbg_kept"] });
+		const done = await ended(next);
+		expect(done.background).toBeUndefined();
+		const cleanup = next.chunks.find((e) => e.type === "cleanup") as Extract<AgentEvent, { type: "cleanup" }>;
+		expect(cleanup.stopped).toHaveLength(1);
+		expect(cleanup.stopped[0]!.command).toContain("sleep 42.5");
+		// Before the agent started.
+		expect(next.chunks.indexOf(cleanup)).toBeLessThan(next.chunks.findIndex((e) => e.type === "session"));
+		expect(running("42.5")).toBe(false);
+		expect(running("41.5") && running("41.6")).toBe(true);
+		await until(() => reports.some((r) => r.turnId === "tbg_left" && r.processes.every((p) => p.state === "stopped" && p.stoppedBy === "Yard")), 10_000, "the stop reported");
+
+		// One of the kept turn's processes, by pid: only a pid that still carries the turn's tags.
+		const target = (await listTurnProcesses(t.runner.driver, box(), "tbg_kept")).find((p) => p.args.includes("41.5"))!;
+		await expect(t.call("agent.background.stop", { workspaceId: WS, turnId: "tbg_left", pid: target.pid })).rejects.toThrow(/no longer running/);
+		expect(await t.call("agent.background.stop", { workspaceId: WS, turnId: "tbg_kept", pid: target.pid, by: "Alex Kim" })).toMatchObject({ stopped: expect.any(Number) });
+		expect(running("41.5")).toBe(false);
+		expect(running("41.6")).toBe(true);
+
+		// Nothing kept: the rest goes too.
+		const last = turn({ prompt: "@@say Again." });
+		await ended(last);
+		expect((last.chunks.find((e) => e.type === "cleanup") as Extract<AgentEvent, { type: "cleanup" }>).stopped.map((p) => p.command)).toEqual([expect.stringContaining("sleep 41.6")]);
+		expect(running("41.6")).toBe(false);
+		await until(() => !t.runner.background.turnsIn(box()).length, 10_000, "nothing watched");
+		const final = reports.filter((r) => r.turnId === "tbg_kept").at(-1)!.processes;
+		expect(final.find((p) => p.command.includes("41.5"))).toMatchObject({ state: "stopped", stoppedBy: "Alex Kim" });
+		expect(final.find((p) => p.command.includes("41.6"))).toMatchObject({ state: "stopped", stoppedBy: "Yard" });
+	}, 60_000);
 });
 
 describe("load gate", () => {

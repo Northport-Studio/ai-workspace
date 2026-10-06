@@ -4,8 +4,9 @@
 	 * and, folded away under them, the projects that were closed (each can be reopened, or deleted for good).
 	 * ⌘/Ctrl- and Shift-click select several projects; with Done ones among them, a bar queues them for merge.
 	 */
+	import { untrack } from "svelte";
 	import { Menu, MenuDivider, MenuItem, ResizeHandle, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
-	import { containerProgress, statusCriteria, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { backgroundCaption, containerProgress, statusCriteria, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
@@ -33,6 +34,13 @@
 	const projects = $derived(session.containerState);
 	const closed = $derived(projects?.closed ?? []);
 	const canEdit = $derived(session.canEdit);
+	/** The workspace's chats, read here too: their agents show on the workspace row while a project is open. */
+	const workspaceChats = $derived(session.chats.tabs(null));
+	$effect(() => {
+		const tabs = workspaceChats;
+		if (!tabs.loaded) untrack(() => void tabs.load());
+	});
+	const workspaceAgents = $derived(workspaceChats.agents);
 
 	/** The project whose row menu is open, and the button it hangs from. */
 	let menu = $state.raw<{ container: ContainerDto; anchor: HTMLElement } | null>(null);
@@ -105,7 +113,7 @@
 	/** "+ New project": the Create spec dialog, with the blocks selected on the canvas on screen (if any) as context. */
 	function newProject() {
 		const blocks = session.contextBlocks;
-		session.createSpec(blocks, false, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
+		session.createSpec(blocks, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
 	}
 
 	// ── Several at once, and the merge queue ────────────────────────────
@@ -186,7 +194,7 @@
 		<SidebarToggle side="left" label="Hide sidebar" open onclick={onhide} />
 		<span class="truncate font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">WORKSPACE</span>
 	</div>
-	<div class="flex flex-none flex-col" data-workspace-row><SidebarWorkspaceRow name={workspace.name} blockCount={session.blockCount} active={session.view === "canvas"} onselect={onworkspace} /></div>
+	<div class="flex flex-none flex-col" data-workspace-row><SidebarWorkspaceRow name={workspace.name} blockCount={session.blockCount} active={session.view === "canvas"} running={workspaceAgents.running} activity={workspaceAgents.activity} onselect={onworkspace} /></div>
 
 	<!-- The sections: every header stays on screen, the open ones share the height and scroll their own rows. -->
 	<div class="flex min-h-0 flex-1 flex-col">
@@ -222,13 +230,13 @@
 								{progress}
 								phase={progress?.phase}
 								blocked={progress?.blocked}
-								caption={caption ?? progress?.current ?? undefined}
+								caption={backgroundCaption(container) ?? caption ?? progress?.current ?? undefined}
 								{busy}
 								selected={selection.has(container.id)}
 								queue={queueCaption(container)}
 								dropId={container.id}
 								onselect={(event) => rowClick(container, event)}
-								onstop={canEdit && container.status === "ready" && container.agentState === "running" ? () => void stop(container) : undefined}
+								onstop={canEdit && container.status === "ready" && (container.agentState === "running" || container.agentState === "background") ? () => void stop(container) : undefined}
 								onstart={starts ? () => void start(container) : undefined}
 								startLabel={starts ?? undefined}
 								onclose={canEdit ? () => session.closeContainer(container.id, container.slug) : undefined}

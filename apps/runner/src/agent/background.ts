@@ -1,0 +1,263 @@
+import { join } from "node:path";
+import type { BackgroundProcess } from "@yard/shared/contract";
+import type { BoxDriver, BoxSpec } from "../box/driver.ts";
+import { runInBox } from "../box/driver.ts";
+import { log } from "../log.ts";
+
+/**
+ * Processes an agent turn left behind. Every process a turn starts inherits `YARD_TURN` and `YARD_BOX` from the
+ * CLI's environment (`TurnRunner.run`), `nohup`, `setsid` and `&` children included, so `yard-procs.sh` finds them
+ * in the box without relying on process groups. A process that clears its environment is not found.
+ */
+
+/** One line of `yard-procs.sh`: a process carrying a turn's tags. */
+export interface TaggedProcess {
+	pid: number;
+	ppid: number;
+	pgid: number;
+	turn: string;
+	box: string;
+	/** Milliseconds since the epoch. */
+	startedAt: number;
+	cwd: string;
+	args: string;
+}
+
+/** What is never a turn's own work, even when it carries the tags: the box's idle process and its init. */
+const PLUMBING = /^(sleep infinity$|\/sbin\/docker-init|docker-init|tini)/;
+
+/** `yard-procs.sh` output (see `__fixtures__/yard-procs.jsonl`). Lines that are not a process are skipped. */
+export function parseTaggedProcesses(text: string): TaggedProcess[] {
+	const out: TaggedProcess[] = [];
+	for (const line of text.split("\n")) {
+		if (!line.startsWith("{")) continue;
+		try {
+			const p = JSON.parse(line) as Partial<TaggedProcess>;
+			if (typeof p.pid !== "number" || typeof p.turn !== "string" || !p.turn || typeof p.args !== "string") continue;
+			out.push({ pid: p.pid, ppid: Number(p.ppid) || 0, pgid: Number(p.pgid) || 0, turn: p.turn, box: String(p.box ?? ""), startedAt: Number(p.startedAt) || Date.now(), cwd: String(p.cwd ?? ""), args: p.args.slice(0, 500) });
+		} catch {
+			// A line cut short: the process is looked at again on the next poll.
+		}
+	}
+	return out.filter((p) => p.pid > 1 && !PLUMBING.test(p.args));
+}
+
+/** Every process in the box that carries its tags, of any turn. Null when the helper could not run (the box is gone, or a hiccup). */
+export async function readTaggedProcesses(driver: BoxDriver, spec: BoxSpec): Promise<TaggedProcess[] | null> {
+	const res = await runInBox(driver, spec, ["sh", join(driver.toolsDir, "yard-procs.sh"), spec.id], { timeoutMs: 15_000, maxBytes: 4 * 1024 * 1024 }).catch(() => null);
+	if (!res || res.code !== 0) {
+		log.warn("box_procs_failed", { box: spec.id, code: res?.code ?? null, error: res?.stderr.slice(0, 200) ?? "" });
+		return null;
+	}
+	return parseTaggedProcesses(res.stdout);
+}
+
+/** As `readTaggedProcesses`, empty when the helper could not run. */
+export async function listTaggedProcesses(driver: BoxDriver, spec: BoxSpec): Promise<TaggedProcess[]> {
+	return (await readTaggedProcesses(driver, spec)) ?? [];
+}
+
+/** The processes of one turn (all of them, children too). */
+export async function listTurnProcesses(driver: BoxDriver, spec: BoxSpec, turnId: string): Promise<TaggedProcess[]> {
+	return (await listTaggedProcesses(driver, spec)).filter((p) => p.turn === turnId);
+}
+
+/**
+ * The processes of a turn worth naming: those whose parent is not another process of the same turn. A test runner
+ * and its workers read as the one command that was started; children whose parent went away become their own.
+ */
+export function roots(processes: TaggedProcess[]): TaggedProcess[] {
+	const pids = new Set(processes.map((p) => `${p.turn}:${p.pid}`));
+	return processes.filter((p) => !pids.has(`${p.turn}:${p.ppid}`));
+}
+
+/** A tagged process as the API and the chat see it. */
+export const toBackground = (p: TaggedProcess): BackgroundProcess => ({ id: `${p.turn}:${p.pid}`, pid: p.pid, command: p.args, startedAt: new Date(p.startedAt).toISOString(), state: "running" });
+
+/** These processes and every tagged process below them. */
+function withDescendants(all: TaggedProcess[], pids: number[]): TaggedProcess[] {
+	const chosen = new Set(pids);
+	for (let grew = true; grew; ) {
+		grew = false;
+		for (const p of all) {
+			if (chosen.has(p.pid) || !chosen.has(p.ppid)) continue;
+			chosen.add(p.pid);
+			grew = true;
+		}
+	}
+	return all.filter((p) => chosen.has(p.pid));
+}
+
+/**
+ * What to signal: a process group when its leader is one of the processes being stopped (the group is the work's
+ * own), otherwise the pid alone, since the group is shared with plumbing (the CLI's, `docker exec`'s, or on the
+ * `process` driver the runner's own).
+ */
+export function signalTargets(targets: TaggedProcess[]): string[] {
+	const pids = new Set(targets.map((p) => p.pid));
+	const out = new Set<string>();
+	for (const p of targets) out.add(p.pgid > 1 && pids.has(p.pgid) ? `-${p.pgid}` : String(p.pid));
+	return [...out];
+}
+
+const signal = (driver: BoxDriver, spec: BoxSpec, sig: "TERM" | "KILL", targets: string[]) =>
+	targets.length ? runInBox(driver, spec, ["sh", "-c", `for t; do kill -${sig} "$t" 2>/dev/null; done; exit 0`, "sh", ...targets], { timeoutMs: 15_000 }) : Promise.resolve(null);
+
+/**
+ * Stops processes of the box (and the tagged processes below them): SIGTERM to each one's group, or to the pid when
+ * the group is not theirs alone, then SIGKILL to whatever is still alive after `graceMs`. Only processes that carry
+ * this box's tags are touched. Returns the processes that were asked to stop.
+ */
+export async function stopProcesses(driver: BoxDriver, spec: BoxSpec, pids: number[], graceMs = 5_000): Promise<TaggedProcess[]> {
+	if (!pids.length) return [];
+	const all = await listTaggedProcesses(driver, spec);
+	const targets = withDescendants(all, pids.filter((pid) => all.some((p) => p.pid === pid)));
+	if (!targets.length) return [];
+	await signal(driver, spec, "TERM", signalTargets(targets));
+	const deadline = Date.now() + graceMs;
+	let alive = targets;
+	while (Date.now() < deadline) {
+		await new Promise((r) => setTimeout(r, Math.min(250, graceMs)));
+		const now = await listTaggedProcesses(driver, spec);
+		alive = targets.filter((t) => now.some((p) => p.pid === t.pid && p.turn === t.turn && p.startedAt === t.startedAt));
+		if (!alive.length) break;
+	}
+	if (alive.length) await signal(driver, spec, "KILL", alive.map((p) => String(p.pid)));
+	return targets;
+}
+
+/** How often the processes of finished turns are looked at. */
+const POLL_MS = 2_000;
+
+interface Watched {
+	spec: BoxSpec;
+	/** By turn: what was reported last, by process id. */
+	turns: Map<string, Map<string, BackgroundProcess>>;
+	timer: ReturnType<typeof setInterval> | null;
+	release: () => void;
+	polling: boolean;
+}
+
+export interface BackgroundReport {
+	workspaceId: string;
+	container: string | null;
+	turnId: string;
+	processes: BackgroundProcess[];
+}
+
+/**
+ * Follows the processes finished turns left running, per box (`workspaceId:container`), every `POLL_MS` while any
+ * runs. Each change is reported for its turn, with every process the turn left (ended ones included); a turn whose
+ * processes have all ended is reported once more and then forgotten. The box is held while it is watched, so the
+ * idle sweeper does not stop it under the work.
+ */
+export class BackgroundWatcher {
+	private readonly boxes = new Map<string, Watched>();
+
+	constructor(
+		private readonly driver: BoxDriver,
+		private readonly hold: (boxId: string) => () => void,
+		private readonly report: (report: BackgroundReport) => void,
+		private readonly pollMs = POLL_MS,
+	) {}
+
+	private key(spec: BoxSpec): string {
+		return `${spec.workspaceId}:${spec.container ?? ""}`;
+	}
+
+	/** The turns watched in this box. */
+	turnsIn(spec: BoxSpec): string[] {
+		return [...(this.boxes.get(this.key(spec))?.turns.keys() ?? [])];
+	}
+
+	/**
+	 * Starts (or goes on) watching these turns in the box. `initial`: what the turn's `done` reported, so the first
+	 * poll only reports a change. `announce`: each turn is reported after the first poll whatever it finds, an empty
+	 * list included (after a restart, its work may have ended while the runner was away).
+	 */
+	watch(spec: BoxSpec, turnIds: string[], initial: BackgroundProcess[] = [], announce = false): void {
+		const key = this.key(spec);
+		let box = this.boxes.get(key);
+		if (!box) {
+			box = { spec, turns: new Map(), timer: null, release: this.hold(spec.id), polling: false };
+			this.boxes.set(key, box);
+			box.timer = setInterval(() => void this.poll(key), this.pollMs);
+			box.timer.unref?.();
+		}
+		for (const turnId of turnIds) {
+			const known = box.turns.get(turnId) ?? new Map<string, BackgroundProcess>();
+			for (const p of initial) if (p.id.startsWith(`${turnId}:`)) known.set(p.id, p);
+			box.turns.set(turnId, known);
+		}
+		void this.poll(key, announce ? new Set(turnIds) : undefined);
+	}
+
+	/** Marks processes as stopped (by whom), so they are not reported as having exited on their own. */
+	stopped(spec: BoxSpec, ids: string[], by?: string): void {
+		const box = this.boxes.get(this.key(spec));
+		if (!box) return;
+		const at = new Date().toISOString();
+		for (const known of box.turns.values()) {
+			for (const id of ids) {
+				const p = known.get(id);
+				if (p && p.state === "running") known.set(id, { ...p, state: "stopped", endedAt: at, ...(by ? { stoppedBy: by } : {}) });
+			}
+		}
+	}
+
+	/** Stops watching a box (it is going away). */
+	forget(spec: BoxSpec): void {
+		const key = this.key(spec);
+		const box = this.boxes.get(key);
+		if (!box) return;
+		if (box.timer) clearInterval(box.timer);
+		box.release();
+		this.boxes.delete(key);
+	}
+
+	stopAll(): void {
+		for (const box of [...this.boxes.values()]) this.forget(box.spec);
+	}
+
+	/** `announce`: turns reported even when nothing changed (they were just asked for). */
+	private async poll(key: string, announce = new Set<string>()): Promise<void> {
+		const box = this.boxes.get(key);
+		if (!box || box.polling) {
+			// A poll is under way: the turns just asked for are announced by the next one.
+			if (box && announce.size) setTimeout(() => void this.poll(key, announce), 100).unref?.();
+			return;
+		}
+		box.polling = true;
+		try {
+			// A box that is not running has nothing running in it; one whose listing failed for a moment is looked at again.
+			const all = (await readTaggedProcesses(this.driver, box.spec)) ?? ((await this.driver.running(box.spec.id)) ? null : []);
+			if (!all) return;
+			const now = new Date().toISOString();
+			for (const [turnId, known] of box.turns) {
+				const alive = roots(all.filter((p) => p.turn === turnId)).map(toBackground);
+				let changed = announce.has(turnId);
+				for (const p of alive) {
+					if (known.has(p.id)) continue;
+					// A child whose parent went away is named on its own from now on.
+					known.set(p.id, p);
+					changed = true;
+				}
+				// A tagged process that is not a root any more (or not there) is over only once none of its id is alive.
+				const live = new Set(all.filter((p) => p.turn === turnId).map((p) => `${p.turn}:${p.pid}`));
+				for (const [id, p] of known) {
+					if (p.state !== "running" || live.has(id) || p.id.includes(":task:")) continue;
+					known.set(id, { ...p, state: "exited", endedAt: now });
+					changed = true;
+				}
+				const over = ![...known.values()].some((p) => p.state === "running");
+				if (changed || over) this.report({ workspaceId: box.spec.workspaceId, container: box.spec.container, turnId, processes: [...known.values()] });
+				if (over) box.turns.delete(turnId);
+			}
+			if (!box.turns.size) this.forget(box.spec);
+		} catch (err) {
+			log.warn("background_poll_failed", { box: box.spec.id, error: String(err) });
+		} finally {
+			box.polling = false;
+		}
+	}
+}

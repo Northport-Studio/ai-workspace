@@ -89,6 +89,27 @@ image, and sign in under Account → Agents.
   new route must be added there.
 - `e2e/` drives a browser through whole journeys (below).
 
+### Memory a check needs
+
+Measured on 2026-10-06 inside a Yard box (Linux, 36 cores), sampling the
+box's cgroup every 100 ms while the command ran
+(`.yard/sources/memory-peak/measure.sh` in the project that measured it): the
+highest `memory.current` and anonymous memory (`memory.stat` `anon`) above
+what the box used before it started. The box had a 4 GB limit, so page cache
+was squeezed at the top; anonymous memory is what the kernel cannot reclaim,
+and what ends a process when it does not fit.
+
+| Command | Anonymous memory, rise | Box total, highest | Notes |
+| --- | --- | --- | --- |
+| `bun run typecheck` | 3.1 GB | 3.3 GB anon, 3.96 GB with cache | every package's type check at once |
+| `bun run check` | 3.3 GB | 3.5 GB anon, 4.0 GB with cache (at the limit) | no process was killed; the box ran at its limit |
+
+With the agent program beside it (about 0.4 GB), a repository-wide check of
+this repository needs about **3.5 GB**, so the smallest memory limit
+Settings → Resources offers is 4 GB, and 8 GB leaves the page cache room.
+Below 4 GB the limit field says so. In a box with less, run the packages one
+at a time (`bun --filter @yard/api test`), or use `yard run --memory`.
+
 ## Browser tests (e2e)
 
 Each `e2e/*.test.ts` file boots the whole product in the test process (API on

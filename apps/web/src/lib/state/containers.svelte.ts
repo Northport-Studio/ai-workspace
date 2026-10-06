@@ -5,8 +5,9 @@ import { errorText } from "./nav.ts";
 
 export { doneBar, prStage, type DoneAction, type DoneBar } from "#lib/container/done-bar.ts";
 export { workingCaption } from "#lib/container/working-steps.ts";
-export { activityLine, agentLine, containerProgress, openCriteria, statusCriteria, type ContainerProgress } from "#lib/container/progress.ts";
+export { activityLine, agentLine, backgroundCaption, containerProgress, openCriteria, statusCriteria, type ContainerProgress } from "#lib/container/progress.ts";
 import { agentLine, statusCriteria } from "#lib/container/progress.ts";
+import { placeIn, type MergeQueueDto } from "#lib/container/merge-queue.ts";
 
 export type ContainerDto = components["schemas"]["Container"];
 export type ContainerRepoDto = components["schemas"]["ContainerRepo"];
@@ -59,8 +60,10 @@ export class ContainersState {
 
 	#disposed = false;
 	#timers = new Map<string, ReturnType<typeof setTimeout>>();
-	/** Bumped per container on every event, so a slow read cannot overwrite newer state. */
+	/** Bumped per container on every event and every write of this tab, so a slow read cannot overwrite newer state. */
 	#stamps = new Map<string, number>();
+	/** Bumped per container when this tab's own action wrote it: a read sent before that is thrown away. */
+	#writes = new Map<string, number>();
 	#logTimer: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(readonly workspaceId: string) {}
@@ -160,11 +163,19 @@ export class ContainersState {
 	/** Reads one container again, with fresh branch numbers and pull-request state. */
 	async refresh(id: string): Promise<void> {
 		const stamp = this.#stamps.get(id) ?? 0;
+		const write = this.#writes.get(id) ?? 0;
 		try {
 			const container = await unwrap(api.GET("/v1/containers/{id}", { params: { path: { id } } }));
 			if (this.#disposed) return;
-			// Something happened while this was in flight: what came back may already be old.
-			if ((this.#stamps.get(id) ?? 0) !== stamp) return this.#soon(id);
+			// An action of this tab wrote it while this was in flight: what came back is older than what it shows.
+			if ((this.#writes.get(id) ?? 0) !== write) return this.#soon(id);
+			if ((this.#stamps.get(id) ?? 0) !== stamp) {
+				// Events came in meanwhile. What they said stays, the rest is taken, and it is read once more. Throwing it
+				// all away instead would starve the row while events keep coming (a merge queue moving it along).
+				const current = this.byId(id);
+				if (current) this.#put({ ...container, status: current.status, agentState: current.agentState, error: current.error, activity: current.activity });
+				return this.#soon(id);
+			}
 			this.#put(container);
 		} catch (err) {
 			if (!this.#disposed && err instanceof ApiRequestError && err.status === 404) this.#drop(id);
@@ -239,11 +250,28 @@ export class ContainersState {
 		this.#stamps.set(id, (this.#stamps.get(id) ?? 0) + 1);
 	}
 
+	/** This tab's own action wrote the container. */
+	#wrote(id: string): void {
+		this.#touch(id);
+		this.#writes.set(id, (this.#writes.get(id) ?? 0) + 1);
+	}
+
+	/** Shows the places an action's answer gives these projects in the merge queue, then reads them again for the rest. */
+	#placeAll(ids: string[], queue: MergeQueueDto): void {
+		for (const id of ids) {
+			const place = placeIn(queue, id);
+			if (!place) continue;
+			this.#wrote(id);
+			this.#patch(id, { mergeQueue: place });
+			this.#soon(id);
+		}
+	}
+
 	/** An event on the workspace channel. */
 	handle(name: string, payload: unknown): void {
 		if (this.#disposed) return;
 		if (name === "container.status") {
-			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; activity?: ContainerDto["activity"]; tick?: boolean; deleted?: boolean; closed?: boolean };
+			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; errorAuth?: boolean; activity?: ContainerDto["activity"]; background?: ContainerDto["background"]; tick?: boolean; deleted?: boolean; closed?: boolean };
 			if (event.tick) {
 				// Only the live line moved: nothing is read again.
 				this.#patch(event.containerId, { activity: event.activity ?? null });
@@ -264,7 +292,7 @@ export class ContainersState {
 				return;
 			}
 			// What the event says shows at once; the numbers behind it follow.
-			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, ...(event.activity !== undefined ? { activity: event.activity } : {}) })) this.#soon(event.containerId);
+			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, errorAuth: event.errorAuth ?? false, ...(event.activity !== undefined ? { activity: event.activity } : {}), ...(event.background !== undefined ? { background: event.background } : {}) })) this.#soon(event.containerId);
 			else void this.load();
 			this.#logsSoon();
 		} else if (name === "container.plan") {
@@ -306,7 +334,7 @@ export class ContainersState {
 
 	#act(action: string, id: string, call: () => Promise<ContainerDto>): Promise<boolean> {
 		return this.#run(`${action}:${id}`, call, (container) => {
-			this.#touch(id);
+			this.#wrote(id);
 			this.#put(container);
 		});
 	}
@@ -387,7 +415,7 @@ export class ContainersState {
 
 	/**
 	 * Queues Done projects for merge, in this order, at the end of the workspace's queue. Resolves to the projects the
-	 * API skipped (with why), or null with `error` set. The rows show their place once the API announces it.
+	 * API skipped (with why), or null with `error` set. The rows show their place at once, from the API's answer.
 	 */
 	async enqueueMerge(ids: string[], options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }): Promise<{ containerId: string; reason: string }[] | null> {
 		let skipped: { containerId: string; reason: string }[] | null = null;
@@ -396,7 +424,7 @@ export class ContainersState {
 			() => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue", { params: { path: { ws: this.workspaceId } }, body: { containerIds: ids, ...options } })),
 			(result) => {
 				skipped = result.skipped;
-				for (const id of ids) this.#soon(id);
+				this.#placeAll(ids, result.queue);
 			},
 		);
 		return skipped;
@@ -413,7 +441,11 @@ export class ContainersState {
 
 	/** Puts a project whose merge failed back at the end of the queue. */
 	retryMerge(id: string): Promise<boolean> {
-		return this.#run(`queue-retry:${id}`, () => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue/{containerId}/retry", { params: { path: { ws: this.workspaceId, containerId: id } } })), () => this.#soon(id));
+		return this.#run(
+			`queue-retry:${id}`,
+			() => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue/{containerId}/retry", { params: { path: { ws: this.workspaceId, containerId: id } } })),
+			(queue) => this.#placeAll([id], queue),
+		);
 	}
 
 	/**

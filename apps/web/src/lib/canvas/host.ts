@@ -88,12 +88,13 @@ export interface CanvasHost {
 	repoFile?(repo: string, path: string, line?: number): { href: string; worktree: boolean };
 	/** Uploads a file into the workspace and resolves to its path there. */
 	upload(file: File, onProgress?: (fraction: number) => void): Promise<{ path: string; size: number }>;
-	toast(text: string, tone?: "default" | "error"): void;
+	/** `action` puts a button on the toast, e.g. "Undo". */
+	toast(text: string, tone?: "default" | "error", action?: { label: string; run: () => void }): void;
 	/**
-	 * "Create spec →" was pressed with these blocks selected or, with `whole`, with nothing selected: then they are every block of the canvas that can be context.
-	 * `flow` is `direct` for "Work →": a project that skips the spec.
+	 * "Create spec →" was pressed with these blocks selected; with nothing selected `blocks` is empty, and the new project
+	 * gets only the pinned blocks. `flow` is `direct` for "Work →": a project that skips the spec.
 	 */
-	createSpec(blocks: Block[], whole?: boolean, flow?: "spec" | "direct"): void;
+	createSpec(blocks: Block[], flow?: "spec" | "direct"): void;
 	/** A project was opened ("Open chat" on its chat log). */
 	openContainer(containerId: string, slug: string): void;
 	/** "Ask AI" on a block: start a chat message about it. */
@@ -232,13 +233,21 @@ export interface CanvasProject {
 	title: string;
 	/** Ids of the workspace blocks linked into it. */
 	links: readonly string[];
+	/** `done` once it is closed, or every pull request of its worktrees is merged or closed (`projectState`). */
+	state: "active" | "done";
+	/** A short status for the badge's menu: "Working", "Draft", "PR #12 merged", "Closed". */
+	statusLabel: string;
+	/** Its worktrees' pull requests. */
+	prs: readonly { url: string; number: number; state: "open" | "closed" | "merged" }[];
+	/** Closed (archived, reopenable): its page is the archived one. */
+	closed: boolean;
 }
 
 /** Live facts about a project, for the lists that show one (the sidebar). */
 export interface ContainerInfo {
 	status: "creating" | "draft" | "ready" | "done";
 	/** With the status it decides the label (`containerStatusInfo`). */
-	agentState: "idle" | "running" | "awaiting_input" | "error";
+	agentState: "idle" | "running" | "awaiting_input" | "error" | "background";
 	/** A done project with criteria still open (and not accepted) reads DONE · N OPEN. */
 	criteria: { done: number; total: number; accepted: boolean };
 	direct: boolean;

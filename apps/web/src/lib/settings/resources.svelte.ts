@@ -29,6 +29,10 @@ export interface BoxReading {
 	memoryText: string;
 	network: string;
 	processes: number | null;
+	/** The most memory it used since it started, when measured. */
+	peak: string | null;
+	/** Memory kills in it in the last 24 hours. */
+	kills: number;
 }
 
 /** A figure for a tile. `share` is how full it is, when there is something to compare with. */
@@ -52,6 +56,8 @@ export function readBox(box: UsageBox, name: string, capacity: { cpus: number | 
 		memoryText: box.memLimitBytes ? `${bytes(box.memBytes)} of ${bytes(box.memLimitBytes)}` : bytes(box.memBytes),
 		network: network(box.netRxBytes, box.netTxBytes),
 		processes: box.pids,
+		peak: box.memPeakBytes ? bytes(box.memPeakBytes) : null,
+		kills: box.oomKills24h ?? 0,
 	};
 }
 
@@ -73,6 +79,8 @@ export class ResourcesState {
 	/** The limits as edited: cores, and memory in GB. Null is no limit. */
 	cpus = $state<number | null>(null);
 	memoryGb = $state<number | null>(null);
+	/** How far a check run (`yard run --memory`) may raise the memory limit, in GB. Null is off. */
+	checkGb = $state<number | null>(null);
 	savingLimits = $state(false);
 	limitsError = $state<string | null>(null);
 
@@ -87,6 +95,7 @@ export class ResourcesState {
 		const limits = session.workspace?.limits;
 		this.cpus = limits?.cpus ?? null;
 		this.memoryGb = mbToGb(limits?.memoryMb ?? null);
+		this.checkGb = mbToGb(limits?.checkMemoryMb ?? null);
 	}
 
 	// ── Reading ─────────────────────────────────────────────────────────
@@ -194,7 +203,19 @@ export class ResourcesState {
 		const used = sum(this.running.map((box) => box.memBytes));
 		const machine = this.capacity.memBytes;
 		if (used === null) return { value: "—", detail: "not measured", share: null };
-		return { value: bytes(used), detail: machine ? `of ${bytes(machine)}` : "all containers", share: machine ? used / machine : null };
+		// The peak of the container that went highest: what a limit has to fit.
+		const peaks = this.running.map((box) => box.memPeakBytes ?? null).filter((peak): peak is number => peak !== null);
+		const peak = peaks.length ? `peak ${bytes(Math.max(...peaks))}` : null;
+		const of = machine ? `of ${bytes(machine)}` : "all containers";
+		return { value: bytes(used), detail: peak ? `${peak} · ${of}` : of, share: machine ? used / machine : null };
+	}
+
+	/** Processes the kernel ended for memory in the last 24 hours, in all containers, and the newest one. */
+	get kills(): { count: number; last: { command: string | null; at: string; box: string } | null } {
+		const boxes = this.usage?.boxes ?? [];
+		let last: { command: string | null; at: string; box: string } | null = null;
+		for (const box of boxes) if (box.lastOomKill && (!last || box.lastOomKill.at > last.at)) last = { ...box.lastOomKill, box: this.#title(box.container) };
+		return { count: boxes.reduce((total, box) => total + (box.oomKills24h ?? 0), 0), last };
 	}
 
 	get network(): Figure {
@@ -230,20 +251,33 @@ export class ResourcesState {
 		return this.session.isOwner && this.live;
 	}
 
+	/** What check runs may borrow only means something on top of a memory limit, and is at least that limit. */
+	get checkDraftGb(): number | null {
+		return this.memoryGb === null || this.checkGb === null ? null : Math.max(this.checkGb, this.memoryGb);
+	}
+
 	get limitsDraft(): Limits {
-		return { cpus: this.cpus, memoryMb: gbToMb(this.memoryGb) };
+		return { cpus: this.cpus, memoryMb: gbToMb(this.memoryGb), checkMemoryMb: gbToMb(this.checkDraftGb) };
 	}
 
 	get limitsDirty(): boolean {
 		const saved = this.session.workspace?.limits;
 		const draft = this.limitsDraft;
-		return !!saved && (saved.cpus !== draft.cpus || saved.memoryMb !== draft.memoryMb);
+		return !!saved && (saved.cpus !== draft.cpus || saved.memoryMb !== draft.memoryMb || (saved.checkMemoryMb ?? null) !== draft.checkMemoryMb);
+	}
+
+	/** Only the check-run headroom changed: the containers keep running. */
+	get onlyCheckChanged(): boolean {
+		const saved = this.session.workspace?.limits;
+		const draft = this.limitsDraft;
+		return !!saved && saved.cpus === draft.cpus && saved.memoryMb === draft.memoryMb;
 	}
 
 	resetLimits(): void {
 		const saved = this.session.workspace?.limits;
 		this.cpus = saved?.cpus ?? null;
 		this.memoryGb = mbToGb(saved?.memoryMb ?? null);
+		this.checkGb = mbToGb(saved?.checkMemoryMb ?? null);
 		this.limitsError = null;
 	}
 
@@ -252,10 +286,12 @@ export class ResourcesState {
 		this.savingLimits = true;
 		this.limitsError = null;
 		try {
+			const quiet = this.onlyCheckChanged;
 			const saved = await this.session.update({ limits: this.limitsDraft });
 			this.cpus = saved.limits.cpus;
 			this.memoryGb = mbToGb(saved.limits.memoryMb);
-			this.session.toast(saved.limits.cpus === null && saved.limits.memoryMb === null ? "Limits removed · containers are restarting" : "Limits saved · containers are restarting");
+			this.checkGb = mbToGb(saved.limits.checkMemoryMb ?? null);
+			this.session.toast(quiet ? "Saved" : saved.limits.cpus === null && saved.limits.memoryMb === null ? "Limits removed · containers are restarting" : "Limits saved · containers are restarting");
 			void this.refresh();
 			return true;
 		} catch (err) {

@@ -22,8 +22,30 @@ export function activityLine(container: ContainerDto): string | null {
 	return (at && stepText(at)) || null;
 }
 
+/** "12 min", "1 h 05 min": how long background work has run. */
+function ranFor(startedAt: string, now: number): string {
+	const minutes = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 60_000));
+	if (minutes < 1) return "<1 min";
+	if (minutes < 60) return `${minutes} min`;
+	return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+}
+
+/**
+ * The work the agent left running in the box, in a few words: "In background: bun run e2e · 12 min", and "+1 more"
+ * for the others (the oldest is named). Null while nothing runs in the background.
+ */
+export function backgroundCaption(container: ContainerDto, now = Date.now()): string | null {
+	if (container.agentState !== "background") return null;
+	const running = (container.background ?? []).filter((p) => p.state === "running");
+	const first = running[0];
+	if (!first) return "In background";
+	const command = first.command.length > 60 ? `${first.command.slice(0, 59)}…` : first.command;
+	return `In background: ${command} · ${ranFor(first.startedAt, now)}${running.length > 1 ? ` · +${running.length - 1} more` : ""}`;
+}
+
 /** What the agent is doing, in the words the toolbar and the canvas block use. Null when it is idle. */
 export function agentLine(container: ContainerDto): string | null {
+	if (container.agentState === "background") return backgroundCaption(container);
 	if (container.agentState !== "running") return null;
 	const live = activityLine(container);
 	if (container.status === "creating") return live ?? (container.flow === "direct" ? "setting up" : "agent writing spec.md");
