@@ -4,7 +4,7 @@
 	import { page } from "$app/state";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { type CreatedRunner, fileSize, releaseLabel, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
+	import { type CreatedRunner, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "#lib/runners/load.svelte.ts";
@@ -61,10 +61,10 @@
 	let rotated = $state<RotatedRunnerToken | null>(null);
 
 	const PLATFORMS = [
-		{ value: "unix", label: "macOS / Linux" },
-		{ value: "windows", label: "Windows" },
-		{ value: "compose", label: "Compose" },
-		{ value: "installed", label: "Installed" },
+		{ value: "unix", label: "Terminal" },
+		{ value: "windows", label: "PowerShell" },
+		{ value: "installed", label: "CLI" },
+		{ value: "compose", label: "Docker Compose" },
 	];
 	/** Guess the person's own machine; they can switch. */
 	let platform = $state<Platform>(typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix");
@@ -306,36 +306,10 @@
 		{/if}
 	{/if}
 
-	{#if org.isAdmin && latest}
-		<div class="mt-[16px]" data-runner-downloads>
-		<SettingsSection title="Runner {latest.version}">
-			<p class="m-0 text-[12.5px] text-fg-4">
-				One executable per platform with everything inside; it needs only Docker on the machine. <strong class="font-medium text-fg-3">Register runner</strong> gives you a one-line installer. These are the same files, for installing by hand.
-			</p>
-			<div class="flex flex-wrap gap-[8px]">
-				{#each latest.files as file (file.name)}
-					<a
-						class="flex items-center gap-[8px] rounded-[9px] border border-line bg-surface-2 px-[12px] py-[8px] text-[12.5px] text-fg transition-colors hover:bg-hover"
-						href={file.url}
-						download={file.name}
-					>
-						<span class="font-medium">{releaseLabel(file)}</span>
-						<span class="font-mono text-[11px] text-fg-4">{fileSize(file.size)}</span>
-					</a>
-				{/each}
-			</div>
-			<p class="font-mono text-[11.5px] text-fg-4">
-				Unpack, then: ./yard runner up --api &lt;api&gt; --token &lt;token&gt; --service
-			</p>
-			<p class="text-[12.5px] text-fg-4">
-				Update an online runner with its <strong class="font-medium text-fg-3">Update</strong> button, or run <span class="font-mono text-[11.5px] text-fg-3">yard update</span> on its machine.
-				{#if runners.releases?.composeFile}
-					To host one as a container (Coolify, docker compose), use
-					<a class="text-accent-text underline-offset-2 hover:underline" href={runners.releases.composeFile} target="_blank" rel="noreferrer">runner-compose.yml</a>.
-				{/if}
-			</p>
-		</SettingsSection>
-		</div>
+	{#if runners.runners.length}
+		<p class="m-0 mt-[4px] text-[12px] text-fg-4" data-runner-update-hint>
+			Update an online runner with its <strong class="font-medium text-fg-3">Update</strong> button, or run <span class="font-mono text-[11.5px] text-fg-3">yard update</span> on its machine.
+		</p>
 	{/if}
 </div>
 
@@ -351,6 +325,7 @@
 					online={runner.online}
 					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
 					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? undefined) : undefined}
+					problem={runner.capabilities?.dataDirProblem ?? undefined}
 				>
 					{#snippet trailing()}
 						{#if manages(runner)}
@@ -389,8 +364,8 @@
 						<span class="text-[13px] font-medium leading-[20px] text-fg">{step.title}</span>
 						{#if step.id === "wait"}
 							<div class="flex items-start gap-[9px] rounded-[9px] bg-input px-[12px] py-[10px] text-[12.5px]" data-runner-wait={createdPhase}>
-								<span class="mt-[5px] h-[8px] w-[8px] flex-none rounded-full {createdPhase === 'online' ? 'bg-green' : createdPhase === 'checked' ? 'bg-amber' : 'border border-fg-4'}"></span>
-								<span class="leading-[1.5] {createdPhase === 'online' ? 'text-fg' : 'text-fg-3'}">{waitText(createdPhase, createdRunner)}</span>
+								<span class="mt-[5px] h-[8px] w-[8px] flex-none rounded-full {createdPhase === 'problem' ? 'bg-red' : createdPhase === 'online' ? 'bg-green' : createdPhase === 'checked' ? 'bg-amber' : 'border border-fg-4'}"></span>
+								<span class="leading-[1.5] {createdPhase === 'problem' ? 'text-red-text' : createdPhase === 'online' ? 'text-fg' : 'text-fg-3'}">{waitText(createdPhase, createdRunner)}</span>
 							</div>
 							{#if createdStuck}
 								<div class="flex flex-col gap-[7px] text-[12px] leading-[1.5] text-fg-4" data-runner-stuck>
@@ -404,6 +379,11 @@
 							{/if}
 						{:else}
 							{#if step.body}<span class="text-[12.5px] leading-[1.5] text-fg-3">{step.body}</span>{/if}
+							{#if step.items}
+								<ul class="m-0 flex list-disc flex-col gap-[4px] pl-[18px] text-[12.5px] leading-[1.5] text-fg-3">
+									{#each step.items as item (item)}<li>{item}</li>{/each}
+								</ul>
+							{/if}
 							{#if step.code}
 								{#if step.code.kind === "file"}
 									<code class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-[9px] border border-line bg-input p-[12px] font-mono text-[11.5px] leading-[1.55] text-fg-3" data-runner-compose>{step.code.text}</code>
@@ -494,6 +474,9 @@
 			<DialogBody>
 				<div class="flex flex-col gap-[10px]" data-runner-settings>
 					<SettingRow label="Status" description={runnerSpec(settingsRunner)} value={settingsRunner.online ? "online" : "offline"} />
+					{#if settingsRunner.capabilities?.dataDirProblem}
+						<div data-runner-settings-problem><Banner tone="red">{settingsRunner.capabilities.dataDirProblem}</Banner></div>
+					{/if}
 					{#if settingsRunner.kind === "personal"}
 						<SettingRow label="Let others edit" description="Off: everyone else can only view the workspaces on this runner, even organization admins. On: they can edit them, but never manage them. Agents and terminals they start run on your machine.">
 							<Toggle checked={settingsRunner.othersCanEdit} label="Let others edit workspaces on this runner" disabled={accessBusy} onchange={(v) => settingsRunner && setOthersCanEdit(settingsRunner, v)} />

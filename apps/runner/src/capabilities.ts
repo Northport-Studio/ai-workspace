@@ -1,6 +1,7 @@
 import { cpus, hostname, totalmem } from "node:os";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import type { RunnerConfig } from "./config.ts";
+import { dataDirProblem } from "./data-dir-mount.ts";
 
 async function capture(argv: string[], timeoutMs = 5_000): Promise<{ code: number; stdout: string }> {
 	try {
@@ -41,5 +42,6 @@ export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "
 		display: !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY),
 		driver: config.driver,
 		posixMode: config.posixMode,
+		dataDirProblem: dataDirProblem(),
 	};
 }

@@ -38,6 +38,7 @@ import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { saveRotatedToken } from "./persist.ts";
 import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
+import { dataDirProblem } from "./data-dir-mount.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
@@ -163,7 +164,7 @@ export class Runner {
 
 		this.driver =
 			config.driver === "docker"
-				? new DockerDriver(config.boxImage, exec, ensureOwner(config.dataDir).instanceId)
+				? new DockerDriver(config.boxImage, exec, ensureOwner(config.dataDir).instanceId, dataDirProblem, config.dataDir)
 				: new ProcessDriver(config.unsafeNoIsolation, {
 						asWorkspaceUser: config.mode === "direct" && config.posixMode === "host",
 						// Tests drive memory kills through a stand-in cgroup; a runner without the fake agent has none.

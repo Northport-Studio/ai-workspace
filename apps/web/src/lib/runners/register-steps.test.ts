@@ -27,6 +27,18 @@ describe("the register dialog's steps", () => {
 		expect(registerSteps("installed", created).map((s) => s.id)).toEqual(["command", "wait"]);
 	});
 
+	test("compose: the variables step says to leave RUNNER_DATA_DIR unset; a further runner's needs are one step with the docs", () => {
+		const steps = registerSteps("compose", created);
+		expect(steps.find((s) => s.id === "compose-env")!.note).toContain("Leave RUNNER_DATA_DIR unset");
+		const more = steps.find((s) => s.id === "second-runner")!;
+		expect(more.title).toBe("More than one runner on this server");
+		const text = more.items!.join("\n");
+		expect(text).toContain("Its own token");
+		expect(text).toContain("docker compose -p yard-runner-2");
+		expect(text).toContain("/var/lib/yard/runner-2");
+		expect(more.link!.href).toBe("/docs/install/runner#several-compose-runners");
+	});
+
 	test("waiting moves from nothing, to the installer's token check, to online", () => {
 		expect(waitPhase(undefined)).toBe("waiting");
 		expect(waitPhase(runner({}))).toBe("waiting");
@@ -35,6 +47,14 @@ describe("the register dialog's steps", () => {
 		expect(waitPhase(checked)).toBe("checked");
 		expect(waitText("checked", checked)).toBe("Token checked on debian-server-hel-1. Finishing setup on the machine (Docker, box image, service)…");
 		expect(waitPhase(runner({ online: true, lastSeenAt: "2026-10-05T10:00:00.000Z" }))).toBe("online");
+	});
+
+	test("a runner that comes online with a data directory Docker cannot see says so instead of 'Connected'", () => {
+		const problem = "RUNNER_DATA_DIR is /var/lib/yard-130p, but this container only shares /var/lib/yard with the host, so Docker cannot see this runner's files and no workspace can start. Remove RUNNER_DATA_DIR to use /var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2.";
+		const online = runner({ online: true, lastSeenAt: "2026-10-05T10:00:00.000Z", capabilities: { dataDirProblem: problem } as Runner["capabilities"] });
+		expect(waitPhase(online)).toBe("problem");
+		expect(waitText("problem", online)).toContain(problem);
+		expect(waitText("problem", online)).not.toContain("can host workspaces now");
 	});
 
 	test("after ten minutes checked but not online, it says how to carry on", () => {
