@@ -31330,6 +31330,7 @@ export interface components {
             git: components["schemas"]["ChatGitEvent"];
             load: components["schemas"]["ChatLoadNotice"];
             usage: components["schemas"]["ChatUsageNotice"];
+            memory: components["schemas"]["ChatMemoryNotice"];
             createdAt: string;
         };
         ChatActivity: {
@@ -31384,6 +31385,12 @@ export interface components {
         ChatUsageNotice: {
             resetsAt: string | null;
             held: boolean;
+        } | null;
+        ChatMemoryNotice: {
+            command: string | null;
+            limitBytes: number | null;
+            peakBytes: number | null;
+            count?: number;
         } | null;
         ChatQueueItem: {
             id: string;

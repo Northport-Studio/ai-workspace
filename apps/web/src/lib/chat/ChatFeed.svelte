@@ -34,13 +34,15 @@
 		canStartNow?: boolean;
 		/** Where the runner's limit is changed, for someone who may change it. */
 		limitHref?: string | null;
+		/** Where the workspace's memory limit is changed (Settings → Resources), for someone who may change it. */
+		memoryHref?: string | null;
 		/** The person may stop a running subagent, as they may stop the turn. */
 		canStopSubagents?: boolean;
 		/** At the end of the feed, after the last message: e.g. the card that connects an agent after a refused send. */
 		notice?: Snippet;
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, canStopSubagents = false }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false }: Props = $props();
 
 	const githubPill = $derived(github && githubPlace ? (url: string, text: string | null) => github.pill(url, text, githubPlace) : undefined);
 	const referencePill = $derived(github && githubPlace ? (source: string) => github.referencePill(source, githubPlace) : undefined);
@@ -255,15 +257,18 @@
 						<ChatMessage role="log" time={clockTime(message.createdAt)} text="attached: {message.attachments.map(fileName).join(', ')}" />
 					{/if}
 				{:else if message.role === "system"}
-					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined}>
+					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined} data-chat-memory={message.memory ? "" : undefined}>
 						<ChatMessage
 							role="log"
 							time={clockTime(message.createdAt)}
 							text={message.text}
-							tone={message.git ? gitTone(message.git.kind) : message.load?.state === "queued" || message.usage?.held ? "accent" : "muted"}
+							tone={message.git ? gitTone(message.git.kind) : message.memory ? "red" : message.load?.state === "queued" || message.usage?.held ? "accent" : "muted"}
 							href={message.git?.url}
 							linkLabel={message.git?.number ? `#${message.git.number}` : undefined}
 						/>
+						{#if message.memory && memoryHref}
+							<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href={memoryHref} title="How much memory each container of this workspace may use" data-chat-raise-memory>Raise memory limit</a>
+						{/if}
 						{#if message.usage?.held && chat.mine}
 							<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.resuming} title="Usage is available again: put the waiting messages back in the queue" data-chat-resume onclick={() => void chat.resumeUsage()}>{chat.resuming ? "Resuming…" : "Resume"}</button>
 						{/if}

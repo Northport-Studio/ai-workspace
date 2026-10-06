@@ -191,6 +191,8 @@ describe("prompts", () => {
 		expect(work).toContain("set `state: blocked` and put the question in `last_action`");
 		expect(work).toContain("Do not write progress into spec.md.");
 		expect(work).not.toContain("Keep a to-do list of your plan");
+		// After a memory kill: smaller pieces, not the same command again.
+		expect(work).toContain("If a command is killed for memory (a `yard:` line in its output says so), do not just rerun it: run test files in smaller batches or one at a time, avoid running the whole suite in parallel, or run it as `yard run --memory -- <command>`");
 		// A follow-up once the work is under way keeps the same file; a draft does not touch it.
 		const followUp = buildPrompt({ ...base, repos, container: { ...container, status: "done" }, mode: "chat", context: none, history: [], message: "Also add Undo." });
 		expect(followUp).toContain("add its steps to `.yard/progress.md`");

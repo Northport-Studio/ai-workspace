@@ -1,11 +1,11 @@
-import { compareVersions, newId, RequestError } from "@yard/shared";
+import { compareVersions, memoryKillText, newId, RequestError } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
-import { type AgentChoice, type AgentEvent, type AgentTodo, type Chat, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMessage, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
+import { type AgentChoice, type AgentEvent, type AgentTodo, type Chat, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
-import { agentUsage, agentUsageLimit, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, runner, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, runner, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
@@ -38,6 +38,15 @@ const MIN_REATTACH_VERSION = "0.10.0";
 const MAX_AUTO_RESUMES = 2;
 /** At most one rewrite of a turn's "queued for load" line per this long: its place changes with every turn that starts. */
 const LOAD_NOTICE_MS = 3_000;
+/** Memory kills in the same chat this close together are one line, rewritten as more come. */
+const MEMORY_MERGE_MS = 10_000;
+
+/** The chat line for memory kills: the last one's command, limit and peak, and how many there were. */
+export function memoryText(notice: ChatMemoryNotice): string {
+	const count = notice.count ?? 1;
+	return `${memoryKillText(notice)}${count > 1 ? ` ${count} processes were killed within a few seconds.` : ""}`;
+}
+
 /** How often held turns are checked for an account whose usage reset. */
 const USAGE_SWEEP_MS = 30_000;
 
@@ -411,6 +420,7 @@ export class ChatEngine {
 			error: meta.error ?? null,
 			load: meta.load ?? null,
 			usage: meta.usage ?? null,
+			memory: meta.memory ?? null,
 			cancelled: !!meta.cancelled,
 			agent: meta.agent ?? null,
 			git: meta.git ?? null,
@@ -651,10 +661,10 @@ export class ChatEngine {
 				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`), !!ctr, { prefix: place?.prefix ?? "", mirrors }),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
 			}));
-			// Git lines (a push, a merged pull request) are told to the agent too; other system lines are not.
+			// Git lines (a push, a merged pull request) and memory kills are told to the agent too; other system lines are not.
 			let earlier = (await db.select().from(chatMessage).where(and(eq(chatMessage.chatId, row.id), inArray(chatMessage.role, ["user", "agent", "system"]))).orderBy(desc(chatMessage.seq)).limit(HISTORY_MESSAGES))
 				.reverse()
-				.filter((m) => m.role !== "system" || m.meta?.git);
+				.filter((m) => m.role !== "system" || m.meta?.git || m.meta?.memory);
 			// A chat started from someone else's carries theirs as quoted text, before its own.
 			if (row.forkedFromId && earlier.length < HISTORY_MESSAGES) {
 				const quoted = await db
@@ -987,6 +997,7 @@ export class ChatEngine {
 	/** Wires the chats to what runners report. Called once at boot. */
 	install(): void {
 		this.deps.links.on("box.status", (runnerId, p) => this.onBoxStatus(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_status_failed", error: String(err) }))));
+		this.deps.links.on("box.oom", (runnerId, p) => this.onBoxOom(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_oom_failed", error: String(err) }))));
 		this.usageSweep = setInterval(() => void this.resumeDue().catch((err) => console.error(JSON.stringify({ tag: "usage_sweep_failed", error: String(err) }))), USAGE_SWEEP_MS);
 		this.usageSweep.unref?.();
 	}
@@ -1018,6 +1029,54 @@ export class ChatEngine {
 		const rows = await db.select().from(chat).where(and(this.scopeWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
 		const text = state === "paused" ? "The workspace was paused because the runner was overloaded. It will restart automatically." : "Workspace restarted.";
 		for (const row of rows) await this.post(row, { role: "system", text, meta: { load: { state } } });
+	}
+
+	/** The memory line last posted in each chat, while more kills may still merge into it. */
+	private readonly memoryLines = new Map<string, { id: string; at: number; notice: ChatMemoryNotice }>();
+	private memoryChain: Promise<void> = Promise.resolve();
+
+	/**
+	 * The kernel ended a process in a box for memory: kept (Settings → Resources counts them), and said in the chat of
+	 * the turn running in that box, or else in the box's recent chats. Workspace and project come from the database row.
+	 */
+	private async onBoxOom(runnerId: string, p: { workspaceId: string; container: string | null; at: string; command: string | null; limitBytes: number | null; peakBytes: number | null; turnId: string | null }): Promise<void> {
+		const { db } = this.deps;
+		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, p.workspaceId));
+		if (!ws || ws.runnerId !== runnerId) return;
+		let containerId: string | null = null;
+		if (p.container) {
+			const [ctr] = await db.select({ id: container.id }).from(container).where(and(eq(container.workspaceId, p.workspaceId), eq(container.slug, p.container)));
+			if (!ctr) return;
+			containerId = ctr.id;
+		}
+		const at = Number.isNaN(Date.parse(p.at)) ? new Date() : new Date(Math.min(Date.parse(p.at), Date.now()));
+		const command = p.command?.trim().slice(0, 300) || null;
+		await db.insert(boxOomKill).values({ workspaceId: p.workspaceId, containerId, command, limitBytes: p.limitBytes, peakBytes: p.peakBytes, at });
+		// The running turn's chat, when it is in this box; otherwise the chats someone wrote in, newest first.
+		const live = p.turnId ? [...this.live.values()].find((t) => t.turnId === p.turnId && t.chat.workspaceId === p.workspaceId && (t.chat.containerId ?? null) === containerId) : undefined;
+		const rows = live ? [live.chat] : await db.select().from(chat).where(and(this.scopeWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
+		const notice: ChatMemoryNotice = { command, limitBytes: p.limitBytes, peakBytes: p.peakBytes };
+		for (const row of rows) await this.noteMemory(row, notice);
+	}
+
+	/** Posts a memory line, or rewrites the chat's last one when it is a few seconds old (like `noteLoad`). One at a time. */
+	private noteMemory(row: ChatRow, notice: ChatMemoryNotice): Promise<void> {
+		const next = this.memoryChain.then(async () => {
+			const last = this.memoryLines.get(row.id);
+			const now = Date.now();
+			if (last && now - last.at < MEMORY_MERGE_MS) {
+				const merged: ChatMemoryNotice = { ...notice, command: notice.command ?? last.notice.command, count: (last.notice.count ?? 1) + 1 };
+				if (await this.update(row, last.id, { text: memoryText(merged), meta: { memory: merged } })) {
+					this.memoryLines.set(row.id, { id: last.id, at: now, notice: merged });
+					return;
+				}
+			}
+			const message = await this.post(row, { role: "system", text: memoryText(notice), meta: { memory: notice } });
+			this.memoryLines.set(row.id, { id: message.id, at: now, notice });
+			for (const [chatId, line] of this.memoryLines) if (now - line.at >= MEMORY_MERGE_MS) this.memoryLines.delete(chatId);
+		});
+		this.memoryChain = next.catch(() => {});
+		return next;
 	}
 
 	// ---- AI usage limits ---------------------------------------------------------------

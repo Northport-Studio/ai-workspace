@@ -1,8 +1,8 @@
 import type { ChatAction } from "@yard/shared/contract";
-import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatSubagent, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatSubagent, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
@@ -245,6 +245,8 @@ export interface ChatMessageMeta {
 	load?: ChatLoadNotice;
 	/** A system line saying the agent account ran out of AI usage: its turns wait until `resetsAt`, or until resumed. */
 	usage?: ChatUsageNotice;
+	/** A system line saying the kernel ended a command in the box for memory. Told to the agent in the next turn's history. */
+	memory?: ChatMemoryNotice;
 }
 
 export type TurnMode = "chat" | "spec-draft" | "implement";
@@ -372,4 +374,26 @@ export const docPending = pgTable(
 		createdAt: createdAt(),
 	},
 	(t) => [index("doc_pending_doc_idx").on(t.docId, t.createdAt)],
+);
+
+/**
+ * A process the kernel ended in a workspace's box because the box reached its memory limit (`box.oom` from the
+ * runner). Kept for a week: Settings → Resources counts the last day's.
+ */
+export const boxOomKill = pgTable(
+	"box_oom_kill",
+	{
+		id: id("oom"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		/** The project whose box it was; null: the workspace's own box. */
+		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		/** The bash command it happened in, when the box's hook recorded one. */
+		command: text("command"),
+		limitBytes: bigint("limit_bytes", { mode: "number" }),
+		peakBytes: bigint("peak_bytes", { mode: "number" }),
+		at: ts("at").notNull(),
+	},
+	(t) => [index("box_oom_kill_workspace_at_idx").on(t.workspaceId, t.at)],
 );

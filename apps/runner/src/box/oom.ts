@@ -109,6 +109,8 @@ export function parseOomEvent(line: string): string | null {
  */
 export class OomWatcher {
 	private readonly reported = new Map<string, number>();
+	/** Kill counts a turn reported itself (`seen`). */
+	private readonly claimed = new Map<string, number>();
 	private readonly checking = new Map<string, Promise<void>>();
 	private timer: ReturnType<typeof setInterval> | null = null;
 	private events: { kill(): void } | null = null;
@@ -135,11 +137,13 @@ export class OomWatcher {
 	/** A box started or went away: its cgroup (and count) is new next time. */
 	forget(boxId: string): void {
 		this.reported.delete(boxId);
+		this.claimed.delete(boxId);
 	}
 
 	/** A kill the caller has reported itself (the agent CLI's own, in its turn's error): not reported again. */
 	seen(boxId: string, oomKills: number): void {
 		this.reported.set(boxId, Math.max(this.reported.get(boxId) ?? 0, oomKills));
+		this.claimed.set(boxId, Math.max(this.claimed.get(boxId) ?? 0, oomKills));
 	}
 
 	/** Looks at one box now. Calls for the same box run one after the other. */
@@ -169,10 +173,12 @@ export class OomWatcher {
 		// Without a record only a rise in the count is news; a box seen for the first time sets where counting starts.
 		const rose = !!memory && last !== undefined && memory.oomKills > last;
 		if (!records.length && !rose) return;
-		// Read between the kill and the hook writing its record: the record, with the command, follows in a moment.
+		// Read between the kill and the hook writing its record: the record, with the command, follows in a moment. Or
+		// the kill was the agent CLI's own, and its turn says so in its error.
 		if (!records.length) {
 			await new Promise((resolve) => setTimeout(resolve, this.deps.settleMs ?? 1_000));
 			records = takeRecords(spec);
+			if (!records.length && memory && (this.claimed.get(spec.id) ?? 0) >= memory.oomKills) return;
 		}
 		// A record whose kill was already counted (reported by the turn, say) is not news either.
 		if (records.length && memory && last !== undefined && !rose) return;

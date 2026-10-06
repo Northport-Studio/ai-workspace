@@ -205,6 +205,12 @@ export type ChatLoadNotice = z.infer<typeof ChatLoadNotice>;
 export const ChatUsageNotice = z.object({ resetsAt: z.string().nullable(), held: z.boolean() }).meta({ id: "ChatUsageNotice" });
 export type ChatUsageNotice = z.infer<typeof ChatUsageNotice>;
 
+/** A system line saying the kernel ended a command in the project's box because the box reached its memory limit. `count`: kills merged into this line. */
+export const ChatMemoryNotice = z
+	.object({ command: z.string().nullable(), limitBytes: z.number().nullable(), peakBytes: z.number().nullable(), count: z.number().int().optional() })
+	.meta({ id: "ChatMemoryNotice" });
+export type ChatMemoryNotice = z.infer<typeof ChatMemoryNotice>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -236,6 +242,8 @@ export const ChatMessage = z
 		load: ChatLoadNotice.nullable(),
 		/** System lines about the agent account running out of AI usage. */
 		usage: ChatUsageNotice.nullable(),
+		/** System lines about a command killed for memory. */
+		memory: ChatMemoryNotice.nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "ChatMessage" });

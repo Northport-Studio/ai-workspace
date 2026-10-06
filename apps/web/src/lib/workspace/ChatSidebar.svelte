@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+	import { page } from "$app/state";
+	import { settingsUrl } from "#lib/settings/tabs.ts";
 	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
@@ -120,6 +122,8 @@
 					: // Only its owner finds a personal runner in their list; for anyone else the page just opens.
 						`/${session.orgSlug}/runners?settings=${workspace.runner.id}`,
 	);
+	// A command killed for memory: the limit is on Settings → Resources, which owners change.
+	const memoryHref = $derived(session.isOwner ? settingsUrl(page.url.href, "resources") : null);
 	// An agent connected from a card is the one the chat uses, unless the one picked is connected already.
 	$effect(() => {
 		const wanted = actionsState.connecting;
@@ -361,7 +365,7 @@
 	<div class="relative flex min-h-0 flex-1 flex-col">
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent}>
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} canStopSubagents={blocked === null}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}
