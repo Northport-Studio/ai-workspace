@@ -31,6 +31,11 @@
 	// The action bar belongs to a single selection, in Select mode, while nothing is being dragged.
 	const actions = $derived(selected && canvas.selection.size === 1 && canvas.mode === "select" && !canvas.drag && !canvas.resizing ? canvas.actionsFor(block) : []);
 
+	// Zoomed far out: only the title, in a block as tall as it was drawn. About 13 px on screen whatever the zoom, but
+	// never so large that a word no longer fits the block's width or three lines its height.
+	const titleOnly = $derived(canvas.titlesOnly && block.type !== "setup");
+	const titleSize = $derived(Math.round(Math.max(14, Math.min(13 / Math.max(0.05, canvas.viewport.zoom), rect.w / 7, rect.h / 3.6))));
+
 	function dblclick(event: MouseEvent) {
 		if (event.target instanceof Element && event.target.closest("[data-nodrag], button, input, a[href], [contenteditable='true']")) return;
 		canvas.activate(block.id);
@@ -47,7 +52,7 @@
 	x={rect.x}
 	y={rect.y}
 	width={rect.w}
-	height={canvas.fixedHeight(block)}
+	height={titleOnly ? rect.h : canvas.fixedHeight(block)}
 	z={zIndexOf(block.type) + (selected ? 1 : 0) + (actions.length ? ACTION_BAR_LIFT : 0)}
 	{selected}
 	badge={canvas.badgeFor(block)}
@@ -67,7 +72,11 @@
 			<CommentBadge count={canvas.comments.openByBlock.get(block.id) ?? 0} onclick={(anchor) => canvas.comments.show(block.id, anchor)} />
 		</div>
 	{/if}
-	{#if block.type === "note"}
+	{#if titleOnly}
+		<div class="flex h-full w-full items-center justify-center overflow-hidden px-[6%] text-center font-semibold leading-[1.15] text-fg" style="font-size:{titleSize}px" data-block-title-only>
+			<span class="line-clamp-3 hyphens-auto break-words" lang="en">{canvas.titleOf(block)}</span>
+		</div>
+	{:else if block.type === "note"}
 		<Note {canvas} {block} />
 	{:else if block.type === "image"}
 		<Image {canvas} {block} />

@@ -366,3 +366,73 @@ export function organizeSummary(plan: OrganizePlan, mode: OrganizeMode): string 
 	});
 	return `${blocks(plan.total)}: ${parts.join(", ")}`;
 }
+
+/** A block for `treeLayout`: its size, and the blocks its arrows lead to. */
+export interface TreeNode {
+	id: string;
+	w: number;
+	h: number;
+	children: readonly string[];
+}
+
+/** Space between the columns of a tree (depths) and between the blocks of one column. */
+export const TREE_GAP = { x: 80, y: 28 };
+
+/**
+ * Lays out the blocks reachable from `root` through their arrows as a tree growing to the right: one column per
+ * depth, each as wide as its widest block, and each block centred beside its children. A block reached twice (or by a
+ * cycle) is placed once, under the first parent that reaches it, breadth first. Subtrees take disjoint bands of
+ * height and columns do not share x, so no two blocks of the tree overlap. Returns the place of every block in the
+ * tree, root first, with the root's top-left at `origin`.
+ */
+export function treeLayout(root: string, nodes: ReadonlyMap<string, TreeNode>, origin: { x: number; y: number }, gap = TREE_GAP): { id: string; x: number; y: number }[] {
+	const top = nodes.get(root);
+	if (!top) return [];
+	// Breadth first, so a block reached by two paths sits at its shallowest depth.
+	const depth = new Map<string, number>([[root, 0]]);
+	const kids = new Map<string, string[]>();
+	const queue = [root];
+	while (queue.length) {
+		const id = queue.shift()!;
+		const own: string[] = [];
+		for (const child of nodes.get(id)?.children ?? []) {
+			if (depth.has(child) || !nodes.has(child)) continue;
+			depth.set(child, depth.get(id)! + 1);
+			own.push(child);
+			queue.push(child);
+		}
+		kids.set(id, own);
+	}
+	// Columns: x of each depth, after the widest block of the depth before.
+	const widths: number[] = [];
+	for (const [id, d] of depth) widths[d] = Math.max(widths[d] ?? 0, nodes.get(id)!.w);
+	const columnX: number[] = [origin.x];
+	for (let d = 1; d < widths.length; d++) columnX[d] = columnX[d - 1]! + widths[d - 1]! + gap.x;
+	// How tall each subtree's band is: its own block, or its children stacked, whichever is taller.
+	const band = new Map<string, number>();
+	const bandOf = (id: string): number => {
+		const known = band.get(id);
+		if (known !== undefined) return known;
+		const children = kids.get(id) ?? [];
+		const stacked = children.reduce((sum, c) => sum + bandOf(c), 0) + gap.y * Math.max(0, children.length - 1);
+		const h = Math.max(nodes.get(id)!.h, stacked);
+		band.set(id, h);
+		return h;
+	};
+	const out: { id: string; x: number; y: number }[] = [];
+	const place = (id: string, bandTop: number) => {
+		const height = bandOf(id);
+		const node = nodes.get(id)!;
+		out.push({ id, x: Math.round(columnX[depth.get(id)!]!), y: Math.round(bandTop + (height - node.h) / 2) });
+		const children = kids.get(id) ?? [];
+		const stacked = children.reduce((sum, c) => sum + bandOf(c), 0) + gap.y * Math.max(0, children.length - 1);
+		let y = bandTop + (height - stacked) / 2;
+		for (const child of children) {
+			place(child, y);
+			y += bandOf(child) + gap.y;
+		}
+	};
+	// The root keeps its own top-left: its band starts where that puts it.
+	place(root, origin.y - (bandOf(root) - top.h) / 2);
+	return out;
+}

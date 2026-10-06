@@ -71,6 +71,9 @@ The zoom control at the bottom right has **−**, the current percentage (click 
 trackpad pinch zooms around the pointer; `Shift`+scroll pans sideways. Zoom
 goes from 25% to 200%.
 
+Below 50% the blocks show only their titles, in large type, so a big canvas
+still reads as a map: zoom back in to see what each one holds.
+
 When you have panned or zoomed away and no block is on screen, a **Nothing in
 view** pill appears at the top. **Go to nearest block** (`Shift`+`2`) centres
 the block nearest to where you were, at the same zoom unless it would not fit;
@@ -81,6 +84,16 @@ Only the canvas zooms. In the signed-in app a pinch or `⌘/Ctrl`+scroll over
 the header, a sidebar, the footer or a menu does not zoom the page, so the
 frame always stays in place. The browser's own `⌘/Ctrl` `+` and `−` still
 work.
+
+## Arrows between blocks
+
+Blocks can be joined by arrows, each with an optional label: agents draw them
+to map a codebase or a design (`yard-canvas connect`), and can arrange a
+block and everything its arrows lead to as a tree growing to the right
+(`yard-canvas layout tree`), without covering other blocks. An arrow follows
+its blocks when they move and goes away when either is deleted. An arrow
+into a block inside a group is not drawn while the block is in the group.
+A code excerpt's line to its repository is drawn as before.
 
 ## The block's actions
 

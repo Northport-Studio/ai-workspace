@@ -210,6 +210,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 
 	// The workspace canvas: needs the seeded "Asset library" workspace on a live runner.
 	{ id: "workspace-canvas", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex" },
+	// Zoomed out below 50%: every block shows only its title.
+	{ id: "workspace-canvas-titles", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex", steps: [{ click: "[aria-label='Zoom out']" }, { click: "[aria-label='Zoom out']" }, { click: "[aria-label='Zoom out']" }, { click: "[aria-label='Zoom out']" }, { waitFor: "[data-canvas][data-detail='titles'] [data-block-title-only]" }] },
 	{
 		id: "workspace-canvas-selected",
 		path: "/:org/w/:workspace",

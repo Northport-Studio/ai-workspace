@@ -43,7 +43,7 @@ import {
 } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, docLines, docText, fragmentToMarkdown, fragmentToNode, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
-import { avatarColor, sourceEdgePath, type NotePreviewLine, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type ResizeGrip } from "@yard/shared/ui";
+import { avatarColor, linkEdgePath, sourceEdgePath, type NotePreviewLine, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type ResizeGrip } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
 import { API_URL } from "#lib/env.ts";
 import { CommentsState } from "#lib/comments/comments.svelte.ts";
@@ -180,6 +180,9 @@ export interface RemotePerson {
 
 /** How far outside the viewport (canvas px) blocks stay mounted. */
 const CULL_MARGIN = 400;
+
+/** Zoomed out below this, blocks show only their title, larger: their contents would be too small to read. */
+export const TITLES_BELOW_ZOOM = 0.5;
 /** Room along the edges of the view kept for the controls (screen px): the mode switch above, the toolbars below. */
 const CLEAR = { side: 24, top: 64, bottom: 84 };
 const PRESENCE_MS = 100;
@@ -1107,6 +1110,9 @@ export class CanvasState {
 		return { x: view.x + CLEAR.side / zoom, y: view.y + CLEAR.top / zoom, w, h };
 	}
 
+	/** Zoomed out far enough that blocks show only their titles (`TITLES_BELOW_ZOOM`). */
+	readonly titlesOnly = $derived(this.viewport.zoom < TITLES_BELOW_ZOOM);
+
 	/** There are blocks, but none of them is on screen (one under the controls along the edges counts as off it). */
 	readonly lost = $derived.by(() => {
 		if (this.topLevel.length === 0) return false;
@@ -1127,7 +1133,10 @@ export class CanvasState {
 			const from = this.byId.get(edge.from);
 			const to = this.byId.get(edge.to);
 			if (!from || !to) continue;
-			out.push({ id: edge.id, kind: edge.kind, d: sourceEdgePath(this.rectOf(from), this.rectOf(to)) });
+			if (edge.kind === "link") {
+				const { d, mid } = linkEdgePath(this.rectOf(from), this.rectOf(to));
+				out.push({ id: edge.id, kind: "link", d, mid, ...(edge.label ? { label: edge.label } : {}) });
+			} else out.push({ id: edge.id, kind: edge.kind, d: sourceEdgePath(this.rectOf(from), this.rectOf(to)) });
 		}
 		return out;
 	});

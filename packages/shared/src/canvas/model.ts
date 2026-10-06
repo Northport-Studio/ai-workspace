@@ -42,6 +42,12 @@ export const BlockPath = z
 /** Where a note's markdown lives: a file directly in `canvas/`. */
 export const NoteFile = z.string().regex(/^canvas\/[A-Za-z0-9][A-Za-z0-9._ -]{0,120}\.md$/);
 
+/** An arrow from one block to another, stored on the block it starts at. */
+export const Connector = z.object({ to: BlockId, label: z.string().max(80).optional() });
+export type Connector = z.infer<typeof Connector>;
+/** Arrows one block can start. */
+export const MAX_CONNECTORS = 40;
+
 const base = {
 	id: BlockId,
 	x: z.number(),
@@ -65,6 +71,11 @@ const base = {
 	 * restore. `project` is the title of the project it was done in, for that list.
 	 */
 	archived: z.object({ at: z.string(), by: z.string().optional(), project: z.string().max(200).optional() }).optional(),
+	/**
+	 * Arrows drawn from this block to others (`yard-canvas connect`), each with an optional label. Named `connectors`, not
+	 * `links`: a project frame of an old document has `links` of its own.
+	 */
+	connectors: z.array(Connector).max(MAX_CONNECTORS).optional(),
 };
 
 export const NoteBlock = z.object({

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { boxGap, islandsOf, organize, organizeSummary, type OrganizeItem, type OrganizedRect } from "./organize.ts";
+import { boxGap, islandsOf, organize, organizeSummary, TREE_GAP, treeLayout, type OrganizeItem, type OrganizedRect, type TreeNode } from "./organize.ts";
 
 const item = (id: string, type: OrganizeItem["type"], x: number, y: number, w = 200, h = 100, extra: Partial<OrganizeItem> = {}): OrganizeItem => ({ id, type, x, y, w, h, ...extra });
 
@@ -157,4 +157,57 @@ test("boxGap is the empty space between two boxes", () => {
 	expect(boxGap({ x: 0, y: 0, w: 100, h: 100 }, { x: 150, y: 0, w: 10, h: 10 })).toBe(50);
 	expect(boxGap({ x: 0, y: 0, w: 100, h: 100 }, { x: 50, y: 50, w: 100, h: 100 })).toBe(0);
 	expect(boxGap({ x: 0, y: 0, w: 100, h: 100 }, { x: 130, y: 140, w: 10, h: 10 })).toBe(50);
+});
+
+describe("treeLayout", () => {
+	const node = (id: string, children: string[] = [], w = 240, h = 120): TreeNode => ({ id, w, h, children });
+	const tree = (...list: TreeNode[]) => new Map(list.map((n) => [n.id, n]));
+	const rects = (nodes: Map<string, TreeNode>, places: { id: string; x: number; y: number }[]): OrganizedRect[] => places.map((p) => ({ id: p.id, kind: "note", x: p.x, y: p.y, w: nodes.get(p.id)!.w, h: nodes.get(p.id)!.h }));
+
+	test("grows to the right, one column per depth, parents centred on their children, nothing overlapping", () => {
+		const nodes = tree(node("root", ["a", "b", "c"]), node("a", ["a1", "a2"]), node("b", [], 320, 300), node("c", ["c1"]), node("a1"), node("a2", [], 240, 60), node("c1"), node("loose"));
+		const places = treeLayout("root", nodes, { x: 100, y: 50 });
+		const at = (id: string) => places.find((p) => p.id === id)!;
+		// The root keeps its place; what its arrows do not reach is left out.
+		expect(places[0]).toEqual({ id: "root", x: 100, y: 50 });
+		expect(places.map((p) => p.id).sort()).toEqual(["a", "a1", "a2", "b", "c", "c1", "root"]);
+		// Depth 1 starts after the root's width; depth 2 after the widest block of depth 1 (b, 320).
+		expect(at("a").x).toBe(100 + 240 + TREE_GAP.x);
+		expect(at("b").x).toBe(at("a").x);
+		expect(at("a1").x).toBe(at("a").x + 320 + TREE_GAP.x);
+		// Children are stacked in order, top to bottom.
+		expect(at("a").y).toBeLessThan(at("b").y);
+		expect(at("b").y).toBeLessThan(at("c").y);
+		// A parent sits centred on the band of its children.
+		const a1 = at("a1");
+		const a2 = at("a2");
+		expect(at("a").y + 60).toBeCloseTo((a1.y + a2.y + 60) / 2, 0);
+		noOverlaps(rects(nodes, places));
+	});
+
+	test("a block reached twice, or through a cycle, is placed once", () => {
+		const nodes = tree(node("root", ["a", "b"]), node("a", ["shared"]), node("b", ["shared", "root"]), node("shared", ["a"]));
+		const places = treeLayout("root", nodes, { x: 0, y: 0 });
+		expect(places.map((p) => p.id).sort()).toEqual(["a", "b", "root", "shared"]);
+		noOverlaps(rects(nodes, places));
+	});
+
+	test("a wide, deep tree of varied sizes never overlaps", () => {
+		const list: TreeNode[] = [];
+		let next = 0;
+		const grow = (id: string, depth: number) => {
+			const children = depth < 4 ? Array.from({ length: 1 + ((next * 7) % 4) }, () => `n${++next}`) : [];
+			list.push(node(id, children, 160 + ((next * 37) % 200), 60 + ((next * 53) % 260)));
+			for (const child of children) grow(child, depth + 1);
+		};
+		grow("root", 0);
+		const nodes = tree(...list);
+		const places = treeLayout("root", nodes, { x: 0, y: 0 });
+		expect(places).toHaveLength(list.length);
+		noOverlaps(rects(nodes, places));
+	});
+
+	test("an unknown root places nothing", () => {
+		expect(treeLayout("nope", tree(node("a")), { x: 0, y: 0 })).toEqual([]);
+	});
 });

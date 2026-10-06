@@ -9,6 +9,9 @@
  *   yard-canvas extract <repo> <path> [--lines A-B]
  *   yard-canvas size <target> <W>[x<H>]
  *   yard-canvas group "<title>" <target>... [--into <group id>]
+ *   yard-canvas move <target> <x> <y>
+ *   yard-canvas connect <from> <to> [--label "<text>"] [--remove]
+ *   yard-canvas layout tree --root <target>
  *   yard-canvas list
  *
  * Adds a read-only code block for a file (or some of its lines) of a
@@ -26,7 +29,11 @@
  * nearest free place, and the answer says where (`x`, `y`, `w`, `h`,
  * `relocated`); no other block ever moves. A <target> is a block id, a note's
  * file (`canvas/<name>.md`) or the file an image or file block shows
- * (`uploads/<name>`). `list` prints the blocks of this canvas, one JSON line
+ * (`uploads/<name>`). `move` puts a block at a place (or the free place
+ * nearest it). `connect` draws an arrow from one block to another, with an
+ * optional label (`--remove` takes it away). `layout tree` arranges a block
+ * and the blocks its arrows reach as a tree growing to the right, covering
+ * no other block. `list` prints the blocks of this canvas, one JSON line
  * each with its position and size, read from `.yard/canvas/` here: no request
  * is made.
  */
@@ -34,14 +41,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
-const USAGE = 'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | list';
+const USAGE =
+	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <from> <to> [--label "<text>"] [--remove] | layout tree --root <target> | list';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
 	const i = args.indexOf(name);
 	return i > -1 ? args[i + 1] : undefined;
 };
-const VALUED = new Set(["--lines", "--into"]);
+const VALUED = new Set(["--lines", "--into", "--label", "--root"]);
 const positional = args.filter((a, i) => !a.startsWith("--") && !VALUED.has(args[i - 1]));
 
 function fail(message: string): never {
@@ -152,6 +160,26 @@ async function group(): Promise<never> {
 	return send({ op: "group", title, targets, into: flag("--into") });
 }
 
+async function move(): Promise<never> {
+	const [, target, x, y] = positional;
+	if (!target || !/^-?\d+$/.test(x ?? "") || !/^-?\d+$/.test(y ?? "")) fail("usage: yard-canvas move <target> <x> <y>   (canvas coordinates, as yard-canvas list prints them; it goes to the nearest free place if that one is taken)");
+	return send({ op: "move", target, x: Number(x), y: Number(y) });
+}
+
+async function connect(): Promise<never> {
+	const [, from, to] = positional;
+	if (!from || !to) fail('usage: yard-canvas connect <from> <to> [--label "<text>"] [--remove]');
+	const label = flag("--label");
+	return send({ op: "connect", from, to, ...(label ? { label } : {}), ...(args.includes("--remove") ? { remove: true } : {}) });
+}
+
+async function layout(): Promise<never> {
+	const [, kind] = positional;
+	const rootTarget = flag("--root");
+	if (kind !== "tree" || !rootTarget) fail("usage: yard-canvas layout tree --root <target>   (the root and the blocks its arrows reach, as a tree growing to the right)");
+	return send({ op: "layout", kind: "tree", root: rootTarget });
+}
+
 /**
  * About how tall a block without a height is drawn, as the runner guesses it when it places blocks
  * (`heightOf`, `noteHeightFor`, `codeHeightFor` in packages/shared/src/canvas/ops.ts).
@@ -199,7 +227,8 @@ function list(): never {
 		if (!block || typeof block.id !== "string" || block.type === "container") continue;
 		const what = block.type === "note" ? { title: block.title, file: block.file ?? `canvas/${block.id}.md` } : block.type === "code" ? { path: block.path, repo: block.repo } : block.file ? { title: block.title, file: block.file } : { title: block.title };
 		const size = block.h === undefined ? { h: estimatedHeight(block), estimated: true } : { h: block.h };
-		console.log(JSON.stringify({ id: block.id, type: block.type, ...what, parent: block.parent, x: block.x, y: block.y, w: block.w, ...size }));
+		const arrows = block.connectors?.length ? { connectors: block.connectors } : {};
+		console.log(JSON.stringify({ id: block.id, type: block.type, ...what, parent: block.parent, x: block.x, y: block.y, w: block.w, ...size, ...arrows }));
 	}
 	process.exit(0);
 }
@@ -213,6 +242,15 @@ switch (positional[0]) {
 		break;
 	case "group":
 		await group();
+		break;
+	case "move":
+		await move();
+		break;
+	case "connect":
+		await connect();
+		break;
+	case "layout":
+		await layout();
 		break;
 	case "list":
 		list();

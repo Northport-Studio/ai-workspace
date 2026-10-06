@@ -2,7 +2,7 @@
 import * as Y from "yjs";
 import type { z } from "zod";
 import { newId } from "../ids.ts";
-import { Block, DEFAULT_HEIGHT, DEFAULT_WIDTH, noteFragmentName, upgradeBlock } from "./model.ts";
+import { Block, DEFAULT_HEIGHT, DEFAULT_WIDTH, MAX_CONNECTORS, noteFragmentName, upgradeBlock } from "./model.ts";
 
 export const blocksMap = (doc: Y.Doc): Y.Map<Block> => doc.getMap<Block>("blocks");
 
@@ -57,8 +57,8 @@ export function moveBlocks(doc: Y.Doc, moves: { id: string; x: number; y: number
 
 /**
  * Deletes blocks. Everything inside a deleted group goes with it (groups in
- * it included), code blocks go with their repo, and container links to
- * deleted blocks are dropped.
+ * it included), code blocks go with their repo, and container links and
+ * arrows to deleted blocks are dropped.
  */
 export function deleteBlocks(doc: Y.Doc, ids: string[], origin?: unknown): string[] {
 	const map = blocksMap(doc);
@@ -84,6 +84,13 @@ export function deleteBlocks(doc: Y.Doc, ids: string[], origin?: unknown): strin
 		for (const block of readBlocks(doc)) {
 			if (block.type === "container" && block.links.some((l) => doomed.has(l))) {
 				map.set(block.id, { ...block, links: block.links.filter((l) => !doomed.has(l)) });
+			}
+			// Arrows into a deleted block go with it.
+			const current = map.get(block.id);
+			if (current?.connectors?.some((c) => doomed.has(c.to))) {
+				const connectors = current.connectors.filter((c) => !doomed.has(c.to));
+				const { connectors: _gone, ...rest } = current;
+				map.set(block.id, (connectors.length ? { ...rest, connectors } : rest) as Block);
 			}
 		}
 	}, origin);
@@ -217,19 +224,50 @@ export function unlinkFromContainer(doc: Y.Doc, containerBlockId: string, id: st
 
 export interface Edge {
 	id: string;
-	kind: "source";
+	/** `source`: a repo block to a file extracted from it (derived). `link`: an arrow someone drew (`Block.connectors`). */
+	kind: "source" | "link";
 	from: string;
 	to: string;
+	label?: string;
 }
 
-/** Connector lines to draw: a code block is tied to its repo block while both are on the canvas itself. */
+/** Connector lines to draw between blocks on the canvas itself: a code block tied to its repo block, and stored arrows. */
 export function edgesFor(blocks: Block[]): Edge[] {
-	const visible = new Map(blocks.filter((b) => !b.parent).map((b) => [b.id, b]));
+	const visible = new Map(blocks.filter((b) => !b.parent && !b.archived).map((b) => [b.id, b]));
 	const edges: Edge[] = [];
 	for (const block of visible.values()) {
 		if (block.type === "code" && visible.has(block.repoBlockId)) edges.push({ id: `s:${block.id}`, kind: "source", from: block.repoBlockId, to: block.id });
+		for (const c of block.connectors ?? []) {
+			if (c.to !== block.id && visible.has(c.to)) edges.push({ id: `l:${block.id}:${c.to}`, kind: "link", from: block.id, to: c.to, ...(c.label ? { label: c.label } : {}) });
+		}
 	}
 	return edges;
+}
+
+/**
+ * Draws an arrow from one block to another, or changes its label when there is one. Returns false when either block
+ * is missing, they are the same, or the block has as many arrows as it may.
+ */
+export function connectBlocks(doc: Y.Doc, from: string, to: string, label?: string, origin?: unknown): boolean {
+	const source = getBlock(doc, from);
+	if (!source || from === to || !getBlock(doc, to)) return false;
+	const connectors = source.connectors ?? [];
+	const existing = connectors.findIndex((c) => c.to === to);
+	if (existing === -1 && connectors.length >= MAX_CONNECTORS) return false;
+	const next = { to, ...(label ? { label } : {}) };
+	const list = existing === -1 ? [...connectors, next] : connectors.map((c, i) => (i === existing ? next : c));
+	doc.transact(() => blocksMap(doc).set(from, { ...source, connectors: list }), origin);
+	return true;
+}
+
+/** Removes the arrow from one block to another. */
+export function disconnectBlocks(doc: Y.Doc, from: string, to: string, origin?: unknown): boolean {
+	const source = getBlock(doc, from);
+	if (!source?.connectors?.some((c) => c.to === to)) return false;
+	const connectors = source.connectors.filter((c) => c.to !== to);
+	const { connectors: _old, ...rest } = source;
+	doc.transact(() => blocksMap(doc).set(from, (connectors.length ? { ...rest, connectors } : rest) as Block), origin);
+	return true;
 }
 
 /** How many projects link each block: `links` is what each project links (`Container.links` on the API). */

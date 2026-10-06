@@ -41,8 +41,32 @@ const Group = z.object({
 	into: BlockId.optional(),
 });
 
-export const CanvasRequest = z.union([Extract, Size, Group]);
+/** Moves a block on the canvas itself to `x`,`y`, or the free place nearest it. */
+const Move = z.object({
+	op: z.literal("move"),
+	target: RequestTarget,
+	x: z.number().int().min(-100_000).max(100_000),
+	y: z.number().int().min(-100_000).max(100_000),
+});
+
+/** Draws an arrow from one block to another (or relabels it); `remove` takes it away. */
+const Connect = z.object({
+	op: z.literal("connect"),
+	from: RequestTarget,
+	to: RequestTarget,
+	label: z.string().trim().min(1).max(80).optional(),
+	remove: z.boolean().optional(),
+});
+
+/** Arranges `root` and the blocks its arrows reach as a tree growing to the right (`treeLayout`). */
+const Layout = z.object({
+	op: z.literal("layout"),
+	kind: z.literal("tree"),
+	root: RequestTarget,
+});
+
+export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout]);
 export type CanvasRequest = z.infer<typeof CanvasRequest>;
 
 /** Answers say where the block ended up; `relocated` when it was moved off the place it had or was asked for, to cover nothing. */
-export type CanvasResult = { ok: true; blockId: string; existing?: boolean; moved?: number; x?: number; y?: number; w?: number; h?: number; relocated?: true } | { ok: false; error: string };
+export type CanvasResult = { ok: true; blockId: string; existing?: boolean; moved?: number; x?: number; y?: number; w?: number; h?: number; relocated?: true; to?: string; removed?: true } | { ok: false; error: string };

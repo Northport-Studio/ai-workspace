@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addBlock, Block, boxOf, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, DEFAULT_WIDTH, getBlock, groupBlocks, groupSize, isGroupable, moveIntoContext, docIds, emptySpot, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, readBlocks, SPEC_FRAGMENT, spotBeside } from "@yard/shared/canvas";
+import { addBlock, Block, boxOf, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, disconnectBlocks, getBlock, groupBlocks, groupSize, isGroupable, moveBlocks, moveIntoContext, docIds, emptySpot, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, readBlocks, SPEC_FRAGMENT, spotBeside, type TreeNode, treeLayout } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
 import { newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
@@ -531,6 +531,12 @@ export class DocStore {
 				return this.size(entry, req.data);
 			case "group":
 				return this.group(entry, req.data);
+			case "move":
+				return this.move(entry, req.data);
+			case "connect":
+				return this.connect(entry, req.data);
+			case "layout":
+				return this.layoutTree(entry, req.data);
 		}
 	}
 
@@ -583,6 +589,69 @@ export class DocStore {
 		const group = groupBlocks(doc, ids, { title: req.title, by: "Agent", x: spot.x, y: spot.y }, "file");
 		if (!group) return { ok: false, error: "none of those can go into a group (they are already in one, or are groups themselves)" };
 		return { ok: true, blockId: group.id, moved: readBlocks(doc).filter((b) => b.parent === group.id).length, ...placed(group, measure, spot.x !== corner.x || spot.y !== corner.y) };
+	}
+
+	/** `yard-canvas move`: a block on the canvas itself goes to `x`,`y`, or the free place nearest it; nothing else moves. */
+	private move(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "move" }>): CanvasResult {
+		const blocks = readBlocks(entry.doc);
+		const block = this.target(blocks, req.target);
+		if (!block || block.type === "container") return { ok: false, error: `nothing on this canvas is ${req.target} (a note written a moment ago appears within a few seconds)` };
+		if (block.parent) return { ok: false, error: `${req.target} is inside a group: move the group instead` };
+		const measure = this.measure(entry);
+		const box = { ...boxOf(block, measure), x: req.x, y: req.y };
+		const self = new Set([block.id]);
+		const relocated = overlapsAny(box, blocks, MIN_GAP, measure, self);
+		const spot = relocated ? nearestFreeSpot(blocks, box.w, box.h, req, { measure, without: self }) : req;
+		moveBlocks(entry.doc, [{ id: block.id, x: spot.x, y: spot.y }], "file");
+		return { ok: true, blockId: block.id, ...placed(getBlock(entry.doc, block.id)!, measure, relocated) };
+	}
+
+	/** `yard-canvas connect`: an arrow from one block to another, with an optional label, or (`remove`) not any more. */
+	private connect(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "connect" }>): CanvasResult {
+		const blocks = readBlocks(entry.doc);
+		const from = this.target(blocks, req.from);
+		const to = this.target(blocks, req.to);
+		const missing = [!from && req.from, !to && req.to].filter(Boolean);
+		if (missing.length) return { ok: false, error: `nothing on this canvas is ${missing.join(", ")} (a note written a moment ago appears within a few seconds)` };
+		if (from!.id === to!.id) return { ok: false, error: "a block cannot point at itself" };
+		if (req.remove) {
+			if (!disconnectBlocks(entry.doc, from!.id, to!.id, "file")) return { ok: false, error: `there is no arrow from ${req.from} to ${req.to}` };
+			return { ok: true, blockId: from!.id, to: to!.id, removed: true };
+		}
+		if (!connectBlocks(entry.doc, from!.id, to!.id, req.label, "file")) return { ok: false, error: `${req.from} has as many arrows as a block may have` };
+		return { ok: true, blockId: from!.id, to: to!.id };
+	}
+
+	/**
+	 * `yard-canvas layout tree`: the root and the blocks its arrows reach (on the canvas itself) become a tree growing to
+	 * the right from where the root is. When the tree would then cover other blocks, the whole tree moves to the
+	 * nearest free place for it; blocks outside it never move.
+	 */
+	private layoutTree(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "layout" }>): CanvasResult {
+		const blocks = readBlocks(entry.doc);
+		const root = this.target(blocks, req.root);
+		if (!root) return { ok: false, error: `nothing on this canvas is ${req.root}` };
+		if (root.parent) return { ok: false, error: `${req.root} is inside a group: lay out blocks on the canvas itself` };
+		const measure = this.measure(entry);
+		const nodes = new Map<string, TreeNode>();
+		for (const b of blocks) if (!b.parent && b.type !== "container" && !b.archived) nodes.set(b.id, { id: b.id, w: b.w, h: boxOf(b, measure).h, children: (b.connectors ?? []).map((c) => c.to) });
+		const places = treeLayout(root.id, nodes, root);
+		if (places.length < 2) return { ok: false, error: `${req.root} has no arrows to other blocks on the canvas: yard-canvas connect ${req.root} <target> first` };
+		const inTree = new Set(places.map((p) => p.id));
+		const left = Math.min(...places.map((p) => p.x));
+		const top = Math.min(...places.map((p) => p.y));
+		const right = Math.max(...places.map((p) => p.x + nodes.get(p.id)!.w));
+		const bottom = Math.max(...places.map((p) => p.y + nodes.get(p.id)!.h));
+		const bounds = { x: left, y: top, w: right - left, h: bottom - top };
+		// Checked block by block: the tree's bounding box may well hold free space where other blocks fit.
+		const covers = (dx: number, dy: number) => places.some((p) => overlapsAny({ x: p.x + dx, y: p.y + dy, w: nodes.get(p.id)!.w, h: nodes.get(p.id)!.h }, blocks, MIN_GAP, measure, inTree));
+		let shift = { dx: 0, dy: 0 };
+		if (covers(0, 0)) {
+			const spot = nearestFreeSpot(blocks, bounds.w, bounds.h, bounds, { measure, without: inTree });
+			shift = { dx: spot.x - bounds.x, dy: spot.y - bounds.y };
+		}
+		moveBlocks(entry.doc, places.map((p) => ({ id: p.id, x: p.x + shift.dx, y: p.y + shift.dy })), "file");
+		return { ok: true, blockId: root.id, moved: places.length, x: bounds.x + shift.dx, y: bounds.y + shift.dy, w: bounds.w, h: bounds.h, ...(shift.dx || shift.dy ? { relocated: true as const } : {}) };
 	}
 
 	/**

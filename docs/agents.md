@@ -164,7 +164,12 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
 - in a workspace and in a project, how to put a repository file on the
   canvas as a linked code block (`yard-canvas extract`) instead of copying it
   into a note, and how to lay out what it adds: `yard-canvas size`,
-  `yard-canvas group` (one titled group per topic) and `yard-canvas list`;
+  `yard-canvas group` (one titled group per topic), `yard-canvas move`,
+  `yard-canvas connect` (an arrow with an optional label, stored on the block
+  as `connectors`), `yard-canvas layout tree --root` (`treeLayout` in
+  `packages/shared/src/canvas/organize.ts`) and `yard-canvas list`; to map a
+  codebase it is told to write a note per part, connect them and lay them out
+  as a tree;
 - the selected blocks (with note text inlined) or, with nothing selected,
   the pinned ones; repository highlights as "pay particular attention to".
   A workspace message takes its context from the sheet that was open

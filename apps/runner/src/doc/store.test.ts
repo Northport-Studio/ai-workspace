@@ -375,6 +375,62 @@ describe("agent layout keeps blocks apart", () => {
 		}
 	});
 
+	test("move: a block asked onto another lands at the nearest free place; nothing else moves", async () => {
+		const c = await canvas("ws_layoutmove0000000000000000");
+		try {
+			for (const name of ["m1", "m2", "m3"]) c.note(name, `# ${name}\n\nA line.\n`);
+			await c.rescan();
+			const m1 = c.byFile("canvas/m1.md");
+			const m2 = c.byFile("canvas/m2.md");
+			const before = positions(c.boxes(), [m1.id]);
+			// Right on top of m2.
+			const onto = await c.ask({ op: "move", target: "canvas/m1.md", x: m2.x, y: m2.y });
+			expect(onto).toMatchObject({ ok: true, blockId: m1.id, relocated: true });
+			expect(crowded(c.boxes(), 20)).toEqual([]);
+			expect(positions(c.boxes(), [m1.id])).toEqual(before);
+			// Into open space it goes exactly where it was asked.
+			const free = await c.ask({ op: "move", target: m1.id, x: 5000, y: 5000 });
+			expect(free).toMatchObject({ ok: true, x: 5000, y: 5000 });
+			expect(free.relocated).toBeUndefined();
+			expect((await c.ask({ op: "move", target: "canvas/none.md", x: 0, y: 0 })).ok).toBe(false);
+		} finally {
+			await c.t.stop();
+		}
+	});
+
+	test("connect and layout tree: arrows are stored with labels, and the tree covers nothing", async () => {
+		const c = await canvas("ws_layouttree0000000000000000");
+		try {
+			const names = ["root", "api", "web", "runner", "db", "ui", "other"];
+			for (const name of names) c.note(name, `# ${name}\n\nWhat ${name} does.\n`);
+			await c.rescan();
+			const id = (name: string) => c.byFile(`canvas/${name}.md`).id;
+			for (const [from, to, label] of [["root", "api", "serves"], ["root", "web"], ["root", "runner"], ["api", "db"], ["web", "ui"]] as const) {
+				expect(await c.ask({ op: "connect", from: `canvas/${from}.md`, to: `canvas/${to}.md`, ...(label ? { label } : {}) })).toMatchObject({ ok: true, blockId: id(from), to: id(to) });
+			}
+			expect(getBlock(c.entry.doc, id("root"))?.connectors).toEqual([{ to: id("api"), label: "serves" }, { to: id("web") }, { to: id("runner") }]);
+			expect((await c.ask({ op: "connect", from: "canvas/root.md", to: "canvas/root.md" })).ok).toBe(false);
+			// "other" sits where the tree will grow: the tree must not cover it, and it must not move.
+			const root = c.byFile("canvas/root.md");
+			moveBlocks(c.entry.doc, [{ id: id("other"), x: root.x + root.w + 100, y: root.y }]);
+			const other = { x: c.byFile("canvas/other.md").x, y: c.byFile("canvas/other.md").y };
+			const result = await c.ask({ op: "layout", kind: "tree", root: "canvas/root.md" });
+			expect(result).toMatchObject({ ok: true, blockId: id("root"), moved: 6 });
+			expect(crowded(c.boxes())).toEqual([]);
+			expect(c.byFile("canvas/other.md")).toMatchObject(other);
+			// Left to right: children sit to the right of their parent.
+			const x = (name: string) => c.byFile(`canvas/${name}.md`).x;
+			expect(x("api")).toBeGreaterThan(x("root"));
+			expect(x("db")).toBeGreaterThan(x("api"));
+			expect(x("api")).toBe(x("web"));
+			// Removing an arrow, and a root with none.
+			expect(await c.ask({ op: "connect", from: "canvas/web.md", to: "canvas/ui.md", remove: true })).toMatchObject({ ok: true, removed: true });
+			expect((await c.ask({ op: "layout", kind: "tree", root: "canvas/other.md" })).error).toContain("no arrows");
+		} finally {
+			await c.t.stop();
+		}
+	});
+
 	test("the screenshot's scenario: notes, widened, then four topic groups leave nothing overlapping", async () => {
 		const c = await canvas("ws_layoutscenario000000000000");
 		try {

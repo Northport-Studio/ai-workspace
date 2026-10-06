@@ -1,7 +1,7 @@
 import { newId } from "../ids.ts";
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
-import { addBlock, ancestorsOf, archivedIds, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, nearestFreeSpot, overlapsAny, groupBlocks, isContextual, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, noteSizeFor, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
+import { addBlock, ancestorsOf, archivedIds, blocksMap, blockTitle, connectBlocks, deleteBlocks, disconnectBlocks, docIds, edgesFor, emptySpot, getBlock, nearestFreeSpot, overlapsAny, groupBlocks, isContextual, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, noteSizeFor, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
 
 function seeded() {
 	const doc = new Y.Doc();
@@ -46,6 +46,32 @@ describe("canvas operations", () => {
 		// Inside a group the code block is off the canvas, and so is its line.
 		moveIntoContext(doc, [code.id], context.id);
 		expect(edgesFor(readBlocks(doc))).toEqual([]);
+	});
+
+	test("stored arrows draw link edges with their label, change in place, and go with a deleted block", () => {
+		const { doc, note, repo, code, context } = seeded();
+		expect(connectBlocks(doc, note.id, repo.id, "reads")).toBe(true);
+		expect(connectBlocks(doc, note.id, code.id)).toBe(true);
+		// Not to itself, and not to a block that is not there.
+		expect(connectBlocks(doc, note.id, note.id)).toBe(false);
+		expect(connectBlocks(doc, note.id, "missing")).toBe(false);
+		const links = () => edgesFor(readBlocks(doc)).filter((e) => e.kind === "link");
+		expect(links()).toEqual([
+			{ id: `l:${note.id}:${repo.id}`, kind: "link", from: note.id, to: repo.id, label: "reads" },
+			{ id: `l:${note.id}:${code.id}`, kind: "link", from: note.id, to: code.id },
+		]);
+		// Connecting again changes the label; it does not add a second arrow.
+		connectBlocks(doc, note.id, repo.id, "owns");
+		expect(links().find((e) => e.to === repo.id)?.label).toBe("owns");
+		expect(getBlock(doc, note.id)?.connectors).toHaveLength(2);
+		// An arrow into a group's member is not drawn while it is inside.
+		moveIntoContext(doc, [code.id], context.id);
+		expect(links().map((e) => e.to)).toEqual([repo.id]);
+		expect(disconnectBlocks(doc, note.id, code.id)).toBe(true);
+		// Deleting the repo drops the arrow to it (and its code block).
+		deleteBlocks(doc, [repo.id]);
+		expect(getBlock(doc, note.id)?.connectors).toBeUndefined();
+		expect(links()).toEqual([]);
 	});
 
 	test("moving into a context hides the block from the canvas, and moving out puts it back", () => {

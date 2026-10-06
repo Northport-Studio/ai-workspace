@@ -218,9 +218,14 @@ Lay out what you add so it reads well:
 
 - \`yard-canvas size <target> <W>[x<H>]\` — a note opens sized for its text; resize when it should be wider or taller (about 480–560 wide for notes with pictures or tables, about 280 for a short note).
 - \`yard-canvas group "<title>" <target>... [--into <group id>]\` — gather what belongs together (the notes, excerpts and pictures of one topic) into one titled group, one group per topic. Write the notes first: a new note appears on the canvas within a few seconds, so if a target is not found yet, wait a moment and run it again.
-- \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups, positions (\`x\`, \`y\`) and sizes (\`w\`, \`h\`).
+- \`yard-canvas move <target> <x> <y>\` — put a block at a place on the canvas.
+- \`yard-canvas connect <from> <to> [--label "<text>"]\` — draw an arrow from one block to another (\`--remove\` takes it away).
+- \`yard-canvas layout tree --root <target>\` — arrange the root and the blocks its arrows reach as a tree growing to the right.
+- \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups, positions (\`x\`, \`y\`), sizes (\`w\`, \`h\`) and arrows (\`connectors\`).
 
-Blocks are kept from covering each other. When \`size\` or \`group\` would put a block over another, that block (the one you resized, or the new group) moves to the nearest free place, and the result gives where it ended up (\`x\`, \`y\`, \`w\`, \`h\`, and \`relocated: true\` when it moved). Other blocks never move.
+To map a codebase or a design (its parts and how they depend on each other), write one short note per part, extract the key files, \`connect\` each part to what it uses or contains with a label that says how, then \`layout tree --root\` the top note. Groups are for topics; arrows are for how things relate.
+
+Blocks are kept from covering each other. When \`size\`, \`move\`, \`group\` or \`layout tree\` would put a block over another, that block (the one you resized or moved, the new group, the whole tree) moves to the nearest free place, and the result gives where it ended up (\`x\`, \`y\`, \`w\`, \`h\`, and \`relocated: true\` when it moved). Other blocks never move.
 
 A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's file (\`uploads/<name>.png\`).
 
