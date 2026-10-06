@@ -147,6 +147,7 @@
 
 	// Chat
 	const markdown = `<p>I added bulk select to <a href="#ChatMessage" data-file-link><code>AssetGrid.tsx</code></a> and wired it to <code>BulkActionBar</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
+	const table = `<p>Where each screen stands:</p><div class="md-table"><table><thead><tr><th>Screen</th><th>Status</th><th>Owner</th><th>Last change</th><th>Notes</th><th>Branch</th></tr></thead><tbody><tr><td>Asset grid</td><td>Ready</td><td>Hannah Lee</td><td>2026-10-04</td><td>Bulk select and shift-click range</td><td><code>ctr/asset-grid-bulk-select</code></td></tr><tr><td>Billing banner</td><td>In review</td><td>Alex Kim</td><td>2026-10-05</td><td>Copy approved, waiting on the illustration</td><td><code>ctr/billing-banner</code></td></tr></tbody></table></div>`;
 	const media = `<p>The first mockups are on the canvas:</p><p><a href="#ChatMessage" data-file-link class="chat-media"><img src="/og.png" alt="Three weather moods" loading="lazy"></a></p><p>Each screen is also saved on its own in <a href="#ChatMessage" data-file-link><code>uploads/</code></a>.</p>`;
 	const peekLines = [
 		'<span class="hljs-keyword">export</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">BulkActionBar</span>(<span class="hljs-params">{ count, onclear }</span>) {',
@@ -567,7 +568,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), an image from the workspace, streaming, log tones, a git line with a pull request link">
+<Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), an image from the workspace, a wide table that scrolls in its own box, streaming, log tones, a git line with a pull request link">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
 		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat." />
 		<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
@@ -575,6 +576,7 @@
 		<ChatMessage role="log" time="09:10" text="spec.md locked · 2 worktrees created" tone="accent" />
 		<ChatMessage role="assistant" html={markdown} />
 		<ChatMessage role="assistant" html={media} />
+		<ChatMessage role="assistant" html={table} />
 		<ChatMessage role="log" time="09:12" text="✓ Billing banner copy done" tone="green" />
 		<ChatMessage role="log" time="09:14" text="pnpm test failed in northport/atlas" tone="red" />
 		<ChatMessage role="log" time="09:15" text="agent stopped" />
