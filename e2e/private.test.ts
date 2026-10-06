@@ -22,7 +22,7 @@ let wsId: string;
 let noteId: string;
 let imageId: string;
 let conflictId: string;
-let runner: { stop(): Promise<void>; direct: { port: number; stop(force?: boolean): unknown } | null; registry: { dispatch(name: string, params: unknown, origin?: string): Promise<unknown> }; docs: { open(ref: { workspaceId: string; container: string | null }): Promise<{ doc: import("yjs").Doc }> }; privateChats: { store: { stash(ws: string, input: { chatId: string | null; userId: string; text: string }): string } }; accounts: { lookup(ws: string): { home: string } | undefined } };
+let runner: { stop(): Promise<void>; direct: { port: number; stop(force?: boolean): unknown } | null; registry: { dispatch(name: string, params: unknown, origin?: string): Promise<unknown> }; docs: { open(ref: { workspaceId: string; container: string | null }): Promise<{ doc: Parameters<typeof addBlock>[0] }> }; privateChats: { store: { stash(ws: string, input: { chatId: string | null; userId: string; text: string }): string } }; accounts: { lookup(ws: string): { home: string } | undefined } };
 /** Every request the browser made, by URL. */
 const requests: string[] = [];
 
