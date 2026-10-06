@@ -287,7 +287,7 @@ export class ChatActionsState {
 		this.sending = key;
 		try {
 			const { id } = await unwrap(
-				api.POST("/v1/feedback", { body: { kind: action.area === "environment" ? "bug" : "feature", title: title.slice(0, 140), body: draft.body.trim().slice(0, 5000), workspaceId: this.host.workspaceId() || undefined, chatId: message.chatId, messageId: message.id } }),
+				api.POST("/v1/feedback", { body: { kind: action.area === "environment" ? "bug" : "feature", area: action.area, title: title.slice(0, 140), body: draft.body.trim().slice(0, 5000), workspaceId: this.host.workspaceId() || undefined, chatId: message.chatId, messageId: message.id } }),
 			);
 			this.sent = { ...this.sent, [key]: id };
 			try {

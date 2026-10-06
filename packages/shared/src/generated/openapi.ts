@@ -32150,9 +32150,14 @@ export interface components {
             workspaceId?: string;
             chatId?: string;
             messageId?: string;
+            /** @enum {string} */
+            area?: "environment";
             context?: components["schemas"]["FeedbackContext"];
         };
         FeedbackContext: {
+            /** @enum {string} */
+            area?: "environment";
+            runner?: components["schemas"]["FeedbackRunner"];
             path?: string;
             orgId?: string;
             workspaceId?: string;
@@ -32162,6 +32167,17 @@ export interface components {
                 w: number;
                 h: number;
             };
+        };
+        FeedbackRunner: {
+            /** @enum {string} */
+            kind: "official" | "official-pro" | "org" | "personal";
+            version: string | null;
+            /** @enum {string|null} */
+            driver: "docker" | "process" | null;
+            os: string | null;
+            arch: string | null;
+            gpu: boolean;
+            useGpu: boolean;
         };
         Feedback: {
             id: string;
