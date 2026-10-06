@@ -778,6 +778,18 @@ adds the block and answers in `<request>.result.json`. The command waits for
 that answer and prints one line of JSON with the block id or the reason it
 was refused.
 
+`yard-canvas size` and `yard-canvas group` lay out what an agent added, and
+`yard-canvas list` prints every block with its position and size (an
+estimated height, marked `estimated`, for a block that sizes itself). The
+runner keeps what agents place from covering anything: a new note or code
+block goes into free space, a block resized over its neighbour and a new
+group that would cover one move to the nearest free place
+(`nearestFreeSpot` in `packages/shared/src/canvas/ops.ts`, 28 px clear), and
+an agent's note that grows over the block below it scrolls or moves. Only the
+block the request names moves, never its neighbours, and the answer says
+where it ended up (`x`, `y`, `w`, `h`, `relocated`). People can still put
+blocks over each other by hand in the app.
+
 ## The `yard` command inside a box
 
 Every box has a `yard` of its own (`docker/box/yard.ts`): `yard whoami`,
