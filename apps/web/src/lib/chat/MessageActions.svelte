@@ -2,14 +2,15 @@
 	/*
 	 * The cards under an agent's reply: a suggestion for the Yard team (a small form, then "Sent"), or a way to
 	 * connect what is missing (a button to where it is set up, "Connected ✓" once it is there). An integration
-	 * Yard does not have yet turns into a suggestion. A spec card selects the blocks the agent named, or opens
+	 * Yard does not have yet turns into a suggestion. Something the box lacks is a setting to change (a button to the
+	 * workspace settings, for those who may change them) or a problem to tell the Yard team about. A spec card selects the blocks the agent named, or opens
 	 * "Create spec" filled in with its proposal.
 	 */
 	import { goto } from "$app/navigation";
 	import { ChatActionCard, type ChatActionButton } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
-	import { actionKey, connectLabel, integrationName, type ChatAction, type ChatActionsState, type ConnectAction, type SpecAction } from "./chat-actions.svelte.ts";
+	import { actionKey, connectLabel, integrationName, type ChatAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type SpecAction } from "./chat-actions.svelte.ts";
 
 	interface Props {
 		message: ChatMessageDto;
@@ -28,7 +29,7 @@
 	};
 
 	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
-	const suggestion = (action: Exclude<ChatAction, SpecAction>): { title: string; summary: string } =>
+	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction>): { title: string; summary: string; area?: "environment" } =>
 		action.kind === "feedback"
 			? action
 			: { title: `Connect ${integrationName(action.integration)} to Yard`, summary: `${action.label ? `${action.label}. ` : ""}I asked the agent for something that needs ${integrationName(action.integration)}, and Yard cannot connect it yet.` };
@@ -73,7 +74,7 @@
 		{@const key = actionKey(message.id, index)}
 		{@const nth = message.actions.slice(0, index).filter(suggestable).length}
 		{@const asSuggestion = action.kind === "feedback" || (action.kind === "connect" && action.target === "integration" && (state.suggesting[key] || state.isSent(message, index, nth)))}
-		<div data-chat-action-kind={action.kind} data-chat-action-target={action.kind === "connect" ? action.target : undefined}>
+		<div data-chat-action-kind={action.kind} data-chat-action-target={action.kind === "connect" || action.kind === "configure" ? action.target : undefined}>
 			{#if action.kind === "spec"}
 				{@const missing = state.missing[key] ?? 0}
 				<ChatActionCard
@@ -85,15 +86,25 @@
 					actions={specButtons(action)}
 					onaction={(id) => (id === "select" ? state.selectOnCanvas(action.blocks) : state.openSpec(key, action))}
 				/>
+			{:else if action.kind === "configure"}
+				<ChatActionCard
+					state="offer"
+					eyebrow="CHANGE A SETTING"
+					title={action.label}
+					text={state.canManage ? action.text : `${action.text}\nA workspace owner or admin can change this.`}
+					actions={canAct && state.canManage ? [{ id: "open", label: "Open settings →", primary: true }] : []}
+					onaction={() => state.configure(action)}
+				/>
 			{:else if asSuggestion}
 				{@const source = suggestion(action)}
+				{@const environment = action.kind === "feedback" && action.area === "environment"}
 				{@const draft = state.draft(key, source)}
 				{@const sent = state.isSent(message, index, nth)}
 				<ChatActionCard
 					state={sent ? "sent" : canAct ? "form" : "offer"}
-					eyebrow={sent ? "SUGGESTED TO THE YARD TEAM" : "FEEDBACK"}
-					title={sent ? draft.title : "Suggest this to the Yard team"}
-					text={canAct ? "It goes to the people who build Yard, with your name and email. Add anything that helps." : "Someone who can write in this chat can send it."}
+					eyebrow={environment ? "MISSING IN THE ENVIRONMENT" : sent ? "SUGGESTED TO THE YARD TEAM" : "FEEDBACK"}
+					title={sent ? draft.title : environment ? "Tell the Yard team what is missing" : "Suggest this to the Yard team"}
+					text={!canAct ? "Someone who can write in this chat can send it." : environment ? "It goes to the people who build Yard, with your name, your email and the details of this workspace's runner, so they can add it. Add anything that helps." : "It goes to the people who build Yard, with your name and email. Add anything that helps."}
 					formTitle={draft.title}
 					formBody={draft.body}
 					sending={state.sending === key}
