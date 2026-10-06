@@ -68,8 +68,11 @@ export interface FakeGithub {
 	requests: FakeRequest[];
 	/** How many REST requests came with this token. */
 	requestCount(token: string): number;
-	/** Answers the next `count` REST requests with GitHub's primary rate limit: 403, `x-ratelimit-remaining: 0`, resetting in `resetInSeconds`. */
-	rateLimit(count: number, resetInSeconds?: number): void;
+	/**
+	 * Answers the next `count` REST requests with GitHub's primary rate limit: 403, `x-ratelimit-remaining: 0`, resetting
+	 * in `resetInSeconds`; with `secondary`, its secondary limit instead: 403, "secondary rate limit", `retry-after`.
+	 */
+	rateLimit(count: number, resetInSeconds?: number, kind?: "primary" | "secondary"): void;
 	/** When set, every REST answer reports this much of the hourly budget left (`x-ratelimit-remaining` / `-reset`, epoch seconds). */
 	budget: { remaining: number; reset: number } | null;
 	git(repo: string, ...args: string[]): Promise<string>;
@@ -136,7 +139,7 @@ export function startFakeGithub(): FakeGithub {
 		return repo;
 	}
 
-	let limitNext = { count: 0, reset: 0 };
+	let limitNext = { count: 0, reset: 0, seconds: 0, kind: "primary" as "primary" | "secondary" };
 
 	const server = Bun.serve({
 		port: 0,
@@ -151,6 +154,12 @@ export function startFakeGithub(): FakeGithub {
 				limitNext.count--;
 				request.limited = true;
 				const id = userFor(req)?.id ?? 0;
+				if (limitNext.kind === "secondary") {
+					return new Response(JSON.stringify({ message: "You have exceeded a secondary rate limit. Please wait a few minutes before you try again.", documentation_url: "https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits" }), {
+						status: 403,
+						headers: { "content-type": "application/json", "retry-after": String(limitNext.seconds) },
+					});
+				}
 				return new Response(JSON.stringify({ message: `API rate limit exceeded for user ID ${id}.`, documentation_url: "https://docs.github.com/rest/overview/rate-limits-for-the-rest-api" }), {
 					status: 403,
 					headers: { "content-type": "application/json", "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-used": "5000", "x-ratelimit-reset": String(limitNext.reset), "x-ratelimit-resource": "core" },
@@ -319,8 +328,8 @@ export function startFakeGithub(): FakeGithub {
 		refuseMerge: new Set(),
 		requests: [],
 		requestCount: (token) => fake.requests.filter((r) => r.token === token).length,
-		rateLimit(count, resetInSeconds = 60) {
-			limitNext = { count, reset: Math.ceil(Date.now() / 1000) + resetInSeconds };
+		rateLimit(count, resetInSeconds = 60, kind = "primary") {
+			limitNext = { count, reset: Math.ceil(Date.now() / 1000) + resetInSeconds, seconds: resetInSeconds, kind };
 		},
 		budget: null,
 		addUser(login, options = {}) {

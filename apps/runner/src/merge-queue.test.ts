@@ -334,6 +334,20 @@ describe("the merge queue", () => {
 		expect((await chatLines(s)).filter((t) => t.startsWith("Merge queue: GitHub's API limit is reached"))).toHaveLength(1);
 	}, 120_000);
 
+	test("GitHub's secondary limit 5 times in a row: the item fails with a clear message, each wait as long as retry-after", async () => {
+		const r = await project("Secondary", "secondary.md", "- secondary");
+		await alex.json(`/v1/containers/${r.id}/push`, { method: "POST" });
+		await alex.json(`/v1/containers/${r.id}/prs`, { json: {} });
+		const from = gh.requests.length;
+		gh.rateLimit(5, 1, "secondary");
+		await enqueue([r.id], { closeAfter: false });
+		await until(async () => (await state(r.id)) === "failed", 60_000, "the fifth secondary limit to fail the item");
+		const limited = calls(from).filter((c) => c.limited);
+		expect(limited).toHaveLength(5);
+		for (let i = 1; i < limited.length; i++) expect(limited[i]!.at - limited[i - 1]!.at).toBeGreaterThanOrEqual(1000);
+		expect((await itemOf(r.id))!.error).toStartWith("GitHub kept refusing with its secondary rate limit (5 times in a row)");
+	}, 120_000);
+
 	test("one project, checks off: merged with a handful of GitHub calls, its pull request read once", async () => {
 		const p = await project("Few calls", "few.md", "- few calls");
 		const from = gh.requests.length;
