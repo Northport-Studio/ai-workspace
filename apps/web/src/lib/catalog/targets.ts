@@ -180,7 +180,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-runner-list]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "text=+ Register runner" }, { fill: ["[role='dialog'] input", "coolify-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: 'text="Compose"' }, { waitFor: "[data-runner-compose]" }],
+		steps: [{ click: "text=+ Register runner" }, { fill: ["[role='dialog'] input", "coolify-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: 'text="Docker Compose"' }, { waitFor: "[data-runner-compose]" }],
 	},
 	{ id: "org-settings-storage", path: "/:org/settings/storage", waitFor: "[data-page='settings-storage'] [role='radiogroup']", needsStack: true, as: "alex" },
 	{ id: "org-settings-general", path: "/:org/settings/general", waitFor: "[data-page='settings-general'] h2", needsStack: true, as: "alex" },

@@ -279,7 +279,7 @@ Ticking a box in spec.md by hand still counts.
 | `YARD_CONFIG_DIR` | sign-in, org, workspace | Where the CLI keeps its settings. |
 | `YARD_CREDENTIAL_STORE` | `yard login` | `file`: keep the key in a file even where there is a keychain. |
 | `RUNNER_API_URL`, `RUNNER_TOKEN` | runner | Connect the runner from its environment instead of saved settings. |
-| `RUNNER_DATA_DIR` | runner, hoster | Where the runner keeps its data. |
+| `RUNNER_DATA_DIR` | runner, hoster | Where the runner keeps its data. With the compose file: unset, or a folder inside `/var/lib/yard` ([Several runners on one server](../install/runner.md#several-compose-runners)). |
 
 The runner reads more settings from its environment; see
 [Connect a runner](../install/runner.md#settings).

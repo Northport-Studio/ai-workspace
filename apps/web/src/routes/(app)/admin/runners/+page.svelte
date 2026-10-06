@@ -104,6 +104,7 @@
 				online={runner.online}
 				lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt) || undefined}
 				notice={runnerUpdateNotice(runner, admin.latestRunner) ?? undefined}
+				problem={runner.capabilities?.dataDirProblem ?? undefined}
 			>
 				{#snippet trailing()}
 					<Button variant="ghost" size="xs" onclick={() => openLimit(runner)}>{runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY} at once · {runner.load.cpuThreshold}% load</Button>

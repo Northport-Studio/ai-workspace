@@ -21,11 +21,13 @@
 		lastSeen?: string;
 		/** Something to act on, shown under the hardware line: `Update available: 0.1.0 → 0.2.0 · yard-runner update`. */
 		notice?: string;
+		/** Why the runner cannot start workspaces (a data directory Docker cannot see), in red under the row. */
+		problem?: string;
 		/** Menu or actions at the end of the row. */
 		trailing?: Snippet;
 	}
 
-	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, trailing }: Props = $props();
+	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, problem, trailing }: Props = $props();
 
 	const KINDS: Record<RunnerKind, string> = { official: "OFFICIAL", "official-pro": "OFFICIAL · PRO", org: "ORG", personal: "PERSONAL" };
 </script>
@@ -39,6 +41,7 @@
 		</div>
 		<span class="text-[12px] text-fg-4">{spec}</span>
 		{#if notice}<span class="font-mono text-[11px] text-amber" data-runner-notice>{notice}</span>{/if}
+		{#if problem}<span role="alert" class="mt-[4px] rounded-[8px] border border-red-tint/30 bg-red-tint/12 px-[10px] py-[7px] text-[12px] leading-[1.45] text-red-text" data-runner-problem>{problem}</span>{/if}
 	</div>
 	<span class="text-[12.5px] text-fg-3">{workspaces} {workspaces === 1 ? "workspace" : "workspaces"}</span>
 	<span class="flex flex-col items-end gap-[1px]" data-runner-state>

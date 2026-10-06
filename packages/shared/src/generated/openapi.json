@@ -1315,6 +1315,13 @@
 									"numeric",
 									"off"
 								]
+							},
+							"dataDirProblem": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 1000
 							}
 						},
 						"required": [
@@ -11261,6 +11268,13 @@
 									"numeric",
 									"off"
 								]
+							},
+							"dataDirProblem": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 1000
 							}
 						},
 						"required": [
