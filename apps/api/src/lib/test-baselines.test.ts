@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { criterionKey } from "@yard/shared";
+import type { TestFailure } from "@yard/shared/contract";
 import type { TestsRunResult } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
@@ -37,12 +38,12 @@ async function project(slug: string, closed = false) {
 	return row!;
 }
 
-async function block(containerId: string, failures = [typeError], baseSha = "a".repeat(40)) {
+async function block(containerId: string, failures: TestFailure[] = [typeError], baseSha = "a".repeat(40)) {
 	const [row] = await t.deps.db.insert(criterionBlock).values({ containerId, repoId: repoRow.id, criterion: criterionKey(CRITERION), baseSha, failures }).returning();
 	return row!;
 }
 
-async function baseline(sha: string, failures: (typeof typeError | typeof flaky)[]) {
+async function baseline(sha: string, failures: TestFailure[]) {
 	const [row] = await t.deps.db.insert(testBaseline).values({ workspaceId: ws.id, repoId: repoRow.id, branch: "main", sha, status: "ready", failures, finishedAt: new Date() }).returning();
 	return row!;
 }
