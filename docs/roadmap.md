@@ -87,6 +87,12 @@ below (the number in brackets is how those checks refer to it).
 - A baseline for a project's base when it is not the workspace's branch: `compare` uses the workspace's branch.
 - Setting up a repository's tests in the web app (today: `yard tests config set` and the API).
 
+### Merge conflicts, the rest
+
+- Renumbering clashing migrations knows drizzle only (`apps/runner/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.
+- `drizzle-kit generate` makes the moved migration again only when exactly one of ours moved and drizzle-kit is installed in the worktree; otherwise the journal is rewritten and our snapshot is chained after the base's, which leaves it without the base's tables until the next `db:generate`.
+- Check on a real GitHub App that "has conflicts" is said once per base commit: GitHub's `base.sha` on `/pulls/{n}` is what the notice is keyed on.
+
 ## From the product owner, 2026-10-04
 
 Asked for in one list; not built yet unless said. Bugs from the same list

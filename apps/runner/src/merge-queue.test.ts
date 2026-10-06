@@ -511,4 +511,59 @@ describe("the merge queue", () => {
 		expect(lines.some((t) => t.startsWith("Merge queue: resolving conflicts in atlas (attempt 1 of 2)"))).toBe(true);
 		expect(await gh.git("northport/atlas", "show", "main:badges.md")).toContain("- badges from the second");
 	}, 240_000);
+
+	test("the resolve request lists the files that conflict when it is sent, not the ones last measured", async () => {
+		const [a, b] = await conflicting("ribbons");
+		await alex.json(`/v1/containers/${a.id}/push`, { method: "POST" });
+		await alex.json(`/v1/containers/${a.id}/prs`, { json: {} });
+		await alex.json(`/v1/containers/${a.id}/merge`, { json: { method: "merge" } });
+		await alex.json(`/v1/chats/${b.chatId}/messages`, { json: { text: "@@run cd atlas && git fetch -q origin && (git merge origin/main || true)" } });
+		await until(() => chatIdle(b), 30_000, "the half merge");
+		await until(async () => (await container(b.id)).repos[0]!.operation === "merge", 10_000, "the merge to show as half done");
+
+		// What the project last measured is out of date: it names a file that no longer conflicts.
+		const containers = stack.api.deps.containers;
+		const reposOf = containers.reposOf.bind(containers);
+		containers.reposOf = (async (id: string) =>
+			(await reposOf(id)).map((r) => (r.link.stats?.operation === "merge" ? { ...r, link: { ...r.link, stats: { ...r.link.stats, conflicted: ["stale.md"] } } } : r))) as typeof containers.reposOf;
+		try {
+			await enqueue([b.id]);
+			await until(async () => (await chatLines(b)).some((t) => t.startsWith("Resolve the merge conflicts between") && t.includes("started by Yard's merge queue")), 30_000, "the resolve request");
+		} finally {
+			containers.reposOf = reposOf;
+		}
+		const request = (await chatLines(b)).find((t) => t.startsWith("Resolve the merge conflicts between") && t.includes("started by Yard's merge queue"))!;
+		expect(request).toContain("- `ribbons.md`");
+		expect(request).not.toContain("stale.md");
+		await until(async () => (await state(b.id)) === "merged", 90_000, "merged");
+	}, 240_000);
+
+	test("one conflict on one base commit is said once, in the project's main chat, however often it is synced or pushed", async () => {
+		const [a, b] = await conflicting("pins");
+		await alex.json(`/v1/containers/${a.id}/push`, { method: "POST" });
+		await alex.json(`/v1/containers/${a.id}/prs`, { json: {} });
+		await alex.json(`/v1/containers/${a.id}/merge`, { json: { method: "merge" } });
+		// A second chat in the project, with something in it: conflicts are not said there.
+		const other = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats?container=${b.id}`, { method: "POST" });
+		await alex.json(`/v1/chats/${other.id}/messages`, { json: { text: "@@say here too" } });
+		await until(async () => (await alex.json<Chat>(`/v1/chats/${other.id}`)).messages.some((m) => m.text === "here too"), 30_000, "the second chat");
+
+		await alex.json(`/v1/containers/${b.id}/push`, { method: "POST" });
+		await alex.json(`/v1/containers/${b.id}/prs`, { json: {} });
+		const said = async () => (await chatLines(b)).filter((t) => t.includes("has conflicts with main")).length;
+		await until(async () => (await container(b.id)).repos[0]!.pr?.mergeable === "conflicting", 20_000, "the conflict");
+		await until(async () => (await said()) === 1, 10_000, "the conflict line");
+
+		// Synced again, and again: the same base, nothing new to say.
+		await container(b.id);
+		await container(b.id);
+		// A push that does not fix it (GitHub looks at it again) is the same conflict on the same base.
+		await alex.json(`/v1/chats/${b.chatId}/messages`, { json: { text: "@@run cd atlas && echo more >> other.md && git add -A && git commit -q -m more" } });
+		await until(() => chatIdle(b), 30_000, "the commit");
+		await alex.json(`/v1/containers/${b.id}/push`, { method: "POST" });
+		await container(b.id);
+		expect((await container(b.id)).repos[0]!.pr?.mergeable).toBe("conflicting");
+		expect(await said()).toBe(1);
+		expect((await alex.json<Chat>(`/v1/chats/${other.id}`)).messages.filter((m) => m.text.includes("has conflicts with")).length).toBe(0);
+	}, 240_000);
 });

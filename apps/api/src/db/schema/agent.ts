@@ -149,6 +149,11 @@ export const containerRepo = pgTable(
 		prState: text("pr_state", { enum: ["open", "closed", "merged"] }),
 		/** Whether GitHub can merge the open pull request, as last asked. */
 		prMergeable: text("pr_mergeable", { enum: ["mergeable", "conflicting", "unknown"] }),
+		/**
+		 * The base commit the pull request's conflict was last reported against (`unknown` when GitHub did not say):
+		 * the chat says "has conflicts" once per base commit, not again after every push or sync. Null once it merges.
+		 */
+		conflictBaseSha: text("conflict_base_sha"),
 	},
 	(t) => [primaryKey({ columns: [t.containerId, t.repoId] })],
 );

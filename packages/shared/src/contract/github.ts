@@ -232,7 +232,16 @@ export const PullRequestState = z
 /** What Pull did. */
 export const GitPullResult = z.object({ updated: z.boolean(), head: z.string().nullable() }).meta({ id: "GitPullResult" });
 /** What "Update from <base>" did: `conflict` means nothing changed, and `files` are the ones that conflict. */
-export const GitUpdateResult = z.object({ result: z.enum(["merged", "up_to_date", "conflict"]), head: z.string().nullable(), files: z.array(z.string()), base: z.string() }).meta({ id: "GitUpdateResult" });
+export const GitUpdateResult = z
+	.object({
+		result: z.enum(["merged", "up_to_date", "conflict"]),
+		head: z.string().nullable(),
+		files: z.array(z.string()),
+		base: z.string(),
+		/** Drizzle migrations of the branch whose numbers the base had already used, moved up after the base's. */
+		renumbered: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+	})
+	.meta({ id: "GitUpdateResult" });
 /** What merging the base into the branch would conflict on. */
 export const GitConflicts = z.object({ conflicts: z.boolean(), files: z.array(z.string()), base: z.string() }).meta({ id: "GitConflicts" });
 export const GitAbortResult = z.object({ aborted: z.enum(["merge", "rebase", "cherry_pick", "revert"]) }).meta({ id: "GitAbortResult" });

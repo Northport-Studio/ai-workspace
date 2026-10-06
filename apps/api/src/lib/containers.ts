@@ -14,7 +14,7 @@ import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
 import { titleOf } from "./chat/context.ts";
-import { findPull, getPull, mergePull, openPull, pullBody, pullMergeable, setPullBody, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
+import { findPull, getPull, mergePull, openPull, pullBody, pullMergeability, setPullBody, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
 import { notify } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
@@ -1303,8 +1303,9 @@ export class Containers {
 		const open = (await this.repoRows(row.id)).filter(({ link }) => link.prState === "open" && link.prNumber);
 		const states: { slug: string; number: number; base: string; mergeable: Mergeable }[] = [];
 		for (const { link, repo: r } of open) {
-			const mergeable = known?.get(r.id) ?? (await pullMergeable(env, token, r.fullName, link.prNumber!));
-			if (mergeable !== link.prMergeable) await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "open", mergeable }, { name: actor.name, onGitHub: false });
+			const asked = known?.has(r.id) ? { mergeable: known.get(r.id)!, baseSha: undefined } : await pullMergeability(env, token, r.fullName, link.prNumber!);
+			const mergeable = asked.mergeable;
+			if (mergeable !== link.prMergeable) await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "open", mergeable, baseSha: asked.baseSha }, { name: actor.name, onGitHub: false });
 			states.push({ slug: r.slug, number: link.prNumber!, base: link.base.replace(/^origin\//, ""), mergeable });
 		}
 		const conflicting = states.filter((s) => s.mergeable === "conflicting");
@@ -1332,7 +1333,7 @@ export class Containers {
 	 * Records a pull request opened or merged outside the Done bar (from a worktree's own Git card, or GitHub's
 	 * webhook). `by` is who did it, when that is known.
 	 */
-	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable | null }, by: { name: string | null; onGitHub: boolean } = { name: null, onGitHub: true }): Promise<void> {
+	async recordPr(workspaceId: string, slug: string, repoId: string, pr: PrUpdate, by: { name: string | null; onGitHub: boolean } = { name: null, onGitHub: true }): Promise<void> {
 		const row = await this.bySlug(workspaceId, slug);
 		if (!row) return;
 		const found = (await this.repoRows(row.id)).find((r) => r.repo.id === repoId);
@@ -1345,20 +1346,24 @@ export class Containers {
 	/**
 	 * Stores what is known about a branch's pull request, and says in the project's chats what changed: opened,
 	 * merged, closed, reopened, or now in conflict. Only a change of the stored row is said, so the same merge noticed
-	 * from a button, the webhook and the sweep is one line.
+	 * from a button, the webhook and the sweep is one line. A conflict is said once per base commit (`conflictBaseSha`):
+	 * a push or a sync that finds it again on the same base says nothing.
 	 */
-	private async setPr(row: ContainerRow, r: { id: string; slug: string }, link: { branch: string; base: string }, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable | null }, by: { name: string | null; onGitHub: boolean }): Promise<void> {
+	private async setPr(row: ContainerRow, r: { id: string; slug: string }, link: { branch: string; base: string }, pr: PrUpdate, by: { name: string | null; onGitHub: boolean }): Promise<void> {
 		const where = and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id));
-		const before = await this.deps.db.transaction(async (tx) => {
-			const [old] = await tx.select({ prNumber: containerRepo.prNumber, prState: containerRepo.prState, prMergeable: containerRepo.prMergeable }).from(containerRepo).where(where).for("update");
+		const found = await this.deps.db.transaction(async (tx) => {
+			const [old] = await tx.select({ prNumber: containerRepo.prNumber, prState: containerRepo.prState, prMergeable: containerRepo.prMergeable, conflictBaseSha: containerRepo.conflictBaseSha }).from(containerRepo).where(where).for("update");
 			if (!old) return null;
+			const reported = old.prNumber === pr.number ? old.conflictBaseSha : null;
+			const conflict = conflictNotice(reported, pr);
 			await tx
 				.update(containerRepo)
-				.set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state, ...(pr.mergeable !== undefined ? { prMergeable: pr.mergeable } : {}) })
+				.set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state, ...(pr.mergeable !== undefined ? { prMergeable: pr.mergeable } : {}), conflictBaseSha: conflict.stored })
 				.where(where);
-			return old;
+			return { old, conflict };
 		});
-		if (!before) return;
+		if (!found) return;
+		const before = found.old;
 		const base = link.base.replace(/^origin\//, "");
 		const event = (kind: ChatGitEvent["kind"]): ChatGitEvent => ({ kind, repo: r.slug, branch: link.branch, base, number: pr.number, url: pr.url || undefined, by: by.name, onGitHub: by.onGitHub });
 		const samePr = before.prNumber === pr.number;
@@ -1370,7 +1375,7 @@ export class Containers {
 			await this.gitEvent(row, event(kind));
 		}
 		// Conflicts are noticed, not done by anyone.
-		if (pr.state === "open" && pr.mergeable === "conflicting" && (!samePr || before.prMergeable !== "conflicting")) await this.gitEvent(row, { ...event("pr_conflicting"), by: null, onGitHub: false });
+		if (found.conflict.notice) await this.gitEvent(row, { ...event("pr_conflicting"), by: null, onGitHub: false });
 	}
 
 	/** A line in the project's chats. Never fails what it reports on. */
@@ -1403,9 +1408,10 @@ export class Containers {
 			if (!pr) continue;
 			// Whether an open one can be merged changes with every push to either branch: asked each time. Reads are not held up
 			// by GitHub still computing it (`unknown` is shown as "Checking…" and asked again), a push waits once.
-			const mergeable = pr.state === "open" ? await pullMergeable(env, token, r.fullName, pr.number, options.retryMs ?? 0).catch(() => link.prMergeable ?? ("unknown" as const)) : null;
+			const asked = pr.state === "open" ? await pullMergeability(env, token, r.fullName, pr.number, options.retryMs ?? 0).catch(() => ({ mergeable: link.prMergeable ?? ("unknown" as const), baseSha: undefined })) : null;
+			const mergeable = asked?.mergeable ?? null;
 			if (pr.state === link.prState && pr.number === link.prNumber && mergeable === link.prMergeable) continue;
-			await this.setPr(row, r, link, { ...pr, mergeable }, { name: null, onGitHub: true });
+			await this.setPr(row, r, link, { ...pr, mergeable, baseSha: asked?.baseSha }, { name: null, onGitHub: true });
 			mergedNow ||= pr.state === "merged";
 		}
 		// Merged on GitHub itself: the same clean-up as merging from here.
@@ -1724,4 +1730,28 @@ export class Containers {
 			.where(and(eq(container.status, "creating"), isNull(container.deletedAt), isNull(container.closedAt), inArray(container.agentState, ["idle", "running"])));
 		await db.update(container).set({ agentState: "idle" }).where(eq(container.agentState, "running"));
 	}
+}
+
+/** What is known of a pull request when it is stored. `baseSha`: the base commit `mergeable` was worked out against, when GitHub said. */
+export interface PrUpdate {
+	number: number;
+	url: string;
+	state: "open" | "closed" | "merged";
+	mergeable?: Mergeable | null;
+	baseSha?: string | null;
+}
+
+/**
+ * Whether a pull request's conflict is said in the chat, and what is stored as the base it was said for: once per
+ * base commit. `unknown` stands for a conflict said without knowing its base, which a later read that knows it
+ * takes over silently. A pull request that merges again (or is no longer open) forgets it.
+ */
+export function conflictNotice(reported: string | null, pr: PrUpdate): { notice: boolean; stored: string | null } {
+	if (pr.state !== "open" || pr.mergeable === "mergeable") return { notice: false, stored: null };
+	if (pr.mergeable !== "conflicting") return { notice: false, stored: reported };
+	const base = pr.baseSha || null;
+	if (!reported) return { notice: true, stored: base ?? "unknown" };
+	if (!base || reported === base) return { notice: false, stored: reported };
+	if (reported === "unknown") return { notice: false, stored: base };
+	return { notice: true, stored: base };
 }

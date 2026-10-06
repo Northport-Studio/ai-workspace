@@ -7,7 +7,7 @@ import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { container, containerRepo, repo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { findPull, mergePull, openPull, pullMergeable } from "../lib/github/pulls.ts";
+import { findPull, mergePull, openPull, pullMergeability } from "../lib/github/pulls.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireLive, requireWorkspace, type Need } from "../lib/workspace-scope.ts";
 
@@ -262,8 +262,9 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const pushed = !!st.branch && st.upstream === `origin/${st.branch}`;
 		if (!token || !st.branch) return c.json({ pr: null, pushed, mergeable: null }, 200);
 		const found = await findPull(env, token, repoRow.fullName, st.branch).catch(() => null);
-		const mergeable = found?.state === "open" ? await pullMergeable(env, token, repoRow.fullName, found.number, 0).catch(() => "unknown" as const) : null;
-		if (found && mergeable) await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, mergeable }).catch(() => {});
+		const asked = found?.state === "open" ? await pullMergeability(env, token, repoRow.fullName, found.number, 0).catch(() => ({ mergeable: "unknown" as const, baseSha: null })) : null;
+		const mergeable = asked?.mergeable ?? null;
+		if (found && asked) await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, ...asked }).catch(() => {});
 		return c.json({ pr: found, pushed, mergeable }, 200);
 	});
 
@@ -285,9 +286,9 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const found = st.branch ? await findPull(env, actor.token, repoRow.fullName, st.branch) : null;
 		if (!found || found.state !== "open") throw new RequestError(404, "pr_not_found", "There is no open pull request for this branch.");
 		// Asked before, so a conflict is said in Yard's words with the way out, not as GitHub's refusal.
-		const mergeable = await pullMergeable(env, actor.token, repoRow.fullName, found.number);
+		const { mergeable, baseSha } = await pullMergeability(env, actor.token, repoRow.fullName, found.number);
 		if (mergeable !== "mergeable") {
-			await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, mergeable }).catch(() => {});
+			await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, mergeable, baseSha }).catch(() => {});
 			if (mergeable === "conflicting") throw new RequestError(409, "pr_conflicts", `${repoRow.slug} #${found.number} conflicts with ${repoRow.defaultBranch}. Nothing was merged. Resolve the conflicts and push, then merge.`);
 			throw new RequestError(409, "pr_checking", `GitHub is still checking whether ${repoRow.slug} #${found.number} can be merged. Try again in a moment.`);
 		}

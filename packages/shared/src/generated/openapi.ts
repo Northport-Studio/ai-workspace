@@ -32222,6 +32222,10 @@ export interface components {
             head: string | null;
             files: string[];
             base: string;
+            renumbered?: {
+                from: string;
+                to: string;
+            }[];
         };
         GitAbortResult: {
             /** @enum {string} */

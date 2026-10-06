@@ -315,10 +315,16 @@ export const runnerMethods = {
 	"git.fetch": defineMethod(z.object({ root: RootRef, auth: GitAuth.optional() }), OkResult),
 	/** Fetches, then fast-forwards the branch to its upstream. A diverged branch is left alone (`upstream_diverged`). */
 	"git.pull": defineMethod(z.object({ root: RootRef, auth: GitAuth.optional() }), z.object({ updated: z.boolean(), head: z.string().nullable() })),
-	/** Fetches, then merges the base into the branch. On a conflict the merge is aborted and the conflicted files are answered. */
+	/** Fetches, then merges the base into the branch, renumbering clashing drizzle migrations. On a conflict the merge is aborted and the conflicted files are answered. */
 	"git.updateFromBase": defineMethod(
 		z.object({ root: RootRef, base: z.string(), author: GitAuthor, auth: GitAuth.optional() }),
-		z.object({ result: z.enum(["merged", "up_to_date", "conflict"]), head: z.string().nullable(), files: z.array(z.string()) }),
+		z.object({
+			result: z.enum(["merged", "up_to_date", "conflict"]),
+			head: z.string().nullable(),
+			files: z.array(z.string()),
+			/** Drizzle migrations of the branch that clashed with the base's numbers and were moved up after them. */
+			renumbered: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+		}),
 	),
 	/** What merging the base would conflict on, without touching the tree. */
 	"git.conflictPreview": defineMethod(z.object({ root: RootRef, base: z.string() }), z.object({ conflicts: z.boolean(), files: z.array(z.string()) })),

@@ -156,14 +156,20 @@
 	const gitParams = (repo: WorktreeRepo) => ({ path: { ws: container.workspaceId }, query: { scope: "worktree" as const, container: container.slug, repo: repo.slug } });
 	/** The worktrees whose pull request conflicts with its base, with the files (once worked out). */
 	const conflicting = $derived(container.status === "done" ? pr.worktrees.filter((repo) => repo.pr?.state === "open" && repo.pr.mergeable === "conflicting" && !repo.operation) : []);
+	/**
+	 * The files each conflicting worktree's card lists, by `conflictKey`: read again whenever the branch or its base
+	 * moves (a push, a fetch, a merge), not once per repository.
+	 */
 	let conflictFiles = $state.raw<Record<string, string[] | null>>({});
+	const conflictKey = (repo: WorktreeRepo) => `${repo.slug}@${repo.pr?.number ?? ""}:${repo.aheadBase}/${repo.behindBase}/${repo.commits}/${repo.pushed ? 1 : 0}`;
 	$effect(() => {
 		for (const repo of conflicting) {
-			if (untrack(() => repo.slug in conflictFiles)) continue;
-			conflictFiles = { ...untrack(() => conflictFiles), [repo.slug]: null };
+			const key = conflictKey(repo);
+			if (untrack(() => key in conflictFiles)) continue;
+			conflictFiles = { ...untrack(() => conflictFiles), [key]: null };
 			void unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params: untrack(() => gitParams(repo)) }))
-				.then((found) => (conflictFiles = { ...conflictFiles, [repo.slug]: found.files }))
-				.catch(() => (conflictFiles = { ...conflictFiles, [repo.slug]: [] }));
+				.then((found) => (conflictFiles = { ...conflictFiles, [key]: found.files }))
+				.catch(() => (conflictFiles = { ...conflictFiles, [key]: [] }));
 		}
 	});
 	const resolvingRepo = $derived(containers.resolving[container.id] ?? null);
@@ -196,7 +202,8 @@
 					return;
 				}
 			}
-			if (await session.resolveWithAgent(container.id, repo, inProgress ? repo.conflicted : (conflictFiles[repo.slug] ?? []), inProgress)) finishing = null;
+			// The files are read again as the request is written: the base was just fetched.
+			if (await session.resolveWithAgent(container.id, repo, inProgress ? repo.conflicted : (conflictFiles[conflictKey(repo)] ?? []), inProgress, { workspaceId: container.workspaceId, container: container.slug })) finishing = null;
 		} catch (err) {
 			failure = { text: `Could not start the agent: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
 		} finally {
@@ -319,8 +326,8 @@
 			{#each conflicting as repo (repo.slug)}
 				<ConflictCard
 					title={`${repo.slug} #${repo.pr!.number} conflicts with ${baseName(repo.base)}`}
-					files={conflictFiles[repo.slug] ?? []}
-					loading={conflictFiles[repo.slug] == null}
+					files={conflictFiles[conflictKey(repo)] ?? []}
+					loading={conflictFiles[conflictKey(repo)] == null}
 					resolving={resolvingRepo === repo.slug}
 					busy={gitBusy === "resolve"}
 					expanded={cardExpanded(`conflict:${repo.slug}`)}

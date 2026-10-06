@@ -430,7 +430,8 @@ export class ChatEngine {
 
 	/** A line about the project's branches in each of its open chats that has messages; in its first chat when none has. */
 	async postGitEvent(workspaceId: string, containerId: string, event: ChatGitEvent): Promise<void> {
-		const open = (await this.ofContainer(containerId)).filter((c) => !c.closedAt && c.nextSeq > 1);
+		// A conflict is said once, in the project's main chat: where "Resolve with the agent" and the merge queue work.
+		const open = event.kind === "pr_conflicting" ? [] : (await this.ofContainer(containerId)).filter((c) => !c.closedAt && c.nextSeq > 1);
 		const targets = open.length ? open : [await this.primary(workspaceId, containerId, null)];
 		for (const row of targets) if (!row.closedAt) await this.post(row, { role: "system", text: gitEventText(event), meta: { git: event } });
 	}

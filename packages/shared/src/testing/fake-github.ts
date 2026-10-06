@@ -268,7 +268,8 @@ export function startFakeGithub(): FakeGithub {
 			else if (fake.conflictUntilPush.has(pull.number)) fake.conflictUntilPush.set(pull.number, sha);
 			const forced = pull.state === "open" && fake.conflictUntilPush.has(pull.number);
 			const mergeable = pull.state === "open" ? !forced && (await canMerge(repo.dir, pull)) : null;
-			return json({ ...pullJson(pull), head: { ...pullJson(pull).head, sha }, mergeable, mergeable_state: mergeable === null ? "unknown" : mergeable ? "clean" : "dirty" });
+			const baseSha = await run(repo.dir, "rev-parse", `refs/heads/${pull.base}`).catch(() => "");
+			return json({ ...pullJson(pull), head: { ...pullJson(pull).head, sha }, base: { ref: pull.base, sha: baseSha }, mergeable, mergeable_state: mergeable === null ? "unknown" : mergeable ? "clean" : "dirty" });
 		}
 
 		m = path.match(/^\/repos\/([^/]+\/[^/]+)\/commits\/([0-9a-f]+)\/(check-runs|status)$/);
