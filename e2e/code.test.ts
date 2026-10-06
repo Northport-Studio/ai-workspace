@@ -165,7 +165,6 @@ describe("the repository explorer", () => {
 			await page.reload({ waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			await new Promise((r) => setTimeout(r, 3000)); // DEBUG
-			console.log("DEBUG blocks", JSON.stringify((await page.locator(TOP).evaluateAll((els) => els.map((e) => [e.getAttribute("data-bid"), (e as HTMLElement).innerText.slice(0, 60), e.querySelector("[data-file-view]")?.getAttribute("data-file-view") ?? null])))));
 			await page.locator(TOP, { hasText: "package.json" }).locator("[data-file-view='raw']").waitFor(T);
 		}),
 		60_000,
