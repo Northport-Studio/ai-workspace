@@ -1,7 +1,7 @@
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isValidContainerSlug } from "@yard/shared";
-import { Block, blocksMap, emptySpot, noteFilePath, noteFragmentName, parseDocId, readBlocks } from "@yard/shared/canvas";
+import { Block, blocksMap, emptySpot, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { ConflictActor, ConflictRecord, WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
@@ -44,8 +44,20 @@ function assertSlug(slug: string): void {
 	if (!isValidContainerSlug(slug)) throw new RpcError("invalid_container", "invalid container");
 }
 
-/** Where linked cards land on a fresh container canvas (two columns, as in the design). */
-const cardSpot = (index: number) => ({ x: 30 + (index % 2) * 250, y: 44 + Math.floor(index / 2) * 130 });
+/**
+ * Where a linked card lands on a container canvas: its slot in two columns, as in the design, or the nearest free
+ * place to it when the card (a wide note, a whole group) would cover one already there.
+ */
+const cardSpot = (placed: Block[], index: number, w: number, h: number, measure: MeasureBlock) =>
+	nearestFreeSpot(placed, w, h, { x: 30 + (index % 2) * 250, y: 44 + Math.floor(index / 2) * 130 }, { measure });
+
+/** About how tall a block is drawn when it sizes itself: a note from its text (`textOf`), anything else as assumed. */
+const measureNotes =
+	(textOf: (b: Block) => string | undefined): MeasureBlock =>
+	(b) => {
+		const text = b.type === "note" ? textOf(b) : undefined;
+		return text === undefined ? undefined : Math.min(NOTE_MAX_HEIGHT, noteHeightFor(text, b.w));
+	};
 
 /** Big enough for the pictures and files blocks point at. */
 const MAX_FILE = 64 * 1024 * 1024;
@@ -94,9 +106,10 @@ export async function copyBlocks(
 	const project: ConflictActor = { ...actor, kind: "project", name: actor?.name ?? slug, container: slug };
 	const workspaceSide: ConflictActor = { kind: "person", name: "The workspace" };
 	const existing = readBlocks(to.doc);
-	/** Blocks this call added to the workspace, so the next one is not placed on top of them. */
+	/** Blocks this call placed on the other canvas, so the next one is not put on top of them. */
 	const arrived: Block[] = [];
 	let slot = existing.filter((b) => !b.parent).length;
+	const measure = measureNotes((b) => fragmentToMarkdown(to.doc.getXmlFragment(noteFragmentName(b.id))));
 	for (const id of wanted) {
 		const block = source.get(id);
 		// A mirror is not linked: what it shows belongs to another sheet.
@@ -168,10 +181,12 @@ export async function copyBlocks(
 
 		if (direction === "link") {
 			const already = existing.find((b) => b.id === id);
-			const spot = already ?? (block.parent ? { x: 0, y: 0 } : cardSpot(slot++));
+			const h = block.h ?? (markdown !== null ? measureNotes(() => markdown)(block) : undefined) ?? 160;
+			const spot = already ?? (block.parent ? { x: 0, y: 0 } : cardSpot([...existing, ...arrived], slot++, block.w, h, measure));
 			const { localEdit: _l, ...rest } = block;
 			const next = Block.parse({ ...rest, x: spot.x, y: spot.y, origin: id });
 			to.doc.transact(() => blocksMap(to.doc).set(id, next), "runner");
+			if (!already) arrived.push(next);
 		} else {
 			const targetId = block.origin ?? id;
 			const target = existing.find((b) => b.id === targetId);
@@ -183,7 +198,7 @@ export async function copyBlocks(
 				// Made in the project and new to the workspace. It stays in its group when the group comes along (or is
 				// already there); otherwise it gets a free spot, not the coordinates it had on the other canvas.
 				const group = parent && (wanted.has(parent) || existing.some((b) => b.id === parent)) ? parent : undefined;
-				const spot = group ? { x: 0, y: 0 } : emptySpot([...existing, ...arrived], w, h ?? 160);
+				const spot = group ? { x: 0, y: 0 } : emptySpot([...existing, ...arrived], w, h ?? (markdown !== null ? measureNotes(() => markdown)(block) : undefined) ?? 160, measure);
 				next = Block.parse({ ...content, id: targetId, x: spot.x, y: spot.y, w, h, ...(group ? { parent: group } : {}) });
 				arrived.push(next);
 			}
@@ -315,15 +330,22 @@ export async function createContainer(
 		for (const block of source.values()) if (block.parent && wanted.has(block.parent) && !wanted.has(block.id)) grew = !!wanted.add(block.id);
 	}
 	let slot = 0;
+	/** Cards this call placed, so the next one is not put on top of them. */
+	const placed: Block[] = [];
+	const measure = measureNotes((b) => {
+		const workspace = docOf.get(b.id);
+		return workspace ? fragmentToMarkdown(workspace.doc.getXmlFragment(noteFragmentName(b.id))) : undefined;
+	});
 	for (const id of wanted) {
 		const block = source.get(id);
 		if (!block || block.type === "container" || block.type === "setup" || block.type === "chatlog" || block.type === "mirror") continue;
 		const workspace = docOf.get(id)!;
 		const metaFile = `.yard/canvas/${id}.json`;
 		if (safeRead(dir, metaFile, 1) !== null) continue;
-		const spot = block.parent ? { x: 0, y: 0 } : cardSpot(slot++);
+		const spot = block.parent ? { x: 0, y: 0 } : cardSpot(placed, slot++, block.w, block.h ?? measure(block) ?? 160, measure);
 		const { file: noteFile, ...rest } = block as Block & { file?: string };
 		const copy = Block.parse({ ...(block.type === "note" ? rest : block), x: spot.x, y: spot.y, origin: id });
+		placed.push(copy);
 		safeWrite(dir, metaFile, `${JSON.stringify(copy, null, 2)}\n`);
 		// What the project starts from is kept as its base, so "Take into workspace" can merge instead of overwrite.
 		const chown = (abs: string) => deps.chown(abs, account);

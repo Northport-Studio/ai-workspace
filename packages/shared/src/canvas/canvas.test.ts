@@ -1,7 +1,7 @@
 import { newId } from "../ids.ts";
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
-import { addBlock, ancestorsOf, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, groupBlocks, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, noteSizeFor, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
+import { addBlock, ancestorsOf, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, nearestFreeSpot, overlapsAny, groupBlocks, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, noteSizeFor, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
 
 function seeded() {
 	const doc = new Y.Doc();
@@ -185,6 +185,34 @@ describe("emptySpot", () => {
 		expect(overlaps).toBe(false);
 		// The hole between the two notes of the first row.
 		expect(spot).toEqual({ x: 360, y: 60 });
+	});
+});
+
+describe("nearestFreeSpot", () => {
+	const at = (x: number, y: number, w = 280, h = 200, extra: { parent?: string } = {}) => ({ id: `b${x}_${y}`, type: "note" as const, x, y, w, h, title: "", ...extra });
+
+	test("returns the wanted place when it is free, keeping the gap", () => {
+		expect(nearestFreeSpot([], 400, 300, { x: 100, y: 100 })).toEqual({ x: 100, y: 100 });
+		// 28 px clear of a block that ends at x=380.
+		expect(nearestFreeSpot([at(100, 100)], 280, 200, { x: 420, y: 100 })).toEqual({ x: 420, y: 100 });
+		expect(nearestFreeSpot([at(100, 100)], 280, 200, { x: 400, y: 100 })).not.toEqual({ x: 400, y: 100 });
+	});
+
+	test("an occupied place gives the closest one that covers nothing", () => {
+		const blocks = [at(0, 0), at(320, 0), at(0, 240), at(320, 240, 280, 200, { parent: "g" })];
+		const spot = nearestFreeSpot(blocks, 280, 200, { x: 300, y: 200 });
+		expect(overlapsAny({ ...spot, w: 280, h: 200 }, blocks, 28)).toBe(false);
+		// The hole at the bottom right: the block there sits in a group, so takes no room on the canvas.
+		expect(Math.hypot(spot.x - 300, spot.y - 200)).toBeLessThanOrEqual(Math.hypot(40, 80));
+		// Nothing at a 20 px step nearer is free.
+		for (let dx = -60; dx <= 60; dx += 20) for (let dy = -60; dy <= 60; dy += 20) if (Math.hypot(dx, dy) < Math.hypot(spot.x - 300, spot.y - 200)) expect(overlapsAny({ x: 300 + dx, y: 200 + dy, w: 280, h: 200 }, blocks, 28)).toBe(true);
+	});
+
+	test("blocks in `without` take up no room; a custom gap is kept", () => {
+		const blocks = [at(100, 100)];
+		expect(nearestFreeSpot(blocks, 400, 400, { x: 100, y: 100 }, { without: new Set(["b100_100"]) })).toEqual({ x: 100, y: 100 });
+		const spot = nearestFreeSpot(blocks, 280, 200, { x: 100, y: 100 }, { gap: 60 });
+		expect(overlapsAny({ ...spot, w: 280, h: 200 }, blocks, 60)).toBe(false);
 	});
 });
 

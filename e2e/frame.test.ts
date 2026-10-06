@@ -245,7 +245,7 @@ describe("the sidebar", () => {
 			// It moved there step by step.
 			expect(seen).toEqual(["0", "25", "50"]);
 			expect(await item.getAttribute("data-progress-source")).toBe("plan");
-			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 · 50%");
+			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 tasks · 50%");
 			expect(await item.locator("[data-progress-caption]").innerText()).toContain("Write the code");
 			// Under the task: the steps the agent took in it, not those of the task before.
 			const steps = await until("the row lists the task's steps", () => item.locator("[data-row-steps] [data-row-step]").allInnerTexts(), (lines) => lines.some((line) => line.includes("second-task")), 10_000);
