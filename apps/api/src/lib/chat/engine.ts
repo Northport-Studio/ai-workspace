@@ -620,10 +620,16 @@ export class ChatEngine {
 		// The turn may have ended, or stopped taking messages, while the rows were read.
 		if (this.steerRefusal(turn) || !turn.stream) return "queued";
 		const ok = await new Promise<boolean>((resolve) => {
-			const timer = setTimeout(() => answer(false), STEER_TIMEOUT_MS);
+			let waiting = true;
+			const timer = setTimeout(() => {
+				waiting = false;
+				resolve(false);
+			}, STEER_TIMEOUT_MS);
 			const answer = (delivered: boolean) => {
 				clearTimeout(timer);
 				if (turn.steers.get(item.id) === answer) turn.steers.delete(item.id);
+				// A late yes: the agent has the message all the same, so it leaves the queue rather than run twice.
+				if (!waiting) return void (delivered && this.steered(turn, item));
 				resolve(delivered);
 			};
 			turn.steers.set(item.id, answer);
