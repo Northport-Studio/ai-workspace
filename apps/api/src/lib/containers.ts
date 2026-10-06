@@ -114,7 +114,7 @@ export function finishedTitle(title: string, criteria: { done: number; total: nu
 /** What "Continue working" on the open criteria asks of the agent. */
 export function openCriteriaMessage(open: OpenCriterion[]): string {
 	const listed = open.map((item) => `- ${item.text}${item.reason ? `\n  (it was left open: ${item.reason})` : ""}`).join("\n");
-	return `Work on the acceptance criteria that are still open in spec.md:\n\n${listed}\n\nTick each one once it is met and verified. If one still cannot be met or verified, leave it unticked, update its \`Open:\` reason, and say so in your summary.`;
+	return `Work on the acceptance criteria that are still open in spec.md:\n\n${listed}\n\nTick each one as soon as it is met and verified, with \`yard criteria tick <n> --note "<how>"\` (\`yard criteria\` lists the numbers; ticking \`- [x]\` in spec.md by hand still counts), and run the checks that verify it with \`yard check -- <command>\`. If one still cannot be met or verified, leave it unticked, update its reason with \`yard criteria open <n> "<reason>"\`, and say so in your summary.`;
 }
 
 /**

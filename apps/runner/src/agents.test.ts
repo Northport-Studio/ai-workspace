@@ -423,6 +423,9 @@ describe("containers", () => {
 		await until(async () => (await container(first.id)).status === "done", 40_000, "the work to finish");
 		const done = await container(first.id);
 		expect(done).toMatchObject({ status: "done", agentState: "idle", criteria: { done: 3, total: 3 } });
+		// It ticked each criterion as it went, through `yard criteria tick`: Yard keeps every tick with the worktree's commit.
+		expect(done.criteria.ticks).toHaveLength(3);
+		for (const tick of done.criteria.ticks) expect(tick.commits.atlas).toMatch(/^[0-9a-f]{40}$/);
 		expect(done.plan.length).toBeGreaterThan(3);
 		expect(done.plan.every((t) => t.status === "completed")).toBe(true);
 		expect(done.repos[0]).toMatchObject({ commits: 1, dirty: 0, pushed: false, unpushed: 1 });

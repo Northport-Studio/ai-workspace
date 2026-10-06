@@ -267,7 +267,10 @@ ${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase.";
 
 /** What the agent does with an acceptance criterion it cannot meet or check: it stays unticked and says why. */
-const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` and add a sub-bullet under it that starts `Open:` with the reason, e.g. `  - Open: the browser tests cannot run in this container`.";
+const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`, e.g. `  - Open: the browser tests cannot run in this container`.";
+/** How criteria are ticked: as each is verified, through the CLI so Yard keeps the tick with its commit. */
+const TICK_CRITERIA =
+	"Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end (`yard criteria` lists them, numbered). Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit. Ticking `- [x]` in spec.md by hand still counts.";
 
 /** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */
 export function buildPrompt(input: PromptInput): string {
@@ -314,7 +317,7 @@ ${QUESTIONS}`);
 	if (input.mode === "implement") {
 		// A project started without a spec is worked on from its instructions alone.
 		const specless = !input.container!.spec.trim();
-		const criteria = specless ? "" : `\n- Work through the acceptance criteria. Tick one in spec.md (\`- [x]\`) only once it is met and verified. ${OPEN_CRITERIA}`;
+		const criteria = specless ? "" : `\n- Work through the acceptance criteria. ${TICK_CRITERIA} ${OPEN_CRITERIA}`;
 		parts.push(PROGRESS);
 		parts.push(`# What to do now
 
@@ -338,7 +341,7 @@ ${QUESTIONS}`);
 	if (input.container) {
 		const stage =
 			input.container.status === "ready" || input.container.status === "done"
-				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above. When you change code: ${TESTING}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it (`- [x]`) and remove its `Open:` note." : ""}`
+				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above. When you change code: ${TESTING}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`." : ""}`
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
 		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS);
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);

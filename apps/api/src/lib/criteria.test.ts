@@ -55,7 +55,9 @@ describe("what is said about open criteria", () => {
 	test("Continue working tells the agent which ones", () => {
 		const message = openCriteriaMessage([{ text: "The e2e covers it", reason: "no browser here" }]);
 		expect(message).toContain("- The e2e covers it\n  (it was left open: no browser here)");
-		expect(message).toContain("Tick each one once it is met and verified.");
+		expect(message).toContain("Tick each one as soon as it is met and verified, with `yard criteria tick <n> --note \"<how>\"`");
+		expect(message).toContain("`yard check -- <command>`");
+		expect(message).toContain("`yard criteria open <n> \"<reason>\"`");
 	});
 });
 
