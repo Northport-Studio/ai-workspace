@@ -1,8 +1,8 @@
 import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { mirrorRepos, sheetPlace } from "./sheets.ts";
-import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
+import { addBlock, countCriteria, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, type AgentActivity } from "@yard/shared/chat";
-import type { AgentChoice, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict } from "@yard/shared/contract";
+import type { AgentChoice, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
@@ -37,6 +37,23 @@ export function assertTransition(from: ContainerStatus, to: ContainerStatus): vo
 	if (!TRANSITIONS[from].includes(to)) throw new RequestError(409, "invalid_transition", `A project that is ${from} cannot become ${to}.`);
 }
 
+export { countCriteria };
+
+/** What the "is done" notification says when criteria are still open: which ones, and what to do. */
+export function openCriteriaText(open: OpenCriterion[], count: number): string {
+	// A private runner's criteria are counted, not read: then only how many is said.
+	if (!open.length) return `The agent finished, but ${count === 1 ? "a criterion is" : `${count} criteria are`} not ticked. Continue working on ${count === 1 ? "it" : "them"}, or accept the project as it is before merging.`;
+	const listed = open.slice(0, 3).map((item) => `“${item.text}”${item.reason ? ` (${item.reason})` : ""}`);
+	const more = count > listed.length ? `, and ${count - listed.length} more` : "";
+	return `The agent finished, but ${count === 1 ? "a criterion is" : "criteria are"} not ticked: ${listed.join("; ")}${more}. Continue working on ${count === 1 ? "it" : "them"}, or accept the project as it is before merging.`;
+}
+
+/** What "Continue working" on the open criteria asks of the agent. */
+export function openCriteriaMessage(open: OpenCriterion[]): string {
+	if (!open.length) return "Work on the acceptance criteria that are still open in spec.md. Tick each one once it is met and verified. If one still cannot be met or verified, leave it unticked, update its `Open:` reason, and say so in your summary.";
+	const listed = open.map((item) => `- ${item.text}${item.reason ? `\n  (it was left open: ${item.reason})` : ""}`).join("\n");
+	return `Work on the acceptance criteria that are still open in spec.md:\n\n${listed}\n\nTick each one once it is met and verified. If one still cannot be met or verified, leave it unticked, update its \`Open:\` reason, and say so in your summary.`;
+}
 
 /**
  * Task containers: an isolated directory, box and set of worktrees per task,
@@ -78,6 +95,11 @@ export class Containers {
 		return this.deps.db.select().from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt), isNotNull(container.closedAt))).orderBy(desc(container.closedAt));
 	}
 
+	/** The project's repositories with their branch and pull request rows. */
+	reposOf(containerId: string) {
+		return this.repoRows(containerId);
+	}
+
 	private repoRows(containerId: string) {
 		return this.deps.db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.containerId, containerId)).orderBy(repo.slug);
 	}
@@ -98,13 +120,14 @@ export class Containers {
 			error: row.error,
 			activity: this.activityOf(row),
 			plan: row.plan,
-			criteria: { done: row.criteriaDone, total: row.criteriaTotal },
+			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null },
 			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
 			blockId: row.blockId,
 			links: row.links,
 			chatLogBlockId: row.chatLogBlockId,
 			closedAt: row.closedAt?.toISOString() ?? null,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
+			mergeQueue: await this.deps.mergeQueue.placeOf(row),
 			repos: repos.map(({ link, repo: r }) => ({
 				repoId: r.id,
 				slug: r.slug,
@@ -132,6 +155,11 @@ export class Containers {
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
 		};
+	}
+
+	/** Tells everyone in the workspace to read the project again (its place in the merge queue changed). */
+	announceRow(row: ContainerRow): void {
+		this.announce(row);
 	}
 
 	private announce(row: ContainerRow, deleted = false, tick = false): void {
@@ -197,7 +225,7 @@ export class Containers {
 	}
 
 	/** Where in the web app a container is, for notifications. */
-	private async href(row: ContainerRow): Promise<string> {
+	async href(row: ContainerRow): Promise<string> {
 		const [place] = await this.deps.db.select({ ws: workspace.slug, org: org.slug }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, row.workspaceId));
 		return place ? `/${place.org}/w/${place.ws}/c/${row.slug}` : "/app";
 	}
@@ -362,8 +390,13 @@ export class Containers {
 		return "chat";
 	}
 
-	async start(row: ContainerRow, actor: UserRef, choice: AgentChoice): Promise<ContainerRow> {
+	/**
+	 * Work: the agent implements the spec. `open-criteria` ("Continue working" on a done project with criteria still
+	 * unticked): the turn is told which criteria are open and to work on those.
+	 */
+	async start(row: ContainerRow, actor: UserRef, body: AgentChoice & { focus?: "open-criteria" }): Promise<ContainerRow> {
 		const { chats, agents } = this.deps;
+		const { focus, ...choice } = body;
 		if (row.status === "creating") throw new RequestError(409, "invalid_transition", "The spec is still being written.");
 		// Whoever presses Start runs the work in their own chat, on their own agent account.
 		const chatRow = await chats.ensure(row.workspaceId, row.id, actor.id);
@@ -373,15 +406,21 @@ export class Containers {
 		await agents.resolve(actor.id, choice, await agents.defaultsFor(ws, row));
 		if (row.status !== "ready") assertTransition(row.status, "ready");
 		await this.restoreWorktrees(row);
+		if (row.status === "done") await this.deps.mergeQueue.drop(row, `Merge queue: ${actor.name} started work on the project again, so it left the queue.`);
 		const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id, ...(choice.provider ? { provider: choice.provider, model: choice.model ?? null, effort: choice.effort ?? null } : {}) });
 		await this.syncBlock(next);
-		await chats.send(chatRow, actor, { text: "", ...choice }, "implement");
+		const open = focus === "open-criteria" ? (await this.criteriaNow(row)).open : [];
+		// A private runner's open criteria are not read here: the agent is asked to find them in the spec. Yard's own words.
+		const focused = focus === "open-criteria" && (open.length > 0 || (!!ws.runnerId && this.deps.links.isPrivate(ws.runnerId)));
+		await chats.send(chatRow, actor, { text: focused ? openCriteriaMessage(open) : "", ...choice }, "implement", { generated: focused && !open.length });
 		return next;
 	}
 
 	/** Stops the agent's spec or implementation run, in whoever's chat it is. A container that was being worked on goes back to draft. */
 	async stop(row: ContainerRow): Promise<ContainerRow> {
 		const { chats } = this.deps;
+		// Stopping a queued project's agent takes it out of the merge queue: it is not merged behind anyone's back.
+		await this.deps.mergeQueue.drop(row, "Merge queue: the agent was stopped, so the project left the queue.");
 		let stopping = false;
 		for (const chatRow of await chats.ofContainer(row.id)) {
 			const mode = chats.runningMode(chatRow.id);
@@ -398,6 +437,41 @@ export class Containers {
 		// Nothing was running: only the stage needs putting back.
 		if (row.status === "ready") return this.set(row.id, { status: "draft", agentState: "idle" });
 		return this.set(row.id, { agentState: "idle" });
+	}
+
+	/**
+	 * "Accept as is": a done project whose criteria are not all ticked is let through to push and merge. Nothing is
+	 * ticked; the next change to the criteria takes the acceptance back.
+	 */
+	async acceptCriteria(row: ContainerRow): Promise<ContainerRow> {
+		if (row.status !== "done") throw new RequestError(409, "invalid_transition", "Only a done project's open criteria can be accepted.");
+		if (row.criteriaDone >= row.criteriaTotal) return row;
+		return this.set(row.id, { criteriaAcceptedAt: new Date() });
+	}
+
+	/** The spec's criteria as they are now, read from the live document; the stored counts when it cannot be read. */
+	private async criteriaNow(row: ContainerRow): Promise<ReturnType<typeof countCriteria>> {
+		const stored = { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen };
+		try {
+			const ws = await this.workspaceOf(row);
+			if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) return stored;
+			return await this.criteriaOf(ws.id, ws.runnerId, row);
+		} catch {
+			return stored;
+		}
+	}
+
+	/**
+	 * The spec's criteria. A private runner says only how many there are and how many are ticked (`spec.stats`): what
+	 * the open ones say is spec text, and stays on the runner.
+	 */
+	private async criteriaOf(workspaceId: string, runnerId: string, row: ContainerRow): Promise<ReturnType<typeof countCriteria>> {
+		const docId = docIds.container(workspaceId, row.slug);
+		if (this.deps.links.isPrivate(runnerId)) {
+			const { done, total } = await this.deps.rooms.run(docId, runnerId, "spec.stats", {});
+			return { done, total, open: [] };
+		}
+		return countCriteria(await this.deps.rooms.read(docId, runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
 	}
 
 	async markDone(row: ContainerRow): Promise<ContainerRow> {
@@ -436,7 +510,7 @@ export class Containers {
 	}
 
 	/** Checks removed worktrees out again before the container is worked on. */
-	private async restoreWorktrees(row: ContainerRow): Promise<void> {
+	async restoreWorktrees(row: ContainerRow): Promise<void> {
 		const { db, links } = this.deps;
 		const removed = (await this.repoRows(row.id)).filter(({ link }) => link.stats?.removed);
 		if (!removed.length) return;
@@ -526,8 +600,12 @@ export class Containers {
 		} else if (end.mode === "implement" && row.status === "ready") {
 			if (end.cancelled) next = { ...next, status: "draft", agentState: "idle" };
 			else if (end.ok && !end.questions.length && end.todos.every((t) => t.status === "completed")) {
+				// Done is decided by the to-do list: the work finished. Criteria still unticked change what is said, not the stage.
 				next = { ...next, status: "done" };
-				await tell("done", `“${row.title}” is done`, "The agent finished the spec. Review the changes and open pull requests.");
+				const criteria = await this.criteriaNow(row);
+				const open = criteria.total - criteria.done;
+				if (open > 0) await tell("done", `“${row.title}” is done · ${open} of ${criteria.total} criteria open`, openCriteriaText(criteria.open, open));
+				else await tell("done", `“${row.title}” is done`, "The agent finished the spec. Review the changes and open pull requests.");
 			}
 		}
 		const updated = await this.set(row.id, next);
@@ -676,11 +754,13 @@ export class Containers {
 				.where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, match.repo.id)));
 		}
 		for (const event of pushes) await this.gitEvent(row, event);
-		const criteria = await rooms.run(docIds.container(ws.id, row.slug), ws.runnerId, "spec.stats", {});
+		const criteria = await this.criteriaOf(ws.id, ws.runnerId, row);
 		// What the git actions show (behind the base, a merge half done) has no column of its own to compare: the stored measure is.
 		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
-		const changed = additions !== row.additions || deletions !== row.deletions || criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal || gitState(rows) !== gitState(await this.repoRows(row.id));
-		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total }, { quiet: true });
+		// "Accept as is" was about the criteria as they were: once they change, it no longer holds.
+		const criteriaChanged = criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal || JSON.stringify(criteria.open) !== JSON.stringify(row.criteriaOpen);
+		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || gitState(rows) !== gitState(await this.repoRows(row.id));
+		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}) }, { quiet: true });
 		if (changed || adopted) this.announce(next);
 		return next;
 	}
@@ -740,7 +820,7 @@ export class Containers {
 	}
 
 	/** The repositories marked read-only in a workspace: never checked out as a worktree, written to or pushed. */
-	private async readOnlyRepos(workspaceId: string): Promise<Set<string>> {
+	async readOnlyRepos(workspaceId: string): Promise<Set<string>> {
 		const rows = await this.deps.db.select({ repoId: workspaceRepo.repoId }).from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(workspaceRepo.readOnly, true)));
 		return new Set(rows.map((r) => r.repoId));
 	}

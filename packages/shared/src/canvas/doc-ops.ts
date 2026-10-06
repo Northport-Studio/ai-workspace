@@ -12,10 +12,48 @@ import { addBlock, deleteBlocks, emptySpot, getBlock, readBlocks, updateBlock } 
  * result carries text from the document.
  */
 
-/** Ticked and total acceptance criteria: the task-list items in a spec. */
-export function countCriteria(spec: string): { done: number; total: number } {
-	const items = [...spec.matchAll(/^\s*[-*] \[( |x|X)\]/gm)];
-	return { done: items.filter((m) => m[1] !== " ").length, total: items.length };
+/** At most this many open criteria are kept, each cut to this many characters. */
+const OPEN_ITEMS = 20;
+const OPEN_CHARS = 200;
+const clip = (text: string) => (text.length > OPEN_CHARS ? `${text.slice(0, OPEN_CHARS - 1).trimEnd()}…` : text);
+
+/** An acceptance criterion not ticked yet, with the reason the agent gave for leaving it open. */
+interface OpenCriterion {
+	text: string;
+	reason: string | null;
+}
+
+/**
+ * Ticked and total acceptance criteria: the task-list items in a spec. `open` is the text of each unticked one, with
+ * the reason the agent gave in an `Open: …` sub-bullet under it (see the implement prompt), when there is one. That is
+ * spec text: `spec.stats` answers with the counts only.
+ */
+export function countCriteria(spec: string): { done: number; total: number; open: OpenCriterion[] } {
+	let done = 0;
+	let total = 0;
+	const open: OpenCriterion[] = [];
+	/** The unticked item whose sub-bullets are being read, and how deep it is indented. */
+	let last: { item: OpenCriterion; indent: number } | null = null;
+	for (const line of spec.split("\n")) {
+		const item = /^(\s*)[-*+] \[( |x|X)\]\s*(.*)$/.exec(line);
+		if (item) {
+			total++;
+			last = null;
+			if (item[2] !== " ") done++;
+			else if (open.length < OPEN_ITEMS) {
+				const entry = { text: clip(item[3]!.trim()), reason: null };
+				open.push(entry);
+				last = { item: entry, indent: item[1]!.length };
+			}
+			continue;
+		}
+		if (!last || !line.trim()) continue;
+		const sub = /^(\s*)[-*+] (?:\*\*|__)?Open:(?:\*\*|__)?\s*(.*)$/i.exec(line);
+		if (sub && sub[1]!.length > last.indent) {
+			if (!last.item.reason) last.item.reason = clip(sub[2]!.replace(/^(\*\*|__)\s*/, "").trim()) || null;
+		} else if ((/^\s*/.exec(line)?.[0].length ?? 0) <= last.indent) last = null;
+	}
+	return { done, total, open };
 }
 
 interface DocOp<A extends z.ZodType, R extends z.ZodType> {
@@ -47,7 +85,8 @@ export const docOps = {
 		result: z.object({ empty: z.boolean(), done: z.number().int(), total: z.number().int() }),
 		run: (doc) => {
 			const spec = fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT));
-			return { empty: !spec.trim(), ...countCriteria(spec) };
+			const { done, total } = countCriteria(spec);
+			return { empty: !spec.trim(), done, total };
 		},
 	}),
 

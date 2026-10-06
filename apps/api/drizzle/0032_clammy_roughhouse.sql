@@ -1,1 +1,0 @@
-ALTER TABLE "chat_queue" ADD COLUMN "content_ref" text;

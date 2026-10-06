@@ -3,6 +3,7 @@
 	import { untrack } from "svelte";
 	import { Banner, Button, EmptyState, Modal, Pill, SettingsListRow, SettingsSection, TextField, containerStatusInfo } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { statusCriteria } from "#lib/state/containers.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { bytes } from "./format.ts";
 	import type { ProjectsSettings } from "./projects.svelte.ts";
@@ -33,7 +34,7 @@
 <SettingsSection title={`Open projects · ${projects.open.length}`} description="Each project has its own container. Stopping the agent leaves the project as it is; closing archives it and removes its container.">
 	<div class="flex min-w-0 flex-col gap-[6px]" data-open-projects>
 		{#each projects.open as container (container.id)}
-			{@const info = containerStatusInfo(container.status, { direct: container.flow === "direct", agentState: container.agentState })}
+			{@const info = containerStatusInfo(container.status, { direct: container.flow === "direct", agentState: container.agentState, criteria: statusCriteria(container) })}
 			<div data-open-project={container.slug}>
 				<SettingsListRow title={container.title} meta={projects.agentText(container)} value={size(container.slug)} busy={projects.isBusy(container.id)}>
 					{#snippet leading()}<span title={container.error ?? undefined} data-status-pill={info.kind}><Pill tone={TONE[info.tone]} round>{info.label}</Pill></span>{/snippet}

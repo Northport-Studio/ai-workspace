@@ -203,6 +203,10 @@ and GitHub looks at the pull request again. A merge that stopped half way
 can be handed to the agent the same way, or undone with **Abort the
 merge**, which puts the worktree back where it was.
 
+To have Yard push, resolve conflicts and merge several finished projects
+one after the other, queue them for merge (see
+[Projects and specs](projects-and-specs.md#merge-queue)).
+
 Pushes, opened and merged pull requests and new conflicts are also
 recorded as lines in the project's chat (see [Chat](chat.md#pushes-and-pull-requests-in-the-chat)).
 
