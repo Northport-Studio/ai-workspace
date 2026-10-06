@@ -123,4 +123,10 @@ describe("relative links in a Markdown file", () => {
 		expect(html).toContain('<a href="https://example.com" target="_blank" rel="noopener noreferrer">web</a>');
 		expect(html).toContain("<code>a.png</code>");
 	});
+
+	test("wrap a table in its own scrolling box", () => {
+		const html = renderMarkdown("| a | b |\n| - | - |\n| 1 | 2 |");
+		expect(html).toStartWith('<div class="md-table"><table>');
+		expect(html).toContain("</table></div>");
+	});
 });
