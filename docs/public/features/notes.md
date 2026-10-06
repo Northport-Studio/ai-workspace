@@ -4,7 +4,7 @@ slug: features/notes
 description: Write notes made of blocks, attach images, files and links, and move pieces between notes and the canvas.
 section: Features
 order: 2
-updated: 2026-10-04
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -82,9 +82,11 @@ Blocks travel both ways:
 - Drag a block out of a note by its handle and let go on the canvas. Text
   becomes a new note; an attachment becomes an image, file or link block.
 - Let go over another note and the block moves into that note.
-- Drag an image, file, link or note block from the canvas over a note. A line
-  shows where it will go; let go and it becomes part of the note (a whole
-  note's text is merged in) and leaves the canvas.
+- Drag an image, file, link or note block from the canvas over a note and
+  hold **Alt** (**Option** on a Mac). A line shows where it will go; let go
+  and it becomes part of the note (a whole note's text is merged in) and
+  leaves the canvas. Without Alt the block is only moved, even when you let
+  go on top of a note; a label by the pointer says which will happen.
 
 Each move is a single step, so one Undo on the canvas takes it all back.
 

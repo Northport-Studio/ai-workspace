@@ -4,7 +4,7 @@ slug: features/chat
 description: Talk to the workspace agent and project agents, with your own chats in tabs, context from the canvas, attachments, a queue and question forms.
 section: Features
 order: 8
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -122,10 +122,14 @@ uploaded, the agent is told where they are.
 ## Sending, queue and stop
 
 `Enter` sends; `Shift+Enter` starts a new line. A chat runs one message at
-a time. While the agent works, **Send** becomes **Stop**, and anything you
-send meanwhile waits in a **Queued** list above the composer, where you can
-take it back with ×. When the runner is busy with other turns, the chat
-shows your place in its queue ("Queued · position 1 on the runner"). **Start
+a time. While the agent works, **Send** becomes **Stop**, and once you type
+something (or attach a file) a **Queue** button appears next to it; on a
+phone it is an arrow. **Queue** or `Enter` puts the message in a **Queued**
+list above the composer and leaves the running turn alone. Queued messages
+start one at a time, in the order they were sent, when the turn ends, also
+after **Stop**. Take one back with ×, or all of yours with **Clear all**
+(shown with two or more; the workspace owner clears everyone's). When the
+runner is busy with other turns, the chat shows your place in its queue ("Queued · position 1 on the runner"). **Start
 now** next to it runs your turn right away, on top of what the runner is
 already doing. **Change limit** opens the runner's settings, where **Agents
 at once** says how many turns it runs before the next ones wait; the link

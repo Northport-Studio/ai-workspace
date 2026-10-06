@@ -6,6 +6,7 @@ import type { App } from "../app.ts";
 import { agentUsage, apiKey, auditEvent, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, session, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { AdminClaims, audit, claimMethod, hasAdmin } from "../lib/admin.ts";
+import { adminTestEmail } from "../lib/emails.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { isInstanceAdmin, requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
 import { API_VERSION } from "../version.ts";
@@ -226,7 +227,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(testEmail, async (c) => {
 		const auth = requireInstanceAdmin(c);
 		await deps.limiter.hit(`admin-test-email:${auth.user.id}`, { max: 10, windowMs: 3600_000 });
-		await deps.mailer.send({ to: auth.user.email, kind: "notify", subject: "Yard test email", text: `This is a test email from ${env.PUBLIC_WEB_URL}, sent from the admin panel. If you can read it, email works.` });
+		await deps.mailer.send({ to: auth.user.email, kind: "notify", ...adminTestEmail(deps) });
 		await audit(deps, c, { actorId: auth.user.id, action: "email.test", targetKind: "user", targetId: auth.user.id });
 		const [latest] = await db.select().from(emailEvent).where(eq(emailEvent.to, auth.user.email)).orderBy(desc(emailEvent.at)).limit(1);
 		return c.json(latest ? toEmail(latest) : null, 200);

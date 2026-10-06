@@ -115,13 +115,16 @@ describe("the workspace chat", () => {
 	);
 
 	test(
-		"during a long turn Stop replaces Send; a second message queues and can be taken back; Stop ends the turn",
+		"during a long turn Stop replaces Send and Queue shows with text; messages queue, can be taken back one by one or all at once; Stop ends the turn",
 		journey("chat-stop", pages, async () => {
-			await send(alex, "@@say working\n@@sleep 15000");
+			await send(alex, "@@say working\n@@sleep 30000");
 			await status(alex, "running");
 			await alex.waitForSelector(`${SIDEBAR} button:text-is('Stop')`, T);
 			expect(await alex.locator(`${SIDEBAR} button:text-is('Send')`).count()).toBe(0);
 			await alex.waitForSelector("[data-chat-streaming] >> text=working", T);
+			// Queue shows next to Stop only while there is something to send.
+			const queueButton = alex.locator(`${SIDEBAR} button[aria-label='Queue']`);
+			expect(await queueButton.count()).toBe(0);
 
 			// Typing still works while it runs; Enter queues.
 			await send(alex, "second message for the queue", "enter");
@@ -136,6 +139,22 @@ describe("the workspace chat", () => {
 			await until("the queue is empty on the server", chatState, (s) => s.queue.length === 0);
 			expect((await chatState()).status).toBe("running");
 
+			// The Queue button queues too, and Clear all takes every queued message back.
+			await alex.fill(`${SIDEBAR} textarea`, "queued by the button");
+			await queueButton.waitFor(T);
+			expect(await queueButton.getAttribute("title")).toBe("Queue this message to send when the turn ends");
+			await queueButton.click();
+			await strip.waitFor(T);
+			expect(await alex.inputValue(`${SIDEBAR} textarea`)).toBe("");
+			expect(await queueButton.count()).toBe(0);
+			expect(await strip.locator("button:text-is('Clear all')").count()).toBe(0);
+			await send(alex, "and one more", "enter");
+			await until("both are queued on the server", chatState, (s) => s.queue.length === 2);
+			await strip.locator("button:text-is('Clear all')").click();
+			await strip.waitFor({ state: "detached", ...T });
+			await until("the queue is empty on the server", chatState, (s) => s.queue.length === 0);
+			expect((await chatState()).status).toBe("running");
+
 			await alex.click(`${SIDEBAR} button:text-is('Stop')`);
 			await status(alex, "idle");
 			const stopped = alex.locator("[data-chat-stopped]").last();
@@ -144,7 +163,7 @@ describe("the workspace chat", () => {
 			await alex.waitForSelector(`${SIDEBAR} button:text-is('Send')`, T);
 			const state = await chatState();
 			expect(state.messages[state.messages.length - 1]!.cancelled).toBe(true);
-			expect(state.messages.some((m) => m.text === "second message for the queue")).toBe(false);
+			expect(state.messages.some((m) => ["second message for the queue", "queued by the button", "and one more"].includes(m.text))).toBe(false);
 		}),
 		90_000,
 	);

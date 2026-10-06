@@ -348,7 +348,8 @@ export class CanvasState {
 	/** Selection rectangle being drawn, in screen px relative to the canvas area. */
 	marquee = $state.raw<Rect | null>(null);
 	/** Blocks being dragged and how far (canvas px). Written to the document on release. */
-	drag = $state.raw<{ ids: ReadonlySet<string>; dx: number; dy: number } | null>(null);
+	/** `pointer`: where it was last held (canvas px); `into`: Alt is held, so letting go over a note puts the blocks into it. */
+	drag = $state.raw<{ ids: ReadonlySet<string>; dx: number; dy: number; pointer: Point | null; into: boolean; projectId: string | null } | null>(null);
 	/** A block being resized and its box so far. `auto`: only its width is changing and its height still follows its content. */
 	resizing = $state.raw<(Rect & { id: string; auto: boolean }) | null>(null);
 	/** A block being pulled out of a group by its tile. */
@@ -2178,16 +2179,17 @@ export class CanvasState {
 	}
 
 	beginDrag(ids: Iterable<string>): void {
-		this.drag = { ids: new Set(ids), dx: 0, dy: 0 };
+		this.drag = { ids: new Set(ids), dx: 0, dy: 0, pointer: null, into: false, projectId: null };
 	}
 
 	/**
 	 * Moves the dragged blocks by `dx`,`dy` (canvas px) from where they started; `pointer` picks the group they
 	 * would drop into. `projectId`: the pointer is off the canvas, over that project's row in the sidebar.
+	 * `into`: Alt is held; only then does a note the blocks are over take them.
 	 */
-	dragTo(dx: number, dy: number, pointer: Point, projectId: string | null = null): void {
+	dragTo(dx: number, dy: number, pointer: Point, projectId: string | null = null, into = false): void {
 		if (!this.drag) return;
-		this.drag = { ids: this.drag.ids, dx, dy };
+		this.drag = { ids: this.drag.ids, dx, dy, pointer, into, projectId };
 		this.projectDropId = projectId && this.canLink && this.projects.some((project) => project.id === projectId && !project.closed) && [...this.drag.ids].some((id) => this.#linkable(this.byId.get(id))) ? projectId : null;
 		if (this.projectDropId) {
 			this.noteDrop?.cancel();
@@ -2195,7 +2197,14 @@ export class CanvasState {
 			return;
 		}
 		// Over a note that would take the block, the note is the target and no group is.
-		this.dropTargetId = this.noteDrop?.aim(this.drag.ids, pointer) ? null : this.#dropTargetAt(pointer, this.drag.ids);
+		this.dropTargetId = this.noteDrop?.aim(this.drag.ids, pointer, into) ? null : this.#dropTargetAt(pointer, this.drag.ids);
+	}
+
+	/** Alt was pressed or let go mid-drag: aims again where the blocks are held, so the note's line shows or goes at once. */
+	dragInto(into: boolean): void {
+		const drag = this.drag;
+		if (!drag || drag.into === into || !drag.pointer) return;
+		this.dragTo(drag.dx, drag.dy, drag.pointer, drag.projectId, into);
 	}
 
 	/**

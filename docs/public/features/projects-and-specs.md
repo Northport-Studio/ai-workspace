@@ -150,6 +150,10 @@ agent carries on. The field under the questions takes anything else the agent
 should know, a correction or a constraint, and goes with your answers in the
 same message.
 
+To hear about it by email too, turn on **Agent needs my input** (and **Agent
+finished or failed**, for a finished spec or an error) in **Account → Email**.
+Both are off until you do.
+
 ## Done: push, pull requests, merge
 
 When the work is done, the bar under the spec always names the next step:
