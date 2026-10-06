@@ -916,6 +916,16 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			// The chat is closed, to see it open by itself.
 			await hideChat(alex);
 
+			// "Work →" starts from the same nothing: no context chips, the pinned row.
+			await alex.locator("[data-canvas-selection-bar]").getByRole("button", { name: "Work →" }).click();
+			const work = alex.locator("[role='dialog'][aria-label='Work']");
+			await work.locator("[data-spec-context='selection']").waitFor(T);
+			expect(await work.innerText()).toContain("No blocks selected. Pinned blocks and the instructions will be used.");
+			expect(await work.locator("button[aria-label^='Remove ']").count()).toBe(0);
+			expect(await work.locator("[data-spec-pinned]").innerText()).toContain("Open questions");
+			await work.getByRole("button", { name: "Cancel" }).click();
+			await work.waitFor({ ...T, state: "detached" });
+
 			await alex.getByRole("button", { name: "Create spec →" }).click();
 			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
 			await dialog.locator("[data-spec-context='selection']").waitFor(T);
