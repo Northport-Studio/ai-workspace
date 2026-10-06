@@ -59,6 +59,7 @@ chat.
 | `⌘/Ctrl+Z` | Undo. |
 | `⌘/Ctrl+Shift+Z` or `Ctrl+Y` | Redo. |
 | `Shift` + click | Add a block to the selection, or take it out. |
+| hold `Alt` (`Option`) while dragging | Over a note, put the dragged image, file, link or note block into it when you let go. Without it a drag only moves the block. |
 | `⌘/Ctrl` + wheel, or pinch | Zoom. |
 | wheel | Pan; over a selected block that scrolls, scroll it. |
 
