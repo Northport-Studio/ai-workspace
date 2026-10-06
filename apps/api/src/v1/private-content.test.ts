@@ -86,6 +86,9 @@ describe("turning private content on", () => {
 		}
 		const write = await admin.put(`/v1/workspaces/${wsId}/fs/file?scope=workspace&path=notes.md`, { content: "hello" });
 		expect(write.status).toBe(409);
+		// Moving it between buckets would copy every file through the API.
+		const move = await admin.post(`/v1/workspaces/${wsId}/storage/migrate`, { bucketId: "bkt_elsewhere" });
+		expect({ status: move.status, code: (await body(move)).code }).toEqual({ status: 409, code: "private_runner" });
 	});
 
 	test("new workspaces go only on runners that qualify", async () => {

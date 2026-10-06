@@ -4,7 +4,7 @@ slug: features/agents
 description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
 section: Features
 order: 7
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/routes/(app)/*/settings/models/**
@@ -48,6 +48,12 @@ takes too long, choose **Start again**.
 
 An API key is stored encrypted and never shown again. A key account is
 marked "API key" and has **Replace key** instead of **Sign in again**.
+
+In an organization with [private content](../install/runner.md#private),
+the sign-in runs on the organization's private runner, which keeps it: Yard
+never stores it, and that account runs only on that runner. Add an API key
+from a workspace page of that organization, so the key goes to the runner
+and not to Yard. If the runner loses its data, sign in again on this runner.
 
 You can connect more than one account of the same agent; **Use this**
 picks the one that runs your work. Its status reads "Not signed in",

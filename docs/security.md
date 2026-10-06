@@ -38,7 +38,9 @@ viewer, a member and an admin. A new route without an entry fails the test.
   tokens are write-only).
 - GitHub tokens reach a runner for one git command, through that command's
   environment. Agent credentials reach a runner for one turn and are removed
-  after it. Neither is written to the workspace.
+  after it. Neither is written to the workspace. In a private org both are
+  kept by the org's runner instead and never stored by the API (Private mode
+  → Secrets).
 - An agent turn and a terminal's shell also get a GitHub token, for
   `git fetch` and `gh` in the box: the token of the person who sent the
   message or opened the terminal, else the installation's. It is in that
@@ -145,23 +147,109 @@ runner keeps is a guarantee.
   workspaces go only on qualifying runners, and the API answers `409
   private_runner` on the routes that would relay content (`/fs/*`, the git
   diff, log and commit routes, conflict versions, `GET /workspaces/{ws}/file`).
-- **What the API still sees (metadata):** people, orgs, workspace, project
-  and chat names, repository and branch names, file paths (explorer listings,
-  conflict rows, change counts), status, timing, token usage and signed
-  tickets. Anything not on this list is content.
-- **Not there yet.** Private mode is shipping in phases (spec: "Private
-  runners: customer content stays on the org's runner"). This first phase is
-  the switch and the runner's enforcement. Until the browser's direct
-  session, runner-hosted documents, runner-built prompts and runner-held
-  secrets land, a private workspace's files, canvas, chats and terminals do
-  not open from the web app: the runner refuses them on the link and nothing
-  else carries them yet. Agent credentials and GitHub tokens are still
-  sealed by the API in this phase.
-- **Caveats that stay.** Yard still serves the web app's JavaScript, and
-  whoever controls it can read what the browser reads. The API still
-  decides when agents run and what they are told. Agent providers see what
-  agents read. The browser must reach the runner's address itself (VPN,
-  corporate network, tunnel); there is no relay fallback for content.
+
+### Where content goes
+
+- **Files, diffs, history, conflicts, pictures, uploads, terminals.** The
+  browser opens a direct session on the runner (`wss://<runner>/session`)
+  with a one-minute `session` ticket, renewed over the same socket; a person
+  removed from the workspace loses it within a minute. Uploads go to the
+  org's bucket by signed URL, or without one straight to the session.
+  There is no relay: when the address does not answer, the page says the
+  runner can't be reached and shows no content.
+- **Canvas, notes and the spec.** The runner hosts the live documents and
+  browsers sync them over the session. The API keeps presence (who is here,
+  where their cursor is) and no `Y.Doc`; `doc_pending` is not used.
+- **Prompts.** The API sends an agent turn references (chat, messages,
+  blocks, the project); the runner reads them and builds the prompt with the
+  same code (`@yard/shared/prompt`, a test keeps both paths identical).
+- **Chats.** Messages, the agent's steps and tool results are in
+  `.yard/chats/<chat>.jsonl` in the workspace home. Postgres keeps rows with
+  who, when, status and usage, and no text. Replies stream to browsers over
+  the session; the API hears that a turn started, ended or needs input.
+- **Comments.** The text and the quoted passage are in `.yard/comments/` in
+  the workspace home. Postgres keeps the thread, its author, where it is and
+  whether it is resolved. Notifications say who commented where, without an
+  excerpt; the runner tells the API only the `@` names in a comment.
+- **Pull requests.** The runner writes the description (`git.prBody`) and
+  hands it to the browser, which sends it with the request to open the pull
+  request. The API passes it to GitHub once and does not store or log it. A
+  pull request opened with no browser present (automatically, when the agent
+  finishes) gets a one-line description.
+
+### Secrets
+
+- **Agent sign-ins and keys stay on the runner.** A sign-in runs on the
+  org's private runner, which seals what the CLI wrote in its own store
+  (`<dataDir>/secrets/agents/<account>`, AES-256-GCM, files 0600, the key in
+  the runner's 0600 config file) and tells the API only the digest. An API
+  key goes from the browser to the runner over the session
+  (`agent.storeKey`); the API checks the account is the person's and never
+  sees the key. A turn names the account (`keptAccount`) and carries no
+  `credentials` or `apiKey`. Tokens a CLI refreshes are stored on the runner;
+  the API hears the new digest (`agent.credentialsRefreshed`). Removing the
+  account deletes the runner's copy (`agent.forget`). Such an account runs
+  only on that runner.
+- **GitHub user tokens stay on the runner.** The OAuth callback still runs
+  on the API, which holds the App's client secret: it hands the tokens to the
+  runner (`github.storeToken`) and seals nothing. A refresh is asked of the
+  API (`github.refreshToken`), which calls GitHub and passes the new tokens
+  straight back. Clone, fetch, push and `gh` in a box name the person
+  (`GitAuth.user`, `BoxGithub.user`) and the runner puts in its own copy.
+- **What the API does on GitHub itself** (open, find and merge pull
+  requests, list repositories) it does with the Yard GitHub App's
+  installation token, its own short-lived credential. Pull requests are
+  then opened by the App and say "Opened by @login from Yard".
+- `yard runner doctor` lists the stored secrets by name, never their values.
+  If the runner's data directory is lost, people sign in to their agents and
+  connect GitHub again.
+
+### What the API still sees, and the proof
+
+- **Metadata:** people, orgs, workspace, project and chat names, repository
+  and branch names, file paths (explorer listings, changed files, conflict
+  rows, change counts), status, timing, token usage and signed tickets.
+  Anything not on this list is content.
+- **The canary test** (`apps/runner/src/private-canary.test.ts`) puts a
+  unique string in a file, a note, the spec, a chat message, a tool result,
+  a comment and its passage, a terminal command, an upload, a conflict, a
+  screenshot's page, a commit, an agent key and a GitHub token, runs those
+  flows and a pull request, then searches every table and the API's log
+  output: none is there. `e2e/private.test.ts` checks the browser never asks
+  the API for a file, and makes no relay request when the runner can't be
+  reached.
+
+### Caveats
+
+1. **Yard still serves the web app's JavaScript.** Whoever controls it can
+   read what the browser reads. The runner stops the API from pulling
+   content; it cannot stop a compromised front end. Self-hosting the static
+   web build is the full answer, and out of scope.
+2. **The control plane still drives the runner.** The API decides when turns
+   run, creates workspaces and starts agents. In private mode their prompts
+   are references, but an agent can read the code, and the API still chooses
+   what it is asked to do.
+3. **Two gaps in secrets.** The OAuth code exchange and each refresh pass
+   through the API's memory, and the API's installation tokens can read the
+   org's repositories wherever the App is installed. An org that wants no
+   Yard access to GitHub must not install the App (then pull requests are
+   opened from a box with `gh`; not built).
+4. **The agent provider sees the code** an agent reads, under the person's
+   account.
+5. **Metadata stays visible** (the list above).
+6. **Reachability.** The browser must reach the runner's https address
+   itself (VPN, corporate network, tunnel). No relay is the intended
+   trade-off.
+7. **GitHub** gets pull request titles and descriptions, and through the
+   App's webhooks Yard sees pull request metadata.
+8. **What degrades:** offline editing, notification previews, admin views
+   that showed content. Hosters (preview apps) are separate and not covered.
+9. **Limits of this version.** A person's secrets are kept on one runner:
+   the org's first private runner that is online when they sign in or
+   connect. Their agent accounts run only there, and their GitHub token is
+   used only there (elsewhere reads fall back to the App). Someone in a
+   private org gives agent keys to the runner, not to the API, also for
+   their other orgs.
 
 ## Rate limits
 

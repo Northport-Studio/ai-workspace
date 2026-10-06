@@ -4,7 +4,7 @@ slug: features/repositories-and-git
 description: Add GitHub repositories to a workspace, highlight and extract code, and commit, push and open pull requests as yourself.
 section: Features
 order: 5
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -245,3 +245,12 @@ request yet.
 
 For the full path from spec to merged pull request, see
 [projects and specs](projects-and-specs.md).
+
+## In an organization with private content
+
+Your GitHub tokens are kept on the organization's private runner, and git,
+`gh` and pushes in its workspaces use them there. Pull requests are opened by
+the Yard GitHub App and say who opened them ("Opened by @you from Yard"); the
+description is written on the runner from the agent's report, the commits
+and the spec, and passes through Yard only on its way to GitHub. See
+[private content](../install/runner.md#private).

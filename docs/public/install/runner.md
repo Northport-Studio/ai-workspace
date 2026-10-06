@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -18,6 +18,7 @@ covers:
   - apps/web/src/routes/(app)/[org]/runners/+page.svelte
   - apps/runner/src/direct/policy.ts
   - apps/api/src/lib/private-content.ts
+  - apps/runner/src/secrets/store.ts
   - docs/runner.md
 ---
 
@@ -517,12 +518,12 @@ yard runner service restart
 
 Then remove the address in the runner's Settings.
 
-## Private content (preview) {#private}
+## Private content {#private}
 
-Private content keeps your files, documents, terminals and prompts on your
-own runner. The runner itself refuses to hand them to Yard's API; browsers
-get them from the runner's own address. Yard still sees names, paths,
-status, timing and usage.
+Private content keeps your files, documents, chats, comments, terminals,
+prompts and secrets on your own runner. The runner itself refuses to hand
+content to Yard's API; your browser gets it from the runner's own address.
+Yard still sees names, paths, status, timing and usage.
 
 1. Give the runner [its own address](#own-address) and make sure it is
    pinned.
@@ -540,11 +541,26 @@ status, timing and usage.
    none), and the Yard GitHub App installed on your GitHub account. From then
    on new workspaces can only go on private runners.
 
-This is a preview. The runner's refusal is in place, but the web app does
-not yet fetch files, documents, chats and terminals from the runner
-directly, so a private workspace's content does not open in the browser
-yet. Browsers that cannot reach the runner's address will never see its
-content: there is no fallback through Yard.
+What changes for the people in the organization:
+
+- **The browser talks to the runner.** Files, diffs, history, conflicts,
+  pictures, uploads, terminals, the canvas, notes, the spec, chats and
+  comments load from the runner's address. A browser that cannot reach it
+  (outside the VPN, say) sees "This runner can't be reached from this
+  browser" and no content: there is no fallback through Yard.
+- **Agents sign in on the runner.** The sign-in runs there and the runner
+  keeps it; so does an API key you add from a workspace page. If the
+  runner's data directory is lost, sign in again on this runner.
+- **GitHub tokens stay on the runner.** Connecting GitHub hands your tokens
+  to the runner; git, `gh` and pushes in your workspaces use them there.
+  What Yard does on GitHub itself, such as opening a pull request, it does
+  with the Yard GitHub App, and the pull request says who opened it.
+- **Notifications say who and where, not what:** "Ana mentioned you", with no
+  excerpt of the comment.
+
+`yard runner doctor` lists what the runner keeps under `secrets`, by name
+only. Back up the runner's `config.json` together with its data directory:
+the key the secrets are sealed with is in it.
 
 Yard still serves the web app itself, and the agent provider sees what an
 agent reads. See the security notes for the full list.

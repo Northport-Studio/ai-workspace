@@ -222,7 +222,7 @@ period.
 | Code → host | boxes: non-root uid, all capabilities dropped, no `docker.sock`, no privileged mode |
 | Paths | symlink-aware jail on every wire path |
 | Secrets | sealed at rest (AES-256-GCM), passed per call, redacted from logs |
-
-| Content, private orgs | the runner refuses content calls on the link (`apps/runner/src/direct/policy.ts`); browsers get content on the runner's own address |
+| Content, private orgs | the runner refuses content calls on the link (`apps/runner/src/direct/policy.ts`); browsers get content on the runner's own address; chats, comments and live documents are kept on the runner |
+| Secrets, private orgs | agent sign-ins and keys and GitHub user tokens are sealed in the runner's own store (`apps/runner/src/secrets/store.ts`); turns and git calls name them, the API holds none |
 
 More in [security.md](security.md) (Private mode: what the API still sees and the caveats).

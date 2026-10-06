@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting previews.
 section: Reference
 order: 2
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -115,7 +115,7 @@ without `runner` (`yard up`, `yard start`, …) and under the older name
 | `yard runner enroll --token <token>` | Connect this machine to Yard with a runner token, without starting it. |
 | `yard runner start` | Run the runner in this terminal, with the saved settings. |
 | `yard runner status` | The saved settings, whether the runner is running and connected, and whether a newer build exists (JSON). |
-| `yard runner doctor` | What this machine offers for hosting workspaces: mode, Docker image, GPU and other capabilities (JSON). |
+| `yard runner doctor` | What this machine offers for hosting workspaces: mode, Docker image, GPU and other capabilities, and with private content the secrets it keeps, by name only (JSON). |
 | `yard runner help` | Print the command summary. Also `yard runner` and `yard runner --help`. |
 
 Only one runner runs per machine. `up` and `start` say so, and do nothing,

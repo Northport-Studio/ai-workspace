@@ -4,7 +4,7 @@ slug: features/comments
 description: Discuss blocks and passages of a spec in comment threads, mention people, and resolve threads when done.
 section: Features
 order: 13
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**
@@ -81,3 +81,10 @@ offline you can read them but not add new ones. Roles are explained in
 New comments, answers and resolved threads appear for everyone who has the
 workspace open, without reloading. Notifications show in the bell menu in
 the header.
+
+## In an organization with private content
+
+What a comment says, and the passage it is on, are kept on the
+organization's own runner and load from there; Yard keeps only who wrote it,
+where and when. Notifications and emails say who commented or mentioned you
+where, without quoting it. See [private content](../install/runner.md#private).

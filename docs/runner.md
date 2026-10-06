@@ -1009,7 +1009,30 @@ An org admin then turns on **Private content** on the Runners page. That
 needs a private runner that is pinned and has a verified own address, a
 bucket of the org's own (or none), and the Yard GitHub App installed. See
 [security.md](security.md) → Private mode for what the API still sees and
-what is not built yet.
+the caveats.
+
+What a private runner serves and keeps:
+
+- **The direct session** (`/session` on its own address): browsers read and
+  write files, diffs, history, conflicts, pictures and terminals over it, and
+  join the live documents it hosts (`direct/session.ts`,
+  `doc/session-rooms.ts`). Methods a browser may call are listed in
+  `sessionAccess` in `direct/policy.ts`.
+- **Chats and comments** in the workspace home, synced to the org's bucket
+  like everything else: `.yard/chats/<chat>.jsonl` (with `stash/` for
+  messages waiting for their turn), `.yard/comments/<comment>.json`, and a
+  project's request, plan and the agent's last report in
+  `<project>/.yard/plan.json`.
+- **Secrets** in `<dataDir>/secrets/`: `agents/<account>` (a CLI's sign-in,
+  or `key:` and an API key) and `github/<user>` (a person's GitHub tokens).
+  Each is sealed with AES-256-GCM under `secretKey` in `config.json`; the
+  directories are 0700 and the files 0600 (`secrets/store.ts`). Agent turns
+  that name an account (`keptAccount`) use these, and refreshed tokens are
+  written back here; git calls that name a person (`auth.user`, `github.user`)
+  get that person's token, refreshed through the API when it is about to
+  expire. `yard runner doctor` lists them under `secrets` by name, mode and
+  date, never their values. Back up `config.json` with the directory, or
+  people sign in to their agents and connect GitHub again.
 
 ## Staying connected
 

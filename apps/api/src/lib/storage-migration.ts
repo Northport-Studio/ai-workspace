@@ -2,6 +2,7 @@ import { RequestError } from "@yard/shared";
 import { and, eq, inArray } from "drizzle-orm";
 import { storageBucket, storageMigration, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { isPrivateOrg } from "./private-content.ts";
 import type { BucketConfig } from "./s3-presign.ts";
 import { keys, MIGRATING_URL_SECONDS, RUNNER_URL_SECONDS } from "./storage.ts";
 
@@ -48,6 +49,9 @@ export class StorageMigrations {
 	async start(ws: typeof workspace.$inferSelect, toBucketId: string, by: string): Promise<MigrationRow> {
 		const { db, storage } = this.deps;
 		if (ws.storageBucketId === toBucketId) throw new RequestError(409, "same_bucket", "The workspace is already in that bucket.");
+		// The copy below goes through this process: every file of the workspace. A private org's never does
+		// (docs/security.md → Private mode); moving it on its runner is not built yet (docs/roadmap.md, 186).
+		if (await isPrivateOrg(db, ws.orgId)) throw new RequestError(409, "private_runner", "This workspace keeps its content on its runner, so Yard cannot move its files between buckets. Copy them with your bucket provider's tools instead.");
 		const choice = (await storage.choices(ws.orgId)).find((b) => b.id === toBucketId);
 		if (!choice) throw new RequestError(404, "not_found", "No such bucket for this organization.");
 		const active = await this.current(ws.id);
