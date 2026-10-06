@@ -368,6 +368,8 @@ export const RULES: readonly Rule[] = [
 			"apps/runner/src/agent/**",
 			"apps/runner/src/agents.ts",
 			"docker/box/fake-agent.ts",
+			// Names a memory kill in an agent's command output; the test runners' bash commands source it.
+			"docker/box/yard-oom.sh",
 		],
 		run: AGENT,
 	},

@@ -221,6 +221,15 @@ recorded once. The line goes into every open chat of the project that has
 messages, and the agent reads these lines too, so it knows a pull request
 was already merged.
 
+## Memory kills in the chat
+
+When the kernel ends a command in the project's container because the
+container reached its memory limit, the chat of the turn that ran it gets a
+line naming the command, the limit and the peak (when no turn was running:
+the project's recent chats). Workspace owners see a **Raise memory limit**
+link with it. The agent reads the line in its next turn. See
+[agents](agents.md#when-a-command-runs-out-of-memory).
+
 ## Questions and action cards
 
 When an agent cannot continue without you, it ends with questions. They
