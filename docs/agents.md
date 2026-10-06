@@ -275,6 +275,27 @@ and `done → ready | draft`; anything else is refused
   them; a step that cannot be taken yet says why. Without a repository, or
   with nothing committed, it says so and offers **Take files into the
   workspace…** (`fs/transfer` into `~/uploads/<project>`).
+- **Merge queue** (`apps/api/src/lib/merge-queue.ts`, `merge_queue_item`):
+  Done projects queued from the sidebar's selection, a row menu or the Done
+  bar are merged one at a time per workspace, as the person who queued
+  them, under `cluster.leader("merge-queue:<ws>")`. Per item: sync the PRs
+  (merged by hand → done), push and open PRs, `pullMergeable`; a conflict
+  is merged from the base on the runner (`git.updateFromBase`), and what
+  git cannot merge is a `chat` turn in the project's first chat with
+  `buildConflictPrompt` (two tries; its end is recognised by the queued
+  message's id on `TurnEnd.itemId`). With the workspace's
+  `mergeQueueWaitForChecks` it waits for `pullChecks` (60 minutes at
+  most). Then `mergePrs` and, with `closeAfter`, `close`. A failed item
+  stays listed and the queue goes on. It is woken by queuing, turn ends,
+  the PR / check webhooks, a backoff timer, a runner coming back, start-up
+  and a one-minute sweep. `pause` / `resume` set `workspace.mergeQueuePausedAt`
+  (kept across restarts; `run` returns while it is set) and stop the queue's
+  own resolving turn without counting the attempt. The runner going away is
+  never an item's fault: `failed` waits for it instead of counting errors. A
+  merge left half done in a worktree goes to the agent with
+  `inProgress: true`. A resolving turn the engine carries on after a dropped
+  link is followed by `TurnEnd.resumesTurnId`. After a restart, a chat left
+  `awaiting_input` counts as the agent asking a question.
 - **Close project** is the normal end: the project leaves the canvas and the
   sidebar, its worktrees go, and its directory moves to `~/.archived/`.
   Nothing is deleted; it is listed under "Closed" in the sidebar, its

@@ -19,6 +19,7 @@
 		SelectionChips,
 		ShareAccessRow,
 		ConflictCard,
+		OpenCriteriaCard,
 		GitActionBar,
 		GitOperationDialog,
 		SpecActionBar,
@@ -106,9 +107,19 @@
 			text: "GitHub is still working out whether atlas #823 can be merged.",
 			actions: [{ id: "merge", label: "Checking merge status…", primary: true, pending: true, reason: "Merge PRs: waiting for GitHub. This checks again by itself." }, CLOSE],
 		},
+		"criteria-open": {
+			head: "Criteria open",
+			text: "atlas #823 can be merged, but 1 criterion is still open in the spec. Continue working on it, or accept the project as it is, before merging.",
+			actions: [{ id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs & close project", reason: "Merge PRs: 1 criterion is still open: continue working or accept it first." }, CLOSE],
+		},
 		merged: { head: "Merged", text: "The branches are merged. Close the project to archive it; it can be reopened later.", actions: [{ id: "view-prs", label: "View merged PRs" }, { ...CLOSE, primary: true }] },
 	};
 	const ROAD = ["push", "open-prs", "review", "merged"];
+	// A done project whose agent left criteria unticked, with the reasons it gave.
+	const OPEN_ITEMS = [
+		{ text: "The spec-flow e2e covers a run with one open criterion", reason: "the browser tests cannot run in this container" },
+		{ text: "Works on a 390px phone screen", reason: null },
+	];
 	let road = $state("push");
 
 	// Files
@@ -236,9 +247,10 @@
 	<ContainerToolbar title="Fix the footer links" status="creating" direct agentState="error" statusTitle="The repository could not be checked out." additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-footer-links"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
 	<ContainerToolbar title="Bulk select" status="done" agentState="running" agentText="Editing done-bar.ts · was done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} />
 	<ContainerToolbar title="Bulk select" status="done" agentState="idle" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onmenu={() => (lastAction = "menu")} />
+	<ContainerToolbar title="Share links that expire" status="done" agentState="idle" criteria={{ done: 9, total: 10 }} additions={141} deletions={20} worktrees={["atlas @ ctr/share-links"]} onmenu={() => (lastAction = "menu")} />
 </Demo>
 
-<Demo name="PaperPane" note="spec pane composed in the draft, working and done states; plus creating" surface="canvas">
+<Demo name="PaperPane" note="spec pane composed in the draft, working and done states; done with a criterion open; plus creating" surface="canvas">
 	<div class="grid w-full grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-[14px]">
 		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-[10px]">
 			{@render specDoc()}
@@ -273,6 +285,16 @@
 				/>
 			{/snippet}
 		</PaperPane>
+		<PaperPane path="~/share-links/spec.md" class="h-[520px] rounded-[10px]">
+			<CriteriaProgress done={9} total={10} />
+			{@render specDoc()}
+			{#snippet footer()}
+				<div class="flex flex-col gap-[8px]">
+					<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
+					<SpecActionBar state="done" doneHead={DONE_BARS["criteria-open"]!.head} doneText={DONE_BARS["criteria-open"]!.text} actions={DONE_BARS["criteria-open"]!.actions} onaction={(id) => (lastAction = id)} onmore={() => (lastAction = "more")} />
+				</div>
+			{/snippet}
+		</PaperPane>
 		<PaperPane path="~/billing-banner-copy/spec.md" class="h-[520px] rounded-[10px]">
 			<SpecSkeleton />
 		</PaperPane>
@@ -298,7 +320,7 @@
 	<PlanCard meta="CLAUDE SONNET · MEDIUM" steps={planLong} />
 </Demo>
 
-<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / merged) · busy; last action: {lastAction}" surface="paper" column>
+<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / criteria open / merged) · busy; last action: {lastAction}" surface="paper" column>
 	<SpecActionBar state="draft" worktreeCount={2} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 	<SpecActionBar state="draft" worktreeCount={1} busy />
 	<SpecActionBar state="draft" worktreeCount={0} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
@@ -361,6 +383,12 @@
 	<ConflictCard title="atlas #823 conflicts with main" files={[]} loading onresolve={() => {}} />
 	<ConflictCard title="atlas #823 conflicts with main" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} resolving onresolve={() => {}} />
 	<ConflictCard title="main conflicts with this branch" files={Array.from({ length: 11 }, (_, i) => `src/file-${i + 1}.ts`)} readonly onresolve={() => {}} />
+</Demo>
+
+<Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one · continuing · read-only; last action: {lastAction}" surface="paper" column>
+	<OpenCriteriaCard open={2} total={10} items={OPEN_ITEMS} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
+	<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} continuing busy oncontinue={() => {}} onaccept={() => {}} />
+	<OpenCriteriaCard open={9} total={12} items={Array.from({ length: 9 }, (_, i) => ({ text: `Criterion ${i + 1}`, reason: null }))} readonly oncontinue={() => {}} onaccept={() => {}} />
 </Demo>
 
 <Demo name="GitOperationDialog" note="a merge or rebase left half done: resolve with the agent, or abort; last action: {lastAction}">

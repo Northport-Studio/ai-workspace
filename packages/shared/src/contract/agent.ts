@@ -382,6 +382,20 @@ export type ProjectProgress = z.infer<typeof ProjectProgress>;
 // The schema and the parser's result are the same shape.
 true satisfies (ParsedProgress extends ProjectProgress ? (ProjectProgress extends ParsedProgress ? true : false) : false);
 
+/** An acceptance criterion of the spec that is not ticked, with the reason the agent gave (`Open: …` under it). */
+export const OpenCriterion = z.object({ text: z.string(), reason: z.string().nullable() }).meta({ id: "OpenCriterion" });
+export type OpenCriterion = z.infer<typeof OpenCriterion>;
+
+/**
+ * Where a project is in its workspace's merge queue. `queued`: waiting its turn. `preparing`: pushing, opening pull
+ * requests, merging the base in. `resolving`: the agent fixes conflicts. `waiting`: GitHub is still working out
+ * whether it can merge. `checks`: waiting for CI (only with the workspace's setting on). `merging`, then `merged`.
+ * `failed` stays in the list (Retry, Remove); `removed` was taken out.
+ */
+export const MergeQueueState = z.enum(["queued", "preparing", "resolving", "waiting", "checks", "merging", "merged", "failed", "removed"]).meta({ id: "MergeQueueState" });
+export type MergeQueueState = z.infer<typeof MergeQueueState>;
+export const MergeMethod = z.enum(["merge", "squash", "rebase"]).meta({ id: "MergeMethod" });
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -398,8 +412,11 @@ export const Container = z
 		plan: z.array(AgentTodo),
 		/** The agent's progress file, kept across turns. Null when the project has none. */
 		progress: ProjectProgress.nullable(),
-		/** Spec acceptance criteria: ticked / total. */
-		criteria: z.object({ done: z.number().int(), total: z.number().int() }),
+		/**
+		 * Spec acceptance criteria: ticked / total, the unticked ones (the first 20), and when someone accepted the
+		 * project as it is with criteria still open ("Accept as is"; cleared when the criteria change).
+		 */
+		criteria: z.object({ done: z.number().int(), total: z.number().int(), open: z.array(OpenCriterion), acceptedAt: z.string().nullable() }),
 		chatId: z.string(),
 		/** The container's block on the workspace canvas. */
 		blockId: z.string().nullable(),
@@ -411,6 +428,8 @@ export const Container = z
 		closedAt: z.string().nullable(),
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
+		/** Its place in the workspace's merge queue, while it is in it (failed included); null otherwise. */
+		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean() }).nullable(),
 		additions: z.number().int(),
 		deletions: z.number().int(),
 		createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -445,9 +464,54 @@ export const AttachContainerReposBody = z
 	.object({ repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).min(1).max(20) })
 	.meta({ id: "AttachContainerReposBody" });
 export const ContainerBlocksBody = z.object({ blockIds: z.array(z.string()).min(1).max(100), /** Linking from a sheet other than the first. */ sheetId: z.string().max(40).nullable().optional() }).meta({ id: "ContainerBlocksBody" });
-export const StartContainerBody = AgentChoice.meta({ id: "StartContainerBody" });
+export const StartContainerBody = AgentChoice.extend({
+	/** `open-criteria`: a done project's agent works on the acceptance criteria that are still unticked. */
+	focus: z.enum(["open-criteria"]).optional(),
+}).meta({ id: "StartContainerBody" });
 export const ContainerPrsBody = z.object({ title: z.string().max(200).optional(), body: z.string().max(20_000).optional() }).meta({ id: "ContainerPrsBody" });
-export const ContainerMergeBody = z.object({ method: z.enum(["merge", "squash", "rebase"]).default("squash") }).meta({ id: "ContainerMergeBody" });
+export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash") }).meta({ id: "ContainerMergeBody" });
+
+export const MergeQueueItem = z
+	.object({
+		id: z.string(),
+		containerId: z.string(),
+		slug: z.string(),
+		title: z.string(),
+		state: MergeQueueState,
+		/** 1 for the item being worked on or next, counting only active items; null once it is finished or failed. */
+		position: z.number().int().nullable(),
+		method: MergeMethod,
+		closeAfter: z.boolean(),
+		attempts: z.number().int(),
+		error: z.string().nullable(),
+		queuedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		createdAt: z.string(),
+		updatedAt: z.string(),
+		finishedAt: z.string().nullable(),
+	})
+	.meta({ id: "MergeQueueItem" });
+export type MergeQueueItem = z.infer<typeof MergeQueueItem>;
+/** The active items in order, then failed ones, then the most recently finished. */
+export const MergeQueue = z
+	.object({
+		items: z.array(MergeQueueItem),
+		waitForChecks: z.boolean(),
+		/** Paused by someone: nothing moves on until it is resumed. */
+		paused: z.object({ at: z.string(), by: z.object({ id: z.string(), name: z.string() }).nullable() }).nullable(),
+	})
+	.meta({ id: "MergeQueue" });
+export type MergeQueue = z.infer<typeof MergeQueue>;
+export const EnqueueMergeBody = z
+	.object({
+		/** In the order they should be merged. */
+		containerIds: z.array(z.string()).min(1).max(50),
+		method: MergeMethod.default("squash"),
+		/** Close each project after its pull requests are merged. */
+		closeAfter: z.boolean().default(true),
+	})
+	.meta({ id: "EnqueueMergeBody" });
+/** What was queued, and why the others were not. */
+export const EnqueueMergeResult = z.object({ queue: MergeQueue, skipped: z.array(z.object({ containerId: z.string(), reason: z.string() })) }).meta({ id: "EnqueueMergeResult" });
 
 /** What `container.status` carries. */
 export interface ContainerStatusEvent {

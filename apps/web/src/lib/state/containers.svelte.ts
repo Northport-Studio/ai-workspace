@@ -1,10 +1,11 @@
-import { summarizeProgress, type ProgressSummary } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { ContainerInfo } from "#lib/canvas/host.ts";
 import { errorText } from "./nav.ts";
 
 export { doneBar, prStage, type DoneAction, type DoneBar } from "#lib/container/done-bar.ts";
+export { activityLine, agentLine, containerProgress, openCriteria, statusCriteria, type ContainerProgress } from "#lib/container/progress.ts";
+import { agentLine, statusCriteria } from "#lib/container/progress.ts";
 
 export type ContainerDto = components["schemas"]["Container"];
 export type ContainerRepoDto = components["schemas"]["ContainerRepo"];
@@ -27,90 +28,6 @@ export const STAGE_OF: Record<ContainerDto["status"], number> = { creating: 0, d
 /** How long events are gathered before one container is read again. */
 const REFETCH_MS = 350;
 const CHAT_LOG_MS = 600;
-
-type PlanStep = ContainerDto["plan"][number];
-/** A step's words. The agent's task list calls them `content`; the API has also sent them as `text`. */
-const stepText = (step: PlanStep): string => ((step as { text?: string }).text ?? (step as { content?: string }).content ?? "").trim();
-
-/**
- * What the agent is doing right now, as one line: the step it is on, else the task of its plan it works at,
- * else nothing. The spec page, the toolbar, the sidebar row and the canvas block all show this line.
- */
-export function activityLine(container: ContainerDto): string | null {
-	if (container.agentState !== "running") return null;
-	if (container.activity?.text) return container.activity.text;
-	const file = fileProgress(container);
-	if (file?.current) return file.current.text || null;
-	const plan = container.plan ?? [];
-	const at = plan.find((step) => step.status === "in_progress");
-	return (at && stepText(at)) || null;
-}
-
-/** What the agent is doing, in the words the toolbar and the canvas block use. Null when it is idle. */
-export function agentLine(container: ContainerDto): string | null {
-	if (container.agentState !== "running") return null;
-	const live = activityLine(container);
-	if (container.status === "creating") return live ?? (container.flow === "direct" ? "setting up" : "agent writing spec.md");
-	if (container.status === "done") return live ? `${live} · was done` : "agent working · was done";
-	// Between tools, the progress file says where the work is.
-	const file = container.status === "ready" && !container.activity?.text ? fileProgress(container) : null;
-	if (file) return `agent running · step ${Math.min(file.total, file.done + 1)}/${file.total}${file.current ? ` · ${file.current.text}` : ""}`;
-	if (live) return live;
-	if (container.status !== "ready") return "agent running";
-	const plan = container.plan;
-	if (plan.length === 0) return "agent running";
-	const current = plan.findIndex((step) => step.status !== "completed");
-	return `agent running · step ${Math.min(plan.length, (current < 0 ? plan.length - 1 : current) + 1)}/${plan.length}`;
-}
-
-/** How far a project's work is, for its row in the sidebar. */
-export interface ContainerProgress {
-	done: number;
-	total: number;
-	/** Whole percent done, 0–100. */
-	percent: number;
-	/** What is counted: the agent's progress file, else its CLI's task list, else (without either) the criteria ticked in the spec. */
-	source: "file" | "plan" | "criteria";
-	/** The task the agent is on, while it works (or the step it is stuck on, when it is blocked). */
-	current: string | null;
-	/** From a progress file with phases: the phase the work is in, of how many. */
-	phase: { current: number; total: number; title: string } | null;
-	/** The progress file says the agent is blocked (`state: blocked`, or a step marked `[!]`). */
-	blocked: boolean;
-}
-
-/** The project's progress file, summed up; null without one, or with no steps in it. */
-function fileProgress(container: ContainerDto): ProgressSummary | null {
-	if (!container.progress) return null;
-	const summary = summarizeProgress(container.progress);
-	return summary.total > 0 ? summary : null;
-}
-
-
-/**
- * Progress of a project that is being worked on (or is done): the steps of the agent's progress file
- * (`.yard/progress.md`, across all its phases), else its CLI's task list as completed/total, else the spec's
- * acceptance criteria. Null when there is nothing to count yet.
- */
-export function containerProgress(container: ContainerDto): ContainerProgress | null {
-	if (container.status !== "ready" && container.status !== "done") return null;
-	const working = container.agentState === "running";
-	const file = fileProgress(container);
-	if (file) {
-		const stuck = file.blocked ? container.progress!.phases.flatMap((phase) => phase.steps).find((step) => step.status === "blocked") : undefined;
-		const current = working ? (file.current?.text ?? null) : file.blocked ? (stuck?.text ?? container.progress!.lastAction ?? file.current?.text ?? null) : null;
-		return { done: file.done, total: file.total, percent: Math.round((file.done / file.total) * 100), source: "file", current: current || null, phase: file.phase, blocked: file.blocked };
-	}
-	const plan = container.plan ?? [];
-	if (plan.length > 0) {
-		const done = plan.filter((step) => step.status === "completed").length;
-		const at = plan.find((step) => step.status === "in_progress") ?? plan.find((step) => step.status !== "completed");
-		return { done, total: plan.length, percent: Math.round((done / plan.length) * 100), source: "plan", current: working && at ? stepText(at) || null : null, phase: null, blocked: false };
-	}
-	const { done, total } = container.criteria;
-	if (total > 0) return { done: Math.min(done, total), total, percent: Math.round((Math.min(done, total) / total) * 100), source: "criteria", current: null, phase: null, blocked: false };
-	return null;
-}
 
 /**
  * The containers of one workspace, kept live. The workspace session owns one
@@ -172,6 +89,7 @@ export class ContainersState {
 			status: container.status,
 			agentText: agentLine(container),
 			agentState: container.agentState,
+			criteria: statusCriteria(container),
 			direct: container.flow === "direct",
 			additions: container.additions,
 			deletions: container.deletions,
@@ -443,6 +361,11 @@ export class ContainersState {
 		return this.#act("stop", id, () => unwrap(api.POST("/v1/containers/{id}/stop", { params: { path: { id } } })));
 	}
 
+	/** "Accept as is": a done project with criteria still open goes on to merge; nothing is ticked. */
+	acceptCriteria(id: string): Promise<boolean> {
+		return this.#act("accept", id, () => unwrap(api.POST("/v1/containers/{id}/accept-criteria", { params: { path: { id } } })));
+	}
+
 	markDone(id: string): Promise<boolean> {
 		return this.#act("done", id, () => unwrap(api.POST("/v1/containers/{id}/done", { params: { path: { id } } })));
 	}
@@ -457,6 +380,63 @@ export class ContainersState {
 
 	merge(id: string, method: "merge" | "squash" | "rebase" = "squash"): Promise<boolean> {
 		return this.#act("merge", id, () => unwrap(api.POST("/v1/containers/{id}/merge", { params: { path: { id } }, body: { method } })));
+	}
+
+	// ── Merge queue ─────────────────────────────────────────────────────
+
+	/**
+	 * Queues Done projects for merge, in this order, at the end of the workspace's queue. Resolves to the projects the
+	 * API skipped (with why), or null with `error` set. The rows show their place once the API announces it.
+	 */
+	async enqueueMerge(ids: string[], options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }): Promise<{ containerId: string; reason: string }[] | null> {
+		let skipped: { containerId: string; reason: string }[] | null = null;
+		await this.#run(
+			`queue:${ids[0] ?? ""}`,
+			() => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue", { params: { path: { ws: this.workspaceId } }, body: { containerIds: ids, ...options } })),
+			(result) => {
+				skipped = result.skipped;
+				for (const id of ids) this.#soon(id);
+			},
+		);
+		return skipped;
+	}
+
+	/** Takes a project out of the merge queue. */
+	dequeueMerge(id: string): Promise<boolean> {
+		return this.#run(
+			`dequeue:${id}`,
+			() => unwrap(api.DELETE("/v1/workspaces/{ws}/merge-queue/{containerId}", { params: { path: { ws: this.workspaceId, containerId: id } } })),
+			() => this.#patch(id, { mergeQueue: null }),
+		);
+	}
+
+	/** Puts a project whose merge failed back at the end of the queue. */
+	retryMerge(id: string): Promise<boolean> {
+		return this.#run(`queue-retry:${id}`, () => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue/{containerId}/retry", { params: { path: { ws: this.workspaceId, containerId: id } } })), () => this.#soon(id));
+	}
+
+	/**
+	 * Pauses (or resumes) the workspace's whole merge queue. The rows show it at once; the API announces it to
+	 * everyone else.
+	 */
+	pauseMergeQueue(): Promise<boolean> {
+		return this.#run(
+			"queue-pause",
+			() => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue/pause", { params: { path: { ws: this.workspaceId } } })),
+			() => this.#pausedQueue(true),
+		);
+	}
+
+	resumeMergeQueue(): Promise<boolean> {
+		return this.#run(
+			"queue-resume",
+			() => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue/resume", { params: { path: { ws: this.workspaceId } } })),
+			() => this.#pausedQueue(false),
+		);
+	}
+
+	#pausedQueue(paused: boolean): void {
+		for (const container of this.items) if (container.mergeQueue) this.#patch(container.id, { mergeQueue: { ...container.mergeQueue, paused } });
 	}
 
 	/** Deletes a container. Without `force` the API refuses to lose unpushed work (`errorCode` is then `unpushed_changes`). */

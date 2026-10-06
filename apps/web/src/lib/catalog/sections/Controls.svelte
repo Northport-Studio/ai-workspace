@@ -109,7 +109,8 @@
 	const dismiss = (id: string) => (toasts = toasts.filter((t) => t.id !== id));
 
 	// Dialogs
-	let confirm = $state<"move" | "delete" | "busy" | null>(null);
+	let confirm = $state<"move" | "delete" | "busy" | "choices" | null>(null);
+	let confirmSquash = $state(true);
 	let autoDelete = $state(true);
 
 	// Resizing
@@ -323,11 +324,16 @@
 	<Toaster {toasts} ondismiss={dismiss} onaction={(id) => dismiss(id)} />
 </Demo>
 
-<Demo name="ConfirmDialog" note="accent, danger and busy">
+<Demo name="ConfirmDialog" note="accent, danger and busy; with choices under the body (the merge queue's confirm)">
 	<Button variant="outline" size="sm" onclick={() => (confirm = "move")}>Move into group</Button>
 	<Button variant="danger-outline" size="sm" onclick={() => (confirm = "delete")}>Delete project…</Button>
 	<Button variant="outline" size="sm" onclick={() => (confirm = "busy")}>Busy</Button>
-	{#if confirm === "move"}
+	<Button variant="outline" size="sm" onclick={() => (confirm = "choices")}>With choices</Button>
+	{#if confirm === "choices"}
+		<ConfirmDialog title="Queue 2 projects for merge?" body="Yard merges their pull requests one project at a time, in this order." confirmLabel="Queue for merge" onconfirm={() => (confirm = null)} oncancel={() => (confirm = null)}>
+			<Segmented items={[{ value: "squash", label: "Squash" }, { value: "merge", label: "Merge commit" }]} value={confirmSquash ? "squash" : "merge"} label="Merge method" onchange={(value) => (confirmSquash = value === "squash")} />
+		</ConfirmDialog>
+	{:else if confirm === "move"}
 		<ConfirmDialog
 			title={'Move 2 block(s) into "Design references"?'}
 			body="They leave the canvas and live inside this group. Projects that linked them keep the link."

@@ -135,7 +135,9 @@ Lay out what you add so it reads well:
 
 - \`yard-canvas size <target> <W>[x<H>]\` — a note opens sized for its text; resize when it should be wider or taller (about 480–560 wide for notes with pictures or tables, about 280 for a short note).
 - \`yard-canvas group "<title>" <target>... [--into <group id>]\` — gather what belongs together (the notes, excerpts and pictures of one topic) into one titled group, one group per topic. Write the notes first: a new note appears on the canvas within a few seconds, so if a target is not found yet, wait a moment and run it again.
-- \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups and sizes.
+- \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups, positions (\`x\`, \`y\`) and sizes (\`w\`, \`h\`).
+
+Blocks are kept from covering each other. When \`size\` or \`group\` would put a block over another, that block (the one you resized, or the new group) moves to the nearest free place, and the result gives where it ended up (\`x\`, \`y\`, \`w\`, \`h\`, and \`relocated: true\` when it moved). Other blocks never move.
 
 A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's file (\`uploads/<name>.png\`).
 
@@ -264,6 +266,9 @@ ${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 /** How much to test: a long browser suite rerun on every step costs more than the pull request's checks save. */
 const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase.";
 
+/** What the agent does with an acceptance criterion it cannot meet or check: it stays unticked and says why. */
+const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` and add a sub-bullet under it that starts `Open:` with the reason, e.g. `  - Open: the browser tests cannot run in this container`.";
+
 /** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */
 export function buildPrompt(input: PromptInput): string {
 	const head = `<!-- yard:mode=${input.mode} -->`;
@@ -309,7 +314,7 @@ ${QUESTIONS}`);
 	if (input.mode === "implement") {
 		// A project started without a spec is worked on from its instructions alone.
 		const specless = !input.container!.spec.trim();
-		const criteria = specless ? "" : "\n- Work through the acceptance criteria. When one is met, tick it in spec.md (`- [x]`).";
+		const criteria = specless ? "" : `\n- Work through the acceptance criteria. Tick one in spec.md (\`- [x]\`) only once it is met and verified. ${OPEN_CRITERIA}`;
 		parts.push(PROGRESS);
 		parts.push(`# What to do now
 
@@ -318,7 +323,7 @@ ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable wo
 - Keep \`.yard/progress.md\` as described above, step by step: it is shown to the team as your progress.${criteria} Do not write progress into spec.md.
 - Commit once per phase as described above. Leave nothing uncommitted when you finish.
 - ${TESTING}
-- When everything is done, finish with a short summary: what changed in each repository and anything a reviewer should look at.
+- When everything is done, finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}
 
 ${QUESTIONS}`);
 		if (specless) parts.push(`<instructions>\n${input.container!.instructions.trim()}\n</instructions>`);
@@ -333,7 +338,7 @@ ${QUESTIONS}`);
 	if (input.container) {
 		const stage =
 			input.container.status === "ready" || input.container.status === "done"
-				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above. When you change code: ${TESTING}`
+				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above. When you change code: ${TESTING}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it (`- [x]`) and remove its `Open:` note." : ""}`
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
 		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS);
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);

@@ -46,7 +46,7 @@ interface Ctr {
 	/** Ids of the workspace blocks linked into it. */
 	links: string[];
 	closedAt: string | null;
-	criteria: { done: number; total: number };
+	criteria: { done: number; total: number; open: { text: string; reason: string | null }[]; acceptedAt: string | null };
 	repos: { slug: string; commits: number; dirty: number; pushed: boolean; worktreeRemoved: boolean; pr: { number: number; state: string } | null }[];
 }
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
@@ -302,10 +302,11 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await alex.locator("[data-spec-pane]").waitFor(T);
 			// Everything the page shows on the way, sampled faster than the scripted agent moves.
 			await alex.evaluate((slug) => {
-				const seen = { row: new Set<string>(), stage: new Set<string>(), plan: new Set<string>(), criteria: new Set<string>(), agent: new Set<string>() };
+				const seen = { row: new Set<string>(), source: new Set<string>(), stage: new Set<string>(), plan: new Set<string>(), criteria: new Set<string>(), agent: new Set<string>() };
 				(window as unknown as { __seen: typeof seen }).__seen = seen;
 				const sample = () => {
 					seen.row.add(document.querySelector(`[data-container-row="${slug}"]`)?.textContent?.match(/WRITING SPEC|DRAFT|WORKING|DONE|needs input/)?.[0] ?? "");
+					seen.source.add(document.querySelector(`[data-container-row="${slug}"][data-status="ready"]`)?.getAttribute("data-progress-source") ?? "");
 					seen.stage.add(({ creating: "Explore", draft: "Draft", ready: "Working", done: "Done" } as Record<string, string>)[document.querySelector(`[data-container-row="${slug}"]`)?.getAttribute("data-status") ?? ""] ?? "");
 					seen.plan.add(document.querySelector("[data-plan-card]")?.textContent?.match(/(\d+\/\d+) steps/)?.[1] ?? "");
 					seen.criteria.add(document.querySelector("[data-criteria]")?.getAttribute("data-criteria") ?? "");
@@ -322,6 +323,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			});
 			expect(seen.row).toContain("WORKING");
 			expect(seen.stage).toContain("Working");
+			// While it works, the row counts the progress file the scripted agent keeps.
+			expect(seen.source).toContain("file");
 			expect(seen.plan!.length).toBeGreaterThanOrEqual(3);
 			expect(seen.agent!.length).toBeGreaterThanOrEqual(2);
 
@@ -345,8 +348,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await projectFrames(hannah).count()).toBe(0);
 			await until("DONE in the other person's sidebar", () => row(hannah, slugA).innerText(), (t) => t.includes("DONE"));
 
-			// The scripted agent kept `.yard/progress.md` in two phases: the row counts its steps, the plan card groups them.
-			for (const page of [alex, hannah]) await page.locator(`[data-sidebar='left'] [data-container-row='${slugA}'][data-progress-source='file'][data-progress='100']`).waitFor(T);
+			// The scripted agent kept `.yard/progress.md` in two phases: the plan card groups its steps. Done, the row counts the criteria.
+			for (const page of [alex, hannah]) await page.locator(`[data-sidebar='left'] [data-container-row='${slugA}'][data-progress-source='criteria'][data-progress='100']`).waitFor(T);
 			const card = alex.locator("[data-plan-card][data-plan-source='file']");
 			await card.waitFor(T);
 			expect(await card.locator("[data-plan-phase]").count()).toBe(2);
@@ -366,7 +369,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 				for (const page of [alex, hannah]) {
 					const item = page.locator(`[data-sidebar='left'] [data-container-row='${slugA}'][data-progress-source='file'][data-progress='50'][data-progress-blocked]`);
 					await item.waitFor({ timeout: 10_000 });
-					expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 · 50%");
+					expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 steps");
 					expect(await item.locator("[data-progress-caption]").innerText()).toContain("Phase 2/2 · Pick the grid");
 					expect(await item.locator("[data-progress-bar][data-blocked]").count()).toBe(1);
 				}
@@ -681,6 +684,63 @@ describe("the other ways a project can go", () => {
 			await until("its row goes", () => row(alex, asking.slug).count(), (n) => n === 0);
 		}),
 		90_000,
+	);
+
+	test(
+		"a run that leaves a criterion open reads DONE · 1 OPEN, says why, and can be continued or accepted",
+		journey("spec-open-criteria", pages, async () => {
+			// The scripted agent cannot verify a criterion that asks for a "manual check": it leaves it open, with a reason.
+			const created = await createContainer("Wording check", "A manual check of the wording. Tidy the copy.");
+			await until("the draft", () => containerOf(created.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			await openContainer(alex, created.slug);
+			await specEditor(alex).locator(".paper-doc h1").waitFor(T);
+			await specAction(alex, "Work →").click();
+			const done = await until("done with one criterion open", () => containerOf(created.id), (c) => c.status === "done" && c.agentState !== "running" && c.criteria.total === 3 && c.criteria.done === 2, 60_000);
+			expect(done.criteria.open).toEqual([{ text: "A manual check of the wording works as described", reason: "a person has to check this by hand" }]);
+			expect(done.criteria.acceptedAt).toBeNull();
+
+			// Amber DONE · 1 OPEN wherever the project is shown, with progress that says what it counts.
+			await until("the row says DONE · 1 OPEN", () => row(alex, created.slug).innerText(), (t) => t.includes("DONE · 1 OPEN") && t.includes("2/3 criteria"));
+			expect(await row(alex, created.slug).locator("[data-progress-text]").getAttribute("title")).toBe("2 of 3 acceptance criteria ticked");
+			await alex.locator("[data-status-pill='done_open']").filter({ hasText: "DONE · 1 OPEN" }).waitFor(T);
+			await until("Hannah's row says it too", () => row(hannah, created.slug).innerText(), (t) => t.includes("DONE · 1 OPEN"));
+			// The notification names the open criterion.
+			const { notifications } = await e2e.api<{ notifications: { title: string; body: string }[] }>("alex", "/v1/notifications");
+			const told = notifications.find((n) => n.title.startsWith("“Wording check” is done"));
+			expect(told?.title).toBe("“Wording check” is done · 1 of 3 criteria open");
+			expect(told?.body).toContain("“A manual check of the wording works as described” (a person has to check this by hand)");
+
+			// The spec pane lists it with the agent's reason, and offers the two ways on.
+			const card = alex.locator("[data-open-criteria='1']");
+			await card.waitFor(T);
+			expect(await card.locator("[data-open-criterion]").innerText()).toContain("A manual check of the wording works as described");
+			expect(await card.locator("[data-open-reason]").innerText()).toBe("Open: a person has to check this by hand");
+
+			// Continue working: the agent is told which criteria are open, and the project reads WORKING while it runs.
+			await alex.evaluate((slug) => {
+				const seen = new Set<string>();
+				(window as unknown as { __labels: Set<string> }).__labels = seen;
+				const sample = () => seen.add(document.querySelector(`[data-container-row="${slug}"] [data-status-label]`)?.textContent ?? "");
+				new MutationObserver(sample).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+				setInterval(sample, 10);
+			}, created.slug);
+			await card.getByRole("button", { name: "Continue working" }).click();
+			await alex.waitForSelector("[data-sidebar='right'] [data-chat-message='user'] >> text=Work on the acceptance criteria that are still open", T);
+			await until("done again, still with it open", () => containerOf(created.id), (c) => c.status === "done" && c.agentState !== "running" && c.criteria.done === 2, 60_000);
+			expect(await alex.evaluate(() => [...(window as unknown as { __labels: Set<string> }).__labels])).toContain("WORKING");
+			await until("DONE · 1 OPEN again", () => row(alex, created.slug).innerText(), (t) => t.includes("DONE · 1 OPEN"));
+
+			// Accept as is: nothing is ticked, the warning goes and the project reads DONE.
+			await card.getByRole("button", { name: "Accept as is" }).click();
+			await until("the row says DONE", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "DONE");
+			await until("the card goes", () => alex.locator("[data-open-criteria]").count(), (n) => n === 0);
+			const accepted = await containerOf(created.id);
+			expect(accepted.criteria.done).toBe(2);
+			expect(accepted.criteria.acceptedAt).not.toBeNull();
+			await e2e.api("alex", `/v1/containers/${created.id}?force=true`, { method: "DELETE" });
+			await until("its row goes", () => row(alex, created.slug).count(), (n) => n === 0);
+		}),
+		150_000,
 	);
 
 	test(

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addBlock, Block, type CanvasSnapshot, blocksMap, clampSize, DEFAULT_WIDTH, getBlock, groupBlocks, moveIntoContext, docIds, emptySpot, type MeasureBlock, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT, spotBeside } from "@yard/shared/canvas";
+import { addBlock, Block, boxOf, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, DEFAULT_WIDTH, getBlock, groupBlocks, groupSize, isGroupable, moveIntoContext, docIds, emptySpot, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, readBlocks, SPEC_FRAGMENT, spotBeside } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
 import { newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
@@ -15,6 +15,12 @@ import { CANVAS_REQUEST_DIR, CanvasRequest, type CanvasResult, RequestName } fro
 const MATERIALIZE_MS = 1_500;
 const AUTOSAVE_MS = 20_000;
 const POLL_MS = 1_500;
+
+/** Below this much space to a neighbour, a block an agent resized is moved clear of it. */
+const MIN_GAP = 20;
+
+/** Where a block ended up, for the agent's answer: its box (the height as drawn or as best guessed). */
+const placed = (block: Block, measure: MeasureBlock, relocated = false) => ({ ...boxOf(block, measure), ...(relocated ? { relocated: true as const } : {}) });
 
 const hash = (text: string) => createHash("sha1").update(text).digest("hex");
 const b64 = (u: Uint8Array) => Buffer.from(u).toString("base64");
@@ -406,9 +412,11 @@ export class DocStore {
 				continue;
 			}
 			if (entry.files.get(rel) === hash(text)) continue;
+			const before = entry.texts.get(rel);
 			entry.files.set(rel, hash(text));
 			entry.texts.set(rel, text);
 			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(block.id)), text, "file");
+			if (before !== undefined) this.keepClear(entry, block, before, text);
 			// In a container, a linked note changed on disk (by the agent) now differs from the workspace original.
 			if (entry.ref.container && block.origin && !block.localEdit) doc.transact(() => blocksMap(doc).set(block.id, { ...block, localEdit: true }), "file");
 		}
@@ -459,6 +467,28 @@ export class DocStore {
 		}
 		entry.progressHash = digest;
 		this.deps.emitProgress?.(entry.ref, parseProgressFile(text));
+	}
+
+	/**
+	 * An agent's note that sizes itself grew with its text (the agent wrote more into its file): when it now runs
+	 * into a block it did not touch before, it gets a height and scrolls, and moves when even that does not fit.
+	 * Blocks a person placed by hand, and every other block, stay where they are.
+	 */
+	private keepClear(entry: CanvasDoc, block: Block, before: string, after: string): void {
+		if (block.type !== "note" || block.by !== "Agent" || block.h !== undefined || block.parent) return;
+		const was = noteHeightFor(before, block.w);
+		const now = noteHeightFor(after, block.w);
+		if (now <= was) return;
+		const blocks = readBlocks(entry.doc);
+		const measure = this.measure(entry);
+		const self = new Set([block.id]);
+		const old = { x: block.x, y: block.y, w: block.w, h: was };
+		const newly = blocks.filter((b) => !b.parent && b.id !== block.id && !overlapsAny(old, [b], 0, measure) && overlapsAny({ ...old, h: now }, [b], 0, measure));
+		if (newly.length === 0) return;
+		// Past the height a note opens at by itself it scrolls, as a long note an agent writes does from the start.
+		const h = now > NOTE_MAX_HEIGHT ? NOTE_MAX_HEIGHT : undefined;
+		const spot = overlapsAny({ ...old, h: h ?? now }, newly, 0, measure) ? nearestFreeSpot(blocks, block.w, h ?? now, block, { measure, without: self }) : block;
+		entry.doc.transact(() => blocksMap(entry.doc).set(block.id, { ...block, x: spot.x, y: spot.y, ...(h ? { h } : {}) } as Block), "file");
 	}
 
 	/** `yard-canvas extract …` from inside the box: a read-only code block beside its repo block, as "Extract to canvas" makes. */
@@ -515,8 +545,16 @@ export class DocStore {
 		if (!block || block.type === "container" || block.type === "setup") return { ok: false, error: `nothing on this canvas is ${req.target}` };
 		const clamped = clampSize(block.type, req.w, req.h ?? 0);
 		const { h: _h, ...rest } = block;
-		entry.doc.transact(() => blocksMap(entry.doc).set(block.id, (req.h === undefined ? { ...rest, w: clamped.w } : { ...rest, w: clamped.w, h: clamped.h }) as Block), "file");
-		return { ok: true, blockId: block.id };
+		const sized = (req.h === undefined ? { ...rest, w: clamped.w } : { ...rest, w: clamped.w, h: clamped.h }) as Block;
+		const measure = this.measure(entry);
+		const box = boxOf(sized, measure);
+		// At its new size it must not cover another block: it moves to the nearest free place, and nothing else does.
+		const self = new Set([block.id]);
+		const relocated = !sized.parent && overlapsAny(box, readBlocks(entry.doc), MIN_GAP, measure, self);
+		const spot = relocated ? nearestFreeSpot(readBlocks(entry.doc), box.w, box.h, block, { measure, without: self }) : block;
+		const next = { ...sized, x: spot.x, y: spot.y } as Block;
+		entry.doc.transact(() => blocksMap(entry.doc).set(block.id, next), "file");
+		return { ok: true, blockId: block.id, ...placed(next, measure, relocated) };
 	}
 
 	/** `yard-canvas group`: the blocks go into a new group with that title, or into an existing one. */
@@ -533,11 +571,18 @@ export class DocStore {
 			if (into?.type !== "context") return { ok: false, error: `${req.into} is not a group` };
 			const moved = moveIntoContext(doc, ids, into.id, "file");
 			if (into.title !== req.title) doc.transact(() => blocksMap(doc).set(into.id, { ...into, title: req.title }), "file");
-			return { ok: true, blockId: into.id, moved };
+			return { ok: true, blockId: into.id, moved, ...placed(into, this.measure(entry)) };
 		}
-		const group = groupBlocks(doc, ids, { title: req.title, by: "Agent" }, "file");
+		// The group takes the place nearest its members' corner that covers nothing; the members leave the canvas, so take no room.
+		const members = ids.flatMap((id) => getBlock(doc, id) ?? []).filter((b) => isGroupable(b) && !b.parent);
+		if (members.length === 0) return { ok: false, error: "none of those can go into a group (they are already in one, or are groups themselves)" };
+		const size = groupSize(members.length);
+		const corner = { x: Math.min(...members.map((b) => b.x)), y: Math.min(...members.map((b) => b.y)) };
+		const measure = this.measure(entry);
+		const spot = nearestFreeSpot(blocks, size.w, size.h, corner, { measure, without: new Set(members.map((b) => b.id)) });
+		const group = groupBlocks(doc, ids, { title: req.title, by: "Agent", x: spot.x, y: spot.y }, "file");
 		if (!group) return { ok: false, error: "none of those can go into a group (they are already in one, or are groups themselves)" };
-		return { ok: true, blockId: group.id, moved: readBlocks(doc).filter((b) => b.parent === group.id).length };
+		return { ok: true, blockId: group.id, moved: readBlocks(doc).filter((b) => b.parent === group.id).length, ...placed(group, measure, spot.x !== corner.x || spot.y !== corner.y) };
 	}
 
 	/**
@@ -551,32 +596,33 @@ export class DocStore {
 		const from = req.from;
 		const to = from === undefined ? undefined : (req.to ?? from);
 		const blocks = readBlocks(doc);
+		const measure = this.measure(entry);
 		if (project) {
 			if (!isRepoSlug(slug) || !safeList(dir, slug).includes(".git")) return { ok: false, error: `no repository ${slug} in this project` };
 			if (safeRead(dir, `${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
 			const same = blocks.find((b) => b.type === "code" && !b.repoBlockId && b.repo === slug && b.path === path && b.from === from && b.to === to);
-			if (same) return { ok: true, blockId: same.id, existing: true };
-			const spot = emptySpot(blocks, DEFAULT_WIDTH.code, 220, this.measure(entry));
+			if (same) return { ok: true, blockId: same.id, existing: true, ...placed(same, measure) };
+			const spot = emptySpot(blocks, DEFAULT_WIDTH.code, codeHeightFor(from, to), measure);
 			const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: "", repoId: "", repo: slug, path, from, to, by: "Agent" }, "file");
-			return { ok: true, blockId: block.id, existing: false };
+			return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
 		}
 		const repo = blocks.find((b) => b.type === "repo" && b.slug === slug);
 		if (entry.ref.sheet && repo?.type !== "repo") {
 			// A sheet other than the first usually has no repo blocks: the excerpt names its repository under `repos/` itself.
 			if (!isRepoSlug(slug) || safeRead(entry.workspaceDir, `repos/${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
 			const same = blocks.find((b) => b.type === "code" && !b.repoBlockId && b.repo === slug && b.path === path && b.from === from && b.to === to);
-			if (same) return { ok: true, blockId: same.id, existing: true };
-			const spot = emptySpot(blocks, DEFAULT_WIDTH.code, 220, this.measure(entry));
+			if (same) return { ok: true, blockId: same.id, existing: true, ...placed(same, measure) };
+			const spot = emptySpot(blocks, DEFAULT_WIDTH.code, codeHeightFor(from, to), measure);
 			const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: "", repoId: "", repo: slug, path, from, to, by: "Agent" }, "file");
-			return { ok: true, blockId: block.id, existing: false };
+			return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
 		}
 		if (repo?.type !== "repo") return { ok: false, error: `no repository block for ${slug} on the canvas` };
 		if (safeRead(entry.workspaceDir, `repos/${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
 		const existing = blocks.find((b) => b.type === "code" && b.repoBlockId === repo.id && b.path === path && b.from === from && b.to === to);
-		if (existing) return { ok: true, blockId: existing.id, existing: true };
-		const spot = spotBeside(blocks, repo, DEFAULT_WIDTH.code, 220, this.measure(entry));
+		if (existing) return { ok: true, blockId: existing.id, existing: true, ...placed(existing, measure) };
+		const spot = spotBeside(blocks, repo, DEFAULT_WIDTH.code, codeHeightFor(from, to), measure);
 		const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: repo.id, repoId: repo.repoId, path, from, to, by: "Agent" }, "file");
-		return { ok: true, blockId: block.id, existing: false };
+		return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
 	}
 
 	/** Checks the files right now instead of waiting for the next poll (after an agent turn, say). */
