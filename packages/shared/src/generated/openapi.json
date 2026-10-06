@@ -5659,7 +5659,8 @@
 							"idle",
 							"running",
 							"awaiting_input",
-							"error"
+							"error",
+							"background"
 						]
 					},
 					"messages": {
@@ -5679,6 +5680,12 @@
 					},
 					"live": {
 						"$ref": "#/components/schemas/ChatLive"
+					},
+					"background": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatBackgroundProcess"
+						}
 					}
 				},
 				"required": [
@@ -5691,7 +5698,8 @@
 					"messages",
 					"hasMore",
 					"queue",
-					"live"
+					"live",
+					"background"
 				]
 			},
 			"ChatFork": {
@@ -6416,6 +6424,48 @@
 					"startedBy"
 				]
 			},
+			"ChatBackgroundProcess": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"pid": {
+						"type": "integer"
+					},
+					"command": {
+						"type": "string"
+					},
+					"startedAt": {
+						"type": "string"
+					},
+					"state": {
+						"type": "string",
+						"enum": [
+							"running",
+							"exited",
+							"stopped"
+						]
+					},
+					"endedAt": {
+						"type": "string"
+					},
+					"stoppedBy": {
+						"type": "string"
+					},
+					"turnId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"pid",
+					"command",
+					"startedAt",
+					"state",
+					"turnId"
+				]
+			},
 			"ChatSummary": {
 				"type": "object",
 				"properties": {
@@ -6464,7 +6514,8 @@
 							"idle",
 							"running",
 							"awaiting_input",
-							"error"
+							"error",
+							"background"
 						]
 					},
 					"messages": {
@@ -6584,7 +6635,8 @@
 							"idle",
 							"running",
 							"awaiting_input",
-							"error"
+							"error",
+							"background"
 						]
 					},
 					"error": {
@@ -6617,6 +6669,12 @@
 								"text",
 								"status"
 							]
+						}
+					},
+					"background": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatBackgroundProcess"
 						}
 					},
 					"progress": {
@@ -6791,6 +6849,7 @@
 					"error",
 					"activity",
 					"plan",
+					"background",
 					"progress",
 					"criteria",
 					"chatId",
@@ -31740,6 +31799,113 @@
 						},
 						"required": true,
 						"name": "subagentId",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"stopped": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"stopped"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/background/{processId}/stop": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Stop one process the agent left running in the box (SIGTERM, then SIGKILL after a grace period); the others go on. Once none runs, the agent resumes in this chat. `stopped` is false when it had already ended.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 300
+						},
+						"required": true,
+						"name": "processId",
 						"in": "path"
 					}
 				],

@@ -2,7 +2,7 @@ import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFrom
 import { resolveMirrors, sheetPlace } from "./sheets.ts";
 import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
-import type { AgentChoice, AgentTodo, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
@@ -119,6 +119,8 @@ export class Containers {
 	private prSweep: ReturnType<typeof setInterval> | null = null;
 	/** What each running agent is doing right now. Live only: gone when the turn ends, never stored. */
 	private readonly activity = new Map<string, { now: AgentActivity; sentAt: number; timer: ReturnType<typeof setTimeout> | null }>();
+	/** Background work still running per project, as last told by its chats: what `container.status` carries. */
+	private readonly backgrounds = new Map<string, ChatBackgroundProcess[]>();
 	/** The task of each running agent's plan that is in progress (its working step), to see when the next one begins. Gone with the activity. */
 	private readonly workingStep = new Map<string, string | null>();
 	/** Who pushed a project's branch from Yard just now (`<container>:<repo>`), so the push line the next measure finds names them. */
@@ -169,6 +171,7 @@ export class Containers {
 			error: row.error,
 			activity: this.activityOf(row),
 			plan: row.plan,
+			background: await chats.containerBackground(row.id),
 			progress: row.progress ?? null,
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null },
 			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
@@ -213,7 +216,8 @@ export class Containers {
 	}
 
 	private announce(row: ContainerRow, deleted = false, tick = false): void {
-		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, activity: this.activityOf(row), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
+		const background = this.backgrounds.get(row.id);
+		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, activity: this.activityOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
 	}
 
@@ -493,6 +497,8 @@ export class Containers {
 		await this.deps.mergeQueue.drop(row, "Merge queue: the agent was stopped, so the project left the queue.");
 		let stopping = false;
 		for (const chatRow of await chats.ofContainer(row.id)) {
+			// The work it left running in the box goes too: nothing is picked up after a Stop.
+			await chats.stopAllBackground(chatRow, "Yard").catch((err) => console.error(JSON.stringify({ tag: "background_stop_failed", containerId: row.id, error: String(err) })));
 			const mode = chats.runningMode(chatRow.id);
 			// On a done project the turn that runs is a chat turn: Stop means that one.
 			if (mode !== "implement" && mode !== "spec-draft" && !(mode === "chat" && row.status === "done")) continue;
@@ -644,7 +650,10 @@ export class Containers {
 
 		// A turn that was cut off and carries on by itself is not an error of the project's.
 		const failed = end.continues ? null : end.error;
-		let next: Partial<ContainerRow> = { agentState: failed ? "error" : end.questions.length ? "awaiting_input" : "idle", error: failed?.message ?? null };
+		// Work the agent left running in the box (this turn's, or another chat's of the project): not done yet. The turn
+		// that picks up its result, once it ends, decides that.
+		const inBackground = !failed && !end.cancelled && !end.questions.length && (end.background.length > 0 || (await this.deps.chats.containerBackground(row.id)).length > 0);
+		let next: Partial<ContainerRow> = { agentState: failed ? "error" : end.questions.length ? "awaiting_input" : inBackground ? "background" : "idle", error: failed?.message ?? null };
 		// Someone's side conversation ended while the agent is still at work in another chat: the project is still busy.
 		if (end.mode === "chat" && this.deps.chats.busy(row.id)) next = {};
 		else this.clearActivity(row.id);
@@ -656,7 +665,7 @@ export class Containers {
 			next = { ...next, status: "draft" };
 		} else if (end.mode === "implement" && row.status === "ready") {
 			if (end.cancelled) next = { ...next, status: "draft", agentState: "idle" };
-			else if (end.ok && !end.questions.length && end.todos.every((t) => t.status === "completed")) {
+			else if (end.ok && !end.questions.length && !inBackground && end.todos.every((t) => t.status === "completed")) {
 				// Done is decided by the to-do list: the work finished. Criteria still unticked change what is said, not the stage.
 				next = { ...next, status: "done" };
 				const criteria = await this.criteriaNow(row);
@@ -1382,9 +1391,22 @@ export class Containers {
 
 		chats.turnEnded.push((end) => this.onTurnEnd(end));
 		chats.statusChanged.push(async (row, status) => {
-			if (!row.containerId || status !== "running") return;
+			if (!row.containerId) return;
+			// A turn kept open only for the CLI's background shells reads as in the background, and as running once the agent is back at it.
+			if (status === "background" && chats.isRunning(row.id)) {
+				const current = await this.byId(row.containerId);
+				if (current && current.agentState === "running") await this.set(current.id, { agentState: "background" });
+				return;
+			}
+			if (status !== "running") return;
 			const current = await this.byId(row.containerId);
 			if (current && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
+		});
+		chats.backgroundChanged.push(async (row) => {
+			if (!row.containerId) return;
+			this.backgrounds.set(row.containerId, await chats.containerBackground(row.containerId));
+			const current = await this.byId(row.containerId);
+			if (current) this.announce(current);
 		});
 		chats.activityChanged.push((row, step) => {
 			if (row.containerId) this.onActivity(row.containerId, step);

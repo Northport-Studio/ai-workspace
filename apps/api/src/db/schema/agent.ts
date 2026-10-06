@@ -1,5 +1,5 @@
 import type { ChatAction } from "@yard/shared/contract";
-import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatSubagent, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import type { AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatSubagent, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
@@ -73,7 +73,7 @@ export const container = pgTable(
 		/** `spec`: the agent writes spec.md and waits for Work. `direct`: it starts working as soon as the project is set up. */
 		flow: text("flow", { enum: ["spec", "direct"] }).notNull().default("spec"),
 		status: text("status", { enum: ["creating", "draft", "ready", "done"] }).notNull().default("creating"),
-		agentState: text("agent_state", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
+		agentState: text("agent_state", { enum: ["idle", "running", "awaiting_input", "error", "background"] }).notNull().default("idle"),
 		error: text("error"),
 		plan: jsonb("plan").$type<AgentTodo[]>().notNull().default([]),
 		/** The agent's `.yard/progress.md`, parsed by the runner. Kept across turns: Start and Retry do not clear it. */
@@ -213,9 +213,14 @@ export const chat = pgTable(
 		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
 		forkedFromId: text("forked_from_id").references((): AnyPgColumn => chat.id, { onDelete: "set null" }),
 		forkedSeq: integer("forked_seq"),
-		status: text("status", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
+		status: text("status", { enum: ["idle", "running", "awaiting_input", "error", "background"] }).notNull().default("idle"),
 		/** The turn running in this chat, while one runs: after an API restart it is carried on from here. */
 		turnId: text("turn_id"),
+		/**
+		 * Work the chat's turns left running in the box, followed until it ends; then the agent resumes. Ended and
+		 * stopped entries stay until that turn starts. `mode` and `userId`: what the resume runs as.
+		 */
+		background: jsonb("background").$type<StoredBackground[]>().notNull().default([]),
 		nextSeq: integer("next_seq").notNull().default(1),
 		/** Its owner closed it (or cleared it, which starts a fresh one): no tab, nothing more is written in it. The messages stay. */
 		closedAt: ts("closed_at"),
@@ -223,6 +228,9 @@ export const chat = pgTable(
 	},
 	(t) => [index("chat_scope_idx").on(t.workspaceId, t.containerId, t.userId)],
 );
+
+/** A `chat.background` entry: the process as the chat shows it, and the kind of turn (and person) that left it. */
+export type StoredBackground = ChatBackgroundProcess & { mode: TurnMode; userId: string };
 
 export interface ChatMessageMeta {
 	context?: ChatContextRef[];
