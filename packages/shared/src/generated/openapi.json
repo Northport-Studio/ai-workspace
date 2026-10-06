@@ -6953,11 +6953,82 @@
 							"string",
 							"null"
 						]
+					},
+					"blocked": {
+						"$ref": "#/components/schemas/CriterionBlock"
 					}
 				},
 				"required": [
 					"text",
 					"reason"
+				]
+			},
+			"CriterionBlock": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"repo": {
+						"type": "string"
+					},
+					"branch": {
+						"type": "string"
+					},
+					"baseSha": {
+						"type": "string"
+					},
+					"failures": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TestFailure"
+						}
+					},
+					"count": {
+						"type": "integer"
+					},
+					"conflict": {
+						"type": "boolean"
+					},
+					"checkedAt": {
+						"type": "string"
+					}
+				},
+				"default": null,
+				"required": [
+					"repo",
+					"branch",
+					"baseSha",
+					"failures",
+					"count",
+					"conflict",
+					"checkedAt"
+				]
+			},
+			"TestFailure": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"test",
+							"type"
+						]
+					},
+					"file": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"command": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"file",
+					"name"
 				]
 			},
 			"ContainerRepo": {
@@ -9061,32 +9132,6 @@
 					"startedAt",
 					"finishedAt",
 					"stale"
-				]
-			},
-			"TestFailure": {
-				"type": "object",
-				"properties": {
-					"kind": {
-						"type": "string",
-						"enum": [
-							"test",
-							"type"
-						]
-					},
-					"file": {
-						"type": "string"
-					},
-					"name": {
-						"type": "string"
-					},
-					"command": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"kind",
-					"file",
-					"name"
 				]
 			},
 			"TestCommandResult": {

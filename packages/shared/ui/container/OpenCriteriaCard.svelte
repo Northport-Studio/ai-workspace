@@ -6,7 +6,7 @@
 		open: number;
 		total: number;
 		/** The open ones (the API keeps the first 20), each with the agent's `Open:` reason when it wrote one. */
-		items: { text: string; reason: string | null }[];
+		items: { text: string; reason: string | null; blocked?: { count: number; branch: string } | null }[];
 		/** "Continue working" is starting the agent. */
 		continuing?: boolean;
 		/** "Accept as is" is being saved. */
@@ -36,7 +36,8 @@
 					<span class="flex-none font-mono text-fg-5" aria-hidden="true">☐</span>
 					<span class="min-w-0 break-words">
 						<span class="text-fg-2">{item.text}</span>
-						{#if item.reason}<span class="block text-fg-4" data-open-reason>Open: {item.reason}</span>{/if}
+						{#if item.blocked}<span class="block text-amber" data-open-blocked>Blocked by base branch ({item.blocked.count} {item.blocked.count === 1 ? "failure" : "failures"} on {item.blocked.branch})</span>
+						{:else if item.reason}<span class="block text-fg-4" data-open-reason>Open: {item.reason}</span>{/if}
 					</span>
 				</li>
 			{/each}

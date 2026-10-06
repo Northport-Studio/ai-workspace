@@ -10,6 +10,7 @@ export { default as GitCard, type GitCardCommit, type GitCardPr } from "./contai
 export { default as GitActionBar, type GitBarBusy, type GitBarMergeable, type GitBarPr } from "./container/GitActionBar.svelte";
 export { default as ConflictCard } from "./container/ConflictCard.svelte";
 export { default as OpenCriteriaCard } from "./container/OpenCriteriaCard.svelte";
+export { default as CriterionNote } from "./container/CriterionNote.svelte";
 export { default as GitOperationDialog } from "./container/GitOperationDialog.svelte";
 export { default as DiffLines, type DiffLine } from "./container/DiffLines.svelte";
 export { default as DiffFileCard, type DiffFileStatus } from "./container/DiffFileCard.svelte";

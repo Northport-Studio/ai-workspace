@@ -348,9 +348,14 @@ export class TestBaselines {
 	// ---- blocked criteria --------------------------------------------------------------
 
 	/** A project's blocked criteria, with the repository each is about. */
-	async blocks(containerId: string): Promise<(BlockRow & { repo: string })[]> {
-		const rows = await this.deps.db.select({ block: criterionBlock, slug: repo.slug }).from(criterionBlock).innerJoin(repo, eq(repo.id, criterionBlock.repoId)).where(eq(criterionBlock.containerId, containerId));
-		return rows.map((r) => ({ ...r.block, repo: r.slug }));
+	async blocks(containerId: string): Promise<(BlockRow & { repo: string; branch: string })[]> {
+		const rows = await this.deps.db
+			.select({ block: criterionBlock, slug: repo.slug, base: containerRepo.base })
+			.from(criterionBlock)
+			.innerJoin(repo, eq(repo.id, criterionBlock.repoId))
+			.leftJoin(containerRepo, and(eq(containerRepo.containerId, criterionBlock.containerId), eq(containerRepo.repoId, criterionBlock.repoId)))
+			.where(eq(criterionBlock.containerId, containerId));
+		return rows.map((r) => ({ ...r.block, repo: r.slug, branch: (r.base ?? "main").replace(/^origin\//, "") }));
 	}
 
 	/** Drops blocks whose criterion is no longer open (ticked, edited or removed). */

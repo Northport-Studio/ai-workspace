@@ -31866,6 +31866,24 @@ export interface components {
         OpenCriterion: {
             text: string;
             reason: string | null;
+            blocked?: components["schemas"]["CriterionBlock"];
+        };
+        /** @default null */
+        CriterionBlock: {
+            repo: string;
+            branch: string;
+            baseSha: string;
+            failures: components["schemas"]["TestFailure"][];
+            count: number;
+            conflict: boolean;
+            checkedAt: string;
+        } | null;
+        TestFailure: {
+            /** @enum {string} */
+            kind: "test" | "type";
+            file: string;
+            name: string;
+            command?: string;
         };
         ContainerRepo: {
             repoId: string;
@@ -32397,13 +32415,6 @@ export interface components {
             finishedAt: string | null;
             stale: boolean;
         } | null;
-        TestFailure: {
-            /** @enum {string} */
-            kind: "test" | "type";
-            file: string;
-            name: string;
-            command?: string;
-        };
         TestCommandResult: {
             name: string;
             exit: number | null;
