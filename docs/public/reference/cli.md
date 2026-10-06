@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting previews.
 section: Reference
 order: 2
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -251,6 +251,10 @@ everything it can do needs edit access to the workspace anyway.
 | `yard app config show [<repo>]` | The resolved app configs, with the layer each comes from. |
 | `yard app config set <repo> <file.json>` | Save an app for this project only (`{ "name", "spec" }`, or `{ "apps": [...] }`); people promote it. |
 | `yard app ticket <url>` | A short-lived `x-yard-ticket` header that opens one of the project's team apps (`yard-shot` uses it by itself). |
+| `yard tests config show <repo>` | How Yard runs the repository's tests: the commands, their output formats and the setup, with the latest baseline. |
+| `yard tests config set <repo> <file.json>` | Set them for the workspace (`{ "setup", "commands": [{ "name", "run", "format", "timeoutMin" }] }`). See [Test baselines](../features/test-baselines.md#config). |
+| `yard tests baseline <repo>` | Take the baseline at the head of the workspace's branch now and list what fails there. Exits non-zero when no baseline could be taken. |
+| `yard tests compare <repo> [--cached] [--for "<criterion>"]` | Run the checkout's tests and sort the failures into new, also failing on main, and fixed; waits up to 30 minutes. Exits non-zero on new failures or a command with no result. `--for` marks that spec criterion blocked by the base branch when only the base's failures remain. |
 
 `--project` is only needed in the workspace's own terminal. In a project it is
 always that project. `--json` prints the answer as one line of JSON. A person

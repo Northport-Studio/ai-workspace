@@ -79,6 +79,14 @@ below (the number in brackets is how those checks refer to it).
 - **(148)** Hosters 6: app settings drafted by an agent for several repositories at once, with prompt templates
 - **(149)** Hosters 7: branch environments
 
+### Test baselines, the rest
+
+- Baselines run in the workspace's own box, which shares its memory limit with everything else there; a box of their own, with more memory, would keep a large suite from being killed (and from slowing the workspace's terminals).
+- Flaky tests: a test that fails on one run and not the next shows as new or fixed. Retrying failures to tell flaky from broken.
+- More output formats (JUnit XML, vitest, jest), and suggesting a test config from `package.json`.
+- A baseline for a project's base when it is not the workspace's branch: `compare` uses the workspace's branch.
+- Setting up a repository's tests in the web app (today: `yard tests config set` and the API).
+
 ## From the product owner, 2026-10-04
 
 Asked for in one list; not built yet unless said. Bugs from the same list

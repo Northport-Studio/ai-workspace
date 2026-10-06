@@ -1,0 +1,129 @@
+---
+title: Test baselines
+slug: features/test-baselines
+description: What already fails on the base branch, so agents fix only the failures they caused, and criteria blocked by the base are re-checked when it moves.
+section: Features
+order: 19
+updated: 2026-10-06
+covers:
+  - apps/api/src/lib/test-baselines.ts
+  - apps/api/src/v1/tests.ts
+  - apps/runner/src/tests/*.ts
+  - packages/shared/src/tests/*.ts
+  - packages/shared/ui/container/CriterionNote.svelte
+  - apps/web/src/lib/editor/criteria-notes.ts
+  - docker/box/yard.ts
+---
+
+A repository's base branch is not always green. When `main` already has a
+failing test or a type error, an agent that is told "all tests pass" cannot
+tell its own failures from the ones that were there before it started.
+
+Yard keeps a **test baseline** for each repository: the failing tests and
+type errors on the workspace's branch, at one commit. `yard tests compare`
+runs a project's checkout and sorts its failures into **new**, **also fail on
+main** and **fixed**. Only the new ones are the agent's to fix.
+
+## Setting up a repository's tests {#config}
+
+Yard does not guess how to run a repository's tests. Each repository gets a
+test config, kept in Yard (like [app config](apps.md)), not in the
+repository: the commands, the format of each one's output, and an optional
+setup that runs first.
+
+```json
+{
+  "setup": "bun install --frozen-lockfile",
+  "commands": [
+    { "name": "unit", "run": "bun run test", "format": "bun-test", "timeoutMin": 20 },
+    { "name": "typecheck", "run": "bun run typecheck", "format": "tsc", "timeoutMin": 10 },
+    { "name": "e2e", "run": "bunx playwright test --reporter=json", "format": "playwright", "timeoutMin": 30 }
+  ]
+}
+```
+
+Set it from a terminal or an agent with
+`yard tests config set <repo> <file.json>`, or through the API
+(`PUT /v1/workspaces/{ws}/repos/{id}/tests/config`). Three output formats are
+read:
+
+| Format | What is read |
+| --- | --- |
+| `bun-test` | `bun test` output: each `(fail)` line under its file, and a file that fails to load as `<file> (load error)`. `bun --filter` output is read package by package. |
+| `playwright` | The JSON reporter (`--reporter=json`), or the `list` reporter's lines. A test that passed on a retry counts as passing. |
+| `tsc` | `tsc --noEmit` output, plain or `--pretty`. An error is matched by its code and message, not its line, so a shifted line is the same error. |
+
+A repository without a test config has no baseline, and `yard tests` says
+how to add one.
+
+## The baseline {#baseline}
+
+A baseline is taken at the head of the workspace's branch, in a scratch
+checkout of the workspace's copy of the repository that is removed
+afterwards; `node_modules` is kept between runs so the setup is quick the
+next time. It is stored in Yard with the commit and the time it was taken.
+
+- **When it is taken.** When the branch moves (a push on GitHub, or a fetch),
+  with "Refresh test baseline" in the repository block's **…** menu, or with
+  `yard tests baseline <repo>`. One commit is run once, however many of these
+  arrive together, and one runner runs one suite at a time.
+- **Stale.** Once the branch has moved past it, a baseline is stale.
+  `yard tests compare` takes a fresh one first and says so.
+- **On the block.** The repository's block on the canvas shows the
+  baseline's commit, age and how many failures it has.
+
+A command whose output cannot be read gives **no baseline**, never "nothing
+fails": a run killed at the memory limit ("killed: out of memory (limit N
+MB)"), a timeout, or output with no summary (a run cut short, a run with no
+tests).
+
+## Comparing a project's checkout {#compare}
+
+In a project, `yard tests compare <repo>` runs the config's commands in the
+project's checkout, as it is (uncommitted changes too), and prints:
+
+```
+atlas · base main@a1b2c3d (baseline 2h old, 14 failing)
+New failures (1):        e2e/notes.test.ts › notes › keeps a title
+Also fail on main (14):  …
+Fixed vs. main (0)
+```
+
+It exits non-zero when there are new failures or a command gave no result,
+and names each such command with the reason. `--cached` prints the last run
+again without running anything; `--json` prints the whole comparison.
+
+## Criteria blocked by the base branch {#blocked}
+
+Some acceptance criteria ("`bun run check` passes") fail only because of
+what is broken on the base branch. The agent runs
+`yard tests compare <repo> --for "<criterion>"`. When the run has no new
+failures but some that also fail on main, Yard marks that criterion
+**Blocked by base branch**, and the agent leaves it unticked with
+`Open: blocked by base branch`.
+
+In the spec pane, every unticked criterion shows its `Open:` reason beside
+its checkbox. A blocked one shows a **Blocked by base branch** badge instead,
+which opens to the failures, the base commit and how many fail there.
+The open-criteria card of a done project, and the "is done" notification, say
+"blocked by base branch (N failures on main)".
+
+When a baseline for a new commit of the branch is ready, Yard looks at every
+blocked criterion again:
+
+- **Its failures are gone from the new base.** Yard runs the project's branch
+  merged onto the new base. Clean, it ticks the criterion in spec.md, removes
+  its `Open:` note and tells the person who started the work
+  ("Unblocked: base branch fixed …").
+- **Some are still there**, or the merged run still fails: the badge shows
+  the new list.
+- **The project's branch does not merge onto the new base:** the badge says
+  "base moved; update from base to re-check".
+
+A criterion that is ticked or edited by hand stops being blocked. Closed
+projects are not re-checked.
+
+## Runner version
+
+Test runs need runner 0.15.0 or newer. An older runner answers "update the
+runner to use test baselines".

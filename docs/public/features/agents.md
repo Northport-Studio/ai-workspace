@@ -4,7 +4,7 @@ slug: features/agents
 description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
 section: Features
 order: 7
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/routes/(app)/*/settings/models/**
@@ -118,6 +118,10 @@ With every message, the agent gets:
 
 A project agent also gets the instructions and `spec.md`. Highlights set
 priority, but the agent can still read the whole repository.
+
+It is also told to judge test and typecheck failures with `yard tests
+compare`, and to fix only the new ones: what already fails on the base branch
+is not its to chase ([test baselines](test-baselines.md)).
 
 Because each message carries its own context, a conversation can continue
 with another person's account, another agent, or on another runner.
