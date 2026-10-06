@@ -92,6 +92,7 @@ interface LiveTurn {
 	ended: number | null;
 	cancel(): void;
 	startNow(): void;
+	stopTask(id: string): void;
 }
 
 export interface RunnerOptions {
@@ -1070,6 +1071,10 @@ export class Runner {
 					const type = (chunk as { type?: string }).type;
 					if (type === "cancel") turn.cancel();
 					else if (type === "start") turn.startNow();
+					else if (type === "stop_task") {
+						const id = (chunk as { id?: unknown }).id;
+						if (typeof id === "string") turn.stopTask(id);
+					}
 				});
 				stream.onEnd((info) => {
 					if (turn.sink !== stream) return;
@@ -1147,7 +1152,7 @@ export class Runner {
 				cancels.delete(stop);
 				if (!cancels.size && this.turnCancels.get(turnKey) === cancels) this.turnCancels.delete(turnKey);
 			};
-			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {} };
+			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {}, stopTask: () => {} };
 			this.liveTurns.set(p.turnId, turn);
 			const send = (event: AgentEvent) => {
 				if (turn.sink) return turn.sink.write(event);
@@ -1157,7 +1162,7 @@ export class Runner {
 				turn.missed.splice(delta === -1 ? 0 : delta, 1);
 			};
 			follow(turn);
-			const { cancel, startNow } = this.turns.run(prepare, p, (event) => {
+			const { cancel, startNow, stopTask } = this.turns.run(prepare, p, (event) => {
 				send(event);
 				if (event.type !== "done") return;
 				// A home being archived or removed is left alone: reopening its canvas now would report it missing.
@@ -1178,6 +1183,7 @@ export class Runner {
 			});
 			turn.cancel = cancel;
 			turn.startNow = startNow;
+			turn.stopTask = stopTask;
 		});
 
 		r.stream("agent.login", async (p, stream) => {
