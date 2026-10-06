@@ -299,6 +299,7 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/chats/{id}": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/clear": { policy: "ws.edit" },
 	"DELETE /v1/chats/{id}/queue/{item}": { policy: "ws.edit" },
+	"POST /v1/chats/{id}/queue/{item}/steer": { policy: "ws.edit" },
 	"DELETE /v1/chats/{id}/queue": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/cancel": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/subagents/{subagentId}/stop": { policy: "ws.edit" },

@@ -33,6 +33,14 @@ const get = createRoute({ method: "get", path: "/chats/{id}", tags, summary: "A 
 const older = createRoute({ method: "get", path: "/chats/{id}/messages", tags, summary: "Older messages", request: { params: IdParam, query: z.object({ before: z.coerce.number().int().positive() }) }, responses: { 200: jsonRes(z.object({ messages: z.array(ChatMessage), hasMore: z.boolean() })), ...errorResponses } });
 const send = createRoute({ method: "post", path: "/chats/{id}/messages", tags, summary: "Send a message to the agent (queued if it is busy)", request: { params: IdParam, body: jsonBody(SendChatBody) }, responses: { 200: jsonRes(ChatQueueItem), ...errorResponses } });
 const unqueue = createRoute({ method: "delete", path: "/chats/{id}/queue/{item}", tags, summary: "Take back a message that has not started", request: { params: IdParam.extend({ item: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const steer = createRoute({
+	method: "post",
+	path: "/chats/{id}/queue/{item}/steer",
+	tags,
+	summary: "Push a message that has not started into the running turn: the agent reads it at its next step, without stopping. `steered` is false when the runner could not take it now; it then stays queued and runs next. 409 `cannot_steer` when the turn or the message cannot be steered (the turn waits in the runner's queue, its agent takes no messages while it works, the message is held or not a chat message). Same access as taking the message back.",
+	request: { params: IdParam.extend({ item: z.string() }) },
+	responses: { 200: jsonRes(z.object({ steered: z.boolean() })), ...errorResponses },
+});
 const clearQueue = createRoute({ method: "delete", path: "/chats/{id}/queue", tags, summary: "Clear the messages that have not started (an owner clears everyone's, anyone else their own)", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ removed: z.number().int() })), ...errorResponses } });
 const cancel = createRoute({ method: "post", path: "/chats/{id}/cancel", tags, summary: "Stop the running turn", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ stopped: z.boolean() })), ...errorResponses } });
 const stopSubagent = createRoute({
@@ -177,6 +185,13 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const { row, scope } = await open(c, id, "edit");
 		await chats.unqueue(row, item, scope.auth.user.id, scope.role === "owner");
 		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(steer, async (c) => {
+		const { id, item } = c.req.valid("param");
+		const { row, scope } = await open(c, id, "edit");
+		const result = await chats.steer(row, item, scope.auth.user.id, scope.role === "owner");
+		return c.json({ steered: result === "steered" }, 200);
 	});
 
 	v1.openapi(clearQueue, async (c) => {

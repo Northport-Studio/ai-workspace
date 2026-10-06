@@ -245,6 +245,10 @@ export interface ChatMessageMeta {
 	load?: ChatLoadNotice;
 	/** A system line saying the agent account ran out of AI usage: its turns wait until `resetsAt`, or until resumed. */
 	usage?: ChatUsageNotice;
+	/** A user message pushed into a running turn rather than starting one. */
+	steered?: boolean;
+	/** An agent message that is the reply so far of a turn that goes on (a message was steered into it). */
+	continued?: boolean;
 }
 
 export type TurnMode = "chat" | "spec-draft" | "implement";

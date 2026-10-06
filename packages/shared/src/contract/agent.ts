@@ -236,6 +236,10 @@ export const ChatMessage = z
 		load: ChatLoadNotice.nullable(),
 		/** System lines about the agent account running out of AI usage. */
 		usage: ChatUsageNotice.nullable(),
+		/** A user message that was pushed into a running turn (steered) rather than starting one of its own. */
+		steered: z.boolean().optional(),
+		/** An agent message that is the reply so far: a message was steered into the turn, which goes on. */
+		continued: z.boolean().optional(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "ChatMessage" });
@@ -260,6 +264,8 @@ export const ChatLive = z
 		queuedReason: QueueReason.nullable(),
 		load: z.object({ cpuPercent: z.number().nullable(), memPercent: z.number().nullable() }).nullable(),
 		startedBy: z.string(),
+		/** A queued message can be pushed into this turn now (steered): it runs, on an agent and a runner that take one. */
+		canSteer: z.boolean(),
 	})
 	.meta({ id: "ChatLive" });
 export type ChatLive = z.infer<typeof ChatLive>;
@@ -326,7 +332,9 @@ export type ChatDelta =
 	| { chatId: string; turnId: string; kind: "subagent"; subagent: ChatSubagent }
 	| { chatId: string; turnId: string; kind: "todos"; todos: AgentTodo[] }
 	| { chatId: string; turnId: string; kind: "queued"; position: number; reason: QueueReason; cpuPercent: number | null; memPercent: number | null }
-	| { chatId: string; turnId: string; kind: "started" };
+	| { chatId: string; turnId: string; kind: "started"; canSteer: boolean }
+	/** A message was steered into the turn: the reply so far is a message of its own now, the live one starts again. */
+	| { chatId: string; turnId: string; kind: "split" };
 
 // ---- containers ----------------------------------------------------------------------
 
