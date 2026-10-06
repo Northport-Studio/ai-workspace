@@ -63,7 +63,7 @@ interface Ws {
 	autoApproveSpec: boolean;
 	autoPush: boolean;
 	autoOpenPr: boolean;
-	limits: { cpus: number | null; memoryMb: number | null };
+	limits: { cpus: number | null; memoryMb: number | null; checkMemoryMb?: number | null };
 }
 interface Ctr {
 	id: string;
@@ -98,7 +98,7 @@ describe("workspace settings", () => {
 			await alex.getByRole("button", { name: "Workspace settings" }).click();
 			await panel(alex, "general").waitFor(T);
 			expect(search(alex)).toBe("?settings=general");
-			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Runner", "Resources", "Processes", "Projects", "Access"]);
+			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Runner", "Resources", "Processes", "Projects", "Access", "Apps"]);
 			expect(await tab(alex, "General").getAttribute("aria-selected")).toBe("true");
 			// The canvas under it was not torn down by the address changing.
 			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
@@ -240,8 +240,8 @@ describe("workspace settings", () => {
 					...real,
 					supported: true,
 					boxes: [
-						{ container: null, running: true, cpuPercent: 40 + reads, memBytes: 1.5 * 2 ** 30, memLimitBytes: 4 * 2 ** 30, netRxBytes: 3 * 2 ** 30, netTxBytes: 200 * 2 ** 20, pids: 14 },
-						{ container: project.slug, running: true, cpuPercent: 160, memBytes: 3.9 * 2 ** 30, memLimitBytes: 4 * 2 ** 30, netRxBytes: 2 ** 30, netTxBytes: 56 * 2 ** 20, pids: 31 },
+						{ container: null, running: true, cpuPercent: 40 + reads, memBytes: 1.5 * 2 ** 30, memLimitBytes: 4 * 2 ** 30, netRxBytes: 3 * 2 ** 30, netTxBytes: 200 * 2 ** 20, pids: 14, memPeakBytes: 2 * 2 ** 30, oomKills24h: 0, lastOomKill: null },
+						{ container: project.slug, running: true, cpuPercent: 160, memBytes: 3.9 * 2 ** 30, memLimitBytes: 4 * 2 ** 30, netRxBytes: 2 ** 30, netTxBytes: 56 * 2 ** 20, pids: 31, memPeakBytes: 4 * 2 ** 30, oomKills24h: 2, lastOomKill: { command: "bun run check", at: new Date(Date.now() - 4 * 60_000).toISOString() } },
 					],
 					gpu: [{ name: "NVIDIA GeForce RTX 4090", utilPercent: 64, memUsedBytes: 6 * 2 ** 30, memTotalBytes: 24 * 2 ** 30 }],
 				});
@@ -249,8 +249,15 @@ describe("workspace settings", () => {
 			try {
 				const resources = await openAt(alex, "resources");
 				await resources.locator("[data-usage='supported']").waitFor(T);
-				expect(await resources.locator("[data-stat]").evaluateAll((els) => els.map((el) => el.getAttribute("data-stat")))).toEqual(["CPU", "Memory", "Network", "Storage", "GPU · RTX 4090"]);
+				expect(await resources.locator("[data-stat]").evaluateAll((els) => els.map((el) => el.getAttribute("data-stat")))).toEqual(["CPU", "Memory", "Network", "Storage", "Memory kills (24 h)", "GPU · RTX 4090"]);
 				expect(await resources.locator("[data-stat='Memory']").innerText()).toContain("5.4 GB");
+				// The peak of the container that went highest, and the day's memory kills with the newest command.
+				expect(await resources.locator("[data-stat='Memory']").innerText()).toContain("peak 4 GB");
+				const kills = resources.locator("[data-stat='Memory kills (24 h)']");
+				expect(await kills.innerText()).toContain("2");
+				expect(await kills.innerText()).toContain("last: bun run check · Bulk select for assets · 4m ago");
+				await kills.locator("[data-kills-limit]").click();
+				await until("the memory limit is in view", () => resources.locator("[data-limit-memory]").isVisible(), Boolean);
 				expect(await resources.locator("[data-stat='Network']").innerText()).toContain("↓ 4 GB");
 				expect(await resources.locator("[data-stat='Network']").innerText()).toContain("↑ 256 MB");
 				expect(await resources.locator("[data-usage-gpu]").innerText()).toContain("64%");
@@ -266,6 +273,9 @@ describe("workspace settings", () => {
 				const theirs = rows.nth(1);
 				expect(await theirs.innerText()).toContain("Bulk select for assets");
 				expect(await theirs.innerText()).toContain("3.9 GB of 4 GB");
+				expect(await theirs.locator("[data-usage-peak]").innerText()).toBe("peak 4 GB");
+				expect(await theirs.locator("[data-usage-kills]").innerText()).toBe("2 memory kills in 24 h");
+				expect(await rows.nth(0).locator("[data-usage-kills]").count()).toBe(0);
 				// Nearly out of memory: the meter says so in words, not by colour alone.
 				expect(await theirs.locator("[data-meter='RAM']").getAttribute("data-level")).toBe("critical");
 				expect(await theirs.locator("[data-meter='RAM']").innerText()).toContain("near limit");
@@ -286,7 +296,7 @@ describe("workspace settings", () => {
 	test(
 		"limits: an owner sets cores and memory and they are saved; a member sees them and cannot change them",
 		journey("settings-limits", pages, async () => {
-			expect((await workspace()).limits).toEqual({ cpus: null, memoryMb: null });
+			expect((await workspace()).limits).toEqual({ cpus: null, memoryMb: null, checkMemoryMb: null });
 			const resources = await openAt(alex, "resources");
 			const cpu = resources.locator("[data-limit='CPU']");
 			const memory = resources.locator("[data-limit='Memory']");
@@ -299,12 +309,18 @@ describe("workspace settings", () => {
 			await cpu.getByRole("button", { name: "2", exact: true }).click();
 			await cpu.getByRole("button", { name: "More cpu" }).click();
 			expect(await cpu.locator("input").inputValue()).toBe("2.5");
+			// No preset below what a repository-wide type check needs; typed in, the field says so.
+			expect(await memory.getByRole("button", { name: "2 GB", exact: true }).count()).toBe(0);
 			await memory.locator("input").fill("3");
 			await memory.locator("input").press("Enter");
+			expect(await memory.innerText()).toContain("Type checks of larger repositories need about 4 GB.");
+			// Check runs may borrow more, on top of the limit.
+			const check = resources.locator("[data-limit='Check runs may use up to']");
+			await check.getByRole("button", { name: "8 GB", exact: true }).click();
 			await dialog(alex).getByText("Limits changed, not applied yet").waitFor(T);
 			await apply.click();
 			await toast(alex, "Limits saved").waitFor(T);
-			await until("the limits are stored", workspace, (ws) => ws.limits.cpus === 2.5 && ws.limits.memoryMb === 3072);
+			await until("the limits are stored", workspace, (ws) => ws.limits.cpus === 2.5 && ws.limits.memoryMb === 3072 && ws.limits.checkMemoryMb === 8192);
 			await until("nothing left to apply", () => apply.isDisabled(), Boolean);
 
 			// They are there for the next person, who may not touch them.
@@ -317,7 +333,7 @@ describe("workspace settings", () => {
 			expect(await hers.locator("[data-limits-note]").innerText()).toContain("Organization owners and admins set limits.");
 			// The API refuses her as well.
 			await expect(e2e.api("hannah", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { limits: { cpus: 1, memoryMb: 1024 } } })).rejects.toThrow();
-			expect((await workspace()).limits).toEqual({ cpus: 2.5, memoryMb: 3072 });
+			expect((await workspace()).limits).toEqual({ cpus: 2.5, memoryMb: 3072, checkMemoryMb: 8192 });
 			await closeDialog(hannah);
 
 			// "No limit" takes them away again.
@@ -325,7 +341,7 @@ describe("workspace settings", () => {
 			await memory.getByRole("button", { name: "No limit" }).click();
 			await apply.click();
 			await toast(alex, "Limits removed").waitFor(T);
-			await until("no limits", workspace, (ws) => ws.limits.cpus === null && ws.limits.memoryMb === null);
+			await until("no limits", workspace, (ws) => ws.limits.cpus === null && ws.limits.memoryMb === null && ws.limits.checkMemoryMb === null);
 			await closeDialog(alex);
 		}),
 		90_000,

@@ -1,5 +1,5 @@
 import { and, eq, isNotNull, lt } from "drizzle-orm";
-import { container, org, workspace } from "../db/schema/index.ts";
+import { boxOomKill, container, org, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { keys } from "./storage.ts";
 
@@ -58,6 +58,8 @@ export class Retention {
 				result.containers++;
 			}
 		}
+		// Memory kills are kept a week: Settings → Resources counts the last day's.
+		await db.delete(boxOomKill).where(lt(boxOomKill.at, new Date(now.getTime() - 7 * DAY)));
 		await limiter.prune();
 		if ((result.workspaces || result.containers) && this.deps.env.NODE_ENV !== "test") console.log(JSON.stringify({ tag: "retention_sweep", ...result }));
 		return result;

@@ -909,11 +909,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Create spec →" }],
 	},
-	// With nothing selected the spec starts from the whole canvas.
+	// With nothing selected the spec starts from the pinned blocks alone.
 	{
 		id: "workspace-create-spec-canvas",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-dialog='create-spec'] [data-spec-context='canvas']",
+		waitFor: "[data-dialog='create-spec'] [data-spec-context='pinned']",
 		needsStack: true,
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "text=Create spec →" }],
@@ -1223,6 +1223,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-git-view] [data-worktree] [role='listbox']" }, { click: "[data-worktree] button[aria-expanded='true'] >> nth=0" }],
 	},
+	// The chat's usage meter with its details open: plan windows with their reset times, and the conversation's tokens.
+	{ id: "design-system-usage-meter", path: "/design-system?section=app#UsageMeter", waitFor: "[data-component='UsageMeter'] [data-usage-meter='high']", steps: [{ click: "[data-component='UsageMeter'] [data-usage-meter='high']", waitFor: "[data-usage-details]" }] },
 	// The merge queue: Done projects queued in the sidebar, at each state (stand-in container list: the stack seeds one draft).
 	{ id: "workspace-merge-queue", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS },
 	{ id: "workspace-merge-queue", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[aria-label='Show sidebar']" }] },

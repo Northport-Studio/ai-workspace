@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner, type ComposerCommand } from "@yard/shared/ui";
+	import { page } from "$app/state";
+	import { settingsUrl } from "#lib/settings/tabs.ts";
+	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner, UsageMeter, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
@@ -75,6 +77,14 @@
 		confirming = null;
 	}
 	const me = $derived(session.user.id);
+
+	// What the conversation used, and the owner's plan limits (the API leaves those out for anyone else).
+	let usageOpen = $state(false);
+	let now = $state(Date.now());
+	$effect(() => {
+		const timer = setInterval(() => (now = Date.now()), 30_000);
+		return () => clearInterval(timer);
+	});
 	/** Pinned blocks are always in the context, whatever is selected; with nothing selected on the workspace canvas they are all of it. */
 	const pinnedText = $derived(session.pinned.length ? ` · ${session.pinned.length} pinned` : "");
 	const noneText = $derived(session.pinned.length ? `${session.pinned.length} pinned · select blocks to add` : "nothing selected · select blocks to give context");
@@ -93,12 +103,25 @@
 				orgId: () => session.workspace?.orgId ?? null,
 				orgSlug: () => session.orgSlug,
 				runnerOnline: () => session.runnerOnline,
+				canManage: () => session.isOwner,
 				accounts: agent.accounts,
 				inProject: () => !!session.chatScope,
-				proposeSpec: (action) => session.proposeSpec(action),
-				selectOnCanvas: (ids) => session.selectOnCanvas(ids),
+				proposeSpec: (action, source) => session.proposeSpec(action, source),
+				blockTitle: (id) => session.blockTitle(id),
+				showOnCanvas: (id) => session.showOnCanvas(id, { keepSelection: true }),
+				project: (id) => {
+					const containers = session.containerState;
+					const open = containers?.byId(id);
+					if (open) return { id, slug: open.slug, title: open.title, closed: false };
+					const closed = containers?.closed.find((item) => item.id === id);
+					if (closed) return { id, slug: closed.slug, title: closed.title, closed: true };
+					return containers?.loaded ? null : undefined;
+				},
+				openProject: (id, slug) => session.openContainer(id, slug),
 			}),
 	);
+	// A project made from a spec card in this tab: the card says so before the chat hears it from the API.
+	$effect(() => session.onSpecCreated((source, container) => actionsState.markCreated(source, container.id)));
 	const canAct = $derived(workspace.role !== "viewer");
 	const org = getOrgState();
 	// A turn that waits in the runner's queue. An organization's or a person's own runner is theirs to load; an
@@ -120,6 +143,8 @@
 					: // Only its owner finds a personal runner in their list; for anyone else the page just opens.
 						`/${session.orgSlug}/runners?settings=${workspace.runner.id}`,
 	);
+	// A command killed for memory: the limit is on Settings → Resources, which owners change.
+	const memoryHref = $derived(session.isOwner ? settingsUrl(page.url.href, "resources") : null);
 	// An agent connected from a card is the one the chat uses, unless the one picked is connected already.
 	$effect(() => {
 		const wanted = actionsState.connecting;
@@ -302,7 +327,7 @@
 		if (!chat) return;
 		const text = chat.draft.trim();
 		const blocks = session.contextBlocks;
-		session.createSpec(blocks, false, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
+		session.createSpec(blocks, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
 		if (session.specRequest && text) session.specRequest = { ...session.specRequest, instructions: text };
 		chat.draft = "";
 	}
@@ -335,6 +360,10 @@
 		<span class="text-[12.5px] font-semibold">Chat</span>
 		<span class="min-w-0 truncate rounded-[5px] bg-hover px-[7px] py-[2px] font-mono text-[10.5px] text-fg-3" data-chat-scope>{scope ? `project agent · ${scope.title}` : `workspace agent · ${workspace.name}`}</span>
 		<span class="flex-1"></span>
+		{#if chat?.usage}
+			{@const usage = chat.usage}
+			<UsageMeter totals={usage.totals} windows={usage.limits?.windows ?? []} observedAt={usage.limits?.observedAt ?? null} {now} open={usageOpen} ontoggle={(open) => ((usageOpen = open), open && (now = Date.now()))} />
+		{/if}
 		{#if canAct && chat?.mine}
 			<span data-chat-clear>
 				<IconButton label="Clear conversation" size={26} disabled={!clearable || tabs.working} onclick={clearChat}><Icon name="trash" size={13} /></IconButton>
@@ -364,7 +393,7 @@
 	<div class="relative flex min-h-0 flex-1 flex-col">
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent}>
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} canStopSubagents={blocked === null}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}

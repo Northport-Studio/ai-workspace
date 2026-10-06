@@ -1,4 +1,4 @@
-import { type AgentEvent, type SubagentFields, TOOL_TEXT_MAX, type ToolKind } from "@yard/shared/contract";
+import { type AgentEvent, type BackgroundProcess, type SubagentFields, TOOL_TEXT_MAX, type ToolKind } from "@yard/shared/contract";
 
 export interface TurnRequest {
 	model?: string;
@@ -91,9 +91,16 @@ export interface ParseState {
 	backgroundRunning: number;
 	/** User messages written into the turn that the CLI has not finished answering yet. */
 	inputsPending: number;
+	/**
+	 * Background shells the CLI keeps (Claude Code's `run_in_background` Bash calls), by the CLI's task id, ended ones
+	 * included. Their `id` is `task:<taskId>`; the turn puts its own id in front.
+	 */
+	backgroundShells: Map<string, BackgroundProcess>;
+	/** The main agent has finished its reply and has not started another: only background work goes on. */
+	mainIdle: boolean;
 }
 
-export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false, atResult: false, subagents: new Map(), taskToTool: new Map(), parentOf: new Map(), backgroundRunning: 0, inputsPending: 0 });
+export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false, atResult: false, subagents: new Map(), taskToTool: new Map(), parentOf: new Map(), backgroundRunning: 0, inputsPending: 0, backgroundShells: new Map(), mainIdle: false });
 
 export function safeJson(line: string): Record<string, unknown> | null {
 	const trimmed = line.trim();

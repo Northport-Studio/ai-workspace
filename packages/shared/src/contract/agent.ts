@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
-import { AgentProvider, AgentTodo, SubagentFields, ToolKind } from "./agent-events.ts";
+import { AgentLimitWindow, AgentProvider, AgentTodo, BackgroundProcess, SubagentFields, ToolKind } from "./agent-events.ts";
 
 /** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
@@ -70,8 +70,13 @@ export type AgentChoice = z.infer<typeof AgentChoice>;
 
 // ---- chat ----------------------------------------------------------------------------
 
-export const ChatStatus = z.enum(["idle", "running", "awaiting_input", "error"]);
+/** `background`: the agent's turn ended (or waits) with work it started still running in the box; it resumes once that ends. */
+export const ChatStatus = z.enum(["idle", "running", "awaiting_input", "error", "background"]);
 export type ChatStatus = z.infer<typeof ChatStatus>;
+
+/** A background process a chat follows, and the turn that left it (`BackgroundProcess`). */
+export const ChatBackgroundProcess = BackgroundProcess.extend({ turnId: z.string() }).meta({ id: "ChatBackgroundProcess" });
+export type ChatBackgroundProcess = z.infer<typeof ChatBackgroundProcess>;
 
 /** `input` and `output`: the tool call as the agent sent it and what came back, clipped; absent on older messages. */
 /** `parent`: the subagent (its launching tool call's id) that took this step; absent for the main agent's own steps. */
@@ -93,12 +98,26 @@ export const ChatQuestionDto = z.object({ id: z.string(), question: z.string(), 
 
 /**
  * Something an agent offers the person instead of doing it: send the
- * request to the people who build Yard, connect what is missing, or a
- * project to create (the "Create spec" dialog, filled in). Written by the
+ * request to the people who build Yard, connect what is missing, change a
+ * workspace setting, or a project to create (the "Create spec" dialog, filled in). Written by the
  * agent as a fenced ```json chat-actions block at the end of a reply.
  */
 export const ChatAction = z.discriminatedUnion("kind", [
-	z.object({ kind: z.literal("feedback"), title: z.string().max(140), summary: z.string().max(2000) }),
+	z.object({
+		kind: z.literal("feedback"),
+		title: z.string().max(140),
+		summary: z.string().max(2000),
+		/** `environment`: something the box or runner lacks (a package, a GPU, a device), sent as a problem for Yard to fix. */
+		area: z.enum(["environment"]).optional(),
+	}),
+	z.object({
+		kind: z.literal("configure"),
+		/** The workspace settings tab that changes it: Runner (move the workspace, the GPU) or Resources (CPU and memory). */
+		target: z.enum(["workspace-runner", "workspace-resources"]),
+		label: z.string().max(140),
+		/** One sentence on what to change. */
+		text: z.string().max(500),
+	}),
 	z.object({
 		kind: z.literal("connect"),
 		target: z.enum(["agent", "github", "storage", "runner", "integration"]),
@@ -122,9 +141,29 @@ export const ChatAction = z.discriminatedUnion("kind", [
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;
 
-/** Where feedback was sent from. Ids are kept only when the sender can see what they name. */
+/** The runner of the workspace feedback was sent from, as the API knows it: what the Yard team needs to fix the environment without going onto the machine. */
+export const FeedbackRunner = z
+	.object({
+		kind: z.enum(["official", "official-pro", "org", "personal"]),
+		version: z.string().max(40).nullable(),
+		/** `process`: the runner's direct mode, without boxes. Null while the runner has not reported it. */
+		driver: z.enum(["docker", "process"]).nullable(),
+		os: z.string().max(40).nullable(),
+		arch: z.string().max(40).nullable(),
+		/** The runner's machine has a GPU. */
+		gpu: z.boolean(),
+		/** The workspace's boxes get it. */
+		useGpu: z.boolean(),
+	})
+	.meta({ id: "FeedbackRunner" });
+export type FeedbackRunner = z.infer<typeof FeedbackRunner>;
+
+/** Where feedback was sent from. Ids are kept only when the sender can see what they name; `area` and `runner` are set by the API, never taken from the request. */
 export const FeedbackContext = z
 	.object({
+		/** `environment`: something the workspace's box or runner lacks. */
+		area: z.enum(["environment"]).optional(),
+		runner: FeedbackRunner.optional(),
 		/** The page, without its query string. */
 		path: z.string().max(300).optional(),
 		orgId: z.string().max(64).optional(),
@@ -134,6 +173,7 @@ export const FeedbackContext = z
 		viewport: z.object({ w: z.number().int().min(0).max(20000), h: z.number().int().min(0).max(20000) }).optional(),
 	})
 	.meta({ id: "FeedbackContext" });
+export type FeedbackContext = z.infer<typeof FeedbackContext>;
 
 export const FeedbackBody = z
 	.object({
@@ -144,6 +184,8 @@ export const FeedbackBody = z
 		chatId: z.string().optional(),
 		/** The agent message whose action this answers. */
 		messageId: z.string().optional(),
+		/** `environment`: an agent's suggestion about something its box lacks. The API adds the workspace runner's details. */
+		area: z.enum(["environment"]).optional(),
 		/** Where it was sent from (the Feedback button). */
 		context: FeedbackContext.optional(),
 	})
@@ -205,6 +247,30 @@ export type ChatLoadNotice = z.infer<typeof ChatLoadNotice>;
 export const ChatUsageNotice = z.object({ resetsAt: z.string().nullable(), held: z.boolean() }).meta({ id: "ChatUsageNotice" });
 export type ChatUsageNotice = z.infer<typeof ChatUsageNotice>;
 
+/** A system line saying the kernel ended a command in the project's box because the box reached its memory limit. `count`: kills merged into this line. */
+export const ChatMemoryNotice = z
+	.object({ command: z.string().nullable(), limitBytes: z.number().nullable(), peakBytes: z.number().nullable(), count: z.number().int().optional() })
+	.meta({ id: "ChatMemoryNotice" });
+export type ChatMemoryNotice = z.infer<typeof ChatMemoryNotice>;
+
+/** What one agent turn used, as its CLI reported it. `costUsd` is null when the CLI reports no cost. */
+export const ChatTurnUsage = z
+	.object({ inputTokens: z.number(), outputTokens: z.number(), cacheReadTokens: z.number(), cacheWriteTokens: z.number(), costUsd: z.number().nullable() })
+	.meta({ id: "ChatTurnUsage" });
+export type ChatTurnUsage = z.infer<typeof ChatTurnUsage>;
+
+/** The latest plan-limit windows an agent account reported, and when (they are only seen during turns). */
+export const AgentLimits = z
+	.object({ provider: AgentProvider, accountId: z.string().nullable(), windows: z.array(AgentLimitWindow), observedAt: z.string() })
+	.meta({ id: "AgentLimits" });
+export type AgentLimits = z.infer<typeof AgentLimits>;
+
+/** A chat's AI usage: its turns' tokens and cost summed, and, for the chat's owner only, their account's plan limits. */
+export const ChatUsage = z
+	.object({ chatId: z.string(), totals: ChatTurnUsage.extend({ turns: z.number().int() }), limits: AgentLimits.nullable() })
+	.meta({ id: "ChatUsage" });
+export type ChatUsage = z.infer<typeof ChatUsage>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -226,8 +292,13 @@ export const ChatMessage = z
 		actions: z.array(ChatAction),
 		/** Ids of feedback already sent from this message's actions. */
 		feedbackSent: z.array(z.string()),
-		/** Set on a failed turn. `auth` means the sender's agent account needs signing in again. */
-		error: z.object({ message: z.string(), auth: z.boolean() }).nullable(),
+		/** Projects created from this message's spec actions, oldest first: `index` is the action's place in `actions`. */
+		specsCreated: z.array(z.object({ index: z.number().int(), containerId: z.string() })),
+		/**
+		 * Set on a failed turn. `auth` means the sender's agent account needs signing in again. `interrupted`: the turn
+		 * was cut off by its runner going away and was not carried on by itself; Resume continues it.
+		 */
+		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional() }).nullable(),
 		cancelled: z.boolean(),
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
 		/** System lines about the project's branches. */
@@ -240,6 +311,10 @@ export const ChatMessage = z
 		steered: z.boolean().optional(),
 		/** An agent message that is the reply so far: a message was steered into the turn, which goes on. */
 		continued: z.boolean().optional(),
+		/** System lines about a command killed for memory. */
+		memory: ChatMemoryNotice.nullable(),
+		/** Agent messages: what the turn used. Null on older messages and on turns that never reached the agent. */
+		turnUsage: ChatTurnUsage.nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "ChatMessage" });
@@ -312,6 +387,8 @@ export const Chat = z
 		hasMore: z.boolean(),
 		queue: z.array(ChatQueueItem),
 		live: ChatLive.nullable(),
+		/** Work the agent left running in the box, followed until it ends (ended and stopped ones stay listed until the agent resumes). */
+		background: z.array(ChatBackgroundProcess),
 	})
 	.meta({ id: "Chat" });
 export type Chat = z.infer<typeof Chat>;
@@ -340,11 +417,18 @@ export type ChatDelta =
 	/** A message was steered into the turn: the reply so far is a message of its own now, the live one starts again. */
 	| { chatId: string; turnId: string; kind: "split" };
 
+/**
+ * `agent.limits` on the person's own channel (`user:<id>`): the plan limits of their account changed during a turn of
+ * this chat. Never sent to the workspace: only the account's owner sees them.
+ */
+export type ChatLimitsEvent = { chatId: string; limits: AgentLimits };
+
 // ---- containers ----------------------------------------------------------------------
 
 export const ContainerStatus = z.enum(["creating", "draft", "ready", "done"]);
 export type ContainerStatus = z.infer<typeof ContainerStatus>;
-export const AgentState = z.enum(["idle", "running", "awaiting_input", "error"]);
+/** `background`: no turn runs, but work the agent started is still running in the project's box. */
+export const AgentState = z.enum(["idle", "running", "awaiting_input", "error", "background"]);
 export type AgentState = z.infer<typeof AgentState>;
 /** How a project starts: with a spec to review first, or straight to work. */
 export const ContainerFlow = z.enum(["spec", "direct"]);
@@ -439,9 +523,13 @@ export const Container = z
 		status: ContainerStatus,
 		agentState: AgentState,
 		error: z.string().nullable(),
+		/** `error` is the agent account's sign-in being refused: it needs signing in again under Account. */
+		errorAuth: z.boolean(),
 		activity: ContainerActivity.nullable(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
+		/** Background work still running that the project's chats follow, oldest first. */
+		background: z.array(ChatBackgroundProcess),
 		/** The agent's progress file, kept across turns. Null when the project has none. */
 		progress: ProjectProgress.nullable(),
 		/**
@@ -486,6 +574,8 @@ export const CreateContainerBody = z
 		/** Where to put the container block on the workspace canvas. */
 		x: z.number().optional(),
 		y: z.number().optional(),
+		/** The chat message and the index of its spec action this project is created from: the card then says so. */
+		fromChat: z.object({ chatId: z.string().max(64), messageId: z.string().max(64), index: z.number().int().min(0).max(50) }).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "CreateContainerBody" });
@@ -553,10 +643,13 @@ export interface ContainerStatusEvent {
 	status: ContainerStatus;
 	agentState: AgentState;
 	error: string | null;
+	errorAuth: boolean;
 	/** What the agent is doing right now; null when it is not running. */
 	activity?: ContainerActivity | null;
 	/** Only `activity` changed: nothing has to be read again. */
 	tick?: boolean;
+	/** The background work still running, when it is known (absent: unchanged). */
+	background?: ChatBackgroundProcess[];
 	deleted?: boolean;
 	/** Closed (archived, reopenable): gone from the sidebar and the canvas like a deleted one, but still listed among closed ones. */
 	closed?: boolean;

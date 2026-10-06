@@ -37,9 +37,9 @@
 		phase?: { current: number; total: number; title?: string } | null;
 		/** The agent is blocked on a question: the bar and the caption turn amber. */
 		blocked?: boolean;
-		/** While the agent runs: the steps it finished in the working step, oldest first. The newest `ROW_STEPS` show under the caption. */
+		/** While the agent runs: the steps it finished in the working step, oldest first. Only the newest shows under the caption, and none while a step is live. */
 		steps?: string[];
-		/** While the agent runs: the step it is on now ("Reading schema.ts"), with a spinner under the finished ones. */
+		/** While the agent runs: the step it is on now ("Reading schema.ts"), with a spinner, in place of the finished one. */
 		live?: string | null;
 		/** A request for this project is in flight: its quick actions wait. */
 		busy?: boolean;
@@ -105,10 +105,9 @@
 
 	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria }));
 	const needsInput = $derived(info.kind === "needs_input");
-	/** How many finished steps the row lists. */
-	const ROW_STEPS = 3;
-	const shownSteps = $derived(agentState === "running" ? steps.slice(-ROW_STEPS) : []);
+	/** One line under the caption, not the history: the step the agent is on, else the one it finished last. */
 	const liveStep = $derived(agentState === "running" ? live : null);
+	const shownSteps = $derived(agentState === "running" && !liveStep ? steps.slice(-1) : []);
 	const TONES = { accent: "text-accent-text", amber: "text-amber", green: "text-green", red: "text-red", muted: "text-fg-3" };
 
 	const total = $derived(progress ? Math.max(0, progress.total) : 0);
@@ -188,6 +187,8 @@
 				<StatusDot tone="red" size={7} label="agent stopped with an error" />
 			{:else if agentState === "running"}
 				<StatusDot tone="accent" size={7} halo label="agent running" />
+			{:else if agentState === "background"}
+				<StatusDot tone="accent" size={7} label="work running in the background" />
 			{/if}
 			<!-- The title makes room for the actions only while they show. -->
 			<span
@@ -209,7 +210,8 @@
 		<span class="flex items-center gap-[8px] whitespace-nowrap font-mono text-[10.5px] text-fg-4">
 			<span class={TONES[info.tone]} title={statusTitle} data-status-label>{info.label}</span>
 			{#if status === "done" && info.kind === "working"}<span class="text-fg-5">was done</span>{/if}
-			{#if total > 0 && !countBelow}{@render count()}{/if}
+			<!-- In the background the label is long and the caption says what runs: the count would only be cut off. -->
+			{#if total > 0 && !countBelow && info.kind !== "background"}{@render count()}{/if}
 			<span class="flex-1"></span>
 			<span class="text-green">+{additions}</span>
 			<span class="text-red">−{deletions}</span>

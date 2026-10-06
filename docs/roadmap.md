@@ -253,6 +253,16 @@ what is still open.
   prompt carries the conversation). Keeping the CLI's session files per
   chat and account would give agents their full tool history back.
 - **Spec review** — approve or reject each AI change to the spec.
+- **One hotkey registry** — the workspace binds ⌘K / Ctrl+K (the command
+  palette) through a minimal registry (`apps/web/src/lib/hotkeys.svelte.ts`,
+  `KEYS` in `hotkey-match.ts`) kept API-compatible with PR #77's. When the
+  two meet: one registry, the `?` shortcut sheet listing it, and the canvas,
+  terminal and editor keys moved onto it. The organization pages could then
+  reuse `AccountMenu` and the palette too.
+- **Two `e2e/workspace.test.ts` journeys fail on `main`** (seen 2026-10-05):
+  "Archive from Settings…" never finds the `ARCHIVED` section on the list,
+  and "moving a block shows 1 unsaved…" often finds an extra
+  "Autosave · 1 change" between Baseline and the move.
 - **"Reconnecting to the runner" on a running turn** — a turn whose link
   dropped keeps running and is picked up again when the runner is back, but
   meanwhile the chat shows it working with no progress.
@@ -426,6 +436,13 @@ service; they are listed so they are picked up where those exist.
   Left for later on purpose: reordering the queue, letting the agent fix a
   failing build, and choosing which checks count.
 
+- **Merge queue and GitHub's API limit** — the queue waits for the reset
+  instead of failing, reads each pull request once per step and wakes only
+  for webhooks about the front item. Still open: conditional requests
+  (ETags) on `/pulls/{n}` (a 304 does not count against the limit), the
+  queue calling as the GitHub App installation instead of the user, and the
+  "limited until" being kept per API process rather than shared.
+
 ## Still to verify from earlier phases
 
 Docker driver and box image, host POSIX mode, a real bucket, a real GitHub
@@ -435,6 +452,19 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-10-06 — memory kills named, check runs borrow memory, node_modules kept
+
+- **A real OOM on a Docker runner, with each CLI.** Rebuild the box image (`yard runner up` does it; the context hash changed), set a workspace's memory limit to 2 GB, and in a project ask the agent to run `python3 -c "x=bytearray(3<<30)"`. Its tool output ends with ``yard: `python3 …` was killed: the box hit its 2 GB memory limit (peak 2.0 GB)…``, the chat gets one line with **Raise memory limit** (owners only), and the next turn's agent mentions it. Do this with Claude Code, Codex and Cursor: only Claude Code was checked with the real CLI (`claude-oom.jsonl`); Codex runs commands with `bash -lc` and Cursor with `$SHELL -c` (the image sets `SHELL=/bin/bash`), so both should source the hook, but neither was signed in where this was built. A CLI that runs commands some other way still gets the chat line (from the runner's cgroup reading), without the command.
+- **Docker `oom` events for a child process (cgroup v2).** The watcher listens to `docker events --filter event=oom` but does not depend on it: it also reads the hook's records and the cgroup of every busy box every 5 s. Capture a real event during the check above and commit it as a fixture next to `apps/runner/src/box/oom.ts`; if Docker sends none for a child process, the polling is what reports kills outside a bash command.
+- **The agent CLI itself killed for memory.** In a 1 GB box, start a long Claude Code turn and run something large in another terminal of the same project until the kernel picks the CLI: the turn's error reads "The agent was killed: the box hit its 1 GB memory limit (peak …)". `docker kill --signal KILL` on the CLI's process instead says "stopped or killed (exit 137), not for lack of memory".
+- **`yard run --memory` with `docker update`.** With a 2 GB limit and "Check runs may use up to" 8 GB: `yard run --memory -- cat /sys/fs/cgroup/memory.max` prints 8589934592, and afterwards the file says 2147483648 again; `docker inspect -f '{{.HostConfig.Memory}}'` agrees. Kill `yard run` with `kill -9` and check the limit is back within the hour, and at once when the box stops. On a machine with less than the extra plus 1 GB free it runs at 2 GB and says why. Covered with the process driver's stand-in cgroup and unit tests only.
+- **node_modules across sessions on Docker.** In a project, `bun install`, then Done (worktrees dropped) and Reopen: `node_modules` is back without an install and `bun run check` starts at once. A second project on the same repository gets a hard-linked copy (`stat -c %i` matches). Move the workspace to another runner: `~/.cache/{bun,npm,pnpm,yard}` arrive, worktrees' `node_modules` do not. Covered by `deps-cache.test.ts` and `transfer.test.ts` with the process driver.
+
+### Round of 2026-10-05 — Resume after the runner went offline, and AI usage in the chat
+
+- **A real runner on 0.13.1 and a Claude subscription:** start a long project turn, stop the runner for more than five minutes, and start it again. The turn carries on by itself; repeat until the chat shows "The agent stopped with an error" with **Resume** (twice in a row is carried on by itself, then once per reconnect with the workspace's auto-resume on). **Resume** and the spec pane's **Resume →** carry it on without sending the message again. The chat's top row shows the 5-hour and weekly windows from Claude Code's `rate_limit_event` and updates during the turn; check the percentages and reset times against claude.ai's usage page. Covered by the full-stack and browser tests with the scripted agent, and by a `rate_limit_event` captured from Claude Code 2.1.289.
+- **Codex plan limits:** sign in to Codex on a subscription and capture `codex exec --json` output: if it prints `rate_limits` (`primary`/`secondary` windows with `used_percent`, `window_minutes`, `resets_at`), commit the fixture and map it to the `limits` event in `apps/runner/src/agent/adapters/codex.ts`. Not verified yet, so Codex shows tokens only.
 
 ### Round of 2026-10-05 — moves that freeze, then check what arrived
 

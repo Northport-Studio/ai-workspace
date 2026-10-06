@@ -4,11 +4,13 @@ slug: features/feedback
 description: Send an idea, a problem or anything else to the people who run Yard, from anywhere in the app.
 section: Features
 order: 17
-updated: 2026-10-03
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/feedback/**
   - packages/shared/ui/app/FeedbackDialog.svelte
   - apps/api/src/v1/feedback.ts
+  - apps/web/src/routes/(app)/admin/feedback/+page.svelte
+  - packages/shared/src/feedback.ts
 ---
 
 The Feedback button sends a note straight to the people who run your Yard
@@ -45,6 +47,7 @@ Along with the kind, title and details, Yard sends:
 - the page you were on, without anything after a `?` in its address;
 - the organization and workspace you were in, kept only if you belong to
   them;
+- the details of that workspace's runner (see below);
 - the app's version and the size of your window.
 
 Nothing from your canvas, files or chats is attached. If something on the
@@ -58,7 +61,18 @@ a title and details already filled in, which you can change before you
 send it. After sending it says "Sent — thank you". See
 [chat](chat.md#questions-and-action-cards).
 
+When the agent's box lacks something it needs, such as a system package
+or a GPU, the card is titled **Tell the Yard team what is missing**
+instead. It is sent as a problem, marked as an environment gap, and Yard
+adds the details of the workspace's runner itself: what kind of runner it
+is (Yard's, your organization's or your own), its version, whether it runs
+boxes in Docker, its operating system, and whether it has a GPU and the
+workspace uses it. These details come from Yard, never from what the page
+sends, and only for a workspace you belong to. That is what the Yard team
+needs to add the missing piece, without anyone logging into the machine.
+
 ## What happens next
 
 The people who run your Yard see everything sent, with who sent it and
-from which page, and mark each one as seen or done.
+from which page, and mark each one as seen or done. Reports about the
+environment are labelled **environment** and show the runner's details.

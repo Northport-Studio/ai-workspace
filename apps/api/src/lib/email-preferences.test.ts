@@ -54,6 +54,7 @@ async function endTurn(who: TestUser, end: { mode: "implement" | "chat"; questio
 		questions: end.questions ? [{ id: "q1", question: "Which table?", type: "text" as const }] : [],
 		error: end.error ? { message: "The agent crashed", auth: false } : null,
 		todos: [],
+		background: [],
 	};
 	// The project's canvas block cannot be updated without a runner; the notification comes before that.
 	for (const hook of t.deps.chats.turnEnded) await hook(turn as never).catch(() => {});

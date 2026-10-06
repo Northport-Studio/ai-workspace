@@ -4,7 +4,7 @@ slug: examples
 description: Ways teams use Yard, each with a prompt you can copy into Create spec or the chat.
 section: Examples & tips
 order: 1
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/container/CreateSpecDialog.svelte
   - apps/web/src/lib/chat/**
