@@ -628,7 +628,7 @@
 	</div>
 </Demo>
 
-<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; Stop while working; disabled">
+<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; Queue and Stop while working; Clear all with two or more queued; disabled">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-[9px] bg-surface p-[12px]">
 		<Composer
 			value={draft}
@@ -644,6 +644,7 @@
 			onremoveattachment={(id) => (attachments = attachments.filter((a) => a.id !== id))}
 			onpickmodel={() => (pickerOpen = !pickerOpen)}
 			onremovequeued={(id) => (queued = queued.filter((q) => q.id !== id))}
+			onclearqueued={() => (queued = [])}
 			commands={demoCommands}
 			files={demoFiles}
 			onmention={(path) => (attachments = [...attachments, { id: `f${++nextId}`, name: path.split("/").pop()! }])}
@@ -671,6 +672,28 @@
 				/>
 			</div>
 		{/if}
+	</div>
+	<div class="w-[340px] self-start rounded-[9px] bg-surface p-[12px]">
+		<Composer
+			value="Then run the e2e suite"
+			placeholder="Ask about the workspace or the open project…"
+			working
+			modelLabel="Claude Opus · High"
+			attachments={[]}
+			queued={[
+				{ id: "s1", text: "Also keep Undo working after a bulk delete" },
+				{ id: "s2", text: "Add a test for selecting across pages" },
+				{ id: "s3", text: "Hannah: Check the empty state too", removable: false },
+			]}
+			oninput={() => {}}
+			onsend={() => {}}
+			onstop={() => {}}
+			onattach={() => {}}
+			onremoveattachment={() => {}}
+			onpickmodel={() => {}}
+			onremovequeued={() => {}}
+			onclearqueued={() => {}}
+		/>
 	</div>
 	<div class="w-[340px] self-start rounded-[9px] bg-surface p-[12px]">
 		<Composer
