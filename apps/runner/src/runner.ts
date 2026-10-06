@@ -34,6 +34,8 @@ import { startDirectServer } from "./direct/server.ts";
 import { privateChannel } from "./direct/policy.ts";
 import { DirectSessions } from "./direct/session.ts";
 import { SessionDocRooms } from "./doc/session-rooms.ts";
+import { PrivateChats } from "./chat/private-turn.ts";
+import { ChatStore } from "./chat/store.ts";
 import { docIds } from "@yard/shared/canvas";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
@@ -140,6 +142,8 @@ export class Runner {
 	readonly sessions: DirectSessions;
 	/** Live documents of private workspaces, synced with browsers over their sessions. */
 	readonly docRooms: SessionDocRooms;
+	/** Chats of private workspaces: their content, and the prompts built from references. */
+	readonly privateChats: PrivateChats;
 	/** Tests: pretend to be another machine. */
 	deviceOverride: { machineId?: string | null; hostname?: string } | undefined;
 	/** How handlers reach the API. A no-op until the link is up. */
@@ -294,6 +298,11 @@ export class Runner {
 
 		this.registry.privateMode = this.config.privateContent;
 		this.sessions = new DirectSessions(this.registry, (workspaceId) => this.accounts.lookup(workspaceId)?.home ?? null);
+		this.privateChats = new PrivateChats(
+			new ChatStore({ account: (workspaceId) => this.account(workspaceId), chown: (path, account) => this.accounts.chownTree(path, account), touched: (account) => this.sync.schedule(account) }),
+			this.docs,
+			this.sessions,
+		);
 		this.docRooms = new SessionDocRooms(this.docs, this.sessions, async (userId, docId) => (await this.api.call("direct.docAccess", { userId, docId })).access);
 		this.registerHandlers();
 
@@ -1164,17 +1173,30 @@ export class Runner {
 				cancels.delete(stop);
 				if (!cancels.size && this.turnCancels.get(turnKey) === cancels) this.turnCancels.delete(turnKey);
 			};
+			// A private workspace's turn names its message, documents and conversation: the prompt is built here.
+			let params = p;
+			if (p.private) {
+				try {
+					params = { ...p, prompt: await this.privateChats.prepare(p) };
+				} catch (err) {
+					uncount();
+					log.error("private_prompt_failed", { turn: p.turnId, error: String(err) });
+					throw err instanceof RpcError ? err : new RpcError("prompt_failed", "The prompt could not be built from this runner's files.");
+				}
+			}
 			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {} };
 			this.liveTurns.set(p.turnId, turn);
-			const send = (event: AgentEvent) => {
+			const deliver = (event: AgentEvent) => {
 				if (turn.sink) return turn.sink.write(event);
 				turn.missed.push(event);
 				if (turn.missed.length <= TURN_MISSED_MAX) return;
 				const delta = turn.missed.findIndex((e) => e.type === "text.delta");
 				turn.missed.splice(delta === -1 ? 0 : delta, 1);
 			};
+			// What is content stays here (and goes to the browsers); the API hears how the turn is doing.
+			const send = p.private ? this.privateChats.follow(p, deliver) : deliver;
 			follow(turn);
-			const { cancel, startNow } = this.turns.run(prepare, p, (event) => {
+			const { cancel, startNow } = this.turns.run(prepare, params, (event) => {
 				send(event);
 				if (event.type !== "done") return;
 				// A home being archived or removed is left alone: reopening its canvas now would report it missing.

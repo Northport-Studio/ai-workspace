@@ -152,3 +152,22 @@ export async function liveDoc(session: SessionClient, workspaceId: string, docId
 	await provider.whenSynced();
 	return { doc, provider };
 }
+
+/**
+ * The tables (and the first matching row) where any of `needles` appears, searching every table of the API's database
+ * as text. Empty when none of them was stored.
+ */
+export async function storedAnywhere(stack: TestStack, needles: string[]): Promise<{ table: string; needle: string; row: string }[]> {
+	// The test stack's database is PGlite: its client takes plain SQL.
+	const client = (stack.api.deps.db as unknown as { $client: { query(q: string): Promise<{ rows: Record<string, unknown>[] }> } }).$client;
+	const rowsOf = async (q: string) => (await client.query(q)).rows;
+	const tables = await rowsOf("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'");
+	const found: { table: string; needle: string; row: string }[] = [];
+	for (const { name } of tables) {
+		for (const { row } of await rowsOf(`SELECT t::text AS row FROM "${String(name).replace(/"/g, "")}" t`)) {
+			const text = String(row);
+			for (const needle of needles) if (text.includes(needle)) found.push({ table: String(name), needle, row: text.slice(0, 300) });
+		}
+	}
+	return found;
+}

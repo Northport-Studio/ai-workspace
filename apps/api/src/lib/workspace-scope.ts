@@ -88,7 +88,6 @@ export async function sheetAccess(db: Db, userId: string, sheetId: string, key?:
 	return standing ? { ...ws, sheet, sheetRole: standing.role, canManage: standing.canManage } : null;
 }
 
-/** The sheets of a workspace a person may see, in tab order, each with their standing on it. */
 /**
  * May this person open a canvas document (a workspace canvas, a sheet, a project's canvas), and change it? With the
  * runner that holds it. The same answer for the API's live rooms and for a private runner's (`direct.docAccess`).
@@ -107,6 +106,7 @@ export async function docAccess(db: Db, userId: string, docId: string): Promise<
 	return { runnerId: access.workspace.runnerId, canEdit: canEditWorkspace(access.role) };
 }
 
+/** The sheets of a workspace a person may see, in tab order, each with their standing on it. */
 export async function visibleSheets(db: Db, userId: string, ws: { workspaceId: string; role: WorkspaceRole }): Promise<{ sheet: SheetRow; role: WorkspaceRole; canManage: boolean }[]> {
 	const rows = await db.select().from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.workspaceId)).orderBy(canvasSheet.position, canvasSheet.createdAt);
 	const mine = new Map(

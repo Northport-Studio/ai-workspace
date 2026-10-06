@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
 import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
+import { PromptRefs } from "../chat/prompt-refs.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -543,6 +544,23 @@ export const AgentTurnParams = z.object({
 	reattach: z.boolean().optional(),
 	/** A turn this one carries on from: the runner stops it first if it is still running unobserved. */
 	supersedes: z.string().optional(),
+	/**
+	 * Private content mode: `prompt` is empty, and the runner builds it from these references with its own documents
+	 * and chat files (`@yard/shared/prompt`). It keeps the conversation itself: the person's message under
+	 * `userMessageId`, the reply under `replyId`. Only lifecycle events go back to the API.
+	 */
+	private: z
+		.object({
+			chatId: z.string(),
+			/** Where the message's text is: a `chat.stash` reference, or `msg:<id>` (a message of the chat, sent again). */
+			ref: z.string().max(80).optional(),
+			userMessageId: z.string().optional(),
+			replyId: z.string(),
+			refs: PromptRefs,
+			/** The earlier messages the agent is told, oldest first: whose and what kind; their text is on the runner. Yard's own lines carry their text. */
+			history: z.array(z.object({ chatId: z.string(), id: z.string(), role: z.enum(["user", "agent", "system"]), who: z.string().nullable(), git: z.boolean().optional(), text: z.string().optional() })).max(40),
+		})
+		.optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 

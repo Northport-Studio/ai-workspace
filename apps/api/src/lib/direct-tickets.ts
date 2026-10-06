@@ -42,10 +42,9 @@ export class DirectTickets {
 			return { access: access && access.runnerId === runnerId ? { canEdit: access.canEdit } : null };
 		});
 		// Runners that keep content private, as last seen: their documents are not opened here even while they are away.
-		void this.deps.db
-			.select({ id: runner.id })
-			.from(runner)
-			.where(eq(runner.privateContent, true))
+		// Read once the app is up (codegen builds it with no database).
+		void Promise.resolve()
+			.then(() => this.deps.db.select({ id: runner.id }).from(runner).where(eq(runner.privateContent, true)))
 			.then((rows) => {
 				for (const row of rows) if (!this.deps.links.isOnline(row.id)) this.deps.links.markPrivate(row.id, true);
 			})

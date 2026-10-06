@@ -1,4 +1,4 @@
-import type { RunnerEvent, RunnerMethod, RunnerStream } from "@yard/shared/protocol";
+import type { AgentTurnParams, RunnerEvent, RunnerMethod, RunnerStream } from "@yard/shared/protocol";
 import type { ApiChannel } from "../rpc.ts";
 
 /**
@@ -120,7 +120,7 @@ export const methodPolicy: Record<RunnerMethod, ContentClass> = {
 };
 
 export const streamPolicy: Record<RunnerStream, ContentClass> = {
-	// The prompt: note text, spec, chat history. Phase 2 replaces it with references.
+	// The prompt: note text, spec, chat history. Taken on the link only as references (`onlyReferences`).
 	"agent.turn": "content",
 	"agent.login": "control",
 	"workspace.export": "content",
@@ -136,10 +136,24 @@ export function classify(name: string): ContentClass | undefined {
 	return (methodPolicy as Record<string, ContentClass>)[name] ?? (streamPolicy as Record<string, ContentClass>)[name];
 }
 
-/** Whether a call may run: content on the link is refused when the runner is private. Unknown names are content. */
-export function allowed(name: string, origin: CallOrigin, privateMode: boolean): boolean {
+/**
+ * Content calls a private runner still takes on the link when their params carry references only: the runner reads
+ * the content itself. An agent turn names its chat, messages and documents, and the runner builds the prompt
+ * (`chat/private-turn.ts`); one that carries a prompt is refused like any content.
+ */
+export const onlyReferences: Partial<Record<RunnerMethod | RunnerStream, (params: any) => boolean>> = {
+	"agent.turn": (p: AgentTurnParams) => !!p.private && p.prompt === "",
+};
+
+/**
+ * Whether a call may run: content on the link is refused when the runner is private, unless its (validated) params
+ * carry references only. Unknown names are content.
+ */
+export function allowed(name: string, origin: CallOrigin, privateMode: boolean, params?: unknown): boolean {
 	if (!privateMode || origin === "direct") return true;
-	return classify(name) === "control";
+	if (classify(name) === "control") return true;
+	const check = (onlyReferences as Record<string, ((p: unknown) => boolean) | undefined>)[name];
+	return params !== undefined && !!check?.(params);
 }
 
 /**

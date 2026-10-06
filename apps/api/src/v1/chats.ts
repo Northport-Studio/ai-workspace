@@ -144,6 +144,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		if (row.closedAt) throw new RequestError(409, "chat_closed", "This chat was closed. Write in another one.");
 		requireLive(scope, (id) => links.isOnline(id));
 		const body = c.req.valid("json");
+		if (!body.text && !body.ref) throw new RequestError(400, "empty_message", "Write a message first.");
 		const { mode, ctr } = await modeOf(row);
 		// Told now, rather than as a failed turn a moment later.
 		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
@@ -155,6 +156,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		requireLive(scope, (id) => links.isOnline(id));
 		const body = c.req.valid("json");
+		if (!body.text && !body.ref) throw new RequestError(400, "empty_message", "Write a message first.");
 		const { mode, ctr } = await modeOf(row);
 		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);

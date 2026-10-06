@@ -1,5 +1,7 @@
 import type { components } from "@yard/shared/client";
+import { titleFromInstructions } from "@yard/shared";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import { directSession } from "#lib/realtime/direct-session.svelte.ts";
 import type { ContainerInfo } from "#lib/canvas/host.ts";
 import { errorText } from "./nav.ts";
 
@@ -375,7 +377,15 @@ export class ContainersState {
 		let created: ContainerDto | null = null;
 		await this.#run(
 			"create:",
-			() => unwrap(api.POST("/v1/workspaces/{ws}/containers", { params: { path: { ws: this.workspaceId } }, body })),
+			async () => {
+				// A private workspace's request is given to its runner; the API gets the reference and a title.
+				const client = directSession(this.workspaceId);
+				if (client && body.instructions) {
+					const { ref } = await client.call<{ ref: string }>("chat.stash", { workspaceId: this.workspaceId, chatId: null, text: body.instructions });
+					body = { ...body, instructions: "", instructionsRef: ref, title: body.title ?? titleFromInstructions(body.instructions) };
+				}
+				return unwrap(api.POST("/v1/workspaces/{ws}/containers", { params: { path: { ws: this.workspaceId } }, body }));
+			},
 			(container) => {
 				created = container;
 				this.#put(container);

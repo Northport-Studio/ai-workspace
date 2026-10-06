@@ -85,6 +85,30 @@ export function safeRead(root: string, relPath: string, maxBytes = MAX_READ): Bu
 	}
 }
 
+/**
+ * Appends to a regular file under `root`, creating it (as `safeWrite` does) when it is missing. Like a read, the final
+ * component is opened with `O_NOFOLLOW` and must be a regular file, so a planted symlink is refused, not written through.
+ */
+export function safeAppend(root: string, relPath: string, data: string | Uint8Array): string {
+	const abs = assertChildOfRoot(root, relPath);
+	let fd: number;
+	try {
+		fd = openSync(abs, constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW);
+	} catch (err) {
+		if ((err as { code?: string }).code === "ENOENT") return safeWrite(root, relPath, data);
+		throw err;
+	}
+	try {
+		if (!fstatSync(fd).isFile()) throw new Error(`${relPath} is not a regular file`);
+		const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
+		let written = 0;
+		while (written < bytes.length) written += writeSync(fd, bytes, written, bytes.length - written);
+	} finally {
+		closeSync(fd);
+	}
+	return abs;
+}
+
 export const safeReadText = (root: string, relPath: string): string | null => safeRead(root, relPath)?.toString("utf8") ?? null;
 
 /** Removes one file or symlink (never a directory, never a link's target). */

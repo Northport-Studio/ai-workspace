@@ -5985,6 +5985,9 @@
 					"usage": {
 						"$ref": "#/components/schemas/ChatUsageNotice"
 					},
+					"onRunner": {
+						"type": "boolean"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -6193,6 +6196,12 @@
 					"held": {
 						"type": "boolean"
 					},
+					"ref": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -6382,8 +6391,12 @@
 				"properties": {
 					"text": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 20000
+						"maxLength": 20000,
+						"default": ""
+					},
+					"ref": {
+						"type": "string",
+						"pattern": "^stash_[0-9a-z]{10,40}$"
 					},
 					"contextBlockIds": {
 						"type": "array",
@@ -6426,10 +6439,7 @@
 						"type": "string",
 						"maxLength": 20
 					}
-				},
-				"required": [
-					"text"
-				]
+				}
 			},
 			"Container": {
 				"type": "object",
@@ -6810,8 +6820,12 @@
 				"properties": {
 					"instructions": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 20000
+						"maxLength": 20000,
+						"default": ""
+					},
+					"instructionsRef": {
+						"type": "string",
+						"pattern": "^stash_[0-9a-z]{10,40}$"
 					},
 					"flow": {
 						"type": "string",
@@ -6897,10 +6911,7 @@
 						"type": "string",
 						"maxLength": 20
 					}
-				},
-				"required": [
-					"instructions"
-				]
+				}
 			},
 			"UpdateContainerBody": {
 				"type": "object",

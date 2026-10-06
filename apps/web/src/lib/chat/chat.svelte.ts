@@ -2,11 +2,13 @@ import { type ChatQuestion, chatTitle, formatAnswers } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
 import type { ChatDelta } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import { directSession, type DirectClient } from "#lib/realtime/direct-session.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/state/nav.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { mergeLiveText } from "./feed.ts";
+import { type RunnerChatContent, type RunnerChatRead, withRunnerContent } from "./private-chat.ts";
 
 export type ChatDto = components["schemas"]["Chat"];
 export type ChatSummaryDto = components["schemas"]["ChatSummary"];
@@ -174,6 +176,9 @@ export class ChatController {
 	answering = $state(false);
 
 	#queue = $state.raw<ChatQueueItemDto[]>([]);
+	/** Private content mode: what the runner keeps of messages, by id, and waiting messages' texts, by reference. */
+	#content = new Map<string, RunnerChatContent>();
+	#queueTexts = $state.raw<Record<string, string>>({});
 	#pending = $state.raw<QueueEntry[]>([]);
 	/** Queue ids the server has told this tab about. */
 	#seen = new Set<string>();
@@ -202,7 +207,7 @@ export class ChatController {
 
 	/** Waiting messages, oldest first: the server's, then the ones on their way there. */
 	get queue(): QueueEntry[] {
-		return [...this.#queue.map((item) => ({ id: item.id, text: item.text, author: item.author, pending: false, held: item.held })), ...this.#pending];
+		return [...this.#queue.map((item) => ({ id: item.id, text: item.ref ? (this.#queueTexts[item.ref] ?? "") : item.text, author: item.author, pending: false, held: item.held })), ...this.#pending];
 	}
 
 	get running(): boolean {
@@ -281,6 +286,36 @@ export class ChatController {
 			live = emptyLive();
 		}
 		this.live = live;
+		void this.#fromRunner(chat.status === "running");
+	}
+
+	/**
+	 * A private workspace's chat (private content mode): reads what its runner keeps for the messages and waiting
+	 * messages that lack it, and with `withLive` the reply in progress. Nothing to do for other workspaces.
+	 */
+	async #fromRunner(withLive = false): Promise<void> {
+		const client = directSession(this.host.workspaceId());
+		if (!client || !this.id) return;
+		const ids = this.messages.filter((message) => message.onRunner && !this.#content.has(message.id)).map((message) => message.id);
+		const refs = this.#queue.flatMap((item) => (item.ref && !(item.ref in this.#queueTexts) ? [item.ref] : []));
+		if (!ids.length && !refs.length && !withLive) return;
+		try {
+			const read = await client.call<RunnerChatRead>("chat.read", { workspaceId: client.workspaceId, chatId: this.id, ids, refs });
+			if (this.#disposed) return;
+			for (const content of read.messages) this.#content.set(content.id, content);
+			if (refs.length) this.#queueTexts = { ...this.#queueTexts, ...read.queue };
+			this.messages = this.messages.map((message) => withRunnerContent(message, this.#content.get(message.id)));
+			const live = this.live;
+			if (withLive && read.live && live && (!live.turnId || live.turnId === read.live.turnId)) this.live = { ...live, ...read.live };
+		} catch {
+			// The runner can't be reached from here: the workspace shows that; the rows stay as they are.
+		}
+	}
+
+	/** A message's content, from the runner over the session (`chat.content`). */
+	runnerContent(content: RunnerChatContent): void {
+		this.#content.set(content.id, content);
+		if (this.messages.some((message) => message.id === content.id)) this.messages = this.messages.map((message) => (message.id === content.id ? withRunnerContent(message, content) : message));
 	}
 
 	/** Reads the page before the oldest message shown. */
@@ -293,6 +328,7 @@ export class ChatController {
 			const known = new Set(this.messages.map((message) => message.id));
 			this.messages = [...page.messages.filter((message) => !known.has(message.id)), ...this.messages];
 			this.hasMore = page.hasMore;
+			void this.#fromRunner();
 			return true;
 		} catch (err) {
 			toasts.show(errorText(err), "error");
@@ -314,6 +350,7 @@ export class ChatController {
 			const { queue } = payload as { queue: ChatQueueItemDto[] };
 			for (const item of queue) this.#seen.add(item.id);
 			this.#queue = queue;
+			void this.#fromRunner();
 		} else if (name === "chat.message") {
 			this.#message(payload as ChatMessageDto);
 		} else if (name === "chat.status") {
@@ -344,7 +381,9 @@ export class ChatController {
 		return { ...next, queuedPosition: null, queuedReason: null, load: null };
 	}
 
-	#message(message: ChatMessageDto): void {
+	#message(row: ChatMessageDto): void {
+		const message = withRunnerContent(row, this.#content.get(row.id));
+		if (row.onRunner && !this.#content.has(row.id)) queueMicrotask(() => void this.#fromRunner());
 		const at = this.messages.findIndex((existing) => existing.id === message.id);
 		if (at >= 0) this.messages = this.messages.map((existing, i) => (i === at ? message : existing));
 		else this.messages = [...this.messages, message].sort((a, b) => a.seq - b.seq);
@@ -375,10 +414,14 @@ export class ChatController {
 		this.#pending = [...this.#pending, entry];
 		this.problem = null;
 		try {
+			// A private workspace's message goes to its runner; the API queues the reference it is kept under.
+			const client = directSession(this.host.workspaceId());
+			const ref = client ? (await client.call<{ ref: string }>("chat.stash", { workspaceId: client.workspaceId, chatId: this.id, text: body })).ref : undefined;
+			if (ref) this.#queueTexts = { ...this.#queueTexts, [ref]: body };
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: this.host.sheetId?.() ?? null, attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: ref ? "" : body, ...(ref ? { ref } : {}), contextBlockIds: options.contextBlockIds ?? [], sheetId: this.host.sheetId?.() ?? null, attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -919,6 +962,8 @@ export class ChatRegistry {
 	#chats = new Map<string, ChatController>();
 	#tabs = new Map<string, ChatTabs>();
 	#off: (() => void) | null = null;
+	/** Private content mode: the workspace's direct session, where the reply streams and messages' content comes from. */
+	#direct: { client: DirectClient; off: () => void } | null = null;
 	/** The subscription has been confirmed once; later confirmations are reconnects. */
 	#joined = false;
 	#disposed = false;
@@ -957,7 +1002,24 @@ export class ChatRegistry {
 		this.#chats.delete(chatId);
 	}
 
+	#listenDirect(): void {
+		const client = directSession(this.#host.workspaceId());
+		if (!client || client === this.#direct?.client || this.#disposed) return;
+		this.#direct?.off();
+		const offs = [
+			client.on("chat.delta", (payload) => {
+				for (const chat of this.#chats.values()) chat.event("chat.delta", payload);
+			}),
+			client.on("chat.content", (payload) => {
+				const { chatId, message } = payload as { chatId: string; message: RunnerChatContent };
+				this.#chats.get(chatId)?.runnerContent(message);
+			}),
+		];
+		this.#direct = { client, off: () => offs.forEach((off) => off()) };
+	}
+
 	#listen(): void {
+		this.#listenDirect();
 		const workspaceId = this.#host.workspaceId();
 		if (this.#off || this.#disposed || !workspaceId) return;
 		this.#off = hub.subscribe(
@@ -984,6 +1046,8 @@ export class ChatRegistry {
 		this.#disposed = true;
 		this.#off?.();
 		this.#off = null;
+		this.#direct?.off();
+		this.#direct = null;
 		for (const chat of this.#chats.values()) chat.dispose();
 		for (const tabs of this.#tabs.values()) tabs.dispose();
 		this.#chats.clear();

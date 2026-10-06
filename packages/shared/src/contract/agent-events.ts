@@ -46,7 +46,11 @@ export const AgentEvent = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("error"), message: z.string(), auth: z.boolean().optional(), usageLimit: z.boolean().optional(), resetsAt: z.string().optional() }),
 	/** The agent account's credential files changed during the turn (tokens were refreshed). Base64 tar.gz. */
 	z.object({ type: z.literal("credentials"), bundle: z.string() }),
-	z.object({ type: z.literal("done"), code: z.number().int(), cancelled: z.boolean().optional() }),
+	/**
+	 * `summary`: from a private runner, which keeps the reply itself (docs/security.md → Private mode) — how many
+	 * questions it asked and how many steps of its plan are not done, for the API's status and the project's stage.
+	 */
+	z.object({ type: z.literal("done"), code: z.number().int(), cancelled: z.boolean().optional(), summary: z.object({ questions: z.number().int(), openTodos: z.number().int() }).optional() }),
 ]);
 export type AgentEvent = z.infer<typeof AgentEvent>;
 

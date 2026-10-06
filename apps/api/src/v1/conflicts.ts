@@ -98,7 +98,8 @@ export function registerConflictRoutes(v1: App, deps: AppDeps): void {
 			"",
 			`Write one merged version that keeps what each side meant to \`${dir}/proposal\`. Do not change \`${file}\` itself: I will review your proposal in the conflict view and decide. Then tell me in two or three sentences what you took from each side.`,
 		].join("\n");
-		await chats.send(chat, scope.auth.user, { text });
+		// Names and paths only: Yard's own request, also in a private workspace.
+		await chats.send(chat, scope.auth.user, { text }, "chat", { generated: true });
 		return c.json({ chatId: chat.id }, 200);
 	});
 

@@ -30404,6 +30404,7 @@ export interface components {
             git: components["schemas"]["ChatGitEvent"];
             load: components["schemas"]["ChatLoadNotice"];
             usage: components["schemas"]["ChatUsageNotice"];
+            onRunner?: boolean;
             createdAt: string;
         };
         ChatActivity: {
@@ -30449,6 +30450,7 @@ export interface components {
             };
             text: string;
             held: boolean;
+            ref?: string | null;
             createdAt: string;
         };
         ChatLive: {
@@ -30486,7 +30488,9 @@ export interface components {
             createdAt: string;
         };
         SendChatBody: {
+            /** @default  */
             text: string;
+            ref?: string;
             /** @default [] */
             contextBlockIds: string[];
             sheetId?: string | null;
@@ -30577,7 +30581,9 @@ export interface components {
             } | null;
         };
         CreateContainerBody: {
+            /** @default  */
             instructions: string;
+            instructionsRef?: string;
             /**
              * @default spec
              * @enum {string}

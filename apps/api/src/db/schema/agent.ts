@@ -189,6 +189,8 @@ export interface ChatMessageMeta {
 	load?: ChatLoadNotice;
 	/** A system line saying the agent account ran out of AI usage: its turns wait until `resetsAt`, or until resumed. */
 	usage?: ChatUsageNotice;
+	/** Private content mode: the text, context titles, steps, questions and offers are kept on the workspace's runner. */
+	onRunner?: boolean;
 }
 
 export type TurnMode = "chat" | "spec-draft" | "implement";
@@ -234,6 +236,11 @@ export const chatQueue = pgTable(
 		resumesTurnId: text("resumes_turn_id"),
 		/** Held while its agent account is out of AI usage: the `agent_usage_limit` key. Nothing after it in its chat runs meanwhile. */
 		heldBy: text("held_by"),
+		/**
+		 * Private content mode: the message's text is on the workspace's runner (`chat.stash`), under this reference; `text`
+		 * is empty. `msg:<id>`: a message of the chat, sent again.
+		 */
+		contentRef: text("content_ref"),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],

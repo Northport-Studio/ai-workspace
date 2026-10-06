@@ -14,6 +14,7 @@ import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
 import { findPull, mergePull, openPull, pullBody, pullMergeable, setPullBody, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { notify } from "./notify.ts";
+import { isPrivateOrg } from "./private-content.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 export type ContainerRow = typeof container.$inferSelect;
@@ -206,6 +207,12 @@ export class Containers {
 	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>): Promise<ContainerRow> {
 		const { db, rooms, chats, agents } = this.deps;
 		const runnerId = this.runnerOf(ws);
+		// A private workspace's request is on its runner: the API gets its reference and a title, never its text.
+		const privately = this.deps.links.isPrivate(runnerId) || (await isPrivateOrg(db, ws.orgId));
+		if (privately && body.instructions) throw new RequestError(409, "private_runner", "This workspace keeps its content on its runner: give the request to the runner from a browser that can reach it.");
+		if (privately && (!body.instructionsRef || !body.title)) throw new RequestError(400, "invalid_request", "A private workspace's project needs a title and its request's reference.");
+		if (!privately && !body.instructions) throw new RequestError(400, "invalid_request", "Say what the project should do.");
+		if (!privately && body.instructionsRef) throw new RequestError(400, "invalid_ref", "Only a private workspace's requests are kept on its runner.");
 		// Fail now, not after the container exists, when nobody could write the spec.
 		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
 
@@ -263,12 +270,12 @@ export class Containers {
 
 		const placed = { linkable };
 		const saved = await this.set(row!.id, { links: linkable });
-		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources });
+		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources, ref: body.instructionsRef ?? null });
 		return saved;
 	}
 
 	/** Builds the container on the runner, then asks the agent for the spec. Runs in the background. */
-	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice; sheet?: string | null; sources?: string[] }): Promise<void> {
+	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice; sheet?: string | null; sources?: string[]; ref?: string | null }): Promise<void> {
 		const { links, repos, chats } = this.deps;
 		try {
 			const runnerId = this.runnerOf(ws);
@@ -289,10 +296,10 @@ export class Containers {
 				assertTransition(row.status, "ready");
 				const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: creator.id });
 				await this.syncBlock(next);
-				await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "implement");
+				await chats.send(chatRow, creator, { text: row.instructions, ref: input.ref, attachments: input.attachments, ...input.choice }, "implement");
 			} else {
 				// The spec is drafted in the creator's own chat, on their agent account.
-				await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "spec-draft");
+				await chats.send(chatRow, creator, { text: row.instructions, ref: input.ref, attachments: input.attachments, ...input.choice }, "spec-draft");
 			}
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
