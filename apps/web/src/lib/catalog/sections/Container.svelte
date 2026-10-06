@@ -312,10 +312,12 @@
 	<SpecSkeleton line="Writing spec.md" steps={["Read done-bar.ts", "Searched agentLine", "Read containers.svelte.ts"]} />
 </Demo>
 
-<Demo name="CriteriaProgress" note="none, some, all" surface="paper" column>
+<Demo name="CriteriaProgress" note="none, some, all; with ticks kept by Yard (their commits on hover of the count) and the last check, passed or failed" surface="paper" column>
 	<CriteriaProgress done={0} total={3} />
 	<CriteriaProgress done={2} total={3} />
 	<CriteriaProgress done={3} total={3} />
+	<CriteriaProgress done={2} total={3} ticks={[{ text: "Bulk select works with shift", commits: { atlas: "3f2a1c9e0b7d" } }, { text: "Unit tests cover the range", commits: { atlas: "3f2a1c9e0b7d" } }]} lastCheck={{ command: "bun run check", ok: true, exitCode: 0, commits: { atlas: "3f2a1c9e0b7d" } }} />
+	<CriteriaProgress done={1} total={3} lastCheck={{ command: "bun test e2e/assets.test.ts", ok: false, exitCode: 1, commits: { atlas: "8c1d07a44f21" } }} />
 </Demo>
 
 <Demo name="PlanCard" note="running, finished, long text; from the progress file: steps by phase with a count each, the commit of a finished phase, a note, a blocked step" surface="paper" column>

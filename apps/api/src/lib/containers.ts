@@ -3,11 +3,12 @@ import { resolveMirrors, sheetPlace } from "./sheets.ts";
 import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
-import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
+import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
 import type { CreateContainerBody } from "@yard/shared/contract";
-import { chat, chatMessage, container, containerRepo, org, repo, user, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas } from "../db/schema/index.ts";
+import { criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 import { readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
@@ -38,6 +39,10 @@ export function assertTransition(from: ContainerStatus, to: ContainerStatus): vo
 
 /** Whether two parsed progress files say the same (a stored one may be null or missing). */
 const sameProgress = (a: ProjectProgress | null | undefined, b: ProjectProgress | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** What is kept of a check's output, and how many checks per project. */
+const CHECK_TAIL = 4096;
+const CHECKS_KEPT = 20;
 
 /** At most this many open criteria are kept, each cut to this many characters. */
 const OPEN_ITEMS = 20;
@@ -180,7 +185,7 @@ export class Containers {
 			activity: this.activityOf(row),
 			plan: row.plan,
 			progress: row.progress ?? null,
-			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null },
+			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null, ...(await this.storedCriteria(row.id)) },
 			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
 			blockId: row.blockId,
 			links: row.links,
@@ -207,7 +212,7 @@ export class Containers {
 				operation: link.stats?.operation ?? null,
 				conflicted: link.stats?.conflicted ?? [],
 				worktreeRemoved: !!link.stats?.removed,
-				pr: link.prNumber && link.prUrl && link.prState ? { number: link.prNumber, url: link.prUrl, state: link.prState, mergeable: link.prState === "open" ? (link.prMergeable ?? "unknown") : "unknown" } : null,
+				pr: link.prNumber && link.prUrl && link.prState ? { number: link.prNumber, url: link.prUrl, state: link.prState, mergeable: link.prState === "open" ? (link.prMergeable ?? "unknown") : "unknown", draft: link.prState === "open" && link.prDraft } : null,
 			})),
 			additions: row.additions,
 			deletions: row.deletions,
@@ -541,6 +546,137 @@ export class Containers {
 		}
 	}
 
+	// ---- criteria ticks and checks ------------------------------------------------------
+
+	/** The ticks stored on the API that still hold, and the last check: what the DTO shows beside the counts. */
+	private async storedCriteria(containerId: string): Promise<Pick<Container["criteria"], "ticks" | "lastCheck">> {
+		const { db } = this.deps;
+		const ticks = await db.select().from(containerCriterion).where(and(eq(containerCriterion.containerId, containerId), isNull(containerCriterion.revokedAt))).orderBy(asc(containerCriterion.tickedAt));
+		const [last] = await db.select().from(containerCheck).where(eq(containerCheck.containerId, containerId)).orderBy(desc(containerCheck.createdAt)).limit(1);
+		return {
+			ticks: ticks.map((t) => ({ text: t.text, tickedAt: t.tickedAt.toISOString(), commits: t.commits })),
+			lastCheck: last ? { command: last.command, ok: last.ok, exitCode: last.exitCode, at: last.createdAt.toISOString(), commits: last.commits } : null,
+		};
+	}
+
+	/** The spec's text, read from the live document. */
+	private async specOf(row: ContainerRow, ws: WorkspaceRow, runnerId: string): Promise<string> {
+		return this.deps.rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
+	}
+
+	/** `yard criteria`: the spec's criteria, numbered, each with its stored tick (and commits) when it has one. */
+	async criteriaList(row: ContainerRow): Promise<{ done: number; total: number; items: { index: number; text: string; ticked: boolean; reason: string | null; commits: CommitShas | null; note: string | null }[]; lastCheck: Container["criteria"]["lastCheck"] }> {
+		const ws = await this.workspaceOf(row);
+		const items = criteriaLines(await this.specOf(row, ws, this.runnerOf(ws)));
+		const stored = await this.deps.db.select().from(containerCriterion).where(and(eq(containerCriterion.containerId, row.id), isNull(containerCriterion.revokedAt)));
+		const { lastCheck } = await this.storedCriteria(row.id);
+		return {
+			done: items.filter((item) => item.checked).length,
+			total: items.length,
+			items: items.map((item) => {
+				const tick = item.checked ? stored.find((t) => t.text === item.text) : undefined;
+				return { index: item.index, text: item.text, ticked: item.checked, reason: item.reason, commits: tick?.commits ?? null, note: tick?.note ?? null };
+			}),
+			lastCheck,
+		};
+	}
+
+	/**
+	 * `yard criteria tick <n>`: ticks criterion `index` in the spec (dropping its `Open:` reason) and stores the tick
+	 * with the commits it was verified on, so it outlives the runner's copy of spec.md. The counts on the row are
+	 * brought up to date at once, not after the usual pause, so a turn that ends right after sees them.
+	 */
+	async tickCriterion(row: ContainerRow, index: number, input: { note?: string; commits: CommitShas; by: string }): Promise<{ index: number; text: string; done: number; total: number }> {
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const item = await this.deps.rooms.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => {
+			const fragment = doc.getXmlFragment(SPEC_FRAGMENT);
+			const spec = fragmentToMarkdown(fragment);
+			const next = setCriterion(spec, index, { checked: true });
+			if (next && next.markdown !== spec) applyMarkdownToFragment(fragment, next.markdown, "api");
+			return next?.item ?? null;
+		});
+		if (!item) throw new RequestError(404, "criterion_not_found", `spec.md has no criterion ${index} (yard criteria lists them).`);
+		const values = { tickedAt: new Date(), tickedBy: input.by, note: input.note?.trim() || null, commits: input.commits, revokedAt: null };
+		await this.deps.db
+			.insert(containerCriterion)
+			.values({ containerId: row.id, text: item.text, ...values })
+			.onConflictDoUpdate({ target: [containerCriterion.containerId, containerCriterion.text], set: values });
+		const next = await this.refresh(row);
+		this.announce(next);
+		return { index: item.index, text: item.text, done: next.criteriaDone, total: next.criteriaTotal };
+	}
+
+	/** `yard criteria open <n> "<reason>"`: unticks criterion `index` with its `Open:` reason. A stored tick of it is revoked. */
+	async untickCriterion(row: ContainerRow, index: number, reason: string): Promise<{ index: number; text: string; done: number; total: number }> {
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const docId = docIds.container(ws.id, row.slug);
+		const found = criteriaLines(await this.specOf(row, ws, runnerId)).find((c) => c.index === index);
+		if (!found) throw new RequestError(404, "criterion_not_found", `spec.md has no criterion ${index} (yard criteria lists them).`);
+		await this.deps.db
+			.update(containerCriterion)
+			.set({ revokedAt: new Date() })
+			.where(and(eq(containerCriterion.containerId, row.id), eq(containerCriterion.text, found.text), isNull(containerCriterion.revokedAt)));
+		const item = await this.deps.rooms.edit(docId, runnerId, (doc) => {
+			const fragment = doc.getXmlFragment(SPEC_FRAGMENT);
+			const spec = fragmentToMarkdown(fragment);
+			const next = setCriterion(spec, index, { checked: false, reason });
+			if (next && next.markdown !== spec) applyMarkdownToFragment(fragment, next.markdown, "api");
+			return next?.item ?? null;
+		});
+		if (!item) throw new RequestError(404, "criterion_not_found", `spec.md has no criterion ${index} (yard criteria lists them).`);
+		const next = await this.refresh(row);
+		this.announce(next);
+		return { index: item.index, text: item.text, done: next.criteriaDone, total: next.criteriaTotal };
+	}
+
+	/** `yard check -- <command>`: keeps what a check returned, with its commits. The latest 20 per project are kept. */
+	async recordCheck(row: ContainerRow, input: { command: string; exitCode: number; durationMs: number; outputTail: string; commits: CommitShas }): Promise<{ ok: boolean }> {
+		const { db } = this.deps;
+		const ok = input.exitCode === 0;
+		await db.insert(containerCheck).values({ containerId: row.id, command: input.command, exitCode: input.exitCode, ok, durationMs: input.durationMs, outputTail: input.outputTail.slice(-CHECK_TAIL), commits: input.commits });
+		const old = await db.select({ id: containerCheck.id }).from(containerCheck).where(eq(containerCheck.containerId, row.id)).orderBy(desc(containerCheck.createdAt)).offset(CHECKS_KEPT);
+		if (old.length) await db.delete(containerCheck).where(inArray(containerCheck.id, old.map((c) => c.id)));
+		this.announce(row);
+		return { ok };
+	}
+
+	/**
+	 * Ticks again, in the spec, every stored tick nobody revoked whose criterion is there unticked: what a runner that
+	 * rebuilt spec.md from an older state lost. Returns the criteria it ticked.
+	 */
+	async reapplyTicks(row: ContainerRow): Promise<string[]> {
+		const ws = await this.workspaceOf(row);
+		if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId) || row.status === "creating") return [];
+		const stored = await this.deps.db.select({ text: containerCriterion.text, revokedAt: containerCriterion.revokedAt }).from(containerCriterion).where(eq(containerCriterion.containerId, row.id));
+		if (!stored.some((t) => !t.revokedAt)) return [];
+		const ticked = await this.deps.rooms.edit(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => {
+			const fragment = doc.getXmlFragment(SPEC_FRAGMENT);
+			const spec = fragmentToMarkdown(fragment);
+			const wanted = ticksToReapply(stored, spec);
+			if (!wanted.length) return [];
+			const next = tickByText(spec, wanted);
+			if (next.ticked.length) applyMarkdownToFragment(fragment, next.markdown, "api");
+			return next.ticked;
+		});
+		if (ticked.length) console.log(JSON.stringify({ tag: "criteria_ticks_reapplied", containerId: row.id, count: ticked.length }));
+		return ticked;
+	}
+
+	/**
+	 * A criterion with a stored tick that is unticked in the spec while it was not rebuilt: someone unticked it. Its
+	 * tick is revoked, so `reapplyTicks` never overrides a person.
+	 */
+	private async revokeUnticked(row: ContainerRow, spec: string): Promise<void> {
+		const unticked = criteriaLines(spec).filter((item) => !item.checked).map((item) => item.text);
+		if (!unticked.length) return;
+		await this.deps.db
+			.update(containerCriterion)
+			.set({ revokedAt: new Date() })
+			.where(and(eq(containerCriterion.containerId, row.id), inArray(containerCriterion.text, unticked), isNull(containerCriterion.revokedAt)));
+	}
+
 	async markDone(row: ContainerRow): Promise<ContainerRow> {
 		assertTransition(row.status, "done");
 		if (this.deps.chats.busy(row.id, ["implement", "spec-draft"])) throw new RequestError(409, "agent_busy", "The agent is still working.");
@@ -830,7 +966,16 @@ export class Containers {
 				.where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, match.repo.id)));
 		}
 		for (const event of pushes) await this.gitEvent(row, event);
-		const criteria = countCriteria(await rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
+		const docId = docIds.container(ws.id, row.slug);
+		let spec = await rooms.read(docId, ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
+		let criteria = countCriteria(spec);
+		if (rooms.takeRebuilt(docId)) {
+			// The runner rebuilt spec.md from its files, maybe from before the last ticks: the stored ones are put back.
+			if (criteria.done < row.criteriaDone && (await this.reapplyTicks(row)).length) {
+				spec = await rooms.read(docId, ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
+				criteria = countCriteria(spec);
+			}
+		} else await this.revokeUnticked(row, spec);
 		// What the git actions show (behind the base, a merge half done) has no column of its own to compare: the stored measure is.
 		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
 		// "Accept as is" was about the criteria as they were: once they change, it no longer holds.
@@ -1387,6 +1532,13 @@ export class Containers {
 					void this.pruneLinks(ref.workspaceId, ref.container!, runnerId).catch(() => {});
 				}, 1_000),
 			);
+		});
+		// A runner back in step with an open project document: ticks it lost while it was away are put back.
+		this.deps.rooms.resynced.push(async (docId) => {
+			const ref = parseDocId(docId);
+			if (!ref?.container) return;
+			const row = await this.bySlug(ref.workspaceId, ref.container);
+			if (row && !row.closedAt) await this.reapplyTicks(row);
 		});
 		const { db, chats, links, workspaces } = this.deps;
 

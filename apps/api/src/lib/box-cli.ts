@@ -160,6 +160,23 @@ export class BoxCli {
 				const row = await projectOf(request.project);
 				return this.deps.apps.mintTicket(claims.userId, request.url, row.id);
 			}
+			case "criteria.list": {
+				return containers.criteriaList(await projectOf(request.project));
+			}
+			case "criteria.tick":
+			case "criteria.untick": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change its spec.");
+				const row = await projectOf(request.project);
+				if (row.status === "creating") throw new RequestError(409, "spec_not_ready", "The spec is still being written; tick criteria once it is.");
+				if (request.op === "criteria.untick") return containers.untickCriterion(row, request.index, request.reason);
+				// An agent's turn ticks as the agent; a person's terminal as that person.
+				return containers.tickCriterion(row, request.index, { note: request.note, commits: request.commits, by: claims.kind === "turn" ? "agent" : claims.userId });
+			}
+			case "checks.record": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot record checks.");
+				const row = await projectOf(request.project);
+				return containers.recordCheck(row, request);
+			}
 			case "worktrees.fetch": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot fetch into a worktree.");
 				const row = await projectOf(request.project);

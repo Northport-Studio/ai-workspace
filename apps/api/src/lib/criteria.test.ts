@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { countCriteria, finishedTitle, openCriteriaMessage, openCriteriaText } from "./containers.ts";
+import { criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 
 describe("countCriteria", () => {
 	test("counts ticked and unticked items, with `*` bullets and nested items", () => {
@@ -55,5 +56,60 @@ describe("what is said about open criteria", () => {
 		const message = openCriteriaMessage([{ text: "The e2e covers it", reason: "no browser here" }]);
 		expect(message).toContain("- The e2e covers it\n  (it was left open: no browser here)");
 		expect(message).toContain("Tick each one once it is met and verified.");
+	});
+});
+
+describe("ticking and unticking in the spec", () => {
+	const spec = ["## Plan", "", "```markdown", "- [ ] 1. In a fence", "```", "", "## Acceptance criteria", "", "- [x] One", "- [ ] Two", "  - Open: no browser here", "  - a note kept", "- [ ] Three", "", "Text after."].join("\n");
+
+	test("numbers the items as countCriteria counts them, skipping fenced blocks", () => {
+		expect(criteriaLines(spec).map((c) => `${c.index} ${c.checked ? "x" : " "} ${c.text}`)).toEqual(["1 x One", "2   Two", "3   Three"]);
+		expect(criteriaLines(spec)).toHaveLength(countCriteria(spec).total);
+	});
+
+	test("ticking an item drops its Open: reason and keeps its other sub-bullets", () => {
+		const next = setCriterion(spec, 2, { checked: true })!;
+		expect(next.item.text).toBe("Two");
+		expect(next.markdown).toContain("- [x] Two\n  - a note kept\n- [ ] Three");
+		expect(next.markdown).not.toContain("Open: no browser here");
+		// The fenced example is untouched.
+		expect(next.markdown).toContain("- [ ] 1. In a fence");
+		expect(countCriteria(next.markdown)).toEqual({ done: 2, total: 3, open: [{ text: "Three", reason: null }] });
+	});
+
+	test("unticking sets the Open: reason, replacing one that is there", () => {
+		const open = setCriterion(spec, 1, { checked: false, reason: "the e2e fails" })!;
+		expect(open.markdown).toContain("- [ ] One\n  - Open: the e2e fails\n- [ ] Two");
+		expect(countCriteria(open.markdown).open[0]).toEqual({ text: "One", reason: "the e2e fails" });
+		const again = setCriterion(spec, 2, { checked: false, reason: "a person has to check it" })!;
+		expect(again.markdown).toContain("- [ ] Two\n  - Open: a person has to check it\n  - a note kept");
+		expect(again.markdown).not.toContain("no browser here");
+	});
+
+	test("an item that is not there is null; nested items keep their depth", () => {
+		expect(setCriterion(spec, 4, { checked: true })).toBeNull();
+		expect(setCriterion(spec, 0, { checked: true })).toBeNull();
+		const nested = "- [ ] Parent\n  - [ ] Child\n    - Open: later\n- [ ] Next";
+		expect(setCriterion(nested, 2, { checked: true })!.markdown).toBe("- [ ] Parent\n  - [x] Child\n- [ ] Next");
+		expect(setCriterion(nested, 1, { checked: false, reason: "why" })!.markdown).toBe("- [ ] Parent\n  - Open: why\n  - [ ] Child\n    - Open: later\n- [ ] Next");
+	});
+
+	test("tickByText ticks the unticked items with those texts only", () => {
+		const { markdown, ticked } = tickByText(spec, ["Two", "One", "Gone"]);
+		expect(ticked).toEqual(["Two"]);
+		expect(countCriteria(markdown).done).toBe(2);
+	});
+
+	test("reapplying stored ticks skips the ones a person revoked, and the ones already ticked or gone", () => {
+		const stored = [
+			{ text: "Two", revokedAt: null },
+			{ text: "Three", revokedAt: new Date() },
+			{ text: "One", revokedAt: null },
+			{ text: "Gone", revokedAt: null },
+		];
+		expect(ticksToReapply(stored, spec)).toEqual(["Two"]);
+		expect(criteriaLines(spec)[1]!.reason).toBe("no browser here");
+		const { markdown } = tickByText(spec, ticksToReapply(stored, spec));
+		expect(criteriaLines(markdown).map((c) => c.checked)).toEqual([true, true, false]);
 	});
 });

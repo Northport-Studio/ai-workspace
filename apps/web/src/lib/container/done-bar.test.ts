@@ -30,7 +30,7 @@ const repo = (patch: Partial<Repo> = {}): Repo => ({
 	...patch,
 });
 const project = (repos: Repo[], mergeQueue: Container["mergeQueue"] = null) => ({ repos, mergeQueue, status: "done", criteria: { done: 0, total: 0, open: [], acceptedAt: null } }) as unknown as Container;
-const pr = (state: "open" | "closed" | "merged", mergeable: "mergeable" | "conflicting" | "unknown" = "mergeable") => ({ number: 7, url: "https://github.com/northport/atlas/pull/7", state, mergeable });
+const pr = (state: "open" | "closed" | "merged", mergeable: "mergeable" | "conflicting" | "unknown" = "mergeable") => ({ number: 7, url: "https://github.com/northport/atlas/pull/7", state, mergeable, draft: false });
 
 /** The road as the bar shows it: `Push changes*` is the primary button, `(Open PRs →)` is disabled with a reason, `[…]` its dropdown. */
 /** Spec criteria with `open` of `total` still unticked. */

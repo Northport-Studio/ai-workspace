@@ -344,7 +344,14 @@ export type PrMergeable = z.infer<typeof PrMergeable>;
 /** A git operation left half done in a checkout. */
 export const GitOperationDto = z.enum(["merge", "rebase", "cherry_pick", "revert"]);
 
-export const ContainerPr = z.object({ number: z.number().int(), url: z.string(), state: z.enum(["open", "closed", "merged"]), mergeable: PrMergeable });
+export const ContainerPr = z.object({
+	number: z.number().int(),
+	url: z.string(),
+	state: z.enum(["open", "closed", "merged"]),
+	mergeable: PrMergeable,
+	/** A draft on GitHub: opened while spec criteria were open, marked ready for review once they are ticked or accepted. */
+	draft: z.boolean(),
+});
 
 export const ContainerRepo = z
 	.object({
@@ -406,6 +413,17 @@ true satisfies (ParsedProgress extends ProjectProgress ? (ProjectProgress extend
 export const OpenCriterion = z.object({ text: z.string(), reason: z.string().nullable() }).meta({ id: "OpenCriterion" });
 export type OpenCriterion = z.infer<typeof OpenCriterion>;
 
+/** The HEAD of each of a project's worktrees when something was verified: `{ "<repo slug>": "<sha>" }`. */
+export const CommitShas = z.record(z.string(), z.string()).meta({ id: "CommitShas" });
+
+/** A criterion ticked through `yard criteria tick`, kept on the API with the commits it was verified on. */
+export const CriterionTick = z.object({ text: z.string(), tickedAt: z.string(), commits: CommitShas }).meta({ id: "CriterionTick" });
+export type CriterionTick = z.infer<typeof CriterionTick>;
+
+/** The last check the agent ran with `yard check`: the command, how it ended, and on which commits. */
+export const CheckResult = z.object({ command: z.string(), ok: z.boolean(), exitCode: z.number().int(), at: z.string(), commits: CommitShas }).meta({ id: "CheckResult" });
+export type CheckResult = z.infer<typeof CheckResult>;
+
 /**
  * Where a project is in its workspace's merge queue. `queued`: waiting its turn. `preparing`: pushing, opening pull
  * requests, merging the base in. `resolving`: the agent fixes conflicts. `waiting`: GitHub is still working out
@@ -434,9 +452,18 @@ export const Container = z
 		progress: ProjectProgress.nullable(),
 		/**
 		 * Spec acceptance criteria: ticked / total, the unticked ones (the first 20), and when someone accepted the
-		 * project as it is with criteria still open ("Accept as is"; cleared when the criteria change).
+		 * project as it is with criteria still open ("Accept as is"; cleared when the criteria change). `ticks`: the
+		 * ticks stored on the API (`yard criteria tick`) that still hold, with their commits; `lastCheck`: the last
+		 * `yard check` the agent ran.
 		 */
-		criteria: z.object({ done: z.number().int(), total: z.number().int(), open: z.array(OpenCriterion), acceptedAt: z.string().nullable() }),
+		criteria: z.object({
+			done: z.number().int(),
+			total: z.number().int(),
+			open: z.array(OpenCriterion),
+			acceptedAt: z.string().nullable(),
+			ticks: z.array(CriterionTick),
+			lastCheck: CheckResult.nullable(),
+		}),
 		chatId: z.string(),
 		/** The container's block on the workspace canvas. */
 		blockId: z.string().nullable(),
@@ -488,7 +515,14 @@ export const StartContainerBody = AgentChoice.extend({
 	/** `open-criteria`: a done project's agent works on the acceptance criteria that are still unticked. */
 	focus: z.enum(["open-criteria"]).optional(),
 }).meta({ id: "StartContainerBody" });
-export const ContainerPrsBody = z.object({ title: z.string().max(200).optional(), body: z.string().max(20_000).optional() }).meta({ id: "ContainerPrsBody" });
+export const ContainerPrsBody = z
+	.object({
+		title: z.string().max(200).optional(),
+		body: z.string().max(20_000).optional(),
+		/** Open them although spec criteria are still open (as drafts). Without it the API answers 409 `criteria_open`. */
+		allowOpenCriteria: z.boolean().optional(),
+	})
+	.meta({ id: "ContainerPrsBody" });
 export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash") }).meta({ id: "ContainerMergeBody" });
 
 export const MergeQueueItem = z
