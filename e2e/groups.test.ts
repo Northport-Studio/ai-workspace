@@ -942,7 +942,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await create.locator("[data-spec-source='pull']").innerText()).toContain("fix/login-loop");
 			expect(await create.locator("textarea").first().inputValue()).toContain("merge conflicts of pull request #901");
 			await create.locator("[data-spec-idle]").click();
-			await until("the project opened", () => page.url(), (url) => url.includes("/c/"), 20_000);
+			// Not started, it is set up first (its worktree on the pull request's branch) and then opened.
+			await until("the project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
 			const slug = new URL(page.url()).pathname.split("/").pop()!;
 			type Made = Ctr & { chatId: string; repos: { slug: string; branch: string; pr: { number: number } | null; mode: string; commits: number }[] };
 			const made = await until("its worktree is on the pull request's branch", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`)).id) as Promise<Made>, (c) => c.status === "draft" && c.repos[0]?.branch === "fix/login-loop", 60_000);
