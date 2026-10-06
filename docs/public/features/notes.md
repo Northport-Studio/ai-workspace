@@ -4,7 +4,7 @@ slug: features/notes
 description: Write notes made of blocks, attach images, files and links, and move pieces between notes and the canvas.
 section: Features
 order: 2
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
