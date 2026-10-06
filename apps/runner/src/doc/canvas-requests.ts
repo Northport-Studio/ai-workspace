@@ -64,10 +64,17 @@ const Layout = z.object({
 	root: RequestTarget.optional(),
 });
 
-export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout]);
+/** Makes a tree block from an outline or JSON file of this directory, or updates the one made from it before. */
+const Tree = z.object({
+	op: z.literal("tree"),
+	source: BlockPath.refine((p) => p !== "", "a path is required"),
+	title: z.string().trim().min(1).max(200).optional(),
+});
+
+export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout, Tree]);
 export type CanvasRequest = z.infer<typeof CanvasRequest>;
 
 /** Answers say where the block ended up; `relocated` when it was moved off the place it had or was asked for, to cover nothing. */
 export type CanvasResult =
-	| { ok: true; blockId: string; existing?: boolean; moved?: number; x?: number; y?: number; w?: number; h?: number; relocated?: true; edgeId?: string; connected?: number; layout?: string }
+	| { ok: true; blockId: string; existing?: boolean; moved?: number; x?: number; y?: number; w?: number; h?: number; relocated?: true; edgeId?: string; connected?: number; layout?: string; nodes?: number }
 	| { ok: false; error: string };

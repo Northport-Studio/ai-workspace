@@ -12,6 +12,7 @@
  *   yard-canvas move <target> <x> <y>
  *   yard-canvas connect <a> <b> [--label "<text>"]
  *   yard-canvas layout <free|grid|column|radial|tree> [--root <target>]
+ *   yard-canvas tree <outline.md|file.json> [--title "<title>"]
  *   yard-canvas list
  *
  * Adds a read-only code block for a file (or some of its lines) of a
@@ -36,7 +37,10 @@
  * new blocks that way from then on; `tree` arranges a hierarchy from the
  * connectors (out of `--root`, or from the blocks nothing points at), or else
  * from the groups, whose members come out beside them, connected. `free`
- * goes back to placing each new block in the nearest free place. `list` prints
+ * goes back to placing each new block in the nearest free place. `tree`
+ * makes a tree block (a collapsible outline) from a Markdown outline (headings
+ * and nested lists; `[[block:<id>]](label)` and paths in items become links)
+ * or from JSON; run again on the same file, it updates that block. `list` prints
  * the blocks of this canvas, one JSON line each with its position and size,
  * then its connectors (`type: "edge"`), read from `.yard/canvas/` here: no
  * request is made.
@@ -46,14 +50,14 @@ import { dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
 const USAGE =
-	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <a> <b> [--label "<text>"] | layout <free|grid|column|radial|tree> [--root <target>] | list';
+	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <a> <b> [--label "<text>"] | layout <free|grid|column|radial|tree> [--root <target>] | tree <outline.md|file.json> [--title "<title>"] | list';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
 	const i = args.indexOf(name);
 	return i > -1 ? args[i + 1] : undefined;
 };
-const VALUED = new Set(["--lines", "--into", "--label", "--root"]);
+const VALUED = new Set(["--lines", "--into", "--label", "--root", "--title"]);
 // A negative coordinate (`move <id> -200 40`) is a value, not a flag.
 const positional = args.filter((a, i) => (!a.startsWith("--") || /^-\d/.test(a)) && !VALUED.has(args[i - 1]));
 
@@ -186,6 +190,17 @@ async function layout(): Promise<never> {
 	return send({ op: "layout", layout: kind, root });
 }
 
+async function tree(): Promise<never> {
+	const [, file] = positional;
+	if (!file) fail('usage: yard-canvas tree <outline.md|file.json> [--title "<title>"]   (headings and nested lists become branches; [[block:<id>]](label) and paths in items become links)');
+	const abs = resolve(process.cwd(), file);
+	if (!existsSync(abs) || !statSync(abs).isFile()) fail(`${file} is not a file`);
+	// What the runner reads is the path inside this canvas's directory.
+	const rel = abs.startsWith(`${root.dir}/`) ? abs.slice(root.dir.length + 1) : null;
+	if (!rel || rel.split("/").some((part) => part === "" || part === "." || part === "..")) fail(`${file} must be inside ${root.dir}`);
+	return send({ op: "tree", source: rel, title: flag("--title") });
+}
+
 /**
  * About how tall a block without a height is drawn, as the runner guesses it when it places blocks
  * (`heightOf`, `noteHeightFor`, `codeHeightFor` in packages/shared/src/canvas/ops.ts).
@@ -263,6 +278,9 @@ switch (positional[0]) {
 		break;
 	case "layout":
 		await layout();
+		break;
+	case "tree":
+		await tree();
 		break;
 	case "list":
 		list();

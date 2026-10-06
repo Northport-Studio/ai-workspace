@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addBlock, arrange, arrangeTree, Block, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, isGroupable, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
+import { addBlock, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, isGroupable, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
 import { newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
@@ -608,7 +608,39 @@ export class DocStore {
 				return this.connect(entry, req.data);
 			case "layout":
 				return this.layout(entry, req.data);
+			case "tree":
+				return this.tree(entry, req.data);
 		}
+	}
+
+	/**
+	 * `yard-canvas tree <file>`: a tree block from a Markdown outline or JSON in this directory. Made again from the same
+	 * file, it updates that block (its place, size and what was folded stay).
+	 */
+	private tree(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "tree" }>): CanvasResult {
+		const { doc, dir } = entry;
+		const text = safeReadText(dir, req.source);
+		if (text === null) return { ok: false, error: `${req.source} is not a file here` };
+		if (text.length > 1024 * 1024) return { ok: false, error: `${req.source} is too large for a tree (1 MB at most)` };
+		let outline: Outline;
+		try {
+			outline = parseOutline(text, req.source);
+		} catch (err) {
+			return { ok: false, error: `${req.source} is not an outline: ${(err as Error).message}` };
+		}
+		if (!outline.nodes.length) return { ok: false, error: `${req.source} has no headings or list items to make nodes of` };
+		const title = req.title ?? outline.title ?? req.source.split("/").pop()!.replace(/\.(md|json)$/i, "");
+		const measure = this.measure(entry);
+		const nodes = treeSize(outline.nodes);
+		const existing = readBlocks(doc).find((b): b is BlockOf<"tree"> => b.type === "tree" && b.source === req.source);
+		if (existing) {
+			const next = updateBlock(doc, existing.id, { title, nodes: keepFolds(existing.nodes, outline.nodes) } as Partial<Block>, "file")!;
+			return { ok: true, blockId: existing.id, existing: true, nodes, ...placed(next, measure) };
+		}
+		const w = DEFAULT_WIDTH.tree;
+		const spot = this.place(entry, w, treeHeightFor(outline.nodes));
+		const block = addBlock(doc, { type: "tree", x: spot.x, y: spot.y, w, title, nodes: outline.nodes, source: req.source, by: "Agent" }, "file");
+		return { ok: true, blockId: block.id, existing: false, nodes, ...placed(block, measure) };
 	}
 
 	/** `yard-canvas move`: the block goes to `x`,`y`, or to the free place nearest it when that would cover another block. */
@@ -955,6 +987,8 @@ function describe(block: Block): string {
 			return "chat log";
 		case "mirror":
 			return "block shown from another sheet";
+		case "tree":
+			return `tree ${block.title || block.nodes[0]?.title || ""}`.trim();
 		default:
 			return block.title || block.type;
 	}

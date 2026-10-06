@@ -779,6 +779,15 @@ the runner's are the same search. `tree` follows the connectors (out of
 `--root`, or from the blocks nothing points at); without connectors it takes
 each group's members out beside the group and connects them to it.
 
+`yard-canvas tree <outline.md|file.json> [--title …]` makes a tree block from
+a file of the canvas's directory (read through the path jail): headings and
+nested list items become branches, `[[block:<id>]](label)`,
+`[[sheet:<id>]](label)` and paths in items become links
+(`parseOutline` in `packages/shared/src/canvas/outline.ts`). The block keeps
+its `source`; running the command on the same file again updates that block,
+and node ids follow their place in the outline, so folded branches stay
+folded.
+
 ## The `yard` command inside a box
 
 Every box has a `yard` of its own (`docker/box/yard.ts`): `yard whoami`,

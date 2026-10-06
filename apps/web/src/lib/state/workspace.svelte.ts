@@ -51,6 +51,7 @@ export interface CanvasBinding {
 	blocks(): Block[];
 	/** Adds an empty note in the middle of the view, selected. */
 	addNote(): void;
+	addTree?(): void;
 }
 
 type MountedRepo = { repoId: string; slug: string; title: string; branch: string };
@@ -807,6 +808,14 @@ export class WorkspaceSession {
 		if (canvas) return canvas.addNote();
 		this.noteRequest = true;
 		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+	}
+
+	/** "New tree": a tree block on the canvas on screen. False when no canvas is (the palette then offers nothing). */
+	addTree(): boolean {
+		const canvas = this.#workspaceCanvas;
+		if (!this.canEdit || !canvas?.addTree) return false;
+		canvas.addTree();
+		return true;
 	}
 
 	/** A context chip was removed in the chat: that block leaves the canvas selection. */

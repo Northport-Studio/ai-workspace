@@ -34,7 +34,10 @@
 		const tc = { x: to.x + to.w / 2, y: to.y + to.h / 2 };
 		const dx = tc.x - fc.x;
 		const dy = tc.y - fc.y;
-		const sideways = Math.abs(dx) * Math.max(1, from.h / from.w) >= Math.abs(dy);
+		// Along the axis with the wider gap between the two boxes: side to side when they stand apart, else top to bottom.
+		const gapX = Math.max(to.x - (from.x + from.w), from.x - (to.x + to.w));
+		const gapY = Math.max(to.y - (from.y + from.h), from.y - (to.y + to.h));
+		const sideways = gapX >= gapY;
 		const a = sideways ? { x: dx >= 0 ? from.x + from.w : from.x, y: fc.y } : { x: fc.x, y: dy >= 0 ? from.y + from.h : from.y };
 		const z = sideways ? { x: dx >= 0 ? to.x : to.x + to.w, y: tc.y } : { x: tc.x, y: dy >= 0 ? to.y : to.y + to.h };
 		const bend = Math.max(30, (sideways ? Math.abs(z.x - a.x) : Math.abs(z.y - a.y)) / 2);

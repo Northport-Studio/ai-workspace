@@ -185,6 +185,7 @@ Lay out what you add so it reads well:
 - \`yard-canvas move <target> <x> <y>\` — put a block at a place (it comes out of its group).
 - \`yard-canvas connect <a> <b> [--label "<text>"]\` — draw a connector between two blocks, to show how they relate (a flow, a dependency, a parent and its parts).
 - \`yard-canvas layout <grid|column|radial|tree|free> [--root <target>]\` — lay the canvas out at once, and place what is added later the same way. \`tree\` makes a hierarchy from the connectors (out of \`--root\`), or else from the groups, whose members come out beside their group, connected. \`free\` places each new block in the nearest free place again.
+- \`yard-canvas tree <outline.md|file.json> [--title "<title>"]\` — a tree block (a collapsible outline, coloured per branch) from a Markdown outline: headings and nested lists become branches, and \`[[block:<id>]](label)\` or a path in an item links that node to the block or file. Run it again on the same file to update the tree.
 - \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups, positions (\`x\`, \`y\`) and sizes (\`w\`, \`h\`), then its connectors.
 
 For structure (a plan, a breakdown, how parts fit together), connect the blocks or group them and run \`yard-canvas layout tree\` rather than placing them by hand.

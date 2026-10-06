@@ -110,7 +110,7 @@
 	const snap = $derived(snapGuides(canvas));
 	const guides = $derived(snap.guides);
 	/** The toolbar's "Archived (N)" list. */
-	const KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", mirror: "Shown from another sheet", chatlog: "Chat log", setup: "Setup", container: "Project" };
+	const KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", mirror: "Shown from another sheet", chatlog: "Chat log", setup: "Setup", container: "Project", tree: "Tree" };
 	const archivedItems = $derived<ArchivedItem[]>(
 		canvas.host.container ? [] : canvas.archived.map((block) => ({ id: block.id, title: canvas.titleOf(block), kind: KIND[block.type] ?? block.type, project: block.archived?.project, when: relativeTime(block.archived?.at) })),
 	);
@@ -125,10 +125,11 @@
 	 * The canvas menu's Add entries: the block goes where the menu was opened (`canvas.addAt`). A note or a group is
 	 * added at once; a link, a repository or files first ask, and the point waits for the answer.
 	 */
-	function addHere(kind: "note" | "link" | "repo" | "group" | "upload") {
+	function addHere(kind: "note" | "link" | "repo" | "group" | "tree" | "upload") {
 		const at = canvas.addAt ?? undefined;
 		if (kind === "note") canvas.addNote(at);
 		else if (kind === "group") canvas.addGroup(at);
+		else if (kind === "tree") canvas.addTree(at);
 		else if (kind === "link") canvas.linkDialogOpen = true;
 		else if (kind === "repo") {
 			toolbar.anchor = addPoint ?? null;
@@ -466,6 +467,7 @@
 		<MenuItem onselect={() => toolbar.add("link")}><span data-add="link">Link</span></MenuItem>
 		<MenuItem onselect={() => toolbar.add("repo")}><span class="flex w-full justify-between gap-[12px]" data-add="repo">Repository<kbd aria-hidden="true" class="font-mono text-[10.5px] text-fg-4">{formatKeys(KEYS.connectRepo)}</kbd></span></MenuItem>
 		<MenuItem onselect={() => toolbar.add("group")}><span data-add="group">Group</span></MenuItem>
+		<MenuItem onselect={() => toolbar.add("tree")}><span data-add="tree">Tree</span></MenuItem>
 	</Menu>
 {/if}
 
@@ -525,6 +527,7 @@
 		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("link")}><span data-canvas-command="add-link">Add link…</span></MenuItem>
 		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("repo")}><span data-canvas-command="add-repo">Add repository…</span></MenuItem>
 		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("group")}><span data-canvas-command="add-group">Add group</span></MenuItem>
+		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("tree")}><span data-canvas-command="add-tree">Add tree</span></MenuItem>
 		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("upload")}><span data-canvas-command="upload">Upload files…</span></MenuItem>
 		<MenuDivider />
 		<MenuItem disabled={canvas.readOnly || canvas.topLevel.length === 0} onselect={() => canvas.openOrganize()}><span data-canvas-command="organize">Organize…</span></MenuItem>

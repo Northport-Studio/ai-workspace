@@ -19,8 +19,10 @@ import {
 	readEdges,
 	readSettings,
 	settingsMap,
+	treeNodes,
 	type CanvasLayout,
 	type Edge,
+	type TreeNode,
 	getBlock,
 	groupBlocks,
 	groupLayout,
@@ -2073,6 +2075,16 @@ export class CanvasState {
 	 * view and straight into its name. A group is only a grouping of blocks of this canvas: nothing is offered or
 	 * copied from other workspaces. One undo step.
 	 */
+	/**
+	 * Adds a tree with a first branch to fill in. Its nodes are written by agents (`yard-canvas tree`) or edited as an
+	 * outline file; here a person folds branches and opens what nodes link to.
+	 */
+	addTree(at?: Point): Block | null {
+		const tree = this.#add({ type: "tree", x: 0, y: 0, title: "Tree", nodes: [{ id: newId("blk"), title: "First branch", children: [] }] }, at, "add tree");
+		if (tree) this.select([tree.id]);
+		return tree;
+	}
+
 	addGroup(at?: Point): Block | null {
 		const group = this.#add({ type: "context", x: 0, y: 0, title: this.#groupName() }, at, "add group");
 		if (!group) return null;
@@ -2840,6 +2852,34 @@ export class CanvasState {
 	/** The block of a repository that is already on this canvas. */
 	repoBlock(repoId: string): BlockOf<"repo"> | null {
 		return this.topLevel.find((block): block is BlockOf<"repo"> => block.type === "repo" && block.repoId === repoId) ?? null;
+	}
+
+	/** Folds or unfolds a branch of a tree block, for everyone (it is part of the block). */
+	toggleTreeNode(blockId: string, nodeId: string): void {
+		const flip = (nodes: TreeNode[]): TreeNode[] => nodes.map((node) => (node.id === nodeId ? { ...node, collapsed: !node.collapsed } : node.children.length ? { ...node, children: flip(node.children) } : node));
+		this.#edit((doc) => {
+			const block = getBlock(doc, blockId);
+			if (block?.type === "tree") updateBlock(doc, blockId, { nodes: flip(block.nodes) } as Partial<Block>, this.#origin);
+		}, "fold");
+	}
+
+	/** Opens what a tree node links to: a block of this canvas (selected and shown, or its group), a file, or a sheet. */
+	openTreeNode(blockId: string, nodeId: string): void {
+		const block = this.byId.get(blockId);
+		if (block?.type !== "tree") return;
+		const link = treeNodes(block.nodes).find(({ node }) => node.id === nodeId)?.node.link;
+		if (!link) return;
+		if ("sheet" in link) return void this.host.openSheet?.(link.sheet);
+		if ("path" in link) {
+			// A file a block of this canvas shows opens as that block; any other file in Files.
+			const shown = this.topLevel.find((b) => (b.type === "note" ? (b.file ?? `canvas/${b.id}.md`) === link.path : (b.type === "image" || b.type === "file") && b.file === link.path));
+			if (shown) return this.focusBlock(shown.id);
+			return void this.host.openFile?.(link.path);
+		}
+		const target = this.byId.get(link.block);
+		if (!target) return this.host.toast("That block is no longer on this canvas.");
+		const top = ancestorsOf(this.doc, target.id).at(-1) ?? target.id;
+		this.focusBlock(top);
 	}
 
 	/** Selects a block and pans it into view. */

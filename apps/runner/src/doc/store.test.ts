@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings } from "@yard/shared/canvas";
+import { addBlock, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, updateBlock as updateBlockIn } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
@@ -547,6 +547,42 @@ describe("yard-canvas move, connect and layout", () => {
 			await c.t.stop();
 		}
 	});
+
+	test("yard-canvas tree outline.md makes a tree block whose nodes link to blocks; made again, it updates it and keeps folds", async () => {
+		const c = await canvas("ws_layouttreeblock00000000000");
+		try {
+			c.note("brief", "# Brief\n\nWhat we build.\n");
+			await c.rescan();
+			const brief = c.byFile("canvas/brief.md");
+			const outline = (extra: string) => ["# Plan", "## Design", `- The brief: [[block:${brief.id}]](brief)`, "- Notes in `canvas/brief.md`", "## Build", "- API", "  - Routes", extra].join("\n");
+			write(join(c.home, "plan.md"), outline(""));
+			const [made] = await c.tool("tree", "plan.md");
+			expect(made).toMatchObject({ ok: true, existing: false, nodes: 6 });
+			const tree = getBlock(c.entry.doc, made.blockId)!;
+			expect(tree).toMatchObject({ type: "tree", title: "Plan", source: "plan.md", by: "Agent" });
+			if (tree.type !== "tree") throw new Error("not a tree");
+			expect(tree.nodes.map((n) => n.title)).toEqual(["Design", "Build"]);
+			expect(tree.nodes[0]!.children.map((n) => n.link)).toEqual([{ block: brief.id }, { path: "canvas/brief.md" }]);
+			expect(overlapping(c.boxes())).toEqual([]);
+
+			// Someone folds "Build"; the agent edits the outline and makes the tree again: same block, fold kept.
+			updateBlockIn(c.entry.doc, tree.id, { nodes: tree.nodes.map((n) => (n.title === "Build" ? { ...n, collapsed: true } : n)) });
+			write(join(c.home, "plan.md"), outline("- Web"));
+			const [again] = await c.tool("tree", "plan.md", "--title", "Launch plan");
+			expect(again).toMatchObject({ ok: true, existing: true, blockId: tree.id, nodes: 7 });
+			const updated = getBlock(c.entry.doc, tree.id)!;
+			expect(updated).toMatchObject({ title: "Launch plan" });
+			if (updated.type !== "tree") throw new Error("not a tree");
+			expect(updated.nodes[1]).toMatchObject({ title: "Build", collapsed: true });
+			expect(readBlocks(c.entry.doc).filter((b) => b.type === "tree")).toHaveLength(1);
+
+			expect((await c.tool("tree", "missing.md"))[0]).toMatchObject({ ok: false });
+			write(join(c.home, "empty.md"), "Just prose.\n");
+			expect((await c.tool("tree", "empty.md"))[0]).toMatchObject({ ok: false });
+		} finally {
+			await c.t.stop();
+		}
+	}, 30_000);
 
 	test("the box's yard-canvas runs move, connect, layout and list against the runner", async () => {
 		const c = await canvas("ws_layouttool0000000000000000");

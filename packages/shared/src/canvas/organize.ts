@@ -86,6 +86,9 @@ export function organizeKind(type: BlockType): OrganizeKind {
 			return "repo";
 		case "context":
 			return "group";
+		// A tree is read like a note: an outline of text.
+		case "tree":
+			return "note";
 		default:
 			return "other";
 	}

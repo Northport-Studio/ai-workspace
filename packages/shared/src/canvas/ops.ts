@@ -2,7 +2,7 @@
 import * as Y from "yjs";
 import type { z } from "zod";
 import { newId } from "../ids.ts";
-import { Block, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, Edge as StoredEdge, noteFragmentName, upgradeBlock, type CanvasLayout } from "./model.ts";
+import { Block, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, Edge as StoredEdge, noteFragmentName, upgradeBlock, type CanvasLayout, type TreeNode } from "./model.ts";
 
 export const blocksMap = (doc: Y.Doc): Y.Map<Block> => doc.getMap<Block>("blocks");
 /** The connectors of a canvas, by id (see `Edge` in the model). */
@@ -343,11 +343,17 @@ export function freeSpot(blocks: Block[], x: number, y: number): { x: number; y:
 }
 
 /** Height to assume for a block that sizes itself to its content. */
-const ASSUMED_HEIGHT: Partial<Record<Block["type"], number>> = { note: 220, image: 200, code: 220, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220 };
+const ASSUMED_HEIGHT: Partial<Record<Block["type"], number>> = { note: 220, image: 200, code: 220, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220, tree: 240 };
 /** A better guess at the height of a block that sizes itself, where the caller knows one (a note's text). Undefined: use the assumed height. */
 export type MeasureBlock = (b: Block) => number | undefined;
 export function heightOf(b: Block, measure?: MeasureBlock): number {
-	return b.h ?? DEFAULT_HEIGHT[b.type] ?? measure?.(b) ?? (b.type === "code" ? codeHeightFor(b.from, b.to) : undefined) ?? ASSUMED_HEIGHT[b.type] ?? 160;
+	return b.h ?? DEFAULT_HEIGHT[b.type] ?? measure?.(b) ?? (b.type === "code" ? codeHeightFor(b.from, b.to) : b.type === "tree" ? treeHeightFor(b.nodes) : undefined) ?? ASSUMED_HEIGHT[b.type] ?? 160;
+}
+
+/** About how tall a tree block is drawn: its title row and one row per node that is not folded away, up to a scrolling limit. */
+export function treeHeightFor(nodes: readonly TreeNode[]): number {
+	const shown = (list: readonly TreeNode[]): number => list.reduce((n, node) => n + 1 + (node.collapsed ? 0 : shown(node.children)), 0);
+	return Math.min(NOTE_MAX_HEIGHT, 52 + Math.max(1, shown(nodes)) * 26);
 }
 
 /** About how tall a code block is drawn: its header and up to the eight lines of the excerpt it previews. A whole file shows all eight. */

@@ -66,6 +66,14 @@
 		onresizereset?: (handle: ResizeGrip) => void;
 		/** Floats 40px above the block (usually a `BlockActionBar`). */
 		toolbar?: Snippet;
+		/**
+		 * The canvas's zoom. Below `FAR_ZOOM` the block shows only `title`, large enough to read from afar, unless
+		 * `farContent` (a tree, which shows its top levels instead).
+		 */
+		zoom?: number;
+		/** What the block is called, for that far view. */
+		title?: string;
+		farContent?: boolean;
 		children: Snippet;
 	}
 
@@ -92,8 +100,15 @@
 		onresizestart,
 		onresizereset,
 		toolbar,
+		zoom = 1,
+		title,
+		farContent = false,
 		children,
 	}: Props = $props();
+
+	/** Zoomed out this far, a block shows its title instead of its content. */
+	const FAR_ZOOM = 0.5;
+	const far = $derived(zoom < FAR_ZOOM && !!title && !farContent);
 
 	function press(handle: ResizeGrip, event: PointerEvent) {
 		event.stopPropagation();
@@ -112,6 +127,7 @@
 	data-kind={kind}
 	data-dragging={dragging ? "" : undefined}
 	data-pinned={pinned ? "" : undefined}
+	data-far={far ? "" : undefined}
 	class={cx(
 		"absolute rounded-[12px] leading-[normal] transition-[opacity,box-shadow] duration-100",
 		dragging ? "cursor-grabbing" : "cursor-grab",
@@ -162,7 +178,14 @@
 		</span>
 	{/if}
 
-	{@render children()}
+	{#if far}
+		<!-- Seen from afar: the title alone, at a size that stays readable on screen (about 13px whatever the zoom). -->
+		<div class="flex h-full min-h-[48px] items-center overflow-hidden rounded-[12px] border border-line-soft bg-surface px-[14px] py-[10px]" data-far-title>
+			<span class="line-clamp-3 font-medium break-words text-fg-2" style="font-size:{Math.min(13 / zoom, 64)}px;line-height:1.2">{title}</span>
+		</div>
+	{:else}
+		{@render children()}
+	{/if}
 
 	{#if dropTarget}
 		<span
