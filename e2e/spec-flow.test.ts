@@ -182,10 +182,10 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await alex.locator("[data-view-tab='canvas']").click();
 			await top(alex, CTR_CANVAS).filter({ hasText: "Bulk select in the asset library" }).first().waitFor(T);
 			await top(alex, CTR_CANVAS).filter({ hasText: "Support thread #4471" }).first().waitFor(T);
-			expect(await alex.locator("[data-view='container']").innerText()).toContain(`atlas @ ctr/${slugA}`);
+			expect(await alex.locator("[data-view='container'] [data-project-lines]").getAttribute("title")).toContain(`atlas @ ctr/${slugA}`);
 			await until("the project's row says DRAFT for the other person", () => row(hannah, slugA).innerText(), (t) => t.includes("DRAFT"));
-			// The toolbar calls it a project, and nothing put its conversation on the canvas.
-			expect(await alex.locator("[data-view='container']").innerText()).toContain("PROJECT");
+			// The project is one row beside the view tabs, and nothing put its conversation on the canvas.
+			expect(await alex.locator("[data-view='container'] [data-project-bar] input[aria-label='Project title']").inputValue()).toBe(TITLE_A);
 			expect(await chatLogBlock(hannah, TITLE_A).count()).toBe(0);
 			expect((await containerOf(idA)).chatLogBlockId).toBeNull();
 		}),

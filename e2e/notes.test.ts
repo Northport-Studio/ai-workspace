@@ -188,7 +188,7 @@ describe("a note is a list of blocks", () => {
 			expect(await menu(alex).getByRole("menuitem").allInnerTexts()).toEqual([expect.stringContaining("Turn into"), "Attach image or file below…", "Duplicate", "Move up", "Move down", "Delete"]);
 			expect(await menu(alex).getByRole("menuitem", { name: "Move up" }).isDisabled()).toBe(true);
 			await menu(alex).getByRole("menuitem", { name: /^Turn into/ }).click();
-			expect(await menu(alex).getByRole("menuitemradio").allInnerTexts()).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do", "Quote", "Code"].map((label) => expect.stringContaining(label)));
+			expect(await menu(alex).getByRole("menuitemradio").allInnerTexts()).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do", "Quote", "Code", "Table"].map((label) => expect.stringContaining(label)));
 			expect(await menu(alex).getByRole("menuitemradio", { name: "Text" }).getAttribute("aria-checked")).toBe("true");
 			await menu(alex).getByRole("menuitemradio", { name: "Heading 1" }).click();
 			for (const page of both()) await until("the paragraph is a heading", () => outline(page), (o) => o[0] === "h1:Teams with big libraries");
