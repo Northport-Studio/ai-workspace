@@ -96,7 +96,8 @@ export const AgentLoginEvent = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("device"), url: z.string(), userCode: z.string() }),
 	z.object({ type: z.literal("verifying") }),
 	/** Signed in. `bundle` is the credential directory as a base64 tar.gz. */
-	z.object({ type: z.literal("authorized"), bundle: z.string() }),
+	/** `bundle` goes to the API; a private runner keeps it (`agent.login`'s `keep`) and says only its digest in `kept`. */
+	z.object({ type: z.literal("authorized"), bundle: z.string().optional(), kept: z.object({ digest: z.string() }).optional() }),
 	z.object({ type: z.literal("error"), message: z.string() }),
 ]);
 export type AgentLoginEvent = z.infer<typeof AgentLoginEvent>;

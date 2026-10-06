@@ -171,6 +171,15 @@ export function startFakeGithub(): FakeGithub {
 				return json({ id: Number(m[1]), account: { login: inst.account, type: inst.type }, suspended_at: null });
 			}
 
+			// What an installation token reaches: every repository of the installation's account.
+			if (path === "/installation/repositories") {
+				const id = (req.headers.get("authorization") ?? "").match(/ghs_(\d+)/)?.[1];
+				const inst = id ? installations.get(Number(id)) : undefined;
+				if (!inst) return json({ message: "Bad credentials" }, 401);
+				const list = [...repos.values()].filter((r) => r.fullName.startsWith(`${inst.account}/`));
+				return json({ total_count: list.length, repositories: list.map(repoJson) });
+			}
+
 			m = path.match(/^\/user\/installations\/(\d+)\/repositories$/);
 			if (m) {
 				const inst = installations.get(Number(m[1]));
@@ -226,7 +235,7 @@ export function startFakeGithub(): FakeGithub {
 					const pull = pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![3]));
 					if (!pull) return notFound();
 					if (req.method === "PATCH") {
-						if (!user) return json({ message: "Bad credentials" }, 401);
+						if (!user && !viaInstallation) return json({ message: "Bad credentials" }, 401);
 						if (typeof body?.body === "string") pull.body = body.body;
 						if (typeof body?.title === "string") pull.title = body.title;
 					}
@@ -248,11 +257,11 @@ export function startFakeGithub(): FakeGithub {
 					const head = url.searchParams.get("head")?.split(":")[1];
 					return json(pulls.filter((p) => p.repo === repo.fullName && (!head || p.head === head)).sort((a, b) => b.number - a.number).map(pullJson));
 				}
-				if (!user) return json({ message: "Bad credentials" }, 401);
+				if (!user && !viaInstallation) return json({ message: "Bad credentials" }, 401);
 				const head = String(body?.head);
 				const exists = await run(repo.dir, "rev-parse", "--verify", "-q", `refs/heads/${head}`).catch(() => "");
 				if (!exists || pulls.some((p) => p.repo === repo.fullName && p.head === head && p.state === "open")) return json({ message: "Validation Failed" }, 422);
-				const pull: FakePull = { number: ++pullSeq, repo: repo.fullName, title: String(body?.title), body: String(body?.body ?? ""), head, base: String(body?.base), state: "open", mergedAt: null, author: user.login };
+				const pull: FakePull = { number: ++pullSeq, repo: repo.fullName, title: String(body?.title), body: String(body?.body ?? ""), head, base: String(body?.base), state: "open", mergedAt: null, author: user?.login ?? "yard[bot]" };
 				pulls.push(pull);
 				return json(pullJson(pull), 201);
 			}

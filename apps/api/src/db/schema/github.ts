@@ -32,6 +32,11 @@ export const githubIdentity = pgTable("github_identity", {
 	name: text("name"),
 	/** Git author email for this person's commits. */
 	email: text("email").notNull(),
+	/**
+	 * Private content mode: the runner that keeps this person's tokens (`github.storeToken`). Set, nothing is sealed in
+	 * `secret`: git and `gh` name the person and that runner uses its own copy.
+	 */
+	keptOnRunnerId: text("kept_on_runner_id"),
 	updatedAt: updatedAt(),
 });
 

@@ -170,8 +170,8 @@ export class BoxCli {
 				for (const r of wanted) {
 					const root = { workspaceId: ws.id, scope: "worktree" as const, container: dto.slug, repo: r.slug };
 					// The person's own GitHub, else the installation's: the token is used for this one fetch on the runner.
-					const token = await this.deps.repos.readToken(ws.orgId, claims.userId, r.fullName).catch(() => null);
-					await this.deps.links.call(runnerId, "git.fetch", { root, ...(token ? { auth: { token } } : {}) }, { timeoutMs: ANSWER_WITHIN_MS });
+					const auth = await this.deps.repos.readAuth(ws.orgId, claims.userId, r.fullName, runnerId).catch(() => undefined);
+					await this.deps.links.call(runnerId, "git.fetch", { root, ...(auth ? { auth } : {}) }, { timeoutMs: ANSWER_WITHIN_MS });
 					const status = await this.deps.links.call(runnerId, "git.status", { root, base: r.base });
 					fetched.push({ repo: r.slug, base: r.base, ahead: status.aheadBase, behind: status.behindBase });
 				}

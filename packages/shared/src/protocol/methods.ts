@@ -44,8 +44,11 @@ export type FsEntry = z.infer<typeof FsEntry>;
 export const GitAuthor = z.object({ name: z.string(), email: z.string() });
 export type GitAuthor = z.infer<typeof GitAuthor>;
 
-/** Per-call git credentials. Never persisted on the runner. */
-export const GitAuth = z.object({ token: z.string(), username: z.string().optional() });
+/**
+ * Per-call git credentials. Never persisted on the runner. Private content mode: `token` is empty and `user` names the
+ * person whose GitHub token this runner keeps itself (`github.storeToken`, docs/security.md → Private mode).
+ */
+export const GitAuth = z.object({ token: z.string(), username: z.string().optional(), user: z.string().max(80).optional() });
 
 export const GitCommit = z.object({
 	sha: z.string(),
@@ -503,6 +506,29 @@ export const runnerMethods = {
 
 	"storage.pull": defineMethod(z.object({ root: RootRef, path: z.string(), url: z.string() }), z.object({ size: z.number() })),
 	"sync.now": defineMethod(z.object({ workspaceId: z.string() }), z.object({ uploaded: z.number().int(), bytes: z.number() })),
+	/**
+	 * Private content mode: a comment a browser gave this runner (`comment.stash` on its session) now has its row; the
+	 * runner files it under that id. Answers the `@` words in it, to tell those people, and no text.
+	 */
+	"comment.claim": defineMethod(
+		z.object({ workspaceId: z.string(), ref: z.string().regex(/^cstash_[0-9a-z]{10,40}$/), commentId: z.string(), threadId: z.string() }),
+		z.object({ mentions: z.array(z.string().max(320)).max(50), quoted: z.boolean() }),
+	),
+	/** Private content mode: an agent account this runner keeps was removed; its stored sign-in goes too. */
+	"agent.forget": defineMethod(z.object({ accountId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/) }), z.object({ removed: z.boolean() })),
+	/**
+	 * Private content mode: a person connected GitHub. The API passes the tokens the OAuth exchange gave it straight
+	 * here and keeps none; git and `gh` for this person then use this runner's copy (`GitAuth.user`, `BoxGithub.user`).
+	 */
+	"github.storeToken": defineMethod(
+		z.object({
+			userId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),
+			tokens: z.object({ accessToken: z.string().min(1).max(4096), refreshToken: z.string().max(4096).optional(), expiresAt: z.string().optional(), refreshExpiresAt: z.string().optional(), login: z.string().optional() }),
+		}),
+		z.object({ ok: z.boolean() }),
+	),
+	/** Private content mode: a person disconnected GitHub; this runner forgets their tokens. */
+	"github.forget": defineMethod(z.object({ userId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/) }), z.object({ removed: z.boolean() })),
 } as const;
 
 export type RunnerMethod = keyof typeof runnerMethods;
@@ -511,7 +537,13 @@ export type RunnerMethod = keyof typeof runnerMethods;
  * GitHub access for a process in a box (an agent turn, a terminal's shell): the token of the person it acts for, or
  * the installation's for reading. It lives in that process's environment and nowhere else.
  */
-export const BoxGithub = z.object({ token: z.string().min(8).max(4096) });
+export const BoxGithub = z
+	.object({
+		token: z.string().max(4096),
+		/** Private content mode: instead of `token`, the person whose token this runner keeps (`github.storeToken`). */
+		user: z.string().max(80).optional(),
+	})
+	.refine((g) => g.token.length >= 8 || (!g.token && !!g.user), "a token, or the person whose token the runner keeps");
 
 /** Streams the API opens on a runner. Params are validated; chunks are free-form per stream. */
 export const AgentTurnParams = z.object({
@@ -531,6 +563,11 @@ export const AgentTurnParams = z.object({
 	apiKey: z.string().optional(),
 	/** The agent account `credentials` belong to: tokens the CLI refreshes go back to it (`agent.credentials`), even if this stream is gone by then. */
 	accountId: z.string().optional(),
+	/**
+	 * Private content mode: the account's sign-in (or API key) is kept on this runner (`agent.login` with `keep`), so
+	 * neither `credentials` nor `apiKey` is sent; refreshed tokens stay here too and the API hears only their digest.
+	 */
+	keptAccount: z.boolean().optional(),
 	/** Who the agent's commits are attributed to. */
 	author: GitAuthor.optional(),
 	/** A box session for the `yard` command in the box (`box-cli.ts`): this turn's person, workspace and project. */
@@ -578,7 +615,13 @@ export const runnerStreams = {
 	 * dropped link for a while: `resume` attaches a new stream to the attempt `loginId` (what it said so far is
 	 * repeated), and fails with an `error` event when the runner no longer has it.
 	 */
-	"agent.login": z.object({ loginId: z.string(), provider: z.enum(["claude", "codex", "cursor", "fake"]), resume: z.boolean().optional() }),
+	"agent.login": z.object({
+		loginId: z.string(),
+		provider: z.enum(["claude", "codex", "cursor", "fake"]),
+		resume: z.boolean().optional(),
+		/** Private content mode: the runner keeps what the sign-in gives under this account and says only its digest (`authorized.kept`). */
+		keep: z.object({ accountId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/) }).optional(),
+	}),
 	"pty.open": z.object({
 		workspaceId: z.string(),
 		container: z.string().optional(),
@@ -661,6 +704,24 @@ export const apiMethods = {
 	"agent.credentials": defineMethod(
 		z.object({ accountId: z.string(), turnId: z.string().optional(), from: z.string().regex(/^[0-9a-f]{64}$/), bundle: z.string().min(1).max(8 * 1024 * 1024) }),
 		z.object({ saved: z.boolean() }),
+	),
+	/**
+	 * Private content mode: a turn's CLI refreshed the tokens of an account this runner keeps, and the runner stored
+	 * them. Only the new bundle's digest, so the API knows the account is still signed in.
+	 */
+	"agent.credentialsRefreshed": defineMethod(z.object({ accountId: z.string(), digest: z.string().regex(/^[0-9a-f]{64}$/) }), z.object({ ok: z.boolean() })),
+	/**
+	 * Private content mode: a person gave this runner an API key for one of their agent accounts over their direct
+	 * session (`agent.storeKey`). The API checks the account is theirs, binds it to this runner and marks it ready.
+	 */
+	"agent.keptKey": defineMethod(z.object({ accountId: z.string(), userId: z.string(), digest: z.string().regex(/^[0-9a-f]{64}$/) }), z.object({ ok: z.boolean() })),
+	/**
+	 * Private content mode: a GitHub user token this runner keeps is about to expire. The API refreshes it with the
+	 * App's client secret and answers with the new tokens, storing nothing.
+	 */
+	"github.refreshToken": defineMethod(
+		z.object({ userId: z.string(), refreshToken: z.string().min(1).max(4096) }),
+		z.object({ accessToken: z.string(), refreshToken: z.string().optional(), expiresAt: z.string().optional(), refreshExpiresAt: z.string().optional() }),
 	),
 } as const;
 

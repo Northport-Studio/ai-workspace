@@ -206,7 +206,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(push, async (c) => {
 		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
 		const actor = await githubUsers.actor(scope.auth.user);
-		const pushed = await links.call(runnerId, "git.push", { root, auth: { token: actor.token } }, { timeoutMs: 10 * 60_000 });
+		const pushed = await links.call(runnerId, "git.push", { root, auth: actor.gitAuth }, { timeoutMs: 10 * 60_000 });
 		// The project's chats say who pushed.
 		await deps.containers.afterWorktreePush(scope.workspace.id, root.container!, repoRow.id, scope.auth.user.name).catch(() => {});
 		return c.json(pushed, 200);
@@ -216,9 +216,9 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	 * A token to read the remote with: the caller's own GitHub connection, else the installation's. None at all is
 	 * not an error here: a public repository (and a test remote) is fetched without one.
 	 */
-	const readAuth = async (userId: string, orgId: string, fullName: string) => {
-		const token = (await githubUsers.token(userId).catch(() => null)) ?? (await repos.readToken(orgId, userId, fullName).catch(() => null));
-		return token ? { auth: { token } } : {};
+	const readAuth = async (userId: string, orgId: string, fullName: string, runnerId: string) => {
+		const auth = await repos.readAuth(orgId, userId, fullName, runnerId);
+		return auth ? { auth } : {};
 	};
 
 	/** The worktree with its base, for the actions that move it. */
@@ -226,7 +226,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const opened = await worktree(c, ws, query, need, readOnlyOk);
 		const base = await baseOf(opened.scope.workspace.id, query);
 		if (!base) throw new RequestError(404, "worktree_not_found", "This project has no such worktree.");
-		return { ...opened, base, auth: await readAuth(opened.scope.auth.user.id, opened.scope.workspace.orgId, opened.repoRow.fullName) };
+		return { ...opened, base, auth: await readAuth(opened.scope.auth.user.id, opened.scope.workspace.orgId, opened.repoRow.fullName, opened.runnerId) };
 	}
 
 	v1.openapi(fetchRoute, async (c) => {
@@ -260,7 +260,8 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(getPr, async (c) => {
 		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "view");
 		const st = await links.call(runnerId, "git.status", { root });
-		const token = await githubUsers.token(scope.auth.user.id).catch(() => null);
+		const kept = await githubUsers.keptOn(scope.auth.user.id);
+		const token = kept ? await repos.restToken(scope.workspace.orgId, { token: "", kept }, repoRow.fullName).catch(() => null) : await githubUsers.token(scope.auth.user.id).catch(() => null);
 		// Without a GitHub connection the PR cannot be looked up; the branch state is still useful.
 		// Pushed means the branch has its own counterpart on the remote, not merely some upstream.
 		const pushed = !!st.branch && st.upstream === `origin/${st.branch}`;
@@ -277,7 +278,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const st = await links.call(runnerId, "git.status", { root });
 		if (!st.branch) throw new RequestError(409, "detached_head", "This worktree is not on a branch.");
 		const body = c.req.valid("json");
-		const pr = await openPull(env, actor.token, { fullName: repoRow.fullName, branch: st.branch, base: repoRow.defaultBranch, title: body.title, body: body.body });
+		const pr = await openPull(env, await repos.restToken(scope.workspace.orgId, actor, repoRow.fullName), { fullName: repoRow.fullName, branch: st.branch, base: repoRow.defaultBranch, title: body.title, body: body.body });
 		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, pr, { name: scope.auth.user.name, onGitHub: false });
 		return c.json(pr, 200);
 	});
@@ -286,16 +287,17 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
 		const actor = await githubUsers.actor(scope.auth.user);
 		const st = await links.call(runnerId, "git.status", { root });
-		const found = st.branch ? await findPull(env, actor.token, repoRow.fullName, st.branch) : null;
+		const token = await repos.restToken(scope.workspace.orgId, actor, repoRow.fullName);
+		const found = st.branch ? await findPull(env, token, repoRow.fullName, st.branch) : null;
 		if (!found || found.state !== "open") throw new RequestError(404, "pr_not_found", "There is no open pull request for this branch.");
 		// Asked before, so a conflict is said in Yard's words with the way out, not as GitHub's refusal.
-		const mergeable = await pullMergeable(env, actor.token, repoRow.fullName, found.number);
+		const mergeable = await pullMergeable(env, token, repoRow.fullName, found.number);
 		if (mergeable !== "mergeable") {
 			await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, mergeable }).catch(() => {});
 			if (mergeable === "conflicting") throw new RequestError(409, "pr_conflicts", `${repoRow.slug} #${found.number} conflicts with ${repoRow.defaultBranch}. Nothing was merged. Resolve the conflicts and push, then merge.`);
 			throw new RequestError(409, "pr_checking", `GitHub is still checking whether ${repoRow.slug} #${found.number} can be merged. Try again in a moment.`);
 		}
-		await mergePull(env, actor.token, repoRow.fullName, found.number, c.req.valid("json").method);
+		await mergePull(env, token, repoRow.fullName, found.number, c.req.valid("json").method);
 		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, state: "merged" }, { name: scope.auth.user.name, onGitHub: false });
 		return c.json({ ...found, state: "merged" as const }, 200);
 	});

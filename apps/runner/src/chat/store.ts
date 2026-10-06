@@ -80,6 +80,15 @@ export class ChatStore {
 		this.deps.touched(account);
 	}
 
+	/** Writes a file of Yard's own in the workspace home (comments keep theirs next to the chats). */
+	writeFile(workspaceId: string, rel: string, data: string): void {
+		this.write(this.deps.account(workspaceId), rel, data);
+	}
+
+	homeOf(workspaceId: string): string {
+		return this.deps.account(workspaceId).home;
+	}
+
 	/** Keeps a message from a browser until its turn starts. Answers with its reference. */
 	stash(workspaceId: string, input: { chatId: string | null; userId: string; text: string }): string {
 		// No chat yet: a new project's request, which becomes the first message of the project's chat.

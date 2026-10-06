@@ -193,6 +193,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.repos.install();
 	deps.agents = new Agents(deps);
 	deps.agents.install();
+	deps.githubUsers.install(links);
 	deps.chats = new ChatEngine(deps);
 	deps.containers = new Containers(deps);
 	deps.containers.install();

@@ -15,6 +15,7 @@ import type { TurnMode } from "../db/schema/index.ts";
 import { findPull, mergePull, openPull, pullBody, pullMergeable, setPullBody, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { notify } from "./notify.ts";
 import { isPrivateOrg } from "./private-content.ts";
+import type { GitActor } from "./github/user-auth.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 export type ContainerRow = typeof container.$inferSelect;
@@ -708,7 +709,7 @@ export class Containers {
 		for (const { link, repo: r } of await trees()) {
 			if (link.stats!.commits === 0 || (link.stats!.pushed && link.stats!.unpushed === 0)) continue;
 			try {
-				await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token: git.token } }, { timeoutMs: 10 * 60_000 });
+				await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: git.gitAuth }, { timeoutMs: 10 * 60_000 });
 				pushed.push(r.fullName);
 			} catch (err) {
 				failed.push(`${r.fullName} could not be pushed: ${reason(err)}`);
@@ -719,7 +720,7 @@ export class Containers {
 
 		if (ws.autoOpenPr) {
 			try {
-				const opened = await this.openPulls(current, ws, runnerId, actor, git.token, {}, true);
+				const opened = await this.openPulls(current, ws, runnerId, actor, git, {}, true);
 				if (opened.length) done.push(`Opened ${opened.length === 1 ? "a pull request" : "pull requests"}: ${opened.map((p) => p.url).join(" , ")}`);
 			} catch (err) {
 				failed.push(`A pull request could not be opened: ${reason(err)}`);
@@ -953,7 +954,7 @@ export class Containers {
 		const { links, githubUsers } = this.deps;
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
-		const { token } = await githubUsers.actor(actor);
+		const { gitAuth } = await githubUsers.actor(actor);
 		const fresh = await this.refresh(row);
 		const locked = await this.readOnlyRepos(ws.id);
 		for (const { link, repo: r } of await this.repoRows(row.id)) {
@@ -961,7 +962,7 @@ export class Containers {
 			// Read-only in this workspace: its commits stay where they are.
 			if (locked.has(r.id)) continue;
 			this.notePush(row.id, r.id, actor.name);
-			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token } }, { timeoutMs: 10 * 60_000 });
+			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: gitAuth }, { timeoutMs: 10 * 60_000 });
 			// GitHub looks at the pull request again after a push: what was known about merging it is not true any more.
 			if (link.prState === "open") await this.deps.db.update(containerRepo).set({ prMergeable: "unknown" }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
 		}
@@ -973,9 +974,9 @@ export class Containers {
 	async openPrs(row: ContainerRow, actor: UserRef, input: { title?: string; body?: string; bodies?: Record<string, string> }): Promise<ContainerRow> {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
-		const { token } = await this.deps.githubUsers.actor(actor);
+		const git = await this.deps.githubUsers.actor(actor);
 		await this.refresh(row);
-		const opened = await this.openPulls(row, ws, runnerId, actor, token, input, false);
+		const opened = await this.openPulls(row, ws, runnerId, actor, git, input, false);
 		if (!opened.length) throw new RequestError(409, "nothing_to_open", "There is no pushed branch without a pull request. Push the changes first.");
 		const next = await this.byId(row.id);
 		this.announce(next!);
@@ -990,8 +991,8 @@ export class Containers {
 	 * A private workspace's descriptions are written on its runner and come from the browser (`bodies`), passed to
 	 * GitHub and kept nowhere here; one opened with no browser present says only where it comes from.
 	 */
-	private async openPulls(row: ContainerRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, token: string, input: { title?: string; body?: string; bodies?: Record<string, string> }, automatic: boolean): Promise<{ fullName: string; number: number; url: string }[]> {
-		const { links, rooms, env, db } = this.deps;
+	private async openPulls(row: ContainerRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, git: GitActor, input: { title?: string; body?: string; bodies?: Record<string, string> }, automatic: boolean): Promise<{ fullName: string; number: number; url: string }[]> {
+		const { links, rooms, env, db, repos } = this.deps;
 		const locked = await this.readOnlyRepos(ws.id);
 		const waiting = (await this.repoRows(row.id)).filter(({ link, repo: r }) => link.mode === "worktree" && link.stats?.pushed && link.prState !== "open" && link.prState !== "merged" && !locked.has(r.id));
 		if (!waiting.length) return [];
@@ -1002,7 +1003,9 @@ export class Containers {
 			if (missing.length) throw new RequestError(400, "pr_body_required", "This workspace keeps its content on its runner: open the pull requests from a browser that can reach it.");
 		}
 		const where = `${env.PUBLIC_WEB_URL.replace(/\/$/, "")}${await this.href(row)}`;
-		const header = `From the project [${row.title}](${where}) in the Yard workspace “${ws.name}”.${automatic ? ` Pushed and opened automatically when the agent finished, as ${actor.name}.` : ""}`;
+		// Opened by the Yard GitHub App when a private runner keeps the person's token: who asked for it stays visible.
+		const by = git.kept ? ` Opened by @${git.login} from Yard.` : "";
+		const header = `From the project [${row.title}](${where}) in the Yard workspace “${ws.name}”.${automatic ? ` Pushed and opened automatically when the agent finished, as ${actor.name}.` : ""}${by}`;
 		// Neither is read for a private workspace: the spec and the agent's report are on its runner.
 		const spec = privately || input.body !== undefined ? "" : await rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
 		const report = privately || input.body !== undefined ? "" : await this.agentReport(row.id);
@@ -1011,17 +1014,18 @@ export class Containers {
 		const linked = (await this.repoRows(row.id)).map(({ link, repo: r }) => ({ slug: r.slug, fullName: r.fullName, branch: link.base.replace(/^origin\//, "") || r.defaultBranch }));
 		for (const { link, repo: r } of waiting) {
 			const base = link.base.replace(/^origin\//, "") || r.defaultBranch;
-			let body = input.bodies?.[r.slug] ?? input.body;
+			const described = input.bodies?.[r.slug];
+			let body = described === undefined ? input.body : described.startsWith(header) ? described : `${header}\n\n${described}`;
 			if (body === undefined && privately) body = header;
 			if (body === undefined) {
 				const log = await links.call(runnerId, "git.log", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, limit: 50, range: `${link.base}..HEAD` });
 				body = prBody({ header, report, branch: link.branch, base, stats: link.stats!, commits: log.commits.map((c) => c.message), spec, instructions: row.instructions });
 			}
-			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body: referencesToGithub(body, linked) });
+			const pr = await openPull(env, await repos.restToken(ws.orgId, git, r.fullName), { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body: referencesToGithub(body, linked) });
 			await this.setPr(row, r, link, pr, { name: actor.name, onGitHub: false });
 			opened.push({ fullName: r.fullName, number: pr.number, url: pr.url });
 		}
-		await this.linkPulls(row, token).catch((err) => console.error(JSON.stringify({ tag: "pr_link_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
+		await this.linkPulls(row, (fullName) => repos.restToken(ws.orgId, git, fullName)).catch((err) => console.error(JSON.stringify({ tag: "pr_link_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
 		return opened;
 	}
 
@@ -1044,13 +1048,14 @@ export class Containers {
 	 * A project that changes several repositories has one pull request in each: every open one lists the others in
 	 * its description, so a reviewer finds the rest of the change. Run again whenever one is opened.
 	 */
-	private async linkPulls(row: ContainerRow, token: string): Promise<void> {
+	private async linkPulls(row: ContainerRow, tokenFor: (fullName: string) => Promise<string>): Promise<void> {
 		const { env } = this.deps;
 		const all = (await this.repoRows(row.id)).filter(({ link }) => link.mode === "worktree" && link.prNumber && link.prUrl && link.prState !== "closed");
 		if (all.length < 2) return;
 		for (const { link, repo: r } of all) {
 			if (link.prState !== "open") continue;
 			const related = all.filter((o) => o.repo.id !== r.id).map((o) => ({ fullName: o.repo.fullName, number: o.link.prNumber!, url: o.link.prUrl! }));
+			const token = await tokenFor(r.fullName);
 			const body = await pullBody(env, token, r.fullName, link.prNumber!);
 			const next = withRelatedPulls(body, related);
 			if (next !== body) await setPullBody(env, token, r.fullName, link.prNumber!, next);
@@ -1058,14 +1063,16 @@ export class Containers {
 	}
 
 	async mergePrs(row: ContainerRow, actor: UserRef, method: "merge" | "squash" | "rebase"): Promise<ContainerRow> {
-		const { db, env, githubUsers } = this.deps;
-		const { token } = await githubUsers.actor(actor);
+		const { db, env, githubUsers, repos } = this.deps;
+		const git = await githubUsers.actor(actor);
+		const ws = await this.workspaceOf(row);
+		const tokenFor = (fullName: string) => repos.restToken(ws.orgId, git, fullName);
 		if (this.deps.chats.busy(row.id)) throw new RequestError(409, "agent_running", "The agent is still working in this project. Merge when it has finished, or stop it first.");
 		// All or nothing: every open pull request is asked first, so a project is never left half merged.
 		const open = (await this.repoRows(row.id)).filter(({ link }) => link.prState === "open" && link.prNumber);
 		const states: { slug: string; number: number; base: string; mergeable: Mergeable }[] = [];
 		for (const { link, repo: r } of open) {
-			const mergeable = await pullMergeable(env, token, r.fullName, link.prNumber!);
+			const mergeable = await pullMergeable(env, await tokenFor(r.fullName), r.fullName, link.prNumber!);
 			if (mergeable !== link.prMergeable) await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "open", mergeable }, { name: actor.name, onGitHub: false });
 			states.push({ slug: r.slug, number: link.prNumber!, base: link.base.replace(/^origin\//, ""), mergeable });
 		}
@@ -1079,7 +1086,7 @@ export class Containers {
 		}
 		let merged = 0;
 		for (const { link, repo: r } of open) {
-			await mergePull(env, token, r.fullName, link.prNumber!, method);
+			await mergePull(env, await tokenFor(r.fullName), r.fullName, link.prNumber!, method);
 			await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "merged" }, { name: actor.name, onGitHub: false });
 			merged++;
 		}
@@ -1155,12 +1162,17 @@ export class Containers {
 
 	/** Looks pull requests up again on GitHub (someone may have merged or closed one there). */
 	async syncPrs(row: ContainerRow, actorId: string, options: { retryMs?: number } = {}): Promise<void> {
-		const { db, env, githubUsers } = this.deps;
-		const token = await githubUsers.token(actorId).catch(() => null);
-		if (!token) return;
+		const { db, env, githubUsers, repos } = this.deps;
+		// A person whose token a private runner keeps: the org's App installation looks the pull requests up instead.
+		const kept = await githubUsers.keptOn(actorId);
+		const own = kept ? null : await githubUsers.token(actorId).catch(() => null);
+		if (!kept && !own) return;
+		const ws = kept ? await this.workspaceOf(row) : null;
 		let mergedNow = false;
 		for (const { link, repo: r } of await this.repoRows(row.id)) {
 			if (link.mode !== "worktree" || !link.prNumber) continue;
+			const token = own ?? (await repos.restToken(ws!.orgId, { token: "", kept }, r.fullName).catch(() => null));
+			if (!token) continue;
 			const pr = await findPull(env, token, r.fullName, link.branch).catch(() => null);
 			if (!pr) continue;
 			// Whether an open one can be merged changes with every push to either branch: asked each time. Reads are not held up

@@ -5586,6 +5586,9 @@
 						"minLength": 16,
 						"maxLength": 400,
 						"pattern": "^\\S+$"
+					},
+					"onRunner": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -7376,6 +7379,13 @@
 					"body": {
 						"type": "string",
 						"maxLength": 20000
+					},
+					"bodies": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string",
+							"maxLength": 65000
+						}
 					}
 				}
 			},
@@ -9356,6 +9366,9 @@
 					},
 					"deleted": {
 						"type": "boolean"
+					},
+					"onRunner": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -9440,11 +9453,14 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 8000
+					},
+					"ref": {
+						"type": "string",
+						"pattern": "^cstash_[0-9a-z]{10,40}$"
 					}
 				},
 				"required": [
-					"anchor",
-					"body"
+					"anchor"
 				]
 			},
 			"ReplyBody": {
@@ -9454,11 +9470,12 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 8000
+					},
+					"ref": {
+						"type": "string",
+						"pattern": "^cstash_[0-9a-z]{10,40}$"
 					}
-				},
-				"required": [
-					"body"
-				]
+				}
 			},
 			"EditCommentBody": {
 				"type": "object",
@@ -9467,11 +9484,12 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 8000
+					},
+					"ref": {
+						"type": "string",
+						"pattern": "^cstash_[0-9a-z]{10,40}$"
 					}
-				},
-				"required": [
-					"body"
-				]
+				}
 			},
 			"Notification": {
 				"type": "object",

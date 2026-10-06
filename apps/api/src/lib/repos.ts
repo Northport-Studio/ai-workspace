@@ -135,6 +135,30 @@ export class Repos {
 		return null;
 	}
 
+	/**
+	 * The token for a GitHub call the API makes itself on a person's behalf (open, find, merge a pull request): their
+	 * own, or, when a private runner keeps it (`actor.kept`), the org's App installation token for the repository's
+	 * owner, which is Yard's own short-lived credential (docs/security.md → Private mode).
+	 */
+	async restToken(orgId: string, actor: { token: string; kept: string | null }, fullName: string): Promise<string> {
+		if (!actor.kept) return actor.token;
+		const installations = await this.deps.db.select().from(githubInstallation).where(eq(githubInstallation.orgId, orgId));
+		const match = coveredBy(installations, fullName);
+		const token = match && this.deps.github.configured ? await this.deps.github.installationToken(match.installationId).catch(() => null) : null;
+		if (!token) throw new RequestError(412, "github_app_missing", `Your organization keeps GitHub tokens on its runner, so Yard reaches ${fullName} through the Yard GitHub App, and it is not installed for ${fullName.split("/")[0]}.`);
+		return token;
+	}
+
+	/**
+	 * What a runner's git call reads a repository with (clone, fetch, list branches): the person whose token that
+	 * runner keeps (private content mode), else `readToken`. Undefined when there is nothing to send.
+	 */
+	async readAuth(orgId: string, userId: string | null, fullName: string, runnerId: string): Promise<{ token: string; user?: string } | undefined> {
+		if (userId && (await this.deps.githubUsers.keptOn(userId)) === runnerId) return { token: "", user: userId };
+		const token = await this.readToken(orgId, userId, fullName).catch(() => null);
+		return token ? { token } : undefined;
+	}
+
 	/** Takes a repo out of a workspace: refuses while a project uses it, removes the clone when the runner is online, forgets the mount. */
 	async unmount(ws: { id: string; runnerId: string | null }, row: RepoRow): Promise<void> {
 		const { db, links } = this.deps;
@@ -209,7 +233,11 @@ export class Repos {
 	 * they have connected GitHub, else the installation's for a repository mounted in the workspace (reading only,
 	 * as far as that installation reaches). Handed to the runner with the turn or the shell, never stored there.
 	 */
-	async boxGithub(orgId: string, userId: string, workspaceId: string): Promise<{ token: string } | undefined> {
+	async boxGithub(orgId: string, userId: string, workspaceId: string): Promise<{ token: string; user?: string } | undefined> {
+		// Private content mode: the workspace's runner keeps this person's token and puts it in the box itself.
+		const kept = await this.deps.githubUsers.keptOn(userId);
+		const [ws] = kept ? await this.deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, workspaceId)) : [];
+		if (kept && ws?.runnerId === kept) return { token: "", user: userId };
 		const own = await this.deps.githubUsers.token(userId).catch(() => null);
 		if (own) return { token: own };
 		if (!this.deps.github.configured) return undefined;
@@ -256,8 +284,8 @@ export class Repos {
 		announce();
 		try {
 			if (!ws.runnerId) throw new Error("the workspace has no runner");
-			const token = await this.readToken(ws.orgId, userId, row.fullName);
-			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: before?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
+			const auth = await this.readAuth(ws.orgId, userId, row.fullName, ws.runnerId);
+			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth, branch: before?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
 			await db.update(workspaceRepo).set({ status: "ready", error: null, errorAt: null, head: result.head, syncingAt: null, checkedAt: new Date() }).where(where);
 			if (result.defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch: result.defaultBranch }).where(eq(repo.id, row.id));
 		} catch (err) {

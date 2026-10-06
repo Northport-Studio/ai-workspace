@@ -7,6 +7,7 @@ import { agentAccount, agentAccountWorkspace, org, orgMember, runner, workspace 
 import type { AppDeps } from "../deps.ts";
 import type { ApiKeyAuth } from "./api-keys.ts";
 import type { RunnerStreamHandle } from "./link-registry.ts";
+import { inPrivateOrg, keepingRunner } from "./private-content.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 
 export type AgentAccountRow = typeof agentAccount.$inferSelect;
@@ -59,6 +60,8 @@ export interface ResolvedAgent {
 	credentials: string | undefined;
 	/** Set instead of `credentials` when the account is an API key. */
 	apiKey?: string;
+	/** Private content mode: the runner that keeps this account's sign-in or key; neither `credentials` nor `apiKey` is set. */
+	keptOn?: string | null;
 }
 
 interface LoginSession {
@@ -68,6 +71,8 @@ interface LoginSession {
 	/** The attempt's id on the runner: a new stream after a dropped link attaches to it. */
 	loginId: string;
 	runnerId: string;
+	/** A private runner: it keeps what the sign-in gives and tells the API only its digest. */
+	keep: boolean;
 	state: AgentLoginState;
 	stream: RunnerStreamHandle | null;
 	timer: ReturnType<typeof setTimeout>;
@@ -108,6 +113,25 @@ export class Agents {
 	install(): void {
 		const { links } = this.deps;
 		links.handle("agent.credentials", async (runnerId, p) => ({ saved: await this.returnCredentials(p.accountId, p.from, p.bundle, { runnerId, turnId: p.turnId }) }));
+		// Private content mode: a runner that keeps an account's sign-in says only that it refreshed it, and to what digest.
+		links.handle("agent.credentialsRefreshed", async (runnerId, p) => {
+			const [row] = await this.deps.db.select().from(agentAccount).where(eq(agentAccount.id, p.accountId));
+			if (!row || row.keptOnRunnerId !== runnerId) throw new RequestError(404, "agent_account_not_found");
+			await this.deps.db.update(agentAccount).set({ keptDigest: p.digest, status: "active" }).where(eq(agentAccount.id, row.id));
+			for (const t of this.turns.values()) if (t.accountId === row.id) t.settle();
+			return { ok: true };
+		});
+		// A key a person gave their private runner directly: the account must be theirs, waiting for one, and the runner
+		// one of their private org's.
+		links.handle("agent.keptKey", async (runnerId, p) => {
+			const [row] = await this.deps.db.select().from(agentAccount).where(and(eq(agentAccount.id, p.accountId), eq(agentAccount.userId, p.userId)));
+			if (!row || row.auth !== "api_key" || !links.isPrivate(runnerId) || !(await this.runnersOf(p.userId)).some((r) => r.id === runnerId)) return { ok: false };
+			await this.deps.secrets.delete("user", row.userId, secretName(row.id));
+			await this.deps.db.update(agentAccount).set({ status: "active", keptOnRunnerId: runnerId, keptDigest: p.digest }).where(eq(agentAccount.id, row.id));
+			await this.becomeActive(row);
+			this.deps.broker.publish(`user:${row.userId}`, "agent.login", { accountId: row.id, phase: "authorized", url: null, userCode: null, error: null });
+			return { ok: true };
+		});
 		links.onStatus((runnerId, online) => {
 			if (!online) return;
 			for (const session of this.logins.values()) if (session.runnerId === runnerId && session.reconnect) void this.reattach(session);
@@ -160,15 +184,26 @@ export class Agents {
 		return row;
 	}
 
-	async create(userId: string, provider: AgentProvider, label?: string, apiKey?: string): Promise<AgentAccountRow> {
+	/**
+	 * `onRunner`: an API key the person gives their private org's runner over its direct session (`agent.storeKey`).
+	 * The account waits (pending) until that runner says it has the key (`agent.keptKey`); the API never sees it.
+	 */
+	async create(userId: string, provider: AgentProvider, label?: string, apiKey?: string, onRunner = false): Promise<AgentAccountRow> {
 		if (provider === "fake" && (apiKey || !this.deps.env.YARD_ENABLE_FAKE_AGENT)) throw new RequestError(400, "invalid_provider", "That agent is not available.");
+		if (onRunner && apiKey) throw new RequestError(400, "invalid_request", "A key kept on the runner is given to the runner, not to Yard.");
+		if (apiKey && (await inPrivateOrg(this.deps.db, userId))) throw new RequestError(409, "key_on_runner", "Your organization keeps agent keys on its runner: give the key to the runner from a workspace page.");
 		const existing = await this.list(userId);
 		if (existing.length >= 12) throw new RequestError(409, "too_many_accounts", "Remove an agent account before adding another.");
 		const n = existing.filter((a) => a.provider === provider).length;
 		const names: Record<AgentProvider, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", fake: "Scripted agent" };
 		const [row] = await this.deps.db
 			.insert(agentAccount)
-			.values({ userId, provider, label: label || (apiKey ? `${names[provider]} API key` : n ? `${names[provider]} ${n + 1}` : names[provider]), ...(apiKey ? { auth: "api_key" as const, status: "active" as const } : {}) })
+			.values({
+				userId,
+				provider,
+				label: label || (apiKey || onRunner ? `${names[provider]} API key` : n ? `${names[provider]} ${n + 1}` : names[provider]),
+				...(apiKey ? { auth: "api_key" as const, status: "active" as const } : onRunner ? { auth: "api_key" as const } : {}),
+			})
 			.returning();
 		if (!apiKey) return row!;
 		// A key is ready at once: there is no sign-in. It becomes the one in use when the provider has none yet
@@ -192,6 +227,10 @@ export class Agents {
 	async remove(userId: string, accountId: string): Promise<void> {
 		const row = await this.owned(userId, accountId);
 		this.cancelLogin(row.id);
+		// Kept on a private runner: it deletes its copy (once it is back, if it is offline now: `agent.forget` is idempotent).
+		if (row.keptOnRunnerId && this.deps.links.isOnline(row.keptOnRunnerId)) {
+			await this.deps.links.call(row.keptOnRunnerId, "agent.forget", { accountId: row.id }).catch((err) => console.warn(JSON.stringify({ tag: "agent_forget_failed", accountId: row.id, error: String(err) })));
+		}
 		await this.deps.secrets.delete("user", userId, secretName(row.id));
 		await this.deps.db.delete(agentAccount).where(eq(agentAccount.id, row.id));
 		// Another signed-in account of the same provider takes over.
@@ -256,6 +295,12 @@ export class Agents {
 		}
 		// Only a pinned account gets here signed out.
 		if (account.status !== "active") throw new RequestError(412, "agent_not_connected", `The ${account.label} account pinned to this workspace needs signing in again (Account → Agents).`);
+		const model = modelFor(account.provider, pick(choice.model, fallback.model));
+		// Kept on a private runner: the API has nothing to hand over, only the account to name.
+		if (account.keptOnRunnerId) {
+			if (!account.isActive && !pinned.has(account.id)) await this.setActive(userId, account.id).catch(() => {});
+			return { provider: account.provider, model, effort: pick(choice.effort, fallback.effort), accountId: account.id, credentials: undefined, keptOn: account.keptOnRunnerId };
+		}
 		const stored = await secrets.read("user", userId, secretName(account.id));
 		if (stored.state === "missing") {
 			// Shown as "needs signing in" in Account → Agents, rather than as an account that looks fine and never works.
@@ -271,7 +316,7 @@ export class Agents {
 		// The one in use was not signed in: this one takes its place, so Account → Agents says what turns use.
 		if (!account.isActive && !pinned.has(account.id)) await this.setActive(userId, account.id).catch(() => {});
 		const which = credentials.startsWith(KEY_PREFIX) ? { credentials: undefined, apiKey: credentials.slice(KEY_PREFIX.length) } : { credentials };
-		return { provider: account.provider, model: modelFor(account.provider, pick(choice.model, fallback.model)), effort: pick(choice.effort, fallback.effort), accountId: account.id, ...which };
+		return { provider: account.provider, model, effort: pick(choice.effort, fallback.effort), accountId: account.id, ...which };
 	}
 
 	/** Which agent a turn uses when the sender does not say: the container's choice, else the workspace's, else the organization's. */
@@ -413,10 +458,16 @@ export class Agents {
 
 	/** The runner a sign-in runs on (`preferred`, else personal before org before official), and every online one it could run on instead. */
 	private async loginRunner(userId: string, preferred?: string): Promise<{ runner: { id: string; name: string }; runners: { id: string; name: string }[] }> {
-		const { links } = this.deps;
+		const { links, db } = this.deps;
 		const rows = await this.runnersOf(userId);
 		const online = rows.filter((r) => links.isOnline(r.id)).sort((a, b) => RUNNER_RANK[a.scope] - RUNNER_RANK[b.scope]);
 		const runners = online.map(({ id, name }) => ({ id, name }));
+		// Someone in a private org signs in on its runner, which keeps the sign-in (docs/security.md → Private mode).
+		if (!preferred && (await inPrivateOrg(db, userId))) {
+			const kept = await keepingRunner(db, (id) => links.isOnline(id), userId);
+			if (!kept) throw new RequestError(409, "runner_offline", "Your organization keeps agent sign-ins on its runner, and it is offline.");
+			preferred = kept;
+		}
 		if (preferred) {
 			if (!rows.some((r) => r.id === preferred)) throw new RequestError(404, "runner_not_found");
 			const chosen = runners.find((r) => r.id === preferred);
@@ -465,6 +516,7 @@ export class Agents {
 			provider: account.provider,
 			loginId: newId("evc"),
 			runnerId: on.id,
+			keep: this.deps.links.isPrivate(on.id),
 			state: { accountId: account.id, phase: "starting", url: null, userCode: null, error: null, runner: on, runners },
 			stream: null,
 			timer: setTimeout(() => this.end(session, { phase: "expired", error: "The sign-in took too long. Start again." }), LOGIN_TTL_MS),
@@ -483,7 +535,7 @@ export class Agents {
 
 	/** Opens the stream of a sign-in on its runner: the first one, or (`resume`) a new one after the link dropped. */
 	private async attach(session: LoginSession, resume: boolean): Promise<void> {
-		const stream = await this.deps.links.openStream(session.runnerId, "agent.login", { loginId: session.loginId, provider: session.provider, ...(resume ? { resume: true } : {}) });
+		const stream = await this.deps.links.openStream(session.runnerId, "agent.login", { loginId: session.loginId, provider: session.provider, ...(resume ? { resume: true } : {}), ...(session.keep ? { keep: { accountId: session.accountId } } : {}) });
 		if (this.logins.get(session.accountId) !== session || this.final(session)) {
 			stream.write({ type: "cancel" });
 			stream.close();
@@ -545,21 +597,35 @@ export class Agents {
 				return this.end(session, { phase: "error", error: event.message.slice(0, 300) });
 			case "authorized": {
 				const { db } = this.deps;
-				await this.saveCredentials(session.userId, session.accountId, event.bundle);
-				const [row] = await db.update(agentAccount).set({ status: "active" }).where(eq(agentAccount.id, session.accountId)).returning();
-				// A pinned account runs only in its workspaces: it never becomes the one in use.
-				if (row && !(await this.pinned(row.id))) {
-					// It becomes the one in use unless another signed-in account of this agent already is. An account in use
-					// that is signed out does not keep that place: the one just signed in is what the person expects to run.
-					const [other] = await db
-						.select({ id: agentAccount.id })
-						.from(agentAccount)
-						.where(and(eq(agentAccount.userId, row.userId), eq(agentAccount.provider, row.provider), eq(agentAccount.isActive, true), eq(agentAccount.status, "active")));
-					if (!other || other.id === row.id) await this.setActive(row.userId, row.id);
+				let row: AgentAccountRow | undefined;
+				if (event.kept) {
+					// The runner kept the sign-in: nothing sealed here, and any older copy goes.
+					await this.serial(session.accountId, () => this.deps.secrets.delete("user", session.userId, secretName(session.accountId)));
+					[row] = await db.update(agentAccount).set({ status: "active", keptOnRunnerId: session.runnerId, keptDigest: event.kept.digest }).where(eq(agentAccount.id, session.accountId)).returning();
+				} else {
+					if (!event.bundle) throw new Error("the runner sent no credentials");
+					await this.saveCredentials(session.userId, session.accountId, event.bundle);
+					[row] = await db.update(agentAccount).set({ status: "active", keptOnRunnerId: null, keptDigest: null }).where(eq(agentAccount.id, session.accountId)).returning();
 				}
+				if (row) await this.becomeActive(row);
 				return this.end(session, { phase: "authorized", url: null, userCode: null, error: null });
 			}
 		}
+	}
+
+	/**
+	 * A newly signed-in account becomes the one in use unless another signed-in account of this agent already is. An
+	 * account in use that is signed out does not keep that place: the one just signed in is what the person expects to
+	 * run. A pinned account runs only in its workspaces: it never becomes the one in use.
+	 */
+	private async becomeActive(row: AgentAccountRow): Promise<void> {
+		const { db } = this.deps;
+		if (await this.pinned(row.id)) return;
+		const [other] = await db
+			.select({ id: agentAccount.id })
+			.from(agentAccount)
+			.where(and(eq(agentAccount.userId, row.userId), eq(agentAccount.provider, row.provider), eq(agentAccount.isActive, true), eq(agentAccount.status, "active")));
+		if (!other || other.id === row.id) await this.setActive(row.userId, row.id);
 	}
 
 	async submitCode(userId: string, accountId: string, code: string): Promise<AgentLoginState> {

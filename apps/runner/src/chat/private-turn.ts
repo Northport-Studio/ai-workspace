@@ -31,7 +31,8 @@ const ReadParams = z.object({ workspaceId: z.string(), chatId: z.string(), ids: 
 const PrBodyParams = z.object({
 	workspaceId: z.string(),
 	container: z.string(),
-	header: z.string().max(2_000),
+	/** Where the pull request comes from; the API adds it when the browser leaves it out. */
+	header: z.string().max(2_000).default(""),
 	repos: z.array(z.object({ slug: z.string(), branch: z.string(), base: z.string(), stats: z.object({ commits: z.number(), additions: z.number(), deletions: z.number() }) })).max(50),
 });
 /** `chatId` null: a new project's request, before the project (and its chat) exists. */

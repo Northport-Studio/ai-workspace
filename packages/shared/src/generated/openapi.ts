@@ -31408,6 +31408,7 @@ export interface components {
             provider: "claude" | "codex" | "cursor" | "fake";
             label?: string;
             apiKey?: string;
+            onRunner?: boolean;
         };
         AgentLoginState: {
             accountId: string;
@@ -31803,6 +31804,9 @@ export interface components {
         ContainerPrsBody: {
             title?: string;
             body?: string;
+            bodies?: {
+                [key: string]: string;
+            };
         };
         ContainerMergeBody: {
             method?: components["schemas"]["MergeMethod"];
@@ -32290,6 +32294,7 @@ export interface components {
             createdAt: string;
             editedAt: string | null;
             deleted: boolean;
+            onRunner?: boolean;
         };
         StartThreadBody: {
             container?: string;
@@ -32307,13 +32312,16 @@ export interface components {
                 to?: string;
                 quote: string;
             };
-            body: string;
+            body?: string;
+            ref?: string;
         };
         ReplyBody: {
-            body: string;
+            body?: string;
+            ref?: string;
         };
         EditCommentBody: {
-            body: string;
+            body?: string;
+            ref?: string;
         };
         Notification: {
             id: string;

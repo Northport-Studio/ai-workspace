@@ -14,6 +14,8 @@ import { CgroupReader, combine, LoadMonitor } from "./load.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
 import { TurnRunner } from "./agent/turn.ts";
+import { z } from "zod";
+import { secretDigest, SecretStore } from "./secrets/store.ts";
 import { attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, restoreWorktrees, scanWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
@@ -36,6 +38,7 @@ import { DirectSessions } from "./direct/session.ts";
 import { SessionDocRooms } from "./doc/session-rooms.ts";
 import { PrivateChats } from "./chat/private-turn.ts";
 import { ChatStore } from "./chat/store.ts";
+import { CommentStore } from "./chat/comments.ts";
 import { docIds } from "@yard/shared/canvas";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
@@ -88,6 +91,11 @@ const WHILE_FROZEN = new Set([
 const TURN_DETACHED_GRACE_MS = 5 * 60_000;
 /** Events a detached turn keeps for the next stream; past it, streamed text goes first (each finished block repeats it). */
 const TURN_MISSED_MAX = 2_000;
+/** A kept GitHub token is refreshed when it has less than this left. */
+const GITHUB_REFRESH_MARGIN_MS = 5 * 60_000;
+/** How a kept API key is told apart from a kept sign-in (the API stores them the same way). */
+const KEPT_KEY_PREFIX = "key:";
+const StoreKeyParams = z.object({ workspaceId: z.string(), accountId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/), apiKey: z.string().trim().min(8).max(1_000) });
 
 /** An agent turn on this runner, and the stream of the API following it (none while the link is down). */
 interface LiveTurn {
@@ -136,6 +144,12 @@ export class Runner {
 	readonly logins: LoginManager;
 	/** Refreshed agent credentials on their way back to the API (they wait here while the link is down). */
 	readonly credentialReturns = new CredentialReturns(() => this.api);
+	/** Agent sign-ins and GitHub tokens this runner keeps itself (private content mode, `secrets/store.ts`). */
+	readonly secrets: SecretStore;
+	/** Comments of private workspaces, kept in their homes (`chat/comments.ts`). */
+	readonly comments: CommentStore;
+	/** Refreshes of kept GitHub tokens in flight, one per person (a refresh token is single-use). */
+	private readonly githubRefreshes = new Map<string, Promise<string>>();
 	link: Link | null = null;
 	/** The direct endpoint, when this runner has its own address. */
 	direct: ReturnType<typeof startDirectServer> | null = null;
@@ -178,6 +192,7 @@ export class Runner {
 		this.recovery = stateFile(dirs.state, "recovery", { held: {} as Record<string, string> });
 		this.git = new Git(this.driver);
 		this.gitOps = new GitOps(this.git);
+		this.secrets = new SecretStore(config.dataDir);
 		this.sync = new SyncEngine({
 			stateDir: dirs.state,
 			held: (workspaceId) => !!this.recovery.get().held[workspaceId],
@@ -276,7 +291,7 @@ export class Runner {
 			chown: (path) => this.chownAsRoot(path),
 			concurrency: config.agentConcurrency,
 			enableFake: config.enableFakeAgent,
-			returnCredentials: (accountId, from, bundle, turnId) => this.credentialReturns.deliver(accountId, from, bundle, turnId),
+			returnCredentials: (accountId, from, bundle, turnId) => (this.secrets.has("agents", accountId) ? this.keepRefreshed(accountId, from, bundle) : this.credentialReturns.deliver(accountId, from, bundle, turnId)),
 			boxCli: this.boxCli,
 			load: this.load,
 			settleMs: config.agentSettleMs,
@@ -296,6 +311,10 @@ export class Runner {
 			chown: (path) => this.chownAsRoot(path),
 			enableFake: config.enableFakeAgent,
 			timeScale: options.loginTimeScale,
+			keep: (accountId, bundle) => {
+				this.secrets.put("agents", accountId, bundle);
+				return secretDigest(bundle);
+			},
 		});
 		this.boxes.onStatus = (spec, running, info) =>
 			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running, ...info });
@@ -311,7 +330,22 @@ export class Runner {
 				return (await this.gitOps.log(spec, dir, 50, range)).map((c) => c.message);
 			},
 		);
+		this.comments = new CommentStore(this.privateChats.store, this.sessions);
 		this.docRooms = new SessionDocRooms(this.docs, this.sessions, async (userId, docId) => (await this.api.call("direct.docAccess", { userId, docId })).access);
+		// An API key for one of the person's agent accounts, from their browser to here: the API never sees it, only
+		// its digest, and binds the account to this runner once it has checked the account is theirs.
+		this.sessions.method("agent.storeKey", "view", async (session, params) => {
+			const p = StoreKeyParams.parse(params);
+			const value = KEPT_KEY_PREFIX + p.apiKey;
+			redact(p.apiKey);
+			this.secrets.put("agents", p.accountId, value);
+			const { ok } = await this.api.call("agent.keptKey", { accountId: p.accountId, userId: session.person.id, digest: secretDigest(value) }).catch(() => ({ ok: false }));
+			if (!ok) {
+				this.secrets.delete("agents", p.accountId);
+				throw new RpcError("agent_account_not_found", "That agent account was not found.");
+			}
+			return { ok: true };
+		});
 		this.registerHandlers();
 
 		// A workspace still mapped here whose files are gone is said out loud once, instead of as a stream of refused writes.
@@ -476,9 +510,69 @@ export class Runner {
 		return { account, root: resolveRoot(account, ref) };
 	}
 
+	/**
+	 * A person's GitHub token from this runner's own store, refreshed through the API (which holds the App's client
+	 * secret and keeps nothing) when it is about to expire. Null when this runner keeps none for them.
+	 */
+	async githubToken(userId: string): Promise<string | null> {
+		const tokens = this.secrets.githubTokens(userId);
+		if (!tokens) return null;
+		const expiring = tokens.expiresAt && new Date(tokens.expiresAt).getTime() - Date.now() < GITHUB_REFRESH_MARGIN_MS;
+		if (!expiring || !tokens.refreshToken) return tokens.accessToken;
+		let refreshing = this.githubRefreshes.get(userId);
+		if (!refreshing) {
+			refreshing = (async () => {
+				const fresh = await this.api.call("github.refreshToken", { userId, refreshToken: tokens.refreshToken! });
+				this.secrets.putGithubTokens(userId, { ...fresh, login: tokens.login });
+				return fresh.accessToken;
+			})().finally(() => this.githubRefreshes.delete(userId));
+			this.githubRefreshes.set(userId, refreshing);
+		}
+		try {
+			return await refreshing;
+		} catch (err) {
+			log.warn("github_refresh_failed", { userId, error: String(err) });
+			return tokens.accessToken;
+		}
+	}
+
+	/**
+	 * Tokens a turn's CLI refreshed for an account this runner keeps: stored here when they follow what is stored, and
+	 * the API is told the new digest only (`agent.credentialsRefreshed`).
+	 */
+	private async keepRefreshed(accountId: string, from: string, bundle: string): Promise<"saved" | "stale"> {
+		const stored = this.secrets.get("agents", accountId);
+		if (stored !== bundle) {
+			if (stored === null || secretDigest(stored) !== from) return "stale";
+			this.secrets.put("agents", accountId, bundle);
+		}
+		const digest = secretDigest(bundle);
+		void this.api.call("agent.credentialsRefreshed", { accountId, digest }).catch((err) => log.warn("credentials_digest_unsent", { accountId, error: String(err) }));
+		return "saved";
+	}
+
 	private registerHandlers(): void {
 		const r = this.registry;
 		r.guard = (name, params) => this.refuseFrozen(name, params);
+		// `user` instead of a token: the person's GitHub token this runner keeps (private content mode).
+		r.prepare = async (_name, params) => {
+			const p = params as { auth?: { token: string; user?: string }; github?: { token: string; user?: string } };
+			if (p.auth?.user && !p.auth.token) p.auth.token = (await this.githubToken(p.auth.user)) ?? "";
+			if (p.github?.user && !p.github.token) {
+				const token = await this.githubToken(p.github.user);
+				if (token) p.github.token = token;
+				else delete p.github;
+			}
+		};
+
+		// Secrets a private runner keeps. What comes in is stored here; nothing goes back but whether it was.
+		r.method("comment.claim", (p) => this.comments.claim(p.workspaceId, p.ref, p.commentId, p.threadId));
+		r.method("agent.forget", (p) => ({ removed: this.secrets.delete("agents", p.accountId) }));
+		r.method("github.storeToken", (p) => {
+			this.secrets.putGithubTokens(p.userId, p.tokens);
+			return { ok: true };
+		});
+		r.method("github.forget", (p) => ({ removed: this.secrets.delete("github", p.userId) }));
 
 		r.method("runner.info", () => this.capabilities());
 		// Saved before answering: the API revokes the old token as soon as this returns.
@@ -1196,6 +1290,15 @@ export class Runner {
 					throw err instanceof RpcError ? err : new RpcError("prompt_failed", "The prompt could not be built from this runner's files.");
 				}
 			}
+			// An account whose sign-in this runner keeps: its credentials (or key) come from here, not from the API.
+			if (p.keptAccount) {
+				const stored = p.accountId ? this.secrets.get("agents", p.accountId) : null;
+				if (!stored) {
+					uncount();
+					throw new RpcError("agent_not_kept", "This runner has no sign-in for that agent account. Sign in again on this runner.");
+				}
+				params = stored.startsWith(KEPT_KEY_PREFIX) ? { ...params, credentials: undefined, apiKey: stored.slice(KEPT_KEY_PREFIX.length) } : { ...params, credentials: stored, apiKey: undefined };
+			}
 			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {}, stopTask: () => {} };
 			this.liveTurns.set(p.turnId, turn);
 			const deliver = (event: AgentEvent) => {
@@ -1244,7 +1347,7 @@ export class Runner {
 			} else {
 				const sandbox = await this.boxes.ensure(this.boxes.spec(await this.accounts.ensureWorkspace({ workspaceId: "ws_agentlogin", orgId: "org_agentlogin" }), null));
 				this.runOwners.set(sandbox.runDir, this.account("ws_agentlogin"));
-				await this.logins.start(p.loginId, p.provider, sink);
+				await this.logins.start(p.loginId, p.provider, sink, p.keep);
 			}
 			stream.onData((chunk) => {
 				const c = chunk as { type?: string; code?: unknown };

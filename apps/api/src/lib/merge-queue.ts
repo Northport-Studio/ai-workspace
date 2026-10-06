@@ -502,9 +502,12 @@ export class MergeQueue {
 		}
 
 		// 3. Check: can GitHub merge every one of them?
-		const { token, author } = await githubUsers.actor(actor);
+		const git = await githubUsers.actor(actor);
+		const { author } = git;
+		// The person's own token, or the App's where a private runner keeps theirs (`Repos.restToken`).
+		const tokenFor = (fullName: string) => this.deps.repos.restToken(ws.orgId, git, fullName);
 		const states = [];
-		for (const r of open) states.push({ ...r, mergeable: await pullMergeable(env, token, r.repo.fullName, r.link.prNumber!, 0) });
+		for (const r of open) states.push({ ...r, mergeable: await pullMergeable(env, await tokenFor(r.repo.fullName), r.repo.fullName, r.link.prNumber!, 0) });
 		const conflicting = states.filter((s) => s.mergeable === "conflicting");
 
 		// 4. Conflicts: the base is merged in on the runner; what git cannot merge goes to the agent.
@@ -515,7 +518,7 @@ export class MergeQueue {
 			let merged = false;
 			for (const s of conflicting) {
 				const root = { workspaceId: ws.id, scope: "worktree" as const, container: row.slug, repo: s.repo.slug };
-				const result = await links.call(ws.runnerId, "git.updateFromBase", { root, base: s.link.base, author, auth: { token } }, { timeoutMs: 15 * 60_000 });
+				const result = await links.call(ws.runnerId, "git.updateFromBase", { root, base: s.link.base, author, auth: git.gitAuth }, { timeoutMs: 15 * 60_000 });
 				if (result.result === "conflict") stuck.push({ slug: s.repo.slug, branch: s.link.branch, base: s.link.base, files: result.files });
 				else merged ||= result.result === "merged";
 			}
@@ -539,6 +542,7 @@ export class MergeQueue {
 			const failing: string[] = [];
 			let pending = false;
 			for (const s of open) {
+				const token = await tokenFor(s.repo.fullName);
 				const sha = await pullHeadSha(env, token, s.repo.fullName, s.link.prNumber!);
 				const checks = await pullChecks(env, token, s.repo.fullName, sha);
 				if (checks.state === "failed") failing.push(`${s.repo.slug}: ${checks.failing.join(", ")}`);

@@ -740,7 +740,12 @@ export class ChatEngine {
 						history: history.map((h) => ({ chatId: h.chatId, id: h.id, role: h.role, who: h.who, git: h.git, ...(h.role === "system" ? { text: h.text } : {}) })),
 					}
 				: undefined;
-			const params: AgentTurnParams = { ...(privately ? { private: privately } : {}), github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined };
+			// An account a private runner keeps runs there only, with what that runner holds; and a private runner is never
+			// handed credentials the API holds (docs/security.md → Private mode).
+			const kept = turn.agent.keptOn ?? null;
+			if (kept && kept !== ws.runnerId) throw new RequestError(412, "agent_not_connected", "That agent account is signed in on another runner. Sign in again on this runner (Account → Agents).");
+			if (!kept && links.isPrivate(ws.runnerId) && (turn.agent.credentials || turn.agent.apiKey)) throw new RequestError(412, "agent_not_connected", "This workspace keeps agent sign-ins on its runner. Sign in again on this runner (Account → Agents).");
+			const params: AgentTurnParams = { ...(privately ? { private: privately } : {}), ...(kept ? { keptAccount: true } : {}), github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials || kept ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined };
 			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
 			const stream = await links.openStream(ws.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
 			turn.stream = stream;

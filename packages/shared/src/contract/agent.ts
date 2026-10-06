@@ -41,6 +41,11 @@ export const CreateAgentAccountBody = z
 		label: z.string().trim().max(60).optional(),
 		/** An API key instead of a sign-in. Stored sealed; never returned. */
 		apiKey: z.string().trim().min(16).max(400).regex(/^\S+$/, "A key has no spaces").optional(),
+		/**
+		 * Private content mode: an API key the browser gives the org's runner itself (`agent.storeKey` on the direct
+		 * session) instead of `apiKey`. The account waits until that runner says it has the key.
+		 */
+		onRunner: z.boolean().optional(),
 	})
 	.meta({ id: "CreateAgentAccountBody" });
 

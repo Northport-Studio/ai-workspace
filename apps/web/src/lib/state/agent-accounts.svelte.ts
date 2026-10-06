@@ -1,3 +1,4 @@
+import { anyDirectSession } from "#lib/realtime/direct-session.svelte.ts";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import type { components } from "@yard/shared/client";
@@ -210,8 +211,20 @@ export class AgentAccountsState {
 		let account: AgentAccount;
 		try {
 			// The new key first: a key the API refuses must not cost the one that works.
-			account = await unwrap(api.POST("/v1/agent-accounts", { body: { provider, apiKey: key, ...(replace ? { label: replace.label } : {}) } }));
-			this.accounts = [...this.accounts, account];
+			// A private org's runner keeps the key itself: the API makes the account, the key goes to the runner only.
+			const runner = anyDirectSession();
+			if (runner) {
+				account = await unwrap(api.POST("/v1/agent-accounts", { body: { provider, onRunner: true, ...(replace ? { label: replace.label } : {}) } }));
+				try {
+					await runner.call("agent.storeKey", { workspaceId: runner.workspaceId, accountId: account.id, apiKey: key });
+				} catch (err) {
+					await unwrap(api.DELETE("/v1/agent-accounts/{id}", { params: { path: { id: account.id } } })).catch(() => {});
+					throw err;
+				}
+				await this.#reloadAccounts();
+				account = this.accounts.find((a) => a.id === account.id) ?? account;
+			} else account = await unwrap(api.POST("/v1/agent-accounts", { body: { provider, apiKey: key, ...(replace ? { label: replace.label } : {}) } }));
+			if (!this.accounts.some((a) => a.id === account.id)) this.accounts = [...this.accounts, account];
 		} catch (err) {
 			this.keyError = errorText(err);
 			return null;

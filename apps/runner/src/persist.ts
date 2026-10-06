@@ -28,6 +28,8 @@ const PersistedConfig = z.object({
 	direct: z.object({ listen: z.string(), cert: z.string().optional(), key: z.string().optional() }).optional(),
 	/** Private content mode (`yard runner private on`): content RPCs are refused on the link, served only directly. */
 	private: z.boolean().optional(),
+	/** The key a private runner seals its stored secrets with (`secrets/store.ts`), base64. Never printed. */
+	secretKey: z.string().optional(),
 });
 export type PersistedConfig = z.infer<typeof PersistedConfig>;
 

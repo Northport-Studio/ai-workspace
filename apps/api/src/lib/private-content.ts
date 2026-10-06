@@ -2,7 +2,7 @@ import { RequestError } from "@yard/shared";
 import type { PrivateContentCheck } from "@yard/shared/contract";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { githubInstallation, org, runner, storageBucket, workspace } from "../db/schema/index.ts";
+import { githubInstallation, org, orgMember, runner, storageBucket, workspace } from "../db/schema/index.ts";
 import type { Storage } from "./storage.ts";
 
 type RunnerRow = typeof runner.$inferSelect;
@@ -76,4 +76,26 @@ export async function assertPlacement(db: Db, orgId: string, runnerRow: Pick<Run
 	if (!(await isPrivateOrg(db, orgId))) return;
 	const reason = runnerRow.scope === "org" ? runnerRefusal(runnerRow) : "no_private_runner";
 	if (reason) throw new RequestError(409, "runner_not_private", "This organization keeps content private: new workspaces go only on its own private runners.");
+}
+
+/**
+ * Where a person's secrets are kept when they belong to a private org (Phase 4, docs/security.md → Private mode): that
+ * org's private runner that is online (the first, when there are several). Null when they belong to none, or none of
+ * those runners is online.
+ */
+export async function keepingRunner(db: Db, isOnline: (runnerId: string) => boolean, userId: string): Promise<string | null> {
+	const rows = await db
+		.select({ id: runner.id })
+		.from(orgMember)
+		.innerJoin(org, and(eq(org.id, orgMember.orgId), eq(org.privateContent, true)))
+		.innerJoin(runner, and(eq(runner.orgId, org.id), eq(runner.scope, "org"), eq(runner.privateContent, true)))
+		.where(eq(orgMember.userId, userId))
+		.orderBy(runner.createdAt);
+	return rows.find((r) => isOnline(r.id))?.id ?? null;
+}
+
+/** Whether this person belongs to an org that keeps content private (their secrets then belong on its runner). */
+export async function inPrivateOrg(db: Db, userId: string): Promise<boolean> {
+	const [row] = await db.select({ id: org.id }).from(orgMember).innerJoin(org, and(eq(org.id, orgMember.orgId), eq(org.privateContent, true))).where(eq(orgMember.userId, userId)).limit(1);
+	return !!row;
 }

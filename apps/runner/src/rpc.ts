@@ -57,6 +57,8 @@ export class RpcRegistry {
 	privateMode = false;
 	/** Runs before every method and stream with its validated params; throws to refuse the call. */
 	guard: ((name: string, params: unknown) => void) | null = null;
+	/** Runs after `guard` and may fill in the params (a private runner's own GitHub tokens, `GitAuth.user`). */
+	prepare: ((name: string, params: unknown) => Promise<void>) | null = null;
 
 	method<M extends RunnerMethod>(name: M, handler: MethodHandler<M>): void {
 		this.methods.set(name, handler);
@@ -87,6 +89,7 @@ export class RpcRegistry {
 		const params = def.params.safeParse(rawParams);
 		if (!params.success) throw new RpcError("invalid_params", params.error.issues[0]?.message ?? "invalid params");
 		this.guard?.(name, params.data);
+		await this.prepare?.(name, params.data);
 		return handler(params.data);
 	}
 
@@ -102,6 +105,7 @@ export class RpcRegistry {
 		if (!params.success) throw new RpcError("invalid_params", params.error.issues[0]?.message ?? "invalid params");
 		this.refusePrivate(name, origin, params.data);
 		this.guard?.(name, params.data);
+		await this.prepare?.(name, params.data);
 		await handler(params.data, stream);
 	}
 }

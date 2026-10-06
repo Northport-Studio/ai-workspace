@@ -313,7 +313,8 @@ export class DirectSessions {
 			case "pty.open": {
 				const user = person.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
 				const { boxSession: _b, github: _g, ...rest } = params;
-				return { ...rest, ...(/^[a-z0-9]/.test(user) ? { user } : {}) };
+				// `git` and `gh` in the shell act as this person with the GitHub token this runner keeps for them, if any.
+				return { ...rest, github: { token: "", user: person.id }, ...(/^[a-z0-9]/.test(user) ? { user } : {}) };
 			}
 			default:
 				return params;

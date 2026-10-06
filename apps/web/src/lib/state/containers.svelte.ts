@@ -386,7 +386,20 @@ export class ContainersState {
 	}
 
 	openPrs(id: string, input: { title?: string; body?: string } = {}): Promise<boolean> {
-		return this.#act("prs", id, () => unwrap(api.POST("/v1/containers/{id}/prs", { params: { path: { id } }, body: input })));
+		return this.#act("prs", id, async () => {
+			// A private workspace's descriptions are written by its runner and handed to the API once, to open the pull
+			// requests with; the API keeps none of it.
+			const client = directSession(this.workspaceId);
+			const container = this.byId(id);
+			if (client && container && input.body === undefined) {
+				const repos = container.repos
+					.filter((r) => r.mode === "worktree" && r.pushed && r.pr?.state !== "open" && r.pr?.state !== "merged")
+					.map((r) => ({ slug: r.slug, branch: r.branch, base: r.base, stats: { commits: r.commits, additions: r.additions, deletions: r.deletions } }));
+				const { bodies } = await client.call<{ bodies: Record<string, string> }>("git.prBody", { workspaceId: this.workspaceId, container: container.slug, repos });
+				return unwrap(api.POST("/v1/containers/{id}/prs", { params: { path: { id } }, body: { ...input, bodies } }));
+			}
+			return unwrap(api.POST("/v1/containers/{id}/prs", { params: { path: { id } }, body: input }));
+		});
 	}
 
 	merge(id: string, method: "merge" | "squash" | "rebase" = "squash"): Promise<boolean> {

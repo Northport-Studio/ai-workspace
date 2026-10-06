@@ -17,6 +17,8 @@ export interface LoginDeps {
 	timeScale?: number;
 	/** How long an attempt waits for the API to come back after its stream went away. */
 	detachedGraceMs?: number;
+	/** Private content mode: stores what a sign-in gave under its account on this runner, and answers its digest. */
+	keep?(accountId: string, bundle: string): string;
 }
 
 /** Where an attempt's events go: the stream the API has open on it. */
@@ -79,7 +81,8 @@ export class LoginManager {
 		sink?.end();
 	}
 
-	async start(loginId: string, provider: AgentProvider, sink: LoginSink): Promise<void> {
+	/** `keep`: the sign-in's credentials stay on this runner under that account; the API hears only their digest. */
+	async start(loginId: string, provider: AgentProvider, sink: LoginSink, keep?: { accountId: string }): Promise<void> {
 		if (provider === "fake" && !this.deps.enableFake) {
 			sink.emit({ type: "error", message: "The fake agent is not enabled on this runner." });
 			return sink.end();
@@ -109,7 +112,9 @@ export class LoginManager {
 						if (!result.ok) return this.send(attempt, { type: "error", message: result.message });
 						const collected = await creds.collect();
 						if (!collected) return this.send(attempt, { type: "error", message: "Signed in, but the credentials could not be read back." });
-						this.send(attempt, { type: "authorized", bundle: collected.bundle });
+						if (keep && !this.deps.keep) return this.send(attempt, { type: "error", message: "This runner cannot keep sign-ins." });
+						if (keep) this.send(attempt, { type: "authorized", kept: { digest: this.deps.keep!(keep.accountId, collected.bundle) } });
+						else this.send(attempt, { type: "authorized", bundle: collected.bundle });
 					} catch (err) {
 						log.error("login_finish_failed", { loginId, error: String(err) });
 						this.send(attempt, { type: "error", message: "The sign-in could not be completed." });

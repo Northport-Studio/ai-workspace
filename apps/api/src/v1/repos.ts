@@ -73,7 +73,19 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const identity = await githubUsers.identity(scope.auth.user.id);
 		const found = new Map<string, GithubListedRepo>();
 		const installations = (await db.select().from(githubInstallation).where(eq(githubInstallation.orgId, scope.org.id))).filter((i) => !i.suspendedAt);
-		if (identity.kind === "pat") {
+		if (actor.kept) {
+			// Private content mode: the person's token is on the runner. The org's App installations list what Yard can reach.
+			for (const installation of installations) {
+				const token = deps.github.configured ? await deps.github.installationToken(installation.installationId).catch(() => null) : null;
+				if (!token) continue;
+				for (let page = 1; page <= 3; page++) {
+					const res = await githubRest<{ repositories: GithubListedRepo[] }>(env, "/installation/repositories", { token, query: { per_page: 100, page } }).catch(() => null);
+					if (!res) break;
+					for (const r of res.repositories) found.set(r.full_name, r);
+					if (res.repositories.length < 100) break;
+				}
+			}
+		} else if (identity.kind === "pat") {
 			for (const r of await githubRest<GithubListedRepo[]>(env, "/user/repos", { token: actor.token, query: { per_page: 100, sort: "pushed" } })) found.set(r.full_name, r);
 		} else {
 			// Only repos inside the org's installations *and* visible to this person.
@@ -110,7 +122,8 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const { fullName } = c.req.valid("json");
 		// Looked up with the caller's own token: they can only connect what they can already see.
 		const actor = await githubUsers.actor(scope.auth.user);
-		const info = await githubRest<GithubRepoInfo>(env, `/repos/${fullName}`, { token: actor.token }).catch(() => {
+		const token = await repos.restToken(scope.org.id, actor, fullName);
+		const info = await githubRest<GithubRepoInfo>(env, `/repos/${fullName}`, { token }).catch(() => {
 			throw new RequestError(404, "repo_not_found", "GitHub has no such repository, or your account cannot see it.");
 		});
 		return c.json(toRepo(await repos.connect(scope.org.id, scope.auth.user.id, info)), 200);
@@ -124,7 +137,8 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const owner = body.owner ?? installations[0]?.accountLogin ?? actor.login;
 		const target = installations.find((i) => i.accountLogin.toLowerCase() === owner.toLowerCase());
 		const path = target?.accountType === "Organization" ? `/orgs/${target.accountLogin}/repos` : "/user/repos";
-		const info = await githubRest<GithubRepoInfo>(env, path, { method: "POST", token: actor.token, body: { name: body.name, private: body.private, auto_init: true } });
+		const token = await repos.restToken(scope.org.id, actor, `${owner}/${body.name}`);
+		const info = await githubRest<GithubRepoInfo>(env, path, { method: "POST", token, body: { name: body.name, private: body.private, auto_init: true } });
 		return c.json(toRepo(await repos.connect(scope.org.id, scope.auth.user.id, info)), 200);
 	});
 
@@ -187,8 +201,8 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const runnerId = requireLive(scope, (rid) => links.isOnline(rid));
 		const current = await mountedRow(scope.workspace.id, id);
 		if (!current) throw new RequestError(404, "repo_not_found");
-		const token = await repos.readToken(scope.org.id, scope.auth.user.id, current.repo.fullName);
-		const found = await links.call(runnerId, "repo.branches", { workspaceId: scope.workspace.id, slug: current.repo.slug, auth: token ? { token } : undefined }, { timeoutMs: 6 * 60_000 });
+		const auth = await repos.readAuth(scope.org.id, scope.auth.user.id, current.repo.fullName, runnerId);
+		const found = await links.call(runnerId, "repo.branches", { workspaceId: scope.workspace.id, slug: current.repo.slug, auth }, { timeoutMs: 6 * 60_000 });
 		return c.json({ branches: found.branches, current: current.branch ?? current.repo.defaultBranch }, 200);
 	});
 
@@ -199,9 +213,9 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const current = await mountedRow(scope.workspace.id, id);
 		if (!current) throw new RequestError(404, "repo_not_found");
 		const { branch } = c.req.valid("json");
-		const token = await repos.readToken(scope.org.id, scope.auth.user.id, current.repo.fullName);
+		const auth = await repos.readAuth(scope.org.id, scope.auth.user.id, current.repo.fullName, runnerId);
 		// The runner refuses a name that is not a branch of the remote, so nothing is stored for one that does not exist.
-		const result = await links.call(runnerId, "repo.checkout", { workspaceId: scope.workspace.id, slug: current.repo.slug, branch, auth: token ? { token } : undefined }, { timeoutMs: 15 * 60_000 });
+		const result = await links.call(runnerId, "repo.checkout", { workspaceId: scope.workspace.id, slug: current.repo.slug, branch, auth }, { timeoutMs: 15 * 60_000 });
 		await db.update(workspaceRepo).set({ branch: branch === current.repo.defaultBranch ? null : branch, head: result.head, status: "ready", error: null, errorAt: null, checkedAt: new Date() }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
 		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
 		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId), 200);

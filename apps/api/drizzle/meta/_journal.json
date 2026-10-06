@@ -260,6 +260,13 @@
       "when": 1791258784669,
       "tag": "0036_past_slyde",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1791280342640,
+      "tag": "0037_thick_legion",
+      "breakpoints": true
     }
   ]
 }

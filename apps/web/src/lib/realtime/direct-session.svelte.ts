@@ -337,6 +337,11 @@ export function directSession(workspaceId: string): DirectClient | null {
 	return sessions.get(workspaceId) ?? null;
 }
 
+/** Any private workspace's session this tab has open (a private org's runner, for what is kept there: agent keys). */
+export function anyDirectSession(): DirectClient | null {
+	return sessions.values().next().value ?? null;
+}
+
 /** Opens (or reuses) the session of a private workspace. The returned function lets it go. */
 export function holdDirectSession(workspaceId: string, directUrl: string | null): { client: DirectClient; release: () => void } {
 	let client = sessions.get(workspaceId);

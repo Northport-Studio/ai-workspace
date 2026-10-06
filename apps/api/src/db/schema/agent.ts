@@ -29,6 +29,13 @@ export const agentAccount = pgTable(
 		auth: text("auth", { enum: ["login", "api_key"] }).notNull().default("login"),
 		/** The one used for this provider's turns. */
 		isActive: boolean("is_active").notNull().default(false),
+		/**
+		 * Private content mode: the runner that keeps this account's sign-in or key (`agent.login` with `keep`,
+		 * `agent.storeKey`). Set, nothing is sealed in `secret`, and the account runs only on that runner.
+		 */
+		keptOnRunnerId: text("kept_on_runner_id"),
+		/** sha256 of the bundle that runner holds, as it last said (`agent.credentialsRefreshed`). Never the bundle. */
+		keptDigest: text("kept_digest"),
 		lastUsedAt: ts("last_used_at"),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),

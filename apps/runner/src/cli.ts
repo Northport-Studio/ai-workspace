@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { SecretStore } from "./secrets/store.ts";
 import { accessSync, chmodSync, closeSync, constants, existsSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -1788,6 +1789,8 @@ async function main(): Promise<number> {
 						service: serviceFile(currentTarget(), findInstance(config.dataDir)),
 						direct: config.directListen ? { listen: config.directListen, tls: !!(config.directCert && config.directKey) ? "certificate files" : "none here (a proxy or tunnel in front must terminate https)" } : null,
 						private: config.privateContent,
+						// What this runner keeps for a private org (agent sign-ins and keys, GitHub tokens): names only, never values.
+						secrets: new SecretStore(config.dataDir).list().map((s) => ({ name: `${s.kind}/${s.id}`, mode: s.mode, updatedAt: s.updatedAt })),
 						capabilities: await detectCapabilities(config),
 					},
 					null,

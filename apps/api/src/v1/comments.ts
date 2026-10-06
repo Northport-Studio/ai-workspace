@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
+import { canEditWorkspace, newId, notFound, RequestError } from "@yard/shared";
 import { CommentThread, EditCommentBody, mentionsIn, Ok, ReplyBody, StartThreadBody } from "@yard/shared/contract";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
@@ -7,7 +7,7 @@ import { comment, commentThread, container, org, orgMember, user, workspace } fr
 import type { AppDeps } from "../deps.ts";
 import { notify } from "../lib/notify.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireWorkspace, workspaceAccess, type WorkspaceScope } from "../lib/workspace-scope.ts";
+import { requireLive, requireWorkspace, workspaceAccess, type WorkspaceScope } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
 
 const tags = ["comments"];
@@ -34,9 +34,32 @@ const MAX_MENTIONS = 10;
  * people mentioned with `@name` and the others in a thread are notified.
  */
 export function registerCommentRoutes(v1: App, deps: AppDeps): void {
-	const { db, broker } = deps;
+	const { db, broker, links } = deps;
+
+	/** Whether a workspace's org keeps content private: its comments' text is then on the runner. */
+	const isPrivate = async (workspaceId: string) => {
+		const [row] = await db.select({ on: org.privateContent }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, workspaceId));
+		return row?.on === true;
+	};
+
+	/**
+	 * What a new comment (or a new version of one) says, as the API may hold it: its text, or, in a private workspace,
+	 * nothing. There the browser gave the text to the runner (`ref`), the runner files it under this comment's id and
+	 * answers only the `@` words in it, for telling people.
+	 */
+	const written = async (scope: WorkspaceScope, input: { body?: string; ref?: string }, ids: { commentId: string; threadId: string }) => {
+		if (!(await isPrivate(scope.workspace.id))) {
+			if (!input.body) throw new RequestError(400, "invalid_request", "Write the comment.");
+			return { body: input.body, mentions: mentionsIn(input.body), excerpt: input.body.slice(0, 280) };
+		}
+		if (input.body || !input.ref) throw new RequestError(409, "private_runner", "This workspace keeps its comments on its runner: write them from a browser that can reach it.");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		const { mentions } = await links.call(runnerId, "comment.claim", { workspaceId: scope.workspace.id, ref: input.ref, ...ids });
+		return { body: "", mentions, excerpt: "" };
+	};
 
 	const toDto = async (row: ThreadRow): Promise<z.infer<typeof CommentThread>> => {
+		const onRunner = await isPrivate(row.workspaceId);
 		const rows = await db.select({ c: comment, author: { id: user.id, name: user.name } }).from(comment).leftJoin(user, eq(user.id, comment.userId)).where(eq(comment.threadId, row.id)).orderBy(asc(comment.createdAt));
 		const [resolver] = row.resolvedBy ? await db.select({ id: user.id, name: user.name }).from(user).where(eq(user.id, row.resolvedBy)) : [];
 		return {
@@ -47,7 +70,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 			resolved: !!row.resolvedAt,
 			resolvedBy: resolver ?? null,
 			createdAt: row.createdAt.toISOString(),
-			comments: rows.map(({ c, author }) => ({ id: c.id, author: author?.id ? author : null, body: c.deletedAt ? "" : c.body, createdAt: c.createdAt.toISOString(), editedAt: c.editedAt?.toISOString() ?? null, deleted: !!c.deletedAt })),
+			comments: rows.map(({ c, author }) => ({ id: c.id, author: author?.id ? author : null, body: c.deletedAt ? "" : c.body, createdAt: c.createdAt.toISOString(), editedAt: c.editedAt?.toISOString() ?? null, deleted: !!c.deletedAt, ...(onRunner ? { onRunner: true } : {}) })),
 		};
 	};
 
@@ -66,10 +89,13 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		return dto;
 	};
 
-	/** Notifies people `@`-mentioned in `body` and, for a reply, the others in the thread. */
-	const tell = async (scope: WorkspaceScope, row: ThreadRow, authorId: string, body: string, isReply: boolean) => {
+	/**
+	 * Notifies people `@`-mentioned and, for a reply, the others in the thread. `excerpt` is what the notification
+	 * quotes: empty in a private workspace, where it says only who commented where.
+	 */
+	const tell = async (scope: WorkspaceScope, row: ThreadRow, authorId: string, said: { mentions: string[]; excerpt: string }, isReply: boolean) => {
 		const members = await db.select({ id: user.id, name: user.name, email: user.email }).from(orgMember).innerJoin(user, eq(user.id, orgMember.userId)).where(eq(orgMember.orgId, scope.org.id));
-		const mentioned = new Set(mentionsIn(body));
+		const mentioned = new Set(said.mentions);
 		// `@email` names one person. `@first-name` only when exactly one member is called that: "@anna" in an org with
 		// two Annas tells neither (write the email then). At most ten people per comment, as Eye of Horus does.
 		const first = (m: { name: string }) => m.name.split(/\s+/)[0]!.toLowerCase();
@@ -85,7 +111,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		for (const userId of to) {
 			// Only people who can still see the workspace are told.
 			if (!(await workspaceAccess(db, userId, row.workspaceId))) continue;
-			await notify(deps, { userId, workspaceId: row.workspaceId, kind: "needs_input", title: `${author?.name ?? "Someone"} ${mentioned.size && !isReply ? "mentioned you" : "commented"} in ${scope.workspace.name}`, body: body.slice(0, 280), href, email: "comments" }).catch(() => {});
+			await notify(deps, { userId, workspaceId: row.workspaceId, kind: "needs_input", title: `${author?.name ?? "Someone"} ${mentioned.size && !isReply ? "mentioned you" : "commented"} in ${scope.workspace.name}`, body: said.excerpt, href, email: "comments" }).catch(() => {});
 		}
 	};
 
@@ -117,20 +143,32 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 			if (!ctr) throw notFound("container_not_found");
 			containerId = ctr.id;
 		}
-		const [row] = await db.insert(commentThread).values({ workspaceId: scope.workspace.id, containerId, anchor: body.anchor, createdBy: scope.auth.user.id }).returning();
-		await db.insert(comment).values({ threadId: row!.id, userId: scope.auth.user.id, body: body.body });
-		await tell(scope, row!, scope.auth.user.id, body.body, false);
+		// A private workspace's passage is quoted on the runner, with the comment.
+		const anchor = body.ref && body.anchor.kind === "text" ? { ...body.anchor, quote: "" } : body.anchor;
+		const [row] = await db.insert(commentThread).values({ workspaceId: scope.workspace.id, containerId, anchor, createdBy: scope.auth.user.id }).returning();
+		const commentId = newId("cmt");
+		let said: Awaited<ReturnType<typeof written>>;
+		try {
+			said = await written(scope, body, { commentId, threadId: row!.id });
+		} catch (err) {
+			await db.delete(commentThread).where(eq(commentThread.id, row!.id));
+			throw err;
+		}
+		await db.insert(comment).values({ id: commentId, threadId: row!.id, userId: scope.auth.user.id, body: said.body });
+		await tell(scope, row!, scope.auth.user.id, said, false);
 		return c.json(await announce(row!), 200);
 	});
 
 	v1.openapi(reply, async (c) => {
 		const { row, scope } = await threadFor(c, c.req.valid("param").id, "edit");
-		const { body } = c.req.valid("json");
+		const input = c.req.valid("json");
 		await deps.limiter.hit(`comment:${scope.auth.user.id}`, { max: 120, windowMs: 10 * 60_000 });
-		await db.insert(comment).values({ threadId: row.id, userId: scope.auth.user.id, body });
+		const commentId = newId("cmt");
+		const said = await written(scope, input, { commentId, threadId: row.id });
+		await db.insert(comment).values({ id: commentId, threadId: row.id, userId: scope.auth.user.id, body: said.body });
 		// Answering a resolved thread opens it again.
 		const [next] = row.resolvedAt ? await db.update(commentThread).set({ resolvedAt: null, resolvedBy: null }).where(eq(commentThread.id, row.id)).returning() : [row];
-		await tell(scope, next!, scope.auth.user.id, body, true);
+		await tell(scope, next!, scope.auth.user.id, said, true);
 		return c.json(await announce(next!), 200);
 	});
 
@@ -153,7 +191,8 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(edit, async (c) => {
 		const { found, scope, mine } = await ownComment(c, c.req.valid("param").id);
 		if (!mine || !canEditWorkspace(scope.role)) throw new RequestError(403, "forbidden", "Only its author can change a comment.");
-		await db.update(comment).set({ body: c.req.valid("json").body, editedAt: new Date() }).where(eq(comment.id, found.c.id));
+		const said = await written(scope, c.req.valid("json"), { commentId: found.c.id, threadId: found.t.id });
+		await db.update(comment).set({ body: said.body, editedAt: new Date() }).where(eq(comment.id, found.c.id));
 		return c.json(await announce(found.t), 200);
 	});
 

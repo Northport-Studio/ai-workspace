@@ -117,6 +117,13 @@ export const methodPolicy: Record<RunnerMethod, ContentClass> = {
 
 	"storage.pull": "control",
 	"sync.now": "control",
+
+	// Secrets a private runner keeps (Phase 4): they go one way, into this runner, and none of them returns a value.
+	"agent.forget": "control",
+	// Files a comment the browser gave the runner; answers the names it mentions, not its text.
+	"comment.claim": "control",
+	"github.storeToken": "control",
+	"github.forget": "control",
 };
 
 export const streamPolicy: Record<RunnerStream, ContentClass> = {
