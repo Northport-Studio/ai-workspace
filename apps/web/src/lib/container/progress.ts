@@ -10,7 +10,7 @@ type ContainerDto = components["schemas"]["Container"];
 
 /**
  * What the agent is doing right now, as one line: the step it is on, else the task of its plan it works at,
- * else nothing. The spec page, the toolbar and the canvas block show this line; the sidebar row lists `workingSteps()`.
+ * else nothing. The spec page, the toolbar and the canvas block show this line; the sidebar row shows `workingCaption()`.
  */
 export function activityLine(container: ContainerDto): string | null {
 	if (container.agentState !== "running") return null;

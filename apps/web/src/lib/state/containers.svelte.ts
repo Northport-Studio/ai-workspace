@@ -4,7 +4,7 @@ import type { ContainerInfo } from "#lib/canvas/host.ts";
 import { errorText } from "./nav.ts";
 
 export { doneBar, prStage, type DoneAction, type DoneBar } from "#lib/container/done-bar.ts";
-export { workingSteps, type WorkingSteps } from "#lib/container/working-steps.ts";
+export { workingCaption } from "#lib/container/working-steps.ts";
 export { activityLine, agentLine, backgroundCaption, containerProgress, openCriteria, statusCriteria, type ContainerProgress } from "#lib/container/progress.ts";
 import { agentLine, statusCriteria } from "#lib/container/progress.ts";
 import { placeIn, type MergeQueueDto } from "#lib/container/merge-queue.ts";
