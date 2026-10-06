@@ -327,7 +327,7 @@ export class Link implements ApiChannel {
 				this.webOrigins = message.webOrigins ?? [];
 				this.runnerId = message.runnerId;
 				this.backoff = this.options.backoffMinMs ?? BACKOFF_MIN_MS;
-				log.info("link_connected", { runnerId: message.runnerId });
+				log.info("link_connected", { runnerId: message.runnerId, name: message.name, scope: message.scope, org: message.org ?? undefined, api: this.options.apiUrl });
 				this.options.onConnected?.(message.runnerId);
 				for (const [id, method, params] of this.early.splice(0)) void this.handleRequest(id, method, params);
 				return;

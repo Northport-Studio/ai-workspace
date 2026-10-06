@@ -311,6 +311,20 @@
 		{ note: "awaiting_device", state: { phase: "awaiting_device", url: "https://auth.openai.com/codex/device", userCode: "QK7M-2XWP", error: null } },
 		{ note: "authorized", state: { phase: "authorized", url: null, userCode: null, error: null } },
 		{ note: "expired", state: { phase: "expired", url: null, userCode: null, error: "The sign-in took too long. Start again." } },
+		{
+			note: "error, other runners",
+			state: {
+				phase: "error",
+				url: null,
+				userCode: null,
+				error: "could not start box ws-ws_agentlogin: docker: Error response from daemon: not a directory",
+				runner: { id: "rnr_laptop", name: "Laptop" },
+				runners: [
+					{ id: "rnr_laptop", name: "Laptop" },
+					{ id: "rnr_hel", name: "debian-server-hel-1" },
+				],
+			},
+		},
 		{ note: "error, no runner", state: { phase: "error", url: null, userCode: null, error: "Signing in needs a runner, and none of yours is online." }, runnersHref: "#AgentLoginPanel" },
 	];
 </script>
@@ -1361,7 +1375,7 @@
 					runnersHref={item.runnersHref}
 					oncodechange={(v) => (loginCode = v)}
 					onsubmit={() => (connectionEvent = `submit ${loginCode}`)}
-					onrestart={() => (connectionEvent = "restart")}
+					onrestart={(runnerId) => (connectionEvent = runnerId ? `restart on ${runnerId}` : "restart")}
 					oncancel={() => (connectionEvent = "cancel")}
 					oncopy={(text) => (connectionEvent = `copy ${text}`)}
 				/>

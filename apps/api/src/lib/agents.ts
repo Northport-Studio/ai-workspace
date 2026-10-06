@@ -402,26 +402,29 @@ export class Agents {
 	// ---- sign-in -----------------------------------------------------------------------
 
 	/** Runners this person may run a sign-in on: their orgs' own, their personal ones, and official ones. Online ones only. */
-	private async runnersOf(userId: string): Promise<{ id: string; scope: "official" | "org" | "personal" }[]> {
+	private async runnersOf(userId: string): Promise<{ id: string; name: string; scope: "official" | "org" | "personal" }[]> {
 		const { db } = this.deps;
 		const orgIds = (await db.select({ orgId: orgMember.orgId }).from(orgMember).where(eq(orgMember.userId, userId))).map((r) => r.orgId);
 		return db
-			.select({ id: runner.id, scope: runner.scope })
+			.select({ id: runner.id, name: runner.name, scope: runner.scope })
 			.from(runner)
 			.where(or(eq(runner.scope, "official"), orgIds.length ? and(eq(runner.scope, "org"), inArray(runner.orgId, orgIds)) : undefined, and(eq(runner.scope, "personal"), eq(runner.ownerId, userId))));
 	}
 
-	private async loginRunner(userId: string, preferred?: string): Promise<string> {
+	/** The runner a sign-in runs on (`preferred`, else personal before org before official), and every online one it could run on instead. */
+	private async loginRunner(userId: string, preferred?: string): Promise<{ runner: { id: string; name: string }; runners: { id: string; name: string }[] }> {
 		const { links } = this.deps;
 		const rows = await this.runnersOf(userId);
+		const online = rows.filter((r) => links.isOnline(r.id)).sort((a, b) => RUNNER_RANK[a.scope] - RUNNER_RANK[b.scope]);
+		const runners = online.map(({ id, name }) => ({ id, name }));
 		if (preferred) {
 			if (!rows.some((r) => r.id === preferred)) throw new RequestError(404, "runner_not_found");
-			if (!links.isOnline(preferred)) throw new RequestError(409, "runner_offline", "That runner is offline.");
-			return preferred;
+			const chosen = runners.find((r) => r.id === preferred);
+			if (!chosen) throw new RequestError(409, "runner_offline", "That runner is offline.");
+			return { runner: chosen, runners };
 		}
-		const online = rows.filter((r) => links.isOnline(r.id)).sort((a, b) => RUNNER_RANK[a.scope] - RUNNER_RANK[b.scope]);
-		if (!online[0]) throw new RequestError(409, "no_runner_online", "Signing in needs a runner, and none of yours is online.");
-		return online[0].id;
+		if (!runners[0]) throw new RequestError(409, "no_runner_online", "Signing in needs a runner, and none of yours is online.");
+		return { runner: runners[0], runners };
 	}
 
 	loginState(accountId: string): AgentLoginState {
@@ -453,7 +456,7 @@ export class Agents {
 	async startLogin(userId: string, accountId: string, preferredRunner?: string): Promise<AgentLoginState> {
 		const account = await this.owned(userId, accountId);
 		if (account.auth === "api_key") throw new RequestError(409, "api_key_account", "This account is an API key: there is nothing to sign in. Remove it and add the key again to replace it.");
-		const runnerId = await this.loginRunner(userId, preferredRunner);
+		const { runner: on, runners } = await this.loginRunner(userId, preferredRunner);
 		this.cancelLogin(account.id);
 
 		const session: LoginSession = {
@@ -461,8 +464,8 @@ export class Agents {
 			userId,
 			provider: account.provider,
 			loginId: newId("evc"),
-			runnerId,
-			state: { accountId: account.id, phase: "starting", url: null, userCode: null, error: null },
+			runnerId: on.id,
+			state: { accountId: account.id, phase: "starting", url: null, userCode: null, error: null, runner: on, runners },
 			stream: null,
 			timer: setTimeout(() => this.end(session, { phase: "expired", error: "The sign-in took too long. Start again." }), LOGIN_TTL_MS),
 			reconnect: null,
