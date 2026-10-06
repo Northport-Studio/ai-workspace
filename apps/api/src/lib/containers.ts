@@ -142,6 +142,8 @@ export class Containers {
 	private readonly workingStep = new Map<string, string | null>();
 	/** Who pushed a project's branch from Yard just now (`<container>:<repo>`), so the push line the next measure finds names them. */
 	private readonly pushers = new Map<string, { name: string; at: number }>();
+	/** Each project's spec criteria are read by one refresh at a time (`readCriteria`). */
+	private readonly criteriaReads = new Map<string, Promise<unknown>>();
 	/** Each project's pull requests are brought in step with its criteria one run at a time (`syncCriteriaPulls`). */
 	private readonly criteriaPulls = new Map<string, Promise<void>>();
 
@@ -751,6 +753,35 @@ export class Containers {
 	}
 
 	/**
+	 * The spec's criteria for `refresh`, one refresh of a project at a time: a runner that rebuilt spec.md from its
+	 * files (maybe from before the last ticks) gets the stored ticks back; otherwise a stored tick whose criterion is
+	 * unticked was unticked by someone, and is revoked. Taking turns keeps a second refresh from revoking what the
+	 * first is putting back.
+	 */
+	private async readCriteria(row: ContainerRow, workspaceId: string, runnerId: string): Promise<ReturnType<typeof countCriteria>> {
+		const { rooms } = this.deps;
+		const docId = docIds.container(workspaceId, row.slug);
+		const read = () => rooms.read(docId, runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
+		const before = this.criteriaReads.get(row.id) ?? Promise.resolve();
+		const run = before.catch(() => {}).then(async () => {
+			const spec = await read();
+			const criteria = countCriteria(spec);
+			if (!rooms.takeRebuilt(docId)) {
+				await this.revokeUnticked(row, spec);
+				return criteria;
+			}
+			const stored = (await this.byId(row.id)) ?? row;
+			if (criteria.done < stored.criteriaDone && (await this.reapplyTicks(stored)).length) return countCriteria(await read());
+			return criteria;
+		});
+		const kept = run.finally(() => {
+			if (this.criteriaReads.get(row.id) === kept) this.criteriaReads.delete(row.id);
+		});
+		this.criteriaReads.set(row.id, kept);
+		return run;
+	}
+
+	/**
 	 * A criterion with a stored tick that is unticked in the spec while it was not rebuilt: someone unticked it. Its
 	 * tick is revoked, so `reapplyTicks` never overrides a person.
 	 */
@@ -1060,16 +1091,7 @@ export class Containers {
 				.where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, match.repo.id)));
 		}
 		for (const event of pushes) await this.gitEvent(row, event);
-		const docId = docIds.container(ws.id, row.slug);
-		let spec = await rooms.read(docId, ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
-		let criteria = countCriteria(spec);
-		if (rooms.takeRebuilt(docId)) {
-			// The runner rebuilt spec.md from its files, maybe from before the last ticks: the stored ones are put back.
-			if (criteria.done < row.criteriaDone && (await this.reapplyTicks(row)).length) {
-				spec = await rooms.read(docId, ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
-				criteria = countCriteria(spec);
-			}
-		} else await this.revokeUnticked(row, spec);
+		const criteria = await this.readCriteria(row, ws.id, ws.runnerId);
 		// What the git actions show (behind the base, a merge half done) has no column of its own to compare: the stored measure is.
 		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
 		// "Accept as is" was about the criteria as they were: once they change, it no longer holds.

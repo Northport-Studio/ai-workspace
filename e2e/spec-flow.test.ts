@@ -745,6 +745,9 @@ describe("the other ways a project can go", () => {
 			expect(notifications.some((n) => n.title.startsWith("“Wording check” is done"))).toBe(false);
 			expect(told?.body).toContain("“A manual check of the wording works as described” (a person has to check this by hand)");
 
+			// The chat says so too, with nothing pushed automatically.
+			await alex.locator("[data-sidebar='right'] [data-chat-message='system']").filter({ hasText: "The agent finished with 1 of 3 criteria still open: “A manual check of the wording works as described” (a person has to check this by hand). Continue working, or accept as is." }).waitFor(T);
+
 			// The spec pane lists it with the agent's reason, and offers the two ways on.
 			const card = alex.locator("[data-open-criteria='1']");
 			await card.waitFor(T);
