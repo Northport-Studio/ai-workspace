@@ -29,7 +29,7 @@ export const RunnerDirect = z
 export const SetRunnerDirectBody = z.object({ url: z.string().trim().min(8).max(300) }).meta({ id: "SetRunnerDirectBody" });
 
 export const DirectTicketBody = z
-	.object({ purpose: z.enum(["terminal", "file"]), terminalId: z.string().optional(), container: z.string().optional() })
+	.object({ purpose: z.enum(["terminal", "file", "session"]), terminalId: z.string().optional(), container: z.string().optional() })
 	.meta({ id: "DirectTicketBody" });
 export const DirectTicket = z.object({ url: z.string(), ticket: z.string(), expiresAt: z.string() }).meta({ id: "DirectTicket" });
 

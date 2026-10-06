@@ -1,4 +1,5 @@
-import type { RunnerMethod, RunnerStream } from "@yard/shared/protocol";
+import type { RunnerEvent, RunnerMethod, RunnerStream } from "@yard/shared/protocol";
+import type { ApiChannel } from "../rpc.ts";
 
 /**
  * Private content mode: which link RPCs carry customer content.
@@ -136,4 +137,66 @@ export function classify(name: string): ContentClass | undefined {
 export function allowed(name: string, origin: CallOrigin, privateMode: boolean): boolean {
 	if (!privateMode || origin === "direct") return true;
 	return classify(name) === "control";
+}
+
+/**
+ * What a browser may call on its direct session (`direct/session.ts`), and the access it needs: `view` to read,
+ * `edit` to change. Anything not listed is refused there, content or not: the session is for what the link no longer
+ * carries, not a second way in. Every call must name the session's workspace.
+ */
+export const sessionAccess: Partial<Record<RunnerMethod | RunnerStream, "view" | "edit">> = {
+	"fs.list": "view",
+	"fs.stat": "view",
+	"fs.read": "view",
+	"fs.grep": "view",
+	"git.files": "view",
+	"git.status": "view",
+	"git.log": "view",
+	"git.diffFiles": "view",
+	"git.diff": "view",
+	"conflict.list": "view",
+	"conflict.read": "view",
+	"conflict.blob": "view",
+	"history.status": "view",
+
+	"fs.write": "edit",
+	"fs.mkdir": "edit",
+	"fs.move": "edit",
+	"fs.remove": "edit",
+	"fs.transfer": "edit",
+	"git.commit": "edit",
+	"git.discard": "edit",
+	"conflict.resolve": "edit",
+	"history.save": "edit",
+	"history.restore": "edit",
+	"box.processes": "edit",
+	"link.preview": "edit",
+	"pty.open": "edit",
+};
+
+/**
+ * Events the runner sends the API, as a private runner sends them: `null` drops one that carries content, else what
+ * may go. Document updates are Yjs state (text), and canvas changes are named after notes' titles; the API keeps
+ * the count and that something changed.
+ */
+export function privateEvent(name: RunnerEvent, payload: unknown): unknown | null {
+	switch (name) {
+		case "doc.update":
+			return null;
+		case "canvas.dirty":
+			return { ...(payload as object), changes: [] };
+		default:
+			return payload;
+	}
+}
+
+/** The channel to the API as a private runner uses it: events filtered by `privateEvent`. */
+export function privateChannel(channel: ApiChannel): ApiChannel {
+	return {
+		call: (method, params) => channel.call(method, params),
+		emit: (name, payload) => {
+			const allowed = privateEvent(name, payload);
+			if (allowed !== null) channel.emit(name, allowed as never);
+		},
+	};
 }

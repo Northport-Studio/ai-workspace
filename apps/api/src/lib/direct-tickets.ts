@@ -1,11 +1,12 @@
 import { canEditWorkspace, RequestError } from "@yard/shared";
 import { directProofMessage, type DirectTicketPayload } from "@yard/shared/protocol";
 import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
-import { directTicket, runner } from "../db/schema/index.ts";
+import { directTicket, runner, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 
-const TICKET_TTL_MS = 60_000;
+/** A ticket opens a connection, or keeps a direct session open, for this long: someone removed is out within it. */
+export const TICKET_TTL_MS = 60_000;
 const SECRET = { scope: "instance" as const, owner: "direct", name: "ticket-key" };
 const b64url = (bytes: Uint8Array | ArrayBuffer) => Buffer.from(bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes).toString("base64url");
 
@@ -28,13 +29,13 @@ interface TicketKey {
 export class DirectTickets {
 	private key: Promise<TicketKey> | null = null;
 
+	/** How long tickets live; tests shorten it to see a session end. */
+	ttlMs = TICKET_TTL_MS;
+
 	constructor(private readonly deps: AppDeps) {}
 
 	install(): void {
-		this.deps.links.handle("direct.authorize", async (runnerId, params) => {
-			await this.authorize(runnerId, params.ticketId);
-			return { ok: true as const };
-		});
+		this.deps.links.handle("direct.authorize", async (runnerId, params) => ({ ok: true as const, person: await this.authorize(runnerId, params.ticketId) }));
 		// Used tickets and expired ones are of no further use.
 		const sweep = setInterval(() => void this.deps.db.delete(directTicket).where(lt(directTicket.expiresAt, new Date(Date.now() - 3600_000))).catch(() => {}), 10 * 60_000);
 		sweep.unref?.();
@@ -65,9 +66,9 @@ export class DirectTickets {
 	}
 
 	/** A ticket for one connection, valid for a minute. */
-	async issue(input: { runnerId: string; userId: string; workspaceId: string; container: string | null; purpose: "terminal" | "file"; terminalId?: string }): Promise<{ ticket: string; expiresAt: Date }> {
+	async issue(input: { runnerId: string; userId: string; workspaceId: string; container: string | null; purpose: "terminal" | "file" | "session"; terminalId?: string }): Promise<{ ticket: string; expiresAt: Date }> {
 		const key = await this.loadKey();
-		const expiresAt = new Date(Date.now() + TICKET_TTL_MS);
+		const expiresAt = new Date(Date.now() + this.ttlMs);
 		const [row] = await this.deps.db.insert(directTicket).values({ runnerId: input.runnerId, userId: input.userId, workspaceId: input.workspaceId, purpose: input.purpose, expiresAt }).returning({ id: directTicket.id });
 		const payload: DirectTicketPayload = {
 			tid: row!.id,
@@ -85,8 +86,11 @@ export class DirectTickets {
 		return { ticket: `${body}.${b64url(signature)}`, expiresAt };
 	}
 
-	/** One use per ticket, for the runner it names, while its person still has the access it needs. */
-	async authorize(runnerId: string, ticketId: string): Promise<void> {
+	/**
+	 * One use per ticket, for the runner it names, while its person still has the access it needs. Answers who the
+	 * person is and whether they may change things: a direct session records saves and commits in their name.
+	 */
+	async authorize(runnerId: string, ticketId: string): Promise<{ id: string; name: string; canEdit: boolean; author: { name: string; email: string } }> {
 		const { db } = this.deps;
 		const [claimed] = await db
 			.update(directTicket)
@@ -98,6 +102,9 @@ export class DirectTickets {
 		const access = await workspaceAccess(db, claimed.userId, claimed.workspaceId);
 		if (!access || access.workspace.runnerId !== runnerId) throw new RequestError(403, "ticket_refused", "This person no longer has access to that workspace here.");
 		if (claimed.purpose === "terminal" && !canEditWorkspace(access.role)) throw new RequestError(403, "ticket_refused", "Viewers do not get a terminal.");
+		const [person] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claimed.userId));
+		if (!person) throw new RequestError(403, "ticket_refused", "This person no longer exists.");
+		return { id: person.id, name: person.name, canEdit: canEditWorkspace(access.role), author: await this.deps.githubUsers.author(person) };
 	}
 
 	/**

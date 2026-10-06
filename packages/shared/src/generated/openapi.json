@@ -2662,6 +2662,23 @@
 					"storageConnected": {
 						"type": "boolean"
 					},
+					"privateContent": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"directUrl": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"directUrl"
+						]
+					},
 					"archivedAt": {
 						"type": [
 							"string",
@@ -2705,6 +2722,7 @@
 					"head",
 					"lastSyncedAt",
 					"storageConnected",
+					"privateContent",
 					"archivedAt",
 					"updatedAt",
 					"createdAt"
@@ -9361,7 +9379,8 @@
 						"type": "string",
 						"enum": [
 							"terminal",
-							"file"
+							"file",
+							"session"
 						]
 					},
 					"terminalId": {

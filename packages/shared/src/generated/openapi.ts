@@ -29655,6 +29655,9 @@ export interface components {
             head: string | null;
             lastSyncedAt: string | null;
             storageConnected: boolean;
+            privateContent: {
+                directUrl: string | null;
+            } | null;
             archivedAt: string | null;
             updatedAt: string;
             createdAt: string;
@@ -31217,7 +31220,7 @@ export interface components {
         };
         DirectTicketBody: {
             /** @enum {string} */
-            purpose: "terminal" | "file";
+            purpose: "terminal" | "file" | "session";
             terminalId?: string;
             container?: string;
         };

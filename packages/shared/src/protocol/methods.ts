@@ -594,7 +594,17 @@ export const apiMethods = {
 	 * A browser opened a direct connection to this runner with a ticket: may it? Once per ticket. The API checks the
 	 * ticket is for this runner, unused and unexpired, and that its person still has the access it needs.
 	 */
-	"direct.authorize": defineMethod(z.object({ ticketId: z.string() }), z.object({ ok: z.literal(true) })),
+	"direct.authorize": defineMethod(
+		z.object({ ticketId: z.string() }),
+		z.object({
+			ok: z.literal(true),
+			/**
+			 * Since runner 0.15 (direct sessions): who the person is, for what the runner records on their behalf (who
+			 * saved a file, the author of a commit), and whether they may change things or only read.
+			 */
+			person: z.object({ id: z.string(), name: z.string(), canEdit: z.boolean(), author: GitAuthor }).optional(),
+		}),
+	),
 	/** A runner asks for signed bucket URLs for files of a workspace it hosts. The API builds the keys. */
 	"storage.sign": defineMethod(
 		z.object({ workspaceId: z.string(), items: z.array(SignItem).max(500) }),

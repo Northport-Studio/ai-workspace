@@ -31,6 +31,8 @@ import { gitToolingEnv } from "./git/tooling-env.ts";
 import { loadDevice } from "./device.ts";
 import { RUNNER_VERSION } from "./version.ts";
 import { startDirectServer } from "./direct/server.ts";
+import { privateChannel } from "./direct/policy.ts";
+import { DirectSessions } from "./direct/session.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { saveRotatedToken } from "./persist.ts";
@@ -132,6 +134,8 @@ export class Runner {
 	link: Link | null = null;
 	/** The direct endpoint, when this runner has its own address. */
 	direct: ReturnType<typeof startDirectServer> | null = null;
+	/** Browsers' direct sessions on that endpoint (private content mode). */
+	readonly sessions: DirectSessions;
 	/** Tests: pretend to be another machine. */
 	deviceOverride: { machineId?: string | null; hostname?: string } | undefined;
 	/** How handlers reach the API. A no-op until the link is up. */
@@ -285,6 +289,7 @@ export class Runner {
 			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running, ...info });
 
 		this.registry.privateMode = this.config.privateContent;
+		this.sessions = new DirectSessions(this.registry, (workspaceId) => this.accounts.lookup(workspaceId)?.home ?? null);
 		this.registerHandlers();
 
 		// A workspace still mapped here whose files are gone is said out loud once, instead of as a stream of refused writes.
@@ -1362,7 +1367,7 @@ export class Runner {
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
 			verifyOwner: (runnerId): string | null => verifyOwner(this.config.dataDir, runnerId, token),
 			onConnected: (runnerId) => {
-				this.api = link;
+				this.api = this.config.privateContent ? privateChannel(link) : link;
 				this.credentialReturns.flush();
 				onLink?.(true, runnerId);
 			},
@@ -1376,7 +1381,7 @@ export class Runner {
 		link.start();
 		if (this.config.directListen && !this.direct) {
 			this.direct = startDirectServer(
-				{ runnerId: () => link.runnerId, keys: () => link.directKeys, webOrigins: () => link.webOrigins, device: () => link.deviceIdentity, api: () => this.api, registry: this.registry, version: RUNNER_VERSION },
+				{ runnerId: () => link.runnerId, keys: () => link.directKeys, webOrigins: () => link.webOrigins, device: () => link.deviceIdentity, api: () => this.api, registry: this.registry, sessions: this.sessions, version: RUNNER_VERSION },
 				{ listen: this.config.directListen, cert: this.config.directCert, key: this.config.directKey },
 			);
 		}
@@ -1388,6 +1393,7 @@ export class Runner {
 
 	async stop(): Promise<void> {
 		this.link?.stop();
+		this.sessions.stop();
 		this.direct?.stop(true);
 		this.direct = null;
 		this.boxes.stopSweeper();
