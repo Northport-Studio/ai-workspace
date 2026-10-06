@@ -4,7 +4,7 @@ slug: tips
 description: Get better results from Yard's agents and keep a canvas easy to work with: pinning, groups, the design system, short specs and more.
 section: Examples & tips
 order: 2
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
