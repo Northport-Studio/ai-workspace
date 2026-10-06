@@ -247,7 +247,12 @@ export const RULES: readonly Rule[] = [
 	{ why: "hosters: the org page and the admin list", paths: ["apps/web/src/routes/(app)/*/hosters/**", "apps/web/src/routes/(app)/admin/hosters/**", "apps/web/src/lib/state/hosters.svelte.ts", "packages/shared/ui/app/HosterRow.svelte", "apps/api/src/v1/hosters.ts", "apps/api/src/ws/hoster-link.ts"], run: ["org"] },
 	{ why: "the hoster daemon and its CLI (full-stack tests cover them)", paths: ["apps/runner/src/hoster/**"], run: "none" },
 	{ why: "several API processes (full-stack tests cover them; CLUSTER is off in the browser stack)", paths: ["apps/api/src/lib/cluster/**"], run: "none" },
-	{ why: "comments on blocks and in the spec pane", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow"] },
+	{
+		why: "private content mode: what a private runner keeps (chats, comments, secrets) and the API's checks for it",
+		paths: ["apps/api/src/lib/private-content.ts", "apps/api/src/lib/direct-tickets.ts", "apps/runner/src/chat/**", "apps/runner/src/secrets/**"],
+		run: ["private", "chat", "connections"],
+	},
+	{ why: "comments on blocks and in the spec pane", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow", "private"] },
 	{ why: "the Feedback button in the headers", paths: ["apps/web/src/lib/feedback/**", "packages/shared/ui/app/FeedbackDialog.svelte"], run: ["smoke", "workspace"] },
 	{
 		why: "storage buckets: the settings page and the bucket choice when a workspace is made",
@@ -314,7 +319,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "terminals",
 		paths: ["apps/web/src/lib/terminal/**", "packages/shared/ui/container/TerminalFrame.svelte", "apps/api/src/lib/terminals.ts", "apps/runner/src/pty/**", "apps/runner/src/direct/**", "docker/box/yard-pty.py", "apps/api/src/lib/box-cli.ts", "docker/box/yard.ts"],
-		run: ["frame", "workspace", "code", "connections"],
+		run: ["frame", "workspace", "code", "connections", "private"],
 	},
 	{
 		why: "code views and git",

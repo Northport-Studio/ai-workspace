@@ -23,6 +23,8 @@ export interface DemoStack {
 	 * load monitor reads (it never reads the machine here), to hold turns for load.
 	 */
 	runner: { stop(): Promise<void>; start(): Promise<void>; freeze(): void; forceLoad(sample: { cpuPercent: number | null; memPercent: number | null } | null): void };
+	/** The stand-in GitHub, for a journey that installs the App for another org. */
+	github: import("@yard/shared/testing").FakeGithub;
 	stop(): Promise<void>;
 }
 
@@ -88,6 +90,7 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 		apiUrl: api.url,
 		seeded,
 		dataDir,
+		github,
 		runner: {
 			async stop() {
 				await runner?.stop();
