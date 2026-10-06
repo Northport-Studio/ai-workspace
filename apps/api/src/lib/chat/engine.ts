@@ -5,7 +5,7 @@ import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWin
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
-import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, runner, type StoredBackground, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, org, repo, runner, type StoredBackground, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
@@ -931,6 +931,7 @@ export class ChatEngine {
 				memoryMb: size.memoryMb ?? (caps ? Math.floor(caps.memBytes / 1024 ** 2) : null),
 				shmMb: caps?.driver === "process" ? null : size.shmMb,
 				project: !!ctr,
+				agentFeedback: await this.agentFeedbackOf(ws.orgId),
 			};
 
 			const prompt = buildPrompt({
@@ -1515,6 +1516,12 @@ export class ChatEngine {
 		const rows = await db.select().from(chat).where(and(this.scopeWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
 		const text = state === "paused" ? "The workspace was paused because the runner was overloaded. It will restart automatically." : "Workspace restarted.";
 		for (const row of rows) await this.post(row, { role: "system", text, meta: { load: { state } } });
+	}
+
+	/** Whether the organization lets its agents send environment feedback themselves (`yard feedback`). */
+	private async agentFeedbackOf(orgId: string): Promise<boolean> {
+		const [row] = await this.deps.db.select({ on: org.agentFeedback }).from(org).where(eq(org.id, orgId));
+		return !!row?.on;
 	}
 
 	/**

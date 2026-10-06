@@ -14,6 +14,7 @@
  *   yard tests config show|set | baseline <repo> | compare <repo>
  *   yard run [--memory [<size>]] -- <command…>
  *   yard pg start | stop | reset | url
+ *   yard feedback "<title>" --details "<text>" [--area environment]
  *
  * It holds no API key and makes no network call. It leaves a request in
  * `$YARD_RUN_DIR/cli/`, the runner relays it to Yard over its own link
@@ -64,6 +65,10 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard pg reset                                  empty the database (drop and create it again)
   yard pg stop                                   stop the server; it stops with the box too
 
+  yard feedback "<title>" --details "<text>" [--area environment]
+                                                 tell the people who build Yard what this environment lacks (when the
+                                                 organization lets agents do so); the runner's details go with it
+
 In a project's box the project is always that one. Options: --json.`;
 
 const args = process.argv.slice(2);
@@ -72,7 +77,7 @@ const flag = (name: string) => {
 	const i = args.indexOf(name);
 	return i > -1 ? args[i + 1] : undefined;
 };
-const VALUED = new Set(["--project", "--tail", "--limit", "--offset", "--for"]);
+const VALUED = new Set(["--project", "--tail", "--limit", "--offset", "--for", "--details", "--area"]);
 const positional = args.filter((a, i) => !a.startsWith("--") && !VALUED.has(args[i - 1]));
 
 function fail(message: string, code = 1): never {
@@ -554,6 +559,14 @@ if (group === "tests" || group === "test") {
 		process.exit(bad ? 1 : 0);
 	}
 	fail('usage: yard tests config show|set | baseline <repo> | compare <repo> [--cached] [--for "<criterion>"]');
+}
+
+if (group === "feedback") {
+	const title = positional[1];
+	const area = flag("--area");
+	if (!title) fail('usage: yard feedback "<title>" --details "<text>" [--area environment]');
+	if (area !== undefined && area !== "environment") fail("--area can only be environment");
+	done(await ask({ op: "feedback", title, details: flag("--details") ?? "", ...(area ? { area } : {}) }), () => console.log("Sent to the people who build Yard, with this runner's details. Say so in one line in your reply."));
 }
 
 fail(`unknown command ${group}\n\n${USAGE}`);

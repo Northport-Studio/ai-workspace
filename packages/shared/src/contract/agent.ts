@@ -165,6 +165,8 @@ export const FeedbackContext = z
 		/** `environment`: something the workspace's box or runner lacks. */
 		area: z.enum(["environment"]).optional(),
 		runner: FeedbackRunner.optional(),
+		/** `agent`: sent by an agent from its box (`yard feedback`), on behalf of the person whose turn it was. Set by the API. */
+		by: z.enum(["agent"]).optional(),
 		/** The page, without its query string. */
 		path: z.string().max(300).optional(),
 		orgId: z.string().max(64).optional(),

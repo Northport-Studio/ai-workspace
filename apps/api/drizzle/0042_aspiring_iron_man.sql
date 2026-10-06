@@ -1,0 +1,1 @@
+ALTER TABLE "org" ADD COLUMN "agent_feedback" boolean DEFAULT false NOT NULL;

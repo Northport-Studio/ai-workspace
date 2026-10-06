@@ -30798,6 +30798,7 @@ export interface components {
             defaultModel: string | null;
             defaultEffort: string | null;
             allowedEmailDomains: string[];
+            agentFeedback: boolean;
             /** @enum {string} */
             role: "owner" | "admin" | "member";
             memberCount: number;
@@ -30815,6 +30816,7 @@ export interface components {
             defaultModel?: string | null;
             defaultEffort?: string | null;
             allowedEmailDomains?: string[];
+            agentFeedback?: boolean;
         };
         Member: {
             userId: string;
@@ -33040,6 +33042,8 @@ export interface components {
             /** @enum {string} */
             area?: "environment";
             runner?: components["schemas"]["FeedbackRunner"];
+            /** @enum {string} */
+            by?: "agent";
             path?: string;
             orgId?: string;
             workspaceId?: string;

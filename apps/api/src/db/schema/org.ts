@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
 
@@ -17,6 +17,8 @@ export const org = pgTable("org", {
 	historyRemote: text("history_remote"),
 	/** Email domains allowed to join; empty means any. */
 	allowedEmailDomains: jsonb("allowed_email_domains").$type<string[]>().notNull().default([]),
+	/** Agents may send feedback about their environment to Yard themselves (`yard feedback` in a box). Off: they offer a card. */
+	agentFeedback: boolean("agent_feedback").notNull().default(false),
 	createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 	createdAt: createdAt(),
 });

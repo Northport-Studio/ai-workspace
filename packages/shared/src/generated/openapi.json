@@ -415,6 +415,9 @@
 							"type": "string"
 						}
 					},
+					"agentFeedback": {
+						"type": "boolean"
+					},
 					"role": {
 						"type": "string",
 						"enum": [
@@ -440,6 +443,7 @@
 					"defaultModel",
 					"defaultEffort",
 					"allowedEmailDomains",
+					"agentFeedback",
 					"role",
 					"memberCount",
 					"createdAt"
@@ -547,6 +551,9 @@
 							"type": "string"
 						},
 						"maxItems": 20
+					},
+					"agentFeedback": {
+						"type": "boolean"
 					}
 				}
 			},
@@ -10279,6 +10286,12 @@
 					},
 					"runner": {
 						"$ref": "#/components/schemas/FeedbackRunner"
+					},
+					"by": {
+						"type": "string",
+						"enum": [
+							"agent"
+						]
 					},
 					"path": {
 						"type": "string",

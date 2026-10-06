@@ -32,6 +32,7 @@
 				<div class="flex flex-wrap items-center gap-[8px]">
 					<Pill tone={TONE[f.status]}>{f.status}</Pill>
 					{#if f.context?.area === "environment"}<Pill tone="amber">environment</Pill>{/if}
+					{#if f.context?.by === "agent"}<span class="contents" data-feedback-by-agent><Pill tone="accent">sent by an agent</Pill></span>{/if}
 					<span class="text-[11.5px] text-fg-5">{KIND[f.kind] ?? f.kind} · {f.author ? `${f.author.name} <${f.author.email}>` : "someone who left"} · {relativeTime(f.createdAt)}{f.context?.path ? ` · from ${f.context.path}` : ""}{f.archivedAt ? ` · archived ${relativeTime(f.archivedAt)}` : ""}</span>
 				</div>
 				<span class="text-[14px] font-medium text-fg">{f.title}</span>

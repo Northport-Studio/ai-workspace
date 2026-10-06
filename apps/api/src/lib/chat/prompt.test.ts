@@ -267,4 +267,15 @@ describe("prompts", () => {
 		// A workspace turn has no project limits to offer.
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, project: false, cpus: 8, memoryMb: 16384, shmMb: 1024 } })).not.toContain('"project-resources"');
 	});
+	test("environment gaps go through yard feedback when the organization allows it, else a card; repeated workarounds are reported too", () => {
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
+		const card = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: env });
+		expect(card).toContain('{ "kind": "feedback", "area": "environment"');
+		expect(card).not.toContain("yard feedback");
+		expect(card).toContain("work around the same limit of this environment more than once");
+		const own = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, agentFeedback: true } });
+		expect(own).toContain('`yard feedback "<title>" --details');
+		expect(own).toContain("Say so in one line in your reply");
+		expect(own).toContain("work around the same limit of this environment more than once");
+	});
 });

@@ -61,6 +61,11 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * Runs the project's checkout and compares it with the baseline. `cached`: the last run instead. `criterion`:
 	 * the spec criterion this run is about, marked blocked by the base branch when only the base's failures remain.
 	 */
+	/**
+	 * `yard feedback`: an agent reports something its environment lacks to the people who build Yard, when the
+	 * organization lets agents do so. Stored as the person's, marked as sent by an agent.
+	 */
+	z.object({ op: z.literal("feedback"), title: z.string().trim().min(1).max(140), details: z.string().trim().max(5000).default(""), area: z.enum(["environment"]).optional() }),
 	z.object({ op: z.literal("tests.compare"), project: Slug.optional(), repo: RepoSlug, cached: z.boolean().optional(), criterion: z.string().min(1).max(1000).optional(), job: z.string().uuid().optional() }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;

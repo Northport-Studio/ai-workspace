@@ -60,6 +60,8 @@ export interface PromptEnvironment {
 	shmMb?: number | null;
 	/** The turn runs in a project's box (its limits can be set for the project alone). */
 	project?: boolean;
+	/** The organization lets agents send environment feedback themselves (`yard feedback`) instead of offering a card. */
+	agentFeedback?: boolean;
 }
 
 const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
@@ -80,6 +82,13 @@ function sizeLine(env: PromptEnvironment): string {
 	const tools = env.driver === "docker" ? " `$YARD_CPUS` and `$YARD_MEMORY_MB` say the same (when a limit is set); `nproc` and `free` follow them." : "";
 	const heavy = env.memoryMb && env.memoryMb < HEAVY_CHECKS_MB ? " With less than 8 GB, run heavy checks (type checks, test suites, builds, browser tests) one at a time, never several in parallel." : "";
 	return ` This box has ${list}.${tools}${heavy}`;
+}
+
+/** Step 3 of the environment list: report the gap yourself (`yard feedback`) when the organization allows it, else offer a card. */
+function feedbackStep(env: PromptEnvironment): string {
+	if (env.agentFeedback && env.driver === "docker")
+		return `3. Otherwise, report it to the Yard team yourself, so they can add it (for example to the box image): \`yard feedback "<title>" --details "<what is missing, the command that failed and its error>" --area environment\`. Yard adds the runner's details itself. Say so in one line in your reply ("Reported to Yard: …"); do not also offer a feedback card for it. If \`yard feedback\` is refused, offer the card below instead: { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }.`;
+	return `3. Otherwise, offer feedback marked as an environment gap, so the Yard team can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the runner's details itself.`;
 }
 
 /** How the agent keeps `.yard/progress.md`: what the sidebar and the spec page show, and what a later turn (or another agent) resumes from. */
@@ -156,7 +165,9 @@ When a command fails because something is missing here (a system package, a libr
 
 1. Fix it in user space when that is clean: a Python venv (\`python3 -m venv .venv\`; Debian refuses \`pip install --user\` outside one), \`npx\`/\`bunx\`, a static binary in \`~/.local/bin\` (call it by its path; it is not on PATH). Keep what you install in the task directory or under \`~/.local\`, and say what you installed.
 2. Otherwise, when a Yard setting would help, say so in a sentence and offer it as a "configure" card: { "kind": "configure", "target": "workspace-runner" | "workspace-resources"${env.project ? ' | "project-resources"' : ""}, "label": "Turn on the GPU", "text": "One sentence on what to change." }. "workspace-runner" opens the Runner tab (move the workspace to another runner, use the runner's GPU); "workspace-resources" the Resources tab (the CPU, memory and /dev/shm limits of the boxes, e.g. when a build is killed for lack of memory)${env.project ? '; "project-resources" this project\'s own limits there, when only this project needs more' : ""}.
-3. Otherwise, offer feedback marked as an environment gap, so the Yard team can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the runner's details itself.
+${feedbackStep(env)}
+
+Report a gap also when you have had to work around the same limit of this environment more than once in this project (for example, you ran checks one at a time because of memory, or skipped browser tests), not only when a command fails outright: say what you worked around and how often.
 
 Put these in the same chat-actions block as above. Never tell people to SSH into or log in to the runner machine, to change its Docker setup or the box image, to use \`sudo\`, or to switch the runner to direct mode.`;
 }
