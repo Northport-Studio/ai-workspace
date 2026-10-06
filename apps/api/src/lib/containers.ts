@@ -1,5 +1,5 @@
 import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
-import { resolveMirrors, sheetPlace } from "./sheets.ts";
+import { mirrorRepos, sheetPlace } from "./sheets.ts";
 import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict } from "@yard/shared/contract";
@@ -36,11 +36,6 @@ export function assertTransition(from: ContainerStatus, to: ContainerStatus): vo
 	if (!TRANSITIONS[from].includes(to)) throw new RequestError(409, "invalid_transition", `A project that is ${from} cannot become ${to}.`);
 }
 
-/** Ticked and total acceptance criteria: the task-list items in a spec. */
-export function countCriteria(spec: string): { done: number; total: number } {
-	const items = [...spec.matchAll(/^\s*[-*] \[( |x|X)\]/gm)];
-	return { done: items.filter((m) => m[1] !== " ").length, total: items.length };
-}
 
 /**
  * Task containers: an isolated directory, box and set of worktrees per task,
@@ -231,23 +226,13 @@ export class Containers {
 		// The project starts from the sheet it was made on: its selected blocks and its pins.
 		const place = await sheetPlace(db, creator.id, ws.id, body.sheetId ?? null);
 		if (!place) throw new RequestError(404, "sheet_not_found");
-		const { linkable, repoIds, mirrors } = await rooms.read(place.docId, runnerId, (doc) => {
-			const blocks = readBlocks(doc);
-			// Pinned blocks go into every new project, whatever was selected.
-			const wanted = [...new Set([...body.blockIds, ...blocks.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
-			const linkable = wanted.filter((id) => {
-				const b = blocks.find((x) => x.id === id);
-				return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog" && !(b.type === "mirror" && b.hidden);
-			});
-			const linked = new Set(linkable);
-			const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
-			const repoIds = new Set(inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
-			return { linkable, repoIds, mirrors: inside.filter((b): b is Extract<typeof b, { type: "mirror" }> => b.type === "mirror" && !b.hidden) };
-		});
+		const atPlace = await rooms.run(place.docId, runnerId, "project.place", { blockIds: body.blockIds });
+		const { linkable, mirrors } = atPlace;
+		const repoIds = new Set(atPlace.repoIds);
 		// A mirror brings its source's content, from the source's own sheet, when the creator may open that one.
-		const resolved = await resolveMirrors(db, rooms, runnerId, creator.id, ws.id, mirrors);
-		for (const source of resolved.values()) for (const b of [source.block, ...source.members.map((m) => m.block)]) if (b.type === "repo" || b.type === "code") repoIds.add(b.repoId);
-		const sources = [...new Set(mirrors.filter((m) => resolved.has(m.id)).map((m) => m.source.doc))];
+		const resolved = await mirrorRepos(db, rooms, runnerId, creator.id, ws.id, mirrors);
+		for (const id of resolved.repoIds) repoIds.add(id);
+		const sources = [...new Set(mirrors.filter((m) => resolved.present.has(m.id)).map((m) => m.source.doc))];
 		// Named by the context but not chosen: a worktree, like the dialog's default. One still cloning is cloned by
 		// `provision`'s sync before the project is set up; one whose clone failed is left out.
 		for (const repoId of repoIds) {
@@ -569,9 +554,9 @@ export class Containers {
 
 		if (end.mode === "spec-draft") {
 			if (!ws.autoApproveSpec || before !== "creating" || row.status !== "draft") return;
-			const spec = await this.deps.rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
+			const spec = await this.deps.rooms.run(docIds.container(ws.id, row.slug), runnerId, "spec.stats", {});
 			// An agent that wrote nothing has nothing to approve.
-			if (!spec.trim()) return;
+			if (spec.empty) return;
 			try {
 				await say("The spec is approved automatically (a setting of this workspace): work starts now.");
 				await this.start(row, actor, {});
@@ -640,16 +625,7 @@ export class Containers {
 	private async syncBlock(row: ContainerRow): Promise<void> {
 		const ws = await this.workspaceOf(row);
 		if (!row.blockId || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) return;
-		await this.deps.rooms
-			.edit(docIds.workspace(ws.id), ws.runnerId, (doc) => {
-				const block = getBlock(doc, row.blockId!);
-				if (block?.type === "container" && block.title !== row.title) updateBlock(doc, block.id, { title: row.title });
-				if (row.chatLogBlockId) {
-					const log = getBlock(doc, row.chatLogBlockId);
-					if (log?.type === "chatlog" && log.title !== row.title) updateBlock(doc, log.id, { title: row.title });
-				}
-			})
-			.catch(() => {});
+		await this.deps.rooms.run(docIds.workspace(ws.id), ws.runnerId, "container.syncTitle", { blockId: row.blockId, chatLogBlockId: row.chatLogBlockId, title: row.title }).catch(() => {});
 	}
 
 	async rename(row: ContainerRow, title: string): Promise<ContainerRow> {
@@ -693,7 +669,7 @@ export class Containers {
 				.where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, match.repo.id)));
 		}
 		for (const event of pushes) await this.gitEvent(row, event);
-		const criteria = countCriteria(await rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
+		const criteria = await rooms.run(docIds.container(ws.id, row.slug), ws.runnerId, "spec.stats", {});
 		// What the git actions show (behind the base, a merge half done) has no column of its own to compare: the stored measure is.
 		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
 		const changed = additions !== row.additions || deletions !== row.deletions || criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal || gitState(rows) !== gitState(await this.repoRows(row.id));
@@ -792,7 +768,7 @@ export class Containers {
 		const row = await this.bySlug(workspaceId, slug);
 		// While it is being created the runner is still copying the linked blocks in.
 		if (!row || row.closedAt || row.status === "creating" || !row.links.length) return;
-		const present = await this.deps.rooms.read(docIds.container(workspaceId, slug), runnerId, (doc) => new Set(readBlocks(doc).map((b) => b.origin ?? b.id)));
+		const present = new Set((await this.deps.rooms.run(docIds.container(workspaceId, slug), runnerId, "blocks.present", {})).ids);
 		const kept = row.links.filter((id) => present.has(id));
 		if (kept.length !== row.links.length) await this.set(row.id, { links: kept });
 	}
@@ -807,11 +783,7 @@ export class Containers {
 		const ws = await this.workspaceOf(row);
 		if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) return row;
 		try {
-			const links = await this.deps.rooms.edit(docIds.workspace(ws.id), ws.runnerId, (doc) => {
-				const frame = getBlock(doc, row.blockId!) as { type?: string; links?: string[] } | null;
-				if (frame?.type === "container") deleteBlocks(doc, [row.blockId!]);
-				return frame?.links ?? [];
-			});
+			const { links } = await this.deps.rooms.run(docIds.workspace(ws.id), ws.runnerId, "frame.remove", { blockId: row.blockId });
 			return await this.set(row.id, { blockId: null, links: [...new Set([...row.links, ...links])] }, { quiet: true });
 		} catch {
 			return row;
@@ -832,7 +804,7 @@ export class Containers {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const current = await this.withoutFrame(row);
-		await this.deps.rooms.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => deleteBlocks(doc, [blockId]));
+		await this.deps.rooms.run(docIds.container(ws.id, row.slug), runnerId, "blocks.delete", { ids: [blockId] });
 		await this.set(row.id, { links: current.links.filter((id) => id !== blockId) });
 	}
 
@@ -1091,21 +1063,7 @@ export class Containers {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const author = await this.deps.githubUsers.author(actor);
-		const blockId = await rooms.edit(
-			docIds.workspace(ws.id),
-			runnerId,
-			(doc) => {
-				const blocks = readBlocks(doc);
-				const existing = blocks.find((b) => b.type === "chatlog" && b.containerId === row.id);
-				if (existing) return existing.id;
-				const frame = row.blockId ? blocks.find((b) => b.id === row.blockId) : undefined;
-				const beside = frame ? { x: frame.x + frame.w + 24, y: frame.y } : null;
-				const free = beside && !blocks.some((b) => !b.parent && b.x < beside.x + 300 && b.x + b.w > beside.x && b.y < beside.y + 120 && b.y + (b.h ?? 120) > beside.y);
-				const spot = beside && free ? beside : emptySpot(blocks, 300, 120);
-				return addBlock(doc, { type: "chatlog", x: spot.x, y: spot.y, containerId: row.id, title: row.title }).id;
-			},
-			author,
-		);
+		const { blockId } = await rooms.run(docIds.workspace(ws.id), runnerId, "chatlog.place", { containerId: row.id, frameId: row.blockId, title: row.title }, author);
 		return this.set(row.id, { chatLogBlockId: blockId });
 	}
 
@@ -1196,7 +1154,7 @@ export class Containers {
 			await links
 				.call(runnerId, "container.remove", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, branch: link.branch, deleteBranch: link.mode === "worktree" && ws.deleteWorktreesWhenDone })) }, { timeoutMs: 5 * 60_000 })
 				.catch((err) => console.error(JSON.stringify({ tag: "container_remove_failed", containerId: row.id, error: String(err) })));
-			if (row.blockId) await rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => deleteBlocks(doc, [row.blockId!])).catch(() => {});
+			if (row.blockId) await rooms.run(docIds.workspace(ws.id), runnerId, "blocks.delete", { ids: [row.blockId] }).catch(() => {});
 		}
 		rooms.drop(docIds.container(ws.id, row.slug));
 		const [gone] = await db.update(container).set({ deletedAt: new Date(), agentState: "idle" }).where(eq(container.id, row.id)).returning();

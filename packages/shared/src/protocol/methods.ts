@@ -283,6 +283,17 @@ export const runnerMethods = {
 	"doc.apply": defineMethod(DocRef.extend({ update: z.string(), author: GitAuthor.optional() }), OkResult),
 	/** Replaces the runner's document with the API's live replica (used when the runner lost its saved state while people were editing). */
 	"doc.adopt": defineMethod(DocRef.extend({ state: z.string() }), OkResult),
+	/**
+	 * Private content mode: a named read or edit of a document (`@yard/shared/canvas` `docOps`), run by the runner on
+	 * its own copy. The API keeps no replica of a private workspace's documents; it gets the operation's result, which
+	 * is ids and counts only. `author` is who an edit is recorded as.
+	 */
+	"doc.op": defineMethod(DocRef.extend({ op: z.string().max(64), args: z.unknown().optional(), author: GitAuthor.optional() }), z.object({ result: z.unknown() })),
+	/**
+	 * Access to a private document changed (a sheet restricted, someone left its list): the runner asks the API again
+	 * (`direct.docAccess`) about everyone who has it open on a direct session, and drops those who may not any more.
+	 */
+	"doc.recheck": defineMethod(DocRef, OkResult),
 	/** Writes pending document changes to files and commits them. */
 	"history.save": defineMethod(DocRef.extend({ message: z.string().optional(), author: GitAuthor }), z.object({ sha: z.string().nullable() })),
 	/** Restores the canvas to a past commit as one new commit and reloads the document from the files. */
@@ -605,6 +616,11 @@ export const apiMethods = {
 			person: z.object({ id: z.string(), name: z.string(), canEdit: z.boolean(), author: GitAuthor }).optional(),
 		}),
 	),
+	/**
+	 * Private content mode: may this person open this document of a workspace on the runner, and change it? Asked by
+	 * the runner when a browser joins a document on its direct session, and again on `doc.recheck`. Null when not.
+	 */
+	"direct.docAccess": defineMethod(z.object({ userId: z.string(), docId: z.string().max(200) }), z.object({ access: z.object({ canEdit: z.boolean() }).nullable() })),
 	/** A runner asks for signed bucket URLs for files of a workspace it hosts. The API builds the keys. */
 	"storage.sign": defineMethod(
 		z.object({ workspaceId: z.string(), items: z.array(SignItem).max(500) }),

@@ -1,6 +1,6 @@
-import { type Block, isContextual, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
-import type { ChatContextRef } from "@yard/shared/contract";
-import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
+import { type Block, isContextual, noteFilePath, noteFragmentName, readBlocks } from "../canvas/index.ts";
+import type { ChatContextRef } from "../contract/index.ts";
+import { fragmentToMarkdown, titleFromMarkdown } from "../doc/index.ts";
 import type * as Y from "yjs";
 
 const NOTE_LIMIT = 6000;

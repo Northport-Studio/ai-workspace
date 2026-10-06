@@ -76,6 +76,9 @@ export const methodPolicy: Record<RunnerMethod, ContentClass> = {
 	"doc.apply": "content",
 	"doc.adopt": "content",
 	"doc.archive": "control",
+	// Named operations whose results are ids and counts (`docOps`).
+	"doc.op": "control",
+	"doc.recheck": "control",
 	"history.save": "content",
 	"history.restore": "control",
 	"history.push": "control",

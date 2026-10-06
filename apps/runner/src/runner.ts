@@ -33,6 +33,8 @@ import { RUNNER_VERSION } from "./version.ts";
 import { startDirectServer } from "./direct/server.ts";
 import { privateChannel } from "./direct/policy.ts";
 import { DirectSessions } from "./direct/session.ts";
+import { SessionDocRooms } from "./doc/session-rooms.ts";
+import { docIds } from "@yard/shared/canvas";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { saveRotatedToken } from "./persist.ts";
@@ -136,6 +138,8 @@ export class Runner {
 	direct: ReturnType<typeof startDirectServer> | null = null;
 	/** Browsers' direct sessions on that endpoint (private content mode). */
 	readonly sessions: DirectSessions;
+	/** Live documents of private workspaces, synced with browsers over their sessions. */
+	readonly docRooms: SessionDocRooms;
 	/** Tests: pretend to be another machine. */
 	deviceOverride: { machineId?: string | null; hostname?: string } | undefined;
 	/** How handlers reach the API. A no-op until the link is up. */
@@ -290,6 +294,7 @@ export class Runner {
 
 		this.registry.privateMode = this.config.privateContent;
 		this.sessions = new DirectSessions(this.registry, (workspaceId) => this.accounts.lookup(workspaceId)?.home ?? null);
+		this.docRooms = new SessionDocRooms(this.docs, this.sessions, async (userId, docId) => (await this.api.call("direct.docAccess", { userId, docId })).access);
 		this.registerHandlers();
 
 		// A workspace still mapped here whose files are gone is said out loud once, instead of as a stream of refused writes.
@@ -707,6 +712,12 @@ export class Runner {
 		r.method("doc.load", (p) => this.docs.state(p));
 		r.method("doc.apply", async (p) => {
 			await this.docs.apply(p, p.update, p.author);
+			return { ok: true as const };
+		});
+		r.method("doc.op", async (p) => ({ result: await this.docs.op(p, p.op, p.args, p.author) }));
+		r.method("doc.recheck", async (p) => {
+			const ref = { workspaceId: p.workspaceId, container: p.container ?? null, sheet: p.container ? null : (p.sheet ?? null) };
+			await this.docRooms.recheck(ref.container ? docIds.container(ref.workspaceId, ref.container) : docIds.sheet(ref.workspaceId, ref.sheet));
 			return { ok: true as const };
 		});
 		r.method("doc.adopt", async (p) => {

@@ -3,7 +3,7 @@ import { directProofMessage, type DirectTicketPayload } from "@yard/shared/proto
 import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
 import { directTicket, runner, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { workspaceAccess } from "./workspace-scope.ts";
+import { docAccess, workspaceAccess } from "./workspace-scope.ts";
 
 /** A ticket opens a connection, or keeps a direct session open, for this long: someone removed is out within it. */
 export const TICKET_TTL_MS = 60_000;
@@ -36,6 +36,20 @@ export class DirectTickets {
 
 	install(): void {
 		this.deps.links.handle("direct.authorize", async (runnerId, params) => ({ ok: true as const, person: await this.authorize(runnerId, params.ticketId) }));
+		// Only about documents the asking runner holds: another runner learns nothing about a workspace it does not have.
+		this.deps.links.handle("direct.docAccess", async (runnerId, params) => {
+			const access = await docAccess(this.deps.db, params.userId, params.docId);
+			return { access: access && access.runnerId === runnerId ? { canEdit: access.canEdit } : null };
+		});
+		// Runners that keep content private, as last seen: their documents are not opened here even while they are away.
+		void this.deps.db
+			.select({ id: runner.id })
+			.from(runner)
+			.where(eq(runner.privateContent, true))
+			.then((rows) => {
+				for (const row of rows) if (!this.deps.links.isOnline(row.id)) this.deps.links.markPrivate(row.id, true);
+			})
+			.catch(() => {});
 		// Used tickets and expired ones are of no further use.
 		const sweep = setInterval(() => void this.deps.db.delete(directTicket).where(lt(directTicket.expiresAt, new Date(Date.now() - 3600_000))).catch(() => {}), 10 * 60_000);
 		sweep.unref?.();

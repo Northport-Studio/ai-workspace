@@ -21,6 +21,7 @@
     "./canvas": "./src/canvas/index.ts",
     "./realtime": "./src/realtime/index.ts",
     "./chat": "./src/chat/index.ts",
+    "./prompt": "./src/chat/turn-prompt.ts",
     "./merge": "./src/merge/index.ts"
   },
   "scripts": {

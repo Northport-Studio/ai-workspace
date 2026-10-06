@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { addBlock, noteFragmentName } from "@yard/shared/canvas";
-import { applyMarkdownToFragment } from "@yard/shared/doc";
+import { addBlock, noteFragmentName } from "../canvas/index.ts";
+import { applyMarkdownToFragment } from "../doc/index.ts";
 import * as Y from "yjs";
 import { buildContext, wantedMirrors } from "./context.ts";
 import { buildPrompt } from "./prompt.ts";

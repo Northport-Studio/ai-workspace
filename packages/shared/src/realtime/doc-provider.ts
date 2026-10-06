@@ -4,7 +4,7 @@ import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwareness
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
 import { BinaryKind } from "../protocol/ws.ts";
-import type { HubSocket } from "./socket.ts";
+import type { DocTransport } from "./socket.ts";
 
 export type DocSyncState = "connecting" | "synced" | "unavailable";
 
@@ -23,7 +23,7 @@ export class DocProvider {
 	private destroyed = false;
 
 	constructor(
-		private readonly socket: HubSocket,
+		private readonly socket: DocTransport,
 		readonly docId: string,
 		readonly doc: Y.Doc,
 	) {

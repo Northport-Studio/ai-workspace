@@ -6,6 +6,8 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DirectSessionMessage } from "@yard/shared/protocol";
+import { DocProvider } from "@yard/shared/realtime";
+import * as Y from "yjs";
 import type { TestRunner } from "./harness.ts";
 import { ORIGIN, type Person, type TestStack, until } from "./stack.ts";
 
@@ -40,6 +42,8 @@ export interface SessionClient {
 	/** Opens a stream; `chunks` collects what the runner writes. */
 	stream(method: string, params: unknown): Promise<{ sid: string; chunks: unknown[]; send(chunk: unknown): void; ended: () => boolean }>;
 	events: { name: string; payload: any }[];
+	/** Calls `listener` for every event of that name from now on. */
+	listen(name: string, listener: (payload: any) => void): void;
 	renew(ticket: string): void;
 	closed: Promise<{ code: number; reason: string }>;
 	isClosed(): boolean;
@@ -59,6 +63,7 @@ export async function openSession(base: string, ticket: string, origin = ORIGIN)
 	const pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>();
 	const streams = new Map<string, { chunks: unknown[]; ended: boolean }>();
 	const events: SessionClient["events"] = [];
+	const listeners: { name: string; listener: (payload: any) => void }[] = [];
 	let next = 1;
 	let isClosed = false;
 	const closed = new Promise<{ code: number; reason: string }>((resolve) =>
@@ -79,7 +84,10 @@ export async function openSession(base: string, ticket: string, origin = ORIGIN)
 		else if (frame.type === "stream.end") {
 			const s = streams.get(frame.sid);
 			if (s) s.ended = true;
-		} else if (frame.type === "event") events.push({ name: frame.name, payload: frame.payload });
+		} else if (frame.type === "event") {
+			events.push({ name: frame.name, payload: frame.payload });
+			for (const l of listeners) if (l.name === frame.name) l.listener(frame.payload);
+		}
 	});
 	await new Promise<void>((resolve, reject) => {
 		ws.addEventListener("open", () => resolve());
@@ -107,10 +115,40 @@ export async function openSession(base: string, ticket: string, origin = ORIGIN)
 			});
 			return { sid: id, chunks: state.chunks, send: (chunk) => send({ type: "stream.data", sid: id, seq: 0, chunk }), ended: () => state.ended };
 		},
+		listen: (name, listener) => void listeners.push({ name, listener }),
 		renew: (ticket) => send({ type: "renew", ticket }),
 		closed,
 		isClosed: () => isClosed,
 		close: () => ws.close(),
 	};
 	return client;
+}
+
+/**
+ * A live document over a session, as the web app keeps one (`apps/web/src/lib/realtime/direct-docs.ts`): the shared
+ * `DocProvider` on a transport that joins the runner's room and sends frames as session calls.
+ */
+export async function liveDoc(session: SessionClient, workspaceId: string, docId: string): Promise<{ doc: Y.Doc; provider: DocProvider }> {
+	const handlers = new Set<{ onBinary: (kind: number, payload: Uint8Array) => void; onReady: () => void; onError?: (code: string) => void }>();
+	session.listen("doc.frame", (frame: { docId: string; kind: number; payload: string }) => {
+		if (frame.docId !== docId) return;
+		for (const h of handlers) h.onBinary(frame.kind, new Uint8Array(Buffer.from(frame.payload, "base64")));
+	});
+	const transport = {
+		subscribeDoc(_id: string, h: (typeof handlers extends Set<infer T> ? T : never)) {
+			handlers.add(h);
+			void session.call("doc.join", { workspaceId, docId }).then(
+				() => h.onReady(),
+				(err: { code?: string }) => h.onError?.(err.code ?? "unavailable"),
+			);
+			return () => handlers.delete(h);
+		},
+		sendBinary(kind: number, _id: string, payload: Uint8Array) {
+			void session.call("doc.send", { workspaceId, docId, kind, payload: Buffer.from(payload).toString("base64") }).catch(() => {});
+		},
+	};
+	const doc = new Y.Doc();
+	const provider = new DocProvider(transport as never, docId, doc);
+	await provider.whenSynced();
+	return { doc, provider };
 }

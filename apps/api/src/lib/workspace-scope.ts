@@ -1,4 +1,5 @@
-import { canEditWorkspace, effectiveWorkspaceRole, notFound, type PersonalRunnerPolicy, RequestError, type OrgRole, type WorkspaceRole } from "@yard/shared";
+import { canEditWorkspace, effectiveWorkspaceRole, isValidContainerSlug, notFound, type PersonalRunnerPolicy, RequestError, type OrgRole, type WorkspaceRole } from "@yard/shared";
+import { parseDocId } from "@yard/shared/canvas";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
@@ -88,6 +89,24 @@ export async function sheetAccess(db: Db, userId: string, sheetId: string, key?:
 }
 
 /** The sheets of a workspace a person may see, in tab order, each with their standing on it. */
+/**
+ * May this person open a canvas document (a workspace canvas, a sheet, a project's canvas), and change it? With the
+ * runner that holds it. The same answer for the API's live rooms and for a private runner's (`direct.docAccess`).
+ */
+export async function docAccess(db: Db, userId: string, docId: string): Promise<{ runnerId: string; canEdit: boolean } | null> {
+	const ref = parseDocId(docId);
+	if (!ref || (ref.container !== null && !isValidContainerSlug(ref.container))) return null;
+	// A sheet: only for people who may open that sheet, of that workspace.
+	if (ref.sheet) {
+		const access = await sheetAccess(db, userId, ref.sheet);
+		if (!access || access.workspace.id !== ref.workspaceId || access.workspace.status !== "ready" || !access.workspace.runnerId) return null;
+		return { runnerId: access.workspace.runnerId, canEdit: canEditWorkspace(access.sheetRole) };
+	}
+	const access = await workspaceAccess(db, userId, ref.workspaceId);
+	if (!access || access.workspace.status !== "ready" || !access.workspace.runnerId) return null;
+	return { runnerId: access.workspace.runnerId, canEdit: canEditWorkspace(access.role) };
+}
+
 export async function visibleSheets(db: Db, userId: string, ws: { workspaceId: string; role: WorkspaceRole }): Promise<{ sheet: SheetRow; role: WorkspaceRole; canManage: boolean }[]> {
 	const rows = await db.select().from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.workspaceId)).orderBy(canvasSheet.position, canvasSheet.createdAt);
 	const mine = new Map(

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addBlock, Block, type CanvasSnapshot, blocksMap, clampSize, DEFAULT_WIDTH, getBlock, groupBlocks, moveIntoContext, docIds, emptySpot, type MeasureBlock, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT, spotBeside } from "@yard/shared/canvas";
+import { addBlock, Block, type CanvasSnapshot, DocOpName, docOps, runDocOp, blocksMap, clampSize, DEFAULT_WIDTH, getBlock, groupBlocks, moveIntoContext, docIds, emptySpot, type MeasureBlock, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT, spotBeside } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
 import { newId } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
@@ -188,10 +188,19 @@ export class DocStore {
 		for (const block of readBlocks(entry.doc)) entry.metas.set(block.id, JSON.stringify(block));
 	}
 
+	/** Every change to an open document, from anywhere but loading (the direct session's rooms follow these). */
+	private readonly updateListeners = new Set<(entry: CanvasDoc, update: Uint8Array, origin: unknown) => void>();
+
+	onUpdate(listener: (entry: CanvasDoc, update: Uint8Array, origin: unknown) => void): () => void {
+		this.updateListeners.add(listener);
+		return () => this.updateListeners.delete(listener);
+	}
+
 	private attach(entry: CanvasDoc): void {
 		entry.doc.on("update", (update: Uint8Array, origin: unknown) => {
 			// Edits that did not come from the API (files changed on disk, title caches) are sent up to it.
 			if (origin !== "api" && origin !== "load") this.deps.emitUpdate(entry.ref, b64(update));
+			if (origin !== "load") for (const listener of this.updateListeners) listener(entry, update, origin);
 			if (origin !== "load") this.scheduleMaterialize(entry);
 		});
 		entry.pollTimer = setInterval(() => {
@@ -581,6 +590,30 @@ export class DocStore {
 		const entry = await this.open(ref);
 		if (author) entry.lastAuthor = author;
 		Y.applyUpdate(entry.doc, Buffer.from(update, "base64"), "api");
+	}
+
+	/**
+	 * A change from a browser on a direct session (private content mode): applied with `origin` (so the room does not
+	 * send it back to the browser it came from) and recorded as `author`'s for autosave commits.
+	 */
+	async applyFrom(ref: DocRef, update: Uint8Array, author: GitAuthor, origin: unknown): Promise<void> {
+		const entry = await this.open(ref);
+		entry.lastAuthor = author;
+		Y.applyUpdate(entry.doc, update, origin);
+	}
+
+	/** A named operation (`docOps`) the API asks for on a private workspace's document. */
+	async op(ref: DocRef, name: string, args: unknown, author?: GitAuthor): Promise<unknown> {
+		const parsed = DocOpName.safeParse(name);
+		if (!parsed.success) throw new RpcError("invalid_params", `unknown document operation ${name}`);
+		const entry = await this.open(ref);
+		if (author && docOps[parsed.data].kind === "edit") entry.lastAuthor = author;
+		try {
+			return runDocOp(entry.doc, parsed.data, args, "api");
+		} catch (err) {
+			if (err instanceof Error && err.name === "ZodError") throw new RpcError("invalid_params", "invalid document operation arguments");
+			throw err;
+		}
 	}
 
 	/** Replaces the document wholesale with the API's replica. */

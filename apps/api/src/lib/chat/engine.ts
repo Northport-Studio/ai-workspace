@@ -12,8 +12,8 @@ import { BOX_SESSION_TTL } from "../box-session.ts";
 import type { RunnerStreamHandle } from "../link-registry.ts";
 import { redact } from "../redact.ts";
 import { sheetPlace, resolveMirrors } from "../sheets.ts";
-import { buildContext, wantedMirrors } from "./context.ts";
-import { buildPrompt, type PromptRepo } from "./prompt.ts";
+import { buildContext, wantedMirrors } from "@yard/shared/prompt";
+import { buildPrompt, type PromptRepo } from "@yard/shared/prompt";
 
 export type ChatRow = typeof chat.$inferSelect;
 type MessageRow = typeof chatMessage.$inferSelect;

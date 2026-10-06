@@ -33,6 +33,8 @@ interface Connection {
 	version: string;
 	/** The runner process (`hello.instance`); absent from runners older than 0.5.0. */
 	instance?: string;
+	/** Private content mode (`hello.private`): the runner refuses content on the link. */
+	private?: boolean;
 	connectedAt: number;
 	/** When the runner last sent anything, and how long its last ping took to come back. */
 	lastFrameAt: number;
@@ -86,7 +88,7 @@ const GIT_REFUSALS = new Set(["upstream_diverged", "git_operation_in_progress", 
 /** Thrown when a runner cannot be reached or refuses a call; maps to an HTTP status for route handlers. */
 export class RunnerCallError extends RequestError {
 	constructor(code: string, message: string) {
-		super(code === "runner_offline" || code === "runner_elsewhere" ? 409 : code === "timeout" ? 504 : code === "not_found" ? 404 : code === "invalid_path" || code === "invalid_params" ? 400 : GIT_REFUSALS.has(code) ? 409 : 502, code, message);
+		super(code === "runner_offline" || code === "runner_elsewhere" || code === "private_runner" ? 409 : code === "timeout" ? 504 : code === "not_found" ? 404 : code === "invalid_path" || code === "invalid_params" ? 400 : GIT_REFUSALS.has(code) ? 409 : 502, code, message);
 	}
 }
 
@@ -125,6 +127,24 @@ export class LinkRegistry {
 		return this.connections.get(runnerId)?.capabilities ?? null;
 	}
 
+	/**
+	 * Whether a runner keeps content private (it said so in `hello`, or refused a content call with `private_runner`).
+	 * Remembered after it disconnects, so its workspaces' documents are not opened here meanwhile.
+	 */
+	isPrivate(runnerId: string): boolean {
+		return this.connections.get(runnerId)?.private ?? this.privateRunners.has(runnerId);
+	}
+
+	/** Marks a runner private (from its `hello`, the database, or a refusal). */
+	markPrivate(runnerId: string, on: boolean): void {
+		if (on) this.privateRunners.add(runnerId);
+		else this.privateRunners.delete(runnerId);
+		const conn = this.connections.get(runnerId);
+		if (conn) conn.private = on;
+	}
+
+	private readonly privateRunners = new Set<string>();
+
 	/** The version of the runner connected to this process, or null when it is not. */
 	version(runnerId: string): string | null {
 		return this.connections.get(runnerId)?.version ?? null;
@@ -140,7 +160,7 @@ export class LinkRegistry {
 	 * Another process on the same token while the current one still answers is refused instead, with the host that
 	 * holds the link; otherwise the two would take turns replacing each other and neither would stay reachable.
 	 */
-	attach(runnerId: string, socket: RunnerSocket, info: { capabilities: RunnerCapabilities; version: string; instance?: string }): { ok: true } | { ok: false; heldBy: string } {
+	attach(runnerId: string, socket: RunnerSocket, info: { capabilities: RunnerCapabilities; version: string; instance?: string; private?: boolean }): { ok: true } | { ok: false; heldBy: string } {
 		const previous = this.connections.get(runnerId);
 		if (previous && previous.socket !== socket && previous.instance && info.instance && previous.instance !== info.instance && Date.now() - previous.lastFrameAt < ANSWERING_MS) {
 			return { ok: false, heldBy: previous.capabilities.hostname };
@@ -149,6 +169,7 @@ export class LinkRegistry {
 			this.failRunner(runnerId, "superseded");
 			previous.socket.close(4009, "superseded by a newer connection");
 		}
+		if (info.private !== undefined) this.markPrivate(runnerId, info.private);
 		this.connections.set(runnerId, { runnerId, socket, ...info, connectedAt: Date.now(), lastFrameAt: Date.now(), rttMs: null, host: null });
 		if (!previous) for (const l of this.statusListeners) void l(runnerId, true);
 		return { ok: true };
