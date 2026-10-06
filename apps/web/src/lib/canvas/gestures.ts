@@ -218,13 +218,18 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		begin({ kind: "drag", pointerId: event.pointerId, start, blockId, ids, shift: event.shiftKey, fromControl: control, moved: false });
 	}
 
-	/** A right-click on the canvas opens its menu (Organize…, Undo, Redo, Select all, Fit). Fields and links keep the browser's. */
+	/**
+	 * A right-click on the canvas opens its menu (Add…, Upload, Organize…, Undo, Redo, Select all, Fit). Fields and links
+	 * keep the browser's. The point is kept in canvas px too, for what the menu adds there.
+	 */
 	function onContextMenu(event: MouseEvent) {
 		const target = event.target instanceof Element ? event.target : null;
 		if (target?.closest("input, textarea, a[href], [contenteditable='true']")) return;
 		event.preventDefault();
 		abort();
-		canvas.canvasMenu = local(event);
+		const point = local(event);
+		canvas.canvasMenu = point;
+		canvas.addAt = canvas.toCanvas(point);
 	}
 
 	/** The browser's own drag (of a link, an image, selected text) would cancel the pointer mid-gesture. */
