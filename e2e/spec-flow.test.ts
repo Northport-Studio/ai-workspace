@@ -378,7 +378,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 				// Put back what the agent wrote, whatever happened: the next journeys read this project.
 				writeFileSync(file, before);
 			}
-			await row(alex, slugA).and(alex.locator("[data-progress='100']")).waitFor({ timeout: 10_000 });
+			// Not blocked any more, the done project counts its criteria again.
+			await row(alex, slugA).and(alex.locator("[data-progress-source='criteria']:not([data-progress-blocked])")).waitFor({ timeout: 10_000 });
 		}),
 		60_000,
 	);
