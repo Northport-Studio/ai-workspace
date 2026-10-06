@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting previews.
 section: Reference
 order: 2
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -251,6 +251,7 @@ everything it can do needs edit access to the workspace anyway.
 | `yard app config show [<repo>]` | The resolved app configs, with the layer each comes from. |
 | `yard app config set <repo> <file.json>` | Save an app for this project only (`{ "name", "spec" }`, or `{ "apps": [...] }`); people promote it. |
 | `yard app ticket <url>` | A short-lived `x-yard-ticket` header that opens one of the project's team apps (`yard-shot` uses it by itself). |
+| `yard run [--memory [<size>]] -- <command…>` | Run a command, with its container's memory limit raised to `<size>` (`8g`, `6144m`; by default the workspace's **Check runs may use up to**) while it runs, when the workspace allows it and the runner has room. The command always runs; `yard run` ends with its exit code. See [agents](../features/agents.md#when-a-command-runs-out-of-memory). |
 
 `--project` is only needed in the workspace's own terminal. In a project it is
 always that project. `--json` prints the answer as one line of JSON. A person

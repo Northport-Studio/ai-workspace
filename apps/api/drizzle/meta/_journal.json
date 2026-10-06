@@ -274,6 +274,13 @@
       "when": 1791298656277,
       "tag": "0038_mature_dark_beast",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1791299485711,
+      "tag": "0039_strange_star_brand",
+      "breakpoints": true
     }
   ]
 }

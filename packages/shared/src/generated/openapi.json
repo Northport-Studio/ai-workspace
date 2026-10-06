@@ -2819,6 +2819,14 @@
 						],
 						"minimum": 256,
 						"maximum": 4194304
+					},
+					"checkMemoryMb": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 256,
+						"maximum": 4194304
 					}
 				},
 				"required": [
@@ -3327,6 +3335,36 @@
 										"number",
 										"null"
 									]
+								},
+								"memPeakBytes": {
+									"type": [
+										"number",
+										"null"
+									]
+								},
+								"oomKills24h": {
+									"type": "integer"
+								},
+								"lastOomKill": {
+									"type": [
+										"object",
+										"null"
+									],
+									"properties": {
+										"command": {
+											"type": [
+												"string",
+												"null"
+											]
+										},
+										"at": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"command",
+										"at"
+									]
 								}
 							},
 							"required": [
@@ -3337,7 +3375,10 @@
 								"memLimitBytes",
 								"netRxBytes",
 								"netTxBytes",
-								"pids"
+								"pids",
+								"memPeakBytes",
+								"oomKills24h",
+								"lastOomKill"
 							]
 						}
 					},
@@ -6073,6 +6114,9 @@
 					"usage": {
 						"$ref": "#/components/schemas/ChatUsageNotice"
 					},
+					"memory": {
+						"$ref": "#/components/schemas/ChatMemoryNotice"
+					},
 					"turnUsage": {
 						"$ref": "#/components/schemas/ChatTurnUsage"
 					},
@@ -6101,6 +6145,7 @@
 					"git",
 					"load",
 					"usage",
+					"memory",
 					"turnUsage",
 					"createdAt"
 				]
@@ -6321,6 +6366,40 @@
 				"required": [
 					"resetsAt",
 					"held"
+				]
+			},
+			"ChatMemoryNotice": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"command": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"limitBytes": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"peakBytes": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"count": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"command",
+					"limitBytes",
+					"peakBytes"
 				]
 			},
 			"ChatTurnUsage": {

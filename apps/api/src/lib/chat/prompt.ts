@@ -152,6 +152,7 @@ const WORKTREES = `# Repositories in this project
 - Never run \`git worktree add\`, \`git clone\` or \`git checkout -b\` yourself to get a checkout. Yard does not see those, and people cannot review or push them.
 - \`yard repo list\` shows the repositories mounted in the workspace. One that is not there must be added by a person in Yard: say so.
 - \`git fetch origin\` and \`gh\` (reading: \`gh pr view\`, \`gh pr checks\`) work in a checkout when the person has connected GitHub. If they fail for lack of access, \`yard worktree fetch [<repo>]\` refreshes \`origin/*\` through Yard. Pushing and opening pull requests stay with people.
+- Dependencies installed in a worktree are kept between sessions (and handed to a new checkout of the same lockfile): install only when the lockfile changed or a command says a module is missing.
 
 # Running apps
 
@@ -274,7 +275,7 @@ ${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 }
 
 /** How much to test: a long browser suite rerun on every step costs more than the pull request's checks save. */
-const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase.";
+const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase. If a command is killed for memory (a `yard:` line in its output says so), do not just rerun it: run test files in smaller batches or one at a time, avoid running the whole suite in parallel, or run it as `yard run --memory -- <command>`, which borrows more memory for that one command when the workspace allows it.";
 
 /** What the agent does with an acceptance criterion it cannot meet or check: it stays unticked and says why. */
 const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` and add a sub-bullet under it that starts `Open:` with the reason, e.g. `  - Open: the browser tests cannot run in this container`.";

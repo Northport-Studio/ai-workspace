@@ -890,6 +890,28 @@ describe("the workspace chat", () => {
 	);
 });
 
+describe("memory kills in the chat", () => {
+	test(
+		"a command the box's memory limit ended is named in one line, and Raise memory limit opens Settings → Resources",
+		journey("chat-memory", pages, async () => {
+			// The process driver's stand-in cgroup: the command raises its kill count and dies as a killed one would.
+			const killed = `bash -c 'n=$(sed -n "s/^oom_kill //p" "$YARD_OOM_CGROUP/memory.events"); printf "oom_kill %d\\n" $((n + 1)) > "$YARD_OOM_CGROUP/memory.events"; exit 137'`;
+			await send(alex, `@@run ${killed}\n@@sleep 6000\n@@say carried on`);
+			const line = alex.locator(`${SIDEBAR} [data-chat-memory]`).last();
+			await line.waitFor({ timeout: 30_000 });
+			expect(await line.innerText()).toContain("was killed: the box hit its 256 MB memory limit (peak 256 MB).");
+			await status(alex, "idle");
+			expect(await alex.locator(`${SIDEBAR} [data-chat-memory]`).count()).toBe(1);
+			await line.locator("[data-chat-raise-memory]").click();
+			await alex.waitForSelector("[data-dialog='workspace-settings'] [data-limits]", T);
+			expect(new URL(alex.url()).searchParams.get("settings")).toBe("resources");
+			await alex.keyboard.press("Escape");
+			await alex.waitForSelector("[data-dialog='workspace-settings']", { state: "detached", ...T });
+		}),
+		90_000,
+	);
+});
+
 test("the chat logged no errors", () => {
 	// A refused send (no agent account) is answered 4xx on purpose; the browser logs it as a failed resource.
 	expect(e2e.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);

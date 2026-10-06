@@ -204,7 +204,7 @@ export const runnerMethods = {
 		z.object({ workspaceId: z.string(), containers: z.array(z.string()).max(200) }),
 		z.object({
 			supported: z.boolean(),
-			boxes: z.array(z.object({ container: z.string().nullable(), running: z.boolean(), cpuPercent: z.number().nullable(), memBytes: z.number().nullable(), memLimitBytes: z.number().nullable(), netRxBytes: z.number().nullable(), netTxBytes: z.number().nullable(), pids: z.number().nullable() })),
+			boxes: z.array(z.object({ container: z.string().nullable(), running: z.boolean(), cpuPercent: z.number().nullable(), memBytes: z.number().nullable(), memLimitBytes: z.number().nullable(), netRxBytes: z.number().nullable(), netTxBytes: z.number().nullable(), pids: z.number().nullable(), memPeakBytes: z.number().nullable().default(null) })),
 			gpu: z.array(z.object({ name: z.string(), utilPercent: z.number(), memUsedBytes: z.number(), memTotalBytes: z.number() })),
 			disk: z.object({ totalBytes: z.number(), workspaceBytes: z.number(), reposBytes: z.number(), archivedBytes: z.number(), projects: z.array(z.object({ slug: z.string(), bytes: z.number() })), archived: z.array(z.object({ slug: z.string(), bytes: z.number() })) }),
 		}),
@@ -213,6 +213,14 @@ export const runnerMethods = {
 	"workspace.stopBoxes": defineMethod(z.object({ workspaceId: z.string(), force: z.boolean().default(false), by: StoppedBy.optional() }), z.object({ stopped: z.number().int(), skipped: z.number().int() })),
 	"box.processes": defineMethod(BoxRef, z.object({ supported: z.boolean(), processes: z.array(z.object({ pid: z.number().int(), user: z.string(), elapsed: z.string(), rssBytes: z.number(), command: z.string() })) })),
 	"box.kill": defineMethod(BoxRef.extend({ pid: z.number().int().min(2) }), OkResult),
+	/**
+	 * A check run borrows memory (`yard run --memory`): the box's limit is raised in place to `memoryMb` while it runs,
+	 * when the machine has room. Null releases one raise; the last one puts the workspace's limit back. Runner 0.16.0+.
+	 */
+	"box.memory": defineMethod(
+		z.object({ workspaceId: z.string(), container: z.string().nullable(), memoryMb: z.number().int().min(256).max(4_194_304).nullable() }),
+		z.object({ applied: z.boolean(), memoryMb: z.number().nullable(), reason: z.enum(["no_headroom", "no_limit", "unsupported", "not_running", "failed"]).optional(), message: z.string() }),
+	),
 	/**
 	 * Watches again the processes these finished turns left in the box (after a restart, of the runner or the API):
 	 * each turn is reported with `agent.background` once, and on every change until all its processes ended. A turn
@@ -645,6 +653,11 @@ export type ApiMethod = keyof typeof apiMethods;
 export const runnerEvents = {
 	/** `stoppedBy` says who stopped it, and `paused` that the runner stopped it under load and starts it again once load is back to normal. */
 	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean(), stoppedBy: StoppedBy.nullable().optional(), paused: z.boolean().optional(), restarted: z.boolean().optional() }),
+	/**
+	 * The kernel ended a process in a box because the box reached its memory limit (or the machine ran out). `command`
+	 * is the bash command it happened in, when the box's hook recorded one; `turnId` the turn running in that box then.
+	 */
+	"box.oom": z.object({ workspaceId: z.string(), container: z.string().nullable(), at: z.string(), command: z.string().max(400).nullable(), limitBytes: z.number().nullable(), peakBytes: z.number().nullable(), turnId: z.string().nullable() }),
 	/** The load gate changed state (`load.ts`). */
 	"runner.load": z.object({ state: LoadState, cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), running: z.number().int(), queued: z.number().int() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),

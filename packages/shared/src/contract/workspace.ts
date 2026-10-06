@@ -5,7 +5,15 @@ import { RunnerKind } from "./runner.ts";
 
 /** Ceilings for each container of a workspace: CPU cores and memory. Null means no limit. Storage is reported, not capped. */
 export const WorkspaceLimits = z
-	.object({ cpus: z.number().min(0.25).max(256).nullable(), memoryMb: z.number().int().min(256).max(4_194_304).nullable() })
+	.object({
+		cpus: z.number().min(0.25).max(256).nullable(),
+		memoryMb: z.number().int().min(256).max(4_194_304).nullable(),
+		/**
+		 * How far a check run (`yard run --memory` in a box) may raise its box's memory limit while it runs, when the
+		 * runner has room: at least `memoryMb`, and only with a memory limit. Null: off. Left out of an update: unchanged.
+		 */
+		checkMemoryMb: z.number().int().min(256).max(4_194_304).nullable().optional(),
+	})
 	.meta({ id: "WorkspaceLimits" });
 export type WorkspaceLimits = z.infer<typeof WorkspaceLimits>;
 
@@ -191,6 +199,11 @@ const BoxUsage = z.object({
 	netRxBytes: z.number().nullable(),
 	netTxBytes: z.number().nullable(),
 	pids: z.number().nullable(),
+	/** The most memory it used since it started (cgroup `memory.peak`); null when not measured. */
+	memPeakBytes: z.number().nullable(),
+	/** Processes the kernel ended in it for memory in the last 24 hours, and the newest one. */
+	oomKills24h: z.number().int(),
+	lastOomKill: z.object({ command: z.string().nullable(), at: z.string() }).nullable(),
 });
 /** What a workspace is using right now. `supported` is false on a runner without containers, where only the disk numbers are real. */
 export const WorkspaceUsage = z

@@ -7,6 +7,8 @@ import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
 import { BoxManager } from "./box/manager.ts";
+import { OomWatcher } from "./box/oom.ts";
+import { MemoryHeadroom } from "./box/headroom.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { HostSampler } from "./host-stats.ts";
@@ -129,6 +131,10 @@ export class Runner {
 	readonly docs: DocStore;
 	readonly conflicts: ConflictStore;
 	readonly turns: TurnRunner;
+	/** Memory kills in boxes, reported as `box.oom`. */
+	readonly oom: OomWatcher;
+	/** Memory check runs borrow (`yard run --memory`). */
+	readonly headroom: MemoryHeadroom;
 	/** The processes finished turns left in their boxes, followed until they end (`agent.background`). */
 	readonly background: BackgroundWatcher;
 	readonly logins: LoginManager;
@@ -158,6 +164,8 @@ export class Runner {
 				? new DockerDriver(config.boxImage, exec, ensureOwner(config.dataDir).instanceId)
 				: new ProcessDriver(config.unsafeNoIsolation, {
 						asWorkspaceUser: config.mode === "direct" && config.posixMode === "host",
+						// Tests drive memory kills through a stand-in cgroup; a runner without the fake agent has none.
+						fakeMemory: config.enableFakeAgent && config.mode !== "direct",
 						// A runner installed in direct mode has no checkout next to it: `up` unpacks the helpers into the data directory.
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 					});
@@ -274,7 +282,20 @@ export class Runner {
 			load: this.load,
 			settleMs: config.agentSettleMs,
 			loadSettleMs: config.agentLoadSettleMs,
+			oomSeen: (boxId, oomKills) => this.oom.seen(boxId, oomKills),
 			stopGraceMs: config.backgroundStopGraceMs,
+		});
+		this.headroom = new MemoryHeadroom({ driver: this.driver, available: () => this.hostSampler.availableBytes(), loadOk: () => this.load.state === "ok" });
+		this.oom = new OomWatcher({
+			driver: this.driver,
+			specs: () => this.boxes.knownSpecs(),
+			busy: (boxId) => this.boxes.isBusy(boxId),
+			turnIn: (boxId) => this.turns.turnIn(boxId),
+			emit: (event) => {
+				log.info("box_oom", { workspaceId: event.workspaceId, container: event.container, turnId: event.turnId });
+				this.api.emit("box.oom", event);
+			},
+			pollMs: config.oomPollMs,
 		});
 		this.background = new BackgroundWatcher(this.driver, (boxId) => this.boxes.hold(boxId), (report) => this.api.emit("agent.background", report), config.backgroundPollMs);
 		this.load.onChange((reading) => {
@@ -292,8 +313,12 @@ export class Runner {
 			enableFake: config.enableFakeAgent,
 			timeScale: options.loginTimeScale,
 		});
-		this.boxes.onStatus = (spec, running, info) =>
+		this.boxes.onStatus = (spec, running, info) => {
+			// A box that starts has a new cgroup: its kill count starts again. One that stops gives back what it borrowed.
+			this.oom.forget(spec.id);
+			if (!running) void this.headroom.stopped(spec.id);
 			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running, ...info });
+		};
 
 		this.registerHandlers();
 
@@ -949,6 +974,16 @@ export class Runner {
 			// Forced: terminals and turns in those boxes end with them.
 			return this.boxes.stopWorkspace(p.workspaceId, p.force, p.by ?? "system");
 		});
+		r.method("box.memory", async (p) => {
+			const spec = this.boxes.spec(this.account(p.workspaceId), p.container);
+			if (p.memoryMb === null) {
+				await this.headroom.release(spec.id);
+				const still = this.headroom.current(spec.id);
+				if (still !== null) return { applied: true, memoryMb: still, message: "Another check run still borrows memory in this box." };
+				return { applied: false, memoryMb: spec.limits.memory ? Number.parseInt(spec.limits.memory, 10) : null, message: "The box's limit is back to the workspace's." };
+			}
+			return this.headroom.raise(spec, p.memoryMb);
+		});
 		r.method("box.processes", async (p) => {
 			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
 			// Looking at a box must not start one that is stopped: nothing runs in it.
@@ -1440,6 +1475,7 @@ export class Runner {
 			);
 		}
 		this.boxes.startIdleSweeper();
+		this.oom.start();
 		this.boxLoad.start();
 		if (this.config.loadGate) this.load.start();
 		this.startHousekeeping();
@@ -1451,6 +1487,7 @@ export class Runner {
 		this.direct?.stop(true);
 		this.direct = null;
 		this.boxes.stopSweeper();
+		this.oom.stop();
 		this.boxLoad.stop();
 		this.load.stop();
 		if (this.housekeeping) clearInterval(this.housekeeping);

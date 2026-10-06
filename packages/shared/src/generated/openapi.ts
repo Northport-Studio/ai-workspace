@@ -30878,6 +30878,7 @@ export interface components {
         WorkspaceLimits: {
             cpus: number | null;
             memoryMb: number | null;
+            checkMemoryMb?: number | null;
         };
         CreateWorkspaceBody: {
             name: string;
@@ -31004,6 +31005,12 @@ export interface components {
                 netRxBytes: number | null;
                 netTxBytes: number | null;
                 pids: number | null;
+                memPeakBytes: number | null;
+                oomKills24h: number;
+                lastOomKill: {
+                    command: string | null;
+                    at: string;
+                } | null;
             }[];
             gpu: {
                 name: string;
@@ -31621,6 +31628,7 @@ export interface components {
             git: components["schemas"]["ChatGitEvent"];
             load: components["schemas"]["ChatLoadNotice"];
             usage: components["schemas"]["ChatUsageNotice"];
+            memory: components["schemas"]["ChatMemoryNotice"];
             turnUsage: components["schemas"]["ChatTurnUsage"];
             createdAt: string;
         };
@@ -31676,6 +31684,12 @@ export interface components {
         ChatUsageNotice: {
             resetsAt: string | null;
             held: boolean;
+        } | null;
+        ChatMemoryNotice: {
+            command: string | null;
+            limitBytes: number | null;
+            peakBytes: number | null;
+            count?: number;
         } | null;
         ChatTurnUsage: {
             inputTokens: number;
