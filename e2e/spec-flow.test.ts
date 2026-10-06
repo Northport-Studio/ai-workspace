@@ -807,7 +807,8 @@ describe("the other ways a project can go", () => {
 				// The card above the bar says the pull request stays a draft.
 				const card = alex.locator("[data-open-criteria='1']");
 				await card.waitFor(T);
-				expect(await card.locator("[data-open-criteria-note]").innerText()).toContain("Its pull request is a draft until then; Yard marks it ready for review.");
+				// It knows of the pull request once the project's pull requests have loaded, which can be after it shows.
+				await until("the card names the draft", () => card.locator("[data-open-criteria-note]").innerText(), (t) => t.includes("Its pull request is a draft until then; Yard marks it ready for review."));
 
 				// Accept as is: the section goes and GitHub is told the draft is ready for review.
 				await card.getByRole("button", { name: "Accept as is" }).click();
