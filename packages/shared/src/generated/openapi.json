@@ -1149,6 +1149,9 @@
 									"numeric",
 									"off"
 								]
+							},
+							"sandboxedDocker": {
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -2605,6 +2608,9 @@
 					"useGpu": {
 						"type": "boolean"
 					},
+					"useDocker": {
+						"type": "boolean"
+					},
 					"deleteWorktreesWhenDone": {
 						"type": "boolean"
 					},
@@ -2710,6 +2716,7 @@
 					"defaultModel",
 					"defaultEffort",
 					"useGpu",
+					"useDocker",
 					"deleteWorktreesWhenDone",
 					"autoApproveSpec",
 					"autoPush",
@@ -2778,6 +2785,9 @@
 					"gpu": {
 						"type": "boolean"
 					},
+					"sandboxedDocker": {
+						"type": "boolean"
+					},
 					"personal": {
 						"type": [
 							"object",
@@ -2805,6 +2815,7 @@
 					"load",
 					"lastSeenAt",
 					"gpu",
+					"sandboxedDocker",
 					"personal"
 				]
 			},
@@ -2913,6 +2924,9 @@
 						"maxLength": 20
 					},
 					"useGpu": {
+						"type": "boolean"
+					},
+					"useDocker": {
 						"type": "boolean"
 					},
 					"deleteWorktreesWhenDone": {
@@ -11019,6 +11033,9 @@
 									"numeric",
 									"off"
 								]
+							},
+							"sandboxedDocker": {
+								"type": "boolean"
 							}
 						},
 						"required": [

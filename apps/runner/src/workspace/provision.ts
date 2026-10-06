@@ -21,7 +21,7 @@ export interface ProvisionDeps {
  */
 export async function provisionWorkspace(
 	deps: ProvisionDeps,
-	input: { workspaceId: string; orgId: string; gpu?: boolean; limits?: { cpus: number | null; memoryMb: number | null; shmMb?: number | null }; projects?: Record<string, { cpus: number | null; memoryMb: number | null; shmMb: number | null }>; hostname?: string },
+	input: { workspaceId: string; orgId: string; gpu?: boolean; docker?: boolean; limits?: { cpus: number | null; memoryMb: number | null; shmMb?: number | null }; projects?: Record<string, { cpus: number | null; memoryMb: number | null; shmMb: number | null }>; hostname?: string },
 ): Promise<WorkspaceAccount> {
 	// Mapped before but its home is gone: recreating it empty would let the next sync replace the bucket's copy with nothing.
 	const existing = deps.accounts.lookup(input.workspaceId);
@@ -29,9 +29,13 @@ export async function provisionWorkspace(
 	const account = await deps.accounts.ensureWorkspace({ workspaceId: input.workspaceId, orgId: input.orgId });
 	// A changed GPU setting only takes effect on a fresh box.
 	const gpuChanged = input.gpu !== undefined && deps.boxes.setGpu(input.workspaceId, input.gpu);
+	// So does Docker: a box gains (or loses) the sidecar's socket and network only when it is made.
+	const dockerChanged = input.docker !== undefined && deps.boxes.setDocker(input.workspaceId, input.docker);
 	// Limits and the hostname are fixed when a box is made, too.
 	const shape = deps.boxes.setShape(input.workspaceId, { limits: input.limits, projects: input.projects, hostname: input.hostname });
-	if (gpuChanged || shape.all) await deps.boxes.stopWorkspace(input.workspaceId);
+	if (gpuChanged || dockerChanged || shape.all) await deps.boxes.stopWorkspace(input.workspaceId);
+	// Turned off: the sidecar has no box left to serve. Its images stay until the workspace is removed.
+	if (dockerChanged && !input.docker) await deps.boxes.sidecars?.stop(input.workspaceId).catch(() => {});
 	else if (shape.projects.length) await deps.boxes.stopProjects(input.workspaceId, shape.projects);
 	const owner = deps.owner(account);
 	for (const dir of [...WORKSPACE_DIRS, "repos", ".yard/canvas", ".yard/docs", ".yard/attachments"]) ensureDir(account.home, dir, owner);

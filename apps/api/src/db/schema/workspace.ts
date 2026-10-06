@@ -26,6 +26,8 @@ export const workspace = pgTable(
 		defaultModel: text("default_model"),
 		defaultEffort: text("default_effort"),
 		useGpu: boolean("use_gpu").notNull().default(false),
+		/** "Docker inside containers": the boxes reach a Docker sidecar of this workspace's own (Sysbox, on runners that have it). */
+		useDocker: boolean("use_docker").notNull().default(false),
 		deleteWorktreesWhenDone: boolean("delete_worktrees_when_done").notNull().default(true),
 		/** Automations (`lib/containers.ts` → `automate`): what Yard does by itself when a project's agent finishes a turn. */
 		autoApproveSpec: boolean("auto_approve_spec").notNull().default(false),

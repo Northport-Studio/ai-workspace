@@ -60,6 +60,8 @@ export const RunnerCapabilities = z.object({
 	display: z.boolean(),
 	driver: z.enum(["docker", "process"]),
 	posixMode: z.enum(["host", "numeric", "off"]),
+	/** Docker has the Sysbox runtime (`sysbox-runc`): workspaces may turn on "Docker inside containers". Since 0.19.0. */
+	sandboxedDocker: z.boolean().optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 

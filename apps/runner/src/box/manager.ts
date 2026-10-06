@@ -8,6 +8,7 @@ import { log } from "../log.ts";
 import { stateFile, type StateFile } from "../state.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { boxHome } from "./docker.ts";
+import { type DockerSidecars, workspaceNetwork } from "./docker-sidecar.ts";
 import type { BoxDriver, BoxSpec } from "./driver.ts";
 
 const SEEN_RUNNING_MS = 10_000;
@@ -80,7 +81,7 @@ export class BoxManager {
 	 * Which workspaces asked for the GPU. Kept on disk so a box restarted after an idle stop comes back the same.
 	 * `stopped`: who stopped each box that is down, so a box a person stopped is never started again by the runner.
 	 */
-	private readonly prefs: StateFile<{ gpu: Record<string, boolean>; limits?: Record<string, StoredLimits>; projectLimits?: Record<string, Record<string, BoxLimits>>; hostnames?: Record<string, string>; stopped?: Record<string, Stopped> }>;
+	private readonly prefs: StateFile<{ gpu: Record<string, boolean>; docker?: Record<string, boolean>; limits?: Record<string, StoredLimits>; projectLimits?: Record<string, Record<string, BoxLimits>>; hostnames?: Record<string, string>; stopped?: Record<string, Stopped> }>;
 	/** While many turns wait: how soon (minutes) a box whose turn ended is stopped, instead of `boxIdleMinutes`. Null: the usual. */
 	busyIdle: () => number | null = () => null;
 	private balancing = false;
@@ -90,6 +91,10 @@ export class BoxManager {
 	gpuAvailable = false;
 	/** The host's LXCFS directory when it has one (Docker driver only): boxes then see their own CPUs and memory in `/proc`. */
 	lxcfsDir: string | undefined;
+	/** Set once the machine's capabilities are known: Docker has the Sysbox runtime, so workspaces may have a Docker sidecar. */
+	dockerAvailable = false;
+	/** The workspaces' Docker sidecars (Docker driver only). */
+	sidecars: DockerSidecars | undefined;
 
 	constructor(
 		private readonly config: Pick<RunnerConfig, "dataDir" | "boxIdleMinutes"> & Partial<Pick<RunnerConfig, "shareHostDisplay">>,
@@ -97,6 +102,22 @@ export class BoxManager {
 	) {
 		this.prefs = stateFile(join(config.dataDir, "state"), "boxes", { gpu: {} });
 		this.lxcfsDir = driver.name === "docker" && lxcfsAvailable() ? LXCFS_DIR : undefined;
+	}
+
+	/** Records whether a workspace's boxes get Docker (through its sidecar). Returns true when that changed. */
+	setDocker(workspaceId: string, on: boolean): boolean {
+		if (!!this.prefs.get().docker?.[workspaceId] === on) return false;
+		this.prefs.update((v) => {
+			v.docker ??= {};
+			if (on) v.docker[workspaceId] = true;
+			else delete v.docker[workspaceId];
+		});
+		return true;
+	}
+
+	/** Whether a workspace's boxes get Docker: asked for, and possible on this machine. */
+	dockerFor(workspaceId: string): boolean {
+		return !!this.sidecars && this.dockerAvailable && !!this.prefs.get().docker?.[workspaceId];
 	}
 
 	/** Records whether a workspace's boxes get the GPU. Returns true when that changed. */
@@ -204,6 +225,7 @@ export class BoxManager {
 		if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
 		const id = container ? containerBoxId(account.workspaceId, container) : workspaceBoxId(account.workspaceId);
 		const limits = this.effectiveLimitsOf(account.workspaceId, container);
+		const docker = this.dockerFor(account.workspaceId) ? { socketDir: this.sidecars!.paths(account.workspaceId).socketDir, network: workspaceNetwork(account.workspaceId) } : undefined;
 		return {
 			id,
 			kind: container ? "container" : "workspace",
@@ -222,6 +244,7 @@ export class BoxManager {
 			hostname: this.prefs.get().hostnames?.[account.workspaceId],
 			limits: limitsFor(limits),
 			...(this.lxcfsDir ? { lxcfs: this.lxcfsDir } : {}),
+			...(docker ? { docker } : {}),
 		};
 	}
 
@@ -235,6 +258,8 @@ export class BoxManager {
 		if (!starting) {
 			starting = (async () => {
 				const wasRunning = await this.driver.running(spec.id);
+				// The sidecar (and the network the box joins) first; it holds the workspace's own ceilings, not a project's.
+				if (spec.docker && this.sidecars) await this.sidecars.ensure({ workspaceId: spec.workspaceId, gid: spec.gid, limits: limitsFor(this.effectiveLimitsOf(spec.workspaceId, null)) });
 				await this.driver.ensure(spec);
 				// Something needed it (a turn, a terminal): whoever stopped it, it runs now.
 				const was = this.prefs.get().stopped?.[spec.id];
@@ -308,6 +333,22 @@ export class BoxManager {
 		this.recordStop(boxId, { by, paused });
 		const spec = this.specs.get(boxId);
 		if (spec) this.onStatus?.(spec, false, { stoppedBy: this.stoppedBy(boxId), paused });
+		if (spec?.docker) await this.stopSidecarIfIdle(spec.workspaceId);
+	}
+
+	/** The sidecar stops with the last box of its workspace; its images and volumes stay. */
+	private async stopSidecarIfIdle(workspaceId: string): Promise<void> {
+		if (!this.sidecars) return;
+		for (const other of this.specs.values()) {
+			if (other.workspaceId === workspaceId && (await this.driver.running(other.id).catch(() => false))) return;
+		}
+		await this.sidecars.stop(workspaceId).catch((err) => log.warn("docker_sidecar_stop_failed", { workspaceId, error: String(err) }));
+	}
+
+	/** A workspace removed from this runner: its sidecar, network and Docker data go too. */
+	async removeDocker(workspaceId: string): Promise<void> {
+		if (this.prefs.get().docker?.[workspaceId]) this.prefs.update((v) => void delete v.docker?.[workspaceId]);
+		await this.sidecars?.remove(workspaceId).catch((err) => log.warn("docker_sidecar_remove_failed", { workspaceId, error: String(err) }));
 	}
 
 	/**

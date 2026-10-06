@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -17,6 +17,8 @@ covers:
   - apps/api/src/lib/install-scripts.ts
   - apps/web/src/routes/(app)/[org]/runners/+page.svelte
   - docs/runner.md
+  - apps/runner/src/capabilities.ts
+  - apps/runner/src/box/docker-sidecar.ts
 ---
 
 A runner is the machine where workspaces live: their files, containers,
@@ -36,6 +38,7 @@ port, no public IP address and no certificate.
 | Account | Your own user account is enough. As root on Linux, each workspace also gets its own system user. |
 | Disk | Room for your repositories and their checkouts, plus about 4 GB for the workspace image |
 | GPU (optional) | An NVIDIA GPU with its driver and `nvidia-container-toolkit` (Linux) |
+| Sysbox (optional) | The [Sysbox](https://github.com/nestybox/sysbox) runtime (Linux), for **Docker inside containers** |
 
 Every workspace runs in its own Docker container, so agents, terminals and
 code from repositories never run directly on the machine.
@@ -390,8 +393,22 @@ yard runner doctor
 ```
 
 Shows what this machine offers: the mode, whether the workspace image is
-there, whether the runner is connected to Yard, the GPU, and the
-direct-address settings. Use it when a runner does not behave as expected.
+there, whether the runner is connected to Yard, the GPU, whether Docker has
+the Sysbox runtime (`sandboxedDocker`), and the direct-address settings. Use
+it when a runner does not behave as expected.
+
+## Docker inside containers {#docker}
+
+With Sysbox installed on a Linux runner, `yard runner setup` also builds the
+Docker sidecar image, and each workspace on the runner can turn on
+**Settings → Runner → Docker inside containers** (workspace owners). Agents
+and terminals in that workspace's containers can then use `docker` and
+`docker compose`. They talk to a Docker daemon of the workspace's own, run in
+a sandboxed container next to them, never to the machine's Docker, and no
+container is ever privileged. A port a container publishes is reached at
+`docker:<port>`. Without Sysbox the switch is not shown. See the runner
+guide in the repository (`docs/runner.md` → Docker inside containers) for
+what the sandbox can touch.
 
 Both print JSON.
 

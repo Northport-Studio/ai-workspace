@@ -6,6 +6,9 @@ import { join } from "node:path";
 // executable and can build the image anywhere, with no checkout.
 import dockerfile from "../../../../docker/box/Dockerfile" with { type: "file" };
 import dockerfileGpu from "../../../../docker/box/Dockerfile.gpu" with { type: "file" };
+// The workspaces' Docker sidecar (Sysbox): built only on a runner that has the runtime.
+import dockerfileDocker from "../../../../docker/box/Dockerfile.docker" with { type: "file" };
+import dockerd from "../../../../docker/box/yard-dockerd.sh" with { type: "file" };
 import askpass from "../../../../docker/box/askpass.sh" with { type: "file" };
 import display from "../../../../docker/box/yard-display.sh" with { type: "file" };
 import oomHook from "../../../../docker/box/yard-oom.sh" with { type: "file" };
@@ -22,6 +25,8 @@ import yardTool from "../../../../docker/box/yard.ts" with { type: "file" };
 const BOX_FILES: Record<string, string> = {
 	Dockerfile: dockerfile,
 	"Dockerfile.gpu": dockerfileGpu,
+	"Dockerfile.docker": dockerfileDocker,
+	"yard-dockerd.sh": dockerd,
 	"askpass.sh": askpass,
 	"yard-display.sh": display,
 	"yard-oom.sh": oomHook,

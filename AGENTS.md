@@ -62,7 +62,10 @@ the visual contract: `docs/design/`.
   date in the same change. `bun run check:docs` warns about pages older than
   the code they cover.
 - **Never** mount `docker.sock` into a box, run a box privileged, or disable
-  the origin guard.
+  the origin guard. Docker for a workspace runs only in its Sysbox sidecar
+  (`apps/runner/src/box/docker-sidecar.ts`, `--runtime sysbox-runc`), never
+  with the host's socket, `--privileged` or an added capability; boxes only
+  get the sidecar's socket directory, network and `DOCKER_HOST`.
 
 ## Web conventions
 

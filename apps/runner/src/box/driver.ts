@@ -30,6 +30,11 @@ export interface BoxSpec {
 	limits: { memory?: string; cpus?: string; pids?: number; /** `/dev/shm`, as `--shm-size` takes it (`1024m`). */ shm?: string };
 	/** The host's LXCFS directory (`/var/lib/lxcfs`), when it has one: `/proc`'s CPU and memory files in the box then show the box's limits. */
 	lxcfs?: string;
+	/**
+	 * "Docker inside containers" is on for the workspace: the host directory with its Docker sidecar's socket, and the
+	 * network the box shares with the sidecar (`docker-sidecar.ts`). Unset: the box has no Docker at all.
+	 */
+	docker?: { socketDir: string; network: string };
 }
 
 export interface ExecOptions {

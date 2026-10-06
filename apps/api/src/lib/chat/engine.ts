@@ -932,6 +932,8 @@ export class ChatEngine {
 				shmMb: caps?.driver === "process" ? null : size.shmMb,
 				project: !!ctr,
 				agentFeedback: await this.agentFeedbackOf(ws.orgId),
+				docker: ws.useDocker && !!caps?.sandboxedDocker,
+				dockerOnRunner: !!caps?.sandboxedDocker,
 			};
 
 			const prompt = buildPrompt({

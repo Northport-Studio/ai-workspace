@@ -3,7 +3,8 @@ import { accessSync, chmodSync, closeSync, constants, existsSync, openSync, read
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
-import { ensureBoxImage, looksRemote } from "./box/image.ts";
+import { DOCKER_SIDECAR_IMAGE } from "./box/docker-sidecar.ts";
+import { ensureBoxImage, ensureDockerSidecarImage, looksRemote } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, type RunnerConfig, validateDataDir } from "./config.ts";
 import { configView, envWinsNotice, formatConfigView, isConfigKey, CONFIG_KEYS, setToken, type TokenCheck } from "./config-command.ts";
@@ -512,6 +513,11 @@ async function setup(config: RunnerConfig, force: boolean): Promise<boolean> {
 			updatePersistedConfig(config.dataDir, { boxImage: gpuImage });
 			config.boxImage = gpuImage;
 			say(detailLine(`GPU found (${caps.gpu.join(", ")}): boxes use ${gpuImage}`));
+		}
+		// With Sysbox, workspaces may turn on Docker inside containers: their sidecar's image is built now, not on first use.
+		if (caps.sandboxedDocker) {
+			const sidecar = await ensureDockerSidecarImage({ image: DOCKER_SIDECAR_IMAGE, contextDir: join(config.dataDir, "box"), force, exec: hostExec, onLine: (l) => say(detailLine(l)) });
+			say(detailLine(`Sysbox found: ${DOCKER_SIDECAR_IMAGE} ${sidecar} for Docker inside containers`));
 		}
 		return true;
 	} catch (err) {

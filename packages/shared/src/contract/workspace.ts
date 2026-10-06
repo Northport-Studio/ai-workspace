@@ -33,6 +33,8 @@ export const WorkspaceRunner = z
 		/** When it last connected or went away: while it is offline, since when (ISO time). */
 		lastSeenAt: z.string().nullable(),
 		gpu: z.boolean(),
+		/** Its Docker has the Sysbox runtime: "Docker inside containers" can be turned on. */
+		sandboxedDocker: z.boolean(),
 		personal: z.object({ ownerName: z.string(), othersCanEdit: z.boolean() }).nullable(),
 	})
 	.meta({ id: "WorkspaceRunner" });
@@ -54,6 +56,8 @@ export const Workspace = z
 		defaultModel: z.string().nullable(),
 		defaultEffort: z.string().nullable(),
 		useGpu: z.boolean(),
+		/** "Docker inside containers": `docker` and `docker compose` work in the boxes, through a sandboxed daemon of this workspace's own. Needs a runner with Sysbox (`sandboxedDocker`). */
+		useDocker: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
 		/** A project's finished spec is worked on at once, without anyone pressing Work. */
 		autoApproveSpec: z.boolean(),
@@ -120,6 +124,8 @@ export const UpdateWorkspaceBody = z
 		defaultModel: z.string().max(80).nullable(),
 		defaultEffort: z.string().max(20).nullable(),
 		useGpu: z.boolean(),
+		/** "Docker inside containers": `docker` and `docker compose` work in the boxes, through a sandboxed daemon of this workspace's own. Needs a runner with Sysbox (`sandboxedDocker`). */
+		useDocker: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
 		autoApproveSpec: z.boolean(),
 		autoPush: z.boolean(),

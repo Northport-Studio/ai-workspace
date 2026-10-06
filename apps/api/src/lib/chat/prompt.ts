@@ -62,6 +62,10 @@ export interface PromptEnvironment {
 	project?: boolean;
 	/** The organization lets agents send environment feedback themselves (`yard feedback`) instead of offering a card. */
 	agentFeedback?: boolean;
+	/** "Docker inside containers" is on: `docker` reaches the workspace's sandboxed daemon. */
+	docker?: boolean;
+	/** The runner could give the workspace Docker (it has Sysbox), but the setting is off. */
+	dockerOnRunner?: boolean;
 }
 
 const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
@@ -82,6 +86,17 @@ function sizeLine(env: PromptEnvironment): string {
 	const tools = env.driver === "docker" ? " `$YARD_CPUS` and `$YARD_MEMORY_MB` say the same (when a limit is set); `nproc` and `free` follow them." : "";
 	const heavy = env.memoryMb && env.memoryMb < HEAVY_CHECKS_MB ? " With less than 8 GB, run heavy checks (type checks, test suites, builds, browser tests) one at a time, never several in parallel." : "";
 	return ` This box has ${list}.${tools}${heavy}`;
+}
+
+/** What the box says about Docker: there through the workspace's sandboxed daemon, or how to get it. Never installed by hand. */
+function dockerLine(env: PromptEnvironment): string {
+	if (env.driver !== "docker") return "";
+	if (env.docker)
+		return " Docker works here: `docker`, `docker compose` and `docker buildx` talk to this workspace's own sandboxed Docker daemon (`DOCKER_HOST` is set), not the machine's. Ports that containers publish are reached at `docker:<port>`, not `localhost`.";
+	const who = env.canManageWorkspace ? "" : " A workspace owner can turn it on.";
+	return env.dockerOnRunner
+		? ` There is no Docker in this box. The runner supports it: it can be turned on in the workspace's Runner settings ("Docker inside containers"), which restarts the boxes; offer a "configure" card for "workspace-runner" instead of trying to install or start Docker.${who}`
+		: ' There is no Docker in this box, and this runner cannot provide it (it needs the Sysbox runtime). Do not try to install or start Docker; for a database use `yard pg`. If Docker is needed, offer a "configure" card for "workspace-runner" (another runner may have it).';
 }
 
 /** Step 3 of the environment list: report the gap yourself (`yard feedback`) when the organization allows it, else offer a card. */
@@ -159,7 +174,7 @@ function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
 			: "This runner runs agents directly on its machine, without a box, as the workspace's own user: there is no root and no `sudo`, and the installed tools are whatever that machine has.";
 	return `# When the environment cannot do something
 
-${box}${sizeLine(env)} ${gpu}
+${box}${sizeLine(env)} ${gpu}${dockerLine(env)}
 
 When a command fails because something is missing here (a system package, a library, a GPU, a device, root), do not give up silently and do not invent a workaround that hides it. Go down this list and stop at the first step that works:
 

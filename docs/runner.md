@@ -911,6 +911,57 @@ runner), `--token`/`--api` (`config.json`: `token`, `apiUrl`, and
 token|mode|api|data-dir`, which shows the same in `yard runner config
 show`.
 
+## Docker inside containers
+
+A workspace can let its boxes use Docker (`docker run`, `docker compose`,
+`docker buildx`) without any box getting the host's Docker. Each workspace
+that turns it on gets a **Docker sidecar**: one container with its own
+`dockerd`, run under the [Sysbox](https://github.com/nestybox/sysbox)
+runtime. Sysbox gives that container a user namespace (its root is an
+unprivileged range of host uids), so dockerd runs in it without
+`--privileged`, without added capabilities and without the host's
+`docker.sock`. Whatever a box starts runs inside the sidecar: it never shows
+up in the host's `docker ps`.
+
+**Install Sysbox** on the runner's machine (Linux; a kernel with ID-mapped
+mounts, 5.12 or newer, or shiftfs): follow Sysbox's own install guide for the
+distribution, then check that Docker lists the runtime:
+
+```sh
+docker info --format '{{json .Runtimes}}'   # lists "sysbox-runc"
+yard runner doctor                          # capabilities.sandboxedDocker: true
+yard runner setup                           # builds yard-docker:latest (Dockerfile.docker)
+```
+
+The runner reports `sandboxedDocker` to Yard. Only then does the Runner tab
+of a workspace show **Docker inside containers** (owners); without Sysbox
+the switch is not there, as **Use GPU** is not without a GPU. There is no
+fallback: no rootless Docker in a box, no privileged box, no host socket.
+Changing the setting restarts the workspace's boxes.
+
+What runs where:
+
+- The sidecar `yard-docker-<workspace>` (image `yard-docker:latest`, label
+  `yard.kind=docker`) starts with the first box of the workspace that needs
+  it and stops with the last one. It has the workspace's CPU and memory
+  limits, which then hold for everything started in it.
+- `dockerd` listens only on `unix:///run/yard/docker/docker.sock`, in
+  `<dataDir>/run/<workspace>/docker`, a directory shared with the
+  workspace's boxes. The socket belongs to the workspace's group, mode 0660.
+  Nothing listens on TCP.
+- Images, containers and volumes live in `<dataDir>/docker/<workspace>`
+  (the sidecar's `/var/lib/docker`), so they survive restarts. There is no
+  quota on it yet; watch the disk.
+- The sidecar and the workspace's boxes share a network `yard-ws-<workspace>`
+  on which the sidecar is `docker`: a port a container publishes is reached
+  from a box at `docker:<port>`.
+- A box with the setting on gains the socket mount, that network and
+  `DOCKER_HOST=unix:///run/yard/docker/docker.sock`, and nothing else: it
+  keeps `--cap-drop ALL`, `no-new-privileges` and its process limit. The box
+  image has the Docker CLI with the compose and buildx plugins.
+- Removing the workspace from the runner removes its sidecar, network and
+  Docker data.
+
 ## Trust model
 
 - **Who can make a runner do things:** only the API, authenticated by the
@@ -923,6 +974,13 @@ show`.
   ordinary outbound network access.
 - **What a box cannot touch:** other workspaces (different uid, home mode
   0700), the runner's own files, the host's Docker.
+- **The Docker sidecar** (only with "Docker inside containers", on a runner
+  with Sysbox): one per workspace, under `sysbox-runc`, never privileged and
+  without the host's socket. Its root is an unprivileged host uid. It can
+  touch its own `/var/lib/docker` directory and the socket directory it
+  shares with that workspace's boxes, nothing else of the host; what the
+  workspace's boxes start runs inside it. Only that workspace's group can
+  reach its socket.
 - **Inside one workspace** all containers share the workspace uid. People
   with edit access to a workspace can open a terminal in any of its
   containers.

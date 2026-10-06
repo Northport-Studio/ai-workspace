@@ -278,4 +278,17 @@ describe("prompts", () => {
 		expect(own).toContain("Say so in one line in your reply");
 		expect(own).toContain("work around the same limit of this environment more than once");
 	});
+	test("Docker: works through the workspace's daemon when on; offered as a setting, never installed, when off", () => {
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
+		const prompt = (extra: object) => buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, ...extra } });
+		const on = prompt({ docker: true, dockerOnRunner: true });
+		expect(on).toContain("Docker works here");
+		expect(on).toContain("`docker:<port>`");
+		const off = prompt({ docker: false, dockerOnRunner: true });
+		expect(off).toContain('"Docker inside containers"');
+		expect(off).toContain('"configure" card for "workspace-runner"');
+		expect(prompt({})).toContain("this runner cannot provide it");
+		// Direct mode has no boxes to talk about.
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, driver: "process" } })).not.toContain("Docker works here");
+	});
 });

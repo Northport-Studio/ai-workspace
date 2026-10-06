@@ -30961,6 +30961,7 @@ export interface components {
                 driver: "docker" | "process";
                 /** @enum {string} */
                 posixMode: "host" | "numeric" | "off";
+                sandboxedDocker?: boolean;
             } | null;
             version: string | null;
             lastSeenAt: string | null;
@@ -31278,6 +31279,7 @@ export interface components {
             defaultModel: string | null;
             defaultEffort: string | null;
             useGpu: boolean;
+            useDocker: boolean;
             deleteWorktreesWhenDone: boolean;
             autoApproveSpec: boolean;
             autoPush: boolean;
@@ -31311,6 +31313,7 @@ export interface components {
             load: "normal" | "high" | "critical" | null;
             lastSeenAt: string | null;
             gpu: boolean;
+            sandboxedDocker: boolean;
             personal: {
                 ownerName: string;
                 othersCanEdit: boolean;
@@ -31337,6 +31340,7 @@ export interface components {
             defaultModel?: string | null;
             defaultEffort?: string | null;
             useGpu?: boolean;
+            useDocker?: boolean;
             deleteWorktreesWhenDone?: boolean;
             autoApproveSpec?: boolean;
             autoPush?: boolean;
@@ -33225,6 +33229,7 @@ export interface components {
                 driver: "docker" | "process";
                 /** @enum {string} */
                 posixMode: "host" | "numeric" | "off";
+                sandboxedDocker?: boolean;
             } | null;
             version: string | null;
             lastSeenAt: string | null;

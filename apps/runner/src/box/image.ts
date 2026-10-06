@@ -75,3 +75,21 @@ export async function ensureBoxImage(options: EnsureImageOptions): Promise<Ensur
 	}
 	return "built";
 }
+
+/**
+ * Makes sure the Docker sidecar's image (`docker/box/Dockerfile.docker`) exists, built from the same embedded context
+ * as the box image. Only a runner whose Docker has the Sysbox runtime needs it.
+ */
+export async function ensureDockerSidecarImage(options: Omit<EnsureImageOptions, "gpu">): Promise<EnsureImageResult> {
+	const { image, exec, onLine } = options;
+	const contextHash = await boxContextHash();
+	if (!options.force) {
+		const present = await exec(["docker", "image", "inspect", "--format", `{{index .Config.Labels "${BOX_CONTEXT_LABEL}"}}`, image]);
+		if (present.code === 0 && present.stdout.trim() === contextHash) return "present";
+	}
+	const context = await materializeBoxContext(options.contextDir);
+	onLine?.(`building ${image}…`);
+	const code = await streamDocker(["build", "--progress=plain", "--label", `${BOX_CONTEXT_LABEL}=${contextHash}`, "-t", image, "-f", `${context}/Dockerfile.docker`, context], onLine);
+	if (code !== 0) throw new Error(`docker build of ${image} failed (exit ${code})`);
+	return "built";
+}

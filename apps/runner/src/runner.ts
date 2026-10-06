@@ -11,6 +11,7 @@ import { OomWatcher } from "./box/oom.ts";
 import { MemoryHeadroom } from "./box/headroom.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
+import { DOCKER_SIDECAR_IMAGE, DockerSidecars } from "./box/docker-sidecar.ts";
 import { HostSampler } from "./host-stats.ts";
 import { CgroupReader, combine, LoadMonitor } from "./load.ts";
 import { LoginManager } from "./agent/login/manager.ts";
@@ -172,6 +173,7 @@ export class Runner {
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 					});
 		this.boxes = new BoxManager(config, this.driver);
+		if (config.driver === "docker") this.boxes.sidecars = new DockerSidecars(exec, config.dataDir, DOCKER_SIDECAR_IMAGE, ensureOwner(config.dataDir).instanceId);
 		this.hostSampler = new HostSampler(config.homeRoot);
 		this.boxLoad = new BoxLoadSampler({ driver: this.driver, exec, running: () => this.boxes.runningSpecs(), limitsOf: (id) => this.boxes.limitsOf(id) });
 		const cgroup = new CgroupReader();
@@ -875,6 +877,7 @@ export class Runner {
 				if (!p.moved) await this.sync.sync(account).catch((err) => log.warn("archive_sync_failed", { workspaceId: p.workspaceId, error: String(err) }));
 				this.sync.forget(p.workspaceId);
 				await this.removeBoxes(p.workspaceId);
+				await this.boxes.removeDocker(p.workspaceId);
 				await this.accounts.removeWorkspace(p.workspaceId);
 				// Anything reopened while the upload ran is written out too, so the archived copy is the latest.
 				await this.docs.closeWorkspace(p.workspaceId);
@@ -1458,6 +1461,7 @@ export class Runner {
 	private async capabilities() {
 		const found = await detectCapabilities(this.config);
 		this.boxes.gpuAvailable = found.gpu.length > 0;
+		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		return found;
 	}
 
