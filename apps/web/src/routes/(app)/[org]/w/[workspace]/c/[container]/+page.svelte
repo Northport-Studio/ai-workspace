@@ -112,7 +112,7 @@
 		if (!openable) return;
 		const created = untrack(() => new ContainerView(session, wanted));
 		view = created;
-		const release = untrack(() => session.bindCanvas({ select: (ids) => created.canvas.select(ids), titleOf: (block) => created.canvas.titleOf(block), block: (id) => created.canvas.byId.get(id) }));
+		const release = untrack(() => session.bindCanvas({ select: (ids) => created.canvas.select(ids), titleOf: (block) => created.canvas.titleOf(block), block: (id) => created.canvas.byId.get(id), blocks: () => created.canvas.blocks, addNote: () => void created.canvas.addNote() }));
 		return () => {
 			release();
 			created.destroy();

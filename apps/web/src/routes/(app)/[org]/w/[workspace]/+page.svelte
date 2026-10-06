@@ -56,7 +56,7 @@
 		canvas = state;
 		const release = untrack(() => {
 			session.setView("canvas");
-			return session.bindCanvas({ select: (ids) => state.select(ids), titleOf: (block) => state.titleOf(block), block: (id) => state.byId.get(id) });
+			return session.bindCanvas({ select: (ids) => state.select(ids), titleOf: (block) => state.titleOf(block), block: (id) => state.byId.get(id), blocks: () => state.blocks, addNote: () => void state.addNote() });
 		});
 		return () => {
 			release();
@@ -85,6 +85,16 @@
 			session.focusRequest = null;
 			if (session.focusKeepsSelection) state.revealBlock(wanted);
 			else state.focusBlock(wanted);
+		});
+	});
+
+	// "New note" was asked for from another view (the command palette): add it once the document can take it.
+	$effect(() => {
+		const state = canvas;
+		if (!session.noteRequest || !state || state.sync !== "synced") return;
+		untrack(() => {
+			session.noteRequest = false;
+			state.addNote();
 		});
 	});
 
