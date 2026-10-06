@@ -320,11 +320,34 @@ if (mode === "implement") {
 	// Worktrees are the directories in the container that are git checkouts.
 	const worktrees = readdirSync(".").filter((d) => !d.startsWith(".") && d !== "canvas" && statSync(d).isDirectory() && existsSync(join(d, ".git")));
 	todos = ["Read spec.md and linked blocks", "Plan tasks across worktrees", ...criteria.map((c) => c.slice(0, 70)), "Run tests and fix failures"];
+	// The progress file, as the prompt asks: two phases, one step marked as it starts and as it lands.
+	const phases = [
+		{ title: "Understand the work", steps: todos.slice(0, 2) },
+		{ title: "Implement and verify", steps: todos.slice(2) },
+	];
+	let commit = "";
+	const progress = (done: number, action: string) => {
+		let n = 0;
+		const sections = phases.map((phase) => {
+			const lines = phase.steps.map((text) => {
+				const i = n++;
+				const mark = i < done ? "x" : i === done ? "~" : " ";
+				return `- [${mark}] ${i + 1}. ${text}${commit && i === todos.length - 1 ? ` — commit ${commit}` : ""}`;
+			});
+			return `## Phase ${phases.indexOf(phase) + 1}: ${phase.title}\n${lines.join("\n")}`;
+		});
+		const current = done < phases[0]!.steps.length ? 1 : 2;
+		const head = ["---", `state: ${done >= todos.length ? "done" : "working"}`, `current_phase: ${current}`, `updated: ${new Date().toISOString()}`, `last_action: ${action}`, "---"];
+		return write(".yard/progress.md", `${head.join("\n")}\n\n${sections.join("\n\n")}\n`);
+	};
+	await progress(0, "Reading spec.md");
 	await plan(0);
 	await useTool("Read", { file_path: "spec.md" });
 	await plan(1);
+	await progress(1, "Planning the work");
 	await say(`Working in ${worktrees.length || "no"} worktree(s).`);
 	await plan(2);
+	await progress(2, "Implementing the first criterion");
 	for (let c = 0; c < criteria.length; c++) {
 		for (const dir of worktrees) {
 			const path = join(dir, "yard-changes.md");
@@ -336,9 +359,12 @@ if (mode === "implement") {
 		const ticked = /manual check/i.test(criteria[c]!) ? `- [ ] ${criteria[c]}\n  - Open: a person has to check this by hand` : `- [x] ${criteria[c]}`;
 		if (!current.includes(ticked)) await useTool("Edit", { file_path: "spec.md" }, () => writeFileSync("spec.md", current.replace(`- [ ] ${criteria[c]}`, ticked)));
 		await plan(3 + c);
+		await progress(3 + c, `Done: ${criteria[c]!.slice(0, 60)}`);
 	}
 	for (const dir of worktrees) await sh(`cd ${JSON.stringify(dir)} && git add -A && git commit -q -m ${JSON.stringify(`Implement: ${(spec.match(/^# (.+)$/m)?.[1] ?? "spec").slice(0, 50)}`)}`);
+	commit = worktrees.length ? Bun.spawnSync(["git", "-C", worktrees[0]!, "rev-parse", "--short", "HEAD"], { stdout: "pipe" }).stdout.toString().trim() : "";
 	await plan(todos.length);
+	await progress(todos.length, "All steps are finished and committed");
 	await say("All steps are finished and committed in the worktrees.");
 	await finish("Done.");
 }

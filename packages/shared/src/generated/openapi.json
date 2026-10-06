@@ -6619,6 +6619,9 @@
 							]
 						}
 					},
+					"progress": {
+						"$ref": "#/components/schemas/ProjectProgress"
+					},
 					"criteria": {
 						"type": "object",
 						"properties": {
@@ -6788,6 +6791,7 @@
 					"error",
 					"activity",
 					"plan",
+					"progress",
 					"criteria",
 					"chatId",
 					"blockId",
@@ -6827,6 +6831,115 @@
 					"text",
 					"steps",
 					"writingSpec"
+				]
+			},
+			"ProjectProgress": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"state": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"planning",
+							"working",
+							"blocked",
+							"done",
+							null
+						]
+					},
+					"currentPhase": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"updated": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"lastAction": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"phases": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"title": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"steps": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"n": {
+												"type": [
+													"integer",
+													"null"
+												]
+											},
+											"text": {
+												"type": "string"
+											},
+											"status": {
+												"type": "string",
+												"enum": [
+													"pending",
+													"in_progress",
+													"done",
+													"blocked"
+												]
+											},
+											"note": {
+												"type": [
+													"string",
+													"null"
+												]
+											},
+											"commit": {
+												"type": [
+													"string",
+													"null"
+												]
+											}
+										},
+										"required": [
+											"n",
+											"text",
+											"status",
+											"note",
+											"commit"
+										]
+									}
+								}
+							},
+							"required": [
+								"title",
+								"steps"
+							]
+						}
+					}
+				},
+				"required": [
+					"state",
+					"currentPhase",
+					"updated",
+					"lastAction",
+					"phases"
 				]
 			},
 			"OpenCriterion": {

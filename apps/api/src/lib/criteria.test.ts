@@ -7,6 +7,11 @@ describe("countCriteria", () => {
 		expect(countCriteria(spec)).toEqual({ done: 2, total: 4, open: [{ text: "Three", reason: null }, { text: "Three a", reason: null }] });
 	});
 
+	test("skips the checkboxes in a fenced code block, such as an example file in the plan", () => {
+		const spec = ["## Plan", "", "   ````markdown", "   - [x] 1. Parser", "   ```", "   - [ ] 2. Runner", "   ````", "", "~~~", "- [ ] tilde", "~~~", "", "## Acceptance criteria", "- [x] One", "- [ ] Two"].join("\n");
+		expect(countCriteria(spec)).toEqual({ done: 1, total: 2, open: [{ text: "Two", reason: null }] });
+	});
+
 	test("an unticked item carries the agent's `Open:` reason from the sub-bullet under it", () => {
 		const spec = ["- [x] Unit tests pass", "- [ ] The e2e covers it", "  - Open: the browser tests cannot run in this container", "- [ ] Works on a phone", "  - a note that is not a reason", "  * **Open:** a person has to check it", "- [ ] Nothing said"].join("\n");
 		expect(countCriteria(spec).open).toEqual([

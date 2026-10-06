@@ -249,9 +249,26 @@ and `done → ready | draft`; anything else is refused
   log to canvas** in the chat's header, the project's menu or its sidebar
   row (`POST /v1/containers/{id}/chat-log-block`, once per project).
 - Edits on a project's canvas stay local until **Sync to workspace**.
-- **Work** runs an `implement` turn. The agent's to-do list is its
-  plan; ticked checklist items in `spec.md` are the acceptance criteria
-  progress. Commits are authored as the person who pressed Start.
+- **Work** runs an `implement` turn. Ticked checklist items in `spec.md`
+  are the acceptance criteria progress; commits are authored as the person
+  who pressed Start.
+- **The progress file.** The agent keeps its steps in `.yard/progress.md`
+  in the task directory (frontmatter `state`, `current_phase`, `updated`,
+  `last_action`; steps `- [ ]`, `[~]`, `[x]`, `[!]` with indented `Note:`
+  lines, optionally under `## Phase N: <title>`). The implement prompt tells
+  it to read and reconcile the file against `git log` / `git status` first,
+  to update it per step, to use phases for bigger work and to commit once
+  per phase, staging only that phase's paths; follow-up turns on a working
+  or done project add their steps to it. The runner's file poller
+  (`pollFiles` in `apps/runner/src/doc/store.ts`) parses it with
+  `parseProgressFile` (`packages/shared/src/progress.ts`) and emits
+  `container.progress` when it changes; `container.status` returns it too,
+  so `refresh()` restores it after a missed event. The API stores it in
+  `container.progress` and publishes `container.progress` to the
+  workspace. Start and Retry clear `plan` (the CLI's to-do list of one
+  turn) but never `progress`. The sidebar counts the file's steps first,
+  then `plan`, then the criteria (`containerProgress()` in
+  `apps/web/src/lib/state/containers.svelte.ts`).
 - **Done**: the bar under the spec always names the next step
   (`apps/web/src/lib/container/done-bar.ts`). With commits: Push, Open PRs
   and Merge, which act with the GitHub token of the person who presses
