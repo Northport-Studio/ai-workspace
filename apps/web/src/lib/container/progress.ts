@@ -4,6 +4,7 @@
  */
 import { summarizeProgress, type ProgressSummary } from "@yard/shared";
 import type { components } from "@yard/shared/client";
+import { openCriteriaCount } from "@yard/shared/ui/app/container-status.ts";
 import { stepText } from "./working-steps.ts";
 
 type ContainerDto = components["schemas"]["Container"];
@@ -39,15 +40,14 @@ export function agentLine(container: ContainerDto): string | null {
 	return `agent running · step ${Math.min(plan.length, (current < 0 ? plan.length - 1 : current) + 1)}/${plan.length}`;
 }
 
-/** What the status label needs of a project's criteria (`containerStatusInfo`): DONE · N OPEN until they are ticked or accepted. */
+/** What the status label needs of a project's criteria (`containerStatusInfo`): N/M · K OPEN until they are ticked or accepted. */
 export function statusCriteria(container: ContainerDto): { done: number; total: number; accepted: boolean } {
 	return { done: container.criteria.done, total: container.criteria.total, accepted: !!container.criteria.acceptedAt };
 }
 
 /** Criteria a done project still has open that nobody accepted: what holds its merge back. 0 otherwise. */
 export function openCriteria(container: ContainerDto): number {
-	if (container.status !== "done" || container.criteria.acceptedAt) return 0;
-	return Math.max(0, container.criteria.total - container.criteria.done);
+	return container.status === "done" ? openCriteriaCount(statusCriteria(container)) : 0;
 }
 
 /** How far a project's work is, for its row in the sidebar. */

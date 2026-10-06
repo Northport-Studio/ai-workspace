@@ -12,7 +12,7 @@
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { summarizeProgress } from "@yard/shared";
-	import { activityLine, doneBar, openCriteria, prStage, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
+	import { activityLine, doneBar, openCriteria, prStage, statusCriteria, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
@@ -136,7 +136,7 @@
 	/** Spec criteria the done project still has open that nobody accepted: until they are worked on or accepted, merging waits. */
 	const openCount = $derived(openCriteria(container));
 	/** What the bar says and offers once the work is done: the next step, whatever state git is in. */
-	const done = $derived(doneBar(container, openCount));
+	const done = $derived(doneBar(container, openCount > 0 ? statusCriteria(container) : null));
 	/** "Continue working": on the open criteria, when there are any. */
 	const continueWork = () => act(() => containers.start(container.id, openCount > 0 ? { focus: "open-criteria" } : {}));
 	/** The button the "More" menu of the done bar hangs from, while it is open. */

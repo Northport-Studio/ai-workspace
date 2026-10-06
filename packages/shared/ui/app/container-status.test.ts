@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { containerStatusInfo, type ContainerAgentState, type ContainerStatus } from "./container-status.ts";
+import { containerStatusInfo, criteriaLabel, criteriaSentence, type ContainerAgentState, type ContainerStatus } from "./container-status.ts";
 
 const AGENT: ContainerAgentState[] = ["idle", "running", "awaiting_input", "error"];
 const of = (status: ContainerStatus, agentState: ContainerAgentState, direct = false) => {
@@ -51,10 +51,12 @@ describe("containerStatusInfo", () => {
 		expect((["creating", "draft", "ready", "done"] as const).map((status) => containerStatusInfo(status, { agentState: "running" }).stageIndex)).toEqual([0, 1, 2, 3]);
 	});
 
-	test("a done project with criteria still open reads DONE · N OPEN in amber, until they are ticked or accepted", () => {
+	test("a done project with criteria still open reads N/M · K OPEN in amber, never DONE, until they are ticked or accepted", () => {
 		const done = (criteria: { done: number; total: number; accepted?: boolean } | null, agentState: ContainerAgentState = "idle") => containerStatusInfo("done", { agentState, criteria });
-		expect(done({ done: 9, total: 10 })).toEqual({ kind: "done_open", label: "DONE · 1 OPEN", tone: "amber", stageIndex: 3 });
-		expect(done({ done: 7, total: 10 }).label).toBe("DONE · 3 OPEN");
+		expect(done({ done: 10, total: 11 })).toEqual({ kind: "done_open", label: "10/11 · 1 OPEN", tone: "amber", stageIndex: 3 });
+		expect(done({ done: 9, total: 10 })).toEqual({ kind: "done_open", label: "9/10 · 1 OPEN", tone: "amber", stageIndex: 3 });
+		expect(done({ done: 7, total: 10 }).label).toBe("7/10 · 3 OPEN");
+		expect(done({ done: 9, total: 10, accepted: true })).toEqual({ kind: "done", label: "DONE", tone: "green", stageIndex: 3 });
 		expect(done({ done: 10, total: 10 })).toEqual({ kind: "done", label: "DONE", tone: "green", stageIndex: 3 });
 		expect(done({ done: 9, total: 10, accepted: true }).kind).toBe("done");
 		// A project without a spec (direct) has nothing to tick.
@@ -64,5 +66,15 @@ describe("containerStatusInfo", () => {
 		expect(done({ done: 9, total: 10 }, "running").kind).toBe("working");
 		// Open criteria only matter once the project is done.
 		expect(containerStatusInfo("ready", { agentState: "running", criteria: { done: 1, total: 10 } }).kind).toBe("working");
+	});
+
+	test("criteriaLabel and criteriaSentence word the open criteria the same everywhere", () => {
+		expect(criteriaLabel({ done: 10, total: 11 })).toBe("10/11 · 1 open");
+		expect(criteriaLabel({ done: 0, total: 0 })).toBe("0/0 · 0 open");
+		expect(criteriaSentence({ done: 10, total: 11 }, [{ text: "The e2e covers it", reason: "no browser here" }])).toBe("1 of 11 criteria still open: “The e2e covers it” (no browser here)");
+		const many = Array.from({ length: 5 }, (_, i) => ({ text: `C${i}` }));
+		expect(criteriaSentence({ done: 5, total: 10 }, many)).toBe("5 of 10 criteria still open: “C0”; “C1”; “C2”, and 2 more");
+		expect(criteriaSentence({ done: 0, total: 1 }, [])).toBe("1 of 1 criterion still open");
+		expect(criteriaSentence({ done: 3, total: 3 }, [])).toBe("");
 	});
 });

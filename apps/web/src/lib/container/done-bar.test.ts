@@ -33,8 +33,10 @@ const project = (repos: Repo[], mergeQueue: Container["mergeQueue"] = null) => (
 const pr = (state: "open" | "closed" | "merged", mergeable: "mergeable" | "conflicting" | "unknown" = "mergeable") => ({ number: 7, url: "https://github.com/northport/atlas/pull/7", state, mergeable });
 
 /** The road as the bar shows it: `Push changes*` is the primary button, `(Open PRs →)` is disabled with a reason, `[…]` its dropdown. */
+/** Spec criteria with `open` of `total` still unticked. */
+const open = (count: number, total = 10) => ({ done: total - count, total });
 const road = (container: Container, openCriteria = 0) => {
-	const bar = doneBar(container, openCriteria);
+	const bar = doneBar(container, open(openCriteria));
 	return `${bar.kind}: ${bar.actions.map((action) => (action.pending ? `${action.label}…*` : action.reason ? `(${action.label})` : action.primary ? `${action.label}*` : action.label) + (action.more ? ` [${action.more.map((item) => item.label).join(", ")}]` : "")).join(" | ")}`;
 };
 
@@ -199,18 +201,37 @@ describe("the bar under a finished project's spec", () => {
 
 	test("open criteria hold the merge back until someone continues or accepts; push and open PRs stay", () => {
 		const ready = project([AT.merge!]);
-		const held = doneBar(ready, 1);
+		const held = doneBar(ready, open(1));
 		expect(road(ready, 1)).toBe("criteria-open: (Push changes) | (Merge PRs & close project) | Close project");
 		// The next step is the banner above the bar: the bar has no primary of its own, and says why it waits.
 		expect(held.actions.some((action) => action.primary)).toBe(false);
 		expect(held.actions.find((action) => action.id === "merge-close")!.reason).toBe("Merge PRs: 1 criterion is still open: continue working or accept it first.");
 		expect(held.text).toContain("atlas #7 can be merged, but 1 criterion is still open");
-		expect(doneBar(ready, 3).actions.find((action) => action.id === "merge-close")!.reason).toContain("3 criteria are still open");
+		expect(doneBar(ready, open(3)).actions.find((action) => action.id === "merge-close")!.reason).toContain("3 criteria are still open");
 		// Accepted (or all ticked): the same bar as for a fully ticked project.
-		expect(doneBar(ready, 0)).toEqual(doneBar(ready));
+		expect(doneBar(ready, open(0))).toEqual(doneBar(ready));
 		expect(road(ready, 0)).toBe("review: (Push changes) | Merge PRs & close project* [Merge PRs only, Queue for merge] | Close project");
 		// Pushing and opening pull requests are still the next step: a draft PR is still useful.
 		expect(road(project([repo({ commits: 2 })]), 1)).toBe("push: Push changes* | (Open PRs →) | Close project");
 		expect(road(project([repo({ commits: 2, pushed: true })]), 1)).toBe("open-prs: (Push changes) | Open PRs →* | Close project");
+	});
+
+	test("with criteria open no head reads Done: it says how many are ticked and open instead", () => {
+		const projects = [project([]), project([repo()]), project([repo({ commits: 2 })]), project([repo({ commits: 2, pushed: true })]), project([repo({ pr: pr("closed") })])];
+		const kinds = projects.map((p) => doneBar(p).kind);
+		expect(kinds).toEqual(["no-repo", "no-commits", "push", "open-prs", "no-commits"]);
+		// Nothing open (none, all ticked, or accepted): the heads are unchanged.
+		for (const p of projects) {
+			expect(doneBar(p).head).toBe("Done");
+			expect(doneBar(p, open(0)).head).toBe("Done");
+			expect(doneBar(p, { ...open(1), accepted: true }).head).toBe("Done");
+		}
+		for (const p of projects) expect(doneBar(p, open(1, 11)).head).toBe("10/11 · 1 open");
+		for (const p of projects) expect(doneBar(p, open(3)).head).toBe("7/10 · 3 open");
+		// Every rung of the ladder, queued ones included: never "Done" while something is open.
+		for (const step of Object.keys(AT)) expect(doneBar(project([AT[step]!]), open(1)).head).not.toBe("Done");
+		// The heads that were not "Done" stay as they are.
+		expect(doneBar(project([AT.conflict!]), open(1)).head).toBe("PR conflicts");
+		expect(doneBar(project([AT.push!]), open(1)).head).toBe("Commits to push");
 	});
 });

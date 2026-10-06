@@ -96,6 +96,16 @@ export function openCriteriaText(open: OpenCriterion[], count: number): string {
 	return `The agent finished, but ${count === 1 ? "a criterion is" : "criteria are"} not ticked: ${listed.join("; ")}${more}. Continue working on ${count === 1 ? "it" : "them"}, or accept the project as it is before merging.`;
 }
 
+/**
+ * The title of the notification sent when the agent finishes: "is done" only when every criterion is ticked (or there
+ * are none); with some open, `“X” finished · 10/11 · 1 criterion open`.
+ */
+export function finishedTitle(title: string, criteria: { done: number; total: number }): string {
+	const open = Math.max(0, criteria.total - criteria.done);
+	if (open === 0) return `“${title}” is done`;
+	return `“${title}” finished · ${criteria.done}/${criteria.total} · ${open} ${open === 1 ? "criterion" : "criteria"} open`;
+}
+
 /** What "Continue working" on the open criteria asks of the agent. */
 export function openCriteriaMessage(open: OpenCriterion[]): string {
 	const listed = open.map((item) => `- ${item.text}${item.reason ? `\n  (it was left open: ${item.reason})` : ""}`).join("\n");
@@ -661,8 +671,8 @@ export class Containers {
 				next = { ...next, status: "done" };
 				const criteria = await this.criteriaNow(row);
 				const open = criteria.total - criteria.done;
-				if (open > 0) await tell("done", `“${row.title}” is done · ${open} of ${criteria.total} criteria open`, openCriteriaText(criteria.open, open));
-				else await tell("done", `“${row.title}” is done`, "The agent finished the spec. Review the changes and open pull requests.");
+				if (open > 0) await tell("done", finishedTitle(row.title, criteria), openCriteriaText(criteria.open, open));
+				else await tell("done", finishedTitle(row.title, criteria), "The agent finished the spec. Review the changes and open pull requests.");
 			}
 		}
 		const updated = await this.set(row.id, next);

@@ -35,7 +35,7 @@
 		agentState: ContainerAgentState;
 		/** The project skips the spec: it reads SETTING UP while it is created. */
 		direct?: boolean;
-		/** The spec's criteria: a done project with some still open (and not accepted) reads DONE · N OPEN. */
+		/** The spec's criteria: a done project with some still open (and not accepted) reads N/M · K OPEN. */
 		criteria?: ContainerStatusCriteria | null;
 		additions: number;
 		deletions: number;

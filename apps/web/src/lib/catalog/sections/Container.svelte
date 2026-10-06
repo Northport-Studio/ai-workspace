@@ -77,6 +77,11 @@
 			text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.",
 			actions: [{ id: "push", label: "Push changes", primary: true }, { id: "prs", label: "Open PRs →", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." }, CLOSE],
 		},
+		"push-open": {
+			head: "9/10 · 1 open",
+			text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.",
+			actions: [{ id: "push", label: "Push changes" }, { id: "prs", label: "Open PRs →", primary: true }, CLOSE],
+		},
 		"open-prs": {
 			head: "Done",
 			text: "The branches are on GitHub. Open pull requests to get them reviewed.",
@@ -320,7 +325,7 @@
 	<PlanCard meta="CLAUDE SONNET · MEDIUM" steps={planLong} />
 </Demo>
 
-<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / criteria open / merged) · busy; last action: {lastAction}" surface="paper" column>
+<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / push with a criterion open, headed 9/10 · 1 open / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / criteria open / merged) · busy; last action: {lastAction}" surface="paper" column>
 	<SpecActionBar state="draft" worktreeCount={2} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 	<SpecActionBar state="draft" worktreeCount={1} busy />
 	<SpecActionBar state="draft" worktreeCount={0} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />

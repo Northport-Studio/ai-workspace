@@ -23,6 +23,31 @@ export function openCriteriaCount(criteria: ContainerStatusCriteria | null | und
 	return Math.max(0, criteria.total - criteria.done);
 }
 
+/** An open criterion as the messages name it: its text, and the reason it was left open (`Open: …`) when there is one. */
+export interface CriterionRef {
+	text: string;
+	reason?: string | null;
+}
+
+/** Ticked of total and how many are open, in the words every surface uses: `10/11 · 1 open`. */
+export function criteriaLabel(criteria: { done: number; total: number }): string {
+	const open = Math.max(0, criteria.total - criteria.done);
+	return `${Math.min(criteria.done, criteria.total)}/${criteria.total} · ${open} open`;
+}
+
+/**
+ * The open criteria in a sentence, for chat messages and pull requests: `1 of 11 criteria still open: “X” (why)`.
+ * Names the first `max` of `open`, then "and N more". Empty when nothing is open.
+ */
+export function criteriaSentence(criteria: { done: number; total: number }, open: CriterionRef[], max = 3): string {
+	const count = Math.max(0, criteria.total - criteria.done);
+	if (count === 0) return "";
+	const listed = open.slice(0, max).map((item) => `“${item.text}”${item.reason ? ` (${item.reason})` : ""}`);
+	const head = `${count} of ${criteria.total} ${criteria.total === 1 ? "criterion" : "criteria"} still open`;
+	if (!listed.length) return head;
+	return `${head}: ${listed.join("; ")}${count > listed.length ? `, and ${count - listed.length} more` : ""}`;
+}
+
 const STAGE: Record<ContainerStatus, number> = { creating: 0, draft: 1, ready: 2, done: 3 };
 
 /**
@@ -31,8 +56,9 @@ const STAGE: Record<ContainerStatus, number> = { creating: 0, draft: 1, ready: 2
  * An in-progress label (WRITING SPEC, WORKING) is only given while a turn can still move: a turn that failed reads
  * ERROR, one that stopped short reads STOPPED. `direct`: the project skips the spec, so while it is created it is being set up.
  * A done project whose agent is at work again reads WORKING (it stays at the Done stage, which it falls back to).
- * A done project with spec criteria still unticked reads DONE · N OPEN (amber) until they are ticked or someone
- * accepts it as it is; without criteria (no spec) it reads DONE.
+ * A done project with spec criteria still unticked never reads plain DONE: it reads `N/M · K OPEN` (ticked of total,
+ * and how many are open; amber) until they are ticked or someone accepts it as it is. Without criteria (no spec), or
+ * once they are all ticked or accepted, it reads DONE.
  */
 export function containerStatusInfo(status: ContainerStatus, options: { direct?: boolean; agentState: ContainerAgentState; criteria?: ContainerStatusCriteria | null }): ContainerStatusInfo {
 	const { direct = false, agentState, criteria } = options;
@@ -40,7 +66,7 @@ export function containerStatusInfo(status: ContainerStatus, options: { direct?:
 	if (status === "done") {
 		if (agentState === "running") return { kind: "working", label: "WORKING", tone: "accent", stageIndex };
 		const open = openCriteriaCount(criteria);
-		return open > 0 ? { kind: "done_open", label: `DONE · ${open} OPEN`, tone: "amber", stageIndex } : { kind: "done", label: "DONE", tone: "green", stageIndex };
+		return open > 0 ? { kind: "done_open", label: `${criteria!.done}/${criteria!.total} · ${open} OPEN`, tone: "amber", stageIndex } : { kind: "done", label: "DONE", tone: "green", stageIndex };
 	}
 	if (agentState === "awaiting_input") return { kind: "needs_input", label: "NEEDS INPUT", tone: "amber", stageIndex };
 	if (status === "creating") {

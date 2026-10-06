@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { countCriteria, openCriteriaMessage, openCriteriaText } from "./containers.ts";
+import { countCriteria, finishedTitle, openCriteriaMessage, openCriteriaText } from "./containers.ts";
 
 describe("countCriteria", () => {
 	test("counts ticked and unticked items, with `*` bullets and nested items", () => {
@@ -41,6 +41,14 @@ describe("what is said about open criteria", () => {
 		expect(openCriteriaText([{ text: "The e2e covers it", reason: "no browser here" }], 1)).toBe("The agent finished, but a criterion is not ticked: “The e2e covers it” (no browser here). Continue working on it, or accept the project as it is before merging.");
 		const many = Array.from({ length: 5 }, (_, i) => ({ text: `C${i}`, reason: null }));
 		expect(openCriteriaText(many, 5)).toContain("“C0”; “C1”; “C2”, and 2 more.");
+	});
+
+	test("the notification title says done only when nothing is open", () => {
+		expect(finishedTitle("Wording check", { done: 10, total: 11 })).toBe("“Wording check” finished · 10/11 · 1 criterion open");
+		expect(finishedTitle("Wording check", { done: 7, total: 10 })).toBe("“Wording check” finished · 7/10 · 3 criteria open");
+		expect(finishedTitle("Wording check", { done: 7, total: 10 })).not.toContain("is done");
+		expect(finishedTitle("Wording check", { done: 3, total: 3 })).toBe("“Wording check” is done");
+		expect(finishedTitle("Wording check", { done: 0, total: 0 })).toBe("“Wording check” is done");
 	});
 
 	test("Continue working tells the agent which ones", () => {
