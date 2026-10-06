@@ -47,7 +47,7 @@ interface Ctr {
 	links: string[];
 	closedAt: string | null;
 	criteria: { done: number; total: number };
-	repos: { slug: string; commits: number; dirty: number; pushed: boolean; worktreeRemoved: boolean; pr: { number: number; state: string } | null }[];
+	repos: { slug: string; commits: number; dirty: number; pushed: boolean; worktreeRemoved: boolean; pr: { url: string; number: number; state: string } | null }[];
 }
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
 const createContainer = (title: string, instructions: string) => e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title, instructions, blockIds: [], repos: [] } });
@@ -418,6 +418,16 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await until("the merged checkout is removed", () => containerOf(idA), (c) => c.repos[0]!.worktreeRemoved);
 			await until("its row leaves the Git panel", () => gitRow.count(), (n) => n === 0);
 			await alex.locator("[data-panel='git'] [aria-label='Close panel']").click();
+			// On the workspace canvas the note the project links follows it there: its badge's menu links the merged pull request, in a new tab.
+			const pr = (await containerOf(idA)).repos[0]!.pr!;
+			await fit(hannah);
+			await note(hannah, "Open questions").first().locator("button[data-block-badge]").click();
+			const prLink = hannah.getByRole("menu", { name: "Projects" }).locator(`a[data-project-pr='${pr.number}']`);
+			await prLink.waitFor(T);
+			expect(await prLink.getAttribute("href")).toBe(pr.url);
+			expect(await prLink.getAttribute("target")).toBe("_blank");
+			expect(await prLink.innerText()).toContain("merged");
+			await hannah.keyboard.press("Escape");
 		}),
 		120_000,
 	);
