@@ -243,6 +243,33 @@ An agent can also end with an action card:
   repositories to work in and any files to attach. Check it and choose
   **Create project**. A block that is no longer on the canvas is left out,
   and the card says so.
+- **Change a setting** cards point to a workspace setting that would let
+  the agent do what you asked, for example turning on the runner's GPU or
+  moving the workspace to another runner. **Open settings →** opens the
+  workspace settings on the right tab (Runner or Resources). If you cannot
+  change workspace settings, the card says that a workspace owner or admin
+  can, without the button.
+
+### When the box lacks something
+
+Agents work in a box with a fixed set of tools and no administrator
+rights. When a command fails because something is missing there (a system
+package, a GPU, a device), the agent does not quietly give up. It tries,
+in this order:
+
+1. To fix it inside the box, without administrator rights, for example
+   with a Python virtual environment or a tool installed in the home
+   folder. It says what it installed.
+2. To point you to a Yard setting that helps, with a **Change a setting**
+   card.
+3. To offer a **Missing in the environment** card: a pre-filled report to
+   the Yard team, naming what is missing and the command that failed. Yard
+   adds the runner's details itself, so the team can add what is missing
+   (for example to the box image) without anyone logging into the
+   machine. See [feedback](feedback.md#suggestions-from-the-chat).
+
+Agents never ask you to log into the runner machine, change its Docker
+setup or use administrator commands to work around it.
 
 ## Keeping a conversation
 
