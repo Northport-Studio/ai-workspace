@@ -415,6 +415,9 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			return;
 		}
 		if (event.altKey) return;
+		// By the physical key: Shift+1 is "!" on one layout and something else on the next.
+		if (event.shiftKey && event.code === "Digit1") return done(), canvas.fit();
+		if (event.shiftKey && event.code === "Digit2") return done(), canvas.goToNearest();
 		switch (key) {
 			case "v":
 				return canvas.setMode("select");
