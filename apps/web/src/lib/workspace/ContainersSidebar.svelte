@@ -5,7 +5,7 @@
 	 * ⌘/Ctrl- and Shift-click select several projects; with Done ones among them, a bar queues them for merge.
 	 */
 	import { Menu, MenuDivider, MenuItem, ResizeHandle, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
-	import { containerProgress, statusCriteria, workingSteps, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { backgroundCaption, containerProgress, statusCriteria, workingSteps, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
@@ -222,7 +222,7 @@
 								{progress}
 								phase={progress?.phase}
 								blocked={progress?.blocked}
-								caption={working.caption ?? progress?.current ?? undefined}
+								caption={backgroundCaption(container) ?? working.caption ?? progress?.current ?? undefined}
 								steps={working.steps}
 								live={working.live}
 								{busy}
@@ -230,7 +230,7 @@
 								queue={queueCaption(container)}
 								dropId={container.id}
 								onselect={(event) => rowClick(container, event)}
-								onstop={canEdit && container.status === "ready" && container.agentState === "running" ? () => void stop(container) : undefined}
+								onstop={canEdit && container.status === "ready" && (container.agentState === "running" || container.agentState === "background") ? () => void stop(container) : undefined}
 								onstart={starts ? () => void start(container) : undefined}
 								startLabel={starts ?? undefined}
 								onclose={canEdit ? () => session.closeContainer(container.id, container.slug) : undefined}

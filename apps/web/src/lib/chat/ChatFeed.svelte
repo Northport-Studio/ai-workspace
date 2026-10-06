@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
-	import { Badge, Banner, Button, ChatActivity, ChatMessage, FilePeek, QuestionsCard, Spinner, SubagentList } from "@yard/shared/ui";
+	import { BackgroundWorkList, Badge, Banner, Button, ChatActivity, ChatMessage, FilePeek, QuestionsCard, Spinner, SubagentList } from "@yard/shared/ui";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
@@ -148,9 +148,10 @@
 
 	const toggle = (id: string) => (expanded = { ...expanded, [id]: !expanded[id] });
 
-	/** The clock running subagents count their time by: ticks only while one runs. */
+	/** The clock running subagents and background work count their time by: ticks only while one runs. */
 	let now = $state(Date.now());
-	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running"));
+	const backgroundRunning = $derived(chat.background.filter((p) => p.state === "running").length);
+	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running") || backgroundRunning > 0);
 	$effect(() => {
 		if (!ticking) return;
 		now = Date.now();
@@ -315,6 +316,20 @@
 					{/if}
 				{/if}
 			{/each}
+
+			{#if chat.background.length > 0}
+				<!-- What the agent left running in the box, under its last reply: it picks the result up once all of it ended. -->
+				<div data-chat-background={backgroundRunning > 0 ? "running" : "ended"}>
+					<BackgroundWorkList
+						processes={chat.background}
+						{now}
+						title={backgroundRunning > 0 ? `In background (${backgroundRunning})` : "Background work ended"}
+						note={backgroundRunning > 0 ? "The agent picks up the result once these end." : "The agent picks up the result now."}
+						stopping={chat.stoppingBackground}
+						onstop={canStopSubagents ? (id) => void chat.stopBackground(id) : undefined}
+					/>
+				</div>
+			{/if}
 
 			{#if live}
 				<div class="flex flex-col gap-[11px]" data-chat-live>

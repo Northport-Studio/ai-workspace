@@ -188,6 +188,8 @@
 				<StatusDot tone="red" size={7} label="agent stopped with an error" />
 			{:else if agentState === "running"}
 				<StatusDot tone="accent" size={7} halo label="agent running" />
+			{:else if agentState === "background"}
+				<StatusDot tone="accent" size={7} label="work running in the background" />
 			{/if}
 			<!-- The title makes room for the actions only while they show. -->
 			<span
@@ -209,7 +211,8 @@
 		<span class="flex items-center gap-[8px] whitespace-nowrap font-mono text-[10.5px] text-fg-4">
 			<span class={TONES[info.tone]} title={statusTitle} data-status-label>{info.label}</span>
 			{#if status === "done" && info.kind === "working"}<span class="text-fg-5">was done</span>{/if}
-			{#if total > 0 && !countBelow}{@render count()}{/if}
+			<!-- In the background the label is long and the caption says what runs: the count would only be cut off. -->
+			{#if total > 0 && !countBelow && info.kind !== "background"}{@render count()}{/if}
 			<span class="flex-1"></span>
 			<span class="text-green">+{additions}</span>
 			<span class="text-red">−{deletions}</span>
