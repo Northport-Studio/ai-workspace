@@ -700,6 +700,15 @@ running box keeps going until it stops (the idle sweeper stops unused ones
 after `RUNNER_BOX_IDLE_MINUTES`). Per-directory disk quotas and absolute
 I/O bandwidth caps (`--device-write-bps`) are not set: weights only.
 
+To check a host, run `sudo ./deploy/verify-runner-limits.sh` from a
+checkout once the runner has started a box. It compares each box's
+`docker inspect` with the budget, reads `yard.slice` and the runner's own
+priority, and prints PASS / FAIL per check. With `--load` it also runs a
+full CPU load in three containers under `yard.slice` for 20 seconds. During
+the load it times a throwaway nginx outside Yard (or `--url <service>`)
+against its idle p95, measures the slice's CPU against the budget, and
+checks that a box still answers `docker exec`.
+
 - **Storage is reported, not capped.** A workspace home is a directory on
   the host, mounted into its containers; Docker has no per-directory quota.
   Put the data directory on a filesystem with project quotas (XFS, ext4) if
