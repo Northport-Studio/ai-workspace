@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
@@ -302,10 +302,11 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await alex.locator("[data-spec-pane]").waitFor(T);
 			// Everything the page shows on the way, sampled faster than the scripted agent moves.
 			await alex.evaluate((slug) => {
-				const seen = { row: new Set<string>(), stage: new Set<string>(), plan: new Set<string>(), criteria: new Set<string>(), agent: new Set<string>() };
+				const seen = { row: new Set<string>(), source: new Set<string>(), stage: new Set<string>(), plan: new Set<string>(), criteria: new Set<string>(), agent: new Set<string>() };
 				(window as unknown as { __seen: typeof seen }).__seen = seen;
 				const sample = () => {
 					seen.row.add(document.querySelector(`[data-container-row="${slug}"]`)?.textContent?.match(/WRITING SPEC|DRAFT|WORKING|DONE|needs input/)?.[0] ?? "");
+					seen.source.add(document.querySelector(`[data-container-row="${slug}"][data-status="ready"]`)?.getAttribute("data-progress-source") ?? "");
 					seen.stage.add(({ creating: "Explore", draft: "Draft", ready: "Working", done: "Done" } as Record<string, string>)[document.querySelector(`[data-container-row="${slug}"]`)?.getAttribute("data-status") ?? ""] ?? "");
 					seen.plan.add(document.querySelector("[data-plan-card]")?.textContent?.match(/(\d+\/\d+) steps/)?.[1] ?? "");
 					seen.criteria.add(document.querySelector("[data-criteria]")?.getAttribute("data-criteria") ?? "");
@@ -322,6 +323,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			});
 			expect(seen.row).toContain("WORKING");
 			expect(seen.stage).toContain("Working");
+			// While it works, the row counts the progress file the scripted agent keeps.
+			expect(seen.source).toContain("file");
 			expect(seen.plan!.length).toBeGreaterThanOrEqual(3);
 			expect(seen.agent!.length).toBeGreaterThanOrEqual(2);
 
@@ -344,8 +347,41 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// The other person sees it finished too.
 			expect(await projectFrames(hannah).count()).toBe(0);
 			await until("DONE in the other person's sidebar", () => row(hannah, slugA).innerText(), (t) => t.includes("DONE"));
+
+			// The scripted agent kept `.yard/progress.md` in two phases: the plan card groups its steps. Done, the row counts the criteria.
+			for (const page of [alex, hannah]) await page.locator(`[data-sidebar='left'] [data-container-row='${slugA}'][data-progress-source='criteria'][data-progress='100']`).waitFor(T);
+			const card = alex.locator("[data-plan-card][data-plan-source='file']");
+			await card.waitFor(T);
+			expect(await card.locator("[data-plan-phase]").count()).toBe(2);
+			expect(await card.locator("[data-plan-phase='2']").innerText()).toMatch(/IMPLEMENT AND VERIFY[\s\S]*[0-9a-f]{7}/i);
 		}),
 		120_000,
+	);
+
+	test(
+		"the progress file edited in a terminal moves the sidebar row for everyone: phase and step in the caption, amber when blocked",
+		journey("spec-progress-file", pages, async () => {
+			const spec = [...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
+			const file = join(dirname(spec), ".yard", "progress.md");
+			const before = readFileSync(file, "utf8");
+			try {
+				writeFileSync(file, ["---", "state: blocked", "current_phase: 2", "last_action: Which grid gets bulk select?", "---", "", "## Phase 1: Understand", "- [x] 1. Read the spec", "", "## Phase 2: Build", "- [x] 2. Selection state", "- [!] 3. Pick the grid", "- [ ] 4. Run the tests", ""].join("\n"));
+				for (const page of [alex, hannah]) {
+					const item = page.locator(`[data-sidebar='left'] [data-container-row='${slugA}'][data-progress-source='file'][data-progress='50'][data-progress-blocked]`);
+					await item.waitFor({ timeout: 10_000 });
+					expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 steps");
+					expect(await item.locator("[data-progress-caption]").innerText()).toContain("Phase 2/2 · Pick the grid");
+					expect(await item.locator("[data-progress-bar][data-blocked]").count()).toBe(1);
+				}
+				await alex.locator("[data-plan-card] [data-plan-step='blocked']").waitFor(T);
+			} finally {
+				// Put back what the agent wrote, whatever happened: the next journeys read this project.
+				writeFileSync(file, before);
+			}
+			// Not blocked any more, the done project counts its criteria again.
+			await row(alex, slugA).and(alex.locator("[data-progress-source='criteria']:not([data-progress-blocked])")).waitFor({ timeout: 10_000 });
+		}),
+		60_000,
 	);
 
 	test(

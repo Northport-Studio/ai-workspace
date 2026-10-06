@@ -4,7 +4,7 @@ slug: features/projects-and-specs
 description: Turn a selection on the canvas into a spec, let an agent build it in its own container, and finish with pull requests.
 section: Features
 order: 6
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ContainersSidebar.svelte
@@ -12,6 +12,7 @@ covers:
   - packages/shared/ui/container/**
   - apps/api/src/v1/containers.ts
   - apps/api/src/lib/containers.ts
+  - packages/shared/src/progress.ts
   - apps/web/src/lib/workspace/project-selection.svelte.ts
   - apps/web/src/lib/workspace/QueueMergeDialog.svelte
   - apps/api/src/lib/merge-queue.ts
@@ -115,12 +116,24 @@ drag the block onto the project's row in the sidebar. Linked blocks carry an
 
 **Work →** hands the spec to the agent. While it works:
 
-- the **Agent plan** card shows its task list, step by step;
+- the agent keeps its steps in a progress file, `.yard/progress.md` in the
+  project: each step is pending, in progress, done or blocked, with notes
+  for whoever goes on. Bigger work is split into **phases**, and each phase
+  is committed on its own. The file is kept across turns, so Stop and Start
+  (or Retry, or a follow-up in the chat) continue where the work stopped,
+  and another agent can pick it up;
+- the **Progress** card shows those steps grouped by phase, with each
+  phase's count and the commit that finished it (without a progress file,
+  the **Agent plan** card shows the agent's own task list);
 - a progress bar counts the acceptance criteria ticked in `spec.md`. The
   agent ticks a criterion only once it is met and verified; one it cannot
   meet or check stays unticked with an `Open:` note saying why;
-- the sidebar row shows how far it is (`4/6 tasks` while the agent works,
-  `9/10 criteria` once it is done) and what it is doing: **WORKING**
+- the sidebar row shows how far it is: while the agent works, the steps
+  done across all phases (`4/9 steps · 44%`), with **Phase 2/4 · <the step
+  it is on>** under it; without a progress file, the agent's task list
+  (`4/6 tasks`). Once the project is done it counts the criteria
+  (`9/10 criteria`). A blocked step turns the bar and caption amber. The
+  row also says what the agent is doing: **WORKING**
   while the agent runs, **STOPPED** if it stopped before finishing, and
   **ERROR** in red if it stopped with an error (for example when the runner
   went offline). Hover the label to read the reason. A project that could

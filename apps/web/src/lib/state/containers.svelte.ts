@@ -270,6 +270,9 @@ export class ContainersState {
 		} else if (name === "container.plan") {
 			const event = payload as { containerId: string; plan: ContainerDto["plan"] };
 			this.#patch(event.containerId, { plan: event.plan });
+		} else if (name === "container.progress") {
+			const event = payload as { containerId: string; progress: ContainerDto["progress"] };
+			this.#patch(event.containerId, { progress: event.progress });
 		} else if (name === "git.changed") {
 			const slug = (payload as { container?: string | null } | null)?.container;
 			const container = slug ? this.bySlug(slug) : null;

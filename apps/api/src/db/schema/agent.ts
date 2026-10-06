@@ -1,5 +1,5 @@
 import type { ChatAction } from "@yard/shared/contract";
-import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatUsageNotice, OpenCriterion } from "@yard/shared/contract";
+import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatSubagent, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
@@ -76,6 +76,8 @@ export const container = pgTable(
 		agentState: text("agent_state", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
 		error: text("error"),
 		plan: jsonb("plan").$type<AgentTodo[]>().notNull().default([]),
+		/** The agent's `.yard/progress.md`, parsed by the runner. Kept across turns: Start and Retry do not clear it. */
+		progress: jsonb("progress").$type<ProjectProgress>(),
 		criteriaDone: integer("criteria_done").notNull().default(0),
 		criteriaTotal: integer("criteria_total").notNull().default(0),
 		/** The unticked criteria, with the agent's `Open:` reasons. */
@@ -226,6 +228,8 @@ export interface ChatMessageMeta {
 	context?: ChatContextRef[];
 	attachments?: string[];
 	activity?: ChatActivity[];
+	/** The subagents an agent message's turn handed work to. */
+	subagents?: ChatSubagent[];
 	questions?: ChatQuestion[];
 	actions?: ChatAction[];
 	/** Feedback ids sent from this message's actions. */
