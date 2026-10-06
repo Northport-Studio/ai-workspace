@@ -426,12 +426,11 @@ export class WorkspaceSession {
 			this.showAgentWork();
 		};
 		hub.start();
-		// `onReady` comes again after every reconnect: what was announced while the socket was down is read again.
-		let joined = false;
+		// `onReady` comes on every (re)subscription. Events sent before it were not heard: a list read before then is read
+		// again (one still on its way, or not asked yet, misses nothing).
 		const ready = () => {
 			this.#announce();
-			if (joined) void this.loadContainers();
-			joined = true;
+			if (this.containerState?.loaded) void this.loadContainers();
 		};
 		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: ready }));
 		// Subscribed first, so the pongs say how this workspace's runner is doing.
