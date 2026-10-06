@@ -25,11 +25,13 @@
 		presets: LimitPreset[];
 		/** One line under the field: what the machine has. */
 		hint?: string;
+		/** What an empty field (null) reads as: "No limit", or what is used instead ("Workspace's"). */
+		emptyLabel?: string;
 		disabled?: boolean;
 		onchange: (value: number | null) => void;
 	}
 
-	let { label, value, unit, step, min, max, presets, hint, disabled = false, onchange }: Props = $props();
+	let { label, value, unit, step, min, max, presets, hint, emptyLabel = "No limit", disabled = false, onchange }: Props = $props();
 
 	const uid = $props.id();
 	const snap = (n: number) => Math.min(max, Math.max(min, Math.round(n / step) * step));
@@ -54,7 +56,7 @@
 				inputmode="decimal"
 				aria-labelledby="{uid}-label"
 				name="limit-{label.toLowerCase()}"
-				placeholder="No limit"
+				placeholder={emptyLabel}
 				{disabled}
 				value={value === null ? "" : text(value)}
 				onchange={(e) => typed(e.currentTarget.value)}

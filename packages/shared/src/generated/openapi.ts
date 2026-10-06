@@ -20951,7 +20951,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename a container */
+        /** Rename a container, or (owners) give its box limits of its own */
         patch: {
             parameters: {
                 query?: never;
@@ -31318,6 +31318,7 @@ export interface components {
             cpus: number | null;
             memoryMb: number | null;
             checkMemoryMb?: number | null;
+            shmMb?: number | null;
         };
         CreateWorkspaceBody: {
             name: string;
@@ -32035,7 +32036,7 @@ export interface components {
                 /** @enum {string} */
                 kind: "configure";
                 /** @enum {string} */
-                target: "workspace-runner" | "workspace-resources";
+                target: "workspace-runner" | "workspace-resources" | "project-resources";
                 label: string;
                 text: string;
             } | {
@@ -32079,6 +32080,7 @@ export interface components {
             steered?: boolean;
             continued?: boolean;
             memory: components["schemas"]["ChatMemoryNotice"];
+            resources?: components["schemas"]["ChatResourcesNotice"];
             turnUsage: components["schemas"]["ChatTurnUsage"];
             createdAt: string;
         };
@@ -32143,6 +32145,12 @@ export interface components {
             limitBytes: number | null;
             peakBytes: number | null;
             count?: number;
+        } | null;
+        /** @default null */
+        ChatResourcesNotice: {
+            cpus: number | null;
+            memoryMb: number | null;
+            shmMb: number;
         } | null;
         ChatTurnUsage: {
             inputTokens: number;
@@ -32288,6 +32296,7 @@ export interface components {
                 effort: string | null;
             };
             repos: components["schemas"]["ContainerRepo"][];
+            limits: components["schemas"]["ContainerLimits"];
             mergeQueue: {
                 state: components["schemas"]["MergeQueueState"];
                 position: number;
@@ -32378,6 +32387,11 @@ export interface components {
                 mergeable: "mergeable" | "conflicting" | "unknown";
             } | null;
         };
+        ContainerLimits: {
+            cpus: number | null;
+            memoryMb: number | null;
+            shmMb: number | null;
+        };
         /** @enum {string} */
         MergeQueueState: "queued" | "preparing" | "resolving" | "waiting" | "checks" | "merging" | "merged" | "failed" | "removed";
         CreateContainerBody: {
@@ -32415,7 +32429,8 @@ export interface components {
             effort?: string;
         };
         UpdateContainerBody: {
-            title: string;
+            title?: string;
+            limits?: components["schemas"]["ContainerLimits"];
         };
         AttachContainerReposBody: {
             repos: {
@@ -32498,8 +32513,7 @@ export interface components {
             method?: components["schemas"]["MergeMethod"];
             /** @default true */
             closeAfter: boolean;
-            /** @default false */
-            force: boolean;
+            force?: boolean;
         };
         AppEnvList: {
             entries: components["schemas"]["AppEnvEntry"][];

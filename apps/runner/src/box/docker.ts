@@ -36,7 +36,11 @@ export function toBoxPath(spec: Pick<BoxSpec, "user" | "home">, hostPath: string
  * writes into worktrees valid whichever way they were created.
  */
 /** The settings a box is created with and keeps for life: when they change, a stopped box is replaced instead of started again. */
-export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay">) => [spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? ""].join("/");
+export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay" | "lxcfs">) =>
+	[spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? "", spec.limits.shm ?? "", spec.lxcfs ? "lxcfs" : ""].join("/");
+
+/** The files LXCFS fakes for a container: `/proc` then reports the box's CPUs, memory and load, not the machine's. */
+export const LXCFS_PROC_FILES = ["cpuinfo", "meminfo", "stat", "loadavg"] as const;
 
 /**
  * Whether `docker run` failed because the daemon found a directory where the runner wrote `etc/passwd` or `etc/group`.
@@ -107,6 +111,10 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): stri
 	// instead of pushing the whole machine into swap.
 	if (spec.limits.memory) args.push("--memory", spec.limits.memory, "--memory-swap", spec.limits.memory);
 	if (spec.limits.cpus) args.push("--cpus", spec.limits.cpus);
+	// Docker's 64 MB `/dev/shm` makes Chromium and parallel test runners crash or fall back to slow paths.
+	if (spec.limits.shm) args.push("--shm-size", spec.limits.shm);
+	// With LXCFS on the host, `/proc` in the box reports the box's limits (`free`, `top`, `nproc` in older tools).
+	if (spec.lxcfs) for (const file of LXCFS_PROC_FILES) args.push("-v", `${join(spec.lxcfs, "proc", file)}:/proc/${file}:ro`);
 	if (spec.gpu) args.push("--gpus", "all", "-e", "NVIDIA_DRIVER_CAPABILITIES=all");
 	// Opt-in on desktop runners: windows opened in the box appear on the machine's own screen.
 	if (spec.hostDisplay) args.push("-v", "/tmp/.X11-unix:/tmp/.X11-unix", "-e", `DISPLAY=${spec.hostDisplay}`);

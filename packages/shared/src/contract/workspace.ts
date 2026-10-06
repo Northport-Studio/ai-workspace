@@ -13,6 +13,8 @@ export const WorkspaceLimits = z
 		 * runner has room: at least `memoryMb`, and only with a memory limit. Null: off. Left out of an update: unchanged.
 		 */
 		checkMemoryMb: z.number().int().min(256).max(4_194_304).nullable().optional(),
+		/** Size of each container's `/dev/shm` in MB (Chromium and test runners use it). Null: 1 GB, at most half the memory limit. Left out of an update: unchanged. */
+		shmMb: z.number().int().min(64).max(16_384).nullable().optional(),
 	})
 	.meta({ id: "WorkspaceLimits" });
 export type WorkspaceLimits = z.infer<typeof WorkspaceLimits>;

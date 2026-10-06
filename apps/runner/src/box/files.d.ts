@@ -17,3 +17,7 @@ declare module "*/Dockerfile.gpu" {
 	const path: string;
 	export default path;
 }
+declare module "*/free" {
+	const path: string;
+	export default path;
+}

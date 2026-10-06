@@ -16,6 +16,7 @@ import type { TurnMode } from "../db/schema/index.ts";
 import { findPull, mergePull, openPull, pullBody, pullMergeable, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { notify } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
+import { provisionInput } from "./workspaces.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 export type ContainerRow = typeof container.$inferSelect;
@@ -197,6 +198,7 @@ export class Containers {
 			chatLogBlockId: row.chatLogBlockId,
 			closedAt: row.closedAt?.toISOString() ?? null,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
+			limits: { cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb },
 			mergeQueue: await this.deps.mergeQueue.placeOf(row),
 			repos: repos.map(({ link, repo: r }) => ({
 				repoId: r.id,
@@ -813,6 +815,20 @@ export class Containers {
 				}
 			})
 			.catch(() => {});
+	}
+
+	/**
+	 * Gives the project's box limits of its own (each null field: the workspace's). The runner hears it at once and
+	 * restarts that box with them, so it has to be online.
+	 */
+	async setLimits(row: ContainerRow, limits: { cpus: number | null; memoryMb: number | null; shmMb: number | null }): Promise<ContainerRow> {
+		if (row.limitCpus === limits.cpus && row.limitMemoryMb === limits.memoryMb && row.shmMb === limits.shmMb) return row;
+		const ws = await this.workspaceOf(row);
+		if (ws.status !== "ready" || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
+		const next = await this.set(row.id, { limitCpus: limits.cpus, limitMemoryMb: limits.memoryMb, shmMb: limits.shmMb });
+		await this.deps.links.call(ws.runnerId, "workspace.provision", await provisionInput(this.deps.db, ws), { timeoutMs: 180_000 });
+		this.announce(next);
+		return next;
 	}
 
 	async rename(row: ContainerRow, title: string): Promise<ContainerRow> {

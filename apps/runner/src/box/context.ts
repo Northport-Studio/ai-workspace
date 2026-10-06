@@ -10,6 +10,7 @@ import askpass from "../../../../docker/box/askpass.sh" with { type: "file" };
 import display from "../../../../docker/box/yard-display.sh" with { type: "file" };
 import oomHook from "../../../../docker/box/yard-oom.sh" with { type: "file" };
 import procs from "../../../../docker/box/yard-procs.sh" with { type: "file" };
+import freeTool from "../../../../docker/box/free" with { type: "file" };
 import pty from "../../../../docker/box/yard-pty.py" with { type: "file" };
 // @ts-expect-error TypeScript resolves this as a module; Bun embeds it as a file and gives back its path.
 import shot from "../../../../docker/box/yard-shot.ts" with { type: "file" };
@@ -25,6 +26,7 @@ const BOX_FILES: Record<string, string> = {
 	"yard-display.sh": display,
 	"yard-oom.sh": oomHook,
 	"yard-procs.sh": procs,
+	free: freeTool,
 	"yard-pty.py": pty,
 	"yard-shot.ts": shot as string,
 	"yard-canvas.ts": canvasTool as string,

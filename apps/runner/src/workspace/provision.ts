@@ -19,7 +19,10 @@ export interface ProvisionDeps {
  * the workspace box, and the history repository. Safe to call again after a
  * runner restart or a half-finished attempt.
  */
-export async function provisionWorkspace(deps: ProvisionDeps, input: { workspaceId: string; orgId: string; gpu?: boolean; limits?: { cpus: number | null; memoryMb: number | null }; hostname?: string }): Promise<WorkspaceAccount> {
+export async function provisionWorkspace(
+	deps: ProvisionDeps,
+	input: { workspaceId: string; orgId: string; gpu?: boolean; limits?: { cpus: number | null; memoryMb: number | null; shmMb?: number | null }; projects?: Record<string, { cpus: number | null; memoryMb: number | null; shmMb: number | null }>; hostname?: string },
+): Promise<WorkspaceAccount> {
 	// Mapped before but its home is gone: recreating it empty would let the next sync replace the bucket's copy with nothing.
 	const existing = deps.accounts.lookup(input.workspaceId);
 	if (existing && !existsSync(existing.home)) throw new RpcError("home_missing", "This workspace's files are missing on its runner. Restore it from storage or from the runner's archive; it was not recreated empty.");
@@ -27,8 +30,9 @@ export async function provisionWorkspace(deps: ProvisionDeps, input: { workspace
 	// A changed GPU setting only takes effect on a fresh box.
 	const gpuChanged = input.gpu !== undefined && deps.boxes.setGpu(input.workspaceId, input.gpu);
 	// Limits and the hostname are fixed when a box is made, too.
-	const shapeChanged = deps.boxes.setShape(input.workspaceId, { limits: input.limits, hostname: input.hostname });
-	if (gpuChanged || shapeChanged) await deps.boxes.stopWorkspace(input.workspaceId);
+	const shape = deps.boxes.setShape(input.workspaceId, { limits: input.limits, projects: input.projects, hostname: input.hostname });
+	if (gpuChanged || shape.all) await deps.boxes.stopWorkspace(input.workspaceId);
+	else if (shape.projects.length) await deps.boxes.stopProjects(input.workspaceId, shape.projects);
 	const owner = deps.owner(account);
 	for (const dir of [...WORKSPACE_DIRS, "repos", ".yard/canvas", ".yard/docs", ".yard/attachments"]) ensureDir(account.home, dir, owner);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));

@@ -54,9 +54,33 @@ export interface PromptEnvironment {
 	gpuOnRunner: boolean;
 	/** The sender may change the workspace's runner and GPU settings. */
 	canManageWorkspace: boolean;
+	/** What the box may use: CPU cores, memory and `/dev/shm` in MB (a limit, or else the machine's). Null: not known. */
+	cpus?: number | null;
+	memoryMb?: number | null;
+	shmMb?: number | null;
+	/** The turn runs in a project's box (its limits can be set for the project alone). */
+	project?: boolean;
 }
 
 const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
+
+/** Below this much memory the agent runs heavy checks one at a time. */
+const HEAVY_CHECKS_MB = 8192;
+
+/** "This box has 4 CPUs, 8 GB of memory and 1 GB of /dev/shm." and what that means for running checks. */
+function sizeLine(env: PromptEnvironment): string {
+	const gb = (mb: number) => (mb >= 1024 ? `${Number((mb / 1024).toFixed(1))} GB` : `${mb} MB`);
+	const parts = [
+		env.cpus ? `${Number(env.cpus.toFixed(2))} ${env.cpus === 1 ? "CPU" : "CPUs"}` : null,
+		env.memoryMb ? `${gb(env.memoryMb)} of memory` : null,
+		env.shmMb ? `${gb(env.shmMb)} of /dev/shm` : null,
+	].filter((p): p is string => !!p);
+	if (!parts.length) return "";
+	const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+	const tools = env.driver === "docker" ? " `$YARD_CPUS` and `$YARD_MEMORY_MB` say the same (when a limit is set); `nproc` and `free` follow them." : "";
+	const heavy = env.memoryMb && env.memoryMb < HEAVY_CHECKS_MB ? " With less than 8 GB, run heavy checks (type checks, test suites, builds, browser tests) one at a time, never several in parallel." : "";
+	return ` This box has ${list}.${tools}${heavy}`;
+}
 
 /** How the agent keeps `.yard/progress.md`: what the sidebar and the spec page show, and what a later turn (or another agent) resumes from. */
 const PROGRESS = `# Progress file
@@ -126,12 +150,12 @@ function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
 			: "This runner runs agents directly on its machine, without a box, as the workspace's own user: there is no root and no `sudo`, and the installed tools are whatever that machine has.";
 	return `# When the environment cannot do something
 
-${box} ${gpu}
+${box}${sizeLine(env)} ${gpu}
 
 When a command fails because something is missing here (a system package, a library, a GPU, a device, root), do not give up silently and do not invent a workaround that hides it. Go down this list and stop at the first step that works:
 
 1. Fix it in user space when that is clean: a Python venv (\`python3 -m venv .venv\`; Debian refuses \`pip install --user\` outside one), \`npx\`/\`bunx\`, a static binary in \`~/.local/bin\` (call it by its path; it is not on PATH). Keep what you install in the task directory or under \`~/.local\`, and say what you installed.
-2. Otherwise, when a Yard setting would help, say so in a sentence and offer it as a "configure" card: { "kind": "configure", "target": "workspace-runner" | "workspace-resources", "label": "Turn on the GPU", "text": "One sentence on what to change." }. "workspace-runner" opens the Runner tab (move the workspace to another runner, use the runner's GPU); "workspace-resources" the Resources tab (the CPU and memory limits of the boxes, e.g. when a build is killed for lack of memory).
+2. Otherwise, when a Yard setting would help, say so in a sentence and offer it as a "configure" card: { "kind": "configure", "target": "workspace-runner" | "workspace-resources"${env.project ? ' | "project-resources"' : ""}, "label": "Turn on the GPU", "text": "One sentence on what to change." }. "workspace-runner" opens the Runner tab (move the workspace to another runner, use the runner's GPU); "workspace-resources" the Resources tab (the CPU, memory and /dev/shm limits of the boxes, e.g. when a build is killed for lack of memory)${env.project ? '; "project-resources" this project\'s own limits there, when only this project needs more' : ""}.
 3. Otherwise, offer feedback marked as an environment gap, so the Yard team can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the runner's details itself.
 
 Put these in the same chat-actions block as above. Never tell people to SSH into or log in to the runner machine, to change its Docker setup or the box image, to use \`sudo\`, or to switch the runner to direct mode.`;

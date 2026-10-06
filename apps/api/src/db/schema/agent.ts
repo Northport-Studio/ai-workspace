@@ -1,8 +1,8 @@
 import type { ChatAction, FeedbackContext } from "@yard/shared/contract";
-import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
@@ -99,6 +99,12 @@ export const container = pgTable(
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		/** Who pressed Work: they are told when it finishes or needs something. */
 		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+		/** The project's own limits for its box, over the workspace's (`limitCpus`…). Null: the workspace's. */
+		limitCpus: real("limit_cpus"),
+		limitMemoryMb: integer("limit_memory_mb"),
+		shmMb: integer("shm_mb"),
+		/** The limits the "this box is small" line was last posted for (`cpus/memoryMb/shmMb`): said once per setting. */
+		resourcesWarned: text("resources_warned"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */
 		closedAt: ts("closed_at"),
 		deletedAt: ts("deleted_at"),
@@ -270,6 +276,7 @@ export interface ChatMessageMeta {
 	continued?: boolean;
 	/** A system line saying the kernel ended a command in the box for memory. Told to the agent in the next turn's history. */
 	memory?: ChatMemoryNotice;
+	resources?: ChatResourcesNotice;
 }
 
 export type TurnMode = "chat" | "spec-draft" | "implement";

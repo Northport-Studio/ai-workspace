@@ -113,8 +113,8 @@ export const ChatAction = z.discriminatedUnion("kind", [
 	}),
 	z.object({
 		kind: z.literal("configure"),
-		/** The workspace settings tab that changes it: Runner (move the workspace, the GPU) or Resources (CPU and memory). */
-		target: z.enum(["workspace-runner", "workspace-resources"]),
+		/** The settings that change it: the workspace's Runner tab (move the workspace, the GPU), its Resources tab (CPU, memory, `/dev/shm`), or this project's own limits there. */
+		target: z.enum(["workspace-runner", "workspace-resources", "project-resources"]),
 		label: z.string().max(140),
 		/** One sentence on what to change. */
 		text: z.string().max(500),
@@ -259,6 +259,12 @@ export const ChatMemoryNotice = z
 	.meta({ id: "ChatMemoryNotice" });
 export type ChatMemoryNotice = z.infer<typeof ChatMemoryNotice>;
 
+/** A system line saying a project's box is small for heavy checks: what it got (null: no limit), said once per limit setting. */
+export const ChatResourcesNotice = z
+	.object({ cpus: z.number().nullable(), memoryMb: z.number().nullable(), shmMb: z.number() })
+	.meta({ id: "ChatResourcesNotice" });
+export type ChatResourcesNotice = z.infer<typeof ChatResourcesNotice>;
+
 /** What one agent turn used, as its CLI reported it. `costUsd` is null when the CLI reports no cost. */
 export const ChatTurnUsage = z
 	.object({ inputTokens: z.number(), outputTokens: z.number(), cacheReadTokens: z.number(), cacheWriteTokens: z.number(), costUsd: z.number().nullable() })
@@ -319,6 +325,8 @@ export const ChatMessage = z
 		continued: z.boolean().optional(),
 		/** System lines about a command killed for memory. */
 		memory: ChatMemoryNotice.nullable(),
+		/** System lines saying the project's box is small for heavy checks. */
+		resources: ChatResourcesNotice.nullable().default(null),
 		/** Agent messages: what the turn used. Null on older messages and on turns that never reached the agent. */
 		turnUsage: ChatTurnUsage.nullable(),
 		createdAt: z.string(),
@@ -537,6 +545,12 @@ export const MergeQueueState = z.enum(["queued", "preparing", "resolving", "wait
 export type MergeQueueState = z.infer<typeof MergeQueueState>;
 export const MergeMethod = z.enum(["merge", "squash", "rebase"]).meta({ id: "MergeMethod" });
 
+/** A project's own CPU, memory and `/dev/shm` for its box. Null: the workspace's. */
+export const ContainerLimits = z
+	.object({ cpus: z.number().min(0.25).max(256).nullable(), memoryMb: z.number().int().min(256).max(4_194_304).nullable(), shmMb: z.number().int().min(64).max(16_384).nullable() })
+	.meta({ id: "ContainerLimits" });
+export type ContainerLimits = z.infer<typeof ContainerLimits>;
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -573,6 +587,8 @@ export const Container = z
 		closedAt: z.string().nullable(),
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
+		/** The project's own limits for its box; each null field is the workspace's. */
+		limits: ContainerLimits,
 		/** Its place in the workspace's merge queue, while it is in it (failed included); null otherwise. */
 		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean() }).nullable(),
 		additions: z.number().int(),
@@ -605,7 +621,11 @@ export const CreateContainerBody = z
 	})
 	.meta({ id: "CreateContainerBody" });
 
-export const UpdateContainerBody = z.object({ title: z.string().trim().min(1).max(80) }).meta({ id: "UpdateContainerBody" });
+/** Rename a project, or (owners) give its box limits of its own; its box restarts with them. */
+export const UpdateContainerBody = z
+	.object({ title: z.string().trim().min(1).max(80).optional(), limits: ContainerLimits.optional() })
+	.refine((body) => body.title !== undefined || body.limits !== undefined, "Nothing to change.")
+	.meta({ id: "UpdateContainerBody" });
 /** Repositories to check out in a project that exists: new ones, or read-only ones made writable (`worktree`). */
 export const AttachContainerReposBody = z
 	.object({ repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).min(1).max(20) })
@@ -656,7 +676,7 @@ export const EnqueueMergeBody = z
 		/** Close each project after its pull requests are merged. */
 		closeAfter: z.boolean().default(true),
 		/** Queue projects whose spec still has open criteria (not blocked by the base branch) all the same: "Merge anyway". */
-		force: z.boolean().default(false),
+		force: z.boolean().optional(),
 	})
 	.meta({ id: "EnqueueMergeBody" });
 /** What was queued, and why the others were not. */

@@ -2,7 +2,7 @@
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { settingsUrl } from "#lib/settings/tabs.ts";
+	import { projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
 	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner, UsageMeter, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
@@ -106,6 +106,7 @@
 				canManage: () => session.isOwner,
 				accounts: agent.accounts,
 				inProject: () => !!session.chatScope,
+				projectSlug: () => (session.chatScope ? (session.containerState?.byId(session.chatScope.containerId)?.slug ?? null) : null),
 				proposeSpec: (action, source) => session.proposeSpec(action, source),
 				blockTitle: (id) => session.blockTitle(id),
 				showOnCanvas: (id) => session.showOnCanvas(id, { keepSelection: true }),
@@ -143,8 +144,13 @@
 					: // Only its owner finds a personal runner in their list; for anyone else the page just opens.
 						`/${session.orgSlug}/runners?settings=${workspace.runner.id}`,
 	);
-	// A command killed for memory: the limit is on Settings → Resources, which owners change.
-	const memoryHref = $derived(session.isOwner ? settingsUrl(page.url.href, "resources") : null);
+	// A command killed for memory, or a box said to be small: the limits are on Settings → Resources, which owners
+	// change; in a project's chat, at that project's own limits.
+	const memoryHref = $derived.by(() => {
+		if (!session.isOwner) return null;
+		const slug = session.chatScope ? (session.containerState?.byId(session.chatScope.containerId)?.slug ?? null) : null;
+		return slug ? projectResourcesUrl(page.url.href, slug) : settingsUrl(page.url.href, "resources");
+	});
 	// An agent connected from a card is the one the chat uses, unless the one picked is connected already.
 	$effect(() => {
 		const wanted = actionsState.connecting;

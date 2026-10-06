@@ -27,7 +27,9 @@ export interface BoxSpec {
 	env: Record<string, string>;
 	/** What the box calls itself. Unset: Docker's container id. */
 	hostname?: string;
-	limits: { memory?: string; cpus?: string; pids?: number };
+	limits: { memory?: string; cpus?: string; pids?: number; /** `/dev/shm`, as `--shm-size` takes it (`1024m`). */ shm?: string };
+	/** The host's LXCFS directory (`/var/lib/lxcfs`), when it has one: `/proc`'s CPU and memory files in the box then show the box's limits. */
+	lxcfs?: string;
 }
 
 export interface ExecOptions {

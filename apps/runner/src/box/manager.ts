@@ -1,5 +1,6 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { isValidContainerSlug } from "@yard/shared";
+import { type BoxLimits, effectiveLimits, isValidContainerSlug, wholeCores } from "@yard/shared";
 import type { LoadPolicy, LoadState, StoppedBy, WorkspaceAccount } from "@yard/shared/protocol";
 import { RpcError } from "../rpc.ts";
 import type { RunnerConfig } from "../config.ts";
@@ -27,10 +28,27 @@ export interface BoxStatusInfo {
 	restarted?: boolean;
 }
 
-/** A workspace's ceilings as `docker run` takes them. Memory and swap are capped together, so a box over its limit slows down or loses a process; the machine does not start swapping for it. */
-function limitsFor(limits: { cpus: number | null; memoryMb: number | null } | undefined): BoxSpec["limits"] {
-	return { ...(limits?.cpus ? { cpus: String(limits.cpus) } : {}), ...(limits?.memoryMb ? { memory: `${Math.floor(limits.memoryMb)}m` } : {}) };
+type StoredLimits = { cpus: number | null; memoryMb: number | null; shmMb?: number | null };
+
+/** A box's ceilings as `docker run` takes them. Memory and swap are capped together, so a box over its limit slows down or loses a process; the machine does not start swapping for it. */
+function limitsFor(limits: { cpus: number | null; memoryMb: number | null; shmMb: number }): BoxSpec["limits"] {
+	return { ...(limits.cpus ? { cpus: String(limits.cpus) } : {}), ...(limits.memoryMb ? { memory: `${Math.floor(limits.memoryMb)}m` } : {}), shm: `${Math.floor(limits.shmMb)}m` };
 }
+
+/**
+ * What the box tells its tools about its size: `nproc` and `free` report the machine, not the box. `YARD_*` say it
+ * plainly; GNU `nproc`, OpenMP and libuv read the thread counts.
+ */
+export function limitsEnv(limits: { cpus: number | null; memoryMb: number | null; shmMb: number }): Record<string, string> {
+	const env: Record<string, string> = { YARD_SHM_MB: String(Math.floor(limits.shmMb)) };
+	if (limits.cpus) Object.assign(env, { YARD_CPUS: String(limits.cpus), OMP_NUM_THREADS: String(wholeCores(limits.cpus)), UV_THREADPOOL_SIZE: String(Math.max(4, wholeCores(limits.cpus))) });
+	if (limits.memoryMb) env.YARD_MEMORY_MB = String(Math.floor(limits.memoryMb));
+	return env;
+}
+
+/** Where LXCFS keeps its `/proc` files on this machine, when it runs here. */
+export const LXCFS_DIR = "/var/lib/lxcfs";
+export const lxcfsAvailable = (dir = LXCFS_DIR) => existsSync(join(dir, "proc"));
 
 /**
  * Package managers keep their caches in the persistent `$HOME` (`.yard/userhome`, shared by every box of the
@@ -62,7 +80,7 @@ export class BoxManager {
 	 * Which workspaces asked for the GPU. Kept on disk so a box restarted after an idle stop comes back the same.
 	 * `stopped`: who stopped each box that is down, so a box a person stopped is never started again by the runner.
 	 */
-	private readonly prefs: StateFile<{ gpu: Record<string, boolean>; limits?: Record<string, { cpus: number | null; memoryMb: number | null }>; hostnames?: Record<string, string>; stopped?: Record<string, Stopped> }>;
+	private readonly prefs: StateFile<{ gpu: Record<string, boolean>; limits?: Record<string, StoredLimits>; projectLimits?: Record<string, Record<string, BoxLimits>>; hostnames?: Record<string, string>; stopped?: Record<string, Stopped> }>;
 	/** While many turns wait: how soon (minutes) a box whose turn ended is stopped, instead of `boxIdleMinutes`. Null: the usual. */
 	busyIdle: () => number | null = () => null;
 	private balancing = false;
@@ -70,12 +88,15 @@ export class BoxManager {
 	pauseGraceMs = PAUSE_GRACE_MS;
 	/** Set once the machine's capabilities are known; without a usable GPU the preference is ignored. */
 	gpuAvailable = false;
+	/** The host's LXCFS directory when it has one (Docker driver only): boxes then see their own CPUs and memory in `/proc`. */
+	lxcfsDir: string | undefined;
 
 	constructor(
 		private readonly config: Pick<RunnerConfig, "dataDir" | "boxIdleMinutes"> & Partial<Pick<RunnerConfig, "shareHostDisplay">>,
 		readonly driver: BoxDriver,
 	) {
 		this.prefs = stateFile(join(config.dataDir, "state"), "boxes", { gpu: {} });
+		this.lxcfsDir = driver.name === "docker" && lxcfsAvailable() ? LXCFS_DIR : undefined;
 	}
 
 	/** Records whether a workspace's boxes get the GPU. Returns true when that changed. */
@@ -89,33 +110,51 @@ export class BoxManager {
 	}
 
 	/**
-	 * Records what each of a workspace's boxes may use at most, and what they
-	 * call themselves. Returns true when something a running box was started
-	 * with has changed.
+	 * Records what each of a workspace's boxes may use at most (the workspace's, and projects' own), and what they
+	 * call themselves. Returns what a running box was started with that has changed: everything (`all`), or only the
+	 * boxes of some projects.
 	 */
-	setShape(workspaceId: string, shape: { limits?: { cpus: number | null; memoryMb: number | null }; hostname?: string }): boolean {
+	setShape(workspaceId: string, shape: { limits?: { cpus: number | null; memoryMb: number | null; shmMb?: number | null }; projects?: Record<string, BoxLimits>; hostname?: string }): { all: boolean; projects: string[] } {
 		const current = this.prefs.get();
-		const was = current.limits?.[workspaceId] ?? { cpus: null, memoryMb: null };
-		const limitsChanged = !!shape.limits && (shape.limits.cpus !== was.cpus || shape.limits.memoryMb !== was.memoryMb);
+		const was = current.limits?.[workspaceId] ?? { cpus: null, memoryMb: null, shmMb: null };
+		// A runner that does not send `/dev/shm` leaves it as it was.
+		const next = shape.limits ? { cpus: shape.limits.cpus, memoryMb: shape.limits.memoryMb, shmMb: shape.limits.shmMb === undefined ? (was.shmMb ?? null) : shape.limits.shmMb } : null;
+		const limitsChanged = !!next && (next.cpus !== was.cpus || next.memoryMb !== was.memoryMb || next.shmMb !== (was.shmMb ?? null));
 		const hostChanged = !!shape.hostname && current.hostnames?.[workspaceId] !== shape.hostname;
-		if (!limitsChanged && !hostChanged) return false;
+		const wasProjects = current.projectLimits?.[workspaceId] ?? {};
+		const same = (a: BoxLimits | undefined, b: BoxLimits | undefined) => (a?.cpus ?? null) === (b?.cpus ?? null) && (a?.memoryMb ?? null) === (b?.memoryMb ?? null) && (a?.shmMb ?? null) === (b?.shmMb ?? null);
+		const projects = shape.projects ? [...new Set([...Object.keys(wasProjects), ...Object.keys(shape.projects)])].filter((slug) => !same(wasProjects[slug], shape.projects![slug])) : [];
+		if (!limitsChanged && !hostChanged && !projects.length) return { all: false, projects: [] };
 		this.prefs.update((v) => {
 			if (limitsChanged) {
 				v.limits ??= {};
-				if (shape.limits!.cpus === null && shape.limits!.memoryMb === null) delete v.limits[workspaceId];
-				else v.limits[workspaceId] = shape.limits!;
+				if (next!.cpus === null && next!.memoryMb === null && next!.shmMb === null) delete v.limits[workspaceId];
+				else v.limits[workspaceId] = next!;
 			}
 			if (hostChanged) {
 				v.hostnames ??= {};
 				v.hostnames[workspaceId] = shape.hostname!;
 			}
+			if (projects.length) {
+				v.projectLimits ??= {};
+				const kept = Object.fromEntries(Object.entries(shape.projects!).filter(([slug, l]) => isValidContainerSlug(slug) && (l.cpus !== null || l.memoryMb !== null || l.shmMb !== null)));
+				if (Object.keys(kept).length) v.projectLimits[workspaceId] = kept;
+				else delete v.projectLimits[workspaceId];
+			}
 		});
-		return true;
+		return { all: limitsChanged || hostChanged, projects };
 	}
 
 	/** The CPU and memory a workspace's boxes may use, as stored; null when it has no limits. */
 	limitsOf(workspaceId: string): { cpus: number | null; memoryMb: number | null } | null {
-		return this.prefs.get().limits?.[workspaceId] ?? null;
+		const limits = this.prefs.get().limits?.[workspaceId];
+		return limits ? { cpus: limits.cpus, memoryMb: limits.memoryMb } : null;
+	}
+
+	/** What one box gets: its project's own limits over the workspace's, and `/dev/shm`. */
+	effectiveLimitsOf(workspaceId: string, container: string | null): { cpus: number | null; memoryMb: number | null; shmMb: number } {
+		const prefs = this.prefs.get();
+		return effectiveLimits(prefs.limits?.[workspaceId] ?? null, container ? (prefs.projectLimits?.[workspaceId]?.[container] ?? null) : null);
 	}
 
 	/** The boxes this runner started or found running, and has not stopped since. */
@@ -126,6 +165,16 @@ export class BoxManager {
 	/** Every spec this manager has handed out for a workspace: its own box and its projects'. */
 	specsOf(workspaceId: string): BoxSpec[] {
 		return [...this.specs.values()].filter((s) => s.workspaceId === workspaceId);
+	}
+
+	/** Stops the boxes of some of a workspace's projects (their limits changed); each starts again when next needed. Boxes in use are left alone. */
+	async stopProjects(workspaceId: string, slugs: string[]): Promise<void> {
+		for (const slug of slugs) {
+			if (!isValidContainerSlug(slug)) continue;
+			const id = containerBoxId(workspaceId, slug);
+			if ((this.busy.get(id) ?? 0) > 0 || !(await this.driver.running(id).catch(() => false))) continue;
+			await this.stop(id, { by: "system" }).catch((err) => log.warn("box_stop_failed", { boxId: id, error: String(err) }));
+		}
 	}
 
 	/** Stops every running box of a workspace; each starts again, with current settings, when next needed. Boxes in use are left alone unless `force`. */
@@ -154,6 +203,7 @@ export class BoxManager {
 		// The slug becomes a directory under the home and part of a container name: checked here, whoever asks.
 		if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
 		const id = container ? containerBoxId(account.workspaceId, container) : workspaceBoxId(account.workspaceId);
+		const limits = this.effectiveLimitsOf(account.workspaceId, container);
 		return {
 			id,
 			kind: container ? "container" : "workspace",
@@ -168,9 +218,10 @@ export class BoxManager {
 			runDir: join(this.config.dataDir, "run", id),
 			gpu: this.gpuAvailable && (options.gpu ?? !!this.prefs.get().gpu[account.workspaceId]),
 			hostDisplay: this.config.shareHostDisplay && process.env.DISPLAY ? process.env.DISPLAY : undefined,
-			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}), ...cacheEnv(this.driver.name === "docker" ? boxHome(account) : join(account.home, USER_HOME_DIR)) },
+			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}), ...cacheEnv(this.driver.name === "docker" ? boxHome(account) : join(account.home, USER_HOME_DIR)), ...limitsEnv(limits) },
 			hostname: this.prefs.get().hostnames?.[account.workspaceId],
-			limits: limitsFor(this.prefs.get().limits?.[account.workspaceId]),
+			limits: limitsFor(limits),
+			...(this.lxcfsDir ? { lxcfs: this.lxcfsDir } : {}),
 		};
 	}
 

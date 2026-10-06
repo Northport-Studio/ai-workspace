@@ -2827,6 +2827,14 @@
 						],
 						"minimum": 256,
 						"maximum": 4194304
+					},
+					"shmMb": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 64,
+						"maximum": 16384
 					}
 				},
 				"required": [
@@ -5961,7 +5969,8 @@
 											"type": "string",
 											"enum": [
 												"workspace-runner",
-												"workspace-resources"
+												"workspace-resources",
+												"project-resources"
 											]
 										},
 										"label": {
@@ -6160,6 +6169,9 @@
 					},
 					"memory": {
 						"$ref": "#/components/schemas/ChatMemoryNotice"
+					},
+					"resources": {
+						"$ref": "#/components/schemas/ChatResourcesNotice"
 					},
 					"turnUsage": {
 						"$ref": "#/components/schemas/ChatTurnUsage"
@@ -6453,6 +6465,35 @@
 					"command",
 					"limitBytes",
 					"peakBytes"
+				]
+			},
+			"ChatResourcesNotice": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"cpus": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"memoryMb": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"shmMb": {
+						"type": "number"
+					}
+				},
+				"default": null,
+				"required": [
+					"cpus",
+					"memoryMb",
+					"shmMb"
 				]
 			},
 			"ChatTurnUsage": {
@@ -7120,6 +7161,9 @@
 							"$ref": "#/components/schemas/ContainerRepo"
 						}
 					},
+					"limits": {
+						"$ref": "#/components/schemas/ContainerLimits"
+					},
 					"mergeQueue": {
 						"type": [
 							"object",
@@ -7203,6 +7247,7 @@
 					"closedAt",
 					"agent",
 					"repos",
+					"limits",
 					"mergeQueue",
 					"additions",
 					"deletions",
@@ -7567,6 +7612,40 @@
 					"pr"
 				]
 			},
+			"ContainerLimits": {
+				"type": "object",
+				"properties": {
+					"cpus": {
+						"type": [
+							"number",
+							"null"
+						],
+						"minimum": 0.25,
+						"maximum": 256
+					},
+					"memoryMb": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 256,
+						"maximum": 4194304
+					},
+					"shmMb": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 64,
+						"maximum": 16384
+					}
+				},
+				"required": [
+					"cpus",
+					"memoryMb",
+					"shmMb"
+				]
+			},
 			"MergeQueueState": {
 				"type": "string",
 				"enum": [
@@ -7708,11 +7787,11 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 80
+					},
+					"limits": {
+						"$ref": "#/components/schemas/ContainerLimits"
 					}
-				},
-				"required": [
-					"title"
-				]
+				}
 			},
 			"AttachContainerReposBody": {
 				"type": "object",
@@ -8037,8 +8116,7 @@
 						"default": true
 					},
 					"force": {
-						"type": "boolean",
-						"default": false
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -33965,7 +34043,7 @@
 				"tags": [
 					"containers"
 				],
-				"summary": "Rename a container",
+				"summary": "Rename a container, or (owners) give its box limits of its own",
 				"parameters": [
 					{
 						"schema": {

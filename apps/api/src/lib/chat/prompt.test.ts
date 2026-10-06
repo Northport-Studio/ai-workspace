@@ -253,4 +253,18 @@ describe("prompts", () => {
 		expect(noGpu).toContain("a workspace owner or admin can");
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, gpu: true } })).toContain("A GPU is attached to this box.");
 	});
+
+	test("the box's CPUs, memory and /dev/shm are stated, with heavy checks one at a time under 8 GB", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true, project: true };
+		const small = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: { ...env, cpus: 2, memoryMb: 4096, shmMb: 1024 } });
+		expect(small).toContain("This box has 2 CPUs, 4 GB of memory and 1 GB of /dev/shm.");
+		expect(small).toContain("run heavy checks (type checks, test suites, builds, browser tests) one at a time");
+		expect(small).toContain('"project-resources"');
+		const big = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: { ...env, cpus: 8, memoryMb: 16384, shmMb: 2048 } });
+		expect(big).toContain("This box has 8 CPUs, 16 GB of memory and 2 GB of /dev/shm.");
+		expect(big).not.toContain("one at a time, never several");
+		// A workspace turn has no project limits to offer.
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, project: false, cpus: 8, memoryMb: 16384, shmMb: 1024 } })).not.toContain('"project-resources"');
+	});
 });

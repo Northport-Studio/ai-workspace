@@ -60,17 +60,19 @@ RUN npm install -g playwright-core
 # A terminal is a login shell (`bash -l`): /etc/profile resets PATH to the
 # system default, which drops /opt/yard/bin. /usr/local/bin is on that
 # default, so the tools are linked there too.
-COPY yard-pty.py askpass.sh yard-display.sh yard-oom.sh yard-procs.sh yard-shot.ts yard-canvas.ts yard.ts /opt/yard/
-RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-display.sh /opt/yard/yard-procs.sh \
+# `free` reports the box's own memory limit (its cgroup), not the machine's; it is found before /usr/bin/free.
+COPY yard-pty.py askpass.sh yard-display.sh yard-oom.sh yard-procs.sh yard-shot.ts yard-canvas.ts yard.ts free /opt/yard/
+RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-display.sh /opt/yard/yard-procs.sh /opt/yard/free \
     && chmod 644 /opt/yard/yard-oom.sh \
     && ln -s /opt/yard/yard-oom.sh /etc/profile.d/yard-oom.sh \
     && mkdir -p /opt/yard/bin \
     && ln -s /opt/yard/yard-display.sh /opt/yard/bin/yard-display \
+    && ln -s /opt/yard/free /opt/yard/bin/free \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard-shot.ts "$@"\n' > /opt/yard/bin/yard-shot \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard-canvas.ts "$@"\n' > /opt/yard/bin/yard-canvas \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard.ts "$@"\n' > /opt/yard/bin/yard \
     && chmod 755 /opt/yard/bin/yard-shot /opt/yard/bin/yard-canvas /opt/yard/bin/yard \
-    && for tool in yard yard-canvas yard-shot yard-display; do ln -s "/opt/yard/bin/$tool" "/usr/local/bin/$tool"; done
+    && for tool in yard yard-canvas yard-shot yard-display free; do ln -s "/opt/yard/bin/$tool" "/usr/local/bin/$tool"; done
 
 # Boxes run as an arbitrary uid with HOME set to the workspace home. Package caches are pinned under $HOME/.cache
 # (bun, npm, pnpm) by the runner when it starts a box (`cacheEnv` in apps/runner/src/box/manager.ts): $HOME is

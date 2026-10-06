@@ -1,8 +1,10 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
+import { effectiveLimits } from "@yard/shared";
 import { boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, hostPathMismatch, toBoxPath } from "./docker.ts";
+import { BoxManager, limitsEnv, lxcfsAvailable } from "./manager.ts";
 import type { BoxSpec } from "./driver.ts";
 
 const spec: BoxSpec = {
@@ -83,6 +85,96 @@ describe("limits and names", () => {
 	});
 });
 
+describe("box size: /dev/shm, what the box is told, LXCFS", () => {
+	test("/dev/shm, CPUs and memory become docker run arguments, with the environment that tells tools about them; never the socket or --privileged", () => {
+		const limits = effectiveLimits({ cpus: 2, memoryMb: 4096, shmMb: null }, { cpus: null, memoryMb: 8192, shmMb: 2048 });
+		const sized: BoxSpec = { ...spec, id: "ctr-ws_1-menu", kind: "container", container: "menu", limits: { cpus: "2", memory: "8192m", shm: "2048m" }, env: { ...spec.env, ...limitsEnv(limits) } };
+		const args = buildRunArgs(sized, "yard-box:latest");
+		const joined = args.join(" ");
+		expect(joined).toContain("--cpus 2");
+		expect(joined).toContain("--memory 8192m --memory-swap 8192m");
+		expect(joined).toContain("--shm-size 2048m");
+		for (const env of ["YARD_CPUS=2", "YARD_MEMORY_MB=8192", "YARD_SHM_MB=2048", "OMP_NUM_THREADS=2", "UV_THREADPOOL_SIZE=4"]) expect(args[args.indexOf(env) - 1]).toBe("-e");
+		expect(joined).toContain("--cap-drop ALL");
+		expect(joined).toContain("--security-opt no-new-privileges");
+		expect(joined).not.toContain("docker.sock");
+		expect(args).not.toContain("--privileged");
+		// No LXCFS on this machine: /proc is left alone.
+		expect(joined).not.toContain("/proc/");
+		// /dev/shm is part of the box's shape: changing it replaces the box.
+		expect(boxShape(sized)).not.toBe(boxShape({ ...sized, limits: { ...sized.limits, shm: "1024m" } }));
+	});
+
+	test("without a CPU or memory limit only /dev/shm is said; fractions of a core round down to whole threads", () => {
+		expect(limitsEnv(effectiveLimits(null))).toEqual({ YARD_SHM_MB: "1024" });
+		expect(limitsEnv({ cpus: 1.5, memoryMb: null, shmMb: 512 })).toEqual({ YARD_SHM_MB: "512", YARD_CPUS: "1.5", OMP_NUM_THREADS: "1", UV_THREADPOOL_SIZE: "4" });
+	});
+
+	test("with LXCFS on the host, its /proc files are mounted read-only over the box's", () => {
+		const args = buildRunArgs({ ...spec, lxcfs: "/var/lib/lxcfs" }, "yard-box:latest");
+		const mounts = args.flatMap((a, i) => (a === "-v" ? [args[i + 1]!] : []));
+		for (const file of ["cpuinfo", "meminfo", "stat", "loadavg"]) expect(mounts).toContain(`/var/lib/lxcfs/proc/${file}:/proc/${file}:ro`);
+		expect(boxShape({ ...spec, lxcfs: "/var/lib/lxcfs" })).not.toBe(boxShape(spec));
+		const dir = mkdtempSync(join(tmpdir(), "yard-lxcfs-"));
+		try {
+			expect(lxcfsAvailable(dir)).toBe(false);
+			mkdirSync(join(dir, "proc"));
+			expect(lxcfsAvailable(dir)).toBe(true);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("a project's own limits override the workspace's for its box only", () => {
+		const dir = mkdtempSync(join(tmpdir(), "yard-boxes-"));
+		try {
+			const boxes = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
+			const account = { workspaceId: "ws_1", orgId: "org_1", user: "yws-1", group: "yorg-1", uid: 62000, gid: 61000, home: "/var/lib/yard/home/yws-1" };
+			expect(boxes.setShape("ws_1", { limits: { cpus: 2, memoryMb: 4096, shmMb: null } })).toEqual({ all: true, projects: [] });
+			expect(boxes.setShape("ws_1", { projects: { menu: { cpus: 8, memoryMb: 16384, shmMb: null } } })).toEqual({ all: false, projects: ["menu"] });
+			const menu = boxes.spec(account as never, "menu");
+			expect(menu.limits).toEqual({ cpus: "8", memory: "16384m", shm: "1024m" });
+			expect(menu.env.YARD_MEMORY_MB).toBe("16384");
+			const other = boxes.spec(account as never, "icons");
+			expect(other.limits).toEqual({ cpus: "2", memory: "4096m", shm: "1024m" });
+			expect(boxes.spec(account as never, null).limits).toEqual({ cpus: "2", memory: "4096m", shm: "1024m" });
+			// The same set again changes nothing; taking the override away restarts that box only.
+			expect(boxes.setShape("ws_1", { projects: { menu: { cpus: 8, memoryMb: 16384, shmMb: null } } })).toEqual({ all: false, projects: [] });
+			expect(boxes.setShape("ws_1", { projects: {} })).toEqual({ all: false, projects: ["menu"] });
+			expect(boxes.spec(account as never, "menu").limits.memory).toBe("4096m");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("free reports the box's cgroup limit", () => {
+	const free = join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "free");
+	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
+
+	test("with a memory limit, free -m prints it as the total; without one it is procps' free", () => {
+		const dir = mkdtempSync(join(tmpdir(), "yard-cgroup-"));
+		try {
+			writeFileSync(join(dir, "memory.max"), "4294967296\n");
+			writeFileSync(join(dir, "memory.current"), "1073741824\n");
+			writeFileSync(join(dir, "memory.stat"), "anon 805306368\nfile 268435456\nshmem 1048576\ninactive_file 134217728\n");
+			const run = (...args: string[]) => Bun.spawnSync(["sh", free, ...args], { env: { ...process.env, YARD_CGROUP_DIR: dir } });
+			const out = run("-m").stdout.toString();
+			expect(out.split("\n")[1]).toMatch(/^Mem:\s+4096\s+768\s+3072\s+1\s+256\s+3200$/);
+			expect(run("-h").stdout.toString()).toContain("4.0Gi");
+			writeFileSync(join(dir, "memory.max"), "max\n");
+			const host = run("-m");
+			// No limit: the machine's numbers, from procps itself.
+			if (Bun.which("free")) expect(host.stdout.toString().split("\n")[0]).toBe(Bun.spawnSync(["free", "-m"]).stdout.toString().split("\n")[0]!);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+		// Found before /usr/bin/free, in a login shell too.
+		expect(dockerfile).toContain("ln -s /opt/yard/free /opt/yard/bin/free");
+		expect(dockerfile).toMatch(/for tool in [a-z -]*\bfree\b[a-z -]*; do ln -s/);
+	});
+});
+
 describe("docker exec arguments", () => {
 	test("cwd, env and stdin are passed explicitly", () => {
 		const args = buildExecArgs(spec, ["git", "status"], { cwd: "/var/lib/yard/home/yws-1/canvas", env: { A: "1" }, stdin: "x" });
@@ -108,7 +200,7 @@ describe("GPU and display", () => {
 
 describe("the box image", () => {
 	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
-	const TOOLS = ["yard", "yard-canvas", "yard-shot", "yard-display"];
+	const TOOLS = ["yard", "yard-canvas", "yard-shot", "yard-display", "free"];
 
 	test("the yard tools are on the PATH of a login shell, which is what a terminal starts", () => {
 		// `bash -l` runs /etc/profile, which replaces the image's PATH with the system default: /usr/local/bin is

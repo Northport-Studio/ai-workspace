@@ -1,10 +1,10 @@
-import { compareVersions, memoryKillText, newId, RequestError } from "@yard/shared";
+import { compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
-import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type ChatUsage, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
+import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type ChatUsage, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, runner, type StoredBackground, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
@@ -13,6 +13,7 @@ import type { RunnerStreamHandle } from "../link-registry.ts";
 import { redact } from "../redact.ts";
 import { sheetPlace, resolveMirrors } from "../sheets.ts";
 import { runnerKind, workspaceAccess } from "../workspace-scope.ts";
+import { containerLimitsOf, limitsOf } from "../workspaces.ts";
 import { buildContext, wantedMirrors } from "./context.ts";
 import { buildPrompt, type PromptEnvironment, type PromptRepo, steerMessage } from "./prompt.ts";
 
@@ -555,6 +556,7 @@ export class ChatEngine {
 			load: meta.load ?? null,
 			usage: meta.usage ?? null,
 			memory: meta.memory ?? null,
+			resources: meta.resources ?? null,
 			turnUsage: meta.turnUsage ?? null,
 			cancelled: !!meta.cancelled,
 			agent: meta.agent ?? null,
@@ -917,12 +919,18 @@ export class ChatEngine {
 			const caps = limit ? (links.capabilities(limit.id) ?? limit.capabilities) : null;
 			const gpuOnRunner = (caps?.gpu.length ?? 0) > 0;
 			const access = await workspaceAccess(db, sender.id, ws.id);
+			// The box's size, as the runner makes it: a limit that is not set is the machine's.
+			const size = effectiveLimits(limitsOf(ws), ctr ? containerLimitsOf(ctr) : null);
 			const environment: PromptEnvironment = {
 				runnerKind: runnerKind(limit),
 				driver: caps?.driver ?? "docker",
 				gpu: ws.useGpu && gpuOnRunner,
 				gpuOnRunner,
 				canManageWorkspace: access?.role === "owner",
+				cpus: size.cpus ?? caps?.cpus ?? null,
+				memoryMb: size.memoryMb ?? (caps ? Math.floor(caps.memBytes / 1024 ** 2) : null),
+				shmMb: caps?.driver === "process" ? null : size.shmMb,
+				project: !!ctr,
 			};
 
 			const prompt = buildPrompt({
@@ -1491,6 +1499,7 @@ export class ChatEngine {
 
 	/** A box the runner paused under load, or started again: its chats say so. A box a person stopped says nothing. */
 	private async onBoxStatus(runnerId: string, p: { workspaceId: string; container: string | null; running: boolean; paused?: boolean; restarted?: boolean }): Promise<void> {
+		if (p.running && p.container) await this.noteSmallBox(runnerId, p.workspaceId, p.container);
 		const state = !p.running && p.paused ? "paused" : p.running && p.restarted ? "restarted" : null;
 		if (!state) return;
 		const { db } = this.deps;
@@ -1506,6 +1515,35 @@ export class ChatEngine {
 		const rows = await db.select().from(chat).where(and(this.scopeWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
 		const text = state === "paused" ? "The workspace was paused because the runner was overloaded. It will restart automatically." : "Workspace restarted.";
 		for (const row of rows) await this.post(row, { role: "system", text, meta: { load: { state } } });
+	}
+
+	/**
+	 * A project's box started with less than heavy checks need (`smallBox`): one line in the project's chat, with the
+	 * Resources button for owners. Said once per project and limit setting (`resourcesWarned`).
+	 */
+	private async noteSmallBox(runnerId: string, workspaceId: string, slug: string): Promise<void> {
+		const { db, links } = this.deps;
+		const [ws] = await db.select().from(workspace).where(eq(workspace.id, workspaceId));
+		if (!ws || ws.runnerId !== runnerId) return;
+		const [ctr] = await db.select().from(container).where(and(eq(container.workspaceId, workspaceId), eq(container.slug, slug), isNull(container.deletedAt)));
+		if (!ctr || ctr.closedAt) return;
+		const limits = effectiveLimits(limitsOf(ws), containerLimitsOf(ctr));
+		const host = links.capabilities(runnerId);
+		const key = `${limits.cpus ?? ""}/${limits.memoryMb ?? ""}/${limits.shmMb}`;
+		if (ctr.resourcesWarned === key) return;
+		// Claimed first: two starts at once say it once.
+		const [claimed] = await db
+			.update(container)
+			.set({ resourcesWarned: key })
+			.where(and(eq(container.id, ctr.id), or(isNull(container.resourcesWarned), ne(container.resourcesWarned, key))))
+			.returning({ id: container.id });
+		if (!claimed) return;
+		const size = smallBox(limits, host && host.driver === "docker" ? host : null);
+		if (!size) return;
+		const row = await this.primary(workspaceId, ctr.id, ctr.createdBy);
+		if (row.closedAt) return;
+		const notice: ChatResourcesNotice = { cpus: limits.cpus ?? (host?.cpus ?? null), memoryMb: limits.memoryMb ?? (host ? Math.floor(host.memBytes / 1024 ** 2) : null), shmMb: limits.shmMb };
+		await this.post(row, { role: "system", text: `This project's box has ${size}. Type checks and browser tests in large repositories may run out of memory or time out.`, meta: { resources: notice } });
 	}
 
 	/** The memory line last posted in each chat, while more kills may still merge into it. */

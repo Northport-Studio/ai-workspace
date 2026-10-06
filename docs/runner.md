@@ -631,6 +631,20 @@ A container keeps what it was started with: new limits take effect the next
 time it starts, which the runner arranges by stopping the workspace's idle
 containers when the setting changes.
 
+A project can override each limit for its own container (`PATCH
+/v1/containers/:id` with `limits`, owners only); `workspace.provision` carries
+every project's overrides as `projects`, and only the boxes whose effective
+limits changed are stopped. `/dev/shm` is `--shm-size`: the workspace's or
+project's value, else 1 GB capped at half the memory limit.
+
+A box is told its limits: `YARD_CPUS`, `YARD_MEMORY_MB`, `YARD_SHM_MB`, and
+`OMP_NUM_THREADS` (which GNU `nproc` honours) and `UV_THREADPOOL_SIZE` from
+the CPU limit. The image's `free` (`docker/box/free`, ahead of `/usr/bin` on
+PATH) reports the cgroup's `memory.max` and `memory.current`. When the host
+runs LXCFS (`/var/lib/lxcfs/proc` exists), its `cpuinfo`, `meminfo`, `stat`
+and `loadavg` are bind-mounted read-only over `/proc` in each box; the runner
+does not install LXCFS.
+
 - **Storage is reported, not capped.** A workspace home is a directory on
   the host, mounted into its containers; Docker has no per-directory quota.
   Put the data directory on a filesystem with project quotas (XFS, ext4) if
