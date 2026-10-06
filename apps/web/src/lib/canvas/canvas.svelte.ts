@@ -57,6 +57,7 @@ import type { NoteDropHook } from "./note-dnd.ts";
 import { nextUndo, type TimelineCommit } from "./timeline.ts";
 import { loadViewport, saveViewport } from "./viewport-memory.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import { testBaselines } from "#lib/code/test-baselines.svelte.ts";
 
 /** A drop onto a group waits for this to be confirmed: moving in takes the blocks off the canvas. */
 export interface PendingMove {
@@ -1373,7 +1374,9 @@ export class CanvasState {
 			case "repo": {
 				// A reference repository is read-only in the workspace: marked (and unmarked) from its block.
 				const flag: BlockAction[] = edit && this.host.setRepoReadOnly ? [this.repoReadOnly(block) ? { id: "allow-edits", label: "Allow edits", overflow: true } : { id: "read-only", label: "Mark as read-only", overflow: true }] : [];
-				return [{ id: "explore", label: "Explore files", icon: "folder" }, ask, ...flag, ...more, ...del];
+				// Runs the repository's tests at the branch's head; the block shows how that went.
+				const baseline: BlockAction[] = edit && !this.host.snapshot ? [{ id: "refresh-baseline", label: "Refresh test baseline", overflow: true }] : [];
+				return [{ id: "explore", label: "Explore files", icon: "folder" }, ask, ...flag, ...baseline, ...more, ...del];
 			}
 			case "context":
 				return [expand(), ask, ...(edit ? [{ id: "rename", label: "Rename", overflow: true } satisfies BlockAction, { id: "ungroup", label: "Ungroup", overflow: true } satisfies BlockAction] : []), ...more, ...del];
@@ -1422,6 +1425,16 @@ export class CanvasState {
 		}
 	}
 
+	/** Takes a new test baseline of a repo block's repository; the block shows it running, then its result. */
+	async refreshBaseline(block: BlockOf<"repo">): Promise<void> {
+		try {
+			await testBaselines.refresh(this.host.workspaceId, block.repoId);
+			this.host.toast(`Taking the test baseline of ${block.title}: its tests run at the branch's head.`);
+		} catch (err) {
+			this.host.toast(`${(err as Error)?.message || "The test baseline could not be taken."}`, "error");
+		}
+	}
+
 	/** Turns a file or image block's preview off (name, path, size and type only) or on again. One undo step. */
 	setPreview(blockId: string, on: boolean): void {
 		const block = this.byId.get(blockId);
@@ -1463,6 +1476,9 @@ export class CanvasState {
 			case "preview-on":
 			case "preview-off":
 				return this.setPreview(blockId, action === "preview-on");
+			case "refresh-baseline":
+				if (block.type === "repo") void this.refreshBaseline(block);
+				return;
 			case "read-only":
 			case "allow-edits":
 				if (block.type === "repo") void this.setRepoReadOnly(block, action === "read-only");
