@@ -1,0 +1,78 @@
+
+Running 4 tests using 1 worker
+
+(node:1783) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/notes.spec.ts:3:3 › notes › opens (6ms)
+  ✘  2 tests/notes.spec.ts:4:3 › notes › keeps a title (6ms)
+(node:1797) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  3 tests/notes.spec.ts:4:3 › notes › keeps a title (retry #1) (10ms)
+(node:1811) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  4 tests/notes.spec.ts:5:3 › notes › is flaky (8ms)
+(node:1825) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  5 tests/notes.spec.ts:5:3 › notes › is flaky (retry #1) (6ms)
+  ✓  6 tests/notes.spec.ts:7:1 › top level passes (2ms)
+
+
+  1) tests/notes.spec.ts:4:3 › notes › keeps a title ───────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "b"
+    Received: "a"
+
+      2 | test.describe("notes", () => {
+      3 |   test("opens", async () => { expect(1).toBe(1); });
+    > 4 |   test("keeps a title", async () => { expect("a").toBe("b"); });
+        |                                                   ^
+      5 |   test("is flaky", async ({}, info) => { expect(info.retry).toBe(1); });
+      6 | });
+      7 | test("top level passes", async () => {});
+        at /work/repo/tests/notes.spec.ts:4:51
+
+    Error Context: test-results/notes-notes-keeps-a-title/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "b"
+    Received: "a"
+
+      2 | test.describe("notes", () => {
+      3 |   test("opens", async () => { expect(1).toBe(1); });
+    > 4 |   test("keeps a title", async () => { expect("a").toBe("b"); });
+        |                                                   ^
+      5 |   test("is flaky", async ({}, info) => { expect(info.retry).toBe(1); });
+      6 | });
+      7 | test("top level passes", async () => {});
+        at /work/repo/tests/notes.spec.ts:4:51
+
+    Error Context: test-results/notes-notes-keeps-a-title-retry1/error-context.md
+
+  2) tests/notes.spec.ts:5:3 › notes › is flaky ────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 1
+    Received: 0
+
+      3 |   test("opens", async () => { expect(1).toBe(1); });
+      4 |   test("keeps a title", async () => { expect("a").toBe("b"); });
+    > 5 |   test("is flaky", async ({}, info) => { expect(info.retry).toBe(1); });
+        |                                                             ^
+      6 | });
+      7 | test("top level passes", async () => {});
+      8 |
+        at /work/repo/tests/notes.spec.ts:5:61
+
+    Error Context: test-results/notes-notes-is-flaky/error-context.md
+
+  1 failed
+    tests/notes.spec.ts:4:3 › notes › keeps a title ────────────────────────────────────────────────
+  1 flaky
+    tests/notes.spec.ts:5:3 › notes › is flaky ─────────────────────────────────────────────────────
+  2 passed (2.4s)
