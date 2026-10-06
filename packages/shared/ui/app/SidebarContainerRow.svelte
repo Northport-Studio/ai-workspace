@@ -90,6 +90,8 @@
 	const done = $derived(progress ? Math.min(total, Math.max(0, progress.done)) : 0);
 	const percent = $derived(total > 0 ? Math.round((done / total) * 100) : 0);
 	const unit = $derived(progress?.source === "criteria" ? "criteria" : "tasks");
+	/** The count goes on a line of its own under a DONE · N OPEN label, where there is no caption. */
+	const countBelow = $derived(total > 0 && info.kind === "done_open" && !caption);
 
 	/** What is typed into the rename field. */
 	let draft = $state("");
@@ -132,6 +134,10 @@
 	]);
 </script>
 
+{#snippet count()}
+	<span class="min-w-0 truncate text-fg-3" title={unit === "criteria" ? `${done} of ${total} acceptance criteria ticked` : `${done} of ${total} tasks done`} data-progress-text>{done}/{total} {unit}{status === "done" ? "" : ` · ${percent}%`}</span>
+{/snippet}
+
 <!-- The row is one button; its quick actions lie over the row's top-right corner (a button cannot hold another). -->
 <div class="group relative" data-project-drop={dropId} data-drop-active={dropActive || undefined} style="--row-actions:{actions.length * 23 + 2}px">
 	<button
@@ -173,13 +179,18 @@
 		<span class="flex items-center gap-[8px] whitespace-nowrap font-mono text-[10.5px] text-fg-4">
 			<span class={TONES[info.tone]} title={statusTitle} data-status-label>{info.label}</span>
 			{#if status === "done" && info.kind === "working"}<span class="text-fg-5">was done</span>{/if}
-			{#if total > 0}
-				<span class="min-w-0 truncate text-fg-3" title={unit === "criteria" ? `${done} of ${total} acceptance criteria ticked` : `${done} of ${total} tasks done`} data-progress-text>{done}/{total} {unit}{status === "done" ? "" : ` · ${percent}%`}</span>
-			{/if}
+			{#if total > 0 && !countBelow}{@render count()}{/if}
 			<span class="flex-1"></span>
 			<span class="text-green">+{additions}</span>
 			<span class="text-red">−{deletions}</span>
 		</span>
+		{#if countBelow}
+			<!-- DONE · N OPEN leaves no room on the line above: the count goes under it, whole. -->
+			<span class="-mt-[2px] flex min-w-0 items-center gap-[6px] font-mono text-[10.5px] text-fg-4">
+				<span class="flex-none text-fg-6" aria-hidden="true">↳</span>
+				{@render count()}
+			</span>
+		{/if}
 		{#if caption}
 			<span class="-mt-[2px] flex min-w-0 items-center gap-[6px] text-[11px] text-fg-4" data-progress-caption>
 				<span class="flex-none text-fg-6" aria-hidden="true">↳</span>
