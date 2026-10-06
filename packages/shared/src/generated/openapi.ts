@@ -31137,6 +31137,14 @@ export interface components {
             url: string | null;
             userCode: string | null;
             error: string | null;
+            runner?: {
+                id: string;
+                name: string;
+            } | null;
+            runners?: {
+                id: string;
+                name: string;
+            }[];
         };
         StartAgentLoginBody: {
             runnerId?: string;

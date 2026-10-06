@@ -4,7 +4,7 @@ slug: tutorials/canvas-basics
 description: A five-minute tour of the canvas: add blocks, select them, group them and move around, with a demo to try on this page.
 section: Tutorials
 order: 1
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -60,6 +60,9 @@ contexts](../features/groups-and-contexts.md).
   any mode. `V` goes back to selecting.
 - Scroll to pan; `⌘/Ctrl` + scroll or a pinch zooms.
 - `Enter` opens the selected block: a note to write in, a group, a picture.
+- Each canvas, sheet and project opens where you last left it on this
+  browser. If nothing would be in view there any more, it opens fitted
+  around all its blocks.
 
 Every key is listed on the [hotkeys](../reference/hotkeys.md) page.
 

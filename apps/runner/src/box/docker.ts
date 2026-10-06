@@ -44,6 +44,18 @@ export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "ho
  */
 export const BOX_PRIORITY = { cpuShares: 512, blkioWeight: 300, oomScoreAdj: 500 } as const;
 
+/**
+ * Whether `docker run` failed because the daemon found a directory where the runner wrote `etc/passwd` or `etc/group`.
+ * The daemon makes a missing bind source as an empty directory, so this is what a run directory the daemon cannot see
+ * looks like: the runner is in a container (or another mount namespace) and its data directory is not at the same path on the Docker host.
+ */
+export const hostPathMismatch = (stderr: string) => /\/etc\/(passwd|group)\b[^\n]*not a directory|mount a directory onto a file/i.test(stderr);
+
+export const dataDirNotOnHost = (runDir: string) =>
+	`Docker cannot see this runner's files at ${runDir}: the data directory is not at the same path on the Docker host. ` +
+	"Run the runner with a RUNNER_DATA_DIR that is mounted at the same path inside and outside its container " +
+	"(with the compose file: a folder under /var/lib/yard, e.g. /var/lib/yard/runner-2), or use another runner.";
+
 /** `owner` is the data directory's instance id (`data-dir-owner.ts`), so runners sharing one Docker host never take each other's boxes. */
 export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): string[] {
 	const args = [
@@ -195,7 +207,14 @@ export class DockerDriver implements BoxDriver {
 			await this.exec0(["docker", "rm", "-f", containerName(spec.id)]);
 		}
 		const run = await this.exec0(["docker", ...buildRunArgs(spec, this.image, this.owner)]);
-		if (run.code !== 0) throw new Error(`could not start box ${spec.id}: ${run.stderr.trim()}`);
+		if (run.code !== 0) {
+			if (hostPathMismatch(run.stderr)) {
+				// Created but never started: removed, so a later try with a fixed data directory starts clean.
+				await this.exec0(["docker", "rm", "-f", containerName(spec.id)]);
+				throw new RpcError("box_mounts_unseen", dataDirNotOnHost(spec.runDir));
+			}
+			throw new Error(`could not start box ${spec.id}: ${run.stderr.trim()}`);
+		}
 	}
 
 	/** Whether a box made from image `id` runs the image boxes are made from now. When that cannot be told, it does. */

@@ -199,7 +199,7 @@
 							runnersHref={agents.needsRunner && wizard.org ? `/${wizard.org.slug}/runners` : undefined}
 							oncodechange={(v) => agents.setCode(v)}
 							onsubmit={() => agents.submitCode()}
-							onrestart={() => agents.login && agents.signIn(agents.login.accountId)}
+							onrestart={(runnerId) => agents.login && agents.signIn(agents.login.accountId, runnerId)}
 							oncancel={() => agents.cancel()}
 							oncopy={copyUserCode}
 						/>
