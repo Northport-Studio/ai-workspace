@@ -84,9 +84,10 @@ export class ProcessDriver implements BoxDriver {
 		if (this.fakeMemory && !existsSync(join(spec.runDir, FAKE_CGROUP_DIR, "memory.events"))) {
 			mkdirSync(join(spec.runDir, FAKE_CGROUP_DIR), { recursive: true });
 			writeFileSync(join(spec.runDir, FAKE_CGROUP_DIR, "memory.events"), "oom 0\noom_kill 0\n");
-			writeFileSync(join(spec.runDir, FAKE_CGROUP_DIR, "memory.max"), `${FAKE_LIMIT}\n`);
 			writeFileSync(join(spec.runDir, FAKE_CGROUP_DIR, "memory.peak"), `${FAKE_LIMIT - 4096}\n`);
 		}
+		// A box that starts gets its workspace's limit, as `docker run` gives it.
+		if (this.fakeMemory && !this.live.has(spec.id)) writeFileSync(join(spec.runDir, FAKE_CGROUP_DIR, "memory.max"), `${spec.limits.memory ? Number.parseInt(spec.limits.memory, 10) * 1024 * 1024 : FAKE_LIMIT}\n`);
 		this.live.add(spec.id);
 	}
 
@@ -135,6 +136,13 @@ export class ProcessDriver implements BoxDriver {
 		if (!this.fakeMemory || !this.live.has(spec.id)) return null;
 		const read = (name: string) => safeRead(spec.runDir, `${FAKE_CGROUP_DIR}/${name}`)?.toString("utf8") ?? "";
 		return parseCgroupMemory(`${read("memory.events")}\n---\n${read("memory.max")}\n---\n${read("memory.peak")}`);
+	}
+
+	/** Only the stand-in cgroup's limit, with `fakeMemory`; a host process has none. */
+	async setMemory(spec: BoxSpec, memory: string): Promise<boolean> {
+		if (!this.fakeMemory || !this.live.has(spec.id)) return false;
+		safeWrite(spec.runDir, `${FAKE_CGROUP_DIR}/memory.max`, `${Number.parseInt(memory, 10) * 1024 * 1024}\n`);
+		return true;
 	}
 
 	/** Tests: the kernel ended a process in this box for memory, in `command` (null: outside any bash command). */

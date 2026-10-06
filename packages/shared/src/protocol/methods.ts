@@ -212,6 +212,14 @@ export const runnerMethods = {
 	"workspace.stopBoxes": defineMethod(z.object({ workspaceId: z.string(), force: z.boolean().default(false), by: StoppedBy.optional() }), z.object({ stopped: z.number().int(), skipped: z.number().int() })),
 	"box.processes": defineMethod(BoxRef, z.object({ supported: z.boolean(), processes: z.array(z.object({ pid: z.number().int(), user: z.string(), elapsed: z.string(), rssBytes: z.number(), command: z.string() })) })),
 	"box.kill": defineMethod(BoxRef.extend({ pid: z.number().int().min(2) }), OkResult),
+	/**
+	 * A check run borrows memory (`yard run --memory`): the box's limit is raised in place to `memoryMb` while it runs,
+	 * when the machine has room. Null releases one raise; the last one puts the workspace's limit back. Runner 0.15.0+.
+	 */
+	"box.memory": defineMethod(
+		z.object({ workspaceId: z.string(), container: z.string().nullable(), memoryMb: z.number().int().min(256).max(4_194_304).nullable() }),
+		z.object({ applied: z.boolean(), memoryMb: z.number().nullable(), reason: z.enum(["no_headroom", "no_limit", "unsupported", "not_running", "failed"]).optional(), message: z.string() }),
+	),
 	/** Puts an archived workspace back: provisions it and, when this runner still has its archived home, moves that back in. */
 	"workspace.unarchive": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), z.object({ restored: z.boolean() })),
 	/** Brings back a workspace whose home vanished while it stayed mapped: the runner's newest archived copy, else an empty home. `backupExpected`: a bucket copy exists, so a recreated home uploads nothing until `workspace.restore` refilled it. */

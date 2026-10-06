@@ -31,7 +31,7 @@ import type { AppDeps } from "../deps.ts";
 import { mimeFor, safeFileName } from "../lib/files.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
-import { limitsOf } from "../lib/workspaces.ts";
+import { limitsDto } from "../lib/workspaces.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { keys } from "../lib/storage.ts";
 import type { TerminalRecord } from "../lib/terminals.ts";
@@ -236,7 +236,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const projects = await deps.containers.list(scope.workspace.id);
 		const measured = await links.call(runnerId, "workspace.usage", { workspaceId: scope.workspace.id, containers: projects.map((p) => p.slug) }, { timeoutMs: 60_000 });
-		return c.json({ ...measured, measuredAt: new Date().toISOString(), limits: limitsOf(scope.workspace) }, 200);
+		return c.json({ ...measured, measuredAt: new Date().toISOString(), limits: limitsDto(scope.workspace) }, 200);
 	});
 
 	v1.openapi(orgUsage, async (c) => {
@@ -251,7 +251,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 				try {
 					const projects = await deps.containers.list(ws.id);
 					const got = await links.call(ws.runnerId!, "workspace.usage", { workspaceId: ws.id, containers: projects.map((p) => p.slug) }, { timeoutMs: 20_000 });
-					return { ...base, usage: { ...got, measuredAt: new Date().toISOString(), limits: limitsOf(ws) }, error: null };
+					return { ...base, usage: { ...got, measuredAt: new Date().toISOString(), limits: limitsDto(ws) }, error: null };
 				} catch (err) {
 					return { ...base, usage: null, error: err instanceof Error ? err.message : String(err) };
 				}

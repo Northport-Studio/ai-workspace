@@ -44,6 +44,8 @@ export function manifestDiff(source: string[], target: string[], limit = 50): st
 const RESERVED = new Set(["settings", "runners", "new"]);
 
 export const limitsOf = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb">) => ({ cpus: row.limitCpus, memoryMb: row.limitMemoryMb });
+/** The limits as people see and set them: the runner's ceilings, and what check runs may borrow on top. */
+export const limitsDto = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb" | "checkMemoryMb">) => ({ ...limitsOf(row), checkMemoryMb: row.checkMemoryMb });
 
 /** What a runner is told about a workspace: who it is for, whether it gets the GPU, its ceilings, and what its boxes call themselves. */
 export const provisionParams = (row: WorkspaceRow) => ({ workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu, limits: limitsOf(row), hostname: row.slug.slice(0, 63) });
@@ -93,7 +95,7 @@ export class Workspaces {
 			autoPush: row.autoPush,
 			autoOpenPr: row.autoOpenPr,
 			mergeQueueWaitForChecks: row.mergeQueueWaitForChecks,
-			limits: limitsOf(row),
+			limits: limitsDto(row),
 			historyRemote: row.historyRemote,
 			logo: row.logo,
 			logoSource: row.logoSource,

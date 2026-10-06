@@ -30594,6 +30594,7 @@ export interface components {
         WorkspaceLimits: {
             cpus: number | null;
             memoryMb: number | null;
+            checkMemoryMb?: number | null;
         };
         CreateWorkspaceBody: {
             name: string;

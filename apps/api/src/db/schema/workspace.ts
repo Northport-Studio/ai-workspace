@@ -39,6 +39,8 @@ export const workspace = pgTable(
 		/** What each of this workspace's containers may use at most. Null: no limit. */
 		limitCpus: real("limit_cpus"),
 		limitMemoryMb: integer("limit_memory_mb"),
+		/** How far a check run (`yard run --memory`) may raise a box's memory limit, at least `limitMemoryMb`. Null: off. */
+		checkMemoryMb: integer("check_memory_mb"),
 		/** Every canvas commit is pushed here (an https git remote). */
 		historyRemote: text("history_remote"),
 		/** The hoster this workspace's apps run on; null: the org's, else an official one (docs/hoster.md). */

@@ -40,6 +40,8 @@
 
 	const CPU_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "No limit" }, ...[1, 2, 4, 8, 16].filter((n) => n <= maxCpus).map((n) => ({ value: n, label: String(n) }))]);
 	const MEMORY_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "No limit" }, ...[2, 4, 8, 16, 32, 64].filter((n) => n <= maxGb).map((n) => ({ value: n, label: `${n} GB` }))]);
+	// What a check run may borrow: off, or a size above the memory limit.
+	const CHECK_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "Off" }, ...[4, 8, 16, 32, 64].filter((n) => n <= maxGb && n > (resources.memoryGb ?? Infinity)).map((n) => ({ value: n, label: `${n} GB` }))]);
 </script>
 
 <SettingsSection title="Usage" description="What this workspace's containers use right now, measured on its runner.">
@@ -108,6 +110,20 @@
 	<div class="flex min-w-0 flex-col gap-[12px] rounded-[10px] border border-line px-[12px] py-[12px]" data-limits>
 		<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={maxCpus} value={resources.cpus} presets={CPU_PRESETS} hint={machine ? `Beyond its share a container is slowed down, not stopped. This runner has ${cores(machine.cpus)}.` : "Beyond its share a container is slowed down, not stopped."} disabled={!resources.canLimit} onchange={(value) => (resources.cpus = value)} />
 		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={maxGb} value={resources.memoryGb} presets={MEMORY_PRESETS} hint={machine ? `A process that needs more is stopped by the kernel. This runner has ${bytes(machine.memBytes)}.` : "A process that needs more is stopped by the kernel."} disabled={!resources.canLimit} onchange={(value) => (resources.memoryGb = value)} />
+		<div data-limit-check>
+			<LimitField
+				label="Check runs may use up to"
+				unit="GB"
+				step={0.5}
+				min={resources.memoryGb ?? 0.5}
+				max={maxGb}
+				value={resources.checkDraftGb}
+				presets={CHECK_PRESETS}
+				hint={resources.memoryGb === null ? "Only with a memory limit: without one, check runs use what the runner has." : "“yard run --memory -- <command>” in a container raises its limit to this while the command runs, when the runner has the memory to spare. The container does not restart."}
+				disabled={!resources.canLimit || resources.memoryGb === null}
+				onchange={(value) => (resources.checkGb = value)}
+			/>
+		</div>
 		<p class="m-0 text-[11.5px] leading-[1.5] text-fg-5" data-limits-note>
 			Storage cannot be capped yet: it is reported above, not limited. The GPU is all or nothing: switch it on the Runner tab.
 			{#if !session.isOwner}Organization owners and admins set limits.{:else if !resources.live}Limits can be changed when the runner is online.{:else if usage && !usage.supported}This runner works without containers, so limits have no effect on it.{/if}

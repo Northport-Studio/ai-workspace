@@ -8,6 +8,7 @@ import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
 import { BoxManager } from "./box/manager.ts";
 import { OomWatcher } from "./box/oom.ts";
+import { MemoryHeadroom } from "./box/headroom.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { HostSampler } from "./host-stats.ts";
@@ -130,6 +131,8 @@ export class Runner {
 	readonly turns: TurnRunner;
 	/** Memory kills in boxes, reported as `box.oom`. */
 	readonly oom: OomWatcher;
+	/** Memory check runs borrow (`yard run --memory`). */
+	readonly headroom: MemoryHeadroom;
 	readonly logins: LoginManager;
 	/** Refreshed agent credentials on their way back to the API (they wait here while the link is down). */
 	readonly credentialReturns = new CredentialReturns(() => this.api);
@@ -276,6 +279,7 @@ export class Runner {
 			loadSettleMs: config.agentLoadSettleMs,
 			oomSeen: (boxId, oomKills) => this.oom.seen(boxId, oomKills),
 		});
+		this.headroom = new MemoryHeadroom({ driver: this.driver, available: () => this.hostSampler.availableBytes(), loadOk: () => this.load.state === "ok" });
 		this.oom = new OomWatcher({
 			driver: this.driver,
 			specs: () => this.boxes.knownSpecs(),
@@ -303,8 +307,9 @@ export class Runner {
 			timeScale: options.loginTimeScale,
 		});
 		this.boxes.onStatus = (spec, running, info) => {
-			// A box that starts has a new cgroup: its kill count starts again.
+			// A box that starts has a new cgroup: its kill count starts again. One that stops gives back what it borrowed.
 			this.oom.forget(spec.id);
+			if (!running) void this.headroom.stopped(spec.id);
 			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running, ...info });
 		};
 
@@ -938,6 +943,16 @@ export class Runner {
 			this.account(p.workspaceId);
 			// Forced: terminals and turns in those boxes end with them.
 			return this.boxes.stopWorkspace(p.workspaceId, p.force, p.by ?? "system");
+		});
+		r.method("box.memory", async (p) => {
+			const spec = this.boxes.spec(this.account(p.workspaceId), p.container);
+			if (p.memoryMb === null) {
+				await this.headroom.release(spec.id);
+				const still = this.headroom.current(spec.id);
+				if (still !== null) return { applied: true, memoryMb: still, message: "Another check run still borrows memory in this box." };
+				return { applied: false, memoryMb: spec.limits.memory ? Number.parseInt(spec.limits.memory, 10) : null, message: "The box's limit is back to the workspace's." };
+			}
+			return this.headroom.raise(spec, p.memoryMb);
 		});
 		r.method("box.processes", async (p) => {
 			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);

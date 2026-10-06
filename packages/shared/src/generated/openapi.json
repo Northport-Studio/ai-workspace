@@ -2802,6 +2802,14 @@
 						],
 						"minimum": 256,
 						"maximum": 4194304
+					},
+					"checkMemoryMb": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 256,
+						"maximum": 4194304
 					}
 				},
 				"required": [

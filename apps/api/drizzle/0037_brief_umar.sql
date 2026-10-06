@@ -1,0 +1,1 @@
+ALTER TABLE "workspace" ADD COLUMN "check_memory_mb" integer;

@@ -1,3 +1,5 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Chat, ChatMessage } from "@yard/shared/contract";
 import type { TestRunner } from "./testing/harness.ts";
@@ -42,7 +44,9 @@ beforeAll(async () => {
 	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Asset library", runnerId: runner.runnerId } })).id;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 10_000, "workspace");
 });
+const releases: (() => void)[] = [];
 afterAll(async () => {
+	for (const release of releases) release();
 	await stack.stop();
 });
 
@@ -99,5 +103,54 @@ describe("memory kills", () => {
 		await say(alex, chatId, "@@say starting\n@@sigkill");
 		const killed = await settled(alex, chatId);
 		expect(lastAgent(killed).error?.message).toBe("The agent was stopped or killed (exit 137), not for lack of memory.");
+	}, 60_000);
+});
+
+describe("check runs borrow memory (yard run --memory)", () => {
+	const yard = join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts");
+	/** The real `yard run` in the workspace's box, with the session a terminal gets; it prints the box's memory.max. */
+	async function run(...flags: string[]) {
+		const r = runner.test.runner;
+		const spec = await r.boxes.ensure(r.boxes.spec(r.account(wsId), null));
+		releases.push(r.boxCli.hold(spec));
+		mkdirSync(join(spec.runDir, "cli"), { recursive: true });
+		const session = stack.api.deps.boxSessions.issue({ userId: alex.id, workspaceId: wsId, container: null, kind: "terminal", ref: "trm_test", ttlMs: 60_000 });
+		const cgroup = join(spec.runDir, "cgroup");
+		const proc = Bun.spawn(["bun", yard, "run", ...flags, "--", "cat", join(cgroup, "memory.max")], { env: { ...process.env, YARD_BOX_SESSION: session, YARD_RUN_DIR: spec.runDir }, stdout: "pipe", stderr: "pipe" });
+		const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+		return { code, during: Number(stdout.trim()), after: Number(readFileSync(join(cgroup, "memory.max"), "utf8").trim()), stderr };
+	}
+	const GB = 1024 ** 3;
+
+	test("off by default: the command runs at the normal limit and says why", async () => {
+		const res = await run("--memory");
+		expect(res.code).toBe(0);
+		expect(res.stderr).toContain("does not let check runs borrow memory");
+		expect(res.during).toBe(res.after);
+	}, 30_000);
+
+	test("with “check runs may use up to” set, memory.max is raised while the command runs and put back after; more than allowed is refused", async () => {
+		// At least the memory limit, and only with one.
+		const below = await alex.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: 1024, checkMemoryMb: 512 } } });
+		expect([below.status, ((await below.json()) as { code: string }).code]).toEqual([400, "check_memory_below_limit"]);
+		const saved = await alex.json<{ limits: unknown }>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: 1024, checkMemoryMb: 3072 } } });
+		expect(saved.limits).toEqual({ cpus: null, memoryMb: 1024, checkMemoryMb: 3072 });
+		// A changed limit applies from the box's next start.
+		await runner.test.call("workspace.stopBoxes", { workspaceId: wsId, force: true });
+
+		const res = await run("--memory");
+		expect(res.stderr).toContain("The box may use up to 3 GB while this runs.");
+		expect([res.code, res.during, res.after]).toEqual([0, 3 * GB, 1 * GB]);
+
+		const smaller = await run("--memory", "2g");
+		expect([smaller.during, smaller.after]).toEqual([2 * GB, 1 * GB]);
+
+		const tooMuch = await run("--memory", "8g");
+		expect(tooMuch.stderr).toContain("Check runs in this workspace may use up to 3 GB. Running at the normal limit.");
+		expect([tooMuch.code, tooMuch.during]).toEqual([0, 1 * GB]);
+
+		// Taking the memory limit away takes the setting with it.
+		const cleared = await alex.json<{ limits: unknown }>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: null } } });
+		expect(cleared.limits).toEqual({ cpus: null, memoryMb: null, checkMemoryMb: null });
 	}, 60_000);
 });

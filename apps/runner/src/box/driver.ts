@@ -75,6 +75,8 @@ export interface BoxDriver {
 	list(): Promise<string[]>;
 	/** The box's memory as its cgroup sees it; null when it is not running or there is no cgroup to read (the process driver). Never starts a box. */
 	memory(spec: BoxSpec): Promise<BoxMemory | null>;
+	/** Changes a box's memory limit in place (`512m`), running or not, without restarting it. False when that cannot be done here. */
+	setMemory(spec: BoxSpec, memory: string): Promise<boolean>;
 }
 
 export interface RunResult {
