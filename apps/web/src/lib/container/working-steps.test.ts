@@ -31,6 +31,12 @@ describe("the line a sidebar row shows", () => {
 		expect(workingCaption(project({ activity: { text: "Running bun test", steps: ["Read a.ts"], writingSpec: false } }))).toBe("Running bun test");
 	});
 
+	test("a command reads without its cd; a bare cd keeps the step before it, else says working", () => {
+		expect(workingCaption(project({ activity: { text: "Running cd ~/workspace/x && bun test", steps: [], writingSpec: false } }))).toBe("Running bun test");
+		expect(workingCaption(project({ activity: { text: "Running cd ~/workspace/x", steps: ["Read a.ts", "Ran cd ~/workspace/x && bun test", "Ran cd ~/workspace/y"], writingSpec: false } }))).toBe("Ran bun test");
+		expect(workingCaption(project({ activity: { text: "Running cd ~/workspace/x", steps: [], writingSpec: false } }))).toBe("working");
+	});
+
 	test("nothing while the agent does not run", () => {
 		for (const agentState of ["idle", "awaiting_input", "error"] as const) {
 			expect(workingCaption(project({ agentState, plan, activity: { text: "Reading b.ts", steps: ["Read a.ts"], writingSpec: false } }))).toBeNull();

@@ -33,6 +33,24 @@ export function activityText(activity: Pick<ChatActivity, "label" | "done">): st
 	return label;
 }
 
+/** What goes before the command itself: `cd <dir> &&` / `cd <dir>;` and `NAME=value` assignments. */
+const COMMAND_PREFIX = /^(?:cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*|[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)/;
+
+/**
+ * A line for a project's sidebar row: a command ("Ran …", "Running …") without the `cd <dir> &&` and the environment
+ * in front of it, so "Running cd ~/workspace/x && bun test" reads "Running bun test". Null for a command that only
+ * changes the folder. Other lines pass unchanged.
+ */
+export function rowActivityText(text: string): string | null {
+	const run = /^(Ran|Running) /.exec(text);
+	if (!run) return text;
+	let command = text.slice(run[0].length).trim();
+	for (let next = command.replace(COMMAND_PREFIX, ""); next !== command; next = command.replace(COMMAND_PREFIX, "")) command = next;
+	if (/^cd(\s|$)/.test(command) && !/&&|;|\|/.test(command)) return null;
+	if (!command.replace(/…$/, "").trim()) return null;
+	return `${run[1]} ${command}`;
+}
+
 /** The step writes or edits the project's spec.md. */
 export function writesSpec(activity: Pick<ChatActivity, "kind" | "label" | "detail">): boolean {
 	if (activity.kind !== "edit") return false;
