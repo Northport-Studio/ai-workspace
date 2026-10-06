@@ -2,6 +2,7 @@ import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { registerAdminRoutes } from "./admin.ts";
 import { registerAppConfigRoutes } from "./app-config.ts";
+import { registerTestRoutes } from "./tests.ts";
 import { registerAppEnvRoutes } from "./app-env.ts";
 import { registerAppRoutes } from "./apps.ts";
 import { registerAgentAccountRoutes } from "./agent-accounts.ts";
@@ -65,6 +66,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerAppEnvRoutes(v1, deps);
 	registerAppConfigRoutes(v1, deps);
 	registerAppRoutes(v1, deps);
+	registerTestRoutes(v1, deps);
 	registerConflictRoutes(v1, deps);
 	registerCommentRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);

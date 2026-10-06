@@ -1,7 +1,7 @@
 /** Prefixed, sortable-enough ids: `<prefix>_<26 base32 chars>` from 16 random bytes. */
 export const ID_PREFIXES = [
 	"usr", "org", "ws", "ctr", "rnr", "rpo", "cht", "msg", "blk", "inv", "ses", "sec", "upl", "pky", "fbk", "dpd",
-	"ntf", "agt", "evc", "que", "trm", "ghi", "ctx", "cfl", "key", "cli", "rdc", "dtk", "adc", "aud", "eml", "usg", "bkt", "smg", "hst", "app", "cth", "cmt", "aen", "hin", "hdc", "sht", "mqi",
+	"ntf", "agt", "evc", "que", "trm", "ghi", "ctx", "cfl", "key", "cli", "rdc", "dtk", "adc", "aud", "eml", "usg", "bkt", "smg", "hst", "app", "cth", "cmt", "aen", "hin", "hdc", "sht", "mqi", "tcf", "tbl", "trn", "cbk",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

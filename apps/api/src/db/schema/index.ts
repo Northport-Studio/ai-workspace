@@ -14,3 +14,4 @@ export * from "./hoster.ts";
 export * from "./comment.ts";
 export * from "./cluster.ts";
 export * from "./apps.ts";
+export * from "./tests.ts";
