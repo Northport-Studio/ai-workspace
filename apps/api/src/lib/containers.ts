@@ -774,7 +774,8 @@ export class Containers {
 			if (criteria.done < stored.criteriaDone && (await this.reapplyTicks(stored)).length) return countCriteria(await read());
 			return criteria;
 		});
-		const kept = run.finally(() => {
+		// What waits its turn is only the order: a read that failed is the caller's to handle, not an unhandled rejection here.
+		const kept = run.catch(() => {}).finally(() => {
 			if (this.criteriaReads.get(row.id) === kept) this.criteriaReads.delete(row.id);
 		});
 		this.criteriaReads.set(row.id, kept);
