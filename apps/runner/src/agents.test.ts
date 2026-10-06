@@ -408,8 +408,16 @@ describe("containers", () => {
 
 	test("Work: the agent implements the spec, its plan is shown, and the starter is told when it is done", async () => {
 		events.length = 0;
+		// A progress file edited by hand (in a terminal) reaches the project and everyone watching, without a turn.
+		writeFileSync(join(dir("bulk-select"), ".yard", "progress.md"), "---\nstate: blocked\nlast_action: Which grid?\n---\n- [x] 1. Read the spec\n- [!] 2. Pick the grid\n");
+		await until(() => events.some((e) => e.name === "container.progress"), 8000, "the progress event");
+		expect((events.find((e) => e.name === "container.progress")!.payload as { progress: { state: string } }).progress.state).toBe("blocked");
+		expect((await container(first.id)).progress).toMatchObject({ state: "blocked", lastAction: "Which grid?", phases: [{ title: null, steps: [{ status: "done" }, { status: "blocked" }] }] });
+
 		const started = await alex.json<Container>(`/v1/containers/${first.id}/start`, { json: {} });
-		expect(started).toMatchObject({ status: "ready", agentState: "running" });
+		expect(started).toMatchObject({ status: "ready", agentState: "running", plan: [] });
+		// Unlike the CLI's to-do list, starting a new turn does not clear it: the agent continues from it.
+		expect(started.progress?.state).toBe("blocked");
 		expect((await alex.request(`/v1/containers/${first.id}/start`, { json: {} })).status).toBe(409);
 
 		await until(async () => (await container(first.id)).status === "done", 40_000, "the work to finish");
@@ -420,6 +428,15 @@ describe("containers", () => {
 		expect(done.repos[0]).toMatchObject({ commits: 1, dirty: 0, pushed: false, unpushed: 1 });
 		expect(done.additions).toBeGreaterThan(0);
 		expect(events.some((e) => e.name === "container.plan")).toBe(true);
+		// The scripted agent kept a phased progress file and committed once, at the end of the phase that changed code.
+		expect(done.progress).toMatchObject({ state: "done", phases: [{ title: "Understand the work" }, { title: "Implement and verify" }] });
+		const steps = done.progress!.phases.flatMap((phase) => phase.steps);
+		expect(steps.every((step) => step.status === "done")).toBe(true);
+		expect(steps.at(-1)!.commit).toMatch(/^[0-9a-f]{7,}$/);
+
+		// A missed `container.progress` event (the runner was away) is made up for when the project is read again.
+		await (stack.api.deps.containers as unknown as { set(id: string, values: { progress: null }, o: { quiet: boolean }): Promise<unknown> }).set(first.id, { progress: null }, { quiet: true });
+		expect((await container(first.id)).progress).toMatchObject({ state: "done" });
 
 		// Committed as the person who started the work, under their GitHub identity.
 		const log = await alex.json<{ commits: { author: string; email: string }[] }>(`/v1/workspaces/${wsId}/git/commits?scope=worktree&container=bulk-select&repo=atlas&base=origin/main`);

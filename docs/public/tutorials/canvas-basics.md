@@ -28,6 +28,9 @@ The quickest ways to add a block:
   (`Shift+A`), a note (`N`) or an upload (`U`), tidies the canvas
   (`Shift+O`), undoes and redoes, and opens the canvas settings. Hover a
   button to see its key; `?` lists them all.
+- **Right-click.** Right-click an empty spot and pick Add note, Add link…,
+  Add repository…, Add group or Upload files…. The block lands where you
+  clicked.
 
 Blocks can be grabbed anywhere to move them and resized from their corners
 and edges. While you drag, guide lines show when a block lines up with

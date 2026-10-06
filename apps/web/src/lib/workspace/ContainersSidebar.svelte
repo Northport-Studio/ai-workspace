@@ -212,7 +212,7 @@
 						{@const working = workingSteps(container)}
 						{@const starts = canEdit ? startLabel(container) : null}
 						{@const busy = !!projects?.isBusy(container.id)}
-						<div class="flex flex-none flex-col" data-container-row={container.slug} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source}>
+						<div class="flex flex-none flex-col" data-container-row={container.slug} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
 							<SidebarContainerRow
 								title={container.title}
 								status={container.status}
@@ -224,7 +224,9 @@
 								deletions={container.deletions}
 								active={session.view === container.slug}
 								{progress}
-								caption={working.caption ?? undefined}
+								phase={progress?.phase}
+								blocked={progress?.blocked}
+								caption={working.caption ?? progress?.current ?? undefined}
 								steps={working.steps}
 								live={working.live}
 								{busy}

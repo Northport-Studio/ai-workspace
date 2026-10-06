@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { organize, organizeSummary, type OrganizeItem } from "../packages/shared/src/canvas/index.ts";
+import { servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockAction } from "./harness.ts";
 import { boxOf, byId, caretToEnd, drag, grip, journey, layout, openCanvas, posOf, selectionOf, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
@@ -15,15 +16,21 @@ let alex: Page;
 let hannah: Page;
 let brief = "";
 let thread = "";
+// Links read their preview from this page, not the network.
+let site: ReturnType<typeof servePreviewFixture>;
 
 beforeAll(async () => {
+	site = servePreviewFixture();
 	e2e = await startE2E();
 	alex = await openCanvas(e2e, "alex", WIDE);
 	hannah = await openCanvas(e2e, "hannah", WIDE);
 	brief = e2e.seeded.blocks!.brief;
 	thread = e2e.seeded.blocks!.thread;
 }, 120_000);
-afterAll(() => e2e?.stop());
+afterAll(async () => {
+	await e2e?.stop();
+	await site?.stop();
+});
 
 const both = () => [alex, hannah];
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFUlEQVR4nGP8z8Dwn4EIwESMolGFAGzbAhHVVrBXAAAAAElFTkSuQmCC";
@@ -70,6 +77,16 @@ async function emptySpot(page: Page): Promise<{ x: number; y: number }> {
 	if (!spot) throw new Error("no empty spot on the canvas");
 	return spot;
 }
+
+/** A point on screen (as the mouse sees it) in canvas px, the way the canvas places blocks. */
+const canvasPoint = (page: Page, at: { x: number; y: number }) =>
+	page.evaluate(({ x, y }) => {
+		const surface = document.querySelector("[data-canvas-surface]")!.getBoundingClientRect();
+		const view = new DOMMatrix(getComputedStyle(document.querySelector("[data-canvas-layer]")!).transform);
+		return { x: (x - surface.left - view.e) / view.a, y: (y - surface.top - view.f) / view.a };
+	}, at);
+
+const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1;
 
 async function settle(page: Page) {
 	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
@@ -345,7 +362,7 @@ describe("canvas tools", () => {
 			await alex.mouse.click(free.x, free.y, { button: "right" });
 			const menu = alex.getByRole("menu", { name: "Canvas" });
 			await menu.waitFor({ timeout: 5000 });
-			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
+			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Add note", "Add link…", "Add repository…", "Add group", "Upload files…", "Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
 			await menu.getByRole("menuitem", { name: "Organize…" }).click();
 			const dialog = alex.locator("[data-dialog='organize']");
 			await dialog.getByRole("radio", { name: /By proximity/ }).click();
@@ -361,6 +378,202 @@ describe("canvas tools", () => {
 			for (const page of both()) await until("and the move before it", () => posOf(page, thread), (p) => p.x === start.x && p.y === start.y);
 		}),
 		90_000,
+	);
+
+	test(
+		"the canvas menu adds a note and uploads a file where it was opened, and the toolbar still picks a free place",
+		journey("tools-menu-add-here", both, async () => {
+			await alex.keyboard.press("Escape");
+			const menu = alex.getByRole("menu", { name: "Canvas" });
+
+			// A note, its top-left corner where the right-click was.
+			const count = await topCount(alex);
+			const first = await emptySpot(alex);
+			const wantNote = await canvasPoint(alex, first);
+			await alex.mouse.click(first.x, first.y, { button: "right" });
+			await menu.waitFor({ timeout: 5000 });
+			await menu.locator("[data-canvas-command='add-note']").click();
+			await until("a new note", () => topCount(hannah), (n) => n === count + 1);
+			const note = (await selectionOf(alex))[0]!;
+			expect(near(await posOf(alex, note), wantNote)).toBe(true);
+			await until("hannah sees it there", () => posOf(hannah, note), (p) => near(p, wantNote));
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-canvas]").focus();
+
+			// A file, chosen through the menu: the image block starts at that point.
+			const second = await emptySpot(alex);
+			const wantImage = await canvasPoint(alex, second);
+			await alex.mouse.click(second.x, second.y, { button: "right" });
+			await menu.waitFor({ timeout: 5000 });
+			const chooser = alex.waitForEvent("filechooser");
+			await menu.locator("[data-canvas-command='upload']").click();
+			await (await chooser).setFiles({ name: "here.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") });
+			const image = alex.locator(TOP, { has: alex.locator('img[alt="here.png"]') });
+			await until("the image block", () => image.count(), (n) => n === 1, 20_000);
+			const imageId = (await image.getAttribute("data-bid"))!;
+			expect(near(await posOf(alex, imageId), wantImage)).toBe(true);
+			expect(await titleOf(alex, "undo")).toStartWith("Undo upload");
+
+			// The toolbar is unchanged: its note goes to a free place in view, not where the menu was.
+			await addOnCanvas(tools(alex), "Note");
+			await until("the toolbar's note", () => topCount(alex), (n) => n === count + 3);
+			const toolbarNote = (await selectionOf(alex))[0]!;
+			const at = await posOf(alex, toolbarNote);
+			expect(near(at, wantImage) || near(at, wantNote)).toBe(false);
+			await alex.keyboard.press("Escape");
+
+			// Back as it was.
+			await alex.locator("[data-canvas]").focus();
+			for (let i = 0; i < 3; i++) await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("all three undone", () => topCount(page), (n) => n === count);
+		}),
+		90_000,
+	);
+
+	test(
+		"the canvas menu's group, link, repository and files land where it was opened, also after a zoom; a cancel adds nothing and leaves the toolbar as it was",
+		journey("tools-menu-add-flows", both, async () => {
+			await alex.keyboard.press("Escape");
+			const menu = alex.getByRole("menu", { name: "Canvas" });
+			const count = await topCount(alex);
+			const openMenu = async (at: { x: number; y: number }) => {
+				await alex.mouse.click(at.x, at.y, { button: "right" });
+				await menu.waitFor({ timeout: 5000 });
+			};
+
+			// A group, at the point and straight into its name. Its name field keeps the browser's own menu.
+			const g = await emptySpot(alex);
+			const wantGroup = await canvasPoint(alex, g);
+			await openMenu(g);
+			await menu.locator("[data-canvas-command='add-group']").click();
+			const name = alex.getByRole("textbox", { name: "Group name" });
+			await name.waitFor({ timeout: 5000 });
+			const group = (await selectionOf(alex))[0]!;
+			expect(near(await posOf(alex, group), wantGroup)).toBe(true);
+			await name.click({ button: "right" });
+			await settle(alex);
+			expect(await menu.count()).toBe(0);
+			await name.press("Escape");
+			await until("the name field closed", () => name.count(), (n) => n === 0);
+			await alex.keyboard.press("Escape");
+
+			// A note right beside a block's corner (20px off) is nudged in 28px steps until no corner is within 24px: twice. (Adding the group
+			// brought it into view, so the point is worked out from where it is now.)
+			const corner = await posOf(alex, group);
+			const beside = await alex.evaluate(({ x, y }) => {
+				const surface = document.querySelector("[data-canvas-surface]")!.getBoundingClientRect();
+				const view = new DOMMatrix(getComputedStyle(document.querySelector("[data-canvas-layer]")!).transform);
+				return { x: Math.round(surface.left + view.e + x * view.a), y: Math.round(surface.top + view.f + y * view.a) };
+			}, { x: corner.x - 20, y: corner.y - 20 });
+			const wantBeside = await canvasPoint(alex, beside);
+			expect(await alex.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.matches("[data-canvas-surface]"), beside)).toBe(true);
+			await openMenu(beside);
+			await menu.locator("[data-canvas-command='add-note']").click();
+			await until("the nudged note", () => topCount(alex), (n) => n === count + 2);
+			const nudged = (await selectionOf(alex))[0]!;
+			expect(near(await posOf(alex, nudged), { x: wantBeside.x + 56, y: wantBeside.y + 56 })).toBe(true);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-canvas]").focus();
+
+			// A link: Cancel adds nothing, and the toolbar's next block goes to a free place, not to that point.
+			const l = await emptySpot(alex);
+			const wantLink = await canvasPoint(alex, l);
+			await openMenu(l);
+			await menu.locator("[data-canvas-command='add-link']").click();
+			const dialog = alex.getByRole("dialog", { name: "Add a link" });
+			await dialog.waitFor({ timeout: 5000 });
+			await dialog.getByRole("button", { name: "Cancel" }).click();
+			await dialog.waitFor({ state: "detached", timeout: 5000 });
+			expect(await topCount(alex)).toBe(count + 2);
+			await addOnCanvas(tools(alex), "Link");
+			await dialog.waitFor({ timeout: 5000 });
+			await alex.locator("input[name='link-url']").fill(`${site.url}/article?toolbar`);
+			await dialog.getByRole("button", { name: "Add link" }).click();
+			await until("the toolbar's link", () => topCount(alex), (n) => n === count + 3);
+			expect(near(await posOf(alex, (await selectionOf(alex))[0]!), wantLink)).toBe(false);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-canvas]").focus();
+			// Submitted, it is at the point.
+			await openMenu(l);
+			await menu.locator("[data-canvas-command='add-link']").click();
+			await dialog.waitFor({ timeout: 5000 });
+			await alex.locator("input[name='link-url']").fill(`${site.url}/article?here`);
+			await dialog.getByRole("button", { name: "Add link" }).click();
+			await until("the menu's link", () => topCount(alex), (n) => n === count + 4);
+			expect(near(await posOf(alex, (await selectionOf(alex))[0]!), wantLink)).toBe(true);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-canvas]").focus();
+
+			// A repository: the picker opens at the point, and the block goes there.
+			const r = await emptySpot(alex);
+			const wantRepo = await canvasPoint(alex, r);
+			await openMenu(r);
+			await menu.locator("[data-canvas-command='add-repo']").click();
+			const picker = alex.getByRole("dialog", { name: "Add a repository" });
+			await picker.waitFor({ timeout: 5000 });
+			const box = await boxOf(picker);
+			expect(Math.abs(box.x - r.x)).toBeLessThan(40);
+			// Below the point, or above it where there is no room below.
+			expect(Math.min(Math.abs(box.y - r.y), Math.abs(box.y + box.height - r.y))).toBeLessThan(40);
+			const free = picker.getByRole("option").filter({ hasNotText: "On canvas" }).first();
+			await free.waitFor({ timeout: 10_000 });
+			const slug = (await free.innerText()).match(/[\w-]+\/[\w-]+/)![0];
+			await free.click();
+			await picker.waitFor({ state: "detached", timeout: 10_000 });
+			const repoBlock = alex.locator(TOP, { hasText: "REPO" }).filter({ hasText: slug }).first();
+			await repoBlock.waitFor({ timeout: 10_000 });
+			const repoId = (await repoBlock.getAttribute("data-bid"))!;
+			expect(near(await posOf(alex, repoId), wantRepo)).toBe(true);
+			expect(await topCount(alex)).toBe(count + 5);
+			await alex.keyboard.press("Escape");
+			// Asked for again from the menu, it is shown, not added twice.
+			await openMenu(await emptySpot(alex));
+			await menu.locator("[data-canvas-command='add-repo']").click();
+			await picker.waitFor({ timeout: 5000 });
+			await picker.getByRole("option", { name: new RegExp(slug) }).click();
+			await picker.waitFor({ state: "detached", timeout: 5000 });
+			expect(await selectionOf(alex)).toEqual([repoId]);
+			expect(await topCount(alex)).toBe(count + 5);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-canvas]").focus();
+
+			// Two files, and a zoom while the file chooser is open: they still start at the right-clicked point, 28px apart.
+			const f = await emptySpot(alex);
+			const wantFiles = await canvasPoint(alex, f);
+			await openMenu(f);
+			const chooser = alex.waitForEvent("filechooser");
+			await menu.locator("[data-canvas-command='upload']").click();
+			const picked = await chooser;
+			const before = await viewOf(alex);
+			await alex.mouse.move(f.x - 300, f.y - 200);
+			await alex.keyboard.down("Control");
+			await alex.mouse.wheel(0, -40);
+			await alex.keyboard.up("Control");
+			await until("zoomed", () => viewOf(alex), (v) => v.zoom !== before.zoom);
+			await picked.setFiles([
+				{ name: "one.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") },
+				{ name: "two.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") },
+			]);
+			const imageOf = (file: string) => alex.locator(TOP, { has: alex.locator(`img[alt="${file}"]`) });
+			for (const file of ["one.png", "two.png"]) await until(file, () => imageOf(file).count(), (n) => n === 1, 20_000);
+			const one = (await imageOf("one.png").getAttribute("data-bid"))!;
+			const two = (await imageOf("two.png").getAttribute("data-bid"))!;
+			expect(near(await posOf(alex, one), wantFiles)).toBe(true);
+			expect(near(await posOf(alex, two), { x: wantFiles.x + 28, y: wantFiles.y + 28 })).toBe(true);
+			for (const page of both()) await until("both images for both", () => topCount(page), (n) => n === count + 7);
+			// One Undo takes both.
+			expect(await titleOf(alex, "undo")).toStartWith("Undo upload");
+			await alex.locator("[data-canvas]").focus();
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("one undo took both images", () => topCount(page), (n) => n === count + 5);
+			await alex.getByRole("group", { name: "Zoom" }).getByTitle("Reset to 100%").click();
+
+			// Back as it was: the repository, two links, the note and the group.
+			await alex.locator("[data-canvas]").focus();
+			for (let i = 0; i < 5; i++) await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("all undone", () => topCount(page), (n) => n === count);
+		}),
+		120_000,
 	);
 
 	test(

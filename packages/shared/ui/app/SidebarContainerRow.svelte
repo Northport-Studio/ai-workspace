@@ -25,13 +25,18 @@
 		deletions: number;
 		active: boolean;
 		/**
-		 * How far the work is: the agent's own task list (`plan`) or the spec's criteria, as done of total. The bar fills
-		 * to that share and the numbers follow the status, saying what they count ("3/5 tasks · 60%"; a done project's "9/10 criteria").
+		 * How far the work is: the agent's progress file (`file`), its own task list (`plan`) or the spec's criteria, as done
+		 * of total. The bar fills to that share and the numbers follow the status, saying what they count ("3/9 steps · 33%",
+		 * "3/5 tasks · 60%"; a done project's "9/10 criteria").
 		 * Without it the bar shows the stage.
 		 */
-		progress?: { done: number; total: number; source?: "plan" | "criteria" } | null;
-		/** One line under the numbers while the agent works: the task it is on (its working step). */
+		progress?: { done: number; total: number; source?: "file" | "plan" | "criteria" } | null;
+		/** One line under the numbers while the agent works: the step it is on (its working step). */
 		caption?: string;
+		/** The phase the work is in, from the agent's progress file: the caption reads "Phase 2/4 · <caption>". */
+		phase?: { current: number; total: number; title?: string } | null;
+		/** The agent is blocked on a question: the bar and the caption turn amber. */
+		blocked?: boolean;
 		/** While the agent runs: the steps it finished in the working step, oldest first. The newest `ROW_STEPS` show under the caption. */
 		steps?: string[];
 		/** While the agent runs: the step it is on now ("Reading schema.ts"), with a spinner under the finished ones. */
@@ -77,6 +82,8 @@
 		active,
 		progress = null,
 		caption,
+		phase = null,
+		blocked = false,
 		steps = [],
 		live = null,
 		busy = false,
@@ -107,7 +114,8 @@
 	const total = $derived(progress ? Math.max(0, progress.total) : 0);
 	const done = $derived(progress ? Math.min(total, Math.max(0, progress.done)) : 0);
 	const percent = $derived(total > 0 ? Math.round((done / total) * 100) : 0);
-	const unit = $derived(progress?.source === "criteria" ? "criteria" : "tasks");
+	const phaseText = $derived(phase && phase.total > 0 ? `Phase ${Math.min(phase.current, phase.total)}/${phase.total}` : null);
+	const unit = $derived(progress?.source === "criteria" ? "criteria" : progress?.source === "file" ? "steps" : "tasks");
 	/** The count goes on a line of its own under a DONE · N OPEN label, where there is no caption. */
 	const countBelow = $derived(total > 0 && info.kind === "done_open" && !caption);
 
@@ -153,7 +161,7 @@
 </script>
 
 {#snippet count()}
-	<span class="min-w-0 truncate text-fg-3" title={unit === "criteria" ? `${done} of ${total} acceptance criteria ticked` : `${done} of ${total} tasks done`} data-progress-text>{done}/{total} {unit}{status === "done" ? "" : ` · ${percent}%`}</span>
+	<span class="min-w-0 truncate text-fg-3" title={unit === "criteria" ? `${done} of ${total} acceptance criteria ticked` : `${done} of ${total} ${unit} done`} data-progress-text>{done}/{total} {unit}{status === "done" ? "" : ` · ${percent}%`}</span>
 {/snippet}
 
 <!-- The row is one button; its quick actions lie over the row's top-right corner (a button cannot hold another). -->
@@ -188,8 +196,8 @@
 			>
 		</span>
 		{#if total > 0}
-			<span class="block h-[3px] overflow-hidden rounded-[2px] bg-line-soft" aria-hidden="true" data-progress-bar>
-				<span class={cx("block h-full rounded-[2px] transition-[width] duration-300", percent === 100 ? "bg-green" : info.kind === "done_open" ? "bg-amber" : "bg-accent")} style="width:{percent}%"></span>
+			<span class="block h-[3px] overflow-hidden rounded-[2px] bg-line-soft" aria-hidden="true" data-progress-bar data-blocked={blocked || undefined}>
+				<span class={cx("block h-full rounded-[2px] transition-[width] duration-300", blocked ? "bg-amber" : percent === 100 ? "bg-green" : info.kind === "done_open" ? "bg-amber" : "bg-accent")} style="width:{percent}%"></span>
 			</span>
 		{:else}
 			<span class="flex gap-[2px]" aria-hidden="true">
@@ -220,9 +228,9 @@
 			</span>
 		{/if}
 		{#if caption}
-			<span class="-mt-[2px] flex min-w-0 items-center gap-[6px] text-[11px] text-fg-4" data-progress-caption>
-				<span class="flex-none text-fg-6" aria-hidden="true">↳</span>
-				<span class="min-w-0 truncate" title={caption}>{caption}</span>
+			<span class={cx("-mt-[2px] flex min-w-0 items-center gap-[6px] text-[11px]", blocked ? "text-amber" : "text-fg-4")} data-progress-caption data-blocked={blocked || undefined}>
+				<span class={cx("flex-none", blocked ? "text-amber" : "text-fg-6")} aria-hidden="true">{blocked ? "!" : "↳"}</span>
+				<span class="min-w-0 truncate" title={phase?.title ? `${phaseText}: ${phase.title} · ${caption}` : caption}>{#if phaseText}<span class={blocked ? undefined : "text-fg-3"} data-progress-phase>{phaseText}</span>{" · "}{/if}{caption}</span>
 			</span>
 		{/if}
 		{#if shownSteps.length > 0 || liveStep}

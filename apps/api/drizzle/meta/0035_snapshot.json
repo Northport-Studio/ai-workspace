@@ -1,5 +1,5 @@
 {
-  "id": "c94b31f1-f3db-4b49-affa-4d75bcb4e35a",
+  "id": "863ca0be-76d1-4967-a2ef-35f9ffc104cb",
   "prevId": "a2abed9b-f3ec-4766-a504-e78d32c82bb7",
   "version": "7",
   "dialect": "postgresql",
@@ -3477,6 +3477,12 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
+        "progress": {
+          "name": "progress",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "criteria_done": {
           "name": "criteria_done",
           "type": "integer",
@@ -3564,19 +3570,6 @@
         "started_by": {
           "name": "started_by",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "unstarted": {
-          "name": "unstarted",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "named_at": {
-          "name": "named_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -5646,53 +5639,6 @@
       },
       "indexes": {},
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.user_preference": {
-      "name": "user_preference",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "prefs": {
-          "name": "prefs",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "user_preference_user_id_user_id_fk": {
-          "name": "user_preference_user_id_user_id_fk",
-          "tableFrom": "user_preference",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

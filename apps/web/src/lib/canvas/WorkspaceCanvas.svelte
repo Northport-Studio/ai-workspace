@@ -108,6 +108,41 @@
 	const snap = $derived(snapGuides(canvas));
 	const guides = $derived(snap.guides);
 
+	/** The file chooser is open for the canvas menu's "Upload files…". */
+	let choosing = false;
+
+	/**
+	 * The canvas menu's Add entries: the block goes where the menu was opened (`canvas.addAt`). A note or a group is
+	 * added at once; a link, a repository or files first ask, and the point waits for the answer.
+	 */
+	function addHere(kind: "note" | "link" | "repo" | "group" | "upload") {
+		const at = canvas.addAt ?? undefined;
+		if (kind === "note") canvas.addNote(at);
+		else if (kind === "group") canvas.addGroup(at);
+		else if (kind === "link") canvas.linkDialogOpen = true;
+		else if (kind === "repo") {
+			toolbar.anchor = addPoint ?? null;
+			repoMenu.show();
+		} else {
+			choosing = true;
+			fileInput?.click();
+		}
+	}
+
+	/** The canvas menu closed: unless what was chosen still needs the point, it goes. */
+	function canvasMenuClosed() {
+		canvas.canvasMenu = null;
+		if (!canvas.linkDialogOpen && !repoMenu.open && !choosing) canvas.addAt = null;
+	}
+
+	/** The point on screen the canvas menu's Add entries are for, while one of them waits for an answer. */
+	const addScreen = $derived.by(() => {
+		const at = canvas.addAt;
+		if (!at) return null;
+		const { x, y, zoom } = canvas.viewport;
+		return { x: at.x * zoom + x, y: at.y * zoom + y };
+	});
+
 	/** After the menu put a block on the canvas the keys belong to the canvas again (Delete, the arrows). */
 	async function fromRepoMenu(work: Promise<void>) {
 		await work;
@@ -144,7 +179,16 @@
 		const files = [...(event.currentTarget.files ?? [])];
 		// Cleared so choosing the same file again fires `change`.
 		event.currentTarget.value = "";
-		if (files.length) void canvas.addFiles(files);
+		const at = canvas.addAt ?? undefined;
+		choosing = false;
+		canvas.addAt = null;
+		if (files.length) void canvas.addFiles(files, at);
+	}
+
+	/** The file chooser was closed without a pick. */
+	function filesCancelled() {
+		choosing = false;
+		canvas.addAt = null;
 	}
 
 	const selected = $derived(canvas.contextualSelection);
@@ -187,6 +231,8 @@
 
 	/** The canvas menu hangs from an invisible point where the right-click was. */
 	let menuPoint = $state<HTMLElement | null>(null);
+	/** Where the repository picker opened from the canvas menu hangs: the menu itself is gone by then. */
+	let addPoint = $state<HTMLElement | null>(null);
 	const moving = $derived(canvas.drag !== null || canvas.extract !== null);
 	/** The runner is offline (or the connection lagging): nothing here can be changed, and the pointer says so. Panning and zooming still work. */
 	const offline = $derived(canvas.offline);
@@ -375,6 +421,9 @@
 		{#if canvas.canvasMenu}
 			<span bind:this={menuPoint} class="pointer-events-none absolute h-0 w-0" style="left:{canvas.canvasMenu.x}px;top:{canvas.canvasMenu.y}px" aria-hidden="true"></span>
 		{/if}
+		{#if addScreen}
+			<span bind:this={addPoint} class="pointer-events-none absolute h-0 w-0" style="left:{addScreen.x}px;top:{addScreen.y}px" aria-hidden="true" data-add-point></span>
+		{/if}
 
 		<!-- Snap guides: the lines a dragged or resized block has lined up with (Alt drags freely). -->
 		{#each guides as guide (`${guide.axis}${guide.at}`)}
@@ -399,7 +448,7 @@
 		</div>
 	{/if}
 
-	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Upload files to the canvas" data-canvas-upload onchange={filesChosen} />
+	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Upload files to the canvas" data-canvas-upload onchange={filesChosen} oncancel={filesCancelled} />
 </div>
 
 {#if toolbar.addOpen && toolbar.anchor}
@@ -462,7 +511,13 @@
 {/if}
 
 {#if canvas.canvasMenu && menuPoint}
-	<Menu anchor={menuPoint} placement="bottom-start" width={236} label="Canvas" onclose={() => (canvas.canvasMenu = null)}>
+	<Menu anchor={menuPoint} placement="bottom-start" width={236} label="Canvas" onclose={canvasMenuClosed}>
+		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("note")}><span data-canvas-command="add-note">Add note</span></MenuItem>
+		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("link")}><span data-canvas-command="add-link">Add link…</span></MenuItem>
+		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("repo")}><span data-canvas-command="add-repo">Add repository…</span></MenuItem>
+		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("group")}><span data-canvas-command="add-group">Add group</span></MenuItem>
+		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("upload")}><span data-canvas-command="upload">Upload files…</span></MenuItem>
+		<MenuDivider />
 		<MenuItem disabled={canvas.readOnly || canvas.topLevel.length === 0} onselect={() => canvas.openOrganize()}><span data-canvas-command="organize">Organize…</span></MenuItem>
 		<MenuDivider />
 		<MenuItem disabled={canvas.readOnly || !canvas.history.undo} onselect={() => canvas.undo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="undo">{canvas.history.undo ? `Undo ${canvas.history.undo}` : "Undo"}<kbd class="font-mono text-[10.5px] text-fg-4">{UNDO_KEYS}</kbd></span></MenuItem>
@@ -504,7 +559,7 @@
 {/if}
 
 {#if repoMenu.open}
-	<Popover anchor={repoAnchor} placement="top-start" width={348} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
+	<Popover anchor={repoAnchor} placement={repoAnchor === addPoint ? "bottom-start" : "top-start"} width={348} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
 		<RepoPicker
 			items={repoMenu.items}
 			query={repoMenu.query}

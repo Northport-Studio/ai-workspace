@@ -14,6 +14,7 @@
 
 	function close() {
 		canvas.linkDialogOpen = false;
+		canvas.addAt = null;
 	}
 
 	function submit() {
@@ -21,7 +22,7 @@
 			error = "Enter a web address, like figma.com/file/…";
 			return;
 		}
-		if (canvas.addLink(url, title)) close();
+		if (canvas.addLink(url, title, canvas.addAt ?? undefined)) close();
 	}
 </script>
 

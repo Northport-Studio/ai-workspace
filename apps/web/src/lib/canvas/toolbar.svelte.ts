@@ -68,6 +68,8 @@ export class CanvasToolbarState {
 	/** A toolbar button was pressed. */
 	tool(id: string): void {
 		const canvas = this.canvas;
+		// The toolbar's blocks go to a free place in view, not where a canvas menu was last opened.
+		canvas.addAt = null;
 		if (id === "add") return this.toggleAdd();
 		if (id === "settings") return this.toggleSettings();
 		if (id === "note") canvas.addNote();
@@ -95,6 +97,7 @@ export class CanvasToolbarState {
 	add(kind: AddKind): void {
 		const canvas = this.canvas;
 		this.addOpen = false;
+		canvas.addAt = null;
 		if (kind === "note") canvas.addNote();
 		else if (kind === "link") canvas.linkDialogOpen = true;
 		else if (kind === "group") canvas.addGroup();

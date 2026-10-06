@@ -31792,6 +31792,7 @@ export interface components {
                 /** @enum {string} */
                 status: "pending" | "in_progress" | "completed";
             }[];
+            progress: components["schemas"]["ProjectProgress"];
             criteria: {
                 done: number;
                 total: number;
@@ -31830,6 +31831,24 @@ export interface components {
             text: string;
             steps: string[];
             writingSpec: boolean;
+        } | null;
+        ProjectProgress: {
+            /** @enum {string|null} */
+            state: "planning" | "working" | "blocked" | "done" | null;
+            currentPhase: number | null;
+            updated: string | null;
+            lastAction: string | null;
+            phases: {
+                title: string | null;
+                steps: {
+                    n: number | null;
+                    text: string;
+                    /** @enum {string} */
+                    status: "pending" | "in_progress" | "done" | "blocked";
+                    note: string | null;
+                    commit: string | null;
+                }[];
+            }[];
         } | null;
         OpenCriterion: {
             text: string;
