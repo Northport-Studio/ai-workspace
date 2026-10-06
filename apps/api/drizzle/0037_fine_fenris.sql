@@ -1,0 +1,1 @@
+ALTER TABLE "container" ADD COLUMN "error_auth" boolean DEFAULT false NOT NULL;

@@ -1,9 +1,9 @@
 export type ContainerStatus = "creating" | "draft" | "ready" | "done";
-export type ContainerAgentState = "idle" | "running" | "awaiting_input" | "error";
+export type ContainerAgentState = "idle" | "running" | "awaiting_input" | "error" | "background";
 
 export interface ContainerStatusInfo {
 	/** Which case this is, for what a caller styles or words differently per case. */
-	kind: "needs_input" | "setup_failed" | "error" | "stopped" | "creating" | "draft" | "working" | "done" | "done_open";
+	kind: "needs_input" | "setup_failed" | "error" | "stopped" | "creating" | "draft" | "working" | "background" | "done" | "done_open";
 	label: string;
 	tone: "accent" | "amber" | "green" | "red" | "muted";
 	/** Position in Explore → Draft → Working → Done (0–3). */
@@ -58,11 +58,13 @@ const STAGE: Record<ContainerStatus, number> = { creating: 0, draft: 1, ready: 2
  * A done project whose agent is at work again reads WORKING (it stays at the Done stage, which it falls back to).
  * A done project with spec criteria still unticked never reads plain DONE: it reads `N/M · K OPEN` (ticked of total,
  * and how many are open; amber) until they are ticked or someone accepts it as it is. Without criteria (no spec), or
- * once they are all ticked or accepted, it reads DONE.
+ * once they are all ticked or accepted, it reads DONE. A project whose agent left work running in the box
+ * (a test run, a dev server) reads WORKING · IN BACKGROUND at the Working and Done stages until the agent picks it up.
  */
 export function containerStatusInfo(status: ContainerStatus, options: { direct?: boolean; agentState: ContainerAgentState; criteria?: ContainerStatusCriteria | null }): ContainerStatusInfo {
 	const { direct = false, agentState, criteria } = options;
 	const stageIndex = STAGE[status];
+	if (agentState === "background" && (status === "ready" || status === "done")) return { kind: "background", label: "WORKING · IN BACKGROUND", tone: "accent", stageIndex };
 	if (status === "done") {
 		if (agentState === "running") return { kind: "working", label: "WORKING", tone: "accent", stageIndex };
 		const open = openCriteriaCount(criteria);

@@ -106,6 +106,7 @@
 	import { cx, Icon, Popover, portal, ReferencePicker } from "@yard/shared/ui";
 	import { attachmentFor, attachmentViews, linkClicks, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
+	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
 	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
 	import { isPersonColor } from "./caret.ts";
@@ -144,6 +145,8 @@
 		references?: EditorReferences | null;
 		/** Shared by the editors a block can be dragged between (see `block-dnd.svelte.ts`). */
 		dnd?: BlockDnd | null;
+		/** A spec's open acceptance criteria: each unticked one shows its `Open:` reason, or its base-branch block, beside it (`criteria-notes.ts`). */
+		criteria?: readonly NoteCriterion[] | null;
 		/** A block was changed through its handle while `editable` was off: the host should start editing here. */
 		onactivate?: () => void;
 		/** Files are being dragged over this editor, which will take them. */
@@ -152,7 +155,7 @@
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, writable, blocks = true, plus = false, files = null, references = null, dnd = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, writable, blocks = true, plus = false, files = null, references = null, dnd = null, criteria = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
@@ -580,6 +583,7 @@
 							compact,
 						),
 						AtKeys,
+						...(untrack(() => criteria) ? [CriteriaNotes] : []),
 						...(live
 							? [
 									CollaborationCaret.configure({
@@ -628,6 +632,13 @@
 			closePicker(false);
 			release();
 		};
+	});
+
+	// The project's open criteria, as they change: drawn beside their checkboxes.
+	$effect(() => {
+		const instance = editor;
+		const open = criteria;
+		if (instance && open && !instance.isDestroyed) untrack(() => setCriteriaNotes(instance.view, open));
 	});
 
 	// The right to write can go while a block is held (the runner went offline): the block is let go.

@@ -4,7 +4,7 @@ slug: features/repositories-and-git
 description: Add GitHub repositories to a workspace, highlight and extract code, and commit, push and open pull requests as yourself.
 section: Features
 order: 5
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -115,6 +115,14 @@ show on the block. From then on:
 - Agents are told it is a reference that must not be changed.
 
 **Allow edits** in the same menu undoes it. Fetching still works.
+
+## Test baseline
+
+A repository with a test config shows its **test baseline** on its block:
+the commit it was taken at, how old it is and how many tests and type errors
+fail there. **Refresh test baseline** in the block's **…** menu takes a new
+one. Agents use it to tell their own failures from the ones already on the
+branch: see [Test baselines](test-baselines.md).
 
 ## Workspace logo
 

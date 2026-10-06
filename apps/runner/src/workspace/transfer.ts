@@ -31,11 +31,29 @@ export function tarError(stderr: string): string {
 	return (lines.find((l) => !/Exiting with failure status/i.test(l)) ?? lines[0] ?? "").slice(0, 300);
 }
 
-/** The `tar` that packs a home: everything but what is rebuilt by installing, and the mount point. */
-export const exportArgs = (home: string) => ["tar", "-czf", "-", "-C", home, MOUNT_POINT_EXCLUDE, ...TRANSFER_EXCLUDES.flatMap((name) => ["--exclude", name]), "."];
+/**
+ * Package caches in the user's `$HOME` do go along (`TRANSFER_EXCLUDES` would leave every `.cache` and `node_modules`
+ * behind): the package managers' and the dependencies parked from dropped worktrees (`container/deps-cache.ts`), so the
+ * first install after a move is a copy from the cache, not a download. Worktrees' own `node_modules` stay behind.
+ */
+export const TRANSFER_CACHES = [".cache/bun", ".cache/npm", ".cache/pnpm", ".cache/yard"].map((dir) => `./${USER_HOME_DIR}/${dir}`);
 
-/** The `tar` that unpacks one. `-o`: files belong to the workspace user here, whoever owned them on the other machine. */
-export const importArgs = (home: string) => ["tar", "-xzf", "-", "-C", home, "-o", MOUNT_POINT_EXCLUDE];
+/** `$1` the home, then the first tar's exclusions. Two archives, one after the other, in one gzip stream. */
+const EXPORT_SCRIPT = `set -o pipefail
+home=$1; shift
+cd "$home" || exit 1
+kept=()
+for d in ${TRANSFER_CACHES.join(" ")}; do if [ -d "$d" ] && [ ! -L "$d" ]; then kept+=("$d"); fi; done
+{ tar -cf - "$@" . && if [ \${#kept[@]} -gt 0 ]; then tar -cf - "\${kept[@]}"; fi; } | gzip -c`;
+
+/** What packs a home: everything but what is rebuilt by installing and the mount point, then the package caches. */
+export const exportArgs = (home: string) => ["bash", "-c", EXPORT_SCRIPT, "yard-export", home, MOUNT_POINT_EXCLUDE, ...TRANSFER_EXCLUDES.flatMap((name) => ["--exclude", name])];
+
+/**
+ * The `tar` that unpacks one. `-o`: files belong to the workspace user here, whoever owned them on the other machine.
+ * `-i`: an archive is two, one after the other (an older runner's is one, which reads the same).
+ */
+export const importArgs = (home: string) => ["tar", "-xizf", "-", "-C", home, "-o", MOUNT_POINT_EXCLUDE];
 
 const CHUNK_BYTES = 192 * 1024;
 /** How many chunks may be on their way before the source waits for the target to catch up. */

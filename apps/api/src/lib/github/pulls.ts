@@ -119,6 +119,18 @@ export async function mergePull(env: Env, token: string, fullName: string, numbe
 	}
 }
 
+export type PullState = PullDto & { mergeable: Mergeable | null; headSha: string };
+
+/**
+ * Everything the merge queue needs to know about a pull request, from one `/pulls/{n}` call: open, merged or closed,
+ * whether it can be merged (null once it is not open), and the commit its CI checks run on.
+ */
+export async function pullState(env: Env, token: string, fullName: string, number: number): Promise<PullState> {
+	const p = await githubRest<GithubPull & { mergeable?: boolean | null; mergeable_state?: string; head: { sha: string } }>(env, `/repos/${fullName}/pulls/${number}`, { token });
+	const pr = toPr(p);
+	return { ...pr, mergeable: pr.state === "open" ? toMergeable(p) : null, headSha: p.head.sha };
+}
+
 /** The commit a pull request's branch points at on GitHub now: what its CI checks run on. */
 export async function pullHeadSha(env: Env, token: string, fullName: string, number: number): Promise<string> {
 	return (await githubRest<{ head: { sha: string } }>(env, `/repos/${fullName}/pulls/${number}`, { token })).head.sha;
@@ -136,10 +148,14 @@ const FAILED_CONCLUSIONS = new Set(["failure", "cancelled", "timed_out", "action
  */
 export async function pullChecks(env: Env, token: string, fullName: string, headSha: string): Promise<{ state: ChecksState; failing: string[] }> {
 	let runs: { name: string; status: string; conclusion: string | null }[];
-	let statuses: { context: string; state: string }[];
+	let statuses: { context: string; state: string }[] = [];
 	try {
 		runs = (await githubRest<{ check_runs: { name: string; status: string; conclusion: string | null }[] }>(env, `/repos/${fullName}/commits/${headSha}/check-runs`, { token, query: { per_page: 100 } })).check_runs;
-		statuses = (await githubRest<{ statuses: { context: string; state: string }[] }>(env, `/repos/${fullName}/commits/${headSha}/status`, { token, query: { per_page: 100 } })).statuses;
+		// A check run still running keeps it pending whatever the statuses say: they are read once the runs are done
+		// (or one failed, to name every failing check), which saves a call on every look while CI runs.
+		const running = runs.some((r) => r.status !== "completed");
+		const failed = runs.some((r) => r.status === "completed" && FAILED_CONCLUSIONS.has(r.conclusion ?? ""));
+		if (!running || failed) statuses = (await githubRest<{ statuses: { context: string; state: string }[] }>(env, `/repos/${fullName}/commits/${headSha}/status`, { token, query: { per_page: 100 } })).statuses;
 	} catch (err) {
 		if (err instanceof GithubError && (err.githubStatus === 403 || err.githubStatus === 404))
 			throw new RequestError(409, "github_checks_forbidden", `Yard cannot read the CI checks of ${fullName}: its GitHub App needs the “Checks: read” and “Commit statuses: read” permissions. Accept the new permissions on GitHub, or turn “wait for CI checks” off.`);

@@ -5,6 +5,7 @@
 	import { repoTrees } from "#lib/code/repo-tree.svelte.ts";
 	import { repoUpdates } from "#lib/code/repo-updates.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
+	import { baselineLine, testBaselines } from "#lib/code/test-baselines.svelte.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
 	import { RepoBranchState } from "../repo-branch.svelte.ts";
 	import { clock, repoStatus } from "../repo-status.svelte.ts";
@@ -52,6 +53,11 @@
 
 	// A ready copy is fetched now and then while the block is on screen, so pushes made elsewhere show up.
 	$effect(() => (canvas.host.snapshot || canvas.readOnly || !ready ? undefined : repoUpdates.use(canvas.host.workspaceId, block.repoId)));
+
+	// What fails on the workspace's branch, when the repository has a test config.
+	$effect(() => (canvas.host.snapshot || !ready ? undefined : testBaselines.use(canvas.host.workspaceId, block.repoId, block.slug)));
+	const baseline = $derived(baselineLine(testBaselines.get(canvas.host.workspaceId, block.repoId), clock.now));
+	$effect(() => (baseline ? clock.use() : undefined));
 
 	/** On a project's canvas: how that project has the repository checked out, if at all. */
 	const projectNote = $derived.by(() => {
@@ -114,6 +120,7 @@
 	{rowsNote}
 	note={projectNote}
 	locked={!!mounted?.readOnly}
+	{baseline}
 	onexplore={() => canvas.openRepo(block.id)}
 />
 

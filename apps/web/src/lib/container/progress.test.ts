@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
-import { activityLine, containerProgress, openCriteria } from "./progress.ts";
+import { activityLine, agentLine, backgroundCaption, containerProgress, openCriteria } from "./progress.ts";
 
 type Container = components["schemas"]["Container"];
 type Todo = Container["plan"][number];
@@ -73,5 +73,22 @@ describe("openCriteria", () => {
 		expect(openCriteria(project({ status: "done", criteria: { ...criteria, acceptedAt: "2026-10-05T10:00:00Z", ticks: [], lastCheck: null } }))).toBe(0);
 		expect(openCriteria(project({ status: "done", criteria: { ...criteria, done: 10 } }))).toBe(0);
 		expect(openCriteria(project({ status: "ready", criteria }))).toBe(0);
+	});
+});
+
+describe("backgroundCaption", () => {
+	const at = Date.parse("2026-10-05T10:12:00Z");
+	const running = (command: string, startedAt: string) => ({ id: `evc_1:${command.length}`, turnId: "evc_1", pid: 42, command, startedAt, state: "running" as const });
+
+	test("names the oldest command still running and how long it has run, and counts the others", () => {
+		const background = [running("bun run e2e", "2026-10-05T10:00:00Z"), running("bunx vite dev", "2026-10-05T10:05:00Z")];
+		expect(backgroundCaption(project({ agentState: "background", background }), at)).toBe("In background: bun run e2e · 12 min · +1 more");
+		expect(backgroundCaption(project({ agentState: "background", background: background.slice(0, 1) }), at)).toBe("In background: bun run e2e · 12 min");
+	});
+
+	test("only while the project is in the background; the toolbar and the card say the same", () => {
+		const background = [running("bun run e2e", "2026-10-05T10:00:00Z")];
+		expect(backgroundCaption(project({ agentState: "running", background }), at)).toBeNull();
+		expect(agentLine(project({ agentState: "background", background }))).toStartWith("In background: bun run e2e · ");
 	});
 });

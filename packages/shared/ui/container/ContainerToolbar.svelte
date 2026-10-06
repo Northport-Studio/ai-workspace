@@ -115,7 +115,7 @@
 	{:else}
 		<span class="min-w-0 truncate text-[15px] font-semibold">{title}</span>
 	{/if}
-	<span class={cx("flex-none whitespace-nowrap rounded-full px-[8px] py-[3px] font-mono text-[11px]", TONES[info.tone], info.kind === "working" && "bg-accent/20")} title={statusTitle} data-status-pill={info.kind}>{info.label}</span>
+	<span class={cx("flex-none whitespace-nowrap rounded-full px-[8px] py-[3px] font-mono text-[11px]", TONES[info.tone], (info.kind === "working" || info.kind === "background") && "bg-accent/20")} title={statusTitle} data-status-pill={info.kind}>{info.label}</span>
 	{#if agentText}
 		<span class="flex items-center gap-[6px] whitespace-nowrap font-mono text-[11px] text-accent-text">
 			<StatusDot tone="accent" size={7} halo />{agentText}

@@ -37,7 +37,26 @@ export interface PromptInput {
 	history: { who: string; text: string }[];
 	sender: string;
 	message: string;
+	/** What the agent's box is and what can be changed about it; left out, the box is taken to be a standard one without a GPU. */
+	environment?: PromptEnvironment;
+	/** Commands an earlier turn of this chat left running in the box, which Yard still follows. */
+	background?: { command: string; startedAt: string }[];
 }
+
+/** The box a turn runs in, as far as it matters for what the agent may do when something is missing. */
+export interface PromptEnvironment {
+	runnerKind: "official" | "official-pro" | "org" | "personal";
+	/** `process`: the runner's direct mode, without a box (tests, and machines installed that way). */
+	driver: "docker" | "process";
+	/** The box has the GPU attached. */
+	gpu: boolean;
+	/** The runner's machine has a GPU (attached to boxes only when the workspace turns it on). */
+	gpuOnRunner: boolean;
+	/** The sender may change the workspace's runner and GPU settings. */
+	canManageWorkspace: boolean;
+}
+
+const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
 
 /** How the agent keeps `.yard/progress.md`: what the sidebar and the spec page show, and what a later turn (or another agent) resumes from. */
 const PROGRESS = `# Progress file
@@ -89,6 +108,34 @@ const ACTIONS = `If you are asked for something you cannot do here — a capabil
 - "feedback" lets the person send the request to the people who build Yard: a short "title" naming the capability and a "summary" of what they wanted and why.
 - "connect" offers to connect what is missing: { "kind": "connect", "target": "agent" | "github" | "storage" | "runner" | "integration", "label": "Connect GitHub", "integration": "luma" (only for "integration") }. Use it when the missing piece is a connection the person can make, e.g. GitHub for a private repository, storage for backups.
 Offer at most two actions, and only when they help.`;
+
+/**
+ * What the box is, and what the agent does when it cannot do something there: fix it in user space, point to a
+ * Yard setting, or offer feedback marked as an environment gap. Never advice that needs the runner's machine.
+ */
+function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
+	const who = env.canManageWorkspace ? "" : " The person you are talking to cannot change it: say that a workspace owner or admin can.";
+	const gpu = env.gpu
+		? "A GPU is attached to this box."
+		: env.gpuOnRunner
+			? `No GPU is attached to this box, but the runner has one: it can be turned on in the workspace's Runner settings ("Use the runner's GPU"), which restarts the boxes.${who}`
+			: `No GPU is attached to this box, and the runner it runs on has none. The workspace can be moved to another runner (one with a GPU) in the workspace's Runner settings.${who}`;
+	const box =
+		env.driver === "docker"
+			? "You run in a Debian (bookworm) box as the workspace's own user: there is no root and no `sudo`, and `apt-get install` does not work. Its tool set is fixed: git, git-lfs, gh, Python 3 with pip and venv, build-essential, Node 22 with npm and npx, Bun, Chromium, ImageMagick, jq, ripgrep and the agent CLIs. The display is a virtual one (Xvfb), not a screen."
+			: "This runner runs agents directly on its machine, without a box, as the workspace's own user: there is no root and no `sudo`, and the installed tools are whatever that machine has.";
+	return `# When the environment cannot do something
+
+${box} ${gpu}
+
+When a command fails because something is missing here (a system package, a library, a GPU, a device, root), do not give up silently and do not invent a workaround that hides it. Go down this list and stop at the first step that works:
+
+1. Fix it in user space when that is clean: a Python venv (\`python3 -m venv .venv\`; Debian refuses \`pip install --user\` outside one), \`npx\`/\`bunx\`, a static binary in \`~/.local/bin\` (call it by its path; it is not on PATH). Keep what you install in the task directory or under \`~/.local\`, and say what you installed.
+2. Otherwise, when a Yard setting would help, say so in a sentence and offer it as a "configure" card: { "kind": "configure", "target": "workspace-runner" | "workspace-resources", "label": "Turn on the GPU", "text": "One sentence on what to change." }. "workspace-runner" opens the Runner tab (move the workspace to another runner, use the runner's GPU); "workspace-resources" the Resources tab (the CPU and memory limits of the boxes, e.g. when a build is killed for lack of memory).
+3. Otherwise, offer feedback marked as an environment gap, so the Yard team can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the runner's details itself.
+
+Put these in the same chat-actions block as above. Never tell people to SSH into or log in to the runner machine, to change its Docker setup or the box image, to use \`sudo\`, or to switch the runner to direct mode.`;
+}
 
 /** Workspace turns only: work for a project is offered as a filled-in "Create spec" (a `spec` chat action). */
 const SPEC_ACTION = `# Handing work to a project
@@ -150,6 +197,7 @@ const WORKTREES = `# Repositories in this project
 - Never run \`git worktree add\`, \`git clone\` or \`git checkout -b\` yourself to get a checkout. Yard does not see those, and people cannot review or push them.
 - \`yard repo list\` shows the repositories mounted in the workspace. One that is not there must be added by a person in Yard: say so.
 - \`git fetch origin\` and \`gh\` (reading: \`gh pr view\`, \`gh pr checks\`) work in a checkout when the person has connected GitHub. If they fail for lack of access, \`yard worktree fetch [<repo>]\` refreshes \`origin/*\` through Yard. Pushing and opening pull requests stay with people.
+- Dependencies installed in a worktree are kept between sessions (and handed to a new checkout of the same lockfile): install only when the lockfile changed or a command says a module is missing.
 
 # Running apps
 
@@ -208,6 +256,14 @@ function contextSection(context: BuiltContext, attachments: string[], whole: str
 	return parts.join("\n\n");
 }
 
+/** The background work still running, so a turn sent meanwhile can check on it rather than start it again. */
+function backgroundSection(background: PromptInput["background"], now = Date.now()): string {
+	if (!background?.length) return "";
+	const minutes = (iso: string) => Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
+	const lines = background.map((p) => `- \`${p.command}\` (running ${minutes(p.startedAt)} min)`);
+	return `# Background work still running\n\nAn earlier turn in this chat left these commands running in the box. Yard follows them and starts a turn for you when the last one ends. You can check on them (their output files, \`ps\`); do not start them again, and do not stop them unless the message asks you to.\n\n${lines.join("\n")}`;
+}
+
 function historySection(history: PromptInput["history"]): string {
 	if (!history.length) return "";
 	return `<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
@@ -264,10 +320,10 @@ ${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 }
 
 /** How much to test: a long browser suite rerun on every step costs more than the pull request's checks save. */
-const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase.";
+const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase. If a command is killed for memory (a `yard:` line in its output says so), do not just rerun it: run test files in smaller batches or one at a time, avoid running the whole suite in parallel, or run it as `yard run --memory -- <command>`, which borrows more memory for that one command when the workspace allows it. To judge test and typecheck failures, run `yard tests compare <repo>`: it runs the repository's tests in your checkout and sorts the failures into new, also failing on the base branch, and fixed. Only the new ones are yours to fix.";
 
 /** What the agent does with an acceptance criterion it cannot meet or check: it stays unticked and says why. */
-const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`, e.g. `  - Open: the browser tests cannot run in this container`.";
+const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`, e.g. `  - Open: the browser tests cannot run in this container`. When the reason is something the environment lacks, say in the `Open:` note which card you offered for it (the setting to change, or the feedback to the Yard team). A criterion that fails only because of failures the base branch has too (no new failures in `yard tests compare <repo>`): run `yard tests compare <repo> --for \"<criterion text>\"`, leave it `- [ ]` with `  - Open: blocked by base branch`, and do not chase those failures; Yard re-checks it when the base branch moves.";
 /** How criteria are ticked: as each is verified, through the CLI so Yard keeps the tick with its commit. */
 const TICK_CRITERIA =
 	"Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end (`yard criteria` lists them, numbered). Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit. Ticking `- [x]` in spec.md by hand still counts.";
@@ -283,8 +339,9 @@ export function buildPrompt(input: PromptInput): string {
 			: "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
 	const noContext = !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = contextSection(input.context, input.attachments, whole, noContext);
-	const history = historySection(input.history);
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS, SPEC_ACTION];
+	const history = [historySection(input.history), backgroundSection(input.background)].filter(Boolean).join("\n\n");
+	const environment = environmentSection(input.environment);
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS, environment] : [head, layout, TOOLS, CANVAS, ACTIONS, environment, SPEC_ACTION];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now
@@ -352,5 +409,15 @@ ${QUESTIONS}`);
 	if (context) parts.push(context);
 	if (history) parts.push(history);
 	parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
+	return parts.join("\n\n");
+}
+
+/**
+ * A message pushed into a running turn: the agent reads it at its next step, as a further user message of the same
+ * conversation, so it carries only who wrote it and the files they attached.
+ */
+export function steerMessage(input: { sender: string; text: string; attachments: string[] }): string {
+	const parts = [`${input.sender} adds, while you work (take it into account from your next step on; you do not need to stop what you are doing unless it asks you to):\n\n<message>\n${input.text.trim()}\n</message>`];
+	if (input.attachments.length) parts.push(`<attachments>\n${input.attachments.map((a) => `- ${a}`).join("\n")}\n</attachments>`);
 	return parts.join("\n\n");
 }

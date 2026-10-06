@@ -18,6 +18,8 @@ export const ICONS = {
 	expand: "M9.5 2.5h4v4M13.5 2.5l-5 5M6.5 13.5h-4v-4M2.5 13.5l5-5",
 	trash: "M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.5 8.5h6l.5-8.5",
 	send: "M2.5 8l11-5-4 11-2-4.5z",
+	/** An arrow turning into a line: push a queued message into the running turn (steer). */
+	steer: "M3 3v3.5A3.5 3.5 0 006.5 10H13M10 7l3 3-3 3",
 	stop: "M4.5 4.5h7v7h-7z",
 	play: "M5 3.5l7 4.5-7 4.5z",
 	archive: "M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9.2h3",

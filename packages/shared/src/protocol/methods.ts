@@ -7,6 +7,8 @@ import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
 import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
 import { ProjectProgress } from "../contract/agent.ts";
+import { TEST_FORMATS } from "../tests/types.ts";
+import { BackgroundProcess } from "../contract/agent-events.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -174,6 +176,31 @@ export const DEFAULT_LOAD_POLICY: LoadPolicy = { cpuThreshold: 90, memoryThresho
 export const LoadState = z.enum(["ok", "pressured", "critical"]);
 export type LoadState = z.infer<typeof LoadState>;
 
+/** One test command as the runner ran it. `ok: false` means its output could not be read: no result. */
+export const TestsRunCommand = z.object({
+	name: z.string(),
+	exit: z.number().int().nullable(),
+	ok: z.boolean(),
+	failures: z.array(z.object({ kind: z.enum(["test", "type"]), file: z.string(), name: z.string() })),
+	oomKilled: z.boolean(),
+	why: z.string().nullable(),
+	/** The last 4 KB of its output. */
+	tail: z.string(),
+});
+export type TestsRunCommand = z.infer<typeof TestsRunCommand>;
+
+export const TestsRunResult = z.object({
+	/** The commit that was run, and whether the checkout had uncommitted changes. */
+	head: z.string().nullable(),
+	dirty: z.boolean(),
+	/** `mergeBranch` did not merge cleanly onto `checkout.sha`; nothing was run. */
+	conflict: z.boolean(),
+	/** The setup command failed; nothing else was run. */
+	setupFailed: z.object({ exit: z.number().int().nullable(), oomKilled: z.boolean(), why: z.string(), tail: z.string() }).nullable(),
+	commands: z.array(TestsRunCommand),
+});
+export type TestsRunResult = z.infer<typeof TestsRunResult>;
+
 export const runnerMethods = {
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
@@ -203,7 +230,7 @@ export const runnerMethods = {
 		z.object({ workspaceId: z.string(), containers: z.array(z.string()).max(200) }),
 		z.object({
 			supported: z.boolean(),
-			boxes: z.array(z.object({ container: z.string().nullable(), running: z.boolean(), cpuPercent: z.number().nullable(), memBytes: z.number().nullable(), memLimitBytes: z.number().nullable(), netRxBytes: z.number().nullable(), netTxBytes: z.number().nullable(), pids: z.number().nullable() })),
+			boxes: z.array(z.object({ container: z.string().nullable(), running: z.boolean(), cpuPercent: z.number().nullable(), memBytes: z.number().nullable(), memLimitBytes: z.number().nullable(), netRxBytes: z.number().nullable(), netTxBytes: z.number().nullable(), pids: z.number().nullable(), memPeakBytes: z.number().nullable().default(null) })),
 			gpu: z.array(z.object({ name: z.string(), utilPercent: z.number(), memUsedBytes: z.number(), memTotalBytes: z.number() })),
 			disk: z.object({ totalBytes: z.number(), workspaceBytes: z.number(), reposBytes: z.number(), archivedBytes: z.number(), projects: z.array(z.object({ slug: z.string(), bytes: z.number() })), archived: z.array(z.object({ slug: z.string(), bytes: z.number() })) }),
 		}),
@@ -212,6 +239,26 @@ export const runnerMethods = {
 	"workspace.stopBoxes": defineMethod(z.object({ workspaceId: z.string(), force: z.boolean().default(false), by: StoppedBy.optional() }), z.object({ stopped: z.number().int(), skipped: z.number().int() })),
 	"box.processes": defineMethod(BoxRef, z.object({ supported: z.boolean(), processes: z.array(z.object({ pid: z.number().int(), user: z.string(), elapsed: z.string(), rssBytes: z.number(), command: z.string() })) })),
 	"box.kill": defineMethod(BoxRef.extend({ pid: z.number().int().min(2) }), OkResult),
+	/**
+	 * A check run borrows memory (`yard run --memory`): the box's limit is raised in place to `memoryMb` while it runs,
+	 * when the machine has room. Null releases one raise; the last one puts the workspace's limit back. Runner 0.16.0+.
+	 */
+	"box.memory": defineMethod(
+		z.object({ workspaceId: z.string(), container: z.string().nullable(), memoryMb: z.number().int().min(256).max(4_194_304).nullable() }),
+		z.object({ applied: z.boolean(), memoryMb: z.number().nullable(), reason: z.enum(["no_headroom", "no_limit", "unsupported", "not_running", "failed"]).optional(), message: z.string() }),
+	),
+	/**
+	 * Watches again the processes these finished turns left in the box (after a restart, of the runner or the API):
+	 * each turn is reported with `agent.background` once, and on every change until all its processes ended. A turn
+	 * with nothing left is reported with an empty list. Since 0.15.0.
+	 */
+	"agent.background.watch": defineMethod(BoxRef.extend({ turnIds: z.array(z.string()).max(100) }), OkResult),
+	/**
+	 * Stops a process a finished turn left in the box (and what runs below it): SIGTERM, then SIGKILL after a grace
+	 * period. Only a process that still carries that turn's tags is touched. Without `pid`, every process of the turn.
+	 * `by`: who asked, as the chat names them. Since 0.15.0.
+	 */
+	"agent.background.stop": defineMethod(BoxRef.extend({ turnId: z.string(), pid: z.number().int().min(2).optional(), by: z.string().max(200).optional() }), z.object({ stopped: z.number().int() })),
 	/** Puts an archived workspace back: provisions it and, when this runner still has its archived home, moves that back in. */
 	"workspace.unarchive": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), z.object({ restored: z.boolean() })),
 	/** Brings back a workspace whose home vanished while it stayed mapped: the runner's newest archived copy, else an empty home. `backupExpected`: a bucket copy exists, so a recreated home uploads nothing until `workspace.restore` refilled it. */
@@ -314,6 +361,21 @@ export const runnerMethods = {
 	),
 
 	/** Clones a repository under `~/repos/<slug>`, or fetches it when it is already there. */
+	/**
+	 * Runs a repository's test commands and reads their output (`packages/shared/src/tests`). With `checkout`, in a
+	 * scratch detached worktree of the workspace's clone (`root` is the `repo` root) at that sha, in the workspace's
+	 * test box, optionally with a project branch merged in (`git merge --no-commit`); without, in the project's
+	 * worktree (`root` is the `worktree` root) in the project's box. Since 0.18.0.
+	 */
+	"tests.run": defineMethod(
+		z.object({
+			root: RootRef,
+			setup: z.string().max(2000).nullable().optional(),
+			commands: z.array(z.object({ name: z.string(), run: z.string().max(2000), format: z.enum(TEST_FORMATS), timeoutMin: z.number().int().min(1).max(120) })).min(1).max(10),
+			checkout: z.object({ sha: z.string().regex(/^[0-9a-f]{7,64}$/), mergeBranch: z.string().optional() }).optional(),
+		}),
+		TestsRunResult,
+	),
 	"repo.ensure": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), url: z.string(), auth: GitAuth.optional(), /** Stay on this branch instead of the remote's default. */ branch: z.string().optional() }),
 		z.object({ defaultBranch: z.string(), head: z.string().nullable() }),
@@ -535,6 +597,12 @@ export const AgentTurnParams = z.object({
 	reattach: z.boolean().optional(),
 	/** A turn this one carries on from: the runner stops it first if it is still running unobserved. */
 	supersedes: z.string().optional(),
+	/**
+	 * Turns whose background work must survive this turn's start: the work this chat collects, and what other chats
+	 * of the same project still track. Every other tagged process in the box whose turn is not running here is a
+	 * leftover of an earlier session and is stopped before the agent starts.
+	 */
+	keepBackground: z.array(z.string()).max(200).optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 
@@ -626,6 +694,11 @@ export type ApiMethod = keyof typeof apiMethods;
 export const runnerEvents = {
 	/** `stoppedBy` says who stopped it, and `paused` that the runner stopped it under load and starts it again once load is back to normal. */
 	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean(), stoppedBy: StoppedBy.nullable().optional(), paused: z.boolean().optional(), restarted: z.boolean().optional() }),
+	/**
+	 * The kernel ended a process in a box because the box reached its memory limit (or the machine ran out). `command`
+	 * is the bash command it happened in, when the box's hook recorded one; `turnId` the turn running in that box then.
+	 */
+	"box.oom": z.object({ workspaceId: z.string(), container: z.string().nullable(), at: z.string(), command: z.string().max(400).nullable(), limitBytes: z.number().nullable(), peakBytes: z.number().nullable(), turnId: z.string().nullable() }),
 	/** The load gate changed state (`load.ts`). */
 	"runner.load": z.object({ state: LoadState, cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), running: z.number().int(), queued: z.number().int() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),
@@ -634,6 +707,11 @@ export const runnerEvents = {
 	/** A document changed on the runner (a file was edited on disk). Base64 Yjs update. */
 	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), update: z.string() }),
 	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), head: z.string() }),
+	/**
+	 * The processes a finished turn left in its box changed: one started, exited or was stopped. `processes` is every
+	 * one the turn left, ended ones included; once none runs, this is the last report for the turn.
+	 */
+	"agent.background": z.object({ workspaceId: z.string(), container: z.string().nullable(), turnId: z.string(), processes: z.array(BackgroundProcess) }),
 	/** A project's `.yard/progress.md` changed on disk (parsed; null when it was removed or cannot be read). */
 	"container.progress": z.object({ workspaceId: z.string(), container: z.string(), progress: ProjectProgress.nullable() }),
 	"sync.done": z.object({ workspaceId: z.string(), at: z.string(), uploaded: z.number().int() }),

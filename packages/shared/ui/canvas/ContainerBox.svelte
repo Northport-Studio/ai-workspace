@@ -83,7 +83,7 @@
 	<div class="flex flex-wrap items-center gap-[8px] border-b border-line bg-surface-3 px-[11px] py-[9px]">
 		<Badge tone="accent-solid">PROJECT</Badge>
 		<span class="min-w-[100px] flex-1 truncate text-[13px] font-semibold">{title}</span>
-		<Pill tone={info.tone} round class={info.kind === "working" ? "bg-accent/20!" : (TINT[info.tone] ?? "")}>{info.label}</Pill>
+		<Pill tone={info.tone} round class={info.kind === "working" || info.kind === "background" ? "bg-accent/20!" : (TINT[info.tone] ?? "")}>{info.label}</Pill>
 		{#if agentText}
 			<span class="flex items-center gap-[5px] font-mono text-[10.5px] text-accent-text">
 				<StatusDot tone="accent" size={6} />{agentText}

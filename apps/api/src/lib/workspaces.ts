@@ -1,11 +1,11 @@
-import { RequestError, slugify, type WorkspaceRole } from "@yard/shared";
+import { type LoadLevel, RequestError, slugify, type WorkspaceRole } from "@yard/shared";
 import { docIds, parseDocId } from "@yard/shared/canvas";
 import type { Workspace } from "@yard/shared/contract";
-import { and, count, eq, inArray, ne, or } from "drizzle-orm";
-import { docPending, githubInstallation, org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
+import { and, count, desc, eq, gte, inArray, ne, or } from "drizzle-orm";
+import { boxOomKill, docPending, githubInstallation, org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
-import type { WorkspaceRow } from "./workspace-scope.ts";
+import { runnerKind, type WorkspaceRow } from "./workspace-scope.ts";
 
 /** How the error of a workspace its runner does not know starts; such a workspace turns ready again once the runner has it back. */
 const MISSING_ON_RUNNER = "This workspace's files are not on runner";
@@ -44,6 +44,8 @@ export function manifestDiff(source: string[], target: string[], limit = 50): st
 const RESERVED = new Set(["settings", "runners", "new"]);
 
 export const limitsOf = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb">) => ({ cpus: row.limitCpus, memoryMb: row.limitMemoryMb });
+/** The limits as people see and set them: the runner's ceilings, and what check runs may borrow on top. */
+export const limitsDto = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb" | "checkMemoryMb">) => ({ ...limitsOf(row), checkMemoryMb: row.checkMemoryMb });
 
 /** What a runner is told about a workspace: who it is for, whether it gets the GPU, its ceilings, and what its boxes call themselves. */
 export const provisionParams = (row: WorkspaceRow) => ({ workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu, limits: limitsOf(row), hostname: row.slug.slice(0, 63) });
@@ -56,6 +58,18 @@ export class Workspaces {
 	readonly counters: ((workspaceId: string) => Promise<Partial<Pick<Workspace, "repoCount" | "containerCount" | "agentWorking">>>)[] = [];
 
 	constructor(private readonly deps: AppDeps) {}
+
+	/** The workspaces a runner hosts, and every organization that shows it: news about the runner goes to all of them. */
+	private async audienceOf(runnerId: string): Promise<{ hosted: { id: string; orgId: string; status: WorkspaceRow["status"]; error: string | null }[]; orgs: Set<string> }> {
+		const { db } = this.deps;
+		const [r] = await db.select({ orgId: runner.orgId, scope: runner.scope, ownerId: runner.ownerId }).from(runner).where(eq(runner.id, runnerId));
+		const hosted = await db.select({ id: workspace.id, orgId: workspace.orgId, status: workspace.status, error: workspace.error }).from(workspace).where(eq(workspace.runnerId, runnerId));
+		const orgs = new Set(hosted.map((w) => w.orgId));
+		if (r?.orgId) orgs.add(r.orgId);
+		// A personal runner shows in every organization its owner is in.
+		if (r?.scope === "personal" && r.ownerId) for (const m of await db.select({ orgId: orgMember.orgId }).from(orgMember).where(eq(orgMember.userId, r.ownerId))) orgs.add(m.orgId);
+		return { hosted, orgs };
+	}
 
 	async toDto(row: WorkspaceRow, role: WorkspaceRole, runnerRow?: RunnerRow | null): Promise<Workspace> {
 		const { db, links } = this.deps;
@@ -75,8 +89,9 @@ export class Workspaces {
 				? {
 						id: r.id,
 						name: r.name,
-						kind: r.scope === "personal" ? "personal" : r.scope === "org" ? "org" : r.tier === "pro" ? "official-pro" : "official",
+						kind: runnerKind(r),
 						online: links.isOnline(r.id),
+						load: links.load(r.id, row.id)?.level ?? null,
 						lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
 						gpu: (caps?.gpu.length ?? 0) > 0,
 						personal: r.scope === "personal" ? { ownerName: owner?.name ?? "", othersCanEdit: r.othersCanEdit } : null,
@@ -92,8 +107,9 @@ export class Workspaces {
 			autoApproveSpec: row.autoApproveSpec,
 			autoPush: row.autoPush,
 			autoOpenPr: row.autoOpenPr,
+			autoResume: row.autoResume,
 			mergeQueueWaitForChecks: row.mergeQueueWaitForChecks,
-			limits: limitsOf(row),
+			limits: limitsDto(row),
 			historyRemote: row.historyRemote,
 			logo: row.logo,
 			logoSource: row.logoSource,
@@ -647,13 +663,24 @@ export class Workspaces {
 			broker.publish(`ws:${p.workspaceId}`, "workspace.status", { workspaceId: p.workspaceId, lastSyncedAt: p.at });
 		});
 
+		// The level last published per workspace: a machine change that leaves a workspace where it was is not news.
+		const publishedLoad = new Map<string, LoadLevel>();
+		links.onLoad(async ({ runnerId, workspaceId }) => {
+			const { hosted } = await this.audienceOf(runnerId);
+			for (const w of hosted) {
+				if (workspaceId !== null && w.id !== workspaceId) continue;
+				const level = links.load(runnerId, w.id)?.level ?? "normal";
+				if ((publishedLoad.get(w.id) ?? "normal") === level) continue;
+				if (level === "normal") publishedLoad.delete(w.id);
+				else publishedLoad.set(w.id, level);
+				broker.publish(`org:${w.orgId}`, "workspace.load", { workspaceId: w.id, level });
+				broker.publish(`ws:${w.id}`, "workspace.load", { workspaceId: w.id, level });
+			}
+		});
+
 		links.onStatus(async (runnerId, online) => {
-			const [r] = await db.select({ orgId: runner.orgId, scope: runner.scope, ownerId: runner.ownerId }).from(runner).where(eq(runner.id, runnerId));
-			const hosted = await db.select({ id: workspace.id, orgId: workspace.orgId, status: workspace.status, error: workspace.error }).from(workspace).where(eq(workspace.runnerId, runnerId));
-			const orgs = new Set(hosted.map((w) => w.orgId));
-			if (r?.orgId) orgs.add(r.orgId);
-			// A personal runner shows in every organization its owner is in.
-			if (r?.scope === "personal" && r.ownerId) for (const m of await db.select({ orgId: orgMember.orgId }).from(orgMember).where(eq(orgMember.userId, r.ownerId))) orgs.add(m.orgId);
+			const { hosted, orgs } = await this.audienceOf(runnerId);
+			if (!online) for (const w of hosted) publishedLoad.delete(w.id);
 			for (const orgId of orgs) broker.publish(`org:${orgId}`, "runner.status", { runnerId, online });
 			for (const w of hosted) broker.publish(`ws:${w.id}`, "runner.status", { runnerId, online });
 			if (!online) return;
@@ -693,4 +720,34 @@ export class Workspaces {
 			}
 		});
 	}
+}
+
+/**
+ * Memory kills of the last day per box (`box_oom_kill`), to merge into what the runner measured: the count, and the
+ * newest one's command. Keyed by project slug, `""` for the workspace's own box.
+ */
+export async function recentOomKills(db: AppDeps["db"], workspaceId: string, projects: { id: string; slug: string }[], now = Date.now()): Promise<Map<string, { count: number; last: { command: string | null; at: string } }>> {
+	const rows = await db
+		.select({ containerId: boxOomKill.containerId, command: boxOomKill.command, at: boxOomKill.at })
+		.from(boxOomKill)
+		.where(and(eq(boxOomKill.workspaceId, workspaceId), gte(boxOomKill.at, new Date(now - 24 * 3600_000))))
+		.orderBy(desc(boxOomKill.at));
+	const slugOf = new Map(projects.map((p) => [p.id, p.slug]));
+	const out = new Map<string, { count: number; last: { command: string | null; at: string } }>();
+	for (const row of rows) {
+		const key = row.containerId ? slugOf.get(row.containerId) : "";
+		if (key === undefined) continue;
+		const seen = out.get(key);
+		if (seen) seen.count++;
+		else out.set(key, { count: 1, last: { command: row.command, at: row.at.toISOString() } });
+	}
+	return out;
+}
+
+/** The runner's boxes with the day's memory kills merged in. */
+export function withOomKills<B extends { container: string | null }>(boxes: B[], kills: Map<string, { count: number; last: { command: string | null; at: string } }>) {
+	return boxes.map((box) => {
+		const k = kills.get(box.container ?? "");
+		return { ...box, oomKills24h: k?.count ?? 0, lastOomKill: k?.last ?? null };
+	});
 }

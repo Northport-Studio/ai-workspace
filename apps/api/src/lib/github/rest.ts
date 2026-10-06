@@ -1,5 +1,8 @@
 import { RequestError } from "@yard/shared";
 import type { Env } from "../../env.ts";
+import { assertNotLimited, noteHeaders, rateLimitOf, serially } from "./rate-limit.ts";
+
+export { GithubRateLimitError } from "./rate-limit.ts";
 
 export class GithubError extends RequestError {
 	constructor(
@@ -19,8 +22,16 @@ export interface GithubRequest {
 	query?: Record<string, string | number | undefined>;
 }
 
-/** Minimal GitHub REST client. No SDK: every call is one `fetch`. */
-export async function githubRest<T>(env: Env, path: string, request: GithubRequest = {}): Promise<T> {
+/**
+ * Minimal GitHub REST client. No SDK: every call is one `fetch`. A token's calls run one at a time, and none while
+ * GitHub's rate limit for it holds: those fail at once with a `GithubRateLimitError`, as does a rate-limit answer.
+ */
+export function githubRest<T>(env: Env, path: string, request: GithubRequest = {}): Promise<T> {
+	return serially(request.token, () => call<T>(env, path, request));
+}
+
+async function call<T>(env: Env, path: string, request: GithubRequest): Promise<T> {
+	assertNotLimited(request.token);
 	const url = new URL(env.GITHUB_API_URL.replace(/\/$/, "") + path);
 	for (const [key, value] of Object.entries(request.query ?? {})) if (value !== undefined) url.searchParams.set(key, String(value));
 	let res: Response;
@@ -35,10 +46,13 @@ export async function githubRest<T>(env: Env, path: string, request: GithubReque
 				...(request.body !== undefined ? { "content-type": "application/json" } : {}),
 			},
 			body: request.body !== undefined ? JSON.stringify(request.body) : undefined,
+			// The token's next calls wait for this one: a GitHub that never answers must not hold them up for good.
+			signal: AbortSignal.timeout(60_000),
 		});
 	} catch (err) {
 		throw new RequestError(502, "github_unreachable", `Could not reach GitHub: ${err instanceof Error ? err.message : String(err)}`);
 	}
+	noteHeaders(request.token, res.headers);
 	const text = await res.text();
 	let body: unknown = null;
 	try {
@@ -48,6 +62,8 @@ export async function githubRest<T>(env: Env, path: string, request: GithubReque
 	}
 	if (!res.ok) {
 		const message = (body as { message?: string } | null)?.message ?? `GitHub answered ${res.status}`;
+		const limited = rateLimitOf(request.token, res.status, res.headers, message);
+		if (limited) throw limited;
 		throw new GithubError(res.status, message, body);
 	}
 	return body as T;

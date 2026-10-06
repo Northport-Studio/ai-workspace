@@ -1,4 +1,4 @@
-import { canEditWorkspace, RequestError } from "@yard/shared";
+import { canEditWorkspace, compareVersions, memorySize, RequestError } from "@yard/shared";
 import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, eq, isNull } from "drizzle-orm";
 import { appConfig, container, containerRepo, repo, user, workspaceRepo } from "../db/schema/index.ts";
@@ -6,6 +6,9 @@ import type { AppDeps } from "../deps.ts";
 import { repoState } from "./repos.ts";
 import { checkSpec } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
+
+/** Runners from this version raise a box's memory for a check run (`box.memory`). */
+export const MIN_BOX_MEMORY_VERSION = "0.16.0";
 
 /** How long `box.call` waits for a slow operation before telling the box it goes on (the link gives a call 30 s). */
 const ANSWER_WITHIN_MS = 20_000;
@@ -31,6 +34,13 @@ export class BoxCli {
 				return { ok: false as const, code: "internal", error: "Something went wrong in Yard; try again." };
 			}
 		});
+	}
+
+	/** A repository of the workspace by its slug. */
+	private async mounted(workspaceId: string, slug: string) {
+		const [found] = await this.deps.db.select({ repo }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(repo.slug, slug)));
+		if (!found) throw new RequestError(404, "repo_not_found", `No repository ${slug} is mounted in this workspace (yard repo list shows them).`);
+		return found.repo;
 	}
 
 	private async run(runnerId: string, params: { workspaceId: string; container: string | null; session: string; request: BoxCliOp }): Promise<unknown> {
@@ -176,6 +186,48 @@ export class BoxCli {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot record checks.");
 				const row = await projectOf(request.project);
 				return containers.recordCheck(row, request);
+			}
+			case "tests.config.show": {
+				const r = await this.mounted(ws.id, request.repo);
+				const config = await this.deps.testBaselines.config(ws.id, r.id);
+				return { repo: r.slug, config: config ? this.deps.testBaselines.configDto(config, r.slug) : null, ...(await this.deps.testBaselines.latest(ws.id, r)) };
+			}
+			case "tests.config.set": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot set up its tests.");
+				const r = await this.mounted(ws.id, request.repo);
+				const row = await this.deps.testBaselines.setConfig(ws.id, r.id, request.config, claims.userId);
+				return this.deps.testBaselines.configDto(row, r.slug);
+			}
+			case "tests.baseline": {
+				const baselines = this.deps.testBaselines;
+				if (request.job) return baselines.job(request.job);
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot run its tests.");
+				const r = await this.mounted(ws.id, request.repo);
+				const { head } = await baselines.mount(ws.id, r);
+				if (!head) throw new RequestError(409, "repo_not_ready", `The workspace's copy of ${r.slug} has not been fetched yet.`);
+				baselines.runnerOf(ws);
+				// A whole suite outlasts the link's call: the box is told it goes on and asks for the job until it is done.
+				const work = baselines.ensure(ws, r, head, { retry: true }).then((row) => ({ baseline: baselines.dto(row, r.slug, head) }));
+				return baselines.start(work, ANSWER_WITHIN_MS);
+			}
+			case "tests.compare": {
+				const baselines = this.deps.testBaselines;
+				if (request.job) return baselines.job(request.job);
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot run its tests.");
+				const row = await projectOf(request.project);
+				return baselines.start(baselines.compare(row, request.repo, { cached: request.cached, criterion: request.criterion }), ANSWER_WITHIN_MS);
+			}
+			case "box.memory.raise":
+			case "box.memory.lower": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot raise its memory.");
+				const version = this.deps.links.version(runnerId);
+				if (!version || compareVersions(version, MIN_BOX_MEMORY_VERSION) < 0) throw new RequestError(409, "runner_outdated", `This workspace's runner must be updated to ${MIN_BOX_MEMORY_VERSION} or newer before check runs can borrow memory.`);
+				if (request.op === "box.memory.lower") return this.deps.links.call(runnerId, "box.memory", { workspaceId: ws.id, container: params.container, memoryMb: null });
+				const allowed = ws.checkMemoryMb;
+				if (allowed === null || ws.limitMemoryMb === null) throw new RequestError(403, "check_memory_off", "This workspace does not let check runs borrow memory. A workspace owner can turn it on in Settings → Resources (“Check runs may use up to”).");
+				const wanted = request.memoryMb ?? allowed;
+				if (wanted > allowed) throw new RequestError(403, "check_memory_too_large", `Check runs in this workspace may use up to ${memorySize(allowed * 1024 * 1024, true)}.`);
+				return this.deps.links.call(runnerId, "box.memory", { workspaceId: ws.id, container: params.container, memoryMb: wanted });
 			}
 			case "worktrees.fetch": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot fetch into a worktree.");
