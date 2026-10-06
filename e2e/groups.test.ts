@@ -531,14 +531,15 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await win.locator(`[data-group-picked="${ids.questions}"]`).waitFor({ timeout: 5000 });
 			expect(await win.locator("[data-picked-badge]").innerText()).toBe(mini.find((b) => b.id === ids.questions)!.badge);
 
-			// The window moves aside (by its header) so the note is in view beside it.
-			const header = await boxOf(win.locator("[data-window-handle]").first());
-			await drag(alex, { x: header.x + 80, y: header.y + header.height / 2 }, { x: header.x + 80 + 520, y: header.y + header.height / 2 });
-			// And resizes from its corner, as the other windows do.
+			// The window resizes from its corner, as the other windows do (first, while the corner is on screen).
 			const sized = await boxOf(win);
 			const corner = await boxOf(win.locator("[data-window-edge='se']"));
-			await drag(alex, { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 }, { x: corner.x + corner.width / 2 - 60, y: corner.y + corner.height / 2 - 40 });
-			await until("the window is smaller", () => boxOf(win), (b) => Math.abs(b.width - (sized.width - 60)) <= 1 && Math.abs(b.height - (sized.height - 40)) <= 1 && b.x === sized.x);
+			await drag(alex, { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 }, { x: corner.x + corner.width / 2 - 260, y: corner.y + corner.height / 2 - 40 });
+			await until("the window is smaller", () => boxOf(win), (b) => Math.abs(b.width - (sized.width - 260)) <= 1 && Math.abs(b.height - (sized.height - 40)) <= 1 && b.x === sized.x);
+			// And moves aside by its header, so the note is in view beside it.
+			const header = await boxOf(win.locator("[data-window-handle]").first());
+			await drag(alex, { x: header.x + 80, y: header.y + header.height / 2 }, { x: header.x + 80 + 400, y: header.y + header.height / 2 });
+			await until("the window moved", () => boxOf(win), (b) => Math.abs(b.x - (sized.x + 400)) <= 1);
 			const surface = await boxOf(alex.locator("[data-canvas-surface]"));
 			for (let i = 0; i < 20; i++) {
 				const [w, n] = [await boxOf(win), await boxOf(byId(alex, note.id))];
@@ -568,7 +569,9 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 
 			// Dragged out of the window onto the canvas: asked first, then it is a block on the canvas again.
 			const free = await emptySpot(alex);
-			await carry(alex, await grip(win.locator(`[data-bid="${note.id}"]`)), free);
+			// Held by the left of its label row: the picked block's panel can cover its right side.
+			const inWindow = await boxOf(win.locator(`[data-bid="${note.id}"]`));
+			await carry(alex, { x: inWindow.x + 120, y: inWindow.y + 14 }, free);
 			await alex.mouse.up();
 			const leave = dialog(alex, /^Take ".*" out of "Research"\?$/);
 			await leave.waitFor({ timeout: 5000 });
